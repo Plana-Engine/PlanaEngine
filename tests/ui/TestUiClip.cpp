@@ -126,14 +126,14 @@ TEST_CASE("A looping UiClip without autoplay holds its last key until its play c
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{175.0f, 150.0f}));
 }
 
-TEST_CASE("Each UiClip key eases in from the key before it", "[ui][clip]") {
+TEST_CASE("The easing of a UiClip key shapes the move to the next key", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
-                                {"time_sec": 1, "translation_pixels": [100, 0], "easing": "EaseIn"},
-                                {"time_sec": 2, "translation_pixels": [0, 0], "easing": "Linear"}]}})"
+        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0], "easing": "EaseIn"},
+                                {"time_sec": 1, "translation_pixels": [100, 0]},
+                                {"time_sec": 2, "translation_pixels": [0, 0]}]}})"
     );
     Test.Update(0.0);
     Test.Update(0.5);

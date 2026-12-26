@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <span>
@@ -40,7 +41,7 @@ struct UndoSummary {
 struct UndoResult {
     u32 EntitiesRestored = 0;
     u32 EntitiesRemoved = 0;
-    std::vector<std::string> TuningDomainsRestored;
+    std::vector<std::string> TuningFieldsRestored;  // "render.exposure"
     bool MaterialsRestored = false;
     std::vector<std::string> ParticleEffectsRestored;
     u32 PrefabFilesRestored = 0;
@@ -57,30 +58,39 @@ struct UndoChange {
     std::string Now;
 };
 
+// The folders a write of the file would have to make, the deepest first.
+[[nodiscard]] std::vector<std::filesystem::path> ListMissingFolders(const std::filesystem::path& File);
+
 class UndoStep {
 public:
     UndoStep(EditSource InSource, u64 InGroup, const runtime::Runtime& SourceRuntime);
 
-    void BeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id);
-    void BeforeComponentFields(
+    void RecordBeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id);
+    void RecordBeforeComponentFields(
         const runtime::Runtime& SourceRuntime,
         world::EntityId Entity,
         std::string_view Component,
         std::span<const std::string> Fields
     );
-    void BeforeComponentRemoved(
+    void RecordBeforeComponentRemoved(
         const runtime::Runtime& SourceRuntime,
         world::EntityId Entity,
         std::string_view Component
     );
-    void BeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
-    void BeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
-    void BeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime);
-    void AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
-    void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
-    void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
-    void BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
-    void AfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
+    void RecordBeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
+    void RecordBeforeEntityDespawned(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
+    void RecordBeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime);
+    void RecordAfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
+    void RecordAfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
+    void RecordAfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
+    void RecordBeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
+    // A file that did not exist before.
+    void RecordNewPrefabFile(
+        const platform::VirtualFileSystem& Vfs,
+        const std::string& LogicalPath,
+        std::vector<std::filesystem::path> NewFolders
+    );
+    void RecordAfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
 
     [[nodiscard]] const EditSource& GetSource() const noexcept {
         return Source;
@@ -105,6 +115,9 @@ public:
         return TuningFieldsBefore;
     }
 
+    // The scene's edits of these entities no longer list what their file holds already.
+    void ForgetUnchanged(runtime::Runtime& TargetRuntime) const;
+
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
 
     // Newest: every later step is taken back already.
@@ -113,16 +126,21 @@ public:
 private:
     friend class UndoStack;
 
+    // What this step did.
+    enum class ChangeKind : u8 { Edited, Added, Removed };
+
     struct ComponentBefore {
-        bool Existed = false;
+        ChangeKind Kind = ChangeKind::Added;
         core::Json Fields = core::Json::MakeObject();
-        core::Json Removed;
+        // What the scene kept in the fields that play had moved on from it.
+        core::Json SceneFields = core::Json::MakeObject();
+        core::Json Whole;  // only of a removed one
     };
     struct EntityBefore {
         core::Uuid Id{};
-        bool Existed = true;
+        ChangeKind Kind = ChangeKind::Edited;
         std::optional<std::string> Name;
-        core::Json Destroyed;
+        core::Json Whole;  // only of a removed one
         // Entities come back in this order, which is the one the Outliner shows.
         u32 DestroyedSlot = 0;
         // Of a part of a prefab instance: its uuid in the prefab file.
@@ -137,8 +155,10 @@ private:
     };
     // The bytes of the file; nothing where there was no file.
     struct PrefabFileEdit {
-        core::Result<std::optional<std::vector<u8>>> Before;
+        core::Result<std::optional<std::vector<u8>>> Before = std::optional<std::vector<u8>>{};
         core::Result<std::optional<std::vector<u8>>> After = std::optional<std::vector<u8>>{};
+        // The folders the write had to make, the deepest first.
+        std::vector<std::filesystem::path> NewFolders;
     };
 
     [[nodiscard]] bool ChangesScene() const noexcept {
@@ -171,7 +191,7 @@ private:
     [[nodiscard]] bool CanGoBackByEdits(const runtime::Runtime& TargetRuntime) const noexcept;
     void GoBackByEdits(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
     [[nodiscard]] bool SharesTargetWith(const UndoStep& Other) const;
-    static void SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result);
+    static void SpawnDespawnedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result);
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);
     static void RestoreComponent(
         runtime::Runtime& TargetRuntime,
@@ -210,15 +230,16 @@ private:
 
 class UndoStack {
 public:
-    static constexpr usize MaxSteps = 100;
+    static constexpr usize MaxSteps = 1000;
 
-    u64 BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities = {});
+    // Held: what no one else may edit meanwhile: entities by UUID, tunings by name, materials and effects by path.
+    u64 BeginGroup(const EditSource& Source, std::vector<std::string> Held = {});
     void EndGroup(const EditSource& Source);
     [[nodiscard]] bool HasOpenGroup(const EditSource& Source) const;
     [[nodiscard]] bool IsStillRecordedByOther(const UndoStep& Step, const EditSource& Source) const;
-    [[nodiscard]] bool IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const;
+    [[nodiscard]] bool IsHeldByOther(std::string_view Edited, const EditSource& Source) const;
 
-    [[nodiscard]] UndoStep& RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime);
+    [[nodiscard]] UndoStep& OpenStep(const EditSource& Source, const runtime::Runtime& SourceRuntime);
     [[nodiscard]] UndoStep* TryGetOpenStep(const EditSource& Source);
 
     [[nodiscard]] const std::vector<UndoStep>& GetSteps() const noexcept {
@@ -258,7 +279,7 @@ private:
     struct OpenGroup {
         EditSource Source;
         u64 Id = 0;
-        std::vector<core::Uuid> HeldEntities;
+        std::vector<std::string> Held;
     };
 
     // Puts a step the person is still making on top again, over what an agent changed elsewhere meanwhile.

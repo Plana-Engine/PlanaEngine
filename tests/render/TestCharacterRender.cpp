@@ -36,7 +36,7 @@ using namespace plana;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-character-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/" + std::string(SceneName) + ".scene.json";
@@ -315,7 +315,7 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 64, 64);
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
@@ -396,7 +396,7 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 64, 64);
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     asset::AssetManager& Assets = Engine.GetAssetManager();
@@ -524,10 +524,11 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
 
     const core::Vec3 Bisector = glm::normalize(core::Vec3{0.0f, 1.0f, 1.0f});
     for (const usize EdgeVertex : {usize{2}, usize{3}, usize{4}, usize{5}}) {
-        const core::Vec3 Smoothed = cooker::DecodeOctahedralNormal(Mesh.ExtraVertices[EdgeVertex].CustomFlags);
+        const core::Vec3 Smoothed =
+            cooker::DecodeOctahedralNormal(Mesh.ExtraVertices[EdgeVertex].OutlineNormalOctahedral);
         CHECK(glm::dot(Smoothed, Bisector) > 0.999f);
     }
-    const core::Vec3 TopCorner = cooker::DecodeOctahedralNormal(Mesh.ExtraVertices[0].CustomFlags);
+    const core::Vec3 TopCorner = cooker::DecodeOctahedralNormal(Mesh.ExtraVertices[0].OutlineNormalOctahedral);
     CHECK(TopCorner.y > 0.999f);
     CHECK(Mesh.Vertices[2].Normal[1] == Catch::Approx(1.0f));  // Shading normals are not modified.
 }
@@ -640,8 +641,8 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));
 
     const std::string Cube =
-        "# test\nTITLE \"t\"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\n"
-        "0 0 0\n2 0 0\n0 2 0\n2 2 0\n0 0 2\n2 0 2\n0 2 2\n2 2 2\n";
+        "# test\nTITLE \"t\"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n"
+        "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
     const core::Result<render_extract::CubeLutStrip> Parsed = render_extract::ParseCubeLutToStrip(Cube);
     REQUIRE(Parsed);
     CHECK(Parsed->Size == 2u);
@@ -662,12 +663,13 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(RefusalFor("LUT_3D_SIZE 2\n0 0 0\n").find("rows, expected 8") != std::string::npos);
     CHECK(RefusalFor("LUT_1D_SIZE 4\n0 0 0\n").find("1D") != std::string::npos);
     CHECK(RefusalFor("LUT_3D_SIZE 2\n0 0 zero\n").find("data row") != std::string::npos);
+    CHECK(RefusalFor("LUT_3D_SIZE 2\nDOMAIN_MAX 2 2 2\n").find("from 0 to 1") != std::string::npos);
     CHECK(RefusalFor("0 0 0\n").find("missing LUT_3D_SIZE") != std::string::npos);
     CHECK(RefusalFor("LUT_3D_SIZE 65\n").find("LUT_3D_SIZE must be") != std::string::npos);
     CHECK(RefusalFor("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0\n").find("DOMAIN_MIN") != std::string::npos);
     const std::string FlatDomain = "LUT_3D_SIZE 2\nDOMAIN_MAX 0 0 0\n" + std::string("0 0 0\n") +
         "0 0 0\n0 0 0\n0 0 0\n" + "0 0 0\n0 0 0\n0 0 0\n0 0 0\n";
-    CHECK(RefusalFor(FlatDomain).find("greater than DOMAIN_MIN") != std::string::npos);
+    CHECK(RefusalFor(FlatDomain).find("from 0 to 1") != std::string::npos);
 }
 
 TEST_CASE(

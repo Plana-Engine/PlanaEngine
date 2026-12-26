@@ -11,6 +11,7 @@
 #include "plana/core/Types.h"
 #include "plana/runtime/FrameHistory.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
@@ -25,7 +26,7 @@ struct EditorBarItem {
 };
 
 struct EditorProfilerResource {
-    static constexpr std::string_view ResourceName = "EditorProfiler";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::vector<EditorBarItem> FrameBars;
     std::vector<EditorReportItem> Rows;

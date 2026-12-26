@@ -37,14 +37,13 @@ u32 ChooseLocalShadowCandidateTileSize(const LocalShadowCandidate& Candidate, u3
     return std::max({Size / 2u, AtlasResolution / MinTileDivisor, 1u});
 }
 
-void AllocateLocalShadowTiles(
+void AppendLocalShadowTiles(
     std::span<const LocalShadowCandidate> Candidates,
     u32 MaxLights,
     u32 MaxTiles,
     u32 AtlasResolution,
-    std::vector<LocalShadowTile>& OutTiles
+    std::vector<LocalShadowTile>& Tiles
 ) {
-    OutTiles.clear();
     if (Candidates.empty() || MaxLights == 0u || MaxTiles == 0u || AtlasResolution < MinTileDivisor) {
         return;
     }
@@ -69,6 +68,10 @@ void AllocateLocalShadowTiles(
     const u32 MinTile = AtlasResolution / MinTileDivisor;
     const u32 TotalUnits = MinTileDivisor * MinTileDivisor;
     u32 UsedUnits = 0;
+    for (const LocalShadowTile& Tile : Tiles) {
+        const u32 Blocks = Tile.Size / MinTile;
+        UsedUnits += Blocks * Blocks;
+    }
     u32 Lights = 0;
     for (const Ranked& Entry : Order) {
         if (Lights >= MaxLights) {
@@ -77,12 +80,12 @@ void AllocateLocalShadowTiles(
         const u32 TileCount = Entry.Candidate.IsPoint ? LocalShadowPointFaceCount : 1u;
         const u32 Blocks = Entry.Size / MinTile;
         const u32 Units = Blocks * Blocks;
-        if (UsedUnits + (Units * TileCount) > TotalUnits || OutTiles.size() + TileCount > MaxTiles) {
+        if (UsedUnits + (Units * TileCount) > TotalUnits || Tiles.size() + TileCount > MaxTiles) {
             continue;
         }
         for (u32 Face = 0; Face < TileCount; ++Face) {
             const u32 BlockIndex = UsedUnits / Units;
-            OutTiles.push_back(
+            Tiles.push_back(
                 LocalShadowTile{
                     .LightIndex = Entry.Candidate.LightIndex,
                     .Face = Face,
@@ -95,6 +98,17 @@ void AllocateLocalShadowTiles(
         }
         ++Lights;
     }
+}
+
+void AllocateLocalShadowTiles(
+    std::span<const LocalShadowCandidate> Candidates,
+    u32 MaxLights,
+    u32 MaxTiles,
+    u32 AtlasResolution,
+    std::vector<LocalShadowTile>& OutTiles
+) {
+    OutTiles.clear();
+    AppendLocalShadowTiles(Candidates, MaxLights, MaxTiles, AtlasResolution, OutTiles);
 }
 
 }  // namespace plana::render

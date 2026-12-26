@@ -19,7 +19,7 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -219,7 +219,7 @@ TEST_CASE("A cooked mesh stores the light its textured surface gives off", "[coo
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = platform::PathToUtf8(Temporary.Path);
     Vfs.Initialize(VfsConfig);
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));

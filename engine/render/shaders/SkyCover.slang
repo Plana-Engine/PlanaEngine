@@ -35,3 +35,21 @@ float3 FindRainedOnPoint(GpuSceneGlobals Globals, float3 P, float3 FallDirection
         BindlessTextures[NonUniformResourceIndex(Globals.SkyCoverBindless)].SampleLevel(Uv, 0.0).r;
     return P + FallDirection * ((CoverDepth - Clip.z) * Globals.SkyCoverDepthM);
 }
+
+// How far P lies above what rain can hit there. Beyond the map everything counts as high up.
+float HeightAboveRainedOn(GpuSceneGlobals Globals, float3 P) {
+    static const float HighUpM = 1000.0;
+    if (Globals.SkyCoverBindless == 0xFFFFFFFFu) {
+        return HighUpM;
+    }
+    const float3 Clip = mul(Globals.SkyCoverViewProj, float4(P, 1.0)).xyz;
+    const float2 Uv = float2(Clip.x * 0.5 + 0.5, 0.5 - Clip.y * 0.5);
+    if (any(Uv < 0.0) || any(Uv > 1.0)) {
+        return HighUpM;
+    }
+    const float CoverDepth =
+        BindlessTextures[NonUniformResourceIndex(Globals.SkyCoverBindless)].SampleLevel(Uv, 0.0).r;
+    // The map is seen along the slanted fall, and a part of that way is height.
+    const float HeightShare = abs(Globals.SkyCoverViewProj[2].y) * Globals.SkyCoverDepthM;
+    return (CoverDepth - Clip.z) * Globals.SkyCoverDepthM * HeightShare;
+}

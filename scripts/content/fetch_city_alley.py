@@ -359,7 +359,7 @@ def street_house(level, asset, bays, floors, position, yaw, generator):
     width, top = bays * BAY_M, floors * FLOOR_M + 0.1 - position[1]
     for name, low, high in (
         ("Body", (-width, -position[1], ROOMS_END_M), (0.0, top, 6.0)),
-        ("Eaves", (-width, top - 0.05, 0.02), (0.0, top, ROOMS_END_M)),
+        ("Eaves", (0.01 - width, top - 0.05, 0.02), (-0.01, top, ROOMS_END_M)),
         ("Gable", (-width, -position[1], 0.02), (0.01 - width, top, ROOMS_END_M)),
         ("Gable", (-0.01, -position[1], 0.02), (0.0, top, ROOMS_END_M)),
     ):
@@ -447,8 +447,10 @@ def build_street(level):
     level.box("BodyRight", [half + ROOMS_END_M, 0.0, far + 0.3], [outer, 9.1, near - 0.3], wall)
     level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - ROOMS_END_M], wall)
     level.box("BodyNear", [-9.0, 0.0, 22.0 + ROOMS_END_M], [9.0, 9.1, 28.0], wall)
-    for side, top in ((-1, 12.1), (1, 9.1)):  # Gable ends, which also close the rooms off from the sky.
-        for z0, z1 in ((far + 0.01, far + 0.02), (near - 0.02, near - 0.01)):
+    # Gable ends, which also close the rooms off from the sky. The rooms' side walls lie 2 cm inside the alley's ends: a
+    # gable in the same plane would show in front of them or not, depending on what is drawn first.
+    for side, top in ((-1, 12.1), (1, 9.1)):
+        for z0, z1 in ((far + 0.005, far + 0.015), (near - 0.015, near - 0.005)):
             x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))
             level.box("Gable", [x0, 0.0, z0], [x1, top, z1], wall)
         x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))

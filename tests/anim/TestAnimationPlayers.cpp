@@ -15,7 +15,7 @@
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -67,7 +67,7 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
 }
 
 TEST_CASE("A clip player poses the skeleton; an Animator without a player holds the bind pose", "[anim][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -102,7 +102,7 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
     REQUIRE(Shown != nullptr);
     CHECK(Shown->LocalPoses.size() == StillPose.size());
 
-    for (const core::Mat4& Skin : Shown->SkinningMatrices) {
+    for (const core::Mat4& Skin : Shown->SkinningMatrices.Get()) {
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
                 CHECK(std::abs(Skin[Column][Row] - (Column == Row ? 1.0f : 0.0f)) < 1e-4f);
@@ -123,7 +123,7 @@ TEST_CASE("A long-running loop time wraps by whole clips, so it keeps its place 
 }
 
 TEST_CASE("A character that has been standing for days still moves at its normal speed", "[anim][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -152,7 +152,7 @@ TEST_CASE("A character that has been standing for days still moves at its normal
 }
 
 TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved", "[anim][springbone][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -192,7 +192,7 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
 }
 
 TEST_CASE("A character driven by a timeline shows its clip alone, whatever it did before", "[anim][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -250,4 +250,57 @@ TEST_CASE("A character driven by a timeline shows its clip alone, whatever it di
     }
     Assets.Shutdown();
     Jobs.Shutdown();
+}
+
+TEST_CASE("While a person edits a paused scene, a new start time and clip show at once", "[anim][players]") {
+    core::JobPool Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    world::World World;
+    anim::AnimationEngine Animation;
+    anim::AnimationEngine::RegisterComponents(World);
+    const auto SpawnRunning = [&World](const char* Name, f32 StartTimeSec, const core::AnimationClipPath& Clip) {
+        const world::EntityId Entity = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
+            core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
+        World.AddOrReplace<anim::AnimatorComponent>(Entity).StartTimeSec = StartTimeSec;
+        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = Clip;
+        return Entity;
+    };
+    const core::AnimationClipPath Run("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
+    const core::AnimationClipPath Walk("engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFwd");
+    const world::EntityId Edited = SpawnRunning("Edited", 0.0f, Run);
+    const world::EntityId Later = SpawnRunning("Later", 0.3f, Run);
+    const world::EntityId Walking = SpawnRunning("Walking", 0.3f, Walk);
+    const auto Hold = [&] {
+        for (i32 Tick = 0; Tick < 3; ++Tick) {
+            test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
+        }
+    };
+    const auto Distance = [&World](world::EntityId A, world::EntityId B) {
+        const std::span<const core::Mat4> First = anim::FindModelSpaceMatrices(World, A);
+        const std::span<const core::Mat4> Second = anim::FindModelSpaceMatrices(World, B);
+        REQUIRE_FALSE(First.empty());
+        REQUIRE(First.size() == Second.size());
+        f32 Sum = 0.0f;
+        for (usize Joint = 0; Joint < First.size(); ++Joint) {
+            Sum += glm::length(core::Vec3{First[Joint][3]} - core::Vec3{Second[Joint][3]});
+        }
+        return Sum;
+    };
+
+    Hold();
+    CHECK(Distance(Edited, Later) > 0.1f);
+    World.AddOrReplace<anim::AnimatorComponent>(Edited).StartTimeSec = 0.3f;
+    Hold();
+    CHECK(Distance(Edited, Later) < 1e-3f);
+    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Edited).ClipAssetPath = Walk;
+    Hold();
+    CHECK(Distance(Edited, Walking) < 1e-3f);
 }

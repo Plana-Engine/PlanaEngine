@@ -5,7 +5,9 @@
 #include <cstddef>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <limits>
 #include <numbers>
 #include <span>
 #include <string>
@@ -22,7 +24,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
 
@@ -421,7 +423,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Directory.string();
     Vfs.Initialize(VfsConfig);
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     {
         asset::AssetManager Assets;
@@ -507,6 +509,17 @@ TEST_CASE("VMD sections are read to their exact size and a cut-off one is named"
     ExactFit.Bone(CenterSjis, 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
     ExpectParsed(ExactFit);
 
+    VmdWriter NotANumber;
+    NotANumber.Put(u32{1});
+    NotANumber.Bone(
+        CenterSjis,
+        0,
+        {std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f},
+        {0.0f, 0.0f, 0.0f, 1.0f},
+        {20, 20, 107, 107}
+    );
+    ExpectFails(NotANumber, "not a number");
+
     for (u32 EmptySections = 1; EmptySections <= 5u; ++EmptySections) {
         VmdWriter Cut;
         for (u32 Section = 0; Section < EmptySections; ++Section) {
@@ -540,6 +553,29 @@ TEST_CASE("VMD sections are read to their exact size and a cut-off one is named"
     const core::Result<cooker::BakedVmdMotion> Zero = cooker::BakeVmdMotion(MakeVmd(), MakeModelGltf(), ZeroRate);
     REQUIRE_FALSE(Zero);
     CHECK(Zero.error().Message == "sample rate must be 1..1000 Hz");
+}
+
+TEST_CASE("A VMD whose last key is more than a day in is refused", "[cooker][anim]") {
+    // From this frame on, a frame number does not survive the way to f32 seconds and back.
+    constexpr u32 FarFrame = 7864328;
+    for (const u32 LastFrame : {FarFrame, std::numeric_limits<u32>::max()}) {
+        VmdWriter Motion;
+        Motion.Put(u32{0});
+        Motion.Put(u32{0});
+        Motion.Put(u32{3});
+        for (const u32 Frame : {0u, LastFrame - 1u, LastFrame}) {
+            Motion.Put(Frame);
+            Motion.Floats({-45.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f});
+            for (u32 Point = 0; Point < 24u; ++Point) {
+                Motion.Put(u8{20});
+            }
+            Motion.Put(u32{30});
+            Motion.Put(u8{0});
+        }
+        const core::Result<cooker::BakedVmdMotion> Baked = cooker::BakeVmdMotion(Motion.Bytes, MakeModelGltf());
+        REQUIRE_FALSE(Baked);
+        CHECK(Baked.error().Message.find(std::format("frame {}", LastFrame)) != std::string::npos);
+    }
 }
 
 TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", "[cooker][anim]") {

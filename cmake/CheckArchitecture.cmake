@@ -176,7 +176,7 @@ file(GLOB_RECURSE GAME_CODE_FILES
     "${SOURCE_ROOT}/games/*.cxx"
 )
 set(GAME_FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](plana/core/Timer\\.h|plana/core/JobPool\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
 )
 set(GAME_FORBIDDEN_CALL_REGEX
     "(^|[^A-Za-z0-9_])(core::Timer|PLANA_LOG_[A-Z]+)([^A-Za-z0-9_]|$)"

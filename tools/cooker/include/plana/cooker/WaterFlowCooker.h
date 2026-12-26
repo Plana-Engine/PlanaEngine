@@ -15,7 +15,7 @@
 
 #include "plana/asset/WaterFlowMap.h"
 #include "plana/cooker/WaterFlowSimulation.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -41,7 +41,7 @@ struct BakedWaterFlow {
 [[nodiscard]] core::Result<BakedWaterFlow> BakeWaterFlow(
     const WaterFlowDescription& Description,
     std::span<const core::Vec3> Triangles,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 );
 
 struct WaterFlowCookOptions {

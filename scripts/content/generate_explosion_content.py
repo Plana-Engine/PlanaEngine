@@ -38,6 +38,7 @@ from scipy.spatial import ConvexHull, cKDTree
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from cc0_assets import ROOT, download  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "unity_labs_vfx"
 TEXTURES = ROOT / "content" / "particles" / "textures"
@@ -680,4 +681,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

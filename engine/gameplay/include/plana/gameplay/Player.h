@@ -58,7 +58,7 @@ struct LocalPlayersRequest {
 void BeginPlayerJoin(world::World& TargetWorld, world::EntityId Player);
 
 struct PlayerInputs {
-    static constexpr std::string_view ResourceName = "PlayerInputs";
+    static constexpr bool IsEngineResource = true;
 
     std::array<platform::ResolvedInputActions, MaxPlayerSlots> Slots{};
 

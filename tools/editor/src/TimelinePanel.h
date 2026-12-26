@@ -3,7 +3,6 @@
 #include <array>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "ShellPanel.h"
@@ -11,6 +10,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
@@ -29,7 +29,7 @@ struct EditorTimelineItem {
 };
 
 struct EditorTimelineResource {
-    static constexpr std::string_view ResourceName = "EditorTimeline";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Timeline page: the playhead's place on the ruler (0 to 1, and as a length for the line over the tracks), the
     // time shown, the string key of the line beside it, the ruler's marks, the tracks and the blocks on them (one list,
@@ -86,16 +86,17 @@ struct TimelineView {
     std::vector<TimelineTrack> Tracks;
 };
 
+enum class TimelineActionKind : u8 { Seek, ToStart, StepBack, PlayPause, StepForward, ToEnd };
+
 // What the person asked of a timeline: go to SeekSec, or one of the transport buttons.
-struct TimelineRequest {
-    enum class Kind : u8 { Seek, ToStart, StepBack, PlayPause, StepForward, ToEnd };
-    Kind Action = Kind::Seek;
+struct TimelineAction {
+    TimelineActionKind Kind = TimelineActionKind::Seek;
     f64 SeekSec = 0.0;
 };
 
 // The Timeline page of the bottom panel, after Unreal's Rewind Debugger: transport buttons, a ruler the person drags
 // to move in time, a red playhead and one track per thing that happens over time. It draws a TimelineView and hands
-// back what the person asked for as a TimelineRequest, without knowing what the time belongs to: the play a rewind
+// back what the person asked for as a TimelineAction, without knowing what the time belongs to: the play a rewind
 // goes back over is one source (EditorSessionCommands.cpp), a cutscene sequence the other
 // (EditorSessionSequence.cpp).
 class TimelinePanel {
@@ -115,10 +116,10 @@ public:
     // Writes the page's playhead, time, ruler, tracks and sideways scroll bar.
     void Update(const TimelineView& View, EditorTimelineResource& State);
     // Nothing while the ruler is dragged (TakeSeek) or for the scroll bar.
-    [[nodiscard]] std::optional<TimelineRequest> RunAction(const ui::UiRequestedAction& Action);
+    [[nodiscard]] std::optional<TimelineAction> RunAction(const ui::UiRequestedAction& Action);
     // While the ruler is dragged, a seek to where it is now, once the source is no longer Busy with the last one: the
     // scene follows the pointer as fast as the source can move.
-    [[nodiscard]] std::optional<TimelineRequest> TakeSeek();
+    [[nodiscard]] std::optional<TimelineAction> TakeSeek();
     // The pointer let go of the ruler: the playhead shows the source's time again.
     void EndDrag();
     // Mouse wheel over the page: moves the shown window sideways, a few seconds a step.

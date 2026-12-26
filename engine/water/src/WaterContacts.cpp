@@ -120,7 +120,7 @@ void Splash(ContactsWorld& World, const MovingBody& Body, const WaterInfo& Water
     World.GetCommands().SpawnPrefab(Splash->Prefab, {.Position = Water.Surface});
 }
 
-void FindContacts(ContactsWorld& World) {
+void RecordWaterContacts(ContactsWorld& World) {
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     WaterStep Step{.Tick = Time.Tick, .DeltaSec = Time.DeltaSec};
     for (const MovingBody& Body : FindMovingBodies(World)) {
@@ -160,8 +160,8 @@ core::Result<void> AddWaterContactSystems(world::SystemScheduler& Systems, world
     TargetWorld.SetResource(WaterContacts{});
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "water.find_contacts", .Stage = world::SystemStage::Animation},
-            &FindContacts,
+            {.Name = "water.record_contacts", .Stage = world::SystemStage::Animation},
+            &RecordWaterContacts,
             WaterWrite
         )
     );

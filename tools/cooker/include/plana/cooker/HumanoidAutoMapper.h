@@ -24,8 +24,6 @@ struct VrmMaterialHint {
     bool OverrideDoubleSided = false;
     bool DoubleSided = false;
     f32 ShadingShift = 0.0f;
-    f32 ShadingToony = 0.0f;
-    f32 ShadeLuminance = 0.0f;
     bool HasShadeColor = false;
     std::array<f32, 3> ShadeColor{1.0f, 1.0f, 1.0f};
     i32 ShadeMultiplyTextureIndex = -1;

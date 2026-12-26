@@ -1,6 +1,11 @@
+#include <algorithm>
+#include <format>
+#include <map>
 #include <ranges>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "RendererState.h"
 
@@ -37,10 +42,21 @@ rhi::GraphicsPipelineDescription CustomNormalRoughnessDescription(rhi::Format De
     };
 }
 
+// 0 stands for a shader that did not load; its set has Failures.
+[[nodiscard]] std::vector<u64> HashCodeOf(std::span<const core::Result<LoadedShader>> Loaded) {
+    const auto Hash = [](const core::Result<LoadedShader>& Shader) -> u64 {
+        if (!Shader) {
+            return 0;
+        }
+        return Shader->HashCode();
+    };
+    return std::ranges::to<std::vector>(Loaded | std::views::transform(Hash));
+}
+
 }  // namespace
 
 const RendererPipelines& Renderer::ImplState::SelectSurfacePipelines() {
-    if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeLit) {
+    if (ActiveScene.PostProcess.VisualizationMode == VisualizationMode::Lit) {
         return Pipelines;
     }
     if (!DebugViewPipelinesReady) {
@@ -59,38 +75,56 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
     if (ShaderPath.empty()) {
         return nullptr;
     }
-    const bool HasDebugViews = ActiveScene.PostProcess.VisualizationMode != interop::VisualizationModeLit;
+    const bool HasDebugViews = ActiveScene.PostProcess.VisualizationMode != VisualizationMode::Lit;
     auto& Variants = CustomSurfacePipelines[HasDebugViews ? 1u : 0u];
     auto Found = Variants.find(ShaderPath);
     if (Found == Variants.end()) {
+        const std::vector<core::Result<LoadedShader>> Loaded = ShaderFiles.LoadCustomSurface(ShaderPath);
         Found =
-            Variants.emplace(std::string(ShaderPath), CreateCustomSurfacePipelines(ShaderPath, HasDebugViews)).first;
+            Variants.emplace(std::string(ShaderPath), CreateCustomSurfacePipelines(ShaderPath, HasDebugViews, Loaded))
+                .first;
     }
-    return Found->second.Failed ? nullptr : &Found->second;
+    return Found->second.Failures.empty() ? &Found->second : nullptr;
 }
 
 CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
     std::string_view ShaderPath,
-    bool HasDebugViews
+    bool HasDebugViews,
+    std::span<const core::Result<LoadedShader>> Loaded
 ) {
-    CustomSurfacePipelineSet Set;
-    const auto Create = [&](const char* EntryPoint, rhi::GraphicsPipelineDescription Description) {
-        CustomSurfacePassPipelines Created;
-        std::string Diagnostics;
-        const std::vector<u32> Spirv = ShaderFiles.LoadCustomSurface(ShaderPath, EntryPoint, Diagnostics);
-        if (Spirv.empty()) {
-            PLANA_LOG_ERROR("Custom surface shader '{}' has no usable {}: {}", ShaderPath, EntryPoint, Diagnostics);
-            Set.Failed = true;
-            return Created;
+    CustomSurfacePipelineSet Set{.CodeHashes = HashCodeOf(Loaded), .VertexShader = Shaders.PbrVs};
+    const auto Fail = [&Set](std::string Failure) {
+        PLANA_LOG_ERROR("{}", Failure);
+        Set.Failures += Failure + '\n';
+    };
+    std::vector<rhi::GraphicsPipelineDescription> Descriptions;
+    std::vector<rhi::GraphicsPipelineHandle*> Slots;
+    const auto Request = [&](CustomSurfacePassPipelines& Pass,
+                             std::string_view EntryPoint,
+                             rhi::GraphicsPipelineDescription Description) {
+        const auto Index = static_cast<usize>(
+            std::ranges::find(CustomSurfaceEntryPoints, EntryPoint) - CustomSurfaceEntryPoints.begin()
+        );
+        const core::Result<LoadedShader>& Shader = Loaded[Index];
+        if (!Shader) {
+            Fail(
+                std::format(
+                    "Custom surface shader '{}' has no usable {}: {}",
+                    ShaderPath,
+                    EntryPoint,
+                    Shader.error().Message
+                )
+            );
+            return;
         }
-        Created.FragmentShader = RhiDevice.CreateShader(
-            Spirv,
+        Pass.FragmentShader = RhiDevice.CreateShader(
+            Shader->Spirv,
             rhi::ShaderStage::Fragment,
             EntryPoint,
             std::format("CustomSurface{}({})", EntryPoint, ShaderPath)
         );
         Description.VertexShader = Shaders.PbrVs;
-        Description.FragmentShader = Created.FragmentShader;
+        Description.FragmentShader = Pass.FragmentShader;
         Description.VertexAttributes = CustomSurfaceVertexAttributes();
         Description.VertexStrideBytes = sizeof(asset::PbrStaticVertex);
         Description.DepthTestEnable = true;
@@ -98,38 +132,72 @@ CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
         Description.PushConstantBytes = sizeof(PbrPushConstants);
         Description.Cull = rhi::CullMode::Back;
         Description.DebugName = std::format("CustomSurface{}Single({})", EntryPoint, ShaderPath);
-        Created.SingleSided = RhiDevice.CreateGraphicsPipeline(Description);
+        Descriptions.push_back(Description);
+        Slots.push_back(&Pass.SingleSided);
         Description.Cull = rhi::CullMode::None;
         Description.DebugName = std::format("CustomSurface{}Double({})", EntryPoint, ShaderPath);
-        Created.DoubleSided = RhiDevice.CreateGraphicsPipeline(Description);
-        if (!Created.SingleSided.IsValid() || !Created.DoubleSided.IsValid()) {
-            PLANA_LOG_ERROR("Custom surface shader '{}' failed to create pipelines for {}", ShaderPath, EntryPoint);
-            Set.Failed = true;
-        }
-        return Created;
+        Descriptions.push_back(std::move(Description));
+        Slots.push_back(&Pass.DoubleSided);
     };
-    Set.Opaque = Create("FragmentMain", CustomLitDescription(false, HasDebugViews));
-    Set.OpaqueWithoutToon = Create("FragmentMainWithoutToon", CustomLitDescription(false, HasDebugViews));
-    Set.Transparent = Create("FragmentMainTransparent", CustomLitDescription(true, HasDebugViews));
-    Set.NormalRoughness =
-        Create("FragmentMainNormalRoughness", CustomNormalRoughnessDescription(rhi::Format::D32FloatS8Uint));
-    Set.GlassNormalRoughness =
-        Create("FragmentMainGlassNormalRoughness", CustomNormalRoughnessDescription(rhi::Format::D32Float));
+    Request(Set.Opaque, "FragmentMain", CustomLitDescription(false, HasDebugViews));
+    Request(Set.OpaqueWithoutToon, "FragmentMainWithoutToon", CustomLitDescription(false, HasDebugViews));
+    Request(Set.Transparent, "FragmentMainTransparent", CustomLitDescription(true, HasDebugViews));
+    Request(
+        Set.NormalRoughness,
+        "FragmentMainNormalRoughness",
+        CustomNormalRoughnessDescription(rhi::Format::D32FloatS8Uint)
+    );
+    Request(
+        Set.GlassNormalRoughness,
+        "FragmentMainGlassNormalRoughness",
+        CustomNormalRoughnessDescription(rhi::Format::D32Float)
+    );
+    const rhi::PipelineHandles Made = RhiDevice.CreatePipelines(Descriptions, {});
+    for (usize Index = 0; Index < Slots.size(); ++Index) {
+        *Slots[Index] = Made.Graphics[Index];
+        if (!Made.Graphics[Index].IsValid()) {
+            Fail(
+                std::format("Custom surface shader '{}' failed to create {}", ShaderPath, Descriptions[Index].DebugName)
+            );
+        }
+    }
     return Set;
 }
 
-void Renderer::ImplState::DestroySurfaceVariants() {
-    PipelineRecipes.DestroyPipelines(RhiDevice, DebugViewPipelines);
-    DebugViewPipelinesReady.reset();
-    for (const CustomSurfacePipelineSet& Set : CustomSurfacePipelines | std::views::join | std::views::values) {
-        for (const CustomSurfacePassPipelines& Pass :
-             {Set.Opaque, Set.OpaqueWithoutToon, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
-            RhiDevice.DestroyGraphicsPipeline(Pass.SingleSided);
-            RhiDevice.DestroyGraphicsPipeline(Pass.DoubleSided);
-            RhiDevice.DestroyShader(Pass.FragmentShader);
+core::Result<void> Renderer::ImplState::ReloadCustomSurfacePipelines() {
+    std::map<std::string_view, std::vector<core::Result<LoadedShader>>> LoadedByPath;
+    std::string Failures;
+    for (const bool HasDebugViews : {false, true}) {
+        for (auto& [Path, Set] : CustomSurfacePipelines[HasDebugViews ? 1u : 0u]) {
+            const auto [Loaded, IsNew] = LoadedByPath.try_emplace(Path);
+            if (IsNew) {
+                Loaded->second = ShaderFiles.LoadCustomSurface(Path);
+            }
+            if (Set.Failures.empty() && Set.CodeHashes == HashCodeOf(Loaded->second) &&
+                Set.VertexShader == Shaders.PbrVs) {
+                continue;
+            }
+            CustomSurfacePipelineSet Fresh = CreateCustomSurfacePipelines(Path, HasDebugViews, Loaded->second);
+            Failures += Fresh.Failures;
+            if (Fresh.Failures.empty()) {
+                std::swap(Set, Fresh);
+            }
+            DestroyCustomSurfacePipelines(Fresh);
         }
     }
-    CustomSurfacePipelines = {};
+    if (!Failures.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Failures));
+    }
+    return {};
+}
+
+void Renderer::ImplState::DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set) {
+    for (const CustomSurfacePassPipelines& Pass :
+         {Set.Opaque, Set.OpaqueWithoutToon, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
+        RhiDevice.DestroyGraphicsPipeline(Pass.SingleSided);
+        RhiDevice.DestroyGraphicsPipeline(Pass.DoubleSided);
+        RhiDevice.DestroyShader(Pass.FragmentShader);
+    }
 }
 
 rhi::GraphicsPipelineHandle Renderer::ImplState::OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw) {
@@ -245,8 +313,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (F.RunSunVisibility) {
                 Builder.ReadTexture(Targets.SunVisibility);
             }
-            if (F.RunPanelVisibility) {
-                for (GraphTexture& Filtered : Targets.PanelVisibility) {
+            if (F.RunRectLightVisibility) {
+                for (GraphTexture& Filtered : Targets.RectLightVisibility) {
                     Builder.ReadTexture(Filtered);
                 }
             }
@@ -283,31 +351,31 @@ void Renderer::ImplState::DrawOpaqueViews(
     const FrameState& F,
     const PbrPushConstants& Push
 ) {
-    const std::array<rhi::GraphicsPipelineHandle, interop::MainViewCount> MainViewPipelines{
+    const std::array<rhi::GraphicsPipelineHandle, MainBucketCount> MainBucketPipelines{
         F.SurfacePipelines->PbrWithoutToonSingleSidedPipeline,
         F.SurfacePipelines->PbrWithoutToonDoubleSidedPipeline,
         F.SurfacePipelines->PbrSingleSidedPipeline,
         F.SurfacePipelines->PbrDoubleSidedPipeline,
     };
-    const auto ForEachMainView = [&F](const auto& Draw) {
-        for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
-            if (F.MainViewHasInstances[MainView]) {
-                Draw(MainView, interop::IndirectViewMain0 + MainView);
+    const auto ForEachMainBucket = [&F](const auto& Draw) {
+        for (u32 MainBucket = 0; MainBucket < MainBucketCount; ++MainBucket) {
+            if (F.MainBucketHasInstances[MainBucket]) {
+                Draw(MainBucket, IndirectBucketMain0 + MainBucket);
                 if (F.RunOcclusionCulling) {
-                    Draw(MainView, interop::IndirectViewMainLate0 + MainView);
+                    Draw(MainBucket, IndirectBucketMainLate0 + MainBucket);
                 }
             }
         }
     };
-    ForEachMainView([&](u32 MainView, u32 ViewSlot) {
-        DrawIndirectView(PassCommand, F, MainViewPipelines[MainView], Push, ViewSlot);
+    ForEachMainBucket([&](u32 MainBucket, u32 BucketIndex) {
+        DrawIndirectBucket(PassCommand, F, MainBucketPipelines[MainBucket], Push, BucketIndex);
     });
-    if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
+    if (ActiveScene.PostProcess.VisualizationMode == VisualizationMode::Wireframe &&
         F.SurfacePipelines->PbrWireframePipeline.IsValid()) {
         PbrPushConstants WireframePush = Push;
-        WireframePush.PassFlags = interop::PassFlagWireframe;
-        ForEachMainView([&](u32, u32 ViewSlot) {
-            DrawIndirectView(PassCommand, F, F.SurfacePipelines->PbrWireframePipeline, WireframePush, ViewSlot);
+        WireframePush.PassFlags = PassFlagWireframe;
+        ForEachMainBucket([&](u32, u32 BucketIndex) {
+            DrawIndirectBucket(PassCommand, F, F.SurfacePipelines->PbrWireframePipeline, WireframePush, BucketIndex);
         });
     }
 }
@@ -327,7 +395,7 @@ void Renderer::ImplState::AddCharacterOutlinePass(FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
-            DrawIndirectView(PassCommand, F, Pipelines.CharacterOutlinePipeline, Push, interop::IndirectViewOutline);
+            DrawIndirectBucket(PassCommand, F, Pipelines.CharacterOutlinePipeline, Push, IndirectBucketOutline);
         }
     );
 }
@@ -351,8 +419,7 @@ void Renderer::ImplState::AddToonSeeThroughPass(FrameState& F) {
             }
             ReadShadowMaps(F, Builder);
             PbrPushConstants Push = ReadPbrGeometry(F, Builder);
-            Push.PassFlags =
-                interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth | interop::PassFlagNoScreenSpaceTextures;
+            Push.PassFlags = PassFlagSeeThrough | PassFlagNoSceneDepth | PassFlagNoScreenSpaceTextures;
             return Push;
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
@@ -499,7 +566,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, std::vector<E
                 Builder.ReadBuffer(VolumetricFog.FogIntegrated);
             }
             PbrPushConstants Push = ReadPbrGeometry(F, Builder);
-            Push.PassFlags = interop::PassFlagNoScreenSpaceTextures | interop::PassFlagApplyFog;
+            Push.PassFlags = PassFlagNoScreenSpaceTextures | PassFlagApplyFog;
             return Push;
         },
         [this, &F, Draws = std::move(Draws)](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {

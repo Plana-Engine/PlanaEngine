@@ -223,7 +223,7 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
     core::Json SkippedJson = core::Json::MakeArray();
     if (!Found->ScenePath.empty() || !Edits->IsEmpty()) {
         const core::Result<std::vector<core::Uuid>> Skipped =
-            TargetRuntime.LoadSceneWithEdits(Found->ScenePath, *std::move(Edits));
+            TargetRuntime.OpenSceneForEditing(Found->ScenePath, *std::move(Edits));
         if (!Skipped) {
             return core::Fail(Skipped.error());
         }

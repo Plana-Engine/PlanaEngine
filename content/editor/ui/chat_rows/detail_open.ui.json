@@ -17,6 +17,7 @@
     {
       "name": "header",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -27,9 +28,6 @@
           "align_items": "FlexStart",
           "flex_direction": "Column",
           "padding_left": "2px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.chat_toggle"
@@ -64,23 +62,43 @@
     {
       "name": "text",
       "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
         "ChildOf": {
           "parent": "row"
         },
         "Node": {
-          "margin_left": "16px"
+          "flex_direction": "Column",
+          "margin_left": "16px",
+          "overflow_x": "Clip"
         },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+        "TextInput": {
+          "max_characters": 65536,
+          "multi_line": true,
+          "read_only": true,
+          "style": "editor_field"
         },
         "UiBind": {
           "bindings": [
             {
               "from": "item.text",
-              "to": "Text.args.text"
+              "to": "TextInput.text"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "text_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "text"
+        },
+        "Text": {
+          "style": "editor_body"
         }
       }
     }

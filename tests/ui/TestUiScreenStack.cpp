@@ -30,7 +30,7 @@ constexpr const char* Hud = R"({
     {"name": "hud_map", "components": {
       "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "ZIndex": {"value": 10},
       "Button": {"style": "button"},
       "UiAction": {"name": "hud.map"}}}
@@ -48,13 +48,13 @@ constexpr const char* Pause = R"({
     {"name": "pause_resume", "components": {
       "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "pause.resume"}}},
     {"name": "pause_options", "components": {
       "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "pause.options"}}}
   ]
@@ -70,7 +70,7 @@ constexpr const char* Options = R"({
     {"name": "options_back", "components": {
       "ChildOf": {"parent": "root"},
       "Node": {"position_type": "Absolute", "left": "700px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "options.back"}}}
   ]
@@ -81,7 +81,7 @@ constexpr core::Vec2 OnFirstButton{300.0f, 150.0f};
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return test::ValueOf(std::move(Parsed));
+    return test::ValueOf(Parsed);
 }
 
 struct StackWorld {
@@ -139,7 +139,7 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     Test.Open(HudPath, Hud);
 
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"hud.map"_id});
-    const ui::UiInputUse HudKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true, .ConfirmPressed = true});
+    const ui::UiInputResult HudKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true, .ConfirmPressed = true});
     CHECK_FALSE(HudKeys.NavigationUsed);
     CHECK_FALSE(HudKeys.AllInputUsed);
     CHECK(HudKeys.Actions.empty());
@@ -153,7 +153,7 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     CHECK_FALSE(Test.Focused().IsValid());
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("pause_resume"));
-    const ui::UiInputUse MenuKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    const ui::UiInputResult MenuKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(MenuKeys.NavigationUsed);
     CHECK(MenuKeys.AllInputUsed);
     CHECK(Test.Focused() == Test.Find("pause_options"));

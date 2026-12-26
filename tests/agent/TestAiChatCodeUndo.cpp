@@ -48,7 +48,7 @@ void Git(const std::filesystem::path& Directory, std::vector<std::string> Argume
     );
     platform::ChildProcess Process;
     const core::Result<void> Started = Process.Start(
-        platform::ProcessLaunchRequest{
+        platform::ProcessLaunchOptions{
             .ExecutablePath = platform::FindExecutableOnPath("git"),
             .Arguments = std::move(Arguments),
         },
@@ -60,7 +60,7 @@ void Git(const std::filesystem::path& Directory, std::vector<std::string> Argume
     while (!ExitCode.has_value() && std::chrono::steady_clock::now() < Deadline) {
         Process.TakeOutputLines();
         Process.TakeErrorLines();
-        ExitCode = Process.GetExitCode();
+        ExitCode = Process.TryGetExitCode();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     REQUIRE(ExitCode == 0);

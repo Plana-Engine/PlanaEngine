@@ -128,8 +128,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
         "m.gltf",
         "--model-prefix",
         "engine://models/m",
-        "--no-lods",
-        "--no-mips",
         "--force",
         "--json",
     });
@@ -139,8 +137,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
     CHECK(Full->LogicalPrefix == "engine://models/x");
     CHECK(Full->ModelPath == "m.gltf");
     CHECK(Full->ModelPrefix == "engine://models/m");
-    CHECK_FALSE(Full->GenerateLods);
-    CHECK_FALSE(Full->GenerateMipmaps);
     CHECK(Full->ForceRecook);
     CHECK(Full->PrintJson);
     CHECK_FALSE(Full->ShowHelp);
@@ -149,7 +145,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
     REQUIRE(Short);
     CHECK(Short->InputPath == "a.gltf");
     CHECK(Short->OutputCookedDirectory == "content/cooked");
-    CHECK(Short->GenerateLods);
     CHECK_FALSE(Short->PrintJson);
 
     const core::Result<cooker::CookerCliOptions> Help = Parse({"--json", "-h", "--bogus"});
@@ -223,6 +218,22 @@ TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][t
     REQUIRE_FALSE(Bad);
     CHECK(Bad.error().Code == core::ErrorCode::InvalidData);
     CHECK(Bad.error().Message.find("bad.png: ") != std::string::npos);
+}
+
+TEST_CASE("The missing part of a cut-off picture is black, not whatever the memory held", "[cooker][texture]") {
+    constexpr usize Size = 64;
+    std::vector<u8> Tga(18, 0u);
+    Tga[2] = 2u;  // Uncompressed RGB.
+    Tga[12] = static_cast<u8>(Size);
+    Tga[14] = static_cast<u8>(Size);
+    Tga[16] = 24u;
+    Tga.insert(Tga.end(), Size, 200u);
+    const core::Result<cooker::DecodedImageRgba> Image = cooker::DecodeImageBytes(Tga);
+    REQUIRE(Image);
+    REQUIRE(Image->PixelsRgba8.size() == Size * Size * 4u);
+    CHECK(std::ranges::all_of(Image->PixelsRgba8, [](u8 Channel) {
+        return Channel == 0u || Channel == 200u || Channel == 255u;
+    }));
 }
 
 TEST_CASE("Audio decoding and cooking fail with the reason", "[cooker][audio]") {
@@ -576,7 +587,7 @@ TEST_CASE("A mesh without UVs still gets unit tangents along its surface", "[coo
     );
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -730,6 +741,59 @@ TEST_CASE("glTF and VMD cooking name a missing or unreadable input", "[cooker]")
     REQUIRE_FALSE(Short);
     CHECK(Short.error().Code == core::ErrorCode::InvalidData);
     CHECK(Short.error().Message.find("dance.vmd: not a VMD file") != std::string::npos);
+}
+
+TEST_CASE("A glTF cook refuses an accessor that reaches past its data", "[cooker]") {
+    test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_accessor");
+    const std::string Source = (Temporary.Path / "triangle.gltf").string();
+    const std::string Out = (Temporary.Path / "cooked").string();
+    const auto CheckRefused = [&](std::string_view Right, std::string_view Wrong, std::string_view Reason) {
+        WriteTriangleGltf(Temporary.Path);
+        const core::Result<std::string> Text = platform::ReadFileText(Source);
+        REQUIRE(Text);
+        std::string Damaged = *Text;
+        const usize At = Damaged.find(Right);
+        REQUIRE(At != std::string::npos);
+        WriteFile(Source, Damaged.replace(At, Right.size(), Wrong));
+        INFO(Wrong);
+        CheckFails(
+            cooker::CookGltfFile(Source, Out, {.GenerateLods = false, .GenerateMipmaps = false}),
+            core::ErrorCode::InvalidData,
+            Reason
+        );
+    };
+    CheckRefused(R"("bufferView": 0)", R"("bufferView": 9)", "buffer view 9 does not exist");
+    CheckRefused(R"("buffer": 0)", R"("buffer": 3)", "buffer view 0 does not exist");
+    CheckRefused(R"("byteLength": 36)", R"("byteLength": 3600)", "past the end of its buffer");
+    CheckRefused(R"("byteLength": 36)", R"("byteLength": 35)", "accessor 0");
+    CheckRefused(R"("count": 3)", R"("count": 4)", "accessor 0");
+    CheckRefused(R"("count": 3)", R"("count": 4611686018427387904)", "accessor 0");
+    CheckRefused(R"("bufferView": 0, )", R"("bufferView": 0, "byteOffset": 100000, )", "accessor 0");
+    CheckRefused(
+        R"("bufferView": 0, )",
+        R"("sparse": {"count": 9, "indices": {"bufferView": 1, "componentType": 5123},
+                      "values": {"bufferView": 0}}, )",
+        "accessor 0"
+    );
+}
+
+TEST_CASE("A glTF cook refuses a triangle or a material that names what is not there", "[cooker]") {
+    test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_index");
+    const std::string Source = (Temporary.Path / "triangle.gltf").string();
+    const std::string Out = (Temporary.Path / "cooked").string();
+    const cooker::GltfCookOptions Options{.GenerateLods = false, .GenerateMipmaps = false};
+    constexpr std::string_view Glowing = R"("materials": [{"emissiveFactor": [1, 1, 1]}],)";
+
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        Glowing,
+        60000u
+    );
+    CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "out of vertex bounds");
+
+    WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 7}])", Glowing);
+    CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "material 7");
 }
 
 TEST_CASE("VMD baking names what is wrong with the motion bytes", "[cooker][anim]") {

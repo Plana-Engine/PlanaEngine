@@ -1,7 +1,10 @@
 #include "ShaderCache.h"
 
+#include <algorithm>
 #include <format>
+#include <ranges>
 #include <span>
+#include <utility>
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
@@ -64,14 +67,6 @@ struct FileHeader {
     return Parsed;
 }
 
-[[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
-    if (!Bytes) {
-        return std::nullopt;
-    }
-    return HashText(core::AsText(*Bytes));
-}
-
 }  // namespace
 
 u64 HashText(std::string_view Text) noexcept {
@@ -80,43 +75,54 @@ u64 HashText(std::string_view Text) noexcept {
 
 std::filesystem::path EntryPath(
     const std::filesystem::path& Directory,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Options,
     std::string_view SlangBuildTag
 ) {
     std::string Key = std::format(
         "{}\n{}\n{}\n{}\n{}\n{}\n",
         SlangBuildTag,
-        Request.ModuleName,
-        Request.SourcePath,
-        Request.EntryPoint,
-        core::EnumName(Request.Stage),
-        Request.SourcePath.empty() ? std::to_string(HashText(Request.SourceCode)) : std::string{}
+        Options.ModuleName,
+        Options.SourcePath,
+        Options.EntryPoint,
+        core::EnumName(Options.Stage),
+        Options.SourcePath.empty() ? std::to_string(HashText(Options.SourceCode)) : std::string{}
     );
-    for (const std::string& SearchPath : Request.SearchPaths) {
+    for (const std::string& SearchPath : Options.SearchPaths) {
         Key += SearchPath;
         Key += '\n';
     }
     return Directory / std::format("{:016x}.shader", HashText(Key));
 }
 
-std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource) {
+const core::Result<SourceText>& SourceTexts::Read(const std::string& Path) {
+    const std::scoped_lock Lock(Mutex);
+    if (const auto Known = Texts.find(Path); Known != Texts.end()) {
+        return Known->second;
+    }
+    core::Result<std::string> Content = platform::ReadFileText(platform::Utf8ToPath(Path));
+    if (!Content) {
+        return Texts.emplace(Path, core::Fail(std::move(Content).error())).first->second;
+    }
+    const u64 Hash = HashText(*Content);
+    return Texts.emplace(Path, SourceText{.Content = std::move(*Content), .Hash = Hash}).first->second;
+}
+
+std::optional<Entry> Load(const std::filesystem::path& Path) {
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
     if (!Bytes) {
         return std::nullopt;
     }
-    std::optional<Entry> Parsed = ParseEntry(*Bytes);
-    if (!Parsed || Parsed->Sources.empty() || Parsed->Sources.front().Path != MainSource.Path ||
-        Parsed->Sources.front().ContentHash != MainSource.ContentHash) {
-        return std::nullopt;
+    return ParseEntry(*Bytes);
+}
+
+bool IsCurrent(const Entry& Value, const SourceFile& MainSource, SourceTexts& Files) {
+    if (Value.Sources.empty() || Value.Sources.front() != MainSource) {
+        return false;
     }
-    for (usize Index = 1; Index < Parsed->Sources.size(); ++Index) {
-        const SourceFile& Source = Parsed->Sources[Index];
-        const std::optional<u64> Current = HashFile(platform::Utf8ToPath(Source.Path));
-        if (!Current || *Current != Source.ContentHash) {
-            return std::nullopt;
-        }
-    }
-    return Parsed;
+    return std::ranges::all_of(Value.Sources | std::views::drop(1), [&Files](const SourceFile& Source) {
+        const core::Result<SourceText>& Current = Files.Read(Source.Path);
+        return Current && Current->Hash == Source.ContentHash;
+    });
 }
 
 core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value) {

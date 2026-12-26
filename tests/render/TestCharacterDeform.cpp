@@ -13,7 +13,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/GpuAssetCache.h"
@@ -138,7 +138,7 @@ struct Pose {
 struct ColumnStage {
     test::ScopedTemporaryDirectory Temporary{"plana_character_deform_test"};
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
     std::vector<asset::MeshLease> Meshes;
@@ -224,8 +224,10 @@ struct ColumnStage {
         render::RenderObject Object = MakeObject(DeformedColumn, Position);
         Object.HasSkinning = true;
         Object.BoneCount = 2;
-        Object.BonePaletteOffset = AppendPalette(Scene.BonePalettes, Current);
-        Object.PreviousBonePaletteOffset = AppendPalette(Scene.PreviousBonePalettes, Previous);
+        Object.BonePaletteOffset = AppendPalette(Scene.Poses.To, Current);
+        Object.PreviousBonePaletteOffset = AppendPalette(Scene.PreviousPoses.To, Previous);
+        Scene.Poses.From = Scene.Poses.To;
+        Scene.PreviousPoses.From = Scene.PreviousPoses.To;
         Object.HasPreviousTransform = true;
         Object.PreviousWorldPosition = Position;
         Object.MorphChannelOffset = static_cast<u32>(Scene.MorphChannels.size());
@@ -318,6 +320,39 @@ TEST_CASE("Characters that share a mesh are each drawn in their own pose", "[ren
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("Frames between two ticks draw the pose between them", "[render][skinning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping pose blend test");
+    }
+    const core::WorldPosition64 Center{0.0, 0.0, 0.0};
+    const Pose Before = BentPose(-0.3f);
+    const Pose After = BentPose(0.9f);
+    render::RenderScene Between = ColumnStage::MakeScene();
+    ColumnStage::AddDeformed(Between, Center, After);
+    Between.Poses.From.reset();
+    const u32 Offset = ColumnStage::AppendPalette(Between.Poses.From, Before);
+    REQUIRE(Offset == Between.Objects.back().BonePaletteOffset);
+    // The second frame finds the bones of both ticks on the GPU.
+    for (const f32 Alpha : {0.25f, 0.75f}) {
+        CAPTURE(Alpha);
+        Between.Poses.Alpha = Alpha;
+        render::RenderScene Expected = ColumnStage::MakeScene();
+        const Pose Blended{
+            .LowerBone = Before.LowerBone + (After.LowerBone - Before.LowerBone) * Alpha,
+            .UpperBone = Before.UpperBone + (After.UpperBone - Before.UpperBone) * Alpha,
+        };
+        Stage.AddExpected(Expected, Center, Blended);
+        render::RenderScene Latest = ColumnStage::MakeScene();
+        Stage.AddExpected(Latest, Center, After);
+        const render::ImageRgba8 BetweenImage = Stage.Draw(Between);
+        CHECK(DifferentShare(BetweenImage, Stage.Draw(Expected)) <= EdgePixelShare);
+        CHECK(DifferentShare(BetweenImage, Stage.Draw(Latest)) > VisibleShare);
+    }
+    Stage.ShutdownCleanly();
+}
+
 TEST_CASE("A deformed character moves on the screen from its previous pose", "[render][skinning][taa]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ColumnStage Stage;
@@ -327,7 +362,7 @@ TEST_CASE("A deformed character moves on the screen from its previous pose", "[r
     const core::WorldPosition64 Center{0.0, 0.0, 0.0};
     const auto MakeScene = [] {
         render::RenderScene Scene = ColumnStage::MakeScene();
-        Scene.PostProcess.VisualizationMode = static_cast<u32>(render::VisualizationMode::MotionVectors);
+        Scene.PostProcess.VisualizationMode = render::VisualizationMode::MotionVectors;
         return Scene;
     };
     render::RenderScene Moving = MakeScene();
@@ -530,7 +565,7 @@ TEST_CASE("Characters are deformed only when they or their shadows can be seen",
     const core::WorldPosition64 BehindCamera{0.0, 0.0, 11.0};
     const auto MakeSunnyScene = [](const core::Vec3& ToSun) {
         render::RenderScene Scene = ColumnStage::MakeScene();
-        Scene.SunDirection = glm::normalize(ToSun);
+        Scene.DirectionToSun = glm::normalize(ToSun);
         Scene.Environment.SunIntensity = 3.0f;
         render::RenderObject Floor{};
         Floor.MeshKind = render::RenderMeshKind::Box;

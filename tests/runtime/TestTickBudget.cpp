@@ -41,7 +41,7 @@ TEST_CASE("Frames owing more than MaxTicksPerFrame ticks drop the rest and count
     REQUIRE(Engine.StepFrames(2) == 2);
 
     const runtime::RuntimeStats& Stats = Engine.GetStats();
-    CHECK(Stats.SimTicksExecuted == 6u);
+    CHECK(Engine.GetSimTick() == 6u);
     CHECK(Stats.LastFrameTicks == 3u);
     CHECK(Stats.MaxFrameTicks == 3u);
     CHECK(Stats.TimedTicks == 6u);

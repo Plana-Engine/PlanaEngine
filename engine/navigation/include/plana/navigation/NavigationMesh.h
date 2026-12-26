@@ -11,7 +11,7 @@
 #include "plana/core/Types.h"
 
 namespace plana::core {
-class JobSystem;
+class JobPool;
 }
 
 namespace plana::navigation {
@@ -37,7 +37,7 @@ public:
     [[nodiscard]] static core::Result<NavigationMesh> Build(
         std::span<const core::Vec3> Triangles,
         const NavigationMeshConfig& Config,
-        core::JobSystem* Jobs = nullptr,
+        core::JobPool* Jobs = nullptr,
         const NavigationMesh* Previous = nullptr,
         std::span<const u8> Cooked = {}
     );

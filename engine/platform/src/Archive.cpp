@@ -38,7 +38,7 @@ core::Result<void> UnpackArchive(
             std::format("cannot create {}: {}", PathToUtf8(Folder), Error.message())
         );
     }
-    const ProcessLaunchRequest Tar{
+    const ProcessLaunchOptions Tar{
         .ExecutablePath = FindTar(),
         .Arguments = {"-xf", PathToUtf8(Archive), "-C", PathToUtf8(Folder)},
     };

@@ -53,7 +53,7 @@ struct CommandTestEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-commands-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.GameContentRootDirectory = GameRoot.string();
@@ -422,12 +422,15 @@ TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected in
         Test.Click(Run.MinPixels + (Run.SizePixels * 0.5f));
         REQUIRE(Test.Engine.StepFrames(2) == 2);
     };
-    // The camera is no prefab instance yet, so there is nothing to make a variant of.
+    // The camera is no prefab instance yet, so the command is not among those to run.
     RunMakeVariant();
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    Test.Press(platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
     const core::Json Prefab{{"uuid", ProbeId.ToString()}, {"path", "game://prefabs/my_probe.prefab.json"}};
-    REQUIRE(Test.Commands.Invoke("prefab_create", Prefab, agent::EditSource::Human()).has_value());
+    REQUIRE(Test.Commands.Invoke("prefab_create", Prefab, agent::EditSource::Person()).has_value());
     Test.Session.SelectEntity(World.FindEntityByUuid(ProbeId));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     RunMakeVariant();
@@ -470,7 +473,7 @@ struct UnsavedYard {
         std::ofstream(GameRoot.Path / "scenes" / "yard.scene.json") << core::ToCanonicalJsonText(Scene);
         REQUIRE(Test.Session.Initialize(Test.Commands, Config));
         REQUIRE(Test.Session.LoadScene(YardPath).has_value());
-        Move(YardPostUuid, agent::EditSource::Human());
+        Move(YardPostUuid, agent::EditSource::Person());
         Move(YardLampUuid, agent::EditSource::Agent("chat"));
         REQUIRE(Test.Engine.StepFrames(2) == 2);
     }
@@ -651,7 +654,7 @@ TEST_CASE("plana::editor closing with an unsaved new scene asks for its file", "
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
     Yard.RunMenuRow("empty scene");
     REQUIRE(Yard.Test.Engine.GetLoadedScenePath().empty());
-    REQUIRE(Yard.Test.Commands.Invoke("entity_spawn", {{"name", "Bench"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("entity_spawn", {{"name", "Bench"}}, agent::EditSource::Person()).has_value());
     REQUIRE(Yard.CloseWindow());
     Yard.ClickNode("dialog_confirm");
     REQUIRE(Yard.Test.Session.FindShellNode("dialog_field").has_value());
@@ -677,7 +680,7 @@ TEST_CASE("plana::editor asks to restore the edits a crash left unsaved", "[edit
     const editor::EditorConfig Config{
         .StartPaused = true,
         .AiChatStateDirectory = platform::PathToUtf8(ChatRoot.Path / "ai_chat"),
-        .KeepUnsavedEdits = true,
+        .AutosaveUnsavedEdits = true,
     };
     UnsavedYard Yard;
     REQUIRE(Yard.Test.Started);
@@ -723,10 +726,10 @@ TEST_CASE("plana::editor keeps the edits of a prefab window apart from the scene
         editor::EditorConfig{
             .StartPaused = true,
             .AiChatStateDirectory = platform::PathToUtf8(ChatRoot.Path / "ai_chat_2"),
-            .KeepUnsavedEdits = true,
+            .AutosaveUnsavedEdits = true,
         }
     ));
-    REQUIRE(Test.Commands.Invoke("entity_spawn", {{"name", "Extra"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Test.Commands.Invoke("entity_spawn", {{"name", "Extra"}}, agent::EditSource::Person()).has_value());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(std::filesystem::exists(ChatRoot.Path / "ai_chat_2" / "unsaved_edits_engine.json"));
     CHECK_FALSE(std::filesystem::is_empty(ChatRoot.Path / "unsaved_window_edits"));

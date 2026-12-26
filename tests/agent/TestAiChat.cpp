@@ -160,6 +160,13 @@ TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[a
     CHECK(
         StripAiChatContextLines("[Plana Editor instructions] Be brief.\n\n[Plana Editor] game=a\n\nhello") == "hello"
     );
+    CHECK(
+        StripAiChatContextLines(
+            "[Plana Editor instructions] Be brief.\nNo tables.\n[Plana Editor instructions end]\n\n[Plana Editor] "
+            "game=a\n\nhello"
+        ) == "hello"
+    );
+    CHECK(StripAiChatContextLines("[Plana Editor] game=a\n\n[Plana Editor notice] built\nin 3 s").empty());
     CHECK(StripAiChatContextLines("plain text") == "plain text");
     CHECK(StripAiChatContextLines("[Plana Editor] only a header").empty());
 }
@@ -307,7 +314,8 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(Replies.size() == 1u);
     CHECK(
         Replies[0].Text ==
-        "Echo: [Plana Editor instructions] Be brief.\n\n[Plana Editor] scene=engine://scenes/a.scene.json\n\n"
+        "Echo: [Plana Editor instructions] Be brief.\n[Plana Editor instructions end]\n\n[Plana Editor] "
+        "scene=engine://scenes/a.scene.json\n\n"
         "블럭을 쌓아 줘"
     );
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolCall).size() == 1u);
@@ -394,7 +402,7 @@ TEST_CASE("AI chat gives its instructions as the system prompt to an agent that 
 
 TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context use", "[agent][ai_chat]") {
     const auto StepsOf = [](const plana::agent::AiChatSession& Session, plana::u32 Turn) {
-        return std::ranges::count(Session.GetEntries(), Turn, &AiChatEntry::StepOfTurn);
+        return std::ranges::count(Session.GetEntries(), Turn, &AiChatEntry::FoldedIntoTurn);
     };
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
@@ -406,10 +414,10 @@ TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context
     CHECK(StepsOf(Session, 1u) == 6);  // two calls, two results and what was said before each
     const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
     REQUIRE(Replies.size() == 3u);
-    CHECK(Replies[1].StepOfTurn == 1u);
-    CHECK(Replies[2].StepOfTurn == 0u);
+    CHECK(Replies[1].FoldedIntoTurn == 1u);
+    CHECK(Replies[2].FoldedIntoTurn == 0u);
     CHECK(Replies[2].Text == "The box is gone from the scene, so nothing was moved.");
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::User)[0].StepOfTurn == 0u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User)[0].FoldedIntoTurn == 0u);
     const plana::agent::AiChatContextUse Use = plana::test::ValueOf(Session.TryGetContextUse());
     CHECK(Use.UsedTokens == 90000u);
     CHECK(Use.WindowTokens == 200000u);
@@ -564,7 +572,7 @@ TEST_CASE("AI chat continues a saved conversation or says that it cannot", "[age
     REQUIRE(Users.size() == 1u);
     CHECK(Users[0].Text == "earlier question");  // replayed, context header hidden
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[0].Text == "earlier answer");
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].StepOfTurn == 1u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].FoldedIntoTurn == 1u);
     CHECK(Session.GetSessionId() == "fake-session-1");
     Session.Stop();
 
@@ -658,7 +666,10 @@ TEST_CASE("What waited for an agent that did not start reaches it once it runs",
     REQUIRE_FALSE(Session.Start(Missing));
     Session.SendEngineNotice("build result");
     Session.QueuePersonMessages({"sent during the build"});
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::Status).back().Text == "Engine: build result");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User).empty());
+    REQUIRE(Session.GetWaitingMessages().size() == 2u);
+    CHECK(Session.GetWaitingMessages()[0].Text == "build result");
+    CHECK_FALSE(Session.GetWaitingMessages()[0].FromPerson);
 
     REQUIRE(Session.Start(MakeFakeConfig()));
     REQUIRE(PollUntil(Session, [&] {
@@ -668,6 +679,64 @@ TEST_CASE("What waited for an agent that did not start reaches it once it runs",
     REQUIRE(Replies.size() == 2u);
     CHECK(Replies[0].Text.ends_with("build result"));
     CHECK(Replies[1].Text.ends_with("sent during the build"));
+    CHECK(std::ranges::contains(Session.GetEntries(), "Engine: build result", &AiChatEntry::Text));
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User).size() == 1u);
+}
+
+TEST_CASE("A message sent during a reply joins the conversation after that reply", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    REQUIRE(Session.Start(MakeFakeConfig()));
+    CHECK(Session.IsOpening());
+    Session.Send("wait for me");
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsAnswering();
+    }));
+    CHECK_FALSE(Session.IsOpening());
+    const plana::u64 Revision = Session.GetEntriesRevision();
+    Session.Send("then this");
+    CHECK(Session.GetEntriesRevision() != Revision);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User).size() == 1u);
+
+    constexpr std::string_view Plan =
+        R"({"method":"session/update","params":{"update":{"sessionUpdate":"plan","entries":[)"
+        R"({"content":"Look","status":"completed"},{"content":"Build","status":"in_progress"}]}}})";
+    Session.ApplyOutputLine(Plan);
+    CHECK(Session.GetCurrentStep() == "Build");
+
+    Session.Interrupt();
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(Session.GetCurrentStep().empty());
+    const std::vector<AiChatEntry>& Entries = Session.GetEntries();
+    const auto Stopped = std::ranges::find(Entries, "Stopped", &AiChatEntry::Text);
+    const auto Second = std::ranges::find(Entries, "then this", &AiChatEntry::Text);
+    REQUIRE(Second != Entries.end());
+    CHECK(Stopped < Second);
+}
+
+TEST_CASE("The agent's own commands go out as typed", "[agent][ai_chat]") {
+    using plana::agent::IsAiChatCommand;
+    CHECK(IsAiChatCommand("/compact"));
+    CHECK(IsAiChatCommand("/compact keep the plan"));
+    CHECK_FALSE(IsAiChatCommand("/ or not"));
+    CHECK_FALSE(IsAiChatCommand("/home/me/rock.png"));
+    CHECK_FALSE(IsAiChatCommand("compact"));
+
+    plana::agent::AiChatSession Session;
+    plana::agent::AiChatConfig Config = MakeFakeConfig();
+    Config.Instructions = "Be brief.\nNo tables.";
+    REQUIRE(Session.Start(Config));
+    Session.Send("/compact", "[Plana Editor] game=a");
+    Session.Send("hello", "[Plana Editor] game=a");
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
+    REQUIRE(Replies.size() == 2u);
+    CHECK(Replies[0].Text.ends_with("/compact"));
+    CHECK_FALSE(Replies[0].Text.contains("[Plana Editor"));
+    CHECK(Replies[1].Text.contains("No tables."));
 }
 
 TEST_CASE("A permission question shows all that the tool would do", "[agent][ai_chat]") {
@@ -785,7 +854,7 @@ TEST_CASE("AI chat says when the agent cannot reach the game", "[agent][ai_chat]
 
 TEST_CASE("AI chat takes the first of an agent's commands that is on this PC", "[agent][ai_chat]") {
     plana::agent::AiChatAgentConfig Agent = MakeFakeConfig().Agent;
-    const plana::platform::ProcessLaunchRequest Found =
+    const plana::platform::ProcessLaunchOptions Found =
         plana::test::ValueOf(plana::agent::FindAiChatAgentOnPath(Agent));
     CHECK(std::filesystem::path(Found.ExecutablePath).stem() == "plana_test_fake_acp_agent");
     Agent.Commands.pop_back();
@@ -821,9 +890,9 @@ TEST_CASE("AI chat restart keeps the arguments but reopens the current scene", "
         std::vector<std::string>{"--editor", "--ai-chat-dir", "b"}
     );
 
-    CHECK(plana::agent::RebuildTargetsForExecutable("plana") == std::vector<std::string>{"plana_cli"});
+    CHECK(plana::agent::ListRebuildTargets("plana") == std::vector<std::string>{"plana_cli"});
     CHECK(
-        plana::agent::RebuildTargetsForExecutable("third_person_sample") ==
+        plana::agent::ListRebuildTargets("third_person_sample") ==
         std::vector<std::string>{"third_person_sample", "plana_cli"}
     );
 
@@ -834,56 +903,32 @@ TEST_CASE("AI chat restart keeps the arguments but reopens the current scene", "
     std::filesystem::remove_all(BuildTree);
 }
 
-TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][ai_chat]") {
-    const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_restart");
-    std::filesystem::create_directories(Directory);
-    plana::agent::AiChatRestartPlan Plan;
-    Plan.Executable = "C:/Plana Engine/bin/third_person_sample.exe";
-    Plan.Arguments = {"--editor", "--scene", "game://scenes/a b.scene.json"};
-    Plan.ScenePath = "game://scenes/a b.scene.json";
-    Plan.LogPath = (Directory / "rebuild.log").string();
-    Plan.ResultPath = (Directory / "restart_result.json").string();
-    Plan.PersonMessages = {"총 쏴 봐", "고마워"};
-    const std::string PlanPath = (Directory / "restart_plan.json").string();
-    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
+TEST_CASE("What a restart hands over reaches the next engine once", "[agent][ai_chat]") {
+    const plana::test::ScopedTemporaryDirectory Directory("ai_chat_restart_프라나");
+    const std::filesystem::path File = Directory.Path / "restart.json";
+    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestart(File)).has_value());
 
-    const plana::core::Json Written = plana::test::ReadJsonFile(PlanPath);
-    CHECK(Written["argument_line"] == R"(--editor --scene "game://scenes/a b.scene.json")");
-    CHECK(Written["arguments"].Size() == 3u);
-
-    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath)).has_value());
-
-    std::ofstream(Plan.LogPath) << "[1/2] Building\nGameModule.cpp(12): error C2065: 'Speed': undeclared identifier\n";
-    std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 1})";
-    const std::optional<plana::agent::AiChatRestartInfo> Taken =
-        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
+    plana::agent::AiChatRestart Quitting;
+    Quitting.ScenePath = "game://scenes/a b.scene.json";
+    Quitting.PersonMessages = {"총 쏴 봐", "고마워"};
+    REQUIRE(plana::agent::WriteAiChatRestart(File, Quitting));
+    const std::optional<plana::agent::AiChatRestart> Taken =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestart(File));
     REQUIRE(Taken.has_value());
-    const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
-    CHECK(Info.BuildExitCode == 1);
-    CHECK(Info.ScenePath == "game://scenes/a b.scene.json");
-    CHECK(Info.BuildLogTail.find("error C2065") != std::string::npos);
-    CHECK_FALSE(Info.EngineStopped);
-    CHECK(Info.PersonMessages == Plan.PersonMessages);  // the person's queued messages go out after the result
-    const std::string Message = plana::agent::BuildAiChatRestartMessage(Info);
-    CHECK(Message.find("FAILED") != std::string::npos);
-    CHECK(Message.find("error C2065") != std::string::npos);
-    CHECK(Message.find("stopped it") == std::string::npos);
-    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath)).has_value());  // taken once
+    plana::agent::AiChatRestart Next = Taken.value_or(plana::agent::AiChatRestart{});
+    CHECK(Next.ScenePath == "game://scenes/a b.scene.json");
+    CHECK_FALSE(Next.EngineStopped);
+    CHECK(Next.PersonMessages == Quitting.PersonMessages);  // the person's queued messages go out after the result
+    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestart(File)).has_value());  // taken once
 
-    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
-    std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 0, "engine_stopped": true})";
-    const std::optional<plana::agent::AiChatRestartInfo> Stopped =
-        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
-    REQUIRE(Stopped.has_value());
-    CHECK(plana::test::ValueOf(Stopped).EngineStopped);
-    const std::string Success =
-        plana::agent::BuildAiChatRestartMessage(Stopped.value_or(plana::agent::AiChatRestartInfo{}));
-    CHECK(Success.find("succeeded") != std::string::npos);
-    CHECK(Success.find("stopped it") != std::string::npos);
-    std::filesystem::remove_all(Directory);
+    CHECK(plana::agent::BuildAiChatRestartMessage(Next).find("stopped it") == std::string::npos);
+    Next.EngineStopped = true;
+    const std::string Stopped = plana::agent::BuildAiChatRestartMessage(Next);
+    CHECK(Stopped.find("succeeded") != std::string::npos);
+    CHECK(Stopped.find("stopped it") != std::string::npos);
 }
 
-TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches the AI", "[agent][ai_chat]") {
+TEST_CASE("The AI reads how a Fast Restart came back", "[agent][ai_chat]") {
     plana::agent::RebuildRestartSwitch Switch;
     Switch.SetAvailable(true);
     Switch.Request({.Fresh = true});
@@ -891,44 +936,35 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     REQUIRE(Requested.has_value());
     CHECK(plana::test::ValueOf(Requested).Fresh);
 
-    const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_fast_restart");
-    std::filesystem::create_directories(Directory);
-    plana::agent::AiChatRestartPlan Plan;
-    Plan.Executable = "C:/Plana Engine/bin/horror_sample.exe";
-    Plan.Arguments = {"--editor"};
-    Plan.ScenePath = "game://scenes/hotel.scene.json";
-    Plan.FastRestartPath = (Directory / "fast_restart.json").string();
-    Plan.LogPath = (Directory / "rebuild.log").string();
-    Plan.ResultPath = (Directory / "restart_result.json").string();
-    const std::string PlanPath = (Directory / "restart_plan.json").string();
-    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
-    CHECK(plana::test::ReadJsonFile(PlanPath)["fast_restart_path"] == Plan.FastRestartPath);
-
-    std::ofstream(
-        Plan.ResultPath
-    ) << R"({"build_exit_code": 0, "engine_stopped": false, "build_sec": 12.4, "launched_unix_ms": 1797000000000})";
-    std::optional<plana::agent::AiChatRestartInfo> Taken =
-        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
+    const plana::test::ScopedTemporaryDirectory Directory("ai_chat_fast_restart");
+    const std::filesystem::path File = Directory.Path / "restart.json";
+    plana::agent::AiChatRestart Quitting;
+    Quitting.ScenePath = "game://scenes/hotel.scene.json";
+    Quitting.FastRestartPath = (Directory.Path / "fast_restart.json").string();
+    Quitting.BuildSec = 12.4;
+    Quitting.LaunchedUnixMs = 1797000000000;
+    REQUIRE(plana::agent::WriteAiChatRestart(File, Quitting));
+    const std::optional<plana::agent::AiChatRestart> Taken =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestart(File));
     REQUIRE(Taken.has_value());
-    plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
-    CHECK(Info.FastRestartPath == Plan.FastRestartPath);
-    CHECK(Info.BuildSec == 12.4);
-    CHECK(Info.LaunchedUnixMs == 1797000000000);
+    plana::agent::AiChatRestart Next = Taken.value_or(plana::agent::AiChatRestart{});
+    CHECK(Next.FastRestartPath == Quitting.FastRestartPath);
+    CHECK(Next.BuildSec == 12.4);
+    CHECK(Next.LaunchedUnixMs == 1797000000000);
 
-    Info.StartSec = 3.5;
-    Info.RestoreMs = 41.0;
-    Info.Dropped = {"Door.old_flag: no such field in this build"};
-    const std::string Message = plana::agent::BuildAiChatRestartMessage(Info);
+    Next.StartSec = 3.5;
+    Next.RestoreMs = 41.0;
+    Next.Dropped = {"Door.old_flag: no such field in this build"};
+    const std::string Message = plana::agent::BuildAiChatRestartMessage(Next);
     CHECK(Message.find("where the game was") != std::string::npos);
     CHECK(Message.find("- Door.old_flag: no such field in this build") != std::string::npos);
     CHECK(Message.find("Times: build 12 s, start 3.5 s, restore 41 ms.") != std::string::npos);
 
-    Info.Dropped.clear();
-    Info.RestoreError = "scene file not found";
-    const std::string Failed = plana::agent::BuildAiChatRestartMessage(Info);
+    Next.Dropped.clear();
+    Next.RestoreError = "scene file not found";
+    const std::string Failed = plana::agent::BuildAiChatRestartMessage(Next);
     CHECK(Failed.find("started from its saved file") != std::string::npos);
     CHECK(Failed.find("scene file not found") != std::string::npos);
-    std::filesystem::remove_all(Directory);
 }
 
 namespace {
@@ -956,7 +992,8 @@ struct RebuildRun {
     std::filesystem::create_directories(Build);
     std::ofstream(Directory / "CMakeLists.txt") << std::format(
         "cmake_minimum_required(VERSION 3.28)\nproject(rebuild NONE)\nadd_custom_target(plana_cli)\n"
-        "add_custom_target(engine_under_build {})\n",
+        "include(\"{}/cmake/RebuildCommand.cmake\")\nadd_custom_target(engine_under_build {})\n",
+        RepositoryRoot.generic_string(),
         Command
     );
     plana::platform::ChildProcess Configure;
@@ -974,10 +1011,10 @@ struct RebuildRun {
                     {}
                 )
                 .has_value());
-    for (plana::i32 Attempt = 0; Attempt < 3000 && !Configure.GetExitCode().has_value(); ++Attempt) {
+    for (plana::i32 Attempt = 0; Attempt < 3000 && !Configure.TryGetExitCode().has_value(); ++Attempt) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    REQUIRE(Configure.GetExitCode() == std::optional<plana::i32>(0));
+    REQUIRE(Configure.TryGetExitCode() == std::optional<plana::i32>(0));
 
     RebuildRun Run;
     if (const auto Started = Rebuild.Start(RepositoryRoot, Build.string(), Directory / "rebuild.log"); !Started) {
@@ -996,7 +1033,8 @@ struct RebuildRun {
 
 TEST_CASE("A build beside the running engine tells whether the engine itself changed", "[agent][ai_chat]") {
     const plana::test::ScopedTemporaryDirectory Directory("ai_chat_rebuild");
-    plana::agent::AiChatRebuild Rebuild(MakeRunningExecutable(Directory.Path));
+    const std::filesystem::path Executable = MakeRunningExecutable(Directory.Path);
+    plana::agent::AiChatRebuild Rebuild(Executable);
 
     const RebuildRun GameOnly = RunRebuild(Rebuild, Directory.Path, "COMMAND ${CMAKE_COMMAND} -E echo game_code_built");
     CHECK(GameOnly.StartError.empty());
@@ -1087,56 +1125,6 @@ TEST_CASE("The AI reads the crash report of the run before", "[agent][ai_chat][c
     CHECK(Message.size() < 14000u);
     CHECK(plana::agent::BuildAiChatCrashMessage({}).find("left no report") != std::string::npos);
 }
-
-TEST_CASE("Rebuild and restart script builds, records the result and starts the engine again", "[agent][ai_chat]") {
-    const std::filesystem::path RepositoryRoot = std::filesystem::path(PLANA_TEST_CONTENT_DIR).parent_path();
-    const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_restart_script");
-    std::filesystem::create_directories(Directory);
-    const std::filesystem::path Marker = Directory / "restarted.txt";
-
-    plana::agent::AiChatRestartPlan Plan;
-    Plan.WaitProcessId = 0;
-    Plan.BuildDirectory = Directory.string();
-    Plan.Targets = {"plana_cli"};
-    Plan.Executable = "/bin/sh";
-    Plan.Arguments = {"-c", "echo restarted > \"$0\"", Marker.string()};
-    Plan.WorkingDirectory = Directory.string();
-    Plan.LogPath = (Directory / "rebuild.log").string();
-    Plan.ResultPath = (Directory / "restart_result.json").string();
-    const std::string PlanPath = (Directory / "restart_plan.json").string();
-    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
-
-    REQUIRE(setenv("PLANA_REBUILD_COMMAND", "echo 'fake.cpp(3): error C2143: boom'; exit 2", 1) == 0);
-    plana::platform::ChildProcess Script;
-    REQUIRE(
-        Script.Start(plana::agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath), {}).has_value()
-    );
-    std::optional<plana::i32> ExitCode;
-    for (plana::i32 Attempt = 0; Attempt < 1500 && !ExitCode.has_value(); ++Attempt) {
-        Script.TakeOutputLines();
-        Script.TakeErrorLines();
-        ExitCode = Script.GetExitCode();
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    REQUIRE(unsetenv("PLANA_REBUILD_COMMAND") == 0);
-    REQUIRE(ExitCode == std::optional<plana::i32>(0));
-    for (plana::i32 Attempt = 0; Attempt < 500 && !std::filesystem::exists(Marker); ++Attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    CHECK(std::filesystem::exists(Marker));
-
-    const std::optional<plana::agent::AiChatRestartInfo> Taken =
-        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
-    REQUIRE(Taken.has_value());
-    const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
-    CHECK(Info.BuildExitCode == 2);
-    CHECK(Info.BuildLogTail.find("error C2143: boom") != std::string::npos);
-    CHECK_FALSE(Info.EngineStopped);
-    std::string FirstLogLine;
-    std::getline(std::ifstream(Plan.LogPath), FirstLogLine);
-    CHECK(FirstLogLine == "fake.cpp(3): error C2143: boom");  // no engine to wait for: the log starts with the build
-    std::filesystem::remove_all(Directory);
-}
 #endif
 
 namespace {
@@ -1162,7 +1150,7 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     plana::platform::ChildProcess Process;
     if (!Process
              .Start(
-                 plana::platform::ProcessLaunchRequest{
+                 plana::platform::ProcessLaunchOptions{
                      .ExecutablePath = plana::platform::FindExecutableOnPath("git"),
                      .Arguments = std::move(Arguments),
                  },
@@ -1175,7 +1163,7 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     while (std::chrono::steady_clock::now() < Deadline) {
         Process.TakeOutputLines();
         Process.TakeErrorLines();
-        const std::optional<plana::i32> ExitCode = Process.GetExitCode();
+        const std::optional<plana::i32> ExitCode = Process.TryGetExitCode();
         if (ExitCode.has_value()) {
             return *ExitCode == 0;
         }
@@ -1225,11 +1213,11 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
         REQUIRE(Found != Checkpoint.Changed.end());
         return Found->Origin;
     };
-    CHECK(OriginOf("committed.txt") == plana::agent::AiChatFileOrigin::Committed);
-    CHECK(OriginOf("gone.txt") == plana::agent::AiChatFileOrigin::Committed);
-    CHECK(OriginOf("dirty.txt") == plana::agent::AiChatFileOrigin::Saved);
-    CHECK(OriginOf("new.txt") == plana::agent::AiChatFileOrigin::Missing);
-    CHECK(OriginOf("src/Added.cpp") == plana::agent::AiChatFileOrigin::Missing);
+    CHECK(OriginOf("committed.txt") == plana::agent::AiChatFileBefore::Committed);
+    CHECK(OriginOf("gone.txt") == plana::agent::AiChatFileBefore::Committed);
+    CHECK(OriginOf("dirty.txt") == plana::agent::AiChatFileBefore::SavedCopy);
+    CHECK(OriginOf("new.txt") == plana::agent::AiChatFileBefore::DidNotExist);
+    CHECK(OriginOf("src/Added.cpp") == plana::agent::AiChatFileBefore::DidNotExist);
 
     REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}));
     const std::vector<plana::agent::AiChatCodeCheckpoint> Loaded =

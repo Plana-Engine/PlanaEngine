@@ -35,6 +35,11 @@ struct DropLayer {
     const char* PassName;
     f32 BoxM;
     u32 MostDrops;
+    u32 MostFlakes;
+    // Far away, one of them stands for the many that a pixel cannot tell apart.
+    f32 RainRadiusM;
+    f32 SnowRadiusM;
+    f32 SandRadiusM;
     f32 NearestRainM;
     f32 NearestSnowM;
 };
@@ -42,10 +47,22 @@ struct DropLayer {
 constexpr std::array<DropLayer, 2> DropLayers{{
     {.PassName = "PrecipitationNearPass",
      .BoxM = 16.0f,
-     .MostDrops = 16000,
-     .NearestRainM = 0.3f,
+     .MostDrops = 45000,
+     .MostFlakes = 40000,
+     .RainRadiusM = 0.0014f,
+     .SnowRadiusM = 0.0045f,
+     .SandRadiusM = 0.0016f,
+     .NearestRainM = 1.2f,
      .NearestSnowM = 1.2f},
-    {.PassName = "PrecipitationFarPass", .BoxM = 64.0f, .MostDrops = 48000, .NearestRainM = 7.0f, .NearestSnowM = 7.0f},
+    {.PassName = "PrecipitationFarPass",
+     .BoxM = 64.0f,
+     .MostDrops = 80000,
+     .MostFlakes = 80000,
+     .RainRadiusM = 0.005f,
+     .SnowRadiusM = 0.02f,
+     .SandRadiusM = 0.008f,
+     .NearestRainM = 7.0f,
+     .NearestSnowM = 7.0f},
 }};
 // As Precipitation.slang draws them: the bolt itself and its branches.
 constexpr u32 LightningSegments = 64 + (5 * 16);
@@ -111,11 +128,14 @@ bool Renderer::ImplState::PrepareSkyCover(const FrameState& F, GpuSceneGlobals& 
 
 bool Renderer::ImplState::PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const f32 LevelSunlight = Environment.SunIntensity * std::max(F.SafeSun.y, 0.0f) * std::numbers::inv_pi_v<f32>;
-    Globals.CloudSunlightAndCover = core::Vec4{Environment.SunColor * LevelSunlight, Environment.CloudCover};
+    const f32 LevelSunlight =
+        Environment.SunIntensity * std::max(F.DirectionToSun.y, 0.0f) * std::numbers::inv_pi_v<f32>;
+    Globals.CloudSunlightAndCover = core::Vec4{Environment.SunColor * LevelSunlight, Environment.GetClosedCloudShare()};
     Globals.CloudTransmittance = Environment.CloudTransmittance;
     const f32 CloudLuminance = glm::dot(Environment.CloudColor, core::Vec3{0.2126f, 0.7152f, 0.0722f});
     Globals.CloudColor = core::Vec4{Environment.CloudColor / std::max(CloudLuminance, 1.0e-3f), 0.0f};
+    const core::Vec3 CloudTravelKm = ActiveScene.Weather.CloudTravelM * 0.001f;
+    Globals.CloudTravelKm = core::Vec4{CloudTravelKm.x, CloudTravelKm.z, 0.0f, 0.0f};
     Globals.GroundWetness = ActiveScene.Weather.GroundWetness;
     Globals.PuddleFill = ActiveScene.Weather.PuddleFill;
     Globals.SnowCover = ActiveScene.Weather.SnowCover;
@@ -156,8 +176,8 @@ void Renderer::ImplState::AddSkyCoverPass(const FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
             PassCommand.SetSceneViewport(SkyCoverTexels, SkyCoverTexels);
-            DrawIndirectView(PassCommand, F, Pipelines.CsmShadowDepthOnlyPipeline, Push, interop::IndirectViewSkyCover);
-            DrawIndirectView(PassCommand, F, Pipelines.CsmShadowPipeline, Push, interop::IndirectViewShadedSkyCover);
+            DrawIndirectBucket(PassCommand, F, Pipelines.CsmShadowDepthOnlyPipeline, Push, IndirectBucketSkyCover);
+            DrawIndirectBucket(PassCommand, F, Pipelines.CsmShadowPipeline, Push, IndirectBucketFragmentSkyCover);
         }
     );
 }
@@ -185,7 +205,7 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
         F,
         "PrecipitationSplashPass",
         PrecipitationPushConstants{
-            .TravelAndBoxM = core::Vec4{0.0f, 0.0f, 0.0f, SplashBoxM},
+            .TravelAndBoxM = core::Vec4{Falling.RainTravelM, SplashBoxM},
             .VelocityAndStreakSec = core::Vec4{Falling.RainVelocityMps, 0.0f},
             .Shape = PrecipitationSplash,
             .RadiusM = 0.03f,
@@ -200,7 +220,7 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
             PrecipitationPushConstants{
                 .TravelAndBoxM = core::Vec4{Falling.RainTravelM, Layer.BoxM},
                 .VelocityAndStreakSec = core::Vec4{Falling.RainVelocityMps, 1.0f / 48.0f},
-                .RadiusM = 0.0011f,
+                .RadiusM = Layer.RainRadiusM,
                 .Opacity = 0.5f,
                 .NearestM = Layer.NearestRainM,
             },
@@ -211,26 +231,26 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
             Layer.PassName,
             PrecipitationPushConstants{
                 .TravelAndBoxM = core::Vec4{Falling.SnowTravelM, Layer.BoxM},
-                .VelocityAndStreakSec = core::Vec4{Falling.SnowVelocityMps, 1.0f / 250.0f},
+                .VelocityAndStreakSec = core::Vec4{Falling.SnowVelocityMps, 1.0f / 90.0f},
                 .Shape = PrecipitationSnow,
-                .RadiusM = 0.0045f,
+                .RadiusM = Layer.SnowRadiusM,
                 .Opacity = 0.95f,
                 .NearestM = Layer.NearestSnowM,
             },
-            DropCountFor(Layer.MostDrops, Falling.SnowMmPerHour, MostSnowMmPerHour)
+            DropCountFor(Layer.MostFlakes, Falling.SnowMmPerHour, MostSnowMmPerHour)
         );
         AddPrecipitationPass(
             F,
             Layer.PassName,
             PrecipitationPushConstants{
                 .TravelAndBoxM = core::Vec4{Falling.AirTravelM, Layer.BoxM},
-                .VelocityAndStreakSec = core::Vec4{Falling.WindVelocityMps, 1.0f / 64.0f},
+                .VelocityAndStreakSec = core::Vec4{Falling.WindVelocityMps, 1.0f / 120.0f},
                 .Shape = PrecipitationSand,
-                .RadiusM = 0.0016f,
+                .RadiusM = Layer.SandRadiusM,
                 .Opacity = 0.7f,
                 .NearestM = Layer.NearestSnowM,
             },
-            DropCountFor(Layer.MostDrops, Falling.DustDensityPerM, MostDustPerM)
+            DropCountFor(Layer.MostFlakes, Falling.DustDensityPerM, MostDustPerM)
         );
     }
 }

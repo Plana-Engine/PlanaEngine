@@ -1463,6 +1463,7 @@
     {
       "name": "hit",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "scan_button"
         },
@@ -1471,17 +1472,11 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
+          "border_pixels": 2,
           "height": "56px",
           "justify_content": "Center",
           "padding_left": "24px",
           "padding_right": "24px"
-        },
-        "Panel": {
-          "style": "scan_frame_dim"
         },
         "UiAction": {
           "name": "ui_showcase.take_hit"

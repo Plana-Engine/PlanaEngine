@@ -28,6 +28,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from generate_toon_test_kit import smoothstep, to_byte  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 from png_writer import write_png  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -406,4 +407,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

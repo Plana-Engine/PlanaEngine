@@ -160,7 +160,7 @@ struct UdpTransport::Socket {
             nullptr,
             nullptr
         );
-        return ioctlsocket(Native, static_cast<long>(FIONBIO), &Enabled) == 0;
+        return ioctlsocket(Native, static_cast<LONG>(FIONBIO), &Enabled) == 0;
 #else
         const i32 Flags = fcntl(Native, F_GETFL, 0);
         return Flags >= 0 && fcntl(Native, F_SETFL, Flags | O_NONBLOCK) == 0;

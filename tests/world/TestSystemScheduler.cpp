@@ -34,7 +34,7 @@ struct BumpMessage {
 };
 
 struct StepClock {
-    static constexpr std::string_view ResourceName = "StepClock";
+    static constexpr bool IsEngineResource = true;
     plana::u64 Ticks = 0;
     plana::f64 ElapsedSec = 0.0;
 };
@@ -169,8 +169,11 @@ TEST_CASE("SystemScheduler stops a tick system in a pause unless it says it runs
     };
 
     CHECK(RunWith({}) == std::vector<std::string>{"play", "menu", "sync", "draw"});
-    CHECK(RunWith({.DeltaSec = 0.0f, .PausedByGame = true}) == std::vector<std::string>{"menu", "sync", "draw"});
-    CHECK(RunWith({.DeltaSec = 0.0f}) == std::vector<std::string>{"sync", "draw"});
+    CHECK(
+        RunWith({.DeltaSec = 0.0f, .Pause = world::TimePause::ByGame}) ==
+        std::vector<std::string>{"menu", "sync", "draw"}
+    );
+    CHECK(RunWith({.DeltaSec = 0.0f, .Pause = world::TimePause::ByTools}) == std::vector<std::string>{"sync", "draw"});
 }
 
 TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedules", "[world][ecs][scheduler]") {
@@ -441,7 +444,7 @@ TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[wo
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.first", SystemStage::PrePhysics, Log, {}, {"game.g"})));
     REQUIRE(Scheduler.Build());
     const std::vector<std::string> Registered = Scheduler.GetStageOrder(SystemStage::PrePhysics);
-    CHECK_FALSE(Scheduler.GetTieOrderSeed().has_value());
+    CHECK_FALSE(Scheduler.TryGetTieOrderSeed().has_value());
 
     const auto IndexIn = [](const std::vector<std::string>& Order, const char* Name) {
         return std::ranges::find(Order, Name) - Order.begin();

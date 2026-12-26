@@ -63,13 +63,13 @@ GameSystemRegistrar::GameSystemRegistrar(
     , NamePrefix(std::move(InNamePrefix))
     , States(InStates) {}
 
-world::SystemPlacement GameSystemRegistrar::ToStateTransition(
+GameSystemPlacement GameSystemRegistrar::ToStateTransition(
     EventSystemPlacement Placement,
     const RunCondition& Condition
 ) const {
     // A pause lives inside its game state: it is left before that state and entered after it.
     const bool OfPause = States != nullptr && States->HasPause(Condition.State);
-    world::SystemPlacement Result{
+    GameSystemPlacement Result{
         .Name = std::move(Placement.Name),
         .Stage = world::SystemStage::StateTransition,
         .After = std::move(Placement.After),
@@ -87,8 +87,8 @@ world::SystemPlacement GameSystemRegistrar::ToStateTransition(
     return Result;
 }
 
-world::SystemPlacement GameSystemRegistrar::ToPlayerJoined(EventSystemPlacement Placement) {
-    world::SystemPlacement Result{
+GameSystemPlacement GameSystemRegistrar::ToPlayerJoined(EventSystemPlacement Placement) {
+    GameSystemPlacement Result{
         .Name = std::move(Placement.Name),
         .Stage = world::SystemStage::Input,
         .After = std::move(Placement.After),
@@ -126,7 +126,7 @@ void GameSystemRegistrar::FailNoRun(const std::string& SystemName) {
 }
 
 core::Result<void> GameSystemRegistrar::CheckPlacement(
-    const world::SystemPlacement& Placement,
+    const GameSystemPlacement& Placement,
     const RunCondition& Condition
 ) const {
     if (!Placement.Name.starts_with(NamePrefix) || Placement.Name.size() == NamePrefix.size()) {
@@ -172,7 +172,7 @@ core::Result<void> GameSystemRegistrar::CheckPlacement(
 }
 
 void GameSystemRegistrar::AddErased(
-    world::SystemPlacement Placement,
+    GameSystemPlacement Placement,
     RunCondition Condition,
     const world::SystemAccess& ReadNames,
     world::SystemAccess WriteNames,

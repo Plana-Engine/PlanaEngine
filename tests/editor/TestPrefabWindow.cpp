@@ -15,6 +15,7 @@
 
 #include "AiChatPanel.h"
 #include "FileWindow.h"
+#include "TestContentFiles.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -75,7 +76,7 @@ struct PrefabTestEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-prefab-window-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = (OtherGameRoot.empty() ? GameRoot.Path : OtherGameRoot).string();
         Config.CaptureDirectory = (GameRoot.Path / "captures").string();
@@ -140,7 +141,7 @@ TEST_CASE("A prefab window launches with this Editor's content and its own agent
     Config.AgentIpcPort = 4711;
     Config.InstanceName = "main";
     Config.Window.Maximized = true;
-    const platform::ProcessLaunchRequest Launch =
+    const platform::ProcessLaunchOptions Launch =
         editor::BuildFileWindowLaunch(Config, std::string(CratePath), "plana");
     CHECK(Launch.ExecutablePath == "plana");
     const auto ValueAfter = [&Launch](std::string_view Option) {
@@ -151,7 +152,7 @@ TEST_CASE("A prefab window launches with this Editor's content and its own agent
     CHECK(ValueAfter("--scene") == CratePath);
     CHECK(ValueAfter("--content-root") == "engine_content");
     CHECK(ValueAfter("--game-content-root") == "game_content");
-    for (const std::string_view Left : {"--agent-port", "--instance", "--maximized"}) {
+    for (const std::string_view Left : {"--agent-port", "--maximized"}) {
         CHECK_FALSE(std::ranges::contains(Launch.Arguments, Left));
     }
 }
@@ -213,6 +214,7 @@ TEST_CASE("A double click on a prefab tile opens it in one window", "[editor][pr
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping prefab window test");
     }
     Test.Session.BringContentBrowserToFront();
+    test::WaitForContentFiles(Test.Engine, Test.Session);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     const ui::UiNodeRect Tile = Test.Node("tile");
     const core::Vec2 At = Tile.MinPixels + Tile.SizePixels * 0.5f;

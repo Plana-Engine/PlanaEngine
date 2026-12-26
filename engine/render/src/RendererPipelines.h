@@ -30,6 +30,7 @@ struct RendererShaders {
     rhi::ShaderHandle SkyTableFs{};
     rhi::ShaderHandle AirTableFs{};
     rhi::ShaderHandle SkyCubeFs{};
+    rhi::ShaderHandle CloudNoiseFs{};
     rhi::ShaderHandle PbrVs{};
     rhi::ShaderHandle PbrFs{};
     rhi::ShaderHandle PbrWithoutToonFs{};
@@ -57,13 +58,14 @@ struct RendererShaders {
     rhi::ShaderHandle SunVisibilityVs{};
     rhi::ShaderHandle SunVisibilityTraceFs{};
     rhi::ShaderHandle SunVisibilityFilterFs{};
-    rhi::ShaderHandle PanelVisibilityVs{};
-    rhi::ShaderHandle PanelVisibilityTraceFs{};
-    rhi::ShaderHandle PanelVisibilityFilterFs{};
+    rhi::ShaderHandle RectLightVisibilityVs{};
+    rhi::ShaderHandle RectLightVisibilityTraceFs{};
+    rhi::ShaderHandle RectLightVisibilityFilterFs{};
     rhi::ShaderHandle GiLookupVs{};
     rhi::ShaderHandle GiLookupFs{};
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
+    rhi::ShaderHandle BlendPosesCs{};
     rhi::ShaderHandle DeformMeshCs{};
     rhi::ShaderHandle SeaMeshCs{};
     rhi::ShaderHandle SkyboxVs{};
@@ -115,12 +117,16 @@ struct RendererShaders {
     rhi::ShaderHandle GiAtlasVs{};
     rhi::ShaderHandle GiIrradianceAtlasFs{};
     rhi::ShaderHandle GiDistanceAtlasFs{};
+
+    // Of the SPIR-V, in the order of the recipes this device supports.
+    std::vector<u64> CodeHashes;
 };
 
 struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
+    rhi::ComputePipelineHandle BlendPosesPipeline{};
     rhi::ComputePipelineHandle DeformMeshPipeline{};
     rhi::ComputePipelineHandle SeaMeshPipeline{};
     rhi::ComputePipelineHandle OcclusionCullPipeline{};
@@ -143,6 +149,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle SkyTablePipeline{};
     rhi::GraphicsPipelineHandle AirTablePipeline{};
     rhi::GraphicsPipelineHandle SkyCubePipeline{};
+    rhi::GraphicsPipelineHandle CloudNoisePipeline{};
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};
@@ -176,8 +183,8 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle ScreenReflectionResolveRaysPipeline{};
     rhi::GraphicsPipelineHandle SunVisibilityTracePipeline{};
     rhi::GraphicsPipelineHandle SunVisibilityFilterPipeline{};
-    rhi::GraphicsPipelineHandle PanelVisibilityTracePipeline{};
-    rhi::GraphicsPipelineHandle PanelVisibilityFilterPipeline{};
+    rhi::GraphicsPipelineHandle RectLightVisibilityTracePipeline{};
+    rhi::GraphicsPipelineHandle RectLightVisibilityFilterPipeline{};
     rhi::GraphicsPipelineHandle GiLookupPipeline{};
     rhi::GraphicsPipelineHandle BloomPipeline{};
     rhi::GraphicsPipelineHandle SkyboxPipeline{};
@@ -247,6 +254,12 @@ struct PipelineRecipe {
 
 class ShaderLoader;
 
+struct LoadedShader {
+    std::vector<u32> Spirv;
+
+    [[nodiscard]] u64 HashCode() const;
+};
+
 class PipelineRegistry {
 public:
     PipelineRegistry();
@@ -258,16 +271,13 @@ public:
         return Pipelines;
     }
 
-    [[nodiscard]] core::Result<void> LoadShaders(
+    // Makes the shaders whose code is not what they were made of, and the pipelines that use them. Those are all when
+    // there are none yet. Returns how many pipelines it made. On a failure everything stays as it was.
+    [[nodiscard]] core::Result<u32> Update(
         rhi::Device& Device,
         ShaderLoader& Loader,
-        RendererShaders& OutShaders
-    ) const;
-
-    [[nodiscard]] core::Result<void> CreatePipelines(
-        rhi::Device& Device,
-        const RendererShaders& Shaders,
-        RendererPipelines& OutPipelines
+        RendererShaders& InOutShaders,
+        RendererPipelines& InOutPipelines
     ) const;
 
     // The pipelines of the recipes that show debug views, with the debug view code in them.
@@ -277,10 +287,28 @@ public:
         RendererPipelines& OutPipelines
     ) const;
 
-    void DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const;
     void DestroyPipelines(rhi::Device& Device, RendererPipelines& InOutPipelines) const;
 
 private:
+    [[nodiscard]] core::Result<void> CreateChangedShaders(
+        rhi::Device& Device,
+        std::span<const ShaderRecipe> Recipes,
+        std::span<const core::Result<LoadedShader>> Loaded,
+        RendererShaders& InOutShaders
+    ) const;
+    [[nodiscard]] core::Result<u32> CreateChangedPipelines(
+        rhi::Device& Device,
+        const RendererShaders& Previous,
+        const RendererShaders& Shaders,
+        RendererPipelines& InOutPipelines
+    ) const;
+    void DestroyReplaced(rhi::Device& Device, const RendererShaders& Previous, const RendererShaders& Current) const;
+    void DestroyReplaced(
+        rhi::Device& Device,
+        const RendererPipelines& Previous,
+        const RendererPipelines& Current
+    ) const;
+
     std::vector<ShaderRecipe> Shaders;
     std::vector<PipelineRecipe> Pipelines;
 };

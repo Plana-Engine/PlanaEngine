@@ -6,7 +6,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -19,7 +19,7 @@ using namespace plana;
 namespace {
 
 struct OneBody {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     world::World World;
     physics::PhysicsWorld Physics;
     world::EntityId Entity{};
@@ -116,7 +116,7 @@ TEST_CASE("An enormous body is still made and pushed", "[physics][limits]") {
     Scene.World.SendRequest(
         physics::SetBodyVelocityRequest{
             .Target = Scene.World.MakeRef(Scene.Entity),
-            .LinearVelocityMps = {2.0f, 0.0f, 0.0f},
+            .LinearVelocityMps = core::Vec3{2.0f, 0.0f, 0.0f},
         }
     );
     CHECK(Scene.Step().LinearVelocityMps.x == Catch::Approx(2.0f));

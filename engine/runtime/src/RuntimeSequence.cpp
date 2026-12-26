@@ -38,7 +38,7 @@ struct SequenceTick {
     bool Applied = false;
 };
 
-struct PlayerTick {
+struct SequencePlayerContext {
     SequenceWorld& World;
     const world::SequencePlayerComponent& Player;
     const world::GlobalTransformComponent& Anchor;
@@ -230,7 +230,7 @@ void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
         Run.ExactTimeSec = static_cast<f64>(*Play->TimeSec);
         ++Run.SeekCount;
         PauseTracks(Cache, Audio);
-    } else if (Run.Playing && !StartsThisTick && !Time.PausedByGame) {
+    } else if (Run.Playing && !StartsThisTick && !Time.IsPausedByGame()) {
         Run.ExactTimeSec += Time.StepSec * Time.Speed;
     }
     Run.TimeSec = static_cast<f32>(Run.ExactTimeSec);
@@ -271,7 +271,7 @@ void SyncTrackMusic(
 }
 
 void PlaceCamera(
-    const PlayerTick& At,
+    const SequencePlayerContext& At,
     world::EntityId CameraEntity,
     const core::Vec3& LocalPosition,
     const core::Quat& LocalRotation,
@@ -297,7 +297,7 @@ void PlaceCamera(
     }
 }
 
-[[nodiscard]] u32 CutsSinceLastTick(const PlayerTick& At, const auto& CountCuts) {
+[[nodiscard]] u32 CutsSinceLastTick(const SequencePlayerContext& At, const auto& CountCuts) {
     const SequenceTick& Tick = At.Tick;
     return (Tick.Playing && !Tick.Discontinuity && Tick.TimeSec > Tick.PreviousTimeSec)
         ? CountCuts(Tick.PreviousTimeSec, Tick.TimeSec)
@@ -305,7 +305,7 @@ void PlaceCamera(
 }
 
 void DriveCameraTrack(
-    const PlayerTick& At,
+    const SequencePlayerContext& At,
     const SequenceTrack& Track,
     const asset::AnimationAssetPtr& Clip,
     world::EntityId CameraEntity
@@ -347,7 +347,11 @@ void DriveCameraTrack(
     );
 }
 
-void DriveLightTrack(const PlayerTick& At, const asset::AnimationAssetData& LightClip, world::EntityId LightEntity) {
+void DriveLightTrack(
+    const SequencePlayerContext& At,
+    const asset::AnimationAssetData& LightClip,
+    world::EntityId LightEntity
+) {
     auto* const Light = At.World.TryGet<world::DirectionalLightRuntimeComponent>(LightEntity);
     if (Light == nullptr) {
         return;
@@ -371,9 +375,9 @@ void DriveLightTrack(const PlayerTick& At, const asset::AnimationAssetData& Ligh
     }
 }
 
-void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPtr>& Clips) {
+void DriveTracks(const SequencePlayerContext& At, const std::vector<asset::AnimationAssetPtr>& Clips) {
     audio::AudioEngine& Audio = At.World.GetResource<audio::AudioEngine>();
-    const bool TimeRuns = !At.World.GetResource<world::FixedTime>().PausedByGame;
+    const bool TimeRuns = !At.World.GetResource<world::FixedTime>().IsPausedByGame();
     for (usize Index = 0; Index < At.Sequence.Tracks.size(); ++Index) {
         const SequenceTrack& Track = At.Sequence.Tracks[Index];
         if (Track.Type == SequenceTrackType::Audio) {
@@ -442,7 +446,29 @@ void ClearSequenceLightKeys(SequenceWorld& World) {
     });
 }
 
-void StepPlayer(
+// Another sequence plays from its own start, and until time first moves PlayOnStart still counts as it is now.
+void FollowAuthoredStart(
+    const world::SequencePlayerComponent& Player,
+    const world::FixedTime& Time,
+    world::SequencePlayerRuntimeComponent& Run
+) {
+    if (Run.Sequence != Player.Sequence) {
+        const bool Changed = Run.Sequence.IsSet();
+        const bool GoesOn = Changed && Run.Playing;
+        Run = {
+            .Sequence = Player.Sequence,
+            .Playing = GoesOn,
+            .Started = GoesOn,
+            .CutCount = Run.CutCount + (Changed ? 1u : 0u),
+        };
+    }
+    if (!Time.HasTimeMoved() && !Player.PlayOnStart && Run.SeekCount == 0u && Run.ExactTimeSec == 0.0) {
+        Run.Playing = false;
+        Run.Started = false;
+    }
+}
+
+void StepSequencePlayer(
     SequenceWorld& World,
     world::EntityId Entity,
     const std::optional<world::SequencePlayRequest>& Play,
@@ -461,6 +487,7 @@ void StepPlayer(
         Run.ClipsLoading = false;
         return;
     }
+    FollowAuthoredStart(Player, Time, Run);
     const bool WasStarted = Run.Started;
     const bool StartsByItself = !Play.has_value() && Player.PlayOnStart && !Run.Started;
     if (StartsByItself) {
@@ -477,7 +504,7 @@ void StepPlayer(
     Run.AudioReady = Length.AudioReady;
     SequenceTick Tick = AdvanceSequenceClock(Run, Cache, Audio, Time, Length, Play, !WasStarted);
     Tick.Applied = Run.Started && (!Run.AtEnd || Loaded->HoldAtEnd);
-    const PlayerTick At{
+    const SequencePlayerContext At{
         .World = World,
         .Player = Player,
         .Anchor = World.Get<world::GlobalTransformComponent>(Entity),
@@ -526,7 +553,12 @@ void SequenceService::Step(SequenceWorld& World) {
         const auto Play = Plays.find(Entity);
         auto& Run = World.Get<world::SequencePlayerRuntimeComponent>(Entity);
         const bool WasAtEnd = Run.AtEnd;
-        StepPlayer(World, Entity, Play != Plays.end() ? std::optional(Play->second) : std::nullopt, Players[Entity]);
+        StepSequencePlayer(
+            World,
+            Entity,
+            Play != Plays.end() ? std::optional(Play->second) : std::nullopt,
+            Players[Entity]
+        );
         if (Run.AtEnd && (!WasAtEnd || Play != Plays.end())) {
             World.WriteMessage(
                 world::SequenceFinishedMessage{
@@ -555,7 +587,7 @@ void SequenceService::Release(audio::AudioEngine& Audio) {
 }
 
 bool SequenceService::LoadsAssetsSync() const noexcept {
-    return Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
+    return Config.UsesDeterministicClock();
 }
 
 bool SequenceService::LocksPlayerInput(const world::World& SourceWorld) const {

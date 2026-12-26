@@ -177,11 +177,9 @@ public:
 
 private:
     [[nodiscard]] bool Exists(const std::string& Path) const {
-        const std::string Cooked = Assets.ResolveCookedPath(Path);
-        return Files.contains(Path) || (Cooked != Path && Vfs.Exists(Cooked)) ||
-            Assets.FindCookedModel(Path) != nullptr ||
-            std::ranges::contains(asset::BuiltinPrimitiveMeshPaths, std::string_view(Path)) ||
-            std::ranges::contains(asset::BuiltinMaterialPaths, std::string_view(Path));
+        const std::optional<std::string> Cooked = Assets.FindCookedPath(Path);
+        return Files.contains(Path) || (Cooked && Vfs.Exists(*Cooked)) || Assets.FindCookedModel(Path) != nullptr ||
+            asset::IsBuiltinAssetPath(Path);
     }
 
     void CollectMissing(const core::Json& Value, std::set<std::string>& OutMissing) const {
@@ -222,7 +220,7 @@ ContentCheck Runtime::CheckContent() const {
             .Suffix = ".scene.json",
             .Check =
                 [&Active, &Bindings](std::string_view, const core::Json& Root) {
-                    world::World Trial(Active.GetDeterministicSeed());
+                    world::World Trial(Active.GetRandomSeed());
                     Active.CloneRegisteredComponentsTo(Trial);
                     Trial.SetPrefabs(Active.GetPrefabs());
                     const core::Result<void> Loaded = world::SceneSerializer::FromJson(Trial, Root);

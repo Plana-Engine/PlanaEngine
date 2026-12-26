@@ -173,7 +173,7 @@ struct ChildProcess::ImplState {
         CloseHandleIfValid(ErrorRead);
     }
 
-    [[nodiscard]] core::Result<void> Launch(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
+    [[nodiscard]] core::Result<void> Launch(const ProcessLaunchOptions& Options, std::string_view WorkingDirectory) {
         HANDLE ChildInputRead = nullptr;
         HANDLE ChildOutputWrite = nullptr;
         HANDLE ChildErrorWrite = nullptr;
@@ -191,7 +191,7 @@ struct ChildProcess::ImplState {
         }
 
         const std::string Extension =
-            core::ToLowerAscii(std::filesystem::path(Request.ExecutablePath).extension().string());
+            core::ToLowerAscii(std::filesystem::path(Options.ExecutablePath).extension().string());
         const bool IsBatchScript = Extension == ".cmd" || Extension == ".bat";
         std::wstring Application;
         std::wstring CommandLine;
@@ -199,14 +199,14 @@ struct ChildProcess::ImplState {
             std::array<wchar_t, MAX_PATH> SystemDirectory{};
             const UINT Length = GetSystemDirectoryW(SystemDirectory.data(), static_cast<UINT>(SystemDirectory.size()));
             Application = std::wstring(SystemDirectory.data(), Length) + L"\\cmd.exe";
-            CommandLine = L"cmd.exe /d /s /c \"" + Utf8ToWide(BuildWindowsCommandLine(Request)) + L"\"";
+            CommandLine = L"cmd.exe /d /s /c \"" + Utf8ToWide(BuildWindowsCommandLine(Options)) + L"\"";
         } else {
-            Application = Utf8ToWide(Request.ExecutablePath);
-            CommandLine = Utf8ToWide(BuildWindowsCommandLine(Request));
+            Application = Utf8ToWide(Options.ExecutablePath);
+            CommandLine = Utf8ToWide(BuildWindowsCommandLine(Options));
         }
 
         const core::Result<PROCESS_INFORMATION> Created = CreateProcessWithStandardHandles(
-            Request.ExecutablePath,
+            Options.ExecutablePath,
             Application,
             CommandLine,
             CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
@@ -350,7 +350,7 @@ struct ChildProcess::ImplState {
         Target.MarkClosed();
     }
 
-    [[nodiscard]] core::Result<void> Launch(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
+    [[nodiscard]] core::Result<void> Launch(const ProcessLaunchOptions& Options, std::string_view WorkingDirectory) {
         std::array<i32, 2> InputPipe{-1, -1};
         std::array<i32, 2> OutputPipe{-1, -1};
         std::array<i32, 2> ErrorPipe{-1, -1};
@@ -382,12 +382,12 @@ struct ChildProcess::ImplState {
         posix_spawnattr_setpgroup(&Attributes, 0);
 
         std::vector<std::string> Storage;
-        const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
+        const std::vector<char*> Argv = BuildSpawnArgv(Options, Storage);
 
-        const bool SearchPath = Request.ExecutablePath.find('/') == std::string::npos;
+        const bool SearchPath = Options.ExecutablePath.find('/') == std::string::npos;
         const i32 SpawnError = SearchPath
-            ? posix_spawnp(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ)
-            : posix_spawn(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ);
+            ? posix_spawnp(&ProcessId, Options.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ)
+            : posix_spawn(&ProcessId, Options.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ);
         posix_spawn_file_actions_destroy(&Actions);
         posix_spawnattr_destroy(&Attributes);
         if (SpawnError != 0) {
@@ -395,7 +395,7 @@ struct ChildProcess::ImplState {
             CloseAll();
             return core::Fail(
                 core::ErrorCode::IoFailed,
-                std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(SpawnError))
+                std::format("posix_spawn failed for '{}': {}", Options.ExecutablePath, std::strerror(SpawnError))
             );
         }
 
@@ -512,15 +512,15 @@ ChildProcess::~ChildProcess() {
     Terminate();
 }
 
-core::Result<void> ChildProcess::Start(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
+core::Result<void> ChildProcess::Start(const ProcessLaunchOptions& Options, std::string_view WorkingDirectory) {
     if (Impl->Started) {
         return core::Fail(core::ErrorCode::Refused, "child process is already running");
     }
-    if (Request.ExecutablePath.empty()) {
+    if (Options.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
     Impl = std::make_unique<ImplState>();
-    return Impl->Launch(Request, WorkingDirectory);
+    return Impl->Launch(Options, WorkingDirectory);
 }
 
 bool ChildProcess::Write(std::string_view Data) {
@@ -549,7 +549,7 @@ bool ChildProcess::IsRunning() {
     return Impl->Started && Impl->IsRunning();
 }
 
-std::optional<i32> ChildProcess::GetExitCode() {
+std::optional<i32> ChildProcess::TryGetExitCode() {
     return Impl->Started ? Impl->ExitCode() : std::nullopt;
 }
 
@@ -562,13 +562,13 @@ void ChildProcess::Terminate() {
 }
 
 core::Result<FinishedProcess> RunProcess(
-    const ProcessLaunchRequest& Request,
+    const ProcessLaunchOptions& Options,
     std::string_view WorkingDirectory,
     const std::stop_token& Stop,
     const std::function<void()>& WhileRunning
 ) {
     ChildProcess Process;
-    if (core::Result<void> Started = Process.Start(Request, WorkingDirectory); !Started) {
+    if (core::Result<void> Started = Process.Start(Options, WorkingDirectory); !Started) {
         return core::Fail(std::move(Started).error());
     }
     Process.CloseInput();
@@ -578,7 +578,7 @@ core::Result<FinishedProcess> RunProcess(
         std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Finished.ErrorLines));
     };
     // Empty until the program has ended and all it wrote has arrived.
-    while (!Process.GetExitCode().has_value()) {
+    while (!Process.TryGetExitCode().has_value()) {
         if (Stop.stop_requested()) {
             Process.Terminate();
             return core::Fail(core::ErrorCode::Cancelled, "stopped");
@@ -590,17 +590,17 @@ core::Result<FinishedProcess> RunProcess(
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     KeepLines();
-    Finished.ExitCode = Process.GetExitCode().value_or(-1);
+    Finished.ExitCode = Process.TryGetExitCode().value_or(-1);
     return Finished;
 }
 
 core::Result<void> RunToEnd(
-    const ProcessLaunchRequest& Request,
+    const ProcessLaunchOptions& Options,
     std::string_view WorkingDirectory,
     const std::stop_token& Stop,
     const std::function<void()>& WhileRunning
 ) {
-    const core::Result<FinishedProcess> Finished = RunProcess(Request, WorkingDirectory, Stop, WhileRunning);
+    const core::Result<FinishedProcess> Finished = RunProcess(Options, WorkingDirectory, Stop, WhileRunning);
     if (!Finished) {
         return core::Fail(Finished.error());
     }

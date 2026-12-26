@@ -5,6 +5,7 @@
     {
       "name": "weather_tab",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_tab"
         },
@@ -13,9 +14,6 @@
           "height": "72px",
           "padding_left": "22px",
           "padding_right": "22px"
-        },
-        "Panel": {
-          "style": "material_none"
         },
         "UiAction": {
           "name": "weather_showcase.choose_weather"
@@ -33,7 +31,7 @@
           "parent": "weather_tab"
         },
         "Text": {
-          "key": "weather.Rain",
+          "key": "weather.rain",
           "style": "material_tab"
         },
         "TextLayout": {
@@ -86,7 +84,7 @@
           "parent": "current"
         },
         "Text": {
-          "key": "weather.Rain",
+          "key": "weather.rain",
           "style": "material_tab_on"
         },
         "TextLayout": {
@@ -105,6 +103,6 @@
   ],
   "preview_item": {
     "current": false,
-    "name_key": "weather.Rain"
+    "name_key": "weather.rain"
   }
 }

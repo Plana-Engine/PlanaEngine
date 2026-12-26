@@ -25,8 +25,8 @@ struct Renderer::ImplState {
     std::array<std::map<std::string, CustomSurfacePipelineSet, std::less<>>, 2> CustomSurfacePipelines;
     u64 ShaderReloadAttempts = 0;
     u64 ShaderReloadsApplied = 0;
-    bool LastShaderReloadOk = true;
-    std::string LastShaderReloadDiagnostics;
+    core::Result<void> LastShaderReload;
+    u32 LastShaderReloadPipelinesMade = 0;
     GpuAssetCache AssetCache;
     RenderGraph Graph;
 
@@ -102,7 +102,7 @@ struct Renderer::ImplState {
             ++CameraHistory.CameraCuts;
         }
         CameraHistory.HasPreviousCamera = false;
-        Targets.TaaHistoryValid = false;
+        Targets.TaaHistoryFrames = 0;
         VolumetricFog.FogHistoryValid = false;
         AutoExposure.ExposureInitialized = false;
         CameraHistory.TemporalSequenceStart = RenderedFrames;
@@ -147,12 +147,15 @@ struct Renderer::ImplState {
     const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
     [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
         std::string_view ShaderPath,
-        bool HasDebugViews
+        bool HasDebugViews,
+        std::span<const core::Result<LoadedShader>> Loaded
     );
+    // Returns why shaders could not be reloaded; their previous pipelines go on drawing.
+    [[nodiscard]] core::Result<void> ReloadCustomSurfacePipelines();
+    void DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set);
     [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle GlassNormalRoughnessPipelineOf(const ExplicitDraw& Draw);
-    void DestroySurfaceVariants();
 
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
@@ -183,6 +186,10 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH);
 
     [[nodiscard]] bool PrepareLocalShadows(const CameraData& Camera);
+
+    void AppendProbeShadowTiles(const CameraData& Camera);
+
+    void PlaceShadowViews(std::span<const LocalShadowTile> Tiles, std::vector<GpuLocalLight>& GpuLights);
 
     [[nodiscard]] static core::Mat4 BuildLocalShadowViewProj(
         const RenderLocalLight& Light,
@@ -222,6 +229,12 @@ struct Renderer::ImplState {
     [[nodiscard]] bool EnsureSkyCubes(SkyCubes& Cubes, const SkyCubeSizes& Sizes);
     void DrawSkyRefreshStep(rhi::CommandList& Command, const SkyCubes& Cubes, const SkyRefresh& Refresh);
     [[nodiscard]] bool IsAirVisible(const CameraData& Camera) const;
+    [[nodiscard]] GpuClouds MakeClouds(
+        const RenderEnvironmentSettings& Environment,
+        const core::Vec3& DirectionToSun,
+        u32 TowersBindless
+    ) const;
+    void BakeCloudNoiseIfNeeded(rhi::CommandList& Command);
     void BakeSkyTables(
         rhi::CommandList& Command,
         const IblBakeInputs& Inputs,
@@ -237,24 +250,23 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool EnsureReflectionProbeSlotTextures(ReflectionProbeSlot& Slot);
 
-    void UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun);
+    void UpdateReflectionProbeContentRevision(const core::Vec3& DirectionToSun);
 
     void PrepareReflectionProbes(
         const CameraData& Camera,
         u32 RingSlot,
-        const core::Vec3& SafeSun,
+        const core::Vec3& DirectionToSun,
         GpuSceneGlobals& Globals
     );
 
     [[nodiscard]] u32 ComputeGiSettleStep(u32 QuietFrames) const;
 
-    void CaptureMostOutdatedProbe(
-        const CameraData& Camera,
-        u32 RingSlot,
-        std::span<const u32> Order,
-        std::span<const u32> SlotOfOrder,
-        const GpuSceneGlobals& Globals
-    );
+    // The probe that the frame before has chosen, unless the scene no longer has it.
+    [[nodiscard]] const RenderReflectionProbe* FindProbeToCapture() const;
+
+    void CaptureChosenProbe(const CameraData& Camera, u32 RingSlot, const GpuSceneGlobals& Globals);
+
+    void ChooseMostOutdatedProbe(std::span<const u32> Order, std::span<const u32> SlotOfOrder);
 
     void PlanReflectionProbeCapture(const CameraData& Camera, u32 SlotIndex, const core::Vec3& Center);
 
@@ -281,7 +293,7 @@ struct Renderer::ImplState {
         usize SliceIndex,
         const DrawnCopies& Drawn
     );
-    void AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const;
+    void AppendExplicitDraw(FrameState& F, const ExplicitDraw& Draw) const;
     [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
         RenderMeshKind Mesh,
         bool Checker,
@@ -294,13 +306,22 @@ struct Renderer::ImplState {
         FrameState& F,
         const GpuSubmeshDrawSlice& Slice,
         u32 Lod,
-        const std::optional<DrawnBonePalette>& Bones,
+        const RenderObject* Posed,  // null when only morph targets move the mesh
         const ActiveMorphRange& Morphs
     ) const;
-    [[nodiscard]] DrawnBonePalette UseBonePalette(FrameState& F, const RenderObject& Object) const;
-    [[nodiscard]] bool IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const;
+    [[nodiscard]] bool NeedsDeform(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const;
+    [[nodiscard]] bool EnsureRoomToGrow(
+        GraphBuffer& Buffer,
+        usize SizeBytes,
+        const char* Name,
+        rhi::MemoryUsage Memory = rhi::MemoryUsage::GpuOnly
+    );
     [[nodiscard]] bool PlaceDeformedVertices(FrameState& F);
-    void AddDeformPass(FrameState& F);
+    [[nodiscard]] bool UploadDeformJobs(FrameState& F);
+    [[nodiscard]] bool UploadPoses(const RenderPoses& Poses, u32 RingSlot);
+    [[nodiscard]] GraphBuffer& GetTickPalette(const std::shared_ptr<const BonePaletteList>& Palettes);
+    void AddBlendPosesPass(const RenderPoses& Poses, u32 OutputBase);
+    void AddDeformPass(const FrameState& F);
     [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
         FrameState& F,
         const RenderObject& Object,
@@ -312,9 +333,8 @@ struct Renderer::ImplState {
     [[nodiscard]] bool CreateInitialGpuResources(core::UVec2 TargetSize);
     [[nodiscard]] bool CreateDrawCountBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
-    [[nodiscard]] bool EnsureCasterMap(CasterMap& Map, u32 Resolution);
+    [[nodiscard]] bool EnsureCasterMap(CasterCharacterMap& Map, u32 Resolution);
     [[nodiscard]] bool NeedsLocalCasterMap() const;
-    [[nodiscard]] core::Result<void> LoadShadersAndPipelines();
 
     void ResizeSwapchainTargetsIfNeeded();
     void ResizeViewportTargetsIfNeeded();
@@ -328,8 +348,7 @@ struct Renderer::ImplState {
     void ChooseDepthPasses(FrameState& F) const;
     [[nodiscard]] bool UploadDebugLines(FrameState& F);
     [[nodiscard]] bool UploadUiDrawLists(FrameState& F);
-    [[nodiscard]] bool UploadInstances(const FrameState& F);
-    [[nodiscard]] bool UploadBonePalettes(const FrameState& F);
+    [[nodiscard]] bool UploadInstances(FrameState& F);
     [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
     void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
     void BlowWind(GpuSceneGlobals& Globals);
@@ -337,7 +356,7 @@ struct Renderer::ImplState {
     void FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals);
     void FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
     void FillToonGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
-    [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
+    [[nodiscard]] bool PrepareFrameGpuData(FrameState& F);
     void AddCullPasses(FrameState& F);
     void RecordViewCulling(rhi::CommandList& PassCommand, const FrameState& F, CullPushConstants Push);
     void AddShadowPasses(FrameState& F);
@@ -369,10 +388,10 @@ struct Renderer::ImplState {
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
     [[nodiscard]] bool WantsTracedShadows() const;
-    [[nodiscard]] bool WantsTracedPanelShadows() const;
+    [[nodiscard]] bool WantsTracedRectLightShadows() const;
     [[nodiscard]] bool WantsRaysToHitCharacters() const;
     void AddSunVisibilityPasses(const FrameState& F);
-    void AddPanelVisibilityPasses(const FrameState& F);
+    void AddRectLightVisibilityPasses(const FrameState& F);
     void AddGiLookupPass(const FrameState& F);
     [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
     void AddGlassReflectorPasses(const FrameState& F);
@@ -530,12 +549,12 @@ struct Renderer::ImplState {
     }
     // Draws the instances that the GPU culling left in one view.
     template <typename PushType>
-    void DrawIndirectView(
+    void DrawIndirectBucket(
         rhi::CommandList& PassCommand,
         const FrameState& F,
         rhi::GraphicsPipelineHandle Pipeline,
         const PushType& Push,
-        u32 ViewSlot
+        u32 BucketIndex
     ) {
         if (F.PbrInstanceCount == 0u) {
             return;
@@ -545,9 +564,9 @@ struct Renderer::ImplState {
         PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
         PassCommand.DrawIndexedIndirectCount(
             FrameBuffers.IndirectBuffers[F.RingSlot].GetHandle(),
-            static_cast<u64>(ViewSlot) * F.PbrInstanceCount * sizeof(rhi::DrawIndexedIndirectCommand),
+            static_cast<u64>(BucketIndex) * F.PbrInstanceCount * sizeof(rhi::DrawIndexedIndirectCommand),
             FrameBuffers.DrawCountBuffers[F.RingSlot].GetHandle(),
-            ViewSlot * sizeof(u32),
+            BucketIndex * sizeof(u32),
             F.PbrInstanceCount
         );
         ++LastStats.DrawCalls;

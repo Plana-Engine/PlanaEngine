@@ -13,7 +13,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 
@@ -24,7 +24,7 @@ namespace {
 struct SwapFixture {
     test::ScopedTemporaryDirectory Temporary{"plana_asset_swap"};
     platform::VirtualFileSystem Vfs;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
 
     SwapFixture() {

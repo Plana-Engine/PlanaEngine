@@ -19,6 +19,7 @@
 #include "TestValueOf.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/core/AsciiText.h"
+#include "plana/core/ClosestName.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/SrgbTransfer.h"
@@ -233,4 +234,13 @@ TEST_CASE("An unknown name shows the known ones, and from a long list the closes
     };
     CHECK(DescribeUnknownName("key", "foxtrott", Many).ends_with("; did you mean 'foxtrot'?"));
     CHECK_FALSE(DescribeUnknownName("key", "zzzzzzzz", Many).contains("did you mean"));
+
+    using plana::core::FindClosestName;
+    constexpr std::array<std::string_view, 5> Keys = {"ArrowUp", "KeyA", "KeyE", "KeyW", "LeftShift"};
+    CHECK(FindClosestName("W", Keys) == "KeyW");
+    CHECK(FindClosestName("E", Keys) == "KeyE");
+    CHECK(FindClosestName("Shift", Keys) == "LeftShift");
+    CHECK(FindClosestName("keya", Keys) == "KeyA");
+    CHECK(FindClosestName("zzzz", Keys).empty());
+    CHECK(FindClosestName("", Keys).empty());
 }

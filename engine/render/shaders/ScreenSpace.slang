@@ -1,5 +1,6 @@
-// The fullscreen triangle and the positions in view space that a pass reads from the depth prepass. The including file
-// declares BindlessTextures and a Push with DepthBindless and the shape of the view.
+// The fullscreen triangle and the positions that a pass reads from the depth prepass, in screen view space: the
+// camera's view space with +Z forward, so Z is the depth. The including file declares BindlessTextures and a Push with
+// DepthBindless and the shape of the view.
 struct FullscreenOutput {
     float4 Position : SV_Position;
     [[vk::location(0)]] float2 Uv : TEXCOORD0;
@@ -29,28 +30,28 @@ float ViewDepthFromDevice(float DeviceDepth) {
     return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, Push.Orthographic != 0u);
 }
 
-float3 ViewPositionFromUv(float2 Uv, float ViewZ) {
+float3 ScreenViewFromUv(float2 Uv, float ViewZ) {
     float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
     return float3(Ndc * HalfExtentAt(ViewZ), ViewZ);
 }
 
-float2 UvFromViewPosition(float3 P) {
+float2 UvFromScreenView(float3 P) {
     float2 Ndc = P.xy / HalfExtentAt(P.z) + Push.JitterNdc;
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 
-float3 LoadViewPosition(float2 Uv) {
-    return ViewPositionFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
+float3 LoadScreenView(float2 Uv) {
+    return ScreenViewFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
 }
 
 // The normal of the triangle in the depth image. DepthInverseResolution is the size of one of its pixels.
-float3 ReconstructViewNormal(float2 Uv, float3 P, float2 DepthInverseResolution) {
+float3 ReconstructScreenViewNormal(float2 Uv, float3 P, float2 DepthInverseResolution) {
     float2 Px = float2(DepthInverseResolution.x, 0.0);
     float2 Py = float2(0.0, DepthInverseResolution.y);
-    float3 Left = LoadViewPosition(Uv - Px);
-    float3 Right = LoadViewPosition(Uv + Px);
-    float3 Up = LoadViewPosition(Uv - Py);
-    float3 Down = LoadViewPosition(Uv + Py);
+    float3 Left = LoadScreenView(Uv - Px);
+    float3 Right = LoadScreenView(Uv + Px);
+    float3 Up = LoadScreenView(Uv - Py);
+    float3 Down = LoadScreenView(Uv + Py);
     // Outside the picture the depth of the pixel itself repeats, which would pass for a surface that faces the camera.
     const bool HasRight = Uv.x + Px.x < 1.0;
     const bool HasLeft = Uv.x > Px.x;
@@ -69,7 +70,7 @@ float3 ReconstructViewNormal(float2 Uv, float3 P, float2 DepthInverseResolution)
     return (dot(N, P) > 0.0) ? -N : N;
 }
 
-float3 CameraRelativeFromViewPosition(GpuSceneGlobals Globals, float3 P) {
+float3 CameraRelativeFromScreenView(GpuSceneGlobals Globals, float3 P) {
     return mul(float4(P.x, P.y, -P.z, 0.0), Globals.CameraRelativeView).xyz;
 }
 

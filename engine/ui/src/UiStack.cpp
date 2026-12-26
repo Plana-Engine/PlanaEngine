@@ -63,7 +63,12 @@ struct DrawPlace {
     f32 Opacity = 1.0f;
 
     [[nodiscard]] core::UiDrawTransform Transform() const {
-        return core::UiDrawTransform{.From = LayoutCenter, .To = DrawCenter, .Scale = Scale, .Rotation = Rotation};
+        return core::UiDrawTransform{
+            .Pivot = LayoutCenter,
+            .PivotPosition = DrawCenter,
+            .Scale = Scale,
+            .Rotation = Rotation
+        };
     }
     [[nodiscard]] f32 UniformScale() const {
         return std::min(Scale.x, Scale.y);
@@ -359,11 +364,12 @@ void DrawWidgetParts(
 struct EditMarks {
     const UiTextInputStyle* Style = nullptr;
     f32 LineHeight = 0.0f;
-    f32 SelectionMin = 0.0f;
-    f32 SelectionMax = 0.0f;
-    f32 CompositionMin = 0.0f;
-    f32 CompositionMax = 0.0f;
-    f32 Caret = 0.0f;
+    f32 WidestLine = 0.0f;
+    UiCaretStop SelectionMin;
+    UiCaretStop SelectionMax;
+    UiCaretStop CompositionMin;
+    UiCaretStop CompositionMax;
+    UiCaretStop Caret;
     bool CaretShown = false;
 };
 
@@ -381,7 +387,7 @@ std::optional<EditMarks> FindEditMarks(StackWorld& World, world::EntityId Entity
     const auto Composition = static_cast<u32>(State->Composition.size());
     const bool Typed = !Input->Text.empty() || Composition > 0;
     const auto At = [&](u32 Byte) {
-        return Typed ? CaretX(Text.CaretStops, Byte) : 0.0f;
+        return Typed ? FindCaretStop(Text.CaretStops, Byte) : UiCaretStop{};
     };
     const u32 First = std::min(State->CaretByte, State->AnchorByte);
     const u32 Last = std::max(State->CaretByte, State->AnchorByte);
@@ -389,6 +395,7 @@ std::optional<EditMarks> FindEditMarks(StackWorld& World, world::EntityId Entity
     return EditMarks{
         .Style = Style,
         .LineHeight = Text.LineHeightPixels,
+        .WidestLine = Text.SizePixels.x,
         .SelectionMin = At(First),
         .SelectionMax = At(Last),
         .CompositionMin = At(State->CaretByte),
@@ -410,25 +417,28 @@ void DrawEditMarks(
     const f32 Scale = World.GetResource<UiScale>().Factor;
     const core::Vec2 Origin = Placed.InsidePadding().MinPixels;
     const f32 Thickness = Marks.Style->CaretWidthPixels * Scale;
+    // Between two places in the text, over every line from the first to the last and from Top to the line's end.
+    const auto DrawSpan = [&](core::StringId Style, const UiCaretStop& From, const UiCaretStop& To, f32 Top) {
+        for (u32 Line = From.Line; Line <= To.Line; ++Line) {
+            const f32 Left = Line == From.Line ? From.XPixels : 0.0f;
+            const f32 Right = Line == To.Line ? To.XPixels : Marks.WidestLine;
+            const WidgetPart Part{
+                .Style = Style,
+                .Min = Origin + core::Vec2{Left, (static_cast<f32>(Line) * Marks.LineHeight) + Top},
+                .Size = core::Vec2{Right - Left, Marks.LineHeight - Top},
+            };
+            DrawWidgetPart(World, Part, Place, Scissor, Out);
+        }
+    };
     if (!OverText) {
-        const WidgetPart Selection{
-            .Style = Marks.Style->Selection,
-            .Min = Origin + core::Vec2{Marks.SelectionMin, 0.0f},
-            .Size = core::Vec2{Marks.SelectionMax - Marks.SelectionMin, Marks.LineHeight},
-        };
-        DrawWidgetPart(World, Selection, Place, Scissor, Out);
+        DrawSpan(Marks.Style->Selection, Marks.SelectionMin, Marks.SelectionMax, 0.0f);
         return;
     }
-    const WidgetPart Underline{
-        .Style = Marks.Style->Caret,
-        .Min = Origin + core::Vec2{Marks.CompositionMin, Marks.LineHeight - Thickness},
-        .Size = core::Vec2{Marks.CompositionMax - Marks.CompositionMin, Thickness},
-    };
-    DrawWidgetPart(World, Underline, Place, Scissor, Out);
+    DrawSpan(Marks.Style->Caret, Marks.CompositionMin, Marks.CompositionMax, Marks.LineHeight - Thickness);
     if (Marks.CaretShown) {
         const WidgetPart Caret{
             .Style = Marks.Style->Caret,
-            .Min = Origin + core::Vec2{Marks.Caret, 0.0f},
+            .Min = Origin + core::Vec2{Marks.Caret.XPixels, static_cast<f32>(Marks.Caret.Line) * Marks.LineHeight},
             .Size = core::Vec2{Thickness, Marks.LineHeight},
         };
         DrawWidgetPart(World, Caret, Place, Scissor, Out);
@@ -443,8 +453,8 @@ void AddDrawing(
     core::UiDrawList& Out
 ) {
     const core::UiDrawTransform Stretch{
-        .From = Drawing.SizePixels * 0.5f,
-        .To = Rect.Min + (Rect.Size * 0.5f),
+        .Pivot = Drawing.SizePixels * 0.5f,
+        .PivotPosition = Rect.Min + (Rect.Size * 0.5f),
         .Scale = Rect.Size / Drawing.SizePixels,
         .Rotation = Rect.Rotation,
     };
@@ -519,9 +529,7 @@ void DrawPanel(
     const auto* Panel = World.TryGet<PanelComponent>(Entity);
     const UiPanelStyle* Style = Panel != nullptr ? World.GetResource<UiStyles>().FindPanel(Panel->Style) : nullptr;
     core::UiRect Rect = PlaceRect(Placed.PositionPixels, Placed.SizePixels, Placed.BorderRadiusPixels, Place);
-    Rect.BorderWidth =
-        std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
-        Place.UniformScale();
+    Rect.BorderWidth = Placed.BorderPixels * Place.UniformScale();
     ApplyRadialFill(World, Entity, Rect);
     DrawPanelRect(Style, Colors, Rect, Place.Opacity, Scissor, Out);
     DrawPanelImage(World, Style, Placed.PositionPixels, Placed.SizePixels, Place, Scissor, Out);
@@ -567,7 +575,7 @@ void DrawPictures(
     }
     if (const auto* Video = World.TryGet<VideoNodeComponent>(Entity); Video != nullptr && !Video->Video.empty()) {
         const std::optional<UiVideoFrame> Frame = World.GetResource<UiVideoService>().Show(
-            UiVideoShow{
+            UiVideoPlayOptions{
                 .NodeKey = Entity.Pack64(),
                 .Video = Video->Video,
                 .Loop = Video->Loop,

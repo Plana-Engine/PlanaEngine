@@ -480,13 +480,13 @@ core::Result<void> LauncherSession::StartProduct(std::string_view Name, ProductM
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not installed", Name));
     }
 
-    platform::ProcessLaunchRequest Request;
-    Request.ExecutablePath =
+    platform::ProcessLaunchOptions Options;
+    Options.ExecutablePath =
         platform::PathToUtf8(Install.GetEngineFolder() / platform::Utf8ToPath(Product->Executable));
-    Request.HideConsole = true;
-    Request.Arguments =
+    Options.HideConsole = true;
+    Options.Arguments =
         {Mode == ProductMode::Edit ? "--editor" : "--window", "--scene", Product->DefaultScene, "--maximized"};
-    if (core::Result<void> Started = platform::LaunchProcess(Request); !Started) {
+    if (core::Result<void> Started = platform::LaunchProcess(Options); !Started) {
         return Started;
     }
     ChangeState([](LauncherState& Changed) {

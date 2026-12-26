@@ -79,8 +79,8 @@ void UpdateAudio(AudioUpdateWorld& World) {
     u64 Frames = Clock.TakeTickFrames(Time.StepSec * Time.Speed);
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
-        Audio.ReadFrames(Chunk, {});
-        Clock.Frames += Time.PausedByGame ? 0u : Chunk;
+        Audio.MixFrames(Chunk, {});
+        Clock.Frames += Time.IsPausedByGame() ? 0u : Chunk;
         Frames -= Chunk;
     }
 }
@@ -206,7 +206,7 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     if (!Audio.IsInitialized()) {
         return;
     }
-    HoldWorldSounds(Audio, World.GetResource<world::FixedTime>().PausedByGame);
+    SetWorldSoundsPaused(Audio, World.GetResource<world::FixedTime>().IsPausedByGame());
     CloseEndedVoices(Audio);
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
@@ -224,8 +224,8 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     UpdateVoices(World, Listener, DeltaSec);
 }
 
-void SoundPlayer::HoldWorldSounds(audio::AudioEngine& Audio, bool Held) {
-    if (std::exchange(WorldSoundsHeld, Held) == Held) {
+void SoundPlayer::SetWorldSoundsPaused(audio::AudioEngine& Audio, bool Held) {
+    if (std::exchange(WorldSoundsPaused, Held) == Held) {
         return;
     }
     for (const SoundVoice& Voice : Voices) {
@@ -242,8 +242,7 @@ void SoundPlayer::HoldWorldSounds(audio::AudioEngine& Audio, bool Held) {
 
 const std::vector<u8>& SoundPlayer::GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound) {
     // A sound cooked again has a new cooked path, so its old bytes are not found.
-    const std::string Cooked = Assets.ResolveCookedPath(Sound.GetPath());
-    const auto [Found, IsNew] = Files.try_emplace(Cooked.empty() ? Sound.GetPath() : Cooked);
+    const auto [Found, IsNew] = Files.try_emplace(Assets.FindCookedPath(Sound.GetPath()).value_or(Sound.GetPath()));
     if (IsNew) {
         if (core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Sound)) {
             Found->second = *std::move(Bytes);
@@ -358,7 +357,7 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
         Audio.SetStreamThroughEffects(*Opened);
     }
     Audio.SetStreamLooping(*Opened, Start.Looping);
-    if (!WorldSoundsHeld || !Request.Spatial) {
+    if (!WorldSoundsPaused || !Request.Spatial) {
         Audio.Play(*Opened);
     }
     Voices.push_back(

@@ -1,9 +1,5 @@
 import PbrCommon;
 
-static const uint BeamMethodRaymarch = 0u;
-static const uint BeamMethodAnalytic = 1u;
-static const uint FogFlagXyJitter = 1u << 2u;
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -22,6 +18,7 @@ static const uint FogFlagXyJitter = 1u << 2u;
 #include "PointShadows.slang"
 #include "SkyLight.slang"
 #include "WeatherSurface.slang"
+#include "ProbeGi.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -36,15 +33,32 @@ float FogDensityAt(GpuFogParams Fog, float3 P) {
     return max(Fog.AlbedoAndDensity.w + HeightTerm, 0.0);
 }
 
-float WeatherDensityAt(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P) {
+// Loose snow, sand and spray that the wind drags along the ground: how much denser the air is there.
+float DriftAlongGround(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, float3 Wrapped) {
+    static const float LayerM = 0.3;
+    static const float Densest = 7.0;
+    const float LiftedShare = Fog.WeatherTravelM.w;
+    const float HeightM = HeightAboveRainedOn(Globals, P);
+    if (LiftedShare <= 0.0 || HeightM > 6.0 * LayerM) {
+        return 0.0;
+    }
+    const float Streamers = smoothstep(0.35, 0.8, GroundNoise(Wrapped.xz, 2.0, 22u));
+    return Densest * LiftedShare * Streamers * exp(-max(HeightM, 0.0) / LayerM);
+}
+
+// The density, and in y how thick a bank it lies in, 1 on average.
+float2 WeatherDensityAt(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P) {
     const float Density = Fog.WeatherAlbedoAndDensity.w;
     if (Density <= 0.0) {
-        return 0.0;
+        return float2(0.0, 1.0);
     }
     const float3 Wrapped = P + Globals.PatternOriginAndTime.xyz - Fog.WeatherTravelM.xyz;
     const float2 Across = Wrapped.xz + Wrapped.y * float2(0.35, 0.6);
-    const float Billows = GroundNoise(Across, 16.0, 20u) * 0.6 + GroundNoise(Across + Wrapped.y, 4.0, 21u) * 0.4;
-    return Density * lerp(1.0, 2.0 * Billows, Fog.WeatherTravelM.w) * SampleSkyOpenness(Globals, P, 0.8);
+    const float Banks = GroundNoise(Across, 8.0, 20u) * 0.65 + GroundNoise(Across + Wrapped.y, 4.0, 21u) * 0.35;
+    // As much thicker inside a bank as the air between two banks is clear, so that the mean stays.
+    const float Thickness = lerp(0.3, 1.7, smoothstep(0.3, 0.7, Banks));
+    const float Drift = DriftAlongGround(Globals, Fog, P, Wrapped);
+    return float2(Density * (Thickness + Drift) * SampleSkyOpenness(Globals, P, 0.8), Thickness);
 }
 
 // The froxels end at some distance. Behind it the weather goes on evenly, up to its ceiling.
@@ -118,7 +132,7 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
-// The light of the sky that reaches the fog from all around, on average.
+// The light of the sky that reaches the fog from all around, on average, where no probes know better.
 float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
     if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
         return Fog.AmbientAndJitter.rgb;
@@ -146,13 +160,14 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
-    float3 Lighting = SkyLightInFog(Globals, Fog);
+    const GiLightInAir Air = SampleGiLightInAir(Globals, P);
+    float3 DirectLight = float3(0.0, 0.0, 0.0);
 
-    float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
-    float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
+    float3 SunL = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    float SunScale = Fog.LightScales.x * Globals.DirectionToSunAndIntensity.w;
     if (SunScale > 0.0) {
         float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunScale;
-        Lighting +=
+        DirectLight +=
             SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowAtPoint(Globals, P);
     }
 
@@ -172,15 +187,18 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
                 continue;
             }
             Radiance *= Light.SpotParams.z * Fog.LightScales.y * SampleLocalShadowAtPoint(Globals, Light, P);
-            Lighting += Radiance * PhaseHenyeyGreenstein(dot(L, RayDirection), G);
+            DirectLight += Radiance * PhaseHenyeyGreenstein(dot(L, RayDirection), G);
         }
     }
 
-    float4 Current = float4(Lighting * Fog.AlbedoAndDensity.rgb * Density, Density);
-    const float WeatherDensity = WeatherDensityAt(Globals, Fog, P);
-    if (WeatherDensity > 0.0) {
-        const float3 WeatherLight = Lighting - SkyLightInFog(Globals, Fog) + AverageSkyLight(Globals);
-        Current += float4(WeatherLight * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * WeatherDensity;
+    const float3 FogLight = DirectLight + Air.Light + SkyLightInFog(Globals, Fog) * Air.OutsideShare;
+    float4 Current = float4(FogLight * Fog.AlbedoAndDensity.rgb * Density, Density);
+    const float2 Weather = WeatherDensityAt(Globals, Fog, P);
+    if (Weather.x > 0.0) {
+        // Little light from around comes into the middle of a bank.
+        const float3 FromAround =
+            (Air.Light + AverageSkyLight(Globals) * Air.OutsideShare) * lerp(1.25, 0.8, 0.5 * Weather.y);
+        Current += float4((DirectLight + FromAround) * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * Weather.x;
     }
     if (!all(isfinite(Current))) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
@@ -498,7 +516,7 @@ float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float
         float3 RayDirection;
         float MaxT;
         PixelRay(Globals, Fog, PixelPosition, ViewDepth, RayDirection, MaxT);
-        if ((Fog.Flags & 3u) == BeamMethodAnalytic) {
+        if ((SpotBeamMethod)(Fog.Flags & FogBeamMethodMask) == SpotBeamMethod::Analytic) {
             Scatter +=
                 AnalyticAllBeams(Globals, Fog, RayDirection, MaxT, BeamShadowDither(PixelPosition, Fog.FrameIndex));
         } else {

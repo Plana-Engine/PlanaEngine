@@ -13,7 +13,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -54,7 +54,7 @@ constexpr const char* GlossyMaterial = "engine://test/glossy";
     Scene.Camera.AspectRatio = static_cast<f32>(ViewWidth) / static_cast<f32>(ViewHeight);
     Scene.Camera.Orthographic = true;
     Scene.Camera.OrthographicHeight = ViewWidthM / Scene.Camera.AspectRatio;
-    Scene.SunDirection = core::Axis::Up;
+    Scene.DirectionToSun = core::Axis::Up;
     Scene.Environment.SunIntensity = 2.0f;
     Scene.PostProcess.AutoExposureEnabled = false;
     // Between its dark and bright ends this one only shifts the light, so the picture still tells how much arrives.
@@ -84,7 +84,7 @@ constexpr f32 PanelWidthM = 1.0f;
 [[nodiscard]] render::RenderScene MakePanelScene() {
     render::RenderScene Scene = MakeScene();
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.LocalLights.push_back(
         MakePanel({0.0f, PanelHeightM, 0.0f}, {0.5f * PanelWidthM, 0.5f * PanelWidthM}, core::Vec3{160.0f})
     );
@@ -94,7 +94,7 @@ constexpr f32 PanelWidthM = 1.0f;
 struct ShadowStage {
     test::ScopedTemporaryDirectory Temporary{"plana_sun_shadow_test"};
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
     std::vector<asset::MaterialLease> Materials;
@@ -435,7 +435,7 @@ TEST_CASE("Without rays or TAA a panel's shadow comes from its shadow map", "[re
         Scene.PostProcess.RayTracedShadows = RayTraced;
         Scene.Objects.push_back(MakeCaster(2.0f));
         CHECK(ShadeOverLit(Stage.DrawColumns(Scene)) < 0.1);
-        CHECK(test::GraphHasPass(Stage.TargetRenderer, "PanelVisibilityTracePass") == ExpectsRays);
+        CHECK(test::GraphHasPass(Stage.TargetRenderer, "RectLightVisibilityTracePass") == ExpectsRays);
     };
     CheckShadow(render::AntiAliasingMode::Taa, true, Stage.SupportsRayQuery());
     CheckShadow(render::AntiAliasingMode::Taa, false, false);

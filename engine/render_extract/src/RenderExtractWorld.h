@@ -4,7 +4,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/landscape/LandscapeComponents.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -52,6 +52,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::EnvironmentComponent,
         FogComponent,
         SkyAtmosphereComponent,
+        SkyColorsComponent,
         ToonComponent,
         world::PointLightComponent,
         world::SpotLightComponent,
@@ -75,6 +76,6 @@ using RenderExtractWorld = world::SystemWorld<
         water::RiverRuntimeComponent,
         water::WaterContacts,
         weather::WeatherRuntimeComponent>,
-    world::Writes<world::DebugDrawBuffer, asset::AssetManager, core::JobSystem, RenderExtractor>>;
+    world::Writes<world::DebugDrawBuffer, asset::AssetManager, core::JobPool, RenderExtractor>>;
 
 }  // namespace plana::render_extract

@@ -22,7 +22,7 @@ using namespace plana;
 namespace {
 
 struct LanguageResource {
-    static constexpr std::string_view ResourceName = "Language";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Chosen = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -44,7 +44,7 @@ constexpr const char* LanguageMenu = R"({
                "overflow_x": "Clip", "overflow_y": "Clip"}}},
     {"name": "language", "components": {
       "Node": {"width": "400px", "height": "60px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "Dropdown": {},
       "UiAction": {"name": "settings.language"},
@@ -80,7 +80,7 @@ constexpr const char* LanguageMenu = R"({
       "ChildOf": {"parent": "japanese"}}},
     {"name": "apply", "components": {
       "Node": {"position_type": "Absolute", "left": "250px", "top": "200px", "width": "400px", "height": "60px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "settings.apply"}}}
   ]
@@ -89,7 +89,7 @@ constexpr const char* LanguageMenu = R"({
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return test::ValueOf(std::move(Parsed));
+    return test::ValueOf(Parsed);
 }
 
 core::Json Edited(std::string_view Old, std::string_view New) {
@@ -124,7 +124,7 @@ struct LanguageWorld {
         ));
     }
 
-    ui::UiInputUse Click(core::Vec2 At) {
+    ui::UiInputResult Click(core::Vec2 At) {
         return Ui.HandleInput(
             ui::UiInput{
                 .PointerPresent = true,
@@ -136,7 +136,7 @@ struct LanguageWorld {
         );
     }
 
-    ui::UiInputUse Keys(const ui::UiInput& Input) {
+    ui::UiInputResult Keys(const ui::UiInput& Input) {
         return Ui.HandleInput(Input);
     }
 
@@ -174,7 +174,7 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK_FALSE(Test.Placed("popup").Shown);
     CHECK(Test.Face().Key == "lang.en"_id);
 
-    const ui::UiInputUse Opened = Test.Click(OnDropdown);
+    const ui::UiInputResult Opened = Test.Click(OnDropdown);
     CHECK(Opened.Actions.empty());
     CHECK(Test.Open());
     Test.Update();
@@ -184,8 +184,8 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Placed("popup").ClipMaxPixels == core::Vec2{1920.0f, 1080.0f});
     CHECK(Test.Placed("korean").StackIndex > Test.Placed("apply").StackIndex);
 
-    const ui::UiInputUse Chosen = Test.Click(OnKorean);
-    CHECK(Chosen.Actions == Actions{{.Action = "settings.language"_id, .Input = 1.0f}});
+    const ui::UiInputResult Chosen = Test.Click(OnKorean);
+    CHECK(Chosen.Actions == Actions{{.Action = "settings.language"_id, .Value = {.Option = 1u}}});
     CHECK_FALSE(Test.Open());
     CHECK(Test.Selected() == 1u);
     CHECK_FALSE(Test.Focused().IsValid());
@@ -225,7 +225,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     Test.Update();
     Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("english"));
-    const ui::UiInputUse Outside = Test.Click(OnApplyUncovered);
+    const ui::UiInputResult Outside = Test.Click(OnApplyUncovered);
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open());
@@ -243,7 +243,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("japanese"));
 
-    const ui::UiInputUse Cancelled = Test.Keys(ui::UiInput{.CancelPressed = true});
+    const ui::UiInputResult Cancelled = Test.Keys(ui::UiInput{.CancelPressed = true});
     CHECK(Cancelled.Actions.empty());
     CHECK_FALSE(Test.Open());
     CHECK(Test.Selected() == 0u);
@@ -255,7 +255,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(
         Test.Keys(ui::UiInput{.ConfirmPressed = true}).Actions ==
-        Actions{{.Action = "settings.language"_id, .Input = 1.0f}}
+        Actions{{.Action = "settings.language"_id, .Value = {.Option = 1u}}}
     );
     CHECK_FALSE(Test.Open());
     CHECK(Test.Focused() == Test.Find("language"));
@@ -311,7 +311,7 @@ struct SettingRow {
 };
 
 struct SettingsResource {
-    static constexpr std::string_view ResourceName = "Settings";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<SettingRow> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -340,7 +340,7 @@ constexpr const char* SettingRowTemplate = R"({
       "Node": {"width": "400px", "height": "40px"}}},
     {"name": "choice", "components": {
       "Node": {"width": "400px", "height": "40px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "Dropdown": {},
       "UiAction": {"name": "settings.pick"},
@@ -415,8 +415,8 @@ struct SettingsWorld {
     world::EntityId InRow(u32 Index, std::string_view Name) {
         const world::World& World = Ui.GetWorld();
         const auto& Rows = World.Get<ui::UiListRuntimeComponent>(World.FindEntityByName("rows"));
-        REQUIRE(Index < Rows.Items.size());
-        const world::EntityId Row = World.Resolve(Rows.Items[Index]);
+        REQUIRE(Index < Rows.RowEntities.size());
+        const world::EntityId Row = World.Resolve(Rows.RowEntities[Index]);
         world::EntityId Found{};
         World.Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent& Named) {
             world::EntityId At = Entity;
@@ -433,7 +433,7 @@ struct SettingsWorld {
     }
 
     usize OptionCount(u32 Row) {
-        return Ui.GetWorld().Get<ui::UiListRuntimeComponent>(InRow(Row, "options")).Items.size();
+        return Ui.GetWorld().Get<ui::UiListRuntimeComponent>(InRow(Row, "options")).RowEntities.size();
     }
 
     const core::Json* FaceName(u32 Row) {
@@ -464,10 +464,12 @@ TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown
     Test.Update();
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    const ui::UiInputUse Chosen = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    const ui::UiInputResult Chosen = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(
         Chosen.Actions ==
-        std::vector<ui::UiRequestedAction>{{.Action = "settings.pick"_id, .Input = 1.0f, .Item = 0u, .List = "rows"_id}}
+        std::vector<ui::UiRequestedAction>{
+            {.Action = "settings.pick"_id, .Value = {.Option = 1u}, .Item = 0u, .List = "rows"_id}
+        }
     );
 
     Test.Game.TryGetResource<SettingsResource>()->Rows[0].Selected = 1;

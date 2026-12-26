@@ -1,6 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "TestUiFiles.h"
@@ -27,15 +26,15 @@ constexpr const char* Popup = R"({
 core::Json Parse(const char* Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return test::ValueOf(std::move(Parsed));
+    return test::ValueOf(Parsed);
 }
 
 struct VideoNodeWorld {
-    std::vector<ui::UiVideoShow> Shows;
+    std::vector<ui::UiVideoPlayOptions> Shows;
     std::optional<ui::UiVideoFrame> Picture;
     ui::UiWorld Ui{ui::UiWorldConfig{
         .ReadFile = test::MakeContentFileReader(),
-        .PlayVideo = [this](const ui::UiVideoShow& Shown) {
+        .PlayVideo = [this](const ui::UiVideoPlayOptions& Shown) {
             Shows.push_back(Shown);
             return Picture;
         },

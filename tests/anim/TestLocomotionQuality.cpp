@@ -23,7 +23,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/PathText.h"
@@ -1129,7 +1129,7 @@ struct TransitionRun {
 };
 
 TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -1220,7 +1220,7 @@ TEST_CASE(
 namespace {
 
 std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -1297,7 +1297,7 @@ struct LandingRun {
 };
 
 LandingRun RunFallThenLand(bool GroundFoot, f32 UpperBodyHalfLifeSec) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -1395,7 +1395,7 @@ TEST_CASE(
 ) {
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -1453,7 +1453,7 @@ TEST_CASE(
 TEST_CASE("A marked teleport is not motion, however short it is", "[anim][lean]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});
@@ -1497,7 +1497,7 @@ TEST_CASE("A marked teleport is not motion, however short it is", "[anim][lean]"
 TEST_CASE("Getting up from a ragdoll that lay still starts without a false velocity", "[anim][inertialization]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});

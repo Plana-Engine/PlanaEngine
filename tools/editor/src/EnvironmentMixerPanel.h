@@ -6,13 +6,14 @@
 #include "FieldRows.h"
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 struct EditorContext;
 
 struct EditorEnvironmentMixerResource {
-    static constexpr std::string_view ResourceName = "EditorEnvironmentMixer";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::vector<EditorFieldItem> Rows;
 

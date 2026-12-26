@@ -30,7 +30,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-ik";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -130,7 +130,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
             }
         );
         const core::Vec3 AimForward = Poses[0].Rotation * core::Axis::Forward;
-        CHECK(core::YawOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
+        CHECK(core::YawRadOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
     }
 
     {

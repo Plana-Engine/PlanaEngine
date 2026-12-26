@@ -74,7 +74,7 @@ void SortByText(std::vector<core::StringId>& Names) {
     const InputMoveBinding& Move,
     const InputFrame& Frame
 ) noexcept {
-    core::Vec2 Vector = Frame.MoveAxis;
+    core::Vec2 Vector = Frame.InjectedMove;
     for (const core::Vec2 Offered : {ShapeStick(Curve, Frame, Frame.RawLeftStick), MoveVectorFromKeys(Move, Frame)}) {
         if (glm::length(Offered) > glm::length(Vector)) {
             Vector = Offered;
@@ -251,7 +251,7 @@ InputNameMap<InputContextBindings> InputBindingsParams::MakeEngineInputContexts(
 
     Contexts[DefaultInputContext] = {};
 
-    InputContextBindings& FreeCameraContext = Contexts[FreeCameraInputContext];
+    InputContextBindings& FreeCameraContext = Contexts[FreeFlyCameraInputContext];
     FreeCameraContext.Move = InputMoveBinding{
         .Forward = {{KeyCode::KeyW}},
         .Backward = {{KeyCode::KeyS}},
@@ -478,17 +478,17 @@ namespace {
     for (const InputAxisSource Source : Axis.Sources) {
         switch (Source) {
             case InputAxisSource::MoveAxisX:
-                Offer(Frame.MoveAxis.x);
+                Offer(Frame.InjectedMove.x);
                 break;
             case InputAxisSource::MoveAxisY:
-                Offer(Frame.MoveAxis.y);
+                Offer(Frame.InjectedMove.y);
                 break;
             case InputAxisSource::LeftTrigger:
-                Offer(Frame.LeftTrigger);
+                Offer(Frame.InjectedLeftTrigger);
                 Offer(ShapeTrigger(Curve, Frame, Frame.RawLeftTrigger));
                 break;
             case InputAxisSource::RightTrigger:
-                Offer(Frame.RightTrigger);
+                Offer(Frame.InjectedRightTrigger);
                 Offer(ShapeTrigger(Curve, Frame, Frame.RawRightTrigger));
                 break;
             case InputAxisSource::LeftStickX:
@@ -612,15 +612,15 @@ namespace {
     };
     switch (Source) {
         case InputAxisSource::MoveAxisX:
-            Frame.MoveAxis.x = Value;
+            Frame.InjectedMove.x = Value;
             return true;
         case InputAxisSource::MoveAxisY:
-            Frame.MoveAxis.y = Value;
+            Frame.InjectedMove.y = Value;
             return true;
         case InputAxisSource::LeftTrigger:
-            return PullTrigger(Frame.LeftTrigger);
+            return PullTrigger(Frame.InjectedLeftTrigger);
         case InputAxisSource::RightTrigger:
-            return PullTrigger(Frame.RightTrigger);
+            return PullTrigger(Frame.InjectedRightTrigger);
         case InputAxisSource::LeftStickX:
             return PushStick(Frame.RawLeftStick.x);
         case InputAxisSource::LeftStickY:

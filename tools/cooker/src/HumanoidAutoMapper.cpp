@@ -130,7 +130,7 @@ void ReadGltfMeshMorphs(core::JsonObjectReader& Reader, GltfMeshMorphs& Out) {
     };
     std::vector<Primitive> Primitives;
     Reader.ReadArray("primitives", Primitives, [](core::JsonObjectReader& PrimitiveReader, Primitive& Parsed) {
-        if (const core::Json* Targets = PrimitiveReader.Find("targets"); Targets != nullptr && Targets->IsArray()) {
+        if (const core::Json* Targets = PrimitiveReader.Take("targets"); Targets != nullptr && Targets->IsArray()) {
             Parsed.TargetCount = Targets->Size();
         }
         ReadExtrasTargetNames(PrimitiveReader, Parsed.TargetNames);
@@ -164,14 +164,9 @@ void ApplyMeshMorphs(std::span<const GltfMeshMorphs> Meshes, VrmExtractedMetadat
     }
 }
 
-[[nodiscard]] f32 Luminance(const core::Vec3& Color) noexcept {
-    return 0.2126f * Color.x + 0.7152f * Color.y + 0.0722f * Color.z;
-}
-
 void SetShadeColor(VrmMaterialHint& Hint, const core::Vec3& LinearColor) {
     Hint.HasShadeColor = true;
     Hint.ShadeColor = {LinearColor.x, LinearColor.y, LinearColor.z};
-    Hint.ShadeLuminance = Luminance(LinearColor);
 }
 
 // glTF `materials[].extensions.VRMC_materials_mtoon` (VRM 1.0).
@@ -179,9 +174,7 @@ void ReadVrm1MaterialHint(core::JsonObjectReader& Reader, VrmMaterialHint& Out) 
     Reader.ReadObject("extensions", [&Out](core::JsonObjectReader& Extensions) {
         Extensions.ReadObject("VRMC_materials_mtoon", [&Out](core::JsonObjectReader& Mtoon) {
             Out.IsMToon = true;
-            Out.ShadingToony = 0.9f;
             Mtoon.Read("shadingShiftFactor", Out.ShadingShift);
-            Mtoon.Read("shadingToonyFactor", Out.ShadingToony);
             std::optional<core::Vec3> ShadeColor;
             Mtoon.Read("shadeColorFactor", ShadeColor);
             if (ShadeColor) {
@@ -289,7 +282,6 @@ void StoreAsVrm1ShadeStep(const Vrm0ShadeStep& Source, VrmMaterialHint& Hint) {
     const f32 FullyShaded = Source.ShadeShift;
     const f32 FullyLit = std::lerp(1.0f, Source.ShadeShift, Source.ShadeToony);
     Hint.ShadingShift = std::clamp(-(FullyLit + FullyShaded) * 0.5f, -1.0f, 1.0f);
-    Hint.ShadingToony = std::clamp((2.0f - (FullyLit - FullyShaded)) * 0.5f, 0.0f, 1.0f);
 }
 
 // `extensions.VRM.materialProperties[]` (VRM 0.x MToon); only entries whose shader names MToon change the hint.

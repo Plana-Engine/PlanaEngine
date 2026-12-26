@@ -5,6 +5,7 @@
     {
       "name": "row",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_header"
         },
@@ -14,9 +15,6 @@
           "height": "24px",
           "padding_left": "4px",
           "padding_right": "4px"
-        },
-        "Panel": {
-          "style": "editor_header"
         },
         "UiAction": {
           "name": "editor.field_header"
@@ -153,6 +151,7 @@
     {
       "name": "remove",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -165,9 +164,6 @@
           "height": "20px",
           "justify_content": "Center",
           "width": "22px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.field_remove"

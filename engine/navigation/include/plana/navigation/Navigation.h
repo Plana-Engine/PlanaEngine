@@ -3,7 +3,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -80,7 +79,7 @@ struct NavigationStopRequest {
 // The navigation mesh of the World. A copy shares the meshes and a running rebuild; neither is changed in place.
 class NavigationState {
 public:
-    static constexpr std::string_view ResourceName = "NavigationState";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = NavigationWriteKey;
 
     [[nodiscard]] const NavigationMesh* TryGetMesh() const noexcept {
@@ -98,12 +97,12 @@ public:
     void Build(
         const core::WorldPosition64& InOrigin,
         std::span<const core::Vec3> Triangles,
-        core::JobSystem* Jobs = nullptr
+        core::JobPool* Jobs = nullptr
     );
     void UpdateObstacles(std::vector<NavigationObstacle> Boxes);
     void SetCookedTiles(std::vector<u8> Bytes);
-    void BeginRebuild(const core::WorldPosition64& InOrigin, std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
-    void FinishRebuild(core::JobSystem& Jobs);
+    void BeginRebuild(const core::WorldPosition64& InOrigin, std::vector<core::Vec3> Triangles, core::JobPool& Jobs);
+    void FinishRebuild(core::JobPool& Jobs);
     void Reset() noexcept;
 
 private:

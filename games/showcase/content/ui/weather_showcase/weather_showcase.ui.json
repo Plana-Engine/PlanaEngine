@@ -80,7 +80,7 @@
           "parent": "title_band"
         },
         "Text": {
-          "key": "weather.Rain",
+          "key": "weather.rain",
           "style": "material_title"
         },
         "TextLayout": {
@@ -122,7 +122,7 @@
           "parent": "note_band"
         },
         "Text": {
-          "key": "weather.Rain.note",
+          "key": "weather.rain.note",
           "style": "material_note"
         },
         "TextLayout": {
@@ -141,6 +141,7 @@
     {
       "name": "leave",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_view"
         },
@@ -155,9 +156,6 @@
           "position_type": "Absolute",
           "right": "48px",
           "top": "44px"
-        },
-        "Panel": {
-          "style": "material_bar"
         },
         "UiAction": {
           "name": "showcase.quit"

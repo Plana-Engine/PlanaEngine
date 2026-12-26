@@ -104,7 +104,7 @@ ScrollList MakeScrollList(ScrollTestWorld& Test, ui::UiOverflow Overflow) {
     const world::EntityId Root = Test.Spawn(RootNode);
     ui::NodeComponent ListNode = Box(200.0f, 300.0f);
     ListNode.FlexDirection = ui::UiFlexDirection::Column;
-    ListNode.Border = {.LeftPixels = 10.0f, .RightPixels = 10.0f, .TopPixels = 10.0f, .BottomPixels = 10.0f};
+    ListNode.BorderPixels = 10.0f;
     ListNode.OverflowY = Overflow;
     ScrollList Out{.List = Test.Spawn(ListNode, Root)};
     const core::StringId Gray = test::AddPanelStyle(Test.Ui, "gray", core::Vec4{0.5f, 0.5f, 0.5f, 1.0f});
@@ -318,7 +318,7 @@ TEST_CASE("Panel style images read from the style files", "[ui][image][style]") 
             std::string(R"({"palette": {"gold": [1, 0.8, 0, 1]}, "panel_styles": {"framed": )") + Panel + "}}"
         );
         REQUIRE(File.has_value());
-        const std::vector<core::Json> Files = {test::ValueOf(std::move(File))};
+        const std::vector<core::Json> Files = {test::ValueOf(File)};
         return test::ReadUiStyles(Files);
     };
     const core::Result<ui::UiStyles> Styles =

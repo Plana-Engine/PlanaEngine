@@ -34,6 +34,7 @@
     {
       "name": "output_log_clear",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -48,9 +49,6 @@
           "justify_content": "Center",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.output_log_clear"
@@ -85,11 +83,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -113,6 +108,7 @@
     {
       "name": "output_log_search",
       "components": {
+        "Panel": {},
         "ScrollPosition": {},
         "Button": {
           "style": "editor_field"
@@ -122,11 +118,8 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [3, 3, 3, 3],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "flex_shrink_factor": 1,
           "height": "22px",
           "margin_left": "6px",
@@ -134,9 +127,6 @@
           "padding_left": "6px",
           "padding_right": "6px",
           "width": "220px"
-        },
-        "Panel": {
-          "style": "editor_field"
         },
         "TextInput": {
           "clear_on_cancel": true,
@@ -253,23 +243,43 @@
     {
       "name": "output_log_detail_text",
       "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
         "ChildOf": {
           "parent": "output_log_detail"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "overflow_x": "Clip"
         },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+        "TextInput": {
+          "max_characters": 65536,
+          "multi_line": true,
+          "read_only": true,
+          "style": "editor_field"
         },
         "UiBind": {
           "bindings": [
             {
               "from": "EditorOutputLog.detail",
-              "to": "Text.args.text"
+              "to": "TextInput.text"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "output_log_detail_text_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "output_log_detail_text"
+        },
+        "Text": {
+          "style": "editor_body"
         }
       }
     }

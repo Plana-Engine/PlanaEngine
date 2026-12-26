@@ -34,7 +34,7 @@ struct SampleEngine {
     SampleEngine& operator=(const SampleEngine&) = delete;
 
     [[nodiscard]] u64 GetSeed() const {
-        return Engine.GetWorld().GetDeterministicSeed();
+        return Engine.GetWorld().GetRandomSeed();
     }
 
     void WalkForward(u64 Frames) {
@@ -76,11 +76,11 @@ TEST_CASE("A play recorded with a drawn seed replays the same in an engine with 
     const test::ScopedConsoleSilence ConsoleSilence;
     SampleEngine Player(std::nullopt);
     Player.WalkForward(60);
-    const core::Json Recording = test::ValueOf(Player.Engine.BuildInputRecording());
+    const core::Json Recording = test::ValueOf(Player.Engine.BuildReplay());
 
     SampleEngine Other(runtime::DefaultRandomSeed);
     REQUIRE(Other.GetSeed() != Player.GetSeed());
-    REQUIRE(Other.Engine.StartReplay(Recording, -1.0));
+    REQUIRE(Other.Engine.StartReplay(Recording));
     CHECK(Other.GetSeed() == Player.GetSeed());
     REQUIRE(Other.Engine.StepFrames(61) == 61u);
     CHECK(Other.Engine.InspectReplay()["result"]["matches"] == true);

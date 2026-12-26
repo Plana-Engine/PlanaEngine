@@ -247,6 +247,10 @@ struct DeviceImplState {
     std::vector<GpuPassTiming> LastGpuPassTimings;
     bool ReportedMissingTimestamps = false;
 
+    VkPipelineCache PipelineCache = VK_NULL_HANDLE;
+    usize LoadedPipelineCacheBytes = 0;
+    usize SavedPipelineCacheBytes = 0;
+
     HandleTable<BufferHandle, BufferObject> Buffers;
     HandleTable<TextureHandle, TextureObject> Textures;
     HandleTable<SamplerHandle, SamplerObject> Samplers;
@@ -323,7 +327,7 @@ void SetDebugName(const DeviceImplState& State, VkObjectType Type, VulkanHandle 
 
 void DestroySwapchain(DeviceImplState& State);
 // The one place that gives the device up: after it the device submits no more work.
-core::Error LoseDevice(DeviceImplState& State, std::string_view FailedCall, VkResult Reason);
+core::Error MarkDeviceLost(DeviceImplState& State, std::string_view FailedCall, VkResult Reason);
 
 enum class SwapchainBuild : u8 {
     Ready,
@@ -356,6 +360,8 @@ void RecordImageBarrier(
     return ((Value + Alignment - 1ULL) / Alignment) * Alignment;
 }
 [[nodiscard]] VkExtent3D GetMipExtent(const TextureDescription& Description, u32 MipLevel) noexcept;
+
+[[nodiscard]] core::Result<void> CreatePipelineCache(DeviceImplState& State);
 
 void DestroyObject(DeviceImplState& State, const RetiredObject& Object);
 // Destroys the object as soon as the GPU can no longer use it, which may be now.

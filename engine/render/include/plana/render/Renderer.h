@@ -87,11 +87,6 @@ struct RenderParticleLiveCount {
     u32 Live = 0;
 };
 
-struct ShaderReloadResult {
-    bool Success = false;
-    std::string Diagnostics{};
-};
-
 struct RendererConfig {
     u32 Width = 1280;
     u32 Height = 720;
@@ -160,12 +155,15 @@ public:
     [[nodiscard]] u32 GetViewportBindlessTextureIndex() const noexcept;
 
     void SetSelectedEntityIds(std::vector<u64> EntityIds);
+    // Things that move in play leave the reflection probes as they are, so an edit of the scene asks for new ones.
+    void RecaptureReflectionProbes() noexcept;
 
     [[nodiscard]] core::Result<FrameDraw> RenderFrame(
         bool CaptureFrame = false,
         CaptureSource Source = CaptureSource::Window
     );
 
+    // False unless the last frame was drawn with CaptureFrame.
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
     [[nodiscard]] u32 GetTargetWidth() const noexcept;
@@ -182,7 +180,9 @@ public:
     [[nodiscard]] const RenderGraph& GetLastRenderGraph() const noexcept;
 
     [[nodiscard]] std::string GetShaderDirectory() const;
-    ShaderReloadResult ReloadShaders();
+    [[nodiscard]] core::Result<void> ReloadShaders();
+    // The content paths of those drawn since the renderer started.
+    [[nodiscard]] std::vector<std::string> ListCustomSurfaceShaders() const;
 
     [[nodiscard]] core::Json Inspect() const;
 

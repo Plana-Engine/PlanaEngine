@@ -13,7 +13,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/cooker/GltfCooker.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 
 namespace {
@@ -45,7 +45,7 @@ TEST_CASE("An FBX character cooks into meters, Y up, in its bind pose, with its 
     CHECK(Summary->TexturesCooked == 1u);
     CHECK(Summary->AnimationsCooked == 1u);
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});

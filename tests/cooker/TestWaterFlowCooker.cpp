@@ -24,7 +24,7 @@
 #include "plana/asset/WaterFlowMap.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/WaterFlowCooker.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -167,7 +167,7 @@ private:
 }  // namespace
 
 TEST_CASE("A baked river runs down its channel and around a rock", "[cooker][water]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     const cooker::WaterFlowDescription Description{
         .Terrain = "game://models/channel",
@@ -218,7 +218,7 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     REQUIRE(First);
     CHECK_FALSE(First->SkippedUpToDate);
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     platform::VirtualFileSystem Files;
     Files.Initialize();

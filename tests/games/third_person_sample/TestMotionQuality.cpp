@@ -1095,7 +1095,7 @@ TEST_CASE(
         const core::Vec2 TravelM{static_cast<f32>(To.X - From.X), static_cast<f32>(From.Z - To.Z)};
         CHECK(glm::dot(TravelM, Stick) / 0.5f > 2.0f);
         CHECK(glm::dot(TravelM, Stick) > 0.95f * glm::length(TravelM));
-        CHECK(std::abs(glm::degrees(core::YawOf(Session.PlayerTransform().GetForward()))) < 15.0f);
+        CHECK(std::abs(glm::degrees(core::YawRadOf(Session.PlayerTransform().GetForward()))) < 15.0f);
         CHECK((Stick == StickForward || DescribeAnimation(Session, Names).contains("_Aim")));
     }
     MoveInput().FacingYawRad.reset();

@@ -67,9 +67,9 @@ bool Renderer::ImplState::CreateDrawCountBuffers() {
         return DrawCounts.Create(
             RhiDevice,
             rhi::BufferDescription{
-                .SizeBytes = interop::IndirectViewCount * sizeof(u32),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::StagingDestination |
-                    rhi::BufferUsage::ShaderDeviceAddress,
+                .SizeBytes = IndirectBucketCount * sizeof(u32),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect |
+                    rhi::BufferUsage::TransferDestination | rhi::BufferUsage::ShaderDeviceAddress,
                 .Memory = rhi::MemoryUsage::GpuOnly,
                 .DebugName = "PbrIndirectDrawCounts",
             }
@@ -87,13 +87,6 @@ bool Renderer::ImplState::CreateAutoExposureBuffers() {
         EnsureStorageBuffer(AutoExposure.ExposureOffsetGridBuffer, GridBytes, "ExposureOffsetGridBuffer") &&
         AutoExposure.LuminanceHistogramBuffer.Upload(RhiDevice, ZeroBins.data(), sizeof(ZeroBins)) &&
         AutoExposure.ExposureStateBuffer.Upload(RhiDevice, InitialExposure.data(), sizeof(InitialExposure));
-}
-
-core::Result<void> Renderer::ImplState::LoadShadersAndPipelines() {
-    if (core::Result<void> Loaded = PipelineRecipes.LoadShaders(RhiDevice, ShaderFiles, Shaders); !Loaded) {
-        return core::Fail(std::move(Loaded).error().WithContext("shaders"));
-    }
-    return PipelineRecipes.CreatePipelines(RhiDevice, Shaders, Pipelines);
 }
 
 }  // namespace plana::render

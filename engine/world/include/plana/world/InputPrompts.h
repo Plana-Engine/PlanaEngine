@@ -1,7 +1,6 @@
 #pragma once
 
 #include <string>
-#include <string_view>
 #include <unordered_map>
 
 #include "plana/core/StringId.h"
@@ -17,7 +16,7 @@ namespace plana::world {
 // input_bindings and input_prompts tuning when the device, gamepad family or either tuning changes; UI InputPrompt
 // nodes show it.
 struct InputPrompts {
-    static constexpr std::string_view ResourceName = "InputPrompts";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     platform::InputDeviceKind Device = platform::InputDeviceKind::KeyboardMouse;

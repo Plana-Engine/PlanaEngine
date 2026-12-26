@@ -25,6 +25,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Result.h"
 #include "plana/launch/Launch.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
@@ -43,15 +44,22 @@ namespace plana::cli {
 
 namespace {
 
-// Meanings are listed in CliApp.h.
 enum class ExitCode : i32 {
     Ok = 0,
     RuntimeFailed = 1,
     BadArguments = 2,
-    GoldenMismatch = 3,
     ValidationMessages = 4,
     RpcFailed = 5,
 };
+
+constexpr std::string_view ExitCodeHelp =
+    "\n"
+    "Exit codes:\n"
+    "  0  done\n"
+    "  1  the engine failed to start or run, or --check-content found a wrong file\n"
+    "  2  bad options\n"
+    "  4  the Vulkan validation layers reported an error or a warning\n"
+    "  5  a request of --rpc or --rpc-file failed, or its result says \"passed\": false\n";
 
 [[nodiscard]] core::Result<void> CheckModeIsInThisBuild([[maybe_unused]] const launch::LaunchOptions& Options) {
 #if defined(PLANA_HEADLESS_ONLY)
@@ -75,7 +83,7 @@ enum class ExitCode : i32 {
 
 // The --rpc commands, then the lines of --rpc-file without blank lines and # comments.
 [[nodiscard]] core::Result<std::vector<std::string>> ReadRpcCommands(const launch::LaunchOptions& Options) {
-    std::vector<std::string> Commands = Options.InlineRpcCommands;
+    std::vector<std::string> Commands = Options.InlineRpcRequests;
     if (Options.RpcFilePath.empty()) {
         return Commands;
     }
@@ -94,26 +102,17 @@ enum class ExitCode : i32 {
     return Commands;
 }
 
-// False for an error and for a result that says "passed": false, on its own or in its golden_diff.
+// False for an error and for a result that says "passed": false.
 [[nodiscard]] bool SaysSuccess(const core::Json& Response) {
     if (!Response.IsObject() || Response.Contains("error")) {
         return false;
     }
-    const core::Json* Judged = Response.Find("result");
-    if (Judged == nullptr) {
-        return true;
-    }
-    if (const core::Json* GoldenDiff = Judged->Find("golden_diff"); GoldenDiff != nullptr && GoldenDiff->IsObject()) {
-        Judged = GoldenDiff;
-    }
-    const core::Json* Passed = Judged->Find("passed");
+    const core::Json* const Result = Response.Find("result");
+    const core::Json* const Passed = Result == nullptr ? nullptr : Result->Find("passed");
     return Passed == nullptr || Passed->AsBool().value_or(true);
 }
 
 [[nodiscard]] bool CheckRpcResponseSucceeded(const std::string& ResponseText) {
-    if (ResponseText.empty()) {
-        return true;
-    }
     const core::Result<core::Json> Response = core::Json::Parse(ResponseText);
     if (!Response) {
         return false;
@@ -144,6 +143,27 @@ enum class ExitCode : i32 {
     return ExitCode::Ok;
 }
 
+// JSON-RPC does not answer a request without an id, which would hide that it failed.
+[[nodiscard]] std::string AskForResponse(const std::string& RequestText) {
+    core::Result<core::Json> Request = core::Json::Parse(RequestText);
+    if (!Request) {
+        return RequestText;
+    }
+    const auto GiveId = [](core::Json& Asked) {
+        if (Asked.IsObject() && !Asked.Contains("id")) {
+            Asked["id"] = nullptr;
+        }
+    };
+    if (Request->IsArray()) {
+        for (usize Index = 0; Index < Request->Size(); ++Index) {
+            GiveId((*Request)[Index]);
+        }
+    } else {
+        GiveId(*Request);
+    }
+    return core::ToCompactJsonText(*Request);
+}
+
 // Stops at the first command that fails, after printing its response.
 [[nodiscard]] ExitCode RunRpcCommands(
     agent::EditorCommandRegistry& Commands,
@@ -151,10 +171,8 @@ enum class ExitCode : i32 {
 ) {
     agent::AgentDispatcher Dispatcher(Commands, "rpc");
     for (const std::string& Command : RpcCommands) {
-        const std::string Response = Dispatcher.ExecuteRequestText(Command);
-        if (!Response.empty()) {
-            std::cout << Response << '\n';
-        }
+        const std::string Response = Dispatcher.ExecuteRequestText(AskForResponse(Command));
+        std::cout << Response << '\n';
         if (!CheckRpcResponseSucceeded(Response)) {
             return ExitCode::RpcFailed;
         }
@@ -176,7 +194,8 @@ enum class ExitCode : i32 {
 [[nodiscard]] ExitCode RunRequestedWork(
     agent::EditorCommandRegistry& Commands,
     const launch::LaunchOptions& Options,
-    std::span<const std::string> RpcCommands
+    std::span<const std::string> RpcCommands,
+    agent::AgentIpcServer* AgentServer
 ) {
     if (const ExitCode RpcExit = RunRpcCommands(Commands, RpcCommands); RpcExit != ExitCode::Ok) {
         return RpcExit;
@@ -187,8 +206,14 @@ enum class ExitCode : i32 {
     if (!Options.MovieDirectory.empty()) {
         return RunMovieWrite(Commands.GetRuntime(), Options);
     }
-    const bool WindowStaysOpen = Options.Mode == runtime::RuntimeMode::Window && RpcCommands.empty();
-    if (Options.GetFrames() > 0 || WindowStaysOpen) {
+    const bool HasWindow = Options.Mode == runtime::RuntimeMode::Window;
+    const bool PlaysWithOthers = Options.HostPort.has_value() || !Options.JoinAddress.empty();
+    if (AgentServer != nullptr && !HasWindow && !PlaysWithOthers && Options.GetFrames() == 0) {
+        AgentServer->ServeUntilShutdown();
+        return ExitCode::Ok;
+    }
+    const bool RunsUntilQuit = (HasWindow || PlaysWithOthers) && RpcCommands.empty();
+    if (Options.GetFrames() > 0 || RunsUntilQuit) {
         if (!Commands.GetRuntime().Run()) {
             Commands.KeepUnsavedEditsForNextRun();
             return ExitCode::RuntimeFailed;
@@ -197,37 +222,8 @@ enum class ExitCode : i32 {
     return ExitCode::Ok;
 }
 
-[[nodiscard]] core::Result<render::ImageDiffResult> CompareWithGolden(
-    const render::ImageRgba8& Captured,
-    const launch::LaunchOptions& Options
-) {
-    const core::Result<render::ImageRgba8> Golden = render::LoadPng(Options.GoldenPath);
-    if (!Golden) {
-        return core::Fail(Golden.error());
-    }
-    const bool WantsHeatmap = !Options.GoldenDiffPath.empty();
-    render::ImageRgba8 Heatmap{};
-    const render::ImageDiffResult Diff = render::CompareGoldenImage(
-        Captured,
-        *Golden,
-        render::GoldenDiffThresholds{},
-        WantsHeatmap ? &Heatmap : nullptr
-    );
-    if (WantsHeatmap && Heatmap.IsValid()) {
-        if (const core::Result<void> Saved = render::SavePng(Options.GoldenDiffPath, Heatmap); !Saved) {
-            PLANA_LOG_WARN("Golden diff image: {}", Saved.error().Message);
-        }
-    }
-    return Diff;
-}
-
-// --capture and --golden. Adds the comparison to InspectJson as golden_diff.
-[[nodiscard]] ExitCode CaptureAndCompare(
-    runtime::Runtime& EngineRuntime,
-    const launch::LaunchOptions& Options,
-    core::Json& InspectJson
-) {
-    if (Options.CapturePath.empty() && Options.GoldenPath.empty()) {
+[[nodiscard]] ExitCode SaveCapture(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& Options) {
+    if (Options.CapturePath.empty()) {
         return ExitCode::Ok;
     }
     render::ImageRgba8 Captured{};
@@ -235,29 +231,12 @@ enum class ExitCode : i32 {
         PLANA_LOG_ERROR("The last frame was not captured: {}", Rendered.error().Message);
         return ExitCode::RuntimeFailed;
     }
-
-    ExitCode Exit = ExitCode::Ok;
-    if (!Options.CapturePath.empty()) {
-        const std::string Metadata = core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata());
-        if (const core::Result<void> Saved = render::SavePng(Options.CapturePath, Captured, Metadata); !Saved) {
-            PLANA_LOG_ERROR("{}", Saved.error().Message);
-            Exit = ExitCode::RuntimeFailed;
-        }
+    const std::string Metadata = core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata());
+    if (const core::Result<void> Saved = render::SavePng(Options.CapturePath, Captured, Metadata); !Saved) {
+        PLANA_LOG_ERROR("{}", Saved.error().Message);
+        return ExitCode::RuntimeFailed;
     }
-    if (Options.GoldenPath.empty()) {
-        return Exit;
-    }
-    const core::Result<render::ImageDiffResult> Diff = CompareWithGolden(Captured, Options);
-    if (!Diff) {
-        PLANA_LOG_ERROR("Golden image: {}", Diff.error().Message);
-        return ExitCode::GoldenMismatch;
-    }
-    InspectJson["golden_diff"] = Diff->ToJson();
-    if (!Diff->Passed) {
-        PLANA_LOG_ERROR("Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})", Diff->Rmse, Diff->Ssim);
-        return ExitCode::GoldenMismatch;
-    }
-    return Exit;
+    return ExitCode::Ok;
 }
 
 // Unless --no-validation, any Vulkan validation error or warning.
@@ -281,10 +260,10 @@ enum class ExitCode : i32 {
     agent::EditorCommandRegistry& Commands,
     const launch::LaunchOptions& Options,
     std::span<const std::string> RpcCommands,
-    const agent::AgentIpcServer* AgentServer
+    agent::AgentIpcServer* AgentServer
 ) {
     runtime::Runtime& EngineRuntime = Commands.GetRuntime();
-    ExitCode Exit = RunRequestedWork(Commands, Options, RpcCommands);
+    ExitCode Exit = RunRequestedWork(Commands, Options, RpcCommands, AgentServer);
 
     core::Json InspectJson = core::Json::MakeObject();
     if (Options.PrintInspectJson) {
@@ -294,8 +273,7 @@ enum class ExitCode : i32 {
             InspectJson["agent_ipc"] = AgentServer->Inspect();
         }
     }
-    if (const ExitCode CaptureExit = CaptureAndCompare(EngineRuntime, Options, InspectJson);
-        CaptureExit != ExitCode::Ok) {
+    if (const ExitCode CaptureExit = SaveCapture(EngineRuntime, Options); CaptureExit != ExitCode::Ok) {
         Exit = CaptureExit;
     }
     if (HasValidationMessages(EngineRuntime, Options) && Exit == ExitCode::Ok) {
@@ -318,10 +296,10 @@ enum class ExitCode : i32 {
     editor::EditorConfig Config{};
     Config.ConnectAiChatAtStart = true;
     Config.StartPaused = true;
-    Config.KeepUnsavedEdits = true;
+    Config.AutosaveUnsavedEdits = true;
     // A run with an end of its own (--frames, --rpc) reports the crash and stops.
     Config.RelaunchAfterCrash = Options.GetFrames() == 0 && !HasRpcCommands;
-    Config.CrashedProcess = Options.CrashedProcess;
+    Config.CrashedProcessId = Options.CrashedProcessId;
     Config.GameLibrary = Library;
     Config.AiChatStateDirectory = Options.AiChatDirectory;
     Config.PreferencesFile = editor::GetDefaultPreferencesFile();
@@ -335,7 +313,8 @@ enum class ExitCode : i32 {
     runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
     std::span<const std::string> RpcCommands,
-    [[maybe_unused]] runtime::GameLibrary* Library
+    [[maybe_unused]] runtime::GameLibrary* Library,
+    [[maybe_unused]] bool StoppedRestartedProcess
 ) {
     agent::EditorCommandRegistry Commands(EngineRuntime);
     if (Options.CheckContent) {
@@ -356,10 +335,10 @@ enum class ExitCode : i32 {
     if (Options.LaunchEditor) {
         const u16 AgentPort = AgentServer != nullptr ? AgentServer->GetBoundPort() : u16{0};
         Editor = std::make_unique<editor::EditorSession>();
-        if (!Editor->Initialize(
-                Commands,
-                MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort)
-            )) {
+        editor::EditorConfig Config =
+            MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort);
+        Config.StoppedRestartedProcess = StoppedRestartedProcess;
+        if (!Editor->Initialize(Commands, Config)) {
             return ExitCode::RuntimeFailed;
         }
     }
@@ -367,8 +346,14 @@ enum class ExitCode : i32 {
 
     u64 ScreenshotHookId = 0;
     if (Options.Mode == runtime::RuntimeMode::Window && EngineRuntime.IsGraphicsActive()) {
-        ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&EngineRuntime] {
-            SaveScreenshotOnKeyPress(EngineRuntime);
+        ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&] {
+            [[maybe_unused]] const std::optional<core::Result<std::string>> Outcome =
+                SaveScreenshotOnKeyPress(EngineRuntime);
+#if defined(PLANA_BUILD_EDITOR)
+            if (Outcome.has_value() && Editor != nullptr) {
+                Editor->ShowOutcome(*Outcome);
+            }
+#endif
         });
     }
 
@@ -399,9 +384,25 @@ enum class ExitCode : i32 {
         PLANA_LOG_ERROR("{}", RpcCommands.error().Message);
         return ExitCode::BadArguments;
     }
-    if (Options.CrashedProcess.has_value() &&
-        !platform::WaitForProcessExit(*Options.CrashedProcess, std::chrono::seconds(30))) {
-        PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcess);
+    if (Options.CrashedProcessId.has_value() &&
+        !platform::WaitForProcessExit(*Options.CrashedProcessId, std::chrono::seconds(30))) {
+        PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcessId);
+    }
+
+    if (Options.LaunchEditor) {
+        platform::SetCrashNotice("The Editor stopped because of an error.");
+    }
+
+    bool StoppedRestartedProcess = false;
+    if (Options.RestartedProcess.has_value() &&
+        !platform::WaitForProcessExit(*Options.RestartedProcess, std::chrono::seconds(60))) {
+        StoppedRestartedProcess = platform::StopProcess(*Options.RestartedProcess);
+        if (!StoppedRestartedProcess) {
+            PLANA_LOG_WARN(
+                "The restarted process {} has not ended; its agent port may be taken",
+                *Options.RestartedProcess
+            );
+        }
     }
 
     runtime::Runtime EngineRuntime;
@@ -413,7 +414,7 @@ enum class ExitCode : i32 {
         editor::TakeOver(*Options.ReplacedProcess);
     }
 #endif
-    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library);
+    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library, StoppedRestartedProcess);
     EngineRuntime.Shutdown();
     return Exit;
 }
@@ -445,11 +446,10 @@ i32 RunCli(
     const core::Result<launch::LaunchOptions> Options = launch::ParseArgs(Args, launch::LaunchBuild::Development);
     if (!Options) {
         PLANA_LOG_ERROR("{}", Options.error().Message);
-        std::cerr << launch::GetUsageText(launch::LaunchBuild::Development);
         return static_cast<i32>(ExitCode::BadArguments);
     }
     if (Options->ShowHelp) {
-        std::cout << launch::GetUsageText(launch::LaunchBuild::Development);
+        std::cout << launch::GetUsageText(launch::LaunchBuild::Development) << ExitCodeHelp;
         return static_cast<i32>(ExitCode::Ok);
     }
     launch::ApplyLogLevels(*Options);
@@ -466,11 +466,11 @@ i32 RunMain(
     runtime::GameLibrary* Library
 ) {
 #if defined(PLANA_HEADLESS_ONLY)
-    constexpr bool BareRunOpensWindow = false;
+    constexpr bool CanOpenWindow = false;
 #else
-    constexpr bool BareRunOpensWindow = true;
+    constexpr bool CanOpenWindow = true;
 #endif
-    const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
+    const std::vector<std::string> Args = launch::AddDefaultArgs(Argc, Argv, Project.DefaultScene, CanOpenWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
     return RunCli(ArgViews, GameModule, Project, Library);
 }

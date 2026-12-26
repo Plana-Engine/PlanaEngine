@@ -46,3 +46,4 @@ target_link_libraries(plana_cli
 )
 
 plana_record_build(plana_cli plana_cli)
+plana_link_while_running(plana_cli)

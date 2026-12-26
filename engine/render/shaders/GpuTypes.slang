@@ -1,5 +1,8 @@
-// Every struct the renderer hands to a shader, written once: C++ includes this file and Slang imports it as a module,
-// so the two sides cannot disagree. Shader buffers use scalar layout, which places these member types as C++ does.
+// Every struct and constant the renderer shares with its shaders, written once: C++ includes this file and Slang
+// imports it as a module, so the two sides cannot disagree. Shader buffers use scalar layout, which places these member
+// types as C++ does.
+#include "RenderModes.slang"
+
 #ifdef __cplusplus
 #pragma once
 
@@ -64,6 +67,16 @@ static const u32 AirTableWidth = 32u;
 static const u32 AirTableHeight = 48u;
 static const u32 AirTableSlices = 32u;
 static const f32 AirTableReachKm = 32.0f;
+// The high clouds are flat: a repeating pattern on a shell around the planet.
+static const f32 CloudHeightKm = 8.0f;
+static const u32 CloudNoiseDimension = 512u;
+static const u32 CloudNoiseMips = 6u;
+// Clouds that stand near the horizon, drawn from one texture that goes around the camera a few times.
+static const f32 CloudTowerDistanceKm = 26.0f;
+static const f32 CloudTowerHeightKm = 9.0f;
+static const u32 CloudTowerRepeats = 2u;
+static const u32 CloudTowersWidth = 4096u;
+static const u32 CloudTowersHeight = 512u;
 
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
@@ -131,6 +144,121 @@ static const u32 LocalExposureTilesX = 32u;
 static const u32 LocalExposureTilesY = 18u;
 static const u32 LocalExposureSlices = 32u;
 
+static const u32 ShadingModelLitPbr = 0u;
+static const u32 ShadingModelUnlit = 1u;
+static const u32 ShadingModelToon = 2u;
+
+static const u32 PartRoleNone = 0u;
+static const u32 PartRoleFace = 1u;
+static const u32 PartRoleSkin = 2u;
+static const u32 PartRoleHair = 3u;
+static const u32 PartRoleEye = 4u;
+static const u32 PartRoleBrow = 5u;
+static const u32 PartRoleCloth = 6u;
+static const u32 PartRoleMetal = 7u;
+
+static const u32 ToonFlagDisableOutline = 1u;
+static const u32 ToonFlagHasShadeColor = 2u;
+static const u32 ToonFlagDisableSeeThrough = 4u;
+static const u32 ToonFlagEyeParallax = 8u;
+static const u32 ToonFlagFabricSheen = 16u;
+static const u32 ToonFlagFaceFeatureMap = 32u;
+
+static const u32 InstanceFlagCastShadow = 1u;
+static const u32 InstanceFlagHasExtra = 2u;
+static const u32 InstanceFlagColor0 = 4u;
+static const u32 InstanceFlagUv1 = 8u;
+static const u32 InstanceFlagOverrideShading = 16u;
+static const u32 InstanceOverrideModelShift = 5u;
+static const u32 InstanceOverrideModelMask = 3u;
+static const u32 InstanceFlagDoubleSided = 128u;
+static const u32 InstanceFlagDeformed = 256u;
+static const u32 InstanceFlagAlphaBlend = 1024u;
+static const u32 InstanceFlagHairStencil = 2048u;
+static const u32 InstanceFlagParticle = 4096u;
+static const u32 InstanceFlagOutline = 8192u;
+static const u32 InstanceFlagOutlineNormal = 16384u;
+static const u32 InstanceLodLevelShift = 15u;
+static const u32 InstanceLodLevelMask = 3u;
+static const u32 InstanceFlagCustomShader = 131072u;
+static const u32 InstanceFlagToon = 262144u;
+static const u32 InstanceFlagLightSource = 524288u;
+// Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
+static const u32 InstanceFlagCasterNeedsFragment = 1048576u;
+
+static const u32 MaterialFlagAlphaMask = 1u;
+static const u32 MaterialFlagDoubleSided = 2u;
+static const u32 MaterialFlagAlphaBlend = 4u;
+static const u32 MaterialFlagWorldGrid = 8u;
+
+static const u32 CheckerSquaresPerUv = 8u;
+
+static const u32 PassFlagSeeThrough = 1u;
+static const u32 PassFlagNoSceneDepth = 2u;
+static const u32 PassFlagNoScreenSpaceTextures = 4u;
+static const u32 PassFlagWireframe = 8u;
+static const u32 PassFlagApplyFog = 16u;
+
+static const u32 CullFilterShadowCasters = 1u;
+static const u32 CullFilterSingleSided = 2u;
+static const u32 CullFilterDoubleSided = 4u;
+static const u32 CullFilterOutline = 8u;
+static const u32 CullFilterHairStencil = 16u;
+static const u32 CullFilterStaticOnly = 32u;
+static const u32 CullFilterToon = 64u;
+static const u32 CullFilterWithoutToon = 128u;
+static const u32 CullFilterWithoutLightSources = 256u;
+static const u32 CullFilterDepthOnlyCasters = 512u;
+static const u32 CullFilterFragmentCasters = 1024u;
+static const u32 CullFilterStopsRain = 2048u;
+
+static const u32 MainBucketDoubleSidedBit = 1u;
+static const u32 MainBucketToonBit = 2u;
+
+static const u32 OcclusionPhaseEarly = 0u;
+static const u32 OcclusionPhaseLate = 1u;
+static const u32 OcclusionStatOccluded = 0u;
+static const u32 OcclusionStatLateDrawn = 1u;
+
+static const u32 GiRayGroupSize = 32u;
+static const u32 GiMaxRaysPerProbe = 256u;
+static const u32 GiIrradianceTexels = 8u;
+static const u32 GiDistanceTexels = 16u;
+static const u32 GiMaxVolumes = 8u;
+static const u32 GiMaxProbes = 16384u;
+static const u32 GiMaxProbesPerAxis = 64u;
+static const u32 GiAtlasProbesPerRow = 128u;
+
+static const u32 ShapeKindRect = 1u;
+static const u32 ShapeKindSdfText = 2u;
+static const u32 ShapeKindVideoRect = 3u;
+
+static const u32 FogBeamMethodMask = 3u;
+static const u32 FogFlagXyJitter = 4u;
+
+enum class DepthPyramidSource : u32 {
+    SceneDepth,
+    PreviousLevel,
+};
+
+enum class ReflectionProbeCaptureStep : u32 {
+    CopyFace,
+    Downsample,
+};
+
+enum class IblBakeMode : u32 {
+    Sky,
+    Irradiance,
+    Prefilter,
+    BrdfLut,
+};
+
+enum class BloomStep : u32 {
+    Prefilter,
+    Downsample,
+    Upsample,
+};
+
 struct GpuMaterialData {
     Vec4 BaseColorFactor = {1.0f, 1.0f, 1.0f, 1.0f};
     Vec4 EmissiveNitsAndNormalScale = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -170,6 +298,10 @@ struct GpuMaterialData {
         InvalidBindlessIndex,
         InvalidBindlessIndex,
     };
+    f32 ShadingShift = 0.0f;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 };
 
 struct LinePushConstants {
@@ -218,6 +350,20 @@ struct GpuInstanceData {
     Mat4 CopyLocalModel = Mat4(1.0f);
 };
 
+struct GpuClouds {
+    // The sunlight that reaches the high clouds, the feet and the tops of the towers, per unit of light above the
+    // atmosphere. The tops still glow after the sun has set for the feet.
+    Vec3 SunOnLayer = {0.0f, 0.0f, 0.0f};
+    f32 Cover = 0.0f;
+    Vec3 SunOnTowerFeet = {0.0f, 0.0f, 0.0f};
+    u32 TowersBindless = InvalidBindlessIndex;
+    Vec3 SunOnTowerTops = {0.0f, 0.0f, 0.0f};
+    u32 AirTableBindless = InvalidBindlessIndex;
+    // Where the camera is in the pattern, from 0 to 1.
+    Vec2 PatternOffset = {0.0f, 0.0f};
+    u32 NoiseBindless = InvalidBindlessIndex;
+};
+
 struct GpuSceneGlobals {
     Mat4 CameraRelativeViewProj = Mat4(1.0f);
     Mat4 UnjitteredViewProj = Mat4(1.0f);
@@ -230,7 +376,7 @@ struct GpuSceneGlobals {
         Mat4(1.0f),
     };
     Vec4 CascadeEndDistances = {12.0f, 28.0f, 55.0f, 85.0f};
-    Vec4 SunDirectionAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
+    Vec4 DirectionToSunAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
     Vec4 SunColorAndIblIntensity = {1.0f, 0.96f, 0.90f, 1.0f};
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
     Vec4 SkyZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
@@ -245,7 +391,7 @@ struct GpuSceneGlobals {
     u32 MaterialBufferBindless = InvalidBindlessIndex;
     f32 ShadowNormalBias = 0.025f;
     f32 SunShadowTexel = 1.0f / 1024.0f;
-    u32 VisualizationMode = 0;
+    VisualizationMode ViewMode = VisualizationMode::Lit;
     u32 ScreenOcclusionBindless = InvalidBindlessIndex;
 
     Mat4 CameraRelativeView = Mat4(1.0f);
@@ -312,7 +458,7 @@ struct GpuSceneGlobals {
     u32 GiIrradianceBindless = InvalidBindlessIndex;
     u32 GiDistanceBindless = InvalidBindlessIndex;
     u32 GiProbeStateBindless = InvalidBindlessIndex;
-    f32 GiSurfaceBias = 0.3f;
+    f32 GiSurfaceBiasFraction = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
     u32 ExposureBufferBindless = InvalidBindlessIndex;
     Array<u32, 4> CascadeCasterMapBindless = {
@@ -345,14 +491,15 @@ struct GpuSceneGlobals {
     u32 FirstRectLight = 0;
     // How much of the glow of a mesh shows when a light already shines from that mesh.
     f32 LightSourceShare = 1.0f;
-    // Images of the visible surfaces: the light of the probes, and how much of the panels' light arrives.
+    // Images of the visible surfaces: the light of the probes, and how much of the rect lights' light arrives.
     u32 GiLookupBindless = InvalidBindlessIndex;
-    u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    u32 RectLightDiffuseBindless = InvalidBindlessIndex;
     // The light of the whole sky from the camera, or none without an atmosphere.
     u32 SkyTableBindless = InvalidBindlessIndex;
     u32 AirTableBindless = InvalidBindlessIndex;
     f32 CameraRadiusKm = GroundRadiusKm;
-    u32 PanelSpecularBindless = InvalidBindlessIndex;
+    GpuClouds Clouds;
+    u32 RectLightSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
     u32 ReflectionDepthBindless = InvalidBindlessIndex;
@@ -390,6 +537,8 @@ struct GpuSceneGlobals {
     Vec4 WeatherWindMps = {0.0f, 0.0f, 0.0f, 0.0f};
     // The colour that light takes inside the clouds, with a luminance of one.
     Vec4 CloudColor = {1.0f, 1.0f, 1.0f, 0.0f};
+    // How far the wind has carried the clouds toward +X (x) and +Z (y).
+    Vec4 CloudTravelKm = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct GpuGiVolume {
@@ -424,7 +573,7 @@ struct GpuReflectionProbe {
 
 struct ReflectionProbeCapturePushConstants {
     Mat4 FaceViewProj = Mat4(1.0f);
-    u32 Mode = 0;
+    ReflectionProbeCaptureStep Step = ReflectionProbeCaptureStep::CopyFace;
     u32 FaceIndex = 0;
     u32 SourceBindless = 0;
     u32 TargetDimension = 1;
@@ -501,7 +650,7 @@ struct DepthPyramidBuildPushConstants {
     u32 TargetOffset = 0;
     UVec2 SourceSize = {1u, 1u};
     UVec2 TargetSize = {1u, 1u};
-    u32 Mode = 0;
+    DepthPyramidSource Source = DepthPyramidSource::SceneDepth;
     u32 Reserved0 = 0;
     u32 Reserved1 = 0;
     u32 Reserved2 = 0;
@@ -521,9 +670,18 @@ struct GpuDeformedVertex {
     u32 OutlineNormal = 0;
 };
 
-// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
-// buffer.
+struct BlendPosesPushConstants {
+    u32 FromBufferBindless = InvalidBindlessIndex;
+    u32 ToBufferBindless = InvalidBindlessIndex;
+    u32 OutputBufferBindless = InvalidBindlessIndex;
+    u32 OutputBase = 0;
+    u32 MatrixCount = 0;
+    f32 Alpha = 1.0f;
+};
+
 struct DeformPushConstants {
+    u32 JobBufferBindless = InvalidBindlessIndex;
+    u32 FirstJob = 0;
     u32 VertexBufferBindless = InvalidBindlessIndex;
     u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
     u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
@@ -531,6 +689,11 @@ struct DeformPushConstants {
     u32 BonePaletteBufferBindless = InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
     u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
+};
+
+// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
+// buffer.
+struct GpuDeformJob {
     u32 SourceVertexBase = 0;
     u32 OutputVertexBase = 0;
     u32 DeformedVertexBase = 0;
@@ -574,7 +737,7 @@ struct IblBakePushConstants {
     Vec4 ZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
     Vec4 HorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
     Vec4 GroundColor = {0.14f, 0.13f, 0.12f, 1.0f};
-    u32 Mode = 0;
+    IblBakeMode Mode = IblBakeMode::Sky;
     u32 FaceIndex = 0;
     u32 SourceCubeBindless = InvalidBindlessIndex;
     u32 SampleCount = 64;
@@ -594,7 +757,19 @@ struct SkyAtmospherePushConstants {
     u32 MultiScatteringBindless = InvalidBindlessIndex;
     u32 SkyTableBindless = InvalidBindlessIndex;
     u32 AirTableBindless = InvalidBindlessIndex;
+    u32 NoiseOctaves = 0;
+    Vec4 ZenithFactor = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 HorizonFactor = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 TowardSunFactor = {1.0f, 1.0f, 1.0f, 0.0f};
+};
+
+struct SkyCubePushConstants {
+    Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
+    f32 CameraRadiusKm = GroundRadiusKm;
+    u32 SkyTableBindless = InvalidBindlessIndex;
     u32 FaceIndex = 0;
+    u32 Reserved0 = 0;
+    GpuClouds Clouds;
 };
 
 struct SkyboxPushConstants {
@@ -625,7 +800,7 @@ struct ExposurePushConstants {
     f32 InverseLogLumRange = 1.0f / 14.0f;
     f32 LogLumRange = 14.0f;
     f32 DeltaSec = 1.0f / 60.0f;
-    f32 AdaptationSpeed = 3.0f;
+    f32 ExposureAdaptationPerSec = 3.0f;
     f32 TargetExposureScale = 1.0f;
     u32 AutoExposureEnabled = 1;
     f32 ManualExposureLinear = 1.0f;
@@ -676,7 +851,7 @@ struct GpuFogParams {
     f32 WeatherCeilingM = 1000.0f;
     // Fog and dust of the weather, lit by the sky. They fill the open air up to the ceiling and keep out of rooms.
     Vec4 WeatherAlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
-    Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how uneven it is, from 0 to 1
+    Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how much the wind lifts from the ground, from 0 to 1
     Array<UVec4, 16> BeamLightIndices = {};
 };
 
@@ -834,9 +1009,9 @@ struct TaaPushConstants {
     u32 PreviousHistoryBindless = 0;
     u32 VelocityBindless = 0;
     u32 DepthBindless = 0;
-    u32 ResetHistory = 0;
+    u32 HistoryFrames = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    f32 BlendFactor = 0.10f;
+    f32 CurrentWeight = 0.10f;
     u32 ReactiveBindless = InvalidBindlessIndex;
     f32 ReactiveCurrentWeight = 0.75f;
     f32 MotionCurrentWeight = 0.25f;
@@ -972,7 +1147,7 @@ struct SunVisibilityPushConstants {
     u32 Orthographic = 0;
 };
 
-struct PanelVisibilityPushConstants {
+struct RectLightVisibilityPushConstants {
     u32 GlobalsBindless = 0;
     u32 DepthBindless = 0;
     u32 NormalRoughnessBindless = InvalidBindlessIndex;
@@ -1010,7 +1185,7 @@ struct BloomPushConstants {
     u32 SourceTextureBindless = 0;
     u32 AddTextureBindless = InvalidBindlessIndex;
     u32 ExposureBufferBindless = InvalidBindlessIndex;
-    u32 Mode = 0;
+    BloomStep Step = BloomStep::Prefilter;
     Vec2 SourceTexelSize = {1.0f / 640.0f, 1.0f / 360.0f};
     f32 Threshold = 1.0f;
     f32 SoftKnee = 0.5f;

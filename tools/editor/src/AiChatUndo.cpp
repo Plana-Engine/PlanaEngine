@@ -81,7 +81,7 @@ void AiChatUndo::Forget() {
 }
 
 void AiChatUndo::EndWorldEdits() {
-    Commands.GetUndoStack().EndGroup(ChatSource());
+    Commands.EndUndoGroup(ChatSource());
 }
 
 void AiChatUndo::KeepFilesWrittenByPerson() {
@@ -203,6 +203,9 @@ void AiChatUndo::DeleteCopies(const agent::AiChatCodeCheckpoint& Checkpoint) con
 }
 
 void AiChatUndo::Save() {
+    if (RepositoryRoot.empty()) {
+        return;
+    }
     std::vector<agent::AiChatCodeCheckpoint> Checkpoints;
     for (const Reply& Ended : Replies) {
         if (Ended.Code.has_value()) {
@@ -247,7 +250,7 @@ std::vector<std::string> AiChatUndo::ListFiles() const {
     }
     for (const agent::AiChatChangedFile& File : Next->Code->Changed) {
         Files.push_back(
-            File.Origin == agent::AiChatFileOrigin::Missing
+            File.Origin == agent::AiChatFileBefore::DidNotExist
                 ? Shell.Translate("editor.dialog.undo_reply_deletes", {{"path", File.Path}})
                 : File.Path
         );
@@ -289,7 +292,8 @@ std::string AiChatUndo::Describe() const {
     if (ParticleEffects > 0u) {
         Parts.push_back(Shell.Translate("editor.chat.undo_effects", {{"count", ParticleEffects}}));
     }
-    if (Next->Code.has_value()) {
+    const bool TakesFiles = Next->Code.has_value();
+    if (TakesFiles) {
         Parts.push_back(
             Next->Code->HeadMoved ? Shell.Translate("editor.chat.undo_files_committed")
                                   : Shell.Translate("editor.chat.undo_files", {{"count", Next->Code->Changed.size()}})
@@ -299,13 +303,16 @@ std::string AiChatUndo::Describe() const {
     for (std::size_t Index = 0; Index < Parts.size(); ++Index) {
         Text += (Index == 0u ? " " : ", ") + Parts[Index];
     }
+    if (TakesFiles) {
+        Text += "\n" + Shell.Translate("editor.chat.undo_not_local");
+    }
     return Text;
 }
 
 void AiChatUndo::TakeBackWorldEdits(Reply& Of, std::vector<std::string>& Done, std::vector<std::string>& Problems) {
     const std::vector<agent::UndoStep>& Steps = Commands.GetUndoStack().GetSteps();
     const auto Run = [&](std::string_view Command, const core::Json& Params) {
-        const core::Result<core::Json> Step = Commands.Invoke(Command, Params, agent::EditSource::Human());
+        const core::Result<core::Json> Step = Commands.Invoke(Command, Params, agent::EditSource::Person());
         if (!Step) {
             Problems.push_back(Step.error().Message);
             return false;

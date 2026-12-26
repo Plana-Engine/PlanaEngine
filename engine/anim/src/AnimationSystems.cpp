@@ -89,6 +89,8 @@ void Prepare(PrepareSystemWorld& World) {
             .WeatherWindMps = Weather.IsValid() ? World.Get<weather::WeatherRuntimeComponent>(Weather).WindVelocityMps
                                                 : core::Vec3{0.0f},
             .WaitForAssets = Time.Deterministic,
+            .TimeHasMoved = Time.HasTimeMoved(),
+            .HeldByTools = Time.Pause == world::TimePause::ByTools,
         }
     );
 }
@@ -114,11 +116,11 @@ using StageSystemWorld = world::SystemWorld<
         SpringBoneRuntimeComponent,
         AnimationCacheRuntimeComponent,
         world::BoneSocketRuntimeComponent,
-        core::JobSystem>>;
+        core::JobPool>>;
 
 template <AnimationStage Stage>
 void RunStage(StageSystemWorld& World) {
-    World.GetResource<AnimationEngine>().RunStage(Stage, World, World.GetResource<core::JobSystem>());
+    World.GetResource<AnimationEngine>().RunStage(Stage, World, World.GetResource<core::JobPool>());
 }
 
 using FinishSystemWorld = world::SystemWorld<
@@ -146,11 +148,11 @@ using FinishSystemWorld = world::SystemWorld<
         world::BoneSocketRuntimeComponent,
         AnimationNotifyMessage,
         asset::AssetManager,
-        core::JobSystem>>;
+        core::JobPool>>;
 
 void Finish(FinishSystemWorld& World) {
     World.GetResource<AnimationEngine>()
-        .Finish(World, World.GetResource<asset::AssetManager>(), World.GetResource<core::JobSystem>());
+        .Finish(World, World.GetResource<asset::AssetManager>(), World.GetResource<core::JobPool>());
 }
 
 using RagdollPoseSystemWorld = world::SystemWorld<

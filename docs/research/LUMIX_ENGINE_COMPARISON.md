@@ -159,7 +159,7 @@ Plana가 해당 쓰기 뒤 단 한 번 동기화하더라도 월드 전체에 �
 [전환 후 처리](https://github.com/nem0/LumixEngine/blob/b4490031ca9b5e39463a2d86599fec187c60eaff/src/core/job_system.cpp#L436-L474)에서 신호 상태를 다시 확인하는 이유는 대기를 등록하기 전에 완료될 수 있기 때문입니다.
 아직 실행 중인 파이버가 다른 워커에서 먼저 재개되는 일도 피해야 합니다.
 
-[Plana JobSystem](../../engine/core/src/JobSystem.cpp)의 `Wait`는 핸들이 끝나지 않았을 때 `TryExecuteOneJob`으로 다른 작업을 실행합니다.
+[Plana JobPool](../../engine/core/src/JobPool.cpp)의 `Wait`는 핸들이 끝나지 않았을 때 `TryExecuteOneJob`으로 다른 작업을 실행합니다.
 이때 기다리는 호출의 스택 위에 다른 작업이 중첩될 수 있습니다.
 [SystemScheduler의 RunStage](../../engine/world/include/plana/world/SystemSchedulerImpl.h)는 구축된 순서대로 활성 시스템을 순회합니다.
 잡 풀이 작업을 훔칠 수 있다는 사실만으로 시스템 자체가 동시에 실행된다고 해석할 수 없습니다.
@@ -170,7 +170,7 @@ Plana가 해당 쓰기 뒤 단 한 번 동기화하더라도 월드 전체에 �
 | 경합이 드러나는 순간 | 파이버 전환과 대기 등록 사이의 신호 완료 | 다른 작업을 실행하다 중첩 대기하거나 종료를 시작하는 순간 |
 | 필요한 관측값 | 대기 중 파이버 수, 재개까지 걸린 시간 | 중첩 깊이, 대기 중 처리한 작업 수, 핸들 완료 뒤 남은 작업 수 |
 
-[기존 잡 테스트](../../tests/core/TestJobSystem.cpp)는 단일 워커 중첩 대기, 동시 대기자, 종료 중 디스패치, 작업 안에서의 `WaitIdle`을 다룹니다.
+[기존 잡 테스트](../../tests/core/TestJobPool.cpp)는 단일 워커 중첩 대기, 동시 대기자, 종료 중 디스패치, 작업 안에서의 `WaitIdle`을 다룹니다.
 파이버 전환을 검토하려면 먼저 같은 작업 그래프에서 중첩 깊이와 대기 시간을 측정해야 합니다.
 현재 자료로 전환 비용의 우열은 판단할 수 없습니다.
 

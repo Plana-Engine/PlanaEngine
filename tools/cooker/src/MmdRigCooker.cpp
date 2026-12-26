@@ -204,7 +204,7 @@ core::Result<asset::MmdRigData> BuildMmdRigFromGltfExtras(
     std::optional<MmdSource> Source;
     core::Result<void> MmdRead;
     Gltf.ReadObject("extras", [&Source, &MmdRead](core::JsonObjectReader& Extras) {
-        if (const core::Json* Mmd = Extras.Find("mmd")) {
+        if (const core::Json* Mmd = Extras.Take("mmd")) {
             core::JsonObjectReader Reader(*Mmd, Extras.ChildPath("mmd"));
             ReadMmdSource(Reader, Source.emplace());
             MmdRead = Reader.Finish();

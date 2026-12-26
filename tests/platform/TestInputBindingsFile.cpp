@@ -51,7 +51,7 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
     // The patch adds Walk beside the engine's contexts instead of replacing them.
     CHECK(Bindings.ListContextNames().size() == 4u);
     CHECK(Bindings.FindContext(platform::DefaultInputContext) != nullptr);
-    CHECK(Bindings.FindContext(platform::FreeCameraInputContext) != nullptr);
+    CHECK(Bindings.FindContext(platform::FreeFlyCameraInputContext) != nullptr);
     CHECK(Bindings.FindContext(platform::UiInputContext) != nullptr);
     const platform::InputContextBindings* Walk = Bindings.FindContext("Walk"_id);
     REQUIRE(Walk != nullptr);
@@ -237,7 +237,7 @@ TEST_CASE("On an axis with keys and a stick the largest magnitude wins", "[input
     );
     platform::InputActionMap Map;
     platform::InputFrame Frame{};
-    Frame.MoveAxis.x = -0.2f;
+    Frame.InjectedMove.x = -0.2f;
     CHECK(Map.Evaluate(Bindings, 1u, "Walk"_id, Frame).Axes.at("turn"_id) == -0.2f);
     Frame.SetKeyDown(platform::KeyCode::KeyD, true);
     CHECK(Map.Evaluate(Bindings, 1u, "Walk"_id, Frame).Axes.at("turn"_id) == 1.0f);

@@ -1,17 +1,10 @@
 #include "RendererState.h"
+#include "plana/core/EngineAssets.h"
 #include "plana/render/SkyAtmosphere.h"
 
 namespace plana::render {
 
 namespace {
-
-// Matches the Mode of IblBake.slang.
-enum class IblBakeMode : u32 {
-    Sky,
-    Irradiance,
-    Prefilter,
-    BrdfLut,
-};
 
 SkyCubeSizes GradientSkyCubes(u32 Resolution) {
     const u32 SkyDimension = std::clamp(Resolution, 64u, 1024u);
@@ -40,14 +33,28 @@ constexpr f32 SkyChangeTolerance = 0.0005f;
 // The tables with the sky cube, the irradiance, then the mips of the prefiltered cube.
 constexpr u32 SkyRefreshSteps = 2u + PrefilterCubeMips;
 
+// The light of the sky follows the clouds in steps of half a kilometer and of half a percent of cover.
+bool AreCloudsClose(const GpuClouds& A, const GpuClouds& B) {
+    constexpr f32 StepKm = 0.5f;
+    constexpr f32 CoverStep = 0.005f;
+    const core::Vec2 Apart = A.PatternOffset - B.PatternOffset;
+    const core::Vec2 Shortest = Apart - glm::round(Apart);
+    if (A.Cover <= 0.0f && B.Cover <= 0.0f) {
+        return true;
+    }
+    return std::abs(A.Cover - B.Cover) <= CoverStep &&
+        glm::length(Shortest) * static_cast<f32>(CloudTileKm) <= StepKm && A.TowersBindless == B.TowersBindless;
+}
+
 bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
     const auto Close = [](const core::Vec3& Left, const core::Vec3& Right) {
         return glm::length(Left - Right) <= SkyChangeTolerance;
     };
-    return Close(A.SunDirection, B.SunDirection) && A.SunLit == B.SunLit && Close(A.SkyZenithColor, B.SkyZenithColor) &&
-        Close(A.SkyHorizonColor, B.SkyHorizonColor) && Close(A.GroundColor, B.GroundColor) &&
-        A.SkyTextureBindless == B.SkyTextureBindless && A.SkyYawRadians == B.SkyYawRadians &&
-        A.SkyAtmosphere == B.SkyAtmosphere && std::abs(A.CameraRadiusKm - B.CameraRadiusKm) <= SkyHeightToleranceKm &&
+    return Close(A.DirectionToSun, B.DirectionToSun) && A.SunLit == B.SunLit &&
+        Close(A.SkyZenithColor, B.SkyZenithColor) && Close(A.SkyHorizonColor, B.SkyHorizonColor) &&
+        Close(A.GroundColor, B.GroundColor) && A.SkyTextureBindless == B.SkyTextureBindless &&
+        A.SkyYawRadians == B.SkyYawRadians && A.SkyAtmosphere == B.SkyAtmosphere &&
+        AreCloudsClose(A.Clouds, B.Clouds) && std::abs(A.CameraRadiusKm - B.CameraRadiusKm) <= SkyHeightToleranceKm &&
         A.SampleCount == B.SampleCount && A.CubeSizes == B.CubeSizes;
 }
 
@@ -57,7 +64,7 @@ constexpr f32 SunJumpCos = 0.985f;
 
 // A sky that was replaced, set up anew or put to another time of day. What moves gradually is not.
 bool IsAnotherSky(const IblBakeInputs& A, const IblBakeInputs& B) {
-    return glm::dot(A.SunDirection, B.SunDirection) < SunJumpCos || A.SkyTextureBindless != B.SkyTextureBindless ||
+    return glm::dot(A.DirectionToSun, B.DirectionToSun) < SunJumpCos || A.SkyTextureBindless != B.SkyTextureBindless ||
         A.SkyYawRadians != B.SkyYawRadians || A.SkyAtmosphere.has_value() != B.SkyAtmosphere.has_value() ||
         A.SampleCount != B.SampleCount || A.CubeSizes != B.CubeSizes;
 }
@@ -115,7 +122,7 @@ void DrawBakeOnCubeFaces(
         Push.FaceIndex = Face;
         const rhi::RenderAttachment Target{
             .Texture = Cube,
-            .LoadClear = false,
+            .ClearOnLoad = false,
             .UseSubresource = true,
             .MipLevel = Mip,
             .ArrayLayer = Face,
@@ -129,8 +136,9 @@ SkyAtmospherePushConstants MakeSkyPush(
     const IblBakeInputs& Inputs,
     const RenderSkyAtmosphereSettings& Atmosphere
 ) {
+    const RenderSkyColorFactors& Colors = Atmosphere.Colors;
     return SkyAtmospherePushConstants{
-        .LightDirection = core::Vec4{Inputs.SunDirection, 0.0f},
+        .LightDirection = core::Vec4{Inputs.DirectionToSun, 0.0f},
         .GroundColor = core::Vec4{Inputs.GroundColor, 1.0f},
         .HazeScale = Atmosphere.HazeScale,
         .CameraRadiusKm = Inputs.CameraRadiusKm,
@@ -138,7 +146,25 @@ SkyAtmospherePushConstants MakeSkyPush(
         .MultiScatteringBindless = Ibl.SkyMultiScattering.BindlessIndex,
         .SkyTableBindless = Ibl.SkyTable.BindlessIndex,
         .AirTableBindless = Ibl.AirTable.BindlessIndex,
+        .ZenithFactor = core::Vec4{Colors.ZenithFactor, 0.0f},
+        .HorizonFactor = core::Vec4{Colors.HorizonFactor, 0.0f},
+        .TowardSunFactor = core::Vec4{Colors.TowardSunFactor, 0.0f},
     };
+}
+
+SkyCubePushConstants MakeSkyCubePush(const IblState& Ibl, const IblBakeInputs& Inputs) {
+    SkyCubePushConstants Push{
+        .LightDirection = core::Vec4{Inputs.DirectionToSun, 0.0f},
+        .CameraRadiusKm = Inputs.CameraRadiusKm,
+        .SkyTableBindless = Ibl.SkyTable.BindlessIndex,
+        .Clouds = Inputs.Clouds,
+    };
+    // The texture can be newer than the inputs.
+    Push.Clouds.NoiseBindless = Ibl.CloudNoise.BindlessIndex;
+    if (!Ibl.CloudNoise.IsValid()) {
+        Push.Clouds.Cover = 0.0f;
+    }
+    return Push;
 }
 
 IblBakePushConstants MakeSkyLightPush(
@@ -148,7 +174,7 @@ IblBakePushConstants MakeSkyLightPush(
     const IblBakeInputs& Inputs
 ) {
     IblBakePushConstants Push{};
-    Push.Mode = static_cast<u32>(Mode);
+    Push.Mode = Mode;
     Push.SourceCubeBindless = Cubes.Sky.BindlessIndex;
     Push.SampleCount = Inputs.SampleCount;
     Push.PanoramaCubeDimension = Inputs.HasSkyTexture() ? Inputs.CubeSizes.SkyDimension : 0u;
@@ -195,7 +221,7 @@ IblBakeInputs Renderer::ImplState::GatherIblBakeInputs(const core::Vec3& SafeSun
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
     IblBakeInputs Inputs{
-        .SunDirection = SafeSunDirection,
+        .DirectionToSun = SafeSunDirection,
         .SunLit = Environment.SunIntensity > 0.0f,
         .SkyZenithColor = Environment.SkyZenithColor,
         .SkyHorizonColor = Environment.SkyHorizonColor,
@@ -206,6 +232,10 @@ IblBakeInputs Renderer::ImplState::GatherIblBakeInputs(const core::Vec3& SafeSun
     if (Environment.SkyAtmosphere) {
         Inputs.SkyAtmosphere = Environment.SkyAtmosphere;
         Inputs.CameraRadiusKm = RadiusKmAt(*Environment.SkyAtmosphere, ActiveScene.Camera.WorldOrigin.Y);
+        const u32 Towers = Environment.CloudCover > 0.0f && Assets != nullptr
+            ? AssetCache.ResolveTexture(*Assets, core::CloudTowersTexture, true)
+            : rhi::Device::InvalidBindlessIndex;
+        Inputs.Clouds = MakeClouds(Environment, SafeSunDirection, Towers);
     } else if (!Environment.SkyTexturePath.empty() && Assets != nullptr) {
         Inputs.SkyTextureBindless = AssetCache.ResolveTexture(*Assets, Environment.SkyTexturePath, true);
     }
@@ -284,12 +314,85 @@ void Renderer::ImplState::DrawSkyRefreshStep(
             BakeSkyTables(Command, Inputs, *Inputs.SkyAtmosphere);
             Ibl.TablesRadiusKm = Inputs.CameraRadiusKm;
         }
+        if (Inputs.Clouds.Cover > 0.0f) {
+            BakeCloudNoiseIfNeeded(Command);
+        }
         BakeSkyCube(Command, Cubes, Inputs);
     } else if (Refresh.Step == 1u) {
         BakeIrradiance(Command, Cubes, Inputs);
     } else {
         BakePrefilteredMip(Command, Cubes, Inputs, Refresh.Step - 2u);
     }
+}
+
+GpuClouds Renderer::ImplState::MakeClouds(
+    const RenderEnvironmentSettings& Environment,
+    const core::Vec3& DirectionToSun,
+    u32 TowersBindless
+) const {
+    if (Environment.CloudCover <= 0.0f || !Environment.SkyAtmosphere) {
+        return {};
+    }
+    const RenderSkyAtmosphereSettings& Atmosphere = *Environment.SkyAtmosphere;
+    const core::WorldPosition64& Camera = ActiveScene.Camera.WorldOrigin;
+    // The pattern moves with the wind, so the camera moves against it.
+    const auto PlaceInPattern = [](f64 CameraM, f32 TravelM) {
+        const f64 Tiles = (CameraM - static_cast<f64>(TravelM)) * 0.001 / static_cast<f64>(CloudTileKm);
+        return static_cast<f32>(Tiles - std::floor(Tiles));
+    };
+    const auto SunAt = [&](f32 HeightKm) {
+        return Atmosphere.Colors.SunlightFactor *
+            LightThroughAtmosphere(Atmosphere.HazeScale, GroundRadiusKm + HeightKm, DirectionToSun.y);
+    };
+    return GpuClouds{
+        .SunOnLayer = SunAt(CloudHeightKm),
+        .Cover = Environment.CloudCover,
+        .SunOnTowerFeet = SunAt(0.5f),
+        .TowersBindless = TowersBindless,
+        .SunOnTowerTops = SunAt(CloudTowerHeightKm),
+        .AirTableBindless = Ibl.AirTable.BindlessIndex,
+        .PatternOffset =
+            {PlaceInPattern(Camera.X, ActiveScene.Weather.CloudTravelM.x),
+             PlaceInPattern(Camera.Z, ActiveScene.Weather.CloudTravelM.z)},
+        .NoiseBindless = Ibl.CloudNoise.BindlessIndex,
+    };
+}
+
+void Renderer::ImplState::BakeCloudNoiseIfNeeded(rhi::CommandList& Command) {
+    if (Ibl.CloudNoise.IsValid()) {
+        return;
+    }
+    const core::Result<SampledTexture> Created = CreateSampledTexture(
+        RhiDevice,
+        EnsureMaterialSampler(1),
+        rhi::TextureDescription{
+            .Width = CloudNoiseDimension,
+            .Height = CloudNoiseDimension,
+            .MipLevels = CloudNoiseMips,
+            .PixelFormat = rhi::Format::RGBA16Float,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "CloudNoise",
+        },
+        {}
+    );
+    if (!Created) {
+        PLANA_LOG_ERROR("CloudNoise: {}", Created.error().Message);
+        return;
+    }
+    Ibl.CloudNoise = *Created;
+    const rhi::TextureHandle Noise = Ibl.CloudNoise.Texture;
+    Command.TextureTransition(Noise, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
+    for (u32 Mip = 0; Mip < CloudNoiseMips; ++Mip) {
+        const SkyAtmospherePushConstants Push{.NoiseOctaves = CloudNoiseMips - Mip};
+        const rhi::RenderAttachment Target{
+            .Texture = Noise,
+            .ClearOnLoad = false,
+            .UseSubresource = true,
+            .MipLevel = Mip,
+        };
+        DrawBake(Command, Pipelines.CloudNoisePipeline, Target, CloudNoiseDimension >> Mip, Push);
+    }
+    Command.TextureTransition(Noise, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
 }
 
 void Renderer::ImplState::BakeSkyTables(
@@ -303,7 +406,7 @@ void Renderer::ImplState::BakeSkyTables(
         rhi::RenderingInfo Info{};
         Info.RenderAreaWidth = Width;
         Info.RenderAreaHeight = Height;
-        Info.ColorAttachments.push_back(rhi::RenderAttachment{.Texture = Table.Texture, .LoadClear = false});
+        Info.ColorAttachments.push_back(rhi::RenderAttachment{.Texture = Table.Texture, .ClearOnLoad = false});
         Command.BeginRendering(Info);
         DrawFullscreen(Command, Pipeline, Width, Height, Push);
         Command.EndRendering();
@@ -318,8 +421,8 @@ void Renderer::ImplState::BakeSkyTables(
 
 void Renderer::ImplState::BakeSkyCube(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs) {
     IblBakePushConstants Push{};
-    Push.Mode = static_cast<u32>(IblBakeMode::Sky);
-    Push.SunDirectionAndRoughness = core::Vec4{Inputs.SunDirection, 0.0f};
+    Push.Mode = IblBakeMode::Sky;
+    Push.SunDirectionAndRoughness = core::Vec4{Inputs.DirectionToSun, 0.0f};
     Push.SunLit = Inputs.SunLit ? 1u : 0u;
     Push.ZenithColor = core::Vec4{Inputs.SkyZenithColor, 1.0f};
     Push.HorizonColor = core::Vec4{Inputs.SkyHorizonColor, 1.0f};
@@ -335,8 +438,14 @@ void Renderer::ImplState::BakeSkyCube(rhi::CommandList& Command, const SkyCubes&
         const u32 MipDimension = std::max(1u, Inputs.CubeSizes.SkyDimension >> Mip);
         Push.PanoramaCubeDimension = MipDimension;
         if (Inputs.SkyAtmosphere) {
-            const SkyAtmospherePushConstants SkyPush = MakeSkyPush(Ibl, Inputs, *Inputs.SkyAtmosphere);
-            DrawBakeOnCubeFaces(Command, Pipelines.SkyCubePipeline, Cube, Mip, MipDimension, SkyPush);
+            DrawBakeOnCubeFaces(
+                Command,
+                Pipelines.SkyCubePipeline,
+                Cube,
+                Mip,
+                MipDimension,
+                MakeSkyCubePush(Ibl, Inputs)
+            );
         } else {
             DrawBakeOnCubeFaces(Command, Pipelines.IblCubeBakePipeline, Cube, Mip, MipDimension, Push);
         }
@@ -365,7 +474,7 @@ void Renderer::ImplState::BakePrefilteredMip(
 ) {
     IblBakePushConstants Push = MakeSkyLightPush(IblBakeMode::Prefilter, Ibl, Cubes, Inputs);
     const f32 Roughness = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
-    Push.SunDirectionAndRoughness = core::Vec4{Inputs.SunDirection, Roughness};
+    Push.SunDirectionAndRoughness = core::Vec4{Inputs.DirectionToSun, Roughness};
     const rhi::TextureHandle Prefiltered = Cubes.Prefiltered.Texture;
     if (Mip == 0u) {
         Command.TextureTransition(Prefiltered, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
@@ -379,11 +488,11 @@ void Renderer::ImplState::BakePrefilteredMip(
 
 void Renderer::ImplState::BakeBrdfLut(rhi::CommandList& Command) {
     IblBakePushConstants Push{};
-    Push.Mode = static_cast<u32>(IblBakeMode::BrdfLut);
+    Push.Mode = IblBakeMode::BrdfLut;
     Push.SampleCount = 128;
     const rhi::TextureHandle Lut = Ibl.BrdfLut.Texture;
     Command.TextureTransition(Lut, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
-    const rhi::RenderAttachment Target{.Texture = Lut, .LoadClear = false};
+    const rhi::RenderAttachment Target{.Texture = Lut, .ClearOnLoad = false};
     DrawBake(Command, Pipelines.IblBrdfLutPipeline, Target, BrdfLutDimension, Push);
     Command.TextureTransition(Lut, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
 }

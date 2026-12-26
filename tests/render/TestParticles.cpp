@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "GameSession.h"
 #include "GpuArena.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -22,10 +23,8 @@
 #include "TestPlayerJoin.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
-#include "plana/core/Log.h"
 #include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
@@ -118,7 +117,12 @@ void StepFrames(
     f32 FrameDeltaSec = TickSec
 ) {
     for (i32 Index = 0; Index < Count; ++Index) {
-        SimWorld.SetResource(world::FixedTime{.DeltaSec = FrameDeltaSec});
+        SimWorld.SetResource(
+            world::FixedTime{
+                .DeltaSec = FrameDeltaSec,
+                .Pause = FrameDeltaSec > 0.0f ? world::TimePause::None : world::TimePause::ByTools
+            }
+        );
         SimWorld.SyncTransforms();
         render_extract::StepWorldParticles(SimWorld, Simulation);
         SimWorld.ApplyCommands();
@@ -1082,116 +1086,66 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
 
 namespace {
 
-template <typename ModuleType>
-class ParticleSampleSession {
-public:
-    ParticleSampleSession(const char* ScenePath, bool WithGraphics) {
-        PreviousConsole = core::Logger::IsConsoleEnabled();
-        core::Logger::SetConsoleEnabled(false);
-        runtime::RuntimeConfig Config{};
-        Config.InstanceName = "plana-particles";
-        Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
-        Config.EnableGpuValidation = WithGraphics;
-        Config.ContentRootDirectory = test::GetContentDirectory().string();
-        Config.InitialScenePath = ScenePath;
-        Config.DeterministicClock = true;
-        Config.WorkerThreads = 2;
-        Config.Window.Width = 640;
-        Config.Window.Height = 360;
-        Initialized = Engine.Initialize(Config, &Module).has_value();
-        if (Initialized) {
-            Dispatcher.emplace(Commands, "test");
-        }
-    }
-    ~ParticleSampleSession() {
-        Dispatcher.reset();
-        Engine.Shutdown();
-        core::Logger::SetConsoleEnabled(PreviousConsole);
-    }
-    ParticleSampleSession(const ParticleSampleSession&) = delete;
-    ParticleSampleSession& operator=(const ParticleSampleSession&) = delete;
+using FirstPersonSession = test::GameSession<games::first_person_sample::FirstPersonSampleModule>;
 
-    core::Json Step(i32 Frames, core::Json Inputs = core::Json::MakeArray()) {
-        core::Json Params = {{"frames", Frames}};
-        if (!Inputs.IsEmpty()) {
-            Params["inputs"] = std::move(Inputs);
-        }
-        if (!Dispatcher.has_value()) {
-            return core::Json::MakeObject();
-        }
-        return Dispatcher->ExecuteRequest({
-            {"jsonrpc", "2.0"},
-            {"id", 1},
-            {"method", "sim_step"},
-            {"params", std::move(Params)},
-        });
-    }
+[[nodiscard]] runtime::RuntimeConfig MakeParticleConfig(runtime::GraphicsMode Graphics) {
+    runtime::RuntimeConfig Config =
+        test::MakeGameSessionConfig("plana-particles", "game://scenes/first_person_sample.scene.json");
+    Config.Graphics = Graphics;
+    Config.EnableGpuValidation = Graphics == runtime::GraphicsMode::Required;
+    Config.Window.Width = 640;
+    Config.Window.Height = 360;
+    return Config;
+}
 
-    [[nodiscard]] u64 SpawnedParticlesOf(const char* EntityName) {
-        const world::EntityId Entity = Engine.GetWorld().FindEntityByName(EntityName);
-        const std::string Uuid = Engine.GetWorld().GetUuid(Entity).ToString();
-        u64 Count = 0;
-        const core::Json Inspect = Engine.Inspect();
-        for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
-            if (Instance.StringOr("entity_uuid") == Uuid) {
-                REQUIRE(Instance["spawned_total"].IsNumber());
-                Count += Instance["spawned_total"].AsU64().value_or(0);
-            }
+[[nodiscard]] u64 SpawnedParticlesOf(const runtime::Runtime& Engine, const char* EntityName) {
+    const world::EntityId Entity = Engine.GetWorld().FindEntityByName(EntityName);
+    const std::string Uuid = Engine.GetWorld().GetUuid(Entity).ToString();
+    u64 Count = 0;
+    const core::Json Inspect = Engine.Inspect();
+    for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
+        if (Instance.StringOr("entity_uuid") == Uuid) {
+            REQUIRE(Instance["spawned_total"].IsNumber());
+            Count += Instance["spawned_total"].AsU64().value_or(0);
         }
-        return Count;
     }
+    return Count;
+}
 
-    [[nodiscard]] u64 ParticlesOfEffect(std::string_view EffectPath) {
-        u64 Count = 0;
-        const core::Json Inspect = Engine.Inspect();
-        for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
-            if (Instance.StringOr("effect_path") == EffectPath) {
-                REQUIRE(Instance["spawned_total"].IsNumber());
-                Count += Instance["spawned_total"].AsU64().value_or(0);
-            }
+[[nodiscard]] u64 ParticlesOfEffect(const runtime::Runtime& Engine, std::string_view EffectPath) {
+    u64 Count = 0;
+    const core::Json Inspect = Engine.Inspect();
+    for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
+        if (Instance.StringOr("effect_path") == EffectPath) {
+            REQUIRE(Instance["spawned_total"].IsNumber());
+            Count += Instance["spawned_total"].AsU64().value_or(0);
         }
-        return Count;
     }
+    return Count;
+}
 
-    void SetAllEffectsEnabled(bool Enabled) {
-        world::World& SimWorld = Engine.GetWorld();
-        std::vector<world::EntityId> Effects;
-        SimWorld.Each<world::ParticleEffectComponent>(
-            [&Effects](world::EntityId Entity, const world::ParticleEffectComponent&) {
-                Effects.push_back(Entity);
-            }
+void HideAllEffects(world::World& SimWorld) {
+    std::vector<world::EntityId> Effects;
+    SimWorld.Each<world::ParticleEffectComponent>([&Effects](world::EntityId Entity, const auto&) {
+        Effects.push_back(Entity);
+    });
+    for (const world::EntityId Effect : Effects) {
+        SimWorld.AddOrReplace<world::VisibilityComponent>(
+            Effect,
+            world::VisibilityComponent{.Value = world::Visibility::Hidden}
         );
-        const world::Visibility Shown = Enabled ? world::Visibility::Inherited : world::Visibility::Hidden;
-        for (const world::EntityId Effect : Effects) {
-            SimWorld.AddOrReplace<world::VisibilityComponent>(Effect, world::VisibilityComponent{.Value = Shown});
-        }
-        if constexpr (std::is_same_v<ModuleType, games::first_person_sample::FirstPersonSampleModule>) {
-            if (!Enabled) {
-                SimWorld.Each<games::first_person_sample::ProjectileLauncherComponent>(
-                    [](world::EntityId, games::first_person_sample::ProjectileLauncherComponent& Launcher) {
-                        Launcher.ImpactEffect = {};
-                    }
-                );
-            }
-        }
     }
-
-    ModuleType Module;
-    runtime::Runtime Engine;
-    bool Initialized = false;
-
-private:
-    bool PreviousConsole = false;
-    agent::EditorCommandRegistry Commands{Engine};
-    std::optional<agent::AgentDispatcher> Dispatcher;
-};
+    SimWorld.Each<games::first_person_sample::ProjectileLauncherComponent>(
+        [](world::EntityId, games::first_person_sample::ProjectileLauncherComponent& Launcher) {
+            Launcher.ImpactEffect = {};
+        }
+    );
+}
 
 [[nodiscard]] core::Json OneAction(const char* Action) {
     return core::Json::MakeArray({core::Json{{"actions", {Action}}}});
 }
 
-constexpr const char* FirstPersonScene = "game://scenes/first_person_sample.scene.json";
 constexpr const char* ImpactDebrisEffect = "game://particles/impact_debris.particle.json";
 
 }  // namespace
@@ -1200,21 +1154,21 @@ TEST_CASE(
     "Particles: the first-person sample bursts a muzzle flash and impact debris",
     "[render][particles][game_project][first_person_sample]"
 ) {
-    ParticleSampleSession<games::first_person_sample::FirstPersonSampleModule> Session(FirstPersonScene, false);
+    FirstPersonSession Session{MakeParticleConfig(runtime::GraphicsMode::Off), test::SessionStart::BeforeFirstTick};
     REQUIRE(Session.Initialized);
-    REQUIRE(Session.Step(30).Contains("result"));
-    CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 0u);
+    Session.Step(30);
+    CHECK(SpawnedParticlesOf(Session.Engine, "MuzzleFlash") == 0u);
 
-    REQUIRE(Session.Step(1, OneAction("primary_action")).Contains("result"));
-    CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
-    CHECK(Session.ParticlesOfEffect(ImpactDebrisEffect) == 0u);
+    Session.Step(1, {{"actions", {"primary_action"}}});
+    CHECK(SpawnedParticlesOf(Session.Engine, "MuzzleFlash") == 10u);
+    CHECK(ParticlesOfEffect(Session.Engine, ImpactDebrisEffect) == 0u);
 
     u64 MostDebris = 0;
     for (i32 Frame = 0; Frame < 30; ++Frame) {
-        REQUIRE(Session.Step(1).Contains("result"));
-        MostDebris = std::max(MostDebris, Session.ParticlesOfEffect(ImpactDebrisEffect));
+        Session.Step(1);
+        MostDebris = std::max(MostDebris, ParticlesOfEffect(Session.Engine, ImpactDebrisEffect));
     }
-    CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
+    CHECK(SpawnedParticlesOf(Session.Engine, "MuzzleFlash") == 10u);
     CHECK(MostDebris >= 16u);
     const core::Json Inspect = Session.Engine.Inspect()["particles"];
     CHECK(Inspect["effects"].Size() >= 2u);
@@ -1224,9 +1178,9 @@ TEST_CASE(
     "Particles: an effect farther than its cull_distance_m from the camera is not drawn",
     "[render][particles][game_project][first_person_sample]"
 ) {
-    ParticleSampleSession<games::first_person_sample::FirstPersonSampleModule> Session(FirstPersonScene, false);
+    FirstPersonSession Session{MakeParticleConfig(runtime::GraphicsMode::Off), test::SessionStart::BeforeFirstTick};
     REQUIRE(Session.Initialized);
-    REQUIRE(Session.Step(1).Contains("result"));
+    Session.Step(1);
     const core::WorldPosition64 Camera = Session.Engine.BuildWorldRenderScene().Camera.WorldOrigin;
     world::World& SimWorld = Session.Engine.GetWorld();
     for (const f64 AheadM : {140.0, 160.0}) {
@@ -1234,7 +1188,7 @@ TEST_CASE(
         Placed.Position = core::WorldPosition64{Camera.X + AheadM, Camera.Y, Camera.Z};
         AddEffectEntity(SimWorld, ImpactDebrisEffect, core::ParticlePlayback::Continuous, Placed);
     }
-    REQUIRE(Session.Step(1).Contains("result"));
+    Session.Step(1);
     const render::RenderScene Scene = Session.Engine.BuildWorldRenderScene();
     const auto EmittersAt = [&Scene, &Camera](f64 AheadM) {
         return std::ranges::count_if(Scene.ParticleEmitters, [&](const render::RenderParticleEmitter& Emitter) {
@@ -1253,22 +1207,25 @@ struct CaptureStep {
     std::string Name;
 };
 
-template <typename ModuleType>
 [[nodiscard]] std::optional<std::vector<std::pair<render::ImageRgba8, render::ImageRgba8>>> CaptureWithAndWithout(
-    const char* ScenePath,
     const std::vector<CaptureStep>& Script
 ) {
     std::vector<std::pair<render::ImageRgba8, render::ImageRgba8>> Frames(Script.size());
     for (const bool WithParticles : {true, false}) {
-        ParticleSampleSession<ModuleType> Session(ScenePath, true);
+        FirstPersonSession Session{
+            MakeParticleConfig(runtime::GraphicsMode::Required),
+            test::SessionStart::BeforeFirstTick
+        };
         if (!Session.Initialized) {
             return std::nullopt;
         }
         REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
         test::StepJoinTick(Session.Engine);  // The gun and its muzzle flash spawn with the player's character.
-        Session.SetAllEffectsEnabled(WithParticles);
+        if (!WithParticles) {
+            HideAllEffects(Session.Engine.GetWorld());
+        }
         for (usize Index = 0; Index < Script.size(); ++Index) {
-            REQUIRE(Session.Step(Script[Index].Frames, Script[Index].Inputs).Contains("result"));
+            Session.StepWithInputs(Script[Index].Frames, Script[Index].Inputs);
             render::ImageRgba8& Target = WithParticles ? Frames[Index].first : Frames[Index].second;
             REQUIRE(Session.Engine.RenderAndCaptureOffscreen(Target, true));
         }
@@ -1280,7 +1237,7 @@ template <typename ModuleType>
                     Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particle_slots"].AsU32()
                 ) > 0u
             );
-            REQUIRE(Session.Step(3).Contains("result"));
+            Session.Step(3);
             CHECK(test::ValueOf(Session.Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
         }
     }
@@ -1313,8 +1270,7 @@ TEST_CASE("Particles: the particle pass draws the sample effects", "[render][par
         {.Frames = 4, .Inputs = core::Json::MakeArray(), .Name = "fps_impact_24"},
         {.Frames = 6, .Inputs = core::Json::MakeArray(), .Name = "fps_impact_30"},
     };
-    const auto ShotFrames =
-        CaptureWithAndWithout<games::first_person_sample::FirstPersonSampleModule>(FirstPersonScene, ShotScript);
+    const auto ShotFrames = CaptureWithAndWithout(ShotScript);
     if (!ShotFrames.has_value()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle render test");
         return;
@@ -1371,7 +1327,7 @@ namespace {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.3f;
+    Scene.Environment.SkyIntensity = 0.3f;
     Scene.ParticleSteps = {StepSpawning(Emitters, 1u, Axis)};
     Scene.ParticleEmitters = std::move(Emitters);
     Scene.LocalLights = std::move(Lights);
@@ -1492,7 +1448,7 @@ struct LitRows {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.ParticleEmitters = {Emitter};
     for (u32 Tick = 1; Tick <= Ticks; ++Tick) {
         if (Tick == 1u) {
@@ -1671,7 +1627,7 @@ namespace {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.3f;
+    Scene.Environment.SkyIntensity = 0.3f;
     for (i32 Frame = 0; Frame < Frames; ++Frame) {
         const f32 Along = static_cast<f32>(Frame) / static_cast<f32>(std::max(Frames - 1, 1));
         const core::Vec3 Position = glm::mix(From, To, Along);
@@ -1965,7 +1921,7 @@ public:
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-three-effects";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.EnableGpuValidation = true;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = Root.Path.string();
@@ -2046,7 +2002,7 @@ TEST_CASE(
     const ThreeEffectsGame Game;
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config = Game.Config();
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     constexpr u64 ShownTicks = 600;
     constexpr f64 LongestLifetimeSec = 7.0;
@@ -2201,7 +2157,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-particle-depth-collision";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.EnableGpuValidation = true;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = GameRoot.Path.string();
@@ -2370,7 +2326,7 @@ namespace {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-particle-material";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.GameContentRootDirectory = GameRoot.string();

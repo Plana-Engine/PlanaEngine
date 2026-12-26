@@ -3,7 +3,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "TestUiFiles.h"
@@ -23,7 +22,7 @@ using namespace plana;
 namespace {
 
 struct SettingsResource {
-    static constexpr std::string_view ResourceName = "Settings";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     bool Vsync = false;
     f32 Volume = 50.0f;
 
@@ -43,13 +42,13 @@ constexpr const char* SettingsScreen = R"({
   "entities": [
     {"name": "vsync", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px"},
-      "Panel": {"style": "row"},
+      "Panel": {},
       "Button": {"style": "row"},
       "Checkbox": {"style": "checkbox"},
       "UiAction": {"name": "settings.vsync"}}},
     {"name": "volume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
-      "Panel": {"style": "row"},
+      "Panel": {},
       "Button": {"style": "row"},
       "Slider": {"min": 0, "max": 100, "step": 10, "value": 50, "style": "slider"},
       "UiAction": {"name": "settings.volume"}}}
@@ -77,7 +76,7 @@ constexpr const char* BoundScreen = R"({
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return test::ValueOf(std::move(Parsed));
+    return test::ValueOf(Parsed);
 }
 
 core::Json OneEntity(std::string_view Components) {
@@ -107,7 +106,7 @@ struct SettingsWorld {
         ));
     }
 
-    ui::UiInputUse Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
+    ui::UiInputResult Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
         return Ui.HandleInput(
             ui::UiInput{
                 .PointerPresent = true,
@@ -141,13 +140,13 @@ TEST_CASE("A checkbox flips on a click or confirm and asks for its action with 1
     CHECK_FALSE(Test.Checked());
 
     CHECK(Test.Pointer({300.0f, 130.0f}, true, true, false).Actions.empty());
-    const ui::UiInputUse Clicked = Test.Pointer({300.0f, 130.0f}, false, false, true);
-    CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 1.0f}});
+    const ui::UiInputResult Clicked = Test.Pointer({300.0f, 130.0f}, false, false, true);
+    CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Value = {.Checked = true}}});
     CHECK(Test.Checked());
 
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    const ui::UiInputUse Confirmed = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
-    CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 0.0f}});
+    const ui::UiInputResult Confirmed = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Value = {.Checked = false}}});
     CHECK_FALSE(Test.Checked());
 }
 
@@ -155,14 +154,20 @@ TEST_CASE("A slider takes the value under the pointer, follows a drag and stays 
     SettingsWorld Test;
     CHECK(Test.Volume() == 50.0f);
 
-    const ui::UiInputUse Pressed = Test.Pointer({TravelStartX + (TravelPixels * 0.78f), SliderY}, true, true, false);
+    const ui::UiInputResult Pressed = Test.Pointer({TravelStartX + (TravelPixels * 0.78f), SliderY}, true, true, false);
     CHECK(Pressed.PointerUsed);
-    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 80.0f}});
+    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 80.0f}}});
     CHECK(Test.Volume() == 80.0f);
 
-    CHECK(Test.Pointer({0.0f, 900.0f}, false, true, false).Actions == Actions{{.Action = "settings.volume"_id}});
+    CHECK(
+        Test.Pointer({0.0f, 900.0f}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 0.0f}}}
+    );
     CHECK(Test.Pointer({10.0f, 900.0f}, false, true, false).Actions.empty());
-    CHECK(Test.Pointer({1900.0f, 900.0f}, false, true, false).Actions == Actions{{"settings.volume"_id, 100.0f}});
+    CHECK(
+        Test.Pointer({1900.0f, 900.0f}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 100.0f}}}
+    );
 
     CHECK(Test.Pointer({1900.0f, 900.0f}, false, false, true).Actions.empty());
     CHECK(Test.Pointer({TravelStartX, SliderY}, false, false, false).Actions.empty());
@@ -181,6 +186,22 @@ TEST_CASE("A slider taken by its thumb keeps its value until the pointer moves",
     CHECK(Test.Volume() == 80.0f);
 }
 
+TEST_CASE("An endless slider goes on past its ends and starts from its middle", "[ui][widgets]") {
+    SettingsWorld Test;
+    const world::EntityId Volume = Test.Ui.GetWorld().FindEntityByName("volume");
+    Test.Ui.GetWorld().Get<ui::SliderComponent>(Volume).Endless = true;
+    // A press anywhere is the middle, and 200 pixels are the whole length.
+    CHECK(Test.Pointer({TravelStartX, SliderY}, true, true, false).Actions.empty());
+    CHECK(
+        Test.Pointer({TravelStartX + 40.0f, SliderY}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 70.0f}}}
+    );
+    CHECK(
+        Test.Pointer({TravelStartX + 400.0f, SliderY}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 250.0f}}}
+    );
+}
+
 TEST_CASE("Left and right step a focused slider; up and down still move the focus", "[ui][widgets][focus]") {
     SettingsWorld Test;
 
@@ -189,10 +210,13 @@ TEST_CASE("Left and right step a focused slider; up and down still move the focu
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused) == Volume);
 
-    const ui::UiInputUse Right = Test.Ui.HandleInput(ui::UiInput{.RightPressed = true});
+    const ui::UiInputResult Right = Test.Ui.HandleInput(ui::UiInput{.RightPressed = true});
     CHECK(Right.NavigationUsed);
-    CHECK(Right.Actions == Actions{{"settings.volume"_id, 60.0f}});
-    CHECK(Test.Ui.HandleInput(ui::UiInput{.LeftPressed = true}).Actions == Actions{{"settings.volume"_id, 50.0f}});
+    CHECK(Right.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 60.0f}}});
+    CHECK(
+        Test.Ui.HandleInput(ui::UiInput{.LeftPressed = true}).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 50.0f}}}
+    );
     CHECK(Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true}).Actions.empty());
 
     Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
@@ -264,14 +288,14 @@ constexpr const char* ScaledScreen = R"({
   "entities": [
     {"name": "vsync", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
-               "border_left_pixels": 4},
+               "border_pixels": 4},
       "UiTransform": {"scale": [2, 2]},
       "Button": {"style": "row"},
       "Checkbox": {"style": "checkbox", "checked": true},
       "UiAction": {"name": "settings.vsync"}}},
     {"name": "volume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px",
-               "border_left_pixels": 5, "border_right_pixels": 5, "padding_left": "10px", "padding_right": "10px"},
+               "border_pixels": 5, "padding_left": "10px", "padding_right": "10px"},
       "Button": {"style": "row"},
       "Slider": {"min": 10, "max": 110, "value": 60, "style": "slider"},
       "UiAction": {"name": "settings.volume"}}}
@@ -316,7 +340,7 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
     CHECK(Near(List.Commands[4].Rect.Min, core::Vec2{576.0f, 636.0f}));
     CHECK(Near(List.Commands[4].Rect.Size, core::Vec2{48.0f, 48.0f}));
 
-    const ui::UiInputUse Pressed = Ui.HandleInput(
+    const ui::UiInputResult Pressed = Ui.HandleInput(
         ui::UiInput{
             .PointerPresent = true,
             .PointerPixels = {254.0f + (692.0f * 0.25f), 660.0f},
@@ -325,15 +349,18 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
             .PointerReleased = true,
         }
     );
-    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 35.0f}});
+    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 35.0f}}});
     Ui.HandleInput(ui::UiInput{.DownPressed = true});
     Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    CHECK(Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions == Actions{{"settings.volume"_id, 45.0f}});
+    CHECK(
+        Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 45.0f}}}
+    );
 
     Ui.GetWorld().Get<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume")).Value = 60.0f;
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).ThumbSizePixels = {400.0f, 24.0f};
     Update();
-    const ui::UiInputUse Narrow = Ui.HandleInput(
+    const ui::UiInputResult Narrow = Ui.HandleInput(
         ui::UiInput{
             .PointerPresent = true,
             .PointerPixels = {900.0f, 660.0f},
@@ -341,7 +368,7 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
             .PointerDown = true,
         }
     );
-    CHECK(Narrow.Actions == Actions{{.Action = "settings.volume"_id, .Input = 10.0f}});
+    CHECK(Narrow.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 10.0f}}});
 
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).TrackThicknessPixels = 0.0f;
     Update();

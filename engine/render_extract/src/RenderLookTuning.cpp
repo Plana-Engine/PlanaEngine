@@ -9,6 +9,7 @@
 #include <optional>
 #include <ranges>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
@@ -47,8 +48,6 @@ template <usize Count>
 
 struct CubeLut {
     u32 Size = 0;
-    core::Vec3 DomainMin{0.0f, 0.0f, 0.0f};
-    core::Vec3 DomainMax{1.0f, 1.0f, 1.0f};
     // Red runs fastest, then green, then blue.
     std::vector<core::Vec3> Colors;
 };
@@ -86,7 +85,12 @@ struct CubeLut {
         if (!Bound) {
             return core::Fail(Bound.error());
         }
-        (Keyword == "DOMAIN_MIN" ? Out.DomainMin : Out.DomainMax) = *Bound;
+        if (*Bound != (Keyword == "DOMAIN_MIN" ? core::Vec3{0.0f, 0.0f, 0.0f} : core::Vec3{1.0f, 1.0f, 1.0f})) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "the .cube LUT must take colors from 0 to 1 (DOMAIN_MIN 0 0 0, DOMAIN_MAX 1 1 1)"
+            );
+        }
     }
     return {};
 }
@@ -111,10 +115,6 @@ struct CubeLut {
             core::ErrorCode::InvalidData,
             std::format(".cube LUT has {} rows, expected {}", Lut.Colors.size(), Expected)
         );
-    }
-    const core::Vec3 Range = Lut.DomainMax - Lut.DomainMin;
-    if (!(Range.x > 1e-6f) || !(Range.y > 1e-6f) || !(Range.z > 1e-6f)) {
-        return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
     }
     return Lut;
 }
@@ -581,7 +581,7 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AntiAliasing = AntiAliasing;
     Settings.TaaReactiveCurrentWeight = TaaReactiveCurrentWeight;
     Settings.AutoExposureEnabled = AutoExposureEnabled;
-    Settings.AdaptationSpeed = ExposureAdaptationPerSec;
+    Settings.ExposureAdaptationPerSec = ExposureAdaptationPerSec;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
     Settings.RayTracedShadows = RayTracedShadows;
@@ -591,7 +591,7 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.Gi = Gi;
     Settings.Advanced = Advanced;
     Settings.ToneCurve = ToneCurve;
-    Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
+    Settings.VisualizationMode = VisualizationMode;
 }
 
 namespace {
@@ -910,10 +910,18 @@ const core::TypeDescriptor& ToonComponent::DescribeType() {
 }
 
 render::RenderToonSettings ToonComponent::ToRenderSettings() const {
+    using Role = asset::MaterialPartRole;
     render::RenderToonSettings Out{};
-
-    Out.RampRows = {RampDefault, RampSkin, RampSkin, RampHair, RampDefault, RampHair, RampCloth, RampMetal};
-
+    const auto SetRamp = [&Out](Role Part, const render::RenderToonRampRow& Ramp) {
+        Out.RampRows.at(static_cast<usize>(Part)) = Ramp;
+    };
+    Out.RampRows.fill(RampDefault);
+    SetRamp(Role::Face, RampSkin);
+    SetRamp(Role::Skin, RampSkin);
+    SetRamp(Role::Hair, RampHair);
+    SetRamp(Role::Brow, RampHair);
+    SetRamp(Role::Cloth, RampCloth);
+    SetRamp(Role::Metal, RampMetal);
     Out.Shading = Shading;
     return Out;
 }
@@ -1086,6 +1094,7 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .SliderRange(0.0, 10.0)
             .Field("Fog.LocalLightScatterScale", &Self::Fog, &render::RenderVolumetricSettings::LocalLightScatterScale)
             .Range(0.0, 100.0)
+            .SliderRange(0.0, 10.0)
             .Advanced()
             .Field("Fog.AmbientRadianceNits", &Self::Fog, &render::RenderVolumetricSettings::AmbientRadianceNits)
             .Advanced()
@@ -1137,6 +1146,62 @@ const core::TypeDescriptor& SkyAtmosphereComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SkyColorsComponent::DescribeType() {
+    using Self = SkyColorsComponent;
+    using Factors = render::RenderSkyColorFactors;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
+            "Gives the sky of SkyAtmosphere a painted look: its colors are multiplied by these factors, and 1 leaves "
+            "them as in nature. HighSun holds from 30 degrees above the horizon, LowSun at 3 degrees and SetSun from "
+            "6 degrees below it; between them the factors blend. The light on the ground and on the clouds follows."
+        )
+            .Requires<SkyAtmosphereComponent>()
+            .MarkRootOnly()
+            .Field("HighSun.ZenithFactor", &Self::HighSun, &Factors::ZenithFactor)
+            .Range(0.0, 8.0)
+            .Field("HighSun.HorizonFactor", &Self::HighSun, &Factors::HorizonFactor)
+            .Range(0.0, 8.0)
+            .Field("HighSun.TowardSunFactor", &Self::HighSun, &Factors::TowardSunFactor)
+            .Range(0.0, 8.0)
+            .Field("HighSun.SunlightFactor", &Self::HighSun, &Factors::SunlightFactor)
+            .Range(0.0, 8.0)
+            .Field("LowSun.ZenithFactor", &Self::LowSun, &Factors::ZenithFactor)
+            .Range(0.0, 8.0)
+            .Field("LowSun.HorizonFactor", &Self::LowSun, &Factors::HorizonFactor)
+            .Range(0.0, 8.0)
+            .Field("LowSun.TowardSunFactor", &Self::LowSun, &Factors::TowardSunFactor)
+            .Range(0.0, 8.0)
+            .Field("LowSun.SunlightFactor", &Self::LowSun, &Factors::SunlightFactor)
+            .Range(0.0, 8.0)
+            .Field("SetSun.ZenithFactor", &Self::SetSun, &Factors::ZenithFactor)
+            .Range(0.0, 8.0)
+            .Field("SetSun.HorizonFactor", &Self::SetSun, &Factors::HorizonFactor)
+            .Range(0.0, 8.0)
+            .Field("SetSun.TowardSunFactor", &Self::SetSun, &Factors::TowardSunFactor)
+            .Range(0.0, 8.0)
+            .Field("SetSun.SunlightFactor", &Self::SetSun, &Factors::SunlightFactor)
+            .Range(0.0, 8.0)
+            .Build();
+    return Descriptor;
+}
+
+render::RenderSkyColorFactors SkyColorsComponent::AtSunHeight(core::Degrees Elevation) const noexcept {
+    constexpr f32 HighDeg = 30.0f;
+    constexpr f32 LowDeg = 3.0f;
+    constexpr f32 SetDeg = -6.0f;
+    const bool AboveLow = Elevation.Value > LowDeg;
+    const render::RenderSkyColorFactors& From = AboveLow ? LowSun : SetSun;
+    const render::RenderSkyColorFactors& To = AboveLow ? HighSun : LowSun;
+    const f32 Share =
+        AboveLow ? glm::smoothstep(LowDeg, HighDeg, Elevation.Value) : glm::smoothstep(SetDeg, LowDeg, Elevation.Value);
+    return {
+        .ZenithFactor = glm::mix(From.ZenithFactor, To.ZenithFactor, Share),
+        .HorizonFactor = glm::mix(From.HorizonFactor, To.HorizonFactor, Share),
+        .TowardSunFactor = glm::mix(From.TowardSunFactor, To.TowardSunFactor, Share),
+        .SunlightFactor = glm::mix(From.SunlightFactor, To.SunlightFactor, Share),
+    };
+}
+
 render::RenderVolumetricSettings FogComponent::ToRenderSettings() const {
     render::RenderVolumetricSettings Settings = Fog;
     Settings.Enabled = Fog.Enabled && (Fog.DensityPerM > 0.0f || Fog.HeightDensityPerM > 0.0f);
@@ -1156,8 +1221,7 @@ core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
         for (usize Blue = 0; Blue < Size; ++Blue) {
             for (usize Red = 0; Red < Size; ++Red) {
                 const core::Vec3& Color = Lut->Colors[((Blue * Size) + Green) * Size + Red];
-                const core::Vec3 Normalized = (Color - Lut->DomainMin) / (Lut->DomainMax - Lut->DomainMin);
-                for (const f32 Channel : {Normalized.x, Normalized.y, Normalized.z, 1.0f}) {
+                for (const f32 Channel : {Color.x, Color.y, Color.z, 1.0f}) {
                     Strip.StripRgba8.push_back(static_cast<u8>(std::lround(std::clamp(Channel, 0.0f, 1.0f) * 255.0f)));
                 }
             }

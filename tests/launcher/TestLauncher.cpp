@@ -116,10 +116,10 @@ public:
              .Arguments = {"-czf", platform::PathToUtf8(Folder / FileName), "-C", platform::PathToUtf8(Content), "."}},
             platform::PathToUtf8(Folder)
         ));
-        while (!Tar.GetExitCode().has_value()) {
+        while (!Tar.TryGetExitCode().has_value()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        REQUIRE(Tar.GetExitCode() == 0);
+        REQUIRE(Tar.TryGetExitCode() == 0);
         Pack.Archive = {
             .ReleaseTag = "v" + Manifest.Version,
             .FileName = FileName,

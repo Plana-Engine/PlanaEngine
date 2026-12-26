@@ -241,7 +241,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
-    const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
+    const world::EntityId Camera = world::ChooseActiveCamera(Engine.GetWorld()).Entity;
     REQUIRE(Camera.IsValid());
     const plana::core::WorldPosition64 CameraBefore = WorldRef.Get<world::TransformComponent>(Camera).Position;
 
@@ -392,6 +392,38 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
                   .Contains("error"));
         CHECK(WorldRef.GetAliveEntityCount() == Alive);
         CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "prefabs" / "again.prefab.json"));
+    }
+    SECTION("prefab_unpack leaves plain entities of the scene, and undo makes them an instance again") {
+        const plana::core::Uuid Part = world::ListPrefabInstanceMembers(WorldRef, Instance).front();
+        const auto Unpack = [&](const plana::core::Uuid& Id) {
+            return Dispatcher.InvokeMethod("prefab_unpack", {{"uuid", Id.ToString()}});
+        };
+        CHECK_FALSE(Unpack(Part));
+        REQUIRE(Unpack(TowerUuid));
+        CHECK_FALSE(WorldRef.Has<world::PrefabComponent>(Instance));
+        const auto* const TowerEdits = Engine.GetSceneEdits().FindEntityEdits(TowerUuid);
+        const auto* const PartEdits = Engine.GetSceneEdits().FindEntityEdits(Part);
+        REQUIRE((TowerEdits != nullptr && PartEdits != nullptr));
+        CHECK_FALSE(TowerEdits->SpawnedEntry["components"].Contains("Prefab"));
+        CHECK(PartEdits->SpawnedEntry["name"] == "Flag");
+        CHECK(PartEdits->SpawnedEntry["components"]["ChildOf"]["parent"] == TowerUuid.ToString());
+
+        CHECK(Undo.Undo(Engine).Problems.empty());
+        CHECK(WorldRef.Has<world::PrefabComponent>(Instance));
+        CHECK(world::IsPrefabInstanceMember(WorldRef, WorldRef.FindEntityByUuid(Part)));
+        CHECK(Engine.GetSceneEdits().FindEntityEdits(Part) == nullptr);
+    }
+    SECTION("undo takes away the folders that the file needed") {
+        REQUIRE_FALSE(Create({{"uuid", WorldRef.GetUuid(Watcher).ToString()},
+                              {"path", "game://prefabs/a/b/w.prefab.json"}})
+                          .Contains("result"));
+        WorldRef.Remove<world::DepthOfFieldComponent>(Watcher);
+        REQUIRE(Create({{"uuid", WorldRef.GetUuid(Watcher).ToString()}, {"path", "game://prefabs/a/b/w.prefab.json"}})
+                    .Contains("result"));
+        CHECK(std::filesystem::exists(GameRoot.Path / "prefabs" / "a" / "b"));
+        CHECK(Undo.Undo(Engine).Problems.empty());
+        CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "prefabs" / "a"));
+        CHECK(std::filesystem::exists(GameRoot.Path / "prefabs"));
     }
     SECTION("undo of a file that cannot be read says so and leaves it") {
         const std::filesystem::path File = GameRoot.Path / "prefabs" / "tower.prefab.json";
@@ -584,7 +616,7 @@ TEST_CASE("entity_duplicate makes another instance of a prefab and refuses a par
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("duplicate");
     agent::EditorCommandRegistry Commands(Engine);
-    const agent::EditSource Person = agent::EditSource::Human();
+    const agent::EditSource Person = agent::EditSource::Person();
     const world::World& WorldRef = Engine.GetWorld();
 
     const core::Result<core::Json> Spawned =
@@ -624,7 +656,7 @@ TEST_CASE("One prefab instance's edit is saved or discarded without the other in
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("one_change");
     agent::EditorCommandRegistry Commands(Engine);
-    const agent::EditSource Person = agent::EditSource::Human();
+    const agent::EditSource Person = agent::EditSource::Person();
     const auto Run = [&](const char* Name, const plana::core::Json& Params) {
         plana::core::Result<plana::core::Json> Done = Commands.Invoke(Name, Params, Person);
         INFO(Name << ": " << (Done ? "" : Done.error().Message));

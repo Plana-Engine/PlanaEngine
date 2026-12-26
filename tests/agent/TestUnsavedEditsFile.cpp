@@ -88,7 +88,7 @@ struct YardRun {
     YardRun& operator=(const YardRun&) = delete;
 
     core::Json Run(std::string_view Name, const core::Json& Params) {
-        core::Result<core::Json> Done = Commands.Invoke(Name, Params, agent::EditSource::Human());
+        core::Result<core::Json> Done = Commands.Invoke(Name, Params, agent::EditSource::Person());
         INFO(Name << ": " << (Done ? "" : Done.error().Message));
         REQUIRE(Done.has_value());
         return *std::move(Done);
@@ -101,7 +101,7 @@ struct YardRun {
     }
     void Keep() {
         Now += agent::UnsavedEditsFile::WriteInterval;
-        Commands.KeepUnsavedEdits(Now);
+        Commands.AutosaveUnsavedEdits(Now);
     }
     [[nodiscard]] f64 GetPostX() const {
         const core::Uuid Id = test::ValueOf(core::Uuid::Parse(PostUuid));
@@ -137,7 +137,7 @@ TEST_CASE("Unsaved particle effect edits of a crashed run come back, still unsav
         Crashed.Keep();
     }
     YardRun Next(Yard);
-    REQUIRE(Next.Kept.GetLeftover().has_value());
+    REQUIRE(Next.Kept.TryGetLeftover().has_value());
     Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Next.Engine.FindOpenParticleEffect() == FirePath);
     const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.GetParticleEffectEdits().Read(FirePath));
@@ -157,8 +157,8 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
         Edits = Crashed.Engine.GetSceneEdits().ToJson();
     }
     YardRun Next(Yard);
-    REQUIRE(Next.Kept.GetLeftover().has_value());
-    CHECK(test::ValueOf(Next.Kept.GetLeftover()).CountEntities() == 2u);
+    REQUIRE(Next.Kept.TryGetLeftover().has_value());
+    CHECK(test::ValueOf(Next.Kept.TryGetLeftover()).CountEntities() == 2u);
 
     // Edits of the new run never replace the ones that wait for an answer.
     Next.MovePost(9.0);
@@ -180,7 +180,7 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
     CHECK(Yard.ReadKept()["scene_edits"] == Edits);
     CHECK(Yard.ReadKept()["tunings"].Contains("spring_bone"));
     CHECK_FALSE(
-        Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
+        Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Person()).has_value()
     );
 }
 
@@ -214,7 +214,7 @@ TEST_CASE("A run that failed leaves its unsaved edits for the next one", "[agent
         Failed.Kept.Close();
     }
     YardRun Next(Yard);
-    REQUIRE(Next.Kept.GetLeftover().has_value());
+    REQUIRE(Next.Kept.TryGetLeftover().has_value());
     Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Next.GetPostX() == 3.0);
 }
@@ -231,7 +231,7 @@ TEST_CASE("Edits are kept at once, then at most once per interval", "[agent][uns
     Run.Keep();
     const core::Json First = KeptEdits();
     Run.MovePost(2.0);
-    Run.Commands.KeepUnsavedEdits(Run.Now + std::chrono::milliseconds(1));
+    Run.Commands.AutosaveUnsavedEdits(Run.Now + std::chrono::milliseconds(1));
     CHECK(KeptEdits() == First);
     // The edit held back is written later without another one.
     Run.Keep();
@@ -256,21 +256,21 @@ TEST_CASE("Leftover edits can be discarded, and wait when their scene cannot ope
             YardRun Next(Yard);
             Next.Kept.Close();
         }
-        CHECK(YardRun(Yard).Kept.GetLeftover().has_value());
+        CHECK(YardRun(Yard).Kept.TryGetLeftover().has_value());
     }
     SECTION("the scene file is broken") {
         YardRun Next(Yard);
         std::ofstream(Yard.GameRoot / "scenes" / "yard.scene.json") << "{";
         CHECK_FALSE(
-            Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
+            Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Person()).has_value()
         );
-        CHECK(Next.Kept.GetLeftover().has_value());
+        CHECK(Next.Kept.TryGetLeftover().has_value());
         CHECK(std::filesystem::exists(Yard.KeptFile));
     }
     SECTION("the kept file is broken") {
         std::ofstream(Yard.KeptFile) << "{";
         YardRun Next(Yard);
-        CHECK_FALSE(Next.Kept.GetLeftover().has_value());
+        CHECK_FALSE(Next.Kept.TryGetLeftover().has_value());
         Next.MovePost(4.0);
         Next.Keep();
         CHECK(Yard.ReadKept()["scene_path"] == YardPath);
@@ -287,7 +287,7 @@ TEST_CASE("Leftover edits can be put off until the next start", "[agent][unsaved
     {
         YardRun Next(Yard);
         Next.Run("scene_recover", {{"put_off", true}});
-        CHECK_FALSE(Next.Kept.GetLeftover().has_value());
+        CHECK_FALSE(Next.Kept.TryGetLeftover().has_value());
         CHECK(Next.GetPostX() == 0.0);
         // This run's own edits are kept as ever, and its own crash takes nothing from the ones put off.
         Next.MovePost(4.0);
@@ -297,16 +297,16 @@ TEST_CASE("Leftover edits can be put off until the next start", "[agent][unsaved
     YardRun Third(Yard);
     Third.Run("scene_recover", core::Json::MakeObject());
     CHECK(Third.GetPostX() == 4.0);
-    CHECK_FALSE(Third.Kept.GetLeftover().has_value());
+    CHECK_FALSE(Third.Kept.TryGetLeftover().has_value());
     Third.Run("scene_save", {{"path", YardPath}});
     Third.Kept.Close();
 
     YardRun Fourth(Yard);
-    REQUIRE(Fourth.Kept.GetLeftover().has_value());
+    REQUIRE(Fourth.Kept.TryGetLeftover().has_value());
     Fourth.Run("scene_recover", core::Json::MakeObject());
     CHECK(Fourth.GetPostX() == 3.0);
     Fourth.Kept.Close();
-    CHECK_FALSE(YardRun(Yard).Kept.GetLeftover().has_value());
+    CHECK_FALSE(YardRun(Yard).Kept.TryGetLeftover().has_value());
 }
 
 TEST_CASE("The leftover edits of other Editors are offered one after another", "[agent][unsaved_edits]") {
@@ -321,13 +321,13 @@ TEST_CASE("The leftover edits of other Editors are offered one after another", "
     }
     const std::filesystem::path Lock = Yard.Root.Path / "second.lock";
     YardRun Run(Yard);
-    REQUIRE_FALSE(Run.Kept.GetLeftover().has_value());
+    REQUIRE_FALSE(Run.Kept.TryGetLeftover().has_value());
     std::vector<platform::ExclusiveFileLock> Marks;
     core::Result<platform::ExclusiveFileLock> Mark = platform::ExclusiveFileLock::TryAcquire(Lock);
     REQUIRE(Mark.has_value());
     Marks.push_back(*std::move(Mark));
     Run.Kept.OfferAlso({Second, Third}, std::move(Marks));
-    REQUIRE(Run.Kept.GetLeftover().has_value());
+    REQUIRE(Run.Kept.TryGetLeftover().has_value());
     CHECK_FALSE(platform::ExclusiveFileLock::TryAcquire(Lock).has_value());
 
     SECTION("restoring one leaves the next for another start") {
@@ -340,12 +340,12 @@ TEST_CASE("The leftover edits of other Editors are offered one after another", "
     }
     SECTION("putting off or discarding one asks about the next") {
         Run.Run("scene_recover", {{"put_off", true}});
-        CHECK(test::ValueOf(Run.Kept.GetLeftover()).File == Third);
+        CHECK(test::ValueOf(Run.Kept.TryGetLeftover()).File == Third);
         Run.Run("scene_recover", {{"discard", true}});
         CHECK(std::filesystem::exists(Second));
         CHECK_FALSE(std::filesystem::exists(Third));
     }
-    CHECK_FALSE(Run.Kept.GetLeftover().has_value());
+    CHECK_FALSE(Run.Kept.TryGetLeftover().has_value());
     CHECK(platform::ExclusiveFileLock::TryAcquire(Lock).has_value());
 }
 

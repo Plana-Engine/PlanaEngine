@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
@@ -16,10 +17,12 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/Runtime.h"
@@ -39,7 +42,7 @@ enum class SaveFlowState : u8 {
 };
 
 struct ProgressResource {
-    static constexpr std::string_view ResourceName = "Progress";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 KeysFound = 0;
     bool CellarDoorOpen = false;
 
@@ -266,6 +269,61 @@ TEST_CASE(
     CHECK(std::filesystem::exists(Saves.Path / "agent.save.json"));
 }
 
+TEST_CASE("A door saved while it opens ends its move after a load and closes again", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Root("plana_kinematic_mover");
+    std::filesystem::create_directories(Root.Path / "scenes");
+    std::ofstream(Root.Path / "scenes" / "door.scene.json", std::ios::binary) << R"({
+  "schema_version": 5, "scene_name": "door",
+  "entities": [
+    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "Door",
+     "components": {"Saved": {}, "Transform": {"position": [0.0, 1.0, 0.0]}, "KinematicMover": {"move_duration_sec": 0.5}}}
+  ]
+})";
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-kinematic-mover-save", "game://scenes/door.scene.json");
+    Config.GameContentRootDirectory = Root.Path.string();
+    Config.SaveDirectory = (Root.Path / "saves").string();
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& WorldRef = Engine.GetWorld();
+    const auto DoorY = [&] {
+        return WorldRef.Get<world::TransformComponent>(WorldRef.FindEntityByName("Door")).Position.Y;
+    };
+    const auto MoveDoor = [&](f32 OffsetY) {
+        WorldRef.SendRequest(
+            gameplay::MoverMoveRequest{
+                .Mover = WorldRef.MakeRef(WorldRef.FindEntityByName("Door")),
+                .OffsetM = core::Vec3{0.0f, OffsetY, 0.0f},
+            }
+        );
+    };
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+
+    MoveDoor(2.0f);
+    REQUIRE(Engine.StepFrames(10) == 10ULL);
+    WorldRef.SendRequest(gameplay::SaveGameRequest{.Slot = "door"_id});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    const f64 HalfOpenY = DoorY();
+    REQUIRE(HalfOpenY > 1.1);
+    REQUIRE(HalfOpenY < 2.9);
+    WorldRef.SendRequest(gameplay::LoadGameRequest{.Slot = "door"_id});
+    REQUIRE(Engine.StepFrames(120) == 120ULL);
+    CHECK(DoorY() == Catch::Approx(3.0));
+
+    WorldRef.SendRequest(gameplay::SaveGameRequest{.Slot = "door"_id});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    WorldRef.SendRequest(gameplay::LoadGameRequest{.Slot = "door"_id});
+    REQUIRE(Engine.StepFrames(5) == 5ULL);
+    MoveDoor(2.0f);
+    REQUIRE(Engine.StepFrames(120) == 120ULL);
+    CHECK(DoorY() == Catch::Approx(3.0));
+    MoveDoor(0.0f);
+    REQUIRE(Engine.StepFrames(120) == 120ULL);
+    CHECK(DoorY() == Catch::Approx(1.0));
+}
+
 TEST_CASE("A replay starts from the save the game loaded and the state it asked for", "[gameplay][runtime][replay]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Saves("plana_save_game_replay");
@@ -316,16 +374,16 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     REQUIRE(Engine.StepFrames(3) == 3u);
     REQUIRE(CurrentState() == "Playing"_id);
     REQUIRE(KeysFound() == ExpectedKeys);
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
 
     LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 9;
     LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Title));
     REQUIRE(Engine.StepFrame());
     for (i32 Pass = 0; Pass < 2; ++Pass) {
-        const core::Result<core::Json> Again = Pass == 0 ? *Recording : Engine.BuildInputRecording();
+        const core::Result<core::Json> Again = Pass == 0 ? *Recording : Engine.BuildReplay();
         REQUIRE(Again);
-        REQUIRE(Engine.StartReplay(*Again, -1.0));
+        REQUIRE(Engine.StartReplay(*Again));
         for (u32 Frame = 0; Frame < 100 && Engine.IsReplayActive(); ++Frame) {
             REQUIRE(Engine.StepFrame());
         }

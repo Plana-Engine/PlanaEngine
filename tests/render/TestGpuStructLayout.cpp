@@ -5,6 +5,7 @@
 
 #include "RendererGpuTypes.h"
 #include "TestConsoleSilence.h"
+#include "TestValueOf.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/render/GpuAssetCache.h"
@@ -101,8 +102,8 @@ TEST_CASE("Slang and C++ lay out the shared GPU structs alike", "[render][guardr
         }
     )";
 
-    const plana::rhi::CompiledShaderBlob Compiled = Compiler.Compile(
-        plana::rhi::ShaderCompileRequest{
+    const plana::core::Result<plana::rhi::CompiledShaderBlob> Compiled = Compiler.Compile(
+        plana::rhi::ShaderCompileOptions{
             .ModuleName = "GpuStructLayoutProbe",
             .SourceCode = ProbeSource,
             .EntryPoint = "LayoutProbeMain",
@@ -110,14 +111,14 @@ TEST_CASE("Slang and C++ lay out the shared GPU structs alike", "[render][guardr
             .SearchPaths = {ShaderDirectory.string()},
         }
     );
-    INFO("Slang diagnostics: " << Compiled.Diagnostics);
-    REQUIRE(Compiled.Success);
-    const plana::rhi::ShaderReflection& Reflection = Compiled.Reflection;
+    INFO("Slang diagnostics: " << plana::test::WhyFailed(Compiled));
+    REQUIRE(Compiled);
+    const plana::rhi::ShaderReflection& Reflection = Compiled->Reflection;
 
     for (const BufferStruct& Cpp : {
-             PLANA_BUFFER_STRUCT("SceneGlobalsBuffers", GpuSceneGlobals, CloudColor),
+             PLANA_BUFFER_STRUCT("SceneGlobalsBuffers", GpuSceneGlobals, CloudTravelKm),
              PLANA_BUFFER_STRUCT("InstanceBuffers", GpuInstanceData, CopyLocalModel),
-             PLANA_BUFFER_STRUCT("MaterialBuffers", GpuMaterialData, LayerMaterials),
+             PLANA_BUFFER_STRUCT("MaterialBuffers", GpuMaterialData, Reserved2),
              PLANA_BUFFER_STRUCT("LocalLightBuffers", GpuLocalLight, RectSizeAndSource),
              PLANA_BUFFER_STRUCT("DecalBuffers", GpuDecal, Params),
              PLANA_BUFFER_STRUCT("LocalShadowBuffers", GpuLocalShadow, AtlasRect),

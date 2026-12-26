@@ -81,7 +81,7 @@ void RecordingMetadata::AddLog(f64 AtSec) {
     const core::LogHistoryReadResult Read =
         History.Read(LastLogSequence, core::LogLevel::Info, core::LogHistory::DefaultCapacity);
     LastLogSequence = Read.LastSequence;
-    LogLinesLeftOut += Read.DroppedCount;
+    LogLinesLeftOut += Read.EvictedCount;
     for (const core::LogHistoryEntry& Entry : Read.Entries) {
         if (Log.Size() == MaxLogLines) {
             ++LogLinesLeftOut;
@@ -172,7 +172,7 @@ core::Json RecordingMetadata::Build() {
         {"log", std::move(Log)},
         {"log_lines_left_out", LogLinesLeftOut},
     };
-    if (core::Result<core::Json> Replay = TargetRuntime.BuildInputRecording(); Replay) {
+    if (core::Result<core::Json> Replay = TargetRuntime.BuildReplay(); Replay) {
         Recording["replay"] = *std::move(Replay);
     } else {
         Recording["no_replay"] = Replay.error().Message;

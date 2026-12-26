@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string_view>
-#include <utility>
 
 #include "TestUiFiles.h"
 #include "TestValueOf.h"
@@ -18,7 +17,7 @@ using namespace plana;
 namespace {
 
 struct PromptResource {
-    static constexpr std::string_view ResourceName = "Prompt";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     core::WorldPosition64 Position{0.0, 0.0, -5.0};
     bool Open = false;
 
@@ -50,7 +49,7 @@ constexpr const char* PromptScreen = R"({
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return test::ValueOf(std::move(Parsed));
+    return test::ValueOf(Parsed);
 }
 
 // A camera at the origin looking down -Z with a 90 degree vertical field of view, on a 1920 x 1080 display.
@@ -59,7 +58,7 @@ ui::UiWorldView FrontCamera() {
         glm::lookAtRH(core::Vec3{0.0f, 0.0f, 0.0f}, core::Vec3{0.0f, 0.0f, -1.0f}, core::Vec3{0.0f, 1.0f, 0.0f});
     const core::Mat4 Projection = glm::perspectiveRH_ZO(glm::radians(90.0f), 1920.0f / 1080.0f, 0.1f, 1000.0f);
     return ui::UiWorldView{
-        .Present = true,
+        .HasCamera = true,
         .CameraPosition = core::WorldPosition64{0.0, 0.0, 0.0},
         .CameraRelativeViewProjection = Projection * View,
     };

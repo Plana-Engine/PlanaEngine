@@ -1,7 +1,8 @@
 {
   "name": "bc7enc",
   "version-date": "2026-07-30",
-  "description": "BC7 texture block encoder",
+  "port-version": 1,
+  "description": "BC5 and BC7 texture block encoder",
   "homepage": "https://github.com/richgel999/bc7enc_rdo",
   "license": "MIT OR Unlicense",
   "dependencies": [

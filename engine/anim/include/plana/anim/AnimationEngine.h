@@ -18,7 +18,7 @@
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -55,11 +55,15 @@ struct AnimationPrepareOptions {
     // Swings hair and cloth on top of the wind of SpringBoneTuningParams.
     core::Vec3 WeatherWindMps{0.0f, 0.0f, 0.0f};
     bool WaitForAssets = false;
+    // False while a person still edits a scene that has not run: every clock stays at its start.
+    bool TimeHasMoved = true;
+    // A person looks at one moment: a new state or clip shows at once, as no time passes to blend in.
+    bool HeldByTools = false;
 };
 
 // What the animation of the whole World carries to the next tick.
 struct AnimationWorldState {
-    static constexpr std::string_view ResourceName = "AnimationWorldState";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = AnimationWriteKey;
 
     // Stands while the simulation is paused.
@@ -196,8 +200,8 @@ public:
         asset::AssetManager& Assets,
         const AnimationPrepareOptions& Options
     ) const;
-    void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const;
-    void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs) const;
+    void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobPool& Jobs) const;
+    void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobPool& Jobs) const;
 
     void ApplyRagdollWorldPoses(
         AnimationRagdollPoseWorld TargetWorld,
@@ -212,7 +216,7 @@ public:
 
 private:
     [[nodiscard]] bool CanRunItems(AnimationStage Stage) const;
-    void RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const;
+    void RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobPool& Jobs) const;
 
     struct ImplState;
     std::unique_ptr<const ImplState> Impl;

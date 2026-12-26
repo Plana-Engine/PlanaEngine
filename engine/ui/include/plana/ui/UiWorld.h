@@ -15,6 +15,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/UiControlValue.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/ui/UiStyle.h"
 #include "plana/world/EntityRef.h"
@@ -60,7 +61,7 @@ using UiScheduler = world::BasicSystemScheduler<UiStage>;
 struct UiTextArgs;
 
 struct UiTime {
-    static constexpr std::string_view ResourceName = "UiTime";
+    static constexpr bool IsEngineResource = true;
 
     f64 DeltaSec = 0.0;
     f64 ElapsedSec = 0.0;
@@ -68,22 +69,22 @@ struct UiTime {
 };
 
 struct UiViewport {
-    static constexpr std::string_view ResourceName = "UiViewport";
+    static constexpr bool IsEngineResource = true;
 
     u32 WidthPixels = 0;
     u32 HeightPixels = 0;
 };
 
 struct UiWorldView {
-    static constexpr std::string_view ResourceName = "UiWorldView";
+    static constexpr bool IsEngineResource = true;
 
-    bool Present = false;
+    bool HasCamera = false;
     core::WorldPosition64 CameraPosition{};
     core::Mat4 CameraRelativeViewProjection{1.0f};
 };
 
 struct UiScale {
-    static constexpr std::string_view ResourceName = "UiScale";
+    static constexpr bool IsEngineResource = true;
 
     f32 ReferenceWidthPixels = 1920.0f;
     f32 ReferenceHeightPixels = 1080.0f;
@@ -92,7 +93,7 @@ struct UiScale {
 };
 
 struct UiSafeArea {
-    static constexpr std::string_view ResourceName = "UiSafeArea";
+    static constexpr bool IsEngineResource = true;
 
     f32 LeftPixels = 0.0f;
     f32 TopPixels = 0.0f;
@@ -101,6 +102,8 @@ struct UiSafeArea {
 };
 
 enum class UiEditKey : u8 {
+    // Types UiEdit::Text.
+    Type,
     Backspace,
     Delete,
     Left,
@@ -113,23 +116,29 @@ enum class UiEditKey : u8 {
     Paste,
     Undo,
     Redo,
+    // Between the lines of a MultiLine field.
+    Up,
+    Down,
+    NewLine,
     Submit,
     Cancel,
     // Goes on in the next text field, or in the one before with Extend.
     NextField,
 };
 
-struct UiEditPress {
-    UiEditKey Key = UiEditKey::Left;
+struct UiEdit {
+    UiEditKey Key = UiEditKey::Type;
     bool Extend = false;
     // Moves or erases to the end of the word.
     bool ByWord = false;
 
-    bool operator==(const UiEditPress&) const = default;
+    std::string Text;
+
+    bool operator==(const UiEdit&) const = default;
 };
 
 struct UiInput {
-    static constexpr std::string_view ResourceName = "UiInput";
+    static constexpr bool IsEngineResource = true;
 
     bool PointerPresent = false;
     core::Vec2 PointerPixels{0.0f, 0.0f};
@@ -137,6 +146,10 @@ struct UiInput {
     bool PointerDown = false;
     bool PointerReleased = false;
     bool PointerExtends = false;
+    // The right button: opens the menu of the list row under the pointer.
+    bool MenuPressed = false;
+    // The window went behind another one: open menus close.
+    bool FocusLost = false;
     f32 WheelSteps = 0.0f;
     bool UpPressed = false;
     bool DownPressed = false;
@@ -146,27 +159,21 @@ struct UiInput {
     bool CancelPressed = false;
     // A gamepad has no pointer to show what it would press, so while one is in use an open menu always has a focus.
     bool GamepadInUse = false;
-    std::string TypedText;
     std::string ComposingText;
-    std::vector<UiEditPress> EditPresses;
+    // In the order they came.
+    std::vector<UiEdit> Edits;
     std::string ClipboardText;
 };
 
 struct InputFocus {
-    static constexpr std::string_view ResourceName = "InputFocus";
+    static constexpr bool IsEngineResource = true;
 
     world::EntityRef Focused{};
 };
 
-// What UiRequestedAction::Input says when a text field asks.
-inline constexpr f32 TextInputTyped = 0.0f;
-inline constexpr f32 TextInputSubmitted = 1.0f;
-// The field lost the focus after its text was changed.
-inline constexpr f32 TextInputLeft = 2.0f;
-
 struct UiRequestedAction {
     core::StringId Action;
-    f32 Input = 0.0f;
+    core::UiControlValue Value;
     std::string Text;
     std::optional<u32> Item;
     core::StringId List;
@@ -174,10 +181,12 @@ struct UiRequestedAction {
     bool operator==(const UiRequestedAction&) const = default;
 };
 
-struct UiInputUse {
-    static constexpr std::string_view ResourceName = "UiInputUse";
+struct UiInputResult {
+    static constexpr bool IsEngineResource = true;
 
     bool PointerUsed = false;
+    // The payload of the DragSource being dragged; nothing while none is.
+    std::optional<std::string> Dragged;
     // A click here would go to the UI.
     bool PointerOverUi = false;
     bool WheelUsed = false;
@@ -190,7 +199,7 @@ struct UiInputUse {
     core::Vec2 TextAreaSizePixels{0.0f, 0.0f};
     f32 TextCaretOffsetPixels = 0.0f;
     // The field took the IME's unfinished text as typed, so the IME must drop its copy.
-    bool CompositionKept = false;
+    bool CompositionCommitted = false;
     std::optional<std::string> CopiedText;
 };
 
@@ -208,13 +217,13 @@ struct UiScreenLayer {
 };
 
 struct UiScreens {
-    static constexpr std::string_view ResourceName = "UiScreens";
+    static constexpr bool IsEngineResource = true;
 
     std::vector<UiScreenLayer> Layers;
 };
 
 struct UiDrawOutput {
-    static constexpr std::string_view ResourceName = "UiDrawOutput";
+    static constexpr bool IsEngineResource = true;
 
     core::UiDrawList DrawList;
 };
@@ -222,7 +231,7 @@ struct UiDrawOutput {
 using UiStrings = std::unordered_map<core::StringId, std::string, core::StringIdHasher>;
 
 struct UiStringTable {
-    static constexpr std::string_view ResourceName = "UiStringTable";
+    static constexpr bool IsEngineResource = true;
 
     UiStrings Strings;
     UiStrings FallbackStrings;
@@ -231,7 +240,7 @@ struct UiStringTable {
 };
 
 struct UiLocale {
-    static constexpr std::string_view ResourceName = "UiLocale";
+    static constexpr bool IsEngineResource = true;
 
     std::string Language;
     std::string DefaultLanguage;
@@ -259,7 +268,7 @@ struct UiNodeRect {
 
 using UiImageResolver = std::function<std::optional<UiImageInfo>(std::string_view Path)>;
 
-struct UiVideoShow {
+struct UiVideoPlayOptions {
     u64 NodeKey = 0;
     std::string_view Video;
     bool Loop = false;
@@ -271,7 +280,7 @@ struct UiVideoFrame {
     core::UiVideoPlanes Chroma{};
 };
 
-using UiVideoPlayer = std::function<std::optional<UiVideoFrame>(const UiVideoShow& Show)>;
+using UiVideoPlayer = std::function<std::optional<UiVideoFrame>(const UiVideoPlayOptions& Show)>;
 
 inline constexpr std::string_view EngineContentLanguage = "ko";
 
@@ -301,6 +310,9 @@ enum class UiPurpose : u8 {
 };
 
 inline constexpr std::string_view EditorStringTableFolder = "engine://editor/localization/";
+
+// The files a language's texts are read from, there or not.
+[[nodiscard]] std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language);
 
 struct UiWorldConfig {
     UiPurpose Purpose = UiPurpose::Runtime;
@@ -341,7 +353,7 @@ public:
     [[nodiscard]] const world::World& GetWorld() const noexcept;
     [[nodiscard]] UiScheduler& GetSystems() noexcept;
 
-    UiInputUse HandleInput(const UiInput& Input);
+    UiInputResult HandleInput(const UiInput& Input);
 
     [[nodiscard]] core::Result<void> Update(const UiFrameOptions& Options);
 
@@ -356,13 +368,17 @@ public:
     [[nodiscard]] std::vector<std::string> GetOpenScreens() const;
     [[nodiscard]] bool IsScreenOpen(std::string_view Path) const;
 
-    [[nodiscard]] core::Result<void> LoadStyles();
+    // An error means the old styles stay. Otherwise the text says which single styles were wrong and so did not change;
+    // it is empty when all are right.
+    [[nodiscard]] core::Result<std::string> LoadStyles();
     [[nodiscard]] core::Result<void> CheckStyles() const;
 
     void SetActionNames(std::vector<core::StringId> Names);
 
     void SetGameWorld(const world::World* Game) noexcept;
     [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
+    // Reads the shown language's files again.
+    [[nodiscard]] core::Result<void> ReloadLanguage();
     void SetPseudoLocalized(bool PseudoLocalized);
     // The text a node with this key and these arguments shows; the key itself when no string table has it.
     [[nodiscard]] std::string GetText(core::StringId Key, const UiTextArgs& Args) const;

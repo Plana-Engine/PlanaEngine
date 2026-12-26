@@ -106,7 +106,8 @@ function Invoke-Agent($Conn, [string]$Method, $Params) {
 }
 
 function Get-Perf($Conn) {
-    $Perf = Invoke-Agent $Conn "perf_inspect" @{ reset_peaks = $true }
+    $Perf = Invoke-Agent $Conn "perf_inspect" @{}
+    [void](Invoke-Agent $Conn "perf_reset" @{})
     return [pscustomobject]@{
         T = $script:Clock.Elapsed.TotalSeconds
         Frames = [double]$Perf.frames_executed

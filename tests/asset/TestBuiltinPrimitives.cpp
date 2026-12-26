@@ -11,7 +11,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
 #include "plana/asset/BuiltinPrimitives.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/PathText.h"
@@ -178,7 +178,7 @@ TEST_CASE(
 TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shapes", "[asset][physics][primitives]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::world::World SimWorld;
     plana::physics::PhysicsWorld::RegisterComponents(SimWorld);

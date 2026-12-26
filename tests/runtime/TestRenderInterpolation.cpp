@@ -113,9 +113,9 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
     std::vector<f64> TickOnlyBoxX;
     u64 FramesWithoutTick = 0;
     for (u64 Frame = 0; Frame < MeasuredFrames; ++Frame) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrame());
-        if (Engine.GetStats().SimTicksExecuted == TicksBefore) {
+        if (Engine.GetSimTick() == TicksBefore) {
             ++FramesWithoutTick;
         }
         const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
@@ -212,9 +212,9 @@ TEST_CASE("Poses are made once per tick, however many frames show them", "[runti
     );
     const auto CheckOncePerTick = [&] {
         const u64 AnimatedBefore = TimesAnimated;
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrames(48) == 48);
-        const u64 Ticks = Engine.GetStats().SimTicksExecuted - TicksBefore;
+        const u64 Ticks = Engine.GetSimTick() - TicksBefore;
         CHECK(Ticks < 24u);
         CHECK(TimesAnimated - AnimatedBefore == Ticks);
     };
@@ -352,12 +352,12 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     f32 PendingX = 0.0f;
     u64 FramesWithoutTick = 0;
     for (u64 Frame = 0; Frame < 24u; ++Frame) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         platform::InputFrame Input{};
         Input.LookDelta = MouseStep;
         Engine.GetPlatform().InjectInput(Input);
         REQUIRE(Engine.StepFrame());
-        const bool Ticked = Engine.GetStats().SimTicksExecuted != TicksBefore;
+        const bool Ticked = Engine.GetSimTick() != TicksBefore;
         PendingX = Ticked ? 0.0f : PendingX + MouseStep.x;
         FramesWithoutTick += Ticked ? 0u : 1u;
         INFO("frame " << Frame << (Ticked ? " (tick)" : " (no tick)"));
@@ -388,7 +388,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
         Engine.GetPlatform().InjectInput(Input);
         REQUIRE(Engine.StepFrame());
         const core::Vec3 Forward = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true}).Camera.Forward;
-        DrawnYawRad.push_back(core::YawOf(Forward));
+        DrawnYawRad.push_back(core::YawRadOf(Forward));
     }
     for (usize Index = 1; Index < DrawnYawRad.size(); ++Index) {
         INFO("frame " << Index);
@@ -400,9 +400,8 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
 TEST_CASE("Injected look input turns the player camera whoever holds the mouse", "[runtime][input]") {
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-injected-look");
     runtime::Runtime Engine;
-    SECTION("headless, with the free camera off") {
+    SECTION("headless, where nothing locks the mouse") {
         REQUIRE(Engine.Initialize(Config));
-        Engine.SetFreeCameraEnabled(false);
     }
 #if !defined(PLANA_HEADLESS_ONLY)
     SECTION("in a window that has not locked the mouse") {
@@ -423,8 +422,8 @@ TEST_CASE("Injected look input turns the player camera whoever holds the mouse",
         gameplay::PlayerComponent{.Slot = 0u, .Controlled = World.MakeRef(Player)};
 
     const auto StepUntilTicks = [&Engine](u64 Ticks) {
-        const u64 Goal = Engine.GetStats().SimTicksExecuted + Ticks;
-        while (Engine.GetStats().SimTicksExecuted < Goal) {
+        const u64 Goal = Engine.GetSimTick() + Ticks;
+        while (Engine.GetSimTick() < Goal) {
             REQUIRE(Engine.StepFrame());
         }
     };
@@ -505,12 +504,12 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     f32 PendingX = 0.0f;
     u64 FramesWithoutTick = 0;
     for (u64 Frame = 0; Frame < 24u; ++Frame) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         platform::InputFrame Input{};
         Input.LookDelta = MouseStep;
         Engine.GetPlatform().InjectInput(Input);
         REQUIRE(Engine.StepFrame());
-        const bool Ticked = Engine.GetStats().SimTicksExecuted != TicksBefore;
+        const bool Ticked = Engine.GetSimTick() != TicksBefore;
         PendingX = Ticked ? 0.0f : PendingX + MouseStep.x;
         FramesWithoutTick += Ticked ? 0u : 1u;
         INFO("frame " << Frame << (Ticked ? " (tick)" : " (no tick)"));
@@ -529,6 +528,40 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     Engine.Shutdown();
 }
 
+TEST_CASE("Bones are copied for the renderer once a tick, not once a frame", "[runtime][render_interpolation]") {
+    runtime::RuntimeConfig Config = test::InTestGame(
+        test::MakeHeadlessConfig("plana-render-interpolation-bones", "game://scenes/character_closeup.scene.json")
+    );
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrames(6) == 6);
+
+    render::RenderScene Before = Engine.BuildWorldRenderScene({.WaitForAssets = true, .InterpolateBetweenTicks = true});
+    REQUIRE(Before.Poses.To != nullptr);
+    u32 TickFrames = 0;
+    u32 FramesBetween = 0;
+    for (u32 Frame = 0; Frame < 12u; ++Frame) {
+        const u64 TicksBefore = Engine.GetSimTick();
+        REQUIRE(Engine.StepFrame());
+        render::RenderScene Drawn =
+            Engine.BuildWorldRenderScene({.WaitForAssets = true, .InterpolateBetweenTicks = true});
+        if (Engine.GetSimTick() == TicksBefore) {
+            ++FramesBetween;
+            CHECK(Drawn.Poses.From == Before.Poses.From);
+            CHECK(Drawn.Poses.To == Before.Poses.To);
+        } else {
+            ++TickFrames;
+            CHECK(Drawn.Poses.From == Before.Poses.To);
+            CHECK(Drawn.Poses.To != Before.Poses.To);
+        }
+        Before = std::move(Drawn);
+    }
+    CHECK(TickFrames > 0u);
+    CHECK(FramesBetween > 0u);
+    Engine.Shutdown();
+}
+
 TEST_CASE(
     "Frames between ticks draw a skinned pose blended between the last two ticks",
     "[runtime][render_interpolation]"
@@ -543,9 +576,9 @@ TEST_CASE(
     const world::World& World = Engine.GetWorld();
 
     for (u64 Guard = 0; Guard < 4u; ++Guard) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrame());
-        if (Engine.GetStats().SimTicksExecuted == TicksBefore) {
+        if (Engine.GetSimTick() == TicksBefore) {
             break;
         }
     }
@@ -565,14 +598,18 @@ TEST_CASE(
         const render::RenderObject* DrawnObject = FindObject(Drawn, Entity);
         const render::RenderObject* LatestObject = FindObject(Latest, Entity);
         if (Pose.ShowsLeaderPose || Previous == nullptr || DrawnObject == nullptr || LatestObject == nullptr ||
-            !DrawnObject->HasSkinning || Previous->SkinningMatrices.size() != Pose.SkinningMatrices.size()) {
+            !DrawnObject->HasSkinning ||
+            Previous->SkinningMatrices.Get().size() != Pose.SkinningMatrices.Get().size()) {
             return;
         }
-        for (usize Joint = 0; Joint < Pose.SkinningMatrices.size(); ++Joint) {
-            const core::Mat4& Before = Previous->SkinningMatrices[Joint];
-            const core::Mat4& After = Pose.SkinningMatrices[Joint];
-            const core::Mat4& DrawnJoint = Drawn.GetBoneMatrices()[DrawnObject->BonePaletteOffset + Joint];
-            CHECK(Latest.GetBoneMatrices()[LatestObject->BonePaletteOffset + Joint] == After);
+        for (usize Joint = 0; Joint < Pose.SkinningMatrices.Get().size(); ++Joint) {
+            const core::Mat4& Before = Previous->SkinningMatrices.Get()[Joint];
+            const core::Mat4& After = Pose.SkinningMatrices.Get()[Joint];
+            const usize DrawnBone = DrawnObject->BonePaletteOffset + Joint;
+            const core::Mat4& DrawnFrom = Drawn.Poses.From->Matrices[DrawnBone];
+            const core::Mat4 DrawnJoint =
+                DrawnFrom + (Drawn.Poses.To->Matrices[DrawnBone] - DrawnFrom) * Drawn.Poses.Alpha;
+            CHECK(Latest.Poses.To->Matrices[LatestObject->BonePaletteOffset + Joint] == After);
             const core::Vec4 Expected = glm::mix(Before[3], After[3], Alpha);
             CHECK(DrawnJoint[3].x == Catch::Approx(Expected.x).margin(1.0e-4));
             CHECK(DrawnJoint[3].y == Catch::Approx(Expected.y).margin(1.0e-4));
@@ -619,7 +656,6 @@ TEST_CASE(
     Config.DeterministicFrameDeltaSec = FrameSec;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    Engine.SetFreeCameraEnabled(true);
     const MovingScene Moving = SpawnMovingScene(Engine);
     Engine.GetWorld().AddOrReplace<world::FreeFlyCameraComponent>(Moving.Camera);
     const test::ScopedTestSystem MoveHook(
@@ -694,10 +730,11 @@ namespace {
     auto& Skinned = World.AddOrReplace<anim::SkinnedMeshComponent>(Walker);
     Skinned.SkeletonAssetPath = core::SkeletonPath("engine://test_walker/skeleton");
     Skinned.AvatarAssetPath = core::AvatarPath("engine://test_walker/avatar");
-    World.AddOrReplace<anim::AnimatorComponent>(Walker).EnableRootMotion = true;
+    World.AddOrReplace<anim::AnimatorComponent>(Walker);
     auto& Player = World.AddOrReplace<anim::AnimationClipPlayerComponent>(Walker);
     Player.ClipAssetPath = core::AnimationClipPath("engine://test_walker/anim_walk");
     Player.Looping = false;
+    Player.ExtractRootMotion = true;
     return Walker;
 }
 
@@ -717,7 +754,7 @@ TEST_CASE(
     };
 
     REQUIRE(Engine.StepFrames(72) == 72);
-    REQUIRE(Engine.GetStats().SimTicksExecuted < 40u);
+    REQUIRE(Engine.GetSimTick() < 40u);
     CHECK(WalkedM() == Catch::Approx(0.5).margin(0.06));
 
     Engine.SetSimulationPaused(true);

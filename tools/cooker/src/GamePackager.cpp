@@ -172,9 +172,9 @@ core::Result<void> CopyExecutable(const fs::path& From, const fs::path& To) {
 
 }  // namespace
 
-core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) {
-    const fs::path Bin = Utf8ToPath(Request.BinDirectory);
-    const fs::path Out = Utf8ToPath(Request.OutputDirectory);
+core::Result<GamePackageSummary> PackageGame(const GamePackageOptions& Options) {
+    const fs::path Bin = Utf8ToPath(Options.BinDirectory);
+    const fs::path Out = Utf8ToPath(Options.OutputDirectory);
     std::error_code Ec;
     if (fs::exists(Out, Ec) && !fs::is_empty(Out, Ec)) {
         return core::Fail(
@@ -182,7 +182,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
             std::format("{} already holds files: package into a new or empty folder", PathToUtf8(Out))
         );
     }
-    const core::Result<std::string> Executable = FindGameExecutable(Bin, Request.GameName);
+    const core::Result<std::string> Executable = FindGameExecutable(Bin, Options.GameName);
     if (!Executable) {
         return core::Fail(Executable.error());
     }
@@ -201,7 +201,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     }
 
     const fs::path EngineContent = Bin / "content";
-    const fs::path GameContent = Bin / "games" / Utf8ToPath(Request.GameName) / "content";
+    const fs::path GameContent = Bin / "games" / Utf8ToPath(Options.GameName) / "content";
     for (const fs::path& Folder : {EngineContent / "cooked", GameContent}) {
         if (!fs::is_directory(Folder, Ec)) {
             return core::Fail(
@@ -216,7 +216,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     const core::Result<UsedEngineAssets> EngineAssets = FindUsedEngineAssets(
         {.EngineContent = EngineContent,
          .GameContent = GameContent,
-         .GameSource = Utf8ToPath(Request.GameSourceDirectory)}
+         .GameSource = Utf8ToPath(Options.GameSourceDirectory)}
     );
     if (!EngineAssets) {
         return core::Fail(EngineAssets.error());
@@ -299,7 +299,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     const fs::path Data = Out / platform::PackageDataFolderName;
     GamePackageSummary Summary{};
     Summary.PackedFileCount = PackedFileCount;
-    Summary.PakPath = PathToUtf8(Data / (Request.GameName + ".pak"));
+    Summary.PakPath = PathToUtf8(Data / (Options.GameName + ".pak"));
     fs::create_directories(Data, Ec);
     if (core::Result<void> Written = platform::WritePakFile(Summary.PakPath, Sources); !Written) {
         return core::Fail(Written.error());

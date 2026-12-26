@@ -1,7 +1,6 @@
 #pragma once
 
 #include <string>
-#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -35,7 +34,7 @@ struct StateScreenItem {
 // paused game is still in its flow state, so pausing and resuming run only the pause's own OnEnter and OnExit. A pause
 // lives inside a flow state and ends when that state changes.
 struct GameStateResource {
-    static constexpr std::string_view ResourceName = "GameState";
+    static constexpr bool IsEngineResource = true;
 
     std::vector<core::StringId> States;
     core::StringId Initial;

@@ -10,15 +10,15 @@
 
 namespace plana::agent {
 
-enum class AiChatFileOrigin : u8 {
+enum class AiChatFileBefore : u8 {
     Committed,
-    Saved,
-    Missing,
+    SavedCopy,
+    DidNotExist,
 };
 
 struct AiChatChangedFile {
     std::string Path;
-    AiChatFileOrigin Origin = AiChatFileOrigin::Committed;
+    AiChatFileBefore Origin = AiChatFileBefore::Committed;
     std::string HashAfter;
 };
 

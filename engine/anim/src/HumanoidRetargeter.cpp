@@ -162,7 +162,6 @@ void SampleClipRetargeted(
         return;
     }
 
-    Scratch.SampledRetargetedClip = true;
     SampleAnimationClip(*OptionalSourceSkeleton, Clip, TimeSec, Looping, Scratch.SourceLocalPose);
     ComputeModelMatrices(*OptionalSourceSkeleton, Scratch.SourceLocalPose, Scratch.SourceModelMatrices);
 

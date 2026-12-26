@@ -57,7 +57,7 @@ void RaiseGround(WaterTerrain& Terrain, std::span<const core::Vec3> Face) {
 core::Result<CookedTerrain> LoadCookedTerrain(
     const std::filesystem::path& CookedDirectory,
     const std::string& ModelKey,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     platform::VirtualFileSystem Files;
     asset::AssetManager Assets;

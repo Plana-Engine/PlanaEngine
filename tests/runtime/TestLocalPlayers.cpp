@@ -122,13 +122,14 @@ TEST_CASE("sim_step holds each local player's gamepad", "[runtime][player][gamep
         {"keys", {"GamepadStart"}},
         {"gamepads",
          core::Json::MakeArray({
-             core::Json{{"left_stick", {0.0f, 1.0f}}},
+             core::Json{{"left_stick", {0.0f, 1.0f}}, {"right_stick", {0.0f, 1.0f}}},
              core::Json{{"keys", {"GamepadSouth"}}, {"left_stick", {1.0f, 0.0f}}},
          })},
     };
     Step(Both);
     CHECK(Down(0, "start"_id));
     CHECK(MoveOf(Engine, 0).y > 0.9f);
+    CHECK(Engine.GetWorld().TryGetResource<gameplay::PlayerInputs>()->Slots[0].LookDelta.y < 0.0f);  // up
 
     AskForPlayers(Engine, 2);
     REQUIRE(Engine.StepFrame());
@@ -154,12 +155,12 @@ TEST_CASE("A replay repeats what every local player did", "[runtime][player][rep
         InjectSticks(Engine, core::Vec2{0.0f, 1.0f}, core::Vec2{1.0f, 0.0f});
         REQUIRE(Engine.StepFrame());
     }
-    core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
 
     runtime::Runtime Watcher;
     REQUIRE(Watcher.Initialize(MakeConfig("plana-local-players-watched")));
-    REQUIRE(Watcher.StartReplay(*Recording, -1.0));
+    REQUIRE(Watcher.StartReplay(*Recording));
     for (u32 Frame = 0; Frame < 100 && Watcher.IsReplayActive(); ++Frame) {
         REQUIRE(Watcher.StepFrame());
     }

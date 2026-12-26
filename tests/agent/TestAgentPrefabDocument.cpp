@@ -121,7 +121,7 @@ TEST_CASE("scene_load opens a prefab by itself on a stage that scene_save leaves
     CHECK(Loaded.StringOr("prefab_root_uuid") == CrateRootUuid);
     REQUIRE(Game.Engine.FindOpenPrefabRoot() == Game.Find(CrateRootUuid));
 
-    const world::EntityId Camera = world::SelectActiveCamera(World).Entity;
+    const world::EntityId Camera = world::ChooseActiveCamera(World).Entity;
     REQUIRE(Camera.IsValid());
     CHECK(World.IsSpawnedAtRuntime(Camera));
     CHECK(World.Find<world::DirectionalLightComponent>().IsValid());
@@ -282,6 +282,22 @@ TEST_CASE("prefab_create_variant writes a file that only names its base, and und
     CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "prefabs" / "tall_crate.prefab.json"));
 }
 
+TEST_CASE("A prefab file that cannot be written leaves the undo history as it was", "[agent][prefab]") {
+    CrateGame Game;
+    StartWithTallCrate(Game);
+    REQUIRE(Game.Commands.GetUndoStack().Undo(Game.Engine).Problems.empty());
+    std::ofstream(Game.GameRoot.Path / "prefabs" / "not_a_folder") << "a file";
+
+    CHECK_FALSE(Game.Refusal(
+                        "prefab_create_variant",
+                        {{"base", CratePath}, {"path", "game://prefabs/not_a_folder/other.prefab.json"}}
+    )
+                    .empty());
+    CHECK(Game.Run("edit_history", core::Json::MakeObject())["steps"].IsEmpty());
+    Game.Run("edit_redo", core::Json::MakeObject());
+    CHECK(ReadTallCrate(Game) == world::MakeEmptyPrefabVariant(core::PrefabPath(CratePath)));
+}
+
 TEST_CASE("An open prefab variant shows its base's parts and saves only what differs", "[agent][prefab]") {
     CrateGame Game;
     StartWithTallCrate(Game);
@@ -360,7 +376,7 @@ TEST_CASE("render_turnaround draws the open prefab from six sides into one PNG",
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping turnaround test");
     }
     const world::World& World = Game.Engine.GetWorld();
-    const world::EntityId Camera = world::SelectActiveCamera(World).Entity;
+    const world::EntityId Camera = world::ChooseActiveCamera(World).Entity;
     const core::WorldPosition64 CameraBefore = World.Get<world::TransformComponent>(Camera).Position;
 
     const core::Json Sheet = Game.Run("render_turnaround", {{"path", "capture/crate.png"}});
@@ -377,7 +393,7 @@ TEST_CASE("render_turnaround draws the open prefab from six sides into one PNG",
 
     CHECK_FALSE(Game.Refusal("render_turnaround", {{"path", "../crate.png"}}).empty());
     CHECK(Game.Refusal("render_turnaround", {{"path", "capture/x.png"}, {"uuid", core::Uuid::NewRandom().ToString()}})
-              .contains("no entity"));
+              .contains("no alive entity"));
     Game.Engine.ClearWorldScene("empty");
     CHECK(Game.Refusal("render_turnaround", {{"path", "capture/x.png"}}).contains("'uuid'"));
 }

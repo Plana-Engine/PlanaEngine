@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -76,8 +78,16 @@ u32 CountCharacters(std::string_view Text) {
     }));
 }
 
-// Line ends and tabs become a space, so pasted words stay apart; other control characters go.
-std::string OneLine(std::string_view Text, u32 Limit) {
+u32 LineStart(std::string_view Text, u32 Byte) {
+    return Byte == 0 ? 0 : static_cast<u32>(Text.rfind('\n', Byte - 1u) + 1u);
+}
+
+u32 LineEnd(std::string_view Text, u32 Byte) {
+    return static_cast<u32>(std::min(Text.find('\n', Byte), Text.size()));
+}
+
+// Tabs, and line ends in a field of one line, become a space, so pasted words stay apart; other control characters go.
+std::string CleanText(std::string_view Text, u32 Limit, bool KeepLines) {
     std::string Out;
     u32 Characters = 0;
     for (u32 Byte = 0; Byte < Text.size();) {
@@ -86,7 +96,7 @@ std::string OneLine(std::string_view Text, u32 Limit) {
             if (Characters == Limit) {
                 break;
             }
-            Out.push_back(' ');
+            Out.push_back(KeepLines && Text[Byte] == '\n' ? '\n' : ' ');
             ++Characters;
         } else if (static_cast<u8>(Text[Byte]) >= 0x20u && Text[Byte] != 0x7F) {
             if (Characters == Limit) {
@@ -149,6 +159,9 @@ struct Editor {
     }
 
     void Erase(u32 From, u32 To) {
+        if (Field.ReadOnly) {
+            return;
+        }
         if (To > From) {
             Field.Text.erase(From, To - From);
             Changed = true;
@@ -161,14 +174,17 @@ struct Editor {
     }
 
     void Insert(std::string_view Typed) {
-        EraseSelection();
-        const u32 Room = Field.MaxCharacters - std::min(Field.MaxCharacters, CountCharacters(Field.Text));
-        const std::string Line = OneLine(Typed, Room);
-        if (Line.empty()) {
+        if (Field.ReadOnly) {
             return;
         }
-        Field.Text.insert(State.CaretByte, Line);
-        Place(State.CaretByte + static_cast<u32>(Line.size()), false);
+        EraseSelection();
+        const u32 Room = Field.MaxCharacters - std::min(Field.MaxCharacters, CountCharacters(Field.Text));
+        const std::string Clean = CleanText(Typed, Room, Field.MultiLine);
+        if (Clean.empty()) {
+            return;
+        }
+        Field.Text.insert(State.CaretByte, Clean);
+        Place(State.CaretByte + static_cast<u32>(Clean.size()), false);
         Changed = true;
     }
 
@@ -209,7 +225,7 @@ using TextInputWorld = world::SystemWorld<
         UiScreens,
         UiScale,
         UiTime>,
-    world::Writes<TextInputComponent, TextInputRuntimeComponent, ScrollPositionComponent, InputFocus, UiInputUse>>;
+    world::Writes<TextInputComponent, TextInputRuntimeComponent, ScrollPositionComponent, InputFocus, UiInputResult>>;
 
 template <typename WorldType>
 world::EntityId FindValueText(WorldType& World, world::EntityId Field) {
@@ -228,15 +244,21 @@ core::Vec2 TextOrigin(const NodeRuntimeComponent& Placed) {
     return Placed.InsidePadding().MinPixels;
 }
 
-u32 CaretByteAt(TextInputWorld& World, world::EntityId Field, const TextInputComponent& Input, f32 PointerX) {
+u32 CaretByteAt(TextInputWorld& World, world::EntityId Field, const TextInputComponent& Input, core::Vec2 Pointer) {
     const world::EntityId Value = FindValueText(World, Field);
     const auto* Text = Value.IsValid() ? World.TryGet<TextRuntimeComponent>(Value) : nullptr;
     const auto* Placed = Value.IsValid() ? World.TryGet<NodeRuntimeComponent>(Value) : nullptr;
     if (Text == nullptr || Placed == nullptr || Input.Text.empty()) {
         return static_cast<u32>(Input.Text.size());
     }
+    const core::Vec2 Local = Pointer - TextOrigin(*Placed);
+    const f32 Line = std::clamp(
+        std::floor(Local.y / std::max(Text->LineHeightPixels, 1.0f)),
+        0.0f,
+        static_cast<f32>(std::max(Text->LineCount, 1u) - 1u)
+    );
     return std::min(
-        NearestCaretByte(Text->CaretStops, PointerX - TextOrigin(*Placed).x),
+        NearestCaretByte(Text->CaretStops, Local.x, static_cast<u32>(Line)),
         static_cast<u32>(Input.Text.size())
     );
 }
@@ -275,7 +297,9 @@ f32 CaretOffset(
         return 0.0f;
     }
     const bool Typed = !Input.Text.empty() || !State.Composition.empty();
-    const f32 X = Typed ? CaretX(Text->CaretStops, State.CaretByte + static_cast<u32>(State.Composition.size())) : 0.0f;
+    const f32 X = Typed
+        ? FindCaretStop(Text->CaretStops, State.CaretByte + static_cast<u32>(State.Composition.size())).XPixels
+        : 0.0f;
     return std::clamp(TextOrigin(*Placed).x + X - Box.PositionPixels.x, 0.0f, std::max(Box.SizePixels.x, 0.0f));
 }
 
@@ -290,14 +314,45 @@ enum class EditEnd : u8 {
     Cancelled,
     ToNextField,
     ToFieldBefore,
+    Above,
+    Below,
 };
 
-EditEnd ApplyKey(Editor& Edit, const UiEditPress& Press, std::string_view ClipboardText, UiInputUse& Use) {
+// Up or Down in a MultiLine field, by Stops, where its text was last laid out.
+EditEnd MoveToLine(Editor& Edit, std::span<const UiCaretStop> Stops, const UiEdit& Press) {
+    const bool Up = Press.Key == UiEditKey::Up;
+    const UiCaretStop From = FindCaretStop(Stops, Edit.State.CaretByte);
+    if (Up ? From.Line == 0u : Stops.empty() || From.Line == Stops.back().Line) {
+        return Up ? EditEnd::Above : EditEnd::Below;
+    }
+    const u32 Byte = NearestCaretByte(Stops, From.XPixels, Up ? From.Line - 1u : From.Line + 1u);
+    Edit.Place(std::min(Byte, static_cast<u32>(Edit.Field.Text.size())), Press.Extend);
+    return EditEnd::StillEditing;
+}
+
+EditEnd ApplyKey(
+    Editor& Edit,
+    const UiEdit& Press,
+    std::span<const UiCaretStop> Stops,
+    std::string_view ClipboardText,
+    UiInputResult& Use
+) {
     const std::string_view Text = Edit.Field.Text;
     const u32 Caret = Edit.State.CaretByte;
     const u32 Previous = Press.ByWord ? PreviousWord(Text, Caret) : PreviousCharacter(Text, Caret);
     const u32 Next = Press.ByWord ? NextWord(Text, Caret) : NextCharacter(Text, Caret);
     switch (Press.Key) {
+        case UiEditKey::Type:
+            Edit.Insert(Press.Text);
+            break;
+        case UiEditKey::Up:
+        case UiEditKey::Down:
+            return Edit.Field.MultiLine ? MoveToLine(Edit, Stops, Press) : EditEnd::StillEditing;
+        case UiEditKey::NewLine:
+            if (Edit.Field.MultiLine) {
+                Edit.Insert("\n");
+            }
+            break;
         case UiEditKey::Backspace:
             Edit.EraseSelectionOr(Previous, Caret);
             break;
@@ -311,10 +366,10 @@ EditEnd ApplyKey(Editor& Edit, const UiEditPress& Press, std::string_view Clipbo
             Edit.Move(Next, Press.Extend, true);
             break;
         case UiEditKey::Home:
-            Edit.Place(0, Press.Extend);
+            Edit.Place(Press.ByWord ? 0u : LineStart(Text, Caret), Press.Extend);
             break;
         case UiEditKey::End:
-            Edit.Place(static_cast<u32>(Text.size()), Press.Extend);
+            Edit.Place(Press.ByWord ? static_cast<u32>(Text.size()) : LineEnd(Text, Caret), Press.Extend);
             break;
         case UiEditKey::SelectAll:
             Edit.State.AnchorByte = 0;
@@ -349,22 +404,21 @@ EditEnd ApplyKey(Editor& Edit, const UiEditPress& Press, std::string_view Clipbo
     return EditEnd::StillEditing;
 }
 
-EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
+EditEnd ApplyEdits(Editor& Edit, std::span<const UiCaretStop> Stops, const UiInput& Input, UiInputResult& Use) {
     if (!Input.ComposingText.empty() && Edit.HasSelection()) {
         Edit.EraseSelection();
     }
     // The IME finishes its text before it passes on an arrow key, often in the same frame.
-    const bool ImeHasKeys =
-        !Input.ComposingText.empty() || (!Edit.State.Composition.empty() && Input.TypedText.empty());
-    Edit.State.Composition = OneLine(Input.ComposingText, std::numeric_limits<u32>::max());
-    if (!Input.TypedText.empty()) {
-        Edit.Insert(Input.TypedText);
-    }
-    for (const UiEditPress& Press : Input.EditPresses) {
-        if (ImeHasKeys && Press.Key != UiEditKey::Submit && Press.Key != UiEditKey::Cancel) {
+    const bool ImeHasKeys = !Input.ComposingText.empty() ||
+        (!Edit.State.Composition.empty() && !std::ranges::contains(Input.Edits, UiEditKey::Type, &UiEdit::Key));
+    Edit.State.Composition = CleanText(Input.ComposingText, std::numeric_limits<u32>::max(), false);
+    for (const UiEdit& Press : Input.Edits) {
+        const bool Always =
+            Press.Key == UiEditKey::Type || Press.Key == UiEditKey::Submit || Press.Key == UiEditKey::Cancel;
+        if (ImeHasKeys && !Always) {
             continue;
         }
-        if (const EditEnd End = ApplyKey(Edit, Press, Input.ClipboardText, Use); End != EditEnd::StillEditing) {
+        if (const EditEnd End = ApplyKey(Edit, Press, Stops, Input.ClipboardText, Use); End != EditEnd::StillEditing) {
             return End;
         }
     }
@@ -372,13 +426,13 @@ EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
 }
 
 // With the syllable the IME has not finished yet, as the field shows it.
-void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputUse& Use) {
+void AskAction(TextInputWorld& World, world::EntityId Field, core::UiTextEdit Edit, UiInputResult& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Field); Action != nullptr) {
         std::string Text = World.Get<TextInputComponent>(Field).Text;
         if (const auto& State = World.Get<TextInputRuntimeComponent>(Field); !State.Composition.empty()) {
             Text.insert(std::min(static_cast<usize>(State.CaretByte), Text.size()), State.Composition);
         }
-        Use.Actions.push_back(MakeAction(World, Field, Action->Name, Value, std::move(Text)));
+        Use.Actions.push_back(MakeAction(World, Field, Action->Name, {.TextEdit = Edit}, std::move(Text)));
     }
 }
 
@@ -388,17 +442,17 @@ void KeepComposition(
     world::EntityId Entity,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     if (!State.Editing || State.Composition.empty()) {
         return;
     }
     Editor Edit{.Field = Field, .State = State};
     Edit.Insert(std::exchange(State.Composition, {}));
-    Use.CompositionKept = true;
+    Use.CompositionCommitted = true;
     if (Edit.Changed) {
         State.Typed = true;
-        AskAction(World, Entity, TextInputTyped, Use);
+        AskAction(World, Entity, core::UiTextEdit::Typed, Use);
     }
 }
 
@@ -408,11 +462,11 @@ void LeaveField(
     bool IsFocused,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     KeepComposition(World, Entity, Field, State, Use);
     if (State.Editing && State.Typed && !IsFocused) {
-        AskAction(World, Entity, TextInputLeft, Use);
+        AskAction(World, Entity, core::UiTextEdit::Left, Use);
     }
     StopEditing(State);
 }
@@ -423,7 +477,10 @@ void KeepForUndo(const Editor& Edit, TextInputState Before, const UiInput& Input
         State.InTypingRun = State.InTypingRun && !Edit.Restored && Before.CaretByte == State.CaretByte;
         return;
     }
-    const bool Typing = Input.EditPresses.empty() && !Input.TypedText.empty() && Before.CaretByte == Before.AnchorByte;
+    const bool Typing =
+        Before.CaretByte == Before.AnchorByte && std::ranges::all_of(Input.Edits, [](const UiEdit& Press) {
+            return Press.Key == UiEditKey::Type;
+        });
     const bool GoesOn = Typing && State.InTypingRun && Now - State.CaretMovedSec < TypingRunPauseSec;
     State.InTypingRun = Typing;
     State.RedoStates.clear();
@@ -441,23 +498,33 @@ EditEnd EditField(
     world::EntityId Entity,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     Editor Edit{.Field = Field, .State = State};
     const auto CaretBefore = std::tuple(State.CaretByte, State.AnchorByte, State.Composition);
     TextInputState Before = Edit.Capture();
-    const EditEnd End = ApplyEdits(Edit, World.GetResource<UiInput>(), Use);
+    const auto* const Laid = World.TryGet<TextRuntimeComponent>(FindValueText(World, Entity));
+    const EditEnd End = ApplyEdits(
+        Edit,
+        Laid != nullptr ? std::span<const UiCaretStop>(Laid->CaretStops) : std::span<const UiCaretStop>(),
+        World.GetResource<UiInput>(),
+        Use
+    );
     KeepForUndo(Edit, std::move(Before), World.GetResource<UiInput>(), World.GetResource<UiTime>().ElapsedSec);
     if (Edit.Changed || CaretBefore != std::tie(State.CaretByte, State.AnchorByte, State.Composition)) {
         State.CaretMovedSec = World.GetResource<UiTime>().ElapsedSec;
     }
     if (Edit.Changed || State.Composition != std::get<2>(CaretBefore)) {
         State.Typed = State.Typed || Edit.Changed;
-        AskAction(World, Entity, TextInputTyped, Use);
+        AskAction(World, Entity, core::UiTextEdit::Typed, Use);
+    }
+    if (End == EditEnd::Above || End == EditEnd::Below) {
+        AskAction(World, Entity, End == EditEnd::Above ? core::UiTextEdit::Above : core::UiTextEdit::Below, Use);
+        return EditEnd::StillEditing;
     }
     if (End == EditEnd::Done) {
         KeepComposition(World, Entity, Field, State, Use);
-        AskAction(World, Entity, TextInputSubmitted, Use);
+        AskAction(World, Entity, core::UiTextEdit::Submitted, Use);
         if (Field.ClearOnSubmit) {
             Field.Text.clear();
             State.Typed = false;
@@ -468,7 +535,7 @@ EditEnd EditField(
     }
     if (End == EditEnd::Cancelled && Field.ClearOnCancel && !Field.Text.empty()) {
         Field.Text.clear();
-        AskAction(World, Entity, TextInputTyped, Use);
+        AskAction(World, Entity, core::UiTextEdit::Typed, Use);
     }
     if (End == EditEnd::ToNextField || End == EditEnd::ToFieldBefore) {
         LeaveField(World, Entity, false, Field, State, Use);
@@ -483,7 +550,7 @@ void PlaceCaretWithPointer(
     world::EntityId Entity,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     const UiInput& Input = World.GetResource<UiInput>();
     const f64 Now = World.GetResource<UiTime>().ElapsedSec;
@@ -494,11 +561,11 @@ void PlaceCaretWithPointer(
         const bool WasEditing = State.Editing;
         const u32 Anchor = State.AnchorByte;
         const bool Twice = WasEditing && Now - State.PressedSec < DoubleClickSec;
-        const u32 Caret = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
+        const u32 Caret = CaretByteAt(World, Entity, Field, Input.PointerPixels);
         StartEditing(State, Caret, Now);
         State.ByPointer = true;
         State.PressedSec = Now;
-        State.PressedPixels = Input.PointerPixels.x;
+        State.PressedPixels = Input.PointerPixels;
         if (WasEditing && Input.PointerExtends) {
             State.AnchorByte = std::min(Anchor, static_cast<u32>(Field.Text.size()));
         } else if (Twice) {
@@ -510,10 +577,10 @@ void PlaceCaretWithPointer(
         }
     } else if (
         Pointer == UiInteraction::Pressed && Input.PointerDown && State.Editing &&
-        std::abs(Input.PointerPixels.x - State.PressedPixels) >= DragStartPixels
+        glm::length(Input.PointerPixels - State.PressedPixels) >= DragStartPixels
     ) {
-        State.PressedPixels = -DragStartPixels;
-        State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
+        State.PressedPixels = core::Vec2(-DragStartPixels);
+        State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels);
         State.CaretMovedSec = Now;
     }
 }
@@ -523,7 +590,7 @@ void ReportEditing(
     world::EntityId Entity,
     const TextInputComponent& Field,
     const TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     Use.TextEditing = true;
     Use.AllInputUsed = true;
@@ -540,7 +607,7 @@ world::EntityId FindFieldBeside(TextInputWorld& World, world::EntityId From, boo
     const auto IsList = [&World](world::EntityId At) {
         return World.Has<UiListRuntimeComponent>(At);
     };
-    const world::EntityId List = FindUp(World, ParentOf(World, From), IsList);
+    const world::EntityId List = FindSelfOrAncestor(World, ParentOf(World, From), IsList);
     const world::EntityId Around = List.IsValid() ? List : ParentOf(World, From);
     const auto PlaceOf = [](const NodeRuntimeComponent& Placed) {
         return std::pair(Placed.PositionPixels.y, Placed.PositionPixels.x);
@@ -555,7 +622,7 @@ world::EntityId FindFieldBeside(TextInputWorld& World, world::EntityId From, boo
         const auto Place = PlaceOf(Placed);
         const bool Ahead = Before ? Place < Start : Place > Start;
         const bool Nearer = !Found.IsValid() || (Before ? Place > FoundPlace : Place < FoundPlace);
-        const bool Beside = FindUp(World, Entity, [Around](world::EntityId At) {
+        const bool Beside = FindSelfOrAncestor(World, Entity, [Around](world::EntityId At) {
                                 return At == Around;
                             }).IsValid();
         if (Ahead && Nearer && Beside && Placed.Shown && !Button.Disabled) {
@@ -567,7 +634,7 @@ world::EntityId FindFieldBeside(TextInputWorld& World, world::EntityId From, boo
 }
 
 // Typing in the field replaces all of its text.
-void MoveEditing(TextInputWorld& World, world::EntityId From, bool Before, InputFocus& Focus, UiInputUse& Use) {
+void MoveEditing(TextInputWorld& World, world::EntityId From, bool Before, InputFocus& Focus, UiInputResult& Use) {
     const world::EntityId Next = FindFieldBeside(World, From, Before);
     Focus.Focused = Next.IsValid() ? World.MakeRef(Next) : world::EntityRef{};
     if (!Next.IsValid()) {
@@ -585,9 +652,9 @@ void MoveEditing(TextInputWorld& World, world::EntityId From, bool Before, Input
 void TextInputSystem(TextInputWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_input");
     InputFocus& Focus = World.GetResource<InputFocus>();
-    UiInputUse& Use = World.GetResource<UiInputUse>();
+    UiInputResult& Use = World.GetResource<UiInputResult>();
     const world::EntityId Focused = World.Resolve(Focus.Focused);
-    const bool InMenu =
+    const bool HasModalScreen =
         std::ranges::contains(World.GetResource<UiScreens>().Layers, UiInputMode::Menu, &UiScreenLayer::InputMode);
     EditEnd End = EditEnd::StillEditing;
     World.Each<TextInputComponent, TextInputRuntimeComponent>(
@@ -609,7 +676,7 @@ void TextInputSystem(TextInputWorld& World) {
             }
             if (State.Editing) {
                 ReportEditing(World, Entity, Field, State, Use);
-            } else if (!InMenu || (WasEditing && State.ByPointer)) {
+            } else if (!HasModalScreen || (WasEditing && State.ByPointer)) {
                 Focus.Focused = {};
             }
         }
@@ -648,45 +715,42 @@ void TextInputViewSystem(TextInputViewWorld& World) {
             }
             if (!State.Editing) {
                 Scroll.OffsetPixels.x = 0.0f;
+                if (!Field.ReadOnly) {
+                    Scroll.OffsetPixels.y = 0.0f;
+                }
                 return;
             }
             const UiTextInputStyle* Style = World.GetResource<UiStyles>().FindTextInput(Field.Style);
             const f32 CaretWidth = (Style != nullptr ? Style->CaretWidthPixels : 0.0f) * Factor;
-            const f32 BoxMin = TextOrigin(*Box).x;
-            const f32 BoxWidth = Box->InsidePadding().SizePixels.x;
-            const f32 Applied = Box->ScrollOffsetPixels.x;
-            const f32 Caret = TextOrigin(*Placed).x + Applied - BoxMin +
-                CaretX(Text->CaretStops, State.CaretByte + static_cast<u32>(State.Composition.size()));
-            f32 Offset = Applied;
-            if (Caret < Offset) {
-                Offset = Caret;
-            } else if (Caret + CaretWidth > Offset + BoxWidth) {
-                Offset = Caret + CaretWidth - BoxWidth;
+            const UiCaretStop Caret =
+                FindCaretStop(Text->CaretStops, State.CaretByte + static_cast<u32>(State.Composition.size()));
+            const core::Vec2 Applied = Box->ScrollOffsetPixels;
+            const core::Vec2 CaretMin = TextOrigin(*Placed) + Applied - TextOrigin(*Box) +
+                core::Vec2(Caret.XPixels, static_cast<f32>(Caret.Line) * Text->LineHeightPixels);
+            const core::Vec2 CaretMax = CaretMin + core::Vec2(CaretWidth, Text->LineHeightPixels);
+            const core::Vec2 Room = Box->InsidePadding().SizePixels;
+            const core::Vec2 Offset = glm::max(glm::min(glm::max(Applied, CaretMax - Room), CaretMin), 0.0f) / Factor;
+            Scroll.OffsetPixels.x = Offset.x;
+            if (Field.MultiLine) {
+                Scroll.OffsetPixels.y = Offset.y;
             }
-            Scroll.OffsetPixels.x = std::max(Offset / Factor, 0.0f);
         }
     );
 }
 
 }  // namespace
 
-f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte) {
-    f32 X = 0.0f;
-    for (const UiCaretStop& Stop : Stops) {
-        if (Stop.Byte > Byte) {
-            break;
-        }
-        X = Stop.XPixels;
-    }
-    return X;
+UiCaretStop FindCaretStop(std::span<const UiCaretStop> Stops, u32 Byte) {
+    const auto After = std::ranges::upper_bound(Stops, Byte, {}, &UiCaretStop::Byte);
+    return After == Stops.begin() ? UiCaretStop{} : *std::prev(After);
 }
 
-u32 NearestCaretByte(const std::vector<UiCaretStop>& Stops, f32 XPixels) {
+u32 NearestCaretByte(std::span<const UiCaretStop> Stops, f32 XPixels, u32 Line) {
     u32 Best = 0;
     f32 BestDistance = std::numeric_limits<f32>::max();
     for (const UiCaretStop& Stop : Stops) {
         const f32 Distance = std::abs(Stop.XPixels - XPixels);
-        if (Stop.Line == 0 && Distance < BestDistance) {
+        if (Stop.Line == Line && Distance < BestDistance) {
             Best = Stop.Byte;
             BestDistance = Distance;
         }

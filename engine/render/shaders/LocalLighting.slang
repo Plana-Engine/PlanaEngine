@@ -223,14 +223,15 @@ float3 EvaluatePointAndSpotLightsPbr<let HasSource : bool>(GpuSceneGlobals Globa
     return Sum;
 }
 
-// How much of the light of all panels arrives, by colour channel.
-struct TracedPanelShadow {
+// How much of the light of all rect lights arrives, by colour channel.
+struct TracedRectLightShadow {
     float3 Diffuse;
     float3 Specular;
 };
 
 float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, PbrSurface ReceivingSurface,
-                             float ReflectedShare, uint EndItem, uint Item, Optional<TracedPanelShadow> TracedShadow) {
+                             float ReflectedShare, uint EndItem, uint Item,
+                             Optional<TracedRectLightShadow> TracedShadow) {
     PbrSurface Surface = ReceivingSurface;
     RectReflection Sum;
     Sum.Diffuse = 0.0;
@@ -259,7 +260,8 @@ float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, Pb
 // The renderer sorts the lights by kind and a cluster keeps that order, so that each kind has a loop without the code
 // the others need: plain points and spots, points and spots with a source mesh, rectangles.
 float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
-                              PbrSurface Surface, float ReflectedShare, Optional<TracedPanelShadow> TracedRectShadow) {
+                              PbrSurface Surface, float ReflectedShare,
+                              Optional<TracedRectLightShadow> TracedRectShadow) {
     const uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     const uint EndItem = OffsetCount.x + OffsetCount.y;
     uint Item = OffsetCount.x;

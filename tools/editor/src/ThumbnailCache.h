@@ -74,8 +74,9 @@ public:
     void KeepOnly(std::span<const std::string> Names);
     // Renders again what could not be rendered, for a person who removed the cause.
     void RetryFailed();
-    // Loads the saved pictures of the files named Wanted and renders the first one that has none; one at a time.
-    void Update(std::span<const std::string> Wanted);
+    // Loads the saved pictures of the files named Wanted and, when it may, renders the first one that has none; one at
+    // a time.
+    void Update(std::span<const std::string> Wanted, bool MayRender = true);
     [[nodiscard]] ShownThumbnail Show(const std::string& Name, EditorShell& Shell) const;
     [[nodiscard]] std::optional<u64> FindContentHash(const std::string& Name) const;
     [[nodiscard]] usize CountReady() const noexcept;

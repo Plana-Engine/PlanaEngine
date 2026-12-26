@@ -106,7 +106,7 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
             );
         }
     }
-    if (const core::Json* Params = Reader.Find("params")) {
+    if (const core::Json* Params = Reader.Take("params")) {
         if (!Params->IsObject()) {
             Reader.Fail("params", "must be an object");
             return;
@@ -135,7 +135,7 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
 }
 
 void ReadHeldInput(core::JsonObjectReader& Reader, PlaytestStep& Out) {
-    if (const core::Json* Input = Reader.Find("input")) {
+    if (const core::Json* Input = Reader.Take("input")) {
         if (!Input->IsObject() || Input->Contains("repeat")) {
             Reader.Fail("input", "must be one sim_step inputs[] object without 'repeat' (the step sets it)");
             return;
@@ -185,7 +185,7 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
             break;
         case PlaytestAction::Call:
             Reader.ReadRequired("tool", Out.Tool);
-            if (const core::Json* Params = Reader.Find("params")) {
+            if (const core::Json* Params = Reader.Take("params")) {
                 Out.Params = *Params;
             }
             if (Out.Tool == "playtest_run") {
@@ -554,10 +554,10 @@ private:
                 return OutActual != Check.Value;
             case CheckCompare::AtLeast:
             case CheckCompare::AtMost: {
-                std::optional<f64> Number = OutActual.AsF64();
                 if (OutActual.IsArray() || OutActual.IsObject()) {
-                    Number = static_cast<f64>(OutActual.Size());
+                    OutActual = OutActual.Size();
                 }
+                const std::optional<f64> Number = OutActual.AsF64();
                 const f64 Limit = Check.Value.AsF64().value_or(0.0);
                 return Number.has_value() &&
                     (Check.Compare == CheckCompare::AtLeast ? *Number >= Limit : *Number <= Limit);
@@ -700,7 +700,8 @@ private:
     [[nodiscard]] static core::Json LookToward(const PlayerView& View, const core::Vec3& Direction, bool Level) {
         const core::Vec3 Wanted = core::SafeNormalize(Direction, View.Forward);
         const f32 TurnDeg =
-            core::ToDegrees(core::WrapSigned(core::Radians{core::YawOf(Wanted) - core::YawOf(View.Forward)})).Value;
+            core::ToDegrees(core::WrapSigned(core::Radians{core::YawRadOf(Wanted) - core::YawRadOf(View.Forward)}))
+                .Value;
         const auto PitchDownOf = [](const core::Vec3& Unit) {
             return std::asin(std::clamp(-Unit.y, -1.0f, 1.0f));
         };
@@ -911,7 +912,8 @@ std::vector<EditorCommand> ListPlaytestCommands(const world::World&) {
             "Play a .playtest.json scenario inside this call and return its report: the steps "
             "(Step, MoveTo, LookAt, WaitUntil, Check, Call) play through sim_step input and the "
             "other agent tools as an agent would, fail_if checks end the run early, and 'passed' says "
-            "whether every goal check held at the end. The report also has each step's result, the "
+            "whether every goal check held at the end. at_least and at_most of a list compare how many it has. The "
+            "report also has each step's result, the "
             "simulated and wall seconds (sim_sec, wall_sec), frame_budget and perf_inspect. Pass 'runs' > 1 to "
             "soak-test consecutive runs in one process (reloads the scene on each run and checks alive_entities "
             "stability). 'path' is a logical path such as 'game://playtests/<name>.playtest.json'"

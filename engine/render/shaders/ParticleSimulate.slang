@@ -599,15 +599,15 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     for (uint Corner = 0u; Corner < 4u; ++Corner) {
         Corners[Corner] = PuffCorner(P, Particle.PositionAndSize.w, Sides, Corner);
     }
-    float3 SunDirection = normalize(Globals.SunDirectionAndIntensity.xyz);
-    float3 Sun = Globals.SunColorAndIblIntensity.rgb * (Globals.SunDirectionAndIntensity.w / Pi);
+    float3 DirectionToSun = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    float3 Sun = Globals.SunColorAndIblIntensity.rgb * (Globals.DirectionToSunAndIntensity.w / Pi);
     if (any(Sun > 0.0)) {
         float4 Open;
         for (uint Corner = 0u; Corner < 4u; ++Corner) {
             Open[Corner] = SampleSunShadowAtPoint(Globals, Corners[Corner]) *
-                SunTransmittance(PuffTransmittance(Emitter, Local, Corners[Corner], SunDirection, FarAwayMeters));
+                SunTransmittance(PuffTransmittance(Emitter, Local, Corners[Corner], DirectionToSun, FarAwayMeters));
         }
-        AddLight(Light, Sides, SunDirection, Sun * (dot(Open, float4(1.0, 1.0, 1.0, 1.0)) * 0.25));
+        AddLight(Light, Sides, DirectionToSun, Sun * (dot(Open, float4(1.0, 1.0, 1.0, 1.0)) * 0.25));
         CornerLuminance += Luminance(Sun) * Open;
     }
     uint2 OffsetCount = LocalLightsNear(Globals, P);

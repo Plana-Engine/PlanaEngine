@@ -1,5 +1,77 @@
 {
   "button_styles": {
+    "editor_axis_w": {
+      "disabled": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      }
+    },
+    "editor_axis_x": {
+      "disabled": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      }
+    },
+    "editor_axis_y": {
+      "disabled": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      }
+    },
+    "editor_axis_z": {
+      "disabled": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      }
+    },
     "editor_dim": {
       "disabled": {
         "panel": "editor_dim",
@@ -337,8 +409,13 @@
   },
   "palette": {
     "editor_accent": [0.149, 0.733, 1.0, 1.0],
+    "editor_asset_image": [0.85, 0.35, 0.55, 1.0],
+    "editor_asset_material": [0.35, 0.75, 0.4, 1.0],
+    "editor_asset_model": [0.55, 0.5, 0.95, 1.0],
     "editor_asset_particle": [0.149, 0.776, 0.69, 1.0],
     "editor_asset_prefab": [0.184, 0.498, 0.902, 1.0],
+    "editor_asset_scene": [0.92, 0.6, 0.2, 1.0],
+    "editor_asset_sound": [0.9, 0.8, 0.25, 1.0],
     "editor_axis_w": [0.561, 0.561, 0.561, 1.0],
     "editor_axis_x": [0.878, 0.255, 0.235, 1.0],
     "editor_axis_y": [0.435, 0.71, 0.173, 1.0],
@@ -381,11 +458,26 @@
     "editor_scroll_track": {},
     "editor_timeline_track": {},
     "editor_view_editing": {},
+    "editor_asset_image": {
+      "background_color": "editor_asset_image"
+    },
+    "editor_asset_material": {
+      "background_color": "editor_asset_material"
+    },
+    "editor_asset_model": {
+      "background_color": "editor_asset_model"
+    },
     "editor_asset_particle": {
       "background_color": "editor_asset_particle"
     },
     "editor_asset_prefab": {
       "background_color": "editor_asset_prefab"
+    },
+    "editor_asset_scene": {
+      "background_color": "editor_asset_scene"
+    },
+    "editor_asset_sound": {
+      "background_color": "editor_asset_sound"
     },
     "editor_axis_w": {
       "background_color": "editor_axis_w"
@@ -581,6 +673,11 @@
     }
   },
   "text_styles": {
+    "editor_asset_icon": {
+      "color": "editor_text_muted",
+      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "size_pixels": 34
+    },
     "editor_body": {
       "color": "editor_text",
       "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",

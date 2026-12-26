@@ -238,6 +238,27 @@ TEST_CASE(
     CHECK(Scene.GetFocus().Prompt.empty());
 }
 
+TEST_CASE("An override that changes only the prompt leaves a disabled action disabled", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Actions = {
+        gameplay::InteractionActionItem{
+            .Action = "open"_id,
+            .Prompt = "prompt.open_door",
+            .Availability = gameplay::InteractionAvailability::Disabled,
+        },
+    };
+    WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(Scene.Character) = {
+        .Target = WorldRef.MakeRef(Scene.Door),
+        .Overrides = {{.Action = "open"_id, .Prompt = "prompt.jammed_door"}},
+    };
+    CHECK(Scene.Step().empty());
+    CHECK(Scene.GetFocus().Prompt == "prompt.jammed_door");
+    Scene.PressInteract();
+    CHECK(Scene.Step().empty());
+}
+
 TEST_CASE("A disabled interactable, a character no player steers and no camera focus or send nothing", "[gameplay]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     InteractionScene Scene;
