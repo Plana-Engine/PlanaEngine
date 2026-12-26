@@ -23,6 +23,7 @@
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/CameraShake.h"
 #include "plana/gameplay/CharacterSystems.h"
+#include "plana/gameplay/FollowLag.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
@@ -76,6 +77,7 @@ core::Result<void> Runtime::Impl::RegisterGameAndSystems(
     AddModule(AddAudioSystems(TargetSystems, TargetWorld, Audio, Sounds));
     AddModule(AddSequenceSystems(TargetSystems, TargetWorld, Sequences));
     AddModule(physics::AddPhysicsSystems(TargetSystems, TargetWorld, Physics));
+    AddModule(gameplay::AddFollowLagSystems(TargetSystems));
     AddModule(gameplay::AddCameraRigSystems(TargetSystems));
     AddModule(gameplay::AddCameraShakeSystems(TargetSystems));
     AddModule(gameplay::AddGameStateSystems(TargetSystems));

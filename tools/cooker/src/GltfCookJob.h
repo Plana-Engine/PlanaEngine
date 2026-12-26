@@ -52,14 +52,6 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
 
 struct MeshCookWork;
 
-// Where a material names one of its cooked textures.
-struct MaterialTextureSlot {
-    std::string& LogicalPath;
-    std::array<u64, 2>& Hash;
-
-    void Set(const std::pair<std::string, core::Uuid>& Cooked);
-};
-
 // The emission of a mesh added up over its area, triangle by triangle.
 struct EmissionSum {
     core::Vec3 NitsM2{0.0f, 0.0f, 0.0f};
@@ -120,7 +112,7 @@ private:
     );
     // Null for a texture without an image of its own (one that only an unread extension gives), which is left out.
     [[nodiscard]] core::Result<const DecodedImageRgba*> DecodeGltfTextureImage(usize GltfTextureIndex);
-    [[nodiscard]] core::Result<core::Uuid> CookAndSaveTexture(
+    [[nodiscard]] core::Result<void> CookAndSaveTexture(
         const DecodedImageRgba& Image,
         TextureSemantic Semantic,
         const std::string& LogicalPath,
@@ -130,7 +122,7 @@ private:
         usize GltfTextureIndex,
         TextureSemantic Semantic,
         std::string_view RoleSuffix,
-        MaterialTextureSlot OutSlot
+        std::string& OutLogicalPath
     );
     // Optional `<model file>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
     [[nodiscard]] core::Result<void> LoadCookSidecar();
@@ -138,7 +130,7 @@ private:
         const std::string& RelativeFile,
         TextureSemantic Semantic,
         bool AllowMipmaps,
-        MaterialTextureSlot OutSlot
+        std::string& OutLogicalPath
     );
     // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
     // exactly (case-insensitive; what material_inspect reports as source_name). Look fields use the shared
@@ -227,9 +219,9 @@ private:
     core::Json CookedEntries{{"assets", core::Json::MakeObject()}, {"models", core::Json::MakeObject()}};
 
     std::unordered_map<usize, DecodedImageRgba> DecodedImages;
-    std::map<std::pair<usize, u8>, std::pair<std::string, core::Uuid>> CookedTextureCache;
+    std::map<std::pair<usize, u8>, std::string> CookedTextureCache;
     CookSidecar Sidecar;
-    std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTextureCache;
+    std::map<std::pair<std::string, u8>, std::string> CookedSidecarTextureCache;
 
     struct CookedGltfMaterial {
         std::string LogicalPath;

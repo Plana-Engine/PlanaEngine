@@ -38,6 +38,14 @@ TEST_CASE("A one-shot GameTimer ends on the tick that reaches its duration and s
     CHECK(Timer.ElapsedSec == 2.0f);
 }
 
+TEST_CASE("A GameTimer of no length is refused, because no tick would end it", "[core]") {
+    plana::core::GameTimer Timer{};
+    CHECK_FALSE(
+        plana::core::GameTimer::DescribeType()
+            .PatchFromJson(&Timer, plana::core::Json{{"duration_sec", 0.0}}, plana::core::FieldFilter::Saved)
+    );
+}
+
 TEST_CASE("A repeating GameTimer ends once per run and keeps the time past each end", "[core]") {
     plana::core::GameTimer Timer{.DurationSec = 1.0f, .Repeating = true};
     CHECK_FALSE(Timer.Tick(0.75f));

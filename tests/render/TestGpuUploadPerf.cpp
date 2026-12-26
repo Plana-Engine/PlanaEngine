@@ -104,11 +104,13 @@ std::vector<Prop> RegisterProps(asset::AssetManager& Assets, u32 Count) {
     for (u32 Index = 0; Index < Count; ++Index) {
         const std::string Key = "engine://tests/upload_prop_" + std::to_string(Index);
         asset::MaterialAssetData Material;
-        Material.AlbedoTexturePath = Key + "/albedo";
-        Material.NormalTexturePath = Key + "/normal";
-        Material.OrmTexturePath = Key + "/orm";
+        Material.TexturePaths[asset::MaterialTextureSlot::Albedo] = Key + "/albedo";
+        Material.TexturePaths[asset::MaterialTextureSlot::Normal] = Key + "/normal";
+        Material.TexturePaths[asset::MaterialTextureSlot::Orm] = Key + "/orm";
         for (const std::string& TextureKey :
-             {Material.AlbedoTexturePath, Material.NormalTexturePath, Material.OrmTexturePath}) {
+             {Material.TexturePaths[asset::MaterialTextureSlot::Albedo],
+              Material.TexturePaths[asset::MaterialTextureSlot::Normal],
+              Material.TexturePaths[asset::MaterialTextureSlot::Orm]}) {
             Props[Index].TextureLeases.push_back(Assets.RegisterMemoryTexture(TextureKey, MakePropTexture()));
         }
         Props[Index].Mesh = core::MeshPath(core::PathText{Key + "/mesh"});

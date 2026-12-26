@@ -17,6 +17,7 @@
 #include "AiChatUndo.h"
 #include "EditorShell.h"
 #include "PrefabYard.h"
+#include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
@@ -51,7 +52,9 @@ struct ChatEditor {
             {"agents", core::Json::MakeArray({MakeAgent("claude", "First Agent"), MakeAgent("codex", "Second Agent")})},
         });
         Yard.Write(test::PrefabYard::YardPath, test::PrefabYard::MakeYard());
-        REQUIRE(Yard.Open(test::MakeGpuSceneConfig("plana-ai-chat-panel", {}, 1280, 720)));
+        if (!Yard.Open(test::MakeGpuSceneConfig("plana-ai-chat-panel", {}, 1280, 720))) {
+            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping AI Chat panel test");
+        }
     }
     ~ChatEditor() {
         Session.Shutdown();

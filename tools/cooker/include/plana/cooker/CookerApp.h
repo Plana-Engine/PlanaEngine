@@ -13,6 +13,7 @@ struct CookerCliOptions {
     std::string InputPath;
     std::string OutputCookedDirectory;
     std::string LogicalPrefix;
+    std::string StampPath;
     std::string ModelPath;
     std::string ModelPrefix;
     std::string PackageGame;
@@ -25,6 +26,7 @@ struct CookerCliOptions {
     bool CompressTextures = false;
     bool PrintJson = false;
     bool ListTextures = false;
+    bool ListLevelFiles = false;
     bool ShowHelp = false;
 };
 

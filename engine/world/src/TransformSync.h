@@ -25,8 +25,12 @@ struct TransformInputs {
 };
 
 class TransformSyncCache {
-    using Inputs =
-        TransformInputs<TransformComponent, ChildOfComponent, BoneSocketRuntimeComponent, VisibilityComponent>;
+    using Inputs = TransformInputs<
+        TransformComponent,
+        ChildOfComponent,
+        BoneSocketRuntimeComponent,
+        FollowLagRuntimeComponent,
+        VisibilityComponent>;
 
 public:
     static constexpr std::string_view ServiceName = "TransformSyncCache";

@@ -37,6 +37,10 @@ inline constexpr std::array<std::string_view, 4> ModelExtensions{".gltf", ".glb"
 // <file>.cook.json beside a model or an image: what its cook needs that the file does not say.
 [[nodiscard]] std::filesystem::path SidecarPathOf(std::filesystem::path Source);
 
+// Nothing when Source has no sidecar. Fails when a sidecar in its folder is named after no file, since no cook reads
+// it.
+[[nodiscard]] core::Result<std::optional<std::string>> ReadSidecarOf(const std::filesystem::path& Source);
+
 [[nodiscard]] std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex);
 
 [[nodiscard]] std::string CookedFileName(const core::Uuid& ContentHash);
@@ -66,6 +70,13 @@ enum class CookedFileWrite : u8 {
 [[nodiscard]] core::Result<void> UpdateManifest(
     const std::filesystem::path& OutputDirectory,
     const std::function<void(core::Json& Manifest)>& Change
+);
+
+// What a build system reads after a cook: the empty file Stamp, and <Stamp>.d, a Makefile rule that names the files the
+// cook read.
+[[nodiscard]] core::Result<void> WriteCookStamp(
+    const std::filesystem::path& Stamp,
+    std::span<const std::string> SourceFiles
 );
 
 struct CookedFile {

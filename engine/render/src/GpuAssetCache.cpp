@@ -346,18 +346,8 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
         const CachedGpuMaterial& Material = Entry.second;
         if (IsKept(Entry.first, Material.LastUseMark)) {
             if (Material.Source != nullptr) {
-                for (const std::string* Path :
-                     {&Material.Source->AlbedoTexturePath,
-                      &Material.Source->NormalTexturePath,
-                      &Material.Source->OrmTexturePath,
-                      &Material.Source->EmissiveTexturePath,
-                      &Material.Source->CustomTexturePath,
-                      &Material.Source->RampTexturePath,
-                      &Material.Source->FaceSdfTexturePath,
-                      &Material.Source->MatCapTexturePath,
-                      &Material.Source->DetailNormalTexturePath,
-                      &Material.Source->ToonControlTexturePath}) {
-                    Keep(Impl->TexturesByPath, *Path);
+                for (const std::string& Path : Material.Source->TexturePaths.BySlot) {
+                    Keep(Impl->TexturesByPath, Path);
                 }
             }
             return false;

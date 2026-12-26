@@ -112,6 +112,8 @@ struct BodyFrame {
     std::string Animation;
     i32 ClipIndex = -1;
     f64 SearchCost = 0.0;
+    anim::MotionCostBreakdown BestCost;
+    std::array<glm::dvec2, anim::MotionTrajectoryTimesSec.size()> PredictedPathM{};
     std::array<glm::dvec3, TracedBones.size()> TracedM{};
 
     [[nodiscard]] glm::dvec3 PelvisForward() const {
@@ -201,6 +203,8 @@ struct BodyFrame {
         Run != nullptr && Run->MotionMatching.Active) {
         Body.ClipIndex = Run->MotionMatching.ClipIndex;
         Body.SearchCost = Run->MotionMatching.CurrentBreakdown.Total();
+        Body.BestCost = Run->MotionMatching.BestBreakdown;
+        Body.PredictedPathM = Run->MotionMatching.PredictedPathWorldM;
     }
     for (usize Index = 0; Index < TracedBones.size(); ++Index) {
         Body.TracedM[Index] = RequireBone(Session, TracedBones[Index]);
@@ -614,6 +618,8 @@ void AddTrace(
     core::Json Grounded = core::Json::MakeArray();
     core::Json Clips = core::Json::MakeArray();
     core::Json Costs = core::Json::MakeArray();
+    core::Json BestCosts = core::Json::MakeArray();
+    core::Json PredictedM = core::Json::MakeArray();
     core::Json CapsuleM = core::Json::MakeArray();
     core::Json BonesM = core::Json::MakeArray();
     const auto PushPoint = [](core::Json& Array, const glm::dvec3& PointM) {
@@ -626,6 +632,19 @@ void AddTrace(
         Grounded.PushBack(Body.Grounded);
         Clips.PushBack(Body.ClipIndex);
         Costs.PushBack(Rounded(Body.SearchCost));
+        const anim::MotionCostBreakdown& Best = Body.BestCost;
+        for (const f32 Cost :
+             {Best.FootPosition + Best.FootVelocity + Best.HipsVelocity,
+              Best.TrajectoryPosition,
+              Best.TrajectoryDirection,
+              Best.PastTrajectoryPosition + Best.PastTrajectoryDirection,
+              Best.GaitMismatch}) {
+            BestCosts.PushBack(Rounded(static_cast<f64>(Cost)));
+        }
+        for (const glm::dvec2& PointM : Body.PredictedPathM) {
+            PredictedM.PushBack(RoundedToMicron(PointM.x));
+            PredictedM.PushBack(RoundedToMicron(PointM.y));
+        }
         PushPoint(CapsuleM, Body.CapsuleM);
         for (const glm::dvec3& PointM : Body.TracedM) {
             PushPoint(BonesM, PointM);
@@ -639,6 +658,8 @@ void AddTrace(
         {"grounded", std::move(Grounded)},
         {"clip", std::move(Clips)},
         {"search_cost", std::move(Costs)},
+        {"best_cost_parts", std::move(BestCosts)},
+        {"predicted_path_m", std::move(PredictedM)},
         {"capsule_m", std::move(CapsuleM)},
         {"bones_m", std::move(BonesM)},
     });
@@ -693,6 +714,78 @@ void MeasureTurn(
     Results.Values[std::format("{}.body_facing_sec", Name)] = TimeToFaceSec(Run.Bodies, TurnIndex);
     Run.Measure(TurnIndex, Rest, {.MeasureFloat = !Sprint}).Report(Name, Results, StandTicks);
     AddTrace(Name, StandTicks, TurnIndex, Run.Bodies, Results);
+}
+
+// The starts, turns and speed changes the scored scenarios leave out, traced so that a clip made for one can show its
+// effect.
+void TraceOtherMoves(ThirdPersonSampleSession& Session, MotionResults& Results) {
+    const auto Trace = [&](const std::string& Name, const StickHold& Before, const StickHold& After) {
+        ScenarioRun Run(Session);
+        Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
+        Run.Hold(Before);
+        const usize ActionTick = Run.Hold(After);
+        AddTrace(Name, 0, ActionTick, Run.Bodies, Results);
+    };
+    for (const bool Sprint : {false, true}) {
+        const std::string_view Gait = Sprint ? "sprint" : "walk";
+        const StickHold Ahead{.Ticks = 90, .MoveAxis = StickForward, .Sprint = Sprint};
+        for (const i32 AngleDeg : {45, 90, 135, 180}) {
+            const f32 AngleRad = glm::radians(static_cast<f32>(AngleDeg));
+            const core::Vec2 Stick = std::sin(AngleRad) * StickRight + std::cos(AngleRad) * StickForward;
+            const StickHold Turned{.Ticks = 120, .MoveAxis = Stick, .Sprint = Sprint};
+            Trace(std::format("{}_start{}", Gait, AngleDeg), {.Ticks = 30}, Turned);
+            const std::string TurnName = std::format("{}_turn{}", Gait, AngleDeg);
+            if (TurnName != "walk_turn90" && TurnName != "walk_turn180" && TurnName != "sprint_turn180") {
+                Trace(TurnName, Ahead, Turned);
+            }
+        }
+        Trace(
+            Sprint ? "sprint_to_walk" : "walk_to_sprint",
+            Ahead,
+            {.Ticks = 120, .MoveAxis = StickForward, .Sprint = !Sprint}
+        );
+    }
+}
+
+// The same input at eight moments of the stride: a turn that looks right at one of them can stumble at another.
+void TraceStridePhases(ThirdPersonSampleSession& Session, MotionResults& Results) {
+    constexpr i32 PhaseCount = 8;
+    for (const bool Sprint : {false, true}) {
+        const i32 StrideTicks = Sprint ? 42 : 64;
+        for (const i32 AngleDeg : {0, 90, 135, 180}) {
+            const f32 AngleRad = glm::radians(static_cast<f32>(AngleDeg));
+            const core::Vec2 Turned = std::sin(AngleRad) * StickRight + std::cos(AngleRad) * StickForward;
+            for (i32 Phase = 0; Phase < PhaseCount; ++Phase) {
+                ScenarioRun Run(Session);
+                Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
+                Run.Hold({.Ticks = 120 + StrideTicks * Phase / PhaseCount, .MoveAxis = StickForward, .Sprint = Sprint});
+                const usize ActionTick = Run.Hold(
+                    {.Ticks = 100, .MoveAxis = AngleDeg == 0 ? core::Vec2{0.0f, 0.0f} : Turned, .Sprint = Sprint}
+                );
+                const std::string Move = AngleDeg == 0 ? "stop" : std::format("turn{}", AngleDeg);
+                AddTrace(
+                    std::format("{}_{}_phase{}", Sprint ? "sprint" : "walk", Move, Phase),
+                    0,
+                    ActionTick,
+                    Run.Bodies,
+                    Results
+                );
+            }
+        }
+    }
+}
+
+void TraceWandering(ThirdPersonSampleSession& Session, MotionResults& Results) {
+    for (u32 Seed = 1; Seed <= 12; ++Seed) {
+        WanderingStick Stick(Seed);
+        ScenarioRun Run(Session);
+        Run.Start(WanderingStick::StartM, 0.0f);
+        const usize First = Run.Hold({.Ticks = 1});
+        for (i32 Input = 0; Input < WanderingStick::InputCount; ++Input) {
+            Run.Hold(Stick.Next(Session.PlayerTransform().Position));
+        }
+        AddTrace(std::format("wander{}", Seed), 0, First, Run.Bodies, Results);
+    }
 }
 
 void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
@@ -795,6 +888,7 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
         {"walk_speed_mps", Controller.WalkSpeedMps},
         {"sprint_speed_mps", Controller.SprintSpeedMps},
         {"ground_acceleration_mps2", Controller.GroundAccelerationMps2},
+        {"ground_full_speed_sec", Controller.GroundFullSpeedSec},
         {"ground_deceleration_mps2", Controller.GroundDecelerationMps2},
         {"turn_speed_deg_per_sec", Controller.TurnSpeedDegPerSec},
         {"ground_turn_friction_per_sec", Controller.GroundTurnFrictionPerSec},
@@ -820,6 +914,11 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
         for (core::Json& Trace : Run.Traces.Elements()) {
             Results.Traces.PushBack(std::move(Trace));
         }
+    }
+    if (!platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR").empty()) {
+        TraceOtherMoves(Session, Results);
+        TraceWandering(Session, Results);
+        TraceStridePhases(Session, Results);
     }
     MeasureJumps(Session, Rest, Results);
     if (!Variant.FlatOnly) {
