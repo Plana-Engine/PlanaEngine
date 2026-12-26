@@ -98,6 +98,10 @@ u32 PhysicsWorld::LayerMask(std::span<const core::StringId> Layers) const {
     return Mask;
 }
 
+u32 PhysicsWorld::WallLayerMask() const noexcept {
+    return Impl ? Impl->CompiledLayers.WallMask : 0u;
+}
+
 namespace {
 
 constexpr f64 MaxRayLengthM = 1.0e6;
