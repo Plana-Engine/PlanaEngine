@@ -193,7 +193,9 @@ impl SceneEditSet {
 
     /// Writes other values, by component and field, for fields already recorded.
     pub fn replace_recorded_fields(&mut self, uuid: Uuid, components: &Json) {
-        let Some(edits) = self.entities.get_mut(&uuid) else { return };
+        let Some(edits) = self.entities.get_mut(&uuid) else {
+            return;
+        };
         for (component, fields) in components.members() {
             let recorded = edits.fields_of(component);
             fields.members().iter().for_each(|(field, value)| recorded.set(field, value.clone()));
@@ -333,7 +335,9 @@ impl SceneEditSet {
         if !scene.get("entities").is_array() {
             scene.set("entities", Json::array());
         }
-        let Some(Json::Array(entries)) = scene.find_mut("entities") else { return Vec::new() };
+        let Some(Json::Array(entries)) = scene.find_mut("entities") else {
+            return Vec::new();
+        };
         let mut skipped = Vec::new();
         for (&uuid, edits) in &self.entities {
             let place = entries.iter().position(|entry| uuid_of_entry(entry) == Some(uuid));
@@ -354,9 +358,10 @@ impl SceneEditSet {
     pub fn inspect(&self) -> Json {
         let describe = |(uuid, edits): (&Uuid, &EntityEdits)| {
             let spawned = edits.header.get("components").members().keys().filter(|_| edits.spawned).cloned();
-            let changed = edits.changed_fields.iter().flat_map(|(component, fields)| {
-                fields.members().keys().map(|field| field_key(component, field))
-            });
+            let changed = edits
+                .changed_fields
+                .iter()
+                .flat_map(|(component, fields)| fields.members().keys().map(|field| field_key(component, field)));
             let mut item = json_object! {
                 "uuid": uuid.to_string(),
                 "spawned": edits.spawned,

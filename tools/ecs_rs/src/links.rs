@@ -46,7 +46,9 @@ pub fn change_links_of(info: &TypeInfo, fields: &mut Json, mut change: impl FnMu
 
 /// The same for `{component name: fields}`; `change` also gets the component's name.
 pub fn change_links(source: &World, components: &mut Json, mut change: impl FnMut(&str, &str, &str) -> Option<String>) {
-    let Json::Object(components) = components else { return };
+    let Json::Object(components) = components else {
+        return;
+    };
     for (component, fields) in components {
         if let Some(pool) = source.pool_by_name(component) {
             change_links_of(pool.info(), fields, |label, text| change(component, label, text));

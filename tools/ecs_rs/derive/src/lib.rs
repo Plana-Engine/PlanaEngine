@@ -135,7 +135,9 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
     let fields = match &data.fields {
         Fields::Named(fields) => fields.named.iter().map(read_field).collect::<Result<Vec<_>>>()?,
         Fields::Unit => Vec::new(),
-        Fields::Unnamed(_) => return Err(Error::new_spanned(input, "a reflected struct names its fields")),
+        Fields::Unnamed(_) => {
+            return Err(Error::new_spanned(input, "a reflected struct names its fields"));
+        }
     };
     let text = name.to_string();
     let type_name = text.strip_suffix("Resource").unwrap_or(&text);
@@ -152,11 +154,13 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
             "runtime_of" => type_info.extend(quote!(info.runtime_only = true;)),
             "requires" => {
                 let required = paths(&meta)?;
-                type_info.extend(quote!(info.required_components = &[#(<#required as crate_::reflect::Reflect>::NAME),*];));
+                type_info
+                    .extend(quote!(info.required_components = &[#(<#required as crate_::reflect::Reflect>::NAME),*];));
             }
             "conflicts_with" => {
                 let other = paths(&meta)?;
-                type_info.extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
+                type_info
+                    .extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
             }
             "key" | "by_value" | "authoring_only" => {}
             _ => return Err(unknown(&meta)),

@@ -1,6 +1,9 @@
 //! Components of the other engine modules and of the games, written by a script from what the C++ engine says of them.
 #![allow(clippy::all, clippy::pedantic)]
-use plana_ecs::asset_path::{AnimationClipPath, AnimationGraphPath, AvatarPath, BehaviorPath, ColorLutPath, MaterialPath, MeshPath, ParticleEffectPath, PrefabPath, ScenePath, SeaShorePath, SkeletonPath, SoundCuePath, UiScreenPath, WaterFlowPath};
+use plana_ecs::asset_path::{
+    AnimationClipPath, AnimationGraphPath, AvatarPath, BehaviorPath, ColorLutPath, MaterialPath, MeshPath,
+    ParticleEffectPath, PrefabPath, ScenePath, SeaShorePath, SkeletonPath, SoundCuePath, UiScreenPath, WaterFlowPath,
+};
 use plana_ecs::components::*;
 use plana_ecs::entity::EntityRef;
 use plana_ecs::json::Json;
@@ -349,7 +352,7 @@ pub struct InteractionSlotStateItem {
 #[derive(Clone, Debug, Reflect)]
 pub struct LevelVariant {
     pub title_key: String,
-    pub scene: String,
+    pub scene: ScenePath,
 }
 
 #[doc = "UI showcase: a line of the results"]
@@ -402,8 +405,7 @@ pub struct AiController {
 #[doc = "What the animation keeps for one entity between ticks (runtime only): loaded clips, joint indices, rigs"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = SkinnedMesh)]
-pub struct AnimationCacheRuntime {
-}
+pub struct AnimationCacheRuntime {}
 
 #[doc = "The Animator plays one clip (posed characters, timelines)"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -719,8 +721,7 @@ pub struct CharacterControllerRuntime {
 #[doc = "While present, physics leaves the character alone and other gameplay logic moves its Transform"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(CharacterController))]
-pub struct CharacterExternalControl {
-}
+pub struct CharacterExternalControl {}
 
 #[doc = "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -969,8 +970,7 @@ pub struct FootPlacementRuntime {
 
 #[doc = "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A scene without one stays in no game state until the game asks for one."]
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct GameStart {
-}
+pub struct GameStart {}
 
 #[doc = "Showcase: grows its entity from nothing, holds it and shrinks it away"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1305,8 +1305,7 @@ pub struct NavigationObstacle {
 
 #[doc = "Gives the scene a navigation mesh, built from its static colliders when the scene starts"]
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct NavigationSurface {
-}
+pub struct NavigationSurface {}
 
 #[doc = "Lets Perception entities see the entity"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1377,8 +1376,7 @@ pub struct PlayerRuntime {
 #[doc = "A place a joining player's character may start: this entity's position and facing (-Z)."]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(root_only, requires(Transform))]
-pub struct PlayerStart {
-}
+pub struct PlayerStart {}
 
 #[doc = "Cinematic post-processing of the camera (auto-exposure range, Bokeh DoF, motion blur, Mip-chain Dual-Kawase bloom, color grading + 3D LUT, screen-space AO, vignette, film grain)."]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1677,8 +1675,7 @@ pub struct River {
 #[doc = "The loaded flow of a river and what it wets"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = River)]
-pub struct RiverRuntime {
-}
+pub struct RiverRuntime {}
 
 #[doc = "UI showcase: what all heroes of the character window share"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1719,8 +1716,7 @@ pub struct RosterCamera {
 
 #[doc = "Save files keep this entity and its children"]
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct Saved {
-}
+pub struct Saved {}
 
 #[doc = "UI showcase: a thing the scanner names"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1814,8 +1810,7 @@ pub struct Sea {
 #[doc = "The waves of the sea at this tick"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = Sea)]
-pub struct SeaRuntime {
-}
+pub struct SeaRuntime {}
 
 #[doc = "A beach the waves of the sea run up; place it where its terrain is"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1827,8 +1822,7 @@ pub struct SeaShore {
 #[doc = "The loaded beach"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = SeaShore)]
-pub struct SeaShoreRuntime {
-}
+pub struct SeaShoreRuntime {}
 
 #[doc = "Makes the collider a trigger volume: blocks nothing, reports what comes in and goes out"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -2345,9 +2339,9 @@ pub struct WeatherRuntime {
     #[field(default = read("\"Clear\""))]
     pub changing_to: choices::Kind,
     pub change_elapsed_sec: f32,
-    #[field(default = read("{\"cloud_color\": [0.72, 0.98, 1.45], \"cloud_cover_ratio\": 0.0, \"cloud_transmittance_ratio\": 0.5, \"dust_density_per_m\": 0.0, \"fog_density_per_m\": 0.0, \"lightnings_per_sec\": 0.0, \"rain_per_hour_mm\": 0.0, \"snow_per_hour_mm\": 0.0, \"wind_speed_mps\": 0.0}"), keeps_unnamed_entries)]
+    #[field(default = read("{\"cloud_color\": [0.72, 0.98, 1.45], \"cloud_cover_ratio\": 0.0, \"cloud_transmittance_ratio\": 0.5, \"dust_density_per_m\": 0.0, \"fog_density_per_m\": 0.0, \"lightnings_per_sec\": 0.0, \"rain_per_hour_mm\": 0.0, \"snow_per_hour_mm\": 0.0, \"wind_speed_mps\": 0.0}"))]
     pub changed_from: WeatherConditions,
-    #[field(default = read("{\"cloud_color\": [0.72, 0.98, 1.45], \"cloud_cover_ratio\": 0.0, \"cloud_transmittance_ratio\": 0.5, \"dust_density_per_m\": 0.0, \"fog_density_per_m\": 0.0, \"lightnings_per_sec\": 0.0, \"rain_per_hour_mm\": 0.0, \"snow_per_hour_mm\": 0.0, \"wind_speed_mps\": 0.0}"), keeps_unnamed_entries)]
+    #[field(default = read("{\"cloud_color\": [0.72, 0.98, 1.45], \"cloud_cover_ratio\": 0.0, \"cloud_transmittance_ratio\": 0.5, \"dust_density_per_m\": 0.0, \"fog_density_per_m\": 0.0, \"lightnings_per_sec\": 0.0, \"rain_per_hour_mm\": 0.0, \"snow_per_hour_mm\": 0.0, \"wind_speed_mps\": 0.0}"))]
     pub now: WeatherConditions,
     pub ground_wetness_ratio: f32,
     pub puddle_fill_ratio: f32,
@@ -2472,7 +2466,7 @@ pub struct Chaser {
     #[doc = "Height above the body's origin of the ray that looks for a door."]
     #[field(default = 1.0)]
     pub door_handle_height_m: f64,
-    #[field(default = read("{\"duration_sec\": 2.0, \"elapsed_sec\": 0.0, \"repeating\": false}"), keeps_unnamed_entries)]
+    #[field(default = read("{\"duration_sec\": 2.0, \"elapsed_sec\": 0.0, \"repeating\": false}"))]
     pub restart_timer: GameTimer,
     #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only)]
     pub patrol_stop: EntityRef,
@@ -2493,8 +2487,7 @@ pub struct ChaserPatrolPoint {
 
 #[doc = "Horror sample marker where the chaser appears."]
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct ChaserStart {
-}
+pub struct ChaserStart {}
 
 #[doc = "Horror sample hinged door (a KinematicMover with its origin on the hinge): open and close affordances swing it; with a RequiredKey it stays shut until the user carries that key."]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -2528,8 +2521,7 @@ pub struct Drawer {
 
 #[doc = "Horror sample escape area: a player character that comes into this entity's sensor escapes."]
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct ExitZone {
-}
+pub struct ExitZone {}
 
 #[doc = "Horror sample: a wardrobe's inside (a sensor). A chaser that saw a player in it opens its Door when near."]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -2588,50 +2580,56 @@ pub struct FallRespawn {
 
 #[doc = "Third-person sample: a player whose fallen character was despawned gets a new one at a PlayerStart."]
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct FallRespawnPending {
-}
+pub struct FallRespawnPending {}
 
 pub fn register(world: &mut World, module: &str) {
     match module {
         "showcase" => {
-            world.register::<AgedUnit>();
-            world.register::<AiController>();
-            world.register::<AnimationCacheRuntime>();
+            world.register::<PostProcess>();
+            world.register::<PostProcessVolume>();
+            world.register::<Fog>();
+            world.register::<SkyAtmosphere>();
+            world.register::<Toon>();
+            world.register::<RigidBody>();
+            world.register::<RigidBodyRuntime>();
+            world.register::<LockedAxes>();
+            world.register::<Collider>();
+            world.register::<CharacterController>();
+            world.register::<CharacterMoveInput>();
+            world.register::<CharacterExternalControl>();
+            world.register::<CharacterControllerRuntime>();
+            world.register::<Ragdoll>();
+            world.register::<RagdollRuntime>();
+            world.register::<Sensor>();
+            world.register::<SensorRuntime>();
+            world.register::<SkinnedMesh>();
+            world.register::<LeaderPose>();
+            world.register::<Animator>();
             world.register::<AnimationClipPlayer>();
             world.register::<AnimationGraphPlayer>();
-            world.register::<Animator>();
-            world.register::<AnimatorRuntime>();
-            world.register::<Bag>();
-            world.register::<BagItem>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<BenchCamera>();
-            world.register::<BenchLight>();
-            world.register::<BreakAway>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<CameraShot>();
-            world.register::<CharacterController>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterMoveInput>();
-            world.register::<Collider>();
-            world.register::<DespawnOnExit>();
-            world.register::<Expire>();
+            world.register::<FootPlacementRuntime>();
+            world.register::<LocomotionInputRuntime>();
+            world.register::<LookAtIk>();
+            world.register::<HandIk>();
             world.register::<Expression>();
-            world.register::<FilmLoop>();
+            world.register::<SpringBone>();
+            world.register::<AnimatorRuntime>();
+            world.register::<SkinnedMeshRuntime>();
+            world.register::<SpringBoneRuntime>();
+            world.register::<AnimationCacheRuntime>();
+            world.register::<ThirdPersonCamera>();
+            world.register::<ThirdPersonCameraRuntime>();
             world.register::<FirstPersonCamera>();
             world.register::<FirstPersonCameraRuntime>();
             world.register::<FixedAngleCamera>();
-            world.register::<Fog>();
-            world.register::<FootPlacementRuntime>();
+            world.register::<CameraShake>();
+            world.register::<CameraShakeRuntime>();
+            world.register::<Player>();
+            world.register::<PlayerRuntime>();
+            world.register::<PlayerStart>();
             world.register::<GameStart>();
-            world.register::<Grow>();
-            world.register::<HandIk>();
-            world.register::<Hero>();
-            world.register::<HeroFace>();
-            world.register::<HeroGear>();
-            world.register::<HeroGreeting>();
+            world.register::<DespawnOnExit>();
+            world.register::<Saved>();
             world.register::<Interactable>();
             world.register::<InteractableRuntime>();
             world.register::<Interactor>();
@@ -2639,94 +2637,107 @@ pub fn register(world: &mut World, module: &str) {
             world.register::<InteractorRuntime>();
             world.register::<KinematicMover>();
             world.register::<KinematicMoverRuntime>();
-            world.register::<LeaderPose>();
-            world.register::<LevelVariants>();
-            world.register::<LightPulse>();
-            world.register::<LockedAxes>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
+            world.register::<NavigationSurface>();
+            world.register::<NavigationObstacle>();
             world.register::<NavigationAgent>();
             world.register::<NavigationAgentRuntime>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationSurface>();
-            world.register::<Perceivable>();
             world.register::<Perception>();
+            world.register::<Perceivable>();
             world.register::<PerceptionRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
-            world.register::<PostProcess>();
-            world.register::<PostProcessVolume>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
-            world.register::<Report>();
-            world.register::<RigidBody>();
-            world.register::<RigidBodyRuntime>();
+            world.register::<AiController>();
+            world.register::<Behavior>();
+            world.register::<BehaviorRuntime>();
             world.register::<River>();
             world.register::<RiverRuntime>();
+            world.register::<StillWater>();
+            world.register::<Sea>();
+            world.register::<SeaRuntime>();
+            world.register::<SeaShore>();
+            world.register::<SeaShoreRuntime>();
+            world.register::<WaterSplash>();
+            world.register::<WaterSpray>();
+            world.register::<Weather>();
+            world.register::<WeatherRuntime>();
+            world.register::<ViewCamera>();
+            world.register::<AgedUnit>();
+            world.register::<LevelVariants>();
+            world.register::<SpellCaster>();
+            world.register::<SpellBolt>();
+            world.register::<LightPulse>();
+            world.register::<Grow>();
+            world.register::<Sway>();
+            world.register::<Expire>();
+            world.register::<SpawnAfter>();
+            world.register::<BreakAway>();
+            world.register::<CameraShot>();
+            world.register::<FilmLoop>();
+            world.register::<BagItem>();
+            world.register::<Bag>();
+            world.register::<ScheduledEvent>();
+            world.register::<ScheduleBoard>();
+            world.register::<Report>();
             world.register::<Roster>();
+            world.register::<Hero>();
+            world.register::<HeroGear>();
             world.register::<RosterCamera>();
-            world.register::<Saved>();
+            world.register::<HeroFace>();
+            world.register::<HeroGreeting>();
             world.register::<ScanTarget>();
             world.register::<ScanView>();
-            world.register::<ScheduleBoard>();
-            world.register::<ScheduledEvent>();
-            world.register::<Sea>();
-            world.register::<SeaRuntime>();
-            world.register::<SeaShore>();
-            world.register::<SeaShoreRuntime>();
-            world.register::<Sensor>();
-            world.register::<SensorRuntime>();
             world.register::<SettingsForm>();
-            world.register::<SkinnedMesh>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SkyAtmosphere>();
-            world.register::<SpawnAfter>();
-            world.register::<SpellBolt>();
-            world.register::<SpellCaster>();
-            world.register::<SpringBone>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<StillWater>();
-            world.register::<Storage>();
-            world.register::<StoredItem>();
-            world.register::<Sway>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<Toon>();
             world.register::<UiPage>();
-            world.register::<ViewCamera>();
-            world.register::<WaterSplash>();
-            world.register::<WaterSpray>();
-            world.register::<Weather>();
-            world.register::<WeatherRuntime>();
+            world.register::<StoredItem>();
+            world.register::<Storage>();
             world.register::<Workbench>();
+            world.register::<BenchLight>();
+            world.register::<BenchCamera>();
         }
         "first_person_sample" => {
-            world.register::<AiController>();
-            world.register::<AnimationCacheRuntime>();
+            world.register::<PostProcess>();
+            world.register::<PostProcessVolume>();
+            world.register::<Fog>();
+            world.register::<SkyAtmosphere>();
+            world.register::<Toon>();
+            world.register::<RigidBody>();
+            world.register::<RigidBodyRuntime>();
+            world.register::<LockedAxes>();
+            world.register::<Collider>();
+            world.register::<CharacterController>();
+            world.register::<CharacterMoveInput>();
+            world.register::<CharacterExternalControl>();
+            world.register::<CharacterControllerRuntime>();
+            world.register::<Ragdoll>();
+            world.register::<RagdollRuntime>();
+            world.register::<Sensor>();
+            world.register::<SensorRuntime>();
+            world.register::<SkinnedMesh>();
+            world.register::<LeaderPose>();
+            world.register::<Animator>();
             world.register::<AnimationClipPlayer>();
             world.register::<AnimationGraphPlayer>();
-            world.register::<Animator>();
-            world.register::<AnimatorRuntime>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<CharacterController>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterMoveInput>();
-            world.register::<Collider>();
-            world.register::<DespawnOnExit>();
+            world.register::<FootPlacementRuntime>();
+            world.register::<LocomotionInputRuntime>();
+            world.register::<LookAtIk>();
+            world.register::<HandIk>();
             world.register::<Expression>();
+            world.register::<SpringBone>();
+            world.register::<AnimatorRuntime>();
+            world.register::<SkinnedMeshRuntime>();
+            world.register::<SpringBoneRuntime>();
+            world.register::<AnimationCacheRuntime>();
+            world.register::<ThirdPersonCamera>();
+            world.register::<ThirdPersonCameraRuntime>();
             world.register::<FirstPersonCamera>();
             world.register::<FirstPersonCameraRuntime>();
-            world.register::<FirstPersonModel>();
             world.register::<FixedAngleCamera>();
-            world.register::<Fog>();
-            world.register::<FootPlacementRuntime>();
+            world.register::<CameraShake>();
+            world.register::<CameraShakeRuntime>();
+            world.register::<Player>();
+            world.register::<PlayerRuntime>();
+            world.register::<PlayerStart>();
             world.register::<GameStart>();
-            world.register::<HandIk>();
+            world.register::<DespawnOnExit>();
+            world.register::<Saved>();
             world.register::<Interactable>();
             world.register::<InteractableRuntime>();
             world.register::<Interactor>();
@@ -2734,166 +2745,165 @@ pub fn register(world: &mut World, module: &str) {
             world.register::<InteractorRuntime>();
             world.register::<KinematicMover>();
             world.register::<KinematicMoverRuntime>();
-            world.register::<LeaderPose>();
-            world.register::<LockedAxes>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
+            world.register::<NavigationSurface>();
+            world.register::<NavigationObstacle>();
             world.register::<NavigationAgent>();
             world.register::<NavigationAgentRuntime>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationSurface>();
-            world.register::<Perceivable>();
             world.register::<Perception>();
+            world.register::<Perceivable>();
             world.register::<PerceptionRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
-            world.register::<PostProcess>();
-            world.register::<PostProcessVolume>();
-            world.register::<Projectile>();
-            world.register::<ProjectileLauncher>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
-            world.register::<RigidBody>();
-            world.register::<RigidBodyRuntime>();
+            world.register::<AiController>();
+            world.register::<Behavior>();
+            world.register::<BehaviorRuntime>();
             world.register::<River>();
             world.register::<RiverRuntime>();
-            world.register::<Saved>();
+            world.register::<StillWater>();
             world.register::<Sea>();
             world.register::<SeaRuntime>();
             world.register::<SeaShore>();
             world.register::<SeaShoreRuntime>();
-            world.register::<Sensor>();
-            world.register::<SensorRuntime>();
-            world.register::<SkinnedMesh>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SkyAtmosphere>();
-            world.register::<SpringBone>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<StillWater>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<Toon>();
             world.register::<WaterSplash>();
             world.register::<WaterSpray>();
-            world.register::<WeaponHolder>();
             world.register::<Weather>();
             world.register::<WeatherRuntime>();
+            world.register::<WeaponHolder>();
+            world.register::<ProjectileLauncher>();
+            world.register::<FirstPersonModel>();
+            world.register::<Projectile>();
         }
         "horror_sample" => {
-            world.register::<AiController>();
-            world.register::<AnimationCacheRuntime>();
+            world.register::<PostProcess>();
+            world.register::<PostProcessVolume>();
+            world.register::<Fog>();
+            world.register::<SkyAtmosphere>();
+            world.register::<Toon>();
+            world.register::<RigidBody>();
+            world.register::<RigidBodyRuntime>();
+            world.register::<LockedAxes>();
+            world.register::<Collider>();
+            world.register::<CharacterController>();
+            world.register::<CharacterMoveInput>();
+            world.register::<CharacterExternalControl>();
+            world.register::<CharacterControllerRuntime>();
+            world.register::<Ragdoll>();
+            world.register::<RagdollRuntime>();
+            world.register::<Sensor>();
+            world.register::<SensorRuntime>();
+            world.register::<SkinnedMesh>();
+            world.register::<LeaderPose>();
+            world.register::<Animator>();
             world.register::<AnimationClipPlayer>();
             world.register::<AnimationGraphPlayer>();
-            world.register::<Animator>();
-            world.register::<AnimatorRuntime>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<CharacterController>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterMoveInput>();
-            world.register::<Chaser>();
-            world.register::<ChaserPatrolPoint>();
-            world.register::<ChaserStart>();
-            world.register::<Collider>();
-            world.register::<DespawnOnExit>();
-            world.register::<Door>();
-            world.register::<Drawer>();
-            world.register::<ExitZone>();
+            world.register::<FootPlacementRuntime>();
+            world.register::<LocomotionInputRuntime>();
+            world.register::<LookAtIk>();
+            world.register::<HandIk>();
             world.register::<Expression>();
+            world.register::<SpringBone>();
+            world.register::<AnimatorRuntime>();
+            world.register::<SkinnedMeshRuntime>();
+            world.register::<SpringBoneRuntime>();
+            world.register::<AnimationCacheRuntime>();
+            world.register::<ThirdPersonCamera>();
+            world.register::<ThirdPersonCameraRuntime>();
             world.register::<FirstPersonCamera>();
             world.register::<FirstPersonCameraRuntime>();
             world.register::<FixedAngleCamera>();
-            world.register::<Fog>();
-            world.register::<FootPlacementRuntime>();
+            world.register::<CameraShake>();
+            world.register::<CameraShakeRuntime>();
+            world.register::<Player>();
+            world.register::<PlayerRuntime>();
+            world.register::<PlayerStart>();
             world.register::<GameStart>();
-            world.register::<HandIk>();
-            world.register::<HidingSpot>();
+            world.register::<DespawnOnExit>();
+            world.register::<Saved>();
             world.register::<Interactable>();
             world.register::<InteractableRuntime>();
             world.register::<Interactor>();
             world.register::<InteractorAffordances>();
             world.register::<InteractorRuntime>();
+            world.register::<KinematicMover>();
+            world.register::<KinematicMoverRuntime>();
+            world.register::<NavigationSurface>();
+            world.register::<NavigationObstacle>();
+            world.register::<NavigationAgent>();
+            world.register::<NavigationAgentRuntime>();
+            world.register::<Perception>();
+            world.register::<Perceivable>();
+            world.register::<PerceptionRuntime>();
+            world.register::<AiController>();
+            world.register::<Behavior>();
+            world.register::<BehaviorRuntime>();
+            world.register::<River>();
+            world.register::<RiverRuntime>();
+            world.register::<StillWater>();
+            world.register::<Sea>();
+            world.register::<SeaRuntime>();
+            world.register::<SeaShore>();
+            world.register::<SeaShoreRuntime>();
+            world.register::<WaterSplash>();
+            world.register::<WaterSpray>();
+            world.register::<Weather>();
+            world.register::<WeatherRuntime>();
+            world.register::<ExitZone>();
             world.register::<KeyPickup>();
             world.register::<KeyRing>();
-            world.register::<KinematicMover>();
-            world.register::<KinematicMoverRuntime>();
-            world.register::<LeaderPose>();
-            world.register::<LockedAxes>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
+            world.register::<Door>();
+            world.register::<Drawer>();
             world.register::<Memo>();
             world.register::<MemoLog>();
-            world.register::<NavigationAgent>();
-            world.register::<NavigationAgentRuntime>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationSurface>();
-            world.register::<Perceivable>();
-            world.register::<Perception>();
-            world.register::<PerceptionRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
+            world.register::<ChaserStart>();
+            world.register::<ChaserPatrolPoint>();
+            world.register::<Chaser>();
+            world.register::<RunningNoise>();
+            world.register::<HidingSpot>();
+        }
+        "third_person_sample" => {
             world.register::<PostProcess>();
             world.register::<PostProcessVolume>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
+            world.register::<Fog>();
+            world.register::<SkyAtmosphere>();
+            world.register::<Toon>();
             world.register::<RigidBody>();
             world.register::<RigidBodyRuntime>();
-            world.register::<River>();
-            world.register::<RiverRuntime>();
-            world.register::<RunningNoise>();
-            world.register::<Saved>();
-            world.register::<Sea>();
-            world.register::<SeaRuntime>();
-            world.register::<SeaShore>();
-            world.register::<SeaShoreRuntime>();
+            world.register::<LockedAxes>();
+            world.register::<Collider>();
+            world.register::<CharacterController>();
+            world.register::<CharacterMoveInput>();
+            world.register::<CharacterExternalControl>();
+            world.register::<CharacterControllerRuntime>();
+            world.register::<Ragdoll>();
+            world.register::<RagdollRuntime>();
             world.register::<Sensor>();
             world.register::<SensorRuntime>();
             world.register::<SkinnedMesh>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SkyAtmosphere>();
-            world.register::<SpringBone>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<StillWater>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<Toon>();
-            world.register::<WaterSplash>();
-            world.register::<WaterSpray>();
-            world.register::<Weather>();
-            world.register::<WeatherRuntime>();
-        }
-        "third_person_sample" => {
-            world.register::<AiController>();
-            world.register::<AnimationCacheRuntime>();
+            world.register::<LeaderPose>();
+            world.register::<Animator>();
             world.register::<AnimationClipPlayer>();
             world.register::<AnimationGraphPlayer>();
-            world.register::<Animator>();
-            world.register::<AnimatorRuntime>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<CharacterController>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterMoveInput>();
-            world.register::<Collider>();
-            world.register::<DespawnOnExit>();
+            world.register::<FootPlacementRuntime>();
+            world.register::<LocomotionInputRuntime>();
+            world.register::<LookAtIk>();
+            world.register::<HandIk>();
             world.register::<Expression>();
-            world.register::<FallRespawn>();
-            world.register::<FallRespawnPending>();
+            world.register::<SpringBone>();
+            world.register::<AnimatorRuntime>();
+            world.register::<SkinnedMeshRuntime>();
+            world.register::<SpringBoneRuntime>();
+            world.register::<AnimationCacheRuntime>();
+            world.register::<ThirdPersonCamera>();
+            world.register::<ThirdPersonCameraRuntime>();
             world.register::<FirstPersonCamera>();
             world.register::<FirstPersonCameraRuntime>();
             world.register::<FixedAngleCamera>();
-            world.register::<Fog>();
-            world.register::<FootPlacementRuntime>();
+            world.register::<CameraShake>();
+            world.register::<CameraShakeRuntime>();
+            world.register::<Player>();
+            world.register::<PlayerRuntime>();
+            world.register::<PlayerStart>();
             world.register::<GameStart>();
-            world.register::<HandIk>();
+            world.register::<DespawnOnExit>();
+            world.register::<Saved>();
             world.register::<Interactable>();
             world.register::<InteractableRuntime>();
             world.register::<Interactor>();
@@ -2901,48 +2911,29 @@ pub fn register(world: &mut World, module: &str) {
             world.register::<InteractorRuntime>();
             world.register::<KinematicMover>();
             world.register::<KinematicMoverRuntime>();
-            world.register::<LeaderPose>();
-            world.register::<LockedAxes>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
+            world.register::<NavigationSurface>();
+            world.register::<NavigationObstacle>();
             world.register::<NavigationAgent>();
             world.register::<NavigationAgentRuntime>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationSurface>();
-            world.register::<Perceivable>();
             world.register::<Perception>();
+            world.register::<Perceivable>();
             world.register::<PerceptionRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
-            world.register::<PostProcess>();
-            world.register::<PostProcessVolume>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
-            world.register::<RigidBody>();
-            world.register::<RigidBodyRuntime>();
+            world.register::<AiController>();
+            world.register::<Behavior>();
+            world.register::<BehaviorRuntime>();
             world.register::<River>();
             world.register::<RiverRuntime>();
-            world.register::<Saved>();
+            world.register::<StillWater>();
             world.register::<Sea>();
             world.register::<SeaRuntime>();
             world.register::<SeaShore>();
             world.register::<SeaShoreRuntime>();
-            world.register::<Sensor>();
-            world.register::<SensorRuntime>();
-            world.register::<SkinnedMesh>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SkyAtmosphere>();
-            world.register::<SpringBone>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<StillWater>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<Toon>();
             world.register::<WaterSplash>();
             world.register::<WaterSpray>();
             world.register::<Weather>();
             world.register::<WeatherRuntime>();
+            world.register::<FallRespawn>();
+            world.register::<FallRespawnPending>();
         }
         _ => {}
     }

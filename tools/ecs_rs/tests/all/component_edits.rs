@@ -25,11 +25,7 @@ fn edits_by_name_say_why_they_are_refused() {
     fails(patch(&mut world, entity, r#"{"Transform": {"position": "up"}}"#), ErrorCode::InvalidData, "position");
     assert!(!world.has::<Transform>(entity));
 
-    fails(
-        world.remove_components_by_name(entity, &names("NoSuchComponent")),
-        ErrorCode::NotFound,
-        "NoSuchComponent",
-    );
+    fails(world.remove_components_by_name(entity, &names("NoSuchComponent")), ErrorCode::NotFound, "NoSuchComponent");
     fails(world.remove_components_by_name(entity, &names("GlobalTransform")), ErrorCode::Refused, "engine state");
 
     patch(&mut world, entity, MOVE).unwrap();

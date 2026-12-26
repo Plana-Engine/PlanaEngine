@@ -191,15 +191,7 @@ fn is_number(kind: FieldKind) -> bool {
     use FieldKind as K;
     matches!(
         kind,
-        K::Int32
-            | K::UInt32
-            | K::Int64
-            | K::UInt64
-            | K::Float32
-            | K::Float64
-            | K::Vector2
-            | K::Vector3
-            | K::Vector4
+        K::Int32 | K::UInt32 | K::Int64 | K::UInt64 | K::Float32 | K::Float64 | K::Vector2 | K::Vector3 | K::Vector4
     )
 }
 
@@ -207,7 +199,9 @@ pub fn check_limits(minimum: Option<f64>, maximum: Option<f64>, value: &Json) ->
     if value.is_array() {
         return value.elements().iter().try_for_each(|item| check_limits(minimum, maximum, item));
     }
-    let Some(number) = value.as_f64() else { return Ok(()) };
+    let Some(number) = value.as_f64() else {
+        return Ok(());
+    };
     if minimum.is_none_or(|minimum| number >= minimum) && maximum.is_none_or(|maximum| number <= maximum) {
         return Ok(());
     }
@@ -408,7 +402,9 @@ pub fn kind_schema(kind: FieldKind, element_kind: FieldKind) -> Json {
         FieldKind::Int32 | FieldKind::Int64 => json_object! { "type": "integer" },
         FieldKind::UInt32 | FieldKind::UInt64 => json_object! { "type": "integer", "minimum": 0 },
         FieldKind::Float32 | FieldKind::Float64 => json_object! { "type": "number" },
-        FieldKind::String | FieldKind::StringId | FieldKind::Enum => json_object! { "type": "string" },
+        FieldKind::String | FieldKind::StringId | FieldKind::Enum => {
+            json_object! { "type": "string" }
+        }
         FieldKind::EntityRef => json_object! { "type": "string", "format": "entity name or uuid" },
         FieldKind::Vector2 => numbers(2),
         FieldKind::Vector3 | FieldKind::WorldPosition64 | FieldKind::Quaternion => numbers(3),

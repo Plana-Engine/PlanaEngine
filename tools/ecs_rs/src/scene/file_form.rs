@@ -31,10 +31,14 @@ fn uuid_from_name(prefix: &str, name: &str) -> String {
 
 pub fn drop_default_fields(source: &World, document: &mut Json) {
     for entry in entries_of(document) {
-        let Some(Json::Object(components)) = entry.find_mut("components") else { continue };
+        let Some(Json::Object(components)) = entry.find_mut("components") else {
+            continue;
+        };
         let is_instance = components.contains_key("Prefab");
         for (component, fields) in components {
-            let Json::Object(fields) = fields else { continue };
+            let Json::Object(fields) = fields else {
+                continue;
+            };
             if is_instance && component != "Transform" {
                 continue;
             }
@@ -86,7 +90,9 @@ pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str
     }
     for entry in entries {
         let entry_name = entry.str_or("name", "").to_owned();
-        let Some(components) = entry.find_mut("components") else { continue };
+        let Some(components) = entry.find_mut("components") else {
+            continue;
+        };
         let mut problem = None;
         change_links(source, components, |component, label, text| {
             if problem.is_some() || text.is_empty() || Uuid::parse(text).is_some() {

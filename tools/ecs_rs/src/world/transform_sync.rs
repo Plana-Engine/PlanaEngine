@@ -105,13 +105,8 @@ pub(crate) type TransformAccess<'w> = (
 
 pub(crate) fn sync_transforms(access: TransformAccess) {
     let (entities, locals, parents, sockets, lags, own_visibility, globals, shown, mut cache) = access;
-    let revisions = [
-        locals.revision(),
-        parents.revision(),
-        sockets.revision(),
-        lags.revision(),
-        own_visibility.revision(),
-    ];
+    let revisions =
+        [locals.revision(), parents.revision(), sockets.revision(), lags.revision(), own_visibility.revision()];
     if cache.0.replace(revisions) == Some(revisions) {
         return;
     }

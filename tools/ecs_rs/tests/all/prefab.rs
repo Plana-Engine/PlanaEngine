@@ -261,8 +261,13 @@ fn a_spawn_with_a_parent_attaches_the_root_or_spawns_nothing() {
     let mut world = guns().world;
     let holster = world.spawn_with_uuid("Holster", uuid(OUTSIDE)).unwrap();
     world.insert(holster, Transform::default());
-    let under = |parent: EntityRef, options: SpawnOptions| {
-        PendingSpawn { options: { let mut options = options; options.parent = parent; options }, ..pending(ROOT) }
+    let under = |parent: EntityRef, options: SpawnOptions| PendingSpawn {
+        options: {
+            let mut options = options;
+            options.parent = parent;
+            options
+        },
+        ..pending(ROOT)
     };
     let nobody = EntityRef { id: uuid(SIGHT), ..EntityRef::default() };
     fails(world.spawn_prefab_now(under(nobody, SpawnOptions::default())), ErrorCode::InvalidData, "parent");
@@ -320,7 +325,11 @@ fn prefabs_are_listed_in_order() {
     let paths: Vec<_> = list_prefab_paths(&files).iter().map(|path| path.as_str().to_owned()).collect();
     assert_eq!(
         paths,
-        ["engine://prefabs/box.prefab.json", "game://prefabs/props/lamp.prefab.json", "game://prefabs/tree.prefab.json"]
+        [
+            "engine://prefabs/box.prefab.json",
+            "game://prefabs/props/lamp.prefab.json",
+            "game://prefabs/tree.prefab.json"
+        ]
     );
 }
 

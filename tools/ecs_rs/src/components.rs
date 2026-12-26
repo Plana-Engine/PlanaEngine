@@ -587,7 +587,6 @@ pub struct SequencePlayer {
     /// The .sequence.json file, e.g. game://sequences/intro.sequence.json
     pub sequence: SequencePath,
     /// Track name -> the entity that track moves, e.g. Camera -> CutsceneCamera
-    #[field(keeps_unnamed_entries)]
     pub bindings: BTreeMap<StringId, EntityRef>,
     /// Starts playing by itself; otherwise a SequencePlayRequest starts it
     pub play_on_start: bool,
@@ -754,7 +753,6 @@ pub struct SequenceFinishedMessage {
     pub sequence: SequencePath,
 }
 impl Message for SequenceFinishedMessage {}
-
 
 macro_rules! pose {
     ($type:ty) => {

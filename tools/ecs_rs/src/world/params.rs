@@ -310,4 +310,3 @@ pub trait SystemFn<K, Params>: 'static {
     fn declare(access: &mut Access);
     fn run(&self, world: &mut World);
 }
-

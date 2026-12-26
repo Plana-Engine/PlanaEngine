@@ -47,9 +47,8 @@ impl World {
         if self.pools.iter().zip(&saved.pools).any(|(pool, saved)| !std::ptr::eq(pool.info(), saved.info())) {
             return refused("the snapshot's component pools are in another order");
         }
-        let is_gone = |&(id, ref kept): &(TypeId, Kept)| {
-            matches!(kept, Kept::Service(_)) && self.resources.get(id).is_none()
-        };
+        let is_gone =
+            |&(id, ref kept): &(TypeId, Kept)| matches!(kept, Kept::Service(_)) && self.resources.get(id).is_none();
         if saved.resources.iter().any(is_gone) {
             return refused("an engine service of the snapshot is not in the World");
         }

@@ -147,9 +147,7 @@ fn change_entity(entry: &mut Json, change: &VariantEntity) -> Result<()> {
     }
     for removed in &change.removed_components {
         if !components.contains(removed) {
-            bail!(
-                "entity '{name}': removed_components lists {removed}, which the base prefab's entity does not have"
-            );
+            bail!("entity '{name}': removed_components lists {removed}, which the base prefab's entity does not have");
         }
         components.erase(removed);
     }
@@ -233,7 +231,9 @@ fn apply_variant(source: &World, base: &Json, variant: &VariantFile) -> Result<J
 
 /// Erases the entities and everything under them.
 pub(crate) fn erase_entities(document: &mut Json, mut erased: BTreeSet<Uuid>) {
-    let Some(Json::Array(entities)) = document.find_mut("entities") else { return };
+    let Some(Json::Array(entities)) = document.find_mut("entities") else {
+        return;
+    };
     loop {
         let is_erased = |uuid: Option<Uuid>| uuid.is_some_and(|uuid| erased.contains(&uuid));
         let goes_too = |entry: &&Json| is_erased(parent_of_entry(entry)) && !is_erased(uuid_of_entry(entry));
@@ -246,12 +246,7 @@ pub(crate) fn erase_entities(document: &mut Json, mut erased: BTreeSet<Uuid>) {
     entities.retain(|entry| !uuid_of_entry(entry).is_some_and(|uuid| erased.contains(&uuid)));
 }
 
-pub(super) fn fill_in_base(
-    source: &World,
-    read: FileReader,
-    path: &PrefabPath,
-    file: &Json,
-) -> Result<WholePrefab> {
+pub(super) fn fill_in_base(source: &World, read: FileReader, path: &PrefabPath, file: &Json) -> Result<WholePrefab> {
     fill_in(source, read, file, vec![path.clone()])
 }
 
@@ -321,10 +316,8 @@ impl VariantWriter<'_> {
 
     fn write_removed_entities(&self) -> Vec<String> {
         let is_gone = |uuid: Option<Uuid>| uuid.is_some_and(|uuid| self.whole.find(uuid).is_none());
-        let removed = self
-            .base_entries
-            .iter()
-            .filter(|entry| is_gone(uuid_of_entry(entry)) && !is_gone(parent_of_entry(entry)));
+        let removed =
+            self.base_entries.iter().filter(|entry| is_gone(uuid_of_entry(entry)) && !is_gone(parent_of_entry(entry)));
         removed
             .map(|entry| {
                 let name = entry.str_or("name", "");
@@ -336,8 +329,7 @@ impl VariantWriter<'_> {
 
     /// `None` when nothing differs.
     fn write_change(&self, base: &Json, entry: &Json) -> Option<Json> {
-        let (changed, removed) =
-            find_component_changes(self.source, base.get("components"), entry.get("components"));
+        let (changed, removed) = find_component_changes(self.source, base.get("components"), entry.get("components"));
         let (base_name, name) = (base.str_or("name", ""), entry.str_or("name", ""));
         if changed.is_empty() && removed.is_empty() && name == base_name {
             return None;
@@ -369,7 +361,9 @@ impl VariantWriter<'_> {
 
     /// Links are read before the removed entities go, so their names count too.
     fn is_unique_name(&self, name: &str) -> bool {
-        let Some(uuid) = self.whole.find_by_name(name) else { return false };
+        let Some(uuid) = self.whole.find_by_name(name) else {
+            return false;
+        };
         let has_same_name_and_goes = |entry: &Json| {
             let base_uuid = uuid_of_entry(entry).unwrap_or_default();
             base_uuid != uuid && entry.str_or("name", "") == name && self.whole.find(base_uuid).is_none()
@@ -425,10 +419,13 @@ pub fn make_prefab_file(source: &World, files: &dyn Files, original: &PrefabPath
 /// Refuses a change of a base prefab that a variant of it could not follow.
 pub fn check_variants(source: &World, files: &dyn Files, base: &PrefabPath, new_base_file: &Json) -> Result<()> {
     let read_now = |path: &PrefabPath| files.read_json(path.as_str());
-    let read_after_save =
-        |path: &PrefabPath| if path == base { Ok(new_base_file.clone()) } else { read_now(path) };
+    let read_after_save = |path: &PrefabPath| {
+        if path == base { Ok(new_base_file.clone()) } else { read_now(path) }
+    };
     for path in list_prefab_paths(files) {
-        let Some(file) = read_now(&path).ok().filter(is_variant_file) else { continue };
+        let Some(file) = read_now(&path).ok().filter(is_variant_file) else {
+            continue;
+        };
         let is_variant_of_base = path != *base
             && PrefabTemplate::read_with(source, &read_now, &path, &file).is_ok_and(|now| now.bases.contains(base));
         if !is_variant_of_base {
@@ -437,10 +434,8 @@ pub fn check_variants(source: &World, files: &dyn Files, base: &PrefabPath, new_
         PrefabTemplate::read_with(source, &read_after_save, &path, &file)
             .and_then(|after| source.check_instances_can_hold(&path, &after.root().components))
             .map_err(|error| {
-                let message = format!(
-                    "this change would break the variant '{}'; change that first: {error}",
-                    path.as_str()
-                );
+                let message =
+                    format!("this change would break the variant '{}'; change that first: {error}", path.as_str());
                 Error::new(ErrorCode::Refused, message)
             })?;
     }

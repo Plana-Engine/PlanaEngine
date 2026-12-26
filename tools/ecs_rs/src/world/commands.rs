@@ -178,7 +178,9 @@ impl World {
         let mut members = self.prefab_instance_members(root);
         members.extend(self.entities.uuid(root));
         for member in members {
-            let Some(entity) = self.entities.find_by_uuid(member) else { continue };
+            let Some(entity) = self.entities.find_by_uuid(member) else {
+                continue;
+            };
             self.mark_spawned_at_runtime(entity);
             if let Some(shared) = self.get_mut::<Replicated>(entity) {
                 shared.owner_peer = owner_peer;
@@ -191,7 +193,9 @@ impl World {
         let mut groups: Vec<(EntityId, Vec<Edit>)> = Vec::new();
         let mut group_of: FastMap<EntityId, usize> = FastMap::default();
         for edit in std::mem::take(&mut self.commands.get_mut().edits) {
-            let Some(entity) = self.find_target(edit.target) else { continue };
+            let Some(entity) = self.find_target(edit.target) else {
+                continue;
+            };
             let group = *group_of.entry(entity).or_insert_with(|| {
                 groups.push((entity, Vec::new()));
                 groups.len() - 1

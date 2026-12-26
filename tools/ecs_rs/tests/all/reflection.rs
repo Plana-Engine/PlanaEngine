@@ -46,10 +46,7 @@ fn values_of_the_wrong_type_or_range_are_refused_by_name() {
     );
     assert_eq!(refusal::<Quat>(vec![0.0, 0.0, 1.0e300]), "expected finite [pitch, yaw, roll] in degrees");
     assert_eq!(refusal::<WorldPosition>(vec![1.0, 2.0]), "expected [x, y, z] float64 world position array");
-    assert_eq!(
-        refusal::<WorldPosition>(vec![1.0, 2.0, f64::INFINITY]),
-        "expected finite float64 world coordinates"
-    );
+    assert_eq!(refusal::<WorldPosition>(vec![1.0, 2.0, f64::INFINITY]), "expected finite float64 world coordinates");
     assert_eq!(refusal::<EntityRef>(42), "expected UUID string");
     assert_eq!(refusal::<EntityRef>("not-a-uuid"), "invalid UUID format (expected 8-4-4-4-12 hex)");
 }

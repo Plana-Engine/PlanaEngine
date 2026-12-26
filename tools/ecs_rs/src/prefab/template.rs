@@ -164,10 +164,9 @@ fn check_parents(entities: &[PrefabEntity]) -> Result<u32> {
                 root.describe(),
                 entity.describe()
             ),
-            (Some(parent), _) if !parent_of.contains_key(&parent) => bail!(
-                "{} has ChildOf parent {parent}, which is not an entity of this prefab",
-                entity.describe()
-            ),
+            (Some(parent), _) if !parent_of.contains_key(&parent) => {
+                bail!("{} has ChildOf parent {parent}, which is not an entity of this prefab", entity.describe())
+            }
             _ => {}
         }
     }
@@ -191,10 +190,7 @@ fn check_rules_and_links(source: &World, entities: &mut [PrefabEntity]) -> Resul
     let uuids: Vec<_> = entities.iter().map(|entity| entity.uuid).collect();
     for entity in entities {
         if let (Some(root_only), Some(_)) = (source.find_root_only_in(&entity.components), entity.parent) {
-            bail!(
-                "{} has a parent but its {root_only} component only works on the prefab's root",
-                entity.describe()
-            );
+            bail!("{} has a parent but its {root_only} component only works on the prefab's root", entity.describe());
         }
         let errors = source.find_rule_errors(None, &entity.components, &[]);
         if !errors.is_empty() {

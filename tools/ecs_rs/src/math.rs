@@ -516,10 +516,7 @@ pub fn pitch_yaw_roll_deg_of(rotation: Quat) -> Vec3 {
     let m02 = 2.0 * (x * z - w * y);
     let m00 = 1.0 - 2.0 * (y * y + z * z);
     let sin_pitch = (-m21).clamp(-1.0, 1.0);
-    let (yaw, roll) = if sin_pitch.abs() < 0.999_999_9 {
-        (m20.atan2(m22), m01.atan2(m11))
-    } else {
-        ((-m02).atan2(m00), 0.0)
-    };
+    let (yaw, roll) =
+        if sin_pitch.abs() < 0.999_999_9 { (m20.atan2(m22), m01.atan2(m11)) } else { ((-m02).atan2(m00), 0.0) };
     DVec3::new(sin_pitch.asin().to_degrees(), yaw.to_degrees(), roll.to_degrees()).to_f32()
 }

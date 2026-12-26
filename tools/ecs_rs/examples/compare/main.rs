@@ -100,7 +100,7 @@ impl Driver {
         Some(self.at(number)).filter(|&entity| self.world.entities().is_alive(entity))
     }
     fn many(&self, numbers: &Json) -> Vec<EntityId> {
-        numbers.elements().iter().map(|number| self.at(number)).collect()
+        numbers.elements().iter().filter_map(|number| self.alive(number)).collect()
     }
     fn uuid(&self, entity: EntityId) -> Uuid {
         self.world.entities().uuid(entity).unwrap_or_default()
@@ -147,6 +147,7 @@ impl Driver {
     fn run(&mut self, mut op: Json) -> Json {
         self.fill(&mut op);
         let entity = self.at(op.get("e"));
+        let alive = self.alive(op.get("e"));
         let files = self.files.clone();
         let world = &mut self.world;
         let ok = Json::from("ok");
@@ -166,7 +167,7 @@ impl Driver {
                 ok
             }
             "patch" => done(world.patch_components_json(entity, op.get("components"), filter(&op))),
-            "check" => done(world.check_components_json(Some(entity), op.get("components"), filter(&op))),
+            "check" => done(world.check_components_json(alive, op.get("components"), filter(&op))),
             "remove" => done(world.remove_components_by_name(entity, &texts(op.get("names")))),
             "restore_engine" => done(world.restore_engine_state_json(entity, op.get("components"))),
             "sync" => {
@@ -258,10 +259,16 @@ impl Driver {
             }
             "prefab_reload" => done(world.reload_prefab(&path(&op), op.get("json")).map(|_| ())),
             "read_prefab" => value(PrefabTemplate::read_file(world, &*files, &path(&op)).map(|template| {
-                let entities: Vec<_> = template.entities.iter().map(|entity| json_object! {
-                    "uuid": entity.uuid.to_string(), "parent": list(entity.parent), "name": &entity.name,
-                    "components": entity.components.clone(),
-                }).collect();
+                let entities: Vec<_> = template
+                    .entities
+                    .iter()
+                    .map(|entity| {
+                        json_object! {
+                            "uuid": entity.uuid.to_string(), "parent": list(entity.parent), "name": &entity.name,
+                            "components": entity.components.clone(),
+                        }
+                    })
+                    .collect();
                 let bases: Vec<_> = template.bases.iter().map(|base| base.as_str().to_owned()).collect();
                 json_object! { "entities": entities, "bases": bases, "module": &template.required_game_module }
             })),
@@ -286,9 +293,7 @@ impl Driver {
             }
             "rules" => world.find_all_rule_errors().into(),
             "recheck" => world.recheck_rules().into(),
-            "rule_errors" => {
-                world.find_rule_errors(Some(entity), op.get("components"), &texts(op.get("names"))).into()
-            }
+            "rule_errors" => world.find_rule_errors(alive, op.get("components"), &texts(op.get("names"))).into(),
             "build_prefab" => value(authoring::build_prefab_from_entities(world, entity)),
             "copy" => value(authoring::copy_entities(&self.world, &self.many(op.get("roots"))).inspect(|copied| {
                 self.clip = copied.clone();
@@ -299,20 +304,24 @@ impl Driver {
             }
             name @ ("paste" | "duplicate") => {
                 let made = if name == "paste" {
-                    let parent = self.alive(op.get("e"));
-                    authoring::paste_entities(&mut self.world, &self.clip, parent)
+                    authoring::paste_entities(&mut self.world, &self.clip, alive)
                 } else {
                     let roots = self.many(op.get("roots"));
                     authoring::duplicate_entities(&mut self.world, &roots)
                 };
                 value(made.map(|made| json_object! { "roots": self.uuids(&made.roots), "all": self.uuids(&made.all) }))
             }
-            "instance_of" => authoring::find_instance_of(world, entity).map_or(Json::Null, |found| json_object! {
-                "root": self.uuid(found.root).to_string(), "prefab": found.prefab.as_str(),
-                "local": list(found.local_uuid), "count": found.live_instance_count,
+            "instance_of" => authoring::find_instance_of(world, entity).map_or(Json::Null, |found| {
+                json_object! {
+                    "root": self.uuid(found.root).to_string(), "prefab": found.prefab.as_str(),
+                    "local": list(found.local_uuid), "count": found.live_instance_count,
+                }
             }),
             "part_stays" => done(authoring::check_part_stays_in_instance(
-                world, entity, op.get("components"), &texts(op.get("names")),
+                world,
+                entity,
+                op.get("components"),
+                &texts(op.get("names")),
             )),
             "parts_can_go" => done(authoring::check_parts_can_go(&self.world, &self.many(op.get("roots")))),
             "moved_links" => {
@@ -377,18 +386,25 @@ impl Driver {
             "apply_instance" => done(authoring::apply_instance_edits(world, &self.kept)),
             "patch_backs" => {
                 let taken = authoring::take_patch_backs(world, &*files, &mut self.edits);
-                let entry = |back: PatchBack| json_object! {
-                    "prefab": back.prefab.as_str(), "file": back.new_file, "count": back.instance_count,
-                    "overruled": back.overruled_count,
+                let entry = |back: PatchBack| {
+                    json_object! {
+                        "prefab": back.prefab.as_str(), "file": back.new_file, "count": back.instance_count,
+                        "overruled": back.overruled_count,
+                    }
                 };
-                value(taken.map(|backs| json_object! {
-                    "files": Json::Array(backs.into_iter().map(entry).collect()), "left": self.edits.to_json(),
+                value(taken.map(|backs| {
+                    json_object! {
+                        "files": Json::Array(backs.into_iter().map(entry).collect()), "left": self.edits.to_json(),
+                    }
                 }))
             }
             "request" => done(world.send_request_json(op.str_or("type", ""), op.get("fields"))),
             "waiting" => world.waiting_requests_to_json(),
             "end_tick" => Json::Array(
-                world.end_request_tick().into_iter().map(|(name, count)| json_object! { "type": name, "count": count })
+                world
+                    .end_request_tick()
+                    .into_iter()
+                    .map(|(name, count)| json_object! { "type": name, "count": count })
                     .collect(),
             ),
             _ => "unknown op".into(),
@@ -398,8 +414,12 @@ impl Driver {
 
 fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Json {
     let flags = [
-        field.flags.transient, field.flags.read_only, field.flags.required, field.flags.linear_color,
-        field.flags.advanced, field.flags.view_option,
+        field.flags.transient,
+        field.flags.read_only,
+        field.flags.required,
+        field.flags.linear_color,
+        field.flags.advanced,
+        field.flags.view_option,
     ];
     let bits: u32 = flags.iter().enumerate().map(|(bit, &set)| u32::from(set) << bit).sum();
     let mut json = json_object! {
@@ -477,4 +497,3 @@ fn main() {
         }
     }
 }
-

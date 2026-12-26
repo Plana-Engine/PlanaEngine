@@ -91,7 +91,8 @@ fn select_active_camera(
 }
 
 pub fn add_world_systems(scheduler: &mut Scheduler) -> Result<()> {
-    let sync = |name, stage| System::with_key(name, stage, &WORLD_WRITE, |access: TransformAccess| sync_transforms(access));
+    let sync =
+        |name, stage| System::with_key(name, stage, &WORLD_WRITE, |access: TransformAccess| sync_transforms(access));
     let sync_in_pause = |name, stage| sync(name, stage).in_pause(WhilePaused::RunsInAnyPause);
     scheduler.add_all([
         sync_in_pause("world.sync_tick_start_transforms", SystemStage::Input),

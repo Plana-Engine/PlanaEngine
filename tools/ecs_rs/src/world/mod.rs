@@ -211,9 +211,10 @@ impl World {
             Some(base) if !base.is_empty() && without_number.len() < wanted.len() => base,
             _ => wanted,
         };
-        (2..).map(|number: u32| format!("{base} {number}")).find(|name| self.find_by_name(name).is_none()).expect(
-            "fewer entities than numbers",
-        )
+        (2..)
+            .map(|number: u32| format!("{base} {number}"))
+            .find(|name| self.find_by_name(name).is_none())
+            .expect("fewer entities than numbers")
     }
 
     // Components
@@ -298,8 +299,12 @@ impl World {
     pub fn describe_missing(&self, entity: EntityId, component: &str) -> String {
         match self.entities.uuid(entity) {
             Some(uuid) => format!("entity '{}' ({uuid}) has no {component}", self.name_of(entity)),
-            None if entity.is_valid() => format!("{component} was asked of an entity that is gone ({entity:?})"),
-            None => format!("{component} was asked of no entity: the search it came from found nothing"),
+            None if entity.is_valid() => {
+                format!("{component} was asked of an entity that is gone ({entity:?})")
+            }
+            None => {
+                format!("{component} was asked of no entity: the search it came from found nothing")
+            }
         }
     }
     pub fn get_mut<T: Component<Key = Open>>(&mut self, entity: EntityId) -> Option<T::Write<'_>> {
@@ -422,7 +427,9 @@ impl World {
     // JSON
 
     pub fn entity_to_json(&self, entity: EntityId, filter: FieldFilter) -> Json {
-        let Some(uuid) = self.entities.uuid(entity) else { return Json::Null };
+        let Some(uuid) = self.entities.uuid(entity) else {
+            return Json::Null;
+        };
         let mut components = Json::object();
         for pool in self.pools_of(entity) {
             let info = pool.info();
@@ -496,12 +503,7 @@ impl World {
     }
 
     /// Changes all of the components, or none when one patch is refused.
-    pub fn patch_components_json(
-        &mut self,
-        entity: EntityId,
-        components: &Json,
-        filter: FieldFilter,
-    ) -> Result<()> {
+    pub fn patch_components_json(&mut self, entity: EntityId, components: &Json, filter: FieldFilter) -> Result<()> {
         self.check_alive(entity)?;
         if !components.is_object() {
             crate::bail!("'components' must be a JSON object");

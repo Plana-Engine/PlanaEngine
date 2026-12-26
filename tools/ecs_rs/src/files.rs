@@ -36,7 +36,9 @@ impl ContentFolders {
     }
     fn find(&self, path: &str) -> Option<PathBuf> {
         let is_inside = |rest: &str| !rest.split(['/', '\\']).any(|part| part == "..");
-        self.roots.iter().find_map(|(root, folder)| Some(folder.join(path.strip_prefix(root).filter(|rest| is_inside(rest))?)))
+        self.roots
+            .iter()
+            .find_map(|(root, folder)| Some(folder.join(path.strip_prefix(root).filter(|rest| is_inside(rest))?)))
     }
 }
 
@@ -59,9 +61,13 @@ impl Files for ContentFolders {
         let mut found = Vec::new();
         let mut waiting = vec![folder.trim_end_matches('/').to_owned()];
         while let Some(folder) = waiting.pop() {
-            let Some(entries) = self.find(&folder).and_then(|place| std::fs::read_dir(place).ok()) else { continue };
+            let Some(entries) = self.find(&folder).and_then(|place| std::fs::read_dir(place).ok()) else {
+                continue;
+            };
             for entry in entries.flatten() {
-                let Ok(name) = entry.file_name().into_string() else { continue };
+                let Ok(name) = entry.file_name().into_string() else {
+                    continue;
+                };
                 let path = format!("{folder}/{name}");
                 if entry.path().is_dir() {
                     waiting.push(path);

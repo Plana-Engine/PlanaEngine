@@ -102,7 +102,9 @@ impl<'w, A: ?Sized> Loans<'w, A> {
                 None
             }
             Slot::Free(item) => Some(item),
-            Slot::Shared(_) | Slot::Taken => panic!("{name} is lent out to be written while something else uses it"),
+            Slot::Shared(_) | Slot::Taken => {
+                panic!("{name} is lent out to be written while something else uses it")
+            }
         }
     }
 }

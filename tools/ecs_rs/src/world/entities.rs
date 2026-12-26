@@ -126,7 +126,9 @@ impl Entities {
     }
 
     pub(super) fn despawn(&mut self, entity: EntityId) {
-        let Some(uuid) = self.uuid(entity) else { return };
+        let Some(uuid) = self.uuid(entity) else {
+            return;
+        };
         self.by_uuid.remove(&uuid);
         Self::release(&mut self.slots[entity.index as usize]);
         self.free.push(Reverse(entity.index));
@@ -134,12 +136,7 @@ impl Entities {
 
     /// Takes the saved entities; the seed, the machine and the visited count stay as they are now.
     pub(super) fn restore(&mut self, saved: &Self) {
-        *self = Self {
-            seed: self.seed,
-            local_peer: self.local_peer,
-            visited: self.visited.clone(),
-            ..saved.clone()
-        };
+        *self = Self { seed: self.seed, local_peer: self.local_peer, visited: self.visited.clone(), ..saved.clone() };
     }
 
     pub(super) fn clear(&mut self) {

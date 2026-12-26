@@ -80,8 +80,7 @@ impl SceneFile {
                 version.map_or_else(|| "none".to_owned(), Json::to_compact_text)
             );
         }
-        let mut file =
-            Self { name: "untitled".to_owned(), required_game_module: String::new(), entities: Vec::new() };
+        let mut file = Self { name: "untitled".to_owned(), required_game_module: String::new(), entities: Vec::new() };
         let mut reader = JsonObjectReader::new(root, "scene");
         reader.skip("schema_version");
         reader.read("scene_name", &mut file.name);
@@ -101,9 +100,10 @@ impl SceneFile {
                 bail!("duplicate entity uuid '{}' in scene", entry.uuid);
             }
             entry.check_instance_root(source)?;
-            let runtime_only = source.component_types().into_iter().find(|info| {
-                info.runtime_only && entry.components.contains(info.name)
-            });
+            let runtime_only = source
+                .component_types()
+                .into_iter()
+                .find(|info| info.runtime_only && entry.components.contains(info.name));
             if let Some(info) = runtime_only {
                 bail!(
                     "entity {} holds the runtime-only component {}, which the engine makes while the game runs and a \
@@ -145,9 +145,7 @@ struct PlacedPrefab {
 }
 
 fn apply_saved_components(world: &mut World, entity: EntityId, components: &Json) -> Result<()> {
-    world
-        .patch_components_json(entity, components, FieldFilter::Saved)
-        .map_err(|error| Error::invalid(error.message))
+    world.patch_components_json(entity, components, FieldFilter::Saved).map_err(|error| Error::invalid(error.message))
 }
 
 fn spawn_entry(world: &mut World, entry: &SceneEntry, placed: &mut Vec<PlacedPrefab>) -> Result<()> {
@@ -185,9 +183,7 @@ fn check_hierarchy(world: &World) -> Result<()> {
     for (entity, child_of) in world.comp::<ChildOf>().iter().filter(|(_, child_of)| child_of.parent.is_set()) {
         let uuid = world.entities().uuid(entity).unwrap_or_default();
         if let Some(root_only) = world.find_root_only(entity) {
-            bail!(
-                "entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent"
-            );
+            bail!("entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent");
         }
         if world.entities().find_by_uuid(child_of.parent.id).is_some() {
             world.check_parent(entity, child_of.parent.id).context(format!("entity {uuid}"))?;

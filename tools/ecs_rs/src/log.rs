@@ -11,9 +11,8 @@ thread_local! {
 }
 
 pub fn write(level: Level, message: &str) {
-    let kept = CAPTURED.with_borrow_mut(|captured| {
-        captured.as_mut().map(|lines| lines.push((level, message.to_owned()))).is_some()
-    });
+    let kept = CAPTURED
+        .with_borrow_mut(|captured| captured.as_mut().map(|lines| lines.push((level, message.to_owned()))).is_some());
     if !kept {
         eprintln!("[{level:?}] {message}");
     }

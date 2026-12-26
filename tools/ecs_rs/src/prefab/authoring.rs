@@ -64,8 +64,7 @@ pub fn build_prefab_from_entities(source: &World, root: EntityId) -> Result<Json
     for &entity in &entities {
         let uuid = uuid_of(source, entity);
         if in_instances.contains(&uuid) {
-            let message =
-                format!("entity {uuid} belongs to a prefab instance; prefabs cannot hold other prefabs yet");
+            let message = format!("entity {uuid} belongs to a prefab instance; prefabs cannot hold other prefabs yet");
             return Err(Error::new(ErrorCode::Unsupported, message));
         }
         renamed.insert(uuid.to_string(), make_local_uuid(uuid).to_string());
@@ -195,8 +194,7 @@ pub fn check_part_stays_in_instance(
         linked.and_then(|linked| find_instance_of(source, linked)).is_some_and(|other| other.root == instance.root)
     };
     let needs_parent = "it needs a parent inside the instance";
-    let mut problem =
-        removed_components.iter().any(|removed| removed == "ChildOf").then(|| needs_parent.to_owned());
+    let mut problem = removed_components.iter().any(|removed| removed == "ChildOf").then(|| needs_parent.to_owned());
     change_links(source, &mut components.clone(), |component, label, text| {
         match parse_link(text) {
             None if component == "ChildOf" => problem = Some(needs_parent.to_owned()),
@@ -207,7 +205,9 @@ pub fn check_part_stays_in_instance(
         }
         None
     });
-    let Some(problem) = problem else { return Ok(()) };
+    let Some(problem) = problem else {
+        return Ok(());
+    };
     let message = format!(
         "entity {} is a part of an instance of '{}', which every instance shares: {problem}",
         uuid_of(source, part),
@@ -219,8 +219,7 @@ pub fn check_part_stays_in_instance(
 /// Refuses to remove a part of an instance that another part still names.
 pub fn check_parts_can_go(source: &World, removed: &[EntityId]) -> Result<()> {
     for &part in removed {
-        let Some(instance) = find_instance_of(source, part).filter(|instance| !removed.contains(&instance.root))
-        else {
+        let Some(instance) = find_instance_of(source, part).filter(|instance| !removed.contains(&instance.root)) else {
             continue;
         };
         let part_text = uuid_of(source, part).to_string();
@@ -287,14 +286,13 @@ pub struct EntityCopies {
 pub fn paste_entities(target: &mut World, copied: &Json, parent_of_orphans: Option<EntityId>) -> Result<EntityCopies> {
     let mut renamed = Renamed::new();
     for entity in copied.get("entities").elements() {
-        let Some(uuid) = Uuid::parse(entity.str_or("uuid", "")).filter(|_| entity.get("components").is_object())
-        else {
+        let Some(uuid) = Uuid::parse(entity.str_or("uuid", "")).filter(|_| entity.get("components").is_object()) else {
             bail!("a copied entity has no uuid or no components");
         };
+        let copy = Uuid::new_random();
         if renamed.contains_key(&uuid.to_string()) {
             continue;
         }
-        let copy = Uuid::new_random();
         renamed.insert(uuid.to_string(), copy.to_string());
         let prefab = PrefabPath::new(entity.get("components").get("Prefab").str_or("path", ""));
         if let Some(template) = target.prefabs.find(&prefab) {
@@ -450,8 +448,8 @@ fn split_root_edits(source: &World, place: &Place, recorded: &EntityEdits) -> (E
                 to_prefab.set(component, Json::object());
             }
             for (key, value) in fields.members() {
-                let links_out = is_link_field(source, component, key)
-                    && !value.as_str().is_some_and(|text| members.contains(text));
+                let links_out =
+                    is_link_field(source, component, key) && !value.as_str().is_some_and(|text| members.contains(text));
                 let side = if links_out { &mut stay } else { &mut to_prefab };
                 side.entry_object(component).set(key, value.clone());
             }
@@ -495,7 +493,9 @@ fn take_edits_of_prefabs(source: &World, instances: &InstanceIndex, edits: &mut 
     let mut taken = SceneEditSet::default();
     let mut remaining = edits.clone();
     for (uuid, recorded) in edits.iter() {
-        let Some(place) = instances.get(&uuid) else { continue };
+        let Some(place) = instances.get(&uuid) else {
+            continue;
+        };
         if recorded.spawned && !place.is_root() && recorded.prefab_local_uuid.is_none() {
             continue;
         }
@@ -623,7 +623,12 @@ pub struct EditedScene {
     pub skipped: Vec<Uuid>,
 }
 
-pub fn put_edits_into_scene(source: &World, files: &dyn Files, mut scene: Json, mut edits: SceneEditSet) -> EditedScene {
+pub fn put_edits_into_scene(
+    source: &World,
+    files: &dyn Files,
+    mut scene: Json,
+    mut edits: SceneEditSet,
+) -> EditedScene {
     // The edits themselves add instances and change prefab paths, so only the edited scene names every instance.
     let mut with_all_edits = scene.clone();
     edits.apply_to(&mut with_all_edits);

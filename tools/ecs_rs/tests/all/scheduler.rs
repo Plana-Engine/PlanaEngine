@@ -350,11 +350,8 @@ fn shared_data_without_an_order_does_not_build() {
     assert!(error.contains("'game.look' and 'game.turn'"), "{error}");
     assert!(error.contains("each reads what the other writes"));
 
-    let error = build_error(vec![
-        with("game.a", CLOCK, OTHER),
-        with("game.b", OTHER, THIRD),
-        with("game.c", THIRD, CLOCK),
-    ]);
+    let error =
+        build_error(vec![with("game.a", CLOCK, OTHER), with("game.b", OTHER, THIRD), with("game.c", THIRD, CLOCK)]);
     assert!(error.contains("ordering cycle in stage PrePhysics"), "{error}");
     assert!(error.contains("(reads StepClock)") && error.contains("add Before"), "{error}");
 

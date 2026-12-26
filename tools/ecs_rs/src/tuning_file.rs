@@ -95,10 +95,8 @@ pub fn replace_tuning_from_file(target: &mut World, name: &str, file: Json) -> R
 }
 
 pub fn load_tuning_file(target: &mut World, name: &str, files: &dyn Files, path: &str) -> Result<()> {
-    let replaced = files
-        .read_json(path)
-        .context("tuning")
-        .and_then(|file| replace_tuning_from_file(target, name, file));
+    let replaced =
+        files.read_json(path).context("tuning").and_then(|file| replace_tuning_from_file(target, name, file));
     match &replaced {
         Ok(()) => target.note_tuning_is_as_in_file(name),
         Err(error) => target.note_tuning_file_error(name, error.message.clone()),

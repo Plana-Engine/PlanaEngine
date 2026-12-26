@@ -155,10 +155,7 @@ join_tuple!(A B C D E);
 join_tuple!(A B C D E F);
 
 /// Calls `visit` for every entity that has all of the components, by index.
-pub fn each<'w, J: Join<'w>>(
-    mut joined: J,
-    mut visit: impl for<'a> FnMut(EntityId, <J::Kind as ItemOf>::Item<'a>),
-) {
+pub fn each<'w, J: Join<'w>>(mut joined: J, mut visit: impl for<'a> FnMut(EntityId, <J::Kind as ItemOf>::Item<'a>)) {
     let visited = joined.visited();
     for &entity in joined.smallest().map_or(&[][..], Members::ordered) {
         visited.set(visited.get() + 1);

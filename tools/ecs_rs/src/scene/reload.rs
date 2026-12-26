@@ -31,7 +31,9 @@ fn despawn_entities_of_changed_prefabs(
 ) -> BTreeSet<Uuid> {
     let mut despawned = BTreeSet::new();
     for entry in entries {
-        let Some(entity) = world.entities().find_by_uuid(entry.uuid) else { continue };
+        let Some(entity) = world.entities().find_by_uuid(entry.uuid) else {
+            continue;
+        };
         let new_path = prefab_path_of(&entry.components);
         let live_path = world.get::<Prefab>(entity).map_or("", |marker| marker.path.as_str());
         let changed_in_file =
@@ -61,12 +63,7 @@ fn find_changed_components(world: &World, previous: &Json, current: &Json) -> Js
     changed
 }
 
-fn remove_components_missing_in_file(
-    world: &mut World,
-    entity: EntityId,
-    components: &Json,
-    previous: Option<&Json>,
-) {
+fn remove_components_missing_in_file(world: &mut World, entity: EntityId, components: &Json, previous: Option<&Json>) {
     for info in world.component_types() {
         let name = info.name;
         let added_while_live = previous.is_some_and(|previous| !previous.contains(name));
@@ -80,13 +77,7 @@ fn remove_components_missing_in_file(
 }
 
 /// What the scene file no longer sets on the instance goes back to what the prefab says.
-fn restore_dropped_references(
-    world: &World,
-    from_prefab: &Json,
-    previous: &Json,
-    current: &Json,
-    changed: &mut Json,
-) {
+fn restore_dropped_references(world: &World, from_prefab: &Json, previous: &Json, current: &Json, changed: &mut Json) {
     for (component, previous_fields) in previous.members() {
         let Some(prefab_fields) = from_prefab.find(component).filter(|_| !is_instance_root_component(component)) else {
             continue;
@@ -114,8 +105,8 @@ fn patch_entity_from_entry(
         }
     }
     let previous = previous.and_then(|previous| previous.find("components"));
-    let mut changed = previous
-        .map_or_else(|| entry.components.clone(), |old| find_changed_components(world, old, &entry.components));
+    let mut changed =
+        previous.map_or_else(|| entry.components.clone(), |old| find_changed_components(world, old, &entry.components));
     let mut expected = entry.components.clone();
     if entry.components.contains("Prefab") {
         let from_prefab = prefab_root_components(world, entity);
@@ -167,7 +158,9 @@ pub fn hot_reload_scene(world: &mut World, file: &Json, previous: Option<&Json>)
     let mut kept = instance_members(world);
     kept.extend(scene.entities.iter().map(|entry| entry.uuid));
     for entity in world.entities().all() {
-        let Some(uuid) = world.entities().uuid(entity) else { continue };
+        let Some(uuid) = world.entities().uuid(entity) else {
+            continue;
+        };
         let was_from_file = previous.is_none() || previous_entries.contains_key(&uuid);
         if was_from_file && !kept.contains(&uuid) {
             world.despawn(entity);

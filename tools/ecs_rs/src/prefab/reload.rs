@@ -8,11 +8,11 @@ use crate::components::{ChildOf, Name, Transform};
 use crate::entity::{EntityId, EntityRef};
 use crate::error::{Error, ErrorCode, Result, ResultContext};
 use crate::json::Json;
+use crate::json_object;
 use crate::links::{find_component_changes, parent_of_entry};
 use crate::math::WorldPosition;
 use crate::reflect::FieldFilter;
 use crate::uuid::Uuid;
-use crate::json_object;
 use crate::world::World;
 
 fn invalid(error: Error) -> Error {
@@ -45,7 +45,9 @@ impl World {
         }
         let mut lifted = Vec::new();
         for new in updated.into_iter().map(Rc::new) {
-            let Some(old) = self.prefabs.templates.insert(new.path.as_str().to_owned(), new.clone()) else { continue };
+            let Some(old) = self.prefabs.templates.insert(new.path.as_str().to_owned(), new.clone()) else {
+                continue;
+            };
             let instances = self.comp::<Prefab>().iter().filter(|(_, marker)| marker.path == new.path);
             let roots: Vec<_> = instances.filter_map(|(root, _)| self.entities().uuid(root)).collect();
             for root in roots {
@@ -85,13 +87,7 @@ impl World {
         Ok(())
     }
 
-    fn patch_part(
-        &mut self,
-        part: EntityId,
-        is_root: bool,
-        old: &InstanceEntity,
-        new: &InstanceEntity,
-    ) -> Result<()> {
+    fn patch_part(&mut self, part: EntityId, is_root: bool, old: &InstanceEntity, new: &InstanceEntity) -> Result<()> {
         let (mut patch, mut removed) = find_component_changes(self, &old.components, &new.components);
         if is_root {
             patch.erase("ChildOf");
@@ -134,7 +130,9 @@ impl World {
             let mut parent = self.expect::<ChildOf>(child).parent;
             let mut placed = self.get::<Transform>(child).cloned().unwrap_or_default();
             while dropped.contains(&parent.id) {
-                let Some(part) = self.entities().find_by_uuid(parent.id) else { break };
+                let Some(part) = self.entities().find_by_uuid(parent.id) else {
+                    break;
+                };
                 if let Some(under) = self.get::<Transform>(part) {
                     placed.position =
                         under.transform_point(placed.position.offset_from(WorldPosition::default()).to_f32());

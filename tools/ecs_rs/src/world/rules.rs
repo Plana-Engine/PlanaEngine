@@ -27,7 +27,9 @@ impl World {
         let mut missing = String::new();
         let mut conflicts = BTreeSet::new();
         for &name in held {
-            let Some(pool) = self.pool_by_name(name) else { continue };
+            let Some(pool) = self.pool_by_name(name) else {
+                continue;
+            };
             let info = pool.info();
             let lacking: Vec<_> =
                 info.required_components.iter().copied().filter(|required| !held.contains(required)).collect();
@@ -40,9 +42,7 @@ impl World {
         }
         let mut errors = missing;
         if !errors.is_empty() {
-            errors.push_str(
-                " (add the missing components in the same edit, or remove the components that need them)",
-            );
+            errors.push_str(" (add the missing components in the same edit, or remove the components that need them)");
         }
         for (first, second) in conflicts {
             let conflict = format!("{first} conflicts with {second} (an entity holds only one of them: remove one)");

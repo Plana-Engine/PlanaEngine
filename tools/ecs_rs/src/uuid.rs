@@ -71,9 +71,9 @@ impl Uuid {
             }
             _ => return None,
         };
-        let value = digits.iter().try_fold(0_u128, |value, &digit| {
-            Some((value << 4) | u128::from(char::from(digit).to_digit(16)?))
-        })?;
+        let value = digits
+            .iter()
+            .try_fold(0_u128, |value, &digit| Some((value << 4) | u128::from(char::from(digit).to_digit(16)?)))?;
         #[allow(clippy::cast_possible_truncation)]
         Some(Self { high: (value >> 64) as u64, low: value as u64 })
     }

@@ -41,9 +41,8 @@ fn the_pools_of_an_entity_follow_it_in_name_order() {
     world.insert(entity, tag("mark"));
     let other = world.spawn("other");
     world.insert(other, Camera::default());
-    let names = |world: &World, entity| -> Vec<_> {
-        world.pools_of(entity).iter().map(|pool| pool.info().name).collect()
-    };
+    let names =
+        |world: &World, entity| -> Vec<_> { world.pools_of(entity).iter().map(|pool| pool.info().name).collect() };
     let found = names(&world, entity);
     assert!(found.is_sorted());
     assert!(["Name", "Tag", "Transform", "GlobalTransform"].iter().all(|name| found.contains(name)));
@@ -349,9 +348,7 @@ fn a_missing_component_is_reported_with_its_entity() {
     let expected = format!("entity 'Hero' ({}) has no Transform", id_of(&world, hero));
     assert_eq!(world.describe_missing(hero, "Transform"), expected);
     assert!(world.describe_missing(gone, "Transform").starts_with("Transform was asked of an entity that is gone"));
-    assert!(
-        world.describe_missing(EntityId::default(), "Transform").starts_with("Transform was asked of no entity")
-    );
+    assert!(world.describe_missing(EntityId::default(), "Transform").starts_with("Transform was asked of no entity"));
 }
 
 mod game_side {

@@ -87,8 +87,7 @@ fn engine_state_is_written_by_a_system_with_the_key() {
     let focus = |lenses: Comp<DepthOfField>, mut focused: CompMut<DepthOfFieldRuntime>| {
         each((lenses, &mut focused), |_, (lens, focused)| focused.focus_distance_m = lens.focus_distance_m);
     };
-    let system =
-        System::with_key::<RenderExtractKey, _>("lens", SystemStage::Extract, &RENDER_EXTRACT_WRITE, focus);
+    let system = System::with_key::<RenderExtractKey, _>("lens", SystemStage::Extract, &RENDER_EXTRACT_WRITE, focus);
     let mut scheduler = Scheduler::default();
     scheduler.add(system).unwrap();
     scheduler.run_stage(SystemStage::Extract, &mut world).unwrap();
@@ -234,7 +233,10 @@ fn the_work_of_a_query_follows_the_smallest_pool() {
     let mut world = World::new(1);
     for index in 0..1000 {
         let entity = world.spawn("");
-        world.insert(entity, Transform { position: WorldPosition::new(f64::from(index), 0.0, 0.0), ..Default::default() });
+        world.insert(
+            entity,
+            Transform { position: WorldPosition::new(f64::from(index), 0.0, 0.0), ..Default::default() },
+        );
         if index % 100 == 0 {
             world.insert(entity, CountProbe { amount: index });
         }

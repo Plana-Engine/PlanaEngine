@@ -161,12 +161,7 @@ impl<S: Stage> System<S> {
     }
 
     /// For a system that writes engine state of the module that holds the key.
-    pub fn with_key<K, Params>(
-        name: impl Into<String>,
-        stage: S,
-        _key: &K,
-        run: impl SystemFn<K, Params>,
-    ) -> Self {
+    pub fn with_key<K, Params>(name: impl Into<String>, stage: S, _key: &K, run: impl SystemFn<K, Params>) -> Self {
         Self::declared_by(name, stage, run)
     }
 

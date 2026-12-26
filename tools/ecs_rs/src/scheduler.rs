@@ -118,13 +118,9 @@ impl<S: Stage> Scheduler<S> {
     /// The commands apply here, not only at the end of the stage.
     pub fn add_sync_point(&mut self, name: &str, stage: S) -> Result<()> {
         if !stage.rules().changes_structure {
-            bail!(
-                "sync point '{name}' is in the stage {}, which does not change structure (StageRules)",
-                stage.name()
-            );
+            bail!("sync point '{name}' is in the stage {}, which does not change structure (StageRules)", stage.name());
         }
-        let in_pause =
-            if stage.rules().on_fixed_tick { WhilePaused::RunsInAnyPause } else { WhilePaused::Stops };
+        let in_pause = if stage.rules().on_fixed_tick { WhilePaused::RunsInAnyPause } else { WhilePaused::Stops };
         self.add(System::exclusive(name, stage, World::apply_commands).in_pause(in_pause))?;
         if let Some(added) = self.entries.last_mut() {
             added.is_sync_point = true;
@@ -337,10 +333,10 @@ impl<S: Stage> Scheduler<S> {
         for (index, scoped) in self.systems().filter(|(_, system)| !system.writes_only_with.is_empty()) {
             for (other_index, other) in self.systems() {
                 let written_by_both = in_both(&scoped.access.writes, &other.access.writes);
-                let names_the_scope =
-                    scoped.writes_only_with.iter().any(|name| {
-                        other.access.reads.contains(name) || other.access.writes.contains(name)
-                    });
+                let names_the_scope = scoped
+                    .writes_only_with
+                    .iter()
+                    .any(|name| other.access.reads.contains(name) || other.access.writes.contains(name));
                 if other_index == index
                     || other.stage != scoped.stage
                     || excludes(scoped.only_in.as_ref(), other.only_in.as_ref())
@@ -404,14 +400,15 @@ impl<S: Stage> Scheduler<S> {
 
     fn describe_cycle(&self, waiting: &[usize], edges: &[Edge]) -> String {
         // Every waiting system waits for another waiting one, so going back over the edges comes round.
-        let comes_from =
-            |to: usize| edges.iter().find(|edge| edge.to == to && waiting.contains(&edge.from));
+        let comes_from = |to: usize| edges.iter().find(|edge| edge.to == to && waiting.contains(&edge.from));
         let mut visited = Vec::new();
         let mut path = Vec::new();
         let mut current = waiting[waiting.len() - 1];
         while !visited.contains(&current) {
             visited.push(current);
-            let Some(edge) = comes_from(current) else { break };
+            let Some(edge) = comes_from(current) else {
+                break;
+            };
             path.push(edge);
             current = edge.from;
         }
@@ -461,9 +458,7 @@ impl<S: Stage> Scheduler<S> {
                         second_reads: in_both(&one.access.writes, &two.access.reads),
                         first_reads: in_both(&two.access.writes, &one.access.reads),
                     };
-                    if !(pair.written_by_both.is_empty()
-                        && pair.second_reads.is_empty()
-                        && pair.first_reads.is_empty())
+                    if !(pair.written_by_both.is_empty() && pair.second_reads.is_empty() && pair.first_reads.is_empty())
                     {
                         pairs.push(pair);
                     }
@@ -507,7 +502,9 @@ impl<S: Stage> Scheduler<S> {
         let rules = stage.rules();
         let time = world.resource::<FixedTime>().cloned();
         let stops = |in_pause| {
-            let Some(time) = time.as_ref().filter(|_| rules.on_fixed_tick) else { return false };
+            let Some(time) = time.as_ref().filter(|_| rules.on_fixed_tick) else {
+                return false;
+            };
             match in_pause {
                 WhilePaused::Stops => time.is_paused(),
                 WhilePaused::RunsInGamePause => time.is_paused_by_tools(),
@@ -546,19 +543,24 @@ impl<S: Stage> Scheduler<S> {
 
     /// Empty until it is built.
     pub fn stage_order(&self, stage: S) -> Vec<&str> {
-        let Some(schedule) = &self.schedule else { return Vec::new() };
+        let Some(schedule) = &self.schedule else {
+            return Vec::new();
+        };
         let place = S::all().position(|known| known == stage).unwrap_or(0);
         schedule.order[place].iter().map(|&index| &*self.system(index).name).collect()
     }
     pub fn stage_writes(&self, stage: S) -> Vec<&'static str> {
         let writes = self.systems().filter(|(_, system)| system.stage == stage);
-        writes.flat_map(|(_, system)| system.access.writes.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect()
+        writes
+            .flat_map(|(_, system)| system.access.writes.iter().copied())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     fn describe_runs_after(&self, index: usize, edges: &[Edge], runs_before: &[Vec<bool>]) -> Json {
-        let is_implied = |edge: &Edge| {
-            edges.iter().any(|other| other.to == index && runs_before[edge.from][other.from])
-        };
+        let is_implied =
+            |edge: &Edge| edges.iter().any(|other| other.to == index && runs_before[edge.from][other.from]);
         let direct = edges.iter().filter(|edge| edge.to == index && !is_implied(edge));
         let describe = |edge: &Edge| {
             json_object! { "system": &self.system(edge.from).name, "because": &edge.reason }

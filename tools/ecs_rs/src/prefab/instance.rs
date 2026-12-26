@@ -89,10 +89,7 @@ impl SpawnOptions {
     }
     /// Changes a component of the root, which gets it when it has none.
     #[must_use]
-    pub fn edit_root<T: Component<Key = Open>>(
-        mut self,
-        change: impl for<'a> FnOnce(T::Write<'a>) + 'static,
-    ) -> Self {
+    pub fn edit_root<T: Component<Key = Open>>(mut self, change: impl for<'a> FnOnce(T::Write<'a>) + 'static) -> Self {
         self.root_setters.push(Box::new(|world, root| change(world.get_or_add::<T>(root))));
         self
     }
@@ -143,7 +140,11 @@ impl World {
     }
 
     /// Makes all of the entities, or none.
-    fn create_instance_entities(&mut self, entities: &[InstanceEntity], root_name: Option<&str>) -> Result<Vec<EntityId>> {
+    fn create_instance_entities(
+        &mut self,
+        entities: &[InstanceEntity],
+        root_name: Option<&str>,
+    ) -> Result<Vec<EntityId>> {
         let mut created = Vec::with_capacity(entities.len());
         for entity in entities {
             let name = root_name.filter(|_| created.is_empty()).unwrap_or(&entity.name);
@@ -172,8 +173,7 @@ impl World {
 
         let entities = template.instance_entities(self, root_uuid);
         let root_name = Some(&*options.name).filter(|name| !name.is_empty());
-        let created =
-            self.create_instance_entities(&entities, root_name).context(format!("prefab '{path}'"))?;
+        let created = self.create_instance_entities(&entities, root_name).context(format!("prefab '{path}'"))?;
         self.set_up_root(created[0], &spawn.prefab, options).map_err(|error| {
             self.despawn_in_reverse(&created);
             invalid(error, &format!("prefab '{path}'"))
@@ -196,9 +196,7 @@ impl World {
         }
         if options.parent.is_set() {
             if let Some(root_only) = self.find_root_only(root) {
-                bail!(
-                    "its root holds {root_only}, which only a root of the world may have, so it cannot get a parent"
-                );
+                bail!("its root holds {root_only}, which only a root of the world may have, so it cannot get a parent");
             }
             self.insert(root, ChildOf { parent: options.parent });
         }
@@ -217,7 +215,9 @@ impl World {
 
     /// Refuses root components that a live instance of the prefab cannot take because it has a parent.
     pub(crate) fn check_instances_can_hold(&self, prefab: &PrefabPath, root_components: &Json) -> Result<()> {
-        let Some(root_only) = self.find_root_only_in(root_components) else { return Ok(()) };
+        let Some(root_only) = self.find_root_only_in(root_components) else {
+            return Ok(());
+        };
         let parented = find((self.comp::<Prefab>(), self.comp::<ChildOf>()), |_, (marker, child_of)| {
             marker.path == *prefab && child_of.parent.is_set()
         });
@@ -254,7 +254,9 @@ impl World {
     /// The UUIDs of what an instance's prefab put under its root.
     pub fn prefab_instance_members(&self, root: EntityId) -> Vec<Uuid> {
         let template = self.get::<Prefab>(root).and_then(|marker| self.prefabs.find(&marker.path));
-        let (Some(template), Some(root)) = (template, self.entities().uuid(root)) else { return Vec::new() };
+        let (Some(template), Some(root)) = (template, self.entities().uuid(root)) else {
+            return Vec::new();
+        };
         template.entities[1..].iter().map(|entity| template.instance_uuid(root, entity.uuid)).collect()
     }
 }

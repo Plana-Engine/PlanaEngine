@@ -20,14 +20,18 @@ pub fn apply_world_difference(live: &mut World, from: &World, to: &World) -> Res
     // All of them first: a new entity can hang under another one.
     for &uuid in &new_uuids {
         let is_new = from.entities().find_by_uuid(uuid).is_none() && live.entities().find_by_uuid(uuid).is_none();
-        let Some(added) = to.entities().find_by_uuid(uuid).filter(|_| is_new) else { continue };
+        let Some(added) = to.entities().find_by_uuid(uuid).filter(|_| is_new) else {
+            continue;
+        };
         if live.spawn_with_uuid(to.name_of(added), uuid).is_none() {
             return Err(Error::new(ErrorCode::Internal, format!("could not create entity {uuid}")));
         }
     }
     let mut moved = Vec::new();
     for uuid in new_uuids {
-        let (Some(target), Some(new)) = (live.entities().find_by_uuid(uuid), json_of(to, uuid)) else { continue };
+        let (Some(target), Some(new)) = (live.entities().find_by_uuid(uuid), json_of(to, uuid)) else {
+            continue;
+        };
         let old = json_of(from, uuid);
         let old_components = old.as_ref().map(|old| old.get("components")).cloned().unwrap_or_default();
         let (changed, removed) = find_component_changes(live, &old_components, new.get("components"));

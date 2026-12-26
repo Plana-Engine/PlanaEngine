@@ -166,9 +166,7 @@ fn a_scene_sets_the_links_of_an_instance_root_and_nothing_else() {
     hot_reload_scene(&mut reloaded.world, &scene, Some(&before)).unwrap();
     check(&reloaded);
 
-    let mut refusal = |lens: &str| {
-        message(load_scene(&mut content.world, &scene_of(&[target(), spotter(Some(lens))])))
-    };
+    let mut refusal = |lens: &str| message(load_scene(&mut content.world, &scene_of(&[target(), spotter(Some(lens))])));
     let overriding = format!(r#"{{"focus_target": "{TARGET}", "aperture_f_stop": 1.4}}"#);
     assert!(refusal(&overriding).contains("DepthOfField.aperture_f_stop"));
     assert!(refusal("{}").contains("must name the reference fields"));
@@ -193,7 +191,10 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
 
     let taken = take_instance_edits(world, &*content.files, &mut edits);
     let of_watcher = &taken.find(uuid(FIRST)).unwrap().changed_fields;
-    assert_eq!((of_watcher.len(), of_watcher["DepthOfField"].to_compact_text()), (1, r#"{"aperture_f_stop":8.0}"#.into()));
+    assert_eq!(
+        (of_watcher.len(), of_watcher["DepthOfField"].to_compact_text()),
+        (1, r#"{"aperture_f_stop":8.0}"#.into())
+    );
     let moved = id_of(world, moved);
     let of_barrel = taken.find(moved).unwrap();
     assert!(of_barrel.changed_fields["Transform"].contains("position"));
