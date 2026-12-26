@@ -264,8 +264,6 @@ struct LookTextureState {
     SampledTexture TonyLut;
     SampledTexture AreaLightTable;
     std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
-    core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
-    f32 BakedToonCoolBlend = 0.0f;
     u64 ToonRampBakeCount = 0;
     u64 UploadedLutRevision = 0;
     u32 UploadedLutSize = 0;

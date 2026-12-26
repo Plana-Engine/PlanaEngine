@@ -7,10 +7,12 @@
       "name": "2A7",
       "components": {
         "Animator": {},
-        "Expression": {},
         "Transform": {},
         "AnimationGraphPlayer": {
           "graph": "game://animation_graphs/toon_2a7.animgraph.json"
+        },
+        "Expression": {
+          "relaxed_weight": 0.55
         },
         "Mesh": {
           "mesh_asset_path": "game://models/toon_2a7/toon_2a7.vrm"

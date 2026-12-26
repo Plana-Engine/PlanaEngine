@@ -743,11 +743,10 @@ void RegisterToonLight(core::TypeBuilder<ToonComponent>& Builder) {
         .Describe("Brightness of the sky and the surroundings on characters. Raise it to lift dark shadows.")
         .AtLeast(0.0)
         .SliderRange(0.0, 2.0)
-        .Field("Light.ShadowCoolTint", &ToonComponent::Light, &Params::ShadowCoolTint)
-        .Describe("Color that Shadow Cool Blend mixes into every shadow.")
-        .LinearColor()
-        .Field("Light.ShadowCoolBlend", &ToonComponent::Light, &Params::ShadowCoolBlend)
-        .Describe("How much of Shadow Cool Tint every shadow takes on.")
+        .Field("Light.ShadeSkyColorBlend", &ToonComponent::Light, &Params::ShadeSkyColorBlend)
+        .Describe(
+            "How much the shade takes the color of the sky instead of the sun's, so that it follows the time of day."
+        )
         .Range(0.0, 1.0)
         .Field("Light.SkinWarmingRatio", &ToonComponent::Light, &Params::SkinWarmingRatio)
         .Describe("How much skin keeps its warm color under blue light such as moonlight.")

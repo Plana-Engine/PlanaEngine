@@ -35,6 +35,7 @@
           "light_indirect_max_saturation": 0.32,
           "light_indirect_skin_saturation": 0.4,
           "light_max_ratio": 0.86,
+          "light_shade_sky_color_blend": 1.0,
           "light_skin_warming_ratio": 1.0,
           "rim_black_surface_scale": 0.3,
           "rim_dark_strength": 0.0,

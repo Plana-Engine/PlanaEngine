@@ -548,7 +548,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
             {"light_indirect_max_value_ratio", 1.5},
             {"cloth_first_shade_amount_ratio", 0.42},
             {"metal_first_shade_softness_ratio", 0.02},
-            {"light_shadow_cool_blend", 0.65},
+            {"light_shade_sky_color_blend", 0.65},
             {"hair_shine_spherical_blend", 0.8},
             {"eyes_through_hair_max_depth_m", 0.22},
             {"light_local_value_preserve_blend", 0.9},
@@ -559,7 +559,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(Toon.Light.IndirectMaxValueRatio == Catch::Approx(1.5f));
     CHECK(Toon.Cloth.FirstShadeAmountRatio == Catch::Approx(0.42f));
     CHECK(Toon.Metal.FirstShadeSoftnessRatio == Catch::Approx(0.02f));
-    CHECK(Toon.Light.ShadowCoolBlend == Catch::Approx(0.65f));
+    CHECK(Toon.Light.ShadeSkyColorBlend == Catch::Approx(0.65f));
 
     const render_extract::ToonComponent Before = Toon;
     for (const core::Json& Bad : {
@@ -569,7 +569,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
              core::Json{{"light_max_ratio", 0.0}},
              core::Json{{"rim_light_facing_blend", 1.5}},
              core::Json{{"rim_fresnel_exponent", 0.1}},
-             core::Json{{"light_shadow_cool_blend", 1.2}},
+             core::Json{{"light_shade_sky_color_blend", 1.2}},
              core::Json{{"eyes_through_hair_max_depth_m", 0.0}},
              core::Json{{"eyes_through_hair_vertical_angle_deg", 2.0}},
              core::Json{{"outline_flatten_view_z_blend", 1.5}},

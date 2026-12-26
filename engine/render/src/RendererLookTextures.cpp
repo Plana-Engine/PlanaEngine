@@ -20,13 +20,8 @@ void WritePixel(std::vector<u8>& PixelsRgba8, u32 Width, u32 X, u32 Y, const cor
 
 // One row per part in each third of the picture: the base color with how far it is lit in alpha, the two shades with
 // how far the first one goes in alpha, and the highlight color.
-std::vector<u8> BakeToonRampAtlas(
-    const std::array<RenderToonRampRow, ToonRampRowCount>& RampRows,
-    const core::Vec3& CoolTint,
-    f32 CoolBlend
-) {
+std::vector<u8> BakeToonRampAtlas(const std::array<RenderToonRampRow, ToonRampRowCount>& RampRows) {
     std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampAtlasHeight * 4ULL, 255u);
-    const core::Vec3 Cool = glm::mix(core::Vec3{1.0f, 1.0f, 1.0f}, CoolTint, CoolBlend);
     for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
         const RenderToonRampRow& RampRow = RampRows[Row];
         const f32 FirstSoft = std::max(RampRow.FirstShadeSoftnessRatio, 1e-3f);
@@ -37,7 +32,7 @@ std::vector<u8> BakeToonRampAtlas(
                 SmoothStep(RampRow.FirstShadeAmountRatio - FirstSoft, RampRow.FirstShadeAmountRatio + FirstSoft, U);
             const f32 First =
                 SmoothStep(RampRow.SecondShadeAmountRatio - SecondSoft, RampRow.SecondShadeAmountRatio + SecondSoft, U);
-            const core::Vec3 Shade = glm::mix(RampRow.SecondShadeTint, RampRow.FirstShadeTint, First) * Cool;
+            const core::Vec3 Shade = glm::mix(RampRow.SecondShadeTint, RampRow.FirstShadeTint, First);
 
             WritePixel(Pixels, ToonRampAtlasWidth, Px, Row, core::Vec4{RampRow.BaseTint, Lit});
             WritePixel(Pixels, ToonRampAtlasWidth, Px, Row + ToonRampRowCount, core::Vec4{Shade, First});
@@ -101,21 +96,16 @@ bool Renderer::ImplState::ReplaceLookTexture(
 }
 
 void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
-    const core::Vec3 CoolTint = glm::max(Toon.Shading.Light.ShadowCoolTint, core::Vec3{0.0f, 0.0f, 0.0f});
-    const f32 CoolBlend = std::clamp(Toon.Shading.Light.ShadowCoolBlend, 0.0f, 1.0f);
-    if (LookTextures.ToonRampAtlas.IsValid() && LookTextures.BakedToonRampRows == Toon.RampRows &&
-        LookTextures.BakedToonCoolTint == CoolTint && LookTextures.BakedToonCoolBlend == CoolBlend) {
+    if (LookTextures.ToonRampAtlas.IsValid() && LookTextures.BakedToonRampRows == Toon.RampRows) {
         return;
     }
     if (ReplaceLookTexture(
             LookTextures.ToonRampAtlas,
             core::UVec2{ToonRampAtlasWidth, ToonRampAtlasHeight},
-            BakeToonRampAtlas(Toon.RampRows, CoolTint, CoolBlend),
+            BakeToonRampAtlas(Toon.RampRows),
             "ToonRampLutAtlas"
         )) {
         LookTextures.BakedToonRampRows = Toon.RampRows;
-        LookTextures.BakedToonCoolTint = CoolTint;
-        LookTextures.BakedToonCoolBlend = CoolBlend;
         ++LookTextures.ToonRampBakeCount;
     }
 }

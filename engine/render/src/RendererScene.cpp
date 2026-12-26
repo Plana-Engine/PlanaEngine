@@ -332,6 +332,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     Globals.ToonRampAtlasBindless = LookTextures.ToonRampAtlas.BindlessIndex;
     Globals.ToonMatCapBindless = LookTextures.ToonMatCap.BindlessIndex;
     Globals.ToonScreenAoStrength = Toon.Light.ScreenAoStrength;
+    Globals.ToonShadeSkyColorBlend = Toon.Light.ShadeSkyColorBlend;
 }
 
 bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {

@@ -42,7 +42,7 @@
             },
             {
               "name": "sunset",
-              "color": [1, 0.72, 0.5],
+              "color": [1, 0.58, 0.32],
               "ev100": 11.4,
               "height": 26,
               "illuminance_lux": 9000,
@@ -64,7 +64,7 @@
             },
             {
               "name": "backlight",
-              "color": [1, 0.82, 0.64],
+              "color": [1, 0.66, 0.36],
               "ev100": 11.4,
               "height": 20,
               "illuminance_lux": 20000,

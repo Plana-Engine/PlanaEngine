@@ -637,6 +637,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
 
     float FineStrand = 0.0;
+    float SkyShine = 0.0;
     if (IsFabric) {
         float NdotV = saturate(dot(N, S.V));
         float SheenMask = Control.SpecularAndRimMask * Control.SubResponseMask;
@@ -660,8 +661,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                     float3(0.2126, 0.7152, 0.0722));
             const float Fresnel = 0.05 + 0.4 * pow(1.0 - NdotV, 3.0);
             const float DrawnShine =
-                0.1 * smoothstep(0.38, 0.8, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
-            Diffuse += (Reflected * Reflected * Fresnel + DrawnShine) * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
+                0.12 * smoothstep(0.38, 0.72, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
+            SkyShine = (Reflected * Reflected * Fresnel + DrawnShine) * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
         }
     }
 
@@ -734,7 +735,13 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float2 Direction = float2(ViewN.x, -ViewN.y) / ViewNLength;
             const float BackLit = saturate(dot(S.L, -S.V));
             const float BackLitSquared = BackLit * BackLit;
-            float RimWidthScale = Control.SpecularAndRimMask * (1.0 + BackLitSquared);
+            float3 ViewL = mul(Globals.CameraRelativeView, float4(S.L, 0.0)).xyz;
+            float2 ScreenL = float2(ViewL.x, -ViewL.y);
+            float ScreenLLength = length(ScreenL);
+            const float TowardLight = dot(Direction, ScreenL / max(ScreenLLength, 1e-4));
+            // The edge swells where it faces the light and thins out around the form, like a brush stroke.
+            float RimWidthScale = Control.SpecularAndRimMask * (1.0 + BackLitSquared) *
+                                  lerp(1.0, smoothstep(-0.9, 0.9, TowardLight) * 1.3, BackLitSquared);
             float2 Offset =
                 Direction * (Globals.ToonRimParams.x * RimWidthScale) * DistanceScale * InverseViewport;
             float SceneDepth = SampleToonSceneViewDepth(Globals, ScreenUv + Offset);
@@ -745,11 +752,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                 smoothstep(Threshold * 0.5, Threshold * 1.5, SceneDepth - ViewDepth) *
                 saturate(ViewNLength * 1.5) * FresnelGate;
             float SideScale = lerp(Globals.ToonRimParams.z, 1.0, RampLit);
-            float3 ViewL = mul(Globals.CameraRelativeView, float4(S.L, 0.0)).xyz;
-            float2 ScreenL = float2(ViewL.x, -ViewL.y);
-            float ScreenLLength = length(ScreenL);
-            float Facing =
-                smoothstep(-0.1 - 0.7 * BackLit, 0.5, dot(Direction, ScreenL / max(ScreenLLength, 1e-4)));
+            float Facing = smoothstep(-0.1 - 0.7 * BackLit, 0.5, TowardLight);
             float FacingMask = lerp(1.0, Facing, saturate(ScreenLLength * 2.0) * Globals.ToonLightLimitParams.y);
             // At a grazing angle a surface mirrors the light instead of taking its own color, so with the light behind,
             // black cloth gets as bright an edge as pale skin.
@@ -825,6 +828,21 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 Ambient = lerp(SurfaceColor, SurfaceColor * BaseTint, RampLit) * AmbientLight *
                      (lerp(1.0, EffectiveAo, 0.5) * ScreenAo);
 
-    return Diffuse * DirectLight + (Specular + Rim) * (DirectLight + AmbientLight * 0.5) + Ambient +
+    // Light that reaches the shade comes from the sky, so the shade takes the sky's color at the light's own brightness.
+    const float3 Luma = float3(0.2126, 0.7152, 0.0722);
+    const float3 SkyLight = AmbientLight * (dot(DirectLight, Luma) / max(dot(AmbientLight, Luma), 1e-6));
+    Diffuse *= lerp(DirectLight, SkyLight, Globals.ToonShadeSkyColorBlend * (1.0 - RampLit));
+
+    // Past display white an edge loses the light's color, so it stops there.
+    Rim *= DirectLight + AmbientLight * 0.5;
+    Rim *= min(1.0, 1.15 * LightMax / max(max(Rim.r, max(Rim.g, Rim.b)), 1e-6));
+
+    if (SkyShine > 0.0) {
+        // Smooth cloth and leather mirror the sky, so their shine has its color and not that of the sun.
+        Rim += SkyShine * SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, reflect(-S.V, N)) *
+               (dot(DirectLight + AmbientLight, Luma) / max(dot(AmbientLight, Luma), 1e-6));
+    }
+
+    return Diffuse + Specular * (DirectLight + AmbientLight * 0.5) + Rim + Ambient +
            S.Emissive;
 }

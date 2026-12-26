@@ -273,8 +273,7 @@ struct ToonLightParams {
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
     f32 IndirectMaxValueRatio = 1.25f;
-    core::Vec3 ShadowCoolTint{0.78f, 0.84f, 1.0f};
-    f32 ShadowCoolBlend = 0.0f;
+    f32 ShadeSkyColorBlend = 0.0f;
     f32 SkinWarmingRatio = 0.0f;
     f32 ScreenAoStrength = 0.5f;
     f32 LocalValuePreserveBlend = 0.80f;

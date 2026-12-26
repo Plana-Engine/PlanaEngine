@@ -190,6 +190,7 @@ struct GpuSceneGlobals {
     u32 ToonMatCapBindless = InvalidBindlessIndex;
     u32 PrepassDepthBindless = InvalidBindlessIndex;
     f32 ToonScreenAoStrength = 0.5f;
+    f32 ToonShadeSkyColorBlend = 0.0f;
 
     u32 LocalLightBufferBindless = InvalidBindlessIndex;
     u32 ClusterGridBindless = InvalidBindlessIndex;
