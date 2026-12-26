@@ -900,12 +900,16 @@ struct WaterRipplesPushConstants {
     f32 Reserved0 = 0.0f;
 };
 
+static const u32 PrecipitationRain = 0u;
+static const u32 PrecipitationSnow = 1u;
+static const u32 PrecipitationSplash = 2u;
+
 struct PrecipitationPushConstants {
     Vec4 TravelAndBoxM = {0.0f, 0.0f, 0.0f, 16.0f};
     Vec4 VelocityAndStreakSec = {0.0f, -8.0f, 0.0f, 0.02f};
     u32 GlobalsBufferBindless = 0;
     u32 DepthTextureBindless = 0;
-    u32 IsSnow = 0;
+    u32 Shape = 0;
     f32 RadiusM = 0.001f;
     f32 Opacity = 1.0f;
     f32 NearestM = 0.0f;

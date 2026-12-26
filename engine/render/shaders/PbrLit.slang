@@ -722,6 +722,7 @@ SurfaceDecals ApplyDecals(
     }
     WeatheredSurface Weathered;
     Weathered.Snow = 0.0;
+    float Soaked = 1.0;
     if (max(Globals.GroundWetness, Globals.SnowCover) > 0.0 && !ShadesGlass) {
         const float PixelM = max(length(PositionDx), length(PositionDy));
         Weathered = EvaluateWeatheredSurface(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N,
@@ -729,6 +730,7 @@ SurfaceDecals ApplyDecals(
         if (Weathered.Wetness > Decals.Blend.Wetness) {
             Decals.Blend.Wetness = Weathered.Wetness;
             Decals.Blend.WaterNormal = Weathered.WaterNormal;
+            Soaked = Weathered.Soaked;
         }
     }
     if (Decals.Blend.Wetness > 0.0) {
@@ -737,7 +739,7 @@ SurfaceDecals ApplyDecals(
         Surface.N = Wet.N;
         Surface.Roughness = Wet.Roughness;
         Surface.BaseColor.rgb *= Wet.Darkening;
-        Decals.WetDarkening = Wet.Darkening;
+        Decals.WetDarkening = pow(Wet.Darkening, Soaked);
         Decals.WaterCoverage = Wet.WaterCoverage;
     }
     if (Weathered.Snow > 0.0) {

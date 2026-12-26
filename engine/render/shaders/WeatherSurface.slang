@@ -62,12 +62,13 @@ float2 RainRingSlope(float2 WrappedXzM, float TimeSec, float RainMmPerHour) {
 
 struct WeatheredSurface {
     float Wetness; // as WetTheSurface takes it
+    float Soaked; // share of the darkening of a soaked surface that rain brings
     float3 WaterNormal;
     float Snow; // share of the surface under snow
     float3 SnowNormal;
 };
 
-static const float3 SnowColor = float3(0.84, 0.87, 0.92);
+static const float3 SnowColor = float3(0.87, 0.88, 0.90);
 static const float SnowRoughness = 0.82;
 
 float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
@@ -89,11 +90,13 @@ float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
     return normalize(GeomN - float3(Slope.x, 0.0, Slope.y));
 }
 
-// What the weather leaves on a surface at P. KeepsSnow is false for what moves by itself, such as a character.
+// What the weather leaves on a surface at P. KeepsSnow is false for what moves by itself, such as a character; it does
+// not stand in the rain long enough to soak either.
 WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, float3 GeomN, float3 N, float PixelM,
                                           bool KeepsSnow) {
     WeatheredSurface Out;
     Out.Wetness = 0.0;
+    Out.Soaked = KeepsSnow ? 0.5 : 0.2;
     Out.WaterNormal = float3(0.0, 1.0, 0.0);
     Out.Snow = 0.0;
     Out.SnowNormal = N;
@@ -110,11 +113,11 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
     const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
     if (IsWet) {
         static const float RainedOnWetness = 0.85;
-        const float Upward = saturate(GeomN.y * 0.5 + 0.8);
+        const float Upward = saturate(GeomN.y * 0.6 + 0.4);
         Out.Wetness = Globals.GroundWetness * Open * RainedOnWetness * Upward;
         if (Globals.PuddleFill > 0.0 && GeomN.y > 0.98 && Open > 0.6) {
-            const float Hollow = GroundNoise(WrappedXzM, 4.0, 1u) * 0.55 + GroundNoise(WrappedXzM, 1.0, 2u) * 0.3 +
-                                 GroundNoise(WrappedXzM, 0.25, 3u) * 0.15;
+            const float Hollow = GroundNoise(WrappedXzM, 4.0, 1u) * 0.7 + GroundNoise(WrappedXzM, 1.0, 2u) * 0.24 +
+                                 GroundNoise(WrappedXzM, 0.25, 3u) * 0.06;
             const float Shore = lerp(0.85, 0.57, Globals.PuddleFill);
             Out.Wetness = lerp(Out.Wetness, 1.0, smoothstep(Shore - 0.05, Shore, Hollow));
             if (Globals.RainMmPerHour > 0.0 && Hollow > Shore - 0.02) {

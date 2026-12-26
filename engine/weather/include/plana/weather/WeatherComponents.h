@@ -50,7 +50,7 @@ struct WeatherTuningParams {
     WeatherConditions Clear{};
     WeatherConditions Cloudy{.CloudCover = 0.55f, .CloudTransmittance = 0.5f, .WindSpeedMps = 1.0f};
     WeatherConditions Overcast{.CloudCover = 1.0f, .CloudTransmittance = 0.3f, .WindSpeedMps = 1.0f};
-    WeatherConditions Fog{.CloudCover = 0.9f, .CloudTransmittance = 0.4f, .FogDensityPerM = 0.045f};
+    WeatherConditions Fog{.CloudCover = 1.0f, .CloudTransmittance = 0.5f, .FogDensityPerM = 0.045f};
     WeatherConditions Rain{
         .CloudCover = 1.0f,
         .CloudTransmittance = 0.2f,
@@ -68,14 +68,14 @@ struct WeatherTuningParams {
     };
     WeatherConditions Snow{
         .CloudCover = 1.0f,
-        .CloudTransmittance = 0.35f,
+        .CloudTransmittance = 0.5f,
         .SnowMmPerHour = 2.0f,
         .FogDensityPerM = 0.005f,
         .WindSpeedMps = 0.7f,
     };
     WeatherConditions Blizzard{
         .CloudCover = 1.0f,
-        .CloudTransmittance = 0.25f,
+        .CloudTransmittance = 0.4f,
         .SnowMmPerHour = 8.0f,
         .FogDensityPerM = 0.03f,
         .WindSpeedMps = 9.0f,
@@ -83,7 +83,7 @@ struct WeatherTuningParams {
     WeatherConditions Sandstorm{
         .CloudCover = 0.6f,
         .CloudTransmittance = 0.4f,
-        .DustDensityPerM = 0.035f,
+        .DustDensityPerM = 0.05f,
         .WindSpeedMps = 12.0f,
     };
 

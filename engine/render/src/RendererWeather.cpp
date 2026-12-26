@@ -35,19 +35,22 @@ struct DropLayer {
     const char* PassName;
     f32 BoxM;
     u32 MostDrops;
-    f32 NearestM;
+    f32 NearestRainM;
+    f32 NearestSnowM;
 };
 
 constexpr std::array<DropLayer, 2> DropLayers{{
-    {.PassName = "PrecipitationNearPass", .BoxM = 16.0f, .MostDrops = 12000, .NearestM = 0.3f},
-    {.PassName = "PrecipitationFarPass", .BoxM = 64.0f, .MostDrops = 24000, .NearestM = 7.0f},
+    {.PassName = "PrecipitationNearPass", .BoxM = 16.0f, .MostDrops = 16000, .NearestRainM = 0.3f, .NearestSnowM = 1.2f},
+    {.PassName = "PrecipitationFarPass", .BoxM = 64.0f, .MostDrops = 32000, .NearestRainM = 7.0f, .NearestSnowM = 7.0f},
 }};
+constexpr f32 SplashBoxM = 24.0f;
+constexpr u32 MostSplashes = 5000;
 constexpr f32 MostRainMmPerHour = 40.0f;
 constexpr f32 MostSnowMmPerHour = 8.0f;
 
-[[nodiscard]] u32 DropCountFor(const DropLayer& Layer, f32 AmountMmPerHour, f32 MostMmPerHour) {
+[[nodiscard]] u32 DropCountFor(u32 MostDrops, f32 AmountMmPerHour, f32 MostMmPerHour) {
     return static_cast<u32>(
-        static_cast<f32>(Layer.MostDrops) * std::sqrt(std::clamp(AmountMmPerHour / MostMmPerHour, 0.0f, 1.0f))
+        static_cast<f32>(MostDrops) * std::sqrt(std::clamp(AmountMmPerHour / MostMmPerHour, 0.0f, 1.0f))
     );
 }
 
@@ -158,6 +161,18 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
         return;
     }
     const RenderWeatherSettings& Falling = ActiveScene.Weather;
+    AddPrecipitationPass(
+        F,
+        "PrecipitationSplashPass",
+        PrecipitationPushConstants{
+            .TravelAndBoxM = core::Vec4{0.0f, 0.0f, 0.0f, SplashBoxM},
+            .VelocityAndStreakSec = core::Vec4{Falling.RainVelocityMps, 0.0f},
+            .Shape = PrecipitationSplash,
+            .RadiusM = 0.03f,
+            .Opacity = 0.6f,
+        },
+        DropCountFor(MostSplashes, Falling.RainMmPerHour, MostRainMmPerHour)
+    );
     for (const DropLayer& Layer : DropLayers) {
         AddPrecipitationPass(
             F,
@@ -167,22 +182,22 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
                 .VelocityAndStreakSec = core::Vec4{Falling.RainVelocityMps, 1.0f / 48.0f},
                 .RadiusM = 0.0011f,
                 .Opacity = 0.5f,
-                .NearestM = Layer.NearestM,
+                .NearestM = Layer.NearestRainM,
             },
-            DropCountFor(Layer, Falling.RainMmPerHour, MostRainMmPerHour)
+            DropCountFor(Layer.MostDrops, Falling.RainMmPerHour, MostRainMmPerHour)
         );
         AddPrecipitationPass(
             F,
             Layer.PassName,
             PrecipitationPushConstants{
                 .TravelAndBoxM = core::Vec4{Falling.SnowTravelM, Layer.BoxM},
-                .VelocityAndStreakSec = core::Vec4{Falling.SnowVelocityMps, 1.0f / 100.0f},
-                .IsSnow = 1u,
-                .RadiusM = 0.006f,
+                .VelocityAndStreakSec = core::Vec4{Falling.SnowVelocityMps, 1.0f / 250.0f},
+                .Shape = PrecipitationSnow,
+                .RadiusM = 0.0045f,
                 .Opacity = 0.95f,
-                .NearestM = Layer.NearestM,
+                .NearestM = Layer.NearestSnowM,
             },
-            DropCountFor(Layer, Falling.SnowMmPerHour, MostSnowMmPerHour)
+            DropCountFor(Layer.MostDrops, Falling.SnowMmPerHour, MostSnowMmPerHour)
         );
     }
 }
