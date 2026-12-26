@@ -253,7 +253,11 @@ TEST_CASE("Baked aging decides where the layered surface wears", "[render][shade
     const auto CookSurface = [&](const std::string& Name, u8 Mask) {
         const std::filesystem::path TextureFile = GameContentRoot / "textures" / (Name + ".png");
         const std::filesystem::path MaterialFile = GameContentRoot / "materials" / (Name + ".material.json");
-        const render::ImageRgba8 Texture{.Width = 16u, .Height = 16u, .Pixels = std::vector<u8>(16u * 16u * 4u, Mask)};
+        const render::ImageRgba8 Texture{
+            .Width = 16u,
+            .Height = 16u,
+            .Pixels = std::vector<u8>(usize{16} * 16u * 4u, Mask)
+        };
         std::filesystem::create_directories(TextureFile.parent_path());
         REQUIRE(render::SavePng(TextureFile, Texture));
         REQUIRE(
