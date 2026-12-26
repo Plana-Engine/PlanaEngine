@@ -75,7 +75,9 @@ public:
     [[nodiscard]] ShownThumbnail Show(const std::string& Name, EditorShell& Shell) const;
     [[nodiscard]] std::optional<u64> FindContentHash(const std::string& Name) const;
     [[nodiscard]] usize CountReady() const noexcept;
-    [[nodiscard]] std::string GetExecutablePath() const;
+    [[nodiscard]] const std::string& GetExecutablePath() const noexcept {
+        return Executable;
+    }
 
 private:
     // New: not looked for among the saved pictures yet.
@@ -97,7 +99,7 @@ private:
 
     runtime::Runtime& Engine;
     rhi::SamplerHandle Sampler{};
-    std::string GivenExecutable;
+    std::string Executable;
     ThumbnailSize Size;
     std::map<std::string, Picture, std::less<>> Pictures;
     std::unique_ptr<platform::ChildProcess> RenderProcess;

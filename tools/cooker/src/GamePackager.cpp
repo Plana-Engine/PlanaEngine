@@ -219,7 +219,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
             );
         }
     }
-    const core::Result<std::set<std::string>> EngineAssets = FindUsedEngineAssets(
+    const core::Result<UsedEngineAssets> EngineAssets = FindUsedEngineAssets(
         {.EngineContent = EngineContent,
          .GameContent = GameContent,
          .GameSource = Utf8ToPath(Request.GameSourceDirectory)}
@@ -232,9 +232,18 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
         return core::Fail(GameAssets.error());
     }
 
+    platform::PakSource EngineSource{
+        .Alias = "engine",
+        .Directory = PathToUtf8(EngineContent),
+        .SkipFolders = {"local", "cooked", "editor"},
+    };
+    for (const std::string& File : EngineAssets->FilesWithoutAssets) {
+        EngineSource.SkipFiles.insert(File.substr(std::string_view("engine://").size()));
+    }
     platform::PakSource CookedSource{.Alias = "cooked", .Directory = PathToUtf8(EngineContent / "cooked")};
     platform::PakSource GameSource{.Alias = "game", .Directory = PathToUtf8(GameContent), .SkipFolders = {"local"}};
-    if (core::Result<void> Skipped = SkipUnusedCookedFiles(CookedSource, EngineContent, *EngineAssets); !Skipped) {
+    if (core::Result<void> Skipped = SkipUnusedCookedFiles(CookedSource, EngineContent, EngineAssets->CookedPaths);
+        !Skipped) {
         return core::Fail(std::move(Skipped).error());
     }
     if (fs::is_directory(GameContent / "cooked", Ec)) {
@@ -244,7 +253,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     }
     const std::vector<platform::PakSource> Sources{
         {.Alias = "shader", .Directory = PathToUtf8(Bin / "shaders")},
-        {.Alias = "engine", .Directory = PathToUtf8(EngineContent), .SkipFolders = {"local", "cooked", "editor"}},
+        std::move(EngineSource),
         std::move(CookedSource),
         std::move(GameSource),
     };

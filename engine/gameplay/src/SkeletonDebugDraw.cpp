@@ -97,8 +97,8 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
             }
             if (const auto* Feet = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity);
                 Feet != nullptr && Feet->Active && Feet->Weight > 1e-3f) {
-                DrawFootTarget(Debug, Transform, Feet->LeftFootTargetModelM, Feet->LeftFootModelNormal);
-                DrawFootTarget(Debug, Transform, Feet->RightFootTargetModelM, Feet->RightFootModelNormal);
+                DrawFootTarget(Debug, Transform, Feet->LeftFootGroundModelM, Feet->LeftFootModelNormal);
+                DrawFootTarget(Debug, Transform, Feet->RightFootGroundModelM, Feet->RightFootModelNormal);
             }
         }
     );

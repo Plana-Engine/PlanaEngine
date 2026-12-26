@@ -30,6 +30,15 @@ class MigrateScenesTest(unittest.TestCase):
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
+    def test_drops_removed_components(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scene = Path(directory) / "old.scene.json"
+            old = {"entities": [{"components": {"Animator": {}, "FootLock": {"enabled": False}, "CrouchPose": {}}}]}
+            scene.write_text(json.dumps(old), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            migrated = json.loads(scene.read_text(encoding="utf-8"))
+        self.assertEqual(migrated["entities"][0]["components"], {"Animator": {}})
+
     def test_turns_axis_switches_into_a_source_list(self):
         def bindings(axis: dict) -> dict:
             return {"contexts": {"Default": {"axes": {"steer": axis}}}}

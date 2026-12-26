@@ -30,6 +30,7 @@
 #pragma GCC diagnostic pop
 #endif
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <mutex>
@@ -125,6 +126,9 @@ struct BindlessTable {
 
     [[nodiscard]] bool IsRegistered(u32 Index) const noexcept {
         return Index < Registered.size() && Registered[Index];
+    }
+    [[nodiscard]] usize CountRegistered() const noexcept {
+        return static_cast<usize>(std::ranges::count(Registered, true));
     }
 };
 

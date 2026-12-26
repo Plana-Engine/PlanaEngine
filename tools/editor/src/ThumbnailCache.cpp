@@ -8,7 +8,6 @@
 
 #include "EditorShell.h"
 #include "EntityRows.h"
-#include "plana/agent/AiChatRestart.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
@@ -69,17 +68,8 @@ ThumbnailCache::ThumbnailCache(
 )
     : Engine(InRuntime)
     , Sampler(InSampler)
-    , GivenExecutable(std::move(ExecutablePath))
+    , Executable(ExecutablePath.empty() ? platform::GetCurrentExecutablePath() : std::move(ExecutablePath))
     , Size(InSize) {}
-
-std::string ThumbnailCache::GetExecutablePath() const {
-    if (!GivenExecutable.empty()) {
-        return GivenExecutable;
-    }
-    return platform::PathToUtf8(
-        agent::FindRunningExecutable(platform::Utf8ToPath(platform::GetCurrentExecutablePath()))
-    );
-}
 
 ThumbnailCache::~ThumbnailCache() {
     RenderProcess.reset();
@@ -194,7 +184,7 @@ void ThumbnailCache::StartRender(Picture& Entry) {
     const core::Json Request{{"jsonrpc", "2.0"}, {"id", 1}, {"method", Source.Command}, {"params", std::move(Params)}};
     const bool OtherGame = !Source.OtherExecutable.empty();
     platform::ProcessLaunchRequest Launch{
-        .ExecutablePath = OtherGame ? Source.OtherExecutable : GetExecutablePath(),
+        .ExecutablePath = OtherGame ? Source.OtherExecutable : Executable,
         .Arguments = {
             "--render",
             "--no-validation",

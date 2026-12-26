@@ -96,6 +96,7 @@ add_executable(plana_tests)
 target_link_libraries(plana_tests PRIVATE plana_tests_objects)
 plana_add_windows_exe_resources(plana_tests)
 plana_record_build(plana_tests plana_tests)
+plana_link_while_running(plana_tests)
 
 add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe plana_cli)
 
