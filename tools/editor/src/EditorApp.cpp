@@ -174,8 +174,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         PointerDragCancelled = false;
         Timeline.EndDrag();
         const u64 Edits = Editor.RuntimePtr->GetSceneEdits().GetRecordCount();
-        if (std::exchange(EditsInReflections, Edits) != Edits) {
-            Editor.RuntimePtr->TryGetRenderer()->RecaptureReflectionProbes();
+        render::Renderer* const Renderer = Editor.RuntimePtr->TryGetRenderer();
+        if (std::exchange(EditsInReflections, Edits) != Edits && Renderer != nullptr) {
+            Renderer->RecaptureReflectionProbes();
         }
     }
     UpdateRecording();
