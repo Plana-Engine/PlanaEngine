@@ -93,7 +93,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 20> Values{
+    const std::array Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
