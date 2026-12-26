@@ -68,9 +68,7 @@ void EditorSession::ImplState::ReturnToEditing() {
 
 void EditorSession::ImplState::RunActions(const std::vector<ui::UiRequestedAction>& Actions) {
     for (const ui::UiRequestedAction& Action : Actions) {
-        if (!Editor.Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
-            RunShellAction(Action);
-        }
+        ActionHandlers.at(Action.Action)(Action);
     }
 }
 

@@ -24,6 +24,7 @@ add_library(plana_render STATIC
     src/RendererDebugOverlay.cpp
     src/RendererFrame.cpp
     src/RendererIbl.cpp
+    src/SkyAtmosphere.cpp
     src/RendererInitialize.cpp
     src/RendererLocalLights.cpp
     src/RendererLookTextures.cpp
@@ -42,6 +43,7 @@ add_library(plana_render STATIC
     src/RendererResources.cpp
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp
+    src/RendererSea.cpp
     src/RendererShadows.cpp
     src/RendererPanelVisibility.cpp
     src/RendererSunVisibility.cpp

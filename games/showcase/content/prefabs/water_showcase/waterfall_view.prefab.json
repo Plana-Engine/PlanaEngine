@@ -1,0 +1,34 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "waterfall_view",
+  "entities": [
+    {
+      "name": "WaterfallView",
+      "components": {
+        "FreeFlyCamera": {},
+        "Transform": {},
+        "Camera": {
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 12.6
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.05,
+          "color_grading_enabled": true,
+          "color_grading_highlight_tint": [1.03, 1.01, 0.97],
+          "color_grading_saturation": 1.05,
+          "color_grading_shadow_tint": [1.03, 1.0, 0.94]
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 40.0,
+          "near_plane_m": 0.05
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 module SurfaceMaterial;
 
 import PbrCommon;
+import SeaShore;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -24,6 +25,76 @@ public struct WaterRipples {
             Height(PositionXz + Step.xy) - Height(PositionXz - Step.xy),
             Height(PositionXz + Step.yx) - Height(PositionXz - Step.yx)
         ) / (2.0 * WaterRippleCellM);
+    }
+};
+
+public struct SeaSurfacePoint {
+    public float2 Slope; // how much the surface climbs along x and z of the world
+    // Mean square of the slopes too small to see at this distance.
+    public float HiddenSlope;
+    public float Foam;
+    public float2 FlowMps; // of the water that runs up a beach and back, along x and z of the sea
+    public bool IsWater; // false on the beach where the water does not reach now
+};
+
+// The waves of the sea in the scene.
+public struct SeaWaves {
+    public uint3 PatchBindless;
+    public float3 PatchSizesM;
+    public float LevelY; // of the still water, camera-relative
+    public float2 AxisX;
+    public float2 Origin; // camera-relative
+    public SeaShore Shore;
+
+    float2 TurnToWorld(float2 OnSea) {
+        return OnSea.x * AxisX + OnSea.y * float2(-AxisX.y, AxisX.x);
+    }
+
+    float4 PatchWaves(uint Patch, float2 RestM) {
+        return BindlessTextures[NonUniformResourceIndex(PatchBindless[Patch])].Sample(RestM / PatchSizesM[Patch]);
+    }
+
+    // RestM: Uv0 of the sea surface.
+    public SeaSurfacePoint At(float2 RestM, float TimeSec) {
+        SeaSurfacePoint Out;
+        Out.Slope = float2(0.0, 0.0);
+        Out.HiddenSlope = 0.0;
+        Out.Foam = 0.0;
+        Out.FlowMps = float2(0.0, 0.0);
+        Out.IsWater = true;
+        if (any(PatchBindless == 0xFFFFFFFFu)) {
+            return Out;
+        }
+        // Ripples too short to be worked out: the finest patch again, smaller, and pushed on because its waves would
+        // run too slowly at that size.
+        const ShoreWater Beach = Shore.At(RestM, 0.0);
+        const float3 PatchesLeft = SeaShore.WindWavesLeft(Beach.DepthM);
+        const float2 Ripples = PatchWaves(SeaPatchCount - 1u, RestM * 5.3 + float2(0.0, 1.6) * TimeSec).xy;
+        float2 Slope = 0.6 * smoothstep(-0.05, 0.3, Beach.DepthM) * Ripples;
+        for (uint Patch = 0u; Patch < SeaPatchCount; ++Patch) {
+            const float4 Waves = PatchWaves(Patch, RestM);
+            const float Left = PatchesLeft[Patch];
+            Slope += Left * Waves.xy;
+            Out.HiddenSlope += Left * Left * max(Waves.w - dot(Waves.xy, Waves.xy), 0.0);
+            Out.Foam += Left * Waves.z;
+        }
+        if (Beach.DepthM < 1000.0) {
+            const float StepM = max(0.06, 0.5 * length(fwidth(RestM)));
+            const float Here = ShoreSurfaceHeightM(Beach, 0.0);
+            const float2 Around = float2(
+                ShoreSurfaceHeightM(Shore.At(RestM + float2(StepM, 0.0), 0.0), 0.0),
+                ShoreSurfaceHeightM(Shore.At(RestM + float2(0.0, StepM), 0.0), 0.0)
+            );
+            Slope += clamp((Around - Here) / StepM, -1.4, 1.4);
+            const float Broken =
+                (max(Out.Foam, Beach.Foam) + 0.5 * Beach.Roller) * smoothstep(-0.02, 0.06, Beach.DepthM);
+            Out.Foam = max(Broken, Beach.SheetFoam * (1.0 - smoothstep(0.05, 0.35, Beach.DepthM)));
+            Out.FlowMps = Beach.SheetVelocityMps * (1.0 - smoothstep(0.02, 0.3, Beach.DepthM));
+            Out.IsWater = Beach.DepthM > 0.0 || Beach.BehindEdgeM > 0.0;
+        }
+        Out.Slope = TurnToWorld(Slope);
+        Out.Foam = saturate(Out.Foam);
+        return Out;
     }
 };
 
@@ -58,6 +129,7 @@ public struct SceneBehind {
 
 public struct SurfaceEvaluationInput {
     public WaterRipples Ripples;
+    public SeaWaves Sea;
     public SceneBehind Behind;
     public float2 FragmentUv;
     public float3 CameraRelativePosition;

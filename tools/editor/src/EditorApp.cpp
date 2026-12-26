@@ -5,6 +5,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -335,7 +336,11 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     }
 
     Impl = std::make_unique<ImplState>(Config);
-    if (const core::Result<void> ShellUp = Impl->Editor.Shell.Initialize(TargetRuntime); !ShellUp) {
+    Impl->RegisterActions();
+    const auto ActionNames = std::views::keys(Impl->ActionHandlers);
+    if (const core::Result<void> ShellUp =
+            Impl->Editor.Shell.Initialize(TargetRuntime, {ActionNames.begin(), ActionNames.end()});
+        !ShellUp) {
         PLANA_LOG_ERROR("Editor shell: {}", ShellUp.error().Message);
         Impl->Editor.Shell.Shutdown();
         return false;

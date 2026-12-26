@@ -11,7 +11,7 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
         float SkyLod = log2(float(Width) / 32.0);
         float3 Sky =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
-        return min(Sky, float3(16.0, 16.0, 16.0)) * IblIntensity;
+        return min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * IblIntensity;
     }
     return Globals.SkyHorizonColor.rgb * (0.5 * IblIntensity);
 }

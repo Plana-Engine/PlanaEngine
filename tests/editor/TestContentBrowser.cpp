@@ -5,12 +5,14 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 #include "ContentBrowser.h"
+#include "EditorSessionState.h"
 #include "EditorShell.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
@@ -49,7 +51,10 @@ TEST_CASE("plana::editor Content Browser shows added, changed and deleted files 
     {
         agent::EditorCommandRegistry Commands(Engine);
         editor::EditorShell Shell;
-        REQUIRE(Shell.Initialize(Engine));
+        editor::EditorSession::ImplState Session{editor::EditorConfig{}};
+        Session.RegisterActions();
+        const auto ActionNames = std::views::keys(Session.ActionHandlers);
+        REQUIRE(Shell.Initialize(Engine, {ActionNames.begin(), ActionNames.end()}));
         const rhi::SamplerHandle Sampler = Engine.TryGetRenderer()->GetDevice().CreateSampler({});
         editor::ContentBrowserPanel Browser(Commands, Shell, Sampler, "no_such_program");
 
