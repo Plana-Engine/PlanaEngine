@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -51,6 +52,7 @@
 #include "plana/water/Water.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/PlayerSettings.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
@@ -106,6 +108,8 @@ struct Runtime::Impl {
     // file does not hold (the player's character).
     bool SceneAwaitsTick = true;
     bool SceneStarted = false;
+    // The edit count of the scene the navigation mesh was built from.
+    u64 NavigationEditCount = 0;
     RuntimeStats Stats{};
     FrameHistory Frames;
     core::JobSystem Jobs;
@@ -116,7 +120,7 @@ struct Runtime::Impl {
     platform::FileWatcher ShaderWatcher;
     std::unique_ptr<AssetRecooker> GameRecooker;
     std::unique_ptr<AssetRecooker> EngineRecooker;
-    std::map<std::string, std::string> ReloadFailures;
+    std::map<std::string, std::string> FileProblems;
     asset::AssetManager Assets;
     world::World ActiveWorld;
     u32 LocalPlayers = 1;
@@ -132,6 +136,7 @@ struct Runtime::Impl {
         .Watcher = Watcher,
         .Particles = Particles,
         .ActiveWorld = ActiveWorld,
+        .OpenScenePath = WatchedSceneLogicalPath,
     }};
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
@@ -265,6 +270,7 @@ struct Runtime::Impl {
         }
     };
     InputRecordingState Recording;
+    void NoteUnrepeatedChange(std::string_view What);
 
     struct ReplayState {
         ReplayPhase Phase = ReplayPhase::Idle;
@@ -318,6 +324,19 @@ struct Runtime::Impl {
     void ResetAfterWorldReplacement();
     void SetRandomSeed(u64 Seed);
     void ChooseRandomSeed();
+    void SetSceneEdits(world::SceneEditSet Edits);
+    // The open scene, its file as last read, with these edits on it.
+    [[nodiscard]] core::Result<world::EditedScene> ReadEditedScene(const world::SceneEditSet& Edits) const;
+    [[nodiscard]] core::Result<void> LoadScratchWorld(
+        world::World& Out,
+        const core::Json& Scene,
+        const world::SceneEditSet& InstanceEdits
+    ) const;
+    // What turns From into To, put into the world the game goes on in.
+    [[nodiscard]] core::Result<void> ApplySceneDifference(const world::EditedScene& From, const world::EditedScene& To);
+    // Forgets the edits a file has now.
+    void KeepOnlyUnsaved(std::span<const core::Uuid> Unsaved);
+    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
@@ -363,7 +382,6 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> ReloadTuningFile(const world::TuningSlot& Slot, const core::Json& FileJson);
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
-    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void SendUiAction(const gameplay::UiActionRequest& Request);
@@ -381,7 +399,10 @@ struct Runtime::Impl {
     void UpdateAssetRecook();
     [[nodiscard]] core::Result<void> ReloadLoadedScene(std::string FileText);
     [[nodiscard]] bool ReloadChangedFile(const std::string& Path, const std::string& Text);
+    void NoteFileProblem(const std::string& Path, const std::string& Message);
     void ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded);
+    // While the scene waits to be played, before every tick; Starts is true for the one that begins the play.
+    void PrepareFirstTick(bool Starts);
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
 
     struct FrameClock;
@@ -394,8 +415,13 @@ struct Runtime::Impl {
     [[nodiscard]] FrameClock AdvanceFrameClock();
     [[nodiscard]] std::optional<FrameContext> BeginFrame(const FrameClock& Clock, StageTimes& Stages);
     void PollHotReloadIfDue();
-    void LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
-    void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
+    // Input plays the game; Devices is what the person did, which also flies the Editor's camera.
+    void LatchViewerFrameInput(
+        platform::InputFrame& Input,
+        const platform::InputFrame& Devices,
+        const FrameClock& Clock
+    );
+    void LatchFrameInput(platform::InputFrame& Input, const platform::InputFrame& Devices, const FrameClock& Clock);
     void RunCaptureHooksAndUi();
     enum class CaptureUi : u8 {
         Shown,
@@ -539,6 +565,8 @@ struct Runtime::Impl {
     void RepeatDueChanges();
     void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
+    // A rewind goes back to a world without the edits made since the recording began, but the scene keeps them.
+    [[nodiscard]] core::Result<void> PutLaterEditsIntoWorld(const RecordedStart& Start);
     void CaptureKeyframeIfDue();
     [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
     // The index of the keyframe the world went back to, when one fits.

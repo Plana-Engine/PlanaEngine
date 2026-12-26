@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "PreviewStage.h"
 #include "RuntimeImpl.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
@@ -80,11 +81,31 @@ core::Result<ParticleEffectEdits::OpenEffect*> ParticleEffectEdits::Open(std::st
 core::Result<void> ParticleEffectEdits::Show(std::string_view Path, const OpenEffect& Effect) {
     auto* const Instances = Uses.ActiveWorld.TryGetResource<particles::ParticleInstances>();
     particles::ParticleInstances None;
-    return Uses.Particles.EditEffect(
-        Instances != nullptr ? *Instances : None,
-        Path,
-        Effect.HiddenEmitters.empty() ? Effect.Root : WithoutEmitters(Effect.Root, Effect.HiddenEmitters)
-    );
+    if (core::Result<void> Shown = Uses.Particles.EditEffect(
+            Instances != nullptr ? *Instances : None,
+            Path,
+            Effect.HiddenEmitters.empty() ? Effect.Root : WithoutEmitters(Effect.Root, Effect.HiddenEmitters)
+        );
+        !Shown) {
+        return Shown;
+    }
+    PlayOpenEffectAsItEnds(Path);
+    return {};
+}
+
+core::Result<void> ParticleEffectEdits::TakeFile(std::string_view Path, const core::Json& Root) {
+    if (core::Result<void> Taken = Uses.Particles.GetEffects().FromJson(Path, Root); !Taken) {
+        return Taken;
+    }
+    PlayOpenEffectAsItEnds(Path);
+    return {};
+}
+
+void ParticleEffectEdits::PlayOpenEffectAsItEnds(std::string_view Path) {
+    const auto Effect = Path == Uses.OpenScenePath ? Uses.Particles.GetEffects().GetOrLoad(Path) : nullptr;
+    if (Effect != nullptr) {
+        UpdateParticlePreview(Uses.ActiveWorld, *Effect);
+    }
 }
 
 core::Result<void> ParticleEffectEdits::ReloadFile(std::string_view Path, const core::Json& Root) {
@@ -95,7 +116,7 @@ core::Result<void> ParticleEffectEdits::ReloadFile(std::string_view Path, const 
             "it has unsaved changes here; particle_reset drops them and takes the file"
         );
     }
-    if (core::Result<void> Reloaded = Uses.Particles.GetEffects().FromJson(Path, Root); !Reloaded) {
+    if (core::Result<void> Reloaded = TakeFile(Path, Root); !Reloaded) {
         return Reloaded;
     }
     if (Found != OpenEffects.end()) {
@@ -218,7 +239,7 @@ core::Result<void> ParticleEffectEdits::Reset(std::string_view Path) {
         return core::Fail(Root.error());
     }
     OpenEffects.erase(Found);
-    return Uses.Particles.GetEffects().FromJson(Path, *Root);
+    return TakeFile(Path, *Root);
 }
 
 void ParticleEffectEdits::Forget(std::string_view Path) {

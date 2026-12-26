@@ -141,6 +141,8 @@ struct RuntimeConfig {
     std::string GameContentRootDirectory;
     std::vector<std::string> AssetManifestPaths{"cooked/asset_manifest.json", "game://cooked/asset_manifest.json"};
     std::string InitialScenePath;
+    // An Editor opens an empty world, so the person can pick or repair a scene; a game does not start.
+    bool StartEmptyWithoutInitialScene = false;
     std::string InitialUiScreenPath;
     std::string CaptureDirectory;
     std::string SaveDirectory;
@@ -325,14 +327,15 @@ public:
     [[nodiscard]] bool IsSimulationPaused() const noexcept;
     [[nodiscard]] bool IsGamePaused() const noexcept;
     void RequestSimulationStep(u32 Ticks = 1) noexcept;
+    void DropSimulationSteps() noexcept;
     [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
     static constexpr f64 MinPlaySpeed = 0.05;
     static constexpr f64 MaxPlaySpeed = 4.0;
     void SetPlaySpeed(f64 Speed) noexcept;
     [[nodiscard]] f64 GetPlaySpeed() const noexcept;
     [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
-    // Why each changed file still keeps its old version, by path; a file leaves once it loads.
-    [[nodiscard]] const std::map<std::string, std::string>& GetReloadFailures() const noexcept;
+    // Why each file that is broken or gone is not in use as it is, by path; a file leaves once it loads.
+    [[nodiscard]] const std::map<std::string, std::string>& GetFileProblems() const noexcept;
 
     [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
     // Loads the scene with these edits on it, still unsaved; gives the edited entities the file no longer has.
@@ -352,7 +355,12 @@ public:
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
-    void SetSceneEdits(world::SceneEditSet Edits);
+    // Goes from the open scene's edits to these: the world gets only what differs, so what the game did stays.
+    [[nodiscard]] core::Result<void> ChangeSceneEditsTo(const world::SceneEditSet& Edits);
+    // The edits of the scene Stop returns to, while the game has another scene loaded.
+    [[nodiscard]] const world::SceneEditSet* TryGetEditsOfLeftScene() const noexcept;
+    // The open scene goes on in the file it was just saved to under another name.
+    void ContinueSceneIn(std::string_view LogicalPath, std::span<const core::Uuid> Unsaved);
     // Two when the game went on to another scene than Play began in and both have edits; the one Stop returns to first.
     [[nodiscard]] std::vector<UnsavedScene> ListUnsavedScenes() const;
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
@@ -433,6 +441,8 @@ public:
     [[nodiscard]] const world::World& GetWorld() const noexcept;
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
+    // Writes the tuning to its config file and gives the file's path.
+    [[nodiscard]] core::Result<std::string> SaveTuning(std::string_view Domain);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Domain, const core::Json& FileJson);
     [[nodiscard]] core::Result<void> SendRecordedRequest(std::string_view TypeName, const core::Json& Fields);
 
@@ -518,6 +528,11 @@ private:
 
 void AddUiTextInput(const platform::Platform& Platform, const platform::TextInputFrame& Text, ui::UiInput& Input);
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
+// The pointer's part of a frame for a UI on which it is at PointerPixels; nothing while it is on none.
+[[nodiscard]] ui::UiInput MakeUiPointerInput(
+    const platform::InputFrame& Input,
+    const std::optional<core::Vec2>& PointerPixels
+);
 // ToWindow scales the UI's pixels to the window's points.
 [[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow);
 

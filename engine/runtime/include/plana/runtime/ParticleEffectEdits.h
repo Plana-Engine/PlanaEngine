@@ -42,6 +42,7 @@ public:
         platform::FileWatcher& Watcher;
         particles::ParticleSimulation& Particles;
         world::World& ActiveWorld;
+        const std::string& OpenScenePath;
     };
     explicit ParticleEffectEdits(const Services& InServices)
         : Uses(InServices) {}
@@ -88,6 +89,8 @@ private:
     [[nodiscard]] core::Result<core::Json> ReadFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<OpenEffect*> Open(std::string_view Path);
     [[nodiscard]] core::Result<void> Show(std::string_view Path, const OpenEffect& Effect);
+    [[nodiscard]] core::Result<void> TakeFile(std::string_view Path, const core::Json& Root);
+    void PlayOpenEffectAsItEnds(std::string_view Path);
 
     Services Uses;
     std::map<std::string, OpenEffect, std::less<>> OpenEffects;

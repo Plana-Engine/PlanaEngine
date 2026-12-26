@@ -4,21 +4,31 @@
 //   mode assert:           fails a PLANA_VERIFY
 //   mode abort:            calls std::abort
 //   mode exception:        throws a C++ exception nobody catches
+//   mode heap-corruption: overwrites memory next to a heap block
+//   mode stack-overflow:  overflows the stack of a thread other than the main one
 //   mode relaunch:         crashes after asking for a start with mode `after-<its process number>`
 //   mode after-<number>:   waits for that process to end and writes the path of its crash report to relaunched.txt
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <latch>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 
 #include "plana/core/Assert.h"
+#include "plana/core/Thread.h"
 #include "plana/core/Types.h"
 #include "plana/platform/CrashHandler.h"
 #include "plana/platform/Process.h"
+
+#if defined(_WIN32)
+#include <Windows.h>
+#endif
 
 #if defined(_MSC_VER)
 #define PLANA_TEST_NO_INLINE __declspec(noinline)
@@ -42,6 +52,41 @@ PLANA_TEST_NO_INLINE void CrashProbeFailVerify(plana::i32 Value) {
 
 PLANA_TEST_NO_INLINE void CrashProbeThrow() {
     throw std::runtime_error("crash probe exception");
+}
+
+// The heap finds the damage in a later call, while it holds its own lock.
+PLANA_TEST_NO_INLINE void CrashProbeBreakHeap() {
+#if defined(_WIN32)
+    void* const Block = HeapAlloc(GetProcessHeap(), 0, 64);
+    volatile char* const Header = static_cast<char*>(Block) - 16;
+    for (plana::usize Index = 0; Index < 16; ++Index) {
+        Header[Index] = 'A';
+    }
+    HeapFree(GetProcessHeap(), 0, Block);
+#else
+    // glibc takes its lock only once a second thread runs.
+    std::latch Never(1);
+    const std::jthread Second = plana::core::StartThread([&Never] {
+        Never.wait();
+    });
+    constexpr plana::usize BlockBytes = 4000;
+    constexpr plana::usize BytesOfNextBlock = 16;
+    // The first blocks fill the gaps, so that the last one lies at the end of the heap.
+    for (plana::u32 Block = 0; Block < 200; ++Block) {
+        volatile char* const Memory = static_cast<char*>(std::malloc(BlockBytes));
+        for (plana::usize Index = 0; Block > 100 && Index < BlockBytes + BytesOfNextBlock; ++Index) {
+            Memory[Index] = 'A';
+        }
+    }
+#endif
+}
+
+PLANA_TEST_NO_INLINE plana::i32 CrashProbeRecurse(plana::i32 Depth) {
+    std::array<char, 4096> Memory{};
+    volatile char* const Local = Memory.data();
+    Local[0] = static_cast<char>(Depth);
+    constexpr plana::i32 DeeperThanAnyStack = 1'000'000;
+    return Depth < DeeperThanAnyStack ? CrashProbeRecurse(Depth + 1) + Local[0] : 0;
 }
 
 // Itself crashes afterwards, to show that a started process still reports its own crash.
@@ -74,6 +119,12 @@ int main(int Argc, char** Argv) {
         std::abort();
     } else if (Mode == "exception") {
         CrashProbeThrow();
+    } else if (Mode == "heap-corruption") {
+        CrashProbeBreakHeap();
+    } else if (Mode == "stack-overflow") {
+        plana::core::StartThread([] {
+            return CrashProbeRecurse(0);
+        }).join();
     } else if (Mode == "relaunch") {
         plana::platform::SetCrashRelaunch(
             plana::platform::ProcessLaunchRequest{

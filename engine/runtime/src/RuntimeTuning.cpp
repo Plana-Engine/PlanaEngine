@@ -57,14 +57,44 @@ core::Result<void> Runtime::Impl::WriteTuning(const RepeatedChange& Change) {
         !Written) {
         return Written;
     }
-    RecordRepeatedChange(Change);
+    if (Change.What == RepeatedChange::Kind::TuningReplace) {
+        RecordRepeatedChange(Change);
+        return {};
+    }
+    RepeatedChange Repeated{.What = Change.What, .Name = Change.Name, .Value = core::Json::MakeObject()};
+    for (const auto& [Key, Value] : Change.Value.Members()) {
+        if (!ActiveWorld.FindTuning(Change.Name)->IsViewOption(Key)) {
+            Repeated.Value[Key] = Value;
+        }
+    }
+    const bool ChangesOnlyTheView = Repeated.Value.IsEmpty() && !Change.Value.IsEmpty();
+    if (!ChangesOnlyTheView) {
+        RecordRepeatedChange(std::move(Repeated));
+    }
     return {};
+}
+
+core::Result<std::string> Runtime::SaveTuning(std::string_view Domain) {
+    const world::TuningSlot* const Slot = Self->ActiveWorld.FindTuning(Domain);
+    if (Slot == nullptr) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("no tuning domain '{}'", Domain));
+    }
+    std::string Path = world::TuningFilePath(*Slot);
+    if (core::Result<void> Saved = world::SaveTuningFile(Self->ActiveWorld, Slot->Name, Self->Vfs, Path); !Saved) {
+        return core::Fail(std::move(Saved).error());
+    }
+    // The file is not a change from outside.
+    if (Self->Config.EnableHotReload) {
+        WatchForHotReload(Self->Watcher, Path, Self->Vfs.LooseFilePath(Path));
+    }
+    return Path;
 }
 
 core::Result<void> Runtime::Impl::ReloadTuningFile(const world::TuningSlot& Slot, const core::Json& FileJson) {
     const std::string Name(Slot.Name);
     const core::Json Unsaved = world::FindUnsavedTuningFields(ActiveWorld, Slot);
     if (core::Result<void> Replaced = Owner.ReplaceTuning(Name, FileJson); !Replaced) {
+        ActiveWorld.NoteTuningFileError(Name, Replaced.error().Message);
         return Replaced;
     }
     ActiveWorld.NoteTuningIsAsInFile(Name);

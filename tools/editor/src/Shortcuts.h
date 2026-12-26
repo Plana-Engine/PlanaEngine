@@ -35,6 +35,8 @@ struct KeyChord {
 [[nodiscard]] std::optional<KeyChord> FindPressedChord(const platform::InputFrame& Input);
 // A key that types text or moves something by itself: no Ctrl or Alt, and not a function key.
 [[nodiscard]] bool IsPlainChord(KeyChord Chord);
+// A chord that a text field with the focus uses itself; it has something to take back once it holds text.
+[[nodiscard]] bool IsTextFieldChord(KeyChord Chord, bool HoldsText);
 // True on the frame the chord is pressed. Exact modifiers: F5 does not fire while Ctrl is held.
 [[nodiscard]] bool WasChordPressed(const platform::InputFrame& Input, KeyChord Chord);
 [[nodiscard]] bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord);
@@ -99,7 +101,7 @@ struct EditorShortcut {
     // The key it starts with; EditorKeymap holds the one the person chose.
     KeyChord Chord;
     bool Repeat = false;
-    bool InTextInput = false;
+    bool InDialog = false;
     bool WhileGameHasInput = false;
     // The only way out of a state: Preferences changes its key but never leaves it without one.
     bool Required = false;
@@ -108,15 +110,15 @@ struct EditorShortcut {
 };
 
 // The one list of Editor keys: EditorKeymap starts from it, EditorSession dispatches from it and Editor Preferences
-// lists it. Add an Editor key here, never as a bare key check. Only rows marked InTextInput work while a text box has
-// focus, and only rows marked WhileGameHasInput while the game plays with the input: every other key, function keys
-// included, is then the game's.
+// lists it. Add an Editor key here, never as a bare key check. While a text box has the focus its own keys
+// (IsTextFieldChord) stay with it. Only rows marked InDialog work while a dialog is open, and only rows marked
+// WhileGameHasInput while the game plays with the input: every other key, function keys included, is then the game's.
 inline constexpr std::array<EditorShortcut, 38> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowHelp,
      .Name = "show_help",
      .Group = ShortcutGroup::General,
      .Chord = {.Key = platform::KeyCode::F1},
-     .InTextInput = true,
+     .InDialog = true,
      .Action = "editor.shortcut.show_help"},
     {.Command = ShortcutCommand::SearchCommands,
      .Name = "search_commands",
@@ -142,7 +144,7 @@ inline constexpr std::array<EditorShortcut, 38> EditorShortcuts = {{
      .Name = "save_scene",
      .Group = ShortcutGroup::General,
      .Chord = {.Key = platform::KeyCode::KeyS, .Ctrl = true},
-     .InTextInput = true,
+     .InDialog = true,
      .Action = "editor.shortcut.save_scene"},
     {.Command = ShortcutCommand::CycleVisualization,
      .Name = "next_visualization",
@@ -259,7 +261,6 @@ inline constexpr std::array<EditorShortcut, 38> EditorShortcuts = {{
      .Name = "new_ai_chat",
      .Group = ShortcutGroup::General,
      .Chord = {.Key = platform::KeyCode::KeyN, .Ctrl = true},
-     .InTextInput = true,
      .Action = "editor.shortcut.new_ai_chat"},
     {.Command = ShortcutCommand::ReleaseViewportFocus,
      .Name = "release_game_input",

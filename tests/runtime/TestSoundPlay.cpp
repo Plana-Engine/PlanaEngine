@@ -332,6 +332,47 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
+TEST_CASE("Another cue of a looping ambient sound is heard at once", "[runtime][audio]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Fridge = World.Spawn("Fridge");
+    World.AddOrReplace<world::TransformComponent>(Fridge);
+    World.AddOrReplace<world::AmbientSoundComponent>(Fridge).Cue = core::SoundCuePath(Hum);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    const core::Json HumLength = OnlyStream(Engine)["length_frames"];
+
+    World.TryGet<world::AmbientSoundComponent>(Fridge)->Cue = core::SoundCuePath(Blip);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(OnlyStream(Engine)["length_frames"] != HumLength);
+    World.TryGet<world::AmbientSoundComponent>(Fridge)->Cue = {};
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Stop and a rewind end the sounds that play everywhere too", "[runtime][audio][play_stop][rewind]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    const auto PlayMusic = [&Engine] {
+        Engine.SetSimulationPaused(false);
+        Engine.GetWorld().SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Spatial = false});
+        REQUIRE(Engine.StepFrames(3) == 3ULL);
+        REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    };
+    PlayMusic();
+    REQUIRE(Engine.StopPlay());
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+
+    PlayMusic();
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.RewindTo(0.0));
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+    Engine.Shutdown();
+}
+
 TEST_CASE(
     "A scene change stops the sounds of the old scene and its room reverb; a failed load keeps them",
     "[runtime][audio]"

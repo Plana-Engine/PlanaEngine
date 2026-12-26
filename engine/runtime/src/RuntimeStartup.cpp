@@ -424,6 +424,16 @@ core::Result<void> Runtime::Impl::StartUi() {
 core::Result<void> Runtime::Impl::LoadInitialContent() {
     if (!Config.InitialScenePath.empty()) {
         if (core::Result<void> Loaded = Owner.LoadScene(Config.InitialScenePath); !Loaded) {
+            if (Config.StartEmptyWithoutInitialScene) {
+                NoteFileProblem(Config.InitialScenePath, Loaded.error().Message);
+                PLANA_LOG_ERROR(
+                    "Started with an empty world, because '{}' did not load: {}",
+                    Config.InitialScenePath,
+                    Loaded.error().Message
+                );
+                Owner.ClearWorldScene("empty");
+                return {};
+            }
             return core::Fail(
                 std::move(Loaded).error().WithContext(std::format("initial scene '{}'", Config.InitialScenePath))
             );

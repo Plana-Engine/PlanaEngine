@@ -20,7 +20,7 @@ struct EditKeyName {
     ui::UiEditKey Edit{};
 };
 
-constexpr std::array<EditKeyName, 12> EditKeyNames = {{
+constexpr std::array<EditKeyName, 13> EditKeyNames = {{
     {.Key = platform::KeyCode::KeyA, .Control = true, .Edit = ui::UiEditKey::SelectAll},
     {.Key = platform::KeyCode::KeyC, .Control = true, .Edit = ui::UiEditKey::Copy},
     {.Key = platform::KeyCode::KeyX, .Control = true, .Edit = ui::UiEditKey::Cut},
@@ -33,11 +33,16 @@ constexpr std::array<EditKeyName, 12> EditKeyNames = {{
     {.Key = platform::KeyCode::End, .Edit = ui::UiEditKey::End},
     {.Key = platform::KeyCode::Enter, .Edit = ui::UiEditKey::Submit},
     {.Key = platform::KeyCode::Escape, .Edit = ui::UiEditKey::Cancel},
+    {.Key = platform::KeyCode::Tab, .Edit = ui::UiEditKey::NextField},
 }};
 
 std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Press) {
     for (const EditKeyName& Named : EditKeyNames) {
-        if (Named.Key == Press.Key && (!Named.Control || Press.Control)) {
+        // Enter with another key, such as Alt+Enter, is a shortcut and submits nothing; Ctrl+Tab and Alt+Tab are too.
+        const bool Shortcut = Press.Control || Press.Alt;
+        const bool Ignored = (Named.Edit == ui::UiEditKey::Submit && (Shortcut || Press.Shift)) ||
+            (Named.Edit == ui::UiEditKey::NextField && Shortcut);
+        if (Named.Key == Press.Key && (!Named.Control || Press.Control) && !Ignored) {
             return ui::UiEditPress{.Key = Named.Edit, .Extend = Press.Shift};
         }
     }
@@ -61,6 +66,18 @@ void AddUiTextInput(const platform::Platform& Platform, const platform::TextInpu
 
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
     AddUiTextInput(Platform, Platform.TakeTextInput(), Input);
+}
+
+ui::UiInput MakeUiPointerInput(const platform::InputFrame& Input, const std::optional<core::Vec2>& PointerPixels) {
+    using platform::KeyCode;
+    return ui::UiInput{
+        .PointerPresent = PointerPixels.has_value(),
+        .PointerPixels = PointerPixels.value_or(core::Vec2{0.0f, 0.0f}),
+        .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
+        .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
+        .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft) && !Input.FocusLost,
+        .WheelSteps = PointerPixels.has_value() ? Input.ScrollDelta : 0.0f,
+    };
 }
 
 platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow) {
@@ -95,7 +112,7 @@ void Runtime::Impl::SendUiAction(const gameplay::UiActionRequest& Request) {
 
 void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     PointerOverUi = false;
-    if (ViewerCamera.Enabled || (SimulationInputSuppressed && !Input.Injected)) {
+    if (ViewerCamera.Enabled || (SimulationInputSuppressed && !Input.ForGame)) {
         Ui->HandleInput(ui::UiInput{});
         UiTakesAllInput = false;
         SetUiTextInput({});
@@ -106,23 +123,15 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     const auto Pressed = [&](core::StringId Action) {
         return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
     };
-    const std::optional<core::Vec2> PointerInView = FindPointerInGameView(Input);
     const platform::KeySet OfferedPresses = Input.KeysPressed;
-    ui::UiInput UiFrameInput{
-        .PointerPresent = PointerInView.has_value(),
-        .PointerPixels = PointerInView.value_or(core::Vec2{0.0f, 0.0f}),
-        .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
-        .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
-        .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
-        .WheelSteps = Input.ScrollDelta,
-        .UpPressed = Pressed(platform::UiUpAction),
-        .DownPressed = Pressed(platform::UiDownAction),
-        .LeftPressed = Pressed(platform::UiLeftAction),
-        .RightPressed = Pressed(platform::UiRightAction),
-        .ConfirmPressed = Pressed(platform::UiConfirmAction),
-        .CancelPressed = Pressed(platform::UiCancelAction),
-        .GamepadInUse = LastInputDevice == platform::InputDeviceKind::Gamepad,
-    };
+    ui::UiInput UiFrameInput = MakeUiPointerInput(Input, FindPointerInGameView(Input));
+    UiFrameInput.UpPressed = Pressed(platform::UiUpAction);
+    UiFrameInput.DownPressed = Pressed(platform::UiDownAction);
+    UiFrameInput.LeftPressed = Pressed(platform::UiLeftAction);
+    UiFrameInput.RightPressed = Pressed(platform::UiRightAction);
+    UiFrameInput.ConfirmPressed = Pressed(platform::UiConfirmAction);
+    UiFrameInput.CancelPressed = Pressed(platform::UiCancelAction);
+    UiFrameInput.GamepadInUse = LastInputDevice == platform::InputDeviceKind::Gamepad;
     TakeUiTextInput(PlatformLayer, UiFrameInput);
     AddUiTextInput(PlatformLayer, Input.Text, UiFrameInput);
     const ui::UiInputUse Used = Ui->HandleInput(UiFrameInput);
