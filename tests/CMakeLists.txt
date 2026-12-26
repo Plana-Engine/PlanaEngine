@@ -169,6 +169,9 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME plana_${SCRIPT_NAME}_test COMMAND "${Python3_EXECUTABLE}" -B "${SCRIPT_PATH}")
         set_tests_properties(plana_${SCRIPT_NAME}_test PROPERTIES ENVIRONMENT "PYTHONIOENCODING=cp949;PYTHONUTF8=0")
     endforeach()
+    if(TARGET plana_cooker)
+        set_property(TEST plana_cook_rebuild_test APPEND PROPERTY ENVIRONMENT "PLANA_COOKER=$<TARGET_FILE:plana_cooker>")
+    endif()
     add_test(
         NAME plana_localization_check
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check/check_localization.py" --quiet

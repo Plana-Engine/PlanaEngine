@@ -208,7 +208,7 @@ void SolveFootPlacement(
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
 ) {
-    const u32 IkGroundMask = Physics.LayerBit(physics::DefaultPhysicsLayer);
+    const u32 IkGroundMask = Physics.WallLayerMask();
     world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
     world::EntityId ProbedEntity{};
     const anim::FootGroundProbe ProbeGround = [&](const core::WorldPosition64& Origin, f64 DistanceM) {

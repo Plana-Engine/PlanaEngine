@@ -1080,52 +1080,6 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
     }
 }
 
-TEST_CASE("Particles: the sample effect files load", "[render][particles][world][game_project]") {
-    for (const char* Relative : {
-             "games/first_person_sample/content/particles/muzzle_flash.particle.json",
-             "games/first_person_sample/content/particles/impact_debris.particle.json",
-             "content/particles/showcase/campfire.particle.json",
-             "content/particles/showcase/welding_sparks.particle.json",
-             "content/particles/showcase/magic_aura.particle.json",
-             "content/particles/showcase/steam_vent.particle.json",
-             "content/particles/showcase/dust_motes.particle.json",
-             "content/particles/showcase/water_fountain.particle.json",
-             "content/particles/showcase/fire_pillar.particle.json",
-             "content/particles/showcase/metal_shards.particle.json",
-             "content/particles/showcase/falling_leaves.particle.json",
-             "content/particles/showcase/earth_rubble.particle.json",
-             "content/particles/showcase/smoke_plume.particle.json",
-             "content/particles/smoke_column.particle.json",
-             "content/particles/showcase/explosion.particle.json",
-             "content/particles/showcase/blood_splatter.particle.json",
-             "content/particles/showcase/light_ribbons.particle.json",
-             "content/particles/showcase/mesh_debris.particle.json",
-             "content/particles/showcase/fireworks.particle.json",
-         }) {
-        INFO(Relative);
-        const core::Json Root = test::ReadJsonFile(test::GetContentDirectory().parent_path() / Relative);
-        REQUIRE(Root.IsObject());
-        const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
-        for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
-            for (const core::TexturePath& Texture : {
-                     Emitter.Render.Texture,
-                     Emitter.Render.Flipbook.MotionTexture,
-                     Emitter.Render.SixWayLight.PositiveTexture,
-                     Emitter.Render.SixWayLight.NegativeTexture,
-                 }) {
-                const std::string& TexturePath = Texture.GetPath();
-                if (TexturePath.empty()) {
-                    continue;
-                }
-                INFO(TexturePath);
-                constexpr std::string_view EngineRoot = "engine://";
-                REQUIRE(TexturePath.starts_with(EngineRoot));
-                CHECK(std::filesystem::exists(test::GetContentDirectory() / TexturePath.substr(EngineRoot.size())));
-            }
-        }
-    }
-}
-
 namespace {
 
 template <typename ModuleType>

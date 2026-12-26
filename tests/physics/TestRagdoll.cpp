@@ -304,6 +304,52 @@ TEST_CASE("Ragdoll joints swing loosely, and a tuning change reaches a falling r
     CHECK(MeasureLargestBendDeg(true) < 25.0f);
 }
 
+TEST_CASE("A character stands on its own in the tick its ragdoll ends getting up", "[physics][ragdoll]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-ragdoll-get-up";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    runtime::Runtime Engine;
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    world::World& W = Engine.GetWorld();
+    const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+
+    const auto StartGettingUp = [&] {
+        W.SendRequest(physics::RagdollActivateRequest{.Target = W.MakeRef(Hero)});
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        W.SendRequest(physics::RagdollRecoverRequest{.Target = W.MakeRef(Hero)});
+        REQUIRE(Engine.StepFrame());
+        REQUIRE(RagdollRunOf(W, Hero).IsRecovering());
+        REQUIRE(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::RecoveringFromRagdoll);
+    };
+
+    StartGettingUp();
+    u32 RecoveringTicks = 0;
+    while (RagdollRunOf(W, Hero).IsRecovering() && RecoveringTicks < 600) {
+        REQUIRE(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::RecoveringFromRagdoll);
+        REQUIRE(Engine.StepFrame());
+        ++RecoveringTicks;
+    }
+    const f32 GetUpDurationSec = W.Get<physics::RagdollComponent>(Hero).GetUpDurationSec;
+    CHECK(static_cast<f32>(RecoveringTicks) / 60.0f == Catch::Approx(GetUpDurationSec).margin(1.5f / 60.0f));
+    CHECK(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::Grounded);
+
+    StartGettingUp();
+    W.Remove<physics::RagdollComponent>(Hero);
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::Grounded);
+    Engine.Shutdown();
+}
+
 TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up recovery", "[physics][ragdoll]") {
     using namespace plana;
 

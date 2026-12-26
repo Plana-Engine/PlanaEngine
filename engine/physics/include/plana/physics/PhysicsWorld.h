@@ -80,10 +80,10 @@ using PhysicsStepWorld = world::SystemWorld<
         CharacterMoveInputComponent,
         CharacterExternalControlComponent,
         RagdollComponent,
+        RagdollRuntimeComponent,
         SensorComponent>,
     world::Writes<
         CharacterControllerRuntimeComponent,
-        RagdollRuntimeComponent,
         SensorRuntimeComponent,
         CollisionMessage,
         SensorEnteredMessage,
@@ -182,6 +182,7 @@ public:
     [[nodiscard]] u32 LayerBit(core::StringId Layer) const;
     [[nodiscard]] u32 LayerMask(std::initializer_list<core::StringId> Layers) const;
     [[nodiscard]] u32 LayerMask(std::span<const core::StringId> Layers) const;
+    [[nodiscard]] u32 WallLayerMask() const noexcept;
 
     [[nodiscard]] RaycastHit RaycastClosest(const RaycastQuery& Query) const;
     [[nodiscard]] std::vector<RaycastHit> RaycastAll(const RaycastQuery& Query) const;

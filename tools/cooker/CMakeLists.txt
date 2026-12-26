@@ -135,11 +135,12 @@ macro(_plana_cook_engine_asset SOURCE)
         KEY "engine://${SOURCE}"
         COOKED_DIR "${_plana_cooked_dir}"
         STAMP_DIR "${_plana_stamp_dir}"
-        DEPENDS ${ARGN}
     )
     list(APPEND _plana_cooked_files "  \"${SOURCE}\"")
 endmacro()
 
+# plana_cook_asset looks whether a source has a <file>.cook.json, so a new one must configure again.
+file(GLOB_RECURSE _plana_sidecars CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/*.cook.json")
 foreach(_plana_model IN ITEMS
     pbr_test_kit/pbr_test_kit.gltf
     mpfb2_human/mpfb2_human.glb
@@ -151,16 +152,12 @@ foreach(_plana_model IN ITEMS
     particle_showcase_glass/particle_showcase_glass.gltf
     campfire/campfire.gltf
 )
-    get_filename_component(_plana_model_name "${_plana_model}" NAME_WE)
-    file(GLOB_RECURSE _plana_model_files CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
-        "${CMAKE_SOURCE_DIR}/content/models/${_plana_model_name}/*")
-    _plana_cook_engine_asset("models/${_plana_model}" ${_plana_model_files})
+    _plana_cook_engine_asset("models/${_plana_model}")
 endforeach()
 
 # A packaged game has no Editor content.
 if(NOT PLANA_SHIPPING)
-    file(GLOB _plana_editor_camera_files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/editor/models/editor_camera/*")
-    _plana_cook_engine_asset("editor/models/editor_camera/editor_camera.gltf" ${_plana_editor_camera_files})
+    _plana_cook_engine_asset("editor/models/editor_camera/editor_camera.gltf")
     file(GLOB _plana_editor_images CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
         "${CMAKE_SOURCE_DIR}/content/editor/ui/images/*.png")
 endif()
