@@ -1,6 +1,6 @@
 //! The browser program: one canvas, `Kind::Portable`, numbers handed to the page.
 use crate::gpu::{Kind, Mode, Renderer};
-use crate::scene::{Scene, camera};
+use crate::scene::{Rays, Scene, camera};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -58,7 +58,7 @@ impl Trial {
         surface.configure(&device, &config);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let mode = if direct { Mode::Direct } else { Mode::Indirect };
-        let renderer = Renderer::new(device, queue, Kind::Portable, mode, &scene, size, format, Default::default());
+        let renderer = Renderer::new(device, queue, Kind::Portable, mode, Rays::Off, &scene, size, format, Default::default());
         if let Some(e) = scope.pop().await {
             *error.borrow_mut() = e.to_string();
         }

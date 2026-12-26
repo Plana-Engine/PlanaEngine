@@ -1,0 +1,140 @@
+// language: metal3.0
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using metal::uint;
+
+struct _mslBufferSizes {
+    uint size1;
+    uint size2;
+};
+
+struct type_2 {
+    metal::float4 inner[4];
+};
+struct _MatrixStorage_float4x4_ColMajorstd140_0_ {
+    type_2 data_0_;
+};
+struct type_3 {
+    metal::float4 inner[9];
+};
+struct type_4 {
+    metal::float4 inner[6];
+};
+struct Frame_std140_0_ {
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ViewClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ LightClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ClipToView_0_;
+    metal::float4 CameraRight_0_;
+    metal::float4 CameraUp_0_;
+    metal::float4 CameraForward_0_;
+    metal::float4 CameraPosition_0_;
+    metal::float4 SunDirection_0_;
+    metal::float4 SunLight_0_;
+    type_3 Harmonics_0_;
+    type_4 CameraPlanes_0_;
+    type_4 LightPlanes_0_;
+    metal::float4 Size_0_;
+    metal::float4 Counts_0_;
+};
+typedef uint type_6[1];
+struct Instance_std430_0_ {
+    metal::float4 Row0_0_;
+    metal::float4 Row1_0_;
+    metal::float4 Row2_0_;
+    uint Mesh_0_;
+    uint Material_0_;
+    float Tint_0_;
+    float Metallic_0_;
+};
+typedef Instance_std430_0_ type_7[1];
+struct Instance_0_ {
+    metal::float4 Row0_0_;
+    metal::float4 Row1_0_;
+    metal::float4 Row2_0_;
+    uint Mesh_0_;
+    uint Material_0_;
+    float Tint_0_;
+    float Metallic_0_;
+};
+struct vertexOutput_0_ {
+    metal::float4 output_0_;
+};
+struct vertexInput_0_ {
+    metal::float3 Position_1_;
+};
+
+Instance_0_ GetInstance_0_(
+    uint Index_0_,
+    device type_6 const& Visible_0_,
+    device type_7 const& Instances_0_,
+    constant _mslBufferSizes& _buffer_sizes
+) {
+    Instance_std430_0_ _S1_ = {};
+    Instance_0_ _S2_ = {};
+    uint _e4 = Visible_0_[Index_0_];
+    Instance_std430_0_ _e6 = Instances_0_[_e4];
+    _S1_ = _e6;
+    metal::float4 _e9 = _S1_.Row0_0_;
+    metal::float4 _e11 = _S1_.Row1_0_;
+    metal::float4 _e13 = _S1_.Row2_0_;
+    uint _e15 = _S1_.Mesh_0_;
+    uint _e17 = _S1_.Material_0_;
+    float _e19 = _S1_.Tint_0_;
+    float _e21 = _S1_.Metallic_0_;
+    _S2_ = Instance_0_ {_e9, _e11, _e13, _e15, _e17, _e19, _e21};
+    Instance_0_ _e24 = _S2_;
+    return _e24;
+}
+
+metal::float3 ToWorld_0_(
+    Instance_0_ It_0_,
+    metal::float3 Position_0_
+) {
+    metal::float4 P_0_ = {};
+    P_0_ = metal::float4(Position_0_, 1.0);
+    metal::float4 _e6 = P_0_;
+    metal::float4 _e9 = P_0_;
+    metal::float4 _e12 = P_0_;
+    return metal::float3(metal::dot(It_0_.Row0_0_, _e6), metal::dot(It_0_.Row1_0_, _e9), metal::dot(It_0_.Row2_0_, _e12));
+}
+
+struct ShadowVertexInput {
+    metal::float3 Position_1_ [[attribute(0)]];
+};
+struct ShadowVertexOutput {
+    metal::float4 output_0_ [[position]];
+};
+vertex ShadowVertexOutput ShadowVertex(
+  ShadowVertexInput varyings [[stage_in]]
+, uint Index_1_ [[instance_id]]
+, constant Frame_std140_0_& Scene_0_ [[user(fake0)]]
+, device type_6 const& Visible_0_ [[user(fake0)]]
+, device type_7 const& Instances_0_ [[user(fake0)]]
+, constant _mslBufferSizes& _buffer_sizes [[user(fake0)]]
+) {
+    const vertexInput_0_ _S3_ = { varyings.Position_1_ };
+    vertexOutput_0_ _S4_ = {};
+    Instance_0_ _e2 = GetInstance_0_(Index_1_, Visible_0_, Instances_0_, _buffer_sizes);
+    metal::float3 _e4 = ToWorld_0_(_e2, _S3_.Position_1_);
+    float _e12 = Scene_0_.LightClip_0_.data_0_.inner[0].x;
+    float _e18 = Scene_0_.LightClip_0_.data_0_.inner[1].x;
+    float _e24 = Scene_0_.LightClip_0_.data_0_.inner[2].x;
+    float _e30 = Scene_0_.LightClip_0_.data_0_.inner[3].x;
+    float _e36 = Scene_0_.LightClip_0_.data_0_.inner[0].y;
+    float _e42 = Scene_0_.LightClip_0_.data_0_.inner[1].y;
+    float _e48 = Scene_0_.LightClip_0_.data_0_.inner[2].y;
+    float _e54 = Scene_0_.LightClip_0_.data_0_.inner[3].y;
+    float _e60 = Scene_0_.LightClip_0_.data_0_.inner[0].z;
+    float _e66 = Scene_0_.LightClip_0_.data_0_.inner[1].z;
+    float _e72 = Scene_0_.LightClip_0_.data_0_.inner[2].z;
+    float _e78 = Scene_0_.LightClip_0_.data_0_.inner[3].z;
+    float _e84 = Scene_0_.LightClip_0_.data_0_.inner[0].w;
+    float _e90 = Scene_0_.LightClip_0_.data_0_.inner[1].w;
+    float _e96 = Scene_0_.LightClip_0_.data_0_.inner[2].w;
+    float _e102 = Scene_0_.LightClip_0_.data_0_.inner[3].w;
+    _S4_ = vertexOutput_0_ {metal::float4(_e4, 1.0) * metal::float4x4(metal::float4(_e12, _e18, _e24, _e30), metal::float4(_e36, _e42, _e48, _e54), metal::float4(_e60, _e66, _e72, _e78), metal::float4(_e84, _e90, _e96, _e102))};
+    vertexOutput_0_ _e111 = _S4_;
+    const auto _tmp = _e111;
+    return ShadowVertexOutput { _tmp.output_0_ };
+}

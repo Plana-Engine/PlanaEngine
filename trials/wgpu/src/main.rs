@@ -3,17 +3,19 @@
 //! Prints one JSON line: medians over the measured frames, in milliseconds.
 use std::time::Instant;
 use trial::gpu::{self, Kind, Mode};
-use trial::scene::{Scene, camera};
+use trial::scene::{Rays, Scene, camera};
 use trial::vk;
 
 struct Options {
     api: String,
     kind: Kind,
     mode: Mode,
+    rays: Rays,
     scene: String,
     bricks: usize,
     size: (u32, u32),
     frames: usize,
+    warm_up: usize,
     picture: Option<String>,
     at: f32,
     checks: bool,
@@ -57,10 +59,12 @@ fn main() {
         api,
         kind,
         mode,
+        rays: Rays::Off,
         scene: "scene.bin".into(),
         bricks: usize::MAX,
         size: (1920, 1080),
         frames: 600,
+        warm_up: 60,
         picture: None,
         at: 0.0,
         checks: true,
@@ -73,10 +77,20 @@ fn main() {
             "--scene" => o.scene = value(),
             "--bricks" => o.bricks = value().parse().unwrap(),
             "--frames" => o.frames = value().parse().unwrap(),
+            "--warm-up" => o.warm_up = value().parse().unwrap(),
             "--picture" => o.picture = Some(value()),
             "--at" => o.at = value().parse().unwrap(),
             "--view" => o.view = Some(value().split(',').map(|v| v.parse().unwrap()).collect()),
             "--anisotropy" => o.anisotropy = value().parse().unwrap(),
+            "--rays" => {
+                o.rays = match value().as_str() {
+                    "nothing" => Rays::Nothing,
+                    "objects" => Rays::Objects,
+                    "skinned" => Rays::Skinned,
+                    "skinned-rebuilt" => Rays::SkinnedRebuilt,
+                    other => panic!("unknown rays {other}"),
+                }
+            }
             "--unchecked" => o.checks = false,
             "--size" => {
                 let text = value();
@@ -92,41 +106,46 @@ fn main() {
     if let Some(path) = &o.picture {
         image::save_buffer(path, &picture.unwrap(), o.size.0, o.size.1, image::ColorType::Rgba8).unwrap();
     }
-    let [mut cpu, mut gpu, mut wall, thread] = result;
+    let [mut cpu, mut gpu, mut wall, thread, mut builds, mut light] = result;
     println!(
         "{}",
         serde_json::json!({
-            "api": o.api, "kind": format!("{:?}", o.kind), "mode": format!("{:?}", o.mode), "adapter": adapter,
+            "api": o.api, "kind": format!("{:?}", o.kind), "mode": format!("{:?}", o.mode), "rays": format!("{:?}", o.rays), "adapter": adapter,
             "size": [o.size.0, o.size.1], "instances": scene.instances.len(), "frames": wall.len(), "checks": o.checks,
             "cpu_ms": percentile(&mut cpu, 0.5), "cpu_p95_ms": percentile(&mut cpu, 0.95),
             "gpu_ms": percentile(&mut gpu, 0.5), "gpu_p95_ms": percentile(&mut gpu, 0.95),
+            "build_ms": percentile(&mut builds, 0.5), "light_ms": percentile(&mut light, 0.5),
             "thread_ms": thread.first().map_or(f64::NAN, |t| t / wall.len() as f64),
             "wall_ms": percentile(&mut wall, 0.5),
         })
     );
 }
 
-const WARM_UP: usize = 60;
-/// Record and submit, GPU, whole frame, and the CPU time of this thread over all measured frames.
-type Times = [Vec<f64>; 4];
+/// Record and submit, GPU, whole frame, the CPU time of this thread over all measured frames, and on the GPU the
+/// building of the ray tracing structures and the light pass.
+type Times = [Vec<f64>; 6];
 
 fn run_vulkan(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
-    let mut renderer = vk::Renderer::new(o.kind, o.mode, scene, o.size);
+    let mut renderer = vk::Renderer::new(o.kind, o.mode, o.rays, scene, o.size);
     let mut times: Times = Default::default();
     let mut last = Instant::now();
     let mut thread = 0.0;
-    for index in 0..o.frames + if o.frames > 0 { WARM_UP } else { 0 } {
+    for index in 0..o.frames + if o.frames > 0 { o.warm_up } else { 0 } {
         let gpu = renderer.wait();
         let start = Instant::now();
         let (eye, target) = camera(index as f32 / 600.0 % 1.0);
         renderer.render(&scene.frame(eye, target, o.size.0, o.size.1), false);
         let end = Instant::now();
-        if index == WARM_UP {
+        if index == o.warm_up {
             thread = thread_ms();
         }
-        if index >= WARM_UP {
+        if index >= o.warm_up {
             times[0].push((end - start).as_secs_f64() * 1e3);
-            times[1].extend(gpu);
+            if let Some([all, builds, light]) = gpu {
+                times[1].push(all);
+                times[4].push(builds);
+                times[5].push(light);
+            }
             times[2].push((end - last).as_secs_f64() * 1e3);
         }
         last = end;
@@ -164,8 +183,15 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
     if o.kind == Kind::Native {
         features |= gpu::NATIVE_FEATURES;
     }
+    let mut experimental = wgpu::ExperimentalFeatures::disabled();
+    if o.rays != Rays::Off {
+        features |= gpu::RAY_FEATURES;
+        // SAFETY: that is what this trial is for.
+        experimental = unsafe { wgpu::ExperimentalFeatures::enabled() };
+    }
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         required_features: features,
+        experimental_features: experimental,
         required_limits: adapter.limits(),
         ..Default::default()
     }))
@@ -185,12 +211,12 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
     let output_view = output.create_view(&Default::default());
     let period = queue.get_timestamp_period() as f64;
     let checks = if o.checks { Default::default() } else { wgpu::ShaderRuntimeChecks::unchecked() };
-    let mut renderer = gpu::Renderer::new(device.clone(), queue.clone(), o.kind, o.mode, scene, o.size, format, checks);
+    let mut renderer = gpu::Renderer::new(device.clone(), queue.clone(), o.kind, o.mode, o.rays, scene, o.size, format, checks);
     let mut times: Times = Default::default();
     let mut waiting = std::collections::VecDeque::new();
     let mut last = Instant::now();
     let mut thread = 0.0;
-    let frames = o.frames + if o.frames > 0 { WARM_UP } else { 0 };
+    let frames = o.frames + if o.frames > 0 { o.warm_up } else { 0 };
     for index in 0..frames {
         // Two frames in flight, as in vk.rs. The time wgpu spends looking after finished work counts as CPU time.
         let mut gpu = None;
@@ -204,7 +230,8 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
                 let bytes = buffer.slice(..).get_mapped_range().unwrap().to_vec();
                 buffer.unmap();
                 let ticks: Vec<u64> = bytes.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
-                gpu = Some(ticks[1].saturating_sub(ticks[0]) as f64 * period / 1e6);
+                let between = |a: usize, b: usize| ticks[b].saturating_sub(ticks[a]) as f64 * period / 1e6;
+                gpu = Some([between(0, 1), between(0, 2), between(3, 4)]);
             }
         }
         let start = Instant::now();
@@ -212,12 +239,16 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
         let (submission, buffer) = renderer.render(&scene.frame(eye, target, o.size.0, o.size.1), &output_view);
         let end = Instant::now();
         waiting.push_back((submission, buffer));
-        if index == WARM_UP {
+        if index == o.warm_up {
             thread = thread_ms();
         }
-        if index >= WARM_UP {
+        if index >= o.warm_up {
             times[0].push((end - start).as_secs_f64() * 1e3);
-            times[1].extend(gpu);
+            if let Some([all, builds, light]) = gpu {
+                times[1].push(all);
+                times[4].push(builds);
+                times[5].push(light);
+            }
             times[2].push((end - last).as_secs_f64() * 1e3);
         }
         last = end;

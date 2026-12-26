@@ -1,0 +1,205 @@
+// language: metal3.0
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using metal::uint;
+
+struct _mslBufferSizes {
+    uint size1;
+    uint size2;
+    uint size3;
+    uint size4;
+};
+
+struct type_3 {
+    metal::float4 inner[4];
+};
+struct _MatrixStorage_float4x4_ColMajorstd140_0_ {
+    type_3 data_0_;
+};
+struct type_4 {
+    metal::float4 inner[9];
+};
+struct type_5 {
+    metal::float4 inner[6];
+};
+struct Frame_std140_0_ {
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ViewClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ LightClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ClipToView_0_;
+    metal::float4 CameraRight_0_;
+    metal::float4 CameraUp_0_;
+    metal::float4 CameraForward_0_;
+    metal::float4 CameraPosition_0_;
+    metal::float4 SunDirection_0_;
+    metal::float4 SunLight_0_;
+    type_4 Harmonics_0_;
+    type_5 CameraPlanes_0_;
+    type_5 LightPlanes_0_;
+    metal::float4 Size_0_;
+    metal::float4 Counts_0_;
+};
+struct Instance_std430_0_ {
+    metal::float4 Row0_0_;
+    metal::float4 Row1_0_;
+    metal::float4 Row2_0_;
+    uint Mesh_0_;
+    uint Material_0_;
+    float Tint_0_;
+    float Metallic_0_;
+};
+typedef Instance_std430_0_ type_7[1];
+struct Mesh_std430_0_ {
+    metal::float4 Sphere_0_;
+    uint FirstIndex_0_;
+    uint IndexCount_0_;
+    int BaseVertex_0_;
+    uint FirstVisible_0_;
+};
+typedef Mesh_std430_0_ type_8[1];
+typedef metal::atomic_uint type_10[1];
+typedef uint type_11[1];
+
+bool IsSeen_0_(
+    metal::float3 _S1_,
+    float _S2_,
+    constant Frame_std140_0_& CullFrame_0_
+) {
+    uint Plane_0_ = 0u;
+    uint2 loop_bound = uint2(4294967295u);
+    while(true) {
+        if (metal::all(loop_bound == uint2(0u))) { break; }
+        loop_bound -= uint2(loop_bound.y == 0u, 1u);
+        {
+            uint _e4 = Plane_0_;
+            if (_e4 < 6u) {
+            } else {
+                break;
+            }
+            uint _e9 = Plane_0_;
+            metal::float4 _e11 = CullFrame_0_.CameraPlanes_0_.inner[_e9];
+            uint _e16 = Plane_0_;
+            float _e19 = CullFrame_0_.CameraPlanes_0_.inner[_e16].w;
+            if ((metal::dot(_e11.xyz, _S1_) + _e19) < -(_S2_)) {
+                return false;
+            }
+            uint _e24 = Plane_0_;
+            Plane_0_ = _e24 + 1u;
+        }
+    }
+    return true;
+}
+
+bool IsSeen_1_(
+    metal::float3 _S3_,
+    float _S4_,
+    constant Frame_std140_0_& CullFrame_0_
+) {
+    uint Plane_1_ = 0u;
+    uint2 loop_bound_1 = uint2(4294967295u);
+    while(true) {
+        if (metal::all(loop_bound_1 == uint2(0u))) { break; }
+        loop_bound_1 -= uint2(loop_bound_1.y == 0u, 1u);
+        {
+            uint _e4 = Plane_1_;
+            if (_e4 < 6u) {
+            } else {
+                break;
+            }
+            uint _e9 = Plane_1_;
+            metal::float4 _e11 = CullFrame_0_.LightPlanes_0_.inner[_e9];
+            uint _e16 = Plane_1_;
+            float _e19 = CullFrame_0_.LightPlanes_0_.inner[_e16].w;
+            if ((metal::dot(_e11.xyz, _S3_) + _e19) < -(_S4_)) {
+                return false;
+            }
+            uint _e24 = Plane_1_;
+            Plane_1_ = _e24 + 1u;
+        }
+    }
+    return true;
+}
+
+uint naga_f2u32(float value) {
+    return static_cast<uint>(metal::clamp(value, 0.0, 4294967000.0));
+}
+
+void Cull_0_(
+    uint Index_0_,
+    uint View_0_,
+    constant Frame_std140_0_& CullFrame_0_,
+    device type_7 const& CullInstances_0_,
+    device type_8 const& Meshes_0_,
+    device type_10& OutCounts_0_,
+    device type_11& OutVisible_0_,
+    constant _mslBufferSizes& _buffer_sizes
+) {
+    Instance_std430_0_ It_0_ = {};
+    Mesh_std430_0_ Shape_0_ = {};
+    metal::float4 Center_0_ = {};
+    metal::float3 World_0_ = {};
+    float Scale_0_ = {};
+    bool Seen_0_ = {};
+    uint Slot_0_ = {};
+    float _e5 = CullFrame_0_.Counts_0_.x;
+    if (Index_0_ >= naga_f2u32(_e5)) {
+        return;
+    }
+    Instance_std430_0_ _e10 = CullInstances_0_[Index_0_];
+    It_0_ = _e10;
+    uint _e14 = It_0_.Mesh_0_;
+    Mesh_std430_0_ _e16 = Meshes_0_[_e14];
+    Shape_0_ = _e16;
+    metal::float4 _e19 = Shape_0_.Sphere_0_;
+    Center_0_ = metal::float4(_e19.xyz, 1.0);
+    metal::float4 _e25 = It_0_.Row0_0_;
+    metal::float4 _e26 = Center_0_;
+    metal::float4 _e29 = It_0_.Row1_0_;
+    metal::float4 _e30 = Center_0_;
+    metal::float4 _e33 = It_0_.Row2_0_;
+    metal::float4 _e34 = Center_0_;
+    World_0_ = metal::float3(metal::dot(_e25, _e26), metal::dot(_e29, _e30), metal::dot(_e33, _e34));
+    float _e40 = It_0_.Row0_0_.x;
+    float _e43 = It_0_.Row1_0_.x;
+    float _e46 = It_0_.Row2_0_.x;
+    Scale_0_ = metal::length(metal::float3(_e40, _e43, _e46));
+    if (View_0_ == 0u) {
+        metal::float3 _e53 = World_0_;
+        float _e56 = Shape_0_.Sphere_0_.w;
+        float _e57 = Scale_0_;
+        bool _e59 = IsSeen_0_(_e53, _e56 * _e57, CullFrame_0_);
+        Seen_0_ = _e59;
+    } else {
+        metal::float3 _e60 = World_0_;
+        float _e63 = Shape_0_.Sphere_0_.w;
+        float _e64 = Scale_0_;
+        bool _e66 = IsSeen_1_(_e60, _e63 * _e64, CullFrame_0_);
+        Seen_0_ = _e66;
+    }
+    bool _e67 = Seen_0_;
+    if (!(_e67)) {
+        return;
+    }
+    uint _e71 = It_0_.Mesh_0_;
+    uint _e78 = metal::atomic_fetch_add_explicit(&OutCounts_0_[(_e71 * 5u) + 1u], 1u, metal::memory_order_relaxed);
+    Slot_0_ = _e78;
+    uint _e82 = Shape_0_.FirstVisible_0_;
+    uint _e83 = Slot_0_;
+    OutVisible_0_[_e82 + _e83] = Index_0_;
+    return;
+}
+
+struct CullCameraMainInput {
+};
+[[max_total_threads_per_threadgroup(64)]] kernel void CullCameraMain(
+  metal::uint3 Id_0_ [[thread_position_in_grid]]
+, constant Frame_std140_0_& CullFrame_0_ [[user(fake0)]]
+, device type_7 const& CullInstances_0_ [[user(fake0)]]
+, device type_8 const& Meshes_0_ [[user(fake0)]]
+, device type_10& OutCounts_0_ [[user(fake0)]]
+, device type_11& OutVisible_0_ [[user(fake0)]]
+, constant _mslBufferSizes& _buffer_sizes [[user(fake0)]]
+) {
+    Cull_0_(Id_0_.x, 0u, CullFrame_0_, CullInstances_0_, Meshes_0_, OutCounts_0_, OutVisible_0_, _buffer_sizes);
+    return;
+}

@@ -1,6 +1,6 @@
 //! The trial renderer on wgpu. `Kind::Portable` uses only what a browser has; `Kind::Native` uses the engine's way:
 //! SPIR-V as it is, bindless textures and a draw count written by the GPU.
-use crate::scene::{DrawCommand, Frame, SHADOW_SIZE, Scene};
+use crate::scene::{DrawCommand, Frame, Rays, SHADOW_SIZE, SKINNED, Scene};
 use wgpu::util::DeviceExt;
 use wgpu::*;
 
@@ -21,6 +21,20 @@ pub const NATIVE_FEATURES: Features = Features::TEXTURE_BINDING_ARRAY
     .union(Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING)
     .union(Features::MULTI_DRAW_INDIRECT_COUNT)
     .union(Features::PASSTHROUGH_SHADERS);
+
+pub const RAY_FEATURES: Features =
+    Features::EXPERIMENTAL_RAY_QUERY.union(Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
+/// Start, end, and with rays also: structures built, light pass started, light pass ended.
+pub const TIMES: u64 = 5;
+
+struct Traced {
+    rays: Rays,
+    set: BindGroup,
+    top: Tlas,
+    transforms: Vec<[f32; 12]>,
+    skinned: Vec<Blas>,
+    skinned_size: BlasTriangleGeometrySizeDescriptor,
+}
 
 struct View {
     cull: ComputePipeline,
@@ -56,6 +70,7 @@ pub struct Renderer {
     shadow_sampler: Sampler,
     empty: BindGroup,
     bindless: Option<BindGroup>,
+    traced: Option<Traced>,
     direct: Vec<DrawCommand>,
     mesh_count: u32,
     timing: Option<Timing>,
@@ -135,27 +150,75 @@ macro_rules! shader {
                 // SAFETY: only this trial's own shaders, which stay inside their buffers.
                 unsafe { $device.create_shader_module_trusted(description, $checks) }
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            Kind::Native => {
-                let words = util::make_spirv_raw(include_bytes!(concat!("../shaders/bindless/", $name, ".spv")));
-                // SAFETY: the words come from Slang and match the layouts below.
-                unsafe {
-                    $device.create_shader_module_passthrough(ShaderModuleDescriptorPassthrough {
-                        label: Some($name),
-                        entry_points: vec![PassthroughShaderEntryPoint {
-                            name: $name.into(),
-                            workgroup_size: (64, 1, 1),
-                        }]
-                        .into(),
-                        spirv: Some(words),
-                        ..Default::default()
-                    })
-                }
-            }
-            #[cfg(target_arch = "wasm32")]
-            Kind::Native => unreachable!(),
+            Kind::Native => native_shader!($device, $name),
         }
     };
+}
+
+#[cfg(target_arch = "wasm32")]
+macro_rules! native_shader {
+    ($device:expr, $name:literal) => {{
+        let _ = &$device;
+        unreachable!()
+    }};
+}
+#[cfg(not(target_arch = "wasm32"))]
+macro_rules! native_shader {
+    ($device:expr, $name:literal) => {{
+        let words = util::make_spirv_raw(include_bytes!(concat!("../shaders/bindless/", $name, ".spv")));
+        // SAFETY: the words come from Slang and match the layouts below.
+        unsafe {
+            $device.create_shader_module_passthrough(ShaderModuleDescriptorPassthrough {
+                label: Some($name),
+                entry_points: vec![PassthroughShaderEntryPoint { name: $name.into(), workgroup_size: (64, 1, 1) }].into(),
+                spirv: Some(words),
+                ..Default::default()
+            })
+        }
+    }};
+}
+
+fn light_format(rays: Rays) -> TextureFormat {
+    if rays == Rays::Off { TextureFormat::R8Unorm } else { TextureFormat::Rgba16Float }
+}
+
+fn build_entry<'a>(
+    blas: &'a Blas,
+    size: &'a BlasTriangleGeometrySizeDescriptor,
+    vertices: &'a Buffer,
+    indices: &'a Buffer,
+    first_vertex: u32,
+    first_index: u32,
+) -> BlasBuildEntry<'a> {
+    BlasBuildEntry {
+        blas,
+        geometry: BlasGeometries::TriangleGeometries(vec![BlasTriangleGeometry {
+            size,
+            vertex_buffer: vertices,
+            first_vertex,
+            vertex_stride: 48,
+            index_buffer: Some(indices),
+            first_index: Some(first_index),
+            transform_buffer: None,
+            transform_buffer_offset: None,
+        }]),
+    }
+}
+
+impl Traced {
+    fn build(&mut self, encoder: &mut CommandEncoder, vertices: &Buffer, indices: &Buffer) {
+        if self.rays < Rays::Objects {
+            return;
+        }
+        let instances = self.top.get_mut_slice(0..self.transforms.len()).unwrap();
+        for (instance, transform) in instances.iter_mut().flatten().zip(&self.transforms) {
+            instance.transform = *transform;
+        }
+        let characters = if self.rays >= Rays::Skinned { &self.skinned[..] } else { &[] };
+        let entries: Vec<_> =
+            characters.iter().map(|b| build_entry(b, &self.skinned_size, vertices, indices, 0, 0)).collect();
+        encoder.build_acceleration_structures(&entries, [&self.top]);
+    }
 }
 
 impl Renderer {
@@ -164,6 +227,7 @@ impl Renderer {
         queue: Queue,
         kind: Kind,
         mode: Mode,
+        rays: Rays,
         scene: &Scene,
         size: (u32, u32),
         output: TextureFormat,
@@ -176,8 +240,12 @@ impl Renderer {
             device.create_buffer(&BufferDescriptor { label: Some(label), size: size as u64, usage, mapped_at_creation: false })
         };
         let frame = empty_buffer("frame", size_of::<Frame>(), BufferUsages::UNIFORM | BufferUsages::COPY_DST);
-        let vertices = make("vertices", &scene.vertices, BufferUsages::VERTEX);
-        let indices = make("indices", &scene.indices, BufferUsages::INDEX);
+        let traced_input = match rays {
+            Rays::Off => BufferUsages::empty(),
+            _ => BufferUsages::STORAGE | BufferUsages::BLAS_INPUT,
+        };
+        let vertices = make("vertices", &scene.vertices, BufferUsages::VERTEX | traced_input);
+        let indices = make("indices", &scene.indices, BufferUsages::INDEX | traced_input);
         let instances = make("instances", bytemuck::cast_slice(&scene.instances), BufferUsages::STORAGE);
         let meshes = make("meshes", bytemuck::cast_slice(&scene.meshes), BufferUsages::STORAGE);
         let template = make("template", bytemuck::cast_slice(&scene.instanced_commands()), BufferUsages::COPY_SRC);
@@ -261,7 +329,7 @@ impl Renderer {
         let unfiltered = TextureSampleType::Float { filterable: false };
         let mut draw_entries = vec![
             entry(0, both, buffer(BufferBindingType::Uniform)),
-            entry(1, ShaderStages::VERTEX, buffer(BufferBindingType::Storage { read_only: true })),
+            entry(1, both, buffer(BufferBindingType::Storage { read_only: true })),
             entry(2, ShaderStages::VERTEX, buffer(BufferBindingType::Storage { read_only: true })),
             entry(3, ShaderStages::FRAGMENT, BindingType::Sampler(SamplerBindingType::Filtering)),
             entry(4, ShaderStages::FRAGMENT, BindingType::Sampler(SamplerBindingType::Filtering)),
@@ -370,7 +438,15 @@ impl Renderer {
         let mut surface_sets = vec![Some(&draw_layout), Some(&surface_inputs)];
         surface_sets.extend(bindless.iter().map(|b| Some(&b.0)));
         let surface_layout = layout_of(&surface_sets);
-        let depth_layout = layout_of(&[Some(&draw_layout), Some(&depth_input)]);
+        #[cfg(not(target_arch = "wasm32"))]
+        let traced = (rays != Rays::Off).then(|| Self::trace(&device, &queue, rays, scene, &vertices, &indices, &meshes));
+        #[cfg(target_arch = "wasm32")]
+        let traced: Option<(BindGroupLayout, Traced)> = None;
+        let mut depth_sets = vec![Some(&draw_layout), Some(&depth_input)];
+        if let Some((layout, _)) = &traced {
+            depth_sets.extend([bindless.as_ref().map(|b| &b.0), Some(layout)]);
+        }
+        let depth_layout = layout_of(&depth_sets);
         let hdr_layout = layout_of(&[Some(&draw_layout), Some(&hdr_input)]);
 
         let position = [VertexAttribute { format: VertexFormat::Float32x3, offset: 0, shader_location: 0 }];
@@ -425,6 +501,14 @@ impl Renderer {
         let hdr_format = TextureFormat::Rgba16Float;
         let screen = shader!(device, kind, checks, "ScreenVertex");
         let screen = (&screen, "ScreenVertex");
+        let surface_fragment = match rays {
+            Rays::Off => (shader!(device, kind, checks, "SurfaceFragment"), "SurfaceFragment"),
+            _ => (native_shader!(device, "SurfaceWithRaysFragment"), "SurfaceWithRaysFragment"),
+        };
+        let light_fragment = match rays {
+            Rays::Off => (shader!(device, kind, checks, "OcclusionFragment"), "OcclusionFragment"),
+            _ => (native_shader!(device, "LightWithRaysFragment"), "LightWithRaysFragment"),
+        };
         let shadow_pipeline = pipeline(
             "shadow",
             &geometry_layout,
@@ -445,7 +529,7 @@ impl Renderer {
             "surface",
             &surface_layout,
             (&shader!(device, kind, checks, "SurfaceVertex"), "SurfaceVertex"),
-            Some((&shader!(device, kind, checks, "SurfaceFragment"), "SurfaceFragment", hdr_format)),
+            Some((&surface_fragment.0, surface_fragment.1, hdr_format)),
             Some(&full),
             Some((CompareFunction::GreaterEqual, false, false)),
         );
@@ -461,7 +545,7 @@ impl Renderer {
             "occlusion",
             &depth_layout,
             screen,
-            Some((&shader!(device, kind, checks, "OcclusionFragment"), "OcclusionFragment", TextureFormat::R8Unorm)),
+            Some((&light_fragment.0, light_fragment.1, light_format(rays))),
             None,
             None,
         );
@@ -476,7 +560,7 @@ impl Renderer {
 
         let shadow = target(&device, "shadow", SHADOW_SIZE, SHADOW_SIZE, TextureFormat::Depth32Float);
         let target_layouts = [surface_inputs, depth_input, hdr_input];
-        let targets = Self::make_targets(&device, &target_layouts, &shadow, &shadow_sampler, size);
+        let targets = Self::make_targets(&device, &target_layouts, &shadow, &shadow_sampler, size, rays);
         let direct = scene
             .instances
             .iter()
@@ -493,9 +577,9 @@ impl Renderer {
             })
             .collect();
         let timing = device.features().contains(Features::TIMESTAMP_QUERY).then(|| Timing {
-            queries: device.create_query_set(&QuerySetDescriptor { label: None, ty: QueryType::Timestamp, count: 2 }),
-            resolve: empty_buffer("resolve", 16, BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC),
-            readback: (0..4).map(|_| empty_buffer("times", 16, BufferUsages::COPY_DST | BufferUsages::MAP_READ)).collect(),
+            queries: device.create_query_set(&QuerySetDescriptor { label: None, ty: QueryType::Timestamp, count: TIMES as u32 }),
+            resolve: empty_buffer("resolve", TIMES as usize * 8, BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC),
+            readback: (0..4).map(|_| empty_buffer("times", TIMES as usize * 8, BufferUsages::COPY_DST | BufferUsages::MAP_READ)).collect(),
             next: 0,
         });
         Renderer {
@@ -522,6 +606,7 @@ impl Renderer {
             shadow_sampler,
             empty,
             bindless: bindless.map(|b| b.1),
+            traced: traced.map(|t| t.1),
             direct,
             mesh_count: scene.meshes.len() as u32,
             timing,
@@ -531,15 +616,93 @@ impl Renderer {
         }
     }
 
+    /// The structures the rays run through: one per mesh, and the list of all objects.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn trace(
+        device: &Device,
+        queue: &Queue,
+        rays: Rays,
+        scene: &Scene,
+        vertices: &Buffer,
+        indices: &Buffer,
+        meshes: &Buffer,
+    ) -> (BindGroupLayout, Traced) {
+        let size_of_mesh = |mesh: &crate::scene::Mesh| BlasTriangleGeometrySizeDescriptor {
+            vertex_format: VertexFormat::Float32x3,
+            vertex_count: scene.vertices.len() as u32 / 48 - mesh.base_vertex as u32,
+            index_format: Some(IndexFormat::Uint32),
+            index_count: Some(mesh.index_count),
+            flags: AccelerationStructureGeometryFlags::OPAQUE,
+        };
+        let bottom = |label: &str, size: &BlasTriangleGeometrySizeDescriptor, flags| {
+            device.create_blas(
+                &CreateBlasDescriptor { label: Some(label), flags, update_mode: AccelerationStructureUpdateMode::Build },
+                BlasGeometrySizeDescriptors::Triangles { descriptors: vec![size.clone()] },
+            )
+        };
+        let sizes: Vec<_> = scene.meshes.iter().map(size_of_mesh).collect();
+        let bottoms: Vec<_> =
+            sizes.iter().map(|s| bottom("mesh", s, AccelerationStructureFlags::PREFER_FAST_TRACE)).collect();
+        let skinned_flags = AccelerationStructureFlags::PREFER_FAST_BUILD;
+        let skinned: Vec<_> = (0..SKINNED).map(|_| bottom("character", &sizes[0], skinned_flags)).collect();
+        let mut top = device.create_tlas(&CreateTlasDescriptor {
+            label: Some("world"),
+            max_instances: scene.instances.len() as u32,
+            flags: AccelerationStructureFlags::PREFER_FAST_TRACE,
+            update_mode: AccelerationStructureUpdateMode::Build,
+        });
+        let transforms: Vec<[f32; 12]> =
+            scene.instances.iter().map(|i| *bytemuck::cast_ref::<_, [f32; 12]>(&i.rows)).collect();
+        for (i, (instance, transform)) in scene.instances.iter().zip(&transforms).enumerate() {
+            let blas = &bottoms[instance.mesh as usize];
+            *top.get_mut_single(i).unwrap() =
+                Some(TlasInstance::new(blas, *transform, i as u32, 0xFF, 0, AccelerationStructureInstanceFlags::empty()));
+        }
+        let entries: Vec<_> = bottoms
+            .iter()
+            .zip(&sizes)
+            .zip(&scene.meshes)
+            .map(|((blas, size), mesh)| {
+                build_entry(blas, size, vertices, indices, mesh.base_vertex as u32, mesh.first_index)
+            })
+            .collect();
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.build_acceleration_structures(&entries, [&top]);
+        queue.submit([encoder.finish()]);
+
+        let read = || buffer(BufferBindingType::Storage { read_only: true });
+        let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("rays"),
+            entries: &[
+                entry(0, ShaderStages::FRAGMENT, BindingType::AccelerationStructure { vertex_return: false }),
+                entry(1, ShaderStages::FRAGMENT, read()),
+                entry(2, ShaderStages::FRAGMENT, read()),
+                entry(3, ShaderStages::FRAGMENT, read()),
+            ],
+        });
+        let set = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("rays"),
+            layout: &layout,
+            entries: &[
+                BindGroupEntry { binding: 0, resource: top.as_binding() },
+                BindGroupEntry { binding: 1, resource: vertices.as_entire_binding() },
+                BindGroupEntry { binding: 2, resource: indices.as_entire_binding() },
+                BindGroupEntry { binding: 3, resource: meshes.as_entire_binding() },
+            ],
+        });
+        (layout, Traced { rays, set, top, transforms, skinned, skinned_size: sizes[0].clone() })
+    }
+
     fn make_targets(
         device: &Device,
         layouts: &[BindGroupLayout; 3],
         shadow: &TextureView,
         shadow_sampler: &Sampler,
         (width, height): (u32, u32),
+        rays: Rays,
     ) -> Targets {
         let depth = target(device, "depth", width, height, TextureFormat::Depth32Float);
-        let occlusion = target(device, "occlusion", width, height, TextureFormat::R8Unorm);
+        let occlusion = target(device, "occlusion", width, height, light_format(rays));
         let hdr = target(device, "hdr", width, height, TextureFormat::Rgba16Float);
         let one = |layout, view| {
             device.create_bind_group(&BindGroupDescriptor {
@@ -570,7 +733,7 @@ impl Renderer {
 
     pub fn resize(&mut self, size: (u32, u32)) {
         if size != (self.targets.width, self.targets.height) {
-            self.targets = Self::make_targets(&self.device, &self.target_layouts, &self.shadow, &self.shadow_sampler, size);
+            self.targets = Self::make_targets(&self.device, &self.target_layouts, &self.shadow, &self.shadow_sampler, size, self.traced.as_ref().map_or(Rays::Off, |t| t.rays));
         }
     }
 
@@ -604,6 +767,12 @@ impl Renderer {
         self.queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(frame));
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let set = self.timing.as_ref().filter(|_| self.times_wanted).map(|t| &t.queries);
+        if let Some(traced) = &mut self.traced {
+            set.inspect(|s| encoder.write_timestamp(s, 0));
+            traced.build(&mut encoder, &self.vertices, &self.indices);
+            set.inspect(|s| encoder.write_timestamp(s, 2));
+        }
+        let traces = self.traced.is_some();
         let culls = self.mode == Mode::Indirect && self.can_draw_indirect;
         if culls {
             for view in [&self.light, &self.camera] {
@@ -615,7 +784,7 @@ impl Renderer {
             }
             let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
                 label: Some("cull"),
-                timestamp_writes: set.map(|query_set| ComputePassTimestampWrites {
+                timestamp_writes: set.filter(|_| !traces).map(|query_set| ComputePassTimestampWrites {
                     query_set,
                     beginning_of_pass_write_index: Some(0),
                     end_of_pass_write_index: None,
@@ -646,7 +815,7 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("shadow"),
                 depth_stencil_attachment: depth_attachment(&self.shadow, Some(1.0)),
-                timestamp_writes: set.filter(|_| !culls).map(|query_set| RenderPassTimestampWrites {
+                timestamp_writes: set.filter(|_| !culls && !traces).map(|query_set| RenderPassTimestampWrites {
                     query_set,
                     beginning_of_pass_write_index: Some(0),
                     end_of_pass_write_index: None,
@@ -671,11 +840,20 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("occlusion"),
                 color_attachments: &[color(&self.targets.occlusion)],
+                timestamp_writes: set.filter(|_| traces).map(|query_set| RenderPassTimestampWrites {
+                    query_set,
+                    beginning_of_pass_write_index: Some(3),
+                    end_of_pass_write_index: Some(4),
+                }),
                 ..Default::default()
             });
             pass.set_pipeline(&self.occlusion_pipeline);
             pass.set_bind_group(0, &self.all_set, &[]);
             pass.set_bind_group(1, &self.targets.occlusion_set, &[]);
+            if let Some(traced) = &self.traced {
+                pass.set_bind_group(2, self.bindless.as_ref().unwrap(), &[]);
+                pass.set_bind_group(3, &traced.set, &[]);
+            }
             pass.draw(0..3, 0..1);
         }
         {
@@ -711,10 +889,10 @@ impl Renderer {
             pass.draw(0..3, 0..1);
         }
         let times = self.timing.as_mut().filter(|_| self.times_wanted).map(|t| {
-            encoder.resolve_query_set(&t.queries, 0..2, &t.resolve, 0);
+            encoder.resolve_query_set(&t.queries, 0..if traces { TIMES as u32 } else { 2 }, &t.resolve, 0);
             let to = t.readback[t.next].clone();
             t.next = (t.next + 1) % t.readback.len();
-            encoder.copy_buffer_to_buffer(&t.resolve, 0, &to, 0, 16);
+            encoder.copy_buffer_to_buffer(&t.resolve, 0, &to, 0, TIMES * 8);
             to
         });
         (self.queue.submit([encoder.finish()]), times)

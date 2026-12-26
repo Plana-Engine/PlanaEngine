@@ -5,6 +5,21 @@ use serde::Deserialize;
 
 pub const SHADOW_SIZE: u32 = 4096;
 pub const NEAR: f32 = 0.1;
+/// How many animated characters `Rays::Skinned` stands for: each one is a copy of the first mesh, 29,353 triangles.
+pub const SKINNED: usize = 20;
+
+/// What of the ray tracing structures is made anew in every frame.
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+pub enum Rays {
+    Off,
+    Nothing,
+    /// The list of all objects, as in a scene where things move.
+    Objects,
+    /// That and the triangles of the characters, fitted to the new pose where the API can.
+    Skinned,
+    /// The same, but built from nothing.
+    SkinnedRebuilt,
+}
 
 #[derive(Deserialize)]
 struct MeshJson {

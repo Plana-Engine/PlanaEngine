@@ -1,0 +1,175 @@
+// language: metal3.0
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using metal::uint;
+
+struct _mslBufferSizes {
+    uint size0;
+    uint size1;
+};
+
+typedef uint type_1[1];
+struct Instance_std430_0_ {
+    metal::float4 Row0_0_;
+    metal::float4 Row1_0_;
+    metal::float4 Row2_0_;
+    uint Mesh_0_;
+    uint Material_0_;
+    float Tint_0_;
+    float Metallic_0_;
+};
+typedef Instance_std430_0_ type_4[1];
+struct type_5 {
+    metal::float4 inner[4];
+};
+struct _MatrixStorage_float4x4_ColMajorstd140_0_ {
+    type_5 data_0_;
+};
+struct type_6 {
+    metal::float4 inner[9];
+};
+struct type_7 {
+    metal::float4 inner[6];
+};
+struct Frame_std140_0_ {
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ViewClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ LightClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ClipToView_0_;
+    metal::float4 CameraRight_0_;
+    metal::float4 CameraUp_0_;
+    metal::float4 CameraForward_0_;
+    metal::float4 CameraPosition_0_;
+    metal::float4 SunDirection_0_;
+    metal::float4 SunLight_0_;
+    type_6 Harmonics_0_;
+    type_7 CameraPlanes_0_;
+    type_7 LightPlanes_0_;
+    metal::float4 Size_0_;
+    metal::float4 Counts_0_;
+};
+struct Instance_0_ {
+    metal::float4 Row0_0_;
+    metal::float4 Row1_0_;
+    metal::float4 Row2_0_;
+    uint Mesh_0_;
+    uint Material_0_;
+    float Tint_0_;
+    float Metallic_0_;
+};
+struct Surface_0_ {
+    metal::float4 Position_1_;
+    metal::float3 World_0_;
+    metal::float3 Normal_0_;
+    metal::float2 Uv_0_;
+    uint Material_1_;
+    char _pad5[4];
+    metal::float2 TintAndMetallic_0_;
+    char _pad6[8];
+};
+struct vertexInput_0_ {
+    metal::float3 Position_2_;
+    metal::float3 Normal_1_;
+    metal::float2 Uv_1_;
+    char _pad3[8];
+};
+
+Instance_0_ GetInstance_0_(
+    uint Index_0_,
+    device type_1 const& Visible_0_,
+    device type_4 const& Instances_0_,
+    constant _mslBufferSizes& _buffer_sizes
+) {
+    Instance_std430_0_ _S1_ = {};
+    Instance_0_ _S2_ = {};
+    uint _e4 = Visible_0_[Index_0_];
+    Instance_std430_0_ _e6 = Instances_0_[_e4];
+    _S1_ = _e6;
+    metal::float4 _e9 = _S1_.Row0_0_;
+    metal::float4 _e11 = _S1_.Row1_0_;
+    metal::float4 _e13 = _S1_.Row2_0_;
+    uint _e15 = _S1_.Mesh_0_;
+    uint _e17 = _S1_.Material_0_;
+    float _e19 = _S1_.Tint_0_;
+    float _e21 = _S1_.Metallic_0_;
+    _S2_ = Instance_0_ {_e9, _e11, _e13, _e15, _e17, _e19, _e21};
+    Instance_0_ _e24 = _S2_;
+    return _e24;
+}
+
+metal::float3 ToWorld_0_(
+    Instance_0_ It_0_,
+    metal::float3 Position_0_
+) {
+    metal::float4 P_0_ = {};
+    P_0_ = metal::float4(Position_0_, 1.0);
+    metal::float4 _e6 = P_0_;
+    metal::float4 _e9 = P_0_;
+    metal::float4 _e12 = P_0_;
+    return metal::float3(metal::dot(It_0_.Row0_0_, _e6), metal::dot(It_0_.Row1_0_, _e9), metal::dot(It_0_.Row2_0_, _e12));
+}
+
+struct SurfaceVertexInput {
+    metal::float3 Position_2_ [[attribute(0)]];
+    metal::float3 Normal_1_ [[attribute(1)]];
+    metal::float2 Uv_1_ [[attribute(2)]];
+};
+struct SurfaceVertexOutput {
+    metal::float4 Position_1_ [[position]];
+    metal::float3 World_0_ [[user(loc0), center_perspective]];
+    metal::float3 Normal_0_ [[user(loc1), center_perspective]];
+    metal::float2 Uv_0_ [[user(loc2), center_perspective]];
+    uint Material_1_ [[user(loc3), flat]];
+    metal::float2 TintAndMetallic_0_ [[user(loc4), flat]];
+};
+vertex SurfaceVertexOutput SurfaceVertex(
+  SurfaceVertexInput varyings [[stage_in]]
+, uint Index_1_ [[instance_id]]
+, device type_1 const& Visible_0_ [[user(fake0)]]
+, device type_4 const& Instances_0_ [[user(fake0)]]
+, constant Frame_std140_0_& Scene_0_ [[user(fake0)]]
+, constant _mslBufferSizes& _buffer_sizes [[user(fake0)]]
+) {
+    const vertexInput_0_ _S3_ = { varyings.Position_2_, varyings.Normal_1_, varyings.Uv_1_ };
+    Instance_0_ It_1_ = {};
+    Surface_0_ Out_0_ = {};
+    metal::float3 _S4_ = {};
+    Instance_0_ _e2 = GetInstance_0_(Index_1_, Visible_0_, Instances_0_, _buffer_sizes);
+    It_1_ = _e2;
+    Instance_0_ _e5 = It_1_;
+    metal::float3 _e7 = ToWorld_0_(_e5, _S3_.Position_2_);
+    _S4_ = _e7;
+    metal::float3 _e10 = _S4_;
+    Out_0_.World_0_ = _e10;
+    metal::float3 _e12 = _S4_;
+    float _e20 = Scene_0_.ViewClip_0_.data_0_.inner[0].x;
+    float _e26 = Scene_0_.ViewClip_0_.data_0_.inner[1].x;
+    float _e32 = Scene_0_.ViewClip_0_.data_0_.inner[2].x;
+    float _e38 = Scene_0_.ViewClip_0_.data_0_.inner[3].x;
+    float _e44 = Scene_0_.ViewClip_0_.data_0_.inner[0].y;
+    float _e50 = Scene_0_.ViewClip_0_.data_0_.inner[1].y;
+    float _e56 = Scene_0_.ViewClip_0_.data_0_.inner[2].y;
+    float _e62 = Scene_0_.ViewClip_0_.data_0_.inner[3].y;
+    float _e68 = Scene_0_.ViewClip_0_.data_0_.inner[0].z;
+    float _e74 = Scene_0_.ViewClip_0_.data_0_.inner[1].z;
+    float _e80 = Scene_0_.ViewClip_0_.data_0_.inner[2].z;
+    float _e86 = Scene_0_.ViewClip_0_.data_0_.inner[3].z;
+    float _e92 = Scene_0_.ViewClip_0_.data_0_.inner[0].w;
+    float _e98 = Scene_0_.ViewClip_0_.data_0_.inner[1].w;
+    float _e104 = Scene_0_.ViewClip_0_.data_0_.inner[2].w;
+    float _e110 = Scene_0_.ViewClip_0_.data_0_.inner[3].w;
+    Out_0_.Position_1_ = metal::float4(_e12, 1.0) * metal::float4x4(metal::float4(_e20, _e26, _e32, _e38), metal::float4(_e44, _e50, _e56, _e62), metal::float4(_e68, _e74, _e80, _e86), metal::float4(_e92, _e98, _e104, _e110));
+    metal::float4 _e119 = It_1_.Row0_0_;
+    metal::float4 _e124 = It_1_.Row1_0_;
+    metal::float4 _e129 = It_1_.Row2_0_;
+    Out_0_.Normal_0_ = metal::float3(metal::dot(_e119.xyz, _S3_.Normal_1_), metal::dot(_e124.xyz, _S3_.Normal_1_), metal::dot(_e129.xyz, _S3_.Normal_1_));
+    Out_0_.Uv_0_ = _S3_.Uv_1_;
+    uint _e138 = It_1_.Material_0_;
+    Out_0_.Material_1_ = _e138;
+    float _e141 = It_1_.Tint_0_;
+    float _e143 = It_1_.Metallic_0_;
+    Out_0_.TintAndMetallic_0_ = metal::float2(_e141, _e143);
+    Surface_0_ _e145 = Out_0_;
+    const auto _tmp = _e145;
+    return SurfaceVertexOutput { _tmp.Position_1_, _tmp.World_0_, _tmp.Normal_0_, _tmp.Uv_0_, _tmp.Material_1_, _tmp.TintAndMetallic_0_ };
+}

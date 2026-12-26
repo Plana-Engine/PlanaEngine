@@ -129,6 +129,7 @@ void CullLightMain(uint3 Id : SV_DispatchThreadID) {
 [[vk::binding(0, 1)]] DepthTexture2D ShadowMap;
 [[vk::binding(1, 1)]] SamplerComparisonState ShadowSampler;
 [[vk::binding(2, 1)]] Texture2D<float> Occlusion;
+[[vk::binding(2, 1)]] Texture2D<float4> TracedLight;
 
 struct Vertex {
     [[vk::location(0)]] float3 Position : POSITION;
@@ -221,8 +222,7 @@ float3 SkyIrradiance(float3 N) {
     return max(Sum, 0.0);
 }
 
-[shader("fragment")]
-float4 SurfaceFragment(Surface In) : SV_Target0 {
+float4 ShadeSurface<let Rays : bool>(Surface In) {
     const float3 BaseColor = SampleSurface(In.Material, 0u, In.Uv).rgb * In.TintAndMetallic.x;
     const float3 Mapped = SampleSurface(In.Material, 1u, In.Uv).xyz * 2.0 - 1.0;
     const float3 Packed = SampleSurface(In.Material, 2u, In.Uv).xyz;
@@ -253,19 +253,27 @@ float4 SurfaceFragment(Surface In) : SV_Target0 {
     const float3 F0 = lerp(float3(0.04), BaseColor, Metallic);
     const float3 Diffuse = BaseColor * (1.0 - Metallic);
 
+    float4 Light = float4(0.0);
+    if (Rays) {
+        const float2 Step = 1.0 / Scene.Size.xy;
+        for (uint Tap = 0u; Tap < 4u; ++Tap) {
+            const float2 Offset = float2(float(Tap & 1u), float(Tap >> 1u)) * 2.0 - 1.5;
+            Light += 0.25 * TracedLight.SampleLevel(ClampSampler, (In.Position.xy + Offset) * Step, 0.0);
+        }
+    }
     float3 Color = float3(0.0);
     if (NoL > 0.0 && dot(Geometric, L) > 0.0) {
         const float Shape = NoH * NoH * (A2 - 1.0) + 1.0;
         const float D = A2 / (3.14159265 * Shape * Shape);
         const float G = 0.5 / max(lerp(2.0 * NoL * NoV, NoL + NoV, A), 1e-4);
         const float3 F = F0 + (1.0 - F0) * pow(1.0 - saturate(dot(V, H)), 5.0);
-        const float Lit = SunVisibility(In.World, Geometric, In.Position.xy);
+        const float Lit = Rays ? Light.a : SunVisibility(In.World, Geometric, In.Position.xy);
         Color += (Diffuse * (1.0 - F) / 3.14159265 + D * G * F) * Scene.SunLight.rgb * NoL * Lit;
     }
 
     const float2 ScreenUv = In.Position.xy / Scene.Size.xy;
     float Ao = 1.0;
-    if (Scene.CameraForward.w > 0.5) {
+    if (!Rays && Scene.CameraForward.w > 0.5) {
         const float2 Step = 1.0 / Scene.Size.xy;
         Ao = 0.25 * (Occlusion.SampleLevel(ClampSampler, ScreenUv + Step * float2(-1.0, -1.0), 0.0).r +
                      Occlusion.SampleLevel(ClampSampler, ScreenUv + Step * float2(1.0, -1.0), 0.0).r +
@@ -279,9 +287,14 @@ float4 SurfaceFragment(Surface In) : SV_Target0 {
     const float3 Mirror =
         Environment.SampleLevel(ClampSampler, EnvironmentUv(R), Roughness * (Scene.Counts.w - 1.0)).rgb;
     const float Horizon = saturate(1.0 + dot(R, Geometric));
-    Color += SkyIrradiance(N) * Diffuse / 3.14159265 * 3.14159265 * Ao;
+    Color += (Rays ? Light.rgb : SkyIrradiance(N) * Ao) * Diffuse;
     Color += Mirror * (F0 * Scale.x + Scale.y) * Ao * Horizon * Horizon;
     return float4(Color, 1.0);
+}
+
+[shader("fragment")]
+float4 SurfaceFragment(Surface In) : SV_Target0 {
+    return ShadeSurface<false>(In);
 }
 
 struct Screen {
@@ -382,3 +395,99 @@ float4 OutputFragment(Screen In) : SV_Target0 {
     const float LumaWide = dot(Wide, Weights);
     return float4(LumaWide < Low || LumaWide > High ? Near : Wide, 1.0);
 }
+
+#ifdef BINDLESS
+// ---- ray tracing, in place of the shadow map and the ambient occlusion ----
+[[vk::binding(0, 3)]] RaytracingAccelerationStructure World;
+[[vk::binding(1, 3)]] StructuredBuffer<float> RayVertices;
+[[vk::binding(2, 3)]] StructuredBuffer<uint> RayIndices;
+[[vk::binding(3, 3)]] StructuredBuffer<Mesh> RayMeshes;
+
+[shader("fragment")]
+float4 SurfaceWithRaysFragment(Surface In) : SV_Target0 {
+    return ShadeSurface<true>(In);
+}
+
+RayDesc MakeRay(float3 Origin, float3 Direction) {
+    RayDesc Ray;
+    Ray.Origin = Origin;
+    Ray.Direction = Direction;
+    Ray.TMin = 0.0;
+    Ray.TMax = 1000.0;
+    return Ray;
+}
+
+float SunArrives(float3 Origin, float2 Noise) {
+    const float3 L = Scene.SunDirection.xyz;
+    const float3 Side = normalize(cross(L, float3(0.0, 0.0, 1.0)));
+    const float Angle = Noise.y * 6.2831853;
+    const float3 Spread = (Side * cos(Angle) + cross(L, Side) * sin(Angle)) * sqrt(Noise.x) * 0.004625;
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> Query;
+    Query.TraceRayInline(World, RAY_FLAG_NONE, 0xFFu, MakeRay(Origin, normalize(L + Spread)));
+    Query.Proceed();
+    return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? 0.0 : 1.0;
+}
+
+float3 RayNormal(uint Vertex) {
+    return float3(RayVertices[Vertex * 12u + 3u], RayVertices[Vertex * 12u + 4u], RayVertices[Vertex * 12u + 5u]);
+}
+float2 RayUv(uint Vertex) {
+    return float2(RayVertices[Vertex * 12u + 10u], RayVertices[Vertex * 12u + 11u]);
+}
+
+// Per pixel: one ray to the sun, one into the hemisphere, and one from where that hits to the sun.
+[shader("fragment")]
+float4 LightWithRaysFragment(Screen In) : SV_Target0 {
+    const int2 Pixel = int2(In.Position.xy);
+    const int2 Last = int2(Scene.Size.xy) - 1;
+    const float Raw = Depth.Load(int3(Pixel, 0));
+    if (Raw <= 0.0) {
+        return float4(0.0, 0.0, 0.0, 1.0);
+    }
+    const float2 Texel = 1.0 / Scene.Size.xy;
+    const float3 P = ViewPosition(In.Uv, Raw);
+    const float3 Right = ViewPosition(In.Uv + float2(Texel.x, 0.0), Depth.Load(int3(min(Pixel + int2(1, 0), Last), 0))) - P;
+    const float3 Left = P - ViewPosition(In.Uv - float2(Texel.x, 0.0), Depth.Load(int3(max(Pixel - int2(1, 0), 0), 0)));
+    const float3 Down = ViewPosition(In.Uv + float2(0.0, Texel.y), Depth.Load(int3(min(Pixel + int2(0, 1), Last), 0))) - P;
+    const float3 Up = P - ViewPosition(In.Uv - float2(0.0, Texel.y), Depth.Load(int3(max(Pixel - int2(0, 1), 0), 0)));
+    const float3 Dx = abs(Right.z) < abs(Left.z) ? Right : Left;
+    const float3 Dy = abs(Down.z) < abs(Up.z) ? Down : Up;
+    const float3 ViewN = normalize(cross(Dx, Dy));
+    const float3x3 ToWorldAxes = float3x3(Scene.CameraRight.xyz, Scene.CameraUp.xyz, Scene.CameraForward.xyz);
+    const float3 N = mul(ViewN, ToWorldAxes);
+    const float3 Origin = Scene.CameraPosition.xyz + mul(P, ToWorldAxes) + N * (0.005 + 0.001 * P.z);
+
+    const float Cell = float((Pixel.x & 3) * 4 + (Pixel.y & 3)) / 16.0;
+    const float Dither = frac(52.9829189 * frac(dot(float2(Pixel >> 2), float2(0.06711056, 0.00583715))));
+    const float2 Noise = float2(frac(Cell + Dither), frac(Cell * 6.18033989 + Dither * 3.0));
+    const float Sun = dot(N, Scene.SunDirection.xyz) > 0.0 ? SunArrives(Origin, Noise) : 0.0;
+
+    const float3 Side = normalize(cross(N, abs(N.y) < 0.9 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
+    const float Angle = Noise.y * 6.2831853;
+    const float Radius = sqrt(Noise.x);
+    const float3 D = (Side * cos(Angle) + cross(N, Side) * sin(Angle)) * Radius + N * sqrt(1.0 - Noise.x);
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> Query;
+    Query.TraceRayInline(World, RAY_FLAG_NONE, 0xFFu, MakeRay(Origin, D));
+    Query.Proceed();
+    if (Query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
+        return float4(Environment.SampleLevel(ClampSampler, EnvironmentUv(D), 3.0).rgb, Sun);
+    }
+    const Instance It = Instances[Query.CommittedInstanceID()];
+    const Mesh Shape = RayMeshes[It.Mesh];
+    const uint First = Shape.FirstIndex + Query.CommittedPrimitiveIndex() * 3u;
+    const uint A = uint(Shape.BaseVertex) + RayIndices[First];
+    const uint B = uint(Shape.BaseVertex) + RayIndices[First + 1u];
+    const uint C = uint(Shape.BaseVertex) + RayIndices[First + 2u];
+    const float2 Share = Query.CommittedTriangleBarycentrics();
+    const float3 Local = RayNormal(A) * (1.0 - Share.x - Share.y) + RayNormal(B) * Share.x + RayNormal(C) * Share.y;
+    const float2 Uv = RayUv(A) * (1.0 - Share.x - Share.y) + RayUv(B) * Share.x + RayUv(C) * Share.y;
+    float3 HitN = normalize(float3(dot(It.Row0.xyz, Local), dot(It.Row1.xyz, Local), dot(It.Row2.xyz, Local)));
+    HitN = dot(HitN, D) > 0.0 ? -HitN : HitN;
+    const float3 BaseColor =
+        Textures[NonUniformResourceIndex(It.Material * 3u)].SampleLevel(SurfaceSampler, Uv, 3.0).rgb * It.Tint;
+    const float3 At = Origin + D * Query.CommittedRayT() + HitN * 0.01;
+    const float Facing = dot(HitN, Scene.SunDirection.xyz);
+    const float3 Direct = Facing > 0.0 ? Scene.SunLight.rgb * Facing / 3.14159265 * SunArrives(At, Noise) : float3(0.0);
+    return float4(BaseColor * (Direct + SkyIrradiance(HitN) * 0.3), Sun);
+}
+#endif

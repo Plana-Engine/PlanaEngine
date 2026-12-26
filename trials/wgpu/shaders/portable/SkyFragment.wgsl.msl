@@ -1,0 +1,83 @@
+// language: metal3.0
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using metal::uint;
+
+struct type_1 {
+    metal::float4 inner[4];
+};
+struct _MatrixStorage_float4x4_ColMajorstd140_0_ {
+    type_1 data_0_;
+};
+struct type_2 {
+    metal::float4 inner[9];
+};
+struct type_3 {
+    metal::float4 inner[6];
+};
+struct Frame_std140_0_ {
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ViewClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ LightClip_0_;
+    _MatrixStorage_float4x4_ColMajorstd140_0_ ClipToView_0_;
+    metal::float4 CameraRight_0_;
+    metal::float4 CameraUp_0_;
+    metal::float4 CameraForward_0_;
+    metal::float4 CameraPosition_0_;
+    metal::float4 SunDirection_0_;
+    metal::float4 SunLight_0_;
+    type_2 Harmonics_0_;
+    type_3 CameraPlanes_0_;
+    type_3 LightPlanes_0_;
+    metal::float4 Size_0_;
+    metal::float4 Counts_0_;
+};
+struct pixelOutput_0_ {
+    metal::float4 output_0_;
+};
+struct pixelInput_0_ {
+    metal::float2 Uv_0_;
+};
+
+metal::float2 EnvironmentUv_0_(
+    metal::float3 D_0_
+) {
+    return metal::float2((metal::atan2(D_0_.x, -(D_0_.z)) * 0.15915494) + 0.5, metal::acos(metal::clamp(D_0_.y, -1.0, 1.0)) * 0.3183099);
+}
+
+struct SkyFragmentInput {
+    metal::float2 Uv_0_ [[user(loc0), center_perspective]];
+};
+struct SkyFragmentOutput {
+    metal::float4 output_0_ [[color(0)]];
+};
+fragment SkyFragmentOutput SkyFragment(
+  SkyFragmentInput varyings [[stage_in]]
+, metal::float4 Position_0_ [[position]]
+, constant Frame_std140_0_& Scene_0_ [[user(fake0)]]
+, metal::texture2d<float, metal::access::sample> Environment_0_ [[user(fake0)]]
+, metal::sampler ClampSampler_0_ [[user(fake0)]]
+) {
+    const pixelInput_0_ _S1_ = { varyings.Uv_0_ };
+    metal::float2 Ndc_0_ = {};
+    metal::float3 D_1_ = {};
+    pixelOutput_0_ _S2_ = {};
+    Ndc_0_ = (_S1_.Uv_0_ * metal::float2(2.0, -2.0)) + metal::float2(-1.0, 1.0);
+    metal::float4 _e14 = Scene_0_.CameraForward_0_;
+    metal::float4 _e18 = Scene_0_.CameraRight_0_;
+    float _e21 = Ndc_0_.x;
+    float _e27 = Scene_0_.Size_0_.z;
+    metal::float4 _e33 = Scene_0_.CameraUp_0_;
+    float _e36 = Ndc_0_.y;
+    float _e42 = Scene_0_.Size_0_.w;
+    D_1_ = metal::normalize((_e14.xyz + ((_e18.xyz * metal::float3(_e21)) * metal::float3(_e27))) + ((_e33.xyz * metal::float3(_e36)) * metal::float3(_e42)));
+    metal::float3 _e50 = D_1_;
+    metal::float2 _e51 = EnvironmentUv_0_(_e50);
+    metal::float4 _e53 = Environment_0_.sample(ClampSampler_0_, _e51, metal::level(0.0));
+    metal::float3 _e57 = D_1_;
+    metal::float4 _e60 = Scene_0_.SunDirection_0_;
+    _S2_ = pixelOutput_0_ {metal::float4(_e53.xyz + metal::float3(metal::smoothstep(0.99996, 0.99998, metal::dot(_e57, _e60.xyz)) * 200.0), 1.0)};
+    pixelOutput_0_ _e72 = _S2_;
+    const auto _tmp = _e72;
+    return SkyFragmentOutput { _tmp.output_0_ };
+}
