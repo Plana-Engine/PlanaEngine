@@ -14,12 +14,6 @@
       "ground_turn_friction_per_sec": 3.0,
       "turn_speed_deg_per_sec": 270.0,
       "walk_speed_mps": 1.25
-    },
-    "LocomotionLean": {
-      "enabled": false
-    },
-    "StrideWarping": {
-      "enabled": false
     }
   },
   "title": "O3DE motion matching at the takes' walking speed, with foot lock and foot placement; capsule turns itself (the sample's default before it went back to the blend space)"

@@ -25,15 +25,25 @@ struct FootGroundHit {
 
 using FootGroundProbe = std::function<FootGroundHit(const core::WorldPosition64& Origin, f64 DistanceM)>;
 
+struct FootPlacementParams {
+    f32 RayUpMarginM = 0.52f;
+    f32 RayDownMarginM = 0.65f;
+    f32 MaxPelvisDropM = 0.4f;
+    f32 PelvisInterpPerSec = 22.0f;
+    f32 MaxSpeedMps = 7.5f;
+    f32 BlendOutPerSec = 10.0f;
+};
+
 struct FootPlacementPose {
     const world::TransformComponent& Transform;
     const asset::HumanoidAvatarData* Avatar = nullptr;
     std::span<const core::Mat4> ModelMatrices;
     const LocomotionInputRuntimeComponent* Input = nullptr;
+    bool OnlySeenSmall = false;
 };
 
 void UpdateFootPlacement(
-    const FootPlacementComponent& Foot,
+    const FootPlacementParams& Foot,
     const FootPlacementPose& Pose,
     f32 StepDeltaSec,
     const FootGroundProbe& ProbeGround,

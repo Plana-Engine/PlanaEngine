@@ -41,7 +41,7 @@ struct FootPositions {
 }
 
 [[nodiscard]] FootGround ProbeFootGround(
-    const FootPlacementComponent& Foot,
+    const FootPlacementParams& Foot,
     const world::TransformComponent& Transform,
     const FootGroundProbe& ProbeGround,
     const core::Vec3& FootModelXz
@@ -61,7 +61,7 @@ struct FootPositions {
 }
 
 void RaiseToToes(
-    const FootPlacementComponent& Foot,
+    const FootPlacementParams& Foot,
     const FootPlacementPose& Pose,
     const FootPlacementRuntimeComponent& FootRun,
     const FootGroundProbe& ProbeGround,
@@ -93,11 +93,7 @@ void RaiseToToes(
     }
 }
 
-void BlendOutFootPlacement(
-    const FootPlacementComponent& Foot,
-    f32 StepDeltaSec,
-    FootPlacementRuntimeComponent& FootRun
-) {
+void BlendOutFootPlacement(const FootPlacementParams& Foot, f32 StepDeltaSec, FootPlacementRuntimeComponent& FootRun) {
     const f32 DecayAlpha = std::min(1.0f, StepDeltaSec * Foot.BlendOutPerSec);
     FootRun.Weight = glm::mix(FootRun.Weight, 0.0f, DecayAlpha);
     FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, 0.0f, DecayAlpha);
@@ -109,13 +105,13 @@ void BlendOutFootPlacement(
 }  // namespace
 
 void UpdateFootPlacement(
-    const FootPlacementComponent& Foot,
+    const FootPlacementParams& Foot,
     const FootPlacementPose& Pose,
     f32 StepDeltaSec,
     const FootGroundProbe& ProbeGround,
     FootPlacementRuntimeComponent& FootRun
 ) {
-    const bool GroundedEligible = Foot.Enabled && Pose.Input != nullptr && Pose.Input->OnGround &&
+    const bool GroundedEligible = !Pose.OnlySeenSmall && Pose.Input != nullptr && Pose.Input->OnGround &&
         Pose.Input->LocomotionSpeedMps < Foot.MaxSpeedMps;
     if (!GroundedEligible) {
         BlendOutFootPlacement(Foot, StepDeltaSec, FootRun);
@@ -125,8 +121,8 @@ void UpdateFootPlacement(
     const FootPositions Feet = FindAnimatedFeet(Pose);
     FootGround Left = ProbeFootGround(Foot, Pose.Transform, ProbeGround, Feet.LeftXz);
     FootGround Right = ProbeFootGround(Foot, Pose.Transform, ProbeGround, Feet.RightXz);
-    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.LeftXz, FootRun.LeftFootTargetModelM, Left);
-    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.RightXz, FootRun.RightFootTargetModelM, Right);
+    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.LeftXz, FootRun.LeftFootGroundModelM, Left);
+    RaiseToToes(Foot, Pose, FootRun, ProbeGround, StepDeltaSec, Feet.RightXz, FootRun.RightFootGroundModelM, Right);
 
     if (!Left.Hit && !Right.Hit) {
         FootRun.Weight = 0.0f;
@@ -140,9 +136,8 @@ void UpdateFootPlacement(
     const f32 TargetPelvisOffset = std::clamp(LowestFootDelta / ScaleY, -Foot.MaxPelvisDropM, 0.0f);
     const f32 InterpAlpha = core::SmoothingBlend(Foot.PelvisInterpPerSec, StepDeltaSec);
     FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
-    FootRun.LeftFootTargetModelM = core::Vec3{Feet.LeftXz.x, (LeftDeltaY / ScaleY) + Foot.SoleHeightM, Feet.LeftXz.z};
-    FootRun.RightFootTargetModelM =
-        core::Vec3{Feet.RightXz.x, (RightDeltaY / ScaleY) + Foot.SoleHeightM, Feet.RightXz.z};
+    FootRun.LeftFootGroundModelM = core::Vec3{Feet.LeftXz.x, LeftDeltaY / ScaleY, Feet.LeftXz.z};
+    FootRun.RightFootGroundModelM = core::Vec3{Feet.RightXz.x, RightDeltaY / ScaleY, Feet.RightXz.z};
     FootRun.LeftFootModelNormal = Left.ModelNormal;
     FootRun.RightFootModelNormal = Right.ModelNormal;
     FootRun.Active = true;
