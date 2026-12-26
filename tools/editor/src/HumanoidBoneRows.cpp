@@ -57,7 +57,7 @@ std::string BoneLabel(asset::HumanoidBoneId Bone) {
 // The skinned model that Mesh, a cooked model or one of its meshes, is cooked from; empty for any other mesh.
 std::string FindSkinnedModel(const asset::AssetManager& Assets, const std::string& Mesh) {
     for (const std::string& Path : {Mesh, Mesh.substr(0, Mesh.rfind('/'))}) {
-        const asset::CookedModelEntry* const Model = Path.empty() ? nullptr : Assets.FindModelPrefab(Path);
+        const asset::CookedModelEntry* const Model = Path.empty() ? nullptr : Assets.FindCookedModel(Path);
         if (Model != nullptr && !Model->SkeletonLogicalPath.empty()) {
             return Path;
         }

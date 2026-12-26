@@ -65,7 +65,7 @@ constexpr std::string_view BonesKey = "humanoid_bones";
     asset::AssetManager& Assets,
     std::string_view Model
 ) {
-    const asset::CookedModelEntry* const Entry = Assets.FindModelPrefab(Model);
+    const asset::CookedModelEntry* const Entry = Assets.FindCookedModel(Model);
     if (Entry == nullptr) {
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a cooked model", Model));
     }

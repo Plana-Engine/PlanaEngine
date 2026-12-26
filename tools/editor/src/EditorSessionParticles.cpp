@@ -11,6 +11,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::editor {
@@ -41,7 +42,7 @@ void EditorSession::ImplState::ReadOpenEffect() {
     if (Path.empty()) {
         return;
     }
-    core::Result<runtime::ParticleEffectState> State = Editor.RuntimePtr->ReadParticleEffect(Path);
+    core::Result<runtime::ParticleEffectState> State = Editor.RuntimePtr->GetParticleEffectEdits().Read(Path);
     if (!State) {
         Effect.Problem = State.error().Message;
         return;
@@ -49,11 +50,11 @@ void EditorSession::ImplState::ReadOpenEffect() {
     Effect.Problem.clear();
     if (!Particles.IsOpen()) {
         Particles.Open(
-            runtime::Runtime::DescribeParticleEffectValues(),
+            runtime::ParticleEffectEdits::DescribeValues(),
             ListParticleTextures(std::as_const(*Editor.RuntimePtr).GetVfs())
         );
     }
-    Effect.Root = runtime::Runtime::KeyParticleEffectByName(State->Root);
+    Effect.Root = runtime::ParticleEffectEdits::KeyByName(State->Root);
     Effect.HiddenEmitters = std::move(State->HiddenEmitters);
     Effect.Unsaved = State->Unsaved;
     if (!Effect.SelectedEmitter.empty() && !Effect.Root["emitters"].Contains(Effect.SelectedEmitter)) {

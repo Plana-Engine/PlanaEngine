@@ -16,6 +16,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -339,7 +340,7 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
         return Editor.Translate("editor.status.no_scene_file");
     }
     if (Editor.RuntimePtr->GetVfs().Exists(Path) && Editor.RuntimePtr->GetSceneEdits().IsEmpty() &&
-        !std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), Path)) {
+        !std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), Path)) {
         return Editor.Translate("editor.status.scene_unchanged", {{"path", Path}});
     }
     const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save");
@@ -387,8 +388,8 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
 core::Result<void> EditorSession::ImplState::OpenSavedEffect(const std::string& LeftPath, const std::string& Path) {
     // The new file has the changes now; the one left behind keeps what it had. No undo step: undo would put the changes
     // back into the file that is no longer open.
-    if (std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
-        ShowFailure(Editor.RuntimePtr->ResetParticleEffect(LeftPath));
+    if (std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), LeftPath)) {
+        ShowFailure(Editor.RuntimePtr->GetParticleEffectEdits().Reset(LeftPath));
     }
     const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
     if (core::Result<void> Opened = LoadSceneAndResetSelection(Path); !Opened) {
@@ -407,7 +408,7 @@ void EditorSession::ImplState::SaveAll() {
 void EditorSession::ImplState::SaveAllButTheScene(const core::Result<std::string>& Scene) {
     std::string EffectText;
     std::string Warning;
-    for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+    for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
         // An effect that is open by itself is the scene, whose reason is told already.
         if (!Scene && Path == Editor.RuntimePtr->GetLoadedScenePath()) {
             continue;

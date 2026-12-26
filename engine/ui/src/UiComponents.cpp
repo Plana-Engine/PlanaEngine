@@ -919,7 +919,7 @@ const core::TypeDescriptor& TextComponent::DescribeType() {
         core::TypeBuilder<TextComponent>("Text from the string table shown in a Node")
             .Requires<NodeComponent>()
             .Field("Key", &TextComponent::Key)
-            .Describe("String table key, such as hud.ammo")
+            .Describe("String table key, such as hud.ammo; empty = no text")
             .Field("Args", &TextComponent::Args)
             .Describe("Values of the string's {name} places")
             .Field("Style", &TextComponent::Style)

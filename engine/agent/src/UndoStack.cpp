@@ -21,6 +21,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/MaterialOverrides.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
 #include "plana/world/Components.h"
@@ -689,15 +690,15 @@ core::Result<void> UndoStep::RevertParticleEffect(
     const ParticleEffectEdit& Edit,
     UndoStep& Inverse
 ) {
-    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(Path);
+    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.GetParticleEffectEdits().Read(Path);
     if (!Before) {
         return core::Fail(Before.error());
     }
-    if (core::Result<void> Reverted = TargetRuntime.RevertParticleEffectEdit(Path, Edit.Before, Edit.After);
+    if (core::Result<void> Reverted = TargetRuntime.GetParticleEffectEdits().Revert(Path, Edit.Before, Edit.After);
         !Reverted) {
         return Reverted;
     }
-    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.ReadParticleEffect(Path);
+    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.GetParticleEffectEdits().Read(Path);
     if (!Now) {
         return core::Fail(Now.error());
     }

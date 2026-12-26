@@ -21,6 +21,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -880,7 +881,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         Dialog.ClickChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Unsaved) {
         Dialog.Kind = EditorDialog::None;
-        for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+        for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
             Editor.RunAsPerson("particle_reset", {{"path", Path}});
         }
         RunAfterUnsaved();

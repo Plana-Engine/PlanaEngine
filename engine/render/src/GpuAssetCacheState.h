@@ -110,6 +110,7 @@ struct GpuAssetCache::ImplState {
     usize FrameUploadedBytes = 0;
     usize LastFrameUploadedBytes = 0;
     u64 TotalUploadedBytes = 0;
+    u64 ContentRevision = 0;
     bool Initialized = false;
 
     GpuArena VertexArena{ArenaDescription{
@@ -196,6 +197,7 @@ struct GpuAssetCache::ImplState {
     void CountUpload(usize Bytes) noexcept {
         FrameUploadedBytes += Bytes;
         TotalUploadedBytes += Bytes;
+        ++ContentRevision;
     }
 
     // Replaces what the entry had on the GPU. False, with the entry unchanged, when it does not fit now.
