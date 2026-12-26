@@ -115,7 +115,7 @@ private:
     void ExecuteJob(JobItem& Job);
 
     std::vector<std::unique_ptr<WorkerQueue>> Queues;
-    std::vector<std::thread> Workers;
+    std::vector<std::jthread> Workers;
 
     mutable std::mutex WakeMutex;
     std::condition_variable WorkerWakeCondition;

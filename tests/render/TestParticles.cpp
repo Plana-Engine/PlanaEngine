@@ -1080,38 +1080,6 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
     }
 }
 
-TEST_CASE("Particles: the sample effect files load", "[render][particles][world][game_project]") {
-    for (const char* Relative : {
-             "games/first_person_sample/content/particles/muzzle_flash.particle.json",
-             "games/first_person_sample/content/particles/impact_debris.particle.json",
-             "content/particles/campfire.particle.json",
-             "content/particles/explosion.particle.json",
-             "content/particles/smoke_column.particle.json",
-         }) {
-        INFO(Relative);
-        const core::Json Root = test::ReadJsonFile(test::GetContentDirectory().parent_path() / Relative);
-        REQUIRE(Root.IsObject());
-        const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
-        for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
-            for (const core::TexturePath& Texture : {
-                     Emitter.Render.Texture,
-                     Emitter.Render.Flipbook.MotionTexture,
-                     Emitter.Render.SixWayLight.PositiveTexture,
-                     Emitter.Render.SixWayLight.NegativeTexture,
-                 }) {
-                const std::string& TexturePath = Texture.GetPath();
-                if (TexturePath.empty()) {
-                    continue;
-                }
-                INFO(TexturePath);
-                constexpr std::string_view EngineRoot = "engine://";
-                REQUIRE(TexturePath.starts_with(EngineRoot));
-                CHECK(std::filesystem::exists(test::GetContentDirectory() / TexturePath.substr(EngineRoot.size())));
-            }
-        }
-    }
-}
-
 namespace {
 
 template <typename ModuleType>

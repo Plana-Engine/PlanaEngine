@@ -12,6 +12,8 @@
 #include <optional>
 #include <thread>
 
+#include "plana/core/Thread.h"
+
 #include <DirectXTex.h>
 // clang-format on
 
@@ -96,9 +98,9 @@ core::Result<std::vector<u8>> EncodeTextureBlocks(
         for (Strip& Out : Strips) {
             const std::span<const u8> StripTexels = Rgba8.first(std::min(StripBytes, Rgba8.size()));
             Rgba8 = Rgba8.subspan(StripTexels.size());
-            Workers.emplace_back([StripTexels, Width, &Encoding, &Out] {
+            Workers.push_back(core::StartThread([StripTexels, Width, &Encoding, &Out] {
                 EncodeStrip(StripTexels, Width, *Encoding, Out);
-            });
+            }));
         }
     }
     std::vector<u8> Blocks;
