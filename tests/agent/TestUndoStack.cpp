@@ -22,6 +22,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/Player.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -265,11 +266,11 @@ TEST_CASE("A patch that changes nothing makes no undo step and no blank name is 
 TEST_CASE("An entity of the scene does not go under one that the game made", "[agent][undo]") {
     YardEditor Yard;
     const world::World& World = Yard.Engine.GetWorld();
-    const core::Uuid Player = core::Uuid::FromName("plana://player_slot/0");
-    REQUIRE(World.IsSpawnedAtRuntime(World.FindEntityByUuid(Player)));
+    const world::EntityId Player = World.Find<gameplay::PlayerComponent>();
+    REQUIRE(World.IsSpawnedAtRuntime(Player));
     const core::Json Attach{
         {"uuid", PostUuid},
-        {"components", {{"ChildOf", {{"parent", Player.ToString()}}}}},
+        {"components", {{"ChildOf", {{"parent", World.GetUuid(Player).ToString()}}}}},
     };
     CHECK(Yard.RefusalOf("entity_patch", Attach, Yard.Person).contains("the game made that parent"));
 }
