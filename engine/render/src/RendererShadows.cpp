@@ -26,6 +26,7 @@ bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
 }
 
 bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
+    Probes.CpuLocalLights.clear();
     Shadows.LocalShadowViews.clear();
     Shadows.CpuLocalShadows.clear();
     Shadows.ShadowCandidates.clear();
@@ -56,16 +57,60 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
         Settings.ShadowAtlasResolution,
         Shadows.ShadowTiles
     );
-    if (Shadows.ShadowTiles.empty()) {
-        return true;
-    }
-    if (!EnsureLocalShadowAtlas(Settings.ShadowAtlasResolution)) {
-        return false;
-    }
+    const usize CameraTiles = Shadows.ShadowTiles.size();
+    PlaceShadowViews(Shadows.ShadowTiles, LightClusters.CpuLocalLights);
+    AppendProbeShadowTiles(Camera);
+    PlaceShadowViews(std::span(Shadows.ShadowTiles).subspan(CameraTiles), Probes.CpuLocalLights);
+    return Shadows.ShadowTiles.empty() || EnsureLocalShadowAtlas(Settings.ShadowAtlasResolution);
+}
 
-    const f32 AtlasF = static_cast<f32>(Shadows.LocalShadowAtlasResolution);
-    for (const LocalShadowTile& Tile : Shadows.ShadowTiles) {
-        GpuLocalLight& Gpu = LightClusters.CpuLocalLights[Tile.LightIndex];
+// The lamps around the probe that is captured in this frame get the tiles that the camera leaves free, or the light of
+// those that the camera does not see would pass through the walls into the capture.
+void Renderer::ImplState::AppendProbeShadowTiles(const CameraData& Camera) {
+    const RenderReflectionProbe* const Probe = FindProbeToCapture();
+    if (Probe == nullptr) {
+        return;
+    }
+    Probes.CpuLocalLights = LightClusters.CpuLocalLights;
+    Shadows.ShadowCandidates.clear();
+    const core::Vec3 Center = Probe->WorldPosition.ToCameraRelative(Camera.WorldOrigin);
+    for (u32 Index = 0; Index < static_cast<u32>(ActiveScene.LocalLights.size()); ++Index) {
+        const RenderLocalLight& Light = ActiveScene.LocalLights[Index];
+        if (!Light.CastShadows || std::ranges::contains(Shadows.ShadowTiles, Index, &LocalShadowTile::LightIndex)) {
+            continue;
+        }
+        const core::Vec4& PositionAndRange = LightClusters.CpuLocalLights[Index].PositionAndRange;
+        const core::Vec3 FromProbe = glm::abs(core::Vec3(PositionAndRange) - Center);
+        const f32 DistanceToRoom = glm::length(glm::max(FromProbe - Probe->HalfExtentsM, core::Vec3{0.0f}));
+        if (DistanceToRoom >= PositionAndRange.w) {
+            continue;
+        }
+        // Never above zero, so that they take the smallest tiles, the nearest lamps first.
+        Shadows.ShadowCandidates.push_back(
+            LocalShadowCandidate{
+                .LightIndex = Index,
+                .Priority = -glm::length(FromProbe) / PositionAndRange.w,
+                .IsPoint = Light.Type != RenderLocalLightType::Spot,
+            }
+        );
+    }
+    AppendLocalShadowTiles(
+        Shadows.ShadowCandidates,
+        ActiveScene.LocalLightSettings.MaxShadowedLights,
+        interop::LocalShadowViewCount,
+        ActiveScene.LocalLightSettings.ShadowAtlasResolution,
+        Shadows.ShadowTiles
+    );
+}
+
+void Renderer::ImplState::PlaceShadowViews(
+    std::span<const LocalShadowTile> Tiles,
+    std::vector<GpuLocalLight>& GpuLights
+) {
+    const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
+    const f32 AtlasF = static_cast<f32>(ActiveScene.LocalLightSettings.ShadowAtlasResolution);
+    for (const LocalShadowTile& Tile : Tiles) {
+        GpuLocalLight& Gpu = GpuLights[Tile.LightIndex];
         const core::Mat4 ViewProj = BuildLocalShadowViewProj(Lights[Tile.LightIndex], Gpu, Tile);
         if (Tile.Face == 0u) {
             Gpu.SpotParams.w = static_cast<f32>(Shadows.LocalShadowViews.size());
@@ -92,7 +137,6 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
             }
         );
     }
-    return true;
 }
 
 core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
