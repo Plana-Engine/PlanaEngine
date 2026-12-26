@@ -200,8 +200,9 @@ std::string WideToUtf8(std::wstring_view Text) {
 }
 
 std::string SystemTextToUtf8(std::string_view Text) {
-    const auto Length = static_cast<i32>(Text.size());
-    if (Text.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), Length, nullptr, 0) > 0) {
+    if (Text.empty() ||
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), static_cast<i32>(Text.size()), nullptr, 0) >
+            0) {
         return std::string(Text);
     }
     // The engine's own code page (CP_ACP) is UTF-8, by its manifest.
@@ -214,7 +215,14 @@ std::string SystemTextToUtf8(std::string_view Text) {
     );
     std::wstring Wide(Text.size(), L'\0');
     Wide.resize(
-        static_cast<std::size_t>(MultiByteToWideChar(SystemCodePage, 0, Text.data(), Length, Wide.data(), Length))
+        static_cast<std::size_t>(MultiByteToWideChar(
+            SystemCodePage,
+            0,
+            Text.data(),
+            static_cast<i32>(Text.size()),
+            Wide.data(),
+            static_cast<i32>(Wide.size())
+        ))
     );
     return WideToUtf8(Wide);
 }
