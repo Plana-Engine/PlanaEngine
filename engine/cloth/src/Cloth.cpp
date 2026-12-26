@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "plana/anim/AnimationCacheRuntimeComponent.h"
+#include "plana/cloth/ClothRuntimeComponent.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"

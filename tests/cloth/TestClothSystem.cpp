@@ -10,6 +10,7 @@
 #include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/cloth/Cloth.h"
+#include "plana/cloth/ClothRuntimeComponent.h"
 #include "plana/core/JobSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"

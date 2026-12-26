@@ -6,7 +6,7 @@
 
 #include "RuntimeWriteKey.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
-#include "plana/cloth/Cloth.h"
+#include "plana/cloth/ClothRuntimeComponent.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
