@@ -139,12 +139,16 @@ void DrawBakeOnCubeFaces(
     }
 }
 
-SkyAtmospherePushConstants MakeSkyPush(const IblState& Ibl, const IblBakeInputs& Inputs) {
-    const RenderSkyColorFactors& Colors = Inputs.SkyAtmosphere->Colors;
+SkyAtmospherePushConstants MakeSkyPush(
+    const IblState& Ibl,
+    const IblBakeInputs& Inputs,
+    const RenderSkyAtmosphereSettings& Atmosphere
+) {
+    const RenderSkyColorFactors& Colors = Atmosphere.Colors;
     return SkyAtmospherePushConstants{
         .LightDirection = core::Vec4{Inputs.SunDirection, 0.0f},
         .GroundColor = core::Vec4{Inputs.GroundColor, 1.0f},
-        .HazeScale = Inputs.SkyAtmosphere->HazeScale,
+        .HazeScale = Atmosphere.HazeScale,
         .CameraRadiusKm = Inputs.CameraRadiusKm,
         .TransmittanceBindless = Ibl.SkyTransmittance.BindlessIndex,
         .MultiScatteringBindless = Ibl.SkyMultiScattering.BindlessIndex,
@@ -315,7 +319,7 @@ void Renderer::ImplState::DrawSkyRefreshStep(
     if (Refresh.Step == 0u) {
         Ibl.TablesRadiusKm.reset();
         if (Inputs.SkyAtmosphere) {
-            BakeSkyTables(Command, Inputs);
+            BakeSkyTables(Command, Inputs, *Inputs.SkyAtmosphere);
             Ibl.TablesRadiusKm = Inputs.CameraRadiusKm;
         }
         if (Inputs.Clouds.Cover > 0.0f) {
@@ -337,6 +341,7 @@ GpuClouds Renderer::ImplState::MakeClouds(
     if (Environment.CloudCover <= 0.0f || !Environment.SkyAtmosphere) {
         return {};
     }
+    const RenderSkyAtmosphereSettings& Atmosphere = *Environment.SkyAtmosphere;
     const core::WorldPosition64& Camera = ActiveScene.Camera.WorldOrigin;
     // The pattern moves with the wind, so the camera moves against it.
     const auto PlaceInPattern = [](f64 CameraM, f32 TravelKm) {
@@ -344,7 +349,6 @@ GpuClouds Renderer::ImplState::MakeClouds(
         return static_cast<f32>(Tiles - std::floor(Tiles));
     };
     const auto SunAt = [&](f32 HeightKm) {
-        const RenderSkyAtmosphereSettings& Atmosphere = *Environment.SkyAtmosphere;
         return Atmosphere.Colors.Sunlight *
             LightThroughAtmosphere(Atmosphere.HazeScale, GroundRadiusKm + HeightKm, SunDirection.y);
     };
@@ -399,8 +403,12 @@ void Renderer::ImplState::BakeCloudNoiseIfNeeded(rhi::CommandList& Command) {
     Command.TextureTransition(Noise, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
 }
 
-void Renderer::ImplState::BakeSkyTables(rhi::CommandList& Command, const IblBakeInputs& Inputs) {
-    const SkyAtmospherePushConstants Push = MakeSkyPush(Ibl, Inputs);
+void Renderer::ImplState::BakeSkyTables(
+    rhi::CommandList& Command,
+    const IblBakeInputs& Inputs,
+    const RenderSkyAtmosphereSettings& Atmosphere
+) {
+    const SkyAtmospherePushConstants Push = MakeSkyPush(Ibl, Inputs, Atmosphere);
     const auto Draw = [&](const SampledTexture& Table, rhi::GraphicsPipelineHandle Pipeline, u32 Width, u32 Height) {
         Command.TextureTransition(Table.Texture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
         rhi::RenderingInfo Info{};

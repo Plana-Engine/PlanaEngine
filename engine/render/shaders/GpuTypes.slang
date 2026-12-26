@@ -42,12 +42,16 @@ static const f32 PointShadowGuardTexels = 5.0f;
 // make the light after sunset twice as red as a sum over the whole spectrum does.
 static const f32 GroundRadiusKm = 6360.0f;
 static const f32 AtmosphereRadiusKm = 6460.0f;
-static const Vec3 RayleighScatteringPerKm = {0.007246f, 0.013763f, 0.032528f};
+inline Vec3 RayleighScatteringPerKm() {
+    return {0.007246f, 0.013763f, 0.032528f};
+}
 static const f32 RayleighHeightKm = 8.0f;
 static const f32 MieScatteringPerKm = 0.003996f;
 static const f32 MieExtinctionPerKm = 0.00444f;
 static const f32 MieHeightKm = 1.2f;
-static const Vec3 OzoneAbsorptionPerKm = {0.002452f, 0.001787f, 0.0f};
+inline Vec3 OzoneAbsorptionPerKm() {
+    return {0.002452f, 0.001787f, 0.0f};
+}
 static const f32 OzoneCenterKm = 25.0f;
 static const f32 OzoneHalfWidthKm = 15.0f;
 // The tables and the sky cube hold the light of a sun this strong. Half floats would show steps in the light after

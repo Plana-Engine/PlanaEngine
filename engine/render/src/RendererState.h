@@ -216,7 +216,11 @@ struct Renderer::ImplState {
         u32 TowersBindless
     ) const;
     void BakeCloudNoiseIfNeeded(rhi::CommandList& Command);
-    void BakeSkyTables(rhi::CommandList& Command, const IblBakeInputs& Inputs);
+    void BakeSkyTables(
+        rhi::CommandList& Command,
+        const IblBakeInputs& Inputs,
+        const RenderSkyAtmosphereSettings& Atmosphere
+    );
     void BakeSkyCube(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
     void BakeIrradiance(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
     void BakePrefilteredMip(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs, u32 Mip);

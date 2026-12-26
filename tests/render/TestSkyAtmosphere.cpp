@@ -118,8 +118,8 @@ TEST_CASE("The air dims and reddens the light of a low sun and hides a sun below
     CHECK(LightAt(-2.0f) == core::Vec3{0.0f});
     // The disc sets bit by bit.
     f32 Previous = LightAt(0.5f).x;
-    for (f32 ElevationDeg = 0.45f; ElevationDeg > -0.6f; ElevationDeg -= 0.05f) {
-        const f32 Now = LightAt(ElevationDeg).x;
+    for (i32 Step = 9; Step > -12; --Step) {
+        const f32 Now = LightAt(0.05f * static_cast<f32>(Step)).x;
         CHECK(Now <= Previous);
         CHECK(Previous - Now < 0.02f);
         Previous = Now;
@@ -139,8 +139,8 @@ TEST_CASE("The colors of a painted sky blend with the height of the sun", "[rend
     CHECK(ZenithAt(3.0f) == Colors.LowSun.Zenith);
     CHECK(ZenithAt(-40.0f) == Colors.SetSun.Zenith);
     core::Vec3 Previous = ZenithAt(-10.0f);
-    for (f32 ElevationDeg = -9.9f; ElevationDeg < 35.0f; ElevationDeg += 0.1f) {
-        const core::Vec3 Now = ZenithAt(ElevationDeg);
+    for (i32 Step = -99; Step < 350; ++Step) {
+        const core::Vec3 Now = ZenithAt(0.1f * static_cast<f32>(Step));
         CHECK(glm::length(Now - Previous) < 0.05f);
         Previous = Now;
     }
