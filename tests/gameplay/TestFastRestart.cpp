@@ -141,7 +141,7 @@ TEST_CASE(
         REQUIRE(Renamed.IsValid());
         LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
         Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
-        REQUIRE(Engine.PatchTuning("animation", {{"lod_half_rate_distance_m", 77.0}}));
+        REQUIRE(Engine.PatchTuning("spring_bone", {{"reference_rate_hz", 77.0}}));
         Engine.SetSimulationPaused(true);
         SavedTick = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.WriteFastRestart(Snapshot));
@@ -170,8 +170,8 @@ TEST_CASE(
     CHECK(Engine.IsSimulationPaused());
     CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
-    const core::Json Animation = LiveWorld.TuningToJson("animation", core::FieldFilter::Saved);
-    CHECK(Animation["lod_half_rate_distance_m"] == 77.0);
+    const core::Json SpringBone = LiveWorld.TuningToJson("spring_bone", core::FieldFilter::Saved);
+    CHECK(SpringBone["reference_rate_hz"] == 77.0);
     Engine.Shutdown();
 }
 

@@ -1,3 +1,5 @@
+#include <limits>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -44,7 +46,7 @@ SliceBounds ComputeSliceBounds(const RenderObject& Object, const GpuSubmeshDrawS
     if (Object.BoundsRadiusOverride > 0.0f) {
         Bounds.Center = Frame.RootCameraRelative;
         Bounds.Radius = std::max(
-            Object.BoundsRadiusOverride * Frame.MaxScale,
+            Object.BoundsRadiusOverride,
             glm::length(RestWorldCenter - Frame.RootCameraRelative) + RestWorldRadius
         );
     } else if (Object.HasSkinning) {
@@ -303,6 +305,50 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     return Slice;
 }
 
+void Renderer::ImplState::ResolveSceneAssets(const RenderScene& Scene) {
+    const auto LoadTexture = [this](const std::string& Path) {
+        AssetCache.ResolveTexture(*Assets, Path, false);
+    };
+    const auto MakePipelines = [this](const GpuSubmeshDrawSlice& Slice) {
+        ResolveCustomSurfacePipelines(AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex));
+    };
+    const core::WorldPosition64& Origin = Scene.Camera.WorldOrigin;
+    for (const RenderObject& Object : Scene.Objects) {
+        const MeshWinding Winding = MakeObjectFrame(Object, Origin, Origin).Winding;
+        if (Object.CookedMeshPath.IsEmpty()) {
+            MakePipelines(ResolveProceduralSlice(
+                Object.MeshKind,
+                Object.UseBindlessChecker,
+                Object.MaterialOverridePath.GetText(),
+                Winding,
+                false
+            ));
+            continue;
+        }
+        std::ranges::for_each(
+            AssetCache.ResolveCookedMesh(*Assets, Object.CookedMeshPath, Object.MaterialOverridePath, Winding, false),
+            MakePipelines
+        );
+    }
+    for (const RenderParticleEmitter& Emitter : Scene.ParticleEmitters) {
+        if (!Emitter.MeshPath.empty()) {
+            ResolveParticleMeshSlices(Emitter);
+        }
+        LoadTexture(Emitter.TexturePath);
+        LoadTexture(Emitter.DissolveTexturePath);
+        LoadTexture(Emitter.DistortionTexturePath);
+        LoadTexture(Emitter.AlphaMaskPath);
+    }
+    for (const RenderLocalLight& Light : Scene.LocalLights) {
+        LoadTexture(Light.CookieTexturePath);
+        LoadTexture(Light.IesProfilePath);
+    }
+    for (const RenderDecal& Decal : Scene.Decals) {
+        LoadTexture(Decal.BaseColorTexturePath);
+    }
+    LoadTexture(Scene.Environment.SkyTexturePath);
+}
+
 ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
     FrameState& F,
     const RenderObject& Object,
@@ -407,6 +453,10 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         .Morphs = std::nullopt,
         .ShadowCharacterId = std::nullopt,
     };
+    if (Object.IsSea) {
+        AppendSliceInstance(F, Prepared, MakeSeaSlice(Object), 0);
+        return;
+    }
     const MeshWinding Winding = Prepared.Frame.Winding;
     if (Object.CookedMeshPath.IsEmpty() || Assets == nullptr) {
         const GpuSubmeshDrawSlice Slice = ResolveProceduralSlice(
@@ -491,6 +541,11 @@ void Renderer::ImplState::AppendSliceInstance(
             // The ray scene is built again for vertices that moved, so none may depend on the level or on what is seen.
             F.DeformedVertexCount = FirstVertex + Slice.Lods[0].DeformedVertexCount;
         }
+    } else if (Object.IsSea) {
+        Flags |= interop::InstanceFlagDeformed;
+        Instance.DeformedVertexBase = F.DeformedVertexCount;
+        Sea.DeformedVertexBase = F.DeformedVertexCount;
+        F.DeformedVertexCount += Slice.Lods[Lod].DeformedVertexCount;
     }
     Instance.Flags = Flags;
     Instance.FaceForward.w = static_cast<f32>(Prepared.ShadowCharacterId.value_or(0u));
@@ -517,7 +572,9 @@ void Renderer::ImplState::AppendSliceInstance(
                 (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
             .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
             .Toon = Shading.IsToon,
-            .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
+            // What floats on the sea or flies over it is drawn on top.
+            .CameraDistanceSquared =
+                Object.IsSea ? std::numeric_limits<f32>::max() : glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
         }

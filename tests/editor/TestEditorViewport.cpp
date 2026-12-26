@@ -38,11 +38,11 @@ struct ViewportTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    ViewportTestEditor() {
+    explicit ViewportTestEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Disabled) {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-viewport-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = Graphics;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.Window.Width = 1280;
@@ -125,7 +125,7 @@ struct ViewportTestEditor {
 }  // namespace
 
 TEST_CASE("plana::editor a click on the 3D view selects the entity drawn there", "[editor][viewport]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -156,7 +156,7 @@ TEST_CASE("plana::editor a click on the 3D view selects the entity drawn there",
 }
 
 TEST_CASE("plana::editor a link field picks its entity from a list or with a click", "[editor][viewport][links]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -217,7 +217,7 @@ TEST_CASE("plana::editor a link field picks its entity from a list or with a cli
 }
 
 TEST_CASE("plana::editor a picked link goes to every selected entity as one undo step", "[editor][viewport][links]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -283,7 +283,7 @@ TEST_CASE("plana::editor a link's row shows the entity's name, and marks one tha
 }
 
 TEST_CASE("plana::editor a click passes through the side of a surface that is not drawn", "[editor][viewport]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -318,7 +318,7 @@ TEST_CASE("plana::editor a click passes through the side of a surface that is no
 }
 
 TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into", "[editor][viewport][undo]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -371,7 +371,7 @@ TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into"
 }
 
 TEST_CASE("plana::editor undo in the middle of a gizmo drag takes the drag back", "[editor][viewport][undo]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -413,7 +413,7 @@ TEST_CASE("plana::editor undo in the middle of a gizmo drag takes the drag back"
 }
 
 TEST_CASE("plana::editor gizmo keys and toolbar buttons change what a drag does", "[editor][viewport]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -450,7 +450,7 @@ TEST_CASE("plana::editor gizmo keys and toolbar buttons change what a drag does"
 }
 
 TEST_CASE("plana::editor several selected entities move, copy and go together", "[editor][viewport][undo]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -511,7 +511,7 @@ TEST_CASE("plana::editor several selected entities move, copy and go together", 
 }
 
 TEST_CASE("plana::editor turning several selected entities turns them around the gizmo", "[editor][viewport]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -551,7 +551,7 @@ TEST_CASE("plana::editor turning several selected entities turns them around the
 }
 
 TEST_CASE("plana::editor the mouse moves the viewer camera over the 3D view only", "[editor][viewport][camera]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -639,9 +639,7 @@ TEST_CASE(
     "[editor][viewport]"
 ) {
     ViewportTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport pointer test");
-    }
+    REQUIRE(Test.Started);
     const std::optional<ui::UiNodeRect> Image = Test.Session.FindShellNode("viewport_image");
     REQUIRE(Image.has_value());
     const ui::UiNodeRect View = Image.value_or(ui::UiNodeRect{});

@@ -95,15 +95,15 @@ struct SettingsEditor {
 TEST_CASE("A saved setting taken back by undo is unsaved again", "[agent][tuning]") {
     SettingsEditor Editor;
     Editor.Start();
-    Editor.Patch("animation", {{"lod_half_rate_distance_m", 77.0}});
-    Editor.Save("animation");
+    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
+    Editor.Save("spring_bone");
     CHECK(Editor.ListUnsaved().empty());
     Editor.Do("edit_undo");
-    CHECK(Editor.ListUnsaved() == std::vector<std::string>{"animation"});
-    Editor.Save("animation");
+    CHECK(Editor.ListUnsaved() == std::vector<std::string>{"spring_bone"});
+    Editor.Save("spring_bone");
     CHECK(Editor.ListUnsaved().empty());
     Editor.Do("edit_redo");
-    CHECK(Editor.ListUnsaved() == std::vector<std::string>{"animation"});
+    CHECK(Editor.ListUnsaved() == std::vector<std::string>{"spring_bone"});
 }
 
 TEST_CASE("How the world is viewed is not in the config file and is never unsaved", "[agent][tuning]") {
@@ -126,45 +126,45 @@ TEST_CASE("How the world is viewed is not in the config file and is never unsave
 TEST_CASE("Changing the view is no undo step and keeps what can be redone", "[agent][tuning][undo]") {
     SettingsEditor Editor;
     Editor.Start();
-    Editor.Patch("animation", {{"lod_half_rate_distance_m", 77.0}});
+    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
     Editor.Do("edit_undo");
     Editor.Patch("render", Wireframe());
     CHECK(Editor.Commands.GetUndoStack().GetSteps().empty());
     Editor.Do("edit_redo");
-    CHECK(test::ValueOf(Editor.Read("animation", "lod_half_rate_distance_m").AsF64()) == 77.0);
+    CHECK(test::ValueOf(Editor.Read("spring_bone", "reference_rate_hz").AsF64()) == 77.0);
     CHECK(Editor.Read("render", "visualization_mode") == core::Json("Wireframe"));
 }
 
 TEST_CASE("A setting changed right after a save is not read back from the saved file", "[agent][tuning]") {
     SettingsEditor Editor;
-    Editor.WriteConfig("animation", {{"lod_half_rate_distance_m", 20.0}});
+    Editor.WriteConfig("spring_bone", {{"reference_rate_hz", 20.0}});
     Editor.Start();
-    Editor.Patch("animation", {{"lod_half_rate_distance_m", 77.0}});
-    Editor.Save("animation");
-    Editor.Patch("animation", {{"lod_half_rate_distance_m", 88.0}});
+    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
+    Editor.Save("spring_bone");
+    Editor.Patch("spring_bone", {{"reference_rate_hz", 88.0}});
     CHECK(Editor.Engine.PollHotReload() == 0u);
-    CHECK(test::ValueOf(Editor.Read("animation", "lod_half_rate_distance_m").AsF64()) == 88.0);
+    CHECK(test::ValueOf(Editor.Read("spring_bone", "reference_rate_hz").AsF64()) == 88.0);
 }
 
 TEST_CASE("A config file that cannot be read is not replaced by a save", "[agent][tuning]") {
     SettingsEditor Editor;
     constexpr std::string_view Broken = "<<<<<<< HEAD\n{";
     SECTION("broken before the start") {
-        std::ofstream(Editor.FileOf("animation"), std::ios::binary) << Broken;
+        std::ofstream(Editor.FileOf("spring_bone"), std::ios::binary) << Broken;
         Editor.Start();
     }
     SECTION("broken while the Editor runs") {
-        Editor.WriteConfig("animation", {{"lod_half_rate_distance_m", 20.0}});
+        Editor.WriteConfig("spring_bone", {{"reference_rate_hz", 20.0}});
         Editor.Start();
-        std::ofstream(Editor.FileOf("animation"), std::ios::binary) << Broken;
+        std::ofstream(Editor.FileOf("spring_bone"), std::ios::binary) << Broken;
         Editor.Engine.PollHotReload();
     }
-    Editor.Patch("animation", {{"lod_half_rate_distance_m", 77.0}});
-    const core::Json Save{{"domain", "animation"}};
+    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
+    const core::Json Save{{"domain", "spring_bone"}};
     CHECK_FALSE(Editor.Try("tuning_save", Save).has_value());
-    CHECK(test::ValueOf(Editor.Engine.GetVfs().ReadText("engine://tuning/animation.json")) == Broken);
+    CHECK(test::ValueOf(Editor.Engine.GetVfs().ReadText("engine://tuning/spring_bone.json")) == Broken);
 
-    Editor.WriteConfig("animation", {{"lod_quarter_rate_distance_m", 99.0}});
+    Editor.WriteConfig("spring_bone", {{"max_tail_speed_mps", 99.0}});
     REQUIRE(Editor.Engine.PollHotReload() == 1u);
     CHECK(Editor.Try("tuning_save", Save).has_value());
 }

@@ -88,19 +88,10 @@ constexpr u32 MaxIdleEngineExitMinutes = 1440u;
 }  // namespace
 
 ShellPanel PreferencesPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.preferences_search"_id,
-        "editor.key_change"_id,
-        "editor.key_clear"_id,
-        "editor.key_reset"_id,
-        "editor.key_reset_all"_id,
-        "editor.window_close"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/preferences.ui.json",
         .Parent = "root",
         .RegisterResource = &RegisterPanelResource<EditorPreferencesResource>,
-        .Actions = Actions,
     };
 }
 
@@ -277,17 +268,15 @@ void PreferencesPanel::Update() {
     }
 }
 
-void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
-    if (Action.Action == "editor.field_enum"_id && Action.List == "preference_rows"_id) {
+void PreferencesPanel::RunRowAction(const ui::UiRequestedAction& Action) {
+    if (Action.Action == "editor.field_enum"_id) {
         ChangeLanguage(static_cast<usize>(Action.Input));
-        return;
+    } else if (Action.Action == "editor.field_text"_id && Action.Input != ui::TextInputTyped) {
+        ChangeIdleEngineExit(Action.Text);
     }
-    if (Action.Action == "editor.field_text"_id && Action.List == "preference_rows"_id) {
-        if (Action.Input != ui::TextInputTyped) {
-            ChangeIdleEngineExit(Action.Text);
-        }
-        return;
-    }
+}
+
+void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.preferences_search"_id) {
         Search = Action.Text;
     } else if (Action.Action == "editor.key_reset_all"_id) {

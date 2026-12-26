@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -9,6 +10,7 @@
 #include "PanelRows.h"
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
@@ -35,6 +37,10 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.project_category"_id,
+        "editor.project_search"_id,
+    };
 
     void Update();
     // The search field and the categories.

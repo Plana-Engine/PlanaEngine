@@ -139,7 +139,8 @@ public:
     EditorShell(const EditorShell&) = delete;
     EditorShell& operator=(const EditorShell&) = delete;
 
-    [[nodiscard]] core::Result<void> Initialize(runtime::Runtime& Engine);
+    // ActionNames: every action the screens may name.
+    [[nodiscard]] core::Result<void> Initialize(runtime::Runtime& Engine, std::vector<core::StringId> ActionNames);
     void Shutdown();
 
     // What the shell, or the panel whose resource is named, shows.
@@ -161,8 +162,8 @@ public:
     [[nodiscard]] bool IsPointerOn(std::string_view Name) const;
     // Leaves the field being typed in, as a click elsewhere does, and gives what it asks for.
     [[nodiscard]] std::vector<ui::UiRequestedAction> FinishTyping();
-    // Lays out and draws the shell over a display of Width x Height pixels.
-    void Update(f64 DeltaSec, u32 Width, u32 Height);
+    // Lays out and draws the shell over the whole display.
+    void Update(f64 DeltaSec);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
     // The texture the shell's TextureNodes named Name show, such as "viewport".
     void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
@@ -207,9 +208,6 @@ public:
     [[nodiscard]] core::StringId GetSelectedTab(std::string_view Name) const;
     // Brings a page's tab to the front; a page of the bottom panel also shows the panel.
     void SelectPage(std::string_view Page);
-    // Runs the shell's own layout actions (the bottom panel's Hide and the status bar's panel buttons); false for an
-    // action EditorSession handles.
-    [[nodiscard]] bool RunLayoutAction(const ui::UiRequestedAction& Action);
     // A menu or a drop-down list is open: the arrow keys, Enter and Escape are its.
     [[nodiscard]] bool IsMenuOpen() const noexcept;
 

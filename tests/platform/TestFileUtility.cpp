@@ -1,8 +1,10 @@
 #include <array>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -85,6 +87,42 @@ TEST_CASE("An exclusive file lock lets one holder in at a time", "[platform][fil
         CHECK_FALSE(ExclusiveFileLock::TryAcquire(Path));
     }
     CHECK(ExclusiveFileLock::TryAcquire(Path));
+}
+
+TEST_CASE("Everyone who waits for an exclusive file lock gets it", "[platform][file]") {
+    using plana::platform::ExclusiveFileLock;
+    plana::test::ScopedTemporaryDirectory Temporary("plana_file_lock_wait");
+    const std::filesystem::path Path = Temporary.Path / "held.lock";
+
+    std::atomic<plana::i32> InsideCount = 0;
+    std::atomic<plana::i32> OverlapCount = 0;
+    std::atomic<plana::i32> FailureCount = 0;
+    {
+        plana::core::Result<ExclusiveFileLock> Held = ExclusiveFileLock::TryAcquire(Path);
+        REQUIRE(Held);
+        constexpr plana::usize WaitingCount = 8;
+        std::vector<std::jthread> Waiting;
+        Waiting.reserve(WaitingCount);
+        const ExclusiveFileLock Released(std::move(*Held));
+        for (plana::usize Index = 0; Index < WaitingCount; ++Index) {
+            Waiting.emplace_back([&] {
+                for (plana::i32 Turn = 0; Turn < 50; ++Turn) {
+                    const plana::core::Result<ExclusiveFileLock> Lock = ExclusiveFileLock::Acquire(Path);
+                    if (!Lock) {
+                        ++FailureCount;
+                        continue;
+                    }
+                    if (++InsideCount != 1) {
+                        ++OverlapCount;
+                    }
+                    --InsideCount;
+                }
+            });
+        }
+        CHECK(InsideCount == 0);
+    }
+    CHECK(OverlapCount == 0);
+    CHECK(FailureCount == 0);
 }
 
 TEST_CASE("A headless platform says why it has no clipboard", "[platform]") {

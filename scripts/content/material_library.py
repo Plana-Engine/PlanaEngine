@@ -51,7 +51,7 @@ GAME_LIBRARY = "materials/library"
 SCENES = LOCAL_CONTENT / "scenes" / "material_library"
 PINS = json.loads(pathlib.Path(__file__).with_name("material_library_pins.json").read_text(encoding="utf-8"))
 
-MINERAL, PAINTED, WOOD, CLOTH, STEEL = range(5)  # the Kind* values of LayeredSurface.slang
+MINERAL, PAINTED, WOOD, CLOTH, STEEL, PLASTER = range(6)  # the Kind* values of LayeredSurface.slang
 SCAN_MAPS = ("color", "normal", "arm", "height")
 
 
@@ -90,6 +90,7 @@ class Base:
     variants: tuple[Variant, ...]
     gain: tuple[float, float, float] = (1.0, 1.0, 1.0)  # linear, for a scan darker or more colorful than its material
     is_dyed: bool = False  # the scan's own color is taken out, so `color` is the color of the cloth
+    piece_spread: float = 0.0  # how much further apart in color and shine the bricks are set than in the scan
 
 
 LIBRARY_BASES = (
@@ -103,13 +104,21 @@ LIBRARY_BASES = (
     Base("concrete_paving", "granular_concrete", 2.4, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.8), Variant("dirty", dirt=0.45), Variant("worn", wear=0.5, dirt=0.2),
         Variant("painted_red", kind=PAINTED, wear=0.3, dirt=0.2, color=(0.24, 0.055, 0.04))), gain=(1.95, 2.15, 2.6)),
+    Base("concrete_slab", "damaged_concrete_floor_02", 2.0, MINERAL, (
+        Variant("clean"), Variant("wet", wet=0.8), Variant("dirty", dirt=0.45), Variant("worn", wear=0.5, dirt=0.2)),
+        gain=(2.39, 3.02, 3.68)),
+    Base("painted_floor", "painted_concrete_02", 2.0, MINERAL, (
+        Variant("clean"), Variant("wet", wet=0.8), Variant("dirty", dirt=0.45)), gain=(1.32, 1.48, 1.76)),
     Base("plaster", "painted_plaster_wall", 2.0, MINERAL, (
         Variant("clean"), Variant("damp", wet=0.45, dirt=0.25), Variant("dirty", dirt=0.45),
         Variant("worn", wear=0.45, dirt=0.25),
         Variant("painted_mint", kind=PAINTED, wear=0.25, dirt=0.35, color=(0.27, 0.4, 0.34)))),
+    Base("old_plaster", "grey_plaster_02", 1.0, MINERAL, (
+        Variant("clean"), Variant("wet", wet=0.75), Variant("dirty", dirt=0.45), Variant("worn", wear=0.5))),
     Base("brick", "brick_wall_006", 3.0, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.75), Variant("sooty", dirt=0.65), Variant("worn", wear=0.5),
-        Variant("painted_white", kind=PAINTED, wear=0.3, dirt=0.35, color=(0.6, 0.58, 0.53))), gain=(0.86, 1.06, 1.4)),
+        Variant("painted_white", kind=PAINTED, wear=0.3, dirt=0.35, color=(0.6, 0.58, 0.53))),
+        gain=(0.86, 1.06, 1.4), piece_spread=0.8),
     Base("granite", "granite_tile_03", 1.8, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.85), Variant("dirty", dirt=0.45), Variant("worn", wear=0.35))),
     Base("floor_tile", "interior_tiles", 1.9, MINERAL, (
@@ -205,7 +214,7 @@ def material_of(base, variant, library_key):
     material = {
         "schema_version": 1,
         "base_color": [*variant.color, 1.0],
-        "roughness": 1.0,
+        "roughness": 0.42 if kind == PAINTED else 1.0,
         "custom_params": [variant.wet, variant.dirt, variant.wear, float(kind)],
     }
     if base.scan is None:
@@ -224,7 +233,7 @@ def material_of(base, variant, library_key):
     }
 
 
-def write_library(chosen, directory, library_key):
+def write_library(chosen, directory, library_key, texture_size):
     """The source files of `chosen` (base and variants), named in the .material.json files by keys under library_key."""
     import material_library_maps  # noqa: PLC0415  (only building needs Pillow and numpy)
 
@@ -238,7 +247,10 @@ def write_library(chosen, directory, library_key):
         if base.scan is not None:
             write_readme(base.name, Scan(base.scan), folder)
             sources = [DOWNLOADS / name for name, _, _ in Scan(base.scan).downloads()]
-            write_maps_glb(folder / "maps.glb", material_library_maps.pack_maps(sources, base.gain, base.is_dyed))
+            write_maps_glb(
+                folder / "maps.glb",
+                material_library_maps.pack_maps(sources, base.gain, base.is_dyed, texture_size, base.piece_spread),
+            )
         for variant in variants:
             write_canonical(folder / f"{variant.name}.material.json", material_of(base, variant, library_key))
 
@@ -411,6 +423,7 @@ def main():
     parser.add_argument("--no-compress", action="store_true", help="skip the slow BC7/BC5 encoding")
     parser.add_argument("--game", type=pathlib.Path, help="game folder that gets the materials of --pick")
     parser.add_argument("--pick", default="", help="with --game: comma list of <material>/<variant>, or <material>")
+    parser.add_argument("--texture-size", type=int, default=2048, help="largest width of a map, in pixels")
     args = parser.parse_args()
     if bool(args.game) != bool(args.pick):
         parser.error("--game and --pick go together")
@@ -418,7 +431,7 @@ def main():
         if not (args.game / "plana_project.json").is_file():
             sys.exit(f"{args.game} is not a game folder: it has no plana_project.json")
         chosen = pick_variants(args.pick)
-        write_library(chosen, args.game / "content" / GAME_LIBRARY, f"game://{GAME_LIBRARY}")
+        write_library(chosen, args.game / "content" / GAME_LIBRARY, f"game://{GAME_LIBRARY}", args.texture_size)
         for base, variants in chosen:
             for variant in variants:
                 key = f"game://{GAME_LIBRARY}/{base.name}/{variant.name}.material.json"
@@ -427,7 +440,7 @@ def main():
 
     cooker = args.cooker or default_cooker()
     bases = [base for base, _ in pick_variants(args.only)] or LIBRARY_BASES
-    write_library([(base, base.variants) for base in bases], LIBRARY, LIBRARY_KEY)
+    write_library([(base, base.variants) for base in bases], LIBRARY, LIBRARY_KEY, args.texture_size)
     cook_library(bases, cooker, [] if args.no_compress else ["--compress-textures"])
     write_scene("day", 14.3, day_lights())
     write_scene("night", 5.0, night_lights())

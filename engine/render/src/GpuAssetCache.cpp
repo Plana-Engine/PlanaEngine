@@ -287,6 +287,7 @@ bool GpuAssetCache::IsInitialized() const noexcept {
 void GpuAssetCache::BeginFrameUploads() {
     Impl->LastFrameUploadedBytes = Impl->FrameUploadedBytes;
     Impl->FrameUploadedBytes = 0;
+    Impl->AssetsLeft = false;
     ++Impl->FrameNumber;
     Impl->FreeRetiredArenaRanges();
 }
@@ -303,6 +304,14 @@ GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(
     }
     Slice.MaterialIndex = UseCheckerboard ? Impl->CheckerMaterialIndex : Impl->SolidMaterialIndex;
     return Slice;
+}
+
+std::optional<u32> GpuAssetCache::UploadIndices(std::span<const u32> Indices) {
+    ArenaRange Range;
+    if (!IsInitialized() || !Impl->IndexArena.Upload(*Impl->Device, std::as_bytes(Indices), Range)) {
+        return std::nullopt;
+    }
+    return Range.Offset;
 }
 
 void GpuAssetCache::MarkAllUnused() {
@@ -322,7 +331,7 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
                    return Key.starts_with(Path) && (Key.size() == Path.size() || Key[Path.size()] == '/');
                });
     };
-    const auto Keep = [Mark](auto& Entries, const std::string& Path) {
+    const auto Keep = [Mark](auto& Entries, std::string_view Path) {
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
             Found->second.LastUseMark = Mark;
         }
@@ -399,6 +408,10 @@ u64 GpuAssetCache::GetGeometryRevision() const noexcept {
     return Impl->VertexArena.GetRevision() + Impl->IndexArena.GetRevision();
 }
 
+u64 GpuAssetCache::GetContentRevision() const noexcept {
+    return Impl->ContentRevision;
+}
+
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {
     return Impl->White.BindlessIndex;
 }
@@ -406,6 +419,10 @@ u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {
 std::string_view GpuAssetCache::GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept {
     return MaterialIndex < Impl->MaterialCustomShaderPaths.size() ? Impl->MaterialCustomShaderPaths[MaterialIndex]
                                                                   : std::string_view{};
+}
+
+bool GpuAssetCache::HasAssetsLeft() const noexcept {
+    return Impl->AssetsLeft;
 }
 
 usize GpuAssetCache::GetLastFrameUploadedBytes() const noexcept {

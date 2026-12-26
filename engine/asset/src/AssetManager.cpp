@@ -47,7 +47,7 @@ struct AssetManager::ImplState {
 
     mutable std::shared_mutex TableMutex;
 
-    std::unordered_map<std::string, std::string> LogicalToCookedPath;
+    std::unordered_map<std::string, CookedAssetEntry> CookedAssets;
     std::unordered_map<
         std::string,
         std::unique_ptr<const CookedModelEntry>,
@@ -128,8 +128,8 @@ struct AssetManager::ImplState {
         if (CleanKey.empty()) {
             return {};
         }
-        if (const auto Found = LogicalToCookedPath.find(CleanKey); Found != LogicalToCookedPath.end()) {
-            return Found->second;
+        if (const auto Found = CookedAssets.find(CleanKey); Found != CookedAssets.end()) {
+            return Found->second.CookedPath;
         }
         return CleanKey;
     }
@@ -386,7 +386,7 @@ void AssetManager::Shutdown() {
 
     {
         std::unique_lock Lock(Impl->TableMutex);
-        Impl->LogicalToCookedPath.clear();
+        Impl->CookedAssets.clear();
         Impl->CookedModels.clear();
         Impl->KeysByManifest.clear();
         Impl->RetiredCookedModels.clear();
@@ -429,11 +429,11 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         std::unique_lock Lock(Impl->TableMutex);
         ManifestKeys& Keys = Impl->KeysByManifest[std::string(ManifestLogicalPath)];
         for (const std::string& Key : Keys.Assets) {
-            if (Manifest->CookedPathByKey.contains(Key)) {
+            if (Manifest->AssetsByKey.contains(Key)) {
                 continue;
             }
-            if (auto Route = Impl->LogicalToCookedPath.extract(Key)) {
-                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Route.mapped())});
+            if (auto Gone = Impl->CookedAssets.extract(Key)) {
+                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Gone.mapped().CookedPath)});
             }
         }
         for (const std::string& Key : Keys.Models) {
@@ -445,13 +445,13 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
             }
         }
         Keys = {};
-        for (auto& [Key, Cooked] : Manifest->CookedPathByKey) {
+        for (auto& [Key, Cooked] : Manifest->AssetsByKey) {
             Keys.Assets.push_back(Key);
-            std::string& Route = Impl->LogicalToCookedPath[Key];
-            if (!Route.empty() && Route != Cooked) {
-                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Route)});
+            CookedAssetEntry& Known = Impl->CookedAssets[Key];
+            if (!Known.CookedPath.empty() && Known.CookedPath != Cooked.CookedPath) {
+                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Known.CookedPath)});
             }
-            Route = std::move(Cooked);
+            Known = std::move(Cooked);
         }
         std::ranges::sort(Moved, {}, &MovedAssetRoute::Key);
         for (auto& [Key, Model] : Manifest->ModelsByKey) {
@@ -563,7 +563,13 @@ std::string AssetManager::ResolveCookedPath(std::string_view AssetKey) const {
     return Impl->ResolveCookedUnlocked(AssetKey);
 }
 
-const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLogicalPath) const {
+AssetKind AssetManager::GetCookedKind(std::string_view AssetKey) const {
+    std::shared_lock Lock(Impl->TableMutex);
+    const auto Found = Impl->CookedAssets.find(std::string(AssetKey));
+    return Found != Impl->CookedAssets.end() ? Found->second.Kind : AssetKind::Unknown;
+}
+
+const CookedModelEntry* AssetManager::FindCookedModel(std::string_view SourceLogicalPath) const {
     if (!IsInitialized()) {
         return nullptr;
     }
@@ -824,7 +830,7 @@ core::Json AssetManager::Inspect() const {
     return core::Json{
         {"subsystem", "plana::asset::AssetManager"},
         {"initialized", Impl->Initialized.load(std::memory_order_acquire)},
-        {"manifest_routes", Impl->LogicalToCookedPath.size()},
+        {"manifest_routes", Impl->CookedAssets.size()},
         {"model_prefabs", Impl->CookedModels.size()},
         {"alive_meshes", Impl->Meshes.CountAlive()},
         {"alive_textures", Impl->Textures.CountAlive()},

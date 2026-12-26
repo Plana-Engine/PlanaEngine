@@ -3,12 +3,15 @@ Input gameplay.end_player_joins
 Input gameplay.ui_actions
 Input gameplay.update_save_slots
 Input runtime.record_tick_start_poses
+    <- water.move_seas (After in runtime.record_tick_start_poses)
     <- world.sync_tick_start_transforms (reads GlobalTransform, GlobalVisibility)
 Input runtime.sequences
     <- audio.update (After in runtime.sequences)
     <- gameplay.end_player_joins (After in runtime.sequences)
     <- runtime.record_tick_start_poses (After in runtime.sequences)
 Input water.load_flows
+Input water.move_seas
+    <- water.load_flows (After in water.move_seas)
 Input world.sync_tick_start_transforms
 PrePhysics gameplay.kinematic_mover
     <- gameplay.ragdoll_activation (Before in gameplay.ragdoll_activation)
@@ -65,8 +68,10 @@ Animation audio.play_sounds
     <- audio.footsteps (takes SoundPlayRequest)
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation render_extract.particles_step
-    <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
+    <- water.raise_spray (reads WaterSpray)
 Animation water.find_contacts
+    <- world.sync_animated_transforms (reads GlobalTransform)
+Animation water.raise_spray
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation world.sync_animated_transforms
     <- anim.finish (Before in anim.finish)

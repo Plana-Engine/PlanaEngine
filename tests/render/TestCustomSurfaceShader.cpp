@@ -1,17 +1,20 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -117,6 +120,18 @@ public struct CustomSurface : ISurfaceMaterial {
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    render::Renderer& Renderer = *Engine.TryGetRenderer();
+    const auto CountShaders = [&Renderer] {
+        return test::ValueOf(Renderer.Inspect()["shader_hot_reload"]["custom_surface_shaders"].AsU64());
+    };
+    CHECK(CountShaders() == 0u);
+    render::RenderScene Upcoming;
+    Upcoming.Objects.push_back({.MaterialOverridePath = "game://materials/pulse"_id});
+    for (i32 Frame = 0; Frame < 5000 && !Renderer.PrepareSceneAssets(Upcoming); ++Frame) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(CountShaders() == 1u);
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Box = World.FindEntityByName("CenterBox");
@@ -240,6 +255,101 @@ TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shad
     CHECK(WetDifference > 0.0002);
     CHECK(DirtDifference > 0.0002);
     CHECK(WearDifference > 0.0002);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Baked aging decides where the layered surface wears", "[render][shader][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("baked_aging");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::string CookedDirectory = platform::PathToUtf8(GameContentRoot / "cooked");
+    const auto CookSurface = [&](const std::string& Name, u8 Mask, const std::string& Kind) {
+        const std::filesystem::path TextureFile = GameContentRoot / "textures" / (Name + ".png");
+        const std::filesystem::path MaterialFile = GameContentRoot / "materials" / (Name + ".material.json");
+        const render::ImageRgba8 Texture{
+            .Width = 16u,
+            .Height = 16u,
+            .Pixels = std::vector<u8>(usize{16} * 16u * 4u, Mask)
+        };
+        std::filesystem::create_directories(TextureFile.parent_path());
+        REQUIRE(render::SavePng(TextureFile, Texture));
+        REQUIRE(
+            cooker::CookImageFile(
+                platform::PathToUtf8(TextureFile),
+                CookedDirectory,
+                "game://textures/" + Name,
+                true,
+                true
+            )
+        );
+        WriteTextFile(
+            MaterialFile,
+            R"({"schema_version": 1, "base_color": [0.6, 0.6, 0.6, 1.0], "roughness": 0.8,)"
+            R"( "custom_shader": "engine://shaders/LayeredSurface.slang",)"
+            R"( "custom_mask_texture": "game://textures/)" +
+                Name + R"(", )" + Kind + "}"
+        );
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(MaterialFile),
+                CookedDirectory,
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    const std::string Mineral = R"("custom_params": [0, 0, 0, 0])";
+    const std::string Plaster = R"("custom_params": [0, 0, 0, 5], "alpha_mode": "Mask")";
+    CookSurface("wears_first", 255u, Mineral);
+    CookSurface("wears_last", 0u, Mineral);
+    CookSurface("falls_first", 255u, Plaster);
+    CookSurface("falls_last", 0u, Plaster);
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-baked-aging", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping baked aging test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    REQUIRE(Box.IsValid());
+    const auto CaptureWorn = [&](const core::MaterialPath& Path, f32 Wear) {
+        auto& Material = World.Get<world::MaterialOverrideComponent>(Box);
+        Material.MaterialAssetPath = Path;
+        Material.ShaderParams = core::Vec4{0.0f, 0.0f, Wear, 0.0f};
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const f64 CleanDifference = plana::test::MeanAbsoluteDifference(
+        CaptureWorn(core::MaterialPath("game://materials/wears_first"), 0.0f),
+        CaptureWorn(core::MaterialPath("game://materials/wears_last"), 0.0f)
+    );
+    const f64 WornDifference = plana::test::MeanAbsoluteDifference(
+        CaptureWorn(core::MaterialPath("game://materials/wears_first"), 0.5f),
+        CaptureWorn(core::MaterialPath("game://materials/wears_last"), 0.5f)
+    );
+    CAPTURE(CleanDifference, WornDifference);
+    CHECK(CleanDifference < 0.00001);
+    CHECK(WornDifference > 0.0002);
+
+    // Worn plaster is gone where the mask says so, and stays elsewhere.
+    const render::ImageRgba8 Fallen = CaptureWorn(core::MaterialPath("game://materials/falls_first"), 0.5f);
+    const render::ImageRgba8 Holding = CaptureWorn(core::MaterialPath("game://materials/falls_last"), 0.5f);
+    auto Transform = World.Get<world::TransformComponent>(Box);
+    Transform.Position = core::WorldPosition64{0.0, -1000.0, 0.0};
+    World.Set(Box, Transform);
+    const render::ImageRgba8 WithoutBox = CaptureWorn(core::MaterialPath("game://materials/falls_last"), 0.5f);
+    CHECK(plana::test::MeanAbsoluteDifference(Fallen, WithoutBox) < 0.0005);
+    CHECK(plana::test::MeanAbsoluteDifference(Holding, WithoutBox) > 0.005);
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }

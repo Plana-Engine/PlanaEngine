@@ -13,6 +13,14 @@ struct CharacterJumpRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct CharacterLaunchRequest {
+    world::EntityRef Target{};
+    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
+    bool KeepHorizontal = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct CharacterRootMotionRequest {
     world::EntityRef Target{};
     core::Vec3 WorldDeltaM{0.0f, 0.0f, 0.0f};
@@ -51,7 +59,9 @@ struct BodyImpulseRequest {
 struct BodyBuoyancyRequest {
     world::EntityRef Target{};
     core::WorldPosition64 WaterSurface{};
+    core::Vec3 WaterNormal = core::Axis::Up;
     core::Vec3 WaterVelocityMps{0.0f, 0.0f, 0.0f};
+    bool WaterHasWaves = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

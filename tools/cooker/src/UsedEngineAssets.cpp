@@ -11,9 +11,11 @@
 #include "CookerFiles.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/cooker/MaterialCooker.h"
+#include "plana/cooker/SeaShoreCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/AssetPath.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/EngineAssets.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
@@ -100,7 +102,7 @@ struct GameFile {
 [[nodiscard]] bool IsLoadedOnlyCooked(std::string_view Name) {
     const std::string Extension = ToLowerAscii(PathToUtf8(Utf8ToPath(Name).extension()));
     return IsImageSourceExtension(Extension) || std::ranges::contains(ModelExtensions, Extension) ||
-        IsMaterialInstanceFileName(Name) || IsWaterFlowFileName(Name);
+        IsMaterialInstanceFileName(Name) || IsWaterFlowFileName(Name) || IsSeaShoreFileName(Name);
 }
 
 [[nodiscard]] bool IsAsset(const ContentFolder& Engine, std::string_view Name) {
@@ -141,15 +143,19 @@ struct GameFile {
     );
 }
 
+[[nodiscard]] core::Result<platform::PakFileList> ListEngineFiles(const ContentFolder& Engine) {
+    return platform::ListPakFiles(
+        {.Alias = "engine", .Directory = PathToUtf8(Engine.Folder), .SkipFolders = {"local", "cooked", "editor"}}
+    );
+}
+
 // Prefabs.h names engine prefabs as functions: prefabs::engine::preview_stage::Floor().
 [[nodiscard]] core::Result<void> AddCalledPrefabs(
     const ContentFolder& Engine,
     std::span<const GameFile> Files,
     AssetFollower& Follower
 ) {
-    const core::Result<platform::PakFileList> EngineFiles = platform::ListPakFiles(
-        {.Alias = "engine", .Directory = PathToUtf8(Engine.Folder), .SkipFolders = {"local", "cooked"}}
-    );
+    const core::Result<platform::PakFileList> EngineFiles = ListEngineFiles(Engine);
     if (!EngineFiles) {
         return core::Fail(EngineFiles.error());
     }
@@ -162,6 +168,41 @@ struct GameFile {
         }
     }
     return {};
+}
+
+// Whether each asset that File names, itself or through the models and files it names, is among CookedPaths.
+[[nodiscard]] core::Result<bool> HasItsAssets(
+    const ContentFolder& Engine,
+    const std::set<std::string>& CookedPaths,
+    const std::string& File
+) {
+    std::set<std::string> Seen{File};
+    std::vector<std::string> Waiting{File};
+    while (!Waiting.empty()) {
+        const std::string Name = std::move(Waiting.back());
+        Waiting.pop_back();
+        if (const core::Json* Asset = Engine.Assets().Find(Name); Asset != nullptr) {
+            if (!CookedPaths.contains(CookedPathOf(*Asset))) {
+                return false;
+            }
+            continue;
+        }
+        core::Result<std::string> Text = std::string();
+        if (const core::Json* Model = Engine.Models().Find(Name); Model != nullptr) {
+            Text = core::ToCompactJsonText(*Model);
+        } else if (Name.ends_with(".json") && Engine.HasFile(Name)) {
+            Text = platform::ReadFileText(Engine.FileOf(Name));
+        }
+        if (!Text) {
+            return core::Fail(std::move(Text).error());
+        }
+        for (AssetName& Found : FindAssetNames(*Text, EngineRoot)) {
+            if (Seen.insert(Found.Name).second) {
+                Waiting.push_back(std::move(Found.Name));
+            }
+        }
+    }
+    return true;
 }
 
 }  // namespace
@@ -223,7 +264,7 @@ core::Result<void> CheckEngineCode(const fs::path& EngineContentFolder, const fs
     );
 }
 
-core::Result<std::set<std::string>> FindUsedEngineAssets(const GameFolders& Folders) {
+core::Result<UsedEngineAssets> FindUsedEngineAssets(const GameFolders& Folders) {
     const core::Result<ContentFolder> Engine = OpenContentFolder(EngineRoot, Folders.EngineContent);
     if (!Engine) {
         return core::Fail(Engine.error());
@@ -248,7 +289,24 @@ core::Result<std::set<std::string>> FindUsedEngineAssets(const GameFolders& Fold
     if (core::Result<void> Followed = Follower.Follow(); !Followed) {
         return core::Fail(std::move(Followed).error());
     }
-    return Follower.GetCookedPaths();
+    UsedEngineAssets Used{.CookedPaths = Follower.GetCookedPaths()};
+    const core::Result<platform::PakFileList> EngineFiles = ListEngineFiles(*Engine);
+    if (!EngineFiles) {
+        return core::Fail(EngineFiles.error());
+    }
+    for (const auto& [LogicalPath, File] : *EngineFiles) {
+        if (!LogicalPath.ends_with(".json") || Follower.GetNames().contains(LogicalPath)) {
+            continue;
+        }
+        const core::Result<bool> Complete = HasItsAssets(*Engine, Used.CookedPaths, LogicalPath);
+        if (!Complete) {
+            return core::Fail(Complete.error());
+        }
+        if (!*Complete) {
+            Used.FilesWithoutAssets.insert(LogicalPath);
+        }
+    }
+    return Used;
 }
 
 }  // namespace plana::cooker

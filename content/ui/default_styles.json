@@ -68,6 +68,7 @@
   "palette": {
     "accent": [0.35, 0.6, 1.0, 1.0],
     "accent_pressed": [0.25, 0.45, 0.8, 1.0],
+    "loading_backdrop": [0.0, 0.0, 0.0, 1.0],
     "panel": [0.08, 0.09, 0.11, 0.92],
     "panel_border": [0.3, 0.32, 0.36, 1.0],
     "selection": [0.35, 0.6, 1.0, 0.4],
@@ -100,6 +101,15 @@
     },
     "checkbox_check": {
       "background_color": "accent"
+    },
+    "loading_backdrop": {
+      "background_color": "loading_backdrop"
+    },
+    "loading_ring": {
+      "border_color": "text"
+    },
+    "loading_ring_track": {
+      "border_color": "surface_hovered"
     },
     "panel": {
       "background_color": "panel",

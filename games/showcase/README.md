@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI, 재질, 연기, 폭발, 모닥불, 마법이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI, 재질, 연기, 폭발, 모닥불, 마법, 물이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -23,7 +23,9 @@
 ## Material Showcase
 
 같은 작업장 건물 다섯 칸을 나란히 세우고, 칸마다 재질의 상태만 다르게 했습니다: 그대로, 젖음, 때, 마모, 페인트.
-벽돌, 철, 나무, 콘크리트 스캔 네 가지와 셰이더 하나(`engine://shaders/LayeredSurface.slang`)로 만들며, 상태마다 텍스처를 더하지 않습니다.
+벽돌, 회칠, 철, 나무, 콘크리트 스캔과 셰이더 하나(`engine://shaders/LayeredSurface.slang`)로 만들며, 상태마다 텍스처를 더하지 않습니다.
+때, 녹, 균열이 생기는 자리는 다섯 칸이 함께 쓰는 텍스처 두 장(`door_aging.png`, `front_aging.png`)에 구워 둡니다.
+벽의 회칠은 벽돌 앞에 선 얇은 모델이라, 마모되면 조각으로 떨어져 뒤의 벽돌이 보입니다.
 
 | 입력 | 동작 |
 | --- | --- |
@@ -35,6 +37,8 @@
 - 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.shader_params`에 물기, 때, 마모를 씁니다.
 - `UnitCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
 - 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `games/showcase/content/materials/material_showcase/`에 둡니다.
+- 건물 모델을 고치면 `python scripts/content/bake_surface_aging.py --game games/showcase`로 때와 녹의 자리를 다시 굽습니다(약 20초).
+  재질은 `custom_mask_texture`로 읽습니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
 ## UI Showcase
@@ -127,3 +131,22 @@
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.
 - `magic_showcase/`에서 `SpellCast`가 마법 한 번을, `TimedEffects`가 빛과 조각의 시간차 동작을, `FilmShots`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`games/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
+
+## Water Showcase
+
+이끼 낀 바위 사이로 떨어지는 작은 폭포가 맑은 연못에 고였다가 개울로 흘러 내려갑니다.
+
+| 입력 | 동작 |
+| --- | --- |
+| 오른쪽 마우스 버튼을 누른 채 마우스와 `W` `A` `S` `D` | 둘러보기 |
+
+- 개울의 흐름은 `games/showcase/content/water/water_showcase/stream.water.json`을 쿠커가 지형 모델 위에서 계산한 것입니다.
+  통나무와 돌은 그 흐름을 타고 뜨거나 가라앉고, 물결과 물보라를 만듭니다.
+- 물 표면은 메시 하나(`pool`)와 셰이더 하나(`games/showcase/content/shaders/water_showcase/WaterPool.slang`)입니다.
+  정점 색의 빨강과 초록이 흐름, 파랑이 거품입니다.
+  셰이더는 폭포가 만드는 물결과 거품만 정하고, 색과 굴절은 바다와 강이 함께 쓰는 `WaterSurface.slang`이 그립니다.
+- 물줄기는 바위 위로 물 입자를 흘려 본 유체 시뮬레이션의 2.2초(64장면)를 텍스처에 구워 재생합니다(`SimulatedFall.slang`).
+  게임 중에는 시뮬레이션을 돌리지 않습니다.
+  셰이더는 앞뒤 두 장면을 Uv1에 적힌 흐름만큼 옮겨 섞어서, 장면 사이에서도 물이 흐릅니다.
+- 바위와 땅(`WetStone.slang`)은 정점 색의 알파가 젖은 정도이고, 이끼는 위를 보는 면에 셰이더가 입힙니다.
+- 바위, 식물, 땅, 하늘은 Poly Haven의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.

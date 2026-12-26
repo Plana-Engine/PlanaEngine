@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numbers>
 #include <utility>
 
 #include "plana/asset/AssetFormat.h"
@@ -10,19 +12,6 @@
 namespace plana::asset {
 
 namespace {
-
-std::span<const u8> ChunkBytes(
-    std::span<const u8> ContainerBytes,
-    const AssetContainerDirectory& Directory,
-    u32 ChunkId
-) {
-    const AssetChunkEntry* const Entry = FindChunkEntry(Directory.Chunks, ChunkId);
-    if (Entry == nullptr || Entry->OffsetBytes > ContainerBytes.size() ||
-        Entry->SizeBytes > ContainerBytes.size() - Entry->OffsetBytes) {
-        return {};
-    }
-    return ContainerBytes.subspan(static_cast<usize>(Entry->OffsetBytes), static_cast<usize>(Entry->SizeBytes));
-}
 
 bool IsFinite(const WaterFlowCell& Cell) {
     return std::isfinite(Cell.SurfaceHeightM) && std::isfinite(Cell.DepthM) && std::isfinite(Cell.VelocityXMps) &&
@@ -39,10 +28,11 @@ core::Result<WaterFlowMap> ReadWaterFlowMap(std::span<const u8> ContainerBytes) 
     if (Directory->Header.Kind != AssetKind::WaterFlow) {
         return core::Fail(core::ErrorCode::InvalidData, "water flow map: the file holds another kind of asset");
     }
-    const std::optional<WaterFlowHeaderBinaryDescription> Header =
-        core::ReadPod<WaterFlowHeaderBinaryDescription>(ChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowHeader));
+    const std::optional<WaterFlowHeaderBinaryDescription> Header = core::ReadPod<WaterFlowHeaderBinaryDescription>(
+        FindChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowHeader)
+    );
     WaterFlowMap Map{};
-    if (!Header || !core::ReadPodArray(ChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowCells), Map.Cells)) {
+    if (!Header || !core::ReadPodArray(FindChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowCells), Map.Cells)) {
         return core::Fail(core::ErrorCode::InvalidData, "water flow map: the header or the cells are cut short");
     }
     Map.Header = *Header;
@@ -87,6 +77,7 @@ std::optional<WaterFlowSample> SampleWaterFlow(const WaterFlowMap& Map, const co
             Sum.SurfaceHeightM += Weight * Cell.SurfaceHeightM;
             Sum.DepthM += Weight * Cell.DepthM;
             Sum.VelocityXzMps += Weight * core::Vec2{Cell.VelocityXMps, Cell.VelocityZMps};
+            Sum.Foam += Weight * Cell.Foam;
             WetWeight += Weight;
         }
     }
@@ -94,6 +85,73 @@ std::optional<WaterFlowSample> SampleWaterFlow(const WaterFlowMap& Map, const co
         .SurfaceHeightM = Sum.SurfaceHeightM / WetWeight,
         .DepthM = Sum.DepthM / WetWeight,
         .VelocityXzMps = Sum.VelocityXzMps / WetWeight,
+        .Foam = Sum.Foam / WetWeight,
+    };
+}
+
+std::optional<RiverBanks> FindRiverBanks(const WaterFlowMap& Map) {
+    constexpr f32 Dry = std::numeric_limits<f32>::lowest();
+    f32 LowestM = std::numeric_limits<f32>::max();
+    f32 HighestM = Dry;
+    std::vector<f32> WetHeightsM;
+    WetHeightsM.reserve(Map.Cells.size());
+    for (const WaterFlowCell& Cell : Map.Cells) {
+        const bool Wet = Cell.DepthM > 0.0f;
+        WetHeightsM.push_back(Wet ? Cell.SurfaceHeightM : Dry);
+        if (Wet) {
+            LowestM = std::min(LowestM, Cell.SurfaceHeightM - Cell.DepthM);
+            HighestM = std::max(HighestM, Cell.SurfaceHeightM);
+        }
+    }
+    if (HighestM == Dry) {
+        return std::nullopt;
+    }
+    // Once from the first cell to the last and once back carries the heights over all dry cells.
+    const i64 CountX = Map.Header.CellCountX;
+    const i64 CountZ = Map.Header.CellCountZ;
+    constexpr f32 FallPerM = 0.25f;
+    const f32 StraightM = Map.Header.CellSizeM * FallPerM;
+    const f32 AslantM = StraightM * std::numbers::sqrt2_v<f32>;
+    const auto Carry = [&](i64 X, i64 Z, i64 Back) {
+        const auto IndexOf = [CountX](i64 AtX, i64 AtZ) {
+            return static_cast<usize>((AtZ * CountX) + AtX);
+        };
+        if (Map.Cells[IndexOf(X, Z)].DepthM > 0.0f) {
+            return;
+        }
+        f32& HeightM = WetHeightsM[IndexOf(X, Z)];
+        const auto From = [&](i64 AtX, i64 AtZ, f32 LowerM) {
+            if (AtX >= 0 && AtZ >= 0 && AtX < CountX && AtZ < CountZ) {
+                HeightM = std::max(HeightM, WetHeightsM[IndexOf(AtX, AtZ)] - LowerM);
+            }
+        };
+        From(X - Back, Z, StraightM);
+        From(X, Z - Back, StraightM);
+        From(X - 1, Z - Back, AslantM);
+        From(X + 1, Z - Back, AslantM);
+    };
+    for (i64 Z = 0; Z < CountZ; ++Z) {
+        for (i64 X = 0; X < CountX; ++X) {
+            Carry(X, Z, 1);
+        }
+    }
+    for (i64 Z = CountZ - 1; Z >= 0; --Z) {
+        for (i64 X = CountX - 1; X >= 0; --X) {
+            Carry(X, Z, -1);
+        }
+    }
+
+    constexpr f32 AboveWaterM = 0.5f;  // more than the ground stays wet
+    const f32 TopM = HighestM + AboveWaterM;
+    for (f32& HeightM : WetHeightsM) {
+        HeightM = ((HeightM - LowestM) / (TopM - LowestM) * 2.0f) - 1.0f;
+    }
+    const core::Vec2 SizeM = core::Vec2{static_cast<f32>(CountX), static_cast<f32>(CountZ)} * Map.Header.CellSizeM;
+    return RiverBanks{
+        .MinM = {Map.Header.MinXM, LowestM, Map.Header.MinZM},
+        .MaxM = {Map.Header.MinXM + SizeM.x, TopM, Map.Header.MinZM + SizeM.y},
+        .CellCount = {Map.Header.CellCountX, Map.Header.CellCountZ},
+        .WetHeights = std::move(WetHeightsM),
     };
 }
 

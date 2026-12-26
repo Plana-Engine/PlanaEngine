@@ -16,7 +16,6 @@
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
 #include "EnvironmentMixerPanel.h"
-#include "FieldRows.h"
 #include "HelpPanel.h"
 #include "OutlinerPanel.h"
 #include "OutputLogPanel.h"
@@ -139,49 +138,6 @@ std::span<const ShellPanel> GetPanels() {
     return Panels;
 }
 
-// Every action the shell, its panels and their field rows send; EditorSession handles each one.
-std::vector<core::StringId> ListActions() {
-    std::vector<core::StringId> Names = {
-        "editor.file_menu"_id,
-        "editor.edit_menu"_id,
-        "editor.create_menu"_id,
-        "editor.view_menu"_id,
-        "editor.visualization"_id,
-        "editor.show"_id,
-        "editor.window_menu"_id,
-        "editor.help_menu"_id,
-        "editor.play_options_menu"_id,
-        "editor.snap_menu"_id,
-        "editor.gizmo_move"_id,
-        "editor.gizmo_rotate"_id,
-        "editor.gizmo_scale"_id,
-        "editor.gizmo_axes"_id,
-        "editor.gizmo_snap"_id,
-        "editor.save"_id,
-        "editor.undo"_id,
-        "editor.redo"_id,
-        "editor.play_pause"_id,
-        "editor.stop"_id,
-        "editor.step"_id,
-        "editor.capture"_id,
-        "editor.record"_id,
-        "editor.drop_prefab"_id,
-        "editor.bottom_panel_hide"_id,
-        "editor.bottom_panel_ai_chat"_id,
-        "editor.bottom_panel_content_browser"_id,
-        "editor.bottom_panel_output_log"_id,
-        "editor.bottom_panel_changes"_id,
-        "editor.bottom_panel_timeline"_id,
-        "editor.bottom_panel_profiler"_id,
-        "editor.details_search"_id,
-    };
-    std::ranges::copy(FieldRowActions, std::back_inserter(Names));
-    for (const ShellPanel& Panel : GetPanels()) {
-        std::ranges::copy(Panel.Actions, std::back_inserter(Names));
-    }
-    return Names;
-}
-
 // shell.ui.json with the entities of every panel's screen after its own.
 core::Result<core::Json> ReadShellScreen(const platform::VirtualFileSystem& Vfs) {
     core::Result<core::Json> Shell = Vfs.ReadJson(EditorShellScreen);
@@ -227,11 +183,7 @@ EditorShell::~EditorShell() {
     Shutdown();
 }
 
-core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
-    render::Renderer* Renderer = Engine.TryGetRenderer();
-    if (Renderer == nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "the Editor shell needs the renderer");
-    }
+core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine, std::vector<core::StringId> ActionNames) {
     Self->Engine = &Engine;
     Self->State.RegisterGameResource<EditorShellResource>();
     for (const ShellPanel& Panel : GetPanels()) {
@@ -242,16 +194,10 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
         .ReadFile = [&Engine](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Engine.GetVfs().ReadBytes(Path);
         },
-        .ResolveImage = [Renderer](std::string_view Path) -> std::optional<ui::UiImageInfo> {
-            const std::optional<render::UiImageTextureInfo> Image = Renderer->ResolveUiImage(Path);
-            if (!Image) {
-                return std::nullopt;
-            }
-            return ui::UiImageInfo{
-                .BindlessTextureIndex = Image->BindlessTextureIndex,
-                .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
-            };
-        },
+        .ResolveImage =
+            [&Engine](std::string_view Path) {
+                return Engine.ResolveUiImage(Path);
+            },
         .DefaultLanguage = std::string(Languages.front().first),
     });
     ui::UiWorld& Ui = *Self->Ui;
@@ -259,7 +205,7 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
         return core::Fail(std::move(Registered).error().WithContext("Editor shell UI"));
     }
     Ui.SetGameWorld(&Self->State);
-    Ui.SetActionNames(ListActions());
+    Ui.SetActionNames(std::move(ActionNames));
     if (core::Result<void> Styles = Ui.LoadStyles(); !Styles) {
         return core::Fail(std::move(Styles).error().WithContext("Editor shell styles"));
     }
@@ -273,8 +219,10 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Screen); !Opened) {
         return core::Fail(std::move(Opened).error().WithContext(EditorShellScreen));
     }
-    const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
-    Self->GlyphAtlasTexture = Renderer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+    if (render::Renderer* const Renderer = Engine.TryGetRenderer(); Renderer != nullptr) {
+        const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
+        Self->GlyphAtlasTexture = Renderer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+    }
     Ui.SetGlyphAtlasTexture(Self->GlyphAtlasTexture);
     Self->UploadedGlyphAtlasRevision = 0;
     return {};
@@ -297,15 +245,11 @@ world::World& EditorShell::GetState() noexcept {
 
 void EditorShell::ReadPointer(const platform::InputFrame& Input) {
     const platform::Platform& Window = Self->Engine->GetPlatform();
-    const render::Renderer& Renderer = *Self->Engine->TryGetRenderer();
+    const core::Vec2 DisplayPixels = Self->Engine->GetDisplaySizePixels();
     // The pointer comes in window points; the shell lays out in the render target's pixels.
     Self->PixelsPerPoint = {
-        Window.GetWindowWidth() > 0
-            ? static_cast<f32>(Renderer.GetTargetWidth()) / static_cast<f32>(Window.GetWindowWidth())
-            : 1.0f,
-        Window.GetWindowHeight() > 0
-            ? static_cast<f32>(Renderer.GetTargetHeight()) / static_cast<f32>(Window.GetWindowHeight())
-            : 1.0f,
+        Window.GetWindowWidth() > 0 ? DisplayPixels.x / static_cast<f32>(Window.GetWindowWidth()) : 1.0f,
+        Window.GetWindowHeight() > 0 ? DisplayPixels.y / static_cast<f32>(Window.GetWindowHeight()) : 1.0f,
     };
     Self->PointerPresent = !Window.IsMouseLocked() && Input.PointerPosition.has_value();
     Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * Self->PixelsPerPoint;
@@ -385,28 +329,31 @@ std::vector<ui::UiRequestedAction> EditorShell::FinishTyping() {
     return Used.Actions;
 }
 
-void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
+void EditorShell::Update(f64 DeltaSec) {
     if (Self->Ui == nullptr) {
         return;
     }
     ui::UiWorld& Ui = *Self->Ui;
+    const core::Vec2 DisplayPixels = Self->Engine->GetDisplaySizePixels();
     // One shell pixel is one display pixel at every window size.
     if (auto* Scale = Ui.GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
-        Scale->ReferenceWidthPixels = static_cast<f32>(std::max(Width, 1u));
-        Scale->ReferenceHeightPixels = static_cast<f32>(std::max(Height, 1u));
+        Scale->ReferenceWidthPixels = std::max(DisplayPixels.x, 1.0f);
+        Scale->ReferenceHeightPixels = std::max(DisplayPixels.y, 1.0f);
     }
     if (!Ui.Update(
             ui::UiFrameOptions{
                 .DeltaSec = DeltaSec,
-                .DisplayWidthPixels = Width,
-                .DisplayHeightPixels = Height,
+                .DisplayWidthPixels = static_cast<u32>(DisplayPixels.x),
+                .DisplayHeightPixels = static_cast<u32>(DisplayPixels.y),
                 .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
             }
         )) {
         return;
     }
-    if (const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas(); Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
-        if (Self->Engine->TryGetRenderer()->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+    render::Renderer* const Renderer = Self->Engine->TryGetRenderer();
+    if (const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
+        Renderer != nullptr && Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
+        if (Renderer->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
             Self->UploadedGlyphAtlasRevision = Atlas.Revision;
         } else {
             PLANA_LOG_WARN("Editor shell glyph atlas upload failed: new glyphs draw blank until the next frame");
@@ -567,30 +514,6 @@ void EditorShell::SelectPage(std::string_view Page) {
     if (Region == Shell.FindEntityByName(BottomPanelTabs)) {
         GetResource().BottomPanelShown = true;
     }
-}
-
-bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 6> PanelButtons = {{
-        {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
-        {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
-        {"editor.bottom_panel_output_log"_id, "page_output_log"},
-        {"editor.bottom_panel_changes"_id, "page_changes"},
-        {"editor.bottom_panel_timeline"_id, "page_timeline"},
-        {"editor.bottom_panel_profiler"_id, "page_profiler"},
-    }};
-    EditorShellResource& State = GetResource();
-    if (Action.Action == "editor.bottom_panel_hide"_id) {
-        State.BottomPanelShown = false;
-        return true;
-    }
-    for (const auto& [Name, Page] : PanelButtons) {
-        if (Action.Action != Name) {
-            continue;
-        }
-        SelectPage(Page);
-        return true;
-    }
-    return false;
 }
 
 bool EditorShell::IsMenuOpen() const noexcept {

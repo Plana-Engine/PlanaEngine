@@ -1,0 +1,26 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "river_stone",
+  "entities": [
+    {
+      "name": "RiverStone",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "radius_m": 0.13,
+          "shape": "Sphere"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/water_showcase/river_stone.glb/mesh_0"
+        },
+        "RigidBody": {
+          "mass_kg": 25
+        }
+      }
+    }
+  ]
+}
