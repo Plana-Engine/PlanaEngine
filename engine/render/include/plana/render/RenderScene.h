@@ -111,6 +111,8 @@ struct RenderObject {
         const core::Mat4 EntityMatrix = core::ComposeTransform(CameraRelativePosition, PreviousRotation, PreviousScale);
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
+
+    [[nodiscard]] bool operator==(const RenderObject&) const = default;
 };
 
 struct BonePaletteSlice {
@@ -161,6 +163,8 @@ struct RenderLocalLight {
     // Glowing area of the mesh the light shines from; 0 without such a mesh.
     f32 SourceAreaM2 = 0.0f;
     u64 EntityId = 0;
+
+    [[nodiscard]] bool operator==(const RenderLocalLight&) const = default;
 };
 
 struct RenderDecal {
@@ -327,6 +331,8 @@ struct RenderReflectionProbe {
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
+
+    [[nodiscard]] bool operator==(const RenderReflectionProbe&) const = default;
 };
 
 struct RenderGiVolume {

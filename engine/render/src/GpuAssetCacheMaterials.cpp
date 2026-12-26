@@ -60,6 +60,7 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.MatCapBindlessIndex = Resolve(MatCap, NoTexture);
     Gpu.DetailNormalBindlessIndex = Resolve(DetailNormal, NoTexture);
     Gpu.ToonControlBindlessIndex = Resolve(ToonControl, NoTexture);
+    Gpu.CustomMaskBindlessIndex = Resolve(CustomMask, NoTexture);
 
     Gpu.BaseColorFactor = ToVec4(Description.BaseColorFactor);
     Gpu.EmissiveNitsAndNormalScale = core::Vec4{
@@ -212,6 +213,7 @@ void GpuAssetCache::SyncMaterialBuffer() {
         return;
     }
     PLANA_PROFILE_SCOPE("GpuAssetCache::SyncMaterialBuffer");
+    ++Impl->ContentRevision;
     Impl->MaterialsDirty = !Impl->MaterialBuffer.Upload(
         *Impl->Device,
         Impl->MaterialTable.data(),

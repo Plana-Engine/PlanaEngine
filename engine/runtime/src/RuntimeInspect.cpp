@@ -47,46 +47,44 @@ std::span<const std::string_view> Runtime::GetEngineStateNames() noexcept {
     return EngineStateNames;
 }
 
-core::Json Runtime::InspectSelf() const {
+core::Json Runtime::Impl::InspectSelf() const {
     return core::Json{
         {"subsystem", "plana::runtime::Runtime"},
-        {"instance_name", Self->Config.InstanceName},
-        {"initialized", Self->Initialized},
-        {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
-        {"graphics_active", IsGraphicsActive()},
-        {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
-        {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
-        {"simulation_paused", Self->SimulationPaused},
-        {"play_started", Self->PlayStart.Started},
-        {"game_paused", IsGamePaused()},
-        {"play_speed", Self->PlaySpeed},
+        {"instance_name", Config.InstanceName},
+        {"initialized", Initialized},
+        {"mode", Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
+        {"graphics_active", Owner.IsGraphicsActive()},
+        {"fixed_tick_hz", Config.Project.FixedTickHz},
+        {"fixed_timestep_sec", Config.GetFixedTimestepSec()},
+        {"simulation_paused", SimulationPaused},
+        {"play_started", PlayStart.Started},
+        {"game_paused", Owner.IsGamePaused()},
+        {"play_speed", PlaySpeed},
         {"rewind",
          {
-             {"length_sec", GetRewindTimeline().LengthSec},
-             {"time_sec", GetRewindTimeline().CurrentSec},
-             {"seeking", GetRewindTimeline().Seeking},
+             {"length_sec", Owner.GetRewindTimeline().LengthSec},
+             {"time_sec", Owner.GetRewindTimeline().CurrentSec},
+             {"seeking", Owner.GetRewindTimeline().Seeking},
          }},
         {"viewer_camera",
          {
-             {"enabled", Self->ViewerCamera.Enabled},
-             {"placed", Self->ViewerCamera.Placed},
+             {"enabled", ViewerCamera.Enabled},
+             {"placed", ViewerCamera.Placed},
              {"position",
               core::Json::MakeArray(
-                  {Self->ViewerCamera.Pose.Position.X,
-                   Self->ViewerCamera.Pose.Position.Y,
-                   Self->ViewerCamera.Pose.Position.Z}
+                  {ViewerCamera.Pose.Position.X, ViewerCamera.Pose.Position.Y, ViewerCamera.Pose.Position.Z}
               )},
          }},
-        {"random_seed", Self->ActiveWorld.GetDeterministicSeed()},
-        {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
+        {"random_seed", ActiveWorld.GetDeterministicSeed()},
+        {"agent_ipc_port_configured", Config.AgentIpcPort},
         {"stats",
          {
-             {"frames_executed", Self->Stats.FramesExecuted},
-             {"timing_warmup_frames", Self->Config.TimingWarmupFrames},
-             {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
-             {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
-             {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
-             {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
+             {"frames_executed", Stats.FramesExecuted},
+             {"timing_warmup_frames", Config.TimingWarmupFrames},
+             {"sim_ticks_executed", Stats.SimTicksExecuted},
+             {"hot_reload_events_applied", Stats.HotReloadEventsApplied},
+             {"shader_hot_reloads_applied", Stats.ShaderHotReloadsApplied},
+             {"shader_files_watched", ShaderWatcher.GetWatchedCount()},
          }},
     };
 }
@@ -135,7 +133,7 @@ core::Json Runtime::Impl::InspectAudio() const {
 
 std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) const {
     if (Name == "runtime") {
-        return InspectSelf();
+        return Self->InspectSelf();
     }
     if (Name == "world") {
         return Self->ActiveWorld.Inspect();
@@ -218,26 +216,26 @@ core::Result<void> Runtime::EditEntityComponents(
     return {};
 }
 
-core::Json Runtime::BuildTickStatsJson() const {
+core::Json Runtime::Impl::BuildTickStatsJson() const {
     return core::Json{
-        {"last_frame_ticks", Self->Stats.LastFrameTicks},
-        {"max_frame_ticks", Self->Stats.MaxFrameTicks},
-        {"max_ticks_per_frame", Self->Config.MaxTicksPerFrame},
-        {"last_tick_ms", Self->Stats.LastTickTimeMs},
-        {"avg_tick_ms", Self->Stats.AverageTickTimeMs},
-        {"max_tick_ms", Self->Stats.MaxTickTimeMs},
-        {"timed_ticks", Self->Stats.TimedTicks},
-        {"tick_budget_ms", Self->Config.GetFixedTimestepSec() * 1000.0},
-        {"dropped_sim_time_sec", Self->Stats.DroppedSimTimeSec},
-        {"frames_with_dropped_sim_time", Self->Stats.FramesWithDroppedSimTime},
+        {"last_frame_ticks", Stats.LastFrameTicks},
+        {"max_frame_ticks", Stats.MaxFrameTicks},
+        {"max_ticks_per_frame", Config.MaxTicksPerFrame},
+        {"last_tick_ms", Stats.LastTickTimeMs},
+        {"avg_tick_ms", Stats.AverageTickTimeMs},
+        {"max_tick_ms", Stats.MaxTickTimeMs},
+        {"timed_ticks", Stats.TimedTicks},
+        {"tick_budget_ms", Config.GetFixedTimestepSec() * 1000.0},
+        {"dropped_sim_time_sec", Stats.DroppedSimTimeSec},
+        {"frames_with_dropped_sim_time", Stats.FramesWithDroppedSimTime},
     };
 }
 
-core::Json Runtime::BuildCpuStageTimingsJson() const {
+core::Json Runtime::Impl::BuildCpuStageTimingsJson() const {
     core::Json CpuStagesJson = core::Json::MakeObject();
-    for (usize Index = 0; Index < Self->Stats.StageTimings.size(); ++Index) {
+    for (usize Index = 0; Index < Stats.StageTimings.size(); ++Index) {
         const auto Stage = static_cast<world::SystemStage>(Index);
-        const StageTimingStats& Timing = Self->Stats.StageTimings[Index];
+        const StageTimingStats& Timing = Stats.StageTimings[Index];
         CpuStagesJson[std::string(core::EnumName(Stage))] = {
             {"last_ms", Timing.LastMs},
             {"avg_ms", Timing.AverageMs},
@@ -255,12 +253,12 @@ const FrameHistory& Runtime::GetFrameHistory() const noexcept {
     return Self->Frames;
 }
 
-core::Json Runtime::BuildGpuTimingsJson() const {
-    if (!IsGraphicsActive()) {
+core::Json Runtime::Impl::BuildGpuTimingsJson() const {
+    if (!Owner.IsGraphicsActive()) {
         return core::Json{{"graphics_active", false}};
     }
-    const rhi::Device& Device = Self->RendererLayer->GetDevice();
-    const render::RenderFrameStats& RStats = Self->RendererLayer->GetLastFrameStats();
+    const rhi::Device& Device = RendererLayer->GetDevice();
+    const render::RenderFrameStats& RStats = RendererLayer->GetLastFrameStats();
     core::Json PassesArray = core::Json::MakeArray();
     for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
         PassesArray.PushBack({
@@ -301,10 +299,10 @@ std::vector<SystemTimingInfo> Runtime::GetSystemsByTotalTime(u32 Count) const {
     return Systems;
 }
 
-core::Json Runtime::BuildSystemTimingsJson(u32 TopSystems) const {
-    core::Json Systems = core::Json::MakeArray();
-    for (const SystemTimingInfo& System : GetSystemsByTotalTime(TopSystems)) {
-        Systems.PushBack({
+core::Json Runtime::Impl::BuildSystemTimingsJson(u32 TopSystems) const {
+    core::Json Timings = core::Json::MakeArray();
+    for (const SystemTimingInfo& System : Owner.GetSystemsByTotalTime(TopSystems)) {
+        Timings.PushBack({
             {"name", System.Name},
             {"stage", std::string(core::EnumName(System.Stage))},
             {"runs", System.Timing.RunCount},
@@ -313,11 +311,11 @@ core::Json Runtime::BuildSystemTimingsJson(u32 TopSystems) const {
             {"max_ms", System.Timing.MaxMs},
         });
     }
-    return Systems;
+    return Timings;
 }
 
-core::Json Runtime::BuildSlowestRecentFrameJson() const {
-    const FrameSample* const Slowest = Self->Frames.FindSlowest();
+core::Json Runtime::Impl::BuildSlowestRecentFrameJson() const {
+    const FrameSample* const Slowest = Frames.FindSlowest();
     if (Slowest == nullptr) {
         return core::Json{};
     }
@@ -341,14 +339,14 @@ core::Json Runtime::BuildSlowestRecentFrameJson() const {
     };
 }
 
-core::Json Runtime::BuildMemoryJson() const {
+core::Json Runtime::Impl::BuildMemoryJson() const {
     constexpr f64 BytesPerMegabyte = 1024.0 * 1024.0;
     core::Json Memory = core::Json::MakeObject();
     if (const std::optional<u64> Process = platform::GetProcessMemoryBytes(); Process.has_value()) {
         Memory["process_mb"] = static_cast<f64>(*Process) / BytesPerMegabyte;
     }
-    if (IsGraphicsActive()) {
-        const rhi::GpuMemoryStats Gpu = Self->RendererLayer->GetDevice().GetMemoryStats();
+    if (Owner.IsGraphicsActive()) {
+        const rhi::GpuMemoryStats Gpu = RendererLayer->GetDevice().GetMemoryStats();
         Memory["gpu_used_mb"] = static_cast<f64>(Gpu.UsedBytes) / BytesPerMegabyte;
         Memory["gpu_reserved_mb"] = static_cast<f64>(Gpu.ReservedBytes) / BytesPerMegabyte;
         Memory["video_memory_used_mb"] = static_cast<f64>(Gpu.VideoMemoryUsedBytes) / BytesPerMegabyte;
@@ -393,11 +391,11 @@ core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions&
              {"recent_p95_ms", Frames.GetWallMsPercentile(0.95)},
              {"recent_p99_ms", Frames.GetWallMsPercentile(0.99)},
          }},
-        {"slowest_recent_frame", BuildSlowestRecentFrameJson()},
-        {"ticks", BuildTickStatsJson()},
-        {"cpu_stages_ms", BuildCpuStageTimingsJson()},
-        {"systems_ms", BuildSystemTimingsJson(Options.TopSystems)},
-        {"gpu", BuildGpuTimingsJson()},
+        {"slowest_recent_frame", Self->BuildSlowestRecentFrameJson()},
+        {"ticks", Self->BuildTickStatsJson()},
+        {"cpu_stages_ms", Self->BuildCpuStageTimingsJson()},
+        {"systems_ms", Self->BuildSystemTimingsJson(Options.TopSystems)},
+        {"gpu", Self->BuildGpuTimingsJson()},
         {"assets",
          {
              {"pending_async_jobs", Self->Assets.GetPendingAsyncCount()},
@@ -415,7 +413,7 @@ core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions&
              {"debug_lines", Self->ActiveWorld.GetDebugDraw().GetLineCount()},
              {"hot_reload_events", Self->Stats.HotReloadEventsApplied},
          }},
-        {"memory", BuildMemoryJson()},
+        {"memory", Self->BuildMemoryJson()},
         {"validation", std::move(ValidationJson)},
     };
 

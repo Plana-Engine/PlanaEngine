@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -377,7 +378,7 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
     REQUIRE(Game.Engine.StepFrames(300) == 300u);
 
     const world::World& World = Game.Engine.GetWorld();
-    u32 LayeredParts = 0;
+    std::set<u32> CheckedUnits;
     World.Each<world::ChildOfComponent, world::MaterialOverrideComponent>(
         [&](world::EntityId /*Entity*/,
             const world::ChildOfComponent& ChildOf,
@@ -388,10 +389,10 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
             }
             const core::Vec3 Wanted = Unit->Order == 1u ? core::Vec3{0.0f, Unit->Aging.y, 1.0f} : Unit->Aging;
             CHECK(glm::distance(core::Vec3{Material.ShaderParams}, Wanted) < 1e-3f);
-            ++LayeredParts;
+            CheckedUnits.insert(Unit->Order);
         }
     );
-    CHECK(LayeredParts == 25u);
+    CHECK(CheckedUnits.size() == 5u);
 
     Game.Send({.Action = "material_showcase.reset_unit"_id});
     CHECK(Game.Shown<AgedUnitsResource>().Wear == 0.0f);

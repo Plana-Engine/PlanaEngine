@@ -24,6 +24,7 @@
 
 같은 작업장 건물 다섯 칸을 나란히 세우고, 칸마다 재질의 상태만 다르게 했습니다: 그대로, 젖음, 때, 마모, 페인트.
 벽돌, 철, 나무, 콘크리트 스캔 네 가지와 셰이더 하나(`engine://shaders/LayeredSurface.slang`)로 만들며, 상태마다 텍스처를 더하지 않습니다.
+때, 녹, 균열이 생기는 자리는 다섯 칸이 함께 쓰는 텍스처 두 장(`door_aging.png`, `front_aging.png`)에 구워 둡니다.
 
 | 입력 | 동작 |
 | --- | --- |
@@ -35,6 +36,8 @@
 - 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.shader_params`에 물기, 때, 마모를 씁니다.
 - `ViewCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
 - 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `games/showcase/content/materials/material_showcase/`에 둡니다.
+- 건물 모델을 고치면 `python scripts/content/bake_surface_aging.py --game games/showcase`로 때와 녹의 자리를 다시 굽습니다(약 20초).
+  재질은 `custom_mask_texture`로 읽습니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
 ## Weather Showcase

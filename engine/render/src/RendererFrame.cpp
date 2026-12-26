@@ -78,6 +78,17 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddRayScenePass();
     AddProbeGiPasses(F);
     AddReflectionProbeCapturePasses(F);
+    if (!DrawsOnlyLight) {
+        AddImagePasses(F);
+    }
+    AddOutputPasses(F);
+
+    CameraHistory.PreviousCameraOrigin = F.Camera.WorldOrigin;
+    CameraHistory.PreviousUnjitteredViewProj = F.UnjitteredViewProj;
+    CameraHistory.HasPreviousCamera = true;
+}
+
+void Renderer::ImplState::AddImagePasses(FrameState& F) {
     AddPrepassAndOcclusionPasses(F);
     AddSunVisibilityPasses(F);
     AddPanelVisibilityPasses(F);
@@ -105,11 +116,6 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
         AddDebugLinePass(F);
     }
     AddUiPasses(F);
-    AddOutputPasses(F);
-
-    CameraHistory.PreviousCameraOrigin = F.Camera.WorldOrigin;
-    CameraHistory.PreviousUnjitteredViewProj = F.UnjitteredViewProj;
-    CameraHistory.HasPreviousCamera = true;
 }
 
 void Renderer::ImplState::AddOutputPasses(const FrameState& F) {

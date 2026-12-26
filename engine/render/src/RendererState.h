@@ -93,6 +93,10 @@ struct Renderer::ImplState {
             return;
         }
         CameraHistory.LastCameraCutKey = Key;
+        CutCamera();
+    }
+
+    void CutCamera() {
         if (RenderedFrames > 0) {
             ++CameraHistory.CameraCuts;
         }
@@ -107,6 +111,7 @@ struct Renderer::ImplState {
     RenderFrameStats LastStats{};
     u64 RenderedFrames = 0;
     bool LastFrameCaptured = false;
+    bool DrawsOnlyLight = false;
     u32 CapturedWidth = 0;
     u32 CapturedHeight = 0;
     bool Initialized = false;
@@ -311,6 +316,7 @@ struct Renderer::ImplState {
     void SetUpFrameView(FrameState& F);
     void BeginFrameGraph(FrameState& F);
     void AddFramePasses(FrameState& F);
+    void AddImagePasses(FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
     [[nodiscard]] bool WantsScreenReflections() const;
@@ -379,6 +385,9 @@ struct Renderer::ImplState {
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;
+    [[nodiscard]] ProbeGiLightInputs GatherProbeGiLightInputs() const;
+    [[nodiscard]] u32 CountGiFramesToSettle() const noexcept;
+    void CountSettledGiFrame();
     void ReportUnlitGiVolumes(std::span<const u32> Selected);
     [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
     [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
