@@ -70,6 +70,31 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     return Value != nullptr ? core::ToCompactJsonText(*Value) : "-";
 }
 
+// What a save would write for the component; nothing for one the scene does not have.
+[[nodiscard]] core::Json ReadSceneFields(
+    const runtime::Runtime& SourceRuntime,
+    const core::Uuid& Id,
+    std::string_view Component,
+    const world::SceneEditSet::EntityEdits& Edits
+) {
+    core::Json Fields = core::Json::MakeObject();
+    if (Edits.Spawned || Edits.RemovedComponents.contains(std::string(Component))) {
+        return Fields;
+    }
+    const world::World* const Saved = SourceRuntime.FindSavedScene();
+    const world::IComponentPool* const Pool = Saved != nullptr ? Saved->FindPoolByName(Component) : nullptr;
+    const world::EntityId InFile = Saved != nullptr ? Saved->FindEntityByUuid(Id) : world::EntityId{};
+    if (Pool != nullptr && InFile.IsValid() && Pool->Contains(InFile)) {
+        Fields = Pool->SerializeEntityJson(InFile, core::FieldFilter::Saved).value_or(core::Json::MakeObject());
+    }
+    if (const auto Changed = Edits.ChangedFields.find(std::string(Component)); Changed != Edits.ChangedFields.end()) {
+        for (const auto& [Field, Value] : Changed->second.Members()) {
+            Fields[Field] = Value;
+        }
+    }
+    return Fields;
+}
+
 [[nodiscard]] std::optional<std::vector<u8>> ReadPrefabFileBytes(
     const platform::VirtualFileSystem& Vfs,
     const std::string& LogicalPath
@@ -77,6 +102,16 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     core::Result<std::vector<u8>> Bytes =
         platform::ReadFileBytes(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(LogicalPath)));
     return Bytes ? std::optional(*std::move(Bytes)) : std::nullopt;
+}
+
+[[nodiscard]] std::vector<std::filesystem::path> ListMissingFolders(const std::filesystem::path& File) {
+    std::vector<std::filesystem::path> Missing;
+    std::error_code Error;
+    for (std::filesystem::path Folder = File.parent_path(); !Folder.empty() && !std::filesystem::exists(Folder, Error);
+         Folder = Folder.parent_path()) {
+        Missing.push_back(Folder);
+    }
+    return Missing;
 }
 
 core::Result<void> RestoreFile(const std::filesystem::path& Physical, const std::optional<std::vector<u8>>& Before) {
@@ -101,8 +136,8 @@ std::string UndoResult::Describe() const {
     if (EntitiesRemoved > 0u) {
         Done.push_back(std::format("{} spawned entities removed", EntitiesRemoved));
     }
-    for (const std::string& Domain : TuningDomainsRestored) {
-        Done.push_back(std::format("tuning '{}' restored", Domain));
+    for (const std::string& Field : TuningFieldsRestored) {
+        Done.push_back(std::format("tuning '{}' restored", Field));
     }
     if (MaterialsRestored) {
         Done.emplace_back("material looks restored");
@@ -159,9 +194,28 @@ void UndoStep::BeforeComponentFields(
         return;
     }
     core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
+    std::optional<core::Json> InScene;
     for (const std::string& Field : Fields) {
-        if (Reader.Has(Field) && !Before.Fields.Contains(Field)) {
-            Reader.Read(Field, Before.Fields[Field]);
+        if (!Reader.Has(Field) || Before.Fields.Contains(Field)) {
+            continue;
+        }
+        Reader.Read(Field, Before.Fields[Field]);
+        if (!InScene.has_value()) {
+            InScene = ReadSceneFields(SourceRuntime, Record.Id, Component, SceneEditsBefore.at(Record.Id));
+        }
+        if (const core::Json* const Kept = InScene->Find(Field); Kept != nullptr && *Kept != Before.Fields[Field]) {
+            Before.SceneFields[Field] = *Kept;
+        }
+    }
+}
+
+void UndoStep::ForgetUnchanged(runtime::Runtime& TargetRuntime) const {
+    if (SceneEditsBefore.empty() || !IsOfCurrentScene(TargetRuntime)) {
+        return;
+    }
+    if (const world::World* const Saved = TargetRuntime.FindSavedScene(); Saved != nullptr) {
+        for (const auto& [Id, Before] : SceneEditsBefore) {
+            TargetRuntime.GetSceneEdits().ForgetUnchanged(*Saved, Id);
         }
     }
 }
@@ -250,7 +304,13 @@ void UndoStep::AfterParticleEffectEdit(std::string_view Path, const core::Json& 
 
 void UndoStep::BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
     if (!PrefabFileEdits.contains(LogicalPath)) {
-        PrefabFileEdits.emplace(LogicalPath, PrefabFileEdit{.Before = ReadPrefabFileBytes(Vfs, LogicalPath)});
+        PrefabFileEdits.emplace(
+            LogicalPath,
+            PrefabFileEdit{
+                .Before = ReadPrefabFileBytes(Vfs, LogicalPath),
+                .NewFolders = ListMissingFolders(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(LogicalPath))),
+            }
+        );
     }
 }
 
@@ -682,6 +742,9 @@ void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const
                 }
             }
             SceneEdits.RecordFields(RestoredWorld, Entity, Component, Fields);
+            if (!Values.SceneFields.IsEmpty()) {
+                SceneEdits.ReplaceRecordedFields(Before.Id, core::Json{{Component, Values.SceneFields}});
+            }
         }
         if (Before.Name.has_value()) {
             SceneEdits.RecordName(RestoredWorld, Entity);
@@ -728,6 +791,10 @@ core::Result<void> UndoStep::RestorePrefabFile(
         !Restored) {
         return Restored;
     }
+    for (const std::filesystem::path& Folder : Edit.NewFolders) {
+        std::error_code StillUsed;
+        std::filesystem::remove(Folder, StillUsed);
+    }
     world::World& TargetWorld = TargetRuntime.GetWorld();
     const core::PrefabPath Prefab(core::PathText{Path});
     if (!Edit.Before.has_value()) {
@@ -768,12 +835,15 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, 
         RestoreEntities(TargetRuntime, Result);
         RecordRestoredAsSceneEdits(TargetRuntime);
     }
+    ForgetUnchanged(TargetRuntime);
     RestorePrefabFiles(TargetRuntime, false, Inverse, Result);
     for (const auto& [Domain, Fields] : TuningFieldsBefore) {
         if (const core::Result<core::Json> Restored = TargetRuntime.PatchTuning(Domain, Fields); !Restored) {
             Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
         } else {
-            Result.TuningDomainsRestored.push_back(Domain);
+            for (const auto& [Key, Before] : Fields.Members()) {
+                Result.TuningFieldsRestored.push_back(std::format("{}.{}", Domain, Key));
+            }
         }
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {
@@ -799,9 +869,9 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, 
     return Inverse;
 }
 
-u64 UndoStack::BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities) {
+u64 UndoStack::BeginGroup(const EditSource& Source, std::vector<std::string> Held) {
     EndGroup(Source);
-    OpenGroups.push_back(OpenGroup{.Source = Source, .Id = ++LastGroup, .HeldEntities = std::move(HeldEntities)});
+    OpenGroups.push_back(OpenGroup{.Source = Source, .Id = ++LastGroup, .Held = std::move(Held)});
     return LastGroup;
 }
 
@@ -815,11 +885,9 @@ bool UndoStack::HasOpenGroup(const EditSource& Source) const {
     return std::ranges::find(OpenGroups, Source, &OpenGroup::Source) != OpenGroups.end();
 }
 
-bool UndoStack::IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const {
+bool UndoStack::IsHeldByOther(std::string_view Edited, const EditSource& Source) const {
     return std::ranges::any_of(OpenGroups, [&](const OpenGroup& Group) {
-        return Group.Source != Source && std::ranges::any_of(Group.HeldEntities, [&Entity](const core::Uuid& Held) {
-                   return Held == Entity;
-               });
+        return Group.Source != Source && std::ranges::contains(Group.Held, Edited);
     });
 }
 

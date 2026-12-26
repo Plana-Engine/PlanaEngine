@@ -51,6 +51,12 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const AnimatorComponent& Animation = *Item.Animator;
 
+    if (Item.HeldByTools && (Item.PendingClipTransition || Run.PendingInertialization)) {
+        Run.Inertialization.Active = false;
+        Run.PreviousLocalPoses.clear();
+        Run.PendingInertialization = false;
+        Item.PendingClipTransition = false;
+    }
     if (Item.PendingClipTransition && !Run.PendingInertialization) {
         AnimationWorkerScratch& Scratch = WorkerScratch();
         StepPoseBack(

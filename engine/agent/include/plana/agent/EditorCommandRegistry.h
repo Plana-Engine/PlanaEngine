@@ -166,6 +166,8 @@ public:
     [[nodiscard]] u64 GetCommandsRun() const noexcept {
         return CommandsRun;
     }
+    // Ends the step that UndoStack::BeginGroup started; what it changed back to the file's values is saved again.
+    void EndUndoGroup(const EditSource& Source);
     [[nodiscard]] UndoStack& GetUndoStack() noexcept {
         return Undo;
     }

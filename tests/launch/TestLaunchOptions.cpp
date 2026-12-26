@@ -122,6 +122,9 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Config.InitialUiScreenPath == "engine://ui/pause_menu.ui.json");
     CHECK_FALSE(Config.EnableAgentIpc);
     CHECK(Config.Graphics == plana::runtime::GraphicsMode::Enabled);
+    CHECK(
+        plana::launch::BuildRuntimeConfig(Parse({"--editor"}).Options).Graphics == plana::runtime::GraphicsMode::Enabled
+    );
 
     SECTION("a window runs until closed; requests and MCP run no frames by themselves") {
         CHECK(Parse({"--window"}).Options.GetFrames() == 0u);

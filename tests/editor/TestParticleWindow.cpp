@@ -214,7 +214,8 @@ TEST_CASE("An open effect's rows cover every value of its emitters", "[editor][p
     CHECK_FALSE(Scale.IsColor());
     const editor::EditorFieldItem& Texture = Test.Rows.Items[Test.Find("texture")];
     REQUIRE(Texture.Options.size() == 3u);
-    CHECK(Texture.Options[Texture.Selected] == "engine://particles/textures/soft_circle.png");
+    CHECK(Texture.Options[Texture.Selected] == "soft_circle.png");
+    CHECK(Texture.Value == "engine://particles/textures/soft_circle.png");
     const editor::EditorFieldItem& Blend = Test.Rows.Items[Test.Find("blend_mode")];
     CHECK(Blend.Options[Blend.Selected] == "Additive");
     const editor::FieldRowSource& Gradient = Test.Rows.Sources[Test.Find("color")];

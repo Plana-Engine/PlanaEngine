@@ -51,6 +51,11 @@ public:
     [[nodiscard]] std::string LooseFilePath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string MountedLooseFilePath(std::string_view LogicalPath) const;
 
+    // The content path of a file named by its place on the disk: "game://scenes/arena.scene.json". Nothing when the
+    // file is in no mounted folder. A path from outside (a dialog, a drop, a tool) is turned here before anything else
+    // sees it.
+    [[nodiscard]] std::optional<std::string> FindContentPath(std::string_view FilePath) const;
+
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveMountedWritePath(std::string_view LogicalPath) const;
 

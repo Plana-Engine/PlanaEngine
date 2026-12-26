@@ -54,6 +54,18 @@
         },
         "Panel": {
           "style": "editor_popup"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.window_left",
+              "to": "Node.left"
+            },
+            {
+              "from": "EditorShell.window_top",
+              "to": "Node.top"
+            }
+          ]
         }
       }
     },

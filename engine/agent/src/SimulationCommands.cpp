@@ -297,7 +297,9 @@ struct SequencePreviewParams {
     if (core::Result<void> Held = HoldKeys(Input.Keys, "inputs.keys", Frame.KeysDown); !Held) {
         return core::Fail(std::move(Held).error());
     }
-    Frame.Text.Typed = Input.TypedText;
+    if (!Input.TypedText.empty()) {
+        Frame.Text.Type(Input.TypedText);
+    }
     for (const std::string& ActionName : Input.Actions) {
         const core::Result<core::StringId> Context = platform::InputActionMap::ApplyActionToFrame(
             Bindings,
@@ -329,7 +331,7 @@ void AddTextEditPresses(const platform::InputFrame& Previous, platform::InputFra
     using platform::KeyCode;
     for (const KeyCode Key : core::EnumValues<KeyCode>) {
         if (Frame.IsKeyDown(Key) && !Previous.IsKeyDown(Key)) {
-            Frame.Text.Presses.push_back({
+            Frame.Text.Edits.push_back({
                 .Key = Key,
                 .Shift = Frame.IsKeyDown(KeyCode::LeftShift) || Frame.IsKeyDown(KeyCode::RightShift),
                 .Control = Frame.IsKeyDown(KeyCode::LeftControl) || Frame.IsKeyDown(KeyCode::RightControl),

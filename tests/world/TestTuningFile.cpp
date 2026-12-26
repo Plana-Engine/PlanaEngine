@@ -142,4 +142,19 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(Flashlight != Default->Actions.end());
         CHECK(Flashlight->second.Keys == std::vector<plana::platform::KeyCode>{plana::platform::KeyCode::KeyF});
     }
+
+    SECTION("a file of named entries holds only those that differ from the defaults") {
+        plana::world::World Target;
+        Target.RegisterGameTuning<plana::platform::InputBindingsParams>();
+        constexpr std::string_view Name = plana::platform::InputBindingsParams::TuningName;
+        const Json Contexts{{"Driving", {{"actions", {{"brake", Json::MakeArray({"Space"})}}}}}};
+        REQUIRE(Target.PatchTuning(Name, Json{{"contexts", Contexts}}));
+        const Json Written = plana::world::TuningFileJson(Target, Name)["values"]["contexts"];
+        CHECK(Written.Size() == 1u);
+        CHECK(Written.Contains("Driving"));
+
+        const Json Before = Target.TuningToJson(Name, plana::core::FieldFilter::InFile);
+        REQUIRE(plana::world::ReplaceTuningFromFileJson(Target, Name, plana::world::TuningFileJson(Target, Name)));
+        CHECK(Target.TuningToJson(Name, plana::core::FieldFilter::InFile) == Before);
+    }
 }

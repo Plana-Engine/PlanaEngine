@@ -208,12 +208,19 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
         }
     }
     if (OwnGroup) {
-        Undo.EndGroup(Source);
+        EndUndoGroup(Source);
     }
     RunningSource = OuterSource;
     ++CommandsRun;
     CommandsFailed += Result ? 0u : 1u;
     return Result;
+}
+
+void EditorCommandRegistry::EndUndoGroup(const EditSource& Source) {
+    if (const UndoStep* const Step = Undo.TryGetOpenStep(Source); Step != nullptr) {
+        Step->ForgetUnchanged(TargetRuntime);
+    }
+    Undo.EndGroup(Source);
 }
 
 core::Result<runtime::FrameEnd> EditorCommandRegistry::StepFrame() {

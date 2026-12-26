@@ -8,6 +8,7 @@
 #include "FieldRows.h"
 #include "plana/agent/EditSource.h"
 #include "plana/world/Components.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::editor {
@@ -37,16 +38,13 @@ std::string EditorContext::DescribeKey(ShortcutCommand Command) const {
 core::Result<core::Json> EditorContext::InvokeAsPerson(std::string_view CommandName, const core::Json& Params) {
     core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
     if (!Done) {
-        ShowError(std::format("{}: {}", CommandName, Done.error().Message));
+        ShowError(Done.error().Message);
     }
     return Done;
 }
 
 void EditorContext::RunAsPerson(std::string_view CommandName, const core::Json& Params) {
-    if (const core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
-        !Done) {
-        ShowError(std::format("{}: {}", CommandName, Done.error().Message));
-    }
+    [[maybe_unused]] const core::Result<core::Json> Done = InvokeAsPerson(CommandName, Params);
 }
 
 void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed) {
@@ -57,7 +55,31 @@ void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& C
         Params["keep_world_transform"] = ComponentName == world::ChildOfComponent::DescribeType().Name;
         Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
+    core::Json Before = ReadComponent(Entity, ComponentName);
     RunAsPerson("entity_patch", Params);
+    NewEdits.push_back(
+        {.Entity = Entity,
+         .Component = ComponentName,
+         .Before = std::move(Before),
+         .After = ReadComponent(Entity, ComponentName)}
+    );
+}
+
+core::Json EditorContext::ReadComponent(const core::Uuid& Entity, const std::string& ComponentName) const {
+    const world::World& World = RuntimePtr->GetWorld();
+    const world::IComponentPool* const Pool = World.FindPoolByName(ComponentName);
+    return Pool != nullptr
+        ? Pool->SerializeEntityJson(World.FindEntityByUuid(Entity), core::FieldFilter::Editable).value_or(core::Json{})
+        : core::Json{};
+}
+
+void EditorContext::ReportReturnedEdit() {
+    for (const ComponentEdit& Edit : std::exchange(NewEdits, {})) {
+        if (RuntimePtr->IsSimulationPaused() && Edit.Before != Edit.After &&
+            ReadComponent(Edit.Entity, Edit.Component) == Edit.Before) {
+            ShowStatus(Translate("editor.status.edit_returned", {{"component", Edit.Component}}));
+        }
+    }
 }
 
 std::string EditorContext::DescribeSaved(std::string_view Name, const core::Json& Saved) const {
@@ -112,13 +134,28 @@ void EditorContext::RunAsOneStep(const std::function<void()>& Edits) {
     }
     Undo.BeginGroup(agent::EditSource::Human());
     Edits();
-    Undo.EndGroup(agent::EditSource::Human());
+    Commands->EndUndoGroup(agent::EditSource::Human());
 }
 
 void EditorContext::EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value) {
     const core::Json Live = RuntimePtr->GetWorld().TuningToJson(Name, core::FieldFilter::Saved);
     core::Json Patch = MakeTuningPatch(Live, Path, std::move(Value));
     RunAsPerson("tuning_patch", {{"domain", Name}, {"patch", std::move(Patch)}});
+}
+
+void EditorContext::DiscardTuningEdits(std::string_view Name) {
+    const world::World& World = RuntimePtr->GetWorld();
+    const world::TuningSlot* const Slot = World.FindTuning(Name);
+    if (Slot == nullptr) {
+        return;
+    }
+    const core::Json Unsaved = world::FindUnsavedTuningFields(World, *Slot);
+    core::Json InFile = core::Json::MakeObject();
+    for (const auto& [Key, Value] : Unsaved.Members()) {
+        const core::Json* const Saved = Slot->Saved.Find(Key);
+        InFile[Key] = Saved != nullptr ? *Saved : Slot->Defaults[Key];
+    }
+    RunAsPerson("tuning_patch", {{"domain", std::string(Name)}, {"patch", std::move(InFile)}});
 }
 
 void EditorContext::SaveTuning(std::string_view Name) {

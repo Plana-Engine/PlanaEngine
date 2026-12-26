@@ -100,11 +100,11 @@ struct NameWorld {
     }
 
     ui::UiInputUse Type(std::string_view Text) {
-        return Input(ui::UiInput{.TypedText = std::string(Text)});
+        return Input(ui::UiInput{.Edits = {ui::UiEdit{.Text = std::string(Text)}}});
     }
 
     ui::UiInputUse Press(ui::UiEditKey Key, bool Extend = false) {
-        return Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = Key, .Extend = Extend}}});
+        return Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = Key, .Extend = Extend}}});
     }
 
     world::EntityId NameField() {
@@ -278,15 +278,15 @@ TEST_CASE("Hangul being composed shows at the caret until the IME finishes it", 
     CHECK(Test.Shown() == "ㅎA");
     Test.Input(ui::UiInput{.ComposingText = "하"});
     // The IME handles Backspace while it builds the syllable.
-    Test.Input(ui::UiInput{.ComposingText = "한", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Backspace}}});
+    Test.Input(ui::UiInput{.ComposingText = "한", .Edits = {ui::UiEdit{.Key = ui::UiEditKey::Backspace}}});
     CHECK(Test.Shown() == "한A");
     CHECK(Test.Text() == "A");
     CHECK(Test.State().Composition == "한");
 
-    Test.Input(ui::UiInput{.TypedText = "한", .ComposingText = "ㄱ"});
+    Test.Input(ui::UiInput{.ComposingText = "ㄱ", .Edits = {ui::UiEdit{.Text = "한"}}});
     CHECK(Test.Text() == "한A");
     CHECK(Test.Shown() == "한ㄱA");
-    Test.Input(ui::UiInput{.TypedText = "글"});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Text = "글"}}});
     CHECK(Test.Text() == "한글A");
     CHECK(Test.State().Composition.empty());
     CHECK(Test.State().CaretByte == 6u);
@@ -297,12 +297,12 @@ TEST_CASE("An arrow key that ends a syllable also moves the caret", "[ui][text_i
     Test.Click(Test.Center("name"));
     Test.Input(ui::UiInput{.ComposingText = "가"});
     // The IME finishes the syllable, then passes the key on, all in one frame.
-    Test.Input(ui::UiInput{.TypedText = "가", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Left}}});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Text = "가"}, ui::UiEdit{.Key = ui::UiEditKey::Left}}});
     CHECK(Test.Text() == "가");
     CHECK(Test.State().CaretByte == 0u);
 
     Test.Input(ui::UiInput{.ComposingText = "나"});
-    Test.Input(ui::UiInput{.ComposingText = "나", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::End}}});
+    Test.Input(ui::UiInput{.ComposingText = "나", .Edits = {ui::UiEdit{.Key = ui::UiEditKey::End}}});
     CHECK(Test.Shown() == "나가");
 }
 
@@ -372,7 +372,7 @@ TEST_CASE("Leaving an unfinished syllable keeps it where it was typed", "[ui][te
     }
 
     SECTION("Enter sends the syllable too") {
-        Test.Input(ui::UiInput{.ComposingText = "가", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Submit}}});
+        Test.Input(ui::UiInput{.ComposingText = "가", .Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
         REQUIRE_FALSE(Test.Actions.empty());
         CHECK(Test.Actions.back().Input == 1.0f);
         CHECK(Test.Actions.back().Text == "가나다");
@@ -403,7 +403,7 @@ TEST_CASE("Edit keys move the caret, select, delete, copy and paste by character
 
     Test.Input(
         ui::UiInput{
-            .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Paste}},
+            .Edits = {ui::UiEdit{.Key = ui::UiEditKey::Paste}},
             .ClipboardText = "x\ny",
         }
     );
@@ -476,7 +476,7 @@ TEST_CASE("Edit keys and double click go by word, Shift and a click select up to
     Test.Click(Test.Center("name"));
     Test.Type("red lamp_2, on");
     const auto ByWord = [&Test](ui::UiEditKey Key, bool Extend = false) {
-        Test.Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = Key, .Extend = Extend, .ByWord = true}}});
+        Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = Key, .Extend = Extend, .ByWord = true}}});
     };
     ByWord(ui::UiEditKey::Left);
     CHECK(Test.State().CaretByte == 12u);
@@ -540,7 +540,7 @@ TEST_CASE("Confirm starts editing a focused text input and navigation waits whil
     CHECK(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused) == Test.NameField());
 
     // Enter ends editing; the same frame's Confirm does not start it again.
-    Test.Input(ui::UiInput{.ConfirmPressed = true, .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Submit}}});
+    Test.Input(ui::UiInput{.ConfirmPressed = true, .Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
     CHECK_FALSE(Test.State().Editing);
 }
 
@@ -616,7 +616,7 @@ TEST_CASE("Tab goes on in the next text field beside it and Shift+Tab back", "[u
     Test.Click(Test.Center("x"));
     // Typed in the frame Tab comes in, as on a slow frame.
     const ui::UiInputUse Tabbed =
-        Test.Input({.TypedText = "1", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::NextField}}});
+        Test.Input({.Edits = {ui::UiEdit{.Text = "1"}, ui::UiEdit{.Key = ui::UiEditKey::NextField}}});
     CHECK(Tabbed.TextEditing);
     CHECK(Test.Actions.back().Text == "1");
     CHECK(Test.Actions.back().Input == ui::TextInputLeft);
@@ -636,4 +636,79 @@ TEST_CASE("Tab goes on in the next text field beside it and Shift+Tab back", "[u
     CHECK_FALSE(Test.Press(ui::UiEditKey::NextField).TextEditing);
     CHECK_FALSE(IsEdited("elsewhere"));
     CHECK(Test.Actions.back().Text == "3");
+}
+
+namespace {
+
+void MakeFieldTall(NameWorld& Test) {
+    world::World& Ui = Test.Ui.GetWorld();
+    Ui.Get<ui::TextInputComponent>(Test.NameField()).MultiLine = true;
+    Ui.Get<ui::NodeComponent>(Test.NameField()).Height = ui::UiLength::Px(300.0f);
+}
+
+}  // namespace
+
+TEST_CASE("Letters and keys of one frame edit in the order they came", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    Test.Input(
+        {.Edits = {
+             ui::UiEdit{.Text = "a"},
+             ui::UiEdit{.Key = ui::UiEditKey::Backspace},
+             ui::UiEdit{.Text = "bc"},
+             ui::UiEdit{.Key = ui::UiEditKey::Left},
+             ui::UiEdit{.Text = "x"},
+         }}
+    );
+    CHECK(Test.Text() == "bxc");
+}
+
+TEST_CASE("A multi-line text input starts new lines and moves between them", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    Test.Type("one");
+    Test.Press(ui::UiEditKey::NewLine);
+    CHECK(Test.Text() == "one");
+
+    MakeFieldTall(Test);
+    Test.Press(ui::UiEditKey::NewLine);
+    Test.Type("two");
+    Test.Press(ui::UiEditKey::NewLine);
+    CHECK(Test.Text() == "one\ntwo\n");
+    CHECK(Test.State().CaretByte == 8u);
+
+    Test.Press(ui::UiEditKey::Up);
+    CHECK(Test.State().CaretByte == 4u);
+    Test.Press(ui::UiEditKey::End);
+    CHECK(Test.State().CaretByte == 7u);
+    Test.Press(ui::UiEditKey::Up, true);
+    CHECK(Test.State().CaretByte == 3u);
+    CHECK(Test.State().AnchorByte == 7u);
+    Test.Press(ui::UiEditKey::Home);
+    CHECK(Test.State().CaretByte == 0u);
+
+    Test.Actions.clear();
+    Test.Press(ui::UiEditKey::Up);
+    REQUIRE(Test.Actions.size() == 1u);
+    CHECK(Test.Actions.back().Input == ui::TextInputAbove);
+    Test.Press(ui::UiEditKey::Down);
+    CHECK(Test.State().CaretByte == 4u);
+    Test.Press(ui::UiEditKey::Down);
+    Test.Press(ui::UiEditKey::Down);
+    CHECK(Test.Actions.back().Input == ui::TextInputBelow);
+}
+
+TEST_CASE("A read-only text input lets its text be selected and copied only", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
+    Test.Ui.GetWorld().Get<ui::TextInputComponent>(Test.NameField()).ReadOnly = true;
+    Test.Update();
+    Test.Click(Test.Center("name"));
+    Test.Press(ui::UiEditKey::SelectAll);
+    CHECK(Test.Press(ui::UiEditKey::Copy).CopiedText == "Mina");
+    Test.Type("x");
+    CHECK(Test.Press(ui::UiEditKey::Cut).CopiedText == "Mina");
+    Test.Press(ui::UiEditKey::Backspace);
+    CHECK(Test.Text() == "Mina");
+    CHECK(Test.Actions.empty());
 }

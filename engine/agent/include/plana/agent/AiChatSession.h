@@ -101,6 +101,15 @@ enum class AiChatNoticeOrder : u8 {
 };
 
 [[nodiscard]] std::string StripAiChatContextLines(std::string_view Text);
+// A command of the agent itself, such as /compact: it goes out exactly as typed, without a context header.
+[[nodiscard]] bool IsAiChatCommand(std::string_view Text);
+
+// In line behind the answer that runs.
+struct AiChatWaitingMessage {
+    std::string Text;
+    // Otherwise the engine's notice.
+    bool FromPerson = false;
+};
 
 class AiChatSession {
 public:
@@ -143,6 +152,10 @@ public:
     [[nodiscard]] bool IsRunning() const noexcept;
     // A conversation is open and takes messages.
     [[nodiscard]] bool IsReady() const noexcept;
+    // The agent runs and has not opened the conversation yet.
+    [[nodiscard]] bool IsOpening() const noexcept;
+    // What the agent's own plan says it does now; empty when it told no plan.
+    [[nodiscard]] const std::string& GetCurrentStep() const noexcept;
     [[nodiscard]] bool IsBusy() const noexcept;
     [[nodiscard]] bool IsAnswering() const noexcept;
     // The agent waits for the person to finish signing in outside the chat, in the browser.
@@ -154,6 +167,7 @@ public:
     [[nodiscard]] bool HasHeldTurn() const noexcept;
     void SendHeldTurn();
     [[nodiscard]] std::vector<std::string> GetQueuedPersonMessages() const;
+    [[nodiscard]] std::vector<AiChatWaitingMessage> GetWaitingMessages() const;
     // What a person sent and the agent never got, since it stopped or the person took it back.
     [[nodiscard]] std::vector<std::string> TakeUnsentPersonMessages();
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;

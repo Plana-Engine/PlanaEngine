@@ -102,6 +102,8 @@ public:
     [[nodiscard]] std::optional<ui::UiNodeRect> FindShellNode(std::string_view Name) const;
     // The status bar's text.
     [[nodiscard]] std::string GetStatusText() const;
+    // Says in the status bar how something outside the Editor went.
+    void ShowOutcome(const core::Result<std::string>& Outcome);
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;
 
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;

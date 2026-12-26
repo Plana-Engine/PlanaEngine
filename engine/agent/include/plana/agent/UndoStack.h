@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <span>
@@ -40,7 +41,7 @@ struct UndoSummary {
 struct UndoResult {
     u32 EntitiesRestored = 0;
     u32 EntitiesRemoved = 0;
-    std::vector<std::string> TuningDomainsRestored;
+    std::vector<std::string> TuningFieldsRestored;  // "render.exposure"
     bool MaterialsRestored = false;
     std::vector<std::string> ParticleEffectsRestored;
     u32 PrefabFilesRestored = 0;
@@ -105,6 +106,9 @@ public:
         return TuningFieldsBefore;
     }
 
+    // The scene's edits of these entities no longer list what their file holds already.
+    void ForgetUnchanged(runtime::Runtime& TargetRuntime) const;
+
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
 
     // Newest: every later step is taken back already.
@@ -116,6 +120,8 @@ private:
     struct ComponentBefore {
         bool Existed = false;
         core::Json Fields = core::Json::MakeObject();
+        // What the scene kept in the fields that play had moved on from it.
+        core::Json SceneFields = core::Json::MakeObject();
         core::Json Removed;
     };
     struct EntityBefore {
@@ -139,6 +145,8 @@ private:
     struct PrefabFileEdit {
         std::optional<std::vector<u8>> Before;
         std::optional<std::vector<u8>> After;
+        // The folders the write had to make, the deepest first.
+        std::vector<std::filesystem::path> NewFolders;
     };
 
     [[nodiscard]] bool ChangesScene() const noexcept {
@@ -210,13 +218,14 @@ private:
 
 class UndoStack {
 public:
-    static constexpr usize MaxSteps = 100;
+    static constexpr usize MaxSteps = 1000;
 
-    u64 BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities = {});
+    // Held: what no one else may edit meanwhile: entities by UUID, tunings by name, materials and effects by path.
+    u64 BeginGroup(const EditSource& Source, std::vector<std::string> Held = {});
     void EndGroup(const EditSource& Source);
     [[nodiscard]] bool HasOpenGroup(const EditSource& Source) const;
     [[nodiscard]] bool IsStillRecordedByOther(const UndoStep& Step, const EditSource& Source) const;
-    [[nodiscard]] bool IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const;
+    [[nodiscard]] bool IsHeldByOther(std::string_view Edited, const EditSource& Source) const;
 
     [[nodiscard]] UndoStep& RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime);
     [[nodiscard]] UndoStep* TryGetOpenStep(const EditSource& Source);
@@ -258,7 +267,7 @@ private:
     struct OpenGroup {
         EditSource Source;
         u64 Id = 0;
-        std::vector<core::Uuid> HeldEntities;
+        std::vector<std::string> Held;
     };
 
     // Puts a step the person is still making on top again, over what an agent changed elsewhere meanwhile.
