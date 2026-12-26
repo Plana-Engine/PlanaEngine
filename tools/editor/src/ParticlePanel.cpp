@@ -439,13 +439,13 @@ std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui:
     const core::FieldDescriptor& Field = *Row.Field;
     const ParticleValueShape Shape = Row.Particle->Shape;
     const Json Shown = ReadShown(Row);
-    if (Action.Action == "editor.field_slider"_id && (Shape == ParticleValueShape::Range || DragScales(Field))) {
+    if (Action.Value.Slider.has_value() && (Shape == ParticleValueShape::Range || DragScales(Field))) {
         if (!Drag.has_value()) {
-            Drag = ScaleDrag{.Row = Row, .StartFraction = Action.Input, .Start = Shown};
+            Drag = ScaleDrag{.Row = Row, .StartFraction = *Action.Value.Slider, .Start = Shown};
         }
-        Drag->Fraction = Action.Input;
+        Drag->Fraction = *Action.Value.Slider;
         const auto Scale = [&](const Json& Start) {
-            return ScaleNumber(Field, Start, Action.Input - Drag->StartFraction);
+            return ScaleNumber(Field, Start, *Action.Value.Slider - Drag->StartFraction);
         };
         if (Shape != ParticleValueShape::Range) {
             return Scale(Drag->Start);

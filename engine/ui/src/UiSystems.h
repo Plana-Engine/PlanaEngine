@@ -80,10 +80,10 @@ template <typename WorldType>
     WorldType& World,
     world::EntityId Control,
     core::StringId Action,
-    f32 Input,
+    core::UiControlValue Value,
     std::string Text
 ) {
-    UiRequestedAction Asked{.Action = Action, .Input = Input, .Text = std::move(Text)};
+    UiRequestedAction Asked{.Action = Action, .Value = Value, .Text = std::move(Text)};
     if (const std::optional<UiListRow> Row = FindListRow(World, Control); Row.has_value()) {
         Asked.Item = Row->Item;
         Asked.List = Row->List;
@@ -263,26 +263,26 @@ template <typename WorldType>
 }
 
 struct UiTextures {
-    static constexpr std::string_view ResourceName = "UiTextures";
+    static constexpr bool IsEngineResource = true;
 
     std::unordered_map<core::StringId, UiImageInfo, core::StringIdHasher> Textures;
 };
 
 struct UiDrawings {
-    static constexpr std::string_view ResourceName = "UiDrawings";
+    static constexpr bool IsEngineResource = true;
 
     std::unordered_map<core::StringId, UiDrawing, core::StringIdHasher> Drawings;
 };
 
 struct UiScrollBarDrag {
-    static constexpr std::string_view ResourceName = "UiScrollBarDrag";
+    static constexpr bool IsEngineResource = true;
 
     world::EntityRef Node{};
     f32 GrabPixels = 0.0f;
 };
 
 struct UiDrag {
-    static constexpr std::string_view ResourceName = "UiDrag";
+    static constexpr bool IsEngineResource = true;
 
     world::EntityRef Source{};
     core::Vec2 StartPixels{0.0f, 0.0f};
@@ -290,7 +290,7 @@ struct UiDrag {
 };
 
 struct UiPointer {
-    static constexpr std::string_view ResourceName = "UiPointer";
+    static constexpr bool IsEngineResource = true;
 
     std::optional<core::Vec2> LastPixels;
     bool Moved = false;
@@ -301,7 +301,7 @@ struct UiPointer {
 
 // Where each entity of the open screens stands in its screen file.
 struct UiFileOrder {
-    static constexpr std::string_view ResourceName = "UiFileOrder";
+    static constexpr bool IsEngineResource = true;
 
     std::unordered_map<u64, usize> PlaceOf;
 };

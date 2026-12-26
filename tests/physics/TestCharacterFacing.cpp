@@ -7,7 +7,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -25,7 +25,7 @@ constexpr f32 HalfPi = std::numbers::pi_v<f32> * 0.5f;
 // A character standing on a wide floor.
 struct WalkerOnFloor {
     test::ScopedConsoleSilence ConsoleSilence;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     world::World World;
     physics::PhysicsWorld Physics;
     world::EntityId Walker{};

@@ -42,7 +42,7 @@ enum class SaveFlowState : u8 {
 };
 
 struct ProgressResource {
-    static constexpr std::string_view ResourceName = "Progress";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 KeysFound = 0;
     bool CellarDoorOpen = false;
 

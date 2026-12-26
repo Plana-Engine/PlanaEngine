@@ -314,7 +314,7 @@ core::Result<SeaShoreDescription> ParseSeaShoreDescription(std::string_view Json
 core::Result<asset::SeaShoreMap> BakeSeaShore(
     const SeaShoreDescription& Description,
     std::span<const core::Vec3> Triangles,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     const core::Result<WaterTerrain> Terrain = MeasureTerrain(Triangles, Description.CellSizeM);
     if (!Terrain) {
@@ -397,7 +397,7 @@ core::Result<SeaShoreCookSummary> CookSeaShoreFile(
     if (!Description) {
         return core::Fail(Description.error());
     }
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     const std::filesystem::path OutputDirectory = Utf8ToPath(OutputCookedPhysicalDirectory);
     const core::Result<CookedTerrain> Terrain = LoadCookedTerrain(OutputDirectory, Description->Terrain, Jobs);

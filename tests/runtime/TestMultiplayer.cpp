@@ -88,7 +88,7 @@ void SpawnHero(SpawnWorld& World, gameplay::PlayerComponent& Player) {
 }
 
 struct MatchResource {
-    static constexpr std::string_view ResourceName = "Match";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     // Counted by a system of the host alone; the others are told.
     u32 HostTicks = 0;
     // Counted on every machine for itself.

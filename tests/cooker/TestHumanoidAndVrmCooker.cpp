@@ -18,7 +18,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -422,7 +422,7 @@ struct GlbBufferSlice {
 namespace {
 
 struct LoadedContent {
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     plana::platform::VirtualFileSystem Vfs;
     plana::asset::AssetManager Assets;
 
@@ -834,7 +834,7 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
 TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][asset][humanoid][standard-humanoid]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});

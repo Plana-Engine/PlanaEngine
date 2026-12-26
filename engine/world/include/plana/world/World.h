@@ -487,10 +487,6 @@ public:
             core::TypeName<ResourceType>().ends_with("Resource"),
             "a game resource type is named <Name>Resource"
         );
-        static_assert(
-            ResourceType::ResourceName == core::ReflectedName<ResourceType>(),
-            "a game resource's ResourceName is its type name without Resource"
-        );
         const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
         SetResource(ResourceType{});
         const std::type_index Key(typeid(ResourceType));
@@ -518,7 +514,7 @@ public:
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
                     },
-                .KeepsAcrossScenes = ResourceKeepsAcrossScenes<ResourceType>(),
+                .OnSceneLoad = ResourceType::OnSceneLoad,
                 .Copy = [](const World& Source) -> GameResourceSetter {
                     return [Value = *Source.TryGetResource<ResourceType>()](World& Target) {
                         Target.SetResource(Value);

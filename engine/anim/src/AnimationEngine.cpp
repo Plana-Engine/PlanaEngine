@@ -1077,7 +1077,7 @@ const AnimationGraphLibrary& AnimationEngine::GetAnimationGraphs() const noexcep
     return Impl->Graphs;
 }
 
-void AnimationEngine::RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const {
+void AnimationEngine::RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobPool& Jobs) const {
     PLANA_ASSERT(
         Stage != AnimationStage::Prepare && Stage != AnimationStage::Finish,
         "anim.prepare and anim.finish run through AnimationEngine::Prepare and Finish"
@@ -1095,7 +1095,7 @@ bool AnimationEngine::CanRunItems(AnimationStage Stage) const {
     return (Impl->Tick.StagesRunMask & StageBit(Needed)) != 0u;
 }
 
-void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const {
+void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobPool& Jobs) const {
     PLANA_PROFILE_SCOPE("AnimationEngine::RunStage");
     void (*PerItem)(EvaluationWorkItem&) = nullptr;
     switch (Stage) {
@@ -1195,11 +1195,7 @@ void AnimationEngine::ForgetEntityCaches(AnimationCacheWorld TargetWorld) {
     });
 }
 
-void AnimationEngine::Finish(
-    AnimationFinishWorld TargetWorld,
-    asset::AssetManager& Assets,
-    core::JobSystem& Jobs
-) const {
+void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobPool& Jobs) const {
     core::Timer StageTimer;
     const bool Evaluated = CanRunItems(AnimationStage::Finish);
     if (Evaluated) {

@@ -141,8 +141,8 @@ void EditorSession::ImplState::RegisterActions() {
         OutputLog.RunAction(Asked);
     });
     Handle(TimelinePanel::Actions, [this](const Action& Asked) {
-        if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Asked)) {
-            RunTimelineRequest(*Request);
+        if (const std::optional<TimelineAction> Request = Timeline.RunAction(Asked)) {
+            RunTimelineAction(*Request);
         }
     });
     Handle(ChangesPanel::Actions, [this](const Action& Asked) {

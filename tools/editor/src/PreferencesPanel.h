@@ -16,6 +16,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
@@ -36,7 +37,7 @@ struct EditorKeyItem {
 };
 
 struct EditorPreferencesResource {
-    static constexpr std::string_view ResourceName = "EditorPreferences";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Editor Preferences: its settings, the key list and the line under it.
     bool Shown = false;

@@ -7,7 +7,7 @@ namespace plana::render {
 
 namespace {
 
-constexpr u32 InstanceFlagsNotInRayScene = interop::InstanceFlagAlphaBlend | interop::InstanceFlagParticle;
+constexpr u32 InstanceFlagsNotInRayScene = InstanceFlagAlphaBlend | InstanceFlagParticle;
 constexpr u64 UnusedFramesBeforeRelease = 60;
 
 [[nodiscard]] std::array<f32, 12> ToRowMajor3x4(const core::Mat4& Model) {
@@ -18,17 +18,17 @@ constexpr u64 UnusedFramesBeforeRelease = 60;
 }
 
 [[nodiscard]] bool IsDeformed(const GpuInstanceData& Instance) noexcept {
-    return (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
+    return (Instance.Flags & InstanceFlagDeformed) != 0u;
 }
 
 // The rays that hit the instance.
 [[nodiscard]] u8 RayMaskOf(const GpuInstanceData& Instance) noexcept {
-    const bool LightSource = (Instance.Flags & interop::InstanceFlagLightSource) != 0u;
+    const bool LightSource = (Instance.Flags & InstanceFlagLightSource) != 0u;
     u32 Mask = LightSource ? RayMaskLightSource : RayMaskStatic;
     if (IsDeformed(Instance)) {
         Mask = RayMaskMoving;
     }
-    if ((Instance.Flags & interop::InstanceFlagCastShadow) != 0u) {
+    if ((Instance.Flags & InstanceFlagCastShadow) != 0u) {
         Mask |= RayMaskShadowCaster | (LightSource ? 0u : RayMaskShadowCasterNoLightSource);
     }
     return static_cast<u8>(Mask);

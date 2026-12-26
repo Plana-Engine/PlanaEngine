@@ -34,7 +34,7 @@ public:
     ) = 0;
     // As platform::RunToEnd.
     [[nodiscard]] virtual core::Result<void> Run(
-        const platform::ProcessLaunchRequest& Request,
+        const platform::ProcessLaunchOptions& Options,
         const std::filesystem::path& WorkingDirectory,
         const std::function<void()>& WhileRunning,
         const std::stop_token& Stop
@@ -84,7 +84,7 @@ public:
     AiAgentInstaller& operator=(const AiAgentInstaller&) = delete;
 
     // How to start the agent; nullopt when it is not downloaded.
-    [[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindInstalled(std::string_view AgentId) const;
+    [[nodiscard]] std::optional<platform::ProcessLaunchOptions> FindInstalled(std::string_view AgentId) const;
 
     // Downloads the newest version in the background. Does nothing while a download runs.
     void Start(std::string AgentId, std::string DisplayName);

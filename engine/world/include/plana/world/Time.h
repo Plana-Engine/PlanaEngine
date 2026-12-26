@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string_view>
-
 #include "plana/core/EngineRates.h"
 #include "plana/core/Types.h"
 
@@ -22,7 +20,7 @@ enum class TimePause : u8 {
 };
 
 struct FixedTime {
-    static constexpr std::string_view ResourceName = "FixedTime";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     u64 Tick = 0;
@@ -54,7 +52,7 @@ struct FixedTime {
 };
 
 struct FrameTime {
-    static constexpr std::string_view ResourceName = "FrameTime";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     u64 Frame = 0;

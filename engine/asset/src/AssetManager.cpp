@@ -41,7 +41,7 @@ struct AssetManager::ManifestKeys {
 
 struct AssetManager::ImplState {
     platform::VirtualFileSystem* Vfs = nullptr;
-    core::JobSystem* Jobs = nullptr;
+    core::JobPool* Jobs = nullptr;
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingRequests{false};
     std::shared_ptr<AssetManagerToken> LeaseToken;
@@ -303,7 +303,7 @@ struct AssetManager::ImplState {
 
         if (!Job.IsValid()) {
             FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("Job system refused the load of {} '{}'", KindName, Key);
+            PLANA_LOG_WARN("Job pool refused the load of {} '{}'", KindName, Key);
             ReleasePendingLoad();
             return Handle;
         }
@@ -359,7 +359,7 @@ AssetManager::~AssetManager() {
 
 bool AssetManager::Initialize(
     platform::VirtualFileSystem& InVfs,
-    core::JobSystem& InJobs,
+    core::JobPool& InJobs,
     std::string_view ManifestLogicalPath
 ) {
     if (Impl->Initialized.load(std::memory_order_acquire)) {
@@ -553,7 +553,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
     });
 
     if (!Handle.IsValid()) {
-        PLANA_LOG_WARN("Job system refused the chunk read of '{}'", Path);
+        PLANA_LOG_WARN("Job pool refused the chunk read of '{}'", Path);
         Impl->ReleasePendingLoad();
         if (CompletionCallback) {
             CompletionCallback(ChunkReadResult{.OffsetBytes = OffsetBytes});

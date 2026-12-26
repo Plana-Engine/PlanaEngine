@@ -29,7 +29,7 @@ using namespace plana;
 namespace {
 
 struct VideoLogResource {
-    static constexpr std::string_view ResourceName = "VideoLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Finished = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

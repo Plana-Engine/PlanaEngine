@@ -156,7 +156,7 @@ TEST_CASE("Injected text reaches TakeTextInput only while text input is on", "[p
     Headless.InjectTextInput("ignored");
     CHECK(Headless.TakeTextInput().Edits.empty());
 
-    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .AreaSizePixels = {10.0f, 10.0f}});
+    Headless.SetTextInput(plana::platform::TextInputState{.On = true, .AreaSizePixels = {10.0f, 10.0f}});
     Headless.InjectTextInput("sun");
     Headless.InjectTextInput("light");
     const plana::platform::TextInputFrame Typed = Headless.TakeTextInput();
@@ -174,7 +174,7 @@ TEST_CASE("Injected text reaches TakeTextInput only while text input is on", "[p
     CHECK(Headless.TakeTextInput().Edits.size() == 1u);
 
     Headless.InjectTextInput("stale");
-    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .DropComposition = true});
+    Headless.SetTextInput(plana::platform::TextInputState{.On = true, .DropComposition = true});
     CHECK(Headless.TakeTextInput().Edits.empty());
     Headless.Shutdown();
 }

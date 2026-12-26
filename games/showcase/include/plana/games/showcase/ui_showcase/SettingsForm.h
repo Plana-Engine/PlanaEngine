@@ -6,11 +6,11 @@
 // this screen.
 
 #include <string>
-#include <string_view>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -20,7 +20,7 @@ class GameSystemRegistrar;
 namespace plana::games::showcase {
 
 struct SettingsFormResource {
-    static constexpr std::string_view ResourceName = "SettingsForm";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     bool Started = false;
     f32 Music = 0.0f;

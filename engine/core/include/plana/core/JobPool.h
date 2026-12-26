@@ -36,20 +36,20 @@ public:
     }
 
 private:
-    friend class JobSystem;
+    friend class JobPool;
     std::shared_ptr<JobCounter> Counter;
 };
 
-class JobSystem {
+class JobPool {
 public:
-    static constexpr std::string_view ServiceName = "JobSystem";
+    static constexpr std::string_view ServiceName = "JobPool";
     static constexpr bool OutsideSimulation = true;
 
-    JobSystem() = default;
-    ~JobSystem();
+    JobPool() = default;
+    ~JobPool();
 
-    JobSystem(const JobSystem&) = delete;
-    JobSystem& operator=(const JobSystem&) = delete;
+    JobPool(const JobPool&) = delete;
+    JobPool& operator=(const JobPool&) = delete;
 
     void Initialize(u32 RequestedWorkers = 0);
     void Shutdown();

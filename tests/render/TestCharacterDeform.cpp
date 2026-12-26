@@ -13,7 +13,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/GpuAssetCache.h"
@@ -138,7 +138,7 @@ struct Pose {
 struct ColumnStage {
     test::ScopedTemporaryDirectory Temporary{"plana_character_deform_test"};
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
     std::vector<asset::MeshLease> Meshes;
@@ -362,7 +362,7 @@ TEST_CASE("A deformed character moves on the screen from its previous pose", "[r
     const core::WorldPosition64 Center{0.0, 0.0, 0.0};
     const auto MakeScene = [] {
         render::RenderScene Scene = ColumnStage::MakeScene();
-        Scene.PostProcess.VisualizationMode = static_cast<u32>(render::VisualizationMode::MotionVectors);
+        Scene.PostProcess.VisualizationMode = render::VisualizationMode::MotionVectors;
         return Scene;
     };
     render::RenderScene Moving = MakeScene();

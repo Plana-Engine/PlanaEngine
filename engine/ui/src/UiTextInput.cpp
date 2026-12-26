@@ -426,13 +426,13 @@ EditEnd ApplyEdits(Editor& Edit, std::span<const UiCaretStop> Stops, const UiInp
 }
 
 // With the syllable the IME has not finished yet, as the field shows it.
-void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputResult& Use) {
+void AskAction(TextInputWorld& World, world::EntityId Field, core::UiTextEdit Edit, UiInputResult& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Field); Action != nullptr) {
         std::string Text = World.Get<TextInputComponent>(Field).Text;
         if (const auto& State = World.Get<TextInputRuntimeComponent>(Field); !State.Composition.empty()) {
             Text.insert(std::min(static_cast<usize>(State.CaretByte), Text.size()), State.Composition);
         }
-        Use.Actions.push_back(MakeAction(World, Field, Action->Name, Value, std::move(Text)));
+        Use.Actions.push_back(MakeAction(World, Field, Action->Name, {.TextEdit = Edit}, std::move(Text)));
     }
 }
 
@@ -452,7 +452,7 @@ void KeepComposition(
     Use.CompositionCommitted = true;
     if (Edit.Changed) {
         State.Typed = true;
-        AskAction(World, Entity, TextInputTyped, Use);
+        AskAction(World, Entity, core::UiTextEdit::Typed, Use);
     }
 }
 
@@ -466,7 +466,7 @@ void LeaveField(
 ) {
     KeepComposition(World, Entity, Field, State, Use);
     if (State.Editing && State.Typed && !IsFocused) {
-        AskAction(World, Entity, TextInputLeft, Use);
+        AskAction(World, Entity, core::UiTextEdit::Left, Use);
     }
     StopEditing(State);
 }
@@ -516,15 +516,15 @@ EditEnd EditField(
     }
     if (Edit.Changed || State.Composition != std::get<2>(CaretBefore)) {
         State.Typed = State.Typed || Edit.Changed;
-        AskAction(World, Entity, TextInputTyped, Use);
+        AskAction(World, Entity, core::UiTextEdit::Typed, Use);
     }
     if (End == EditEnd::Above || End == EditEnd::Below) {
-        AskAction(World, Entity, End == EditEnd::Above ? TextInputAbove : TextInputBelow, Use);
+        AskAction(World, Entity, End == EditEnd::Above ? core::UiTextEdit::Above : core::UiTextEdit::Below, Use);
         return EditEnd::StillEditing;
     }
     if (End == EditEnd::Done) {
         KeepComposition(World, Entity, Field, State, Use);
-        AskAction(World, Entity, TextInputSubmitted, Use);
+        AskAction(World, Entity, core::UiTextEdit::Submitted, Use);
         if (Field.ClearOnSubmit) {
             Field.Text.clear();
             State.Typed = false;
@@ -535,7 +535,7 @@ EditEnd EditField(
     }
     if (End == EditEnd::Cancelled && Field.ClearOnCancel && !Field.Text.empty()) {
         Field.Text.clear();
-        AskAction(World, Entity, TextInputTyped, Use);
+        AskAction(World, Entity, core::UiTextEdit::Typed, Use);
     }
     if (End == EditEnd::ToNextField || End == EditEnd::ToFieldBefore) {
         LeaveField(World, Entity, false, Field, State, Use);

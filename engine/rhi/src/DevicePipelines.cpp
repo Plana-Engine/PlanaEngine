@@ -7,7 +7,7 @@
 #include "DeviceInternal.h"
 #include "plana/core/Assert.h"
 #include "plana/core/ByteIo.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
@@ -419,7 +419,7 @@ PipelineHandles Device::CreatePipelines(
         return Handles;
     }
     std::vector<std::optional<PipelineObject>> Made(Graphics.size() + Compute.size());
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     Jobs.ParallelFor(static_cast<u32>(Made.size()), 1, [&](u32 Index) {
         Made[Index] = Index < Graphics.size() ? MakeGraphicsPipeline(*Impl, Graphics[Index])

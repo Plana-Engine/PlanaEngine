@@ -218,7 +218,7 @@ void EditorSession::ImplState::KeepDialog(EditorDialog Kind, std::string Error) 
 void EditorSession::ImplState::AskAboutLeftoverEdits() {
     if (std::exchange(ReturnsFromCrash, false)) {
         Editor.ShowStatus(Editor.Translate("editor.status.crashed"));
-        if (Editor.Commands->GetUnsavedEditsFile().GetLeftover().has_value()) {
+        if (Editor.Commands->GetUnsavedEditsFile().TryGetLeftover().has_value()) {
             const std::string Crashed = Editor.GetStatus();
             RecoverLeftoverEdits();
             Editor.ShowStatus(std::format("{}. {}", Crashed, Editor.GetStatus()));
@@ -227,7 +227,7 @@ void EditorSession::ImplState::AskAboutLeftoverEdits() {
     if (const std::string File = Editor.Commands->GetUnsavedEditsFile().TakeUnreadable(); !File.empty()) {
         Editor.ShowError(Editor.Translate("editor.status.unreadable_edits", {{"path", File}}));
     }
-    const bool Waiting = Editor.Commands->GetUnsavedEditsFile().GetLeftover().has_value();
+    const bool Waiting = Editor.Commands->GetUnsavedEditsFile().TryGetLeftover().has_value();
     if (Waiting && !Dialog.IsOpen()) {
         OpenDialog(EditorDialog::Recover);
     } else if (!Waiting && Dialog.Kind == EditorDialog::Recover) {
@@ -237,7 +237,7 @@ void EditorSession::ImplState::AskAboutLeftoverEdits() {
 
 void EditorSession::ImplState::ListLeftover(EditorDialogResource& State) const {
     const std::optional<agent::UnsavedEditsFile::Leftover>& Leftover =
-        Editor.Commands->GetUnsavedEditsFile().GetLeftover();
+        Editor.Commands->GetUnsavedEditsFile().TryGetLeftover();
     if (!Leftover.has_value()) {
         return;
     }
@@ -302,7 +302,7 @@ void EditorSession::ImplState::ListUnsaved(EditorDialogResource& State) const {
             Label = Label.empty() ? Id.ToString() : std::move(Label);
             Line(Editor.Translate(
                 Recorded.Kind == world::EntityEditKind::Spawned         ? "editor.dialog.unsaved_new"
-                    : Recorded.Kind == world::EntityEditKind::Destroyed ? "editor.dialog.unsaved_deleted"
+                    : Recorded.Kind == world::EntityEditKind::Despawned ? "editor.dialog.unsaved_deleted"
                                                                         : "editor.dialog.unsaved_changed",
                 {{"name", Label}}
             ));
@@ -795,7 +795,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
             Dialog.PickFirst();
         }
         Dialog.Text = Action.Text;
-        if (Action.Input == ui::TextInputSubmitted) {
+        if (Action.Value.TextEdit == core::UiTextEdit::Submitted) {
             ConfirmIfAllowed();
         }
     } else if (Action.Action == "editor.dialog_choice"_id && Action.Item.has_value()) {

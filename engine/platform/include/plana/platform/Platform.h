@@ -49,7 +49,7 @@ struct WindowPlacement {
     bool operator==(const WindowPlacement&) const = default;
 };
 
-struct TextInputRequest {
+struct TextInputState {
     bool On = false;
     core::Vec2 AreaMinPixels{0.0f, 0.0f};
     core::Vec2 AreaSizePixels{0.0f, 0.0f};
@@ -146,7 +146,7 @@ public:
     [[nodiscard]] TextInputFrame TakeTextInput();
     void InjectTextInput(std::string_view Typed);
     void InjectTextEditKey(KeyCode Key, bool Shift = false);
-    void SetTextInput(const TextInputRequest& Request) noexcept;
+    void SetTextInput(const TextInputState& State) noexcept;
     // Dropped on the window or given at the start.
     [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
     // From the dialog of ShowOpenFileDialog.

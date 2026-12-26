@@ -67,7 +67,7 @@ bool Renderer::ImplState::CreateDrawCountBuffers() {
         return DrawCounts.Create(
             RhiDevice,
             rhi::BufferDescription{
-                .SizeBytes = interop::IndirectBucketCount * sizeof(u32),
+                .SizeBytes = IndirectBucketCount * sizeof(u32),
                 .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect |
                     rhi::BufferUsage::TransferDestination | rhi::BufferUsage::ShaderDeviceAddress,
                 .Memory = rhi::MemoryUsage::GpuOnly,

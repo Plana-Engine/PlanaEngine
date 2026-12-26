@@ -299,9 +299,9 @@ void PreferencesPanel::Update() {
 }
 
 void PreferencesPanel::RunRowAction(const ui::UiRequestedAction& Action) {
-    if (Action.Action == "editor.field_enum"_id) {
-        ChangeLanguage(static_cast<usize>(Action.Input));
-    } else if (Action.Action == "editor.field_text"_id && Action.Input != ui::TextInputTyped) {
+    if (Action.Value.Option.has_value()) {
+        ChangeLanguage(*Action.Value.Option);
+    } else if (Action.Action == "editor.field_text"_id && Action.Value.EndsTextEdit()) {
         ChangeIdleEngineExit(Action.Text);
     }
 }

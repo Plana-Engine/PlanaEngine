@@ -1443,32 +1443,32 @@ bool Platform::ShowOpenFileDialog(
 #endif
 }
 
-void Platform::SetTextInput(const TextInputRequest& Request) noexcept {
+void Platform::SetTextInput(const TextInputState& State) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlWindow != nullptr) {
-        if (Request.On) {
+        if (State.On) {
             const SDL_Rect Area{
-                .x = static_cast<i32>(Request.AreaMinPixels.x),
-                .y = static_cast<i32>(Request.AreaMinPixels.y),
-                .w = static_cast<i32>(Request.AreaSizePixels.x),
-                .h = static_cast<i32>(Request.AreaSizePixels.y),
+                .x = static_cast<i32>(State.AreaMinPixels.x),
+                .y = static_cast<i32>(State.AreaMinPixels.y),
+                .w = static_cast<i32>(State.AreaSizePixels.x),
+                .h = static_cast<i32>(State.AreaSizePixels.y),
             };
-            SDL_SetTextInputArea(Impl->SdlWindow, &Area, static_cast<i32>(Request.CaretOffsetPixels));
+            SDL_SetTextInputArea(Impl->SdlWindow, &Area, static_cast<i32>(State.CaretOffsetPixels));
         }
-        if (Request.DropComposition) {
+        if (State.DropComposition) {
             SDL_ClearComposition(Impl->SdlWindow);
         }
-        if (Request.On && !Impl->TextInputOn) {
+        if (State.On && !Impl->TextInputOn) {
             SDL_StartTextInput(Impl->SdlWindow);
-        } else if (!Request.On && Impl->TextInputOn) {
+        } else if (!State.On && Impl->TextInputOn) {
             SDL_StopTextInput(Impl->SdlWindow);
         }
     }
 #endif
-    if (!Request.On || Request.DropComposition) {
+    if (!State.On || State.DropComposition) {
         Impl->Text = TextInputFrame{};
     }
-    Impl->TextInputOn = Request.On;
+    Impl->TextInputOn = State.On;
 }
 
 std::string Platform::GetClipboardText() const {

@@ -174,7 +174,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
         );
     }
     auto Process = std::make_unique<platform::ChildProcess>();
-    const platform::ProcessLaunchRequest Launch{
+    const platform::ProcessLaunchOptions Launch{
         .ExecutablePath = platform::PathToUtf8(Cooker),
         .Arguments = std::move(Arguments),
     };
@@ -186,7 +186,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
 }
 
 std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
-    const std::optional<i32> ExitCode = Process->GetExitCode();
+    const std::optional<i32> ExitCode = Process->TryGetExitCode();
     if (!ExitCode.has_value()) {
         if (std::chrono::steady_clock::now() <= Deadline) {
             return std::nullopt;

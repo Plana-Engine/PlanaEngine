@@ -81,7 +81,7 @@ TEST_CASE(
 
     std::string NeverPlayedHash;
     {
-        test::ThirdPersonSampleSession Reference(test::SampleSessionStart::BeforeFirstTick);
+        test::ThirdPersonSampleSession Reference(test::SessionStart::BeforeFirstTick);
         REQUIRE(Reference.Initialized);
         agent::EditorCommandRegistry Commands(Reference.Engine);
         agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -90,7 +90,7 @@ TEST_CASE(
         NeverPlayedHash = Reference.Engine.ComputeSimulationStateHash();
     }
 
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -118,7 +118,7 @@ TEST_CASE(
 
 TEST_CASE("Stop keeps the edits made while playing and drops what the game changed", "[runtime][agent][play_stop]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -148,7 +148,7 @@ TEST_CASE("Stop keeps the edits made while playing and drops what the game chang
 
 TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file names", "[runtime][agent][play_stop]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -186,7 +186,7 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
 
 TEST_CASE("Unsaved edits outlive the scenes the game loads while playing", "[runtime][agent][play_stop]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);

@@ -27,7 +27,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -569,7 +569,7 @@ TEST_CASE(
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});

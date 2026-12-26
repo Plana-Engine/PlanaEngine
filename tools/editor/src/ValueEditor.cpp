@@ -392,7 +392,7 @@ std::optional<Json> ValueEditor::DragKey(const EditorShell& Shell, core::Vec2 Po
 }
 
 std::optional<Json> ValueEditor::FollowPointer(const EditorShell& Shell) {
-    const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Shell.TryGetPointer();
     const Part Held = Row.has_value() ? FindHeldPart(Shell) : Part::None;
     if (Held == Part::None || !Pointer.has_value()) {
         Dragged = std::nullopt;
@@ -451,8 +451,7 @@ std::optional<Json> ValueEditor::ReadEdit(const ui::UiRequestedAction& Action) {
         Picked = PickLinear(*Before, Picked);
         return WriteLinear(*Before);
     }
-    // Input 0 is a keystroke; Enter (1) and leaving the field (2) both apply the text.
-    if (Action.Input == 0.0f) {
+    if (!Action.Value.EndsTextEdit()) {
         return std::nullopt;
     }
     if (Action.Action == "editor.value_hex"_id) {

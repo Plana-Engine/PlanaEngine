@@ -14,13 +14,14 @@
 #include "FileWindow.h"
 #include "ShellPanel.h"
 #include "ThumbnailCache.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/Device.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/Prefab.h"
 
 namespace plana::agent {
@@ -55,7 +56,7 @@ struct EditorContentItem {
 };
 
 struct EditorContentResource {
-    static constexpr std::string_view ResourceName = "EditorContent";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::vector<EditorContentItem> Tiles;
     std::string Search;

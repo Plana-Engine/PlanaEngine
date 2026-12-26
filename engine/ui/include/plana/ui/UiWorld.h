@@ -15,6 +15,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/UiControlValue.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/ui/UiStyle.h"
 #include "plana/world/EntityRef.h"
@@ -60,7 +61,7 @@ using UiScheduler = world::BasicSystemScheduler<UiStage>;
 struct UiTextArgs;
 
 struct UiTime {
-    static constexpr std::string_view ResourceName = "UiTime";
+    static constexpr bool IsEngineResource = true;
 
     f64 DeltaSec = 0.0;
     f64 ElapsedSec = 0.0;
@@ -68,14 +69,14 @@ struct UiTime {
 };
 
 struct UiViewport {
-    static constexpr std::string_view ResourceName = "UiViewport";
+    static constexpr bool IsEngineResource = true;
 
     u32 WidthPixels = 0;
     u32 HeightPixels = 0;
 };
 
 struct UiWorldView {
-    static constexpr std::string_view ResourceName = "UiWorldView";
+    static constexpr bool IsEngineResource = true;
 
     bool HasCamera = false;
     core::WorldPosition64 CameraPosition{};
@@ -83,7 +84,7 @@ struct UiWorldView {
 };
 
 struct UiScale {
-    static constexpr std::string_view ResourceName = "UiScale";
+    static constexpr bool IsEngineResource = true;
 
     f32 ReferenceWidthPixels = 1920.0f;
     f32 ReferenceHeightPixels = 1080.0f;
@@ -92,7 +93,7 @@ struct UiScale {
 };
 
 struct UiSafeArea {
-    static constexpr std::string_view ResourceName = "UiSafeArea";
+    static constexpr bool IsEngineResource = true;
 
     f32 LeftPixels = 0.0f;
     f32 TopPixels = 0.0f;
@@ -137,7 +138,7 @@ struct UiEdit {
 };
 
 struct UiInput {
-    static constexpr std::string_view ResourceName = "UiInput";
+    static constexpr bool IsEngineResource = true;
 
     bool PointerPresent = false;
     core::Vec2 PointerPixels{0.0f, 0.0f};
@@ -165,23 +166,14 @@ struct UiInput {
 };
 
 struct InputFocus {
-    static constexpr std::string_view ResourceName = "InputFocus";
+    static constexpr bool IsEngineResource = true;
 
     world::EntityRef Focused{};
 };
 
-// What UiRequestedAction::Input says when a text field asks.
-inline constexpr f32 TextInputTyped = 0.0f;
-inline constexpr f32 TextInputSubmitted = 1.0f;
-// The field lost the focus after its text was changed.
-inline constexpr f32 TextInputLeft = 2.0f;
-// Up on the first line of a MultiLine field and Down on its last.
-inline constexpr f32 TextInputAbove = 3.0f;
-inline constexpr f32 TextInputBelow = 4.0f;
-
 struct UiRequestedAction {
     core::StringId Action;
-    f32 Input = 0.0f;
+    core::UiControlValue Value;
     std::string Text;
     std::optional<u32> Item;
     core::StringId List;
@@ -190,7 +182,7 @@ struct UiRequestedAction {
 };
 
 struct UiInputResult {
-    static constexpr std::string_view ResourceName = "UiInputResult";
+    static constexpr bool IsEngineResource = true;
 
     bool PointerUsed = false;
     // The payload of the DragSource being dragged; nothing while none is.
@@ -225,13 +217,13 @@ struct UiScreenLayer {
 };
 
 struct UiScreens {
-    static constexpr std::string_view ResourceName = "UiScreens";
+    static constexpr bool IsEngineResource = true;
 
     std::vector<UiScreenLayer> Layers;
 };
 
 struct UiDrawOutput {
-    static constexpr std::string_view ResourceName = "UiDrawOutput";
+    static constexpr bool IsEngineResource = true;
 
     core::UiDrawList DrawList;
 };
@@ -239,7 +231,7 @@ struct UiDrawOutput {
 using UiStrings = std::unordered_map<core::StringId, std::string, core::StringIdHasher>;
 
 struct UiStringTable {
-    static constexpr std::string_view ResourceName = "UiStringTable";
+    static constexpr bool IsEngineResource = true;
 
     UiStrings Strings;
     UiStrings FallbackStrings;
@@ -248,7 +240,7 @@ struct UiStringTable {
 };
 
 struct UiLocale {
-    static constexpr std::string_view ResourceName = "UiLocale";
+    static constexpr bool IsEngineResource = true;
 
     std::string Language;
     std::string DefaultLanguage;

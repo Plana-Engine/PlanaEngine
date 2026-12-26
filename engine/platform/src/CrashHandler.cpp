@@ -110,7 +110,7 @@ private:
 };
 
 #if defined(_WIN32)
-using PreparedRelaunch = std::optional<ProcessLaunchRequest>;
+using PreparedRelaunch = std::optional<ProcessLaunchOptions>;
 #else
 struct PreparedRelaunch {
     std::vector<std::string> Arguments;
@@ -671,13 +671,13 @@ void SetCrashNotice(std::string Text) {
     GetGlobals().Notice.Set(std::move(Text));
 }
 
-void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request) {
+void SetCrashRelaunch(std::optional<ProcessLaunchOptions> Options) {
 #if defined(_WIN32)
-    GetGlobals().Relaunch.Set(std::move(Request));
+    GetGlobals().Relaunch.Set(std::move(Options));
 #else
     PreparedRelaunch Relaunch;
-    if (Request.has_value()) {
-        Relaunch.Argv = BuildSpawnArgv(*Request, Relaunch.Arguments);
+    if (Options.has_value()) {
+        Relaunch.Argv = BuildSpawnArgv(*Options, Relaunch.Arguments);
     }
     GetGlobals().Relaunch.Set(std::move(Relaunch));
 #endif

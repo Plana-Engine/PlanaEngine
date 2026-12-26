@@ -260,7 +260,7 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
     F.DirectionToSun = (glm::dot(Impl->ActiveScene.DirectionToSun, Impl->ActiveScene.DirectionToSun) > 1e-8f)
         ? glm::normalize(Impl->ActiveScene.DirectionToSun)
         : core::Axis::Up;
-    F.ToonConfig = Impl->ActiveScene.Toon;
+    F.ToonSettings = Impl->ActiveScene.Toon;
     Impl->SetUpFrameView(F);
     if (!Impl->PreparePbrFrame(F)) {
         return core::Fail(core::ErrorCode::DeviceLost, "the GPU buffers of the scene were not created");

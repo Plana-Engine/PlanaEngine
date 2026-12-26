@@ -173,8 +173,8 @@ void ApplyActions(UpdateRosterWorld& World, const Carried& Found, RosterComponen
             Equip(Found, Hero, Shown);
         } else if (Message.Action == LearnAction) {
             Learn(Hero, Shown);
-        } else if (Message.Action == TurnAction) {
-            Shown.Turn = core::Degrees{Message.Input};
+        } else if (Message.Action == TurnAction && Message.Value.Slider) {
+            Shown.Turn = core::Degrees{*Message.Value.Slider};
         } else if (Message.Item) {
             ChooseItem(Found, Roster, Shown, Message.Action, *Message.Item);
         }

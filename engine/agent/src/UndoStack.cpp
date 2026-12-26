@@ -252,7 +252,7 @@ void UndoStep::RecordBeforeName(const runtime::Runtime& SourceRuntime, world::En
     Record.Name = Name != nullptr ? Name->Name : std::string();
 }
 
-void UndoStep::RecordBeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
+void UndoStep::RecordBeforeEntityDespawned(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
     const world::World& SourceWorld = SourceRuntime.GetWorld();
     EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
     if (Record.Kind != ChangeKind::Edited) {
@@ -512,7 +512,7 @@ void UndoStep::RecordPresentOf(const runtime::Runtime& SourceRuntime, const Enti
     }
     if (Before.Kind != ChangeKind::Edited) {
         for (const world::EntityId Member : SourceWorld.CollectWithDescendants(Entity)) {
-            RecordBeforeEntityDestroyed(SourceRuntime, Member);
+            RecordBeforeEntityDespawned(SourceRuntime, Member);
         }
         return;
     }
@@ -609,12 +609,12 @@ void UndoStep::RestoreComponent(
     }
 }
 
-void UndoStep::SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result) {
-    core::JsonObjectReader DestroyedReader(Before.Whole, "entity", core::JsonObjectReader::UnknownKeys::Allow);
+void UndoStep::SpawnDespawnedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result) {
+    core::JsonObjectReader DespawnedReader(Before.Whole, "entity", core::JsonObjectReader::UnknownKeys::Allow);
     std::string Name;
     core::Json Components;
-    DestroyedReader.Read("name", Name);
-    DestroyedReader.Read("components", Components);
+    DespawnedReader.Read("name", Name);
+    DespawnedReader.Read("components", Components);
     const world::EntityId Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
     if (!Entity.IsValid()) {
         Result.Problems.push_back(
@@ -663,7 +663,7 @@ void UndoStep::RemoveWithDescendants(runtime::Runtime& TargetRuntime, world::Ent
         if (!OfStep && world::IsPrefabInstanceMember(TargetWorld, Member)) {
             continue;
         }
-        world::RecordDestroyedWith(TargetRuntime.GetSceneEdits(), TargetWorld, Member, Members);
+        world::RecordDespawnedWith(TargetRuntime.GetSceneEdits(), TargetWorld, Member, Members);
         if (!OfStep) {
             const auto* const Name = std::as_const(TargetWorld).TryGet<world::NameComponent>(Member);
             Result.Problems.push_back(
@@ -684,7 +684,7 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
     for (const EntityBefore& Before : Entities) {
         const bool GameRemovedIt = !TargetWorld.IsAlive(TargetWorld.FindEntityByUuid(Before.Id));
         if (GameRemovedIt && Before.Kind == ChangeKind::Added && !Before.SpawnedAtRuntime) {
-            TargetRuntime.GetSceneEdits().RecordDestroyed(Before.Id, {});
+            TargetRuntime.GetSceneEdits().RecordDespawned(Before.Id, {});
         }
     }
     for (const EntityBefore& Before : Entities) {
@@ -701,7 +701,7 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
     }
     std::ranges::sort(Gone, {}, &EntityBefore::DestroyedSlot);
     for (const EntityBefore* const Before : Gone) {
-        SpawnDestroyedAgain(TargetWorld, *Before, Result);
+        SpawnDespawnedAgain(TargetWorld, *Before, Result);
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
         if (Before.Kind != ChangeKind::Added) {
@@ -726,7 +726,7 @@ void UndoStep::RecordRevivedAsSceneEdit(
     const core::Uuid& Id = Revived.Id;
     const world::EntityId Entity = RestoredWorld.FindEntityByUuid(Id);
     const world::SceneEditSet::EntityEdits* const Now = SceneEdits.FindEntityEdits(Id);
-    const bool RemovalIsUnsaved = (Now != nullptr && Now->Kind == world::EntityEditKind::Destroyed) ||
+    const bool RemovalIsUnsaved = (Now != nullptr && Now->Kind == world::EntityEditKind::Despawned) ||
         FileRevision == SceneEdits.GetFileRevision();
     // The scene file never lists the parts of a prefab instance, so none of them is a new entity of the scene.
     if (!RemovalIsUnsaved && !world::IsPrefabInstanceMember(RestoredWorld, Entity)) {

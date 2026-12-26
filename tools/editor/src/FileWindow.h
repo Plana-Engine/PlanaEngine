@@ -19,7 +19,7 @@ namespace plana::editor {
 class EditorShell;
 
 // A second Editor with only this file open: this Editor's content folders, but its own agent port and window.
-[[nodiscard]] platform::ProcessLaunchRequest BuildFileWindowLaunch(
+[[nodiscard]] platform::ProcessLaunchOptions BuildFileWindowLaunch(
     const runtime::RuntimeConfig& Config,
     const std::string& Path,
     std::string ExecutablePath

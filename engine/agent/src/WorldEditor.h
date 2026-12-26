@@ -145,7 +145,7 @@ private:
         world::EntityId Entity,
         const world::SceneEditSet::EntityEdits& Edits
     );
-    void RecordDestroyed(UndoStep& Step, std::span<const world::EntityId> Removed);
+    void RecordDespawned(UndoStep& Step, std::span<const world::EntityId> Removed);
 
     runtime::Runtime& TargetRuntime;
     UndoStack& Undo;

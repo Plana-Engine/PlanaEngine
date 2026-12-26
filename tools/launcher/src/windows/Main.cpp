@@ -59,9 +59,9 @@ void ShowError(std::string_view Text) {
 }
 
 core::Result<void> StartProgram(const fs::path& Program) {
-    platform::ProcessLaunchRequest Request;
-    Request.ExecutablePath = platform::PathToUtf8(Program);
-    return platform::LaunchProcess(Request);
+    platform::ProcessLaunchOptions Options;
+    Options.ExecutablePath = platform::PathToUtf8(Program);
+    return platform::LaunchProcess(Options);
 }
 
 class LauncherProgram final {

@@ -95,7 +95,7 @@ public:
 
     // npm.
     core::Result<void> Run(
-        const platform::ProcessLaunchRequest& Request,
+        const platform::ProcessLaunchOptions& Options,
         const std::filesystem::path& WorkingDirectory,
         const std::function<void()>& WhileRunning,
         const std::stop_token& Stop
@@ -103,8 +103,8 @@ public:
         if (Stop.stop_requested()) {
             return core::Fail(core::ErrorCode::Cancelled, "stopped");
         }
-        Internet.NpmRuns.push_back(Request.Arguments);
-        if (std::ranges::contains(Request.Arguments, "--package-lock-only")) {
+        Internet.NpmRuns.push_back(Options.Arguments);
+        if (std::ranges::contains(Options.Arguments, "--package-lock-only")) {
             WriteTextFile(WorkingDirectory / "package-lock.json", R"({"packages":{
                 "":{},
                 "node_modules/@team/script":{"resolved":"https://npm.test/script.tgz"},

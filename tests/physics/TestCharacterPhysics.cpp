@@ -12,7 +12,7 @@
 #include "TestPaths.h"
 #include "TestPhysicsSync.h"
 #include "TestRuntimeConfig.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -205,7 +205,7 @@ TEST_CASE(
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
@@ -308,7 +308,7 @@ TEST_CASE("A character pushes another one ahead of it and walks through one that
     using namespace plana;
     const test::ScopedConsoleSilence Silence;
     const auto StandingAheadM = [](bool Blocks) {
-        core::JobSystem Jobs;
+        core::JobPool Jobs;
         Jobs.Initialize(2);
         physics::PhysicsWorld Physics;
         Physics.Initialize(Jobs, nullptr);

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -137,6 +138,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Show this help (also -h)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
+        .NeedsNoWindow = true,
         .Apply = TurnOn<&LaunchOptions::ShowHelp>,
     },
     LaunchFlag{
@@ -145,12 +147,14 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
+        .NeedsNoWindow = true,
         .Apply = TurnOn<&LaunchOptions::ShowHelp>,
     },
     LaunchFlag{
         .Name = "--window",
         .ValueName = "",
-        .Help = "Open a window (default: headless, no window)",
+        .Help = "Open a window. A build with a window does so by itself unless told to run on its own, as with\n"
+                "--frames or --render",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
         .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
@@ -233,6 +237,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Render headless frames offscreen (a window always renders)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
+        .NeedsNoWindow = true,
         .Apply = TurnOn<&LaunchOptions::RenderHeadless>,
     },
     LaunchFlag{
@@ -359,6 +364,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "field and the names it may have, and exit (1 when a file is wrong). Loads no scene",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
+        .NeedsNoWindow = true,
         .Apply = TurnOn<&LaunchOptions::CheckContent>,
     },
     LaunchFlag{
@@ -368,6 +374,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "(default: 1 headless, 0 in a window or with --agent-port, --host, --join, --mcp, --rpc, --rpc-file)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
+        .NeedsNoWindow = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             u64 Frames = 0;
             if (core::Result<void> Read = ReadNumber("--frames", Value, Frames); !Read) {
@@ -383,6 +390,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Run N more frames first, left out of the timing stats",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
+        .NeedsNoWindow = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             return ReadNumber("--warmup-frames", Value, Options.WarmupFrames);
         },
@@ -394,6 +402,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "Another rate draws frames between ticks interpolated; --write-movie plays at it",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             return ReadPositiveNumber("--frame-rate", Value, Options.FrameRateHz);
         },
@@ -476,6 +485,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Save the last frame as a PNG with capture metadata (renders)",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = SetText<&LaunchOptions::CapturePath>,
     },
     LaunchFlag{
@@ -486,6 +496,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "MP4: python scripts/capture/encode_movie.py <DIR>",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = SetText<&LaunchOptions::MovieDirectory>,
     },
     LaunchFlag{
@@ -496,6 +507,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "(<shipping executable dir>/shaders/cooked), then exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = SetText<&LaunchOptions::ShaderCookDirectory>,
     },
     LaunchFlag{
@@ -504,6 +516,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Print Runtime::Inspect() JSON, with the perf_inspect result under \"performance\", to stdout on exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = TurnOn<&LaunchOptions::PrintInspectJson>,
     },
     LaunchFlag{
@@ -513,6 +526,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "until engine_quit, and the game moves only when sim_step asks",
         .Group = Agent,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             u16 Port = 0;
             if (core::Result<void> Read = ReadNumber("--agent-port", Value, Port); !Read) {
@@ -528,6 +542,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Run one JSON-RPC request and print its response (repeatable)",
         .Group = Agent,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             Options.InlineRpcRequests.emplace_back(Value);
             return {};
@@ -539,6 +554,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Run the JSON-RPC requests of a file, one per line ('#' lines skipped)",
         .Group = Agent,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = SetText<&LaunchOptions::RpcFilePath>,
     },
     LaunchFlag{
@@ -547,6 +563,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Serve the Model Context Protocol over stdio",
         .Group = Agent,
         .DevelopmentOnly = true,
+        .NeedsNoWindow = true,
         .Apply = TurnOn<&LaunchOptions::RunMcpStdio>,
     },
 });
@@ -706,8 +723,7 @@ std::string GetUsageText(LaunchBuild Build) {
     std::string Text =
         "Usage: <executable> [options]\n"
         "\n"
-        "With no options at all (a double-click) a build with a window opens it maximized:\n"
-        "a game on its default scene, plana.exe on an empty world.\n";
+        "A build with a window opens it maximized: a game on its default scene, plana.exe on an empty world.\n";
     std::optional<LaunchFlagGroup> CurrentGroup;
     for (const LaunchFlag& Flag : GetLaunchFlags()) {
         if (Flag.Help.empty() || (Flag.DevelopmentOnly && Build == LaunchBuild::Shipping)) {
@@ -744,31 +760,34 @@ std::string GetUsageText(LaunchBuild Build) {
 std::vector<std::string> AddDefaultArgs(
     std::span<const std::string_view> Args,
     std::string_view DefaultScene,
-    bool BareRunOpensWindow
+    bool CanOpenWindow
 ) {
+    const auto Has = [Args](std::string_view Name) {
+        return std::ranges::contains(Args, Name);
+    };
     std::vector<std::string> Out(Args.begin(), Args.end());
-    if (Args.empty() && BareRunOpensWindow) {
-        Out = {"--window", "--maximized"};
+    const bool NeedsNoWindow = std::ranges::any_of(LaunchFlagTable, [&Has](const LaunchFlag& Flag) {
+        return Flag.NeedsNoWindow && Has(Flag.Name);
+    });
+    if (CanOpenWindow && !NeedsNoWindow && !Has("--window") && !Has("--editor")) {
+        Out.emplace_back("--window");
+        if (!Has("--width") && !Has("--height") && !Has("--maximized")) {
+            Out.emplace_back("--maximized");
+        }
     }
-    bool HasScene = false;
-    bool WantsHelp = false;
-    for (const std::string_view Arg : Args) {
-        HasScene = HasScene || Arg == "--scene";
-        WantsHelp = WantsHelp || Arg == "--help" || Arg == "-h";
-    }
-    if (!HasScene && !WantsHelp && !DefaultScene.empty()) {
+    if (!Has("--scene") && !Has("--help") && !Has("-h") && !DefaultScene.empty()) {
         Out.emplace_back("--scene");
         Out.emplace_back(DefaultScene);
     }
     return Out;
 }
 
-std::vector<std::string> AddDefaultArgs(i32 Argc, char** Argv, std::string_view DefaultScene, bool BareRunOpensWindow) {
+std::vector<std::string> AddDefaultArgs(i32 Argc, char** Argv, std::string_view DefaultScene, bool CanOpenWindow) {
     std::vector<std::string_view> Args;
     for (i32 Index = 1; Index < Argc; ++Index) {
         Args.emplace_back(Argv[Index]);
     }
-    return AddDefaultArgs(Args, DefaultScene, BareRunOpensWindow);
+    return AddDefaultArgs(Args, DefaultScene, CanOpenWindow);
 }
 
 void ApplyLogLevels(const LaunchOptions& Options) {

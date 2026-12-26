@@ -298,9 +298,9 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterMessage<SensorExitedMessage>();
 }
 
-void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
+void PhysicsWorld::CreateSimulationState(core::JobPool& InJobPool, asset::AssetManager* InAssetManager) {
     auto NewSim = std::make_unique<JoltSimulationState>(&Impl->CompiledLayers);
-    NewSim->Jobs = &InJobSystem;
+    NewSim->Jobs = &InJobPool;
     NewSim->Assets = InAssetManager;
 
     for (u8 SurfIndex = 0; SurfIndex < static_cast<u8>(SurfaceType::Count); ++SurfIndex) {
@@ -314,7 +314,7 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     // How much a step needs follows from the bodies and contacts of that step. A busy step allocates the rest.
     constexpr u32 PreallocatedStepBytes = 16u * 1024u * 1024u;
     NewSim->TempAllocator = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(PreallocatedStepBytes);
-    NewSim->JobAdapter.Initialize(InJobSystem);
+    NewSim->JobAdapter.Initialize(InJobPool);
 
     NewSim->JoltSystem.Init(
         Impl->Config.MaxBodies,
@@ -337,7 +337,7 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
 }
 
 void PhysicsWorld::Initialize(
-    core::JobSystem& InJobSystem,
+    core::JobPool& InJobPool,
     asset::AssetManager* InAssetManager,
     const PhysicsWorldConfig& InConfig
 ) {
@@ -348,7 +348,7 @@ void PhysicsWorld::Initialize(
     AcquireJoltGlobalTypes();
 
     Impl = std::make_unique<ImplState>(InConfig);
-    CreateSimulationState(InJobSystem, InAssetManager);
+    CreateSimulationState(InJobPool, InAssetManager);
     PLANA_LOG_INFO("Initialized Jolt PhysicsWorld (max_bodies={})", Impl->Config.MaxBodies);
 }
 
@@ -375,7 +375,7 @@ void PhysicsWorld::ResetSimulationState() {
     }
     DestroyAllBodies();
 
-    core::JobSystem* const Jobs = Impl->Sim->Jobs;
+    core::JobPool* const Jobs = Impl->Sim->Jobs;
     asset::AssetManager* const Assets = Impl->Sim->Assets;
     Impl->Sim->JobAdapter.Shutdown();
     Impl->Sim.reset();

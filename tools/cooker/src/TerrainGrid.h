@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "plana/cooker/WaterFlowSimulation.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 
@@ -20,7 +20,7 @@ struct CookedTerrain {
 [[nodiscard]] core::Result<CookedTerrain> LoadCookedTerrain(
     const std::filesystem::path& CookedDirectory,
     const std::string& ModelKey,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 );
 
 // The highest ground in each cell. Triangles: three corners each.

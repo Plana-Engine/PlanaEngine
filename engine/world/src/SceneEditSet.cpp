@@ -54,9 +54,9 @@ void SceneEditSet::EntityEdits::SetName(std::string NewName) {
 }
 
 usize SceneEditSet::EntityEdits::MergeNewer(const EntityEdits& Other) {
-    if (Kind == EntityEditKind::Destroyed || Other.Kind == EntityEditKind::Destroyed) {
+    if (Kind == EntityEditKind::Despawned || Other.Kind == EntityEditKind::Despawned) {
         const usize Lost = Kind == Other.Kind ? 0u : 1u;
-        if (Kind != EntityEditKind::Destroyed) {
+        if (Kind != EntityEditKind::Despawned) {
             *this = Other;
         }
         return Lost;
@@ -131,7 +131,7 @@ void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity, const 
     if (EntityEdits* const Edits = FindOrAddEdits(SourceWorld, Entity)) {
         *Edits = EntityEdits{
             .Kind = EntityEditKind::Spawned,
-            .ReplacesFileEntry = Edits->Kind == EntityEditKind::Destroyed || Edits->ReplacesFileEntry,
+            .ReplacesFileEntry = Edits->Kind == EntityEditKind::Despawned || Edits->ReplacesFileEntry,
             .SpawnedEntry = SceneSerializer::MakeSceneEntry(SourceWorld, Entity),
             .PrefabLocalUuid = PrefabLocalUuid,
         };
@@ -227,16 +227,16 @@ void SceneEditSet::RecordComponentRemoved(const World& SourceWorld, EntityId Ent
     Edits->RemovedComponents.insert(ComponentName);
 }
 
-void SceneEditSet::RecordDestroyed(const World& SourceWorld, EntityId Entity) {
+void SceneEditSet::RecordDespawned(const World& SourceWorld, EntityId Entity) {
     if (SourceWorld.IsSpawnedAtRuntime(Entity)) {
         ++RecordCount;
         return;
     }
     const auto* const Name = SourceWorld.TryGet<NameComponent>(Entity);
-    RecordDestroyed(SourceWorld.GetUuid(Entity), Name != nullptr ? Name->Name : std::string_view{});
+    RecordDespawned(SourceWorld.GetUuid(Entity), Name != nullptr ? Name->Name : std::string_view{});
 }
 
-void SceneEditSet::RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name) {
+void SceneEditSet::RecordDespawned(const core::Uuid& EntityUuid, std::string_view Name) {
     ++RecordCount;
     EntityEdits& Edits = Entities[EntityUuid];
     const bool FileHasIt = Edits.Kind != EntityEditKind::Spawned || Edits.ReplacesFileEntry;
@@ -244,7 +244,7 @@ void SceneEditSet::RecordDestroyed(const core::Uuid& EntityUuid, std::string_vie
         Entities.erase(EntityUuid);
         return;
     }
-    Edits = EntityEdits{.Kind = EntityEditKind::Destroyed};
+    Edits = EntityEdits{.Kind = EntityEditKind::Despawned};
     if (!Name.empty()) {
         Edits.Name = std::string(Name);
     }
@@ -337,7 +337,7 @@ std::vector<core::Uuid> SceneEditSet::CollectWithSaveDependencies(
         const core::Uuid Id = Saved[Visited];
         ++Visited;
         const EntityEdits& Edits = Entities.at(Id);
-        if (Edits.Kind == EntityEditKind::Destroyed || Edits.ReplacesFileEntry) {
+        if (Edits.Kind == EntityEditKind::Despawned || Edits.ReplacesFileEntry) {
             const auto [First, Last] = FileChildren.equal_range(Id);
             for (auto Child = First; Child != Last; ++Child) {
                 Add(Child->second);
@@ -379,7 +379,7 @@ std::vector<core::Uuid> SceneEditSet::ApplyTo(core::Json& SceneRoot) const {
     for (const auto& [Id, Edits] : Entities) {
         const usize Index = FindEntryIndex(Id);
         const bool InFile = Index < FileEntities.Size();
-        if (Edits.Kind == EntityEditKind::Destroyed) {
+        if (Edits.Kind == EntityEditKind::Despawned) {
             if (InFile) {
                 FileEntities.EraseElement(Index);
             }
@@ -443,7 +443,7 @@ core::Json SceneEditSet::Inspect() const {
         core::Json Item{
             {"uuid", Id.ToString()},
             {"spawned", Edits.Kind == EntityEditKind::Spawned},
-            {"destroyed", Edits.Kind == EntityEditKind::Destroyed},
+            {"despawned", Edits.Kind == EntityEditKind::Despawned},
             {"components", std::move(Components)},
             {"removed_components", std::move(Removed)},
         };
@@ -485,7 +485,7 @@ core::Json SceneEditSet::ToJson() const {
             core::Json{
                 {"uuid", Id.ToString()},
                 {"spawned", Edits.Kind == EntityEditKind::Spawned},
-                {"destroyed", Edits.Kind == EntityEditKind::Destroyed},
+                {"despawned", Edits.Kind == EntityEditKind::Despawned},
                 {"replaces_file_entry", Edits.ReplacesFileEntry},
                 {"header", std::move(Header)},
                 {"changed_fields", std::move(Changed)},
@@ -515,7 +515,7 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         std::string UuidText;
         std::string LocalUuidText;
         bool Spawned = false;
-        bool Destroyed = false;
+        bool Despawned = false;
         core::Json Header = core::Json::MakeObject();
         core::Json Changed = core::Json::MakeObject();
         core::Json RecordedAt = core::Json::MakeObject();
@@ -523,7 +523,7 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         core::JsonObjectReader Reader(*List.Element(Index), Path);
         Reader.ReadRequired("uuid", UuidText);
         Reader.Read("spawned", Spawned);
-        Reader.Read("destroyed", Destroyed);
+        Reader.Read("despawned", Despawned);
         Reader.Read("replaces_file_entry", Edits.ReplacesFileEntry);
         Reader.Read("header", Header);
         Reader.Read("changed_fields", Changed);
@@ -535,14 +535,14 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         }
         const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
         if (!Id.has_value() || !Id->IsValid() || !Header.IsObject() || !Changed.IsObject() || !RecordedAt.IsObject() ||
-            (Spawned && Destroyed)) {
+            (Spawned && Despawned)) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("{}: not a recorded entity edit", Path));
         }
         if (Spawned) {
             Edits.Kind = EntityEditKind::Spawned;
             Edits.SpawnedEntry = std::move(Header);
         } else {
-            Edits.Kind = Destroyed ? EntityEditKind::Destroyed : EntityEditKind::Changed;
+            Edits.Kind = Despawned ? EntityEditKind::Despawned : EntityEditKind::Changed;
             if (const core::Json* const Name = Header.Find("name"); Name != nullptr && Name->AsString() != nullptr) {
                 Edits.Name = *Name->AsString();
             }

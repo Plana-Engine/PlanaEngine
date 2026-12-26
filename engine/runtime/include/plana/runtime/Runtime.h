@@ -31,7 +31,7 @@
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::core {
-class JobSystem;
+class JobPool;
 class LogHistory;
 }  // namespace plana::core
 
@@ -460,8 +460,8 @@ public:
     // Runs until the game or the person quits, or MaxFrames is reached. A frame that fails ends it with the reason.
     [[nodiscard]] core::Result<RuntimeStats> Run();
 
-    [[nodiscard]] core::JobSystem& GetJobSystem() noexcept;
-    [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept;
+    [[nodiscard]] core::JobPool& GetJobPool() noexcept;
+    [[nodiscard]] const core::JobPool& GetJobPool() const noexcept;
 
     [[nodiscard]] platform::Platform& GetPlatform() noexcept;
     [[nodiscard]] const platform::Platform& GetPlatform() const noexcept;
@@ -563,7 +563,7 @@ public:
         std::optional<f64> TimeSec,
         bool Playing
     );
-    [[nodiscard]] std::optional<SequencePreview> GetSequencePreview() const;
+    [[nodiscard]] std::optional<SequencePreview> TryGetSequencePreview() const;
     // Empty when Player plays no sequence that loaded. The length grows until its clips and sounds are loaded.
     [[nodiscard]] std::optional<SequenceInfo> DescribeSequence(world::EntityId Player) const;
     [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
@@ -593,6 +593,6 @@ void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
     const std::optional<core::Vec2>& PointerPixels
 );
 // ToWindow scales the UI's pixels to the window's points.
-[[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputResult& Used, core::Vec2 ToWindow);
+[[nodiscard]] platform::TextInputState MakeTextInputState(const ui::UiInputResult& Used, core::Vec2 ToWindow);
 
 }  // namespace plana::runtime

@@ -41,7 +41,7 @@ float3 CubeFaceUvToDirectionUnnormalized(uint FaceIndex, float2 Uv) {
 
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    if (Push.Mode == 0u) {
+    if (Push.Step == ReflectionProbeCaptureStep::CopyFace) {
         float3 Direction = normalize(CubeFaceUvToDirectionUnnormalized(Push.FaceIndex, Input.Uv));
         float4 Clip = mul(Push.FaceViewProj, float4(Direction, 1.0));
         float2 Ndc = Clip.xy / max(Clip.w, 1e-6);

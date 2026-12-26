@@ -4,7 +4,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/Components.h"
@@ -15,7 +15,7 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -74,7 +74,7 @@ TEST_CASE("A kinematic body marked as teleported is put there without pushing an
     const f64 JumpM = GENERATE(2.0, 50.0);
     CAPTURE(JumpM);
     const test::ScopedConsoleSilence ConsoleSilence;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);

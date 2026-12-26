@@ -334,10 +334,10 @@ void Git(const std::filesystem::path& Directory, std::vector<std::string> Argume
         platform::PathToUtf8(Directory)
     );
     REQUIRE(Started);
-    while (!Process.GetExitCode().has_value()) {
+    while (!Process.TryGetExitCode().has_value()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    REQUIRE(Process.GetExitCode() == 0);
+    REQUIRE(Process.TryGetExitCode() == 0);
 }
 
 void WaitForWork(editor::AiChatUndo& Undo) {

@@ -891,7 +891,7 @@ std::optional<core::Json> ReadNumberDrag(
 ) {
     const bool Angle = IsAngle(Field);
     // The row's slider is 200 pixels long, so a pixel is half a degree, or a hundredth of the number.
-    const f64 Moved = static_cast<f64>(Action.Input) - 0.5;
+    const f64 Moved = static_cast<f64>(Action.Value.Slider.value_or(0.5f)) - 0.5;
     const auto Drag = [Angle, Moved](const core::Json& From) {
         const f64 Number = From.AsF64().value_or(0.0);
         const f64 PerDrag = Angle ? 100.0 : 2.0 * std::max(std::abs(Number), 1.0);
@@ -921,13 +921,13 @@ core::Json KeepOtherNumbers(const core::Json& Before, core::Json After) {
 
 ValueNotice CheckTypedValue(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
     const bool Axis = IsAxisAction(Action.Action);
-    if (Row.Kind == FieldRowKind::Keys && Axis && Action.Input != ui::TextInputTyped) {
+    if (Row.Kind == FieldRowKind::Keys && Axis && Action.Value.TextEdit != core::UiTextEdit::Typed) {
         std::string Unknown = ListUnknownKeys(Action.Text);
         return Unknown.empty() ? ValueNotice{}
                                : ValueNotice{.Key = "editor.value.unknown_keys", .Names = std::move(Unknown)};
     }
-    if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr || Row.Unset || Action.Input == ui::TextInputTyped ||
-        (!Axis && Action.Action != "editor.field_text"_id)) {
+    if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr || Row.Unset ||
+        Action.Value.TextEdit == core::UiTextEdit::Typed || (!Axis && Action.Action != "editor.field_text"_id)) {
         return {};
     }
     const core::FieldDescriptor& Field = *Row.Field;
@@ -958,13 +958,13 @@ namespace {
 // Up and Down in a number's field change it by one step.
 ui::UiRequestedAction ReadStepKeys(const core::FieldDescriptor& Field, ui::UiRequestedAction Action) {
     const std::optional<f64> Number = ParseNumber(Action.Text);
-    const bool Up = Action.Input == ui::TextInputAbove;
-    if (!Number.has_value() || (!Up && Action.Input != ui::TextInputBelow)) {
+    const bool Up = Action.Value.TextEdit == core::UiTextEdit::Above;
+    if (!Number.has_value() || (!Up && Action.Value.TextEdit != core::UiTextEdit::Below)) {
         return Action;
     }
     const f64 Step = IsWholeKind(Field.Kind) || IsAngle(Field) ? 1.0 : 0.1;
     Action.Text = std::format("{}", std::round((*Number + (Up ? Step : -Step)) * 1.0e4) / 1.0e4);
-    Action.Input = ui::TextInputSubmitted;
+    Action.Value.TextEdit = core::UiTextEdit::Submitted;
     return Action;
 }
 
@@ -972,13 +972,10 @@ ui::UiRequestedAction ReadStepKeys(const core::FieldDescriptor& Field, ui::UiReq
 
 std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Asked) {
     const bool OfNumber = Row.Field != nullptr && (IsNumberKind(Row.Field->Kind) || VectorSize(Row.Field->Kind) > 0u);
-    if (!OfNumber && (Asked.Input == ui::TextInputAbove || Asked.Input == ui::TextInputBelow) && !Asked.Text.empty()) {
-        return std::nullopt;
-    }
     const ui::UiRequestedAction Action = OfNumber ? ReadStepKeys(*Row.Field, Asked) : Asked;
     if (Row.Kind == FieldRowKind::Keys) {
         const bool Gamepad = Action.Action == "editor.field_y"_id;
-        if (Action.Input == 0.0f || (!Gamepad && Action.Action != "editor.field_x"_id)) {
+        if (!Action.Value.EndsTextEdit() || (!Gamepad && Action.Action != "editor.field_x"_id)) {
             return std::nullopt;
         }
         const platform::InputDeviceKind Device =
@@ -991,7 +988,7 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
     }
     const core::FieldDescriptor& Field = *Row.Field;
     if (Action.Action == "editor.field_set"_id) {
-        return Action.Input != 0.0f ? Row.Current : core::Json();
+        return Action.Value.Checked.value_or(false) ? Row.Current : core::Json();
     }
     if (Row.Unset) {
         return std::nullopt;
@@ -1001,22 +998,25 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
             Action.Text == ShowJsonNumber(Row.Current, Field.Kind == core::FieldKind::Float32)) {
             return std::nullopt;
         }
-        return Action.Input != ui::TextInputTyped ? ReadTextEdit(Field, Action.Text) : std::nullopt;
+        return Action.Value.EndsTextEdit() ? ReadTextEdit(Field, Action.Text) : std::nullopt;
     }
     if (Action.Action == "editor.field_bool"_id) {
-        return core::Json(Action.Input != 0.0f);
+        return core::Json(Action.Value.Checked.value_or(false));
     }
     if (Action.Action == "editor.field_slider"_id) {
         const std::optional<Limits> Range = FindSliderLimits(Field);
-        return Range.has_value() ? NumberValue(Field, SliderNumber(*Range, Action.Input)) : std::nullopt;
+        return Range.has_value() && Action.Value.Slider.has_value()
+            ? NumberValue(Field, SliderNumber(*Range, *Action.Value.Slider))
+            : std::nullopt;
     }
     if (Action.Action == "editor.field_enum"_id) {
-        const auto Index = static_cast<usize>(std::max(Action.Input, 0.0f));
-        return Index < Field.EnumOptions.size() ? std::optional(core::Json(Field.EnumOptions[Index].Name))
-                                                : std::nullopt;
+        const std::optional<u32> Option = Action.Value.Option;
+        return Option.has_value() && *Option < Field.EnumOptions.size()
+            ? std::optional(core::Json(Field.EnumOptions[*Option].Name))
+            : std::nullopt;
     }
     const auto Axis = std::ranges::find(AxisActions, Action.Action);
-    if (Axis == AxisActions.end() || Action.Input == ui::TextInputTyped) {
+    if (Axis == AxisActions.end() || !Action.Value.EndsTextEdit()) {
         return std::nullopt;
     }
     const auto Part = static_cast<usize>(Axis - AxisActions.begin());

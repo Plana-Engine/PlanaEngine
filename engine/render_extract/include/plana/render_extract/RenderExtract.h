@@ -123,7 +123,7 @@ public:
         CaptureOptions.reset();
         return std::exchange(CapturedScene, std::nullopt);
     }
-    [[nodiscard]] const std::optional<RenderExtractOptions>& GetCaptureOptions() const noexcept {
+    [[nodiscard]] const std::optional<RenderExtractOptions>& TryGetCaptureOptions() const noexcept {
         return CaptureOptions;
     }
     void KeepCapturedScene(render::RenderScene Scene) noexcept {

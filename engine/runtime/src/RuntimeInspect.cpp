@@ -335,7 +335,7 @@ core::Json Runtime::Impl::BuildSlowestRecentFrameJson() const {
 core::Json Runtime::Impl::BuildMemoryJson() const {
     constexpr f64 BytesPerMegabyte = 1024.0 * 1024.0;
     core::Json Memory = core::Json::MakeObject();
-    if (const std::optional<u64> Process = platform::GetProcessMemoryBytes(); Process.has_value()) {
+    if (const std::optional<u64> Process = platform::TryGetProcessMemoryBytes(); Process.has_value()) {
         Memory["process_mb"] = static_cast<f64>(*Process) / BytesPerMegabyte;
     }
     if (Owner.IsGraphicsActive()) {
@@ -431,7 +431,7 @@ core::Json Runtime::Inspect() const {
     };
     core::Json Json = InspectOne("runtime");
     Json["hot_reload"] = InspectOne("hot_reload");
-    Json["job_system"] = InspectOne("jobs");
+    Json["job_pool"] = InspectOne("jobs");
     Json["platform"] = Self->PlatformLayer.Inspect();
     Json["vfs"] = Self->Vfs.Inspect();
     Json["file_watcher"] = Self->Watcher.Inspect();

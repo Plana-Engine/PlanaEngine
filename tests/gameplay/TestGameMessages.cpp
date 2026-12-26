@@ -37,7 +37,7 @@ static_assert(!world::GameMessage<gameplay::InteractionMessage>);
 static_assert(!world::ReflectableRequest<KeyPickedUpMessage>);
 
 struct KeyMessageLogResource {
-    static constexpr std::string_view ResourceName = "KeyMessageLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 NextKeyNumber = 1;
     std::vector<u32> HeardBySound;
     std::vector<u32> HeardByUi;

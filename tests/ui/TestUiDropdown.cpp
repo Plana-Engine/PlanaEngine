@@ -21,7 +21,7 @@ using namespace plana;
 namespace {
 
 struct LanguageResource {
-    static constexpr std::string_view ResourceName = "Language";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Chosen = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -184,7 +184,7 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Placed("korean").StackIndex > Test.Placed("apply").StackIndex);
 
     const ui::UiInputResult Chosen = Test.Click(OnKorean);
-    CHECK(Chosen.Actions == Actions{{.Action = "settings.language"_id, .Input = 1.0f}});
+    CHECK(Chosen.Actions == Actions{{.Action = "settings.language"_id, .Value = {.Option = 1u}}});
     CHECK_FALSE(Test.Open());
     CHECK(Test.Selected() == 1u);
     CHECK_FALSE(Test.Focused().IsValid());
@@ -254,7 +254,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(
         Test.Keys(ui::UiInput{.ConfirmPressed = true}).Actions ==
-        Actions{{.Action = "settings.language"_id, .Input = 1.0f}}
+        Actions{{.Action = "settings.language"_id, .Value = {.Option = 1u}}}
     );
     CHECK_FALSE(Test.Open());
     CHECK(Test.Focused() == Test.Find("language"));
@@ -310,7 +310,7 @@ struct SettingRow {
 };
 
 struct SettingsResource {
-    static constexpr std::string_view ResourceName = "Settings";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<SettingRow> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -466,7 +466,9 @@ TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown
     const ui::UiInputResult Chosen = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(
         Chosen.Actions ==
-        std::vector<ui::UiRequestedAction>{{.Action = "settings.pick"_id, .Input = 1.0f, .Item = 0u, .List = "rows"_id}}
+        std::vector<ui::UiRequestedAction>{
+            {.Action = "settings.pick"_id, .Value = {.Option = 1u}, .Item = 0u, .List = "rows"_id}
+        }
     );
 
     Test.Game.TryGetResource<SettingsResource>()->Rows[0].Selected = 1;

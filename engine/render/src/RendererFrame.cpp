@@ -36,14 +36,14 @@ void Renderer::ImplState::SetUpFrameView(FrameState& F) {
     F.PreviousCameraOrigin =
         CameraHistory.HasPreviousCamera ? CameraHistory.PreviousCameraOrigin : F.Camera.WorldOrigin;
 
-    F.PostConfig = ActiveScene.PostProcess;
-    F.RawVisualizationMode = IsRawVisualizationMode(F.PostConfig.VisualizationMode);
+    F.PostSettings = ActiveScene.PostProcess;
+    F.RawVisualizationMode = IsRawVisualizationMode(F.PostSettings.VisualizationMode);
     if (F.RawVisualizationMode) {
-        F.PostConfig.DepthOfField.Enabled = false;
-        F.PostConfig.MotionBlur.Enabled = false;
-        F.PostConfig.Bloom.Enabled = false;
-        F.PostConfig.ColorGrading.Enabled = false;
-        F.PostConfig.ToneMapper = ToneMapOperator::Neutral;
+        F.PostSettings.DepthOfField.Enabled = false;
+        F.PostSettings.MotionBlur.Enabled = false;
+        F.PostSettings.Bloom.Enabled = false;
+        F.PostSettings.ColorGrading.Enabled = false;
+        F.PostSettings.ToneMapper = ToneMapOperator::Neutral;
     }
 }
 

@@ -130,7 +130,7 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         VolumetricFog.CpuFogParams.WeatherAlbedoAndDensity = core::Vec4{0.0f};
     }
     VolumetricFog.CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
-    VolumetricFog.CpuFogParams.Flags = static_cast<u32>(Fog.BeamMethod) & 3u;
+    VolumetricFog.CpuFogParams.Flags = static_cast<u32>(Fog.BeamMethod) & FogBeamMethodMask;
     if (Fog.TemporalBlend > 0.0f) {
         VolumetricFog.CpuFogParams.Flags |= FogFlagXyJitter;
     }

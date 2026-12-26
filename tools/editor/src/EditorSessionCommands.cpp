@@ -41,7 +41,7 @@ void EditorSession::ImplState::SetPaused(bool Paused) {
 }
 
 bool EditorSession::ImplState::CanStop() const {
-    return CurrentPlayState() != EditorPlayState::Editing || Editor.RuntimePtr->GetSequencePreview().has_value();
+    return CurrentPlayState() != EditorPlayState::Editing || Editor.RuntimePtr->TryGetSequencePreview().has_value();
 }
 
 void EditorSession::ImplState::StopPlay() {
@@ -232,7 +232,7 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
 }
 
 void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input) {
-    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.TryGetPointer();
     const std::optional<ui::UiNodeRect> Page = Editor.Shell.FindNode("page_timeline");
     if (Input.ScrollDelta == 0.0f || !Pointer.has_value() || !Page.has_value()) {
         return;
@@ -246,29 +246,29 @@ void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input)
     }
 }
 
-void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {
+void EditorSession::ImplState::RunTimelineAction(const TimelineAction& Action) {
     if (const world::EntityId Sequence = FindTimelineSequence(); Sequence.IsValid()) {
-        RunSequenceRequest(Sequence, Request);
+        RunSequenceAction(Sequence, Action);
         return;
     }
     const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
-    switch (Request.Action) {
-        case TimelineRequest::Kind::Seek:
-            RewindTo(Request.SeekSec);
+    switch (Action.Kind) {
+        case TimelineActionKind::Seek:
+            RewindTo(Action.SeekSec);
             return;
-        case TimelineRequest::Kind::ToStart:
+        case TimelineActionKind::ToStart:
             RewindTo(0.0);
             return;
-        case TimelineRequest::Kind::StepBack:
+        case TimelineActionKind::StepBack:
             StepBackOneTick();
             return;
-        case TimelineRequest::Kind::PlayPause:
+        case TimelineActionKind::PlayPause:
             RunCommand(ShortcutCommand::TogglePause);
             return;
-        case TimelineRequest::Kind::StepForward:
+        case TimelineActionKind::StepForward:
             StepOneTick();
             return;
-        case TimelineRequest::Kind::ToEnd:
+        case TimelineActionKind::ToEnd:
             if (CurrentPlayState() == EditorPlayState::Paused) {
                 RewindTo(Rewind.LengthSec);
             }
@@ -488,7 +488,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             PasteCopied();
             return;
         case ShortcutCommand::DeleteSelected:
-            if (PressedOnKeys && OpenValue.GetRow().has_value() && OpenValue.CanRemoveKey()) {
+            if (PressedOnKeys && OpenValue.TryGetRow().has_value() && OpenValue.CanRemoveKey()) {
                 EditOpenValue(ui::UiRequestedAction{.Action = "editor.value_remove_key"_id});
             } else {
                 DeleteSelected();
@@ -743,7 +743,7 @@ std::optional<runtime::EntityBounds> EditorSession::ImplState::MeasureSelectedBo
 
 // A drag goes on with the handle it took.
 void EditorSession::ImplState::SetGizmoMode(GizmoMode Mode) {
-    if (!Gizmo.GetDraggedHandle().has_value()) {
+    if (!Gizmo.TryGetDraggedHandle().has_value()) {
         Handles.Mode = Mode;
     }
 }

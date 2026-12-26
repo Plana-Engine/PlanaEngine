@@ -475,10 +475,10 @@ void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
     }
 }
 
-void WorldEditor::RecordDestroyed(UndoStep& Step, std::span<const world::EntityId> Removed) {
+void WorldEditor::RecordDespawned(UndoStep& Step, std::span<const world::EntityId> Removed) {
     for (const world::EntityId Entity : Removed) {
-        Step.RecordBeforeEntityDestroyed(TargetRuntime, Entity);
-        world::RecordDestroyedWith(TargetRuntime.GetSceneEdits(), GetWorld(), Entity, Removed);
+        Step.RecordBeforeEntityDespawned(TargetRuntime, Entity);
+        world::RecordDespawnedWith(TargetRuntime.GetSceneEdits(), GetWorld(), Entity, Removed);
     }
 }
 
@@ -778,7 +778,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root)
     if (core::Result<void> Allowed = world::CheckPartsCanGo(TargetWorld, Members); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
-    RecordDestroyed(OpenStep(), Members);
+    RecordDespawned(OpenStep(), Members);
     std::vector<core::Uuid> Removed;
     Removed.reserve(Members.size());
     for (const world::EntityId Member : Members) {
@@ -803,9 +803,9 @@ std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
             Discarded.push_back(Id);
         }
     };
-    const auto AddIfDestroyed = [&](const core::Uuid& Id) {
+    const auto AddIfDespawned = [&](const core::Uuid& Id) {
         if (const auto* const Edits = SceneEdits.FindEntityEdits(Id);
-            Edits != nullptr && Edits->Kind == world::EntityEditKind::Destroyed) {
+            Edits != nullptr && Edits->Kind == world::EntityEditKind::Despawned) {
             Add(Id);
         }
     };
@@ -823,7 +823,7 @@ std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
                 Add(SourceWorld.GetUuid(Member));
             }
             for (const core::Uuid& Part : world::ListPrefabInstanceMembers(SourceWorld, Entity)) {
-                AddIfDestroyed(Part);
+                AddIfDespawned(Part);
             }
         }
         const world::EntityId InFile = Saved.FindEntityByUuid(Id);
@@ -831,11 +831,11 @@ std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
             continue;
         }
         if (const auto* const ChildOf = Saved.TryGet<world::ChildOfComponent>(InFile)) {
-            AddIfDestroyed(ChildOf->Parent.Id);
+            AddIfDespawned(ChildOf->Parent.Id);
         }
-        if (Edits.Kind == world::EntityEditKind::Destroyed || Edits.ReplacesFileEntry) {
+        if (Edits.Kind == world::EntityEditKind::Despawned || Edits.ReplacesFileEntry) {
             for (const world::EntityId Member : Saved.CollectWithDescendants(InFile)) {
-                AddIfDestroyed(Saved.GetUuid(Member));
+                AddIfDespawned(Saved.GetUuid(Member));
             }
         }
     }
@@ -927,10 +927,10 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
         if (Edits.Kind == world::EntityEditKind::Spawned && Entity.IsValid()) {
             Spawned.push_back(Id);
         }
-        if (InFile && (Edits.Kind == world::EntityEditKind::Destroyed || Edits.ReplacesFileEntry)) {
+        if (InFile && (Edits.Kind == world::EntityEditKind::Despawned || Edits.ReplacesFileEntry)) {
             FromFile.push_back(Id);
         }
-        if (Edits.Kind == world::EntityEditKind::Spawned || Edits.Kind == world::EntityEditKind::Destroyed ||
+        if (Edits.Kind == world::EntityEditKind::Spawned || Edits.Kind == world::EntityEditKind::Despawned ||
             !Entity.IsValid()) {
             continue;
         }
@@ -964,7 +964,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
             continue;  // left with its parent
         }
         for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Entity)) {
-            Step.RecordBeforeEntityDestroyed(TargetRuntime, Member);
+            Step.RecordBeforeEntityDespawned(TargetRuntime, Member);
         }
         TargetWorld.Despawn(Entity);
     }
@@ -1100,7 +1100,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
         const core::Uuid Id = TargetWorld.GetUuid(Entity);
         Moved.emplace(Id, MakePrefabInstanceUuid(Spawn.RootUuid, **Written, world::MakePrefabLocalUuid(Id)));
     }
-    RecordDestroyed(Step, Selection);
+    RecordDespawned(Step, Selection);
     const std::vector<world::EntityFields> LinksIntoIt = world::FindMovedLinks(TargetWorld, Moved);
     TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
@@ -1156,7 +1156,7 @@ core::Result<void> WorldEditor::UnpackPrefab(world::EntityId Root) {
     }
     TargetWorld.Remove<world::PrefabComponent>(Root);
     // The file's entry of the instance gives way to one that holds every value.
-    SceneEdits.RecordDestroyed(TargetWorld, Root);
+    SceneEdits.RecordDespawned(TargetWorld, Root);
     for (const core::Uuid& Id : Parts) {
         const world::EntityId Part = TargetWorld.FindEntityByUuid(Id);
         if (Part != Root) {

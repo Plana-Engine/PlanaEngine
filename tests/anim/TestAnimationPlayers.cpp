@@ -15,7 +15,7 @@
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -67,7 +67,7 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
 }
 
 TEST_CASE("A clip player poses the skeleton; an Animator without a player holds the bind pose", "[anim][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -123,7 +123,7 @@ TEST_CASE("A long-running loop time wraps by whole clips, so it keeps its place 
 }
 
 TEST_CASE("A character that has been standing for days still moves at its normal speed", "[anim][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -152,7 +152,7 @@ TEST_CASE("A character that has been standing for days still moves at its normal
 }
 
 TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved", "[anim][springbone][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -192,7 +192,7 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
 }
 
 TEST_CASE("A character driven by a timeline shows its clip alone, whatever it did before", "[anim][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -253,7 +253,7 @@ TEST_CASE("A character driven by a timeline shows its clip alone, whatever it di
 }
 
 TEST_CASE("While a person edits a paused scene, a new start time and clip show at once", "[anim][players]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});

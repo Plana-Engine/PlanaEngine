@@ -120,7 +120,7 @@ struct MenuWorld {
 };
 
 struct MenuLogResource {
-    static constexpr std::string_view ResourceName = "MenuLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Resumed = 0;
     u32 Quit = 0;
 
@@ -162,7 +162,7 @@ public:
 };
 
 struct ScreenFlowResource {
-    static constexpr std::string_view ResourceName = "ScreenFlow";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     bool Opened = false;
     u32 Resumed = 0;
 

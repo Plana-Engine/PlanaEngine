@@ -414,7 +414,7 @@ TEST_CASE("Tabs show the selected page, which takes the room of the others", "[u
 
     Test.Click({50.0f, 220.0f});
     const ui::UiInputResult Chosen = Test.Click({150.0f, 220.0f});
-    CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Input = 0.0f, .Text = "inspector"}});
+    CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Text = "inspector"}});
     CHECK(Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected == "inspector"_id);
     CHECK_FALSE(Test.Placed("page_hierarchy").Shown);
     CHECK(Test.Placed("page_inspector").Shown);
@@ -516,7 +516,7 @@ TEST_CASE("Dragging a drag source onto a drop target asks for the target's actio
     Test.Point({1300.0f, 700.0f}, true);
     CHECK(
         Test.Release({1300.0f, 700.0f}).Actions ==
-        Actions{{.Action = "editor.drop"_id, .Input = 0.0f, .Text = "engine://prefabs/crate.prefab.json"}}
+        Actions{{.Action = "editor.drop"_id, .Text = "engine://prefabs/crate.prefab.json"}}
     );
 
     Test.Press({1250.0f, 120.0f});
@@ -631,7 +631,7 @@ struct CountedWidgetItem {
 };
 
 struct HiddenListsResource {
-    static constexpr std::string_view ResourceName = "HiddenLists";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<CountedWidgetItem> TabItems;
     std::vector<CountedWidgetItem> MenuItems;
     std::vector<CountedWidgetItem> NoneItems;

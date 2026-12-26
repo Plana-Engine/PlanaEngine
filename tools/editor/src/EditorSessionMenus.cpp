@@ -463,7 +463,7 @@ void EditorSession::ImplState::UpdateGitStatus(EditorShellResource& State, f64 F
 
 void EditorSession::ImplState::ShowDragged(EditorShellResource& State) const {
     const std::optional<std::string>& Dragged = Editor.Shell.GetDragged();
-    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.TryGetPointer();
     State.DraggedShown = Dragged.has_value() && Pointer.has_value();
     if (!State.DraggedShown) {
         return;
@@ -507,8 +507,8 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
             Sequence.IsValid() ? DescribeSequenceTimeline(Sequence) : DescribeRewindTimeline(),
             Editor.Shell.GetResource<EditorTimelineResource>()
         );
-        if (const std::optional<TimelineRequest> Seek = Timeline.TakeSeek()) {
-            RunTimelineRequest(*Seek);
+        if (const std::optional<TimelineAction> Seek = Timeline.TakeSeek()) {
+            RunTimelineAction(*Seek);
         }
     } else if (Tool == "profiler"_id) {
         constexpr f32 PagePaddingPixels = 12.0f;

@@ -118,7 +118,7 @@ TEST_CASE("An agent with a ready program is downloaded, found again and updated"
     CHECK(Progress.TotalBytes == ProgramText.size());
 
     Test.Installer = Test.MakeInstaller();
-    const platform::ProcessLaunchRequest Old = test::ValueOf(Test.Installer->FindInstalled("ready"));
+    const platform::ProcessLaunchOptions Old = test::ValueOf(Test.Installer->FindInstalled("ready"));
     CHECK(fs::equivalent(Old.ExecutablePath, Test.AgentFolder / "ready/1.0/ready.exe"));
     CHECK(Old.Arguments == std::vector<std::string>{"acp"});
     CHECK_FALSE(fs::exists(Test.AgentFolder / "downloading"));
@@ -159,7 +159,7 @@ TEST_CASE("An agent that is an npm package gets a Node.js of its own", "[agent][
     InstallerTest Test;
     Test.OfferNode();
     REQUIRE(Test.Install("script"));
-    const platform::ProcessLaunchRequest Program = test::ValueOf(Test.Installer->FindInstalled("script"));
+    const platform::ProcessLaunchOptions Program = test::ValueOf(Test.Installer->FindInstalled("script"));
     CHECK(Program.ExecutablePath.starts_with(platform::PathToUtf8(Test.AgentFolder / "node")));
     CHECK(Program.ExecutablePath.ends_with("bin/node"));
     REQUIRE(Program.Arguments.size() == 2u);

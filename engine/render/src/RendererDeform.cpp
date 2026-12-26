@@ -34,7 +34,7 @@ bool Renderer::ImplState::PlaceDeformedVertices(FrameState& F) {
         return false;
     }
     for (GpuInstanceData& Instance : F.CpuInstances) {
-        if ((Instance.Flags & interop::InstanceFlagDeformed) != 0u) {
+        if ((Instance.Flags & InstanceFlagDeformed) != 0u) {
             Instance.BaseVertex = static_cast<i32>(*OutputBase + Instance.DeformedVertexBase);
         }
     }

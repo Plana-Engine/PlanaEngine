@@ -23,7 +23,7 @@ class AssetManager;
 }
 
 namespace plana::core {
-class JobSystem;
+class JobPool;
 }
 
 namespace plana::world {
@@ -144,7 +144,7 @@ public:
     static void RegisterComponents(world::World& TargetWorld);
 
     void Initialize(
-        core::JobSystem& InJobSystem,
+        core::JobPool& InJobPool,
         asset::AssetManager* InAssetManager = nullptr,
         const PhysicsWorldConfig& InConfig = {}
     );
@@ -222,7 +222,7 @@ public:
     struct ImplState;
 
 private:
-    void CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager);
+    void CreateSimulationState(core::JobPool& InJobPool, asset::AssetManager* InAssetManager);
     void DestroyAllBodies();
 
     std::unique_ptr<ImplState> Impl;

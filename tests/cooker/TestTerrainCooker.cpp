@@ -18,7 +18,7 @@
 #include "plana/asset/Terrain.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/TerrainCooker.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 
@@ -79,7 +79,7 @@ TEST_CASE("A cooked terrain keeps the heights and layers of its images", "[cooke
     CHECK(FilesRead.contains("hills.terrain.heights.png"));
     CHECK(FilesRead.contains("hills.terrain.layers.png"));
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});

@@ -10,7 +10,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -90,7 +90,7 @@ public:
 
     [[nodiscard]] bool Initialize(
         platform::VirtualFileSystem& InVfs,
-        core::JobSystem& InJobs,
+        core::JobPool& InJobs,
         std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
     );
     void Shutdown();

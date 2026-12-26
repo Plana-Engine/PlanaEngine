@@ -851,7 +851,7 @@ TEST_CASE("AI chat says when the agent cannot reach the game", "[agent][ai_chat]
 
 TEST_CASE("AI chat takes the first of an agent's commands that is on this PC", "[agent][ai_chat]") {
     plana::agent::AiChatAgentConfig Agent = MakeFakeConfig().Agent;
-    const plana::platform::ProcessLaunchRequest Found =
+    const plana::platform::ProcessLaunchOptions Found =
         plana::test::ValueOf(plana::agent::FindAiChatAgentOnPath(Agent));
     CHECK(std::filesystem::path(Found.ExecutablePath).stem() == "plana_test_fake_acp_agent");
     Agent.Commands.pop_back();
@@ -1006,10 +1006,10 @@ struct RebuildRun {
                     {}
                 )
                 .has_value());
-    for (plana::i32 Attempt = 0; Attempt < 3000 && !Configure.GetExitCode().has_value(); ++Attempt) {
+    for (plana::i32 Attempt = 0; Attempt < 3000 && !Configure.TryGetExitCode().has_value(); ++Attempt) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    REQUIRE(Configure.GetExitCode() == std::optional<plana::i32>(0));
+    REQUIRE(Configure.TryGetExitCode() == std::optional<plana::i32>(0));
 
     RebuildRun Run;
     if (const auto Started = Rebuild.Start(RepositoryRoot, Build.string(), Directory / "rebuild.log"); !Started) {
@@ -1145,7 +1145,7 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     plana::platform::ChildProcess Process;
     if (!Process
              .Start(
-                 plana::platform::ProcessLaunchRequest{
+                 plana::platform::ProcessLaunchOptions{
                      .ExecutablePath = plana::platform::FindExecutableOnPath("git"),
                      .Arguments = std::move(Arguments),
                  },
@@ -1158,7 +1158,7 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     while (std::chrono::steady_clock::now() < Deadline) {
         Process.TakeOutputLines();
         Process.TakeErrorLines();
-        const std::optional<plana::i32> ExitCode = Process.GetExitCode();
+        const std::optional<plana::i32> ExitCode = Process.TryGetExitCode();
         if (ExitCode.has_value()) {
             return *ExitCode == 0;
         }

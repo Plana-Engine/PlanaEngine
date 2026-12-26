@@ -80,7 +80,7 @@ TEST_CASE("A scene save leaves out what the running game made and unsets links t
     const std::vector<std::string> TransformFields = {"position"};
     Edits.RecordFields(World, Made, "Transform", TransformFields);
     Edits.RecordComponentRemoved(World, Made, "Transform");
-    Edits.RecordDestroyed(World, Made);
+    Edits.RecordDespawned(World, Made);
     CHECK(Edits.IsEmpty());
     const std::vector<std::string> FocusFields = {"focus_target"};
     Edits.RecordFields(World, OnMade, "DepthOfField", FocusFields);
