@@ -32,13 +32,22 @@ struct SkinnedMeshRuntimeComponent {
 
 template <typename SourceType>
 [[nodiscard]] world::EntityId FindPoseOwner(const SourceType& Source, world::EntityId Entity) noexcept {
-    const auto* Shown = Source.template TryGet<SkinnedMeshRuntimeComponent>(Entity);
-    const auto* Follower = Source.template TryGet<LeaderPoseComponent>(Entity);
-    if (Shown == nullptr || Follower == nullptr || !Shown->ShowsLeaderPose) {
-        return Entity;
+    // The limit ends a ring of followers, which has no pose to show.
+    constexpr i32 MaxLeaders = 8;
+    world::EntityId Owner = Entity;
+    for (i32 Followed = 0; Followed < MaxLeaders; ++Followed) {
+        const auto* Shown = Source.template TryGet<SkinnedMeshRuntimeComponent>(Owner);
+        const auto* Follower = Source.template TryGet<LeaderPoseComponent>(Owner);
+        if (Shown == nullptr || Follower == nullptr || !Shown->ShowsLeaderPose) {
+            break;
+        }
+        const world::EntityId Leader = Source.Resolve(Follower->Leader);
+        if (!Leader.IsValid()) {
+            break;
+        }
+        Owner = Leader;
     }
-    const world::EntityId Leader = Source.Resolve(Follower->Leader);
-    return Leader.IsValid() ? Leader : Entity;
+    return Owner;
 }
 
 template <typename SourceType>
