@@ -79,11 +79,8 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
-    F.RunScreenReflections = HasInstances && WantsScreenReflections();
     F.RunSunVisibility = HasInstances && WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
     F.RunPanelVisibility = HasInstances && WantsTracedPanelShadows();
-    F.RunGiLookup = HasInstances && WantsProbeGi() && RhiDevice.GetProperties().SupportsRayQuery;
-    F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
     F.RunSceneBehindCopy = std::ranges::any_of(F.TransparentDraws, [](const ExplicitDraw& Draw) {
         return !Draw.CustomShaderPath.empty();
@@ -343,7 +340,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     Globals.ToonScreenAoStrength = Toon.ScreenAoStrength;
 }
 
-bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
+bool Renderer::ImplState::PrepareFrameGpuData(FrameState& F) {
     ComputeCascadedShadowMatrices(
         F.Camera,
         F.SafeSun,
@@ -355,7 +352,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     );
     Shadows.LastCascadeSplits = F.CascadeSplits;
     // The trace reads the previous frame's image.
-    F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryFrames > 0 &&
+    F.RunScreenReflections = F.PbrInstanceCount > 0u && WantsScreenReflections() && Targets.TaaHistoryFrames > 0 &&
         CameraHistory.HasPreviousCamera && EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
     if (F.RunScreenReflections && !F.TransparentDraws.empty()) {
         F.ReflectionDepth = &Targets.ReflectionDepth;
@@ -380,13 +377,15 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
-    F.RunGiLookup = F.RunGiLookup && ProbeGi.Active;
+    F.RunGiLookup = F.PbrInstanceCount > 0u && ProbeGi.Active;
     // Captures draw the scene with the globals made so far: all lighting comes before them, the textures of the main
     // view after them.
     PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     FillScreenTextureGlobals(F, Globals);
-    F.RunOcclusionCulling = F.RunOcclusionCulling && PrepareOcclusionCulling(F);
-    const RenderToneCurveSettings& ToneCurve = ActiveScene.PostProcess.ToneCurve;
+    const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
+    F.RunOcclusionCulling =
+        F.PbrInstanceCount > 0u && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled && PrepareOcclusionCulling(F);
+    const RenderToneCurveSettings& ToneCurve = Post.ToneCurve;
     return FrameBuffers.ToneCurve.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&ToneCurve, 1u))) &&
         FrameBuffers.Globals.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&Globals, 1u)));
 }

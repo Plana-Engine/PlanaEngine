@@ -76,8 +76,6 @@ public static const uint InstanceFlagToon = 262144u;
 public static const uint InstanceFlagLightSource = 524288u;
 // Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
 public static const uint InstanceFlagShadedCaster = 1048576u;
-// The prepass adds this to the roughness of a mesh that a light shines from.
-public static const float LightSourceRoughnessOffset = 2.0;
 // The CPU draws these one by one, so the GPU culling leaves them out of every view a camera sees.
 public static const uint InstanceFlagsDrawnOneByOne = InstanceFlagAlphaBlend | InstanceFlagCustomShader;
 
@@ -88,6 +86,33 @@ public static const uint MaterialFlagWorldGrid = 8u;
 
 public static const uint CheckerSquaresPerUv = 8u;
 public static const uint WorldPatternPeriodM = 1024u;
+
+// What the prepass keeps of a surface. The alpha holds the roughness, plus 2 for a mesh that a light shines from and
+// negative for glass, whose reflections are traced at any roughness. A clear coat stores its own normal and roughness.
+public struct PrepassSurface {
+    public float3 Normal;
+    public float Roughness;
+    public bool IsLightSource;
+    public bool IsGlass;
+
+    public float4 Pack() {
+        if (IsGlass) {
+            return float4(Normal, -max(Roughness, 1e-3));
+        }
+        return float4(Normal, IsLightSource ? Roughness + LightSourceOffset : Roughness);
+    }
+
+    public static PrepassSurface Unpack(float4 Stored) {
+        PrepassSurface Surface;
+        Surface.Normal = Stored.xyz;
+        Surface.IsGlass = Stored.a < 0.0;
+        Surface.IsLightSource = Stored.a >= LightSourceOffset;
+        Surface.Roughness = Surface.IsLightSource ? Stored.a - LightSourceOffset : abs(Stored.a);
+        return Surface;
+    }
+
+    static const float LightSourceOffset = 2.0;
+};
 
 public extension GpuMaterialData {
     public float GetMetallicFactor() { return PbrFactors.x; }

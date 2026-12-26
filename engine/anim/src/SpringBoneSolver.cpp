@@ -311,7 +311,7 @@ struct SpringStepTiming {
     return RelativeRotation;
 }
 
-void FollowEntityMotion(
+void ApplyEntityInertia(
     const SpringBoneTuningParams& Tuning,
     const SpringBoneStepInput& Input,
     f32 SimulatedSec,
@@ -768,7 +768,7 @@ private:
         const core::Vec3& Head = Substep.Head;
         const core::Vec3& StepRestDirection = Substep.RestDirection;
         core::Vec3 Next = Head + StepRestDirection * Length;
-        if (Joint.Locked) {
+        if (Joint.TurnsAsRod) {
             const core::Vec3 Toward = Next - Current;
             const f32 TowardLength = glm::length(Toward);
             if (TowardLength > MaxInertia) {
@@ -800,7 +800,7 @@ private:
         core::Vec3& Next
     ) noexcept {
         const auto LimitSwing = [&](f32 MaxAngleRad) {
-            if (Params.HasAngleLimit && !Joint.Locked &&
+            if (Params.HasAngleLimit && !Joint.TurnsAsRod &&
                 ClampSwingAngle(
                     Substep.Head,
                     Length,
@@ -928,7 +928,7 @@ void StepSpringBones(
     }
     const SpringStepTiming Timing = ComputeSpringStepTiming(Tuning, Input);
     if (Sim.SimInitialized && Timing.StepCount > 0u) {
-        FollowEntityMotion(Tuning, Input, Timing.SimulatedSec, 1.0f / SafeEntityScale(Input), Sim);
+        ApplyEntityInertia(Tuning, Input, Timing.SimulatedSec, 1.0f / SafeEntityScale(Input), Sim);
     }
     const bool CommitState = Timing.StepCount > 0u;
     if (CommitState) {

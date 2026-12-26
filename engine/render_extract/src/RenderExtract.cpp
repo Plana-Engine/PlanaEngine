@@ -1320,7 +1320,7 @@ std::shared_ptr<const render::BonePaletteList> ShareBonePalettes(
     constexpr u32 PosesPerJob = 32;
     const auto PoseCount = static_cast<u32>(PoseOwners.size());
     if (PoseCount > PosesPerJob && Jobs.IsInitialized()) {
-        Jobs.Wait(Jobs.ParallelFor(PoseCount, PosesPerJob, CopyRange));
+        Jobs.ParallelFor(PoseCount, PosesPerJob, CopyRange);
     } else {
         CopyRange(0u, PoseCount);
     }

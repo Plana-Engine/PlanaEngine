@@ -282,10 +282,9 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
                         Recorded.emplace_back(plana::core::EnumName(Stage));
                         if (Stage == SystemStage::Physics) {
                             plana::core::JobSystem& Jobs = EngineRuntime.GetJobSystem();
-                            auto Handle = Jobs.ParallelFor(64, 16, [&](plana::u32) {
+                            Jobs.ParallelFor(64, 16, [&](plana::u32) {
                                 ParallelPhysicsWork.fetch_add(1, std::memory_order_relaxed);
                             });
-                            Jobs.Wait(Handle);
                         }
                     },
                 }

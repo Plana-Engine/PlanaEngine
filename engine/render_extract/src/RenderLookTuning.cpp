@@ -9,6 +9,7 @@
 #include <optional>
 #include <ranges>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
@@ -910,10 +911,18 @@ const core::TypeDescriptor& ToonComponent::DescribeType() {
 }
 
 render::RenderToonSettings ToonComponent::ToRenderSettings() const {
+    using Role = asset::MaterialPartRole;
     render::RenderToonSettings Out{};
-
-    Out.RampRows = {RampDefault, RampSkin, RampSkin, RampHair, RampDefault, RampHair, RampCloth, RampMetal};
-
+    const auto SetRamp = [&Out](Role Part, const render::RenderToonRampRow& Ramp) {
+        Out.RampRows.at(static_cast<usize>(Part)) = Ramp;
+    };
+    Out.RampRows.fill(RampDefault);
+    SetRamp(Role::Face, RampSkin);
+    SetRamp(Role::Skin, RampSkin);
+    SetRamp(Role::Hair, RampHair);
+    SetRamp(Role::Brow, RampHair);
+    SetRamp(Role::Cloth, RampCloth);
+    SetRamp(Role::Metal, RampMetal);
     Out.Shading = Shading;
     return Out;
 }

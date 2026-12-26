@@ -354,7 +354,7 @@ struct Renderer::ImplState {
     void FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals);
     void FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
     void FillToonGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
-    [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
+    [[nodiscard]] bool PrepareFrameGpuData(FrameState& F);
     void AddCullPasses(FrameState& F);
     void RecordViewCulling(rhi::CommandList& PassCommand, const FrameState& F, CullPushConstants Push);
     void AddShadowPasses(FrameState& F);

@@ -13,28 +13,27 @@ float2 DepthPixelUv(float2 Uv) {
     return (floor(Uv / Push.DepthInverseResolution - 0.25) + 0.5) * Push.DepthInverseResolution;
 }
 
-// The glass pass stores the roughness of glass with a minus sign.
+PrepassSurface LoadPrepassSurface(float2 Uv) {
+    return PrepassSurface.Unpack(
+        BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0));
+}
+
 bool IsGlassAt(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).a < 0.0;
+    return LoadPrepassSurface(Uv).IsGlass;
 }
 
 float4 SampleNormalRoughness(float2 Uv) {
-    float4 Stored = BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
-    Stored.a = abs(Stored.a);
-    if (Stored.a >= LightSourceRoughnessOffset) {
-        Stored.a -= LightSourceRoughnessOffset;
-    }
-    return Stored;
+    const PrepassSurface Surface = LoadPrepassSurface(Uv);
+    return float4(Surface.Normal, Surface.Roughness);
 }
 
 bool IsLightSourceAt(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).a >=
-           LightSourceRoughnessOffset;
+    return LoadPrepassSurface(Uv).IsLightSource;
 }
 
-float3 ViewFromWorldDirection(GpuSceneGlobals Globals, float3 Direction) {
-    float3 EngineView = mul(Globals.CameraRelativeView, float4(Direction, 0.0)).xyz;
-    return float3(EngineView.x, EngineView.y, -EngineView.z);
+float3 ScreenViewFromWorldDirection(GpuSceneGlobals Globals, float3 Direction) {
+    float3 View = mul(Globals.CameraRelativeView, float4(Direction, 0.0)).xyz;
+    return float3(View.x, View.y, -View.z);
 }
 
 // Each pixel walks its own low-discrepancy sequence over the frames, so the accumulated result settles.
@@ -100,8 +99,8 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
         float T = (P.z - Push.NearPlane * 1.01) / max(P.z - End.z, 1e-6);
         End = P + (End - P) * saturate(T);
     }
-    float2 StartUv = UvFromViewPosition(P);
-    float2 EndUv = UvFromViewPosition(End);
+    float2 StartUv = UvFromScreenView(P);
+    float2 EndUv = UvFromScreenView(End);
     float RayPixels = length((EndUv - StartUv) / Push.DepthInverseResolution);
     if (RayPixels < 1.0) {
         return Result;
@@ -201,7 +200,7 @@ uint2 FindRayPixel(uint2 Pixel, float3 Position, float3 ViewNormal, float4 Norma
         return Pixel;
     }
     const float2 Uv = DepthPixelUv((float2(Candidate) + 0.5) * Push.OutputInverseResolution);
-    const float3 CandidatePosition = ViewPositionFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
+    const float3 CandidatePosition = ScreenViewFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
     const float4 CandidateNormalRoughness = SampleNormalRoughness(Uv);
     const float Share = SamePlaneShare(CandidatePosition, Position, ViewNormal) *
                         SameLobeShare(CandidateNormalRoughness, NormalRoughness);
@@ -230,8 +229,8 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel, bool Spars
     if (Share <= 0.0) {
         return Ray;
     }
-    float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
-    float3 N = ViewFromWorldDirection(Globals, normalize(NormalRoughness.xyz));
+    float3 P = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    float3 N = ScreenViewFromWorldDirection(Globals, normalize(NormalRoughness.xyz));
     float3 V = TowardEye(P);
     if (dot(N, V) <= 0.0 || (Sparse && any(FindRayPixel(Pixel, P, N, NormalRoughness) != Pixel))) {
         return Ray;
@@ -255,7 +254,7 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel, bool Spars
 }
 
 bool FindPreviousUv(GpuSceneGlobals Globals, float3 P, out float2 PreviousUv) {
-    const float3 Previous = CameraRelativeFromViewPosition(Globals, P) + Push.CameraOriginDelta.xyz;
+    const float3 Previous = CameraRelativeFromScreenView(Globals, P) + Push.CameraOriginDelta.xyz;
     const float4 Clip = mul(Globals.PreviousUnjitteredViewProj, float4(Previous, 1.0));
     PreviousUv = float2(0.0, 0.0);
     if (Clip.w <= 1e-4) {
@@ -281,7 +280,7 @@ ReflectionOutput NoReflection() {
 // The finished colour of the visible point `HitView`, taken from the last frame. Its alpha is 0 where the last frame
 // does not show the side that a ray along `RayDirection` hits, and falls off towards the edges of the picture.
 float4 SampleLastFrame(GpuSceneGlobals Globals, float3 HitView, float2 HitUv, float3 RayDirection) {
-    const float3 HitNormal = ViewFromWorldDirection(Globals, normalize(SampleNormalRoughness(HitUv).xyz));
+    const float3 HitNormal = ScreenViewFromWorldDirection(Globals, normalize(SampleNormalRoughness(HitUv).xyz));
     float2 PreviousUv;
     if (dot(HitNormal, RayDirection) > 0.2 || !FindPreviousUv(Globals, HitView, PreviousUv)) {
         return float4(0.0, 0.0, 0.0, 0.0);
@@ -302,7 +301,7 @@ ReflectionOutput SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
     if (!Hit.Hit || IsLightSourceAt(Hit.Uv)) {
         return NoReflection();
     }
-    const float3 HitView = ViewPositionFromUv(Hit.Uv, ViewDepthFromDevice(SampleDeviceDepth(Hit.Uv)));
+    const float3 HitView = ScreenViewFromUv(Hit.Uv, ViewDepthFromDevice(SampleDeviceDepth(Hit.Uv)));
     ReflectionOutput Out;
     Out.HitDistance = length(HitView - Ray.Start);
     Out.Color = SampleLastFrame(Globals, HitView, Hit.Uv, Ray.Direction);
@@ -368,7 +367,7 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
             const float2 TapUv = Uv + float2(float(Dx), float(Dy)) * Radius * Push.OutputInverseResolution;
             const float2 TapDepthUv = DepthPixelUv(TapUv);
             const float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapDepthUv));
-            const float3 TapPosition = ViewPositionFromUv(TapDepthUv, TapZ);
+            const float3 TapPosition = ScreenViewFromUv(TapDepthUv, TapZ);
             const float Weight = Spread * SamePlaneShare(TapPosition, Position, ViewNormal) *
                                  SameLobeShare(SampleNormalRoughness(TapDepthUv), CenterNormalRoughness);
             Sum += LoadReflection(Push.SourceBindless, TapUv) * Weight;
@@ -416,8 +415,8 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
     float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
-    const float3 P = ViewPositionFromUv(CenterUv, CenterZ);
-    const float3 ViewNormal = ViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
+    const float3 P = ScreenViewFromUv(CenterUv, CenterZ);
+    const float3 ViewNormal = ScreenViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
     const float ReflectedShare = TracedShare(CenterNormalRoughness.a, IsGlassAt(CenterUv));
     float4 Current = FilterTrace(Uv, P, ViewNormal, CenterNormalRoughness, Spread);
     const bool HasRay = Current.a > 0.0;
@@ -449,7 +448,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     }
 
     // The taps are compared where they lay in the last frame, so a moving camera does not tell them apart.
-    const float3 RecentPosition = ViewPositionFromUv(CenterUv, PreviousRecent.a);
+    const float3 RecentPosition = ScreenViewFromUv(CenterUv, PreviousRecent.a);
     float3 Sum = PreviousRecent.rgb;
     float3 SquareSum = PreviousRecent.rgb * PreviousRecent.rgb;
     float WeightSum = 1.0;
@@ -463,7 +462,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
         const float Distance = sqrt((float(Item) + 0.5) / float(RecentTapCount)) * DiscRadius;
         const float2 Offset = float2(cos(Angle), sin(Angle)) * Distance * Push.OutputInverseResolution;
         const float4 Tap = LoadReflection(Push.RecentBindless, HistoryUv + Offset);
-        const float Weight = SamePlaneShare(ViewPositionFromUv(CenterUv + Offset, Tap.a), RecentPosition, ViewNormal) *
+        const float Weight = SamePlaneShare(ScreenViewFromUv(CenterUv + Offset, Tap.a), RecentPosition, ViewNormal) *
                              SameLobeShare(SampleNormalRoughness(DepthPixelUv(Uv + Offset)), CenterNormalRoughness);
         Sum += Tap.rgb * Weight;
         SquareSum += Tap.rgb * Tap.rgb * Weight;

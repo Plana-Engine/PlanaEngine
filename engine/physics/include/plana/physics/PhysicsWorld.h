@@ -159,8 +159,8 @@ public:
 
     // Refused while a ragdoll is simulated (its bodies can't be made again with the same Jolt ids).
     [[nodiscard]] core::Result<PhysicsSnapshot> CaptureSnapshot() const;
-    // Makes the bodies what they were (removing later ones, making removed ones again with their Jolt ids), then
-    // restores Jolt's state and each character's; refused when the characters are not the same ones.
+    // Makes the bodies and characters what they were (removing later ones, making removed ones again with their Jolt
+    // ids), then restores Jolt's state and each character's. A refusal leaves the physics partly restored.
     [[nodiscard]] core::Result<void> RestoreSnapshot(const PhysicsSnapshot& Snapshot);
 
     [[nodiscard]] bool ActivateRagdoll(

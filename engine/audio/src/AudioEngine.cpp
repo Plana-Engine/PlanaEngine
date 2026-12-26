@@ -634,7 +634,7 @@ usize AudioEngine::GetStreamCount() const noexcept {
     return Self->Streams.size();
 }
 
-u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
+u64 AudioEngine::MixFrames(u32 FrameCount, std::span<f32> Out) {
     if (!Self->Initialized || FrameCount == 0u) {
         return 0;
     }

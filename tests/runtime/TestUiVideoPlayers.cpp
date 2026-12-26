@@ -79,7 +79,7 @@ struct VideoTest {
     }
 
     void Mix(u32 Frames) {
-        Audio.ReadFrames(Frames, {});
+        Audio.MixFrames(Frames, {});
     }
 };
 

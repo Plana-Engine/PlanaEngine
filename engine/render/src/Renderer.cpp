@@ -226,7 +226,7 @@ u32 Renderer::GetViewportHeight() const noexcept {
 
 u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
     const RenderTargetState& Targets = Impl->Targets;
-    return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.SceneColor).GetIndexForGpuTable();
+    return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.WindowColor).GetIndexForGpuTable();
 }
 
 void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
@@ -283,7 +283,7 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
     F.CaptureViewport = Source == CaptureSource::Viewport && Impl->ViewportCompositionMode &&
         Impl->ViewportWidth <= Impl->TargetWidth && Impl->ViewportHeight <= Impl->TargetHeight;
     F.RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
-    if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->UploadPbrFrameData(F)) {
+    if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->PrepareFrameGpuData(F)) {
         Impl->RhiDevice.CancelFrame();
         return core::Fail(core::ErrorCode::DeviceLost, "the frame's data was not uploaded to the GPU");
     }

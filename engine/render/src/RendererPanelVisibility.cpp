@@ -21,7 +21,7 @@ void Renderer::ImplState::AddPanelVisibilityPasses(const FrameState& F) {
             Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             ReadRayHitGeometry(F, Builder);
-            for (GraphTexture& Traced : Targets.TracedPanelVisibility) {
+            for (GraphTexture& Traced : Targets.TracedPanelBlocked) {
                 Builder.WriteOverColor(Traced);
             }
             return Push;
@@ -35,8 +35,8 @@ void Renderer::ImplState::AddPanelVisibilityPasses(const FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             PanelVisibilityPushConstants Push = Shared;
             Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
-            Push.DiffuseBindless = Builder.ReadTexture(Targets.TracedPanelVisibility[0]);
-            Push.SpecularBindless = Builder.ReadTexture(Targets.TracedPanelVisibility[1]);
+            Push.DiffuseBindless = Builder.ReadTexture(Targets.TracedPanelBlocked[0]);
+            Push.SpecularBindless = Builder.ReadTexture(Targets.TracedPanelBlocked[1]);
             for (GraphTexture& Filtered : Targets.PanelVisibility) {
                 Builder.WriteOverColor(Filtered);
             }
