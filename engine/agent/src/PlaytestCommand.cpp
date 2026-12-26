@@ -459,7 +459,7 @@ private:
         for (const PlaytestCheck& Check : Checks) {
             core::Json Actual;
             const core::Result<bool> Met = Evaluate(Check, Actual);
-            const bool Ok = Met.value_or(false);
+            const bool Ok = Met && *Met;
             OutAllMet = OutAllMet && Ok;
             core::Json Entry{
                 {"tool", Check.Tool},

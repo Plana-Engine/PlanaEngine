@@ -207,3 +207,28 @@ CustomChecks:
       - BindName: Choice
         Message: "a failed core::Result becomes a fallback value here and its reason is lost; test it with if and return, report or log its error (AGENTS.md rule `exception-boundary`)"
         Level: Warning
+  # custom-error-text-parameter (AGENTS.md rule `exception-boundary`): a function that returns something other than
+  # core::Result and writes a text of its own, or an error's message, into a `std::string&` parameter reports a failure
+  # beside its result, whatever the parameter is called. `void` functions that build text for the caller pass.
+  - Name: error-text-parameter
+    Query: |
+      match functionDecl(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\]"),
+          unless(isInstantiated()),
+          unless(returns(voidType())),
+          unless(returns(hasDeclaration(namedDecl(hasName("::plana::core::Result"))))),
+          forEachDescendant(cxxOperatorCallExpr(
+              hasAnyOperatorName("=", "+="),
+              hasArgument(0, ignoringParenImpCasts(declRefExpr(to(parmVarDecl(hasType(references(qualType(unless(isConstQualified()), hasUnqualifiedDesugaredType(recordType(hasDeclaration(namedDecl(hasName("::std::basic_string"))))))))))))),
+              hasArgument(1, expr(anyOf(
+                  ignoringImplicit(stringLiteral()),
+                  hasDescendant(stringLiteral()),
+                  hasDescendant(memberExpr(member(hasName("::plana::core::Error::Message")))),
+                  ignoringImplicit(memberExpr(member(hasName("::plana::core::Error::Message"))))
+              )))
+          ).bind("Text"))
+      )
+    Diagnostic:
+      - BindName: Text
+        Message: "a function that can fail writes why into a std::string& parameter, so a caller can forget to read it; return core::Result and core::Fail (AGENTS.md rule `exception-boundary`)"
+        Level: Warning

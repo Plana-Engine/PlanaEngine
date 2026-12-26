@@ -3,6 +3,7 @@ include(Catch)
 
 add_executable(plana_test_fake_acp_agent support/FakeAcpAgent.cpp)
 target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options plana::core)
+plana_enable_exceptions(plana_test_fake_acp_agent)
 
 add_executable(plana_test_crash_probe support/CrashProbe.cpp)
 target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
