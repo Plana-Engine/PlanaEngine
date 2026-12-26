@@ -3,6 +3,7 @@
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -103,6 +104,8 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     [[nodiscard]] CompiledShaderBlob Compile(const ShaderCompileRequest& Request);
+    // On all processor cores, each file read once. The results are in the order of the requests.
+    [[nodiscard]] std::vector<CompiledShaderBlob> Compile(std::span<const ShaderCompileRequest> Requests);
 
     [[nodiscard]] core::Json Inspect() const;
 

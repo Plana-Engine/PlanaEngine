@@ -39,6 +39,13 @@ class EditorShell;
 );
 
 // AddingKeyTo is the path of the row that waits for a key press.
+// What else in the same input context the key Name works, as "jump, move/forward"; Path: the key list it was given to.
+[[nodiscard]] std::string ListKeyUses(
+    const core::Json& Bindings,
+    const std::vector<std::string>& Path,
+    const core::Json& Name
+);
+
 void AddInputBindingRows(
     FieldRows& Rows,
     const platform::InputBindingsParams& Bindings,

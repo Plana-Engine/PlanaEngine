@@ -19,7 +19,7 @@ void ReplicationSender::Send(const std::map<u32, SharedItem>& Items, u64 Tick, N
     PacketsLeft = MaxPacketsPerSend;
     BeginPacket(Tick);
     WriteRemovals();
-    const auto SendRange = [&](auto First, auto Last) {
+    const auto SendRange = [&](const auto& First, const auto& Last) {
         for (auto Current = First; Current != Last; ++Current) {
             if (!SendItem(Current->first, Current->second, Tick, Connection)) {
                 NextNetId = Current->first;

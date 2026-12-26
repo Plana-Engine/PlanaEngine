@@ -25,6 +25,7 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/agent/AiAgentInstaller.h"
+#include "plana/agent/AiChatRestart.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UnsavedEditsFile.h"
@@ -845,15 +846,12 @@ TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and 
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_restart", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
-    std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
-        plana::core::Json{
-            {"result_path", (StateDirectory / "restart_result.json").string()},
-            {"scene_path", "engine://scenes/lookdev_day.scene.json"},
-            {"log_path", (StateDirectory / "rebuild.log").string()}
-        }
+    REQUIRE(
+        plana::agent::WriteAiChatRestart(
+            StateDirectory / "restart.json",
+            {.ScenePath = "engine://scenes/lookdev_day.scene.json"}
+        )
     );
-    std::ofstream(StateDirectory / "restart_result.json")
-        << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});
 
     CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
     Engine.Shutdown();
@@ -1137,9 +1135,11 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     {
         plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.EditorExecutablePath = PLANA_TEST_CLI_PATH;
+        ToolsConfig.StartPaused = true;
         plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Commands, ToolsConfig));
+        Session.BringContentBrowserToFront();
 
         const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
         while (Session.CountShownPrefabThumbnails() == 0u && std::chrono::steady_clock::now() < Deadline) {

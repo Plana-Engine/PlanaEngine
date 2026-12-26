@@ -146,14 +146,30 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
     for (const CreateKind& Kind : ListCreateKinds()) {
         Rows.push_back(
             ShellMenuRow{
-                .Item = EditorMenuItem{.Icon = Kind.Icon, .Label = Kind.Label, .GroupStart = Kind.GroupStart},
+                .Item =
+                    EditorMenuItem{
+                        .Icon = Kind.Icon,
+                        .Label = Kind.Label,
+                        .Disabled = Effect.IsOpen(),
+                        .GroupStart = Kind.GroupStart,
+                    },
                 .Run = [this, &Kind] {
                     CreateEntity(Kind);
                 },
             }
         );
     }
+    Rows.push_back(NewParticleEffectRow());
     return Rows;
+}
+
+ShellMenuRow EditorSession::ImplState::NewParticleEffectRow() {
+    return ShellMenuRow{
+        .Item = EditorMenuItem{.Label = "editor.item.new_effect", .GroupStart = true},
+        .Run = [this] {
+            OpenDialog(EditorDialog::NewParticleEffect);
+        },
+    };
 }
 
 std::optional<core::WorldPosition64> EditorSession::ImplState::FindPlace(f32 NdcX, f32 NdcY) const {

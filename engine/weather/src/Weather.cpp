@@ -20,6 +20,10 @@ using UpdateWorld = world::SystemWorld<
     world::Reads<WeatherComponent, WeatherTuningParams, world::EnvironmentComponent, world::FixedTime>,
     world::Writes<WeatherRuntimeComponent>>;
 
+constexpr f32 PeriodM = WeatherRuntimeComponent::TravelPeriodM;
+constexpr f32 CloudPeriodM = WeatherRuntimeComponent::CloudTravelPeriodM;
+// The air is never still at the height of the clouds.
+constexpr f32 CalmCloudSpeedMps = 10.0f;
 constexpr f32 RainFallSpeedMps = 8.0f;
 constexpr f32 SnowFallSpeedMps = 1.2f;
 constexpr f32 SettledPuddleFill = 0.8f;
@@ -30,14 +34,14 @@ constexpr f32 FarthestLightningM = 3500.0f;
     return Value < Target ? std::min(Value + Step, Target) : std::max(Value - Step, Target);
 }
 
-[[nodiscard]] f32 WrapTravel(f32 Value) {
-    constexpr f32 PeriodM = WeatherRuntimeComponent::TravelPeriodM;
-    return Value - (PeriodM * std::floor(Value / PeriodM));
+// Wraps to half of WrapM on both sides of 0, so that a start at 0 does not wrap in its first tick.
+[[nodiscard]] f32 WrapTravel(f32 Value, f32 WrapM) {
+    return Value - (WrapM * std::floor((Value / WrapM) + 0.5f));
 }
 
-void Travel(core::Vec3& TravelM, const core::Vec3& VelocityMps, f32 DeltaSec) {
+void Travel(core::Vec3& TravelM, const core::Vec3& VelocityMps, f32 WrapM, f32 DeltaSec) {
     TravelM += VelocityMps * DeltaSec;
-    TravelM = {WrapTravel(TravelM.x), WrapTravel(TravelM.y), WrapTravel(TravelM.z)};
+    TravelM = {WrapTravel(TravelM.x, WrapM), WrapTravel(TravelM.y, WrapM), WrapTravel(TravelM.z, WrapM)};
 }
 
 // Wanders between -1 and 1, from 0 at the start, and turns about once in PeriodSec.
@@ -63,51 +67,65 @@ void ChangeStrength(WeatherRuntimeComponent& Weather, f32 GustStrength) {
 }
 
 // Rain washes away its share of the snow, so sleet leaves slush.
-[[nodiscard]] f32 LastingSnowCover(const WeatherConditions& Conditions) {
-    const f32 Snow = Conditions.SnowPerHourMm;
-    return Snow > 0.0f ? Snow / (Snow + Conditions.RainPerHourMm) : 0.0f;
+[[nodiscard]] f32 LastingSnowCover(const WeatherComponent& Weather) {
+    const f32 Snow = Weather.SnowPerHourMm;
+    return Snow > 0.0f ? Snow / (Snow + Weather.RainPerHourMm) : 0.0f;
+}
+
+// Every value of Wanted, and those that blend this share of the way from Now.
+[[nodiscard]] WeatherComponent Approach(const WeatherComponent& Now, const WeatherComponent& Wanted, f32 Share) {
+    WeatherComponent Next = Wanted;
+    Next.CloudCoverRatio = glm::mix(Now.CloudCoverRatio, Wanted.CloudCoverRatio, Share);
+    Next.CloudTransmittanceRatio = glm::mix(Now.CloudTransmittanceRatio, Wanted.CloudTransmittanceRatio, Share);
+    Next.CloudColor = glm::mix(Now.CloudColor, Wanted.CloudColor, Share);
+    Next.RainPerHourMm = glm::mix(Now.RainPerHourMm, Wanted.RainPerHourMm, Share);
+    Next.SnowPerHourMm = glm::mix(Now.SnowPerHourMm, Wanted.SnowPerHourMm, Share);
+    Next.FogDensityPerM = glm::mix(Now.FogDensityPerM, Wanted.FogDensityPerM, Share);
+    Next.DustDensityPerM = glm::mix(Now.DustDensityPerM, Wanted.DustDensityPerM, Share);
+    Next.WindSpeedMps = glm::mix(Now.WindSpeedMps, Wanted.WindSpeedMps, Share);
+    Next.LightningsPerSec = glm::mix(Now.LightningsPerSec, Wanted.LightningsPerSec, Share);
+    return Next;
+}
+
+[[nodiscard]] bool AsksForAnother(const WeatherComponent& Following, WeatherComponent Wanted) {
+    Wanted.ChangeSec = Following.ChangeSec;
+    return Wanted != Following;
 }
 
 // The state long after a weather began: how a scene starts, and what the paused Editor shows.
-void Settle(WeatherRuntimeComponent& Weather, const WeatherComponent& Wanted, const WeatherConditions& Conditions) {
-    Weather.Following = Wanted;
-    Weather.ChangeFraction = 1.0f;
-    Weather.Now = Conditions;
-    Weather.ChangedFrom = Conditions;
-    const bool Rains = Conditions.RainPerHourMm > 0.0f;
+void Settle(WeatherRuntimeComponent& Weather, const WeatherComponent& Wanted) {
+    Weather.ChangeLeftSec = 0.0f;
+    const bool Rains = Wanted.RainPerHourMm > 0.0f;
     Weather.GroundWetnessRatio = Wanted.GroundWetnessRatio.value_or(Rains ? 1.0f : 0.0f);
     Weather.PuddleFillRatio = Wanted.PuddleFillRatio.value_or(Rains ? SettledPuddleFill : 0.0f);
-    Weather.SnowCoverRatio = Wanted.SnowCoverRatio.value_or(LastingSnowCover(Conditions));
+    Weather.SnowCoverRatio = Wanted.SnowCoverRatio.value_or(LastingSnowCover(Wanted));
 }
 
-void ChangeGround(WeatherRuntimeComponent& Weather, const WeatherTuningParams& Tuning, f32 DeltaSec) {
-    const WeatherComponent& Wanted = Weather.Following;
+// ShareOfLeft: how much of the way that a change still has to go this tick covers.
+void ChangeGround(WeatherRuntimeComponent& Weather, const WeatherTuningParams& Tuning, f32 ShareOfLeft, f32 DeltaSec) {
     const bool Rains = Weather.Now.RainPerHourMm > 0.1f;
     const bool Snows = Weather.Now.SnowPerHourMm > 0.1f;
     const f32 MeltingRate = (Rains ? 2.0f : 1.0f) / Tuning.SnowMeltSec;
     const bool Melts = !Snows && Weather.SnowCoverRatio > 0.0f;
     const bool GetsWet = Rains || Melts;
-    // A set value is reached when the change of kind is complete, or at once when none is going on.
-    const f32 LeftSec = (1.0f - Weather.ChangeFraction) * Wanted.ChangeSec;
-    const f32 ShareOfLeft = LeftSec > 0.0f ? DeltaSec / (LeftSec + DeltaSec) : 1.0f;
     const auto Change = [&](f32& Value, const std::optional<f32>& Set, f32 Target, f32 RatePerSec) {
         Value = Set.has_value() ? glm::mix(Value, *Set, ShareOfLeft) : MoveToward(Value, Target, DeltaSec * RatePerSec);
     };
     Change(
         Weather.GroundWetnessRatio,
-        Wanted.GroundWetnessRatio,
+        Weather.Following.GroundWetnessRatio,
         GetsWet ? 1.0f : 0.0f,
         1.0f / (GetsWet ? Tuning.GroundWetSec : Tuning.GroundDrySec)
     );
     Change(
         Weather.PuddleFillRatio,
-        Wanted.PuddleFillRatio,
+        Weather.Following.PuddleFillRatio,
         Rains ? 1.0f : 0.0f,
         1.0f / (Rains ? Tuning.PuddleFillSec : Tuning.PuddleDrySec)
     );
     Change(
         Weather.SnowCoverRatio,
-        Wanted.SnowCoverRatio,
+        Weather.Following.SnowCoverRatio,
         LastingSnowCover(Weather.Now),
         Snows ? 1.0f / Tuning.SnowCoverSec : MeltingRate
     );
@@ -134,30 +152,31 @@ void UpdateWeather(UpdateWorld& World) {
     const core::Vec3 WindDirection = Environment.GetWindDirection();
     World.Each<WeatherComponent, WeatherRuntimeComponent>(
         [&](world::EntityId Entity, const WeatherComponent& Wanted, WeatherRuntimeComponent& Weather) {
-            const WeatherConditions Target = ApplySetValues(Tuning.Of(Wanted.Kind), Wanted);
-            if (!Weather.Started || (Weather.Following != Wanted && Time.IsPausedByTools())) {
-                Settle(Weather, Wanted, Target);
+            const bool Changes = AsksForAnother(Weather.Following, Wanted);
+            if (!Weather.Started || (Changes && Time.IsPausedByTools())) {
+                Settle(Weather, Wanted);
                 Weather.Started = true;
-            } else if (Weather.Following.Kind != Wanted.Kind) {
-                Weather.ChangedFrom = Weather.Now;
-                Weather.ChangeFraction = 0.0f;
+            } else if (Changes) {
+                Weather.ChangeLeftSec = Wanted.ChangeSec;
             }
             Weather.Following = Wanted;
             const f32 DeltaSec = Time.DeltaSec;
-            Weather.ChangeFraction =
-                Wanted.ChangeSec > 0.0f ? std::min(Weather.ChangeFraction + (DeltaSec / Wanted.ChangeSec), 1.0f) : 1.0f;
-            Weather.Now = Blend(Weather.ChangedFrom, Target, glm::smoothstep(0.0f, 1.0f, Weather.ChangeFraction));
+            const f32 ShareOfLeft = Weather.ChangeLeftSec > DeltaSec ? DeltaSec / Weather.ChangeLeftSec : 1.0f;
+            Weather.ChangeLeftSec = std::max(Weather.ChangeLeftSec - DeltaSec, 0.0f);
+            Weather.Now = Approach(Weather.Now, Wanted, ShareOfLeft);
 
             Weather.AgeSec += DeltaSec;
             ChangeStrength(Weather, std::clamp(Environment.WindGustStrength, 0.0f, 1.0f));
             Weather.WindVelocityMps = WindDirection * (Weather.Now.WindSpeedMps * Weather.GustScale);
             Weather.RainVelocityMps = Weather.WindVelocityMps - (core::Axis::Up * RainFallSpeedMps);
             Weather.SnowVelocityMps = Weather.WindVelocityMps - (core::Axis::Up * SnowFallSpeedMps);
+            Weather.CloudVelocityMps = Weather.WindVelocityMps + (WindDirection * CalmCloudSpeedMps);
             if (DeltaSec > 0.0f) {
-                Travel(Weather.RainTravelM, Weather.RainVelocityMps, DeltaSec);
-                Travel(Weather.SnowTravelM, Weather.SnowVelocityMps, DeltaSec);
-                Travel(Weather.AirTravelM, Weather.WindVelocityMps, DeltaSec);
-                ChangeGround(Weather, Tuning, DeltaSec);
+                Travel(Weather.RainTravelM, Weather.RainVelocityMps, PeriodM, DeltaSec);
+                Travel(Weather.SnowTravelM, Weather.SnowVelocityMps, PeriodM, DeltaSec);
+                Travel(Weather.AirTravelM, Weather.WindVelocityMps, PeriodM, DeltaSec);
+                Travel(Weather.CloudTravelM, Weather.CloudVelocityMps, CloudPeriodM, DeltaSec);
+                ChangeGround(Weather, Tuning, ShareOfLeft, DeltaSec);
                 ChangeLightning(World, Entity, Weather, DeltaSec);
             }
         }

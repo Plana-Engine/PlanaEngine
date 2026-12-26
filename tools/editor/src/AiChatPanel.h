@@ -56,6 +56,7 @@ struct EditorChatResource {
     std::string Mode;
     bool ShowMode = false;
     std::string Status = "editor.chat.not_connected";
+    std::string StatusText;
     std::string StatusStyle = "editor_question";
     std::string StatusIconStyle = "editor_icon_muted";
     std::string Button = "editor.chat.connect";
@@ -133,6 +134,7 @@ public:
         "editor.chat_choice"_id,
     };
 
+    // The newest rows; the row above them shows as many more.
     static constexpr std::size_t MaxShownRows = 120;
 
     AiChatPanel(
@@ -143,6 +145,7 @@ public:
         std::shared_ptr<agent::AiAgentInstaller> AiAgents,
         runtime::GameLibrary* GameLibrary,
         std::optional<u32> CrashedProcess,
+        bool StoppedRestartedProcess,
         EditorShell& InShell
     );
     ~AiChatPanel();
@@ -157,8 +160,8 @@ public:
     void RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info);
     // This run took over where the one before the restart was, with its unsaved edits.
     [[nodiscard]] bool WentOnAfterRestart() const noexcept {
-        return PendingRestartResult.has_value() && !PendingRestartResult->FastRestartPath.empty() &&
-            PendingRestartResult->RestoreError.empty();
+        return PendingRestart.has_value() && !PendingRestart->FastRestartPath.empty() &&
+            PendingRestart->RestoreError.empty();
     }
     // New game code is built and waits for SwapGameCode, which the Editor calls between frames.
     [[nodiscard]] bool IsSwapReady() const noexcept {
@@ -175,8 +178,10 @@ public:
     void UndoLastReply();
     // Goes to the agent with the person's next message.
     void TellAgent(const std::string& Text);
-    // For the next run of the Editor.
-    void KeepPendingNotice() const;
+    // For the next run of the Editor: what the AI is not told yet and what is typed but not sent.
+    void KeepForNextRun() const;
+    // Into the message that is being written.
+    void TypeFilePaths(const std::vector<std::string>& Files);
     // A message was sent or a question came, which the conversation scrolls down to.
     [[nodiscard]] bool TakeScrollToEnd() noexcept {
         return std::exchange(ScrollsToEnd, false);
@@ -199,8 +204,12 @@ public:
 
 private:
     void LoadAgents();
+    // agents.json may have changed since; the selected agent stays.
+    void ReadAgents();
     void SelectAgent(std::size_t AgentIndex);
     void SaveChat() const;
+    // Shows a person who looks elsewhere that a reply ended or a question waits.
+    void UpdateAttention(bool Shown);
     // Starts the selected agent; asks which one the person wants when its program is not on this PC.
     void StartChat();
     [[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindProgram(
@@ -222,11 +231,14 @@ private:
     void ConnectIfWanted();
     // Sends Typed; false when it did not go out (no agent could start).
     [[nodiscard]] bool SendInput(const AiChatContextInfo& Info, std::string_view Typed);
+    // The person's message sent before or after the one in the input field, as Up and Down in a terminal.
+    void RecallMessage(bool Before, const std::string& Typed);
+    [[nodiscard]] std::vector<std::string> ListSentMessages() const;
     void SaveSessionIdIfChanged();
     void UpdateToolbar(EditorChatResource& State);
-    enum class ChatRowKind : u8 { Entry, Choice, Steps, Omitted };
-    // Index: of the chat entry; the finished turn whose steps the row stands for; how many rows are left out. Choice:
-    // which answer of the entry.
+    enum class ChatRowKind : u8 { Entry, Choice, Steps, Omitted, Waiting };
+    // Index: of the chat entry; the finished turn whose steps the row stands for; how many rows are left out; the place
+    // in the line of messages that wait. Choice: which answer of the entry.
     struct ChatRow {
         ChatRowKind Kind = ChatRowKind::Entry;
         std::size_t Index = 0;
@@ -236,6 +248,7 @@ private:
     [[nodiscard]] EditorChatItem MakeRow(const ChatRow& Source) const;
     [[nodiscard]] EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Toggled) const;
     void UpdateRows(EditorChatResource& State);
+    void RequestRebuild(agent::RebuildRestartOptions Options, std::string_view Note);
     // The AI's new code is waiting for its reply to end, being built or about to be taken over.
     [[nodiscard]] bool IsRebuildPending() const noexcept {
         return RestartRequested.has_value() || Rebuilding.has_value() || SwapBuild.has_value();
@@ -245,9 +258,9 @@ private:
     [[nodiscard]] bool StartRebuild();
     void FinishRebuild(agent::AiChatRebuildResult Build);
     // The chat says why when no restart could start, and the engine keeps running.
-    void RestartEngine(agent::RebuildRestartOptions Options);
-    void LoadRestartedGame(agent::AiChatRestartInfo& Info);
-    void SendRestartResult(const AiChatContextInfo& Info);
+    void RestartEngine(agent::RebuildRestartOptions Options, f64 BuildSec);
+    void LoadRestartedGame(agent::AiChatRestart& Restart);
+    void SendRestart(const AiChatContextInfo& Info);
     void SendEngineNotice(const AiChatContextInfo& Info);
     void SendReloadNotice(const AiChatContextInfo& Info);
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);
@@ -271,6 +284,7 @@ private:
     std::optional<std::size_t> DownloadNote;
     AiChatUndo Undo;
     std::string PendingNotice;
+    std::string KeptDraft;
     u64 LogSequenceSeen = 0;
     agent::AiChatSession Chat;
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
@@ -281,6 +295,9 @@ private:
     std::string PickedModeId;
     bool ContinueSavedChat = false;
     bool FocusInput = false;
+    // The sent message the input field shows again, and what was typed there before.
+    std::optional<std::size_t> RecalledMessage;
+    std::string TypedBeforeRecall;
     runtime::GameLibrary* Library = nullptr;
     std::optional<agent::RebuildRestartOptions> RestartRequested;
     // The build that runs now and what was asked for it.
@@ -289,11 +306,16 @@ private:
     std::optional<agent::AiChatRebuildResult> SwapBuild;
     std::string EngineNotice;
     agent::AiChatReloadNotice ReloadNotice;
-    std::optional<agent::AiChatRestartInfo> PendingRestartResult;
+    std::optional<agent::AiChatRestart> PendingRestart;
     // Entry indexes whose details were opened (of an unanswered question: closed), and finished turns whose steps are.
     std::set<std::size_t> OpenDetails;
     std::set<std::size_t> OpenTurns;
     std::vector<ChatRow> ShownRows;
+    std::size_t RowLimit = MaxShownRows;
+    bool WasAnswering = false;
+    bool WasAsking = false;
+    bool HasNewReply = false;
+    std::optional<std::chrono::steady_clock::time_point> LastReplyEnd;
     bool RowToggled = false;
     std::optional<u64> ShownEntriesRevision;
     std::string ShownLanguage;

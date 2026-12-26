@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "EditorShell.h"
+#include "EntityRows.h"
 
 namespace plana::editor {
 
@@ -135,6 +136,10 @@ constexpr std::string_view RandomEnds = "random";
     return Descriptor;
 }
 
+[[nodiscard]] bool IsTexture(const core::FieldDescriptor& Field) {
+    return Field.JsonKey == "texture" || Field.JsonKey == "alpha_mask" || Field.JsonKey == "emission_texture";
+}
+
 // Reads Action as an edit of Current, a value of the kind Field has.
 [[nodiscard]] std::optional<Json> ReadAs(
     const core::FieldDescriptor& Field,
@@ -146,7 +151,7 @@ constexpr std::string_view RandomEnds = "random";
 
 }  // namespace
 
-ParticlePanel::Section ParticlePanel::ReadSection(const Json& Schema, const std::vector<std::string>& Textures) {
+ParticlePanel::Section ParticlePanel::ReadSection(const Json& Schema) {
     Section Read;
     for (const Json& Renderer : Schema["renderers"].Elements()) {
         Read.Renderers.push_back(Renderer.IsString() ? *Renderer.AsString() : std::string());
@@ -178,27 +183,38 @@ ParticlePanel::Section ParticlePanel::ReadSection(const Json& Schema, const std:
         for (const Json& Option : Alone["enum"].Elements()) {
             Entry.Field.EnumOptions.push_back(core::EnumEntry{.Name = Option.IsString() ? *Option.AsString() : ""});
         }
-        if (Key == "texture" || Key == "alpha_mask" || Key == "emission_texture") {
+        if (IsTexture(Entry.Field)) {
             Entry.Field.Kind = core::FieldKind::Enum;
-            for (const std::string& Texture : Textures) {
-                Entry.Field.EnumOptions.push_back(core::EnumEntry{.Name = Texture});
-            }
         }
         Read.Values.push_back(std::move(Entry));
     }
     return Read;
 }
 
-void ParticlePanel::Open(const Json& Schema, std::vector<std::string> Textures) {
-    Textures.insert(Textures.begin(), std::string());
+void ParticlePanel::OfferTextures(const std::vector<std::string>& Textures) {
+    std::vector<core::EnumEntry> Options{core::EnumEntry{}};
+    Options.reserve(Textures.size() + 1u);
+    for (const std::string& Texture : Textures) {
+        Options.push_back(core::EnumEntry{.Name = Texture});
+    }
+    for (auto& [Name, Shown] : Sections) {
+        for (Value& Entry : Shown.Values) {
+            if (IsTexture(Entry.Field)) {
+                Entry.Field.EnumOptions = Options;
+            }
+        }
+    }
+}
+
+void ParticlePanel::Open(const Json& Schema, const std::vector<std::string>& Textures) {
     Sections.clear();
     Drag.reset();
     for (const std::string_view Alone : {"emitter", "spawn"}) {
-        Sections.emplace(Alone, ReadSection(Schema[Alone], Textures));
+        Sections.emplace(Alone, ReadSection(Schema[Alone]));
     }
     for (const std::string_view List : {"init", "update", "render", "render_options"}) {
         for (const auto& [Name, Described] : Schema[List].Members()) {
-            Section Read = ReadSection(Described, Textures);
+            Section Read = ReadSection(Described);
             if (List == "render") {
                 Value Type{
                     .Field = core::FieldDescriptor{
@@ -216,11 +232,17 @@ void ParticlePanel::Open(const Json& Schema, std::vector<std::string> Textures) 
             Sections.emplace(std::format("{}/{}", List, Name), std::move(Read));
         }
     }
+    OfferTextures(Textures);
 }
 
 void ParticlePanel::Close() {
     Sections.clear();
     Drag.reset();
+}
+
+// An endless slider's handle leaves the middle only while it is dragged.
+f32 ParticlePanel::FindDragFraction(const FieldRowSource& Row) const {
+    return Drag.has_value() && Drag->Row.IsSameField(Row) ? Drag->Fraction : IdleDragFraction;
 }
 
 void ParticlePanel::AddSectionRows(
@@ -246,13 +268,18 @@ void ParticlePanel::AddSectionRows(
         Source.Particle->Shape = Entry.Shape;
         switch (Entry.Shape) {
             case ParticleValueShape::Single: {
+                const f32 Dragged = FindDragFraction(Source);
                 EditorFieldItem& Item = Rows.AddValue(std::move(Source));
                 if (DragScales(Field)) {
                     Item.Template = FieldRowFile("range");
-                    Item.Fraction = IdleDragFraction;
-                } else if (Field.Kind == core::FieldKind::Enum && !std::ranges::contains(Item.Options, Item.Value)) {
+                    Item.Endless = true;
+                    Item.Fraction = Dragged;
+                } else if (
+                    Field.Kind == core::FieldKind::Enum &&
+                    !std::ranges::contains(Field.EnumOptions, Item.Value, &core::EnumEntry::Name)
+                ) {
                     Item.Selected = static_cast<u32>(Item.Options.size());
-                    Item.Options.push_back(Item.Value);
+                    Item.Options.emplace_back(FileName(Item.Value));
                 }
                 break;
             }
@@ -264,7 +291,7 @@ void ParticlePanel::AddSectionRows(
                     Shown.Template = FieldRowFile("spread");
                     Shown.Label = Field.JsonKey;
                     Shown.Tip = std::format("{} (random between the two)", Field.Description);
-                    Shown.Fraction = IdleDragFraction;
+                    Shown.Fraction = FindDragFraction(Source);
                     Rows.Items.push_back(std::move(Shown));
                     Rows.Sources.push_back(std::move(Source));
                     break;
@@ -414,8 +441,9 @@ std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui:
     const Json Shown = ReadShown(Row);
     if (Action.Action == "editor.field_slider"_id && (Shape == ParticleValueShape::Range || DragScales(Field))) {
         if (!Drag.has_value()) {
-            Drag = ScaleDrag{.StartFraction = Action.Input, .Start = Shown};
+            Drag = ScaleDrag{.Row = Row, .StartFraction = Action.Input, .Start = Shown};
         }
+        Drag->Fraction = Action.Input;
         const auto Scale = [&](const Json& Start) {
             return ScaleNumber(Field, Start, Action.Input - Drag->StartFraction);
         };
@@ -493,13 +521,18 @@ std::vector<ParticlePanel::Addition> ParticlePanel::ListAdditions(const Json& Ef
     return Additions;
 }
 
-ParticlePanel::Addition ParticlePanel::MakeNewEmitter(const Json& Effect) {
-    std::string Name = "emitter";
+ParticlePanel::Addition ParticlePanel::MakeNewEmitter(const Json& Effect, std::string_view CopyOf) {
+    const std::string_view Base =
+        CopyOf.empty() ? "emitter" : CopyOf.substr(0, CopyOf.find_last_not_of("_0123456789") + 1u);
+    std::string Name(Base);
     for (u32 Number = 2; Effect["emitters"].Contains(Name); ++Number) {
-        Name = std::format("emitter_{}", Number);
+        Name = std::format("{}_{}", Base, Number);
     }
     Json Emitters = Json::MakeObject();
     Emitters[Name] = Json::MakeObject();
+    if (!CopyOf.empty()) {
+        Emitters[Name]["copy_of"] = CopyOf;
+    }
     Json Patch = Json::MakeObject();
     Patch["emitters"] = std::move(Emitters);
     return Addition{.Detail = Name, .Patch = std::move(Patch)};

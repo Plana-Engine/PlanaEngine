@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <set>
 #include <span>
@@ -688,6 +689,18 @@ TEST_CASE("Cooker refuses IES profiles it cannot read", "[cooker][render]") {
     CHECK(Refusal("IESNA:LM-63-2002\n1 2 3\n").find("TILT") != std::string::npos);
     CHECK(Refusal("TILT=NONE").find("nothing after") != std::string::npos);
     CHECK(Refusal("TILT=lamp.tlt\n").find("separate tilt file") != std::string::npos);
+    for (const std::string_view Count : {"1e30", "1e19", "nan", "-1"}) {
+        INFO(Count);
+        CHECK(Refusal(std::format("TILT=INCLUDE\n1 {} 0 0\n", Count)).find("TILT=INCLUDE") != std::string::npos);
+    }
+    for (const std::string_view Count : {"1e30", "2e9", "nan"}) {
+        INFO(Count);
+        const std::string Rest = " 1 2 0 0 0\n1 1 100\n0 90\n0\n8 2\n";
+        CHECK_FALSE(Refusal(std::format("TILT=NONE\n1 -1 1 {} 1{}", Count, Rest)).empty());
+        CHECK_FALSE(Refusal(std::format("TILT=NONE\n1 -1 1 2 {}{}", Count, Rest)).empty());
+    }
+    CHECK_FALSE(Refusal("TILT=NONE\n1 -1 1 3 1 1 2 0 0 0\n1 1 100\n0 nan 90\n0\n8 4 2\n").empty());
+    CHECK_FALSE(Refusal("TILT=NONE\n1 -1 1 2 1 1 2 0 0 0\n1 1 100\n0 90\n0\nnan 2\n").empty());
     CHECK(Refusal("TILT=INCLUDE\n1\n3\n0 10\n").find("TILT=INCLUDE") != std::string::npos);
     CHECK(Refusal("TILT=NONE\n1 -1 1 2\n").find("header numbers") != std::string::npos);
     CHECK(Refusal(Header + "2 2 0 0 0\n1 1 100\n0 90\n0\n1 0\n").find("type 2") != std::string::npos);

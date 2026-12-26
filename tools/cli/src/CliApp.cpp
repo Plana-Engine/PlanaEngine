@@ -25,6 +25,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Result.h"
 #include "plana/launch/Launch.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
@@ -187,8 +188,10 @@ enum class ExitCode : i32 {
     if (!Options.MovieDirectory.empty()) {
         return RunMovieWrite(Commands.GetRuntime(), Options);
     }
-    const bool WindowStaysOpen = Options.Mode == runtime::RuntimeMode::Window && RpcCommands.empty();
-    if (Options.GetFrames() > 0 || WindowStaysOpen) {
+    const bool HasWindow = Options.Mode == runtime::RuntimeMode::Window;
+    const bool PlaysWithOthers = Options.HostPort.has_value() || !Options.JoinAddress.empty();
+    const bool RunsUntilQuit = (HasWindow || PlaysWithOthers) && RpcCommands.empty();
+    if (Options.GetFrames() > 0 || RunsUntilQuit) {
         if (!Commands.GetRuntime().Run()) {
             Commands.KeepUnsavedEditsForNextRun();
             return ExitCode::RuntimeFailed;
@@ -335,7 +338,8 @@ enum class ExitCode : i32 {
     runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
     std::span<const std::string> RpcCommands,
-    [[maybe_unused]] runtime::GameLibrary* Library
+    [[maybe_unused]] runtime::GameLibrary* Library,
+    [[maybe_unused]] bool StoppedRestartedProcess
 ) {
     agent::EditorCommandRegistry Commands(EngineRuntime);
     if (Options.CheckContent) {
@@ -356,10 +360,10 @@ enum class ExitCode : i32 {
     if (Options.LaunchEditor) {
         const u16 AgentPort = AgentServer != nullptr ? AgentServer->GetBoundPort() : u16{0};
         Editor = std::make_unique<editor::EditorSession>();
-        if (!Editor->Initialize(
-                Commands,
-                MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort)
-            )) {
+        editor::EditorConfig Config =
+            MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort);
+        Config.StoppedRestartedProcess = StoppedRestartedProcess;
+        if (!Editor->Initialize(Commands, Config)) {
             return ExitCode::RuntimeFailed;
         }
     }
@@ -367,8 +371,14 @@ enum class ExitCode : i32 {
 
     u64 ScreenshotHookId = 0;
     if (Options.Mode == runtime::RuntimeMode::Window && EngineRuntime.IsGraphicsActive()) {
-        ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&EngineRuntime] {
-            SaveScreenshotOnKeyPress(EngineRuntime);
+        ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&] {
+            [[maybe_unused]] const std::optional<core::Result<std::string>> Outcome =
+                SaveScreenshotOnKeyPress(EngineRuntime);
+#if defined(PLANA_BUILD_EDITOR)
+            if (Outcome.has_value() && Editor != nullptr) {
+                Editor->ShowOutcome(*Outcome);
+            }
+#endif
         });
     }
 
@@ -404,6 +414,22 @@ enum class ExitCode : i32 {
         PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcess);
     }
 
+    if (Options.LaunchEditor) {
+        platform::SetCrashNotice("The Editor stopped because of an error.");
+    }
+
+    bool StoppedRestartedProcess = false;
+    if (Options.RestartedProcess.has_value() &&
+        !platform::WaitForProcessExit(*Options.RestartedProcess, std::chrono::seconds(60))) {
+        StoppedRestartedProcess = platform::StopProcess(*Options.RestartedProcess);
+        if (!StoppedRestartedProcess) {
+            PLANA_LOG_WARN(
+                "The restarted process {} has not ended; its agent port may be taken",
+                *Options.RestartedProcess
+            );
+        }
+    }
+
     runtime::Runtime EngineRuntime;
     if (!launch::StartRuntime(EngineRuntime, Options, GameModule, Project)) {
         return ExitCode::RuntimeFailed;
@@ -413,7 +439,7 @@ enum class ExitCode : i32 {
         editor::TakeOver(*Options.ReplacedProcess);
     }
 #endif
-    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library);
+    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library, StoppedRestartedProcess);
     EngineRuntime.Shutdown();
     return Exit;
 }

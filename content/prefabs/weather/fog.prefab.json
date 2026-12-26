@@ -1,0 +1,19 @@
+{
+  "schema_version": 5,
+  "scene_name": "fog",
+  "entities": [
+    {
+      "name": "Weather",
+      "components": {
+        "Transform": {},
+        "Weather": {
+          "cloud_color": [0.7, 1.0, 1.5],
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.75,
+          "fog_density_per_m": 0.045,
+          "wind_speed_mps": 0.8
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -39,6 +40,11 @@ struct EntityChanges {
     // Writes the Transform with which a new or lost parent leaves the entity where it is in the world.
     bool KeepWorldTransform = false;
 
+    [[nodiscard]] bool MovesEntity() const noexcept {
+        return LookAt.has_value() || Components.Contains("Transform") || Components.Contains("Mesh") ||
+            Components.Contains("ChildOf") || std::ranges::contains(RemoveComponents, "ChildOf");
+    }
+
     [[nodiscard]] bool IsEmpty() const noexcept {
         return !Name.has_value() && Components.IsNull() && RemoveComponents.empty() && !LookAt.has_value();
     }
@@ -72,10 +78,14 @@ public:
     [[nodiscard]] core::Result<world::EntityCopies> Paste(const core::Json& Copied);
     [[nodiscard]] core::Result<void> Change(world::EntityId Entity, const EntityChanges& Asked);
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Despawn(world::EntityId Root);
+    // What looks like a mistake in where the thing stands, in words; nothing for a person, who sees it.
+    [[nodiscard]] std::vector<std::string> DescribePlacementProblems(world::EntityId Entity) const;
     // Puts the picked entities back as the scene file has them and forgets their unsaved edits, with those of the
     // entities they need: what was deleted with them or is under a new one. Returns every entity put back.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Discard(std::span<const core::Uuid> Picked);
     [[nodiscard]] core::Result<world::EntityId> SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path);
+    // The instance's entities stay as they are, as the scene's own; the prefab no longer changes them.
+    [[nodiscard]] core::Result<void> UnpackPrefab(world::EntityId Root);
     [[nodiscard]] core::Result<void> CreatePrefabVariant(const core::PrefabPath& Base, const core::PrefabPath& Path);
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
@@ -103,6 +113,7 @@ private:
     );
     [[nodiscard]] core::Result<void> CheckHoldsEntities() const;
     [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
+    [[nodiscard]] core::Result<void> CheckNotHeld(std::string_view Edited, std::string_view ShownName) const;
     [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const;
     [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;

@@ -27,6 +27,7 @@ struct Renderer::ImplState {
     u64 ShaderReloadsApplied = 0;
     bool LastShaderReloadOk = true;
     std::string LastShaderReloadDiagnostics;
+    u32 LastShaderReloadPipelinesMade = 0;
     GpuAssetCache AssetCache;
     RenderGraph Graph;
 
@@ -102,7 +103,7 @@ struct Renderer::ImplState {
             ++CameraHistory.CameraCuts;
         }
         CameraHistory.HasPreviousCamera = false;
-        Targets.TaaHistoryValid = false;
+        Targets.TaaHistoryFrames = 0;
         VolumetricFog.FogHistoryValid = false;
         AutoExposure.ExposureInitialized = false;
         CameraHistory.TemporalSequenceStart = RenderedFrames;
@@ -147,12 +148,15 @@ struct Renderer::ImplState {
     const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
     [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
         std::string_view ShaderPath,
-        bool HasDebugViews
+        bool HasDebugViews,
+        std::span<const LoadedShader> Loaded
     );
+    // Returns why shaders could not be reloaded; their previous pipelines go on drawing.
+    [[nodiscard]] std::string ReloadCustomSurfacePipelines();
+    void DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set);
     [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle GlassNormalRoughnessPipelineOf(const ExplicitDraw& Draw);
-    void DestroySurfaceVariants();
 
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
@@ -222,6 +226,12 @@ struct Renderer::ImplState {
     [[nodiscard]] bool EnsureSkyCubes(SkyCubes& Cubes, const SkyCubeSizes& Sizes);
     void DrawSkyRefreshStep(rhi::CommandList& Command, const SkyCubes& Cubes, const SkyRefresh& Refresh);
     [[nodiscard]] bool IsAirVisible(const CameraData& Camera) const;
+    [[nodiscard]] GpuClouds MakeClouds(
+        const RenderEnvironmentSettings& Environment,
+        const core::Vec3& SunDirection,
+        u32 TowersBindless
+    ) const;
+    void BakeCloudNoiseIfNeeded(rhi::CommandList& Command);
     void BakeSkyTables(
         rhi::CommandList& Command,
         const IblBakeInputs& Inputs,
@@ -323,7 +333,6 @@ struct Renderer::ImplState {
     [[nodiscard]] bool CreateAutoExposureBuffers();
     [[nodiscard]] bool EnsureCasterMap(CasterMap& Map, u32 Resolution);
     [[nodiscard]] bool NeedsLocalCasterMap() const;
-    [[nodiscard]] core::Result<void> LoadShadersAndPipelines();
 
     void ResizeSwapchainTargetsIfNeeded();
     void ResizeViewportTargetsIfNeeded();

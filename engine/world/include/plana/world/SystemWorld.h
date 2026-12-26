@@ -269,6 +269,12 @@ public:
         );
     }
 
+    template <ReflectableComponent ComponentType>
+        requires CanRead<ComponentType>
+    [[nodiscard]] core::Result<ComponentType> ReadPrefabRoot(const core::PrefabPath& Prefab) const {
+        return Target->template ReadPrefabRoot<ComponentType>(Prefab);
+    }
+
     template <ReflectableMessage MessageType>
         requires CanRead<MessageType>
     [[nodiscard]] std::span<const MessageType> ReadMessages() const {

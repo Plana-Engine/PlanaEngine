@@ -24,6 +24,7 @@ const core::TypeDescriptor& EditorValueResource::DescribeType() {
                                                        .Field("HasNumber", &EditorValueResource::HasNumber)
                                                        .Field("HasAlpha", &EditorValueResource::HasAlpha)
                                                        .Field("CanRemoveKey", &EditorValueResource::CanRemoveKey)
+                                                       .Field("LifeFixed", &EditorValueResource::LifeFixed)
                                                        .Field("KeysHeight", &EditorValueResource::KeysHeight)
                                                        .Field("Top", &EditorValueResource::Top)
                                                        .Field("Life", &EditorValueResource::Life)
@@ -204,7 +205,9 @@ void ValueEditor::Toggle(const FieldRowSource& Opened) {
 }
 
 void ValueEditor::Close() {
-    *this = ValueEditor{};
+    ValueEditor Closed;
+    Closed.ChosenColors = std::move(ChosenColors);
+    *this = std::move(Closed);
 }
 
 bool ValueEditor::HasColor() const {
@@ -246,9 +249,14 @@ void ValueEditor::SetValue(const Json& Shown) {
     }
     Selected = Keys.empty() ? 0u : std::min(Selected, Keys.size() - 1u);
     if (HasColor()) {
-        Picked = PickLinear(GetColor(), Picked);
+        const auto Known = ChosenColors.find(NameColor());
+        Picked = PickLinear(GetColor(), Known != ChosenColors.end() ? Known->second : Picked);
         Before = Before.value_or(GetColor());
     }
+}
+
+std::string ValueEditor::NameColor() const {
+    return Row.has_value() ? std::format("{} {}", TypedAngles::KeyOf(*Row), Selected) : std::string();
 }
 
 void ValueEditor::SelectKey(usize Index) {
@@ -262,6 +270,7 @@ std::optional<Json> ValueEditor::ChangeColor(const PickedColor& Color) {
     if (const std::optional<f64> Limit = Row.has_value() ? Row->Field->Maximum : std::nullopt; Limit.has_value()) {
         Picked.Brightness = std::min(Picked.Brightness, static_cast<f32>(*Limit));
     }
+    ChosenColors.insert_or_assign(NameColor(), Picked);
     return WriteLinear(Picked.ToLinear());
 }
 
@@ -271,9 +280,11 @@ Json ValueEditor::WriteLinear(const core::Vec4& Linear) const {
 }
 
 Json ValueEditor::MoveKey(f64 Life, Json KeyValue) const {
-    // The keys keep their order.
+    // The keys keep their order; one alone is a value without a time.
     const f32 Low = Selected == 0u ? 0.0f : Keys[Selected - 1u].Life + SmallestLifeGap;
-    const f32 High = Selected + 1u == Keys.size() ? 1.0f : Keys[Selected + 1u].Life - SmallestLifeGap;
+    const f32 High = Keys.size() == 1u ? 0.0f
+        : Selected + 1u == Keys.size() ? 1.0f
+                                       : Keys[Selected + 1u].Life - SmallestLifeGap;
     Json Moved = Value;
     Moved[Selected] = Json::MakeArray({std::max(RoundLife(Low), std::min(RoundLife(High), Life)), std::move(KeyValue)});
     return Moved;
@@ -504,6 +515,7 @@ void ValueEditor::Show(EditorShell& Shell) const {
     State.HasNumber = !Keys.empty() && !HasColor();
     State.HasAlpha = HasColor() && HasAlpha();
     State.CanRemoveKey = Keys.size() > 1u;
+    State.LifeFixed = Keys.size() == 1u;
     if (!Keys.empty()) {
         const LifeKey& Key = Keys[Selected];
         State.Life = ShowNumber(Key.Life);

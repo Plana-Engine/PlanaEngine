@@ -55,7 +55,9 @@ class BuildRecordTest(unittest.TestCase):
         return path
 
     def run_cmake(self, *arguments):
-        return subprocess.run(["cmake", *arguments], capture_output=True, text=True, check=True).stdout
+        return subprocess.run(
+            ["cmake", *arguments], capture_output=True, encoding="utf-8", errors="replace", check=True
+        ).stdout
 
     def build(self):
         return self.run_cmake("--build", self.build_directory)
@@ -94,6 +96,32 @@ class BuildRecordTest(unittest.TestCase):
             self.build()
         self.assertEqual(plana_mcp.build_start_sec(self.executable), start_sec)
         self.assertFalse(self.is_current())
+
+    def test_a_commit_links_nothing_and_is_in_the_record(self):
+        def git(*arguments):
+            identity = ("-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+            return subprocess.run(
+                ["git", *identity, *arguments], cwd=self.checkout, capture_output=True, text=True, check=True
+            ).stdout.strip()
+
+        def record():
+            with open(self.executable + ".built", encoding="utf-8") as handle:
+                return handle.read().split()[1:]
+
+        self.assertEqual(record(), ["unknown", "unchanged"])
+        git("init")
+        git("add", "engine", "games")
+        git("commit", "-m", "first")
+        output = self.build()
+        self.assertNotIn("Building", output)
+        self.assertNotIn("Linking", output)
+        self.assertEqual(record(), [git("rev-parse", "HEAD"), "unchanged"])
+
+        linked_sec = os.path.getmtime(self.executable)
+        self.write("games/doors.cpp", "int doors(void) { return 3; }\n")
+        self.build()
+        self.assertEqual(record(), [git("rev-parse", "HEAD"), "changed"])
+        self.assertEqual(os.path.getmtime(self.executable), linked_sec)
 
 
 if __name__ == "__main__":

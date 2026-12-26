@@ -22,6 +22,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/agent/AiChatRestart.h"
 #include "plana/agent/EditSource.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -159,12 +160,7 @@ struct ChatEditor {
 
 TEST_CASE("The result of a restart does not take the keyboard to the AI Chat", "[editor][ai_chat]") {
     ChatEditor Editor;
-    std::ofstream(Editor.StateDirectory / "restart_plan.json") << core::ToCompactJsonText({
-        {"result_path", platform::PathToUtf8(Editor.StateDirectory / "restart_result.json")},
-        {"log_path", platform::PathToUtf8(Editor.StateDirectory / "rebuild.log")},
-    });
-    std::ofstream(Editor.StateDirectory / "restart_result.json")
-        << core::ToCompactJsonText({{"build_exit_code", 0}, {"engine_stopped", false}});
+    REQUIRE(agent::WriteAiChatRestart(Editor.StateDirectory / "restart.json", {}));
     Editor.Open(true);
     Editor.StepUntil([&] {
         return Editor.Reached("The rebuild succeeded");
@@ -210,6 +206,50 @@ TEST_CASE("A new AI chat asks first, forgets the old conversation and keeps the 
     });
     CHECK(Editor.CountInLog("session/new") == 2u);
     CHECK(Editor.CountInLog("session/load") == 0u);
+}
+
+TEST_CASE("The AI chat takes several lines and brings sent messages back with Up", "[editor][ai_chat]") {
+    ChatEditor Editor;
+    Editor.Open();
+    platform::Platform& Window = Editor.Yard.GetEngine().GetPlatform();
+    const f32 OneLine = Editor.Rect("chat_input").SizePixels.y;
+    Editor.Click("chat_input");
+    Editor.Type("first");
+    Window.InjectTextEditKey(KeyCode::Enter, true);
+    Editor.Type("second");
+    CHECK(Editor.Rect("chat_input").SizePixels.y > OneLine + 8.0f);
+    Editor.Enter();
+    Editor.StepUntil([&] {
+        return Editor.Reached("first\nsecond");
+    });
+    Editor.Say("another");
+    Editor.StepUntil([&] {
+        return Editor.CountInLog("another") == 1u;
+    });
+    Window.InjectTextEditKey(KeyCode::Up);
+    Editor.Step(2);
+    Editor.Enter();
+    Editor.StepUntil([&] {
+        return Editor.CountInLog("another") == 2u;
+    });
+}
+
+TEST_CASE("A file dropped on the AI chat goes into the message, not to Import", "[editor][ai_chat]") {
+    ChatEditor Editor;
+    Editor.Open();
+    Editor.Click("chat_input");
+    Editor.Type("look at this");
+    const ui::UiNodeRect Input = Editor.Rect("chat_input");
+    platform::InputFrame Pointer{};
+    Pointer.PointerPosition = Input.MinPixels + (Input.SizePixels * 0.5f);
+    Editor.Yard.GetEngine().GetPlatform().InjectInput(Pointer);
+    Editor.Yard.GetEngine().GetPlatform().InjectOpenedFile("/art/rock.png");
+    Editor.Step(2);
+    CHECK_FALSE(Editor.HasDialog());
+    Editor.Enter();
+    Editor.StepUntil([&] {
+        return Editor.Reached("look at this\n/art/rock.png");
+    });
 }
 
 TEST_CASE("The AI agent is chosen from a list and changes only after a yes", "[editor][ai_chat]") {

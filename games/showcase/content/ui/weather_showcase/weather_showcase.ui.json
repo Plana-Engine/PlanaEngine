@@ -80,7 +80,7 @@
           "parent": "title_band"
         },
         "Text": {
-          "key": "weather.Rain",
+          "key": "weather.rain",
           "style": "material_title"
         },
         "TextLayout": {
@@ -122,7 +122,7 @@
           "parent": "note_band"
         },
         "Text": {
-          "key": "weather.Rain.note",
+          "key": "weather.rain.note",
           "style": "material_note"
         },
         "TextLayout": {

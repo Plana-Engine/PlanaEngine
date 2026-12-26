@@ -75,7 +75,7 @@ void AiChatUndo::Forget() {
 }
 
 void AiChatUndo::EndWorldEdits() {
-    Commands.GetUndoStack().EndGroup(ChatSource());
+    Commands.EndUndoGroup(ChatSource());
 }
 
 void AiChatUndo::KeepFilesWrittenByPerson() {
@@ -197,6 +197,9 @@ void AiChatUndo::DeleteCopies(const agent::AiChatCodeCheckpoint& Checkpoint) con
 }
 
 void AiChatUndo::Save() {
+    if (RepositoryRoot.empty()) {
+        return;
+    }
     std::vector<agent::AiChatCodeCheckpoint> Checkpoints;
     for (const Reply& Ended : Replies) {
         if (Ended.Code.has_value()) {
@@ -283,7 +286,8 @@ std::string AiChatUndo::Describe() const {
     if (ParticleEffects > 0u) {
         Parts.push_back(Shell.Translate("editor.chat.undo_effects", {{"count", ParticleEffects}}));
     }
-    if (Next->Code.has_value()) {
+    const bool TakesFiles = Next->Code.has_value();
+    if (TakesFiles) {
         Parts.push_back(
             Next->Code->HeadMoved ? Shell.Translate("editor.chat.undo_files_committed")
                                   : Shell.Translate("editor.chat.undo_files", {{"count", Next->Code->Changed.size()}})
@@ -292,6 +296,9 @@ std::string AiChatUndo::Describe() const {
     std::string Text = Shell.Translate(LastReplyChangedNothing ? "editor.chat.undo_earlier" : "editor.chat.undo_last");
     for (std::size_t Index = 0; Index < Parts.size(); ++Index) {
         Text += (Index == 0u ? " " : ", ") + Parts[Index];
+    }
+    if (TakesFiles) {
+        Text += "\n" + Shell.Translate("editor.chat.undo_not_local");
     }
     return Text;
 }

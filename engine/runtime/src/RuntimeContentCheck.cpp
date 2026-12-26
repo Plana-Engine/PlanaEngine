@@ -179,9 +179,7 @@ private:
     [[nodiscard]] bool Exists(const std::string& Path) const {
         const std::string Cooked = Assets.ResolveCookedPath(Path);
         return Files.contains(Path) || (Cooked != Path && Vfs.Exists(Cooked)) ||
-            Assets.FindCookedModel(Path) != nullptr ||
-            std::ranges::contains(asset::BuiltinPrimitiveMeshPaths, std::string_view(Path)) ||
-            std::ranges::contains(asset::BuiltinMaterialPaths, std::string_view(Path));
+            Assets.FindCookedModel(Path) != nullptr || asset::IsBuiltinAssetPath(Path);
     }
 
     void CollectMissing(const core::Json& Value, std::set<std::string>& OutMissing) const {

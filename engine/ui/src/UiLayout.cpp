@@ -598,9 +598,9 @@ std::optional<core::Vec2> ProjectAnchor(
 
 bool IsOpened(LayoutWorld& World, world::EntityId Entity) {
     const world::EntityId Parent = ParentOf(World, Entity);
-    if (World.Has<TooltipComponent>(Entity)) {
+    if (const auto* Tooltip = World.TryGet<TooltipComponent>(Entity); Tooltip != nullptr) {
         const auto* Pointed = World.TryGet<InteractionRuntimeComponent>(Parent);
-        return Pointed != nullptr && Pointed->Value == UiInteraction::Hovered;
+        return Pointed != nullptr && Pointed->PointedSec > 0.0f && Pointed->PointedSec >= Tooltip->DelaySec;
     }
     if (World.Has<PopupComponent>(Entity)) {
         const auto* Dropdown = World.TryGet<DropdownRuntimeComponent>(Parent);

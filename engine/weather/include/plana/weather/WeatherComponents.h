@@ -11,45 +11,9 @@ namespace plana::weather {
 
 struct WeatherWriteKey;
 
-enum class WeatherKind : u8 {
-    Clear,
-    Cloudy,
-    Overcast,
-    Fog,
-    Rain,
-    Storm,
-    Snow,
-    Blizzard,
-    Sandstorm,
-};
-
 // The weather of a scene. Sky, light, fog, wet and snowy ground, rain and snow all follow from it.
+// Whole weathers to start from are prefabs: engine://prefabs/weather/.
 struct WeatherComponent {
-    WeatherKind Kind = WeatherKind::Clear;
-    f32 ChangeSec = 20.0f;
-
-    // A value that is set takes the place of the kind's own.
-    std::optional<f32> CloudCoverRatio;
-    std::optional<f32> CloudTransmittanceRatio;
-    std::optional<core::Vec3> CloudColor;
-    std::optional<f32> RainPerHourMm;
-    std::optional<f32> SnowPerHourMm;
-    std::optional<f32> FogDensityPerM;
-    std::optional<f32> DustDensityPerM;
-    std::optional<f32> WindSpeedMps;
-    std::optional<f32> LightningsPerSec;
-    // A value that is set takes the place of what rain and snow leave on the ground.
-    std::optional<f32> GroundWetnessRatio;
-    std::optional<f32> PuddleFillRatio;
-    std::optional<f32> SnowCoverRatio;
-
-    [[nodiscard]] bool operator==(const WeatherComponent&) const = default;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// What a kind of weather is made of. A change from one kind to another moves every value.
-struct WeatherConditions {
     f32 CloudCoverRatio = 0.0f;
     f32 CloudTransmittanceRatio = 0.5f;
     // The colour that light takes inside the clouds; its brightness does not count.
@@ -60,69 +24,20 @@ struct WeatherConditions {
     f32 DustDensityPerM = 0.0f;
     f32 WindSpeedMps = 0.0f;
     f32 LightningsPerSec = 0.0f;
+    // A value that is set takes the place of what rain and snow leave on the ground.
+    std::optional<f32> GroundWetnessRatio;
+    std::optional<f32> PuddleFillRatio;
+    std::optional<f32> SnowCoverRatio;
 
-    [[nodiscard]] bool operator==(const WeatherConditions&) const = default;
+    f32 ChangeSec = 20.0f;
+
+    [[nodiscard]] bool operator==(const WeatherComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The kind's own conditions with the values that the scene sets.
-[[nodiscard]] WeatherConditions ApplySetValues(const WeatherConditions& OfKind, const WeatherComponent& Scene) noexcept;
-[[nodiscard]] WeatherConditions Blend(const WeatherConditions& From, const WeatherConditions& To, f32 Share) noexcept;
-
 struct WeatherTuningParams {
     static constexpr std::string_view TuningName = "weather";
-
-    WeatherConditions Clear{};
-    WeatherConditions Cloudy{.CloudCoverRatio = 0.55f, .CloudTransmittanceRatio = 0.5f, .WindSpeedMps = 1.0f};
-    WeatherConditions Overcast{.CloudCoverRatio = 1.0f, .CloudTransmittanceRatio = 0.5f, .WindSpeedMps = 1.0f};
-    WeatherConditions Fog{
-        .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.75f,
-        .CloudColor = {0.70f, 1.00f, 1.50f},
-        .FogDensityPerM = 0.045f,
-        .WindSpeedMps = 0.8f,
-    };
-    WeatherConditions Rain{
-        .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.4f,
-        .CloudColor = {0.60f, 1.00f, 1.65f},
-        .RainPerHourMm = 8.0f,
-        .FogDensityPerM = 0.005f,
-        .WindSpeedMps = 2.5f,
-    };
-    WeatherConditions Storm{
-        .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.12f,
-        .CloudColor = {0.50f, 0.96f, 1.85f},
-        .RainPerHourMm = 40.0f,
-        .FogDensityPerM = 0.006f,
-        .WindSpeedMps = 8.0f,
-        .LightningsPerSec = 0.1f,
-    };
-    WeatherConditions Snow{
-        .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.72f,
-        .CloudColor = {0.82f, 1.00f, 1.32f},
-        .SnowPerHourMm = 2.0f,
-        .FogDensityPerM = 0.005f,
-        .WindSpeedMps = 0.7f,
-    };
-    WeatherConditions Blizzard{
-        .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.55f,
-        .CloudColor = {0.80f, 1.00f, 1.36f},
-        .SnowPerHourMm = 8.0f,
-        .FogDensityPerM = 0.03f,
-        .WindSpeedMps = 12.0f,
-    };
-    WeatherConditions Sandstorm{
-        .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.4f,
-        .CloudColor = {1.55f, 0.95f, 0.42f},
-        .DustDensityPerM = 0.07f,
-        .WindSpeedMps = 12.0f,
-    };
 
     f32 GroundWetSec = 20.0f;
     f32 GroundDrySec = 150.0f;
@@ -130,8 +45,6 @@ struct WeatherTuningParams {
     f32 PuddleDrySec = 300.0f;
     f32 SnowCoverSec = 90.0f;
     f32 SnowMeltSec = 150.0f;
-
-    [[nodiscard]] const WeatherConditions& Of(WeatherKind Kind) const noexcept;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -141,11 +54,10 @@ struct WeatherRuntimeComponent {
     using RuntimeOf = WeatherComponent;
 
     bool Started = false;
+    // What the scene asks for, and how long the change to it still takes.
     WeatherComponent Following{};
-    // How far the change of kind has come, from 0 to 1.
-    f32 ChangeFraction = 1.0f;
-    WeatherConditions ChangedFrom{};
-    WeatherConditions Now{};
+    f32 ChangeLeftSec = 0.0f;
+    WeatherComponent Now{};
 
     // Gusts and spells: how strong the wind and what falls are at this moment, around 1.
     f64 AgeSec = 0.0;
@@ -162,6 +74,11 @@ struct WeatherRuntimeComponent {
     core::Vec3 RainTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 SnowTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 AirTravelM{0.0f, 0.0f, 0.0f};
+    // The clouds of a closed sky never repeat and jump where this wraps, so it takes hours of wind to get there. Single
+    // clouds repeat many times on the way.
+    static constexpr f32 CloudTravelPeriodM = 360000.0f;
+    core::Vec3 CloudTravelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 CloudVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 RainVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 SnowVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 WindVelocityMps{0.0f, 0.0f, 0.0f};

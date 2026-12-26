@@ -26,6 +26,8 @@ What a person changed and what the AI changed land in the same history and are u
 - Env.
   Mixer: sets everything that lights the open scene in one place, such as the sun, sky, fog and toon shading, and is saved with the scene.
   Exposure, screen effects and depth of field are edited in Details with a camera selected.
+- A field that no longer has the value it started with shows an undo button.
+  It puts back the prefab's value, or the default.
 - Values that rarely change are inside the folded Advanced row.
   A search finds folded values too.
 - Project Settings: values all scenes share, such as rendering, input and physics, saved to the files in the `tuning` folder.
@@ -33,9 +35,12 @@ What a person changed and what the AI changed land in the same history and are u
   A search looks in every category, and picking a category narrows it down.
   In Input every action shows its keyboard and mouse keys and its gamepad buttons in two boxes.
   Press + and then a key or button to add it to the right box.
-  To remove a key or to add the left mouse button, type in the box (`Space, Mouse Left`).
+  To remove a key or to add the left mouse button, type in the box (`Space, Mouse Left`); the same goes for the Esc key.
+  Unsaved values have a *, and the Discard button puts back the values of the file.
+  For a new input action, ask the AI or write it into the file in the `tuning` folder.
 - AI Chat: gives work to the AI.
 - Content Browser: drag prefabs from it into the viewport.
+- A right click in the Outliner or the Content Browser lists what can be done with that item.
 - Output Log: the log of the engine and the game.
 - Changes: shows what is not saved yet, to save or discard one by one.
 - Timeline: plays the cutscenes of the scene while you edit, and records what you play to rewind to any moment.
@@ -141,6 +146,7 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 # Making things with the AI
 
 - Pick an agent in AI Chat, press Connect, and write what you want in your own words.
+- An Editor started from the engine's repository connects by itself.
 - The AI knows the open scene and the selected entity, so "make this a bit brighter" works.
 - When something looks wrong while you play, stopping and asking right away is the fastest way.
 - When the AI asks for permission, answer with the buttons in the chat.

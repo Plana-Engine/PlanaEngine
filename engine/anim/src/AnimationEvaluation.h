@@ -85,6 +85,7 @@ inline const AnimationUpperLayerDescription DefaultUpperLayer{};
 struct EvaluationWorkItem {
     world::EntityId Entity{};
     f32 EffectiveDeltaSec = 0.0f;
+    bool HeldByTools = false;
     const SkinnedMeshComponent* SkeletonMesh = nullptr;
     const AnimatorComponent* Animator = nullptr;
     const AnimationClipPlayerComponent* ClipPlayer = nullptr;

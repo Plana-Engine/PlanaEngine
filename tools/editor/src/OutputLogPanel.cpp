@@ -54,8 +54,12 @@ void OutputLogPanel::Update() {
     }
     ShownSequence = Last;
     // A search looks through everything kept, not only the newest lines.
-    const usize ShownLines = Search.empty() ? 500u : core::LogHistory::DefaultCapacity;
-    const core::LogHistoryReadResult Read = History.Read(ClearedAfter, core::LogLevel::Info, ShownLines);
+    // While a person reads further up, the first line stays, so that new lines do not push the others away.
+    const bool ReadsAbove = FirstShown.has_value() && !Editor.Shell.IsScrolledToEnd("output_log_rows");
+    const u64 After = ReadsAbove ? std::max(ClearedAfter, *FirstShown - 1u) : ClearedAfter;
+    const usize ShownLines = Search.empty() && !ReadsAbove ? 500u : core::LogHistory::DefaultCapacity;
+    const core::LogHistoryReadResult Read = History.Read(After, core::LogLevel::Info, ShownLines);
+    FirstShown = Read.Entries.empty() ? std::nullopt : std::optional(Read.Entries.front().Sequence);
     State.Rows.clear();
     ShownMessages.clear();
     State.Rows.reserve(Read.Entries.size());
@@ -91,12 +95,14 @@ void OutputLogPanel::ShowDetail(std::string Text) {
 void OutputLogPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.output_log_clear"_id) {
         ClearedAfter = Editor.RuntimePtr->GetLogHistory().GetLastSequence();
+        FirstShown.reset();
         ShownSequence.reset();
         ShowDetail({});
         return;
     }
     if (Action.Action == "editor.output_log_search"_id) {
         Search = Action.Text;
+        FirstShown.reset();
         ShownSequence.reset();
         return;
     }

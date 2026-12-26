@@ -33,6 +33,7 @@
 #include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
+#include "plana/world/DrawnSun.h"
 #include "plana/world/LightUnits.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
@@ -73,15 +74,10 @@ void PlaceViewerCamera(
 
 void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& Viewer) {
     Scene.CameraCutKey = MakeCameraCutKey(world::EntityId{}, Viewer.CutSerial);
-    Scene.Camera.WorldOrigin = Viewer.Pose.Position;
-    Scene.Camera.Forward = Viewer.Pose.GetForward();
-    Scene.Camera.Up = Viewer.Pose.GetUp();
-    Scene.Camera.Orthographic = false;
-    if (Viewer.FovY.has_value()) {
-        Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
-    }
-    Scene.Camera.FarPlane = std::max(Scene.Camera.FarPlane, Viewer.ReachM);
+    world::GlobalTransformComponent Pose{.Position = Viewer.Pose.Position, .Rotation = Viewer.Pose.Rotation};
+    Scene.Camera = MakeCameraData({.Pose = Pose, .Projection = Viewer.Lens}, Scene.Camera.AspectRatio);
     Scene.PostProcess.DepthOfField.Enabled = false;
+    Scene.PostProcess.MotionBlur.Enabled = false;
 }
 
 render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
@@ -344,32 +340,24 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
 }
 
 void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
+    const world::EntityId Sun = world::FindDrawnSun(Context.ActiveWorld);
+    if (!Sun.IsValid()) {
+        return;
+    }
     render::RenderScene& Scene = Context.Scene;
-    std::optional<core::Uuid> Sun;
-    EachVisible<world::DirectionalLightComponent>(
-        Context,
-        [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& LightTransform,
-            const world::DirectionalLightComponent& Light) {
-            // Entity ids change when a scene is loaded again; uuids do not.
-            const core::Uuid Id = Context.ActiveWorld.GetUuid(Entity);
-            if (Sun.has_value() && *Sun < Id) {
-                return;
-            }
-            Sun = Id;
-            const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Entity);
-            const core::Quat Rotation =
-                (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
-            const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
-            Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
-            Scene.Environment.SunColor = SunColor;
-            Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-            Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
-            Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
-            Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-            Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-        }
-    );
+    const auto& Light = Context.ActiveWorld.Get<world::DirectionalLightComponent>(Sun);
+    const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Sun);
+    const core::Quat Rotation = (Keyed != nullptr && Keyed->RotationKeyed)
+        ? Keyed->Rotation
+        : Context.ActiveWorld.Get<world::GlobalTransformComponent>(Sun).Rotation;
+    const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
+    Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
+    Scene.Environment.SunColor = SunColor;
+    Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
+    Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
+    Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
+    Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+    Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
 }
 
 void ExtractRectLights(RenderExtractContext& Context, f32 Exposure) {
@@ -1630,6 +1618,10 @@ void ExtractWeather(RenderExtractContext& Context) {
     Context.Scene.Environment.CloudColor = Weather.Now.CloudColor;
     // The picture shows a moment between the last two ticks.
     const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
+    static_assert(
+        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % render::interop::CloudPatternPeriodM ==
+        0u
+    );
     constexpr f32 LightningLuxAtOneKm = 9000.0f;
     const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
     const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
@@ -1640,6 +1632,7 @@ void ExtractWeather(RenderExtractContext& Context) {
         .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
         .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
         .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
+        .CloudTravelM = Weather.CloudTravelM - (Weather.CloudVelocityMps * BehindSec),
         .RainVelocityMps = Weather.RainVelocityMps,
         .SnowVelocityMps = Weather.SnowVelocityMps,
         .WindVelocityMps = Weather.WindVelocityMps,
@@ -1689,6 +1682,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<SkyAtmosphereComponent>();
+    TargetWorld.RegisterComponent<SkyColorsComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
 
@@ -1818,14 +1812,18 @@ render::RenderWind MakeWind(const RenderExtractContext& Context, const world::En
     Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
     Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
     if (const auto* const Atmosphere = Context.ActiveWorld.TryGet<SkyAtmosphereComponent>(Entity)) {
+        const auto* const Colors = Context.ActiveWorld.TryGet<SkyColorsComponent>(Entity);
+        const core::Degrees SunHeight =
+            core::ToDegrees(core::Radians{std::asin(std::clamp(Context.Scene.SunDirection.y, -1.0f, 1.0f))});
         const render::RenderSkyAtmosphereSettings Air{
             .HazeScale = Atmosphere->HazeScale,
             .GroundHeightM = Atmosphere->GroundHeightM,
+            .Colors = Colors != nullptr ? Colors->AtSunHeight(SunHeight) : render::RenderSkyColorFactors{},
         };
         Drawn.SkyAtmosphere = Air;
         // The sky is lit by the same sun as the ground, but from above the air.
         Drawn.IblIntensity = Drawn.SunIntensity;
-        Drawn.SunColor *=
+        Drawn.SunColor *= Air.Colors.SunlightFactor *
             render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
     }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);

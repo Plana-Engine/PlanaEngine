@@ -38,6 +38,8 @@ struct EditorConfig {
     bool RelaunchAfterCrash = false;
     // The run this one was started for by RelaunchAfterCrash.
     std::optional<u32> CrashedProcess;
+    // The run before a rebuild and restart hung while it quit and had to be stopped.
+    bool StoppedRestartedProcess = false;
     // Where this person's Editor Preferences are kept, outside any project; empty = they last for this session only.
     std::string PreferencesFile;
     // This person's system languages, best first; the Editor starts in the first one it has.
@@ -100,6 +102,8 @@ public:
     [[nodiscard]] std::optional<ui::UiNodeRect> FindShellNode(std::string_view Name) const;
     // The status bar's text.
     [[nodiscard]] std::string GetStatusText() const;
+    // Says in the status bar how something outside the Editor went.
+    void ShowOutcome(const core::Result<std::string>& Outcome);
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;
 
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;

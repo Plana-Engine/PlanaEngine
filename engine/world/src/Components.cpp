@@ -55,7 +55,10 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
                 core::Replicated{.DecidedBy = core::FieldDecider::Owner}
             )
             .Transient()
-            .Describe("Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once")
+            .Describe(
+                "Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once, and a "
+                "kinematic body is put there instead of pushing what lies between"
+            )
             .Build();
     return Description;
 }
@@ -400,6 +403,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field("ApertureFStop", &DepthOfFieldComponent::ApertureFStop)
             .Describe("Lens aperture f-number (smaller = shallower depth of field)")
             .Range(0.5, 64.0)
+            .SliderRange(0.5, 22.0)
             .Step(0.1)
             .Field("SensorHeightMm", &DepthOfFieldComponent::SensorHeightMm)
             .Describe("Sensor height in millimeters (24 = full frame)")
@@ -851,6 +855,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
         core::TypeBuilder<SequencePlayerRuntimeComponent>(
             "Play state, time, length and load state runtime.sequences computed (runtime only)"
         )
+            .Field("Sequence", &SequencePlayerRuntimeComponent::Sequence)
             .Field("Playing", &SequencePlayerRuntimeComponent::Playing)
             .Field("Started", &SequencePlayerRuntimeComponent::Started)
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)

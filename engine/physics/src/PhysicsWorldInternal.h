@@ -317,6 +317,7 @@ struct TrackedBodyRecord {
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
+    u32 LastTeleportSerial = 0;
     bool KinematicMoving = false;
     u64 StepsWhenAdded = 0;
 

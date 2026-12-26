@@ -1,0 +1,20 @@
+{
+  "schema_version": 5,
+  "scene_name": "blizzard",
+  "entities": [
+    {
+      "name": "Weather",
+      "components": {
+        "Transform": {},
+        "Weather": {
+          "cloud_color": [0.8, 1.0, 1.36],
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.55,
+          "fog_density_per_m": 0.03,
+          "snow_per_hour_mm": 8.0,
+          "wind_speed_mps": 12.0
+        }
+      }
+    }
+  ]
+}

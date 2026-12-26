@@ -34,7 +34,7 @@ void RemapEntityLinks(
     core::Json& Value,
     const World& Source,
     const std::map<std::string, std::string, std::less<>>& Renamed,
-    std::string& OutOutside
+    core::Uuid& OutOutside
 ) {
     if (Value.IsArray()) {
         for (core::Json& Child : Value.Elements()) {
@@ -57,9 +57,15 @@ void RemapEntityLinks(
     }
     if (const auto Found = Renamed.find(*Text); Found != Renamed.end()) {
         Value = Found->second;
-    } else if (OutOutside.empty() && Source.FindEntityByUuid(*Id).IsValid()) {
-        OutOutside = *Text;
+    } else if (!OutOutside.IsValid() && Source.FindEntityByUuid(*Id).IsValid()) {
+        OutOutside = *Id;
     }
+}
+
+// The name a person sees, or the uuid of an entity without one.
+[[nodiscard]] std::string LabelOf(const World& Source, const core::Uuid& Id) {
+    const auto* const Name = Source.TryGet<NameComponent>(Source.FindEntityByUuid(Id));
+    return std::format("'{}'", Name != nullptr && !Name->Name.empty() ? Name->Name : Id.ToString());
 }
 
 std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
@@ -316,8 +322,9 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 std::format(
-                    "entity {} belongs to a prefab instance; prefabs cannot hold other prefabs yet",
-                    Id.ToString()
+                    "{} belongs to a prefab instance, and a prefab cannot hold another one yet: unpack the instance "
+                    "first (prefab_unpack)",
+                    LabelOf(Source, Id)
                 )
             );
         }
@@ -332,19 +339,20 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
                                                 : core::Json::MakeObject();
         if (Entity == Root) {
             Kept.Erase("ChildOf");
-            if (Kept.Contains("Transform")) {
-                Kept["Transform"] = core::Json::MakeObject();
+            // A new instance has the size and direction this one was given; each stands where it is put.
+            if (core::Json* const Transform = Kept.Find("Transform")) {
+                Transform->Erase("position");
             }
         }
-        std::string Outside;
+        core::Uuid Outside;
         RemapEntityLinks(Kept, Source, Renamed, Outside);
-        if (!Outside.empty()) {
+        if (Outside.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "entity {} refers to entity {} outside the selection; a prefab can only link inside itself",
-                    Source.GetUuid(Entity).ToString(),
-                    Outside
+                    "{} refers to {} outside the selection; a prefab can only link inside itself",
+                    LabelOf(Source, Source.GetUuid(Entity)),
+                    LabelOf(Source, Outside)
                 )
             );
         }
@@ -364,6 +372,7 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
     if (!Source.GetRequiredGameModule().empty()) {
         Prefab["required_game_module"] = Source.GetRequiredGameModule();
     }
+    SceneSerializer::DropDefaultFields(Source, Prefab);
     return Prefab;
 }
 
@@ -484,8 +493,8 @@ core::Result<void> CheckPartStaysInInstance(
     return core::Fail(
         core::ErrorCode::Refused,
         std::format(
-            "entity {} is a part of an instance of '{}', which every instance shares: {}",
-            Source.GetUuid(Part).ToString(),
+            "{} is a part of an instance of '{}', which every instance shares: {}",
+            LabelOf(Source, Source.GetUuid(Part)),
             Instance->Prefab.GetPath(),
             Problem
         )
@@ -521,9 +530,9 @@ core::Result<void> CheckPartsCanGo(const World& Source, std::span<const EntityId
                 return core::Fail(
                     core::ErrorCode::Refused,
                     std::format(
-                        "entity {} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
+                        "{} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
                         "that first",
-                        PartText,
+                        LabelOf(Source, Source.GetUuid(Part)),
                         Instance->Prefab.GetPath(),
                         Link,
                         Whole.StringOr("name")
@@ -570,13 +579,21 @@ core::Result<core::Json> CopyEntities(const World& Source, std::span<const Entit
 
 core::Result<EntityCopies> PasteEntities(World& Target, const core::Json& Copied, EntityId ParentOfOrphans) {
     std::map<std::string, std::string, std::less<>> Renamed;
+    std::set<core::Uuid> Listed;
     for (const core::Json& Entity : Copied["entities"].Elements()) {
-        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entity.StringOr("uuid"));
+        const std::string Text = Entity.StringOr("uuid");
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Text);
         if (!Id.has_value() || !Entity["components"].IsObject()) {
             return core::Fail(core::ErrorCode::InvalidData, "a copied entity has no uuid or no components");
         }
+        if (!Listed.insert(*Id).second) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("the entity '{}' is copied twice", Text));
+        }
         const core::Uuid CopyId = core::Uuid::NewRandom();
-        const bool Added = Renamed.try_emplace(Id->ToString(), CopyId.ToString()).second;
+        const auto [Place, Added] = Renamed.try_emplace(Id->ToString(), CopyId.ToString());
+        // The copy may write its UUIDs in upper case, and its links in the same way.
+        const std::string NewText = Place->second;
+        Renamed.try_emplace(Text, NewText);
         const std::string Prefab = Entity["components"]["Prefab"].StringOr("path");
         const std::shared_ptr<const PrefabTemplate> Template =
             Added && !Prefab.empty() ? Target.GetPrefabs().Find(core::PrefabPath(core::PathText(Prefab))) : nullptr;

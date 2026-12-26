@@ -45,6 +45,9 @@ namespace {
     for (const core::Json& Change : Changes.Elements()) {
         Text += Text.empty() ? "" : ", ";
         Text += Change.StringOr("what");
+        if (Change.Contains("now")) {
+            Text += std::format(" {} \u2192 {}", Change.StringOr("in_file"), Change.StringOr("now"));
+        }
     }
     return Text;
 }
@@ -249,7 +252,7 @@ void ChangesPanel::DiscardAll() {
     DiscardEach(RowKind::Tuning, Others.Tunings);
     DiscardEach(RowKind::Material, Others.Materials);
     DiscardEach(RowKind::ParticleEffect, Others.ParticleEffects);
-    Undo.EndGroup(agent::EditSource::Human());
+    Editor.Commands->EndUndoGroup(agent::EditSource::Human());
     if (Done) {
         Editor.ShowStatus(
             Editor.Translate("editor.changes.discarded", {{"name", Editor.Translate("editor.changes.every_change")}})

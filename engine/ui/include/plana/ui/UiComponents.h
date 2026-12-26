@@ -376,6 +376,8 @@ struct InteractionRuntimeComponent {
     using WriteKey = UiWriteKey;
 
     UiInteraction Value = UiInteraction::None;
+    // How long the pointer has rested on it, also on a disabled one; 0 while it is held.
+    f32 PointedSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -398,6 +400,8 @@ struct SliderComponent {
     f32 Max = 1.0f;
     f32 Step = 0.0f;
     f32 Value = 0.0f;
+    // A drag goes on past both ends, so its numbers may lie outside Min and Max.
+    bool Endless = false;
     core::StringId Style;
 
     [[nodiscard]] f32 Clamp(f32 Asked) const noexcept;
@@ -426,6 +430,9 @@ struct PopupComponent {
 };
 
 struct MenuComponent {
+    // Opens at the pointer on a right click on a list row beside or below it, instead of by a click on itself.
+    bool AtPointer = false;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -439,6 +446,8 @@ struct MenuRuntimeComponent {
 };
 
 struct TooltipComponent {
+    f32 DelaySec = 0.4f;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -513,6 +522,10 @@ struct TextInputComponent {
     bool SelectOnClick = false;
     // Submitting empties the field and typing goes on, as in a chat.
     bool ClearOnSubmit = false;
+    // Lines wrap and Shift+Enter starts a new one.
+    bool MultiLine = false;
+    // Its text can be selected and copied only.
+    bool ReadOnly = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -538,7 +551,7 @@ struct TextInputRuntimeComponent {
     f64 CaretMovedSec = 0.0;
     f64 PressedSec = -1.0;
     // The pointer that placed the caret, until it moves: what a click selected stays selected.
-    f32 PressedPixels = -1.0f;
+    core::Vec2 PressedPixels{-1.0f, -1.0f};
     // What the field held before each edit since editing began, and what an undo took back.
     std::vector<TextInputState> UndoStates;
     std::vector<TextInputState> RedoStates;
@@ -629,6 +642,7 @@ enum class UiBindTarget : u8 {
     Visibility,
     CheckboxChecked,
     SliderValue,
+    SliderEndless,
     DropdownSelected,
     TextInputText,
     WorldAnchor,
