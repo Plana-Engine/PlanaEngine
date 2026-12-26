@@ -3,10 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::Result;
+use crate::format::VideoHeader;
 use crate::files::{self, CookedFile, MODEL_EXTENSIONS, path_text};
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::json::Json;
-use crate::{audio, bail, fbx, json_object, log, material, texture, vmd};
+use crate::{audio, bail, fbx, json_object, log, material, sea_shore, texture, video, vmd, water_flow};
 use crate::vmd::VmdCookOptions;
 
 pub const USAGE: &str = include_str!("usage.txt");
@@ -253,6 +254,86 @@ fn cook_vmd(options: &Options, file: &Path) -> std::result::Result<(), String> {
     Ok(())
 }
 
+fn cook_video(options: &Options, file: &Path) -> Result<()> {
+    let cooked = video::cook_video_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    let (key, path) = (&cooked.key, &cooked.cooked_path);
+    if options.print_json {
+        let mut report = json_object! {
+            "ok": true,
+            "video_key": key.clone(),
+            "cooked_path": path.clone(),
+            "skipped_up_to_date": cooked.fresh.is_none(),
+            "manifest_path": cooked.manifest_path,
+        };
+        if let Some(fresh) = cooked.fresh {
+            report.set("width", fresh.header.width);
+            report.set("height", fresh.header.height);
+            report.set("frame_count", fresh.frame_count);
+            report.set("duration_us", fresh.header.duration_us);
+        }
+        print_report(report);
+    } else if let Some(fresh) = cooked.fresh {
+        let VideoHeader { width, height, duration_us } = fresh.header;
+        let seconds = duration_us as f64 / 1e6;
+        let frames = fresh.frame_count;
+        log::info(&format!("Cooked video '{key}' -> {path} ({width}x{height}, {frames} frames, {seconds:.2} s)"));
+    } else {
+        log::info(&format!("Video '{key}' is already cooked from this source"));
+    }
+    Ok(())
+}
+
+fn cook_sea_shore(options: &Options, file: &Path) -> Result<()> {
+    let cooked = sea_shore::cook_sea_shore_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    let header = &cooked.header;
+    if options.print_json {
+        print_report(json_object! {
+            "ok": true,
+            "sea_shore_key": cooked.key,
+            "cooked_path": cooked.file.cooked_path,
+            "manifest_path": cooked.file.manifest_path,
+            "cell_count_x": header.cell_count_x,
+            "cell_count_z": header.cell_count_z,
+            "level_count": header.level_count,
+        });
+    } else {
+        log::info(&format!(
+            "Cooked sea shore '{}' -> {} ({} x {} cells, {} levels)",
+            cooked.key, cooked.file.cooked_path, header.cell_count_x, header.cell_count_z, header.level_count
+        ));
+    }
+    Ok(())
+}
+
+fn cook_water_flow(options: &Options, file: &Path) -> Result<()> {
+    let cooked = water_flow::cook_water_flow_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    let (key, path) = (&cooked.key, &cooked.cooked_path);
+    if options.print_json {
+        let mut report = json_object! {
+            "ok": true,
+            "water_flow_key": key.clone(),
+            "surface_mesh_key": cooked.surface_mesh_key,
+            "cooked_path": path.clone(),
+            "skipped_up_to_date": cooked.fresh.is_none(),
+            "manifest_path": cooked.manifest_path,
+        };
+        if let Some(fresh) = cooked.fresh {
+            report.set("cell_count_x", fresh.cell_count_x);
+            report.set("cell_count_z", fresh.cell_count_z);
+            report.set("simulated_sec", fresh.simulated_sec);
+        }
+        print_report(report);
+    } else if let Some(fresh) = cooked.fresh {
+        let (count_x, count_z, seconds) = (fresh.cell_count_x, fresh.cell_count_z, fresh.simulated_sec);
+        log::info(&format!(
+            "Cooked water flow '{key}' -> {path} ({count_x} x {count_z} cells, settled within {seconds:.0} s)"
+        ));
+    } else {
+        log::info(&format!("Water flow '{key}' is already cooked from this source"));
+    }
+    Ok(())
+}
+
 struct ModelSource {
     file: PathBuf,
     prefix: String,
@@ -358,6 +439,7 @@ fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>,
     let cooked = match extension.as_str() {
         ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file).map(|()| Vec::new()),
         ".png" | ".jpg" | ".jpeg" | ".tga" | ".hdr" | ".ies" => cook_image(options, file).map(|()| Vec::new()),
+        _ if video::is_video_extension(&extension) => cook_video(options, file).map(|()| Vec::new()),
         ".vmd" => return cook_vmd(options, file).map(|()| Vec::new()),
         _ if options.list_textures => {
             let textures = fbx::list_texture_files(file).map_err(|error| format!("Error: {error}"))?;
@@ -366,6 +448,8 @@ fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>,
             return Ok(Vec::new());
         }
         _ if material::is_material_file_name(&name) => cook_material(options, file),
+        _ if water_flow::is_water_flow_file_name(&name) => cook_water_flow(options, file).map(|()| Vec::new()),
+        _ if sea_shore::is_sea_shore_file_name(&name) => cook_sea_shore(options, file).map(|()| Vec::new()),
         _ => {
             let source = ModelSource { file: file.to_path_buf(), prefix: options.prefix.clone() };
             return cook_models(options, &[source]);

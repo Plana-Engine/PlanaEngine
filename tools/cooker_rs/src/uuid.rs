@@ -1,3 +1,4 @@
+use std::hash::{BuildHasher, RandomState};
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -19,6 +20,12 @@ fn split_mix64(state: u64) -> u64 {
 
 impl Uuid {
     /// An RFC 9562 version 5 UUID made from a name.
+    pub fn new_random() -> Self {
+        // The standard library seeds each RandomState from the system's random numbers.
+        let word = || RandomState::new().hash_one(0);
+        Self { high: word(), low: word() }
+    }
+
     pub fn from_name(name: &str) -> Self {
         let high = hash_string64(name);
         let low = name.bytes().fold(0xCBF2_9CE4_8422_2325 ^ name.len() as u64, |low, byte| {

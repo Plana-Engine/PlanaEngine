@@ -11,6 +11,16 @@ pub fn min<T: PartialOrd>(a: T, b: T) -> T {
 pub fn max<T: PartialOrd>(a: T, b: T) -> T {
     if a < b { b } else { a }
 }
+/// As C++ `std::clamp` does it: a NaN stays a NaN, and NaN limits do not limit.
+pub fn clamp(value: f32, low: f32, high: f32) -> f32 {
+    if value < low {
+        low
+    } else if high < value {
+        high
+    } else {
+        value
+    }
+}
 
 macro_rules! vector {
     ($name:ident, $scalar:ty, $count:literal, $($field:ident $index:literal),*) => {
