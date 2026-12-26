@@ -55,7 +55,10 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
                 core::Replicated{.DecidedBy = core::FieldDecider::Owner}
             )
             .Transient()
-            .Describe("Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once")
+            .Describe(
+                "Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once, and a "
+                "kinematic body is put there instead of pushing what lies between"
+            )
             .Build();
     return Description;
 }
