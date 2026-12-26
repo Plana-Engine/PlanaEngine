@@ -61,6 +61,7 @@ target_link_libraries(plana_runtime
         plana::asset
         plana::physics
         plana::anim
+        plana::cloth
         plana::particles
         plana::ui
         plana::video
