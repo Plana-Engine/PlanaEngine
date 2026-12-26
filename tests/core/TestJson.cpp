@@ -1,6 +1,7 @@
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -223,6 +224,16 @@ TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite f
     CHECK(Pair["pair"].Size() == 2u);
     CHECK(Json::MakeArray({Item}).Size() == 1u);
     CHECK(Json::MakeArray({Item})[0] == Item);
+}
+
+TEST_CASE("Json refuses text nested so deep that visiting it would use up the stack", "[core]") {
+    const auto Nested = [](plana::usize Levels) {
+        return std::string(Levels, '[') + std::string(Levels, ']');
+    };
+    CHECK(Json::Parse(Nested(256)).has_value());
+    const plana::core::Result<Json> TooDeep = Json::Parse(Nested(300'000));
+    REQUIRE_FALSE(TooDeep.has_value());
+    CHECK_THAT(TooDeep.error().Message, Catch::Matchers::ContainsSubstring("256 levels"));
 }
 
 TEST_CASE("Json index operators, element erase and StringOr", "[core]") {
