@@ -110,6 +110,37 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
     CHECK(PitchOf() == Catch::Approx(-30.0f));
 }
 
+TEST_CASE("A camera rig follows its start values until play begins", "[gameplay][camera]") {
+    using namespace plana;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-start-values")));
+    Engine.SetSimulationPaused(true);
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Target = World.Spawn("RigTarget");
+    World.AddOrReplace<world::TransformComponent>(Target);
+    const world::EntityId Camera = World.Spawn("RigCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera).Target = World.MakeRef(Target);
+    REQUIRE(Engine.StepFrame());
+
+    const auto EditAndRead = [&](f32 YawDeg, f32 ArmLengthM) {
+        auto& Rig = World.Get<gameplay::ThirdPersonCameraComponent>(Camera);
+        Rig.StartYawDeg = core::Degrees{YawDeg};
+        Rig.ArmLengthM = ArmLengthM;
+        REQUIRE(Engine.StepFrame());
+        return World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera);
+    };
+    const gameplay::ThirdPersonCameraRuntimeComponent Edited = EditAndRead(90.0f, 6.0f);
+    CHECK(Edited.OrbitYawDeg.Value == 90.0f);
+    CHECK(Edited.CurrentArmLengthM == Catch::Approx(6.0f));
+
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    CHECK(EditAndRead(-90.0f, 6.0f).OrbitYawDeg.Value == 90.0f);
+}
+
 TEST_CASE("Look input turns a camera rig only on ticks that move", "[gameplay][camera]") {
     using namespace plana;
 

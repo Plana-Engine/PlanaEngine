@@ -1,6 +1,6 @@
 // Rewind keyframes: every few seconds of a recorded play the runtime saves everything the next tick reads, so a
-// rewind restores the nearest one before the target and replays only the ticks after it. The result is the same as
-// replaying from the scene start, which stays the way back when no keyframe fits.
+// rewind restores the nearest one before the target and replays only the ticks after it. One also holds the edits made
+// before it, which replaying from the scene start, the way back when no keyframe fits, leaves out.
 
 #include <format>
 #include <memory>
@@ -23,9 +23,8 @@ constexpr usize MaxKeyframes = 32;
 }  // namespace
 
 void Runtime::Impl::CaptureKeyframeIfDue() {
-    // A keyframe after an unrepeated change would hold what replaying from the scene start can't reproduce.
     if (Config.InputRecording != InputRecordingMode::InputAndKeyframes || Recording.StartPending ||
-        Replay.Phase == ReplayPhase::Rewinding || !Recording.Recorded.UnrepeatedChanges.empty()) {
+        Replay.Phase == ReplayPhase::Rewinding) {
         return;
     }
     const f64 LastSec = Recording.Keyframes.empty() ? 0.0 : Recording.Keyframes.back()->SimTimeSec;
@@ -118,7 +117,9 @@ std::optional<usize> Runtime::Impl::RestoreKeyframeBefore(u64 EndTick) {
     UntilKeyframe.Ticks.KeepFirst(From.Tick);
     UntilKeyframe.OtherPlayerTicks.KeepFirst(From.Tick);
     UntilKeyframe.RepeatedChanges.resize(From.RepeatedChanges);
-    UntilKeyframe.UnrepeatedChanges.clear();
+    std::erase_if(UntilKeyframe.UnrepeatedChanges, [&From](const UnrepeatedChange& Change) {
+        return Change.SimTick >= From.SimTicksExecuted;
+    });
     Recording = InputRecordingState{
         .StartPending = false,
         .Recorded = std::move(UntilKeyframe),

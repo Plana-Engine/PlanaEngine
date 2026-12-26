@@ -11,11 +11,13 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
 #include "plana/agent/UnsavedEditsFile.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/core/Utf8Text.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
@@ -182,32 +184,26 @@ core::Result<core::Json> HandleSceneLoad(EditorCommandRegistry& Commands, const 
     return Response;
 }
 
-// Saving the scene also writes the prefab files its edited instances come from.
-[[nodiscard]] std::vector<std::string> ListPrefabFilesOfSave(
-    const runtime::Runtime& TargetRuntime,
-    std::span<const core::Uuid> Picked
-) {
-    const world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
-    world::SceneEditSet Saved = Picked.empty() ? SceneEdits : world::SceneEditSet{};
-    for (const core::Uuid& Id : Picked) {
-        Saved.SetEntityEdits(Id, *SceneEdits.FindEntityEdits(Id));
-    }
-    const core::Result<std::vector<world::PrefabPatchBack>> Planned =
-        world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Saved);
-    std::vector<std::string> Paths;
-    if (Planned) {
-        for (const world::PrefabPatchBack& Patch : *Planned) {
-            Paths.push_back(Patch.Prefab.GetPath());
-        }
-    }
-    return Paths;
-}
-
 struct EntityEditLine {
     std::string What;
     std::string Component;
     std::string Field;
+    core::Json Now;
 };
+
+// As text, and only as much of it as fits in a list.
+[[nodiscard]] std::string DescribeValue(const core::Json& Value) {
+    constexpr usize MaxBytes = 80;
+    return core::ShortenUtf8(core::ToCompactJsonText(Value), MaxBytes);
+}
+
+[[nodiscard]] core::Json ReadSavedField(const world::World* Saved, const core::Uuid& Id, const EntityEditLine& Line) {
+    const world::IComponentPool* const Pool = Saved != nullptr ? Saved->FindPoolByName(Line.Component) : nullptr;
+    const world::EntityId InFile = Pool != nullptr ? Saved->FindEntityByUuid(Id) : world::EntityId{};
+    return InFile.IsValid() && Pool->Contains(InFile)
+        ? Pool->SerializeEntityJson(InFile, core::FieldFilter::Saved).value_or(core::Json())[Line.Field]
+        : core::Json();
+}
 
 [[nodiscard]] std::vector<EntityEditLine> ListEditLines(const world::SceneEditSet::EntityEdits& Edits) {
     if (Edits.Spawned) {
@@ -229,6 +225,7 @@ struct EntityEditLine {
                 .What = std::format("{}.{}", Component, Field),
                 .Component = Component,
                 .Field = Field,
+                .Now = Value,
             });
         }
     }
@@ -267,7 +264,7 @@ core::Result<core::Json> HandleSceneSave(EditorCommandRegistry& Commands, const 
     UndoStep* const Step = Commands.GetUndoStack().TryGetOpenStep(Commands.GetRunningSource());
     std::vector<std::string> PrefabFiles;
     if (Step != nullptr) {
-        PrefabFiles = ListPrefabFilesOfSave(TargetRuntime, *Picked);
+        PrefabFiles = TargetRuntime.ListPrefabFilesOfSave(*Picked);
         for (const std::string& File : PrefabFiles) {
             Step->BeforePrefabFileWrite(TargetRuntime.GetVfs(), File);
         }
@@ -308,6 +305,7 @@ core::Result<core::Json> HandleSceneSave(EditorCommandRegistry& Commands, const 
 core::Result<core::Json> HandleSceneChanges(EditorCommandRegistry& Commands, const SceneChangesParams&) {
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     const world::World& SourceWorld = TargetRuntime.GetWorld();
+    const world::World* const Saved = TargetRuntime.FindSavedScene();
     core::Json Entities = core::Json::MakeArray();
     for (const auto& [Id, Edits] : TargetRuntime.GetSceneEdits().GetEntityEdits()) {
         core::Json Changes = core::Json::MakeArray();
@@ -316,6 +314,10 @@ core::Result<core::Json> HandleSceneChanges(EditorCommandRegistry& Commands, con
             if (const EditSource* const Editor =
                     Commands.GetUndoStack().FindLastEditor(TargetRuntime, Id, Line.Component, Line.Field)) {
                 Change["by"] = Editor->GetKind() == EditSource::Kind::Agent ? "agent" : "person";
+            }
+            if (!Line.Field.empty()) {
+                Change["in_file"] = DescribeValue(ReadSavedField(Saved, Id, Line));
+                Change["now"] = DescribeValue(Line.Now);
             }
             Changes.PushBack(std::move(Change));
         }

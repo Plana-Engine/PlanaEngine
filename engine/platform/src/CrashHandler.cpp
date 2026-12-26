@@ -29,6 +29,7 @@
 // clang-format on
 
 #include <DbgHelp.h>
+#include <WtsApi32.h>
 #include <crtdbg.h>
 
 #include <csignal>
@@ -124,6 +125,7 @@ struct CrashHandlerGlobals {
     CrashValue<std::string> ReportPathStart;
     CrashValue<std::string> Note;
     CrashValue<PreparedRelaunch> Relaunch;
+    CrashValue<std::string> Notice;
     std::atomic<const char*> TerminateReason{nullptr};
     std::atomic<bool> Handling{false};
 };
@@ -374,12 +376,39 @@ std::string DescribeException(const EXCEPTION_RECORD& Record) {
     }
 }
 
-void RelaunchAfterCrash() {
-    if (const PreparedRelaunch& Relaunch = GetGlobals().Relaunch.Get(); Relaunch.has_value()) {
-        if (const core::Result<void> Started = LaunchProcess(*Relaunch); !Started) {
-            PrintToStandardError(std::format("[FATAL][Crash] not started again: {}\n", Started.error().Message));
-        }
+[[nodiscard]] bool RelaunchAfterCrash() {
+    const PreparedRelaunch& Relaunch = GetGlobals().Relaunch.Get();
+    if (!Relaunch.has_value()) {
+        return false;
     }
+    const core::Result<void> Started = LaunchProcess(*Relaunch);
+    if (!Started) {
+        PrintToStandardError(std::format("[FATAL][Crash] not started again: {}\n", Started.error().Message));
+    }
+    return Started.has_value();
+}
+
+// Windows shows the box for the process, which ends without waiting for an answer.
+void ShowCrashNotice(std::string_view ReportPath) {
+    const std::string& Notice = GetGlobals().Notice.Get();
+    if (Notice.empty()) {
+        return;
+    }
+    std::wstring Title = L"Plana Engine";
+    std::wstring Text = Utf8ToPath(std::format("{}\n\n{}", Notice, ReportPath)).wstring();
+    DWORD Answer = 0;
+    WTSSendMessageW(
+        WTS_CURRENT_SERVER_HANDLE,
+        WTS_CURRENT_SESSION,
+        Title.data(),
+        static_cast<DWORD>(Title.size() * sizeof(wchar_t)),
+        Text.data(),
+        static_cast<DWORD>(Text.size() * sizeof(wchar_t)),
+        MB_OK | MB_ICONERROR,
+        0,
+        &Answer,
+        FALSE
+    );
 }
 
 // The minidump comes first: the steps after it use the heap, which may be broken.
@@ -412,8 +441,8 @@ void ReportCrash(std::string_view AbortReason, EXCEPTION_POINTERS* Exception) {
     Report += std::format("[FATAL][Crash] report: {}\n", TextPath.View());
     PrintToStandardError(Report);
     WriteTextFile(Utf8ToPath(TextPath.View()), Report);
-    if (IsDebuggerPresent() == FALSE) {
-        RelaunchAfterCrash();
+    if (IsDebuggerPresent() == FALSE && !RelaunchAfterCrash()) {
+        ShowCrashNotice(TextPath.View());
     }
 }
 
@@ -636,6 +665,10 @@ std::string GetCrashReportDirectory() {
 
 void SetCrashReportNote(std::string Note) {
     GetGlobals().Note.Set(std::move(Note));
+}
+
+void SetCrashNotice(std::string Text) {
+    GetGlobals().Notice.Set(std::move(Text));
 }
 
 void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request) {

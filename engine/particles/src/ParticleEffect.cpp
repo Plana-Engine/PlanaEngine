@@ -340,6 +340,12 @@ core::Result<ParticleEffectDescription> ParseParticleEffect(const core::Json& Ro
     return Effect;
 }
 
+bool GivesLight(const ParticleEffectDescription& Effect) {
+    return std::ranges::any_of(Effect.Emitters, [](const ParticleEmitterDescription& Emitter) {
+        return Emitter.Render.EmissiveNits > 0.0f || Emitter.Render.BlendMode == ParticleBlendMode::Additive;
+    });
+}
+
 core::Result<ParticleEffectDescription> ParticleEffectFormat::Parse(const core::Json& Root, std::string_view Path) {
     return ParseParticleEffect(Root, Path);
 }

@@ -167,6 +167,7 @@
           "style": "row"
         },
         "Slider": {
+          "endless": true,
           "max": 1,
           "min": 0,
           "style": "editor_slider"

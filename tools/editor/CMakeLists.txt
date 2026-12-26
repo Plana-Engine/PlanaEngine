@@ -5,12 +5,14 @@ add_library(plana_editor_lib STATIC
     src/ChangesPanel.cpp
     src/ColorModel.cpp
     src/ContentBrowser.cpp
+    src/ContentKind.cpp
     src/CrashRelaunch.cpp
     src/DetailsPanel.cpp
     src/DialogPanel.cpp
     src/EditorApp.cpp
     src/EditorContext.cpp
     src/EditorKeymap.cpp
+    src/EditorLayout.cpp
     src/EditorPreferences.cpp
     src/EditorSessionActions.cpp
     src/EditorSessionCapture.cpp
@@ -18,6 +20,7 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionCreate.cpp
     src/EditorSessionDialogs.cpp
     src/EditorSessionFields.cpp
+    src/EditorSessionLayout.cpp
     src/EditorSessionGizmo.cpp
     src/EditorSessionMenus.cpp
     src/EditorSessionParticles.cpp
@@ -26,11 +29,13 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionViewport.cpp
     src/EditorShell.cpp
     src/EntityLinkPicker.cpp
+    src/EntityNotes.cpp
     src/EntityRows.cpp
     src/EntitySelection.cpp
     src/EnvironmentMixerPanel.cpp
     src/FieldRows.cpp
     src/FilePathText.cpp
+    src/FileImports.cpp
     src/FileWindow.cpp
     src/GitCheckout.cpp
     src/HelpPanel.cpp

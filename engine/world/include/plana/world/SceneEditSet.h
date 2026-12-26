@@ -58,6 +58,8 @@ public:
     void RecordDestroyed(const World& SourceWorld, EntityId Entity);
     void RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name);
     void RecordDiscarded(const core::Uuid& EntityUuid);
+    // Drops what the entity's edits set to the value Saved, the scene as its file has it, holds already.
+    void ForgetUnchanged(const World& Saved, const core::Uuid& EntityUuid);
 
     [[nodiscard]] bool IsEmpty() const noexcept {
         return Entities.empty();

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <deque>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -34,6 +35,8 @@ constexpr std::array TextEditKeys = {
     KeyCode::Delete,
     KeyCode::Left,
     KeyCode::Right,
+    KeyCode::Up,
+    KeyCode::Down,
     KeyCode::Home,
     KeyCode::End,
     KeyCode::Enter,
@@ -310,6 +313,19 @@ constexpr AnalogKeyThresholds StickKey{.Press = 0.5f, .Release = 0.4f};
 
 }  // namespace
 
+KeyCode ReadKeyLabel(KeyCode Place) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Place <= KeyCode::KeyZ) {
+        const auto Scancode = static_cast<SDL_Scancode>(SDL_SCANCODE_A + static_cast<i32>(Place));
+        const SDL_Keycode Printed = SDL_GetKeyFromScancode(Scancode, SDL_KMOD_NONE, false);
+        if (Printed >= SDLK_A && Printed <= SDLK_Z) {
+            return static_cast<KeyCode>(Printed - SDLK_A);
+        }
+    }
+#endif
+    return Place;
+}
+
 namespace {
 
 // Frames of input that code made, waiting for the frame that takes them.
@@ -383,6 +399,8 @@ struct Platform::ImplState {
 
     std::mutex OpenedFilesMutex;
     std::vector<std::string> OpenedFiles;
+    std::vector<std::string> PickedFiles;
+    std::optional<std::string> OpenDialogError;
     std::string OpenDialogFilterName;
     std::string OpenDialogExtensions;
 
@@ -419,6 +437,8 @@ struct Platform::ImplState {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
+    // Where the window goes when it leaves the maximized state.
+    WindowPlacement UnmaximizedPlacement{};
     SDL_DialogFileFilter OpenDialogFilter{};
     struct OpenedGamepad {
         SDL_Gamepad* Handle = nullptr;
@@ -496,6 +516,33 @@ struct Platform::ImplState {
         }
     }
 
+    void ReadUnmaximizedPlacement() {
+        WindowPlacement& Read = UnmaximizedPlacement;
+        SDL_GetWindowPosition(SdlWindow, &Read.X, &Read.Y);
+        SDL_GetWindowSize(SdlWindow, &Read.Width, &Read.Height);
+    }
+
+    void PlaceWindow(const WindowPlacement& Asked) {
+        const SDL_Rect Rect{.x = Asked.X, .y = Asked.Y, .w = Asked.Width, .h = Asked.Height};
+        SDL_Rect Room{};
+        if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForRect(&Rect), &Room)) {
+            return;
+        }
+        i32 Top = 0;
+        i32 Left = 0;
+        i32 Bottom = 0;
+        i32 Right = 0;
+        SDL_GetWindowBordersSize(SdlWindow, &Top, &Left, &Bottom, &Right);
+        UnmaximizedPlacement.Width = std::min(Asked.Width, Room.w - Left - Right);
+        UnmaximizedPlacement.Height = std::min(Asked.Height, Room.h - Top - Bottom);
+        const i32 LastX = Room.x + Room.w - Right - UnmaximizedPlacement.Width;
+        const i32 LastY = Room.y + Room.h - Bottom - UnmaximizedPlacement.Height;
+        UnmaximizedPlacement.X = std::clamp(Asked.X, Room.x + Left, LastX);
+        UnmaximizedPlacement.Y = std::clamp(Asked.Y, Room.y + Top, LastY);
+        SDL_SetWindowSize(SdlWindow, UnmaximizedPlacement.Width, UnmaximizedPlacement.Height);
+        SDL_SetWindowPosition(SdlWindow, UnmaximizedPlacement.X, UnmaximizedPlacement.Y);
+    }
+
     void RefreshPixelSize() {
         i32 PixelWidth = 0;
         i32 PixelHeight = 0;
@@ -514,10 +561,10 @@ struct Platform::ImplState {
 
     void RecordKeyEvent(const SDL_KeyboardEvent& Key, bool Down, InputFrame& Frame) {
         const KeyCode MappedKey = MapSdlScancodeToKeyCode(Key.scancode);
-        if (Down && TextInputOn && IsTextEditKey(MappedKey)) {
-            Text.Presses.push_back(
-                TextEditKeyPress{
-                    .Key = MappedKey,
+        if (const KeyCode Label = ReadKeyLabel(MappedKey); Down && TextInputOn && IsTextEditKey(Label)) {
+            Text.Edits.push_back(
+                TextEdit{
+                    .Key = Label,
                     .Shift = (Key.mod & SDL_KMOD_SHIFT) != 0,
                     .Control = (Key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
                     .Alt = (Key.mod & SDL_KMOD_ALT) != 0,
@@ -528,6 +575,9 @@ struct Platform::ImplState {
             SetKeyboardMouseKey(MappedKey, Down);
             if (!Key.repeat) {
                 Frame.RecordKeyEvent(MappedKey, Down);
+                if (Down && !IsModifierKey(MappedKey)) {
+                    Frame.KeysDownAtPress = KeyboardMouseKeysDown;
+                }
             }
         }
     }
@@ -729,6 +779,8 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
         return core::Fail(core::ErrorCode::DeviceLost, Reason);
     }
 
+    Impl->ReadUnmaximizedPlacement();
+
     i32 ActualWidth = 0;
     i32 ActualHeight = 0;
     SDL_GetWindowSizeInPixels(Impl->SdlWindow, &ActualWidth, &ActualHeight);
@@ -874,7 +926,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
                 case SDL_EVENT_TEXT_INPUT:
                     if (Impl->TextInputOn && Event.text.text != nullptr) {
-                        Impl->Text.Typed.append(Event.text.text);
+                        Impl->Text.Type(Event.text.text);
                     }
                     break;
 
@@ -900,6 +952,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
                 case SDL_EVENT_DROP_FILE:
                     if (Event.drop.data != nullptr) {
+                        // The system holds back the motion while a file is dragged.
+                        Impl->PointerPosition = core::Vec2{Event.drop.x, Event.drop.y};
                         Impl->AddOpenedFile(Event.drop.data);
                     }
                     break;
@@ -1106,6 +1160,26 @@ GamepadFamily Platform::GetGamepadFamily() const noexcept {
     return GamepadFamily::Xbox;
 }
 
+void Platform::RaiseWindow() noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow == nullptr) {
+        return;
+    }
+    if ((SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_MINIMIZED) != 0) {
+        SDL_RestoreWindow(Impl->SdlWindow);
+    }
+    SDL_RaiseWindow(Impl->SdlWindow);
+#endif
+}
+
+void Platform::FlashWindow() noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow != nullptr) {
+        SDL_FlashWindow(Impl->SdlWindow, SDL_FLASH_UNTIL_FOCUSED);
+    }
+#endif
+}
+
 bool Platform::HasWindowFocus() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlWindow != nullptr) {
@@ -1121,6 +1195,63 @@ void Platform::SetWindowTitle([[maybe_unused]] const std::string& Title) noexcep
         SDL_SetWindowTitle(Impl->SdlWindow, Title.c_str());
     }
 #endif
+}
+
+std::optional<WindowPlacement> Platform::GetWindowPlacement() const noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow == nullptr) {
+        return std::nullopt;
+    }
+    const SDL_WindowFlags Flags = SDL_GetWindowFlags(Impl->SdlWindow);
+    if ((Flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIDDEN)) != 0) {
+        return std::nullopt;
+    }
+    const bool Maximized = (Flags & SDL_WINDOW_MAXIMIZED) != 0;
+    if (!Maximized) {
+        Impl->ReadUnmaximizedPlacement();
+    }
+    WindowPlacement Placement = Impl->UnmaximizedPlacement;
+    Placement.Maximized = Maximized;
+    return Placement;
+#else
+    return std::nullopt;
+#endif
+}
+
+void Platform::SetWindowPlacement([[maybe_unused]] const WindowPlacement& Placement) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow == nullptr) {
+        return;
+    }
+    if (Placement.Maximized && (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_MAXIMIZED) != 0) {
+        Impl->UnmaximizedPlacement = Placement;
+        return;
+    }
+    SDL_RestoreWindow(Impl->SdlWindow);
+    Impl->PlaceWindow(Placement);
+    if (Placement.Maximized) {
+        SDL_MaximizeWindow(Impl->SdlWindow);
+    }
+#endif
+}
+
+void Platform::SetSmallestWindowSize([[maybe_unused]] u32 Width, [[maybe_unused]] u32 Height) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow != nullptr) {
+        SDL_SetWindowMinimumSize(Impl->SdlWindow, static_cast<i32>(Width), static_cast<i32>(Height));
+    }
+#endif
+}
+
+f32 Platform::GetDisplayScale() const noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    // 0 when SDL cannot tell.
+    if (const f32 Scale = Impl->SdlWindow != nullptr ? SDL_GetWindowDisplayScale(Impl->SdlWindow) : 0.0f;
+        Scale > 0.0f) {
+        return Scale;
+    }
+#endif
+    return 1.0f;
 }
 
 void Platform::SetWindowFullScreen([[maybe_unused]] bool FullScreen) noexcept {
@@ -1233,26 +1364,46 @@ void* Platform::GetNativeWindowHandle() const noexcept {
 }
 
 TextInputFrame Platform::TakeTextInput() {
-    TextInputFrame Taken = std::move(Impl->Text);
-    Impl->Text = TextInputFrame{.Typed = {}, .Composition = Taken.Composition, .Presses = {}};
+    std::vector<TextEdit>& Edits = Impl->Text.Edits;
+    // Enter, Tab and Escape may end the typing or go on in another field: what follows waits for the next frame.
+    const auto Leaves = [](const TextEdit& Edit) {
+        return Edit.Key == KeyCode::Enter || Edit.Key == KeyCode::Tab || Edit.Key == KeyCode::Escape;
+    };
+    const auto Leaving = std::ranges::find_if(Edits, Leaves);
+    const auto End = Leaving == Edits.end() ? Leaving : std::next(Leaving);
+    TextInputFrame Taken{
+        .Composition = End == Edits.end() ? Impl->Text.Composition : std::string(),
+        .Edits = {std::make_move_iterator(Edits.begin()), std::make_move_iterator(End)},
+    };
+    Edits.erase(Edits.begin(), End);
     return Taken;
 }
 
 void Platform::InjectTextInput(std::string_view Typed) {
     if (Impl->TextInputOn) {
-        Impl->Text.Typed.append(Typed);
+        Impl->Text.Type(Typed);
     }
 }
 
-void Platform::InjectTextEditKey(KeyCode Key) {
+void Platform::InjectTextEditKey(KeyCode Key, bool Shift) {
     if (Impl->TextInputOn) {
-        Impl->Text.Presses.push_back(TextEditKeyPress{.Key = Key});
+        Impl->Text.Edits.push_back(TextEdit{.Key = Key, .Shift = Shift});
     }
 }
 
 std::vector<std::string> Platform::TakeOpenedFiles() {
     std::scoped_lock Lock(Impl->OpenedFilesMutex);
     return std::exchange(Impl->OpenedFiles, {});
+}
+
+std::vector<std::string> Platform::TakePickedFiles() {
+    std::scoped_lock Lock(Impl->OpenedFilesMutex);
+    return std::exchange(Impl->PickedFiles, {});
+}
+
+std::optional<std::string> Platform::TakeOpenFileDialogError() {
+    std::scoped_lock Lock(Impl->OpenedFilesMutex);
+    return std::exchange(Impl->OpenDialogError, std::nullopt);
 }
 
 void Platform::InjectOpenedFile(std::string_view Path) {
@@ -1270,13 +1421,15 @@ bool Platform::ShowOpenFileDialog(
     Impl->OpenDialogFilterName = FilterName;
     Impl->OpenDialogExtensions = Extensions;
     const auto OnPicked = [](void* UserData, const char* const* Files, i32) {
+        auto* const Self = static_cast<ImplState*>(UserData);
         if (Files == nullptr) {
-            PLANA_LOG_WARN("The open-file dialog failed: {}", SDL_GetError());
+            std::scoped_lock Lock(Self->OpenedFilesMutex);
+            Self->OpenDialogError = SDL_GetError();
             return;
         }
-        auto* const Self = static_cast<ImplState*>(UserData);
         for (const char* const* File = Files; *File != nullptr; ++File) {
-            Self->AddOpenedFile(*File);
+            std::scoped_lock Lock(Self->OpenedFilesMutex);
+            Self->PickedFiles.emplace_back(*File);
         }
     };
     Impl->OpenDialogFilter = SDL_DialogFileFilter{

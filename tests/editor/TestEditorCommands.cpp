@@ -422,8 +422,11 @@ TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected in
         Test.Click(Run.MinPixels + (Run.SizePixels * 0.5f));
         REQUIRE(Test.Engine.StepFrames(2) == 2);
     };
-    // The camera is no prefab instance yet, so there is nothing to make a variant of.
+    // The camera is no prefab instance yet, so the command is not among those to run.
     RunMakeVariant();
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    Test.Press(platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
     const core::Json Prefab{{"uuid", ProbeId.ToString()}, {"path", "game://prefabs/my_probe.prefab.json"}};

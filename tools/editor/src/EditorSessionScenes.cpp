@@ -408,6 +408,9 @@ void EditorSession::ImplState::SaveAll() {
 void EditorSession::ImplState::SaveAllButTheScene(const core::Result<std::string>& Scene) {
     std::string EffectText;
     std::string Warning;
+    const auto AddWarning = [&Warning](std::string_view Name, std::string_view Reason) {
+        Warning += std::format("{}{} ({})", Warning.empty() ? "" : "; ", Name, Reason);
+    };
     for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
         // An effect that is open by itself is the scene, whose reason is told already.
         if (!Scene && Path == Editor.RuntimePtr->GetLoadedScenePath()) {
@@ -415,8 +418,8 @@ void EditorSession::ImplState::SaveAllButTheScene(const core::Result<std::string
         }
         if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}})) {
             EffectText += std::format(" + '{}'", Path);
-        } else if (Warning.empty()) {
-            Warning = std::format("{} ({})", Path, Saved.error().Message);
+        } else {
+            AddWarning(Path, Saved.error().Message);
         }
     }
 
@@ -425,8 +428,8 @@ void EditorSession::ImplState::SaveAllButTheScene(const core::Result<std::string
         for (const std::string& Name : Names) {
             if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson(Command, {{Param, Name}})) {
                 ++Count;
-            } else if (Warning.empty()) {
-                Warning = std::format("{} ({})", Name, Saved.error().Message);
+            } else {
+                AddWarning(Name, Saved.error().Message);
             }
         }
         return Count;

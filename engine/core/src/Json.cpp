@@ -61,8 +61,7 @@ public:
         return false;
     }
     bool start_object(usize) {
-        Stack.push_back(Frame{.Container = Json::MakeObject(), .PendingKey = {}});
-        return true;
+        return Open(Json::MakeObject());
     }
     bool key(std::string& Key) {
         Stack.back().PendingKey = std::move(Key);
@@ -72,8 +71,7 @@ public:
         return Close();
     }
     bool start_array(usize) {
-        Stack.push_back(Frame{.Container = Json::MakeArray(), .PendingKey = {}});
-        return true;
+        return Open(Json::MakeArray());
     }
     bool end_array() {
         return Close();
@@ -105,6 +103,18 @@ private:
         Json Container;
         std::string PendingKey;
     };
+
+    // Whatever visits a Json calls itself for each level, so a file of nothing but brackets would use up the stack.
+    static constexpr usize DeepestLevel = 256;
+
+    bool Open(Json Container) {
+        if (Stack.size() == DeepestLevel) {
+            Error = std::format("arrays and objects are nested more than {} levels deep", DeepestLevel);
+            return false;
+        }
+        Stack.push_back(Frame{.Container = std::move(Container), .PendingKey = {}});
+        return true;
+    }
 
     bool Add(Json Value) {
         if (Stack.empty()) {

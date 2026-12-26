@@ -229,6 +229,10 @@ void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
     Impl->SelectedEntityIds = std::move(EntityIds);
 }
 
+void Renderer::RecaptureReflectionProbes() noexcept {
+    ++Impl->Probes.ContentRevision;
+}
+
 core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     const bool Capture = CaptureFrame || Impl->Config.EnableReadback;
     return DrawFrame(Capture, Source, Capture ? rhi::FramePurpose::Unseen : rhi::FramePurpose::ForWindow);
