@@ -1,3 +1,4 @@
+#include <atomic>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
@@ -24,6 +25,7 @@
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/PathText.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -287,6 +289,28 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
         const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
         return Texture != nullptr && Texture->Header.IsSrgb == 0u;
     }));
+}
+
+TEST_CASE(
+    "A cooked source that is deleted leaves a warning, as another computer has no copy",
+    "[runtime][asset][cooker]"
+) {
+    RecookSession Session(runtime::GraphicsMode::Disabled);
+    REQUIRE(Session.Started);
+    Session.WritePaint(4, 200);
+    REQUIRE(Session.StepUntilCooked(1u));
+
+    std::atomic<bool> Warned = false;
+    const u64 Sink = core::Logger::AddSink([&Warned](const core::LogRecord& Record) {
+        if (Record.Message.contains(std::format("'{}' was deleted", PaintKey))) {
+            Warned = true;
+        }
+    });
+    std::filesystem::remove(Session.Game.Path / "materials" / "paint.tga");
+    CHECK(Session.StepUntil([&Warned] {
+        return Warned.load();
+    }));
+    core::Logger::RemoveSink(Sink);
 }
 
 TEST_CASE("Humanoid bones named beside a model reach the running game", "[runtime][asset][cooker]") {

@@ -339,8 +339,9 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
                                                 : core::Json::MakeObject();
         if (Entity == Root) {
             Kept.Erase("ChildOf");
-            if (Kept.Contains("Transform")) {
-                Kept["Transform"] = core::Json::MakeObject();
+            // A new instance has the size and direction this one was given; each stands where it is put.
+            if (core::Json* const Transform = Kept.Find("Transform")) {
+                Transform->Erase("position");
             }
         }
         core::Uuid Outside;

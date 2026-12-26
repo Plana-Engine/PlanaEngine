@@ -146,6 +146,7 @@ struct AssetRecooker::SourceScan {
     FileStamps LastSeen;
     bool StampsChanged = false;
     std::set<std::string> ChangedSources;
+    std::vector<std::string> RemovedSources;
 
     void Run() {
         PLANA_PROFILE_SCOPE("AssetRecooker::Scan");
@@ -164,6 +165,17 @@ struct AssetRecooker::SourceScan {
             StampsChanged = true;
             AddSourcesReading(IsCooked, Root, Now, File, ChangedSources);
         }
+        // Gone in two looks: a program that saves may take the file away for a moment.
+        const usize KnownFiles = Cooked.size();
+        std::erase_if(Cooked, [&](const auto& Known) {
+            const std::string& File = Known.first;
+            const bool Gone = !Now.contains(File) && !LastSeen.contains(File);
+            if (Gone && IsCooked(File)) {
+                RemovedSources.push_back(File);
+            }
+            return Gone;
+        });
+        StampsChanged |= Cooked.size() != KnownFiles;
         LastSeen = std::move(Now);
     }
 };
@@ -189,6 +201,13 @@ AssetRecooker::AssetRecooker(
 std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
     if (ScanJob.IsComplete()) {
         Waiting.merge(std::exchange(Scan->ChangedSources, {}));
+        for (const std::string& Source : std::exchange(Scan->RemovedSources, {})) {
+            PLANA_LOG_WARN(
+                "'{}{}' was deleted: this computer still shows its cooked copy, and another one has none",
+                ContentRoot,
+                Source
+            );
+        }
         KeepStamps();
         if (ScanTimer.ElapsedMs() >= ScanIntervalMs) {
             ScanTimer.Reset();
