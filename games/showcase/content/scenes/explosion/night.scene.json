@@ -1,0 +1,55 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "explosion_night",
+  "entities": [
+    {
+      "name": "Yard",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/yard.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "Explosion",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/repeating_explosion.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "NightLights",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/explosion_night_lights.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "NightView",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/explosion_night_view.prefab.json"
+        },
+        "Transform": {
+          "position": [1.6, 1.7, 17.0],
+          "rotation": [6.349, 5.377, 0.0]
+        }
+      }
+    },
+    {
+      "name": "DayAndNight",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/explosion_day_and_night.prefab.json"
+        }
+      }
+    }
+  ]
+}

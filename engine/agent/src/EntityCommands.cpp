@@ -161,12 +161,29 @@ struct PrefabThumbnailParams {
     }
 };
 
+struct EntityDuplicateParams {
+    std::string Uuid;
+    std::vector<std::string> WithUuids;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<EntityDuplicateParams>()
+                .Field("Uuid", &EntityDuplicateParams::Uuid)
+                .Required()
+                .Field("WithUuids", &EntityDuplicateParams::WithUuids)
+                .Describe("More entities to copy together with it; their copies come back in root_uuids")
+                .Build();
+        return Descriptor;
+    }
+};
+
 struct EntityPatchParams {
     std::string Uuid;
     std::optional<std::string> SetName;
     core::Json Components;
     std::vector<std::string> RemoveComponents;
     std::optional<core::WorldPosition64> LookAt;
+    bool KeepWorldTransform = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
@@ -182,6 +199,8 @@ struct EntityPatchParams {
                 .Field("RemoveComponents", &EntityPatchParams::RemoveComponents)
                 .Describe("Names of the components to take off the entity")
                 .Field("LookAt", &EntityPatchParams::LookAt)
+                .Field("KeepWorldTransform", &EntityPatchParams::KeepWorldTransform)
+                .Describe("When ChildOf is set or removed, writes the Transform that leaves the entity where it is")
                 .Build();
         return Descriptor;
     }
@@ -433,6 +452,7 @@ core::Result<core::Json> HandleEntityPatch(WorldEditor& Editor, const EntityPatc
         .Components = *std::move(Components),
         .RemoveComponents = Params.RemoveComponents,
         .LookAt = Params.LookAt,
+        .KeepWorldTransform = Params.KeepWorldTransform,
     };
     if (core::Result<void> Changed = Editor.Change(*Resolved, Changes); !Changed) {
         return core::Fail(std::move(Changed).error());
@@ -448,22 +468,32 @@ core::Result<core::Json> HandleEntityPatch(WorldEditor& Editor, const EntityPatc
     return Response;
 }
 
-core::Result<core::Json> HandleEntityDuplicate(WorldEditor& Editor, const EntityTargetParams& Params) {
+core::Result<core::Json> HandleEntityDuplicate(WorldEditor& Editor, const EntityDuplicateParams& Params) {
     const world::World& WorldRef = Editor.GetWorld();
-    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
-    if (!Resolved) {
-        return core::Fail(Resolved.error());
+    std::vector<std::string> Asked{Params.Uuid};
+    Asked.insert(Asked.end(), Params.WithUuids.begin(), Params.WithUuids.end());
+    std::vector<world::EntityId> Roots;
+    for (const std::string& Uuid : Asked) {
+        const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Uuid);
+        if (!Resolved) {
+            return core::Fail(Resolved.error());
+        }
+        Roots.push_back(*Resolved);
     }
-    const core::Result<std::vector<world::EntityId>> Copies = Editor.Duplicate(*Resolved);
+    const core::Result<world::EntityCopies> Copies = Editor.Duplicate(Roots);
     if (!Copies) {
         return core::Fail(Copies.error());
     }
-    core::Json EntityUuids = core::Json::MakeArray();
-    for (const world::EntityId Copy : *Copies) {
-        EntityUuids.PushBack(WorldRef.GetUuid(Copy).ToString());
-    }
-    core::Json Response = DescribeEntity(WorldRef, Copies->front());
-    Response["entity_uuids"] = std::move(EntityUuids);
+    const auto ListUuids = [&WorldRef](std::span<const world::EntityId> Entities) {
+        core::Json Uuids = core::Json::MakeArray();
+        for (const world::EntityId Entity : Entities) {
+            Uuids.PushBack(WorldRef.GetUuid(Entity).ToString());
+        }
+        return Uuids;
+    };
+    core::Json Response = DescribeEntity(WorldRef, Copies->Roots.front());
+    Response["entity_uuids"] = ListUuids(Copies->All);
+    Response["root_uuids"] = ListUuids(Copies->Roots);
     return Response;
 }
 
@@ -561,13 +591,15 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "name, its schemas [\"PointLight\"] a component's fields). Removing an entity is entity_despawn. Axes: "
             "right-handed, +Y up, meters; "
             "every entity (cameras too) faces local -Z, "
-            "right is local +X. look_at turns local -Z toward the point",
+            "right is local +X. look_at turns local -Z toward the point. In a list of numbers null keeps the number "
+            "it has: position [5, null, null] moves only along X",
             WithPropertySchema(EntityPatchParams::DescribeType(), "components", ComponentsMapSchema)
         ),
         MakeCommand<EditorCommandKind::Edit, &HandleEntityDuplicate>(
             "entity_duplicate",
             "Copy an entity with its children by uuid, in the same place and under the same parent; links "
-            "between them point to the copies, and a copied prefab instance stays an instance. Returns the "
+            "between them point to the copies, and a copied prefab instance stays an instance. Entities that link to "
+            "each other are copied in one call (with_uuids). Returns the "
             "copy's root, with every new uuid in entity_uuids"
         ),
         MakeCommand<EditorCommandKind::Edit, &HandleEntityDespawn>(

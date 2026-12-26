@@ -17,6 +17,7 @@ add_library(plana_world STATIC
     src/TuningFile.cpp
     src/TransformSync.cpp
     src/World.cpp
+    src/WorldDifference.cpp
     src/WorldSystems.cpp
 )
 add_library(plana::world ALIAS plana_world)

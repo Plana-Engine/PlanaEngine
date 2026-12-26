@@ -18,6 +18,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 
 namespace plana::runtime {
@@ -35,6 +36,8 @@ struct EntityChanges {
     core::Json Components{};
     std::vector<std::string> RemoveComponents{};
     std::optional<core::WorldPosition64> LookAt{};
+    // Writes the Transform with which a new or lost parent leaves the entity where it is in the world.
+    bool KeepWorldTransform = false;
 };
 
 // The only way an edit command changes the world: each call checks the change, refuses what the person holds, and
@@ -60,8 +63,8 @@ public:
         const world::PendingPrefabSpawn& Spawn,
         const std::optional<core::WorldPosition64>& LookAt
     );
-    [[nodiscard]] core::Result<std::vector<world::EntityId>> Duplicate(world::EntityId Root);
-    [[nodiscard]] core::Result<void> Change(world::EntityId Entity, const EntityChanges& Changes);
+    [[nodiscard]] core::Result<world::EntityCopies> Duplicate(std::span<const world::EntityId> Roots);
+    [[nodiscard]] core::Result<void> Change(world::EntityId Entity, const EntityChanges& Asked);
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Despawn(world::EntityId Root);
     // Puts the picked entities back as the scene file has them and forgets their unsaved edits, with those of the
     // entities they need: what was deleted with them or is under a new one. Returns every entity put back.
@@ -97,11 +100,27 @@ private:
     [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const;
     [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;
+    // What a save would write now.
+    [[nodiscard]] core::Result<core::Json> ReadEditedField(
+        const core::Uuid& Id,
+        const std::string& Component,
+        const std::string& Field
+    ) const;
+    // While playing, the lists of numbers that Components change only in part, with the rest as a save would write it
+    // instead of as the game moved it.
+    [[nodiscard]] core::Result<core::Json> ReadEditedNumbers(
+        world::EntityId Entity,
+        const core::Json& Components
+    ) const;
     [[nodiscard]] core::Result<void> ApplyFields(world::EntityId Entity, const core::Json& Components);
     void RecordSpawned(UndoStep& Step, world::EntityId Entity);
     [[nodiscard]] std::vector<core::Uuid> ListDiscardedWith(
         const world::World& Saved,
         std::span<const core::Uuid> Picked
+    ) const;
+    [[nodiscard]] core::Result<void> PlaceNewInstances(
+        world::World& Saved,
+        std::span<const core::Uuid> Discarded
     ) const;
     [[nodiscard]] core::Result<void> RestoreSavedFields(
         UndoStep& Step,

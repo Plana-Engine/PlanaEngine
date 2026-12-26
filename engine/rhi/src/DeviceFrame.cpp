@@ -298,7 +298,7 @@ bool Device::RecordBeforeFrame(const std::function<void(CommandList&)>& RecordFu
     return true;
 }
 
-core::Result<FrameStart> Device::BeginFrame(CommandList& OutCommand) {
+core::Result<FrameStart> Device::BeginFrame(CommandList& OutCommand, FramePurpose Purpose) {
     PLANA_PROFILE_SCOPE("Rhi::BeginFrame");
     OutCommand = CommandList{};
     if (!IsInitialized() || Impl->FrameActive) {
@@ -307,12 +307,15 @@ core::Result<FrameStart> Device::BeginFrame(CommandList& OutCommand) {
     if (Impl->DeviceLost) {
         return core::Fail(core::ErrorCode::DeviceLost, "the GPU device is lost");
     }
+    const bool NeedsWindow = Purpose == FramePurpose::ForWindow;
+    bool WindowShows = false;
     if (Impl->Config.EnableSwapchain) {
         core::Result<SwapchainBuild> Fitted = FitSwapchainToWindow(*this, *Impl);
         if (!Fitted) {
             return core::Fail(std::move(Fitted).error());
         }
-        if (*Fitted == SwapchainBuild::TryAgain) {
+        WindowShows = *Fitted != SwapchainBuild::TryAgain;
+        if (!WindowShows && NeedsWindow) {
             return FrameStart::Skipped;
         }
     }
@@ -328,9 +331,9 @@ core::Result<FrameStart> Device::BeginFrame(CommandList& OutCommand) {
     HarvestFrameTimestamps(*Impl, Frame);
     CollectGarbage();
 
-    if (Impl->Swapchain != VK_NULL_HANDLE) {
+    if (WindowShows && Impl->Swapchain != VK_NULL_HANDLE) {
         core::Result<FrameStart> Acquired = AcquireSwapchainImage(*Impl);
-        if (!Acquired || *Acquired == FrameStart::Skipped) {
+        if (!Acquired || (*Acquired == FrameStart::Skipped && NeedsWindow)) {
             return Acquired;
         }
     }

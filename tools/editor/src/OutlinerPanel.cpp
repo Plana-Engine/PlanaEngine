@@ -20,6 +20,7 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/Particles.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/Sound.h"
 
@@ -29,7 +30,9 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorEntityItem>("One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
+            .Field("TextStyle", &EditorEntityItem::TextStyle)
             .Field("Style", &EditorEntityItem::Style)
+            .Field("Dragged", &EditorEntityItem::Dragged)
             .Field("Indent", &EditorEntityItem::Indent)
             .Field("HasChildren", &EditorEntityItem::HasChildren)
             .Field("Arrow", &EditorEntityItem::Arrow)
@@ -54,7 +57,7 @@ namespace {
 struct EntityTree {
     std::vector<world::EntityId> Roots;
     std::unordered_map<u32, std::vector<world::EntityId>> Children;
-    usize MatchCount = 0;
+    std::unordered_set<u32> Matches;
 };
 
 // The entities whose names match Search, with the ones they are attached to, so a match is found where it belongs.
@@ -69,7 +72,7 @@ EntityTree BuildEntityTree(
         if (!MatchesSearch(EntityLabel(WorldRef, Entity), Search)) {
             continue;
         }
-        ++Tree.MatchCount;
+        Tree.Matches.insert(Entity.Index);
         for (world::EntityId Above = Entity; WorldRef.IsAlive(Above) && Listed.insert(Above.Index).second;) {
             Above = ParentOf(WorldRef, Above);
         }
@@ -121,6 +124,7 @@ std::string_view PickKindIcon(const world::World& WorldRef, world::EntityId Enti
 
 ShellPanel OutlinerPanel::DescribePanel() {
     static constexpr std::array Actions = {
+        "editor.attach_entity"_id,
         "editor.deselect"_id,
         "editor.select_entity"_id,
         "editor.toggle_children"_id,
@@ -142,6 +146,9 @@ void OutlinerPanel::Update() {
         if (!InitialSelectionDone) {
             OpenEntities.insert(WorldRef.GetUuid(Root));
         }
+    }
+    // What the game or the preview stage made is not part of what is edited.
+    if (!Editor.RuntimePtr->HasPlayStarted()) {
         std::erase_if(Entities, [&WorldRef](world::EntityId Entity) {
             return WorldRef.IsSpawnedAtRuntime(Entity);
         });
@@ -182,7 +189,12 @@ void OutlinerPanel::Update() {
         if (Row.Target.Entity != Entity || Row.Name != Name) {
             Row.Target = WorldRef.MakeRef(Entity);
             Row.Name = Name;
+            Row.Dragged = Row.Target.Id.ToString();
         }
+        Row.Matches = Tree.Matches.contains(Entity.Index);
+        Row.TextStyle = !Row.Matches              ? "editor_muted"
+            : WorldRef.IsSpawnedAtRuntime(Entity) ? "editor_question"
+                                                  : "editor_body";
         Row.Text = EntityLabel(WorldRef, Entity);
         if (!Edits.IsEmpty() && Edits.FindEntityEdits(WorldRef.GetUuid(Entity)) != nullptr) {
             Row.Text += UnsavedMark;
@@ -207,7 +219,7 @@ void OutlinerPanel::Update() {
     );
     State.Count = Editor.Translate(
         Search.empty() ? "editor.outliner.entities" : "editor.outliner.found_entities",
-        {{"scene", Scene}, {"count", Entities.size()}, {"found", Tree.MatchCount}}
+        {{"scene", Scene}, {"count", Entities.size()}, {"found", Tree.Matches.size()}}
     );
 }
 
@@ -296,8 +308,7 @@ void OutlinerPanel::SelectRow(usize Row, const platform::InputFrame& Keys) {
     }
     const world::EntityId Active = Editor.Selection.GetActive();
     if (Change == SelectionChange::Replace) {
-        const bool OnlyOne = Editor.Selection.GetAll().size() == 1u;
-        Editor.Selection.Set(OnlyOne && Picked == Active ? world::EntityId{} : Picked);
+        Editor.Selection.Set(Picked);
         return;
     }
     const auto& Rows = Editor.Shell.GetResource<EditorOutlinerResource>().Entities;
@@ -306,7 +317,9 @@ void OutlinerPanel::SelectRow(usize Row, const platform::InputFrame& Keys) {
     });
     const usize Anchor = From != Rows.end() ? static_cast<usize>(From - Rows.begin()) : Row;
     for (usize Index = std::min(Anchor, Row); Index <= std::max(Anchor, Row); ++Index) {
-        Editor.Selection.Add(Editor.RuntimePtr->GetWorld().Resolve(Rows[Index].Target));
+        if (Rows[Index].Matches) {
+            Editor.Selection.Add(Editor.RuntimePtr->GetWorld().Resolve(Rows[Index].Target));
+        }
     }
     Editor.Selection.Add(Picked);
 }
@@ -331,6 +344,14 @@ void OutlinerPanel::ToggleVisibility(const EditorEntityItem& Row) {
         !Patched) {
         Editor.StatusBanner =
             Editor.Translate("editor.status.visibility_failed", {{"reason", Patched.error().Message}});
+        return;
+    }
+    if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, Entity);
+        Instance.has_value() && Instance->LiveInstanceCount > 1u) {
+        Editor.StatusBanner = Editor.Translate(
+            "editor.status.visibility_instances",
+            {{"prefab", FileName(Instance->Prefab.GetPath())}, {"count", Instance->LiveInstanceCount}}
+        );
     }
 }
 

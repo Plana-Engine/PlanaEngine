@@ -5,6 +5,9 @@
     {
       "name": "row",
       "components": {
+        "DropTarget": {
+          "action": "editor.attach_entity"
+        },
         "Node": {
           "flex_direction": "Row",
           "height": "22px"
@@ -119,6 +122,9 @@
         "ChildOf": {
           "parent": "row"
         },
+        "DragSource": {
+          "payload": ""
+        },
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
@@ -130,6 +136,14 @@
         },
         "UiAction": {
           "name": "editor.select_entity"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.dragged",
+              "to": "DragSource.payload"
+            }
+          ]
         }
       }
     },
@@ -188,6 +202,10 @@
             {
               "from": "item.text",
               "to": "Text.args.text"
+            },
+            {
+              "from": "item.text_style",
+              "to": "Text.style"
             }
           ]
         }
