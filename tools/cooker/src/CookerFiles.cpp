@@ -5,7 +5,9 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "plana/core/ByteIo.h"
@@ -19,6 +21,8 @@
 namespace plana::cooker {
 
 namespace {
+
+constexpr std::string_view SidecarSuffix = ".cook.json";
 
 [[nodiscard]] std::filesystem::path ManifestLockFile(const std::filesystem::path& OutputDirectory) {
     // In the temporary folder: everything inside a cooked directory ships with the game.
@@ -52,8 +56,41 @@ std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem
 }
 
 std::filesystem::path SidecarPathOf(std::filesystem::path Source) {
-    Source += ".cook.json";
+    Source += SidecarSuffix;
     return Source;
+}
+
+core::Result<std::optional<std::string>> ReadSidecarOf(const std::filesystem::path& Source) {
+    std::error_code Ec;
+    for (const std::filesystem::directory_entry& Entry :
+         std::filesystem::directory_iterator(Source.has_parent_path() ? Source.parent_path() : ".", Ec)) {
+        const std::string File = PathToUtf8(Entry.path().filename());
+        if (!File.ends_with(SidecarSuffix)) {
+            continue;
+        }
+        const std::string Described = File.substr(0, File.size() - SidecarSuffix.size());
+        if (!std::filesystem::exists(Entry.path().parent_path() / Utf8ToPath(Described), Ec)) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format(
+                    "'{}' describes the file '{}', which is not beside it. Name it after the whole file, such as "
+                    "hero.glb{} (scripts/content/migrate_scenes.py renames old ones)",
+                    PathToUtf8(Entry.path()),
+                    Described,
+                    SidecarSuffix
+                )
+            );
+        }
+    }
+    const std::filesystem::path Sidecar = SidecarPathOf(Source);
+    if (!std::filesystem::exists(Sidecar, Ec)) {
+        return std::nullopt;
+    }
+    core::Result<std::string> Text = platform::ReadFileText(Sidecar);
+    if (!Text) {
+        return core::Fail(std::move(Text).error());
+    }
+    return *std::move(Text);
 }
 
 std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex) {
