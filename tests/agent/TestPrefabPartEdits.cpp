@@ -181,8 +181,16 @@ TEST_CASE("The preview of an effect plays it again when an edit makes it end", "
     PrefabYard Yard;
     REQUIRE(Yard.Open());
     runtime::Runtime& Engine = Yard.GetEngine();
-    const core::Json Fountain =
-        test::ValueOf(Engine.GetVfs().ReadJson("engine://particles/showcase/water_fountain.particle.json"));
+    const core::Json Fountain{
+        {"schema_version", 1},
+        {"emitters",
+         core::Json::MakeArray({
+             {{"name", "drops"},
+              {"spawn", {{"rate_per_sec", 30.0}}},
+              {"init", core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 1.0}}, {{"type", "Size"}, {"m", 0.2}}})},
+              {"render", {{"type", "Sprite"}}}},
+         })},
+    };
     Yard.Write("game://fountain.particle.json", Fountain);
     REQUIRE(Engine.LoadScene("game://fountain.particle.json"));
     const auto ShownPlayback = [&] {
