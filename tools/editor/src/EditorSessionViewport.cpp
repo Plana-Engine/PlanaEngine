@@ -1,14 +1,36 @@
 #include <algorithm>
 #include <optional>
+#include <string_view>
+#include <vector>
 
 #include "EditorSessionState.h"
 #include "plana/render/Renderer.h"
 
 namespace plana::editor {
 
+namespace {
+
+// The shell node of the window; empty for none.
+std::string_view WindowNode(EditorWindow Window) {
+    switch (Window) {
+        case EditorWindow::None:
+            return {};
+        case EditorWindow::Preferences:
+            return "preferences_window";
+        case EditorWindow::ProjectSettings:
+            return "project_settings_window";
+        case EditorWindow::Help:
+            return "help_window";
+    }
+    return {};
+}
+
+}  // namespace
+
 void EditorSession::ImplState::DropFileOnViewport(const std::string& Path) {
     const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
-    if (!Pointer.has_value() || !ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f ||
+    const bool IsFile = Path.contains("://");
+    if (!IsFile || !Pointer.has_value() || !ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f ||
         ViewportRect->SizePixels.y <= 0.0f) {
         return;
     }
@@ -79,28 +101,19 @@ bool EditorSession::ImplState::IsPointerOnViewport() const {
     if (Immersive) {
         return true;
     }
-    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
-    if (MenuOpen || Dialog.IsOpen() || !Pointer.has_value() || !ViewportRect.has_value()) {
+    if (MenuOpen || Dialog.IsOpen()) {
         return false;
     }
-    const auto IsIn = [&Pointer](const ui::UiNodeRect& Rect) {
-        const core::Vec2 Local = *Pointer - Rect.MinPixels;
-        return Local.x >= 0.0f && Local.y >= 0.0f && Local.x < Rect.SizePixels.x && Local.y < Rect.SizePixels.y;
-    };
-    const auto IsOnWindow = [&](std::string_view Window) {
-        const std::optional<ui::UiNodeRect> Rect = Editor.Shell.FindNode(Window);
-        return Rect.has_value() && IsIn(*Rect);
-    };
-    return IsIn(*ViewportRect) && !IsOnWindow("preferences_window") && !IsOnWindow("help_window");
+    const EditorShell& Shell = Editor.Shell;
+    return Shell.IsPointerOn("viewport_image") && !Shell.IsPointerOn(WindowNode(Editor.OpenWindow));
 }
 
 void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& Input) {
-    if (Input.Injected) {
-        return;
-    }
     const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft) ||
         Input.WasKeyPressed(platform::KeyCode::MouseRight) || Input.WasKeyPressed(platform::KeyCode::MouseMiddle);
     if (Clicked && IsPointerOnViewport()) {
+        std::vector<ui::UiRequestedAction> Typed = Editor.Shell.FinishTyping();
+        PendingShellActions.insert(PendingShellActions.end(), Typed.begin(), Typed.end());
         ViewportFocused = true;
         return;
     }

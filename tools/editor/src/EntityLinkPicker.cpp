@@ -55,23 +55,27 @@ void ShowEntityLinks(const EditorContext& Editor, FieldRows& Rows, usize First) 
     }
 }
 
-void EntityLinkPicker::SetField(const FieldRowSource& Row) {
+void EntityLinkPicker::SetField(const std::vector<FieldRowSource>& Rows) {
     WaitsForClick = false;
+    const FieldRowSource& Row = Rows.front();
     const std::string_view Name = Row.Field->CppName;
     Field = LinkField{
-        .Entity = Row.Entity.value_or(core::Uuid{}),
+        .Entities = {},
         .Component = Row.Owner,
         .Key = Row.Field->JsonKey,
         .Label = SpaceWords(Name.substr(Name.find('.') + 1u)),
-        .Linked = ReadLink(Row.Current).IsValid(),
     };
+    for (const FieldRowSource& Edited : Rows) {
+        Field.Entities.push_back(Edited.Entity.value_or(core::Uuid{}));
+        Field.Linked = Field.Linked || ReadLink(Edited.Current).IsValid();
+    }
 }
 
 std::vector<DialogChoice> EntityLinkPicker::ListChoices() {
     const world::World& World = Editor.RuntimePtr->GetWorld();
     std::vector<DialogChoice> Choices;
     for (const world::EntityId Entity : World.GetAliveEntitiesSorted()) {
-        if (World.IsSpawnedAtRuntime(Entity) || World.GetUuid(Entity) == Field.Entity) {
+        if (World.IsSpawnedAtRuntime(Entity) || std::ranges::contains(Field.Entities, World.GetUuid(Entity))) {
             continue;
         }
         Choices.push_back(
@@ -100,7 +104,11 @@ void EntityLinkPicker::Write(core::Json Target) {
     WaitsForClick = false;
     core::Json Changed = core::Json::MakeObject();
     Changed[Field.Key] = std::move(Target);
-    Editor.EditComponent(Field.Entity, Field.Component, std::move(Changed));
+    Editor.RunAsOneStep([&] {
+        for (const core::Uuid& Entity : Field.Entities) {
+            Editor.EditComponent(Entity, Field.Component, Changed);
+        }
+    });
 }
 
 }  // namespace plana::editor
