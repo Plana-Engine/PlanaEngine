@@ -339,7 +339,7 @@ core::Result<void> UiWorld::CheckStringTable(std::string_view Path, const core::
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "'{}' (\"{}\") has other {{arguments}} than the default language's string (\"{}\")",
+                    R"('{}' ("{}") has other {{arguments}} than the default language's string ("{}"))",
                     Key.GetText(),
                     String,
                     Default->second

@@ -222,8 +222,13 @@ private:
     template <typename GameWorldType>
     static consteval void CheckLeavesScreensToTheState() {
         static_assert(
-            !GameWorldType::template CanSend<OpenScreenRequest> && !GameWorldType::template CanSend<CloseScreenRequest>,
-            "an AddOnEnter/AddOnExit system opens or closes a UI screen; give the state its screen with "
+            !GameWorldType::template CanSend<OpenScreenRequest>,
+            "an AddOnEnter/AddOnExit system opens a UI screen; give the state its screen with "
+            "GameComponentRegistrar::RegisterStateScreen and the engine opens and closes it"
+        );
+        static_assert(
+            !GameWorldType::template CanSend<CloseScreenRequest>,
+            "an AddOnEnter/AddOnExit system closes a UI screen; give the state its screen with "
             "GameComponentRegistrar::RegisterStateScreen and the engine opens and closes it"
         );
     }

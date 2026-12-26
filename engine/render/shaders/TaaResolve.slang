@@ -318,9 +318,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     // wears a line away, the more so the longer it is kept.
     static const float SettledThinWeight = 0.03;
     static const float WearingMotionPixels = 0.25;
-    const float ThinCurrentWeight = max(SettledThinWeight, 1.0 / float(Push.HistoryFrames + 1u));
-    const float StillWeight = IsThinSurface(NearestSurface) ? ThinCurrentWeight
-        : LineMemory > 0.0 ? lerp(ThinCurrentWeight, SurfaceCurrentWeight, saturate(MotionLength / WearingMotionPixels))
+    const float ThinWeight = max(SettledThinWeight, 1.0 / float(Push.HistoryFrames + 1u));
+    const float StillWeight = IsThinSurface(NearestSurface) ? ThinWeight
+        : LineMemory > 0.0 ? lerp(ThinWeight, SurfaceCurrentWeight, saturate(MotionLength / WearingMotionPixels))
                            : SurfaceCurrentWeight;
     float Alpha = min(StillWeight + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
