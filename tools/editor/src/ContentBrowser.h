@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,6 +27,8 @@ class EditorCommandRegistry;
 namespace plana::runtime {
 class Runtime;
 }
+
+#include "plana/core/StringId.h"
 
 namespace plana::editor {
 
@@ -72,6 +75,10 @@ struct EditorContentResource {
 class ContentBrowserPanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.content_engine"_id,
+        "editor.content_tile"_id,
+    };
 
     ContentBrowserPanel(
         agent::EditorCommandRegistry& InCommands,

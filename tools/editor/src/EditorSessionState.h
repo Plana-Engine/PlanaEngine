@@ -3,10 +3,11 @@
 // Private state of plana::editor::EditorSession (PIMPL), shared by the files that implement it, one per job:
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
-// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionFields.cpp (editing fields in the pages that list
-// them), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and moving entities in it) and
-// EditorSessionParticles.cpp (an open particle effect and recording). What only one panel uses is in the panel's class,
-// not here. Only the Editor's own sources include this.
+// shell's menus), EditorSessionActions.cpp (what answers each action of the shell's screens), EditorSessionDialogs.cpp,
+// EditorSessionFields.cpp (editing fields in the pages that list them), EditorSessionViewport.cpp (the 3D view) and
+// EditorSessionGizmo.cpp (selecting and moving entities in it) and EditorSessionParticles.cpp (an open particle effect
+// and recording). What only one panel uses is in the panel's class, not here. Only the Editor's own sources include
+// this.
 
 #include <array>
 #include <deque>
@@ -17,6 +18,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -142,6 +144,9 @@ struct EditorSession::ImplState {
     // A menu was open when the frame's keys came, so they are not shortcuts.
     bool MenuTakesKeys = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
+    using ActionHandler = std::function<void(const ui::UiRequestedAction&)>;
+    // What answers each action of the shell's screens. A screen that names any other action does not load.
+    std::unordered_map<core::StringId, ActionHandler, core::StringIdHasher> ActionHandlers;
     // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
     std::deque<std::string> ImportQueue;
     // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
@@ -278,7 +283,14 @@ struct EditorSession::ImplState {
     void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);
 
-    // Shell menus and buttons (EditorSessionMenus.cpp).
+    // What answers each action (EditorSessionActions.cpp).
+    void RegisterActions();
+    void RegisterMenuActions();
+    void RegisterOutlinerActions();
+    void Handle(core::StringId Name, ActionHandler Run);
+    void Handle(std::span<const core::StringId> Names, const ActionHandler& Run);
+
+    // Shell menus (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
     [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
@@ -294,7 +306,6 @@ struct EditorSession::ImplState {
     // Every row of every menu, for the command search.
     [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
     void UpdateShellState(f64 FrameDeltaSec);
-    void RunShellAction(const ui::UiRequestedAction& Action);
     void RunActions(const std::vector<ui::UiRequestedAction>& Actions);
     // Sends the value still being typed in a field, so that a save or a question about unsaved work counts it.
     void FinishTyping();
@@ -334,9 +345,8 @@ struct EditorSession::ImplState {
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
-    // What a person does in the Outliner and in the field rows of Details, Env. Mixer and Project Settings
+    // What a person does in the field rows of Details, Env. Mixer and Project Settings
     // (EditorSessionFields.cpp).
-    [[nodiscard]] bool RunOutlinerRowAction(const ui::UiRequestedAction& Action);
     void AttachEntities(std::string_view DraggedUuid, const core::Uuid& Parent);
     void RunFieldButton(const FieldRowSource& Row);
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
@@ -369,8 +379,6 @@ struct EditorSession::ImplState {
     void EndPointerDrag();
     // False when the drag had changed nothing yet, so there is nothing to undo.
     [[nodiscard]] bool CancelPointerDrag();
-    // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
-    [[nodiscard]] bool RunPanelAction(const ui::UiRequestedAction& Action);
 
     // The particle effect that is open by itself (EditorSessionParticles.cpp).
     // Reads the open effect for this frame; false while something else is open.

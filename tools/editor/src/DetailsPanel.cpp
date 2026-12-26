@@ -107,12 +107,10 @@ std::vector<const world::IComponentPool*> ListDetailsPools(const world::World& W
 }  // namespace
 
 ShellPanel DetailsPanel::DescribePanel() {
-    static constexpr std::array Actions = {"editor.add_component"_id, "editor.open_prefab"_id};
     return {
         .Screen = "engine://editor/ui/panels/details.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorDetailsResource>,
-        .Actions = Actions,
     };
 }
 
