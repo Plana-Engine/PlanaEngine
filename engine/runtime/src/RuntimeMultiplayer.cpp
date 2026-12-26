@@ -73,6 +73,7 @@ void GiveControlledToPlayers(
     std::set<core::Uuid>& SteeredByPlayers
 ) {
     std::set<core::Uuid> Steered;
+    std::vector<world::EntityId> Characters;
     std::vector<std::pair<world::EntityId, u32>> Owners;
     TargetWorld.Each<gameplay::PlayerComponent, world::ReplicatedComponent>(
         [&](world::EntityId, const gameplay::PlayerComponent& Player, const world::ReplicatedComponent& Shared) {
@@ -80,6 +81,7 @@ void GiveControlledToPlayers(
             if (!Controlled.IsValid() || !Player.Connected) {
                 return;
             }
+            Characters.push_back(Controlled);
             for (const world::EntityId Part : TargetWorld.CollectWithDescendants(Controlled)) {
                 Owners.emplace_back(Part, Shared.OwnerPeer);
                 Steered.insert(TargetWorld.GetUuid(Part));
@@ -94,25 +96,15 @@ void GiveControlledToPlayers(
             Shared.OwnerPeer = world::HostPeer;
         }
     });
+    for (const world::EntityId Character : Characters) {
+        if (!TargetWorld.Has<world::ReplicatedComponent>(Character)) {
+            TargetWorld.AddOrReplace<world::ReplicatedComponent>(Character);
+        }
+    }
     for (const auto& [Entity, OwnerPeer] : Owners) {
         SetOwner(TargetWorld, Entity, OwnerPeer);
     }
     SteeredByPlayers = std::move(Steered);
-}
-
-void WarnAboutUnsharedCharacters(const world::World& TargetWorld, std::set<core::Uuid>& Warned) {
-    TargetWorld.Each<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
-        const world::EntityId Controlled = TargetWorld.Resolve(Player.Controlled);
-        if (Controlled.IsValid() && !TargetWorld.Has<world::ReplicatedComponent>(Controlled) &&
-            Warned.insert(TargetWorld.GetUuid(Controlled)).second) {
-            PLANA_LOG_WARN(
-                "'{}' ({}) is controlled by a player but has no Replicated component, so the other machines do not see "
-                "it",
-                TargetWorld.Get<world::NameComponent>(Controlled).Name,
-                TargetWorld.GetUuid(Controlled).ToString()
-            );
-        }
-    });
 }
 
 }  // namespace
@@ -292,9 +284,6 @@ void Runtime::Impl::EndMultiplayerTick() {
     }
     if (Game.Session->IsHost()) {
         GiveControlledToPlayers(ActiveWorld, Game.Session->GetPlayers(), Game.SteeredByPlayers);
-        if (Game.Session->GetPlayers().size() > 1u) {
-            WarnAboutUnsharedCharacters(ActiveWorld, Game.WarnedNotReplicated);
-        }
     }
     Game.Session->EndTick(ActiveWorld);
 }

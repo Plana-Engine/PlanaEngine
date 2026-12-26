@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -18,6 +20,8 @@
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
@@ -40,13 +44,29 @@ constexpr std::string_view HeroPrefab = R"({
   "schema_version": 5,
   "entities": [
     {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Hero",
-     "components": {"Transform": {}, "CharacterController": {}, "CharacterMoveInput": {}, "Replicated": {}}}
+     "components": {"Transform": {}, "CharacterController": {}, "CharacterMoveInput": {},
+                    "Interactor": {"probe_mode": "Proximity"}}}
   ]
 })";
 
 constexpr std::string_view MoveBindings = R"({
   "schema_version": 1,
-  "values": {"contexts": {"Default": {"move": {}}}}
+  "values": {"contexts": {"Default": {"actions": {"interact": ["KeyE"]}, "move": {}}}}
+})";
+
+constexpr std::string_view EnemyPrefab = R"({
+  "schema_version": 5,
+  "entities": [
+    {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Enemy",
+     "components": {"Transform": {}, "Enemy": {}}}
+  ]
+})";
+
+constexpr std::string_view SparkPrefab = R"({
+  "schema_version": 5,
+  "entities": [
+    {"uuid": "33333333-3333-4333-8333-333333333333", "name": "Spark", "components": {"Transform": {}}}
+  ]
 })";
 
 // Two starts 6 m apart on a floor whose top is at height 0.
@@ -63,7 +83,11 @@ constexpr std::string_view FieldScene = R"({
      "components": {"Transform": {"position": [3.0, 0.0, 0.0]}, "PlayerStart": {}}},
     {"uuid": "00000000-0000-4000-8000-00000000000d", "name": "Crate",
      "components": {"Transform": {"position": [0.0, 6.0, 20.0]}, "Collider": {"shape": "Box"},
-                    "RigidBody": {"motion_kind": "Dynamic"}, "Replicated": {}}}
+                    "RigidBody": {"motion_kind": "Dynamic"}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000e", "name": "Gate",
+     "components": {"Transform": {"position": [3.0, 1.0, -1.5]}, "Collider": {"shape": "Box"},
+                    "RigidBody": {"motion_kind": "Kinematic"}, "KinematicMover": {"move_duration_sec": 0.2},
+                    "Interactable": {"actions": [{"action": "open"}]}}}
   ]
 })";
 
@@ -89,16 +113,18 @@ void SpawnHero(SpawnWorld& World, gameplay::PlayerComponent& Player) {
 
 struct MatchResource {
     static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
-    // Counted by a system of the host alone; the others are told.
+    // Shared, so the count of the host is the one that everybody sees.
     u32 HostTicks = 0;
     // Counted on every machine for itself.
     u32 OwnTicks = 0;
+    u32 GatesOpened = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
             core::TypeBuilder<MatchResource>("Test game resource: ticks counted by the host and by every machine.")
                 .Field("HostTicks", &MatchResource::HostTicks, core::Replicated{})
                 .Field("OwnTicks", &MatchResource::OwnTicks)
+                .Field("GatesOpened", &MatchResource::GatesOpened)
                 .Build();
         return Descriptor;
     }
@@ -114,6 +140,48 @@ void CountOwnTicks(MatchWorld& World) {
     ++World.GetResource<MatchResource>().OwnTicks;
 }
 
+struct EnemyComponent {
+    f32 Health = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<EnemyComponent>("Test enemy that loses health all the time.")
+                .Field("Health", &EnemyComponent::Health, core::Replicated{})
+                .Build();
+        return Descriptor;
+    }
+};
+
+// Written as for a game of one machine.
+using WaveWorld = gameplay::GameWorld<world::Reads<world::FixedTime>, world::Writes<EnemyComponent>>;
+
+void RunWave(WaveWorld& World) {
+    bool AnyEnemy = false;
+    World.Each<EnemyComponent>([&](world::EntityId Entity, EnemyComponent& Enemy) {
+        AnyEnemy = true;
+        Enemy.Health -= World.GetResource<world::FixedTime>().DeltaSec;
+        if (Enemy.Health <= 0.0f) {
+            World.GetCommands().Despawn(Entity);
+            World.GetCommands().SpawnPrefab(core::PrefabPath::InGame("prefabs/spark.prefab.json"));
+        }
+    });
+    if (!AnyEnemy) {
+        World.GetCommands().SpawnPrefab(core::PrefabPath::InGame("prefabs/enemy.prefab.json"));
+    }
+}
+
+using GateWorld = gameplay::GameWorld<
+    world::Reads<gameplay::InteractionMessage>,
+    world::Writes<MatchResource>,
+    world::Sends<gameplay::MoverMoveRequest>>;
+
+void OpenGates(GateWorld& World) {
+    for (const gameplay::InteractionMessage& Interaction : World.ReadMessages<gameplay::InteractionMessage>()) {
+        ++World.GetResource<MatchResource>().GatesOpened;
+        World.SendRequest(gameplay::MoverMoveRequest{.Mover = Interaction.Target, .OffsetM = {0.0f, 2.0f, 0.0f}});
+    }
+}
+
 class FieldGameModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -121,19 +189,20 @@ public:
     }
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
         Components.RegisterGameResource<MatchResource>();
+        Components.RegisterComponent<EnemyComponent>();
     }
     void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        Systems.Add(
-            {.Name = "field.count_host_ticks",
-             .Stage = world::SystemStage::Gameplay,
-             .Machines = world::RunsOn::HostOnly},
-            CountHostTicks
-        );
+        Systems.Add({.Name = "field.count_host_ticks", .Stage = world::SystemStage::Gameplay}, CountHostTicks);
         Systems.Add(
             {.Name = "field.count_own_ticks",
              .Stage = world::SystemStage::Gameplay,
              .After = {"field.count_host_ticks"}},
             CountOwnTicks
+        );
+        Systems.Add({.Name = "field.run_wave", .Stage = world::SystemStage::Gameplay}, RunWave);
+        Systems.Add(
+            {.Name = "field.open_gates", .Stage = world::SystemStage::Gameplay, .After = {"field.count_own_ticks"}},
+            OpenGates
         );
         Systems.AddOnPlayerJoined({.Name = "field.spawn_hero"}, SpawnHero);
         Systems.Add(
@@ -152,6 +221,8 @@ struct GameFolder {
         std::filesystem::create_directories(Root.Path / "tuning");
         std::ofstream(Root.Path / "tuning" / "input_bindings.json") << MoveBindings;
         std::ofstream(Root.Path / "prefabs" / "hero.prefab.json") << HeroPrefab;
+        std::ofstream(Root.Path / "prefabs" / "enemy.prefab.json") << EnemyPrefab;
+        std::ofstream(Root.Path / "prefabs" / "spark.prefab.json") << SparkPrefab;
         std::ofstream(Root.Path / "scenes" / "field.scene.json") << FieldScene;
         std::ofstream(Root.Path / "scenes" / "arena.scene.json") << FieldScene;
         std::ofstream(Root.Path / "scenes" / "yard.scene.json") << MakeFurnishedScene();
@@ -235,6 +306,57 @@ TEST_CASE("Two machines play one game, each steering its own character", "[runti
     CHECK(GuestMatch.HostTicks + 30u > HostMatch.HostTicks);
 
     CHECK_FALSE(Host.Engine.RewindTo(0.1));
+}
+
+TEST_CASE("Rules written for one machine give one game on all of them", "[runtime][multiplayer]") {
+    const GameFolder Game;
+    test::GameTable Net;
+    test::GameMachine Host(std::make_unique<FieldGameModule>(), Ann, FieldConfig(Game, "plana-net-host", Field));
+    test::GameMachine Guest(std::make_unique<FieldGameModule>(), Ben, FieldConfig(Game, "plana-net-guest", {}));
+    Net.Running = {&Host, &Guest};
+    Net.Host(Host);
+    Net.Join(Guest);
+    REQUIRE(Net.RunUntil([&] {
+        return Guest.HasBothCharacters();
+    }));
+    Net.Run(20u);
+
+    const auto ListEnemies = [](const test::GameMachine& Seen) {
+        std::set<core::Uuid> Enemies;
+        Seen.World().Each<EnemyComponent>([&](world::EntityId Entity, const EnemyComponent&) {
+            Enemies.insert(Seen.World().GetUuid(Entity));
+        });
+        return Enemies;
+    };
+    std::set<core::Uuid> MadeByHost;
+    std::set<core::Uuid> SeenByGuest;
+    for (u32 Tick = 0; Tick < 200u; ++Tick) {
+        Net.Step();
+        MadeByHost.merge(ListEnemies(Host));
+        SeenByGuest.merge(ListEnemies(Guest));
+        CHECK(ListEnemies(Guest).size() <= 1u);
+    }
+    CHECK(SeenByGuest.size() >= 3u);
+    CHECK(std::ranges::includes(MadeByHost, SeenByGuest));
+    usize Sparks = 0;
+    Guest.World().Each<world::NameComponent>([&](world::EntityId, const world::NameComponent& Named) {
+        Sparks += Named.Name == "Spark" ? 1u : 0u;
+    });
+    const usize EndedOnGuest = SeenByGuest.size() - ListEnemies(Guest).size();
+    CHECK(Sparks >= EndedOnGuest);
+
+    const auto GateOf = [](const test::GameMachine& Seen) {
+        return Seen.World().Get<world::TransformComponent>(Seen.World().FindEntityByName("Gate")).Position.Y;
+    };
+    CHECK(GateOf(Host) < 1.01);
+    Guest.KeysDown.Add(platform::KeyCode::KeyE);
+    Net.Run(5u);
+    Guest.KeysDown.Remove(platform::KeyCode::KeyE);
+    Net.Run(60u);
+    for (const test::GameMachine* const Each : {&Host, &Guest}) {
+        CHECK(GateOf(*Each) > 2.98);
+        CHECK(Each->World().TryGetResource<MatchResource>()->GatesOpened == 1u);
+    }
 }
 
 TEST_CASE("A guest who comes back steers the character they left", "[runtime][multiplayer]") {

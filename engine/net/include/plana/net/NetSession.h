@@ -95,10 +95,10 @@ public:
     // World::SetLocalPeer(GetLocalPeer()), then call EnterScene.
     [[nodiscard]] std::optional<std::string> TakeSceneToLoad() noexcept;
     // Everything in the World was replaced, by this scene. The host's call makes the others load it.
-    void EnterScene(const world::World& Source, const std::string& Path);
+    void EnterScene(world::World& Source, const std::string& Path);
 
     void BeginTick(world::World& Target);
-    void EndTick(const world::World& Source);
+    void EndTick(world::World& Source);
 
     void Close(NetCloseReason Reason);
 

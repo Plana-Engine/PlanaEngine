@@ -9,7 +9,6 @@
         "CharacterController": {},
         "CharacterMoveInput": {},
         "Mesh": {},
-        "Replicated": {},
         "Transform": {},
         "AnimationGraphPlayer": {
           "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
@@ -46,7 +45,6 @@
     {
       "name": "Gun",
       "components": {
-        "Replicated": {},
         "Transform": {},
         "ChildOf": {
           "parent": "FirstPersonCharacter"

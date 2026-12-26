@@ -295,6 +295,9 @@ void StepInteractionCandidates(InteractionCandidatesWorld& World) {
             const InteractorComponent& Settings,
             InteractorRuntimeComponent& Focus,
             const world::GlobalTransformComponent& Transform) {
+            if (World.IsSteeredElsewhere(Entity)) {
+                return;
+            }
             if (Focus.InProgress) {
                 Focus.Candidate = Focus.Focused;
                 return;

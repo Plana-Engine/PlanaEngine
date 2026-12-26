@@ -27,6 +27,27 @@
 
 namespace plana::world {
 
+namespace {
+
+// These go along with an entity that is shared for another reason: a rock that has a place needs no sharing.
+[[nodiscard]] bool IsPlacement(const IComponentPool& Pool) noexcept {
+    const std::type_index Type = Pool.GetCppType();
+    return Type == typeid(TransformComponent) || Type == typeid(ChildOfComponent) ||
+        Type == typeid(BoneSocketComponent) || Type == typeid(VisibilityComponent);
+}
+
+[[nodiscard]] bool CanMakeEntityShared(const IComponentPool& Pool) {
+    const core::TypeDescriptor& Type = Pool.GetTypeDescriptor();
+    return !IsPlacement(Pool) && (Type.HasReplicatedField() || Type.MovesEntity);
+}
+
+[[nodiscard]] bool MakesEntityShared(const IComponentPool& Pool, EntityId Entity) {
+    const core::TypeDescriptor& Type = Pool.GetTypeDescriptor();
+    return Type.HasReplicatedField() || Type.MovesEntity(Pool.GetRaw(Entity));
+}
+
+}  // namespace
+
 World::World(u64 InRandomSeed)
     : RandomSeed(InRandomSeed) {
     RegisterComponent<NameComponent>();
@@ -208,7 +229,26 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     }
 }
 
+LastValues World::ReadLastValues(EntityId Entity) const {
+    LastValues Last{.Entity = GetUuid(Entity)};
+    for (const auto& Pool : Pools) {
+        const void* const Component = Pool->GetRaw(Entity);
+        if (Component == nullptr) {
+            continue;
+        }
+        for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
+            if (Field.Replication && Field.Replication->Rule.DecidedBy == core::FieldDecider::Host) {
+                Field.Replication->Write(Component, Last.Values.emplace_back(&Field).Bits);
+            }
+        }
+    }
+    return Last;
+}
+
 void World::DespawnSingle(EntityId Entity) {
+    if (KeptLastValues && Has<ReplicatedComponent>(Entity)) {
+        KeptLastValues->push_back(ReadLastValues(Entity));
+    }
     for (auto& Pool : Pools) {
         Pool->Remove(Entity);
     }
@@ -645,32 +685,39 @@ void World::ApplyCommands() {
     }
 }
 
-core::Result<void> World::SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn, u32 OwnerPeer) {
+core::Result<std::vector<EntityId>> World::SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn) {
     if (core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
-        return Spawned;
+        return core::Fail(std::move(Spawned).error());
     }
     const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
     std::vector<core::Uuid> Members = ListPrefabInstanceMembers(*this, Root);
     Members.push_back(Spawn.RootUuid);
+    std::vector<EntityId> Made;
     for (const core::Uuid& Member : Members) {
-        const EntityId Entity = FindEntityByUuid(Member);
-        if (!Entity.IsValid()) {
-            continue;
-        }
-        AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
-        if (auto* const Shared = TryGetMutable<ReplicatedComponent>(Entity)) {
-            Shared->OwnerPeer = OwnerPeer;
+        if (const EntityId Entity = FindEntityByUuid(Member); Entity.IsValid()) {
+            AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
+            Made.push_back(Entity);
         }
     }
-    return {};
+    return Made;
 }
 
 void World::SpawnPendingPrefabs() {
     // A root setter may queue further spawns.
     while (!PendingCommands.PendingPrefabSpawns.empty()) {
         for (const PendingPrefabSpawn& Spawn : std::exchange(PendingCommands.PendingPrefabSpawns, {})) {
-            if (const core::Result<void> Spawned = SpawnPrefabAtRuntime(Spawn, LocalPeer); !Spawned) {
-                PLANA_LOG_ERROR("Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
+            const core::Result<std::vector<EntityId>> Made = SpawnPrefabAtRuntime(Spawn);
+            if (!Made) {
+                PLANA_LOG_ERROR("Prefab spawn refused, nothing spawned: {}", Made.error().Message);
+                continue;
+            }
+            const bool ComesFromHost = !IsHost() && std::ranges::any_of(*Made, [this](EntityId Entity) {
+                return MustBeShared(Entity);
+            });
+            if (ComesFromHost) {
+                std::ranges::for_each(*Made, [this](EntityId Entity) {
+                    DespawnSingle(Entity);
+                });
             }
         }
     }
@@ -679,7 +726,10 @@ void World::SpawnPendingPrefabs() {
 void World::DespawnPending() {
     std::vector<EntityId> Doomed;
     for (const CommandTarget& Target : std::exchange(PendingCommands.PendingDespawns, {})) {
-        if (const EntityId Entity = FindTarget(Target); Entity.IsValid()) {
+        const EntityId Entity = FindTarget(Target);
+        if (IsLeftToHost(Entity)) {
+            Get<ReplicatedComponent>(Entity).DespawnedHere = true;
+        } else if (Entity.IsValid()) {
             Doomed.push_back(Entity);
         }
     }
@@ -704,7 +754,7 @@ void World::ApplyComponentEdits() {
     std::vector<EntityEdits> Groups;
     for (const Edit& Entry : Edits) {
         const EntityId Entity = FindTarget(Entry.Target);
-        if (!Entity.IsValid()) {
+        if (!Entity.IsValid() || IsLeftToHost(Entity, Entry)) {
             continue;
         }
         const auto [Found, Inserted] = GroupByEntity.try_emplace(Entity.Pack64(), Groups.size());
@@ -771,6 +821,9 @@ usize World::AddPool(std::unique_ptr<IComponentPool> Pool) {
     const usize NameNumber = FindOrAssignNameNumber(NameId);
     PoolsByNameNumber.resize(std::max(PoolsByNameNumber.size(), NameNumber + 1));
     PoolsByNameNumber[NameNumber] = {.Type = Pool->GetCppType(), .Index = PoolIndex};
+    if (CanMakeEntityShared(*Pool)) {
+        SharingPools.push_back(PoolIndex);
+    }
     Pools.push_back(std::move(Pool));
     RuntimeFollowers.emplace_back();
     return PoolIndex;
@@ -1055,8 +1108,58 @@ void World::RemoveFromPeer(const net::NetWriteKey&, EntityId Entity, const IComp
     }
 }
 
-core::Result<void> World::SpawnFromPeer(const net::NetWriteKey&, const PendingPrefabSpawn& Spawn, u32 OwnerPeer) {
-    return SpawnPrefabAtRuntime(Spawn, OwnerPeer);
+core::Result<void> World::SpawnFromPeer(const net::NetWriteKey&, const PendingPrefabSpawn& Spawn) {
+    if (core::Result<std::vector<EntityId>> Made = SpawnPrefabAtRuntime(Spawn); !Made) {
+        return core::Fail(std::move(Made).error());
+    }
+    return {};
+}
+
+bool World::MustBeShared(EntityId Entity) const {
+    return Has<ReplicatedComponent>(Entity) || std::ranges::any_of(SharingPools, [&](usize Index) {
+               return Pools[Index]->Contains(Entity) && MakesEntityShared(*Pools[Index], Entity);
+           });
+}
+
+void World::ShareWithPeers(const net::NetWriteKey&, EntityId Entity) {
+    // The others can only make a spawned prefab from its root.
+    while (IsAlive(Entity) && !Has<ReplicatedComponent>(Entity)) {
+        AddOrReplaceComponent<ReplicatedComponent>(Entity);
+        const auto* const Link = TryGet<ChildOfComponent>(Entity);
+        const EntityId Parent = Link != nullptr ? Resolve(Link->Parent) : EntityId{};
+        if (!IsSpawnedAtRuntime(Entity) || !IsSpawnedAtRuntime(Parent)) {
+            return;
+        }
+        Entity = Parent;
+    }
+}
+
+void World::ShareAllWithPeers(const net::NetWriteKey& Key) {
+    for (const usize Index : SharingPools) {
+        for (const EntityId Entity : Pools[Index]->GetDenseEntities()) {
+            if (!Has<ReplicatedComponent>(Entity) && MakesEntityShared(*Pools[Index], Entity)) {
+                ShareWithPeers(Key, Entity);
+            }
+        }
+    }
+}
+
+void World::KeepLastValues(const net::NetWriteKey&) {
+    KeptLastValues.emplace();
+}
+
+std::vector<LastValues> World::TakeLastValues(const net::NetWriteKey&) {
+    return std::exchange(KeptLastValues, std::nullopt).value_or(std::vector<LastValues>{});
+}
+
+bool World::IsLeftToHost(EntityId Entity) const noexcept {
+    return !IsHost() && Has<ReplicatedComponent>(Entity);
+}
+
+bool World::IsLeftToHost(EntityId Entity, const Commands::PendingComponentEdit& Edit) const {
+    const IComponentPool* const Pool = FindPoolByName(Edit.Type->Name);
+    return IsLeftToHost(Entity) && Edit.Type->HasReplicatedField() && Pool != nullptr &&
+        Pool->Contains(Entity) != Edit.Adds;
 }
 
 void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {

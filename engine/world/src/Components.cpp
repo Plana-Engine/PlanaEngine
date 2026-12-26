@@ -139,12 +139,16 @@ const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& ReplicatedComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ReplicatedComponent>(
-            "In a multiplayer game every machine has this entity and sees its replicated fields. Put it on a prefab's "
-            "root, and on a child that changes by itself"
+            "In a multiplayer game every machine has this entity and sees its replicated fields. The engine adds it to "
+            "characters, moving bodies and everything with a replicated field; add it by hand only to an entity that "
+            "nothing but a game system moves"
         )
             .Field("OwnerPeer", &ReplicatedComponent::OwnerPeer)
             .ReadOnlyNotSaved()
             .Describe("Number of the machine that steers it, 0 for the host")
+            .Field("DespawnedHere", &ReplicatedComponent::DespawnedHere)
+            .ReadOnlyNotSaved()
+            .Describe("A rule on this machine despawned it; it goes when the host despawns it")
             .Build();
     return Description;
 }

@@ -722,11 +722,13 @@ public:
         const std::function<bool(void*)>& Edit
     );
     void RemoveFromPeer(const net::NetWriteKey& Key, EntityId Entity, const IComponentPool& Pool);
-    [[nodiscard]] core::Result<void> SpawnFromPeer(
-        const net::NetWriteKey& Key,
-        const PendingPrefabSpawn& Spawn,
-        u32 OwnerPeer
-    );
+    [[nodiscard]] core::Result<void> SpawnFromPeer(const net::NetWriteKey& Key, const PendingPrefabSpawn& Spawn);
+    // Adds the ReplicatedComponent to every entity that all machines of a multiplayer game must see.
+    void ShareAllWithPeers(const net::NetWriteKey& Key);
+    void ShareWithPeers(const net::NetWriteKey& Key, EntityId Entity);
+    // From now until TakeLastValues, notes the last values of every shared entity that is despawned.
+    void KeepLastValues(const net::NetWriteKey& Key);
+    [[nodiscard]] std::vector<LastValues> TakeLastValues(const net::NetWriteKey& Key);
     [[nodiscard]] core::Result<void> CheckComponentsRemovable(std::span<const std::string> ComponentNames) const;
     [[nodiscard]] core::Result<void> RemoveEntityComponentsByName(
         EntityId Entity,
@@ -906,8 +908,15 @@ private:
 
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     void DespawnSingle(EntityId Entity);
+    [[nodiscard]] LastValues ReadLastValues(EntityId Entity) const;
     void SpawnPendingPrefabs();
-    [[nodiscard]] core::Result<void> SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn, u32 OwnerPeer);
+    // Gives every entity of the new instance.
+    [[nodiscard]] core::Result<std::vector<EntityId>> SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn);
+    // Only the host makes, removes and changes the parts of what all machines share. A rule runs on every machine, so
+    // what it asks for here comes from the host too.
+    [[nodiscard]] bool IsLeftToHost(EntityId Entity) const noexcept;
+    [[nodiscard]] bool IsLeftToHost(EntityId Entity, const Commands::PendingComponentEdit& Edit) const;
+    [[nodiscard]] bool MustBeShared(EntityId Entity) const;
     [[nodiscard]] EntityId FindTarget(const CommandTarget& Target) const noexcept;
     void ApplyComponentEdits();
     void DespawnPending();
@@ -1049,6 +1058,9 @@ private:
     std::vector<PoolOfType> PoolsByNameNumber;
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
+    // Of the components that can make their entity one that all machines of a multiplayer game share.
+    std::vector<usize> SharingPools;
+    std::optional<std::vector<LastValues>> KeptLastValues;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
     struct ResourceCopy {
         std::shared_ptr<void> (*Clone)(const void* Source) = nullptr;

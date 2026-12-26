@@ -46,6 +46,10 @@ public:
     // At the start of a tick, before any system.
     void ApplyReceived(world::World& Target);
 
+    // At the end of every tick, before Collect and before anything is drawn: the rules of the game ran here too, so
+    // what they wrote into a value that another machine decides is undone.
+    void RestoreDecisions(world::World& Target);
+
     // After a tick: Collect once, then SendTo for each peer.
     void Collect(const world::World& Source);
     void SendTo(u32 Peer, u64 Tick, NetConnection& Connection);
@@ -67,6 +71,7 @@ private:
     [[nodiscard]] SharedItem* FindItem(const core::Uuid& Id) noexcept;
     SharedItem& AddItem(const world::World& Source, world::EntityId Entity, const core::Uuid& Id);
     void RemoveItem(const core::Uuid& Id, bool EntityIsGone);
+    [[nodiscard]] FieldBits WriteFarewell(const SharedItem& Item);
     void CollectEntity(const world::World& Source, world::EntityId Entity, u32 OwnerPeer);
     void CollectResources(const world::World& Source);
     void ReadFields(world::EntityId Entity, SharedItem& Item, bool WithOwnerFields);
@@ -78,12 +83,16 @@ private:
         Dropped,
     };
 
+    // Despawns the entity of an item that is leaving, once its last values were shown for a tick.
+    [[nodiscard]] static bool IsGoneNow(world::World& Target, ReceivedItem& Item);
     // False once the peer has nothing more to say about the item.
     [[nodiscard]] bool ApplyItem(world::World& Target, u32 PeerNumber, const PeerLink& From, ReceivedItem& Item);
-    [[nodiscard]] world::EntityId FindOrMake(world::World& Target, u32 PeerNumber, ReceivedItem& Item);
+    [[nodiscard]] world::EntityId FindOrMake(world::World& Target, ReceivedItem& Item);
     void ApplyOwner(world::World& Target, world::EntityId Entity, ReceivedItem& Item);
     void PassOn(const ReceivedItem& Item, SharedItem& Shared);
     [[nodiscard]] bool IsOfRemovedComponent(const ReceivedItem& Item, u32 Index) const;
+    [[nodiscard]] bool DiffersHere(const world::World& Target, world::EntityId Entity, const ReceivedField& Field);
+    [[nodiscard]] bool HoldsValue(const void* Instance, const ReceivedField& Field);
     void ApplyFields(world::World& Target, world::EntityId Entity, ReceivedItem& Item, OwnerFields FromOwner);
     void ApplyValues(world::World& Target, world::EntityId Entity, std::vector<ReceivedField*>& Values);
     void ApplyComponent(
@@ -92,7 +101,7 @@ private:
         const world::IComponentPool& Pool,
         std::span<ReceivedField* const> Values
     ) const;
-    void ApplyResources(world::World& Target, ReceivedItem& Item) const;
+    void ApplyResources(world::World& Target, ReceivedItem& Item);
     void ApplyTrack(world::World& Target, world::EntityId Entity, f64 PlaybackTick, ReceivedItem& Item) const;
 
     ReplicatedTypes Types;
@@ -104,6 +113,8 @@ private:
     // On a machine that joined: the entities the host handed to it, with the number of the hand-over.
     std::unordered_map<core::Uuid, u32, core::UuidHasher> HandedOver;
     std::map<u32, PeerLink> Peers;
+    // Of the entities that were despawned here since the last Collect.
+    std::vector<world::LastValues> Ended;
     core::BitWriter Scratch;
 };
 

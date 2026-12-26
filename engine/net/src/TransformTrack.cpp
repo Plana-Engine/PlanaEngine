@@ -45,7 +45,6 @@ void TransformTrack::Add(const ReplicatedTypes& Types, u32 Field, const FieldBit
 void TransformTrack::Clear() noexcept {
     NotYetPlaced.clear();
     Places.clear();
-    Arrived = true;
 }
 
 void TransformTrack::AddPlace(const ReceivedPart& Received, const world::TransformComponent& Current) {
@@ -73,14 +72,13 @@ void TransformTrack::AddPlace(const ReceivedPart& Received, const world::Transfo
             Target.TeleportSerial = Received.Value.TeleportSerial;
             break;
     }
-    Arrived = false;
 }
 
 std::optional<world::TransformComponent> TransformTrack::Follow(f64 Tick, const world::TransformComponent& Current) {
     for (const ReceivedPart& Received : std::exchange(NotYetPlaced, {})) {
         AddPlace(Received, Current);
     }
-    if (Arrived) {
+    if (Places.empty()) {
         return std::nullopt;
     }
     while (Places.size() > 1u && Places[1].Tick <= Tick) {
@@ -94,8 +92,6 @@ std::optional<world::TransformComponent> TransformTrack::Follow(f64 Tick, const 
             Shown =
                 Blend(From.Transform, To.Transform, std::clamp((Tick - From.Tick) / (To.Tick - From.Tick), 0.0, 1.0));
         }
-    } else {
-        Arrived = true;
     }
     Shown.Scale = Current.Scale;
     return Shown == Current ? std::nullopt : std::optional(Shown);
