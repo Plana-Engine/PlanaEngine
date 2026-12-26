@@ -54,6 +54,14 @@ TEST_CASE("Every sRGB byte comes back from linear light", "[core]") {
     CHECK(core::SrgbToLinear(0.5f) == Approx(0.214041f));
     CHECK(core::LinearToSrgbByte(-1.0f) == 0u);
     CHECK(core::LinearToSrgbByte(2.0f) == 255u);
+    CHECK(core::LinearToSrgbByte(std::numeric_limits<f32>::quiet_NaN()) == 0u);
+    // As rounding the curve itself, also right beside the values where the byte changes.
+    u32 Different = 0;
+    for (u32 Step = 0; Step <= 200'000u; ++Step) {
+        const f32 Linear = static_cast<f32>(Step) / 200'000.0f;
+        Different += core::LinearToSrgbByte(Linear) != std::lround(core::LinearToSrgb(Linear) * 255.0f) ? 1u : 0u;
+    }
+    CHECK(Different == 0u);
 }
 
 TEST_CASE("The shortest arc turns one direction onto another, opposite ones by half a turn", "[core][math]") {

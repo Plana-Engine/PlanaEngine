@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "PreviewStage.h"
 #include "RuntimeImpl.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
@@ -75,11 +76,31 @@ core::Result<Runtime::Impl::ParticleEdit*> Runtime::Impl::OpenParticleEdit(std::
 core::Result<void> Runtime::Impl::ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit) {
     auto* const Instances = ActiveWorld.TryGetResource<particles::ParticleInstances>();
     particles::ParticleInstances None;
-    return Particles.EditEffect(
-        Instances != nullptr ? *Instances : None,
-        Path,
-        Edit.HiddenEmitters.empty() ? Edit.Root : WithoutEmitters(Edit.Root, Edit.HiddenEmitters)
-    );
+    if (core::Result<void> Shown = Particles.EditEffect(
+            Instances != nullptr ? *Instances : None,
+            Path,
+            Edit.HiddenEmitters.empty() ? Edit.Root : WithoutEmitters(Edit.Root, Edit.HiddenEmitters)
+        );
+        !Shown) {
+        return Shown;
+    }
+    PlayOpenEffectAsItEnds(Path);
+    return {};
+}
+
+core::Result<void> Runtime::Impl::TakeParticleFile(std::string_view Path, const core::Json& Root) {
+    if (core::Result<void> Taken = Particles.GetEffects().FromJson(Path, Root); !Taken) {
+        return Taken;
+    }
+    PlayOpenEffectAsItEnds(Path);
+    return {};
+}
+
+void Runtime::Impl::PlayOpenEffectAsItEnds(std::string_view Path) {
+    const auto Effect = Path == WatchedSceneLogicalPath ? Particles.GetEffects().GetOrLoad(Path) : nullptr;
+    if (Effect != nullptr) {
+        UpdateParticlePreview(ActiveWorld, *Effect);
+    }
 }
 
 core::Result<void> Runtime::Impl::ReloadParticleFile(std::string_view Path, const core::Json& Root) {
@@ -90,7 +111,7 @@ core::Result<void> Runtime::Impl::ReloadParticleFile(std::string_view Path, cons
             "it has unsaved changes here; particle_reset drops them and takes the file"
         );
     }
-    if (core::Result<void> Reloaded = Particles.GetEffects().FromJson(Path, Root); !Reloaded) {
+    if (core::Result<void> Reloaded = TakeParticleFile(Path, Root); !Reloaded) {
         return Reloaded;
     }
     if (Found != ParticleEdits.end()) {
@@ -218,7 +239,7 @@ core::Result<void> Runtime::ResetParticleEffect(std::string_view Path) {
         return core::Fail(Root.error());
     }
     Self->ParticleEdits.erase(Found);
-    return Self->Particles.GetEffects().FromJson(Path, *Root);
+    return Self->TakeParticleFile(Path, *Root);
 }
 
 std::vector<std::string> Runtime::ListUnsavedParticleEffects() const {

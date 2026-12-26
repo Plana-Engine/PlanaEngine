@@ -1,0 +1,39 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "bolt",
+  "entities": [
+    {
+      "name": "Bolt",
+      "components": {
+        "Transform": {},
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/bolt.particle.json"
+        }
+      }
+    },
+    {
+      "name": "BoltLight",
+      "components": {
+        "ChildOf": {
+          "parent": "Bolt"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.18
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [0.4, 0.6, 1],
+          "intensity_lm": 340000.0,
+          "range_m": 19,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [0, 1.4, 1.0]
+        }
+      }
+    }
+  ]
+}
