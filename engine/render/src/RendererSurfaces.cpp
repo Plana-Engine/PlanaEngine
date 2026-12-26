@@ -188,7 +188,7 @@ void Renderer::ImplState::DrawPrepassFailedSurfaces(
     BindMeshBuffers(PassCommand);
     for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
         if (ResolveCustomSurfacePipelines(Draw.CustomShaderPath) == nullptr) {
-            DrawExplicitInstance(PassCommand, F, DepthOnlyPrepassOf(Pipelines).For(Draw), Push, Draw.InstanceIndex);
+            DrawExplicitInstance(PassCommand, F, MaskedPrepassOf(Pipelines).For(Draw), Push, Draw.InstanceIndex);
         }
     }
 }
@@ -294,12 +294,13 @@ void Renderer::ImplState::DrawOpaqueViews(
     const FrameState& F,
     const PbrPushConstants& Push
 ) {
-    const std::array<rhi::GraphicsPipelineHandle, interop::MainViewCount> MainViewPipelines{
+    const std::array<rhi::GraphicsPipelineHandle, 4> MainViewPipelines{
         F.SurfacePipelines->PbrWithoutToonSingleSidedPipeline,
         F.SurfacePipelines->PbrWithoutToonDoubleSidedPipeline,
         F.SurfacePipelines->PbrSingleSidedPipeline,
         F.SurfacePipelines->PbrDoubleSidedPipeline,
     };
+    constexpr u32 LitPipelineBits = interop::MainViewDoubleSidedBit | interop::MainViewToonBit;
     const auto ForEachMainView = [&F](const auto& Draw) {
         for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
             if (F.MainViewHasInstances[MainView]) {
@@ -311,7 +312,7 @@ void Renderer::ImplState::DrawOpaqueViews(
         }
     };
     ForEachMainView([&](u32 MainView, u32 ViewSlot) {
-        DrawIndirectView(PassCommand, F, MainViewPipelines[MainView], Push, ViewSlot);
+        DrawIndirectView(PassCommand, F, MainViewPipelines[MainView & LitPipelineBits], Push, ViewSlot);
     });
     if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
         F.SurfacePipelines->PbrWireframePipeline.IsValid()) {

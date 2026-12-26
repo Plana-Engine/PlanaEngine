@@ -67,8 +67,10 @@ namespace {
 [[nodiscard]] constexpr u32 MainViewCullFilter(u32 MainView) noexcept {
     const bool DoubleSided = (MainView & interop::MainViewDoubleSidedBit) != 0u;
     const bool Toon = (MainView & interop::MainViewToonBit) != 0u;
+    const bool AlphaMask = (MainView & interop::MainViewAlphaMaskBit) != 0u;
     return (DoubleSided ? interop::CullFilterDoubleSided : interop::CullFilterSingleSided) |
-        (Toon ? interop::CullFilterToon : interop::CullFilterWithoutToon);
+        (Toon ? interop::CullFilterToon : interop::CullFilterWithoutToon) |
+        (AlphaMask ? interop::CullFilterAlphaMask : interop::CullFilterWithoutAlphaMask);
 }
 
 [[nodiscard]] constexpr u32 InstanceCullGroups(u32 InstanceCount) noexcept {
@@ -270,7 +272,14 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
             return ReadDepthOnlyGeometry(F, Builder);
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
-            DrawPrepassViews(PassCommand, F, Push, DepthOnlyPrepassOf(Pipelines), interop::IndirectViewMainLate0);
+            DrawPrepassViews(
+                PassCommand,
+                F,
+                Push,
+                SolidPrepassOf(Pipelines),
+                MaskedPrepassOf(Pipelines),
+                interop::IndirectViewMainLate0
+            );
             if (!F.NeedsNormalRoughness()) {
                 DrawPrepassHairStencil(PassCommand, F, Push, Pipelines.PrepassHairStencilPipeline);
             }
@@ -289,15 +298,16 @@ void Renderer::ImplState::DrawPrepassViews(
     rhi::CommandList& PassCommand,
     const FrameState& F,
     const PbrPushConstants& Push,
-    const PrepassPipelineSet& PrepassPipelines,
+    const PrepassPipelineSet& Solid,
+    const PrepassPipelineSet& Masked,
     u32 FirstView
 ) {
     PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
     for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
         if (F.MainViewHasInstances[MainView]) {
             const bool DoubleSided = (MainView & interop::MainViewDoubleSidedBit) != 0u;
-            const rhi::GraphicsPipelineHandle Pipeline =
-                DoubleSided ? PrepassPipelines.DoubleSided : PrepassPipelines.SingleSided;
+            const PrepassPipelineSet& Set = (MainView & interop::MainViewAlphaMaskBit) != 0u ? Masked : Solid;
+            const rhi::GraphicsPipelineHandle Pipeline = DoubleSided ? Set.DoubleSided : Set.SingleSided;
             DrawIndirectView(PassCommand, F, Pipeline, Push, FirstView + MainView);
         }
     }
@@ -324,7 +334,14 @@ void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
             return ReadDepthOnlyGeometry(F, Builder);
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
-            DrawPrepassViews(PassCommand, F, Push, DepthOnlyPrepassOf(Pipelines), interop::IndirectViewMain0);
+            DrawPrepassViews(
+                PassCommand,
+                F,
+                Push,
+                SolidPrepassOf(Pipelines),
+                MaskedPrepassOf(Pipelines),
+                interop::IndirectViewMain0
+            );
             DrawPrepassFailedSurfaces(PassCommand, F, Push);
             // With occlusion culling, the late prepass still adds depth.
             if (!F.RunOcclusionCulling && !F.NeedsNormalRoughness()) {
@@ -348,9 +365,9 @@ void Renderer::ImplState::AddNormalRoughnessPass(FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             const PrepassPipelineSet AtFinalDepth = NormalRoughnessPrepassOf(Pipelines);
-            DrawPrepassViews(PassCommand, F, Push, AtFinalDepth, interop::IndirectViewMain0);
+            DrawPrepassViews(PassCommand, F, Push, AtFinalDepth, AtFinalDepth, interop::IndirectViewMain0);
             if (F.RunOcclusionCulling) {
-                DrawPrepassViews(PassCommand, F, Push, AtFinalDepth, interop::IndirectViewMainLate0);
+                DrawPrepassViews(PassCommand, F, Push, AtFinalDepth, AtFinalDepth, interop::IndirectViewMainLate0);
             }
             DrawPrepassCustomSurfaces(PassCommand, F, Push);
             DrawPrepassHairStencil(PassCommand, F, Push, Pipelines.PrepassNormalRoughnessHairStencilPipeline);

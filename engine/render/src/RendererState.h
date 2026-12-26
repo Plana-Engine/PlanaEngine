@@ -337,7 +337,8 @@ struct Renderer::ImplState {
         rhi::CommandList& PassCommand,
         const FrameState& F,
         const PbrPushConstants& Push,
-        const PrepassPipelineSet& PrepassPipelines,
+        const PrepassPipelineSet& Solid,
+        const PrepassPipelineSet& Masked,
         u32 FirstView
     );
     void DrawPrepassHairStencil(

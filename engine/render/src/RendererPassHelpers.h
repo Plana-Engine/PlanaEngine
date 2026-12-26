@@ -120,7 +120,8 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
 
 [[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {
     return ((InstanceFlags & interop::InstanceFlagDoubleSided) != 0u ? interop::MainViewDoubleSidedBit : 0u) |
-        ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
+        ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u) |
+        ((InstanceFlags & interop::InstanceFlagAlphaMask) != 0u ? interop::MainViewAlphaMaskBit : 0u);
 }
 
 struct PrepassPipelineSet {
@@ -132,7 +133,14 @@ struct PrepassPipelineSet {
     }
 };
 
-[[nodiscard]] inline PrepassPipelineSet DepthOnlyPrepassOf(const RendererPipelines& Pipelines) noexcept {
+[[nodiscard]] inline PrepassPipelineSet SolidPrepassOf(const RendererPipelines& Pipelines) noexcept {
+    return {
+        .SingleSided = Pipelines.PrepassSolidSingleSidedPipeline,
+        .DoubleSided = Pipelines.PrepassSolidDoubleSidedPipeline,
+    };
+}
+
+[[nodiscard]] inline PrepassPipelineSet MaskedPrepassOf(const RendererPipelines& Pipelines) noexcept {
     return {.SingleSided = Pipelines.PrepassSingleSidedPipeline, .DoubleSided = Pipelines.PrepassDoubleSidedPipeline};
 }
 

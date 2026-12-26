@@ -2,6 +2,7 @@ import PbrCommon;
 
 static const uint MainViewDoubleSidedBit = 1u;
 static const uint MainViewToonBit = 2u;
+static const uint MainViewAlphaMaskBit = 4u;
 
 static const uint OcclusionPhaseEarly = 0u;
 static const uint OcclusionPhaseLate = 1u;
@@ -135,7 +136,8 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     uint MainView = ((Instance.Flags & InstanceFlagDoubleSided) != 0u ? MainViewDoubleSidedBit : 0u) |
-                    ((Instance.Flags & InstanceFlagToon) != 0u ? MainViewToonBit : 0u);
+                    ((Instance.Flags & InstanceFlagToon) != 0u ? MainViewToonBit : 0u) |
+                    ((Instance.Flags & InstanceFlagAlphaMask) != 0u ? MainViewAlphaMaskBit : 0u);
     bool InFrustum = IsSphereInFrustum(Params, Instance.BoundingSphere);
     bool WasVisible = UintBuffers[NonUniformResourceIndex(Push.VisibilityBufferBindless)][InstanceIndex] != 0u;
 

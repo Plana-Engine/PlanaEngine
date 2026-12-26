@@ -26,6 +26,7 @@ inline constexpr u32 InstanceFlagCustomShader = 131072u;
 inline constexpr u32 InstanceFlagToon = 262144u;
 inline constexpr u32 InstanceFlagLightSource = 524288u;
 inline constexpr u32 InstanceFlagShadedCaster = 1048576u;
+inline constexpr u32 InstanceFlagAlphaMask = 2097152u;
 
 inline constexpr u32 MaterialFlagAlphaMask = 1u;
 inline constexpr u32 MaterialFlagDoubleSided = 2u;
@@ -77,12 +78,16 @@ inline constexpr u32 CullFilterWithoutToon = 128u;
 inline constexpr u32 CullFilterWithoutLightSources = 256u;
 inline constexpr u32 CullFilterDepthOnlyCasters = 512u;
 inline constexpr u32 CullFilterShadedCasters = 1024u;
+inline constexpr u32 CullFilterAlphaMask = 2048u;
+inline constexpr u32 CullFilterWithoutAlphaMask = 4096u;
 
 inline constexpr u32 IndirectViewShadowCascade0 = 0u;
-inline constexpr u32 IndirectViewMain0 = 4u;
+inline constexpr u32 ShadowCascadeViewCount = 4u;
+inline constexpr u32 IndirectViewMain0 = IndirectViewShadowCascade0 + ShadowCascadeViewCount;
 inline constexpr u32 MainViewDoubleSidedBit = 1u;
 inline constexpr u32 MainViewToonBit = 2u;
-inline constexpr u32 MainViewCount = 4u;
+inline constexpr u32 MainViewAlphaMaskBit = 4u;
+inline constexpr u32 MainViewCount = 8u;
 inline constexpr u32 IndirectViewOutline = IndirectViewMain0 + MainViewCount;
 inline constexpr u32 IndirectViewHairStencil = IndirectViewOutline + 1u;
 inline constexpr u32 IndirectViewLocalShadow0 = IndirectViewHairStencil + 1u;
@@ -91,7 +96,7 @@ inline constexpr u32 IndirectViewProbeFace0 = IndirectViewLocalShadow0 + LocalSh
 inline constexpr u32 ProbeFaceViewCount = 6u;
 inline constexpr u32 IndirectViewMainLate0 = IndirectViewProbeFace0 + ProbeFaceViewCount;
 inline constexpr u32 IndirectViewShadedCascade0 = IndirectViewMainLate0 + MainViewCount;
-inline constexpr u32 IndirectViewShadedLocalShadow0 = IndirectViewShadedCascade0 + IndirectViewMain0;
+inline constexpr u32 IndirectViewShadedLocalShadow0 = IndirectViewShadedCascade0 + ShadowCascadeViewCount;
 inline constexpr u32 IndirectViewCount = IndirectViewShadedLocalShadow0 + LocalShadowViewCount;
 
 inline constexpr u32 GiRayGroupSize = 32u;

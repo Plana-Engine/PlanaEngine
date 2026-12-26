@@ -455,9 +455,9 @@ void Renderer::ImplState::AppendSliceInstance(
     if (!Prepared.ShadowCharacterId && (Shading.IsToon || Object.CharacterEntityId.has_value())) {
         Prepared.ShadowCharacterId = AssignShadowCharacterId(F, Object);
     }
-    if (Prepared.ShadowCharacterId || AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex)) {
-        Flags |= interop::InstanceFlagShadedCaster;
-    }
+    const bool AlphaMask = AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex);
+    Flags |= AlphaMask ? interop::InstanceFlagAlphaMask : 0u;
+    Flags |= Prepared.ShadowCharacterId || AlphaMask ? interop::InstanceFlagShadedCaster : 0u;
 
     const bool HasPalette = Object.HasSkinning && Object.BoneCount > 0u &&
         static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.GetBoneMatrices().size();
