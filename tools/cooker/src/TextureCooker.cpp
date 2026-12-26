@@ -330,7 +330,7 @@ DecodedImageRgba CombineOrmImages(
             SourceColumns[X] = static_cast<usize>(static_cast<u64>(X) * Image->Width / Out.Width) * 4u + Channel;
         }
         for (u32 Y = 0; Y < Out.Height; ++Y) {
-            const usize SourceY = static_cast<usize>(static_cast<u64>(Y) * Image->Height / Out.Height);
+            const auto SourceY = static_cast<usize>(static_cast<u64>(Y) * Image->Height / Out.Height);
             const u8* const SourceRow = Image->PixelsRgba8.data() + SourceY * Image->Width * 4u;
             u8* const Row = Out.PixelsRgba8.data() + static_cast<usize>(Y) * Out.Width * 4u;
             for (u32 X = 0; X < Out.Width; ++X) {
