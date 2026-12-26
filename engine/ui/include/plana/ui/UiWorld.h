@@ -319,6 +319,9 @@ enum class UiPurpose : u8 {
 
 inline constexpr std::string_view EditorStringTableFolder = "engine://editor/localization/";
 
+// The files a language's texts are read from, there or not.
+[[nodiscard]] std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language);
+
 struct UiWorldConfig {
     UiPurpose Purpose = UiPurpose::Runtime;
     UiFileReader ReadFile;
@@ -380,6 +383,8 @@ public:
 
     void SetGameWorld(const world::World* Game) noexcept;
     [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
+    // Reads the shown language's files again.
+    [[nodiscard]] core::Result<void> ReloadLanguage();
     void SetPseudoLocalized(bool PseudoLocalized);
     // The text a node with this key and these arguments shows; the key itself when no string table has it.
     [[nodiscard]] std::string GetText(core::StringId Key, const UiTextArgs& Args) const;

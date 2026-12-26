@@ -203,9 +203,16 @@ std::vector<SurfaceHit> ListDrawnSurfaces(runtime::Runtime& Engine, const WorldR
 
 }  // namespace
 
-std::optional<SurfaceHit> FindSurfaceAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {
+std::optional<SurfaceHit> FindSurfaceAlongRay(
+    runtime::Runtime& Engine,
+    const WorldRay& Ray,
+    std::span<const world::EntityId> Passed
+) {
     const std::vector<SurfaceHit> Hits = ListDrawnSurfaces(Engine, Ray, PreviewStageHits::Counted);
-    return Hits.empty() ? std::nullopt : std::optional(Hits.front());
+    const auto First = std::ranges::find_if(Hits, [&Passed](const SurfaceHit& Hit) {
+        return !std::ranges::contains(Passed, Hit.Entity);
+    });
+    return First == Hits.end() ? std::nullopt : std::optional(*First);
 }
 
 std::vector<world::EntityId> ListEntitiesAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "ViewportView.h"
@@ -21,8 +22,12 @@ struct SurfaceHit {
     f32 DistanceM = 0.0f;
 };
 
-// The first drawn surface the ray hits, the preview stage's too.
-[[nodiscard]] std::optional<SurfaceHit> FindSurfaceAlongRay(runtime::Runtime& Engine, const WorldRay& Ray);
+// The first drawn surface the ray hits, the preview stage's too, that is not one of Passed.
+[[nodiscard]] std::optional<SurfaceHit> FindSurfaceAlongRay(
+    runtime::Runtime& Engine,
+    const WorldRay& Ray,
+    std::span<const world::EntityId> Passed = {}
+);
 
 // The entities whose drawn mesh the ray hits, as posed now, the nearest first. The preview stage around an open prefab
 // is passed through.

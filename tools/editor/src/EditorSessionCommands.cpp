@@ -15,6 +15,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/EntityBounds.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 
@@ -315,7 +316,15 @@ bool EditorSession::ImplState::ActsOnScene(ShortcutCommand Command) {
 
 bool EditorSession::ImplState::NeedsSelected(ShortcutCommand Command) {
     using enum ShortcutCommand;
-    constexpr std::array OfSelected{RenameSelected, DuplicateSelected, DeleteSelected, CopySelected, CutSelected};
+    constexpr std::array OfSelected{
+        RenameSelected,
+        DuplicateSelected,
+        DeleteSelected,
+        CopySelected,
+        CutSelected,
+        SnapToFloor,
+        ToggleHidden,
+    };
     return std::ranges::contains(OfSelected, Command);
 }
 
@@ -424,6 +433,17 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             return;
         case ShortcutCommand::ViewSide:
             ViewAlongAxis(-core::Axis::Right);
+            return;
+        case ShortcutCommand::SnapToFloor:
+            // End in the Outliner's list goes to its last row.
+            if (!PressedOnOutliner && RequireSelected()) {
+                SnapSelectedToFloor();
+            }
+            return;
+        case ShortcutCommand::ToggleHidden:
+            if (RequireSelected()) {
+                Outliner.ToggleVisibility(Editor.Selection.GetActive());
+            }
             return;
         case ShortcutCommand::GizmoMove:
             SetGizmoMode(GizmoMode::Move);
@@ -577,7 +597,13 @@ void EditorSession::ImplState::DuplicateSelected() {
     for (const world::EntityId Entity : Selected | std::views::drop(1)) {
         Params["with_uuids"].PushBack(World.GetUuid(Entity).ToString());
     }
+    const bool FromGame = std::ranges::any_of(Selected, [&World](world::EntityId Entity) {
+        return World.IsSpawnedAtRuntime(Entity);
+    });
     SelectNewEntities("entity_duplicate", Params, "editor.status.duplicated", "editor.status.duplicated_several");
+    if (FromGame) {
+        Editor.AddStatus("; " + Editor.Translate("editor.status.duplicated_from_game"));
+    }
 }
 
 void EditorSession::ImplState::SelectNewEntities(
@@ -642,6 +668,27 @@ bool EditorSession::ImplState::IsForPickedFile(ShortcutCommand Command) {
     return true;
 }
 
+namespace {
+
+// The fields of living entities that still name one of Uuids.
+usize CountLinksTo(const world::World& World, std::span<const std::string> Uuids) {
+    usize Links = 0;
+    for (const world::EntityId Entity : World.GetAliveEntitiesSorted()) {
+        core::Json Saved = World.SerializeEntity(Entity, core::FieldFilter::All);
+        world::ForEachEntityLink(
+            World,
+            Saved["components"],
+            [&](std::string_view, std::string_view, const core::Json& Slot) {
+                const std::string* const Text = Slot.AsString();
+                Links += Text != nullptr && std::ranges::contains(Uuids, *Text) ? 1u : 0u;
+            }
+        );
+    }
+    return Links;
+}
+
+}  // namespace
+
 void EditorSession::ImplState::DeleteSelected() {
     if (!Effect.SelectedEmitter.empty()) {
         DeleteEmitter();
@@ -652,6 +699,12 @@ void EditorSession::ImplState::DeleteSelected() {
     }
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const std::string Name = EntityLabel(World, Editor.Selection.ListTopmost(World).front());
+    std::vector<std::string> Doomed;
+    for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
+        for (const world::EntityId Each : World.CollectWithDescendants(Entity)) {
+            Doomed.push_back(World.GetUuid(Each).ToString());
+        }
+    }
     const SelectedEdits Removed = EditEachSelected("entity_despawn", [](world::EntityId) {
         return core::Json::MakeObject();
     });
@@ -666,6 +719,9 @@ void EditorSession::ImplState::DeleteSelected() {
             ? Editor.Translate("editor.status.deleted", {{"name", Name}, {"keys", Keys}})
             : Editor.Translate("editor.status.deleted_several", {{"count", Count}, {"keys", Keys}})
     );
+    if (const usize Links = CountLinksTo(World, Doomed); Links > 0u) {
+        Editor.AddStatus("; " + Editor.Translate("editor.status.links_broken", {{"count", Links}}));
+    }
     AddRefused(Removed);
 }
 

@@ -197,7 +197,7 @@ void EditorSession::ImplState::RegisterOutlinerActions() {
         if (Effect.IsOpen()) {
             ToggleEmitter(Row->Name);
         } else {
-            Outliner.ToggleVisibility(*Row);
+            Outliner.ToggleVisibility(Editor.RuntimePtr->GetWorld().Resolve(Row->Target));
         }
     });
     Handle("editor.select_entity"_id, [this](const Action& Asked) {

@@ -280,6 +280,10 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
                 const core::Result<core::Json> Saved = Editor.InvokeAsPerson("material_save", {{"path", Row.Owner}})
             ) {
                 Editor.ShowStatus(Editor.Translate("editor.status.saved", {{"name", Saved->StringOr("file")}}));
+                // A running game cooks its own files again, the engine's only a build.
+                if (Saved->StringOr("file").starts_with("engine://")) {
+                    Editor.AddStatus("; " + Editor.Translate("editor.status.shown_after_build"));
+                }
             }
             return;
         case FieldOwnerKind::Particle:

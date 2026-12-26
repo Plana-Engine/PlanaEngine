@@ -14,6 +14,7 @@
 #include "ShapePainter.h"
 #include "ViewportPicking.h"
 #include "plana/render/Renderer.h"
+#include "plana/runtime/EntityBounds.h"
 #include "plana/world/Components.h"
 
 namespace plana::editor {
@@ -245,6 +246,65 @@ void EditorSession::ImplState::ViewFromSelected() {
     }
 }
 
+namespace {
+
+// The entity's own position, as its file has it, once it moved by OffsetM in the world.
+[[nodiscard]] std::optional<core::Json> MovePosition(
+    const world::World& World,
+    world::EntityId Entity,
+    const core::DVec3& OffsetM
+) {
+    const auto* const Local = World.TryGet<world::TransformComponent>(Entity);
+    const core::Mat3 Space = FindParentSpace(World, Entity);
+    if (Local == nullptr || glm::determinant(Space) == 0.0f) {
+        return std::nullopt;
+    }
+    const core::WorldPosition64 Moved =
+        RoundForSaving(Local->Position.Translated(glm::inverse(glm::dmat3{Space}) * OffsetM));
+    return core::Json{Moved.X, Moved.Y, Moved.Z};
+}
+
+}  // namespace
+
+void EditorSession::ImplState::SnapSelectedToFloor() {
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    usize Snapped = 0;
+    Editor.RunAsOneStep([&] {
+        for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
+            const std::vector<world::EntityId> Whole = World.CollectWithDescendants(Entity);
+            const std::optional<runtime::EntityBounds> Bounds =
+                runtime::MeasureEntityBounds(World, Editor.RuntimePtr->GetAssetManager(), Whole);
+            if (!Bounds.has_value()) {
+                continue;
+            }
+            const core::DVec3 Center = Bounds->GetCenter();
+            const std::optional<SurfaceHit> Floor = FindSurfaceAlongRay(
+                *Editor.RuntimePtr,
+                WorldRay{
+                    .Origin = core::WorldPosition64(Center.x, Bounds->Max.y, Center.z),
+                    .Direction = -core::Axis::Up,
+                },
+                Whole
+            );
+            if (!Floor.has_value()) {
+                continue;
+            }
+            const f64 DropM = Bounds->Max.y - static_cast<f64>(Floor->DistanceM) - Bounds->Min.y;
+            if (std::optional<core::Json> Position = MovePosition(World, Entity, {0.0, DropM, 0.0})) {
+                Editor.EditComponent(
+                    World.GetUuid(Entity),
+                    world::TransformComponent::DescribeType().Name,
+                    {{"position", *std::move(Position)}}
+                );
+                ++Snapped;
+            }
+        }
+    });
+    if (Snapped == 0u) {
+        Editor.ShowStatus(Editor.Translate("editor.status.no_floor"));
+    }
+}
+
 // Shown in the Details rows of the active one alone, so only it moves.
 void EditorSession::ImplState::MoveSelectedToView() {
     const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
@@ -252,18 +312,18 @@ void EditorSession::ImplState::MoveSelectedToView() {
     const world::EntityId Active = Editor.Selection.GetActive();
     const auto* const Local = World.TryGet<world::TransformComponent>(Active);
     const auto* const Global = World.TryGet<world::GlobalTransformComponent>(Active);
-    const core::Mat3 Space = FindParentSpace(World, Active);
-    if (Local == nullptr || Global == nullptr || !View.Placed || glm::determinant(Space) == 0.0f) {
+    if (Local == nullptr || Global == nullptr || !View.Placed) {
+        return;
+    }
+    std::optional<core::Json> Position = MovePosition(World, Active, View.Position.OffsetFrom(Global->Position));
+    if (!Position.has_value()) {
         return;
     }
     const core::Quat ParentRotation = Global->Rotation * glm::inverse(Local->Rotation);
-    const core::WorldPosition64 Position = RoundForSaving(
-        Local->Position.Translated(glm::inverse(glm::dmat3{Space}) * View.Position.OffsetFrom(Global->Position))
-    );
     Editor.EditComponent(
         World.GetUuid(Active),
         world::TransformComponent::DescribeType().Name,
-        {{"position", {Position.X, Position.Y, Position.Z}},
+        {{"position", *std::move(Position)},
          {"rotation", ToJsonArray(core::PitchYawRollDegOf(glm::inverse(ParentRotation) * View.Rotation))}}
     );
 }

@@ -1965,6 +1965,11 @@ bool Runtime::Impl::ReloadChangedFile(const std::string& Path, const std::string
     if (std::ranges::contains(ui::UiStyleFiles, Path)) {
         return Report("UI styles", Ui->LoadStyles());
     }
+    if (std::ranges::any_of(Config.Project.Languages, [Path](std::string_view Language) {
+            return std::ranges::contains(ui::ListStringTables(ui::UiPurpose::Runtime, Language), Path);
+        })) {
+        return Report("UI texts", Ui->ReloadLanguage());
+    }
     if (Ui->IsScreenOpen(Path)) {
         return Report("UI screen", Ui->ReloadScreen(Path, *Root));
     }

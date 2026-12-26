@@ -164,6 +164,8 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListSelectedRows() {
         CommandRow("editor.item.duplicate", ShortcutCommand::DuplicateSelected),
         CommandRow("editor.item.delete", ShortcutCommand::DeleteSelected),
         CommandRow("editor.item.focus_selected", ShortcutCommand::FocusSelection),
+        CommandRow("editor.item.snap_to_floor", ShortcutCommand::SnapToFloor),
+        CommandRow("editor.item.hide_selected", ShortcutCommand::ToggleHidden),
         ShellMenuRow{
             .Item =
                 EditorMenuItem{

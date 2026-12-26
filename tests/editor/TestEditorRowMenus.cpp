@@ -35,12 +35,8 @@ TEST_CASE("A field of a prefab instance goes back to the prefab's value", "[edit
     const world::IComponentPool* const Links = World.FindPoolByName("ChildOf");
     REQUIRE(Transforms != nullptr);
     REQUIRE(Links != nullptr);
-    CHECK(
-        editor::ReadStartValues(World, Bulb, *Transforms)["position"] == core::Json::MakeArray({0.0, 1.0, 0.0})
-    );
-    CHECK(
-        editor::ReadStartValues(World, Post, *Transforms)["position"] == core::Json::MakeArray({0.0, 0.0, 0.0})
-    );
+    CHECK(editor::ReadStartValues(World, Bulb, *Transforms)["position"] == core::Json::MakeArray({0.0, 1.0, 0.0}));
+    CHECK(editor::ReadStartValues(World, Post, *Transforms)["position"] == core::Json::MakeArray({0.0, 0.0, 0.0}));
     // A link inside the prefab means the entity of this instance.
     CHECK(
         editor::ReadStartValues(World, Bulb, *Links)["parent"] ==

@@ -121,6 +121,8 @@ struct EditorSession::ImplState {
     void ViewAlongAxis(const core::Vec3& Direction);
     void ViewFromSelected();
     void MoveSelectedToView();
+    // Each selected entity down to the surface under it, or up to the one it is sunk in.
+    void SnapSelectedToFloor();
     bool SnapOn = false;
     GizmoSnap Snap{.MoveM = 0.1f, .Rotate = core::Degrees{15.0f}, .Scale = 0.1f};
     struct DraggedEntity {

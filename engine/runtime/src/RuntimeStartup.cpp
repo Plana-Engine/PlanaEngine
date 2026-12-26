@@ -426,10 +426,14 @@ core::Result<void> Runtime::Impl::StartUi() {
     }
     CandidateUi->SetPseudoLocalized(Config.UiPseudoLocalized);
     if (Config.EnableHotReload) {
-        for (const std::string_view StylePath : ui::UiStyleFiles) {
-            if (const std::string Physical = Vfs.LooseFilePath(StylePath); !Physical.empty()) {
-                WatchForHotReload(Watcher, StylePath, Physical);
+        const auto Watch = [this](std::string_view Path) {
+            if (const std::string Physical = Vfs.LooseFilePath(Path); !Physical.empty()) {
+                WatchForHotReload(Watcher, Path, Physical);
             }
+        };
+        std::ranges::for_each(ui::UiStyleFiles, Watch);
+        for (const std::string& Language : Config.Project.Languages) {
+            std::ranges::for_each(ui::ListStringTables(ui::UiPurpose::Runtime, Language), Watch);
         }
     }
     const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();

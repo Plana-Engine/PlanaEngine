@@ -437,15 +437,16 @@ void OutlinerPanel::ShowNewScene() {
     RootOpened = false;
 }
 
-void OutlinerPanel::ToggleVisibility(const EditorEntityItem& Row) {
+void OutlinerPanel::ToggleVisibility(world::EntityId Entity) {
     world::World& WorldRef = Editor.RuntimePtr->GetWorld();
-    const world::EntityId Entity = WorldRef.Resolve(Row.Target);
     if (!WorldRef.IsAlive(Entity)) {
         return;
     }
     const bool Show = IsHiddenItself(WorldRef, Entity);
     if (!Show && !world::IsShown(WorldRef, Entity)) {
-        Editor.ShowStatus(Editor.Translate("editor.status.hidden_by_parent", {{"name", Row.Name}}));
+        Editor.ShowStatus(
+            Editor.Translate("editor.status.hidden_by_parent", {{"name", EntityLabel(WorldRef, Entity)}})
+        );
         return;
     }
     if (!Editor.Selection.Contains(Entity)) {
