@@ -1,4 +1,5 @@
 pub mod animation;
+pub mod app;
 pub mod audio;
 pub mod axes;
 pub mod body_shapes;

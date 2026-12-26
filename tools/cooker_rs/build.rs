@@ -34,4 +34,5 @@ fn main() {
     for library in ["DirectXTex", "bc7enc", "meshoptimizer", "opus", "ufbx"] {
         println!("cargo::rustc-link-lib=static={library}");
     }
+    println!("cargo::rustc-link-lib=gomp");
 }

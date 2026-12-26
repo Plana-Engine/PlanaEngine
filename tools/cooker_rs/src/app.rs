@@ -1,0 +1,360 @@
+//! The command line of the cooker.
+
+use std::path::{Path, PathBuf};
+
+use crate::error::Result;
+use crate::files::{self, CookedFile, MODEL_EXTENSIONS, path_text};
+use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
+use crate::json::Json;
+use crate::{audio, bail, json_object, log, material, texture};
+
+pub const USAGE: &str = include_str!("usage.txt");
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "each one is a switch of the command line")]
+pub struct Options {
+    pub input: String,
+    pub output: String,
+    pub prefix: String,
+    pub stamp: String,
+    pub model: String,
+    pub model_prefix: String,
+    pub package_game: String,
+    pub game_source: String,
+    pub checked_game: String,
+    pub checked_engine: String,
+    pub show_help: bool,
+    pub generate_lods: bool,
+    pub generate_mipmaps: bool,
+    pub force: bool,
+    pub compress_textures: bool,
+    pub list_textures: bool,
+    pub list_level_files: bool,
+    pub print_json: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            input: String::new(),
+            output: String::new(),
+            prefix: String::new(),
+            stamp: String::new(),
+            model: String::new(),
+            model_prefix: String::new(),
+            package_game: String::new(),
+            game_source: String::new(),
+            checked_game: String::new(),
+            checked_engine: String::new(),
+            show_help: false,
+            generate_lods: true,
+            generate_mipmaps: true,
+            force: false,
+            compress_textures: false,
+            list_textures: false,
+            list_level_files: false,
+            print_json: false,
+        }
+    }
+}
+
+pub fn parse_args(args: &[String]) -> Result<Options> {
+    let mut options = Options::default();
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        let target = match arg.as_str() {
+            "-h" | "--help" => {
+                options.show_help = true;
+                return Ok(options);
+            }
+            "--no-lods" => {
+                options.generate_lods = false;
+                continue;
+            }
+            "--no-mips" => {
+                options.generate_mipmaps = false;
+                continue;
+            }
+            "--force" => {
+                options.force = true;
+                continue;
+            }
+            "--compress-textures" => {
+                options.compress_textures = true;
+                continue;
+            }
+            "--list-textures" => {
+                options.list_textures = true;
+                continue;
+            }
+            "--list-level-files" => {
+                options.list_level_files = true;
+                continue;
+            }
+            "--json" => {
+                options.print_json = true;
+                continue;
+            }
+            "--input" | "-i" => &mut options.input,
+            "--output" | "-o" => &mut options.output,
+            "--prefix" => &mut options.prefix,
+            "--stamp" => &mut options.stamp,
+            "--model" => &mut options.model,
+            "--model-prefix" => &mut options.model_prefix,
+            "--package" => &mut options.package_game,
+            "--game-source" => &mut options.game_source,
+            "--check-game" => &mut options.checked_game,
+            "--check-engine" => &mut options.checked_engine,
+            _ => bail!("Unknown option: '{arg}'"),
+        };
+        let Some(value) = rest.next() else {
+            bail!("Missing value for '{arg}'");
+        };
+        target.clone_from(value);
+    }
+    if options.input.is_empty() {
+        bail!("--input <FILE|DIR> is required");
+    }
+    if !options.package_game.is_empty() && options.game_source.is_empty() {
+        bail!("--package needs --game-source <DIR>, the game's games/<name>");
+    }
+    if options.output.is_empty() {
+        if !options.package_game.is_empty() {
+            bail!("--package needs --output <DIR>, the package folder");
+        }
+        "content/cooked".clone_into(&mut options.output);
+    }
+    Ok(options)
+}
+
+fn print_report(mut report: Json) {
+    report.set("warnings", log::warnings());
+    print!("{}", report.to_canonical_text());
+}
+
+fn cached(file: &CookedFile) -> &'static str {
+    if file.skipped_up_to_date { ", cached" } else { "" }
+}
+
+fn cook_image(options: &Options, file: &Path) -> Result<()> {
+    let image = texture::cook_image_file(
+        file,
+        Path::new(&options.output),
+        &options.prefix,
+        options.generate_mipmaps,
+        options.force,
+        options.compress_textures,
+    )?;
+    if options.print_json {
+        print_report(json_object! {
+            "ok": true,
+            "texture_key": image.key,
+            "cooked_path": image.file.cooked_path,
+            "width": image.width,
+            "height": image.height,
+            "skipped_up_to_date": image.file.skipped_up_to_date,
+            "manifest_path": image.file.manifest_path,
+        });
+    } else {
+        let (key, path, width, height) = (&image.key, &image.file.cooked_path, image.width, image.height);
+        log::info(&format!("Cooked texture '{key}' -> {path} ({width}x{height}{})", cached(&image.file)));
+    }
+    Ok(())
+}
+
+fn cook_audio(options: &Options, file: &Path) -> Result<()> {
+    let sound = audio::cook_audio_file(
+        file,
+        Path::new(&options.output),
+        &options.prefix,
+        audio::DEFAULT_BITRATE_KBPS,
+        options.force,
+    )?;
+    if options.print_json {
+        print_report(json_object! {
+            "ok": true,
+            "audio_key": sound.key,
+            "cooked_path": sound.file.cooked_path,
+            "total_frames": sound.total_frames,
+            "channels": sound.channels,
+            "skipped_up_to_date": sound.file.skipped_up_to_date,
+            "manifest_path": sound.file.manifest_path,
+        });
+    } else {
+        let (key, path, frames, channels) = (&sound.key, &sound.file.cooked_path, sound.total_frames, sound.channels);
+        log::info(&format!("Cooked audio '{key}' -> {path} ({frames} frames, {channels} ch{})", cached(&sound.file)));
+    }
+    Ok(())
+}
+
+fn cook_material(options: &Options, file: &Path) -> Result<Vec<String>> {
+    let cooked = material::cook_material_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    if options.print_json {
+        print_report(json_object! {
+            "ok": true,
+            "material_key": cooked.key,
+            "cooked_path": cooked.file.cooked_path,
+            "custom_shader_path": cooked.custom_shader,
+            "skipped_up_to_date": cooked.file.skipped_up_to_date,
+            "manifest_path": cooked.file.manifest_path,
+        });
+    } else if cooked.file.skipped_up_to_date {
+        log::info(&format!("Material '{}' is already cooked from this source", cooked.key));
+    } else {
+        log::info(&format!("Cooked material '{}' -> {}", cooked.key, cooked.file.cooked_path));
+    }
+    Ok(cooked.parent_files)
+}
+
+struct ModelSource {
+    file: PathBuf,
+    prefix: String,
+}
+
+fn find_model_sources(directory: &Path, prefix: &str) -> Result<Vec<ModelSource>> {
+    fn add_files(folder: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                add_files(&path, found)?;
+            } else if path.is_file() && MODEL_EXTENSIONS.contains(&files::lower_extension(&path).as_str()) {
+                found.push(path);
+            }
+        }
+        Ok(())
+    }
+    let base = if prefix.is_empty() { "engine://models" } else { prefix };
+    let mut found = Vec::new();
+    if let Err(error) = add_files(directory, &mut found) {
+        bail!("cannot list the files in {}: {error}", path_text(directory));
+    }
+    found.sort();
+    Ok(found
+        .into_iter()
+        .map(|file| {
+            let name = path_text(file.strip_prefix(directory).unwrap_or(&file));
+            ModelSource { prefix: format!("{base}/{name}"), file }
+        })
+        .collect())
+}
+
+fn cook_models(options: &Options, sources: &[ModelSource]) -> std::result::Result<Vec<String>, String> {
+    if sources.is_empty() {
+        return Err(format!("Error: No .gltf, .glb, .vrm or .fbx files found in {}", options.input));
+    }
+    let mut read_files = Vec::new();
+    let mut total = GltfCookSummary::default();
+    let mut humanoids = Json::array();
+    for source in sources {
+        let gltf_options = GltfCookOptions {
+            generate_lods: options.generate_lods,
+            generate_mipmaps: options.generate_mipmaps,
+            force: options.force,
+            compress_textures: options.compress_textures,
+            key: source.prefix.clone(),
+        };
+        let cooked = gltf_cook::cook_gltf_file(&source.file, Path::new(&options.output), &gltf_options)
+            .map_err(|error| cook_failure(&source.file, &error))?;
+        read_files.push(path_text(&source.file));
+        read_files.extend(cooked.companion_files);
+        total.meshes += cooked.meshes;
+        total.textures += cooked.textures;
+        total.materials += cooked.materials;
+        total.skeletons += cooked.skeletons;
+        total.animations += cooked.animations;
+        total.skipped_up_to_date += cooked.skipped_up_to_date;
+        total.manifest_path = cooked.manifest_path;
+        if let Some(humanoid) = cooked.humanoid {
+            humanoids.push(json_object! {
+                "model": humanoid.model,
+                "mapped_bones": humanoid.mapped_bones,
+                "missing_required_bones": humanoid.missing_required_bones,
+            });
+        }
+    }
+    if options.print_json {
+        print_report(json_object! {
+            "ok": true,
+            "files_processed": sources.len() as u64,
+            "meshes_cooked": total.meshes,
+            "textures_cooked": total.textures,
+            "materials_cooked": total.materials,
+            "skeletons_cooked": total.skeletons,
+            "animations_cooked": total.animations,
+            "humanoids": humanoids,
+            "skipped_up_to_date": total.skipped_up_to_date,
+            "manifest_path": total.manifest_path,
+        });
+        return Ok(read_files);
+    }
+    log::info(&format!(
+        "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} skeletons, {} animations ({} cached)",
+        sources.len(),
+        total.meshes,
+        total.textures,
+        total.materials,
+        total.skeletons,
+        total.animations,
+        total.skipped_up_to_date
+    ));
+    Ok(read_files)
+}
+
+fn cook_failure(file: &Path, error: &crate::error::Error) -> String {
+    format!("Error cooking '{}': {error}", path_text(file))
+}
+
+fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>, String> {
+    let extension = files::lower_extension(file);
+    let name = files::file_name_text(file);
+    let cooked = match extension.as_str() {
+        ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file).map(|()| Vec::new()),
+        ".png" | ".jpg" | ".jpeg" | ".tga" | ".hdr" | ".ies" => cook_image(options, file).map(|()| Vec::new()),
+        _ if material::is_material_file_name(&name) => cook_material(options, file),
+        _ => {
+            let source = ModelSource { file: file.to_path_buf(), prefix: options.prefix.clone() };
+            return cook_models(options, &[source]);
+        }
+    };
+    cooked.map_err(|error| cook_failure(file, &error))
+}
+
+fn run_options(options: &Options) -> std::result::Result<(), String> {
+    let input = Path::new(&options.input);
+    if !input.exists() {
+        return Err(format!("Error: Input path not found: {}", path_text(input)));
+    }
+    let read_files = if input.is_dir() {
+        let sources = find_model_sources(input, &options.prefix).map_err(|error| format!("Error: {error}"))?;
+        cook_models(options, &sources)?
+    } else {
+        cook_file(options, input)?
+    };
+    if !options.stamp.is_empty() {
+        files::write_cook_stamp(Path::new(&options.stamp), &read_files).map_err(|error| format!("Error: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Returns the exit code.
+pub fn run(args: &[String]) -> u8 {
+    let options = match parse_args(args) {
+        Ok(options) => options,
+        Err(error) => {
+            eprint!("Error: {error}\n\n{USAGE}");
+            return 1;
+        }
+    };
+    if options.show_help {
+        print!("{USAGE}");
+        return 0;
+    }
+    match run_options(&options) {
+        Ok(()) => 0,
+        Err(message) => {
+            eprintln!("{message}");
+            1
+        }
+    }
+}
