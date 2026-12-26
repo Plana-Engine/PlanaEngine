@@ -107,23 +107,6 @@ function Test-ExeStale {
     return (Get-BuildStartSec -Exe $Exe) -lt $NewestSec
 }
 
-# Windows lets a running executable be renamed but not written, so a copy takes its name and the build can replace that.
-# The next call removes the renamed ones that no longer run. The Editor's own rebuild does the same (AiChatRestart.cpp).
-function Set-RunningExecutablesAside {
-    param([Parameter(Mandatory = $true)][string]$BinDirectory)
-    if (-not (Test-Path -LiteralPath $BinDirectory)) { return }
-    Get-ChildItem -LiteralPath $BinDirectory -File -Filter "plana*.running_*" | Remove-Item -Force -ErrorAction SilentlyContinue
-    foreach ($Exe in (Get-ChildItem -LiteralPath $BinDirectory -File -Filter "plana*.exe")) {
-        try {
-            [IO.File]::Open($Exe.FullName, "Open", "ReadWrite", "None").Close()
-        } catch {
-            $Aside = "{0}.running_{1}" -f $Exe.FullName, [Guid]::NewGuid().ToString("N")
-            Move-Item -LiteralPath $Exe.FullName -Destination $Aside
-            Copy-Item -LiteralPath $Aside -Destination $Exe.FullName
-        }
-    }
-}
-
 # A prefab or a particle effect opens in a process of its own, of the same executable as the Editor it was opened from.
 function Test-FileWindowCommandLine {
     param([string]$CommandLine)

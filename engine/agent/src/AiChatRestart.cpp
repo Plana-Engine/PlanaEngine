@@ -48,44 +48,6 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
     return Tail;
 }
 
-[[nodiscard]] std::filesystem::path AsidePath(const std::filesystem::path& Executable) {
-    std::filesystem::path Path = Executable;
-    return Path += std::format(".running_{}", platform::GetCurrentProcessIdentifier());
-}
-
-#if defined(_WIN32)
-[[nodiscard]] core::Result<void> SetRunningExecutableAside(const std::filesystem::path& Executable) {
-    const std::string Prefix = platform::PathToUtf8(Executable.filename()) + ".running_";
-    std::error_code Ignored;
-    for (const std::filesystem::directory_entry& Entry :
-         std::filesystem::directory_iterator(Executable.parent_path(), Ignored)) {
-        if (platform::PathToUtf8(Entry.path().filename()).starts_with(Prefix)) {
-            std::filesystem::remove(Entry.path(), Ignored);
-        }
-    }
-    const std::filesystem::path Aside = AsidePath(Executable);
-    std::error_code Error;
-    if (std::filesystem::exists(Aside, Error)) {
-        return {};
-    }
-    std::filesystem::rename(Executable, Aside, Error);
-    if (!Error) {
-        std::filesystem::copy_file(Aside, Executable, Error);
-    }
-    if (Error) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format(
-                "the running executable '{}' cannot be moved out of the build's way (error {})",
-                platform::PathToUtf8(Executable),
-                Error.value()
-            )
-        );
-    }
-    return {};
-}
-#endif
-
 // Written by cmake/RebuildCommand.cmake.
 [[nodiscard]] core::Result<platform::ProcessLaunchRequest> ReadRebuildCommand(const std::filesystem::path& File) {
     const core::Result<std::string> Text = platform::ReadFileText(File);
@@ -119,12 +81,6 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
 
 }  // namespace
 
-std::filesystem::path FindRunningExecutable(const std::filesystem::path& Executable) {
-    std::filesystem::path Aside = AsidePath(Executable);
-    std::error_code Error;
-    return std::filesystem::exists(Aside, Error) ? Aside : Executable;
-}
-
 AiChatRebuild::AiChatRebuild(std::filesystem::path InRunningExecutable)
     : RunningExecutable(std::move(InRunningExecutable)) {
     std::error_code Error;
@@ -140,11 +96,6 @@ core::Result<void> AiChatRebuild::Start(
     StartTime = std::chrono::steady_clock::now();
     std::error_code Error;
     std::filesystem::create_directories(LogPath.parent_path(), Error);
-#if defined(_WIN32)
-    if (core::Result<void> Aside = SetRunningExecutableAside(RunningExecutable); !Aside) {
-        return Aside;
-    }
-#endif
     core::Result<platform::ProcessLaunchRequest> Request =
         ReadRebuildCommand(platform::Utf8ToPath(BuildDirectory) / "rebuild_command.txt");
     if (!Request) {
