@@ -6,7 +6,6 @@
 #include <memory>
 #include <set>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -283,14 +282,17 @@ TEST_CASE("A settled image waits for the light again only when the light changed
         u64 Frames = 0;
     };
     u64 CutKey = 0;
-    const auto Settle = [&](render::RenderScene Scene) {
+    const auto DrawSettled = [&](render::RenderScene Scene) {
+        Scene.CameraCutKey = ++CutKey;
+        Target.SetRenderScene(std::move(Scene));
+        REQUIRE(Target.RenderUntilSettled());
+    };
+    const auto Settle = [&](const render::RenderScene& Scene) {
         const auto CountFrames = [&Target] {
             return test::ValueOf(Target.Inspect()["rendered_frames"].AsU64());
         };
-        Scene.CameraCutKey = ++CutKey;
-        Target.SetRenderScene(std::move(Scene));
         const u64 FramesBefore = CountFrames();
-        REQUIRE(Target.RenderUntilSettled());
+        DrawSettled(Scene);
         REQUIRE(Target.RenderFrame(true));
         SettledImage Result{.Image = {}, .Frames = CountFrames() - FramesBefore};
         REQUIRE(Target.ReadLastFrameImage(Result.Image));
@@ -298,7 +300,7 @@ TEST_CASE("A settled image waits for the light again only when the light changed
     };
     // Every pass in every frame, from the light another scene left.
     const auto DrawAllFrames = [&](const render::RenderScene& Before, const render::RenderScene& Scene) {
-        std::ignore = Settle(Before);
+        DrawSettled(Before);
         Target.SetRenderScene(Scene);
         REQUIRE(Target.RenderFrame(true));
         for (u32 Left = Target.CountSettleFrames(); Left > 1u; --Left) {
@@ -335,7 +337,7 @@ TEST_CASE("A settled image waits for the light again only when the light changed
 
     const auto CheckWaits = [&](const char* Change, const render::RenderScene& Changed) {
         INFO(Change);
-        std::ignore = Settle(Scene);
+        DrawSettled(Scene);
         const SettledImage Result = Settle(Changed);
         CHECK(Result.Frames >= WaitsForLight);
         CHECK(plana::test::MeanAbsoluteDifference(Result.Image, DrawAllFrames(Scene, Changed)) < 0.002);
@@ -356,7 +358,7 @@ TEST_CASE("A settled image waits for the light again only when the light changed
     CheckWaits("a glowing material", Glowing);
 
     // A frame between two captures, as in the running game.
-    std::ignore = Settle(Scene);
+    DrawSettled(Scene);
     Target.SetRenderScene(Dimmed);
     REQUIRE(Target.RenderFrame(false));
     CHECK(Settle(Scene).Frames >= WaitsForLight);
