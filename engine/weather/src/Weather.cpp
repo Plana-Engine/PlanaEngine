@@ -42,30 +42,30 @@ void Travel(core::Vec3& TravelM, const core::Vec3& VelocityMps, f32 DeltaSec) {
 void Settle(WeatherRuntimeComponent& Weather, const WeatherConditions& Conditions) {
     Weather.Now = Conditions;
     Weather.ChangedFrom = Conditions;
-    const bool Rains = Conditions.RainMmPerHour > 0.0f;
-    Weather.GroundWetness = Rains ? 1.0f : 0.0f;
-    Weather.PuddleFill = Rains ? SettledPuddleFill : 0.0f;
-    Weather.SnowCover = Conditions.SnowMmPerHour > 0.0f ? 1.0f : 0.0f;
+    const bool Rains = Conditions.RainPerHourMm > 0.0f;
+    Weather.GroundWetnessRatio = Rains ? 1.0f : 0.0f;
+    Weather.PuddleFillRatio = Rains ? SettledPuddleFill : 0.0f;
+    Weather.SnowCoverRatio = Conditions.SnowPerHourMm > 0.0f ? 1.0f : 0.0f;
 }
 
 void ChangeGround(WeatherRuntimeComponent& Weather, const WeatherTuningParams& Tuning, f32 DeltaSec) {
-    const bool Rains = Weather.Now.RainMmPerHour > 0.1f;
-    const bool Snows = Weather.Now.SnowMmPerHour > 0.1f;
+    const bool Rains = Weather.Now.RainPerHourMm > 0.1f;
+    const bool Snows = Weather.Now.SnowPerHourMm > 0.1f;
     const f32 MeltingRate = (Rains ? 2.0f : 1.0f) / Tuning.SnowMeltSec;
-    const bool Melts = !Snows && Weather.SnowCover > 0.0f;
+    const bool Melts = !Snows && Weather.SnowCoverRatio > 0.0f;
     const bool GetsWet = Rains || Melts;
-    Weather.GroundWetness = MoveToward(
-        Weather.GroundWetness,
+    Weather.GroundWetnessRatio = MoveToward(
+        Weather.GroundWetnessRatio,
         GetsWet ? 1.0f : 0.0f,
         DeltaSec / (GetsWet ? Tuning.GroundWetSec : Tuning.GroundDrySec)
     );
-    Weather.PuddleFill = MoveToward(
-        Weather.PuddleFill,
+    Weather.PuddleFillRatio = MoveToward(
+        Weather.PuddleFillRatio,
         Rains ? 1.0f : 0.0f,
         DeltaSec / (Rains ? Tuning.PuddleFillSec : Tuning.PuddleDrySec)
     );
-    Weather.SnowCover = MoveToward(
-        Weather.SnowCover,
+    Weather.SnowCoverRatio = MoveToward(
+        Weather.SnowCoverRatio,
         Snows ? 1.0f : 0.0f,
         DeltaSec * (Snows ? 1.0f / Tuning.SnowCoverSec : MeltingRate)
     );
@@ -74,11 +74,11 @@ void ChangeGround(WeatherRuntimeComponent& Weather, const WeatherTuningParams& T
 void ChangeLightning(const UpdateWorld& World, world::EntityId Entity, WeatherRuntimeComponent& Weather, f32 DeltaSec) {
     Weather.LightningAgeSec = std::min(Weather.LightningAgeSec + DeltaSec, 1.0e6f);
     core::RandomStream Random = World.MakeTickRandom(World.GetUuid(Entity));
-    if (Random.NextFloat01() >= Weather.Now.LightningPerMin * DeltaSec / 60.0f) {
+    if (Random.NextFloat01() >= Weather.Now.LightningsPerSec * DeltaSec) {
         return;
     }
     Weather.LightningAgeSec = 0.0f;
-    Weather.LightningBearingRadians = Random.NextFloatInRange(0.0f, 2.0f * std::numbers::pi_v<f32>);
+    Weather.LightningBearingRad = Random.NextFloatInRange(0.0f, 2.0f * std::numbers::pi_v<f32>);
     Weather.LightningDistanceM = Random.NextFloatInRange(NearestLightningM, FarthestLightningM);
     Weather.LightningSeed = static_cast<u32>(Random.NextU64() >> 40U);
 }

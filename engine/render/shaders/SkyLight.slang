@@ -1,8 +1,6 @@
 // Every look at the sky goes through here, so its clouds change the background, the light and the reflections alike.
 // The sky maps hold the clear sky at an intensity of one, and irradiance over pi.
 
-static const float MaxSkyRadiance = 16.0;
-
 float3 SampleClearIrradiance(GpuSceneGlobals Globals, float3 N) {
     if (Globals.IrradianceCubeBindless == 0xFFFFFFFFu) {
         return Globals.SkyHorizonColor.rgb * (0.5 * Globals.SunColorAndIblIntensity.w);
@@ -92,7 +90,7 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
         const float SkyLod = log2(float(Width) / 32.0);
         const float3 Sky =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
-        Clear = min(Sky, MaxSkyRadiance.xxx) * IblIntensity;
+        Clear = min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * IblIntensity;
     }
     return DimByClouds(Globals, Clear, Direction);
 }

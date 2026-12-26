@@ -6,8 +6,8 @@ import PbrCommon;
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
-#include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
+#include "FogVolume.slang"
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 

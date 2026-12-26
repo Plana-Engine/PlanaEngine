@@ -5,15 +5,15 @@ static const uint BeamMethodAnalytic = 1u;
 static const uint FogFlagXyJitter = 1u << 2u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
-#include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
+#include "FogVolume.slang"
 [[vk::binding(1, 0)]] RWStructuredBuffer<float4> FroxelWriteBuffers[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
 [[vk::push_constant]] ConstantBuffer<VolumetricPushConstants> Push;
@@ -118,6 +118,14 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
+// The light of the sky that reaches the fog from all around, on average.
+float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
+    if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
+        return Fog.AmbientAndJitter.rgb;
+    }
+    return AverageSkyLight(Globals);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
@@ -138,7 +146,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
-    float3 Lighting = Fog.AmbientAndJitter.rgb;
+    float3 Lighting = SkyLightInFog(Globals, Fog);
 
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
@@ -171,7 +179,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float4 Current = float4(Lighting * Fog.AlbedoAndDensity.rgb * Density, Density);
     const float WeatherDensity = WeatherDensityAt(Globals, Fog, P);
     if (WeatherDensity > 0.0) {
-        const float3 WeatherLight = Lighting - Fog.AmbientAndJitter.rgb + AverageSkyLight(Globals);
+        const float3 WeatherLight = Lighting - SkyLightInFog(Globals, Fog) + AverageSkyLight(Globals);
         Current += float4(WeatherLight * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * WeatherDensity;
     }
     if (!all(isfinite(Current))) {
@@ -320,10 +328,9 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     return Sum * (StepLength * Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-float LoadViewDepth(GpuSceneGlobals Globals, float2 Uv) {
-    float Near = Globals.CameraParams.x;
-    float Far = Globals.CameraParams.y;
-    float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
+float ViewDepthOf(GpuSceneGlobals Globals, float DeviceDepth) {
+    const float Near = Globals.CameraParams.x;
+    const float Far = Globals.CameraParams.y;
     return (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
 }
 
@@ -475,26 +482,18 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
     return Scatter;
 }
 
-[shader("fragment")]
-float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
-    GpuSceneGlobals Globals = LoadGlobals();
-    GpuFogParams Fog = LoadFogParams();
-
-    const float SceneDepth = LoadViewDepth(Globals, Input.Uv);
-    float ViewDepth = min(SceneDepth, Fog.DepthParams.y);
-
-    float2 PixelPosition = Input.Position.xy;
+float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float SurfaceDepth) {
+    const GpuFogParams Fog = LoadFogParams();
+    const float ViewDepth = min(SurfaceDepth, Fog.DepthParams.y);
     float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
-    if (SceneDepth > ViewDepth) {
+    if (SurfaceDepth > ViewDepth) {
         float3 Direction;
         float VolumeEndM;
         PixelRay(Globals, Fog, PixelPosition, ViewDepth, Direction, VolumeEndM);
-        Volume = FadeIntoDistantWeather(Globals, Fog, Direction, VolumeEndM, VolumeEndM * (SceneDepth / ViewDepth),
+        Volume = FadeIntoDistantWeather(Globals, Fog, Direction, VolumeEndM, VolumeEndM * (SurfaceDepth / ViewDepth),
                                         Volume);
     }
     float3 Scatter = max(Volume.rgb, float3(0.0, 0.0, 0.0));
-    float Transmittance = saturate(Volume.a);
-
     if (Fog.BeamCount > 0u && Globals.LocalLightCount > 0u) {
         float3 RayDirection;
         float MaxT;
@@ -510,5 +509,24 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     if (any(isnan(Scatter)) || any(isinf(Scatter))) {
         Scatter = float3(0.0, 0.0, 0.0);
     }
-    return float4(Scatter, Transmittance);
+    return float4(Scatter, saturate(Volume.a));
+}
+
+[shader("fragment")]
+float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
+    const GpuSceneGlobals Globals = LoadGlobals();
+    const float2 PixelPosition = Input.Position.xy;
+    const float DeviceDepth =
+        BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Input.Uv, 0.0).r;
+    const float ViewDepth = ViewDepthOf(Globals, DeviceDepth);
+
+    float4 Volume = float4(0.0, 0.0, 0.0, 1.0);
+    if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
+        Volume = FogAndBeamsInFrontOf(Globals, PixelPosition, ViewDepth);
+    }
+    // The picture of the sky already holds all of its air.
+    if (DeviceDepth < 1.0) {
+        Volume = FogBeforeAir(Volume, AirInFrontOf(Globals, PixelPosition, ViewDepth));
+    }
+    return Volume;
 }

@@ -379,6 +379,7 @@ core::Json Renderer::Inspect() const {
         {"csm_split_distances_m", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
         {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
         {"ibl_baked", Impl->Ibl.BakedFrom.has_value()},
+        {"sky_light_refreshes", Impl->Ibl.FinishedRefreshes},
         {"exposure",
          {
              {"camera_ev100", Impl->ActiveScene.PostProcess.CameraExposureEv100},

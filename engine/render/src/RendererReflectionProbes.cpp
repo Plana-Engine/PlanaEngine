@@ -93,7 +93,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 24> Values{
+    const std::array<f32, 22> Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
@@ -113,9 +113,7 @@ void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3&
         Environment.GroundColor.x,
         Environment.GroundColor.y,
         Environment.GroundColor.z,
-        static_cast<f32>(Ibl.BakedFrom ? Ibl.BakedFrom->SkyTextureBindless : rhi::Device::InvalidBindlessIndex),
-        Ibl.BakedFrom ? Ibl.BakedFrom->SkyYawRadians : 0.0f,
-        static_cast<f32>(ActiveScene.PostProcess.Advanced.SkyLightSampleCount),
+        static_cast<f32>(Ibl.FinishedRefreshes),
         static_cast<f32>(ActiveScene.Objects.size()),
         static_cast<f32>(ActiveScene.LocalLights.size()),
         ProbeGi.Active ? 1.0f : 0.0f,

@@ -198,6 +198,7 @@
   "editor.env_mixer.fog": "Fog",
   "editor.env_mixer.preview_only": "preview only, not saved",
   "editor.env_mixer.sky": "Sky",
+  "editor.env_mixer.sky_atmosphere": "Physical Sky",
   "editor.env_mixer.sun": "Sun",
   "editor.env_mixer.toon": "Toon Shading",
   "editor.field.empty": " ",

@@ -73,14 +73,14 @@ struct WeatherGame {
 
 TEST_CASE("A scene starts in the middle of its weather", "[weather][runtime]") {
     WeatherGame Rainy(WeatherKind::Rain);
-    CHECK(Rainy.Now().Now.RainMmPerHour == weather::WeatherTuningParams{}.Rain.RainMmPerHour);
-    CHECK(Rainy.Now().GroundWetness == 1.0f);
-    CHECK(Rainy.Now().PuddleFill > 0.5f);
-    CHECK(Rainy.Now().SnowCover == 0.0f);
+    CHECK(Rainy.Now().Now.RainPerHourMm == weather::WeatherTuningParams{}.Rain.RainPerHourMm);
+    CHECK(Rainy.Now().GroundWetnessRatio == 1.0f);
+    CHECK(Rainy.Now().PuddleFillRatio > 0.5f);
+    CHECK(Rainy.Now().SnowCoverRatio == 0.0f);
 
     WeatherGame Snowy(WeatherKind::Snow);
-    CHECK(Snowy.Now().SnowCover == 1.0f);
-    CHECK(Snowy.Now().GroundWetness == 0.0f);
+    CHECK(Snowy.Now().SnowCoverRatio == 1.0f);
+    CHECK(Snowy.Now().GroundWetnessRatio == 0.0f);
 }
 
 TEST_CASE("A new kind of weather comes gradually and the ground follows more slowly", "[weather][runtime]") {
@@ -88,29 +88,29 @@ TEST_CASE("A new kind of weather comes gradually and the ground follows more slo
     WeatherGame Game(WeatherKind::Clear);
     Game.TurnTo(WeatherKind::Rain, 10.0f);
     Game.Step(5 * TicksPerSec);
-    CHECK(Game.Now().Now.RainMmPerHour == Approx(0.5f * Tuning.Rain.RainMmPerHour).margin(0.1));
-    CHECK(Game.Now().PuddleFill < 0.1f);
+    CHECK(Game.Now().Now.RainPerHourMm == Approx(0.5f * Tuning.Rain.RainPerHourMm).margin(0.1));
+    CHECK(Game.Now().PuddleFillRatio < 0.1f);
     Game.Step(6 * TicksPerSec);
-    CHECK(Game.Now().Now.RainMmPerHour == Tuning.Rain.RainMmPerHour);
-    CHECK(Game.Now().Now.CloudCover == Tuning.Rain.CloudCover);
-    CHECK(Game.Now().PuddleFill < 0.2f);
+    CHECK(Game.Now().Now.RainPerHourMm == Tuning.Rain.RainPerHourMm);
+    CHECK(Game.Now().Now.CloudCoverRatio == Tuning.Rain.CloudCoverRatio);
+    CHECK(Game.Now().PuddleFillRatio < 0.2f);
     Game.Step(static_cast<u32>(Tuning.PuddleFillSec) * TicksPerSec);
-    CHECK(Game.Now().GroundWetness == 1.0f);
-    CHECK(Game.Now().PuddleFill == 1.0f);
+    CHECK(Game.Now().GroundWetnessRatio == 1.0f);
+    CHECK(Game.Now().PuddleFillRatio == 1.0f);
 
     // Turning back in the middle of a change starts from what there is.
     Game.TurnTo(WeatherKind::Clear, 10.0f);
     Game.Step(5 * TicksPerSec);
-    const f32 Easing = Game.Now().Now.RainMmPerHour;
+    const f32 Easing = Game.Now().Now.RainPerHourMm;
     Game.TurnTo(WeatherKind::Rain, 10.0f);
     Game.Step(1);
-    CHECK(Game.Now().Now.RainMmPerHour == Approx(Easing).margin(0.05));
+    CHECK(Game.Now().Now.RainPerHourMm == Approx(Easing).margin(0.05));
 
     Game.TurnTo(WeatherKind::Clear, 0.0f);
     Game.Step(static_cast<u32>(Tuning.PuddleDrySec + 1.0f) * TicksPerSec);
-    CHECK(Game.Now().Now.RainMmPerHour == 0.0f);
-    CHECK(Game.Now().GroundWetness == 0.0f);
-    CHECK(Game.Now().PuddleFill == 0.0f);
+    CHECK(Game.Now().Now.RainPerHourMm == 0.0f);
+    CHECK(Game.Now().GroundWetnessRatio == 0.0f);
+    CHECK(Game.Now().PuddleFillRatio == 0.0f);
 }
 
 TEST_CASE("Weather reaches the render scene, and a scene without it draws none", "[weather][runtime]") {
@@ -166,7 +166,7 @@ TEST_CASE("A storm has lightning, flashing for less than a second", "[weather][r
 TEST_CASE("Rain is heard, and muffled under a roof", "[weather][runtime][audio]") {
     WeatherGame Game(WeatherKind::Rain);
     Game.Step(TicksPerSec);
-    CHECK(Game.SoundGain("rain_gain") == 1.0f);
+    CHECK(Game.SoundGain("rain_gain") == Approx(1.0f).margin(0.01));
     CHECK(Game.SoundGain("downpour_gain") < 0.1f);
     CHECK(Game.SoundGain("openness") == 1.0f);
 

@@ -728,6 +728,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "gameplay.camera_shake",
             "gameplay.interaction_candidates",
             "gameplay.interaction",
+            "weather.update",
             "ai.perceive",
             "ai.run_behaviors",
         }
@@ -746,6 +747,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_animated_transforms",
             "audio.footsteps",
             "audio.play_sounds",
+            "audio.weather_sounds",
             "water.find_contacts",
             "render_extract.particles_step"
         }
@@ -850,6 +852,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "gameplay.camera_shake",
             "gameplay.interaction_candidates",
             "gameplay.interaction",
+            "weather.update",
             "ai.perceive",
             "ai.run_behaviors",
         }

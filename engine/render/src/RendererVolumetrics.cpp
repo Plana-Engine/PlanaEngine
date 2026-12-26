@@ -53,6 +53,11 @@ f32 Renderer::ImplState::FogLightChange(const RenderVolumetricSettings& Fog) {
     return Change;
 }
 
+bool Renderer::ImplState::IsAirVisible(const CameraData& Camera) const {
+    return Ibl.TablesRadiusKm && !Camera.Orthographic &&
+        !IsRawVisualizationMode(ActiveScene.PostProcess.VisualizationMode);
+}
+
 bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH) {
     VolumetricFog.FogActive = false;
     const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
@@ -194,22 +199,32 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
             return Push;
         }
     );
+    LastStats.VolumetricFroxels = GridX * GridY * GridZ;
+    LastStats.VolumetricBeams = FogParams.BeamCount;
+}
+
+void Renderer::ImplState::AddFogAndAirPass(FrameState& F) {
+    if (!VolumetricFog.FogActive && !IsAirVisible(F.Camera)) {
+        return;
+    }
     AddFullscreenPass(
         "FogApplyPass",
         Pipelines.FogApplyPipeline,
         F.ViewW,
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
-            VolumetricPushConstants Push = Shared;
+            VolumetricPushConstants Push{};
+            Push.GlobalsBufferBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
             Builder.WriteOverColor(Targets.HdrSceneColor);
             Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
-            ReadShadowMaps(F, Builder);
-            Push.IntegratedBindless = Builder.ReadBuffer(VolumetricFog.FogIntegrated);
+            if (VolumetricFog.FogActive) {
+                Push.FogParamsBindless = VolumetricFog.FogParamsRing.GetBindlessIndex(F.RingSlot);
+                ReadShadowMaps(F, Builder);
+                Push.IntegratedBindless = Builder.ReadBuffer(VolumetricFog.FogIntegrated);
+            }
             return Push;
         }
     );
-    LastStats.VolumetricFroxels = GridX * GridY * GridZ;
-    LastStats.VolumetricBeams = FogParams.BeamCount;
 }
 
 }  // namespace plana::render

@@ -14,17 +14,19 @@ void DescribeConditions(
     const std::string& Name,
     WeatherConditions OwnerType::* Conditions
 ) {
-    Builder.Field(Name + ".CloudCover", Conditions, &WeatherConditions::CloudCover)
+    Builder.Field(Name + ".CloudCoverRatio", Conditions, &WeatherConditions::CloudCoverRatio)
         .Describe("Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share")
         .Range(0.0, 1.0)
-        .Field(Name + ".CloudTransmittance", Conditions, &WeatherConditions::CloudTransmittance)
-        .Field(Name + ".CloudColor", Conditions, &WeatherConditions::CloudColor)
+        .Field(Name + ".CloudTransmittanceRatio", Conditions, &WeatherConditions::CloudTransmittanceRatio)
         .Describe("Share of the daylight that comes through the clouds")
         .Range(0.0, 1.0)
-        .Field(Name + ".RainMmPerHour", Conditions, &WeatherConditions::RainMmPerHour)
+        .Field(Name + ".CloudColor", Conditions, &WeatherConditions::CloudColor)
+        .Describe("The color that light takes inside the clouds; its brightness does not count")
+        .LinearColor()
+        .Field(Name + ".RainPerHourMm", Conditions, &WeatherConditions::RainPerHourMm)
         .Describe("Rainfall in mm per hour (light 2, moderate 8, violent 50)")
         .AtLeast(0.0)
-        .Field(Name + ".SnowMmPerHour", Conditions, &WeatherConditions::SnowMmPerHour)
+        .Field(Name + ".SnowPerHourMm", Conditions, &WeatherConditions::SnowPerHourMm)
         .Describe("Snowfall in mm of melted water per hour (light 1, heavy 5)")
         .AtLeast(0.0)
         .Field(Name + ".FogDensityPerM", Conditions, &WeatherConditions::FogDensityPerM)
@@ -38,8 +40,8 @@ void DescribeConditions(
         .Field(Name + ".WindSpeedMps", Conditions, &WeatherConditions::WindSpeedMps)
         .Describe("Wind that this weather adds to the scene's, in meters per second")
         .AtLeast(0.0)
-        .Field(Name + ".LightningPerMin", Conditions, &WeatherConditions::LightningPerMin)
-        .Describe("Lightning flashes per minute, on average")
+        .Field(Name + ".LightningsPerSec", Conditions, &WeatherConditions::LightningsPerSec)
+        .Describe("Lightning flashes per second, on average")
         .AtLeast(0.0);
 }
 
@@ -82,15 +84,15 @@ f32 LightningBrightness(f32 AgeSec, u32 Seed) noexcept {
 
 WeatherConditions Blend(const WeatherConditions& From, const WeatherConditions& To, f32 Share) noexcept {
     return WeatherConditions{
-        .CloudCover = glm::mix(From.CloudCover, To.CloudCover, Share),
-        .CloudTransmittance = glm::mix(From.CloudTransmittance, To.CloudTransmittance, Share),
+        .CloudCoverRatio = glm::mix(From.CloudCoverRatio, To.CloudCoverRatio, Share),
+        .CloudTransmittanceRatio = glm::mix(From.CloudTransmittanceRatio, To.CloudTransmittanceRatio, Share),
         .CloudColor = glm::mix(From.CloudColor, To.CloudColor, Share),
-        .RainMmPerHour = glm::mix(From.RainMmPerHour, To.RainMmPerHour, Share),
-        .SnowMmPerHour = glm::mix(From.SnowMmPerHour, To.SnowMmPerHour, Share),
+        .RainPerHourMm = glm::mix(From.RainPerHourMm, To.RainPerHourMm, Share),
+        .SnowPerHourMm = glm::mix(From.SnowPerHourMm, To.SnowPerHourMm, Share),
         .FogDensityPerM = glm::mix(From.FogDensityPerM, To.FogDensityPerM, Share),
         .DustDensityPerM = glm::mix(From.DustDensityPerM, To.DustDensityPerM, Share),
         .WindSpeedMps = glm::mix(From.WindSpeedMps, To.WindSpeedMps, Share),
-        .LightningPerMin = glm::mix(From.LightningPerMin, To.LightningPerMin, Share),
+        .LightningsPerSec = glm::mix(From.LightningsPerSec, To.LightningsPerSec, Share),
     };
 }
 
@@ -163,9 +165,9 @@ const core::TypeDescriptor& WeatherRuntimeComponent::DescribeType() {
             .Field("ChangeElapsedSec", &Self::ChangeElapsedSec);
         DescribeConditions(Builder, "ChangedFrom", &Self::ChangedFrom);
         DescribeConditions(Builder, "Now", &Self::Now);
-        return Builder.Field("GroundWetness", &Self::GroundWetness)
-            .Field("PuddleFill", &Self::PuddleFill)
-            .Field("SnowCover", &Self::SnowCover)
+        return Builder.Field("GroundWetnessRatio", &Self::GroundWetnessRatio)
+            .Field("PuddleFillRatio", &Self::PuddleFillRatio)
+            .Field("SnowCoverRatio", &Self::SnowCoverRatio)
             .Field("RainTravelM", &Self::RainTravelM)
             .Field("SnowTravelM", &Self::SnowTravelM)
             .Field("AirTravelM", &Self::AirTravelM)
@@ -173,7 +175,7 @@ const core::TypeDescriptor& WeatherRuntimeComponent::DescribeType() {
             .Field("SnowVelocityMps", &Self::SnowVelocityMps)
             .Field("WindVelocityMps", &Self::WindVelocityMps)
             .Field("LightningAgeSec", &Self::LightningAgeSec)
-            .Field("LightningBearingRadians", &Self::LightningBearingRadians)
+            .Field("LightningBearingRad", &Self::LightningBearingRad)
             .Field("LightningDistanceM", &Self::LightningDistanceM)
             .Field("LightningSeed", &Self::LightningSeed)
             .Build();

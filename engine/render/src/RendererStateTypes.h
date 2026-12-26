@@ -292,6 +292,8 @@ struct IblBakeInputs {
     u32 SkyTextureBindless = rhi::Device::InvalidBindlessIndex;
     f32 SkyYawRadians = 0.0f;
     u32 SampleCount = 0;
+    std::optional<RenderSkyAtmosphereSettings> SkyAtmosphere;
+    f32 CameraRadiusKm = 0.0f;
     SkyCubeSizes CubeSizes{};
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
@@ -299,15 +301,34 @@ struct IblBakeInputs {
     }
 };
 
+struct SkyCubes {
+    SampledTexture Sky;
+    SampledTexture Irradiance;
+    SampledTexture Prefiltered;
+    // What Sky and Prefiltered were created with.
+    SkyCubeSizes Sizes{};
+};
+
+struct SkyRefresh {
+    IblBakeInputs Inputs;
+    u32 Step = 0;
+};
+
 struct IblState {
-    SampledTexture SkyCube;
-    SampledTexture IrradianceCube;
-    SampledTexture PrefilteredCube;
+    // One set is shown while a refresh draws the other. The second one exists from the first change of the sky on.
+    std::array<SkyCubes, 2> Cubes{};
+    u32 ShownCubes = 0;
     SampledTexture BrdfLut;
-    // What SkyCube and PrefilteredCube were created with.
-    SkyCubeSizes CubeSizes{};
+    SampledTexture SkyTransmittance;
+    SampledTexture SkyMultiScattering;
+    SampledTexture SkyTable;
+    SampledTexture AirTable;
+    // The camera's distance from the planet's center that the tables were drawn for. None without an atmosphere.
+    std::optional<f32> TablesRadiusKm;
     bool BrdfLutBaked = false;
     std::optional<IblBakeInputs> BakedFrom;
+    std::optional<SkyRefresh> Refresh;
+    u32 FinishedRefreshes = 0;
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
         return BakedFrom.has_value() && BakedFrom->HasSkyTexture();

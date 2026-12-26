@@ -27,6 +27,7 @@
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
+#include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
 #include "plana/world/LightUnits.h"
@@ -1407,8 +1408,8 @@ void ExtractWeather(RenderExtractContext& Context) {
         return;
     }
     const auto& Weather = Context.ActiveWorld.Get<weather::WeatherRuntimeComponent>(Entity);
-    Context.Scene.Environment.CloudCover = Weather.Now.CloudCover;
-    Context.Scene.Environment.CloudTransmittance = Weather.Now.CloudTransmittance;
+    Context.Scene.Environment.CloudCover = Weather.Now.CloudCoverRatio;
+    Context.Scene.Environment.CloudTransmittance = Weather.Now.CloudTransmittanceRatio;
     Context.Scene.Environment.CloudColor = Weather.Now.CloudColor;
     // The picture shows a moment between the last two ticks.
     const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
@@ -1417,8 +1418,8 @@ void ExtractWeather(RenderExtractContext& Context) {
     const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
         weather::LightningBrightness(Weather.LightningAgeSec - BehindSec, Weather.LightningSeed);
     Context.Scene.Weather = render::RenderWeatherSettings{
-        .RainMmPerHour = Weather.Now.RainMmPerHour,
-        .SnowMmPerHour = Weather.Now.SnowMmPerHour,
+        .RainMmPerHour = Weather.Now.RainPerHourMm,
+        .SnowMmPerHour = Weather.Now.SnowPerHourMm,
         .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
         .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
         .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
@@ -1427,11 +1428,11 @@ void ExtractWeather(RenderExtractContext& Context) {
         .WindVelocityMps = Weather.WindVelocityMps,
         .FogDensityPerM = Weather.Now.FogDensityPerM,
         .DustDensityPerM = Weather.Now.DustDensityPerM,
-        .GroundWetness = Weather.GroundWetness,
-        .PuddleFill = Weather.PuddleFill,
-        .SnowCover = Weather.SnowCover,
+        .GroundWetness = Weather.GroundWetnessRatio,
+        .PuddleFill = Weather.PuddleFillRatio,
+        .SnowCover = Weather.SnowCoverRatio,
         .LightningIlluminance = LightningLux * Context.Scene.CameraExposure,
-        .LightningDirection = glm::angleAxis(Weather.LightningBearingRadians, core::Axis::Up) * core::Axis::Forward,
+        .LightningDirection = glm::angleAxis(Weather.LightningBearingRad, core::Axis::Up) * core::Axis::Forward,
         .LightningDistanceM = Weather.LightningDistanceM,
         .LightningSeed = Weather.LightningSeed,
     };
@@ -1469,6 +1470,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
+    TargetWorld.RegisterComponent<SkyAtmosphereComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
 
@@ -1582,6 +1584,17 @@ namespace {
     Drawn.IblIntensity = Environment.SkyLuminanceNits * Exposure;
     Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
     Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
+    if (const auto* const Atmosphere = Context.ActiveWorld.TryGet<SkyAtmosphereComponent>(Entity)) {
+        const render::RenderSkyAtmosphereSettings Air{
+            .HazeScale = Atmosphere->HazeScale,
+            .GroundHeightM = Atmosphere->GroundHeightM,
+        };
+        Drawn.SkyAtmosphere = Air;
+        // The sky is lit by the same sun as the ground, but from above the air.
+        Drawn.IblIntensity = Drawn.SunIntensity;
+        Drawn.SunColor *=
+            render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
+    }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);
     return Fog != nullptr ? *Fog : FogComponent{};
 }

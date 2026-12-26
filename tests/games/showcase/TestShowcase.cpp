@@ -430,8 +430,8 @@ TEST_CASE(
     REQUIRE(Game.Engine.StepFrames(600) == 600u);
     Game.Engine.GetWorld().Each<weather::WeatherRuntimeComponent>([](world::EntityId /*Entity*/,
                                                                      const weather::WeatherRuntimeComponent& Now) {
-        CHECK(Now.Now.SnowMmPerHour > 0.0f);
-        CHECK(Now.SnowCover > 0.0f);
+        CHECK(Now.Now.SnowPerHourMm > 0.0f);
+        CHECK(Now.SnowCoverRatio > 0.0f);
     });
 }
 

@@ -103,7 +103,7 @@ void WeatherSounds::Step(WeatherSoundsWorld& World) {
     const world::EntityId Camera = world::ActiveCameraOf(World);
     const auto* const Listener = Camera.IsValid() ? World.TryGet<world::GlobalTransformComponent>(Camera) : nullptr;
     const physics::PhysicsWorld* const Physics = World.TryGetResource<physics::PhysicsWorld>();
-    const bool IsHeard = Now.RainMmPerHour > 0.0f || Now.WindSpeedMps > 0.0f || !Thunders.empty();
+    const bool IsHeard = Now.RainPerHourMm > 0.0f || Now.WindSpeedMps > 0.0f || !Thunders.empty();
     if (Listener != nullptr) {
         ListenerRotation = Listener->Rotation;
         if (Physics != nullptr && IsHeard) {
@@ -115,12 +115,12 @@ void WeatherSounds::Step(WeatherSoundsWorld& World) {
     constexpr f32 FullRainMmPerHour = 6.0f;
     constexpr f32 FullDownpourMmPerHour = 40.0f;
     constexpr f32 FullWindMps = 11.0f;
-    const f32 Pouring = glm::smoothstep(FullRainMmPerHour, FullDownpourMmPerHour, Now.RainMmPerHour);
+    const f32 Pouring = glm::smoothstep(FullRainMmPerHour, FullDownpourMmPerHour, Now.RainPerHourMm);
     UpdateLoop(
         Audio,
         Assets,
         Rain,
-        std::sqrt(std::min(Now.RainMmPerHour / FullRainMmPerHour, 1.0f)) * (1.0f - (0.5f * Pouring))
+        std::sqrt(std::min(Now.RainPerHourMm / FullRainMmPerHour, 1.0f)) * (1.0f - (0.5f * Pouring))
     );
     UpdateLoop(Audio, Assets, Downpour, std::sqrt(Pouring));
     UpdateLoop(Audio, Assets, Wind, std::min(Now.WindSpeedMps / FullWindMps, 1.2f));
@@ -129,7 +129,7 @@ void WeatherSounds::Step(WeatherSoundsWorld& World) {
         Thunders.push_back({
             .WaitSec = Weather.LightningDistanceM / SpeedOfSoundMps,
             .DistanceM = Weather.LightningDistanceM,
-            .BearingRadians = Weather.LightningBearingRadians,
+            .BearingRadians = Weather.LightningBearingRad,
         });
     }
     for (Thunder& Clap : Thunders) {
