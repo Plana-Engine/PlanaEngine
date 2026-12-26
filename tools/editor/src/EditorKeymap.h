@@ -33,6 +33,8 @@ public:
         return Chords[Row] != EditorShortcuts[Row].Chord;
     }
     [[nodiscard]] KeyChange SetChord(usize Row, KeyChord Chord);
+    // Back to the key it starts with; the key it had goes back to the command it was taken from.
+    [[nodiscard]] KeyChange ResetChord(usize Row);
     void ResetAll();
 
     // The first key that runs Command, as text for a menu; empty when it has none.

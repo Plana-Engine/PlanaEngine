@@ -39,8 +39,13 @@
 #include "plana/world/GameResource.h"
 #include "plana/world/Message.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/Replication.h"
 #include "plana/world/SystemWorldFwd.h"
 #include "plana/world/TuningResource.h"
+
+namespace plana::net {
+struct NetWriteKey;
+}  // namespace plana::net
 
 namespace plana::world {
 
@@ -57,6 +62,8 @@ public:
         : Owner(&InOwner) {}
 
     EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {});
+    // nullptr once the prefab is in the world, and for an entity that no queued spawn makes.
+    [[nodiscard]] const PrefabSpawnOptions* FindPendingSpawn(const EntityRef& Root) const noexcept;
     void Despawn(const CommandTarget& Target) {
         PendingDespawns.push_back(CheckTarget(Target));
     }
@@ -130,9 +137,18 @@ public:
         return DeterministicSeed;
     }
 
-    void SetUuidNamespace(u32 Namespace) noexcept {
-        UuidNamespace = Namespace;
+    // Which machine of a multiplayer game this is. The Uuids of what it spawns differ from every other machine's.
+    void SetLocalPeer(u32 Peer) noexcept {
+        LocalPeer = Peer;
     }
+    [[nodiscard]] u32 GetLocalPeer() const noexcept {
+        return LocalPeer;
+    }
+    [[nodiscard]] bool IsHost() const noexcept {
+        return LocalPeer == HostPeer;
+    }
+    // Another machine moves it; here it only follows.
+    [[nodiscard]] bool IsSteeredElsewhere(EntityId Entity) const noexcept;
     [[nodiscard]] u64 GetUuidCounter() const noexcept {
         return NextUuidCounter;
     }
@@ -184,6 +200,8 @@ public:
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId FindEntityByUuid(const core::Uuid& Id) const noexcept;
     [[nodiscard]] EntityId FindEntityByName(std::string_view Name) const noexcept;
+    // Wanted, or with the first number that makes it a name no entity has: "Cube", "Cube 2", "Cube 3".
+    [[nodiscard]] std::string MakeUniqueName(std::string_view Wanted) const;
 
     [[nodiscard]] EntityRef MakeRef(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId Resolve(const EntityRef& Ref) const noexcept;
@@ -472,6 +490,9 @@ public:
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<ResourceType>();
                 },
+                .FindToEdit = [](World& Target) -> void* {
+                    return Target.TryGetResource<ResourceType>();
+                },
                 .Reset =
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
@@ -675,6 +696,20 @@ public:
         EntityId Entity,
         const core::Json& ComponentsJson
     );
+    // What another machine decided, taken over here: also into engine state that only its own module writes otherwise.
+    // Adds the component when it is missing. Edit gets a copy and returns whether to keep it.
+    [[nodiscard]] bool EditFromPeer(
+        const net::NetWriteKey& Key,
+        EntityId Entity,
+        const IComponentPool& Pool,
+        const std::function<bool(void*)>& Edit
+    );
+    void RemoveFromPeer(const net::NetWriteKey& Key, EntityId Entity, const IComponentPool& Pool);
+    [[nodiscard]] core::Result<void> SpawnFromPeer(
+        const net::NetWriteKey& Key,
+        const PendingPrefabSpawn& Spawn,
+        u32 OwnerPeer
+    );
     [[nodiscard]] core::Result<void> CheckComponentsRemovable(std::span<const std::string> ComponentNames) const;
     [[nodiscard]] core::Result<void> RemoveEntityComponentsByName(
         EntityId Entity,
@@ -855,6 +890,7 @@ private:
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     void DespawnSingle(EntityId Entity);
     void SpawnPendingPrefabs();
+    [[nodiscard]] core::Result<void> SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn, u32 OwnerPeer);
     [[nodiscard]] EntityId FindTarget(const CommandTarget& Target) const noexcept;
     void ApplyComponentEdits();
     void DespawnPending();
@@ -983,7 +1019,7 @@ private:
     std::vector<u64> CheckedMembershipRevisions;
     u64 DeterministicSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
-    u32 UuidNamespace = 0;
+    u32 LocalPeer = HostPeer;
 
     std::vector<EntitySlot> Slots;
     std::priority_queue<u32, std::vector<u32>, std::greater<>> FreeIndices;

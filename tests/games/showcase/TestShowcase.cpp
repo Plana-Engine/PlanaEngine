@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,8 +17,8 @@
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/showcase/LevelVariants.h"
 #include "plana/games/showcase/ShowcaseModule.h"
+#include "plana/games/showcase/ViewCamera.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
-#include "plana/games/showcase/material_showcase/UnitCamera.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
 #include "plana/games/showcase/ui_showcase/Roster.h"
@@ -27,9 +28,11 @@
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
 #include "plana/games/showcase/ui_showcase/Workbench.h"
+#include "plana/games/showcase/weather_showcase/WeatherPicker.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/weather/WeatherComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -40,6 +43,7 @@ namespace {
 
 constexpr const char* UiLevel = "game://scenes/ui.scene.json";
 constexpr const char* MaterialLevel = "game://scenes/material.scene.json";
+constexpr const char* WeatherLevel = "game://scenes/weather.scene.json";
 constexpr const char* WaterLevel = "game://scenes/water.scene.json";
 
 struct ShowcaseGame {
@@ -374,7 +378,7 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
     REQUIRE(Game.Engine.StepFrames(300) == 300u);
 
     const world::World& World = Game.Engine.GetWorld();
-    u32 LayeredParts = 0;
+    std::set<u32> CheckedUnits;
     World.Each<world::ChildOfComponent, world::MaterialOverrideComponent>(
         [&](world::EntityId /*Entity*/,
             const world::ChildOfComponent& ChildOf,
@@ -385,10 +389,10 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
             }
             const core::Vec3 Wanted = Unit->Order == 1u ? core::Vec3{0.0f, Unit->Aging.y, 1.0f} : Unit->Aging;
             CHECK(glm::distance(core::Vec3{Material.ShaderParams}, Wanted) < 1e-3f);
-            ++LayeredParts;
+            CheckedUnits.insert(Unit->Order);
         }
     );
-    CHECK(LayeredParts == 25u);
+    CHECK(CheckedUnits.size() == 5u);
 
     Game.Send({.Action = "material_showcase.reset_unit"_id});
     CHECK(Game.Shown<AgedUnitsResource>().Wear == 0.0f);
@@ -397,12 +401,12 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
 TEST_CASE("Showcase: changing the unit keeps the view on the same spot", "[showcase][game_project]") {
     ShowcaseGame Game(MaterialLevel);
     const auto EyeOf = [&](u32 Unit) {
-        Game.Send({.Action = "material_showcase.choose_view"_id, .Item = 3u});
+        Game.Send({.Action = "showcase.choose_view"_id, .Item = 3u});
         Game.Send({.Action = "material_showcase.choose_unit"_id, .Item = Unit});
         REQUIRE(Game.Engine.StepFrames(300) == 300u);
         core::Vec3 Eye{0.0f, 0.0f, 0.0f};
-        Game.Engine.GetWorld().Each<UnitCameraComponent>([&](world::EntityId /*Entity*/,
-                                                             const UnitCameraComponent& Camera) {
+        Game.Engine.GetWorld().Each<ViewCameraComponent>([&](world::EntityId /*Entity*/,
+                                                             const ViewCameraComponent& Camera) {
             Eye = Camera.Eye;
         });
         return Eye;
@@ -425,6 +429,46 @@ TEST_CASE("Showcase: the material level opens its screen without an error", "[sh
     CHECK(
         Engine.TryGetUi()->GetOpenScreens() ==
         std::vector<std::string>{"game://ui/material_showcase/material_showcase.ui.json"}
+    );
+}
+
+TEST_CASE(
+    "Showcase: the weather level offers every weather and turns the sky to the chosen one",
+    "[showcase][weather]"
+) {
+    ShowcaseGame Game(WeatherLevel);
+    const std::vector<WeatherItem>& Weathers = Game.Shown<WeatherPickerResource>().Weathers;
+    REQUIRE(Weathers.size() == 9u);
+    CHECK(Game.Shown<ViewCameraResource>().Views.size() == 6u);
+    for (u32 Item = 0; Item < Weathers.size(); ++Item) {
+        Game.Send({.Action = "weather_showcase.choose_weather"_id, .Item = Item});
+        CHECK(std::ranges::count(Weathers, true, &WeatherItem::Current) == 1);
+        CHECK(Weathers[Item].Current);
+        CHECK(Game.Shown<WeatherPickerResource>().TitleKey == Weathers[Item].NameKey);
+    }
+    Game.Send({.Action = "weather_showcase.choose_weather"_id, .Item = static_cast<u32>(weather::WeatherKind::Snow)});
+    REQUIRE(Game.Engine.StepFrames(600) == 600u);
+    Game.Engine.GetWorld().Each<weather::WeatherRuntimeComponent>([](world::EntityId /*Entity*/,
+                                                                     const weather::WeatherRuntimeComponent& Now) {
+        CHECK(Now.Now.SnowPerHourMm > 0.0f);
+        CHECK(Now.SnowCoverRatio > 0.0f);
+    });
+}
+
+TEST_CASE("Showcase: the weather level opens its screen without an error", "[showcase][weather][ui]") {
+    const test::ScopedConsoleSilence Silence;
+    ShowcaseModule Module;
+    const runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-showcase-weather", WeatherLevel, 320, 180);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config, &Module)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the weather screen test");
+    }
+    test::StepJoinTick(Engine);
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    REQUIRE(Engine.TryGetUi() != nullptr);
+    CHECK(
+        Engine.TryGetUi()->GetOpenScreens() ==
+        std::vector<std::string>{"game://ui/weather_showcase/weather_showcase.ui.json"}
     );
 }
 

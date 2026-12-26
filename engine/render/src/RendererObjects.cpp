@@ -46,7 +46,7 @@ SliceBounds ComputeSliceBounds(const RenderObject& Object, const GpuSubmeshDrawS
     if (Object.BoundsRadiusOverride > 0.0f) {
         Bounds.Center = Frame.RootCameraRelative;
         Bounds.Radius = std::max(
-            Object.BoundsRadiusOverride * Frame.MaxScale,
+            Object.BoundsRadiusOverride,
             glm::length(RestWorldCenter - Frame.RootCameraRelative) + RestWorldRadius
         );
     } else if (Object.HasSkinning) {
@@ -78,7 +78,7 @@ u32 ChooseSliceLod(
 }
 
 u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
-    u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
+    u32 InstanceFlags = Object.CastShadows ? interop::InstanceFlagCastShadow : 0u;
     InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
     InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
     if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
@@ -305,6 +305,50 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     return Slice;
 }
 
+void Renderer::ImplState::ResolveSceneAssets(const RenderScene& Scene) {
+    const auto LoadTexture = [this](const std::string& Path) {
+        AssetCache.ResolveTexture(*Assets, Path, false);
+    };
+    const auto MakePipelines = [this](const GpuSubmeshDrawSlice& Slice) {
+        ResolveCustomSurfacePipelines(AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex));
+    };
+    const core::WorldPosition64& Origin = Scene.Camera.WorldOrigin;
+    for (const RenderObject& Object : Scene.Objects) {
+        const MeshWinding Winding = MakeObjectFrame(Object, Origin, Origin).Winding;
+        if (Object.CookedMeshPath.IsEmpty()) {
+            MakePipelines(ResolveProceduralSlice(
+                Object.MeshKind,
+                Object.UseBindlessChecker,
+                Object.MaterialOverridePath.GetText(),
+                Winding,
+                false
+            ));
+            continue;
+        }
+        std::ranges::for_each(
+            AssetCache.ResolveCookedMesh(*Assets, Object.CookedMeshPath, Object.MaterialOverridePath, Winding, false),
+            MakePipelines
+        );
+    }
+    for (const RenderParticleEmitter& Emitter : Scene.ParticleEmitters) {
+        if (!Emitter.MeshPath.empty()) {
+            ResolveParticleMeshSlices(Emitter);
+        }
+        LoadTexture(Emitter.TexturePath);
+        LoadTexture(Emitter.DissolveTexturePath);
+        LoadTexture(Emitter.DistortionTexturePath);
+        LoadTexture(Emitter.AlphaMaskPath);
+    }
+    for (const RenderLocalLight& Light : Scene.LocalLights) {
+        LoadTexture(Light.CookieTexturePath);
+        LoadTexture(Light.IesProfilePath);
+    }
+    for (const RenderDecal& Decal : Scene.Decals) {
+        LoadTexture(Decal.BaseColorTexturePath);
+    }
+    LoadTexture(Scene.Environment.SkyTexturePath);
+}
+
 ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
     FrameState& F,
     const RenderObject& Object,
@@ -479,9 +523,8 @@ void Renderer::ImplState::AppendSliceInstance(
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
     if (UseSkinning || Morphs.Count > 0u) {
         Flags |= interop::InstanceFlagDeformed;
-        const u32 FirstVertex = F.DeformedVertexCount;
-        if (IsSeenThisFrame(F, Instance.BoundingSphere, (Flags & interop::InstanceFlagCastShadow) != 0u)) {
-            Instance.DeformedVertexBase = FirstVertex;
+        if (IsSeenThisFrame(F, Instance.BoundingSphere, Object.CastShadows && !Slice.AlphaBlend)) {
+            Instance.DeformedVertexBase = F.DeformedVertexCount;
             AppendDeformJob(
                 F,
                 Slice,
@@ -492,10 +535,6 @@ void Renderer::ImplState::AppendSliceInstance(
         } else {
             // It keeps its place among the instances but draws nothing, as its vertices are not up to date.
             Instance.IndexCount = 0u;
-        }
-        if (F.RaysHitCharacters) {
-            // The ray scene is built again for vertices that moved, so none may depend on the level or on what is seen.
-            F.DeformedVertexCount = FirstVertex + Slice.Lods[0].DeformedVertexCount;
         }
     } else if (Object.IsSea) {
         Flags |= interop::InstanceFlagDeformed;

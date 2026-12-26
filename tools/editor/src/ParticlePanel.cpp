@@ -39,6 +39,9 @@ constexpr std::string_view RandomEnds = "random";
 
 // Half the slider's way multiplies by four, or adds one to a zero.
 [[nodiscard]] Json ScaleNumber(const core::FieldDescriptor& Field, const Json& Start, f32 Moved) {
+    if (Moved == 0.0f) {
+        return Start;
+    }
     const f64 From = Start.AsF64().value_or(0.0);
     f64 To = From == 0.0 ? static_cast<f64>(Moved) * 2.0 : From * std::pow(16.0, static_cast<f64>(Moved));
     To = KeepThreeDigits(To);
@@ -416,8 +419,15 @@ std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui:
         const auto Scale = [&](const Json& Start) {
             return ScaleNumber(Field, Start, Action.Input - Drag->StartFraction);
         };
-        return Shape == ParticleValueShape::Range ? Json::MakeArray({Scale(Drag->Start[0u]), Scale(Drag->Start[1u])})
-                                                  : Scale(Drag->Start);
+        if (Shape != ParticleValueShape::Range) {
+            return Scale(Drag->Start);
+        }
+        // An end at 0 stays there while the other one grows, so the ends never pass each other.
+        const Json& Low = Drag->Start[0u];
+        const Json& High = Drag->Start[1u];
+        const bool LowStays = Low.AsF64() == 0.0 && High.AsF64() != 0.0;
+        const bool HighStays = High.AsF64() == 0.0 && Low.AsF64() != 0.0;
+        return Json::MakeArray({LowStays ? Low : Scale(Low), HighStays ? High : Scale(High)});
     }
     if (Shape != ParticleValueShape::Range || Row.IsColor()) {
         return ReadAs(Field, Shown, Action);

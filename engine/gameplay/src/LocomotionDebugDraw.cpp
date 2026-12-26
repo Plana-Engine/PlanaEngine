@@ -65,18 +65,18 @@ void DrawFeet(
     const anim::FootPlacementRuntimeComponent* Placement
 ) {
     constexpr core::Vec4 PinnedColor{1.0f, 0.2f, 0.2f, 1.0f};
-    constexpr core::Vec4 TargetColor{1.0f, 0.95f, 0.2f, 1.0f};
+    constexpr core::Vec4 GroundColor{1.0f, 0.95f, 0.2f, 1.0f};
     for (const anim::FootLockFootState* Foot : {&Locomotion.LeftFoot, &Locomotion.RightFoot}) {
         if (Foot->Locked) {
-            const core::DVec3 FromEntity = Foot->LockWorld.OffsetFrom(Locomotion.PreviousEntityWorld);
+            const core::DVec3 FromEntity = Foot->LockWorld.OffsetFrom(Locomotion.LastEntityWorld);
             Debug.AddWireSphere(Transform.Position.Translated(FromEntity), DotRadiusM, PinnedColor, 8, false);
         }
     }
     if (Placement == nullptr || !Placement->Active || Placement->Weight <= 0.0f) {
         return;
     }
-    for (const core::Vec3& TargetModelM : {Placement->LeftFootTargetModelM, Placement->RightFootTargetModelM}) {
-        Debug.AddWireSphere(Transform.TransformPoint(TargetModelM), DotRadiusM * 0.6f, TargetColor, 6, false);
+    for (const core::Vec3& GroundModelM : {Placement->LeftFootGroundModelM, Placement->RightFootGroundModelM}) {
+        Debug.AddWireSphere(Transform.TransformPoint(GroundModelM), DotRadiusM * 0.6f, GroundColor, 6, false);
     }
 }
 

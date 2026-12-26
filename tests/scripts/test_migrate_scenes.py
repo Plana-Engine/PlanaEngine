@@ -30,6 +30,15 @@ class MigrateScenesTest(unittest.TestCase):
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
+    def test_drops_removed_components(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scene = Path(directory) / "old.scene.json"
+            old = {"entities": [{"components": {"Animator": {}, "FootLock": {"enabled": False}, "CrouchPose": {}}}]}
+            scene.write_text(json.dumps(old), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            migrated = json.loads(scene.read_text(encoding="utf-8"))
+        self.assertEqual(migrated["entities"][0]["components"], {"Animator": {}})
+
     def test_turns_axis_switches_into_a_source_list(self):
         def bindings(axis: dict) -> dict:
             return {"contexts": {"Default": {"axes": {"steer": axis}}}}
@@ -75,6 +84,23 @@ class MigrateScenesTest(unittest.TestCase):
             self.assertFalse(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
         self.assertEqual(migrated["entities"][0]["paths"], list(renamed.values()))
+
+    def test_names_a_cook_sidecar_after_its_whole_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for file in ("hero.glb", "hero.cook.json", "noise.png", "noise.png.cook.json", "gone.cook.json"):
+                (folder / file).touch()
+            renamed = migrate_scenes.name_sidecar_after_its_file(folder / "hero.cook.json")
+            self.assertEqual(renamed, folder / "hero.glb.cook.json")
+            self.assertFalse((folder / "hero.cook.json").exists())
+            self.assertIsNone(migrate_scenes.name_sidecar_after_its_file(folder / "hero.glb.cook.json"))
+            self.assertIsNone(migrate_scenes.name_sidecar_after_its_file(folder / "noise.png.cook.json"))
+            with self.assertRaises(ValueError):
+                migrate_scenes.name_sidecar_after_its_file(folder / "gone.cook.json")
+            (folder / "hero.cook.json").touch()
+            (folder / "hero.png").touch()
+            with self.assertRaises(ValueError):
+                migrate_scenes.name_sidecar_after_its_file(folder / "hero.cook.json")
 
     def test_refuses_old_schema_versions(self):
         crate = {"components": {"Transform": {}}}

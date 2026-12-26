@@ -15,28 +15,11 @@
       "ground_deceleration_mps2": 3.0,
       "ground_full_speed_sec": 0.93,
       "ground_turn_friction_per_sec": 0,
-      "jump_takeoff_delay_sec": 0.2,
+      "jump_takeoff_delay_sec": 0.2667,
       "jump_velocity_mps": 4.8,
       "sprint_speed_mps": 3.7,
       "turn_speed_deg_per_sec": 110,
       "walk_speed_mps": 1.25
-    },
-    "FootLock": {
-      "full_swing_speed_ratio": 1.4,
-      "settle_step_distance_m": 0.12
-    },
-    "FootPlacement": {
-      "slope_half_life_sec": 0.001
-    },
-    "LandingAbsorption": {
-      "recover_half_life_sec": 0.09,
-      "running_scale": 0.7
-    },
-    "LocomotionLean": {
-      "enabled": false
-    },
-    "StrideWarping": {
-      "enabled": false
     }
   },
   "title": "Motion matching, the clip moves the capsule"

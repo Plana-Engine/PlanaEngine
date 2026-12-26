@@ -137,6 +137,11 @@ public:
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
 
     void SetRenderScene(RenderScene Scene);
+    // Frames show the sky alone until the next SetRenderScene.
+    void ClearRenderScene();
+    // Loads and uploads what the scene draws with, as much as one frame affords, makes the pipelines of its materials'
+    // own shaders and draws nothing. True once all of it is on the GPU; an asset that fails to load is not waited for.
+    [[nodiscard]] bool PrepareSceneAssets(const RenderScene& Scene);
     [[nodiscard]] const CameraData& GetRenderCamera() const noexcept;
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
@@ -159,8 +164,6 @@ public:
         bool CaptureFrame = false,
         CaptureSource Source = CaptureSource::Window
     );
-    // A frame that the ones after it build on, drawn also while the window is minimized as a captured one is.
-    [[nodiscard]] core::Result<FrameDraw> RenderSettlingFrame();
 
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
@@ -170,6 +173,8 @@ public:
     // Frames after which the image of an unchanging scene no longer shows what was drawn before. Known once one frame
     // of the scene is drawn.
     [[nodiscard]] u32 CountSettleFrames() const noexcept;
+    // Leaves out the frames for light that the last call has already settled.
+    [[nodiscard]] core::Result<void> RenderUntilSettled();
 
     [[nodiscard]] rhi::Device& GetDevice() noexcept;
     [[nodiscard]] const rhi::Device& GetDevice() const noexcept;

@@ -675,6 +675,9 @@ std::string LocalizedText(
     const UiLocale& Locale,
     UiTextService& Service
 ) {
+    if (Key.IsEmpty()) {
+        return {};
+    }
     std::string Resolved;
     if (const std::string* Pattern = FindKeyString(Key, Table, Locale, Service); Pattern != nullptr) {
         SubstituteArgs(*Pattern, Args, Resolved);

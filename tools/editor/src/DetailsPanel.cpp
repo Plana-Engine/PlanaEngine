@@ -13,8 +13,10 @@
 #include "EntityRows.h"
 #include "ValueEditor.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/render/RenderScene.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -28,6 +30,7 @@ const core::TypeDescriptor& EditorDetailsResource::DescribeType() {
             .Field("Note", &EditorDetailsResource::Note)
             .Field("CanAdd", &EditorDetailsResource::CanAdd)
             .Field("CanOpenPrefab", &EditorDetailsResource::CanOpenPrefab)
+            .Field("Search", &EditorDetailsResource::Search)
             .Field("Rows", &EditorDetailsResource::Rows)
             .Build();
     return Descriptor;
@@ -38,12 +41,15 @@ namespace {
 // Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
 // mesh is still loading.
 void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
-    if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
+    if (const asset::CookedModelEntry* Model = Assets.FindCookedModel(Mesh); Model != nullptr) {
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
                 AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);
             }
         }
+        return;
+    }
+    if (asset::IsBuiltinPrimitiveMeshPath(Mesh)) {
         return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
@@ -83,7 +89,7 @@ std::vector<std::string> ListEntityMaterials(
         const auto* Override = WorldRef.TryGet<world::MaterialOverrideComponent>(Entity);
         if (Override != nullptr && Override->MaterialAssetPath.IsSet()) {
             const std::string& Path = Override->MaterialAssetPath.GetPath();
-            if (!std::ranges::contains(Out, Path)) {
+            if (Path != asset::BuiltinGridMaterialPath && !std::ranges::contains(Out, Path)) {
                 Out.push_back(Path);
             }
             return;
@@ -104,15 +110,31 @@ std::vector<const world::IComponentPool*> ListDetailsPools(const world::World& W
     return Pools;
 }
 
+// ComponentName and what it needs, each with its default values; empty when Entity has it.
+core::Json ListWithRequired(const world::World& WorldRef, world::EntityId Entity, const std::string& ComponentName) {
+    core::Json Listed = core::Json::MakeObject();
+    std::vector<std::string> Waiting = {ComponentName};
+    while (!Waiting.empty()) {
+        const std::string Name = std::move(Waiting.back());
+        Waiting.pop_back();
+        const world::IComponentPool* const Pool = WorldRef.FindPoolByName(Name);
+        if (Pool == nullptr || Pool->GetRaw(Entity) != nullptr || Listed.Contains(Name)) {
+            continue;
+        }
+        Listed[Name] = core::Json::MakeObject();
+        const auto& Required = Pool->GetTypeDescriptor().RequiredComponents;
+        Waiting.insert(Waiting.end(), Required.begin(), Required.end());
+    }
+    return Listed;
+}
+
 }  // namespace
 
 ShellPanel DetailsPanel::DescribePanel() {
-    static constexpr std::array Actions = {"editor.add_component"_id, "editor.open_prefab"_id};
     return {
         .Screen = "engine://editor/ui/panels/details.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorDetailsResource>,
-        .Actions = Actions,
     };
 }
 
@@ -155,12 +177,10 @@ void DetailsPanel::Update() {
     }
     if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, SelectedEntity)) {
         State.CanOpenPrefab = true;
-        const std::string_view Prefab = FileName(Instance->Prefab.GetPath());
-        State.Note = Instance->LiveInstanceCount > 1u ? Editor.Translate(
-                                                            "editor.details.prefab_instances",
-                                                            {{"prefab", Prefab}, {"count", Instance->LiveInstanceCount}}
-                                                        )
-                                                      : std::string(Prefab);
+        State.Note = Editor.Translate(
+            "editor.details.prefab_instances",
+            {{"prefab", FileName(Instance->Prefab.GetPath())}, {"count", Instance->LiveInstanceCount}}
+        );
     }
     // The preview stage around an open prefab says so itself.
     if (WorldRef.IsSpawnedAtRuntime(SelectedEntity) && !Editor.RuntimePtr->IsPreviewStageShown()) {
@@ -179,7 +199,8 @@ void DetailsPanel::Update() {
                 .OwnerKind = FieldOwnerKind::Component,
                 .Owner = Component.Name,
                 .Entity = WorldRef.GetUuid(SelectedEntity),
-                .Removable = true,
+                .Removable = Component.Name != world::NameComponent::DescribeType().Name,
+                .Angles = &Angles,
             },
             Component,
             Pool->GetRaw(SelectedEntity),
@@ -191,6 +212,10 @@ void DetailsPanel::Update() {
     AddMaterialRows(Shown);
     BoneRows.AddRows(Shown, Sections);
     ShowRows(std::move(Shown));
+    if (Rows.Sources.empty() && !Search.empty()) {
+        State.Note = Editor.Translate("editor.details.nothing_found", {{"search", Search}});
+    }
+    RevealAddedSection();
 }
 
 void DetailsPanel::ShowRows(FieldRows Shown) {
@@ -201,8 +226,27 @@ void DetailsPanel::ShowRows(FieldRows Shown) {
     Editor.Shell.GetResource<EditorDetailsResource>().Rows = std::move(Rows.Items);
 }
 
+void DetailsPanel::RevealAddedSection() {
+    if (AddedSection.empty()) {
+        return;
+    }
+    const auto Added = std::ranges::find_if(Rows.Sources, [this](const FieldRowSource& Row) {
+        return Row.Kind == FieldRowKind::Header && Row.Owner == AddedSection;
+    });
+    if (Added != Rows.Sources.end()) {
+        const f32 Top = static_cast<f32>(Added - Rows.Sources.begin()) * FieldRowPixels;
+        Editor.Shell.ScrollIntoView("inspector_rows", Top, Top + (4.0f * FieldRowPixels));
+    }
+    AddedSection.clear();
+}
+
 void DetailsPanel::SetSearch(const std::string& Text) {
+    if (Text != Search) {
+        Editor.Shell.ScrollToStart("inspector_rows");
+        Editor.Shell.ScrollToStart("env_mixer_rows");
+    }
     Search = Text;
+    Editor.Shell.GetResource<EditorDetailsResource>().Search = Text;
     Sections.ShowAll = !Search.empty();
 }
 
@@ -216,13 +260,21 @@ std::vector<DialogChoice> DetailsPanel::ListAddableComponents() {
     std::vector<DialogChoice> Choices;
     for (const core::TypeDescriptor* const Component : World.GetRegisteredComponents()) {
         const world::IComponentPool* const Pool = World.FindPoolByName(Component->Name);
-        if (Pool == nullptr || std::ranges::contains(Present, Pool) || !IsEditedByPeople(*Pool)) {
+        if (Pool == nullptr || std::ranges::contains(Present, Pool) || !IsEditedByPeople(*Pool) ||
+            Component->Name == world::NameComponent::DescribeType().Name) {
             continue;
         }
+        const auto Conflict = std::ranges::find_if(Present, [Component](const world::IComponentPool* Held) {
+            const core::TypeDescriptor& Type = Held->GetTypeDescriptor();
+            return std::ranges::contains(Component->ConflictingComponents, Type.Name) ||
+                std::ranges::contains(Type.ConflictingComponents, Component->Name);
+        });
         Choices.push_back(
             DialogChoice{
                 .Label = Component->Name,
-                .Detail = Component->Description,
+                .Detail = Conflict != Present.end()
+                    ? Editor.Translate("editor.details.conflicts", {{"name", (*Conflict)->GetTypeDescriptor().Name}})
+                    : Component->Description,
                 .Run = [this, Name = Component->Name] {
                     AddToEditedEntities(Name);
                 },
@@ -234,15 +286,29 @@ std::vector<DialogChoice> DetailsPanel::ListAddableComponents() {
 }
 
 void DetailsPanel::AddToEditedEntities(const std::string& ComponentName) {
+    core::Json Added;
     Editor.RunAsOneStep([&] {
         const world::World& World = Editor.RuntimePtr->GetWorld();
         for (const core::Uuid& Id : EditedEntities) {
-            const world::IComponentPool* const Pool = World.FindPoolByName(ComponentName);
-            if (Pool != nullptr && Pool->GetRaw(World.FindEntityByUuid(Id)) == nullptr) {
-                Editor.EditComponent(Id, ComponentName, core::Json::MakeObject());
+            const core::Json Components = ListWithRequired(World, World.FindEntityByUuid(Id), ComponentName);
+            if (!Components.IsEmpty() &&
+                Editor.InvokeAsPerson("entity_patch", {{"uuid", Id.ToString()}, {"components", Components}})) {
+                Added = Components;
             }
         }
     });
+    if (Added.IsNull()) {
+        return;
+    }
+    std::string Names = ComponentName;
+    for (const std::string& Name : Added.Members() | std::views::keys) {
+        if (Name != ComponentName) {
+            Names += ", " + Name;
+        }
+    }
+    Editor.ShowStatus(Editor.Translate("editor.status.added", {{"name", Names}}));
+    SetSearch({});
+    AddedSection = ComponentName;
 }
 
 std::vector<FieldRowSource> DetailsPanel::ListEditedRows(const FieldRowSource& Row) const {
@@ -261,6 +327,7 @@ std::vector<FieldRowSource> DetailsPanel::ListEditedRows(const FieldRowSource& R
         Other.Entity = Id;
         if (Row.Field != nullptr) {
             Other.ReadField(*Row.Field, Component);
+            Angles.Show(Other);
         }
     }
     return Edited;
@@ -280,6 +347,7 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
         return;
     }
     const std::shared_ptr<const render::MaterialOverrideMap> Overrides = Editor.RuntimePtr->GetMaterialOverrides();
+    const core::Json Unsaved = runtime::CaptureUnsavedMaterials(*Editor.RuntimePtr);
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);
         const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
@@ -296,7 +364,7 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
         const std::string_view Name =
             Failed || Material->SourceName.empty() ? FileName(Path) : std::string_view(Material->SourceName);
         const std::string Label = Failed ? Editor.Translate("editor.details.material_failed", {{"name", Name}})
-            : Live != nullptr            ? Editor.Translate("editor.details.material_changed", {{"name", Name}})
+            : Unsaved.Contains(Path)     ? Editor.Translate("editor.details.material_changed", {{"name", Name}})
                                          : std::string(Name);
         if (!Shown.AddGroup(std::format("{}/{}", Header, Path), Label, Sections) || Failed) {
             continue;
@@ -307,7 +375,7 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
             asset::MaterialLook::DescribeType(),
             &Look
         );
-        if (Live != nullptr) {
+        if (Unsaved.Contains(Path)) {
             Shown.AddButton(
                 FieldOwnerKind::Material,
                 Path,

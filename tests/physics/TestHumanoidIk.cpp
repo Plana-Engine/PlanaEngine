@@ -52,7 +52,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     CHECK(BravoFoot->Active);
     CHECK(BravoFoot->Weight > 0.70f);
     CHECK(BravoFoot->PelvisHeightOffsetM < -0.10f);
-    CHECK(BravoFoot->LeftFootTargetModelM.y > BravoFoot->RightFootTargetModelM.y + 0.12f);
+    CHECK(BravoFoot->LeftFootGroundModelM.y > BravoFoot->RightFootGroundModelM.y + 0.12f);
 
     // 2. Move the mannequin onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
     {
@@ -115,15 +115,13 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
             },
         };
         std::vector<core::Mat4> ModelMatrices;
-        std::vector<core::Mat4> SkinMatrices;
-        anim::ComputeModelAndSkinningMatrices(LookSkeleton, Poses, ModelMatrices, SkinMatrices);
+        anim::ComputeModelMatrices(LookSkeleton, Poses, ModelMatrices);
 
         const f32 DesiredYaw = glm::radians(25.0f);
         anim::SolveLookAtIk(
             LookSkeleton,
             Poses,
             ModelMatrices,
-            SkinMatrices,
             anim::LookAtIkTarget{
                 .Enabled = true,
                 .HeadJointIndex = 0,

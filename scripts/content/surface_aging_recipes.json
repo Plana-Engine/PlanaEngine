@@ -1,0 +1,57 @@
+{
+  "showcase_material_door": {
+    "models_directory": "models/material_showcase",
+    "occluders": ["unit_brick", "unit_concrete", "unit_iron", "unit_steel", "unit_zinc"],
+    "output": "materials/material_showcase/door_aging.png",
+    "width": 1024,
+    "charts": [
+      {
+        "depth": [-0.4, 0.8],
+        "handle": [0.75, 1.2],
+        "right": [-0.05, 1.55],
+        "up": [0.12, 2.5],
+        "view": "front"
+      }
+    ],
+    "models": {
+      "unit_metal": "painted"
+    }
+  },
+  "showcase_material_front": {
+    "models_directory": "models/material_showcase",
+    "occluders": ["unit_metal"],
+    "output": "materials/material_showcase/front_aging.png",
+    "wearers": ["unit_plaster_worn"],
+    "width": 1024,
+    "charts": [
+      {
+        "depth": [-0.6, 0.8],
+        "handle": null,
+        "right": [-2.02, 2.66],
+        "up": [-0.05, 7.3],
+        "view": "front"
+      },
+      {
+        "depth": [-0.5, 0.6],
+        "handle": null,
+        "right": [-2.02, 2.66],
+        "up": [-3.96, 0.0],
+        "view": "top"
+      }
+    ],
+    "models": {
+      "unit_brick": "mineral",
+      "unit_brick_end": "mineral",
+      "unit_concrete": "mineral",
+      "unit_iron": "iron",
+      "unit_plaster": "plaster",
+      "unit_steel": "steel",
+      "unit_wood": "wood",
+      "unit_zinc": "steel"
+    },
+    "piece_tones": {
+      "unit_concrete": 0.3,
+      "unit_wood": 0.5
+    }
+  }
+}

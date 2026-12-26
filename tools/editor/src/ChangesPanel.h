@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,6 +11,7 @@
 #include "plana/agent/UnsavedWork.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
@@ -38,11 +40,15 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.changes_save"_id,
+        "editor.changes_discard"_id,
+        "editor.changes_discard_all"_id,
+    };
 
     // Rewrites the tab's count, and the rows while the page is shown, when the unsaved changes changed.
     void Update(bool Shown);
-    // editor.changes_save, editor.changes_discard and editor.changes_discard_all; false for any other action.
-    [[nodiscard]] bool RunAction(const ui::UiRequestedAction& Action);
+    void RunAction(const ui::UiRequestedAction& Action);
     // The entity of a row; nothing for a row that is gone.
     [[nodiscard]] std::optional<core::Uuid> FindEntity(const ui::UiRequestedAction& Action) const;
 
@@ -66,8 +72,10 @@ private:
     [[nodiscard]] Snapshot TakeSnapshot() const;
     [[nodiscard]] core::Result<void> ListEntities(EditorChangesResource& State);
     void ListOthers(EditorChangesResource& State);
-    // Gives how many entities it saved or discarded, 0 for a row of another kind.
-    [[nodiscard]] core::Result<usize> SaveRow(const Row& Picked);
+    [[nodiscard]] std::string NameWithOthers(const Row& Picked, usize Count) const;
+    // Gives the status text.
+    [[nodiscard]] core::Result<std::string> SaveRow(const Row& Picked);
+    // Gives how many entities it discarded, 0 for a row of another kind.
     [[nodiscard]] core::Result<usize> DiscardRow(const Row& Picked);
     void DiscardAll();
 

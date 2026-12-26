@@ -154,45 +154,9 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
     };
 }
 
-std::vector<PipelineRecipe> ScenePipelineRecipes() {
-    using rhi::CullMode;
-    std::vector<PipelineRecipe> Out;
+namespace {
 
-    Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.DeformMeshCs,
-            .PushConstantBytes = sizeof(DeformPushConstants),
-            .DebugName = "DeformMeshPipeline",
-        };
-    }));
-    Out.push_back(Compute("SeaMeshPipeline", &Pipes::SeaMeshPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.SeaMeshCs,
-            .PushConstantBytes = sizeof(SeaMeshPushConstants),
-            .DebugName = "SeaMeshPipeline",
-        };
-    }));
-    Out.push_back(Compute("GpuCullInstancesPipeline", &Pipes::CullPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.CullCs,
-            .PushConstantBytes = sizeof(CullPushConstants),
-            .DebugName = "GpuCullInstancesPipeline",
-        };
-    }));
-    Out.push_back(Compute("OcclusionCullPipeline", &Pipes::OcclusionCullPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.OcclusionCullCs,
-            .PushConstantBytes = sizeof(OcclusionCullPushConstants),
-            .DebugName = "OcclusionCullPipeline",
-        };
-    }));
-    Out.push_back(Compute("DepthPyramidBuildPipeline", &Pipes::DepthPyramidBuildPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.DepthPyramidBuildCs,
-            .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
-            .DebugName = "DepthPyramidBuildPipeline",
-        };
-    }));
+void AddShadowPipelines(std::vector<PipelineRecipe>& Out) {
     struct ShadowDraw {
         std::string_view Name;
         rhi::GraphicsPipelineHandle Pipes::* Slot;
@@ -252,7 +216,7 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
                 .DepthTestEnable = true,
                 .DepthWriteEnable = true,
                 .DepthCompare = rhi::CompareOp::LessOrEqual,
-                .Cull = CullMode::None,
+                .Cull = rhi::CullMode::None,
                 .DepthClampEnable = Draw.DepthClamp,
                 .DepthBiasEnable = true,
                 .DepthBiasConstantFactor = 1.25f,
@@ -270,6 +234,49 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             return Description;
         }));
     }
+}
+
+}  // namespace
+
+std::vector<PipelineRecipe> ScenePipelineRecipes() {
+    std::vector<PipelineRecipe> Out;
+
+    Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.DeformMeshCs,
+            .PushConstantBytes = sizeof(DeformPushConstants),
+            .DebugName = "DeformMeshPipeline",
+        };
+    }));
+    Out.push_back(Compute("SeaMeshPipeline", &Pipes::SeaMeshPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.SeaMeshCs,
+            .PushConstantBytes = sizeof(SeaMeshPushConstants),
+            .DebugName = "SeaMeshPipeline",
+        };
+    }));
+    Out.push_back(Compute("GpuCullInstancesPipeline", &Pipes::CullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.CullCs,
+            .PushConstantBytes = sizeof(CullPushConstants),
+            .DebugName = "GpuCullInstancesPipeline",
+        };
+    }));
+    Out.push_back(Compute("OcclusionCullPipeline", &Pipes::OcclusionCullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.OcclusionCullCs,
+            .PushConstantBytes = sizeof(OcclusionCullPushConstants),
+            .DebugName = "OcclusionCullPipeline",
+        };
+    }));
+    Out.push_back(Compute("DepthPyramidBuildPipeline", &Pipes::DepthPyramidBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.DepthPyramidBuildCs,
+            .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
+            .DebugName = "DepthPyramidBuildPipeline",
+        };
+    }));
+    AddShadowPipelines(Out);
     Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.IblBakeVs,
@@ -362,7 +369,7 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             .DepthTestEnable = true,
             .DepthWriteEnable = false,
             .DepthCompare = rhi::CompareOp::LessOrEqual,
-            .Cull = CullMode::None,
+            .Cull = rhi::CullMode::None,
             .PushConstantBytes = sizeof(SkyboxPushConstants),
             .DebugName = "HdrSkyboxPipeline",
         };

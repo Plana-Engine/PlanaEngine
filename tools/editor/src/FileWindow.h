@@ -47,6 +47,7 @@ public:
 private:
     const EditorShell& Shell;
     std::string ShownPath;
+    bool ShownUnsaved = false;
     std::optional<platform::ExclusiveFileLock> LoadedMark;
     std::map<std::string, f64, std::less<>> StartedAtSec;
 };

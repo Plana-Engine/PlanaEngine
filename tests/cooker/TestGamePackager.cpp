@@ -293,6 +293,56 @@ TEST_CASE("A package holds the cooked engine assets that the game names, and wha
 #endif
 }
 
+TEST_CASE("A package leaves out the engine files that need an asset the game does not use", "[cooker][pak]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_package_files_test");
+    const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
+    const std::vector<TestAsset> Assets{
+        {.Key = "engine://models/hero/mesh_0", .CookedText = ""},
+        {.Key = "engine://skies/dawn", .CookedText = ""},
+    };
+    WriteCookedAssets(Bin / "content", Assets);
+    const std::filesystem::path Prefabs = Bin / "content" / "prefabs";
+    WriteTestFile(Prefabs / "plain.prefab.json", "{}");
+    WriteTestFile(Prefabs / "hero.prefab.json", R"({"model": "engine://models/hero"})");
+    WriteTestFile(Prefabs / "sky.prefab.json", R"({"sky": "engine://skies/dawn"})");
+    WriteTestFile(Prefabs / "day.prefab.json", R"({"prefab": "engine://prefabs/sky.prefab.json"})");
+    WriteTestFile(Prefabs / "typo.prefab.json", R"({"sky": "engine://skies/dwan"})");
+    const std::filesystem::path Level = Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json";
+    const auto PackedPrefabs = [&] {
+        std::filesystem::remove_all(Temporary.Path / "package");
+        const plana::core::Result<plana::cooker::GamePackageSummary> Packaged = PackageTestGame(Temporary.Path);
+        if (!Packaged) {
+            FAIL(Packaged.error().Message);
+        }
+        const plana::core::Result<plana::platform::PakIndex> Index = plana::platform::ReadPakIndex(Packaged->PakPath);
+        REQUIRE(Index);
+        constexpr std::string_view Folder = "engine://prefabs/";
+        std::vector<std::string> Packed;
+        for (const auto& [Path, Entry] : Index->Files) {
+            if (Path.starts_with(Folder)) {
+                Packed.push_back(Path.substr(Folder.size()));
+            }
+        }
+        return Packed;
+    };
+
+    // A name that nothing has stays, for --check-content to report.
+    CHECK(PackedPrefabs() == std::vector<std::string>{"plain.prefab.json", "typo.prefab.json"});
+
+    WriteTestFile(Level, R"({"prefab": "engine://prefabs/day.prefab.json"})");
+    CHECK(
+        PackedPrefabs() ==
+        std::vector<std::string>{"day.prefab.json", "plain.prefab.json", "sky.prefab.json", "typo.prefab.json"}
+    );
+
+    WriteTestFile(Level, R"({"model": "engine://models/hero"})");
+    CHECK(PackedPrefabs() == std::vector<std::string>{"hero.prefab.json", "plain.prefab.json", "typo.prefab.json"});
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
 TEST_CASE("A game that names an engine asset that does not exist fails its check and its package", "[cooker][pak]") {
 #if defined(PLANA_HAS_COOKER)
     plana::test::ScopedTemporaryDirectory Temporary("plana_check_game_test");
@@ -374,7 +424,11 @@ TEST_CASE("Each level of a game lists the files that nothing else uses", "[cooke
         Content / "scenes" / "ui.scene.json",
         R"({"a": "game://prefabs/hero.prefab.json", "b": "game://models/rock/rock.glb"})"
     );
-    WriteTestFile(Content / "scenes" / "toon.scene.json", R"({"b": "game://models/rock/rock.glb"})");
+    WriteTestFile(
+        Content / "scenes" / "toon.scene.json",
+        R"({"b": "game://models/rock/rock.glb", "night": "game://scenes/toon/night.scene.json"})"
+    );
+    WriteTestFile(Content / "scenes" / "toon" / "night.scene.json", "{}");
     WriteTestFile(Content / "prefabs" / "hero.prefab.json", R"({"model": "game://models/hero/hero.glb"})");
     WriteTestFile(Content / "models" / "hero" / "hero.glb", "");
     WriteTestFile(Content / "models" / "hero" / "LICENSE.txt", "");
@@ -393,7 +447,8 @@ TEST_CASE("Each level of a game lists the files that nothing else uses", "[cooke
     CHECK(
         *Levels ==
         plana::cooker::LevelFiles{
-            {"toon", {"cooked/asset4.passet", "scenes/toon.scene.json", "ui/icons/sword.png"}},
+            {"toon",
+             {"cooked/asset4.passet", "scenes/toon.scene.json", "scenes/toon/night.scene.json", "ui/icons/sword.png"}},
             {"ui",
              {"cooked/asset0.passet",
               "cooked/asset1.passet",

@@ -187,6 +187,22 @@ std::vector<ShaderRecipe> EffectsShaderRecipes() {
             "WaterRipplesFS",
             &Shaders::WaterRipplesFs
         ),
+        Stage(
+            "Precipitation",
+            "Precipitation.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "PrecipitationVS",
+            &Shaders::PrecipitationVs
+        ),
+        Stage(
+            "Precipitation",
+            "Precipitation.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "PrecipitationFS",
+            &Shaders::PrecipitationFs
+        ),
         RayQueryStage(
             "ProbeGiTrace",
             "ProbeGiTrace.slang",
@@ -365,6 +381,18 @@ std::vector<PipelineRecipe> EffectsPipelineRecipes() {
             sizeof(WaterRipplesPushConstants),
             "WaterRipplesPipeline"
         );
+    }));
+    Out.push_back(Graphics("PrecipitationPipeline", &Pipes::PrecipitationPipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+            S.PrecipitationVs,
+            S.PrecipitationFs,
+            rhi::Format::RGBA16Float,
+            sizeof(PrecipitationPushConstants),
+            "PrecipitationPipeline"
+        );
+        Description.ColorAttachmentFormats.push_back(rhi::Format::R8Unorm);
+        Description.TransmittanceBlendEnable = true;
+        return Description;
     }));
     Out.push_back(Graphics("ParticleRefractionPipeline", &Pipes::ParticleRefractionPipeline, [](const Shaders& S) {
         return FullscreenDescription(

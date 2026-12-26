@@ -85,8 +85,8 @@ void MoveFreeCamera(
 
 }  // namespace
 
-world::EntityId Runtime::UpdateActiveCamera() {
-    return world::UpdateActiveCamera(Self->ActiveWorld);
+world::EntityId Runtime::Impl::UpdateActiveCamera() {
+    return world::UpdateActiveCamera(ActiveWorld);
 }
 
 core::Degrees Runtime::Impl::GameCameraFovY() const {
@@ -106,8 +106,14 @@ void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const cor
 void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
     const core::Degrees FovY = Self->ViewerCamera.FovY.value_or(Self->GameCameraFovY());
     const f32 HalfFovY = 0.5f * core::ToRadians(FovY).Value;
-    const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfFovY);
+    const render::Renderer* const View = Self->RendererLayer.get();
+    const f32 Aspect = View != nullptr && View->GetViewportHeight() > 0u
+        ? static_cast<f32>(View->GetViewportWidth()) / static_cast<f32>(View->GetViewportHeight())
+        : 1.0f;
+    const f32 HalfNarrow = std::min(HalfFovY, std::atan(std::tan(HalfFovY) * Aspect));
+    const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfNarrow);
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    Viewer.ReachM = 2.0f * (DistanceM + RadiusM);
     Viewer.Pose.Position = Center.Translated(-Viewer.Pose.GetForward() * DistanceM);
     Viewer.Placed = true;
     ++Viewer.CutSerial;
@@ -142,13 +148,13 @@ void Runtime::OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 M
     Viewer.Pose.Rotation = Turned;
 }
 
-void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
-    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+void Runtime::Impl::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
+    render_extract::ViewerCameraState& Viewer = ViewerCamera;
     // Without the right button the Editor's own keys use W, E and R.
     const FreeCameraInput Wanted = ReadFreeCameraInput(
-        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+        ActiveWorld.GetTuning<platform::InputBindingsParams>(),
         Input,
-        /*MovesOnlyWhileLooking=*/Viewer.Enabled
+        /*MovesOnlyWhileLooking=*/Viewer.Enabled || SimulationPaused
     );
     if (Wanted.IsIdle()) {
         return;
@@ -159,14 +165,14 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         }
         return;
     }
-    const world::World& World = Self->ActiveWorld;
+    const world::World& World = ActiveWorld;
     const world::EntityId Camera = world::ActiveCameraOf(World);
     const auto* const Current = World.TryGet<world::TransformComponent>(Camera);
     const auto* const Controls = World.TryGet<world::FreeFlyCameraComponent>(Camera);
     if (Current != nullptr && Controls != nullptr) {
         world::TransformComponent Pose = *Current;
         MoveFreeCamera(Pose, *Controls, Wanted, DeltaSec);
-        Self->ActiveWorld.Set(Camera, Pose);
+        ActiveWorld.Set(Camera, Pose);
     }
 }
 

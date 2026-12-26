@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "plana/anim/AnimationTypes.h"
+#include "plana/anim/ArmClearance.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
 
@@ -19,10 +20,11 @@ struct RetargetJointMap {
 
 struct RetargetRigPair {
     bool IsIdentityPassThrough = false;
-    f32 HipsHeightScale = 1.0f;
+    f32 LegLengthScale = 1.0f;
     core::Vec3 SourceHipsBindModelPosition{0.0f, 0.94f, 0.0f};
     core::Vec3 TargetHipsBindModelPosition{0.0f, 0.94f, 0.0f};
     std::vector<RetargetJointMap> TargetJoints;
+    ArmClearanceRig ArmClearance;
 };
 
 using RetargetRigPairPtr = std::shared_ptr<const RetargetRigPair>;

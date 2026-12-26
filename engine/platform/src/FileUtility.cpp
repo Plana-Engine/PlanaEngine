@@ -49,6 +49,16 @@ std::atomic<u64> TemporaryFileCounter{1};
     return Ec;
 }
 
+std::tm ToLocalTime(std::time_t Time) {
+    std::tm Local{};
+#if defined(_WIN32)
+    localtime_s(&Local, &Time);
+#else
+    localtime_r(&Time, &Local);
+#endif
+    return Local;
+}
+
 }  // namespace
 
 std::filesystem::path Utf8ToPath(std::string_view Utf8) {
@@ -62,13 +72,7 @@ std::string PathToUtf8(const std::filesystem::path& Path) {
 }
 
 std::string LocalTimeStampForFileName() {
-    const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm Local{};
-#if defined(_WIN32)
-    localtime_s(&Local, &Now);
-#else
-    localtime_r(&Now, &Local);
-#endif
+    const std::tm Local = ToLocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
     return std::format(
         "{:04}{:02}{:02}_{:02}{:02}{:02}",
         Local.tm_year + 1900,
@@ -78,6 +82,11 @@ std::string LocalTimeStampForFileName() {
         Local.tm_min,
         Local.tm_sec
     );
+}
+
+std::string ShowLocalTimeOfDay(u64 UnixNs) {
+    const std::tm Local = ToLocalTime(static_cast<std::time_t>(UnixNs / 1'000'000'000u));
+    return std::format("{:02}:{:02}:{:02}", Local.tm_hour, Local.tm_min, Local.tm_sec);
 }
 
 std::optional<FileStamp> ReadFileStamp(const std::filesystem::directory_entry& Entry) {
@@ -179,23 +188,40 @@ ExclusiveFileLock::ExclusiveFileLock(ExclusiveFileLock&& Other) noexcept
     : WindowsHandle(std::exchange(Other.WindowsHandle, nullptr))
     , Descriptor(std::exchange(Other.Descriptor, -1)) {}
 
-#if defined(_WIN32)
+core::Result<ExclusiveFileLock> ExclusiveFileLock::Acquire(const std::filesystem::path& Path) {
+    return Open(Path, true);
+}
 
 core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
+    return Open(Path, false);
+}
+
+#if defined(_WIN32)
+
+core::Result<ExclusiveFileLock> ExclusiveFileLock::Open(const std::filesystem::path& Path, bool Wait) {
     std::error_code Ignored;
     std::filesystem::create_directories(Path.parent_path(), Ignored);
     HANDLE File = CreateFileW(
         Path.c_str(),
         GENERIC_READ | GENERIC_WRITE,
-        0,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
         nullptr,
         OPEN_ALWAYS,
         FILE_ATTRIBUTE_NORMAL,
         nullptr
     );
     if (File == INVALID_HANDLE_VALUE) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' cannot be opened (error {})", PathToUtf8(Path), GetLastError())
+        );
+    }
+    OVERLAPPED FirstByte{};
+    const DWORD Flags = LOCKFILE_EXCLUSIVE_LOCK | (Wait ? 0u : LOCKFILE_FAIL_IMMEDIATELY);
+    if (LockFileEx(File, Flags, 0, 1, 0, &FirstByte) == FALSE) {
         const DWORD Error = GetLastError();
-        if (Error == ERROR_SHARING_VIOLATION) {
+        CloseHandle(File);
+        if (Error == ERROR_LOCK_VIOLATION) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format("'{}' is held by another process", PathToUtf8(Path))
@@ -203,7 +229,7 @@ core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesys
         }
         return core::Fail(
             core::ErrorCode::IoFailed,
-            std::format("'{}' cannot be opened (error {})", PathToUtf8(Path), Error)
+            std::format("'{}' cannot be locked (error {})", PathToUtf8(Path), Error)
         );
     }
     return ExclusiveFileLock(File, -1);
@@ -217,7 +243,7 @@ ExclusiveFileLock::~ExclusiveFileLock() {
 
 #else
 
-core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
+core::Result<ExclusiveFileLock> ExclusiveFileLock::Open(const std::filesystem::path& Path, bool Wait) {
     std::error_code Ignored;
     std::filesystem::create_directories(Path.parent_path(), Ignored);
     const i32 File = open(Path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
@@ -227,7 +253,11 @@ core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesys
             std::format("'{}' cannot be opened: {}", PathToUtf8(Path), std::strerror(errno))
         );
     }
-    if (flock(File, LOCK_EX | LOCK_NB) != 0) {
+    i32 Locked = 0;
+    do {
+        Locked = flock(File, Wait ? LOCK_EX : LOCK_EX | LOCK_NB);
+    } while (Locked != 0 && errno == EINTR);
+    if (Locked != 0) {
         const i32 Error = errno;
         close(File);
         if (Error == EWOULDBLOCK) {

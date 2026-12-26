@@ -219,6 +219,16 @@ struct WaterRippleState {
     u64 LastTick = 0;
 };
 
+struct WeatherState {
+    GraphTexture SkyCover;
+    bool SkyCoverDrawn = false;
+    bool DrawsSkyCover = false;
+    u64 SkyCoverFrame = 0;
+    core::WorldPosition64 SkyCoverCenter{};
+    core::Vec3 SkyCoverFall = -core::Axis::Up;
+    core::Mat4 SkyCoverViewProj{1.0f};
+};
+
 struct SeaState {
     std::optional<u32> GridFirstIndex;
     // Slope along x and z, foam, and the mean square of the slopes; mips keep all of them right in the distance.
@@ -441,8 +451,8 @@ struct VolumetricFogState {
 struct RayMeshSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    i32 BaseVertex = 0;
     bool AlphaMask = false;
+    bool Deformed = false;
 
     auto operator<=>(const RayMeshSlice&) const = default;
 };
@@ -461,6 +471,26 @@ struct ProbeGiAtlas {
     u32 Rows = 0;
 };
 
+// What decides the light the probes gather. Never the view: the probes keep their light when only the camera moves.
+struct ProbeGiLightInputs {
+    core::Vec3 SunDirection{0.0f};
+    f32 CameraExposure = 0.0f;
+    f32 CameraExposureEv100 = 0.0f;
+    RenderEnvironmentSettings Environment{};
+    f32 LightningIlluminance = 0.0f;
+    core::Vec3 LightningDirection{0.0f};
+    RenderGiSettings Gi{};
+    RenderAdvancedSettings Advanced{};
+    std::vector<RenderObject> Objects;
+    std::vector<RenderLocalLight> LocalLights;
+    std::vector<RenderReflectionProbe> ReflectionProbes;
+    // Index and mask of the instances that probe rays can hit.
+    std::vector<std::pair<u32, u8>> RayInstances;
+    u64 AssetContentRevision = 0;
+
+    [[nodiscard]] bool operator==(const ProbeGiLightInputs&) const = default;
+};
+
 struct ProbeGiState {
     ProbeGiAtlas IrradianceAtlas{};
     ProbeGiAtlas DistanceAtlas{};
@@ -474,10 +504,18 @@ struct ProbeGiState {
     std::vector<GiVolumeKey> UnlitVolumes;
     f32 AtlasExposure = 1.0f;
     bool ResetProbes = false;
+    // Kept from the last settled image until a frame has other light, so that the next one need not wait again.
+    std::optional<ProbeGiLightInputs> SettledLight;
+    u32 SettledFrames = 0;
     u32 TotalProbes = 0;
     GiProbeUpdateRange Update{};
     u32 RaysPerProbe = 0;
     bool Active = false;
+
+    void ForgetSettledLight() noexcept {
+        SettledLight.reset();
+        SettledFrames = 0;
+    }
 };
 
 struct RayMesh {
@@ -485,10 +523,17 @@ struct RayMesh {
     u64 LastUsedFrame = 0;
 };
 
+// All instances of a mesh share its first structure. Characters differ in their poses, so each takes the next one, no
+// matter which of them had it in the last frame: a character that comes or goes makes no other build its own again.
+struct RayMeshSet {
+    std::vector<RayMesh> Meshes;
+    usize TakenByCharacters = 0;
+};
+
 // The meshes rays can hit. Probe GI and reflections trace it, and it is built when either of them runs.
 struct RaySceneState {
     bool Active = false;
-    std::map<std::vector<RayMeshSlice>, RayMesh> Meshes;
+    std::map<std::vector<RayMeshSlice>, RayMeshSet> Meshes;
     std::vector<rhi::BottomLevelBuild> Builds;
     u64 GeometryRevision = 0;
     rhi::AccelerationStructureHandle TopLevel{};

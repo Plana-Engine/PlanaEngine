@@ -29,6 +29,23 @@ namespace {
     };
 }
 
+// Without what only the view, the motion or a character's pose changes.
+[[nodiscard]] RenderObject AsProbesSee(RenderObject Object) {
+    const RenderObject Default{};
+    Object.PreviousWorldPosition = Default.PreviousWorldPosition;
+    Object.PreviousRotation = Default.PreviousRotation;
+    Object.PreviousScale = Default.PreviousScale;
+    Object.HasPreviousTransform = Default.HasPreviousTransform;
+    Object.WaitForAssetLoad = Default.WaitForAssetLoad;
+    Object.BonePaletteOffset = Default.BonePaletteOffset;
+    Object.PreviousBonePaletteOffset = Default.PreviousBonePaletteOffset;
+    Object.MorphChannelOffset = Default.MorphChannelOffset;
+    Object.FaceCenterWorld = Default.FaceCenterWorld;
+    Object.FaceForward = Default.FaceForward;
+    Object.FaceRight = Default.FaceRight;
+    return Object;
+}
+
 }  // namespace
 
 bool Renderer::ImplState::EnsureProbeGiAtlas(
@@ -58,6 +75,47 @@ bool Renderer::ImplState::EnsureProbeGiAtlas(
 
 bool Renderer::ImplState::WantsProbeGi() const {
     return ActiveScene.PostProcess.Gi.Enabled && !ActiveScene.GiVolumes.empty();
+}
+
+ProbeGiLightInputs Renderer::ImplState::GatherProbeGiLightInputs() const {
+    ProbeGiLightInputs Inputs{
+        .SunDirection = ActiveScene.SunDirection,
+        .CameraExposure = ActiveScene.CameraExposure,
+        .CameraExposureEv100 = ActiveScene.PostProcess.CameraExposureEv100,
+        .Environment = ActiveScene.Environment,
+        .LightningIlluminance = ActiveScene.Weather.LightningIlluminance,
+        .LightningDirection = ActiveScene.Weather.LightningDirection,
+        .Gi = ActiveScene.PostProcess.Gi,
+        .Advanced = ActiveScene.PostProcess.Advanced,
+        .Objects = {},
+        .LocalLights = ActiveScene.LocalLights,
+        .ReflectionProbes = ActiveScene.ReflectionProbes,
+        .RayInstances = {},
+        .AssetContentRevision = AssetCache.GetContentRevision(),
+    };
+    Inputs.Objects.reserve(ActiveScene.Objects.size());
+    std::ranges::transform(ActiveScene.Objects, std::back_inserter(Inputs.Objects), AsProbesSee);
+    for (const rhi::AccelerationStructureInstance& Instance : RayScene.Instances) {
+        if ((Instance.Mask & (RayMaskStatic | RayMaskLightSource)) != 0u) {
+            Inputs.RayInstances.emplace_back(Instance.CustomIndex, Instance.Mask);
+        }
+    }
+    return Inputs;
+}
+
+u32 Renderer::ImplState::CountGiFramesToSettle() const noexcept {
+    const RenderGiSettings& Gi = ActiveScene.PostProcess.Gi;
+    return ProbeGi.Active ? CountGiSettleFrames(ProbeGi.TotalProbes, Gi.ProbesPerFrame, Gi.HistoryWeight) : 0u;
+}
+
+void Renderer::ImplState::CountSettledGiFrame() {
+    if (!ProbeGi.Active) {
+        return;
+    }
+    if (!ProbeGi.SettledLight) {
+        ProbeGi.SettledLight = GatherProbeGiLightInputs();
+    }
+    ++ProbeGi.SettledFrames;
 }
 
 // Says once which volumes get no probes, and again when that changes.
@@ -167,6 +225,9 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
     }
     ProbeGi.ResetProbes = Keys != ProbeGi.LayoutKeys || IsProbeGiMemoryNew();
     ProbeGi.LayoutKeys = Keys;
+    if (ProbeGi.SettledLight && (ProbeGi.ResetProbes || *ProbeGi.SettledLight != GatherProbeGiLightInputs())) {
+        ProbeGi.ForgetSettledLight();
+    }
 
     Globals.GiVolumeBufferBindless = ProbeGi.VolumeRing.GetBindlessIndex(F.RingSlot);
     Globals.GiVolumeCount = static_cast<u32>(ProbeGi.CpuVolumes.size());
@@ -203,7 +264,7 @@ void Renderer::ImplState::AddGiLookupPass(const FrameState& F) {
 }
 
 void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
-    if (!ProbeGi.Active) {
+    if (!ProbeGi.Active || (ProbeGi.SettledLight && ProbeGi.SettledFrames + 1u >= CountGiFramesToSettle())) {
         return;
     }
     GiPushConstants Shared{};
@@ -327,6 +388,17 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
         Pipelines.GiDistanceAtlasPipeline,
         interop::GiDistanceTexels
     );
+    if (DrawsOnlyLight) {
+        // Nothing reads the light in this frame, so without this the graph would drop the passes above.
+        Graph.AddPass(
+            "KeepProbeLightPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                ReadProbeGi(Builder);
+                Builder.MarkSideEffect();
+            },
+            [](rhi::CommandList&) {}
+        );
+    }
 }
 
 }  // namespace plana::render

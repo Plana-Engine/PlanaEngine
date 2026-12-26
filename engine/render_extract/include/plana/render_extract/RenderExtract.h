@@ -31,10 +31,10 @@ namespace plana::render_extract {
 struct ViewerCameraState {
     bool Enabled = false;
     bool Placed = false;
-    std::string ScenePath;
     world::TransformComponent Pose;
     world::FreeFlyCameraComponent Controls;
     std::optional<core::Degrees> FovY;  // unset: the game camera's
+    f32 ReachM = 0.0f;  // drawn at least this far, also where the game camera's far plane is nearer
     u32 CutSerial = 0;
 };
 

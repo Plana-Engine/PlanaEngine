@@ -6,6 +6,7 @@ import PbrCommon;
 
 [[vk::push_constant]] ConstantBuffer<SkyboxPushConstants> Push;
 
+#include "SkyLight.slang"
 #include "SkyAtmosphere.slang"
 #include "SkyClouds.slang"
 
@@ -85,9 +86,10 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     }
 
     SkyboxFragmentOutput Out;
-    Out.Color = float4(SkyColor * Globals.SunColorAndIblIntensity.w, 1.0);
+    Out.Color = float4(DarkenByClouds(Globals, SkyColor * Globals.SunColorAndIblIntensity.w, RayDirection), 1.0);
+    Out.Color.rgb *= CloudRelief(Globals, RayDirection);
     if (Push.ShowsSunDisc != 0u && Globals.SkyTableBindless != 0xFFFFFFFFu) {
-        Out.Color.rgb += SunDisc(Globals, RayDirection) * CloudOpening;
+        Out.Color.rgb += SunDisc(Globals, RayDirection) * (CloudOpening * (1.0 - Globals.CloudSunlightAndCover.w));
     }
     if (VisualizationModeHidesSky(Globals.VisualizationMode)) {
         Out.Color = float4(0.0, 0.0, 0.0, 1.0);

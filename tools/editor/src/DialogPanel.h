@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <string>
@@ -9,9 +10,12 @@
 #include "DoubleClick.h"
 #include "PanelRows.h"
 #include "ShellPanel.h"
+#include "Shortcuts.h"
 #include "ThumbnailCache.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/rhi/Device.h"
 
@@ -78,7 +82,8 @@ enum class EditorDialog : u8 {
     Unsaved,
     UndoReply,
     NewChat,
-    PickAgent
+    PickAgent,
+    PickChatMode
 };
 
 // What a choice shows in the tile dialog; its label is the file's path.
@@ -105,6 +110,13 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.dialog_confirm"_id,
+        "editor.dialog_cancel"_id,
+        "editor.dialog_discard"_id,
+        "editor.dialog_field"_id,
+        "editor.dialog_choice"_id,
+    };
 
     // The tiles' pictures, between the Editor's start and its shutdown.
     void StartPictures(rhi::SamplerHandle Sampler, std::string ExecutablePath);
@@ -119,7 +131,7 @@ public:
     [[nodiscard]] bool IsSearch() const noexcept {
         return Kind == EditorDialog::AddComponent || Kind == EditorDialog::PickEntity ||
             Kind == EditorDialog::PickJoint || Kind == EditorDialog::SearchCommands ||
-            Kind == EditorDialog::PickAgent || ShowsTiles();
+            Kind == EditorDialog::PickAgent || Kind == EditorDialog::PickChatMode || ShowsTiles();
     }
     // A search dialog whose choices are files with pictures.
     [[nodiscard]] bool ShowsTiles() const noexcept {
@@ -129,9 +141,11 @@ public:
     void EditText();
     void SetChoices(std::vector<DialogChoice> All);
     // Shows the rows of a search dialog that match its field.
+    // Finds the choices that match Text.
+    void Search();
     void UpdateChoices(EditorDialogResource& State);
     // The arrow keys in a search dialog; Left and Right move over tiles while no text needs them.
-    void MovePick(const platform::InputFrame& Input);
+    void MovePick(const platform::InputFrame& Input, f64 DeltaSec);
     void PickFirst() noexcept {
         Picked = 0;
         RevealPicked = true;
@@ -147,6 +161,13 @@ public:
     void ClickChoice(usize Row);
 
     EditorDialog Kind = EditorDialog::None;
+    [[nodiscard]] bool AsksForPath() const noexcept {
+        return Kind == EditorDialog::SavePath || Kind == EditorDialog::MakePrefab ||
+            Kind == EditorDialog::MakePrefabVariant || (Kind == EditorDialog::LoadScene && !HasMatches());
+    }
+
+    // The entity a dialog is about, as it was when the dialog opened.
+    core::Uuid Target;
     // What the text field holds.
     std::string Text;
     // Why the confirmed step failed; the dialog stays open to fix the path or cancel.
@@ -173,6 +194,8 @@ private:
     usize Picked = 0;
     // The picked one is scrolled into view once the list is laid out.
     bool RevealPicked = false;
+    ChordRepeat UpKey;
+    ChordRepeat DownKey;
     std::unique_ptr<ThumbnailCache> Pictures;
     std::vector<TilePlace> TilePlaces;
     DoubleClick TileClicks;

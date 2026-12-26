@@ -22,18 +22,22 @@ add_library(plana_runtime STATIC
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
+    src/RuntimeMultiplayer.cpp
     src/RuntimeSequencePreview.cpp
-    src/RuntimeParticles.cpp
+    src/ParticleEffectEdits.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
+    src/RuntimeSceneLoading.cpp
     src/RuntimeSystems.cpp
     src/RuntimeSequence.cpp
+    src/SceneAssets.cpp
     src/SequenceFormat.cpp
     src/SoundFile.cpp
     src/RuntimeStartup.cpp
     src/RuntimeTuning.cpp
     src/RuntimeUi.cpp
     src/UiVideoPlayers.cpp
+    src/WeatherSounds.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
 plana_optimize_in_debug(plana_runtime)
@@ -63,4 +67,6 @@ target_link_libraries(plana_runtime
         plana::navigation
         plana::ai
         plana::water
+        plana::weather
+        plana::net
 )

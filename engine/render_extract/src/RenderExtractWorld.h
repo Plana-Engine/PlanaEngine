@@ -13,6 +13,7 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/water/WaterComponents.h"
 #include "plana/water/WaterContactComponents.h"
+#include "plana/weather/WeatherComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -68,7 +69,8 @@ using RenderExtractWorld = world::SystemWorld<
         water::SeaRuntimeComponent,
         water::SeaShoreRuntimeComponent,
         water::RiverRuntimeComponent,
-        water::WaterContacts>,
+        water::WaterContacts,
+        weather::WeatherRuntimeComponent>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, core::JobSystem, RenderExtractor>>;
 
 }  // namespace plana::render_extract

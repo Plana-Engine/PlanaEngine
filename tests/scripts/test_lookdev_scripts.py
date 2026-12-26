@@ -4,12 +4,13 @@
 Checks that the committed look-dev kit is exactly what its generator writes (so a hand edit or a generator change
 without regenerating fails here), that lookdev_capture.py builds one capture per
 preset x shot x view with the right camera switches, and that lookdev_compare.py builds a page from two
-capture folders. Standard library only; no engine run.
+capture folders. No engine run; only the texture tests need numpy and Pillow.
 """
 
 import argparse
 import filecmp
 import importlib
+import io
 import json
 import os
 import struct
@@ -18,6 +19,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+from importlib.util import find_spec
 from pathlib import Path
 from unittest import mock
 
@@ -226,12 +228,163 @@ class MaterialLibraryTest(unittest.TestCase):
             self.assertEqual(image["mimeType"], media)
             self.assertTrue(binary[view["byteOffset"] :].startswith(expected))
 
+    @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+    def test_no_packed_map_is_wider_than_the_texture_size(self):
+        from PIL import Image  # noqa: PLC0415
+
+        maps = importlib.import_module("material_library_maps")
+        with tempfile.TemporaryDirectory() as directory:
+            sources = [Path(directory) / f"{name}.jpg" for name in self.library.SCAN_MAPS]
+            for source in sources:
+                Image.linear_gradient("L").convert("RGB").save(source)
+            for texture_size, widths in ((2048, [256, 256, 128]), (64, [64, 64, 32])):
+                packed = maps.pack_maps(sources, (1.0, 1.0, 1.0), False, texture_size)
+                self.assertEqual([Image.open(io.BytesIO(data)).width for _, data in packed], widths)
+                self.assertEqual([media for media, _ in packed], ["image/png", "image/jpeg", "image/jpeg"])
+
+    @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+    def test_bricks_are_set_further_apart_than_in_the_scan_and_joints_stay(self):
+        import numpy as np  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+
+        maps = importlib.import_module("material_library_maps")
+        color = np.full((128, 128, 3), 150, np.uint8)
+        height = np.zeros((128, 128), np.uint8)
+        for left, brick in ((4, (150, 60, 40)), (68, (100, 40, 27))):
+            color[8:120, left : left + 56] = brick
+            height[8:120, left : left + 56] = 200
+        spread, darkened = maps.spread_pieces(Image.fromarray(color), Image.fromarray(height), 4.0, 0.8)
+        spread = np.asarray(spread).astype(int)
+        self.assertGreater(spread[64, 32, 0], 160)
+        self.assertLess(spread[64, 96, 0], 92)
+        self.assertLess(darkened[64, 32], 0.0)
+        self.assertGreater(darkened[64, 96], 0.0)
+        self.assertAlmostEqual(spread[64, 0, 0], 150, delta=1)
+
+    @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+    def test_yellow_paint_gets_the_new_color_and_rust_stays(self):
+        import numpy as np  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+
+        maps = importlib.import_module("material_library_maps")
+        scan = np.full((8, 8, 3), (190, 150, 60), np.uint8)
+        scan[:, 4:] = (110, 50, 25)
+        painted = np.asarray(maps.paint_over_yellow(Image.fromarray(scan), (0.06, 0.16, 0.12))).astype(int)
+        self.assertGreater(painted[0, 0, 1], painted[0, 0, 0] + 30)
+        self.assertLessEqual(abs(painted[0, 7] - scan[0, 7]).max(), 1)
+
     def test_showroom_has_a_camera_for_every_material(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
             self.library.write_scene("day", 14.3, self.library.day_lights())
             path = os.path.join(directory, "lookdev_day.scene.json")
             cameras = lookdev_capture.shot_cameras(path, directory)
         self.assertEqual(len(cameras), 2 * len(self.library.LIBRARY_BASES))
+
+
+@unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+class SurfaceAgingTest(unittest.TestCase):
+    """A 1 m wide, 1 m high metal plate whose upper half stands 5 cm out."""
+
+    RECIPE = {
+        "charts": [{"depth": [-0.5, 0.5], "handle": None, "right": [0.0, 1.0], "up": [0.0, 1.0], "view": "front"}],
+        "models": {"plate": "painted"},
+        "models_directory": "models",
+        "occluders": [],
+        "output": "materials/plate_aging.png",
+        "width": 128,
+    }
+
+    def write_plate(self, directory):
+        faces = (
+            ([(0, 0.5, 0.05), (1, 0.5, 0.05), (1, 1, 0.05), (0, 1, 0.05)], (0, 0, 1)),
+            ([(0, 0.5, 0), (1, 0.5, 0), (1, 0.5, 0.05), (0, 0.5, 0.05)], (0, -1, 0)),
+            ([(0, 0, 0), (1, 0, 0), (1, 0.5, 0), (0, 0.5, 0)], (0, 0, 1)),
+        )
+        positions = [value for corners, _ in faces for corner in corners for value in corner]
+        normals = [value for _, normal in faces for _ in range(4) for value in normal]
+        indices = [4 * face + corner for face in range(3) for corner in (0, 1, 2, 0, 2, 3)]
+        parts = [
+            struct.pack("<36f", *positions),
+            struct.pack("<36f", *normals),
+            struct.pack("<24f", *([0.0] * 24)),
+            struct.pack("<18H", *indices),
+        ]
+        views = [
+            {"buffer": 0, "byteLength": len(part), "byteOffset": sum(map(len, parts[:index]))}
+            for index, part in enumerate(parts)
+        ]
+        kinds = (("VEC3", 5126, 12), ("VEC3", 5126, 12), ("VEC2", 5126, 12), ("SCALAR", 5123, 18))
+        document = {
+            "accessors": [
+                {"bufferView": index, "componentType": component, "count": count, "type": kind}
+                for index, (kind, component, count) in enumerate(kinds)
+            ],
+            "bufferViews": views,
+            "meshes": [{"primitives": [{"attributes": {"NORMAL": 1, "POSITION": 0, "TEXCOORD_1": 2}, "indices": 3}]}],
+        }
+        text = json.dumps(document).encode()
+        text += b" " * (-len(text) % 4)
+        binary = b"".join(parts)
+        path = directory / "models" / "plate" / "plate.glb"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(
+            struct.pack("<4sIIII", b"glTF", 2, 28 + len(text) + len(binary), len(text), 0x4E4F534A)
+            + text
+            + struct.pack("<II", len(binary), 0x004E4942)
+            + binary
+        )
+        return path
+
+    def test_wear_starts_at_the_edge_and_a_second_bake_is_the_same(self):
+        import numpy as np  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+
+        baker = importlib.import_module("bake_surface_aging")
+        mesh_module = importlib.import_module("surface_aging_mesh")
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory)
+            model = self.write_plate(content)
+            baker.bake(self.RECIPE, content)
+            texture = content / self.RECIPE["output"]
+            first = (model.read_bytes(), texture.read_bytes())
+            baker.bake(self.RECIPE, content)
+            self.assertEqual(first, (model.read_bytes(), texture.read_bytes()))
+            order = np.asarray(Image.open(texture))[..., 0].astype(float)
+            dirt = np.asarray(Image.open(texture))[..., 2]
+            mesh = mesh_module.GlbMesh(model)
+            coordinates = mesh.accessor(mesh.attributes["TEXCOORD_1"])
+        self.assertGreater(order[62:64].mean(), order[20:44].mean() + 30.0)
+        # Over half (188 in sRGB) is the damp foot: along the ground only.
+        self.assertGreater(dirt[-1].min(), 188)
+        self.assertLessEqual(dirt[:64].max(), 188)
+        # The underside is unfolded onto the plate above it, 5 cm deep.
+        self.assertAlmostEqual(float(coordinates[4, 1]), 0.45, delta=0.02)
+        self.assertAlmostEqual(float(coordinates[7, 1]), 0.5, delta=0.02)
+
+    def test_a_wearer_gets_the_layout_and_leaves_the_texture_alone(self):
+        baker = importlib.import_module("bake_surface_aging")
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory)
+            model = self.write_plate(content)
+            wearer = content / "models" / "wearer" / "wearer.glb"
+            wearer.parent.mkdir()
+            wearer.write_bytes(model.read_bytes())
+            baker.bake(self.RECIPE, content)
+            texture = (content / self.RECIPE["output"]).read_bytes()
+            baker.bake(self.RECIPE | {"wearers": ["wearer"]}, content)
+            self.assertEqual(wearer.read_bytes(), model.read_bytes())
+            self.assertEqual((content / self.RECIPE["output"]).read_bytes(), texture)
+
+
+@unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+class PieceTonesTest(unittest.TestCase):
+    def test_a_board_has_one_tone_and_boards_differ(self):
+        import numpy as np  # noqa: PLC0415
+
+        tones = importlib.import_module("surface_aging_mesh").piece_tones(np.array([0, 0, 1, 1, 2]), 0.5)
+        self.assertTrue((tones[0] == tones[1]).all() and (tones[2] == tones[3]).all())
+        self.assertGreater(np.ptp(tones[[0, 2, 4], 1]), 0.05)
+        self.assertTrue(((tones >= 0.4) & (tones <= 1.0)).all())
 
 
 class CityAlleyTest(unittest.TestCase):

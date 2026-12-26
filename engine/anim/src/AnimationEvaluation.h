@@ -89,14 +89,9 @@ struct EvaluationWorkItem {
     const AnimatorComponent* Animator = nullptr;
     const AnimationClipPlayerComponent* ClipPlayer = nullptr;
     const AnimationGraphPlayerComponent* GraphPlayer = nullptr;
-    const FootPlacementComponent* FootComponent = nullptr;
+    bool CorrectsPose = false;
     const FootPlacementRuntimeComponent* FootRun = nullptr;
     const LocomotionInputRuntimeComponent* Input = nullptr;
-    const FootLockComponent* FootLock = nullptr;
-    const LocomotionLeanComponent* Lean = nullptr;
-    const StrideWarpingComponent* StrideWarping = nullptr;
-    const LandingAbsorptionComponent* Landing = nullptr;
-    const CrouchPoseComponent* Crouch = nullptr;
     bool HasRootOffset = false;
     core::Vec3 RootOffsetModelM{0.0f, 0.0f, 0.0f};
     f32 RootYawOffsetRad = 0.0f;
@@ -225,7 +220,10 @@ core::Vec3 ModelDeltaToJointLocalDelta(
     const core::Vec3& ModelDelta
 ) noexcept;
 
-core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept;
+core::Vec3 BindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept;
+
+// Thigh to knee to ankle in the bind pose.
+std::optional<f32> MeasureLegLength(const asset::SkeletonAssetData& Skeleton, i32 Thigh, i32 Calf, i32 Foot) noexcept;
 
 f32 ExtractHipsYawFromPose(
     const asset::SkeletonAssetData& Skeleton,
@@ -280,6 +278,9 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 [[nodiscard]] bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept;
 
 void PredictLocomotionTrajectory(EvaluationWorkItem& Item);
+
+// The motion below a landing clip was chosen for the pose at touchdown and shows only from here on.
+[[nodiscard]] bool LandClipStartsToFade(const EvaluationWorkItem& Item);
 
 void SearchMotionMatching(EvaluationWorkItem& Item);
 

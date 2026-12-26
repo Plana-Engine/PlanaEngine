@@ -93,7 +93,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 20> Values{
+    const std::array Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
@@ -101,6 +101,9 @@ void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3&
         Environment.SunColor.y * Environment.SunIntensity,
         Environment.SunColor.z * Environment.SunIntensity,
         Environment.IblIntensity,
+        // In steps, or every frame of a change in the weather would start the captures over.
+        std::round(Environment.CloudCover * 8.0f),
+        std::round(Environment.CloudTransmittance * 16.0f),
         Environment.SkyZenithColor.x,
         Environment.SkyZenithColor.y,
         Environment.SkyZenithColor.z,
@@ -283,11 +286,11 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
 
 void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
     LastStats.ReflectionProbes = static_cast<u32>(Probes.CpuProbes.size());
+    LastStats.ReflectionProbeCaptures = Probes.CapturesDone;
     if (!Probes.Capture.Active) {
         return;
     }
     LastStats.ReflectionProbeCaptured = true;
-    LastStats.ReflectionProbeCaptures = Probes.CapturesDone;
 
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
         const u32 FaceGlobalsBindless = Probes.FaceGlobals[Face].GetBindlessIndex(F.RingSlot);

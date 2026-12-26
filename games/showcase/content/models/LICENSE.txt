@@ -13,10 +13,15 @@ From Poly Haven (https://polyhaven.com), CC0 1.0. Each was joined into one mesh,
   broken_statue: gothic_statue, cut into 81 pieces with new inner faces; its moss color was reduced
   ruined_nave and floor_slabs: shapes made for Plana Engine with the textures monastery_stone_floor, castle_wall_slates
   and stone_tiles_02
+  weather_showcase: bench (painted_wooden_bench), street_lamp (street_lamp_01), hydrant (fire_hydrant),
+  potted_plant (potted_plant_01) and planters built from planter_box_02, potted_plant_01, calathea_orbifolia_01,
+  periwinkle_plant and pachira_aquatica_01
 
 VRoid Studio sample models by pixiv, CC0 1.0, from https://opengameart.org/content/vroid-studio-cc0-models.
 Some textures were made smaller.
   avatar_mora (AvatarSample_D_Darkness), avatar_lumen (AvatarSample_F), avatar_flora (AvatarSample_G)
 
 Made for Plana Engine
-  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame, mage_cape
+  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame, mage_cape,
+  weather_showcase/shelter_frame, weather_showcase/shelter_glass
+  oak_barrel: scripts/content/model_recipes/oak_barrel.py, with the Poly Haven textures rough_wood and rust_coarse_01

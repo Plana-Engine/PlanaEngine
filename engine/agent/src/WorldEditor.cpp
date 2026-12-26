@@ -11,9 +11,11 @@
 #include "CommandTargets.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/MaterialOverrides.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -281,6 +283,27 @@ void RecordBefore(
     return core::Json::MakeObject();
 }
 
+// What the game spawned goes with Stop and is in no scene file, so an entity of the scene would be left with a place
+// relative to nothing.
+[[nodiscard]] core::Result<void> CheckParentLasts(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    const EntityChanges& Changes
+) {
+    if (!Changes.Components.Contains("ChildOf") || SourceWorld.IsSpawnedAtRuntime(Entity)) {
+        return {};
+    }
+    const core::Result<core::Uuid> ParentId =
+        core::FieldCodec<core::Uuid>::FromJson(Changes.Components["ChildOf"]["parent"]);
+    if (ParentId && SourceWorld.IsSpawnedAtRuntime(SourceWorld.FindEntityByUuid(*ParentId))) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "the game made that parent, so it goes away with Stop; pick a parent that is in the scene"
+        );
+    }
+    return {};
+}
+
 }  // namespace
 
 const world::World& WorldEditor::GetWorld() const noexcept {
@@ -425,6 +448,9 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
             return Fits;
         }
     }
+    if (core::Result<void> Lasting = CheckParentLasts(SourceWorld, Entity, Changes); !Lasting) {
+        return Lasting;
+    }
     if (std::string RuleErrors =
             SourceWorld.FindComponentRuleErrors(Entity, Changes.Components, Changes.RemoveComponents);
         !RuleErrors.empty()) {
@@ -440,9 +466,11 @@ void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
     }
 }
 
-void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
-    Step.BeforeEntityDestroyed(GetWorld(), Entity);
-    TargetRuntime.GetSceneEdits().RecordDestroyed(GetWorld(), Entity);
+void WorldEditor::RecordDestroyed(UndoStep& Step, std::span<const world::EntityId> Removed) {
+    for (const world::EntityId Entity : Removed) {
+        Step.BeforeEntityDestroyed(GetWorld(), Entity);
+        world::RecordDestroyedWith(TargetRuntime.GetSceneEdits(), GetWorld(), Entity, Removed);
+    }
 }
 
 core::Result<world::EntityId> WorldEditor::Spawn(
@@ -554,7 +582,17 @@ core::Result<world::EntityCopies> WorldEditor::Duplicate(std::span<const world::
             return core::Fail(std::move(Allowed).error());
         }
     }
-    core::Result<world::EntityCopies> Copies = world::DuplicateEntities(MutableWorld(), Roots);
+    return RecordCopies(world::DuplicateEntities(MutableWorld(), Roots));
+}
+
+core::Result<world::EntityCopies> WorldEditor::Paste(const core::Json& Copied) {
+    if (core::Result<void> Allowed = CheckHoldsEntities(); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
+    return RecordCopies(world::PasteEntities(MutableWorld(), Copied, TargetRuntime.FindOpenPrefabRoot()));
+}
+
+core::Result<world::EntityCopies> WorldEditor::RecordCopies(core::Result<world::EntityCopies> Copies) {
     if (!Copies) {
         return Copies;
     }
@@ -628,6 +666,19 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
     }
     EntityChanges Changes = *Whole;
     Changes.Components = WithKeptNumbers(GetWorld(), Entity, Whole->Components);
+    if (Changes.Name.has_value()) {
+        Changes.Name = std::string(core::TrimAscii(*Changes.Name));
+        if (Changes.Name->empty()) {
+            return core::Fail(core::ErrorCode::InvalidData, "an entity's name cannot be blank");
+        }
+        const auto* const Current = GetWorld().TryGet<world::NameComponent>(Entity);
+        if (Current != nullptr && Current->Name == *Changes.Name) {
+            Changes.Name.reset();
+        }
+    }
+    if (Changes.IsEmpty()) {
+        return {};
+    }
     if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
         return Free;
     }
@@ -681,10 +732,10 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root)
     if (core::Result<void> Allowed = world::CheckPartsCanGo(TargetWorld, Members); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
-    UndoStep& Step = RecordStep();
+    RecordDestroyed(RecordStep(), Members);
     std::vector<core::Uuid> Removed;
+    Removed.reserve(Members.size());
     for (const world::EntityId Member : Members) {
-        RecordDestroyed(Step, Member);
         Removed.push_back(TargetWorld.GetUuid(Member));
     }
     TargetWorld.Despawn(Root);
@@ -999,8 +1050,8 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     for (const world::EntityId Entity : Selection) {
         const core::Uuid Id = TargetWorld.GetUuid(Entity);
         Moved.emplace(Id, MakePrefabInstanceUuid(Spawn.RootUuid, **Written, world::MakePrefabLocalUuid(Id)));
-        RecordDestroyed(Step, Entity);
     }
+    RecordDestroyed(Step, Selection);
     const std::vector<world::EntityFields> LinksIntoIt = world::FindMovedLinks(TargetWorld, Moved);
     TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
@@ -1072,13 +1123,13 @@ u32 WorldEditor::ResetMaterials(std::string_view Path) {
 
 core::Result<std::string> WorldEditor::PatchParticleEffect(std::string_view AskedPath, const core::Json& Patch) {
     return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
-        return TargetRuntime.PatchParticleEffect(Path, Patch);
+        return TargetRuntime.GetParticleEffectEdits().Patch(Path, Patch);
     });
 }
 
 core::Result<std::string> WorldEditor::ResetParticleEffect(std::string_view AskedPath) {
     return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
-        return TargetRuntime.ResetParticleEffect(Path);
+        return TargetRuntime.GetParticleEffectEdits().Reset(Path);
     });
 }
 
@@ -1090,14 +1141,14 @@ core::Result<std::string> WorldEditor::ChangeParticleEffect(
     if (!Path) {
         return Path;
     }
-    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(*Path);
+    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.GetParticleEffectEdits().Read(*Path);
     if (!Before) {
         return core::Fail(Before.error());
     }
     if (core::Result<void> Changed = Change(*Path); !Changed) {
         return core::Fail(std::move(Changed).error());
     }
-    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.ReadParticleEffect(*Path);
+    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.GetParticleEffectEdits().Read(*Path);
     if (!Now) {
         return core::Fail(Now.error());
     }

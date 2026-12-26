@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 5u;
+inline constexpr u32 AssetSchemaVersion = 6u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -266,6 +266,7 @@ enum class MaterialTextureSlot : u8 {
     Orm,
     Emissive,
     Custom,
+    CustomMask,
     Ramp,
     FaceSdf,
     MatCap,

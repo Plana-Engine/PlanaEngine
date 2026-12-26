@@ -13,10 +13,12 @@
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/PersonId.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderExtract.h"
@@ -47,12 +49,14 @@ namespace plana::world {
 class World;
 class SceneEditSet;
 struct PrefabPatchBack;
-struct GlobalTransformComponent;
 struct TransformComponent;
-struct FreeFlyCameraComponent;
-struct DepthOfFieldComponent;
-struct TuningSlot;
 }  // namespace plana::world
+
+namespace plana::net {
+class INetTransport;
+struct NetAddress;
+struct NetSessionConfig;
+}  // namespace plana::net
 
 namespace plana::physics {
 class PhysicsWorld;
@@ -60,12 +64,6 @@ class PhysicsWorld;
 
 namespace plana::gameplay {
 class IGameModule;
-struct PlayerInputs;
-struct SaveGameContents;
-struct SaveSlotItem;
-struct SaveSlotResultMessage;
-struct UiActionRequest;
-enum class SaveSlotOperation : u8;
 }  // namespace plana::gameplay
 
 namespace plana::audio {
@@ -78,6 +76,7 @@ class AnimationEngine;
 
 namespace plana::ui {
 class UiWorld;
+struct UiImageInfo;
 struct UiInput;
 struct UiInputUse;
 }  // namespace plana::ui
@@ -111,13 +110,6 @@ struct FrameContext {
     platform::InputFrame Input{};
 };
 
-// A particle effect file's JSON as it plays now, with the changes that are not saved yet.
-struct ParticleEffectState {
-    core::Json Root;
-    bool Unsaved = false;
-    std::vector<std::string> HiddenEmitters;
-};
-
 inline constexpr u64 DefaultRandomSeed = 0x504C414E415F4D30ULL;
 
 enum class GameQuitMode : u8 {
@@ -138,6 +130,9 @@ struct RuntimeConfig {
     u32 MaxTicksPerFrame = 8;
     // nullopt: a new one at the start and at every Stop, so each play differs.
     std::optional<u64> RandomSeed = DefaultRandomSeed;
+    // Who plays on this machine. nullopt: in a window the person of save://player_profile.json, which the first start
+    // makes; without one DefaultPerson.
+    std::optional<core::PersonId> Person;
     u32 WorkerThreads = 0;
     u64 MaxFrames = 0;
     u64 TimingWarmupFrames = 0;
@@ -217,13 +212,14 @@ struct PerformanceSnapshotOptions {
     u32 TopSystems = 5;
 };
 
-struct PlayRecording;
-struct RecordedStart;
-struct RepeatedChange;
+class ParticleEffectEdits;
 
 struct RewindTimeline {
     f64 LengthSec = 0.0;
     f64 CurrentSec = 0.0;
+    // Where one recorded tick back and forward lead; a slowed play has shorter ticks. No next one at the end.
+    f64 PreviousTickSec = 0.0;
+    std::optional<f64> NextTickSec;
     bool Seeking = false;
 };
 
@@ -397,28 +393,8 @@ public:
     [[nodiscard]] bool IsPreviewStageShown() const {
         return FindOpenPrefabRoot().IsValid() || !FindOpenParticleEffect().empty();
     }
-    // Any effect file can be changed live: every place that plays it shows the change at once, and only
-    // SaveParticleEffect writes it.
-    [[nodiscard]] core::Result<ParticleEffectState> ReadParticleEffect(std::string_view Path) const;
-    [[nodiscard]] core::Result<void> EditParticleEffect(std::string_view Path, const core::Json& Root);
-    // The patch is keyed by emitter name and module type, as KeyParticleEffectByName gives it.
-    [[nodiscard]] core::Result<void> PatchParticleEffect(std::string_view Path, const core::Json& Patch);
-    // Takes back the edit that turned Before into After, keeping what was changed since.
-    [[nodiscard]] core::Result<void> RevertParticleEffectEdit(
-        std::string_view Path,
-        const core::Json& Before,
-        const core::Json& After
-    );
-    [[nodiscard]] core::Result<void> SaveParticleEffect(std::string_view Path, std::string_view TargetPath);
-    [[nodiscard]] core::Result<void> ResetParticleEffect(std::string_view Path);
-    [[nodiscard]] std::vector<std::string> ListUnsavedParticleEffects() const;
-    // File path -> the effect as edited, and back; gives what could not be edited again.
-    [[nodiscard]] core::Json DescribeUnsavedParticleEffects() const;
-    [[nodiscard]] std::vector<std::string> RestoreUnsavedParticleEffects(const core::Json& Effects);
-    [[nodiscard]] core::Result<void> HideParticleEmitters(std::string_view Path, const std::vector<std::string>& Names);
-    void RestartParticleEffects();
-    [[nodiscard]] static core::Json DescribeParticleEffectValues();
-    [[nodiscard]] static core::Json KeyParticleEffectByName(const core::Json& Root);
+    [[nodiscard]] ParticleEffectEdits& GetParticleEffectEdits() noexcept;
+    [[nodiscard]] const ParticleEffectEdits& GetParticleEffectEdits() const noexcept;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();
@@ -513,6 +489,10 @@ public:
     [[nodiscard]] ui::UiWorld* TryGetUi() noexcept;
     [[nodiscard]] const world::World* TryGetUiWorld() const noexcept;
     [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
+    // Without a renderer it knows the picture's size and has no texture.
+    [[nodiscard]] std::optional<ui::UiImageInfo> ResolveUiImage(std::string_view Path);
+    // The renderer's target, or the window without one.
+    [[nodiscard]] core::Vec2 GetDisplaySizePixels() const noexcept;
     // Reads every JSON file below engine:// and game:// and changes nothing.
     [[nodiscard]] ContentCheck CheckContent() const;
 
@@ -529,6 +509,19 @@ public:
     [[nodiscard]] bool IsReplayActive() const noexcept;
     [[nodiscard]] core::Json InspectReplay() const;
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
+
+    // A game does this with HostGameRequest, JoinGameRequest and LeaveGameRequest. HostGame gives the port it opened
+    // and lets in as many as a HostGameRequest that names no number.
+    [[nodiscard]] core::Result<u16> HostGame(u16 Port, std::optional<u32> MaxPlayers = std::nullopt);
+    [[nodiscard]] core::Result<void> JoinGame(std::string_view Address);
+    // The same over another way to carry packets than UDP.
+    [[nodiscard]] core::Result<void> HostGameOver(std::unique_ptr<net::INetTransport> Transport, u32 MaxPlayers);
+    [[nodiscard]] core::Result<void> JoinGameOver(
+        std::unique_ptr<net::INetTransport> Transport,
+        const net::NetAddress& Host
+    );
+    void LeaveGame();
+    [[nodiscard]] bool IsInMultiplayerGame() const noexcept;
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
     [[nodiscard]] bool HasPlayStarted() const noexcept;
     // The game went on to another scene, whose edits Stop drops.
@@ -561,223 +554,6 @@ public:
     );
 
 private:
-    struct StartedServices {
-        bool VfsUp = false;
-        bool JobsUp = false;
-        bool AssetsUp = false;
-        bool PhysicsUp = false;
-        bool AudioUp = false;
-        bool PlatformUp = false;
-    };
-    void TearDown(const StartedServices& Started);
-    [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
-    [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
-    void WatchTuningFiles();
-    [[nodiscard]] core::Result<void> StartGraphics();
-    [[nodiscard]] core::Result<void> StartUi();
-    [[nodiscard]] core::Result<void> LoadInitialContent();
-    [[nodiscard]] core::Result<void> RegisterGameAndSystems(
-        world::World& TargetWorld,
-        world::SystemScheduler& Systems,
-        gameplay::IGameModule* Module
-    );
-    [[nodiscard]] core::Json InspectSelf() const;
-    [[nodiscard]] core::Result<void> PrepareWorld();
-    // Takes over what a tuning's file now holds and keeps the values that were not saved to it.
-    [[nodiscard]] core::Result<void> ReloadTuningFile(const world::TuningSlot& Slot, const core::Json& FileJson);
-    [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
-    [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
-    [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
-    [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
-    void SendUiAction(const gameplay::UiActionRequest& Request);
-    void HandleUiInput(platform::InputFrame& Input);
-    void UpdateInputPrompts(const platform::InputFrame& Input);
-    void SetUiTextInput(const platform::TextInputRequest& Request);
-    void RunUiFrame(f64 DeltaSec);
-    void CheckSceneGameModuleRequirement();
-    // Returns the scene's own entities that hang under another part now.
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs);
-    [[nodiscard]] bool IsLoadedSceneFile(std::string_view LogicalOrPhysicalPath) const;
-    void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
-    void WatchShaderSources();
-    void WatchAssetSources();
-    void UpdateAssetRecook();
-    [[nodiscard]] core::Result<void> ReloadLoadedScene(std::string FileText);
-    [[nodiscard]] bool ReloadChangedFile(const std::string& Path, const std::string& Text);
-    void NoteFileProblem(const std::string& Path, const std::string& Message);
-    void ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded);
-    // While the scene waits to be played, before every tick; Starts is true for the one that begins the play.
-    void PrepareFirstTick(bool Starts);
-    void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
-
-    struct FrameClock;
-    struct StageTimes;
-    struct TickPace;
-    struct TickTime;
-    struct FixedTicksResult;
-    [[nodiscard]] core::Result<FrameEnd> RunFrame();
-    [[nodiscard]] bool RunBoundaryHooks();
-    [[nodiscard]] FrameClock AdvanceFrameClock();
-    [[nodiscard]] std::optional<FrameContext> BeginFrame(const FrameClock& Clock, StageTimes& Stages);
-    void PollHotReloadIfDue();
-    // Input plays the game; Devices is what the person did, which also flies the Editor's camera.
-    void LatchViewerFrameInput(
-        platform::InputFrame& Input,
-        const platform::InputFrame& Devices,
-        const FrameClock& Clock
-    );
-    void LatchFrameInput(platform::InputFrame& Input, const platform::InputFrame& Devices, const FrameClock& Clock);
-    void RunCaptureHooksAndUi();
-    enum class CaptureUi : u8 {
-        Shown,
-        Hidden,
-    };
-    [[nodiscard]] core::Result<void> PrepareCapture(bool WaitForAssets);
-    [[nodiscard]] core::Result<void> CaptureDrawnFrame(render::ImageRgba8& OutImage, render::CaptureSource Source);
-    [[nodiscard]] core::Result<void> CaptureSettled(
-        render::ImageRgba8& OutImage,
-        render::RenderScene Still,
-        render::RenderScene Shown,
-        CaptureUi Ui
-    );
-    [[nodiscard]] u32 GetTicksThisFrame(u32 ClockTicks) const noexcept;
-    [[nodiscard]] core::Result<FixedTicksResult> RunFixedTicks(
-        FrameContext& Context,
-        const FrameClock& Clock,
-        StageTimes& Stages
-    );
-    void EndPreviewBeforePlay();
-    void StopPreviewAtEnd(f64 StepSec);
-    void FinishPreviewSeek();
-    [[nodiscard]] core::Result<void> RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec);
-    [[nodiscard]] core::Result<f64> RunFixedTick(
-        FrameContext& Context,
-        const FrameClock& Clock,
-        const TickPace& Pace,
-        u32 TickOffset,
-        StageTimes& Stages
-    );
-    [[nodiscard]] gameplay::PlayerInputs ResolveTickInput(
-        platform::InputFrame& Input,
-        const FrameClock& Clock,
-        const TickPace& Pace,
-        u32 TickOffset,
-        TickTime& InOutTime
-    );
-    void PublishTickResources(
-        u64 Tick,
-        const FrameClock& Clock,
-        const TickPace& Pace,
-        const TickTime& Time,
-        gameplay::PlayerInputs&& TickInputs
-    );
-    [[nodiscard]] gameplay::PlayerInputs EvaluatePlayerInputs(
-        const platform::InputFrame& Input,
-        core::Vec2 RigLookDelta
-    );
-    [[nodiscard]] core::Result<void> RunFixedTickStages(StageTimes& Stages);
-    [[nodiscard]] core::Result<void> RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
-    [[nodiscard]] core::Result<void> RerunAnimationStage(bool WaitForAssets);
-    void TakeTickEndRequests();
-    void DropUntakenRequests(u64 Tick);
-    void ApplyPendingSaveGame();
-    void LoadPlayerSettings();
-    void WritePlayerSettingsIfChanged();
-    [[nodiscard]] core::Result<void> WriteSaveSlot(core::StringId Slot);
-    [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
-    [[nodiscard]] core::Result<void> DeleteSaveSlot(core::StringId Slot);
-    [[nodiscard]] std::vector<gameplay::SaveSlotItem> ListSaveSlots() const;
-    void NoteSaveSlotResult(
-        core::StringId Slot,
-        gameplay::SaveSlotOperation Operation,
-        const core::Result<void>& Outcome
-    );
-    void AnswerSaveSlotRequests();
-    void SendSaveSlotsUpdate(const gameplay::SaveSlotResultMessage& Result);
-    void RepeatSaveSlotAnswers();
-    void ApplyPendingSceneLoad();
-    void ApplyPendingUiScreens();
-    void ApplyPendingGameQuit();
-    void SetLocalPlayers(u32 Count);
-    [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
-    void ResetRuntimeSession();
-    [[nodiscard]] core::Result<core::Json> ReadAndWatchUiScreenFile(std::string_view Path);
-    void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
-    void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);
-    [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
-    [[nodiscard]] core::Result<void> RunFrameStages(const FrameContext& Context, StageTimes& Stages);
-    void RecordFrameImage();
-    void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
-    [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
-
-    void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
-    [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
-    [[nodiscard]] core::Json BuildTickStatsJson() const;
-    [[nodiscard]] core::Json BuildGpuTimingsJson() const;
-    [[nodiscard]] core::Json BuildMemoryJson() const;
-    [[nodiscard]] core::Json BuildSystemTimingsJson(u32 TopSystems) const;
-    [[nodiscard]] core::Json BuildSlowestRecentFrameJson() const;
-    void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
-    void RecordDroppedSimTime(f64 DroppedSec);
-    world::EntityId UpdateActiveCamera();
-    [[nodiscard]] bool IsTimeHeld() const noexcept;
-    [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
-    void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
-    void UpdateMouseLock(platform::InputFrame& Input);
-    [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
-    // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
-    [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;
-    [[nodiscard]] std::optional<render::CameraData> FindDrawnCamera() const;
-    [[nodiscard]] std::optional<platform::PointerState> FindPointer(const platform::InputFrame& Input) const;
-
-    [[nodiscard]] core::Result<void> ReplaceWorldFromSceneFile(
-        std::string_view LogicalOrPhysicalPath,
-        const gameplay::SaveGameContents* Save
-    );
-    [[nodiscard]] core::Result<void> ReplaceWorldFromSceneJson(
-        std::string_view LogicalPath,
-        const core::Json& Root,
-        std::string Text,
-        const gameplay::SaveGameContents* Save,
-        const world::SceneEditSet& InstanceEdits
-    );
-    struct SceneFileForEdits;
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithUnsavedEdits(
-        std::string_view LogicalPath,
-        const gameplay::SaveGameContents* Save
-    );
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> ReplaceWorldFromEditedScene(
-        std::string_view LogicalPath,
-        SceneFileForEdits File,
-        world::SceneEditSet Edits,
-        const gameplay::SaveGameContents* Save
-    );
-    void BeginInputRecording();
-    [[nodiscard]] RecordedStart CaptureRecordedStart() const;
-    [[nodiscard]] core::Result<PlayRecording> FinishRecording() const;
-    // Gives warnings about what could not be put back.
-    [[nodiscard]] core::Result<core::Json> RestoreRecordedStart(const PlayRecording& Recording);
-    [[nodiscard]] bool HasRewindTimeline() const noexcept;
-    void RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec);
-    void RecordRepeatedChange(RepeatedChange Change);
-    [[nodiscard]] core::Result<void> WriteTuning(const RepeatedChange& Change);
-    [[nodiscard]] core::Result<void> WriteLiveTuning(const RepeatedChange& Change);
-    void RestoreLiveTuning(const core::Json& LiveTuning);
-    [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
-    [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
-    void RepeatChange(const RepeatedChange& Change);
-    // Runs Impl::Replay, just set, from its NextTick on.
-    [[nodiscard]] core::Json StartReplayTicks();
-    void RepeatDueChanges();
-    void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
-    void FinishReplayIfDone();
-    // A rewind goes back to a world without the edits made since the recording began, but the scene keeps them.
-    [[nodiscard]] core::Result<void> PutLaterEditsIntoWorld(const RecordedStart& Start);
-    void CaptureKeyframeIfDue();
-    [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
-    // The index of the keyframe the world went back to, when one fits.
-    [[nodiscard]] std::optional<usize> RestoreKeyframeBefore(u64 EndTick);
-
     struct Impl;
     std::unique_ptr<Impl> Self;
 };

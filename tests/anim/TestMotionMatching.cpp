@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -130,15 +131,14 @@ anim::MotionShownPose ShownWalkerPose(
 ) {
     std::vector<anim::JointLocalTransform> Pose;
     std::vector<core::Mat4> Model;
-    std::vector<core::Mat4> Skinning;
     SampleWalker(Skeleton, Clip, TimeSec - DeltaSec, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     anim::MotionShownPose Shown;
     Shown.PreviousHipsM = core::Vec3{Model[1][3]};
     Shown.PreviousLeftFootM = core::Vec3{Model[2][3]};
     Shown.PreviousRightFootM = core::Vec3{Model[3][3]};
     SampleWalker(Skeleton, Clip, TimeSec, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     Shown.HipsModel = Model[1];
     Shown.LeftFootM = core::Vec3{Model[2][3]};
     Shown.RightFootM = core::Vec3{Model[3][3]};
@@ -686,12 +686,11 @@ TEST_CASE(
     std::vector<anim::JointLocalTransform> Pose;
     SampleWalker(Skeleton, WalkerClip{.SpeedMps = 1.5f, .TurnRateRadPerSec = 1.2f}, 2.0f, Pose);
     std::vector<core::Mat4> Model;
-    std::vector<core::Mat4> Skinning;
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     const anim::MotionRoot Root = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     CHECK(Root.YawRad == Approx(2.4f).margin(1e-4f));
     anim::RemoveMotionRoot(Skeleton, 1, Root, Model, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     CHECK(Model[1][3].x == Approx(0.0f).margin(1e-4f));
     CHECK(Model[1][3].y == Approx(0.9f).margin(1e-4f));
     CHECK(Model[1][3].z == Approx(0.0f).margin(1e-4f));
@@ -699,7 +698,7 @@ TEST_CASE(
     CHECK(After.YawRad == Approx(0.0f).margin(1e-4f));
 
     anim::ApplyMotionRoot(Skeleton, 1, Root, Model, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     const anim::MotionRoot Applied = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     CHECK(glm::distance(Applied.PositionM, Root.PositionM) < 1e-4f);
     CHECK(Applied.YawRad == Approx(Root.YawRad).margin(1e-4f));
@@ -1106,9 +1105,9 @@ MatchedWalk RunMatchedWalk(
     const core::Json& Matching = Inspect["motion_matching"];
     CHECK(Matching["trajectory"]["positions_m"].Size() == 3u);
     CHECK(Matching["last_query"]["directions"].Size() == 3u);
-    CHECK(Run->PoseOutput.CapturedTurnLean == Run->MotionMatching.Active);
+    CHECK(Run->PoseOutput.PlaysRecordedGait == Run->MotionMatching.Active);
     CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount + Run->MotionMatching.SourceSwitchCount);
-    CHECK(Inspect["pose_output"].Contains("captured_turn_lean"));
+    CHECK(Inspect["pose_output"].Contains("plays_recorded_gait"));
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());
@@ -1260,11 +1259,17 @@ TEST_CASE(
     }
 }
 
-TEST_CASE(
-    "Standard animation skeleton: a motion matching run lands from a jump through the landing clip without a pop",
-    "[anim][motionmatching][mannequin]"
-) {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
+namespace {
+
+struct JumpLanding {
+    bool Played = false;
+    bool Ended = false;
+    f32 MaxHipsStepChangeM = 0.0f;
+    f32 MaxTimelessMoveM = 0.0f;
+    f32 HipsSinkAgainM = 0.0f;
+};
+
+JumpLanding LandFromJump(f32 SpeedMps) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
@@ -1286,21 +1291,19 @@ TEST_CASE(
         core::AnimationGraphPath(test::MotionMatchingGraph);
 
     const f32 DeltaSec = 1.0f / 60.0f;
-    const f32 RunMps = 4.0f;
     const f32 JumpSec = 1.5f;
     const f32 JumpUpMps = 4.0f;
     const f32 GravityMps2 = 9.81f;
     const f32 AirSec = 2.0f * JumpUpMps / GravityMps2;
     f32 Distance = 0.0f;
-    bool LandingPlayed = false;
-    bool LandingEnded = false;
-    f32 MaxHipsStepChangeM = 0.0f;
-    f32 MaxTimelessMoveM = 0.0f;
+    JumpLanding Result{};
+    f32 LowestM = std::numeric_limits<f32>::infinity();
+    f32 HighestSinceM = 0.0f;
     core::Vec3 PreviousHips{0.0f};
     core::Vec3 PreviousHipsStep{0.0f};
     for (i32 Tick = 0; Tick < 240; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
-        const f32 Speed = std::min(TimeSec, 1.0f) * RunMps;
+        const f32 Speed = std::min(TimeSec, 1.0f) * SpeedMps;
         Distance += Speed * DeltaSec;
         const f32 AirTimeSec = TimeSec - JumpSec;
         const bool InAir = AirTimeSec >= 0.0f && AirTimeSec < AirSec;
@@ -1311,7 +1314,7 @@ TEST_CASE(
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
-        Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
+        Motion.LocalMoveInput = core::Vec2{0.0f, SpeedMps > 0.0f ? -1.0f : 0.0f};
         Motion.AskedSpeedMps = Speed;
         Motion.LocomotionSpeedMps = Speed;
         Motion.OnGround = !InAir;
@@ -1320,16 +1323,16 @@ TEST_CASE(
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
 
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
-        LandingPlayed = LandingPlayed || Run->LandingTimeSec >= 0.0f;
-        LandingEnded = LandingEnded || (LandingPlayed && Run->LandingTimeSec < 0.0f);
+        Result.Played = Result.Played || Run->LandingTimeSec >= 0.0f;
+        Result.Ended = Result.Ended || (Result.Played && Run->LandingTimeSec < 0.0f);
         const auto Shown = plana::anim::FindModelSpaceMatrices(World, Entity);
         const std::vector<core::Mat4> ShownByTick(Shown.begin(), Shown.end());
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
         const auto ShownAgain = plana::anim::FindModelSpaceMatrices(World, Entity);
         REQUIRE(ShownAgain.size() == ShownByTick.size());
         for (usize Joint = 0; Joint < ShownByTick.size(); ++Joint) {
-            MaxTimelessMoveM = std::max(
-                MaxTimelessMoveM,
+            Result.MaxTimelessMoveM = std::max(
+                Result.MaxTimelessMoveM,
                 glm::distance(core::Vec3{ShownAgain[Joint][3]}, core::Vec3{ShownByTick[Joint][3]})
             );
         }
@@ -1345,17 +1348,45 @@ TEST_CASE(
             core::Vec3{Model[static_cast<usize>(Hips)][3]} + core::Vec3{0.0f, HeightM, -Distance};
         const core::Vec3 HipsStep = HipsPosition - PreviousHips;
         if (TimeSec > JumpSec + AirSec && Tick > 1) {
-            MaxHipsStepChangeM = std::max(MaxHipsStepChangeM, glm::length(HipsStep - PreviousHipsStep));
+            Result.MaxHipsStepChangeM = std::max(Result.MaxHipsStepChangeM, glm::length(HipsStep - PreviousHipsStep));
+        }
+        if (TimeSec > JumpSec + AirSec) {
+            HighestSinceM = HipsPosition.y < LowestM ? HipsPosition.y : std::max(HighestSinceM, HipsPosition.y);
+            Result.HipsSinkAgainM =
+                HipsPosition.y < LowestM ? 0.0f : std::max(Result.HipsSinkAgainM, HighestSinceM - HipsPosition.y);
+            LowestM = std::min(LowestM, HipsPosition.y);
         }
         PreviousHips = HipsPosition;
         PreviousHipsStep = HipsStep;
     }
-    INFO("largest change of the hips' step after touchdown " << MaxHipsStepChangeM * 100.0f << " cm");
-    CHECK(LandingPlayed);
-    CHECK(LandingEnded);
-    INFO("farthest a joint moved in an evaluation without time: " << MaxTimelessMoveM * 100.0f << " cm");
-    CHECK(MaxTimelessMoveM < 1e-4f);
-    CHECK(MaxHipsStepChangeM < 0.05f);
+    return Result;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Standard animation skeleton: a motion matching run lands from a jump through the landing clip without a pop",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const JumpLanding Run = LandFromJump(4.0f);
+    INFO("largest change of the hips' step after touchdown " << Run.MaxHipsStepChangeM * 100.0f << " cm");
+    CHECK(Run.Played);
+    CHECK(Run.Ended);
+    INFO("farthest a joint moved in an evaluation without time: " << Run.MaxTimelessMoveM * 100.0f << " cm");
+    CHECK(Run.MaxTimelessMoveM < 1e-4f);
+    CHECK(Run.MaxHipsStepChangeM < 0.05f);
+}
+
+TEST_CASE(
+    "Standard animation skeleton: the knees bend only once after a jump on the spot",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const JumpLanding Stand = LandFromJump(0.0f);
+    CHECK(Stand.Ended);
+    INFO("the hips sank again by " << Stand.HipsSinkAgainM * 100.0f << " cm after the lowest point of the landing");
+    CHECK(Stand.HipsSinkAgainM < 0.02f);
 }
 
 namespace {

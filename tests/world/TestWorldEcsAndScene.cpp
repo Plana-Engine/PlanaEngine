@@ -19,7 +19,7 @@
 #include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -295,7 +295,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
-    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::ofstream(TemporaryContent / "tuning" / "spring_bone.json") << R"({"schema_version":1,"values":{}})";
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -336,8 +336,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetVfs()
                 .WriteTextAtomic("engine://scenes/live.scene.json", plana::core::ToCanonicalJsonText(EditedScene)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
-        "engine://tuning/animation.json",
-        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":18.0,"lod_quarter_rate_distance_m":35.0}})"
+        "engine://tuning/spring_bone.json",
+        R"({"schema_version":1,"values":{"reference_rate_hz":18.0,"max_tail_speed_mps":35.0}})"
     ));
 
     REQUIRE(EngineRuntime.StepFrame());
@@ -350,8 +350,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
             ->Tag == "Dynamic"
     );
     REQUIRE(
-        EngineRuntime.GetWorld().GetTuning<plana::anim::AnimationTuningParams>().LodQuarterRateDistanceM ==
-        Catch::Approx(35.0)
+        EngineRuntime.GetWorld().GetTuning<plana::anim::SpringBoneTuningParams>().MaxTailSpeedMps == Catch::Approx(35.0)
     );
 
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
@@ -1075,7 +1074,7 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
     CHECK(TestWorld.SpawnWithUuid("Crate", CrateId).IsValid());
 }
 
-TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit Uuids are random", "[world][ecs]") {
+TEST_CASE("Seeded entity Uuids repeat per seed, differ per machine, and edit Uuids are random", "[world][ecs]") {
     using namespace plana;
 
     constexpr u64 Seed = 0x5EEDu;
@@ -1089,7 +1088,7 @@ TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit U
     CHECK(Second.GetUuid(Second.Spawn()) == FirstA);
 
     world::World Client(Seed);
-    Client.SetUuidNamespace(2u);
+    Client.SetLocalPeer(2u);
     const plana::core::Uuid ClientA = Client.GetUuid(Client.Spawn());
     CHECK(ClientA != FirstA);
     CHECK(ClientA != FirstB);

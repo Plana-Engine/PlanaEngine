@@ -8,8 +8,8 @@
 
 #include "EditorContext.h"
 #include "InputRows.h"
+#include "Shortcuts.h"
 #include "ValueEditor.h"
-#include "plana/anim/AnimationTuning.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/EnumNames.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -46,23 +46,16 @@ constexpr std::array<EngineTuning, 7> EngineTunings = {{
     {.Category = "editor.project_category.input", .Name = platform::InputPromptParams::TuningName},
     {.Category = "editor.project_category.physics", .Name = physics::PhysicsLayersTuningParams::TuningName},
     {.Category = "editor.project_category.physics", .Name = physics::SurfaceMaterialsTuningParams::TuningName},
-    {.Category = "editor.project_category.animation", .Name = anim::AnimationTuningParams::TuningName},
     {.Category = "editor.project_category.animation", .Name = anim::SpringBoneTuningParams::TuningName},
 }};
 
 }  // namespace
 
 ShellPanel ProjectSettingsPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.project_category"_id,
-        "editor.project_search"_id,
-        "editor.window_close"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/project_settings.ui.json",
         .Parent = "root",
         .RegisterResource = &RegisterPanelResource<EditorProjectSettingsResource>,
-        .Actions = Actions,
     };
 }
 
@@ -166,9 +159,10 @@ void ProjectSettingsPanel::FlipSection(const std::string& Name) {
 
 void ProjectSettingsPanel::WaitForKey(const FieldRowSource& Row) {
     AddingKeyTo = AddingKeyTo == Row.Path ? std::nullopt : std::optional(Row.Path);
-    Editor.StatusBanner = AddingKeyTo.has_value()
-        ? Editor.Translate("editor.project_settings.press_key", {{"name", Row.Path.back()}})
-        : std::string();
+    Editor.ShowStatus(
+        AddingKeyTo.has_value() ? Editor.Translate("editor.project_settings.press_key", {{"name", Row.Path.back()}})
+                                : std::string()
+    );
     ShownTuningRevisions.clear();
 }
 
@@ -182,15 +176,18 @@ bool ProjectSettingsPanel::TakeAddedKey(const platform::InputFrame& Keys, bool L
         return false;
     }
     const auto Pressed = std::ranges::find_if(core::EnumValues<platform::KeyCode>, [&Keys](platform::KeyCode Key) {
-        // The left button works the Editor itself, so it is typed as "Mouse Left".
-        return Key != platform::KeyCode::Count && Key != platform::KeyCode::MouseLeft && Keys.WasKeyPressed(Key);
+        // The left button works the Editor itself, so it is typed as "Mouse Left". A modifier is meant by itself only
+        // when it goes up again with no other key in between.
+        return Key != platform::KeyCode::Count && Key != platform::KeyCode::MouseLeft &&
+            (IsModifierKey(Key) ? Keys.WasKeyReleased(Key) : Keys.WasKeyPressed(Key));
     });
+    Left = Left || Keys.WasKeyPressed(platform::KeyCode::MouseLeft);
     if (!Left && Pressed == core::EnumValues<platform::KeyCode>.end()) {
         return true;
     }
     const std::vector<std::string> Path = std::move(*AddingKeyTo);
     AddingKeyTo.reset();
-    Editor.StatusBanner.clear();
+    Editor.ShowStatus({});
     ShownTuningRevisions.clear();
     if (Left || *Pressed == platform::KeyCode::Escape) {
         return !Left;

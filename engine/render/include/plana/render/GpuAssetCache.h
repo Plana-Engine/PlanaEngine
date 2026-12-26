@@ -74,6 +74,8 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     void BeginFrameUploads();
+    // True when an asset resolved since BeginFrameUploads is still loading or over the frame's upload budget.
+    [[nodiscard]] bool HasAssetsLeft() const noexcept;
 
     void SetMaterialSampler(rhi::SamplerHandle MaterialSampler);
 
@@ -85,7 +87,7 @@ public:
     // Puts triangles in the index buffer for good and returns the place of the first index.
     [[nodiscard]] std::optional<u32> UploadIndices(std::span<const u32> Indices);
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
-    [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
+    u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaMask(u32 MaterialIndex) const noexcept;
@@ -121,6 +123,8 @@ public:
     [[nodiscard]] u32 GetVertexCapacity() const noexcept;
     // Changes when an address inside the vertex or the index buffer may no longer hold what it held.
     [[nodiscard]] u64 GetGeometryRevision() const noexcept;
+    // Changes when a mesh, a texture or a material on the GPU may look different.
+    [[nodiscard]] u64 GetContentRevision() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;
 

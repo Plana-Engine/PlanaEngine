@@ -71,6 +71,10 @@
             {
               "from": "item.has_children",
               "to": "Visibility.value"
+            },
+            {
+              "from": "item.button_style",
+              "to": "Button.style"
             }
           ]
         },
@@ -108,6 +112,10 @@
             {
               "from": "item.arrow",
               "to": "Text.key"
+            },
+            {
+              "from": "item.arrow_style",
+              "to": "Text.style"
             }
           ]
         }
@@ -142,6 +150,10 @@
             {
               "from": "item.dragged",
               "to": "DragSource.payload"
+            },
+            {
+              "from": "item.button_style",
+              "to": "Button.style"
             }
           ]
         }
@@ -231,6 +243,21 @@
         },
         "UiAction": {
           "name": "editor.toggle_visibility"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.button_style",
+              "to": "Button.style"
+            },
+            {
+              "from": "item.has_eye",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
         }
       }
     },
@@ -263,6 +290,10 @@
             {
               "from": "item.visibility_icon",
               "to": "Text.key"
+            },
+            {
+              "from": "item.visibility_style",
+              "to": "Text.style"
             }
           ]
         }

@@ -41,6 +41,18 @@
     "height": ["corrugated_iron_02_disp_2k.jpg", "9cb37271014c8f02dc8a06917b2f78ed3ee29a62ca4d571ab1914b19e6e59502"],
     "normal": ["corrugated_iron_02_nor_gl_2k.jpg", "a7972360f64fb44beee57750b0ad6bee1f3b64268cd9f649b5e92e1de4de0632"]
   },
+  "damaged_concrete_floor_02": {
+    "arm": ["damaged_concrete_floor_02_arm_2k.jpg", "b51a5e873746da93f7a943e5bd3bc95a46600cd771d613cf5fd2a44d89fb8fff"],
+    "color": ["damaged_concrete_floor_02_diff_2k.jpg", "4fd2ca3b445f23b7384274250002364a0f4e3067563532fb5a0d2d00a07fa4d3"],
+    "height": ["damaged_concrete_floor_02_disp_2k.jpg", "e927e14b5353c5df1f2e6a038a599538ac06c2be4611fdb7c96283e5869b2f94"],
+    "normal": ["damaged_concrete_floor_02_nor_gl_2k.jpg", "c41c21a2ee69819285e8047129da8698ad034c0599a5f6781b5a048042bbf43f"]
+  },
+  "damaged_plaster": {
+    "arm": ["damaged_plaster_arm_2k.jpg", "c618562937238681739c4d77f134133977e1370cd473b6ca1cb3948d585c9832"],
+    "color": ["damaged_plaster_diff_2k.jpg", "7bb34e3829bac09d9bc7d667998e7d02b19ffda50b8be3452f9edfdfedb3012f"],
+    "height": ["damaged_plaster_disp_2k.jpg", "48badca01ab4f5250054b592612b5222c8d570991d6fee6a079a6ba39ef189bb"],
+    "normal": ["damaged_plaster_nor_gl_2k.jpg", "75ddabef98424d57d7b9ab44890532dba886e3f3fca10264b36de0640386d9ab"]
+  },
   "dark_wooden_planks": {
     "arm": ["dark_wooden_planks_arm_2k.jpg", "f1ac45d462735e24fbc443d7825a5528bf7a7dafd9d42597cb40172bec339d58"],
     "color": ["dark_wooden_planks_diff_2k.jpg", "527fa684c78d0a3b4fbfa87b9e2b48691215fcac8af0bf79fc6e01cefb4c4647"],
@@ -59,11 +71,23 @@
     "height": ["granular_concrete_disp_2k.jpg", "908782d5741fdae4bde6bc31d246efdcf91f8549269a2acbecf0280160a1159e"],
     "normal": ["granular_concrete_nor_gl_2k.jpg", "56308c513a2aaebf532a01afcc7e9c0a5a0760b76a45ca2b6706215616a1ebd4"]
   },
+  "grey_plaster_02": {
+    "arm": ["grey_plaster_02_arm_2k.jpg", "092c7e567aac0a6e092cf591a3e4773326d138a5847e82063ec4763731551298"],
+    "color": ["grey_plaster_02_diff_2k.jpg", "2094a17962b352299d8e6b01848acf2496deed0c283f96fdb373128334356d8e"],
+    "height": ["grey_plaster_02_disp_2k.jpg", "099d3073f83ae15f305d19b8affec113f078e13f0c1634c18801d793d4fee8a7"],
+    "normal": ["grey_plaster_02_nor_gl_2k.jpg", "cab8e86d685fd306868b838700ffb02e876ca8d322e6dd7deb5a93e3cdad366c"]
+  },
   "interior_tiles": {
     "arm": ["interior_tiles_arm_2k.jpg", "a0c9e96712f5184f569537b3efaf7179d15d4a6398c1fa69ededefc8227e30e1"],
     "color": ["interior_tiles_diff_2k.jpg", "57d3ce95255500e7b0fa677b99b258427a1b1676bd452e90f710eb4ac41f531f"],
     "height": ["interior_tiles_disp_2k.jpg", "8f83fe90e99c4ff083f85cebf1caed41fafc4b806a71bfc401ff05568584bbac"],
     "normal": ["interior_tiles_nor_gl_2k.jpg", "67dc47321ca45fc71123eb3c285f7859ca47147d2a93655ee53d44f6a284bffe"]
+  },
+  "painted_concrete_02": {
+    "arm": ["painted_concrete_02_arm_2k.jpg", "48b7ef170b2105475ad9be2820caab683a2e0e6200578cbcb2bee0659d7e1775"],
+    "color": ["painted_concrete_02_diff_2k.jpg", "cc75f54f23ae7a02230885278cfdc103efefe453941874cda319c7cec54b30aa"],
+    "height": ["painted_concrete_02_disp_2k.jpg", "6cbb2a0ad5e42f73653e825a20226f68821cfe3f0351ed92fa3b7674cbc7f737"],
+    "normal": ["painted_concrete_02_nor_gl_2k.jpg", "3c6f5701a48c6c164e3b446e26bb355b8f75a1933c8a3ca9dfea580b1b31f995"]
   },
   "painted_plaster_wall": {
     "arm": ["painted_plaster_wall_arm_2k.jpg", "8d6a2e391e87130aabb1dc6fea23e6ebcc80aca6559a0aa82e57b75729055be5"],
@@ -82,6 +106,12 @@
     "color": ["rust_coarse_01_diff_2k.jpg", "5b8801674fa53ff1b6f7853300f50aa7a1b31e69278554803bd957fe9fa7e392"],
     "height": ["rust_coarse_01_disp_2k.jpg", "50aa9c1c01cad6d5b445da5ba9b733058cfee07b173ee4dc0d1ab16dce7264b7"],
     "normal": ["rust_coarse_01_nor_gl_2k.jpg", "495d3c87da059827ffaf49dae59f967cb3e0b187f4426ab0a47088c3fa83e50b"]
+  },
+  "rusty_metal_03": {
+    "arm": ["rusty_metal_03_arm_2k.jpg", "56de7c23d6a02bab548a70784ad1542680f978c294904350994f43c626a59a01"],
+    "color": ["rusty_metal_03_diff_2k.jpg", "7bd898b6218ab9fb9ddbe07fa7706efb761552252f3e0dc78798b03fef2b2fa2"],
+    "height": ["rusty_metal_03_disp_2k.jpg", "fe7fa3ccf910d5a6482168998369dd9085a5fff7e83c71d343e35468e9fa3dbd"],
+    "normal": ["rusty_metal_03_nor_gl_2k.jpg", "3b4074ac7b6d9c489abcafd2dababfeedd9dc4b8d2d1156d48de4aee3f186543"]
   },
   "wood_floor_worn": {
     "arm": ["wood_floor_worn_arm_2k.jpg", "fc4ea76de51603812ce83bc5e0c2a47d8de0925cd79571c9e4c80564e145d581"],

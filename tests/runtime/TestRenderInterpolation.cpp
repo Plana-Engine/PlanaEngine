@@ -329,7 +329,8 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     );
     World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath = core::MeshPath(asset::BuiltinBoxMeshPath);
     World.AddOrReplace<world::ChildOfComponent>(Held, world::ChildOfComponent{.Parent = World.MakeRef(Camera)});
-    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")) =
+        gameplay::PlayerComponent{.Slot = 0u, .Controlled = World.MakeRef(Player)};
     REQUIRE(Engine.StepFrames(4) == 4);
 
     const f32 Sensitivity = World.Get<gameplay::FirstPersonCameraComponent>(Camera).LookSensitivityDegPerUnit;
@@ -418,7 +419,8 @@ TEST_CASE("Injected look input turns the player camera whoever holds the mouse",
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
-    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")) =
+        gameplay::PlayerComponent{.Slot = 0u, .Controlled = World.MakeRef(Player)};
 
     const auto StepUntilTicks = [&Engine](u64 Ticks) {
         const u64 Goal = Engine.GetStats().SimTicksExecuted + Ticks;
@@ -462,7 +464,8 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
         World.AddOrReplace<world::FollowLagComponent>(Camera);
         FramesUntilSteady = 480;
     }
-    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")) =
+        gameplay::PlayerComponent{.Slot = 0u, .Controlled = World.MakeRef(Player)};
     bool Moving = true;
     const test::ScopedTestSystem MoveHook(
         Engine,

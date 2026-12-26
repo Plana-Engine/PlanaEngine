@@ -441,6 +441,50 @@ TEST_CASE("A character that changes its level of detail builds no ray mesh of th
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("A character that disappears makes no other build its ray mesh again", "[render][skinning][reflections]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character ray mesh test");
+    }
+    if (!Stage.TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        Stage.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so no ray mesh is built");
+    }
+    const auto DrawAndCountBuilt = [&Stage](const render::RenderScene& Scene) {
+        Stage.DrawFrames(Scene, 1);
+        return Stage.TargetRenderer.GetLastFrameStats().RayMeshesBuilt;
+    };
+    const auto PositionOf = [](u32 Index) {
+        return core::WorldPosition64{static_cast<f64>(Index) - 1.5, 0.0, 5.0};
+    };
+    const auto PoseOf = [](u32 Index) {
+        return BentPose(static_cast<f32>(Index) * 0.4f);
+    };
+    render::RenderScene Four = ColumnStage::MakeMirrorScene();
+    render::RenderScene WithoutFirst = ColumnStage::MakeMirrorScene();
+    render::RenderScene Expected = ColumnStage::MakeMirrorScene();
+    for (u32 Index = 0; Index < 4u; ++Index) {
+        ColumnStage::AddDeformed(Four, PositionOf(Index), PoseOf(Index));
+        if (Index > 0u) {
+            ColumnStage::AddDeformed(WithoutFirst, PositionOf(Index), PoseOf(Index));
+            Stage.AddExpected(Expected, PositionOf(Index), PoseOf(Index));
+            WithoutFirst.Objects.back().ForcedLodLevel = static_cast<i32>(Index % 2u);
+            Expected.Objects.back().ForcedLodLevel = static_cast<i32>(Index % 2u);
+        }
+        Four.Objects.back().ForcedLodLevel = static_cast<i32>(Index % 2u);
+    }
+    constexpr u32 FirstBuildFrames = 4;
+    Stage.DrawFrames(Four, FirstBuildFrames);
+    CHECK(DrawAndCountBuilt(Four) == 0u);
+    CHECK(DrawAndCountBuilt(WithoutFirst) == 0u);
+    CHECK(DrawAndCountBuilt(Four) == 0u);
+    constexpr u32 SettleFrames = 64;
+    const render::ImageRgba8 Image = Stage.Draw(WithoutFirst, SettleFrames);
+    CHECK(DifferentShare(Image, Stage.Draw(Expected, SettleFrames)) <= EdgePixelShare);
+    Stage.ShutdownCleanly();
+}
+
 TEST_CASE("A mirror keeps showing a character when a new mesh moves only the index buffer", "[render][reflections]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ColumnStage Stage;
@@ -530,6 +574,50 @@ TEST_CASE("Characters are deformed only when they or their shadows can be seen",
     CHECK(DifferentShare(ShadowImage, Stage.Draw(ExpectedShadow)) <= EdgePixelShare);
     CHECK(DifferentShare(ShadowImage, Stage.Draw(MakeSunnyScene(SunBehind))) > VisibleShare);
     Stage.ShutdownCleanly();
+}
+
+TEST_CASE("A small character's ragdoll is drawn as far as its limbs reach", "[render][skinning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping ragdoll bounds test");
+    }
+    const auto IsDrawn = [&Stage](f32 ReachM) {
+        render::RenderScene Scene = ColumnStage::MakeScene();
+        Scene.Environment.SunIntensity = 0.0f;
+        ColumnStage::AddDeformed(Scene, Scene.Camera.WorldOrigin.Translated(core::Vec3{0.0f, 0.0f, 5.0f}), Pose{});
+        Scene.Objects.back().Scale = core::Vec3{0.5f};
+        Scene.Objects.back().BoundsRadiusOverride = ReachM;
+        Stage.DrawFrames(Scene, 1);
+        return Stage.TargetRenderer.GetLastFrameStats().DeformedVertices > 0u;
+    };
+    CHECK_FALSE(IsDrawn(2.0f));
+    CHECK(IsDrawn(4.0f));
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("An object that was behind the camera a frame ago is not sharpened", "[render][taa]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const auto DrawArriving = [](f32 SharpenStrength) {
+        ColumnStage Stage;
+        if (!Stage.Initialize()) {
+            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping arriving object test");
+        }
+        render::RenderScene Scene = ColumnStage::MakeScene();
+        Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
+        Scene.PostProcess.Advanced.TaaMotionSharpenStrength = SharpenStrength;
+        Stage.DrawFrames(Scene, 2);
+        Stage.AddExpected(Scene, core::WorldPosition64{0.0, 0.0, 0.0}, Pose{});
+        Scene.Objects.back().HasPreviousTransform = true;
+        Scene.Objects.back().PreviousWorldPosition = Scene.Camera.WorldOrigin.Translated(core::Vec3{0.0f, 0.0f, 5.0f});
+        const render::ImageRgba8 Image = Stage.Draw(Scene, 1);
+        Stage.ShutdownCleanly();
+        return Image;
+    };
+    // Drawn before the check: a test cannot skip inside one.
+    const render::ImageRgba8 Sharpened = DrawArriving(1.0f);
+    const render::ImageRgba8 Plain = DrawArriving(0.0f);
+    CHECK(DifferentShare(Sharpened, Plain) == 0.0);
 }
 
 TEST_CASE("A character is deformed by the vertices of the level of detail it is drawn in", "[render][skinning]") {

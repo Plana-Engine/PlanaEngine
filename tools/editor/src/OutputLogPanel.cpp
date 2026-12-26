@@ -6,8 +6,11 @@
 #include <utility>
 
 #include "EditorContext.h"
+#include "FieldRows.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/Reflection.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::editor {
 
@@ -15,6 +18,8 @@ const core::TypeDescriptor& EditorOutputLogResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorOutputLogResource>("What the Output Log page shows")
             .Field("Rows", &EditorOutputLogResource::Rows)
+            .Field("TabLabel", &EditorOutputLogResource::TabLabel)
+            .Field("TabStyle", &EditorOutputLogResource::TabStyle)
             .Field("Note", &EditorOutputLogResource::Note)
             .Field("Detail", &EditorOutputLogResource::Detail)
             .Field("DetailShown", &EditorOutputLogResource::DetailShown)
@@ -23,34 +28,47 @@ const core::TypeDescriptor& EditorOutputLogResource::DescribeType() {
 }
 
 ShellPanel OutputLogPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.output_log_clear"_id,
-        "editor.output_log_pick"_id,
-        "editor.output_log_problems"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/output_log.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorOutputLogResource>,
-        .Actions = Actions,
     };
 }
 
 void OutputLogPanel::Update() {
     const core::LogHistory& History = Editor.RuntimePtr->GetLogHistory();
     const u64 Last = History.GetLastSequence();
+    auto& State = Editor.Shell.GetResource<EditorOutputLogResource>();
+    if (Editor.Shell.GetResource().BottomPanelShown && Editor.Shell.GetSelectedTab("tools") == "output_log"_id) {
+        SeenSequence = Last;
+    }
+    const u64 NewErrors = History.CountOfLevelAfter(SeenSequence, core::LogLevel::Error) +
+        History.CountOfLevelAfter(SeenSequence, core::LogLevel::Fatal);
+    State.TabLabel = Editor.Translate("editor.panel.output_log");
+    if (NewErrors > 0u) {
+        State.TabLabel += std::format(" ({})", NewErrors);
+    }
+    State.TabStyle = NewErrors > 0u ? "editor_error" : "editor_body";
     if (ShownSequence == Last) {
         return;
     }
     ShownSequence = Last;
-    constexpr usize ShownLines = 500;
+    // A search looks through everything kept, not only the newest lines.
+    const usize ShownLines = Search.empty() ? 500u : core::LogHistory::DefaultCapacity;
     const core::LogHistoryReadResult Read = History.Read(ClearedAfter, core::LogLevel::Info, ShownLines);
-    auto& State = Editor.Shell.GetResource<EditorOutputLogResource>();
     State.Rows.clear();
     ShownMessages.clear();
     State.Rows.reserve(Read.Entries.size());
     for (const core::LogHistoryEntry& Entry : Read.Entries) {
-        std::string Line = std::format("[{}] {}", core::Logger::CategoryToString(Entry.Category), Entry.Message);
+        std::string Line = std::format(
+            "{} [{}] {}",
+            platform::ShowLocalTimeOfDay(Entry.TimestampNs),
+            core::Logger::CategoryToString(Entry.Category),
+            Entry.Message
+        );
+        if (!MatchesSearch(std::format("{} {}", core::EnumName(Entry.Level), Line), Search)) {
+            continue;
+        }
         ShownMessages.push_back(Line);
         std::ranges::replace(Line, '\n', ' ');
         const char* Style = Entry.Level >= core::LogLevel::Error ? "editor_error"
@@ -70,17 +88,22 @@ void OutputLogPanel::ShowDetail(std::string Text) {
     State.Detail = std::move(Text);
 }
 
-bool OutputLogPanel::RunAction(const ui::UiRequestedAction& Action) {
+void OutputLogPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.output_log_clear"_id) {
         ClearedAfter = Editor.RuntimePtr->GetLogHistory().GetLastSequence();
         ShownSequence.reset();
         ShowDetail({});
-        return true;
+        return;
+    }
+    if (Action.Action == "editor.output_log_search"_id) {
+        Search = Action.Text;
+        ShownSequence.reset();
+        return;
     }
     if (Action.Action == "editor.output_log_pick"_id) {
         const usize Row = Action.Item.value_or(ShownMessages.size());
         ShowDetail(Row < ShownMessages.size() ? ShownMessages[Row] : std::string());
-        return true;
+        return;
     }
     if (Action.Action == "editor.output_log_problems"_id) {
         std::string Text;
@@ -89,9 +112,7 @@ bool OutputLogPanel::RunAction(const ui::UiRequestedAction& Action) {
         }
         Editor.Shell.SelectPage("page_output_log");
         ShowDetail(std::move(Text));
-        return true;
     }
-    return false;
 }
 
 }  // namespace plana::editor

@@ -12,8 +12,10 @@ add_library(plana_editor_lib STATIC
     src/EditorContext.cpp
     src/EditorKeymap.cpp
     src/EditorPreferences.cpp
+    src/EditorSessionActions.cpp
     src/EditorSessionCapture.cpp
     src/EditorSessionCommands.cpp
+    src/EditorSessionCreate.cpp
     src/EditorSessionDialogs.cpp
     src/EditorSessionFields.cpp
     src/EditorSessionGizmo.cpp
@@ -28,6 +30,7 @@ add_library(plana_editor_lib STATIC
     src/EntitySelection.cpp
     src/EnvironmentMixerPanel.cpp
     src/FieldRows.cpp
+    src/FilePathText.cpp
     src/FileWindow.cpp
     src/GitCheckout.cpp
     src/HelpPanel.cpp

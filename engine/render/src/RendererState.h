@@ -53,6 +53,8 @@ struct Renderer::ImplState {
 
     WaterRippleState Ripples{};
 
+    WeatherState Weather{};
+
     SeaState Sea{};
 
     RenderTargetState Targets{};
@@ -91,6 +93,10 @@ struct Renderer::ImplState {
             return;
         }
         CameraHistory.LastCameraCutKey = Key;
+        CutCamera();
+    }
+
+    void CutCamera() {
         if (RenderedFrames > 0) {
             ++CameraHistory.CameraCuts;
         }
@@ -105,6 +111,7 @@ struct Renderer::ImplState {
     RenderFrameStats LastStats{};
     u64 RenderedFrames = 0;
     bool LastFrameCaptured = false;
+    bool DrawsOnlyLight = false;
     u32 CapturedWidth = 0;
     u32 CapturedHeight = 0;
     bool Initialized = false;
@@ -136,7 +143,7 @@ struct Renderer::ImplState {
 
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
-    [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
+    const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
     [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
         std::string_view ShaderPath,
         bool HasDebugViews
@@ -284,6 +291,7 @@ struct Renderer::ImplState {
         MeshWinding Winding,
         bool WaitForAssetLoad
     );
+    void ResolveSceneAssets(const RenderScene& Scene);
     void AppendDeformJob(
         FrameState& F,
         const GpuSubmeshDrawSlice& Slice,
@@ -315,6 +323,7 @@ struct Renderer::ImplState {
     void SetUpFrameView(FrameState& F);
     void BeginFrameGraph(FrameState& F);
     void AddFramePasses(FrameState& F);
+    void AddImagePasses(FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
     [[nodiscard]] bool WantsScreenReflections() const;
@@ -376,13 +385,13 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
     void AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
-    [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(
-        const std::vector<RayMeshSlice>& Slices,
-        bool Deformed
-    );
+    [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(std::span<const GpuInstanceData> Submeshes);
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;
+    [[nodiscard]] ProbeGiLightInputs GatherProbeGiLightInputs() const;
+    [[nodiscard]] u32 CountGiFramesToSettle() const noexcept;
+    void CountSettledGiFrame();
     void ReportUnlitGiVolumes(std::span<const u32> Selected);
     [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
     [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
@@ -413,7 +422,7 @@ struct Renderer::ImplState {
     void OrderTransparentRuns(FrameState& F);
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
-    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter);
+    std::vector<GpuSubmeshDrawSlice> ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter);
     [[nodiscard]] GpuInstanceData MakeParticleMeshInstance(const GpuSubmeshDrawSlice& Slice) const;
     void AppendParticleMeshInstances(FrameState& F);
     void HideIdleParticleMeshInstances(FrameState& F);
@@ -447,6 +456,17 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadSeaShore(const RenderSea& Drawn);
     [[nodiscard]] GpuSeaShore MakeSeaShore(const RenderSea& Drawn, const RenderObject& Water) const;
     void AddSeaMeshPass(const FrameState& F);
+    [[nodiscard]] bool PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PrepareSkyCover(const FrameState& F, GpuSceneGlobals& Globals);
+    void AddSkyCoverPass(const FrameState& F);
+    void AddPrecipitationPasses(FrameState& F);
+    void AddPrecipitationPass(
+        FrameState& F,
+        const char* PassName,
+        const PrecipitationPushConstants& Settings,
+        u32 DropCount
+    );
+    void ReadSkyCover(RenderGraph::PassBuilder& Builder);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);

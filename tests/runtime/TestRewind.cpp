@@ -13,7 +13,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
@@ -98,6 +98,24 @@ TEST_CASE(
     CHECK(Log.CountTicksForSimTime(3.5 * TickSec) == 5u);
     CHECK(Log.CountTicksForSimTime(5.25 * TickSec) == 7u);
     CHECK(Log.CountTicksForSimTime(60.0) == 7u);
+}
+
+TEST_CASE("Stepping through a recorded play meets every tick, whatever its length", "[runtime][rewind]") {
+    runtime::InputTickLog Log;
+    Log.Reset(0);
+    const platform::ResolvedInputActions Idle{};
+    for (const f64 TickSec : {0.25, 0.25, 0.5, 0.5}) {
+        REQUIRE(Log.Append(Idle, TickSec));
+    }
+    CHECK(Log.FindPreviousTickSec(1.5) == Catch::Approx(1.0));
+    CHECK(Log.FindPreviousTickSec(1.0) == Catch::Approx(0.5));
+    CHECK(Log.FindPreviousTickSec(0.5) == Catch::Approx(0.25));
+    CHECK(Log.FindPreviousTickSec(0.25) == Catch::Approx(0.0));
+    CHECK(Log.FindPreviousTickSec(0.0) == Catch::Approx(0.0));
+    CHECK(test::ValueOf(Log.FindNextTickSec(0.0)) == Catch::Approx(0.25));
+    CHECK(test::ValueOf(Log.FindNextTickSec(0.5)) == Catch::Approx(1.0));
+    CHECK(test::ValueOf(Log.FindNextTickSec(1.0)) == Catch::Approx(1.5));
+    CHECK_FALSE(Log.FindNextTickSec(1.5).has_value());
 }
 
 TEST_CASE("Input tick log lists when each action was held or pressed, in game time", "[runtime][rewind]") {
@@ -422,10 +440,10 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
     runtime::Runtime& Engine = Session.Engine;
     const f64 TickSec = Engine.GetConfig().GetFixedTimestepSec();
     const auto Tuning = [&Engine] {
-        return Engine.GetWorld().GetTuning<anim::AnimationTuningParams>();
+        return Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>();
     };
-    const auto SetDistance = [&Engine](f32 Meters) {
-        REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", Meters}}));
+    const auto SetReferenceRate = [&Engine](f32 Hz) {
+        REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", Hz}}));
     };
     const auto Seek = [&Engine] {
         for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
@@ -433,33 +451,33 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
         }
         REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
     };
-    const f32 StartDistance = Tuning().LodHalfRateDistanceM;
+    const f32 StartRate = Tuning().ReferenceRateHz;
     PlayFrames(Engine, 0, 240);
-    SetDistance(33.0f);
+    SetReferenceRate(33.0f);
     PlayFrames(Engine, 240, 60);
 
     REQUIRE(Engine.RewindTo(200.0 * TickSec));
-    CHECK(Tuning().LodHalfRateDistanceM == StartDistance);
+    CHECK(Tuning().ReferenceRateHz == StartRate);
     SECTION("after the last replayed tick") {
         Seek();
-        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
+        CHECK(Tuning().ReferenceRateHz == 33.0f);
     }
     SECTION("after a second rewind that starts before the first one ends") {
         REQUIRE(Engine.RewindTo(100.0 * TickSec));
-        CHECK(Tuning().LodHalfRateDistanceM == StartDistance);
+        CHECK(Tuning().ReferenceRateHz == StartRate);
         Seek();
-        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
+        CHECK(Tuning().ReferenceRateHz == 33.0f);
     }
     SECTION("after a rewind that is stopped") {
         Engine.StopReplay();
-        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
+        CHECK(Tuning().ReferenceRateHz == 33.0f);
     }
     SECTION("with a change made while the rewind runs") {
-        const f32 Quarter = Tuning().LodQuarterRateDistanceM + 5.0f;
-        REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_quarter_rate_distance_m", Quarter}}));
+        const f32 MaxTailSpeed = Tuning().MaxTailSpeedMps + 5.0f;
+        REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"max_tail_speed_mps", MaxTailSpeed}}));
         Seek();
-        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
-        CHECK(Tuning().LodQuarterRateDistanceM == Quarter);
+        CHECK(Tuning().ReferenceRateHz == 33.0f);
+        CHECK(Tuning().MaxTailSpeedMps == MaxTailSpeed);
     }
     SECTION("in the recording that goes on from there") {
         Seek();
