@@ -57,6 +57,8 @@ jobs:
     permissions:
       contents: read
       actions: write # cancels the runs of draft pull requests and of removed merge queue entries
+      checks: read # the pull request's own checks
+      pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
       motion_changed: ${{ steps.filter.outputs.motion_changed }}
@@ -99,6 +101,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python3 -I scripts/ci/cancel_removed_queue_runs.py
+
+      # A push right before auto-merge is turned on can enter the queue on the checks of the commit before it. The queue
+      # does not repeat clang-tidy.
+      - name: Require the pull request's own checks
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          number=$(sed -E 's|.*/pr-([0-9]+)-[0-9a-f]+$|\1|' <<< "$QUEUE_REF")
+          head=$(gh api "repos/$GH_REPO/pulls/$number" --jq .head.sha)
+          passed=$(gh api "repos/$GH_REPO/commits/$head/check-runs?check_name=CI&per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+          if [ "$passed" = 0 ]; then
+            echo "::error::CI has not passed on $head, the head of #$number. Turn auto-merge on once its run has started."
+            exit 1
+          fi
 
       - name: Plan the Windows and Linux jobs
         id: jobs
@@ -1018,10 +1038,15 @@ jobs:
       - *linux-tsan-mmap
 
       - name: Download the build
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ matrix.preset }}
-          path: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRESET: ${{ matrix.preset }}
+        run: |
+          set -o pipefail
+          python3 -I scripts/ci/download_artifact.py "$PRESET" "$RUNNER_TEMP/build.zip"
+          unzip -p "$RUNNER_TEMP/build.zip" | tar --use-compress-program='zstd -d --long=30' -xf -
+          rm "$RUNNER_TEMP/build.zip"
 
       - name: Test
         env:
@@ -1029,7 +1054,6 @@ jobs:
           TEST_SHARD: ${{ matrix.test_shard }}
           SHARDS: ${{ matrix.shards }}
         run: |
-          tar --use-compress-program='zstd -d --long=30' -xf "$RUNNER_TEMP/$PRESET.tar.zst"
           numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
           mine=$({
             numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
