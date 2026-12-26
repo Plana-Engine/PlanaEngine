@@ -34,6 +34,9 @@ struct Traced {
     skinned_size: BlasTriangleGeometrySizeDescriptor,
     vertices: Buffer,
     indices: Buffer,
+    keep: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    refit: Option<refit::Scratch>,
 }
 
 struct View {
@@ -205,6 +208,109 @@ fn build_entry<'a>(
     }
 }
 
+/// wgpu only builds from nothing; its Vulkan layer can also fit a structure to the new pose, so that layer is used here.
+#[cfg(not(target_arch = "wasm32"))]
+mod refit {
+    use super::*;
+    use wgpu::hal::{self, CommandEncoder as _, Device as _, api::Vulkan as Vk};
+
+    pub struct Scratch {
+        buffer: <Vk as hal::Api>::Buffer,
+        size_of_one: u64,
+    }
+
+    fn entries<'a>(
+        size: &BlasTriangleGeometrySizeDescriptor,
+        vertices: Option<&'a <Vk as hal::Api>::Buffer>,
+        indices: Option<&'a <Vk as hal::Api>::Buffer>,
+    ) -> hal::AccelerationStructureEntries<'a, <Vk as hal::Api>::Buffer> {
+        hal::AccelerationStructureEntries::Triangles(vec![hal::AccelerationStructureTriangles {
+            vertex_buffer: vertices,
+            vertex_format: size.vertex_format,
+            first_vertex: 0,
+            vertex_count: size.vertex_count,
+            vertex_stride: 48,
+            indices: Some(hal::AccelerationStructureTriangleIndices {
+                format: size.index_format.unwrap(),
+                buffer: indices,
+                offset: 0,
+                count: size.index_count.unwrap(),
+            }),
+            transform: None,
+            flags: size.flags,
+        }])
+    }
+
+    impl Scratch {
+        pub fn new(device: &Device, size: &BlasTriangleGeometrySizeDescriptor, vertices: &Buffer, indices: &Buffer) -> Scratch {
+            unsafe {
+                let raw = device.as_hal::<Vk>().unwrap();
+                let (vertices, indices) = (vertices.as_hal::<Vk>().unwrap(), indices.as_hal::<Vk>().unwrap());
+                let sizes = raw.get_acceleration_structure_build_sizes(&hal::GetAccelerationStructureBuildSizesDescriptor {
+                    entries: &entries(size, Some(&*vertices), Some(&*indices)),
+                    flags: FLAGS,
+                });
+                let size_of_one = sizes.update_scratch_size.next_multiple_of(256);
+                let (buffer, _) = raw
+                    .create_buffer(&hal::BufferDescriptor {
+                        label: Some("refit"),
+                        size: size_of_one * SKINNED as u64,
+                        usage: BufferUses::ACCELERATION_STRUCTURE_SCRATCH,
+                        memory_flags: hal::MemoryFlags::empty(),
+                    })
+                    .unwrap();
+                Scratch { buffer, size_of_one }
+            }
+        }
+
+        pub fn record(&self, device: &Device, pose: &mut Pose<'_>) -> CommandBuffer {
+            let mut encoder = device.create_command_encoder(&Default::default());
+            unsafe {
+                {
+                    let vertices = pose.vertices.as_hal::<Vk>().unwrap();
+                    let indices = pose.indices.as_hal::<Vk>().unwrap();
+                    let triangles = entries(pose.size, Some(&*vertices), Some(&*indices));
+                    let characters: Vec<_> = pose.characters.iter_mut().map(|b| b.as_hal::<Vk>().unwrap()).collect();
+                    let builds: Vec<_> = characters
+                        .iter()
+                        .enumerate()
+                        .map(|(i, blas)| hal::BuildAccelerationStructureDescriptor {
+                            entries: &triangles,
+                            mode: hal::AccelerationStructureBuildMode::Update,
+                            flags: FLAGS,
+                            source_acceleration_structure: Some(&**blas),
+                            destination_acceleration_structure: &**blas,
+                            scratch_buffer: &self.buffer,
+                            scratch_buffer_offset: i as u64 * self.size_of_one,
+                        })
+                        .collect();
+                    let barrier = |from, to| hal::AccelerationStructureBarrier { usage: hal::StateTransition { from, to } };
+                    let written = hal::AccelerationStructureUses::BUILD_OUTPUT;
+                    let read = hal::AccelerationStructureUses::BUILD_INPUT | hal::AccelerationStructureUses::SHADER_INPUT;
+                    encoder.as_hal_mut::<Vk, _, _>(|raw| {
+                        let raw = raw.unwrap();
+                        raw.place_acceleration_structure_barrier(barrier(written | read, written | read));
+                        raw.build_acceleration_structures(builds.len() as u32, builds);
+                        raw.place_acceleration_structure_barrier(barrier(written, written | read));
+                    });
+                }
+                encoder.mark_acceleration_structures_built(pose.characters.iter(), std::iter::empty());
+            }
+            encoder.finish()
+        }
+    }
+
+    pub struct Pose<'a> {
+        pub vertices: &'a Buffer,
+        pub indices: &'a Buffer,
+        pub size: &'a BlasTriangleGeometrySizeDescriptor,
+        pub characters: &'a mut [Blas],
+    }
+
+    pub const FLAGS: AccelerationStructureFlags =
+        AccelerationStructureFlags::PREFER_FAST_BUILD.union(AccelerationStructureFlags::ALLOW_UPDATE);
+}
+
 impl Traced {
     fn build(&mut self, encoder: &mut CommandEncoder) {
         let (vertices, indices) = (&self.vertices, &self.indices);
@@ -215,7 +321,7 @@ impl Traced {
         for (instance, transform) in instances.iter_mut().flatten().zip(&self.transforms) {
             instance.transform = *transform;
         }
-        let characters = if self.rays >= Rays::Skinned { &self.skinned[..] } else { &[] };
+        let characters = if self.rays == Rays::SkinnedRebuilt { &self.skinned[..] } else { &[] };
         let entries: Vec<_> =
             characters.iter().map(|b| build_entry(b, &self.skinned_size, vertices, indices, 0, 0)).collect();
         encoder.build_acceleration_structures(&entries, [&self.top]);
@@ -652,7 +758,10 @@ impl Renderer {
         let sizes: Vec<_> = scene.meshes.iter().map(size_of_mesh).collect();
         let bottoms: Vec<_> =
             sizes.iter().map(|s| bottom("mesh", s, AccelerationStructureFlags::PREFER_FAST_TRACE)).collect();
-        let skinned_flags = AccelerationStructureFlags::PREFER_FAST_BUILD;
+        let mut skinned_flags = AccelerationStructureFlags::PREFER_FAST_BUILD;
+        if rays == Rays::Skinned {
+            skinned_flags |= AccelerationStructureFlags::ALLOW_UPDATE;
+        }
         let skinned: Vec<_> = (0..SKINNED).map(|_| bottom("character", &sizes[0], skinned_flags)).collect();
         let mut top = device.create_tlas(&CreateTlasDescriptor {
             label: Some("world"),
@@ -677,6 +786,8 @@ impl Renderer {
             .collect();
         let mut encoder = device.create_command_encoder(&Default::default());
         encoder.build_acceleration_structures(&entries, [&top]);
+        let first_pose: Vec<_> = skinned.iter().map(|b| build_entry(b, &sizes[0], vertices, indices, 0, 0)).collect();
+        encoder.build_acceleration_structures(&first_pose, []);
         queue.submit([encoder.finish()]);
 
         let read = || buffer(BufferBindingType::Storage { read_only: true });
@@ -699,7 +810,20 @@ impl Renderer {
                 BindGroupEntry { binding: 3, resource: meshes.as_entire_binding() },
             ],
         });
-        (layout, Traced { rays, set, top, transforms, skinned, skinned_size: sizes[0].clone(), vertices: vertices.clone(), indices: indices.clone() })
+        let traced = Traced {
+            rays,
+            set,
+            top,
+            transforms,
+            skinned,
+            skinned_size: sizes[0].clone(),
+            vertices: vertices.clone(),
+            indices: indices.clone(),
+            keep: std::env::var_os("TRIAL_KEEP").is_some(),
+            #[cfg(not(target_arch = "wasm32"))]
+            refit: (rays == Rays::Skinned).then(|| refit::Scratch::new(device, &sizes[0], vertices, indices)),
+        };
+        (layout, traced)
     }
 
     fn make_targets(
@@ -749,6 +873,10 @@ impl Renderer {
     fn draw(&self, pass: &mut RenderPass, view: &View) {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
+        if let Some(traced) = self.traced.as_ref().filter(|t| t.keep) {
+            // Not read here: with it, the buffers have one state in the whole frame and wgpu puts no barrier between passes.
+            pass.set_bind_group(3, &traced.set, &[]);
+        }
         if self.mode == Mode::Direct || !self.can_draw_indirect {
             pass.set_bind_group(0, &self.all_set, &[]);
             for d in &self.direct {
@@ -778,6 +906,18 @@ impl Renderer {
         let set = self.timing.as_ref().filter(|_| self.times_wanted).map(|t| &t.queries);
         if let Some(traced) = &mut self.traced {
             set.inspect(|s| encoder.write_timestamp(s, 0));
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(refit) = &traced.refit {
+                let mut pose = refit::Pose {
+                    vertices: &traced.vertices,
+                    indices: &traced.indices,
+                    size: &traced.skinned_size,
+                    characters: &mut traced.skinned,
+                };
+                let recorded = refit.record(&self.device, &mut pose);
+                let start = std::mem::replace(&mut encoder, self.device.create_command_encoder(&Default::default()));
+                self.queue.submit([start.finish(), recorded]);
+            }
             traced.build(&mut encoder);
             set.inspect(|s| encoder.write_timestamp(s, 2));
         }
@@ -865,6 +1005,10 @@ impl Renderer {
             if let Some(traced) = &self.traced {
                 pass.set_bind_group(2, self.bindless.as_ref().unwrap(), &[]);
                 pass.set_bind_group(3, &traced.set, &[]);
+            }
+            if self.traced.as_ref().is_some_and(|t| t.keep) {
+                pass.set_vertex_buffer(0, self.vertices.slice(..));
+                pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
             }
             pass.draw(0..3, 0..1);
         }
