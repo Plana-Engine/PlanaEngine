@@ -5,6 +5,7 @@
 #include <cfloat>
 #include <cmath>
 #include <mutex>
+#include <ranges>
 #include <utility>
 
 #include "JoltGlobalTypes.h"
@@ -113,18 +114,14 @@ struct ClothShape {
         );
         JPH::SoftBodySharedSettings::Skinned
             Skinned(Index, std::min(Vertex.HangingLengthM * FreedomShare, MaxFreedomM), FLT_MAX, 0.0f);
-        for (usize Influence = 0; Influence < Vertex.Skin.JointIndices.size(); ++Influence) {
-            Skinned.mWeights[Influence] = {
-                Vertex.Skin.JointIndices[Influence],
-                static_cast<f32>(Vertex.Skin.WeightsUnorm16[Influence]) / 65535.0f,
-            };
-        }
         // Jolt reads the weights up to the first 0.
-        std::ranges::stable_sort(
-            Skinned.mWeights,
-            std::ranges::greater{},
-            &JPH::SoftBodySharedSettings::SkinWeight::mWeight
-        );
+        usize Used = 0;
+        for (const auto& [Joint, Weight] : std::views::zip(Vertex.Skin.JointIndices, Vertex.Skin.WeightsUnorm16)) {
+            if (Weight > 0u) {
+                Skinned.mWeights[Used] = {Joint, static_cast<f32>(Weight) / 65535.0f};
+                ++Used;
+            }
+        }
         Settings.mSkinnedConstraints.push_back(Skinned);
     }
     for (usize First = 0; First < Cloth.Indices.size(); First += 3) {

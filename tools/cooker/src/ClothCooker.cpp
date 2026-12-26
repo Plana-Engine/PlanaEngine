@@ -162,7 +162,7 @@ void MeasureHanging(const std::vector<i32>& StrandOfJoint, Point& InOut) {
 // The piece that each point belongs to, named by one of its points.
 [[nodiscard]] std::vector<u32> FindPieces(const Surface& Joined) {
     std::vector<u32> Parent(Joined.Points.size());
-    std::iota(Parent.begin(), Parent.end(), 0u);
+    std::ranges::iota(Parent, 0u);
     const auto Root = [&Parent](u32 At) {
         while (Parent[At] != At) {
             Parent[At] = Parent[Parent[At]];
