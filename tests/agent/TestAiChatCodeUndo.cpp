@@ -193,6 +193,7 @@ TEST_CASE("What a reply's undo needs is on disk when writing it worked", "[agent
     std::filesystem::create_symlink("/dev/full", File);
     const core::Result<void> Written = agent::WriteAiChatCodeCheckpoints(Folder.Path.string(), {{.HeadBefore = "abc"}});
     INFO(test::WhyFailed(Written));
-    CHECK(Written.has_value() == ReadText(File).contains("abc"));
+    // Reading /dev/full never ends.
+    CHECK(Written.has_value() == (std::filesystem::is_regular_file(File) && ReadText(File).contains("abc")));
 }
 #endif

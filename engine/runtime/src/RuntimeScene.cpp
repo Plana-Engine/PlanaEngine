@@ -1889,11 +1889,14 @@ core::Result<void> Runtime::Impl::ReloadLoadedScene(std::string FileText) {
         if (!Next) {
             return core::Fail(Next.error());
         }
-        if (core::Result<void> Applied = world::SceneSerializer::HotReloadFromJson(
-                ActiveWorld,
-                Next->Scene,
-                Previous ? &Previous->Scene : nullptr
-            );
+        const core::Json* PreviousScene = nullptr;
+        if (Previous) {
+            PreviousScene = &Previous->Scene;
+        } else {
+            PLANA_LOG_INFO("'{}' is read as a whole: {}", Path, Previous.error().Message);
+        }
+        if (core::Result<void> Applied =
+                world::SceneSerializer::HotReloadFromJson(ActiveWorld, Next->Scene, PreviousScene);
             !Applied) {
             return Applied;
         }

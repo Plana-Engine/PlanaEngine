@@ -201,6 +201,7 @@ CustomChecks:
                   hasDescendant(cxxMemberCallExpr(callee(cxxMethodDecl(hasName("value"), ofClass(hasName("::plana::core::Result"))))))
               )))
           ),
+          unless(hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(namedDecl(hasName("::plana::core::Result"))))))),
           unless(hasDescendant(declRefExpr(to(functionDecl(hasAnyName("error", "::plana::core::Fail"))))))
       ).bind("Choice")
     Diagnostic:

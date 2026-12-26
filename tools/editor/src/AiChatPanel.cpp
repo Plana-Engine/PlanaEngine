@@ -317,7 +317,7 @@ AiChatPanel::AiChatPanel(
     core::Result<std::optional<agent::AiChatRestartInfo>> Restarted =
         agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
     if (Restarted) {
-        PendingRestartResult = *std::move(Restarted);
+        PendingRestartResult = *Restarted;
     } else {
         PLANA_LOG_WARN("AI chat: how the restart went is not known: {}", Restarted.error().Message);
     }
