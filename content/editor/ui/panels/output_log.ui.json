@@ -91,13 +91,13 @@
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "left": "0px",
-          "top": "24px",
           "max_width": "420px",
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",
           "padding_top": "4px",
-          "position_type": "Absolute"
+          "position_type": "Absolute",
+          "top": "24px"
         },
         "Panel": {
           "style": "editor_popup"
@@ -129,19 +129,19 @@
           "border_top_pixels": 1,
           "flex_shrink_factor": 1,
           "height": "22px",
+          "margin_left": "6px",
           "overflow_x": "Scroll",
           "padding_left": "6px",
           "padding_right": "6px",
-          "width": "220px",
-          "margin_left": "6px"
+          "width": "220px"
         },
         "Panel": {
           "style": "editor_field"
         },
         "TextInput": {
+          "clear_on_cancel": true,
           "max_characters": 256,
-          "style": "editor_field",
-          "clear_on_cancel": true
+          "style": "editor_field"
         },
         "UiAction": {
           "name": "editor.output_log_search"

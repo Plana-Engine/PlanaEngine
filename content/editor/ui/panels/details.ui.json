@@ -181,14 +181,14 @@
           "border_radius_pixels": [5, 5, 5, 5],
           "border_right_pixels": 1,
           "border_top_pixels": 1,
-          "right": "0px",
-          "top": "24px",
           "max_width": "420px",
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",
           "padding_top": "4px",
-          "position_type": "Absolute"
+          "position_type": "Absolute",
+          "right": "0px",
+          "top": "24px"
         },
         "Panel": {
           "style": "editor_popup"
@@ -243,22 +243,7 @@
         },
         "UiList": {
           "from": "EditorDetails.rows",
-          "item_templates": [
-            "engine://editor/ui/field_rows/header.ui.json",
-            "engine://editor/ui/field_rows/group.ui.json",
-            "engine://editor/ui/field_rows/subgroup.ui.json",
-            "engine://editor/ui/field_rows/bool.ui.json",
-            "engine://editor/ui/field_rows/range.ui.json",
-            "engine://editor/ui/field_rows/vector2.ui.json",
-            "engine://editor/ui/field_rows/vector3.ui.json",
-            "engine://editor/ui/field_rows/vector4.ui.json",
-            "engine://editor/ui/field_rows/enum.ui.json",
-            "engine://editor/ui/field_rows/pick.ui.json",
-            "engine://editor/ui/field_rows/button.ui.json",
-            "engine://editor/ui/field_rows/spread.ui.json",
-            "engine://editor/ui/field_rows/color.ui.json",
-            "engine://editor/ui/field_rows/life_keys.ui.json"
-          ],
+          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/subgroup.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/pick.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/spread.ui.json", "engine://editor/ui/field_rows/color.ui.json", "engine://editor/ui/field_rows/life_keys.ui.json"],
           "template": "engine://editor/ui/field_rows/text.ui.json",
           "virtual": true
         }

@@ -207,9 +207,9 @@
           "style": "editor_field"
         },
         "TextInput": {
+          "clear_on_cancel": true,
           "max_characters": 256,
-          "style": "editor_field",
-          "clear_on_cancel": true
+          "style": "editor_field"
         },
         "UiAction": {
           "name": "editor.preferences_search"

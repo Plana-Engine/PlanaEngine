@@ -23,7 +23,13 @@ TEMPLATE_NAME = "template_3d"
 TEMPLATE_CLASS_PREFIX = "Template3d"
 TEMPLATE_DISPLAY_NAME = "빈 게임"
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
-WINDOWS_DEVICES = {"con", "prn", "aux", "nul", *(f"{port}{number}" for port in ("com", "lpt") for number in range(1, 10))}
+WINDOWS_DEVICES = {
+    "con",
+    "prn",
+    "aux",
+    "nul",
+    *(f"{port}{number}" for port in ("com", "lpt") for number in range(1, 10)),
+}
 CPP_KEYWORDS = set(
     """
     alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl

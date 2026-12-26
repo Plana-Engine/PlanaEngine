@@ -47,7 +47,8 @@ Open a closed panel again from the Window menu.
 
 - Hold the right mouse button in the viewport and move the mouse to look around.
 - Hold the right mouse button and fly with W, A, S and D.
-  E goes up, Q goes down and Shift is faster. The mouse wheel changes the fly speed meanwhile.
+  E goes up, Q goes down and Shift is faster.
+  The mouse wheel changes the fly speed meanwhile.
 - The mouse wheel moves the camera forward and back.
 - Hold the middle mouse button and move the mouse to slide the camera without turning it.
 - Hold Alt and the left mouse button and move the mouse to turn around the selected entity.

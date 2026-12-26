@@ -1797,13 +1797,13 @@
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "left": "0px",
-          "top": "28px",
           "max_width": "420px",
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",
           "padding_top": "4px",
-          "position_type": "Absolute"
+          "position_type": "Absolute",
+          "top": "28px"
         },
         "Panel": {
           "style": "editor_popup"
@@ -2252,13 +2252,13 @@
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "left": "0px",
-          "top": "28px",
           "max_width": "420px",
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",
           "padding_top": "4px",
-          "position_type": "Absolute"
+          "position_type": "Absolute",
+          "top": "28px"
         },
         "Panel": {
           "style": "editor_popup"
@@ -3782,6 +3782,9 @@
           "key": "editor.text",
           "style": "editor_muted"
         },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
         "UiBind": {
           "bindings": [
             {
@@ -3793,9 +3796,6 @@
               "to": "Text.style"
             }
           ]
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
         }
       }
     },
@@ -4262,9 +4262,9 @@
           "style": "editor_field"
         },
         "TextInput": {
+          "clear_on_cancel": true,
           "max_characters": 256,
-          "style": "editor_field",
-          "clear_on_cancel": true
+          "style": "editor_field"
         },
         "UiAction": {
           "name": "editor.details_search"
