@@ -34,7 +34,7 @@
           "parent": "RowEnd"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/concrete_red.material.json",
+          "material_asset_path": "game://materials/material_showcase/concrete_grey.material.json",
           "shader_params": [0, 0, 0, 0],
           "uv_scale": [0.3, 0.3]
         },
@@ -54,7 +54,7 @@
           "parent": "RowEnd"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/concrete_red.material.json",
+          "material_asset_path": "game://materials/material_showcase/concrete_grey.material.json",
           "shader_params": [0, 0, 0, 0],
           "uv_scale": [0.3, 0.3]
         },
@@ -62,8 +62,8 @@
           "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "position": [2.28, 0.21, -0.1],
-          "scale": [0.56, 0.42, 0.6]
+          "position": [2.28, 0.09, -0.1],
+          "scale": [0.56, 0.66, 0.6]
         }
       }
     }

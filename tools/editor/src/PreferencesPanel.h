@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -10,6 +11,7 @@
 #include "ShellPanel.h"
 #include "Shortcuts.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
@@ -52,6 +54,13 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.preferences_search"_id,
+        "editor.key_change"_id,
+        "editor.key_clear"_id,
+        "editor.key_reset"_id,
+        "editor.key_reset_all"_id,
+    };
 
     // InFile keeps the preferences; an empty path saves nothing. InOsLanguages are the person's system languages, best
     // first, which the Editor follows until a language is picked.
@@ -62,6 +71,8 @@ public:
 
     void Update();
     void RunAction(const ui::UiRequestedAction& Action);
+    // The rows above the key list: the language and the idle engine's exit time.
+    void RunRowAction(const ui::UiRequestedAction& Action);
     // Forgets the row that waits for a key and the line under the list.
     void Reset();
     [[nodiscard]] bool IsWaitingForKey() const noexcept {

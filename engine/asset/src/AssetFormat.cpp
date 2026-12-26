@@ -84,6 +84,8 @@ std::string_view GetMaterialTextureSlotName(MaterialTextureSlot Slot) noexcept {
             return "emissive";
         case MaterialTextureSlot::Custom:
             return "custom";
+        case MaterialTextureSlot::CustomMask:
+            return "custom_mask";
         case MaterialTextureSlot::Ramp:
             return "ramp";
         case MaterialTextureSlot::FaceSdf:

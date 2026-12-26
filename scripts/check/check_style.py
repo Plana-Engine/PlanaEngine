@@ -241,6 +241,7 @@ EXTERNAL_NAMES: frozenset[str] = frozenset(
         "Abs",
         "TempAllocatorImpl",
         "TempAllocatorImplWithMallocFallback",  # Jolt
+        "GatherCmp",
         "SampleCmpLevelZero",  # Slang texture method
         "RayDesc",  # Slang ray query ray
         "SessionDesc",

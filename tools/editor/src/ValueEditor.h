@@ -4,6 +4,7 @@
 // the pointer. It works on what the field's row shows (a color, or a list of [life, value] keys) and only says what the
 // value should become; the Editor sends that through the same command as any other row's edit.
 
+#include <array>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -54,6 +56,15 @@ struct LifeKey {
 class ValueEditor {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.value_close"_id,
+        "editor.value_remove_key"_id,
+        "editor.value_restore"_id,
+        "editor.value_life"_id,
+        "editor.value_number"_id,
+        "editor.value_hex"_id,
+        "editor.value_brightness"_id,
+    };
 
     // Opens on the value of Opened, or closes when it is already open on it.
     void Toggle(const FieldRowSource& Opened);

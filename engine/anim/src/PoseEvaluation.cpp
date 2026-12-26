@@ -175,7 +175,6 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     Run.PoseOutput.ClipContacts = {false, false};
 
     State.LastBlendWeights2D.clear();
-    State.LastBlendClips2D.clear();
     State.LastActiveClipPath.clear();
 
     MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 1u);
