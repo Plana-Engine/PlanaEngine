@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실제 대기로 그리는 하늘</title>
+<meta name="claude:search" content="게임 엔진의 하늘을 실제 대기 계산으로 그린 시험 결과. 정오, 낮은 해, 노을, 골목의 전후 화면을 위아래로 비교하고 구름, 해가 지는 영상, GPU 시간, 코드 크기, 빠진 것을 적은 한국어 페이지.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&display=swap"><style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1a2b);--ink:light-dark(#14243d,#eef3fa);--mute:light-dark(#56657c,#a3b2c8);--hot:light-dark(#b4480a,#ffab5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "IBM Plex Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1240px;margin:auto;padding:32px 16px 64px}h1{font-size:clamp(32px,5vw,48px);line-height:1.1;margin:0 0 14px}h2{font-size:27px;line-height:1.25;margin:56px 0 8px}p{max-width:42em;margin:0 0 16px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}figure{margin:0}img,video{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding:6px 0}
+b{color:var(--hot)}li{max-width:42em;margin-bottom:8px}small{color:var(--mute);font-size:14px}
+</style></head><body><main>
+<h1>해의 높이만 바꾸면 하늘이 따라 바뀝니다</h1>
+<p>공기가 햇빛을 흩뜨리는 것을 계산해서 하늘을 그립니다. 하늘색, 햇빛의 색, 그늘의 색, 먼 건물에 끼는 푸른 기운이 모두 해의 높이에서 나옵니다. 아직 어느 씬에도 켜지 않은 시험 결과입니다.</p>
+<figure><video src="sunset.mp4" autoplay muted loop playsinline controls></video><figcaption>해가 25도에서 지평선 아래 9도까지 내려가는 영상. 노출은 해의 높이에 맞춰 함께 바꿨습니다.</figcaption></figure>
+<h2>정오</h2><div class="two"><figure><img src="before_noon.jpg" alt="정오, 지금 하늘"><figcaption>지금</figcaption></figure><figure><img src="after_noon.jpg" alt="정오, 새 하늘"><figcaption>새 하늘</figcaption></figure></div>
+<h2>낮은 해 (12도)</h2><div class="two"><figure><img src="before_low.jpg" alt="낮은 해, 지금 하늘"><figcaption>지금. 햇빛이 정오와 같은 흰색입니다.</figcaption></figure><figure><img src="after_low.jpg" alt="낮은 해, 새 하늘"><figcaption>새 하늘. 햇빛이 노랗고 약해집니다.</figcaption></figure></div>
+<h2>노을 (1.5도)</h2><div class="two"><figure><img src="before_sunset.jpg" alt="노을, 지금 하늘"><figcaption>지금. 하늘이 해의 높이를 몰라서, 노을에 맞춘 노출로는 하얗게 날아갑니다.</figcaption></figure><figure><img src="after_sunset.jpg" alt="노을, 새 하늘"><figcaption>새 하늘</figcaption></figure></div>
+<h2>골목의 낮</h2><p>지금 골목은 하늘 사진을 씁니다. 새 하늘로 바꾸면 거의 같아 보이고, 사진에 있던 구름은 사라집니다.</p><div class="two"><figure><img src="before_alley.jpg" alt="낮 골목, 하늘 사진"><figcaption>지금 (하늘 사진)</figcaption></figure><figure><img src="after_alley.jpg" alt="낮 골목, 새 하늘"><figcaption>새 하늘</figcaption></figure></div>
+<h2>가벼운 구름</h2><p>볼륨 구름 대신, 하늘에 그리는 얇은 구름 층입니다. 해와 하늘의 빛을 받고 바람에 따라 움직이지만, 땅에 그림자는 지지 않습니다. 기본은 꺼져 있고 구름의 양을 값 하나로 정합니다.</p><div class="two"><figure><img src="cloud_noon.jpg" alt="정오의 구름"><figcaption>정오</figcaption></figure><figure><img src="cloud_sunset.jpg" alt="노을의 구름"><figcaption>노을</figcaption></figure></div>
+<h2>비용</h2>
+<ul><li>해가 멈춰 있을 때: 화면 하나에 <b>약 @STILL@ ms</b>가 늘어납니다. 먼 물체에 공기의 빛을 입히는 데 드는 시간입니다.</li>
+<li>해가 움직이는 동안: 약 0.07 ms가 더 듭니다. 하늘빛을 일곱 프레임에 나눠 새로 만듭니다.</li>
+<li>구름: 측정 오차 수준입니다.</li>
+<li>코드: 엔진에 약 @LINES@줄이 늘었습니다. 테스트는 따로입니다.</li></ul>
+<h2>쓰는 방법과 빠진 것</h2>
+<ul><li>환경 엔티티에 컴포넌트 하나를 붙이면 켜집니다. 붙이지 않은 씬은 지금과 같습니다. 기본값만으로 위 화면이 나옵니다.</li>
+<li>달, 별, 밤하늘의 빛은 아직 없습니다. 해가 완전히 지면 하늘은 검어집니다.</li>
+<li>비와 짙은 흐린 날씨는 들어 있지 않습니다.</li></ul>
+<small>GPU 시간은 RTX 5080, 1920×1080에서 쟀습니다. 해가 움직이는 동안의 값은 5K 화면의 프레임 시간 차이로 어림한 값입니다.</small>
+</main></body></html>
