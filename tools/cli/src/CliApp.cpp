@@ -336,6 +336,7 @@ enum class ExitCode : i32 {
     const launch::LaunchOptions& Options,
     std::span<const std::string> RpcCommands,
     [[maybe_unused]] runtime::GameLibrary* Library,
+    [[maybe_unused]] bool StoppedRestartedProcess,
     [[maybe_unused]] std::optional<platform::ProcessLaunchRequest>& OutHandoff
 ) {
     agent::EditorCommandRegistry Commands(EngineRuntime);
@@ -357,10 +358,10 @@ enum class ExitCode : i32 {
     if (Options.LaunchEditor) {
         const u16 AgentPort = AgentServer != nullptr ? AgentServer->GetBoundPort() : u16{0};
         Editor = std::make_unique<editor::EditorSession>();
-        if (!Editor->Initialize(
-                Commands,
-                MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort)
-            )) {
+        editor::EditorConfig Config =
+            MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort);
+        Config.StoppedRestartedProcess = StoppedRestartedProcess;
+        if (!Editor->Initialize(Commands, Config)) {
             return ExitCode::RuntimeFailed;
         }
     }
@@ -406,12 +407,20 @@ enum class ExitCode : i32 {
         PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcess);
     }
 
+    bool StoppedRestartedProcess = false;
+    if (Options.RestartedProcess.has_value() &&
+        !platform::WaitForProcessExit(*Options.RestartedProcess, std::chrono::seconds(60))) {
+        platform::StopProcess(*Options.RestartedProcess);
+        StoppedRestartedProcess = true;
+    }
+
     runtime::Runtime EngineRuntime;
     if (!launch::StartRuntime(EngineRuntime, Options, GameModule, Project)) {
         return ExitCode::RuntimeFailed;
     }
     std::optional<platform::ProcessLaunchRequest> Handoff;
-    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library, Handoff);
+    const ExitCode Exit =
+        RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library, StoppedRestartedProcess, Handoff);
     EngineRuntime.Shutdown();
 
     if (Handoff.has_value()) {

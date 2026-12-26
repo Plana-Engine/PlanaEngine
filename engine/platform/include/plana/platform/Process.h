@@ -35,6 +35,8 @@ struct ProcessLaunchRequest {
 // False when the process still runs after Timeout.
 [[nodiscard]] bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::milliseconds Timeout);
 
+void StopProcess(std::uint32_t ProcessIdentifier);
+
 [[nodiscard]] core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request);
 
 }  // namespace plana::platform

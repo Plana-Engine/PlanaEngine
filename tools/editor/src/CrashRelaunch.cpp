@@ -23,6 +23,7 @@ std::vector<std::string> BuildCrashRelaunchArguments(
     if (AgentPort != 0) {
         Arguments = agent::ReplaceFlagArgument(std::move(Arguments), "--agent-port", std::to_string(AgentPort));
     }
+    Arguments = agent::ReplaceFlagArgument(std::move(Arguments), "--after-restart", {});
     return agent::ReplaceFlagArgument(std::move(Arguments), "--after-crash", std::to_string(ProcessIdentifier));
 }
 

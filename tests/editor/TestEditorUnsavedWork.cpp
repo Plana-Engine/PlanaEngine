@@ -384,13 +384,12 @@ TEST_CASE("plana::editor a restart loses no unsaved work", "[editor][unsaved_edi
     REQUIRE(Test.Engine.LoadScene(YardPath));
     REQUIRE_FALSE(Test.IsPostMoved(3.0));
 
-    agent::AiChatRestartPlan Plan;
-    Plan.ScenePath = std::string(YardPath);
-    Plan.FastRestartPath = platform::PathToUtf8(Kept);
-    Plan.ResultPath = platform::PathToUtf8(Test.ChatDirectory / "restart_result.json");
-    REQUIRE(agent::WriteAiChatRestartPlan(platform::PathToUtf8(Test.ChatDirectory / "restart_plan.json"), Plan));
-    std::ofstream(Test.ChatDirectory / "restart_result.json")
-        << R"({"build_exit_code": 0, "engine_stopped": false, "build_sec": 1.0, "launched_unix_ms": 1797000000000})";
+    REQUIRE(
+        agent::WriteAiChatRestart(
+            Test.ChatDirectory / "restart.json",
+            {.ScenePath = std::string(YardPath), .FastRestartPath = platform::PathToUtf8(Kept)}
+        )
+    );
 
     SECTION("the next run goes on where this one was") {
         Test.OpenEditor(Config);

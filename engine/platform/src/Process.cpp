@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <csignal>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -232,6 +233,15 @@ bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::millisecon
     return Waited == WAIT_OBJECT_0;
 }
 
+void StopProcess(std::uint32_t ProcessIdentifier) {
+    HANDLE Process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, ProcessIdentifier);
+    if (Process != nullptr) {
+        TerminateProcess(Process, 1);
+        WaitForSingleObject(Process, 10000);
+        CloseHandle(Process);
+    }
+}
+
 std::string GetCurrentExecutablePath() {
     std::wstring Buffer(MAX_PATH, L'\0');
     for (;;) {
@@ -318,6 +328,12 @@ bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::millisecon
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     return true;
+}
+
+void StopProcess(std::uint32_t ProcessIdentifier) {
+    if (kill(static_cast<pid_t>(ProcessIdentifier), SIGKILL) == 0) {
+        static_cast<void>(WaitForProcessExit(ProcessIdentifier, std::chrono::seconds(10)));
+    }
 }
 
 std::string GetCurrentExecutablePath() {
