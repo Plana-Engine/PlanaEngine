@@ -75,7 +75,7 @@ struct Surface {
     const asset::SkeletonJointDescription& End =
         Child != Skeleton.Joints.end() ? *Child : Skeleton.Joints[static_cast<usize>(Last)];
     const core::Vec3 AlongM = PlaceM(End) - PlaceM(Skeleton.Joints[static_cast<usize>(First)]);
-    return -AlongM.y > 0.6f * glm::length(AlongM);
+    return glm::dot(AlongM, core::Axis::Up) < -0.6f * glm::length(AlongM);
 }
 
 // The strand of each joint, -1 for none. Hair and sleeves are left to the spring bones.
