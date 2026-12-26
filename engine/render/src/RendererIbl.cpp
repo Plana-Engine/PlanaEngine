@@ -124,11 +124,15 @@ void DrawBakeOnCubeFaces(
     }
 }
 
-SkyAtmospherePushConstants MakeSkyPush(const IblState& Ibl, const IblBakeInputs& Inputs) {
+SkyAtmospherePushConstants MakeSkyPush(
+    const IblState& Ibl,
+    const IblBakeInputs& Inputs,
+    const RenderSkyAtmosphereSettings& Atmosphere
+) {
     return SkyAtmospherePushConstants{
         .LightDirection = core::Vec4{Inputs.SunDirection, 0.0f},
         .GroundColor = core::Vec4{Inputs.GroundColor, 1.0f},
-        .HazeScale = Inputs.SkyAtmosphere->HazeScale,
+        .HazeScale = Atmosphere.HazeScale,
         .CameraRadiusKm = Inputs.CameraRadiusKm,
         .TransmittanceBindless = Ibl.SkyTransmittance.BindlessIndex,
         .MultiScatteringBindless = Ibl.SkyMultiScattering.BindlessIndex,
@@ -277,7 +281,7 @@ void Renderer::ImplState::DrawSkyRefreshStep(
     if (Refresh.Step == 0u) {
         Ibl.TablesRadiusKm.reset();
         if (Inputs.SkyAtmosphere) {
-            BakeSkyTables(Command, Inputs);
+            BakeSkyTables(Command, Inputs, *Inputs.SkyAtmosphere);
             Ibl.TablesRadiusKm = Inputs.CameraRadiusKm;
         }
         BakeSkyCube(Command, Cubes, Inputs);
@@ -288,8 +292,12 @@ void Renderer::ImplState::DrawSkyRefreshStep(
     }
 }
 
-void Renderer::ImplState::BakeSkyTables(rhi::CommandList& Command, const IblBakeInputs& Inputs) {
-    const SkyAtmospherePushConstants Push = MakeSkyPush(Ibl, Inputs);
+void Renderer::ImplState::BakeSkyTables(
+    rhi::CommandList& Command,
+    const IblBakeInputs& Inputs,
+    const RenderSkyAtmosphereSettings& Atmosphere
+) {
+    const SkyAtmospherePushConstants Push = MakeSkyPush(Ibl, Inputs, Atmosphere);
     const auto Draw = [&](const SampledTexture& Table, rhi::GraphicsPipelineHandle Pipeline, u32 Width, u32 Height) {
         Command.TextureTransition(Table.Texture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
         rhi::RenderingInfo Info{};
@@ -327,7 +335,8 @@ void Renderer::ImplState::BakeSkyCube(rhi::CommandList& Command, const SkyCubes&
         const u32 MipDimension = std::max(1u, Inputs.CubeSizes.SkyDimension >> Mip);
         Push.PanoramaCubeDimension = MipDimension;
         if (Inputs.SkyAtmosphere) {
-            DrawBakeOnCubeFaces(Command, Pipelines.SkyCubePipeline, Cube, Mip, MipDimension, MakeSkyPush(Ibl, Inputs));
+            const SkyAtmospherePushConstants SkyPush = MakeSkyPush(Ibl, Inputs, *Inputs.SkyAtmosphere);
+            DrawBakeOnCubeFaces(Command, Pipelines.SkyCubePipeline, Cube, Mip, MipDimension, SkyPush);
         } else {
             DrawBakeOnCubeFaces(Command, Pipelines.IblCubeBakePipeline, Cube, Mip, MipDimension, Push);
         }

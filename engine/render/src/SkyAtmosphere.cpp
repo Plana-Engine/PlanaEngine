@@ -14,8 +14,8 @@ constexpr f32 LightDiscRadius = 0.00465f;
 [[nodiscard]] core::Vec3 ExtinctionPerKm(f32 HeightKm, f32 HazeScale) noexcept {
     const f32 Haze = HazeScale * std::exp(-HeightKm / MieHeightKm);
     const f32 Ozone = std::max(0.0f, 1.0f - std::abs(HeightKm - OzoneCenterKm) / OzoneHalfWidthKm);
-    return RayleighScatteringPerKm * std::exp(-HeightKm / RayleighHeightKm) + core::Vec3{MieExtinctionPerKm * Haze} +
-        OzoneAbsorptionPerKm * Ozone;
+    return RayleighScatteringPerKm() * std::exp(-HeightKm / RayleighHeightKm) + core::Vec3{MieExtinctionPerKm * Haze} +
+        OzoneAbsorptionPerKm() * Ozone;
 }
 
 }  // namespace
