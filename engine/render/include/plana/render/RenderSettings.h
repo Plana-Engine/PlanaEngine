@@ -113,7 +113,7 @@ struct RenderWeatherSettings {
     // The light of a flash of lightning on the ground, exposed like SunIntensity; 0 when there is none.
     f32 LightningIlluminance = 0.0f;
     // Level, toward the lightning.
-    core::Vec3 LightningDirection{0.0f, 0.0f, -1.0f};
+    core::Vec3 LightningDirection = core::Axis::Forward;
     f32 LightningDistanceM = 1000.0f;
     u32 LightningSeed = 0;
 

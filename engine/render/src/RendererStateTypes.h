@@ -225,7 +225,7 @@ struct WeatherState {
     bool DrawsSkyCover = false;
     u64 SkyCoverFrame = 0;
     core::WorldPosition64 SkyCoverCenter{};
-    core::Vec3 SkyCoverFall{0.0f, -1.0f, 0.0f};
+    core::Vec3 SkyCoverFall = -core::Axis::Up;
     core::Mat4 SkyCoverViewProj{1.0f};
 };
 
