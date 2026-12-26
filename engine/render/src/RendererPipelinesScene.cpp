@@ -18,6 +18,7 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
             "DeformMeshCS",
             &Shaders::DeformMeshCs
         ),
+        Stage("SeaMesh", "SeaMesh.slang", "ComputeMain", ShaderStage::Compute, "SeaMeshCS", &Shaders::SeaMeshCs),
         Stage(
             "CullInstances",
             "CullInstances.slang",
@@ -106,6 +107,13 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             .ComputeShader = S.DeformMeshCs,
             .PushConstantBytes = sizeof(DeformPushConstants),
             .DebugName = "DeformMeshPipeline",
+        };
+    }));
+    Out.push_back(Compute("SeaMeshPipeline", &Pipes::SeaMeshPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.SeaMeshCs,
+            .PushConstantBytes = sizeof(SeaMeshPushConstants),
+            .DebugName = "SeaMeshPipeline",
         };
     }));
     Out.push_back(Compute("GpuCullInstancesPipeline", &Pipes::CullPipeline, [](const Shaders& S) {

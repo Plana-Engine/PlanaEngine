@@ -24,6 +24,7 @@ bool Renderer::ImplState::PlaceDeformedVertices(FrameState& F) {
     for (DeformPushConstants& Job : F.DeformJobs) {
         Job.OutputVertexBase = *OutputBase + Job.DeformedVertexBase;
     }
+    Sea.OutputVertexBase = *OutputBase + Sea.DeformedVertexBase;
     return true;
 }
 

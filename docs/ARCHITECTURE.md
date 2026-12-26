@@ -104,7 +104,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana::water` | Rivers, still water and the sea: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
 | `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water` |
 | `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
@@ -421,9 +421,19 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   수면을 그릴 메시도 `<키>/surface`로 함께 구우며, 정점의 Uv1이 속도(m/s)이고 정점 색의 파랑이 거품입니다.
   화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
   씬에는 지형과 같은 자리에 `RiverComponent`를, 흐르지 않는 물에는 `StillWaterComponent`를 놓고, 어느 자리의 수면·깊이·유속은 `water::FindWater`로 묻습니다.
+  강 옆의 땅과 물에 잠긴 물건은 구운 수면 높이까지 저절로 젖어 보입니다.
   물에 들어간 Dynamic 강체는 따로 설정하지 않아도 콜라이더 부피와 `MassKg`로 뜨거나 가라앉으므로, 뜨는 높이는 질량으로 정합니다.
   래그돌은 콜라이더가 몸보다 가늘어 부피 대신 사람의 밀도로 뜹니다.
   안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
+- **바다**: `SeaComponent`의 바람 세기와 바람이 분 거리로 파도를 정하고, `water::SeaWaves`가 틱마다 CPU에서 FFT로 수면을 한 번 계산합니다.
+  수면은 게임 시각만으로 정해져 리플레이와 되감기에서 같고, 부력은 `water::FindWater`로 그 수면을 읽습니다.
+  그리는 쪽은 파도를 따로 계산하지 않고 같은 수면을 텍스처로 올려, 카메라 둘레에서 촘촘하고 멀수록 성긴 격자를 컴퓨트 셰이더로 움직입니다.
+  밀물과 썰물은 바다 엔티티의 높이를 옮겨 만듭니다.
+- **해안**: 얕을수록 파도가 느려지는 것으로 각 자리에 파도가 닿는 시각을 쿠커가 바다 높이별로 구워 두고(`.shore.json`), 실행 중에는 그 시각만 읽어 부서지는 파도와 모래를 오르내리는 물을 만듭니다.
+  지형과 같은 자리에 `SeaShoreComponent`를 놓으며, 바람 파도는 얕은 곳에서 낮아집니다.
+  화면의 식(`SeaShore.slang`)과 부력의 식(`ShoreWaves.cpp`)은 같아야 하고, 테스트가 둘의 높이를 비교합니다.
+  물이 지나간 땅과 그 위의 물건은 재질을 따로 정하지 않아도 젖어 보입니다.
+- **물 표면의 모습**: 굴절·흡수·거품·물가·잔물결은 엔진 셰이더 모듈 `WaterSurface` 한 곳에 있고, 물마다의 셰이더는 기울기·흐름·거품·색만 넣어 줍니다.
 - **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplashComponent`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
@@ -477,6 +487,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
+| 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 
