@@ -40,7 +40,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 1600.0,
-        "texture": "engine://particles/textures/flame_4x4",
+        "texture": "engine://particles/textures/flame_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 20.0,
@@ -181,7 +181,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 3500.0,
-        "texture": "engine://particles/textures/spark_streak",
+        "texture": "engine://particles/textures/spark_streak.png",
         "velocity_stretch_sec": 0.05
       },
       "spawn": {

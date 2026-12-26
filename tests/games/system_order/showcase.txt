@@ -3,10 +3,14 @@ Gameplay gameplay.camera_rig
 Gameplay showcase.act_hero
     <- showcase.film_bench (After in showcase.act_hero)
     <- showcase.update_roster (After in showcase.act_hero)
+Gameplay showcase.age_units
+    <- showcase.choose_unit (After in showcase.age_units)
 Gameplay showcase.cast_toon_stage
     <- showcase.choose_toon_stage (After in showcase.cast_toon_stage)
-    <- showcase.film_hero (reads Transform)
+    <- showcase.film_unit (reads Transform)
 Gameplay showcase.choose_toon_stage
+Gameplay showcase.choose_unit
+    <- showcase.film_hero (reads Transform)
 Gameplay showcase.express_toon_stage
     <- showcase.film_toon_stage (After in showcase.express_toon_stage)
 Gameplay showcase.film_bench
@@ -16,6 +20,8 @@ Gameplay showcase.film_hero
     <- showcase.act_hero (After in showcase.film_hero)
 Gameplay showcase.film_toon_stage
     <- showcase.light_toon_stage (After in showcase.film_toon_stage)
+Gameplay showcase.film_unit
+    <- showcase.age_units (reads AgedUnit)
 Gameplay showcase.greet_hero
     <- showcase.update_roster (reads Roster, Hero)
 Gameplay showcase.light_bench

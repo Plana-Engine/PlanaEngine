@@ -42,7 +42,7 @@
         "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "emissive_nits": 24.0,
-        "texture": "game://particles/textures/petal",
+        "texture": "game://particles/textures/petal.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 9.0,
@@ -119,7 +119,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 12.0,
-        "texture": "game://particles/textures/mote"
+        "texture": "game://particles/textures/mote.png"
       },
       "spawn": {
         "rate_per_sec": 6.0

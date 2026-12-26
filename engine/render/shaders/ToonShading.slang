@@ -485,7 +485,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     float NoseLineMask = 0.0;
     float CheekBlushMask = 0.0;
-    float FaceShineMask = 0.0;
     if (Role == PartRoleFace && HasFaceFrame && Material.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
         float3 FaceUp = normalize(cross(FaceRight, FaceForward));
         float3 Lh = S.L - FaceUp * dot(S.L, FaceUp);
@@ -510,12 +509,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                 DebugColor = float3(BaseRampU, BaseRampU, BaseRampU);
             }
         }
-        const float4 FaceFeatures =
-            BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
-                .SampleLevel(S.Uv0, 0.0);
-        const float NoseViewGate = smoothstep(0.20, 0.65, dot(FaceForward, S.V));
-        FaceShineMask = (1.0 - FaceFeatures.a) * NoseViewGate;
         if ((Material.ToonFlags & ToonFlagFaceFeatureMap) != 0u) {
+            float4 FaceFeatures =
+                BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
+                    .SampleLevel(S.Uv0, 0.0);
+            float NoseViewGate = smoothstep(0.20, 0.65, dot(FaceForward, S.V));
             NoseLineMask = saturate(FaceFeatures.g) * NoseViewGate * saturate(Globals.GetFaceNoseLineStrength());
             CheekBlushMask = saturate(FaceFeatures.b);
         }
@@ -687,11 +685,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             Specular = float3(1.0, 1.0, 1.0) *
                        (Catchlight * Globals.ToonEyeParams.y * (1.0 - Globals.GetEyeLayersBlend()));
         }
-    } else if (Role == PartRoleFace || Role == PartRoleSkin) {
-        const float BodyShine = Role == PartRoleSkin ? smoothstep(0.3, 0.75, pow(saturate(dot(N, H)), 40.0)) * 0.6 : 0.0;
-        const float Shine = Globals.ToonSkinShineStrength * max(BodyShine, FaceShineMask) * lerp(0.3, 1.0, RampLit);
-        Specular = float3(Shine, Shine, Shine);
-    } else if (Role != PartRoleBrow) {
+    } else if (Role != PartRoleFace && Role != PartRoleSkin && Role != PartRoleBrow) {
         float NdotV = max(dot(N, S.V), 1e-4);
         float ClampedNdotL = saturate(NdotL);
         float NdotH = saturate(dot(N, H));

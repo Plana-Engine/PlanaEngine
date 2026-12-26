@@ -23,7 +23,7 @@ constexpr u32 EffectRecordingSec = 3;
     std::vector<std::string> Textures;
     for (const std::string_view Folder : {"game://particles/textures", "engine://particles/textures"}) {
         for (const std::string& File : Vfs.ListFiles(Folder, ".png", true)) {
-            Textures.push_back(File.substr(0, File.size() - std::string_view(".png").size()));
+            Textures.push_back(File);
         }
     }
     return Textures;
@@ -34,8 +34,7 @@ constexpr u32 EffectRecordingSec = 3;
 bool EditorSession::ImplState::ReadOpenEffect() {
     const std::string Path = Editor.RuntimePtr->FindOpenParticleEffect();
     if (Path != Effect.Path) {
-        Effect.Path = Path;
-        Effect.SelectedEmitter.clear();
+        Effect = OpenParticleEffect{.Path = Path};
         Particles.Close();
     }
     if (Path.empty()) {
@@ -43,8 +42,10 @@ bool EditorSession::ImplState::ReadOpenEffect() {
     }
     core::Result<runtime::ParticleEffectState> State = Editor.RuntimePtr->ReadParticleEffect(Path);
     if (!State) {
-        return false;
+        Effect.Problem = State.error().Message;
+        return true;
     }
+    Effect.Problem.clear();
     if (!Particles.IsOpen()) {
         Particles.Open(
             runtime::Runtime::DescribeParticleEffectValues(),
@@ -66,6 +67,10 @@ void EditorSession::ImplState::UpdateEffectRows() {
     State.CanAdd = false;
     State.CanOpenPrefab = false;
     State.Title = std::string(std::string_view(Effect.Path).substr(Effect.Path.find_last_of('/') + 1u));
+    if (!Effect.Problem.empty()) {
+        State.Note = Effect.Problem;
+        return;
+    }
     State.Note = Editor.Translate(Effect.Unsaved ? "editor.effect.unsaved_note" : "editor.asset.particle");
     Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Play, Editor.Translate("editor.effect.play"));
     const agent::SceneRecorder& Recorder = Editor.Commands->GetRecorder();
@@ -115,6 +120,8 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
                 OpenDialog(EditorDialog::AddComponent);
             }
             return;
+        case FieldButton::Pick:
+            return;  // only a humanoid bone has it
     }
 }
 

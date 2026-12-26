@@ -240,7 +240,6 @@ struct AssetImportJob {
     AssetImportKind Kind = AssetImportKind::Model;
     std::string Name;
     std::string Key;
-    std::string ContentPath;
     std::string AssetPhysical;
     std::string CookedManifest;
     std::string PrefabPath;
@@ -313,8 +312,7 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     const bool HasCompanions = Job.Extension == ".gltf" || Job.Extension == ".fbx";
     const std::string AssetFile = HasCompanions ? std::format("{}/{}{}", Target, Job.Name, Job.Extension)
                                                 : std::format("{}{}", Target, Job.Extension);
-    Job.ContentPath = AssetFile.substr(GamePrefix.size());
-    Job.Key = runtime::FindGameCookKey(Job.ContentPath).value_or(Target);
+    Job.Key = AssetFile;
     Job.AssetPhysical = Vfs.ResolveMountedWritePath(AssetFile);
     Job.CookedManifest = Vfs.ResolveMountedWritePath(runtime::GameAssetManifestPath);
     if (Job.AssetPhysical.empty() || Job.CookedManifest.empty()) {
@@ -354,26 +352,9 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     return Job;
 }
 
-// Files that differ only in their extension (rock.png, rock.jpg, rock.material.json) are cooked under one key.
-[[nodiscard]] std::vector<std::filesystem::path> ListFilesCookedAs(const AssetImportJob& Job) {
-    const std::string ContentFolder = Job.ContentPath.substr(0, Job.ContentPath.rfind('/') + 1u);
-    std::vector<std::filesystem::path> Files;
-    std::error_code Error;
-    for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(
-             platform::Utf8ToPath(Job.AssetPhysical).parent_path(),
-             std::filesystem::directory_options::skip_permission_denied,
-             Error
-         )) {
-        if (runtime::FindGameCookKey(ContentFolder + platform::PathToUtf8(Entry.path().filename())) == Job.Key) {
-            Files.push_back(Entry.path());
-        }
-    }
-    return Files;
-}
-
 core::Result<void> CheckImportIsNew(const AssetImportJob& Job) {
     std::error_code Error;
-    std::vector<std::filesystem::path> MustBeNew = ListFilesCookedAs(Job);
+    std::vector<std::filesystem::path> MustBeNew;
     for (const auto& [From, To] : Job.Copies) {
         if (!std::filesystem::is_regular_file(From, Error)) {
             return core::Fail(
@@ -434,7 +415,8 @@ void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Coo
         if (!Names.empty()) {
             PLANA_LOG_WARN(
                 "'{}' has no bone found for {}, so humanoid clips do not play right on it. If it is a person, name "
-                "its bones in {}.cook.json: {{\"humanoid_bones\": {{\"leftHand\": \"<bone in the model>\"}}}}",
+                "its bones with humanoid_save, or in {}.cook.json: {{\"humanoid_bones\": {{\"leftHand\": "
+                "\"<joint>\"}}}}",
                 Job.Key,
                 Names,
                 Job.Key

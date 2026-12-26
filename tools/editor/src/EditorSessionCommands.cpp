@@ -457,15 +457,7 @@ void EditorSession::ImplState::DeleteSelected() {
     );
 }
 
-void EditorSession::ImplState::FocusSelection() {
-    // While playing, F belongs to the game (and the game camera draws the view).
-    if (!Editor.RuntimePtr->GetViewerCameraInfo().Enabled) {
-        return;
-    }
-    if (!Editor.RuntimePtr->GetWorld().IsAlive(Editor.Selection.GetActive())) {
-        Editor.StatusBanner = Editor.Translate("editor.status.select_first");
-        return;
-    }
+std::optional<runtime::EntityBounds> EditorSession::ImplState::MeasureSelectedBounds() const {
     std::optional<runtime::EntityBounds> Bounds;
     for (const world::EntityId& Entity : Editor.Selection.GetAll()) {
         const std::optional<runtime::EntityBounds> One = runtime::MeasureEntityBounds(
@@ -480,6 +472,19 @@ void EditorSession::ImplState::FocusSelection() {
             ? runtime::EntityBounds{.Min = glm::min(Bounds->Min, One->Min), .Max = glm::max(Bounds->Max, One->Max)}
             : *One;
     }
+    return Bounds;
+}
+
+void EditorSession::ImplState::FocusSelection() {
+    // While playing, F belongs to the game (and the game camera draws the view).
+    if (!Editor.RuntimePtr->GetViewerCameraInfo().Enabled) {
+        return;
+    }
+    if (!Editor.RuntimePtr->GetWorld().IsAlive(Editor.Selection.GetActive())) {
+        Editor.StatusBanner = Editor.Translate("editor.status.select_first");
+        return;
+    }
+    const std::optional<runtime::EntityBounds> Bounds = MeasureSelectedBounds();
     if (!Bounds.has_value()) {
         Editor.StatusBanner = Editor.Translate("editor.status.focus_no_position");
         return;

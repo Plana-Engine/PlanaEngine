@@ -5,9 +5,11 @@
 #include <cstdio>
 #include <format>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <span>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -18,8 +20,10 @@
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
@@ -550,6 +554,37 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
 }
 
+void ExtractParticleLight(
+    render::RenderScene& Scene,
+    const particles::ParticleEffectInstance& Instance,
+    usize EmitterIndex,
+    f32 Exposure
+) {
+    const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[EmitterIndex];
+    const particles::ParticleEmitterState& State = Instance.States[EmitterIndex];
+    const f32 LifeFraction = State.SinceSpawnSec / std::max(Emitter.Lifetime.Sec.Max, 0.01f);
+    if (State.SpawnedTotal == 0u || LifeFraction >= 1.0f) {
+        return;
+    }
+    const core::Vec4 Color = Emitter.Color.Color.Max * Emitter.ColorOverLife.Color.Evaluate(LifeFraction);
+    const f32 IntensityLm = Emitter.Render.IntensityLm * Color.a;
+    if (!(IntensityLm > 0.0f)) {
+        return;
+    }
+    Scene.LocalLights.push_back(
+        render::RenderLocalLight{
+            .Type = render::RenderLocalLightType::Point,
+            .WorldPosition = Instance.Origin.Translated(Instance.Axis * Emitter.Render.ForwardOffsetM),
+            .Direction = Instance.Axis,
+            .Color = core::Vec3{Color},
+            .Intensity = world::light_units::CandelaFromLumens(IntensityLm) *
+                world::light_units::WeightedExposure(Exposure, Emitter.Render.ExposureWeight),
+            .RangeM = Emitter.Render.RangeM,
+            .CastShadows = Emitter.Render.CastShadows,
+        }
+    );
+}
+
 void ExtractInstanceParticles(
     render::RenderScene& Scene,
     const particles::ParticleEffectInstance& Instance,
@@ -557,12 +592,24 @@ void ExtractInstanceParticles(
 ) {
     for (usize Index = 0; Index < Instance.States.size(); ++Index) {
         const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
+        if (Emitter.Render.Type == particles::ParticleRendererType::Light) {
+            ExtractParticleLight(Scene, Instance, Index, Exposure);
+            continue;
+        }
+        const f32 GlowExposure = world::light_units::WeightedExposure(Exposure, Emitter.Render.ExposureWeight);
         render::RenderParticleEmitter Out{
             .Key = Instance.States[Index].RenderKey,
+            .EffectKey = Instance.States.front().RenderKey,
             .MaxParticles = Emitter.MaxParticles,
             .Origin = Instance.Origin,
+            .Axis = Instance.Axis,
+            .MovesWithEffect = Emitter.MovesWithEffect,
+            .SpawnsContinuously = Emitter.Spawn.RatePerSec > 0.0f,
             .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value,
+            .ConeInnerHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.InnerAngleDeg).Value,
             .SpawnSphereRadiusM = std::max(Emitter.SpawnSphere.RadiusM, 0.0f),
+            .SpawnRingRadiusM = Emitter.SpawnRing.RadiusM,
+            .SpawnRingWidthM = Emitter.SpawnRing.WidthM,
             .SpeedMps = core::Vec2{Emitter.ConeVelocity.SpeedMps.Min, Emitter.ConeVelocity.SpeedMps.Max},
             .LifetimeSec = core::Vec2{Emitter.Lifetime.Sec.Min, Emitter.Lifetime.Sec.Max},
             .SizeM = core::Vec2{Emitter.Size.M.Min, Emitter.Size.M.Max},
@@ -572,6 +619,9 @@ void ExtractInstanceParticles(
             .DragPerSec = std::max(Emitter.Drag.PerSec, 0.0f),
             .TurbulenceStrengthMps2 = std::max(Emitter.Turbulence.StrengthMps2, 0.0f),
             .TurbulenceScaleM = Emitter.Turbulence.ScaleM,
+            .VortexPullMps2 = Emitter.Vortex.PullMps2,
+            .VortexSwirlMps2 = Emitter.Vortex.SwirlMps2,
+            .VortexEndRadiusM = Emitter.Vortex.EndRadiusM,
             .DepthCollision = Emitter.DepthCollision.Enabled,
             .CollisionBounce = Emitter.DepthCollision.Bounce,
             .CollisionFriction = Emitter.DepthCollision.Friction,
@@ -587,25 +637,36 @@ void ExtractInstanceParticles(
                     core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Min}).Value,
                     core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Max}).Value,
                 },
-            .EmissiveScale = std::max(Emitter.Render.EmissiveNits, 0.0f) * Exposure,
+            .EmissiveScale = std::max(Emitter.Render.EmissiveNits, 0.0f) * GlowExposure,
             .Lit = Emitter.Render.Lighting == particles::ParticleLighting::Lit,
             .Additive = Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive,
             .RefractionStrength = Emitter.Render.RefractionStrength,
-            .TexturePath = Emitter.Render.Texture.GetPath(),
+            .TexturePath = Emitter.Render.SixWayLight.PositiveTexture.IsSet()
+                ? Emitter.Render.SixWayLight.PositiveTexture.GetPath()
+                : Emitter.Render.Texture.GetPath(),
+            .SixWayNegativePath = Emitter.Render.SixWayLight.NegativeTexture.GetPath(),
+            .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadow, 0.0f),
+            .ShadesEffect = Emitter.Render.SixWayLight.ShadesEffect,
             .FlipbookColumns = Emitter.Render.Flipbook.Columns,
             .FlipbookRows = Emitter.Render.Flipbook.Rows,
+            .FlipbookMotionPath = Emitter.Render.Flipbook.MotionTexture.GetPath(),
             .FlipbookFramesPerSec = Emitter.Render.Flipbook.FramesPerSec,
             .FlipbookRandomStartFrame = Emitter.Render.Flipbook.RandomStartFrame,
+            .FlipbookSkipFrames = Emitter.Render.Flipbook.SkipFrames,
             .StandingHeightRatio = std::max(Emitter.Render.Standing.HeightRatio, 0.0f),
+            .FacesEffect = Emitter.Render.Facing == particles::ParticleFacing::Effect,
             .VelocityStretchSec = std::max(Emitter.Render.VelocityStretchSec, 0.0f),
             .UvScrollPerSec = Emitter.Render.UvScroll,
             .AlphaMaskPath = Emitter.Render.AlphaMask.GetPath(),
+            .EmissionTexturePath = Emitter.Render.EmissionTexture.GetPath(),
             .DistortionTexturePath = Emitter.Render.UvDistortion.Texture.GetPath(),
             .DistortionStrength = Emitter.Render.UvDistortion.Strength,
             .DistortionScrollPerSec = Emitter.Render.UvDistortion.Scroll,
             .DissolveTexturePath = Emitter.Dissolve.Enabled ? Emitter.Dissolve.Texture.GetPath() : std::string{},
             .DissolveEdgeWidth = Emitter.Dissolve.EdgeWidth,
-            .DissolveEdgeRadiance = Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * Exposure),
+            .DissolveAligned = Emitter.Dissolve.Aligned,
+            .DissolveEdgeRadiance =
+                Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * GlowExposure),
             .Ribbon = Emitter.Render.Type == particles::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.Render.SortPriority,
             .MeshPath = Emitter.Render.Type == particles::ParticleRendererType::Mesh ? Emitter.Render.Mesh.GetPath()
@@ -725,15 +786,15 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 const bool Checker = (Material.MaterialAssetPath.GetPath() == asset::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
-                    Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
+                    Object.MaterialOverridePath = core::StringId::FromText(Material.MaterialAssetPath.GetPath());
                     Object.WaitForAssetLoad = WaitForAssets;
                 }
                 PopulatePreviousTransform(Object, 0u);
-                Scene.Objects.push_back(std::move(Object));
+                Scene.Objects.push_back(Object);
                 return;
             }
 
-            Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
+            Object.MaterialOverridePath = core::StringId::FromText(Material.MaterialAssetPath.GetPath());
             Object.WaitForAssetLoad = WaitForAssets;
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
@@ -751,18 +812,18 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                         continue;
                     }
                     render::RenderObject NodeObject = Object;
-                    NodeObject.CookedMeshPath = Node.MeshLogicalPath;
+                    NodeObject.CookedMeshPath = core::StringId::FromText(Node.MeshLogicalPath);
                     NodeObject.HasLocalMatrix = true;
                     NodeObject.LocalMatrix = Node.LocalToModel;
                     PopulatePreviousTransform(NodeObject, SubNodeIndex++);
-                    CookedMeshObjects.push_back(std::move(NodeObject));
+                    CookedMeshObjects.push_back(NodeObject);
                 }
                 return;
             }
 
-            Object.CookedMeshPath = Mesh.MeshAssetPath.GetPath();
+            Object.CookedMeshPath = core::StringId::FromText(Mesh.MeshAssetPath.GetPath());
             PopulatePreviousTransform(Object, 0u);
-            CookedMeshObjects.push_back(std::move(Object));
+            CookedMeshObjects.push_back(Object);
         }
     );
     Scene.Objects.insert(
@@ -771,13 +832,6 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
         std::make_move_iterator(CookedMeshObjects.end())
     );
 }
-
-struct SharedBonePaletteSlice {
-    bool HasPalette = false;
-    u32 Offset = 0;
-    u32 PreviousOffset = 0;
-    u32 Count = 0;
-};
 
 core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alpha) {
     const core::Vec3 ScaleA{
@@ -810,56 +864,18 @@ core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alp
     return Blended;
 }
 
-std::span<const core::Mat4> ResolveDrawPalette(
+// The matrices to blend from while a frame lies between two ticks. Empty when the latest ones are drawn as they are.
+std::span<const core::Mat4> FindTickStartMatrices(
     const RenderExtractContext& Context,
     world::EntityId PoseOwner,
-    std::span<const core::Mat4> Current,
-    std::vector<core::Mat4>& Scratch
+    usize JointCount
 ) {
     const auto* Previous = world::TryGetTickBefore(Context.ActiveWorld, Context.Time, PoseOwner);
-    if (Previous == nullptr || Previous->SkinningMatrices.size() != Current.size() ||
+    if (Previous == nullptr || Previous->SkinningMatrices.size() != JointCount ||
         world::AppearedSince(Previous, Context.ActiveWorld, PoseOwner)) {
-        return Current;
+        return {};
     }
-    const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
-    Scratch.resize(Current.size());
-    for (usize Joint = 0; Joint < Current.size(); ++Joint) {
-        Scratch[Joint] = BlendSkinningMatrix(Previous->SkinningMatrices[Joint], Current[Joint], Alpha);
-    }
-    return Scratch;
-}
-
-SharedBonePaletteSlice AcquireSharedPalette(
-    RenderExtractContext& Context,
-    render::MotionHistoryCache& Motion,
-    std::unordered_map<u64, SharedBonePaletteSlice>& SharedPalettesByOwner,
-    world::EntityId OwnerEntity
-) {
-    render::RenderScene& Scene = Context.Scene;
-
-    const u64 OwnerKey = OwnerEntity.Pack64();
-    if (const auto Found = SharedPalettesByOwner.find(OwnerKey); Found != SharedPalettesByOwner.end()) {
-        return Found->second;
-    }
-    SharedBonePaletteSlice Slice{};
-    std::vector<core::Mat4> BlendedPalette;
-    const std::span<const core::Mat4> Palette = ResolveDrawPalette(
-        Context,
-        OwnerEntity,
-        anim::FindSkinningPalette(Context.ActiveWorld, OwnerEntity),
-        BlendedPalette
-    );
-    if (!Palette.empty()) {
-        Slice.HasPalette = true;
-        Slice.Offset = static_cast<u32>(Scene.BoneMatrices.size());
-        Slice.Count = static_cast<u32>(Palette.size());
-        Scene.BoneMatrices.insert(Scene.BoneMatrices.end(), Palette.begin(), Palette.end());
-
-        Slice.PreviousOffset = static_cast<u32>(Scene.PreviousBoneMatrices.size());
-        Motion.TrackBonePalette(OwnerKey, Palette, Scene.PreviousBoneMatrices);
-    }
-    SharedPalettesByOwner.emplace(OwnerKey, Slice);
-    return Slice;
+    return Previous->SkinningMatrices;
 }
 
 struct PoseSource {
@@ -1029,9 +1045,6 @@ void RecordMorphWeights(
     u64 PoseKey,
     std::span<const anim::ActiveMorphWeightEntry> Morphs
 ) {
-    if (!Motion.NeedsMorphWeights(PoseKey)) {
-        return;
-    }
     std::vector<render::MotionMorphWeight> Recorded;
     Recorded.reserve(Morphs.size());
     for (const anim::ActiveMorphWeightEntry& Morph : Morphs) {
@@ -1047,89 +1060,14 @@ void RecordMorphWeights(
     Motion.RecordMorphWeights(PoseKey, std::move(Recorded));
 }
 
-// Each mesh of the model once; the mesh itself when the path names one mesh.
-[[nodiscard]] std::vector<std::string_view> ListMeshPaths(const asset::AssetManager& Assets, std::string_view Path) {
-    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(Path);
-    if (Model == nullptr || Model->Nodes.empty()) {
-        return {Path};
-    }
-    std::vector<std::string_view> Paths;
-    for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
-        const std::string_view Mesh = Node.MeshLogicalPath;
-        if (!Mesh.empty() && !std::ranges::contains(Paths, Mesh)) {
-            Paths.push_back(Mesh);
-        }
-    }
-    return Paths;
-}
+struct SkinnedDraw {
+    world::EntityId Entity;
+    const world::MeshComponent* Mesh = nullptr;
+    PoseSource Pose;
+};
 
-void AppendSkinnedMeshObjects(
-    RenderExtractContext& Context,
-    render::MotionHistoryCache& Motion,
-    const ToonComponent& SceneToon,
-    std::unordered_map<u64, SharedBonePaletteSlice>& SharedPalettesByOwner,
-    world::EntityId Entity,
-    const world::GlobalTransformComponent& Transform,
-    const world::MeshComponent& Mesh,
-    const anim::SkinnedMeshComponent& SkeletonMesh
-) {
-    PLANA_PROFILE_SCOPE("RenderExtract::BuildSkeletalRenderObjects");
-    if (!Mesh.MeshAssetPath.IsSet()) {
-        return;
-    }
-    const std::optional<PoseSource> Pose = FindPoseSource(Context, Entity, Transform, Mesh, SkeletonMesh);
-    if (!Pose) {
-        return;
-    }
-    const u64 PoseKey = Pose->Owner.Pack64();
-    const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
-    const auto* const Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Pose->Owner);
-
-    render::RenderObject Part{};
-    Part.EntityId = Entity.Pack64();
-    Part.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
-    Part.WorldPosition = Pose->Transform.Position;
-    Part.Rotation = Pose->Transform.Rotation;
-    Part.Scale = Pose->Transform.Scale;
-    Part.TintColor = Material.TintColor;
-    Part.ShaderParams = Material.ShaderParams;
-    Part.UvScale = Material.UvScale;
-    Part.CastShadows = Mesh.CastShadows;
-    Part.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
-    Part.WaitForAssetLoad = Context.WaitForAssets;
-    Part.BoundsRadiusOverride = Ragdoll != nullptr ? Ragdoll->GetDrawBoundsRadiusM() : 0.0f;
-    Part.LodBias = Context.RenderParams.MeshLodDistanceScale;
-    Part.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
-    Part.CharacterEntityId = PoseKey;
-    Part.FaceRadius = SceneToon.Face.RadiusM;
-    SetFaceFrame(Context, SceneToon.Face, *Pose, Part);
-    const SharedBonePaletteSlice Palette = AcquireSharedPalette(Context, Motion, SharedPalettesByOwner, Pose->Owner);
-    if (Palette.HasPalette) {
-        Part.HasSkinning = true;
-        Part.BonePaletteOffset = Palette.Offset;
-        Part.PreviousBonePaletteOffset = Palette.PreviousOffset;
-        Part.BoneCount = Palette.Count;
-    }
-
-    const auto Morphs = anim::FindActiveMorphWeights(Context.ActiveWorld, Pose->Owner);
-    const std::vector<render::MotionMorphWeight>* const PreviousMorphs = Motion.FindPreviousMorphWeights(PoseKey);
-    RecordMorphWeights(Motion, PoseKey, Morphs);
-    u32 PartIndex = 0;
-    for (const std::string_view MeshPath : ListMeshPaths(Context.Assets, Mesh.MeshAssetPath.GetPath())) {
-        render::RenderObject Object = Part;
-        Object.CookedMeshPath = std::string(MeshPath);
-        AppendSkinnedPartMorphs(Context.Scene, MeshPath, Morphs, PreviousMorphs, Object);
-        Motion.TrackObject(Object, PartIndex++);
-        Context.Scene.Objects.push_back(std::move(Object));
-    }
-}
-
-void ExtractSkinnedMeshes(
-    RenderExtractContext& Context,
-    render::MotionHistoryCache& Motion,
-    const ToonComponent& SceneToon
-) {
-    std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
+std::vector<SkinnedDraw> ListSkinnedDraws(const RenderExtractContext& Context) {
+    std::vector<SkinnedDraw> Draws;
     Context.ActiveWorld.Each<
         world::GlobalTransformComponent,
         world::MeshComponent,
@@ -1139,20 +1077,172 @@ void ExtractSkinnedMeshes(
                                               const world::MeshComponent& Mesh,
                                               const anim::SkinnedMeshComponent& SkeletonMesh,
                                               const world::GlobalVisibilityComponent& Visibility) {
-        if (!Visibility.Visible) {
+        if (!Visibility.Visible || !Mesh.MeshAssetPath.IsSet()) {
             return;
         }
-        AppendSkinnedMeshObjects(
-            Context,
-            Motion,
-            SceneToon,
-            SharedPalettesByOwner,
-            Entity,
-            Transform,
-            Mesh,
-            SkeletonMesh
-        );
+        const std::optional<PoseSource> Pose = FindPoseSource(Context, Entity, Transform, Mesh, SkeletonMesh);
+        if (Pose.has_value() && !anim::FindSkinningPalette(Context.ActiveWorld, Pose->Owner).empty()) {
+            Draws.push_back(SkinnedDraw{.Entity = Entity, .Mesh = &Mesh, .Pose = *Pose});
+        }
     });
+    return Draws;
+}
+
+// Several meshes may show one pose; it is listed once.
+std::vector<world::EntityId> ListPoseOwners(std::span<const SkinnedDraw> Draws) {
+    std::vector<world::EntityId> Owners;
+    Owners.reserve(Draws.size());
+    for (const SkinnedDraw& Draw : Draws) {
+        Owners.push_back(Draw.Pose.Owner);
+    }
+    std::ranges::sort(Owners, {}, &world::EntityId::Pack64);
+    const auto Repeated = std::ranges::unique(Owners);
+    Owners.erase(Repeated.begin(), Repeated.end());
+    return Owners;
+}
+
+void ExtractBonePalettes(
+    RenderExtractContext& Context,
+    render::MotionHistoryCache& Motion,
+    std::span<const world::EntityId> PoseOwners
+) {
+    PLANA_PROFILE_SCOPE("RenderExtract::ExtractBonePalettes");
+    struct Blend {
+        std::span<const core::Mat4> From;
+        std::span<const core::Mat4> To;
+    };
+    std::vector<Blend> Blends;
+    Blends.reserve(PoseOwners.size());
+    const std::shared_ptr<render::BonePaletteList> Palettes = Motion.TakeBonePalettes();
+    Palettes->Slices.clear();
+    u32 MatrixCount = 0;
+    for (const world::EntityId Owner : PoseOwners) {
+        const std::span<const core::Mat4> Latest = anim::FindSkinningPalette(Context.ActiveWorld, Owner);
+        const auto Count = static_cast<u32>(Latest.size());
+        Palettes->Slices.push_back({.PoseKey = Owner.Pack64(), .Offset = MatrixCount, .Count = Count});
+        Blends.push_back({.From = FindTickStartMatrices(Context, Owner, Count), .To = Latest});
+        MatrixCount += Count;
+    }
+    Palettes->Matrices.resize(MatrixCount);
+
+    const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
+    const auto WriteRange = [&](u32 Begin, u32 End) {
+        for (u32 Pose = Begin; Pose < End; ++Pose) {
+            const auto& [From, To] = Blends[Pose];
+            const auto Out = std::span(Palettes->Matrices).subspan(Palettes->Slices[Pose].Offset, To.size());
+            if (From.empty()) {
+                std::ranges::copy(To, Out.begin());
+                continue;
+            }
+            for (usize Joint = 0; Joint < To.size(); ++Joint) {
+                Out[Joint] = BlendSkinningMatrix(From[Joint], To[Joint], Alpha);
+            }
+        }
+    };
+    constexpr u32 PosesPerJob = 32;
+    core::JobSystem& Jobs = Context.ActiveWorld.GetResource<core::JobSystem>();
+    const auto PoseCount = static_cast<u32>(Blends.size());
+    if (PoseCount > PosesPerJob && Jobs.IsInitialized()) {
+        Jobs.Wait(Jobs.ParallelFor(PoseCount, PosesPerJob, WriteRange));
+    } else {
+        WriteRange(0u, PoseCount);
+    }
+    Context.Scene.BonePalettes = Palettes;
+    Context.Scene.PreviousBonePalettes = Motion.GetPreviousBonePalettes();
+}
+
+void SetBonePalette(const render::RenderScene& Scene, u64 PoseKey, render::RenderObject& Object) {
+    const render::BonePaletteSlice* const Palette = Scene.BonePalettes->Find(PoseKey);
+    if (Palette == nullptr || Palette->Count == 0u) {
+        return;
+    }
+    Object.HasSkinning = true;
+    Object.BonePaletteOffset = Palette->Offset;
+    Object.BoneCount = Palette->Count;
+    const render::BonePaletteSlice* const Previous =
+        Scene.PreviousBonePalettes != nullptr ? Scene.PreviousBonePalettes->Find(PoseKey) : nullptr;
+    if (Previous != nullptr && Previous->Count == Palette->Count) {
+        Object.PreviousBonePaletteOffset = Previous->Offset;
+    }
+}
+
+// Visits each mesh of the model once; the mesh itself when the path names one mesh.
+template <typename Visitor>
+void EachMeshPath(const asset::AssetManager& Assets, std::string_view Path, Visitor&& Visit) {
+    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(Path);
+    if (Model == nullptr || Model->Nodes.empty()) {
+        Visit(Path);
+        return;
+    }
+    for (auto Node = Model->Nodes.begin(); Node != Model->Nodes.end(); ++Node) {
+        const std::string& Mesh = Node->MeshLogicalPath;
+        const auto Same = std::ranges::find(Model->Nodes, Mesh, &asset::CookedModelNodeDescription::MeshLogicalPath);
+        if (!Mesh.empty() && Same == Node) {
+            Visit(std::string_view(Mesh));
+        }
+    }
+}
+
+void AppendSkinnedMeshObjects(
+    RenderExtractContext& Context,
+    render::MotionHistoryCache& Motion,
+    const ToonComponent& SceneToon,
+    const SkinnedDraw& Draw
+) {
+    const PoseSource& Pose = Draw.Pose;
+    const u64 PoseKey = Pose.Owner.Pack64();
+    const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Draw.Entity);
+    const auto* const Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Pose.Owner);
+
+    render::RenderObject Part{};
+    Part.EntityId = Draw.Entity.Pack64();
+    Part.MaterialOverridePath = core::StringId::FromText(Material.MaterialAssetPath.GetPath());
+    Part.WorldPosition = Pose.Transform.Position;
+    Part.Rotation = Pose.Transform.Rotation;
+    Part.Scale = Pose.Transform.Scale;
+    Part.TintColor = Material.TintColor;
+    Part.ShaderParams = Material.ShaderParams;
+    Part.UvScale = Material.UvScale;
+    Part.CastShadows = Draw.Mesh->CastShadows;
+    Part.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
+    Part.WaitForAssetLoad = Context.WaitForAssets;
+    Part.BoundsRadiusOverride = Ragdoll != nullptr ? Ragdoll->GetDrawBoundsRadiusM() : 0.0f;
+    Part.LodBias = Context.RenderParams.MeshLodDistanceScale;
+    Part.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
+    Part.CharacterEntityId = PoseKey;
+    Part.FaceRadius = SceneToon.Face.RadiusM;
+    SetFaceFrame(Context, SceneToon.Face, Pose, Part);
+    SetBonePalette(Context.Scene, PoseKey, Part);
+
+    const auto Morphs = anim::FindActiveMorphWeights(Context.ActiveWorld, Pose.Owner);
+    const std::vector<render::MotionMorphWeight>* const PreviousMorphs = Motion.FindPreviousMorphWeights(PoseKey);
+    u32 PartIndex = 0;
+    EachMeshPath(Context.Assets, Draw.Mesh->MeshAssetPath.GetPath(), [&](std::string_view MeshPath) {
+        render::RenderObject& Object = Context.Scene.Objects.emplace_back(Part);
+        Object.CookedMeshPath = core::StringId::FromText(MeshPath);
+        AppendSkinnedPartMorphs(Context.Scene, MeshPath, Morphs, PreviousMorphs, Object);
+        Motion.TrackObject(Object, PartIndex++);
+    });
+}
+
+void ExtractSkinnedMeshes(
+    RenderExtractContext& Context,
+    render::MotionHistoryCache& Motion,
+    const ToonComponent& SceneToon
+) {
+    PLANA_PROFILE_SCOPE("RenderExtract::ExtractSkinnedMeshes");
+    const std::vector<SkinnedDraw> Draws = ListSkinnedDraws(Context);
+    if (Draws.empty()) {
+        return;
+    }
+    const std::vector<world::EntityId> PoseOwners = ListPoseOwners(Draws);
+    ExtractBonePalettes(Context, Motion, PoseOwners);
+    for (const SkinnedDraw& Draw : Draws) {
+        AppendSkinnedMeshObjects(Context, Motion, SceneToon, Draw);
+    }
+    for (const world::EntityId Owner : PoseOwners) {
+        RecordMorphWeights(Motion, Owner.Pack64(), anim::FindActiveMorphWeights(Context.ActiveWorld, Owner));
+    }
 }
 
 // False while the mesh reaches past the view's edges, up to a view inside it. A mesh that is still loading has no size
@@ -1160,8 +1250,9 @@ void ExtractSkinnedMeshes(
 bool FitsInView(RenderExtractContext& Context, const render::RenderObject& Object) {
     // Just under the distance Runtime::FocusViewerCamera backs off to, so a focused mesh always fits.
     constexpr f32 FitDistanceRatio = 0.95f;
-    const asset::MeshLease Lease = Object.WaitForAssetLoad ? Context.Assets.LoadMeshSync(Object.CookedMeshPath)
-                                                           : Context.Assets.LoadMeshAsync(Object.CookedMeshPath);
+    const asset::MeshLease Lease = Object.WaitForAssetLoad
+        ? Context.Assets.LoadMeshSync(Object.CookedMeshPath.GetText())
+        : Context.Assets.LoadMeshAsync(Object.CookedMeshPath.GetText());
     const asset::MeshAssetPtr Mesh = Context.Assets.GetMesh(Lease.Get());
     if (Mesh == nullptr) {
         return false;
@@ -1178,8 +1269,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
         (Context.Time.SceneStarted && !ViewerCameraActive)) {
         return;
     }
-    constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera";
-    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://editor/models/editor_camera/mesh_0";
+    constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera/editor_camera.gltf";
     const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
@@ -1208,12 +1298,13 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
                         continue;
                     }
                     render::RenderObject& Part = Parts.emplace_back(BaseObject);
-                    Part.CookedMeshPath = Node.MeshLogicalPath;
+                    Part.CookedMeshPath = core::StringId::FromText(Node.MeshLogicalPath);
                     Part.HasLocalMatrix = true;
                     Part.LocalMatrix = Node.LocalToModel;
                 }
             } else {
-                Parts.emplace_back(BaseObject).CookedMeshPath = std::string(EditorCameraFallbackMeshPath);
+                Parts.emplace_back(BaseObject).CookedMeshPath =
+                    "engine://editor/models/editor_camera/editor_camera.gltf/mesh_0"_id;
             }
 
             if (!std::ranges::all_of(Parts, [&](const render::RenderObject& Part) {
@@ -1223,7 +1314,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
             }
             for (u32 PartIndex = 0; render::RenderObject& Part : Parts) {
                 Motion.TrackObject(Part, PartIndex++);
-                Context.Scene.Objects.push_back(std::move(Part));
+                Context.Scene.Objects.push_back(Part);
             }
         }
     );
@@ -1284,6 +1375,36 @@ void ResolveFrameView(RenderExtractWorld& World) {
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
 }
 
+// Look starts as the camera's own values. Volumes are read at the drawn camera, so the Editor's viewer camera shows
+// them.
+void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessComponent& Look) {
+    struct ActiveVolume {
+        const PostProcessVolumeComponent* Volume = nullptr;
+        f32 Weight = 0.0f;
+        core::Uuid Id;
+    };
+    std::vector<ActiveVolume> Active;
+    EachVisible<PostProcessVolumeComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const PostProcessVolumeComponent& Volume) {
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const f32 Weight = Volume.WeightAt(Transform, Context.Scene.Camera.WorldOrigin);
+            if (Weight > 0.0f) {
+                Active.push_back({.Volume = &Volume, .Weight = Weight, .Id = Context.ActiveWorld.GetUuid(Entity)});
+            }
+        }
+    );
+    // The Uuid only keeps equal priorities in one order between runs.
+    std::ranges::sort(Active, [](const ActiveVolume& Lhs, const ActiveVolume& Rhs) {
+        return std::tie(Lhs.Volume->Priority, Lhs.Id) < std::tie(Rhs.Volume->Priority, Rhs.Id);
+    });
+    for (const ActiveVolume& Entry : Active) {
+        Entry.Volume->BlendOver(Look, Entry.Weight);
+    }
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
@@ -1314,6 +1435,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<RenderTuningParams>();
     RegisterGraphicsSettingsTypes(TargetWorld);
     TargetWorld.RegisterComponent<PostProcessComponent>();
+    TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
@@ -1465,10 +1587,11 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .LightSourceMeshes = Extractor.LightSourceMeshes,
     };
 
-    const PostProcessComponent CameraPostProcess = SetUpCamera(Context);
+    PostProcessComponent Look = SetUpCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
+    BlendPostProcessVolumes(Context, Look);
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     Scene.CameraExposure = Exposure;
@@ -1479,9 +1602,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
-    CameraPostProcess.ApplyTo(Scene.PostProcess);
-    Extractor.LookLutCache
-        .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+    Look.ApplyTo(Scene.PostProcess);
+    Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
     Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 

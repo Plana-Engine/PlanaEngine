@@ -10,6 +10,7 @@
 #include "GpuAssetCacheState.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/SrgbTransfer.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 
@@ -19,24 +20,14 @@ namespace {
 
 constexpr u32 CheckerTextureDimension = 512;
 
-f32 SrgbToLinear(u8 Value) noexcept {
-    const f32 C = static_cast<f32>(Value) / 255.0f;
-    return C <= 0.04045f ? C / 12.92f : std::pow((C + 0.055f) / 1.055f, 2.4f);
-}
-
-u8 LinearToSrgb(f32 Linear) noexcept {
-    const f32 L = std::clamp(Linear, 0.0f, 1.0f);
-    const f32 C = L <= 0.0031308f ? L * 12.92f : 1.055f * std::pow(L, 1.0f / 2.4f) - 0.055f;
-    return static_cast<u8>(std::lround(C * 255.0f));
-}
-
 std::vector<std::vector<u8>> BuildCheckerMipChain() {
     constexpr u32 SquareTexels = CheckerTextureDimension / interop::CheckerSquaresPerUv;
     std::vector<f32> Linear(static_cast<usize>(CheckerTextureDimension) * CheckerTextureDimension);
     for (u32 Py = 0; Py < CheckerTextureDimension; ++Py) {
         for (u32 Px = 0; Px < CheckerTextureDimension; ++Px) {
             const bool Bright = (((Px / SquareTexels) + (Py / SquareTexels)) % 2u) == 0u;
-            Linear[static_cast<usize>(Py) * CheckerTextureDimension + Px] = SrgbToLinear(Bright ? 245u : 172u);
+            Linear[static_cast<usize>(Py) * CheckerTextureDimension + Px] =
+                core::SrgbByteToLinear(Bright ? 245u : 172u);
         }
     }
 
@@ -45,7 +36,7 @@ std::vector<std::vector<u8>> BuildCheckerMipChain() {
     while (true) {
         std::vector<u8>& Pixels = Mips.emplace_back(static_cast<usize>(Dimension) * Dimension * 4u, 255u);
         for (usize Index = 0; Index < Linear.size(); ++Index) {
-            const u8 Value = LinearToSrgb(Linear[Index]);
+            const u8 Value = core::LinearToSrgbByte(Linear[Index]);
             Pixels[Index * 4u + 0u] = Value;
             Pixels[Index * 4u + 1u] = Value;
             Pixels[Index * 4u + 2u] = Value;
@@ -296,6 +287,7 @@ bool GpuAssetCache::IsInitialized() const noexcept {
 void GpuAssetCache::BeginFrameUploads() {
     Impl->LastFrameUploadedBytes = Impl->FrameUploadedBytes;
     Impl->FrameUploadedBytes = 0;
+    ++Impl->FrameNumber;
     Impl->FreeRetiredArenaRanges();
 }
 
@@ -340,7 +332,7 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
     u32 Released = 0;
     std::erase_if(Impl->MeshesByPath, [&](const auto& Entry) {
         const CachedGpuMesh& Mesh = Entry.second;
-        if (IsKept(Entry.first, Mesh.LastUseMark)) {
+        if (IsKept(Entry.first.GetText(), Mesh.LastUseMark)) {
             for (const std::string& Path : Mesh.MaterialSlotPaths) {
                 Keep(Impl->MaterialsByPath, Path);
             }

@@ -34,7 +34,7 @@
           "parent": "hero_gear_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/cards/ember_lantern"
+          "image": "game://ui/ui_showcase/cards/ember_lantern.jpg"
         },
         "Node": {
           "height": "158px",
@@ -58,7 +58,7 @@
           "parent": "hero_gear_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/card_frame"
+          "image": "game://ui/ui_showcase/hero/card_frame.png"
         },
         "Node": {
           "height": "170px",
@@ -108,7 +108,7 @@
           "parent": "holder"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/heroes/mora"
+          "image": "game://ui/ui_showcase/heroes/mora.png"
         },
         "Node": {
           "height": "40px",
@@ -128,8 +128,8 @@
   "preview_item": {
     "current": true,
     "held": true,
-    "holder": "game://ui/ui_showcase/heroes/mora",
+    "holder": "game://ui/ui_showcase/heroes/mora.png",
     "name_key": "hero_gear.ember_lantern",
-    "picture": "game://ui/ui_showcase/cards/ember_lantern"
+    "picture": "game://ui/ui_showcase/cards/ember_lantern.jpg"
   }
 }

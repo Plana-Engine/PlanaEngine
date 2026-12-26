@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cmath>
 #include <numbers>
 #include <span>
 #include <string>
@@ -30,8 +29,7 @@ namespace {
     for (usize Index = 0; Index < Description.Colliders.size(); ++Index) {
         const asset::SpringBoneColliderDescription& Source = Description.Colliders[Index];
         const i32 JointIndex = ResolveRigJoint(Skeleton, Source.JointName, Source.JointIndex);
-        if (JointIndex < 0 || !std::isfinite(Source.Radius) || !core::IsFiniteVec3(Source.Offset) ||
-            !core::IsFiniteVec3(Source.Tail)) {
+        if (JointIndex < 0) {
             continue;
         }
         SpringBoneRigCollider Destination{};
@@ -88,21 +86,15 @@ void ResolveSpringChain(
     }
 }
 
-void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, SpringBoneSimJoint& Destination) {
-    Destination.HitRadius = std::isfinite(Source.HitRadius) ? std::max(0.0f, Source.HitRadius) : 0.0f;
-    Destination.Stiffness = std::isfinite(Source.Stiffness) ? std::max(0.0f, Source.Stiffness) : 0.0f;
-    Destination.GravityPower = std::isfinite(Source.GravityPower) ? Source.GravityPower : 0.0f;
-    const f32 DirectionLengthSquared = glm::dot(Source.GravityDirection, Source.GravityDirection);
-    Destination.GravityDirection = (std::isfinite(DirectionLengthSquared) && DirectionLengthSquared > 1.0e-12f)
-        ? (Source.GravityDirection / std::sqrt(DirectionLengthSquared))
-        : -core::Axis::Up;
-    Destination.DragForce = std::isfinite(Source.DragForce) ? std::clamp(Source.DragForce, 0.0f, 1.0f) : 0.5f;
+void CopyClampedJointParams(const asset::SpringBoneJointDescription& Source, SpringBoneSimJoint& Destination) {
+    Destination.HitRadius = std::max(0.0f, Source.HitRadius);
+    Destination.Stiffness = std::max(0.0f, Source.Stiffness);
+    Destination.GravityPower = Source.GravityPower;
+    Destination.GravityDirection = core::SafeNormalize(Source.GravityDirection, -core::Axis::Up);
+    Destination.DragForce = std::clamp(Source.DragForce, 0.0f, 1.0f);
     Destination.MaxAngleRad =
-        (std::isfinite(Source.MaxAngleRad) && Source.MaxAngleRad > 0.0f && Source.MaxAngleRad < std::numbers::pi_v<f32>)
-        ? Source.MaxAngleRad
-        : 0.0f;
-    Destination.PullTowardPose =
-        std::isfinite(Source.PullTowardPose) ? std::clamp(Source.PullTowardPose, 0.0f, 1.0f) : 0.0f;
+        (Source.MaxAngleRad > 0.0f && Source.MaxAngleRad < std::numbers::pi_v<f32>) ? Source.MaxAngleRad : 0.0f;
+    Destination.PullTowardPose = std::clamp(Source.PullTowardPose, 0.0f, 1.0f);
 }
 
 [[nodiscard]] bool AddSpringSimJoints(
@@ -115,7 +107,7 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
     SpringBoneRig& OutRig
 ) {
     const usize Count = Chain.size();
-    const bool HasVirtualTail = Count == Spring.Joints.size() && core::IsFiniteVec3(Spring.EndTailLocalOffset) &&
+    const bool HasVirtualTail = Count == Spring.Joints.size() &&
         glm::dot(Spring.EndTailLocalOffset, Spring.EndTailLocalOffset) > MinBoneLength * MinBoneLength;
     // A chain of rigid joints only turns as one piece at its first joint, and only when it can hit something.
     const bool TurnsAsOnePiece = RefCount > 0u && Count > 0u &&
@@ -153,7 +145,7 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
         );
         Destination.Locked = Locked;
         Destination.VirtualTailLocal = EndsInVirtualTail ? Spring.EndTailLocalOffset : core::Vec3{0.0f, 0.0f, 0.0f};
-        CopySanitizedJointParams(Source, Destination);
+        CopyClampedJointParams(Source, Destination);
         Destination.ColliderRefBegin = RefBegin;
         Destination.ColliderRefCount = RefCount;
         SimIndexOfJoint[Chain[Index]] = static_cast<i32>(OutRig.SimJoints.size());
@@ -343,7 +335,7 @@ void ComputeColliderAllowances(const std::vector<core::Mat4>& BindModel, SpringB
             const core::Vec3 Probe =
                 glm::mix(BindHead, BindTail, ClosestParamToSegment(BindHead, BindTail, PointA, PointB));
             const f32 Overlap = Joint.HitRadius - BindDistanceToCollider(BindModel, Collider, Probe);
-            OutRig.ColliderAllowances.push_back(std::isfinite(Overlap) ? std::max(0.0f, Overlap) : 0.0f);
+            OutRig.ColliderAllowances.push_back(std::max(0.0f, Overlap));
         }
     }
 }

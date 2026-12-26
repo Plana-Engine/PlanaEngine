@@ -43,7 +43,7 @@
           "parent": "hero_tab_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/star_here"
+          "image": "game://ui/ui_showcase/hero/star_here.png"
         },
         "Node": {
           "height": "72px",
@@ -91,7 +91,7 @@
           "parent": "hero_tab_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/star_there"
+          "image": "game://ui/ui_showcase/hero/star_there.png"
         },
         "Node": {
           "height": "20px",

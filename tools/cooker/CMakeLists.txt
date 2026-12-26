@@ -130,17 +130,17 @@ else()
 endif()
 
 set(_plana_stamps "")
-set(_plana_cook_keys "")
-# Cooks SOURCE (a path in content/) to engine://KEY.
-macro(_plana_cook_engine_asset SOURCE KEY)
+set(_plana_cooked_files "")
+# Cooks SOURCE (a path in content/) to engine://SOURCE.
+macro(_plana_cook_engine_asset SOURCE)
     plana_cook_asset(_plana_stamps
         SOURCE "${CMAKE_SOURCE_DIR}/content/${SOURCE}"
-        KEY "engine://${KEY}"
+        KEY "engine://${SOURCE}"
         COOKED_DIR "${_plana_cooked_dir}"
         STAMP_DIR "${_plana_stamp_dir}"
         DEPENDS ${ARGN}
     )
-    list(APPEND _plana_cook_keys "  \"${SOURCE}\": \"engine://${KEY}\"")
+    list(APPEND _plana_cooked_files "  \"${SOURCE}\"")
 endmacro()
 
 foreach(_plana_model IN ITEMS
@@ -157,45 +157,36 @@ foreach(_plana_model IN ITEMS
     get_filename_component(_plana_model_name "${_plana_model}" NAME_WE)
     file(GLOB_RECURSE _plana_model_files CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
         "${CMAKE_SOURCE_DIR}/content/models/${_plana_model_name}/*")
-    _plana_cook_engine_asset("models/${_plana_model}" "models/${_plana_model_name}" ${_plana_model_files})
+    _plana_cook_engine_asset("models/${_plana_model}" ${_plana_model_files})
 endforeach()
 
 # A packaged game has no Editor content.
 if(NOT PLANA_SHIPPING)
     file(GLOB _plana_editor_camera_files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/editor/models/editor_camera/*")
-    _plana_cook_engine_asset(
-        "editor/models/editor_camera/editor_camera.gltf" "editor/models/editor_camera" ${_plana_editor_camera_files}
-    )
+    _plana_cook_engine_asset("editor/models/editor_camera/editor_camera.gltf" ${_plana_editor_camera_files})
     file(GLOB _plana_editor_images CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
         "${CMAKE_SOURCE_DIR}/content/editor/ui/images/*.png")
 endif()
 
 # Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py), IES
-# light profiles and the Editor's images: the key is the path in content/ without the extension.
+# light profiles, HDR panoramas and the Editor's images.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png"
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"
+    "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr"
 )
 foreach(_plana_file IN LISTS _plana_single_files _plana_editor_images)
-    string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _plana_key "${_plana_file}")
-    _plana_cook_engine_asset("${_plana_file}" "${_plana_key}")
+    _plana_cook_engine_asset("${_plana_file}")
 endforeach()
 
-# HDR panoramas (content/skies/<name>/<name>.hdr -> engine://skies/<name>).
-file(GLOB _plana_skies CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content" "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr")
-foreach(_plana_sky IN LISTS _plana_skies)
-    get_filename_component(_plana_sky_name "${_plana_sky}" NAME_WE)
-    _plana_cook_engine_asset("${_plana_sky}" "skies/${_plana_sky_name}")
-endforeach()
-
-# A running engine cooks a changed one of these by itself (runtime::ReadEngineCookKeys).
-list(JOIN _plana_cook_keys ",\n" _plana_cook_keys)
+# A running engine cooks a changed one of these by itself (runtime::ReadEngineCookedFiles).
+list(JOIN _plana_cooked_files ",\n" _plana_cooked_files)
 file(CONFIGURE
-    OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/engine_cook_keys.json"
-    CONTENT "{\n${_plana_cook_keys}\n}\n"
+    OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/engine_cooked_files.json"
+    CONTENT "[\n${_plana_cooked_files}\n]\n"
     @ONLY)
 
 if(PLANA_SHIPPING)

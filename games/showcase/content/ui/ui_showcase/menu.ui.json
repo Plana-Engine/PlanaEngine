@@ -47,7 +47,7 @@
           "parent": "menu"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/items/compass"
+          "image": "game://ui/ui_showcase/items/compass.png"
         },
         "Node": {
           "height": "860px",

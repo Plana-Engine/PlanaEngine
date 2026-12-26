@@ -61,13 +61,13 @@ constexpr std::string_view FirePath = "game://particles/fire.particle.json";
                })},
               {"render",
                {{"type", "Sprite"},
-                {"texture", "engine://particles/textures/soft_circle"},
+                {"texture", "engine://particles/textures/soft_circle.png"},
                 {"blend_mode", "Additive"},
                 {"emissive_nits", 800.0}}}},
              {{"name", "smoke"},
               {"spawn", {{"rate_per_sec", 10.0}}},
               {"init", core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 1.0}}, {{"type", "Size"}, {"m", 0.3}}})},
-              {"render", {{"type", "Sprite"}, {"texture", "engine://particles/textures/soft_circle"}}}},
+              {"render", {{"type", "Sprite"}, {"texture", "engine://particles/textures/soft_circle.png"}}}},
          })},
     };
 }
@@ -82,7 +82,7 @@ struct PanelRows {
     PanelRows() {
         Panel.Open(
             runtime::Runtime::DescribeParticleEffectValues(),
-            {"engine://particles/textures/leaf", "engine://particles/textures/soft_circle"}
+            {"engine://particles/textures/leaf.png", "engine://particles/textures/soft_circle.png"}
         );
         Panel.AddRows(Effect, "flames", editor::FieldSections{.ShowAll = true}, Rows);
     }
@@ -213,7 +213,7 @@ TEST_CASE("An open effect's rows cover every value of its emitters", "[editor][p
     CHECK_FALSE(Scale.IsColor());
     const editor::EditorFieldItem& Texture = Test.Rows.Items[Test.Find("texture")];
     REQUIRE(Texture.Options.size() == 3u);
-    CHECK(Texture.Options[Texture.Selected] == "engine://particles/textures/soft_circle");
+    CHECK(Texture.Options[Texture.Selected] == "engine://particles/textures/soft_circle.png");
     const editor::EditorFieldItem& Blend = Test.Rows.Items[Test.Find("blend_mode")];
     CHECK(Blend.Options[Blend.Selected] == "Additive");
     const editor::FieldRowSource& Gradient = Test.Rows.Sources[Test.Find("color")];
@@ -368,5 +368,18 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     Test.Click(Test.MiddleOf("dialog_confirm"));
     CHECK(Test.Engine.GetPlatform().ShouldQuit());
     CHECK(Test.Engine.ListUnsavedParticleEffects().empty());
+}
+
+TEST_CASE("The Editor keeps an open effect's emitters while its file cannot be read", "[editor][particles]") {
+    FireEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle window test");
+    }
+    std::ofstream(Test.GameRoot.Path / "particles" / "fire.particle.json") << "{ broken";
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.SaveImage("editor_particle_window_unreadable");
+    // Rows are 22 px tall; an entity row in this place would select its entity.
+    Test.Click(test::ValueOf(Test.Session.FindShellNode("outliner_rows")).MinPixels + core::Vec2{60.0f, 11.0f});
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 }
 #endif

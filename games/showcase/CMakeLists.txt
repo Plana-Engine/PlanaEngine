@@ -1,6 +1,8 @@
 add_library(plana_showcase_lib STATIC
     src/ShowcaseModule.cpp
     src/QuitAction.cpp
+    src/material_showcase/AgedUnits.cpp
+    src/material_showcase/UnitCamera.cpp
     src/toon_showcase/ToonStage.cpp
     src/ui_showcase/Bag.cpp
     src/ui_showcase/Schedule.cpp

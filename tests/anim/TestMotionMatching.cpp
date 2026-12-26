@@ -878,8 +878,8 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<world::MeshComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
-    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/mpfb2_human.glb/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
         core::AnimationGraphPath(core::PathText{Graph});
@@ -1126,8 +1126,8 @@ TEST_CASE(
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<world::MeshComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
-    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/mpfb2_human.glb/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
         core::AnimationGraphPath(test::MotionMatchingGraph);

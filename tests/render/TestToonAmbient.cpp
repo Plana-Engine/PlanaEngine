@@ -72,7 +72,7 @@ TEST_CASE(
         }
         render::RenderObject Ball{};
         Ball.MeshKind = render::RenderMeshKind::Sphere;
-        Ball.MaterialOverridePath = MaterialPath;
+        Ball.MaterialOverridePath = core::StringId::FromText(MaterialPath);
         Ball.UseBindlessChecker = false;
         Ball.WaitForAssetLoad = true;
         Ball.TintColor = core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};

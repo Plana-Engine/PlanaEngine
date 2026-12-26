@@ -22,6 +22,12 @@ TEST_CASE("Light units: EV100 exposure and lumen conversions", "[world][lights]"
     CHECK(lu::ExposureFromEv100(0.0f) == Catch::Approx(1.0f / 1.2f));
     CHECK(lu::ExposureFromEv100(15.0f) == Catch::Approx(1.0f / (1.2f * 32768.0f)));
     CHECK(lu::ExposureFromEv100(5.0f) / lu::ExposureFromEv100(6.0f) == Catch::Approx(2.0f));
+    const f32 Night = lu::ExposureFromEv100(6.5f);
+    const f32 Day = lu::ExposureFromEv100(lu::SunnyDayEv100);
+    CHECK(lu::WeightedExposure(Night, 1.0f) == Night);
+    CHECK(lu::WeightedExposure(Night, 0.0f) == Catch::Approx(Day));
+    CHECK(lu::WeightedExposure(Night, 0.5f) == Catch::Approx(Day * 16.0f));
+    CHECK(lu::WeightedExposure(Day, 0.3f) == Catch::Approx(Day));
 
     CHECK(lu::CandelaFromLumens(4.0f * std::numbers::pi_v<f32>) == Catch::Approx(1.0f));
 

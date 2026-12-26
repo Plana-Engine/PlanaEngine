@@ -89,7 +89,7 @@ TEST_CASE("Every engine input prompt image is drawn in content/ui/input_prompts"
             const std::string& Key = Entry.Image.GetPath();
             REQUIRE(Key.starts_with("engine://"));
             const std::filesystem::path File =
-                test::GetContentDirectory() / (Key.substr(std::string_view("engine://").size()) + ".png");
+                test::GetContentDirectory() / Key.substr(std::string_view("engine://").size());
             INFO(Key);
             CHECK(std::filesystem::exists(File));
         }
@@ -104,19 +104,19 @@ TEST_CASE("Each action shows its first bound key of the device in use", "[input]
 
     CHECK(
         ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, Interact) ==
-        "engine://ui/input_prompts/keyboard/e"
+        "engine://ui/input_prompts/keyboard/e.png"
     );
     CHECK(
         ActionImage(Bindings, Images, InputDeviceKind::Gamepad, GamepadFamily::Xbox, Interact) ==
-        "engine://ui/input_prompts/xbox/west"
+        "engine://ui/input_prompts/xbox/west.png"
     );
     CHECK(
         ActionImage(Bindings, Images, InputDeviceKind::Gamepad, GamepadFamily::PlayStation, Interact) ==
-        "engine://ui/input_prompts/playstation/west"
+        "engine://ui/input_prompts/playstation/west.png"
     );
     CHECK(
         ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, "primary_action"_id) ==
-        "engine://ui/input_prompts/mouse/left"
+        "engine://ui/input_prompts/mouse/left.png"
     );
     CHECK(
         ActionImage(Bindings, Images, InputDeviceKind::Gamepad, GamepadFamily::Xbox, "primary_action"_id) == "<none>"
@@ -128,7 +128,7 @@ TEST_CASE("A game's prompt table picks engine and game images side by side", "[i
     platform::InputPromptParams Images{};
     Images.KeyboardMouse = {
         {.Key = KeyCode::KeyE, .Image = core::TexturePath("game://ui/prompts/hand_e")},
-        {.Key = KeyCode::Space, .Image = core::TexturePath("engine://ui/input_prompts/keyboard/space")},
+        {.Key = KeyCode::Space, .Image = core::TexturePath("engine://ui/input_prompts/keyboard/space.png")},
     };
 
     CHECK(
@@ -137,7 +137,7 @@ TEST_CASE("A game's prompt table picks engine and game images side by side", "[i
     );
     CHECK(
         ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, "jump"_id) ==
-        "engine://ui/input_prompts/keyboard/space"
+        "engine://ui/input_prompts/keyboard/space.png"
     );
     CHECK(ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, "sprint"_id) == "<none>");
 }

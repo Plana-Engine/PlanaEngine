@@ -13,7 +13,7 @@ What it produces:
                              joint limits, kinematic bodies -> colliders per collision group), or from
                              hair / skirt bone name prefixes when the model has no dynamic bodies
   tex_<n>.<ext>              textures copied under ASCII names (BMP / TGA converted to PNG)
-  <name>.cook.json           Toon shading + part roles + outline options per material, plus an
+  <name>.gltf.cook.json      Toon shading + part roles + outline options per material, plus an
                              `mmd` summary (table sizes) of the rig data below
 
 MMD rig data (consumed by the cooker / MMD IK, append bones, and rigid -> SpringBone work):
@@ -1072,7 +1072,7 @@ def convert(input_path, output_directory, name, skip_materials, rigid_locked_joi
         "materials": [{"match": "*", "shading_model": "Toon"}, *mesh.cook_rules],
         "mmd": summarize_mmd_rig(mmd_rig),
     }
-    write_json(output + ".cook.json", sidecar, indent=2)
+    write_json(output + ".gltf.cook.json", sidecar, indent=2)
     print_summary(model, joint_names, mesh, spring_extension, mmd_rig)
 
 

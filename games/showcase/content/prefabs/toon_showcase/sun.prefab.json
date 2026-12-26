@@ -15,7 +15,7 @@
         },
         "Environment": {
           "sky_luminance_nits": 15000.0,
-          "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day"
+          "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day.hdr"
         },
         "Tag": {
           "tag": "Environment"
@@ -47,7 +47,6 @@
           "shine_fabric_sheen_strength": 0.6,
           "shine_mat_cap_shadow_scale": 0.6,
           "shine_mat_cap_strength": 1.0,
-          "shine_skin_strength": 0.6,
           "skin_first_shade_tint": [0.86, 0.7, 0.77],
           "skin_glow_strength": 0.12,
           "skin_second_shade_tint": [0.72, 0.56, 0.7]

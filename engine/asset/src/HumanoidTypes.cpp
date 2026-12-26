@@ -343,8 +343,8 @@ void ComputeSkeletonBindModelMatrices(
     OutBindModelMatrices.clear();
     OutBindModelMatrices.reserve(Skeleton.Joints.size());
     for (const SkeletonJointDescription& Joint : Skeleton.Joints) {
-        const core::Mat4 LocalMatrix = glm::translate(core::Mat4{1.0f}, Joint.BindTranslation) *
-            glm::mat4_cast(Joint.BindRotation) * glm::scale(core::Mat4{1.0f}, Joint.BindScale);
+        const core::Mat4 LocalMatrix =
+            core::ComposeTransform(Joint.BindTranslation, Joint.BindRotation, Joint.BindScale);
         OutBindModelMatrices.push_back(
             Joint.ParentIndex >= 0 ? OutBindModelMatrices[static_cast<usize>(Joint.ParentIndex)] * LocalMatrix
                                    : LocalMatrix

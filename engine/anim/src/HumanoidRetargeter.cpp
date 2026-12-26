@@ -48,7 +48,7 @@ void SampleMorphWeightChannels(
             const f32 W0 = Clip.KeyframeValues[Base0 + MIndex];
             const f32 W1 = Clip.KeyframeValues[Base1 + MIndex];
             const f32 Weight = glm::mix(W0, W1, Alpha);
-            if (std::isfinite(Weight) && std::abs(Weight) > 1e-4f) {
+            if (std::abs(Weight) > 1e-4f) {
                 OutMorphWeights.push_back(
                     ActiveMorphWeightEntry{
                         .MeshLogicalPath = MeshPath,

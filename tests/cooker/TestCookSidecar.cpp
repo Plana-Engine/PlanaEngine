@@ -28,7 +28,7 @@ namespace {
 TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones", "[cooker]") {
     using namespace plana;
 
-    std::ifstream File(std::string(PLANA_TEST_CONTENT_DIR) + "/models/toon_test_kit/toon_test_kit.cook.json");
+    std::ifstream File(std::string(PLANA_TEST_CONTENT_DIR) + "/models/toon_test_kit/toon_test_kit.gltf.cook.json");
     REQUIRE(File.is_open());
     const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
     const core::Result<cooker::CookSidecar> Parsed = cooker::ParseCookSidecar(Text);

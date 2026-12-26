@@ -37,7 +37,7 @@
               "illuminance_lux": 90000,
               "side": -62,
               "sky_luminance_nits": 26000,
-              "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day",
+              "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day.hdr",
               "sky_yaw": 0
             },
             {
@@ -48,7 +48,7 @@
               "illuminance_lux": 9000,
               "side": 60,
               "sky_luminance_nits": 2200,
-              "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset",
+              "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr",
               "sky_yaw": 130
             },
             {
@@ -59,7 +59,7 @@
               "illuminance_lux": 60,
               "side": -48,
               "sky_luminance_nits": 9,
-              "sky_texture_path": "game://materials/toon_showcase/sky_night/sky_night",
+              "sky_texture_path": "game://materials/toon_showcase/sky_night/sky_night.hdr",
               "sky_yaw": 130
             },
             {
@@ -70,7 +70,7 @@
               "illuminance_lux": 20000,
               "side": 160,
               "sky_luminance_nits": 2200,
-              "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset",
+              "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr",
               "sky_yaw": 158
             }
           ],

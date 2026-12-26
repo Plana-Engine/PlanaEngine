@@ -24,7 +24,7 @@ constexpr u32 ViewSize = 240u;
 [[nodiscard]] render::RenderObject MakeFacePart(const char* Material, f32 Bottom, f32 Size, f32 DistanceM) {
     render::RenderObject Part{};
     Part.MeshKind = render::RenderMeshKind::Box;
-    Part.MaterialOverridePath = Material;
+    Part.MaterialOverridePath = core::StringId::FromText(Material);
     Part.UseBindlessChecker = false;
     Part.WaitForAssetLoad = true;
     Part.WorldPosition = core::WorldPosition64{0.0, Bottom + Size * 0.5f, -DistanceM - 0.001f};

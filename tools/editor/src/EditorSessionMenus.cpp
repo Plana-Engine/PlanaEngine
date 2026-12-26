@@ -362,7 +362,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     Dialog.AdvanceTime(FrameDeltaSec);
     // It waits under a dialog that renders pictures itself.
     if (ContentBrowser != nullptr && !Dialog.ShowsTiles()) {
-        ContentBrowser->Update(Tool == "content_browser"_id, FrameDeltaSec);
+        ShowFailure(ContentBrowser->Update(Tool == "content_browser"_id, FrameDeltaSec));
     }
     if (ChatPanel != nullptr) {
         ChatPanel->Update(Editor.Shell.FindNode("page_ai_chat").has_value(), MakeChatContext());

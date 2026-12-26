@@ -162,7 +162,7 @@ void Renderer::ImplState::RecordViewCulling(
         CullCasters(
             interop::IndirectViewLocalShadow0 + Tile,
             interop::IndirectViewShadedLocalShadow0 + Tile,
-            ExtractFrustumPlanesZo(Shadows.LocalShadowViews[Tile].ViewProj),
+            Shadows.LocalShadowViews[Tile].Planes,
             interop::CullFilterShadowCasters |
                 (Shadows.LocalShadowViews[Tile].SkipLightSources ? interop::CullFilterWithoutLightSources : 0u)
         );

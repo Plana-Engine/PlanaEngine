@@ -26,7 +26,7 @@ What a person changed and what the AI changed land in the same history and are u
   Exposure, screen effects and depth of field are edited in Details with a camera selected.
 - Values that rarely change are inside the folded Advanced row.
   A search finds folded values too.
-- Project Settings: values all scenes share, such as rendering, input and physics, saved to the files in the `config` folder.
+- Project Settings: values all scenes share, such as rendering, input and physics, saved to the files in the `tuning` folder.
   Open it with Edit > Project Settings ({keys:open_project_settings}) and pick a category on the left.
   A search looks in every category, and picking a category narrows it down.
   In Input every action shows its keyboard and mouse keys and its gamepad buttons in two boxes.
@@ -45,6 +45,11 @@ Open a closed panel again from the Window menu.
 
 - Hold the right mouse button in the viewport and move the mouse to look around.
 - Hold the right mouse button and fly with W, A, S and D.
+  The mouse wheel changes the fly speed meanwhile.
+- The mouse wheel moves the camera forward and back.
+- Hold the middle mouse button and move the mouse to slide the camera without turning it.
+- Hold Alt and the left mouse button and move the mouse to turn around the selected entity.
+  With nothing selected, the camera turns around what the middle of the view shows.
 - {keys:focus_selection} moves the camera to the selected entity.
 - {keys:immersive} shows only the game view, full screen.
   Press it again to come back to the Editor.
@@ -135,6 +140,12 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 - When the AI asks for permission, answer with the buttons in the chat.
 - Changes shows what the AI changed and has not saved, and discards it one entity at a time.
 - {keys:new_ai_chat} ends this conversation and starts a new one.
+
+## An AI that works outside the Editor
+- An AI outside the Editor, such as Claude Code, starts an engine without a window when no other one is free.
+- That engine ends by itself after 15 minutes without use, and starts again when the AI needs it.
+- Type the minutes in Edit > Editor Preferences...
+  With 0 it stays until you close the AI.
 
 # Saving and preferences
 

@@ -13,11 +13,11 @@
           "graph": "game://animation_graphs/toon_2a7.animgraph.json"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/toon_2a7/toon_2a7"
+          "mesh_asset_path": "game://models/toon_2a7/toon_2a7.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "game://models/toon_2a7/toon_2a7/avatar",
-          "skeleton_asset_path": "game://models/toon_2a7/toon_2a7/skeleton"
+          "avatar_asset_path": "game://models/toon_2a7/toon_2a7.vrm/avatar",
+          "skeleton_asset_path": "game://models/toon_2a7/toon_2a7.vrm/skeleton"
         },
         "SpringBone": {
           "wind_scale": 0.8

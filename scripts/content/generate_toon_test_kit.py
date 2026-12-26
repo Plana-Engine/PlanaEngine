@@ -3,7 +3,7 @@
 
 Outputs (deterministic, re-runnable):
   content/models/toon_test_kit/toon_test_kit.gltf + .bin   stylized bust: face / hair / eyes / brows / cloth / metal
-  content/models/toon_test_kit/toon_test_kit.cook.json     cooker sidecar: Toon part roles + LUT / control textures
+  content/models/toon_test_kit/toon_test_kit.gltf.cook.json     cooker sidecar: Toon part roles + LUT / control textures
   content/models/toon_test_kit/face_sdf.png                face map (R = SDF threshold, G = nose line, B = cheek blush)
   content/models/toon_test_kit/ramp_cloth.png              3-band material ramp (multi-layer Ramp LUT)
   content/models/toon_test_kit/toon_control_cloth.png      per-pixel NPR control map (specular/shadow/threshold/sheen)
@@ -405,7 +405,7 @@ def main():
     write_png(os.path.join(MODEL_DIRECTORY, "matcap_gold.png"), *build_matcap_gold())
     write_png(os.path.join(MODEL_DIRECTORY, "iris.png"), *build_iris())
     write_gltf(MODEL_DIRECTORY, "toon_test_kit", "ToonTestKit", build_meshes(), MATERIALS, TEXTURE_KEYS)
-    write_canonical(os.path.join(MODEL_DIRECTORY, "toon_test_kit.cook.json"), COOK_SIDECAR)
+    write_canonical(os.path.join(MODEL_DIRECTORY, "toon_test_kit.gltf.cook.json"), COOK_SIDECAR)
     print(f"[generate_toon_test_kit] wrote {MODEL_DIRECTORY}")
 
 

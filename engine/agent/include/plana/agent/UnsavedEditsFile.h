@@ -66,8 +66,8 @@ private:
         [[nodiscard]] bool operator==(const Snapshot&) const = default;
     };
 
-    void WriteUnsaved(const runtime::Runtime& SourceRuntime);
-    void Write(const std::string& Text);
+    [[nodiscard]] core::Result<void> WriteUnsaved(const runtime::Runtime& SourceRuntime);
+    [[nodiscard]] core::Result<void> Write(const std::string& Text);
 
     std::filesystem::path File;
     std::optional<Leftover> Found;
@@ -75,6 +75,8 @@ private:
     bool Changed = false;
     TimePoint NextWrite;
     std::string Written;
+    // Why the last write failed; empty after one that worked.
+    std::string WriteProblem;
 };
 
 }  // namespace plana::agent

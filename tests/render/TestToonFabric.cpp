@@ -65,7 +65,7 @@ struct FabricStage {
         Scene.Toon.Shading.Shine.FabricRoughnessLookBlend = 1.0f;
         render::RenderObject Ball{};
         Ball.MeshKind = render::RenderMeshKind::Sphere;
-        Ball.MaterialOverridePath = Key;
+        Ball.MaterialOverridePath = core::StringId::FromText(Key);
         Ball.UseBindlessChecker = false;
         Ball.WaitForAssetLoad = true;
         Scene.Objects.push_back(Ball);

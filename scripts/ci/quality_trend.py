@@ -17,11 +17,13 @@ Columns, per period (a pull request counts in the period it was opened):
   (see AGENTS.md `workflow`). This is the only column that sees mistakes CI did not catch.
 - CI minutes (median / slowest 10%): wall time of passing PR runs, start to finish. Rises when checks are added;
   this is the column to watch for CI turning into a bottleneck.
+- Queue minutes: the same for passing merge queue runs, without those of docs-only changes.
 - Flaky commits: commits whose CI both failed and passed without a code change (a re-run or a second run on the
   same commit), i.e. a test or job that does not give the same answer twice.
 - Failed main runs: CI runs on main pushes that failed (main was red).
 - Hotspots (below the table): source files ranked by main commits touching them in the last 28 days x their
   current line count, the change-frequency-times-size hotspot measure that tools like CodeScene build on.
+- Slowest tests (below the table): of the last passing merge queue run (scripts/ci/slow_tests.py).
 - Code columns: the last main commit of the period. Source = C++ under engine/, games/, tools/ (tests/ apart);
   tests = TEST_CASE count under tests/; exemptions = NOLINT markers for readability-function-size.
 """
@@ -47,6 +49,7 @@ CI_WORKFLOW = "ci.yml"
 SOURCE_DIRS = ("engine", "games", "tools")
 SOURCE_SUFFIXES = (".cpp", ".h", ".hpp", ".inl")
 LARGE_FILE_LINES = 2000
+DOCS_ONLY_MINUTES = 5  # a merge queue run that ends sooner built nothing
 REGRESSION_LINE = re.compile(r"^\s*Fixes-regression-from:\s*((?:#\d+[\s,]*)+)$", re.IGNORECASE | re.MULTILINE)
 TEST_CASE = re.compile(r"^\s*TEST_CASE\s*\(", re.MULTILINE)
 FUNCTION_SIZE_EXEMPTION = re.compile(r"NOLINT\w*\([^)]*readability-function-size")
@@ -189,6 +192,7 @@ class Period:
     regressions: list[tuple[int, int]] = field(default_factory=list)  # (fixing PR, PR that introduced it)
     failed_main_runs: int = 0
     ci_minutes: list[float] = field(default_factory=list)
+    queue_minutes: list[float] = field(default_factory=list)
     flaky_commits: int = 0
     code: dict = field(default_factory=dict)
     duplicated_percent: float | None = None
@@ -210,6 +214,10 @@ class Period:
             "regressions_per_100_pull_requests": round(100 * len(self.regressions) / count, 1) if count else None,
             "ci_minutes_median": round(statistics.median(self.ci_minutes)) if self.ci_minutes else None,
             "ci_minutes_slowest_10_percent": round(percentile(self.ci_minutes, 0.9)) if self.ci_minutes else None,
+            "queue_minutes_median": round(statistics.median(self.queue_minutes)) if self.queue_minutes else None,
+            "queue_minutes_slowest_10_percent": round(percentile(self.queue_minutes, 0.9))
+            if self.queue_minutes
+            else None,
             "flaky_commits": self.flaky_commits,
             "failed_main_runs": self.failed_main_runs,
             "duplicated_percent": self.duplicated_percent,
@@ -266,11 +274,11 @@ def changed_line_count(pull: dict) -> int | None:
     return total
 
 
-def load_duplicate_report():
-    module_specification = importlib.util.spec_from_file_location(
-        "duplicate_report", ROOT / "scripts" / "ci" / "duplicate_report.py"
-    )
+def load_script(name: str):
+    """A script beside this one: CI runs this with `python3 -I`, which does not look here for imports."""
+    module_specification = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "ci" / f"{name}.py")
     module = importlib.util.module_from_spec(module_specification)
+    sys.modules[name] = module
     module_specification.loader.exec_module(module)
     return module
 
@@ -362,6 +370,10 @@ def add_run(period: Period, run: dict) -> None:
         period.failed_main_runs += 1
     if run["event"] == "pull_request" and run["conclusion"] == "success" and run.get("run_started_at"):
         period.ci_minutes.append(run_minutes(run))
+    if run["event"] == "merge_group" and run["conclusion"] == "success" and run.get("run_started_at"):
+        minutes = run_minutes(run)
+        if minutes >= DOCS_ONLY_MINUTES:
+            period.queue_minutes.append(minutes)
 
 
 def add_flaky_commits(table: PeriodTable, repo: str, runs: list[dict]) -> None:
@@ -387,7 +399,7 @@ def add_flaky_commits(table: PeriodTable, repo: str, runs: list[dict]) -> None:
 
 def add_code_metrics(table: PeriodTable, with_duplicates: bool) -> None:
     """Measures the code as main had it at the end of each period."""
-    duplicates = load_duplicate_report() if with_duplicates else None
+    duplicates = load_script("duplicate_report") if with_duplicates else None
     for start, period in table.by_start.items():
         end = datetime.datetime.combine(start + period_length(table.bucket), datetime.time(), KST)
         commit = git("rev-list", "-1", f"--before={end.isoformat()}", "refs/remotes/origin/main").strip()
@@ -428,6 +440,8 @@ COLUMNS = (
     ("later_found_regressions", "Later-found regressions"),
     ("ci_minutes_median", "CI minutes (median)"),
     ("ci_minutes_slowest_10_percent", "CI minutes (slowest 10%)"),
+    ("queue_minutes_median", "Queue minutes (median)"),
+    ("queue_minutes_slowest_10_percent", "Queue minutes (slowest 10%)"),
     ("flaky_commits", "Flaky commits"),
     ("failed_main_runs", "Failed main runs"),
     ("tests_per_1000_lines", "Tests / 1000 source lines"),
@@ -438,7 +452,18 @@ COLUMNS = (
 )
 
 
-def build_markdown(periods: list[Period], bucket: str, hot: list[dict] | None = None) -> str:
+def slowest_tests() -> str:
+    """The table of the last passing merge queue run that ran the tests."""
+    slow_tests = load_script("slow_tests")
+    repo = repository_name()
+    path = f"repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs?event=merge_group&status=success&per_page=20"
+    for run in json.loads(slow_tests.github(path))["workflow_runs"]:
+        if times := slow_tests.test_times(repo, run["id"]):
+            return slow_tests.table(times[: slow_tests.SHOWN])
+    return "None found."
+
+
+def build_markdown(periods: list[Period], bucket: str, hot: list[dict] | None = None, slowest: str = "") -> str:
     rows = [p.row() for p in periods]
     lines = [
         f"## Code quality trend (per {bucket}, KST, report only)",
@@ -467,6 +492,8 @@ def build_markdown(periods: list[Period], bucket: str, hot: list[dict] | None = 
             "|---|---:|---:|---:|",
         ]
         lines += [f"| `{h['file']}` | {h['commits']} | {h['lines']} | {h['score']} |" for h in hot]
+    if slowest:
+        lines += ["", "### Slowest tests (last passing merge queue run)", "", slowest]
     lines += [
         "",
         "A PR counts in the period it was opened. Code columns read the last main commit of the period. "
@@ -489,12 +516,13 @@ def main() -> int:
 
     try:
         periods = collect(args.bucket, args.count, not args.no_duplicates)
+        slowest = slowest_tests()
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
         stderr = getattr(error, "stderr", "") or ""
         print(f"quality trend: could not read git or GitHub data: {error}\n{stderr}")
         return 0
     hot = hotspots()
-    text = build_markdown(periods, args.bucket, hot)
+    text = build_markdown(periods, args.bucket, hot, slowest)
     print(text)
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as f:

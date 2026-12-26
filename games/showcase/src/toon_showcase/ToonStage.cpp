@@ -98,10 +98,11 @@ void ChooseToonStage(ChooseToonStageWorld& World) {
     Shown.Poses = DescribeChoices(Stage.Poses, "toon_pose", Shown.Pose);
 }
 
-// "game://models/toon_2a7/toon_2a7" is shown as "toon_2a7".
+// "game://models/toon_2a7/toon_2a7.vrm" is shown as "toon_2a7".
 [[nodiscard]] std::string ModelName(const core::MeshPath& Mesh) {
     const std::string& Path = Mesh.GetPath();
-    return Path.substr(Path.rfind('/') + 1);
+    const std::string File = Path.substr(Path.rfind('/') + 1);
+    return File.substr(0, File.rfind('.'));
 }
 
 void CastToonStage(CastToonStageWorld& World) {
@@ -387,7 +388,7 @@ void RegisterToonStageSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.Add(
         {.Name = "showcase.light_toon_stage",
          .Stage = world::SystemStage::Gameplay,
-         .After = {"showcase.cast_toon_stage", "showcase.film_hero"}},
+         .After = {"showcase.cast_toon_stage", "showcase.film_hero", "showcase.choose_unit"}},
         LightToonStage
     );
     Systems.Add(

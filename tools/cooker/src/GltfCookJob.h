@@ -133,7 +133,7 @@ private:
         std::string_view RoleSuffix,
         MaterialTextureSlot OutSlot
     );
-    // Optional `<model>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
+    // Optional `<model file>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
     [[nodiscard]] core::Result<void> LoadCookSidecar();
     [[nodiscard]] core::Result<void> CookSidecarTexture(
         const std::string& RelativeFile,

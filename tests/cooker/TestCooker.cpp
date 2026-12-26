@@ -4,11 +4,14 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
@@ -207,8 +210,19 @@ void WriteTwoEyesGltf(const std::filesystem::path& Directory) {
           {{"bufferView", 1}, {"componentType", 5125}, {"count", 12}, {"type", "SCALAR"}}}},
     };
     std::ofstream(Directory / "eyes.gltf") << plana::core::ToCompactJsonText(Gltf);
-    std::ofstream(Directory / "eyes.cook.json")
+    std::ofstream(Directory / "eyes.gltf.cook.json")
         << R"({"materials": [{"match": "Iris", "shading_model": "Toon", "role": "Eye", "eye_parallax": true}]})";
+}
+
+template <typename EntryType>
+std::vector<EntryType> ReadChunk(const std::vector<plana::u8>& Container, plana::u32 ChunkId) {
+    const auto Directory = plana::asset::ParseAssetContainerDirectory(Container);
+    REQUIRE(Directory);
+    const plana::asset::AssetChunkEntry* const Chunk = plana::asset::FindChunkEntry(Directory->Chunks, ChunkId);
+    REQUIRE(Chunk != nullptr);
+    std::vector<EntryType> Entries(Chunk->SizeBytes / sizeof(EntryType));
+    std::memcpy(Entries.data(), Container.data() + Chunk->OffsetBytes, Chunk->SizeBytes);
+    return Entries;
 }
 
 }  // namespace
@@ -226,6 +240,58 @@ TEST_CASE("Material samples cook the Blender shader ball as one static mesh", "[
     CHECK(Cook->MeshesCooked == 1u);
     CHECK(Cook->SkeletonsCooked == 0u);
     CHECK(Cook->AnimationsCooked == 0u);
+}
+#endif
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("A character's coarse levels of detail use its first vertices", "[cooker][skinning]") {
+    // A bumpy cloth. The joint of each vertex is its row, so a vertex that lost its bones is found.
+    constexpr plana::u32 Side = 33;
+    plana::cooker::RawMeshCookInput Cloth{};
+    Cloth.VertexFlags = plana::asset::MeshVertexFlags::HasSkinning;
+    for (plana::u32 Row = 0; Row < Side; ++Row) {
+        for (plana::u32 Column = 0; Column < Side; ++Column) {
+            const float Height = 0.1f * static_cast<float>((Row * 7u + Column * 3u) % 5u);
+            Cloth.Vertices.push_back({.Position = {static_cast<float>(Column), Height, static_cast<float>(Row)}});
+            Cloth.SkinVertices.push_back(
+                {.JointIndices = {static_cast<plana::u16>(Row), 0u, 0u, 0u}, .WeightsUnorm16 = {65535u, 0u, 0u, 0u}}
+            );
+            if (Row + 1u < Side && Column + 1u < Side) {
+                const plana::u32 Corner = Row * Side + Column;
+                for (const plana::u32 Offset : {0u, Side, 1u, 1u, Side, Side + 1u}) {
+                    Cloth.Indices.push_back(Corner + Offset);
+                }
+            }
+        }
+    }
+    Cloth.Submeshes = {{.IndexCount = static_cast<plana::u32>(Cloth.Indices.size())}};
+    Cloth.MaterialSlotPaths = {""};
+    const auto Cooked = plana::cooker::CookMeshData(Cloth, plana::core::Uuid{});
+    REQUIRE(Cooked);
+
+    const auto Indices = ReadChunk<plana::u32>(Cooked->ContainerBytes, plana::asset::ChunkIndexU32);
+    const plana::asset::SubmeshBinaryDescription& Submesh = Cooked->Submeshes.at(0);
+    REQUIRE(Submesh.LodCount > 1u);
+    const auto VerticesOf = [&](plana::u32 Lod) {
+        const auto Used = std::span(Indices).subspan(Submesh.Lods[Lod].FirstIndex, Submesh.Lods[Lod].IndexCount);
+        return std::set<plana::u32>(Used.begin(), Used.end());
+    };
+    CHECK(VerticesOf(0).size() == plana::usize{Side} * Side);
+    CHECK(*VerticesOf(0).rbegin() == Side * Side - 1u);
+    const std::set<plana::u32> Coarsest = VerticesOf(Submesh.LodCount - 1u);
+    CHECK(Coarsest.size() < VerticesOf(0).size());
+    CHECK(*Coarsest.rbegin() == Coarsest.size() - 1u);
+
+    const auto Vertices =
+        ReadChunk<plana::asset::PbrStaticVertex>(Cooked->ContainerBytes, plana::asset::ChunkVertexBase);
+    const auto Bones =
+        ReadChunk<plana::asset::SkinnedVertexBinary>(Cooked->ContainerBytes, plana::asset::ChunkVertexSkin);
+    REQUIRE(Vertices.size() == Bones.size());
+    plana::usize Misplaced = 0;
+    for (plana::usize Index = 0; Index < Vertices.size(); ++Index) {
+        Misplaced += Vertices[Index].Position[2] != static_cast<float>(Bones[Index].JointIndices[0]) ? 1u : 0u;
+    }
+    CHECK(Misplaced == 0u);
 }
 #endif
 
@@ -381,7 +447,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
         Source.string(),
         CookedDirectory.string(),
-        "engine://particles/textures/sparkle_star",
+        "engine://particles/textures/sparkle_star.png",
         true,
         false
     );
@@ -393,7 +459,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     const plana::core::Result<plana::cooker::ImageCookSummary> Again =
         plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "", true, false);
     REQUIRE(Again);
-    CHECK(Again->LogicalKey == "engine://textures/sparkle_star");
+    CHECK(Again->LogicalKey == "engine://textures/sparkle_star.png");
     CHECK(Again->SkippedUpToDate);
     const plana::core::Result<plana::cooker::ImageCookSummary> NoRoot =
         plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "textures/sparkle_star", true, false);
@@ -409,7 +475,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
@@ -433,7 +499,7 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
         plana::cooker::CookImageFile(
             (Textures / "leaf.png").string(),
             (EngineRoot / "cooked").string(),
-            "engine://particles/textures/leaf",
+            "engine://particles/textures/leaf.png",
             false,
             false
         )
@@ -460,14 +526,50 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     REQUIRE(Assets.ReloadManifest("game://cooked/asset_manifest.json"));
 
     CHECK(Assets.ResolveCookedPath("game://ui/star").starts_with("game://cooked/"));
-    CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf").starts_with("cooked/"));
-    for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf"}) {
+    CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf.png").starts_with("cooked/"));
+    for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf.png"}) {
         const plana::asset::TextureLease Texture = Assets.LoadTextureSync(Key);
         CHECK(Assets.GetTexture(Texture.Get()) != nullptr);
     }
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Files that differ only in their extension cook side by side, each with its own sidecar", "[cooker][asset]") {
+#if defined(PLANA_HAS_COOKER)
+    const plana::test::ScopedTemporaryDirectory Temporary("plana_same_name_test");
+    const std::filesystem::path Content = plana::test::GetContentDirectory();
+    std::filesystem::copy_file(Content / "particles/textures/leaf.png", Temporary.Path / "hero.png");
+    std::filesystem::copy_file(Content / "models/ual_mannequin/ual_mannequin.glb", Temporary.Path / "hero.glb");
+    std::ofstream(Temporary.Path / "hero.png.cook.json") << R"({"unrelated_channels": true})";
+
+    const std::string Cooked = (Temporary.Path / "cooked").string();
+    REQUIRE(
+        plana::cooker::CookImageFile(
+            (Temporary.Path / "hero.png").string(),
+            Cooked,
+            "engine://hero.png",
+            true,
+            false,
+            false
+        )
+    );
+    // A model refuses the image's sidecar, so this fails if it reads that file.
+    REQUIRE(
+        plana::cooker::CookGltfFile(
+            (Temporary.Path / "hero.glb").string(),
+            Cooked,
+            {.GenerateLods = false, .GenerateMipmaps = false, .LogicalPrefix = "engine://hero.glb"}
+        )
+    );
+    const plana::core::Json Manifest = plana::test::ReadJsonFile(Temporary.Path / "cooked" / "asset_manifest.json");
+    CHECK(Manifest["assets"]["engine://hero.png"]["kind"] == "Texture");
+    CHECK(Manifest["assets"]["engine://hero.glb"]["kind"] == "Mesh");
+    CHECK(Manifest["models"].Contains("engine://hero.glb"));
 #else
     SKIP("Built without the cooker");
 #endif
@@ -481,7 +583,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
         plana::test::GetContentDirectory() / "particles" / "textures" / "sparkle_star.png",
         Source
     );
-    const std::filesystem::path Sidecar = Temporary.Path / "noise.cook.json";
+    const std::filesystem::path Sidecar = Temporary.Path / "noise.png.cook.json";
     const auto Cook = [&] {
         return plana::cooker::CookImageFile(
             Source.string(),
@@ -496,7 +598,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
     const plana::core::Result<plana::cooker::ImageCookSummary> Misspelled = Cook();
     REQUIRE_FALSE(Misspelled);
     CHECK(Misspelled.error().Message.contains("unrelated_channel"));
-    CHECK(Misspelled.error().Message.contains("noise.cook.json"));
+    CHECK(Misspelled.error().Message.contains("noise.png.cook.json"));
 
     std::ofstream(Sidecar) << R"({"unrelated_channels": true})";
     REQUIRE(Cook());
@@ -527,7 +629,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
         Source.string(),
         (Temporary.Path / "cooked").string(),
-        "engine://particles/textures/sparkle_star",
+        "engine://particles/textures/sparkle_star.png",
         true,
         false,
         true
@@ -543,7 +645,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
@@ -689,7 +791,7 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
         Source.string(),
         (Temporary.Path / "cooked").string(),
-        "engine://lights/ies/downlight",
+        "engine://lights/ies/downlight.ies",
         true,
         false
     );
@@ -707,7 +809,7 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight");
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight.ies");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);

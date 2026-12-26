@@ -12,6 +12,13 @@ namespace plana::world::light_units {
     return 1.0f / (1.2f * std::exp2(Ev100));
 }
 
+constexpr f32 SunnyDayEv100 = 14.5f;
+
+// Weight 1 is the camera's exposure; 0 always looks as bright as it does on a sunny day.
+[[nodiscard]] inline f32 WeightedExposure(f32 Exposure, f32 Weight) noexcept {
+    return Exposure * std::pow(ExposureFromEv100(SunnyDayEv100) / Exposure, 1.0f - Weight);
+}
+
 [[nodiscard]] inline f32 CandelaFromLumens(f32 Lumens) noexcept {
     return Lumens / (4.0f * std::numbers::pi_v<f32>);
 }

@@ -44,7 +44,8 @@ struct EditorPreferencesResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The Editor Preferences window: the language and the key of every shortcut, kept in the person's preferences file.
+// The Editor Preferences window: the language, the idle time of agents' engines and the key of every shortcut, kept in
+// the person's preferences file.
 class PreferencesPanel {
 public:
     explicit PreferencesPanel(EditorContext& InEditor)
@@ -74,6 +75,7 @@ private:
     void Save();
     void ChangeKey(usize Row, KeyChord Chord);
     void ChangeLanguage(usize Option);
+    void ChangeIdleEngineExit(std::string_view Text);
     void ShowLanguage();
 
     EditorContext& Editor;
