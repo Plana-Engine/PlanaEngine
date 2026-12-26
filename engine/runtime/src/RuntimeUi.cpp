@@ -124,7 +124,7 @@ void Runtime::Impl::SendUiAction(const gameplay::UiActionRequest& Request) {
 
 void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     PointerOverUi = false;
-    if (ViewerCamera.Enabled || (SimulationInputSuppressed && !Input.ForGame)) {
+    if (ViewerCamera.Enabled || ((SimulationInputSuppressed || IsSceneLoading()) && !Input.ForGame)) {
         Ui->HandleInput(ui::UiInput{});
         UiTakesAllInput = false;
         SetUiTextInput({});
