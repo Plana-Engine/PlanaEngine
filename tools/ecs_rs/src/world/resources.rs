@@ -1,0 +1,197 @@
+//! What the world holds once: data of the engine and the game, and engine services.
+
+use std::any::{Any, TypeId};
+
+use super::World;
+use crate::bail;
+use crate::error::Result;
+use crate::json::Json;
+use crate::pool::Open;
+use crate::reflect::{FieldFilter, Reflect, TypeInfo};
+
+/// Data that a tick may change; a snapshot of the world holds a copy of it.
+pub trait Resource: Clone + 'static {
+    const RESOURCE_NAME: &'static str;
+    type Key;
+}
+
+/// An object that systems use and that is not world data, such as the physics engine. What a tick changes in it must be
+/// in `Saved`, or a rewind leaves it out; `()` says that nothing of it changes the result of a later tick.
+pub trait Service: 'static {
+    const SERVICE_NAME: &'static str;
+    type Key;
+    type Saved: 'static;
+    fn capture(&self) -> Result<Self::Saved>;
+    fn restore(&mut self, saved: &Self::Saved) -> Result<()>;
+}
+
+/// Nobody holds it: a resource with this key can only be read.
+pub enum NoOne {}
+
+/// `resource!(FixedTime, "FixedTime", key = RuntimeKey);` without a key anyone may write it.
+#[macro_export]
+macro_rules! resource {
+    ($type:ty, $name:expr) => {
+        $crate::resource!($type, $name, key = $crate::pool::Open);
+    };
+    ($type:ty, $name:expr, key = $key:ty) => {
+        impl $crate::world::Resource for $type {
+            const RESOURCE_NAME: &'static str = $name;
+            type Key = $key;
+        }
+    };
+}
+
+/// A resource of the game: it starts from its defaults in every scene.
+pub trait GameResource: Resource<Key = Open> + Reflect {
+    /// Keeps its values when the game loads a scene (a best score, the character picked in the menu).
+    const KEEPS_ACROSS_SCENES: bool = false;
+}
+
+pub(crate) trait AnyResource: Any {
+    fn is_service(&self) -> bool;
+    fn capture(&self) -> Result<Kept>;
+    fn restore(&mut self, kept: &Kept) -> Result<()>;
+}
+/// What a snapshot has of a resource.
+pub(crate) enum Kept {
+    Data(Box<dyn AnyResource>),
+    Service(Box<dyn Any>),
+}
+
+pub(crate) struct Data<T>(pub T);
+pub(crate) struct Engine<T>(pub T);
+
+impl<T: Resource> AnyResource for Data<T> {
+    fn is_service(&self) -> bool {
+        false
+    }
+    fn capture(&self) -> Result<Kept> {
+        Ok(Kept::Data(Box::new(Self(self.0.clone()))))
+    }
+    fn restore(&mut self, kept: &Kept) -> Result<()> {
+        if let Kept::Data(data) = kept {
+            let data: &dyn Any = &**data;
+            self.0.clone_from(&data.downcast_ref::<Self>().expect("a copy of the same resource").0);
+        }
+        Ok(())
+    }
+}
+impl<T: Service> AnyResource for Engine<T> {
+    fn is_service(&self) -> bool {
+        true
+    }
+    fn capture(&self) -> Result<Kept> {
+        Ok(Kept::Service(Box::new(self.0.capture()?)))
+    }
+    fn restore(&mut self, kept: &Kept) -> Result<()> {
+        match kept {
+            Kept::Service(saved) => self.0.restore(saved.downcast_ref().expect("the state of the same service")),
+            Kept::Data(_) => Ok(()),
+        }
+    }
+}
+
+pub type ResourceSetter = Box<dyn FnOnce(&mut World)>;
+
+pub(crate) struct GameResourceSlot {
+    pub info: &'static TypeInfo,
+    pub keeps_across_scenes: bool,
+    pub to_json: fn(&World, FieldFilter) -> Json,
+    pub reset: fn(&mut World),
+    copy: fn(&World) -> ResourceSetter,
+    read: fn(&Json, FieldFilter) -> Result<ResourceSetter>,
+}
+
+impl World {
+    pub fn set_resource<T: Resource>(&mut self, value: T) {
+        self.resources.insert(TypeId::of::<Data<T>>(), Box::new(Data(value)));
+    }
+    pub fn resource<T: Resource>(&self) -> Option<&T> {
+        let found: &dyn Any = self.resources.get(TypeId::of::<Data<T>>())?;
+        found.downcast_ref::<Data<T>>().map(|data| &data.0)
+    }
+    pub fn resource_mut<T: Resource>(&mut self) -> Option<&mut T> {
+        let found: &mut dyn Any = self.resources.get_mut(TypeId::of::<Data<T>>())?;
+        found.downcast_mut::<Data<T>>().map(|data| &mut data.0)
+    }
+    pub fn remove_resource<T: Resource>(&mut self) {
+        self.resources.remove(TypeId::of::<Data<T>>());
+    }
+    pub fn set_service<T: Service>(&mut self, service: T) {
+        self.resources.insert(TypeId::of::<Engine<T>>(), Box::new(Engine(service)));
+    }
+    pub fn service<T: Service>(&self) -> Option<&T> {
+        let found: &dyn Any = self.resources.get(TypeId::of::<Engine<T>>())?;
+        found.downcast_ref::<Engine<T>>().map(|engine| &engine.0)
+    }
+    pub fn service_mut<T: Service>(&mut self) -> Option<&mut T> {
+        let found: &mut dyn Any = self.resources.get_mut(TypeId::of::<Engine<T>>())?;
+        found.downcast_mut::<Engine<T>>().map(|engine| &mut engine.0)
+    }
+
+    pub fn register_game_resource<T: GameResource>(&mut self) {
+        let known = self.resource::<T>().is_some();
+        self.set_resource(T::default());
+        if known {
+            return;
+        }
+        assert!(
+            self.game_resources.iter().all(|slot| slot.info.name != T::NAME),
+            "game resource name '{}' is registered under two types: rename one",
+            T::NAME
+        );
+        self.game_resources.push(GameResourceSlot {
+            info: T::info(),
+            keeps_across_scenes: T::KEEPS_ACROSS_SCENES,
+            to_json: |world, filter| world.resource::<T>().map_or(Json::Null, |value| value.to_json(filter)),
+            reset: |world| world.set_resource(T::default()),
+            copy: |world| {
+                let value = world.resource::<T>().cloned().unwrap_or_default();
+                Box::new(|world| world.set_resource(value))
+            },
+            read: |fields, filter| {
+                let mut value = T::default();
+                value.patch(fields, filter)?;
+                Ok(Box::new(|world| world.set_resource(value)))
+            },
+        });
+    }
+
+    pub fn game_resources_to_json(&self, filter: FieldFilter) -> Json {
+        let mut all = Json::object();
+        for slot in &self.game_resources {
+            let kept = (slot.to_json)(self, filter);
+            // A resource with no field to keep, such as one that only a screen shows, is left out.
+            if !kept.is_empty() {
+                all.set(slot.info.name, kept);
+            }
+        }
+        all
+    }
+
+    pub fn copy_resources_kept_across_scenes(&self) -> Vec<ResourceSetter> {
+        self.game_resources.iter().filter(|slot| slot.keeps_across_scenes).map(|slot| (slot.copy)(self)).collect()
+    }
+    pub fn resources_kept_across_scenes_to_json(&self) -> Json {
+        let mut all = Json::object();
+        for slot in self.game_resources.iter().filter(|slot| slot.keeps_across_scenes) {
+            all.set(slot.info.name, (slot.to_json)(self, FieldFilter::All));
+        }
+        all
+    }
+
+    /// Checks all of the values now; the setters write them.
+    pub fn read_game_resources(&self, values: &Json, filter: FieldFilter) -> Result<Vec<ResourceSetter>> {
+        if !values.is_object() {
+            bail!("game resources: expected an object keyed by resource name");
+        }
+        let read = |(name, fields): (&String, &Json)| {
+            let Some(slot) = self.game_resources.iter().find(|slot| slot.info.name == name) else {
+                bail!("game resources: '{name}' is not a game resource this game registers");
+            };
+            (slot.read)(fields, filter).map_err(|error| error.context(format!("game resource '{name}'")))
+        };
+        values.members().iter().map(read).collect()
+    }
+}

@@ -1,0 +1,131 @@
+//! The form that scenes and prefabs have in their files: without defaults, and with names in place of UUIDs.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::components::RuntimeSpawned;
+use crate::error::{Error, Result};
+use crate::json::Json;
+use crate::links::change_links;
+use crate::uuid::Uuid;
+use crate::world::World;
+
+fn entries_of(document: &mut Json) -> &mut [Json] {
+    match document.find_mut("entities") {
+        Some(Json::Array(entries)) => entries,
+        _ => &mut [],
+    }
+}
+
+fn count_names(entries: &[Json]) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for name in entries.iter().map(|entry| entry.str_or("name", "")).filter(|name| !name.is_empty()) {
+        *counts.entry(name.to_owned()).or_insert(0) += 1;
+    }
+    counts
+}
+
+/// The UUID of an entity whose file entry has none.
+fn uuid_from_name(prefix: &str, name: &str) -> String {
+    Uuid::from_name(&format!("{prefix}{name}")).to_string()
+}
+
+pub fn drop_default_fields(source: &World, document: &mut Json) {
+    for entry in entries_of(document) {
+        let Some(Json::Object(components)) = entry.find_mut("components") else { continue };
+        let is_instance = components.contains_key("Prefab");
+        for (component, fields) in components {
+            let Json::Object(fields) = fields else { continue };
+            if is_instance && component != "Transform" {
+                continue;
+            }
+            if let Some(pool) = source.pool_by_name(component) {
+                let defaults = pool.default_json();
+                fields.retain(|key, value| defaults.find(key) != Some(value));
+            }
+        }
+    }
+}
+
+/// `name_prefix` goes before the name when a UUID is made from it.
+pub fn to_file_form(source: &World, document: &mut Json, name_prefix: &str) {
+    drop_default_fields(source, document);
+    let entries = entries_of(document);
+    let counts = count_names(entries);
+    let mut name_of = BTreeMap::new();
+    for entry in &mut *entries {
+        let (name, uuid) = (entry.str_or("name", "").to_owned(), entry.str_or("uuid", "").to_owned());
+        if counts.get(&name) != Some(&1) || uuid.is_empty() || Uuid::parse(&name).is_some() {
+            continue;
+        }
+        if uuid == uuid_from_name(name_prefix, &name) {
+            entry.erase("uuid");
+        }
+        name_of.insert(uuid, name);
+    }
+    for components in entries.iter_mut().filter_map(|entry| entry.find_mut("components")) {
+        change_links(source, components, |_, _, text| name_of.get(text).cloned());
+    }
+}
+
+/// Gives every entry its UUID, and every link the UUID in place of the name.
+pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str) -> Result<()> {
+    let entries = entries_of(document);
+    let counts = count_names(entries);
+    let mut uuid_of = BTreeMap::new();
+    for entry in entries.iter_mut().filter(|entry| entry.is_object()) {
+        let name = entry.str_or("name", "").to_owned();
+        if counts.get(&name) != Some(&1) {
+            continue;
+        }
+        if !entry.contains("uuid") {
+            entry.set("uuid", uuid_from_name(name_prefix, &name));
+        }
+        if let Some(uuid) = entry.get("uuid").as_str() {
+            uuid_of.insert(name, uuid.to_owned());
+        }
+    }
+    for entry in entries {
+        let entry_name = entry.str_or("name", "").to_owned();
+        let Some(components) = entry.find_mut("components") else { continue };
+        let mut problem = None;
+        change_links(source, components, |component, label, text| {
+            if problem.is_some() || text.is_empty() || Uuid::parse(text).is_some() {
+                return None;
+            }
+            let uuid = uuid_of.get(text).cloned();
+            if uuid.is_none() {
+                let reason = if counts.contains_key(text) {
+                    "names more than one entity of this file; refer to it by uuid"
+                } else {
+                    "is neither a uuid nor the name of an entity of this file (an entity of another file is referred \
+                     to by uuid)"
+                };
+                problem = Some(format!("entity '{entry_name}': {component}.{label} '{text}' {reason}"));
+            }
+            uuid
+        });
+        if let Some(problem) = problem {
+            return Err(Error::invalid(problem));
+        }
+    }
+    Ok(())
+}
+
+/// Unsets the links to entities that the game spawned: no scene file has them.
+pub fn clear_runtime_links(world: &World, components: &mut Json) {
+    let spawned = world.comp::<RuntimeSpawned>().iter();
+    let uuids: BTreeSet<_> =
+        spawned.filter_map(|(entity, _)| Some(world.entities().uuid(entity)?.to_string())).collect();
+    if !uuids.is_empty() {
+        clear_links(components, &uuids);
+    }
+}
+
+fn clear_links(value: &mut Json, uuids: &BTreeSet<String>) {
+    match value {
+        Json::String(text) if uuids.contains(text) => *text = Uuid::default().to_string(),
+        Json::Array(elements) => elements.iter_mut().for_each(|element| clear_links(element, uuids)),
+        Json::Object(members) => members.values_mut().for_each(|member| clear_links(member, uuids)),
+        _ => {}
+    }
+}

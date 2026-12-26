@@ -1,0 +1,100 @@
+//! Finds the links to entities in the JSON of components.
+
+use crate::json::Json;
+use crate::reflect::{FieldInfo, FieldKind, TypeInfo};
+use crate::uuid::Uuid;
+use crate::world::World;
+
+/// A link field, a list of links or a map of links.
+pub fn holds_links(field: &FieldInfo) -> bool {
+    field.kind == FieldKind::EntityRef || field.element_kind == FieldKind::EntityRef
+}
+
+pub fn is_link_field(source: &World, component: &str, key: &str) -> bool {
+    let field = source.pool_by_name(component).and_then(|pool| pool.info().find_field(key));
+    field.is_some_and(holds_links)
+}
+
+/// The UUID that a link names, unless it is unset.
+pub fn parse_link(text: &str) -> Option<Uuid> {
+    Uuid::parse(text).filter(|id| id.is_valid())
+}
+
+/// Calls `change` with the label (`field`, `field[2]`, `field.key`) and text of every link, and writes what it returns.
+pub fn change_links_of(info: &TypeInfo, fields: &mut Json, mut change: impl FnMut(&str, &str) -> Option<String>) {
+    let mut change = |label: &str, link: &mut Json| {
+        if let Some(text) = link.as_str().and_then(|text| change(label, text)) {
+            *link = Json::from(text);
+        }
+    };
+    for field in info.fields.iter().filter(|field| holds_links(field)) {
+        let key = field.key;
+        match fields.find_mut(key) {
+            Some(Json::Array(links)) => {
+                for (index, link) in links.iter_mut().enumerate() {
+                    change(&format!("{key}[{index}]"), link);
+                }
+            }
+            Some(Json::Object(links)) => {
+                links.iter_mut().for_each(|(name, link)| change(&format!("{key}.{name}"), link));
+            }
+            Some(link) => change(key, link),
+            None => {}
+        }
+    }
+}
+
+/// The same for `{component name: fields}`; `change` also gets the component's name.
+pub fn change_links(source: &World, components: &mut Json, mut change: impl FnMut(&str, &str, &str) -> Option<String>) {
+    let Json::Object(components) = components else { return };
+    for (component, fields) in components {
+        if let Some(pool) = source.pool_by_name(component) {
+            change_links_of(pool.info(), fields, |label, text| change(component, label, text));
+        }
+    }
+}
+
+/// The parent in the `ChildOf` of a file's entity entry.
+pub fn parent_of_entry(entry: &Json) -> Option<Uuid> {
+    parse_link(entry.get("components").get("ChildOf").str_or("parent", ""))
+}
+
+pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
+    parse_link(entry.str_or("uuid", ""))
+}
+
+/// The patch that turns the component's `old` fields into `new`: a field that `new` left out goes back to its default.
+pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Json) -> Json {
+    let mut changed = Json::object();
+    for (key, value) in new.members() {
+        if old.find(key) != Some(value) {
+            changed.set(key, value.clone());
+        }
+    }
+    if let Some(pool) = source.pool_by_name(component) {
+        for (key, value) in pool.default_json().members() {
+            if old.contains(key) && !new.contains(key) {
+                changed.set(key, value.clone());
+            }
+        }
+    }
+    changed
+}
+
+/// What turns the `old` components into the `new` ones: a patch, and the names of those that go.
+pub fn find_component_changes(source: &World, old: &Json, new: &Json) -> (Json, Vec<String>) {
+    let mut patch = Json::object();
+    for (name, fields) in new.members() {
+        match old.find(name) {
+            None => patch.set(name, fields.clone()),
+            Some(old_fields) => {
+                let changed = find_changed_fields(source, name, old_fields, fields);
+                if !changed.is_empty() {
+                    patch.set(name, changed);
+                }
+            }
+        }
+    }
+    let removed = old.members().keys().filter(|name| !new.contains(name)).cloned().collect();
+    (patch, removed)
+}

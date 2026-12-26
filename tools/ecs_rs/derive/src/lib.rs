@@ -1,0 +1,340 @@
+//! `#[derive(Reflect)]`, `#[derive(Component)]` and `#[derive(NamedEnum)]`.
+
+use proc_macro::TokenStream;
+use proc_macro2::TokenStream as Tokens;
+use quote::{format_ident, quote};
+use syn::punctuated::Punctuated;
+use syn::{
+    Attribute, Data, DeriveInput, Error, Expr, ExprLit, Field, Fields, Ident, Lit, Meta, Path, Result, Token, Type,
+    parse_macro_input,
+};
+
+#[proc_macro_derive(Reflect, attributes(component, field))]
+pub fn derive_reflect(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), reflect)
+}
+
+#[proc_macro_derive(Component, attributes(component))]
+pub fn derive_component(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), component)
+}
+
+#[proc_macro_derive(NamedEnum)]
+pub fn derive_named_enum(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), named_enum)
+}
+
+fn expand(input: &DeriveInput, make: fn(&DeriveInput) -> Result<Tokens>) -> TokenStream {
+    make(input).unwrap_or_else(|error| error.to_compile_error()).into()
+}
+
+fn doc_text(attributes: &[Attribute]) -> String {
+    let mut lines = Vec::new();
+    for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident("doc")) {
+        if let Meta::NameValue(pair) = &attribute.meta {
+            if let Expr::Lit(ExprLit { lit: Lit::Str(text), .. }) = &pair.value {
+                lines.push(text.value().trim().to_owned());
+            }
+        }
+    }
+    lines.join(" ").trim().to_owned()
+}
+
+fn settings(attributes: &[Attribute], name: &str) -> Result<Vec<Meta>> {
+    let mut found = Vec::new();
+    for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident(name)) {
+        found.extend(attribute.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?);
+    }
+    Ok(found)
+}
+
+fn paths(meta: &Meta) -> Result<Vec<Path>> {
+    Ok(meta.require_list()?.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)?.into_iter().collect())
+}
+
+fn numbers(meta: &Meta) -> Result<(Expr, Expr)> {
+    let list = meta.require_list()?.parse_args_with(Punctuated::<Expr, Token![,]>::parse_terminated)?;
+    match &list.iter().collect::<Vec<_>>()[..] {
+        [low, high] => Ok(((*low).clone(), (*high).clone())),
+        _ => Err(Error::new_spanned(meta, "expected (low, high)")),
+    }
+}
+
+fn unknown(meta: &Meta) -> Error {
+    Error::new_spanned(meta, "unknown setting")
+}
+
+struct ReflectedField<'a> {
+    name: &'a Ident,
+    value_type: &'a Type,
+    default: Tokens,
+    // Assignments to `info`; none for a field that is not reflected.
+    info: Option<Tokens>,
+    merges: bool,
+}
+
+fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
+    let name = field.ident.as_ref().ok_or_else(|| Error::new_spanned(field, "a reflected field needs a name"))?;
+    let description = doc_text(&field.attrs);
+    let mut default = quote!(::core::default::Default::default());
+    let mut info = quote!(info.description = #description;);
+    let mut skip = false;
+    let mut merges = false;
+    for meta in settings(&field.attrs, "field")? {
+        let word = meta.path().require_ident()?.to_string();
+        match word.as_str() {
+            "default" => {
+                let value = &meta.require_name_value()?.value;
+                default = quote!(#value);
+            }
+            "skip" => skip = true,
+            "keeps_unnamed_entries" => merges = true,
+            "transient" | "read_only" | "required" | "linear_color" | "advanced" | "view_option" => {
+                let flag = format_ident!("{word}");
+                info.extend(quote!(info.flags.#flag = true;));
+            }
+            "range" => {
+                let (low, high) = numbers(&meta)?;
+                info.extend(quote!(info.minimum = Some(f64::from(#low)); info.maximum = Some(f64::from(#high));));
+            }
+            "at_least" => {
+                let low = &meta.require_name_value()?.value;
+                info.extend(quote!(info.minimum = Some(f64::from(#low));));
+            }
+            "at_most" => {
+                let high = &meta.require_name_value()?.value;
+                info.extend(quote!(info.maximum = Some(f64::from(#high));));
+            }
+            "slider" => {
+                let (low, high) = numbers(&meta)?;
+                info.extend(quote!(info.slider = Some((f64::from(#low), f64::from(#high)));));
+            }
+            "step" => {
+                let step = &meta.require_name_value()?.value;
+                info.extend(quote!(info.step = #step;));
+            }
+            "one_of" => {
+                let list = &meta.require_list()?.tokens;
+                info.extend(quote!(info.allowed_strings = &[#list];));
+            }
+            _ => return Err(unknown(&meta)),
+        }
+    }
+    Ok(ReflectedField { name, value_type: &field.ty, default, info: (!skip).then_some(info), merges })
+}
+
+fn reflect(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let Data::Struct(data) = &input.data else {
+        return Err(Error::new_spanned(input, "Reflect is for structs; an enum derives NamedEnum"));
+    };
+    let fields = match &data.fields {
+        Fields::Named(fields) => fields.named.iter().map(read_field).collect::<Result<Vec<_>>>()?,
+        Fields::Unit => Vec::new(),
+        Fields::Unnamed(_) => return Err(Error::new_spanned(input, "a reflected struct names its fields")),
+    };
+    let text = name.to_string();
+    let type_name = text.strip_suffix("Resource").unwrap_or(&text);
+    let description = doc_text(&input.attrs);
+
+    let mut type_info = Tokens::new();
+    for meta in settings(&input.attrs, "component")? {
+        let word = meta.path().require_ident()?.to_string();
+        match word.as_str() {
+            "runtime_only" | "root_only" | "set_when_made" => {
+                let flag = format_ident!("{word}");
+                type_info.extend(quote!(info.#flag = true;));
+            }
+            "runtime_of" => type_info.extend(quote!(info.runtime_only = true;)),
+            "requires" => {
+                let required = paths(&meta)?;
+                type_info.extend(quote!(info.required_components = &[#(<#required as crate_::reflect::Reflect>::NAME),*];));
+            }
+            "conflicts_with" => {
+                let other = paths(&meta)?;
+                type_info.extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
+            }
+            "key" | "by_value" | "authoring_only" => {}
+            _ => return Err(unknown(&meta)),
+        }
+    }
+
+    let defaults = fields.iter().map(|ReflectedField { name, default, .. }| quote!(#name: #default));
+    let seen: Vec<_> = fields.iter().filter(|field| field.info.is_some()).collect();
+    let infos = seen.iter().map(|ReflectedField { name, value_type, info, .. }| {
+        let key = name.to_string();
+        quote!({
+            let mut info = crate_::reflect::FieldInfo::of::<#value_type>(#key);
+            #info
+            info
+        })
+    });
+    let reads = seen.iter().enumerate().map(|(index, ReflectedField { name, .. })| {
+        quote!(#index => crate_::reflect::FieldValue::to_json(&self.#name, filter))
+    });
+    let writes = seen.iter().enumerate().map(|(index, ReflectedField { name, merges, .. })| {
+        if *merges {
+            quote!(#index => crate_::reflect::FieldValue::merge(&mut self.#name, value))
+        } else {
+            quote!(#index => crate_::reflect::FieldValue::from_json(value).map(|parsed| self.#name = parsed))
+        }
+    });
+    Ok(quote! {
+        const _: () = {
+            use ::plana_ecs as crate_;
+            impl ::core::default::Default for #name {
+                fn default() -> Self {
+                    Self { #(#defaults),* }
+                }
+            }
+            impl crate_::reflect::Reflect for #name {
+                const NAME: &'static str = #type_name;
+                fn info() -> &'static crate_::reflect::TypeInfo {
+                    static INFO: ::std::sync::OnceLock<crate_::reflect::TypeInfo> = ::std::sync::OnceLock::new();
+                    INFO.get_or_init(|| {
+                        #[allow(unused_mut)]
+                        let mut info = crate_::reflect::TypeInfo::new(#type_name, #description, vec![#(#infos),*]);
+                        #type_info
+                        info.finish()
+                    })
+                }
+                #[allow(unused_variables)]
+                fn read_field(&self, index: usize, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
+                    match index {
+                        #(#reads,)*
+                        _ => panic!("{} has no field {index}", Self::NAME),
+                    }
+                }
+                #[allow(unused_variables)]
+                fn write_field(&mut self, index: usize, value: &crate_::json::Json) -> crate_::error::Result<()> {
+                    match index {
+                        #(#writes,)*
+                        _ => panic!("{} has no field {index}", Self::NAME),
+                    }
+                }
+            }
+            impl crate_::reflect::FieldValue for #name {
+                const KIND: crate_::reflect::FieldKind = crate_::reflect::FieldKind::Object;
+                fn to_json(&self, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
+                    crate_::reflect::Reflect::to_json(self, filter)
+                }
+                fn from_json(value: &crate_::json::Json) -> crate_::error::Result<Self> {
+                    crate_::reflect::read_whole(value)
+                }
+                fn merge(&mut self, value: &crate_::json::Json) -> crate_::error::Result<()> {
+                    crate_::reflect::Reflect::patch(self, value, crate_::reflect::FieldFilter::All)
+                }
+                fn schema() -> crate_::json::Json {
+                    <Self as crate_::reflect::Reflect>::info().json_schema()
+                }
+                fn reflected() -> Option<&'static crate_::reflect::TypeInfo> {
+                    Some(<Self as crate_::reflect::Reflect>::info())
+                }
+            }
+        };
+    })
+}
+
+fn component(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let mut key = quote!(crate_::pool::Open);
+    let mut runtime_of = quote!(None);
+    let mut has_input = false;
+    let mut by_value = false;
+    let mut authoring_only = false;
+    let mut owned = false;
+    for meta in settings(&input.attrs, "component")? {
+        let word = meta.path().require_ident()?.to_string();
+        match word.as_str() {
+            "key" => {
+                let value = &meta.require_name_value()?.value;
+                key = quote!(#value);
+                owned = true;
+            }
+            "runtime_of" => {
+                let value = &meta.require_name_value()?.value;
+                runtime_of = quote!(Some(crate_::world::World::register_component::<#value>));
+                has_input = true;
+            }
+            "by_value" => by_value = true,
+            "authoring_only" => authoring_only = true,
+            _ => {}
+        }
+    }
+    if name.to_string().ends_with("Runtime") != has_input {
+        return Err(Error::new_spanned(name, "a <Name>Runtime component and `runtime_of = <Name>` go together"));
+    }
+    if owned && !has_input && !name.to_string().starts_with("Global") {
+        return Err(Error::new_spanned(name, "a component with a key is a <Name>Runtime or a Global<Name>"));
+    }
+    let write = if by_value {
+        quote! {
+            type Write<'a> = crate_::pool::Tracked<'a, Self>;
+            fn write<'a>(stored: &'a mut Self, changes: &'a ::core::cell::Cell<u64>) -> Self::Write<'a> {
+                crate_::pool::Tracked::new(stored, changes)
+            }
+            fn replace(stored: &mut Self, value: Self, changes: &::core::cell::Cell<u64>) {
+                crate_::pool::Tracked::new(stored, changes).set(value);
+            }
+        }
+    } else {
+        quote! {
+            type Write<'a> = &'a mut Self;
+            fn write<'a>(stored: &'a mut Self, _: &'a ::core::cell::Cell<u64>) -> Self::Write<'a> {
+                stored
+            }
+            fn replace(stored: &mut Self, value: Self, _: &::core::cell::Cell<u64>) {
+                *stored = value;
+            }
+        }
+    };
+    let markers = [
+        by_value.then(|| quote!(impl crate_::pool::ByValue for #name {})),
+        (!authoring_only).then(|| quote!(impl crate_::pool::GameReadable for #name {})),
+    ];
+    let markers = markers.iter().flatten();
+    Ok(quote! {
+        const _: () = {
+            use ::plana_ecs as crate_;
+            impl crate_::pool::Component for #name {
+                type Key = #key;
+                const OWNED: bool = #owned;
+                const RUNTIME_OF: Option<fn(&mut crate_::world::World) -> usize> = #runtime_of;
+                #write
+            }
+            #(#markers)*
+        };
+    })
+}
+
+fn named_enum(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let Data::Enum(data) = &input.data else {
+        return Err(Error::new_spanned(input, "NamedEnum is for enums"));
+    };
+    let variants: Vec<_> = data.variants.iter().map(|variant| &variant.ident).collect();
+    let names: Vec<_> = variants.iter().map(ToString::to_string).collect();
+    Ok(quote! {
+        const _: () = {
+            use ::plana_ecs as crate_;
+            impl crate_::reflect::NamedEnum for #name {
+                const ALL: &'static [(&'static str, Self)] = &[#((#names, Self::#variants)),*];
+            }
+            impl crate_::reflect::FieldValue for #name {
+                const KIND: crate_::reflect::FieldKind = crate_::reflect::FieldKind::Enum;
+                fn to_json(&self, _: crate_::reflect::FieldFilter) -> crate_::json::Json {
+                    crate_::json::Json::from(crate_::reflect::NamedEnum::name(*self))
+                }
+                fn from_json(value: &crate_::json::Json) -> crate_::error::Result<Self> {
+                    crate_::reflect::read_enum(value)
+                }
+                fn schema() -> crate_::json::Json {
+                    crate_::reflect::enum_schema::<Self>()
+                }
+                fn enum_names() -> Vec<&'static str> {
+                    vec![#(#names),*]
+                }
+            }
+        };
+    })
+}

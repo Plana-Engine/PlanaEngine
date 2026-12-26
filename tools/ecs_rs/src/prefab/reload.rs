@@ -1,0 +1,151 @@
+//! Brings the changes of a prefab file into the instances that live in a world.
+
+use std::rc::Rc;
+
+use super::{InstanceEntity, Prefab, PrefabTemplate, erase_placement};
+use crate::asset_path::PrefabPath;
+use crate::components::{ChildOf, Name, Transform};
+use crate::entity::{EntityId, EntityRef};
+use crate::error::{Error, ErrorCode, Result, ResultContext};
+use crate::json::Json;
+use crate::links::{find_component_changes, parent_of_entry};
+use crate::math::WorldPosition;
+use crate::reflect::FieldFilter;
+use crate::uuid::Uuid;
+use crate::json_object;
+use crate::world::World;
+
+fn invalid(error: Error) -> Error {
+    Error::invalid(error.message)
+}
+
+fn has(entities: &[InstanceEntity], uuid: Uuid) -> bool {
+    entities.iter().any(|entity| entity.uuid == uuid)
+}
+
+impl World {
+    /// Returns the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
+    pub fn reload_prefab(&mut self, path: &PrefabPath, file: &Json) -> Result<Vec<EntityId>> {
+        let Some(files) = self.prefabs.files.clone() else {
+            return Err(Error::new(ErrorCode::Unsupported, "this world has no file system to read prefabs from"));
+        };
+        let mut updated = vec![PrefabTemplate::read_json(self, &*files, path, file)?];
+        for variant in self.prefabs.templates.values().filter(|template| template.bases.contains(path)) {
+            updated.push(PrefabTemplate::read_file(self, &*files, &variant.path).context("variant")?);
+        }
+        for new in &updated {
+            if self.prefabs.find(&new.path).is_some_and(|old| old.root().uuid != new.root().uuid) {
+                let message = format!(
+                    "prefab '{}': the root uuid changed, so live instances cannot be matched; keep the root uuid",
+                    new.path.as_str()
+                );
+                return Err(Error::new(ErrorCode::Refused, message));
+            }
+            self.check_instances_can_hold(&new.path, &new.root().components)?;
+        }
+        let mut lifted = Vec::new();
+        for new in updated.into_iter().map(Rc::new) {
+            let Some(old) = self.prefabs.templates.insert(new.path.as_str().to_owned(), new.clone()) else { continue };
+            let instances = self.comp::<Prefab>().iter().filter(|(_, marker)| marker.path == new.path);
+            let roots: Vec<_> = instances.filter_map(|(root, _)| self.entities().uuid(root)).collect();
+            for root in roots {
+                let context = format!("prefab '{}': instance {root}", new.path.as_str());
+                self.reload_instance(&old, &new, root, &mut lifted).context(context)?;
+            }
+        }
+        Ok(lifted)
+    }
+
+    fn reload_instance(
+        &mut self,
+        old: &PrefabTemplate,
+        new: &PrefabTemplate,
+        root: Uuid,
+        lifted: &mut Vec<EntityId>,
+    ) -> Result<()> {
+        let old_entities = old.instance_entities(self, root);
+        let new_entities = new.instance_entities(self, root);
+        for entity in &new_entities {
+            let live = self.entities().find_by_uuid(entity.uuid);
+            match (old_entities.iter().find(|old| old.uuid == entity.uuid), live) {
+                (Some(old), Some(live)) => self.patch_part(live, entity.uuid == root, old, entity)?,
+                (None, None) => self.spawn_added_part(entity)?,
+                // The scene removed it, or put back a part that was then saved to the prefab.
+                (Some(_), None) | (None, Some(_)) => {}
+            }
+        }
+        let is_dropped = |uuid: &Uuid| !has(&new_entities, *uuid) && self.entities().find_by_uuid(*uuid).is_some();
+        let dropped: Vec<_> = old_entities.iter().map(|entity| entity.uuid).filter(is_dropped).collect();
+        self.lift_scene_children(&old_entities, &dropped, lifted);
+        for uuid in dropped {
+            if let Some(live) = self.entities().find_by_uuid(uuid) {
+                self.despawn(live);
+            }
+        }
+        Ok(())
+    }
+
+    fn patch_part(
+        &mut self,
+        part: EntityId,
+        is_root: bool,
+        old: &InstanceEntity,
+        new: &InstanceEntity,
+    ) -> Result<()> {
+        let (mut patch, mut removed) = find_component_changes(self, &old.components, &new.components);
+        if is_root {
+            patch.erase("ChildOf");
+            removed.retain(|component| component != "ChildOf");
+            if let Some(transform) = patch.find_mut("Transform") {
+                erase_placement(transform);
+                if transform.is_empty() && old.components.contains("Transform") {
+                    patch.erase("Transform");
+                }
+            }
+        }
+        self.patch_components_json(part, &patch, FieldFilter::Saved).map_err(invalid)?;
+        self.remove_components_by_name(part, &removed).map_err(invalid)?;
+        if !is_root && new.name != old.name {
+            self.insert(part, Name { name: new.name.clone() });
+        }
+        Ok(())
+    }
+
+    fn spawn_added_part(&mut self, added: &InstanceEntity) -> Result<()> {
+        let parent = parent_of_entry(&json_object! { "components": added.components.clone() });
+        if parent.is_some_and(|parent| self.entities().find_by_uuid(parent).is_none()) {
+            return Ok(());
+        }
+        let Some(spawned) = self.spawn_with_uuid(&added.name, added.uuid) else {
+            let message = format!("uuid {} for new entity '{}' is already used", added.uuid, added.name);
+            return Err(Error::new(ErrorCode::Refused, message));
+        };
+        self.patch_components_json(spawned, &added.components, FieldFilter::Saved).map_err(invalid)
+    }
+
+    /// What the scene itself put under parts that go away hangs under the nearest part that stays, at the same place.
+    fn lift_scene_children(&mut self, old: &[InstanceEntity], dropped: &[Uuid], lifted: &mut Vec<EntityId>) {
+        let is_scene_child = |&(entity, child_of): &(EntityId, &ChildOf)| {
+            let uuid = self.entities().uuid(entity).unwrap_or_default();
+            dropped.contains(&child_of.parent.id) && !has(old, uuid)
+        };
+        let children: Vec<_> = self.comp::<ChildOf>().iter().filter(is_scene_child).map(|(child, _)| child).collect();
+        for child in children {
+            let mut parent = self.expect::<ChildOf>(child).parent;
+            let mut placed = self.get::<Transform>(child).cloned().unwrap_or_default();
+            while dropped.contains(&parent.id) {
+                let Some(part) = self.entities().find_by_uuid(parent.id) else { break };
+                if let Some(under) = self.get::<Transform>(part) {
+                    placed.position =
+                        under.transform_point(placed.position.offset_from(WorldPosition::default()).to_f32());
+                    placed.rotation = (under.rotation * placed.rotation).normalize();
+                    placed.scale = under.scale * placed.scale;
+                }
+                parent = self.get::<ChildOf>(part).map_or(EntityRef::default(), |part_of| part_of.parent);
+            }
+            self.insert(child, ChildOf { parent });
+            self.insert(child, placed);
+            lifted.push(child);
+        }
+    }
+}

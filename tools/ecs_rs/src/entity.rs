@@ -1,0 +1,53 @@
+use crate::error::Result;
+use crate::json::Json;
+use crate::reflect::{FieldFilter, FieldKind, FieldValue, kind_schema};
+use crate::uuid::Uuid;
+
+/// A place in the world's list of entities; the generation tells its present occupant from former ones.
+/// The default one names no entity.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EntityId {
+    pub index: u32,
+    pub generation: u32,
+}
+
+impl EntityId {
+    pub fn is_valid(self) -> bool {
+        self.generation != 0
+    }
+}
+
+/// A link to an entity: saved as the entity's UUID, resolved to its id when a system needs it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EntityRef {
+    pub id: Uuid,
+    pub entity: EntityId,
+}
+
+impl EntityRef {
+    pub fn to(id: Uuid) -> Self {
+        Self { id, entity: EntityId::default() }
+    }
+    pub fn is_set(&self) -> bool {
+        self.id.is_valid()
+    }
+}
+
+impl PartialEq for EntityRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl FieldValue for EntityRef {
+    const KIND: FieldKind = FieldKind::EntityRef;
+    fn to_json(&self, _: FieldFilter) -> Json {
+        Json::from(self.id.to_string())
+    }
+    fn from_json(value: &Json) -> Result<Self> {
+        crate::reflect::read_uuid(value).map(Self::to)
+    }
+    fn schema() -> Json {
+        kind_schema(FieldKind::EntityRef, FieldKind::Int32)
+    }
+}
