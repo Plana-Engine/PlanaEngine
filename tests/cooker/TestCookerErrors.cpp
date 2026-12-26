@@ -476,6 +476,56 @@ TEST_CASE("A glTF cook fails when a texture its sidecar names is missing", "[coo
     CheckFails(Cooked, core::ErrorCode::IoFailed, "sidecar texture 'face_sfd.png'");
 }
 
+TEST_CASE("A cook with --stamp names every file it read, so a build cooks again when one changes", "[cooker][cli]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_stamp");
+    const std::filesystem::path Folder = Temporary.Path / "my models";
+    std::filesystem::create_directories(Folder);
+    const auto CookAndReadRule = [&](std::string_view File) {
+        const std::string Input = (Folder / File).generic_string();
+        const std::string Output = (Temporary.Path / "cooked").generic_string();
+        const std::string Stamp = (Temporary.Path / "stamps" / "cook.stamp").generic_string();
+        const std::array<std::string_view, 8> Args{
+            "--input",
+            Input,
+            "--output",
+            Output,
+            "--prefix",
+            "game://cooked_file",
+            "--stamp",
+            Stamp,
+        };
+        REQUIRE(cooker::RunCookerCli(Args) == 0);
+        CHECK(std::filesystem::is_regular_file(Stamp));
+        std::string Rule = platform::ReadFileText(Stamp + ".d").value_or("");
+        CHECK(Rule.starts_with(Stamp + ":"));
+        return Rule;
+    };
+
+    constexpr std::array<char, 21> OneRedTexel{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 0, 0, '\x7f'};
+    WriteFile(Folder / "paint #1.tga", std::string_view(OneRedTexel.data(), OneRedTexel.size()));
+    WriteFile(Folder / "ramp.tga", std::string_view(OneRedTexel.data(), OneRedTexel.size()));
+    WriteTriangleGltf(
+        Folder,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        R"("textures": [{"source": 0}], "images": [{"uri": "paint%20%231.tga"}],
+           "materials": [{"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],)"
+    );
+    WriteFile(Folder / "triangle.gltf.cook.json", R"({"materials": [{"match": "Paint", "ramp": "ramp.tga"}]})");
+    const std::string ModelRule = CookAndReadRule("triangle.gltf");
+    for (const std::string_view File :
+         {"triangle.gltf", "triangle.bin", "paint\\ \\#1.tga", "triangle.gltf.cook.json", "ramp.tga"}) {
+        INFO(File);
+        CHECK(ModelRule.contains(std::format("/my\\ models/{}", File)));
+    }
+
+    WriteFile(Folder / "base.material.json", R"({"roughness": 0.5})");
+    WriteFile(Folder / "middle.material.json", R"({"parent": "base.material.json"})");
+    WriteFile(Folder / "child.material.json", R"({"parent": "middle.material.json"})");
+    const std::string MaterialRule = CookAndReadRule("child.material.json");
+    CHECK(MaterialRule.contains("/my\\ models/middle.material.json"));
+    CHECK(MaterialRule.contains("/my\\ models/base.material.json"));
+}
+
 TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it cannot use", "[cooker]") {
     test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_data");
     const std::string Source = (Temporary.Path / "triangle.gltf").string();
