@@ -343,7 +343,7 @@ struct GraphicsPipelineArrays {
 // hash of the others.
 [[nodiscard]] std::vector<u8> ReadPipelineCacheFile(const std::filesystem::path& File) {
     // Old shaders and drivers leave entries behind that nothing removes, so a file this large starts over.
-    constexpr usize MaxFileBytes = 256u * 1024u * 1024u;
+    constexpr usize MaxFileBytes = usize{256} * 1024u * 1024u;
     std::vector<u8> Bytes = platform::ReadFileBytes(File).value_or(std::vector<u8>{});
     if (Bytes.size() < sizeof(u64) || Bytes.size() > MaxFileBytes) {
         return {};
@@ -418,13 +418,14 @@ PipelineHandles Device::CreatePipelines(
     }));
     SavePipelineCache(*Impl);
     for (usize Index = 0; Index < Made.size(); ++Index) {
-        if (!Made[Index]) {
+        const std::optional<PipelineObject>& Pipeline = Made[Index];
+        if (!Pipeline) {
             continue;
         }
         if (Index < Graphics.size()) {
-            Handles.Graphics[Index] = Impl->GraphicsPipelines.Add(*Made[Index]);
+            Handles.Graphics[Index] = Impl->GraphicsPipelines.Add(*Pipeline);
         } else {
-            Handles.Compute[Index - Graphics.size()] = Impl->ComputePipelines.Add(*Made[Index]);
+            Handles.Compute[Index - Graphics.size()] = Impl->ComputePipelines.Add(*Pipeline);
         }
     }
     return Handles;
