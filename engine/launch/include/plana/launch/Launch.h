@@ -67,6 +67,10 @@ struct LaunchOptions {
     bool PrintInspectJson = false;
     bool CheckContent = false;
 
+    std::optional<u16> HostPort;
+    std::string JoinAddress;
+    std::string PlayerName;
+
     std::optional<u16> AgentPort;
     bool RunMcpStdio = false;
     std::vector<std::string> InlineRpcCommands;
@@ -83,6 +87,7 @@ enum class LaunchFlagGroup : u8 {
     WindowAndRendering,
     SceneAndContent,
     FramesAndDeterminism,
+    Multiplayer,
     ImageOutput,
     Agent,
 };

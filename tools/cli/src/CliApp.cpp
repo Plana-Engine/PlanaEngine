@@ -206,12 +206,13 @@ constexpr std::string_view ExitCodeHelp =
         return RunMovieWrite(Commands.GetRuntime(), Options);
     }
     const bool HasWindow = Options.Mode == runtime::RuntimeMode::Window;
-    if (AgentServer != nullptr && !HasWindow && Options.GetFrames() == 0) {
+    const bool PlaysWithOthers = Options.HostPort.has_value() || !Options.JoinAddress.empty();
+    if (AgentServer != nullptr && !HasWindow && !PlaysWithOthers && Options.GetFrames() == 0) {
         AgentServer->ServeUntilShutdown();
         return ExitCode::Ok;
     }
-    const bool WindowStaysOpen = HasWindow && RpcCommands.empty();
-    if (Options.GetFrames() > 0 || WindowStaysOpen) {
+    const bool RunsUntilQuit = (HasWindow || PlaysWithOthers) && RpcCommands.empty();
+    if (Options.GetFrames() > 0 || RunsUntilQuit) {
         if (!Commands.GetRuntime().Run()) {
             Commands.KeepUnsavedEditsForNextRun();
             return ExitCode::RuntimeFailed;

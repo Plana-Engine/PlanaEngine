@@ -21,6 +21,7 @@
     "models_directory": "models/material_showcase",
     "occluders": ["unit_metal"],
     "output": "materials/material_showcase/front_aging.png",
+    "wearers": ["unit_plaster_worn"],
     "width": 1024,
     "charts": [
       {

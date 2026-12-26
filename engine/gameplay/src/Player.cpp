@@ -14,15 +14,23 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
         )
             .MarkRuntimeOnly()
             .MarkRootOnly()
+            .Field("Person", &PlayerComponent::Person)
+            .Describe("Who plays; the same on every machine, in every save and after joining again")
             .Field("Slot", &PlayerComponent::Slot)
             .Describe(
                 "Input slot: 0 = this machine's keyboard, mouse and gamepad; others play with a gamepad of their own "
-                "(LocalPlayersRequest) or through Runtime::SubmitPlayerInput"
+                "(LocalPlayersRequest) or through Runtime::SubmitPlayerInput; unset = plays on another machine"
             )
             .AtMost(static_cast<f64>(MaxPlayerSlots - 1))
-            .Field("Controlled", &PlayerComponent::Controlled)
+            .Field("Connected", &PlayerComponent::Connected)
+            .Describe("False while the person's machine is not in the game; what they steered waits for them")
+            .Field("Controlled", &PlayerComponent::Controlled, core::Replicated{.DecidedBy = core::FieldDecider::Host})
             .Describe("Uuid of the entity this player steers now; unset = none")
-            .Field("InputContext", &PlayerComponent::InputContext)
+            .Field(
+                "InputContext",
+                &PlayerComponent::InputContext,
+                core::Replicated{.DecidedBy = core::FieldDecider::Owner}
+            )
             .Describe(
                 "input_bindings context this player's input is read in from the next tick on, e.g. on foot or driving"
             )

@@ -8,6 +8,7 @@
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
+#include "plana/core/PersonId.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/SchemaUpgrade.h"
@@ -145,7 +146,8 @@ struct SaveGameContents {
     std::vector<Entity> Entities;
 
     struct Player {
-        u32 Slot = 0;
+        std::optional<core::PersonId> Person;  // files of older versions name only the slot
+        std::optional<u32> Slot;
         core::Uuid Controlled;
     };
     std::vector<Player> Players;

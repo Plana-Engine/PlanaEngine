@@ -218,6 +218,26 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     CHECK_FALSE(Parse({"--write-movie", "clip", "--frame-rate", "0"}).Ok);
 }
 
+TEST_CASE("The multiplayer options open or join a game and keep it running", "[launch][multiplayer]") {
+    const ParseOutcome Host = Parse({"--host", "7777"});
+    REQUIRE(Host.Ok);
+    CHECK(Host.Options.HostPort == 7777u);
+    CHECK(Host.Options.GetFrames() == 0u);
+    CHECK_FALSE(plana::launch::BuildRuntimeConfig(Host.Options).Person.has_value());
+
+    const ParseOutcome Join = Parse({"--join", "192.168.0.5", "--player", "ben"});
+    REQUIRE(Join.Ok);
+    CHECK(Join.Options.JoinAddress == "192.168.0.5");
+    CHECK(Join.Options.GetFrames() == 0u);
+    const auto Ben = plana::launch::BuildRuntimeConfig(Join.Options).Person;
+    REQUIRE(Ben.has_value());
+    CHECK(Ben == plana::launch::BuildRuntimeConfig(Parse({"--player", "ben"}).Options).Person);
+    CHECK(Ben != plana::launch::BuildRuntimeConfig(Parse({"--player", "ann"}).Options).Person);
+
+    CHECK_FALSE(Parse({"--host", "70000"}).Ok);
+    CHECK_FALSE(Parse({"--host", "7777", "--join", "localhost"}).Ok);
+}
+
 TEST_CASE("Bad options fail with a message", "[launch]") {
     for (const std::vector<std::string_view>& Args : std::vector<std::vector<std::string_view>>{
              {"--headless"},

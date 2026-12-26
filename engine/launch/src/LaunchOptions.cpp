@@ -13,6 +13,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/PersonId.h"
 #include "plana/launch/Launch.h"
 
 namespace plana::launch {
@@ -348,7 +349,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Name = "--frames",
         .ValueName = "<N>",
         .Help = "Run N frames and exit; 0 runs until the window closes\n"
-                "(default: 1 headless, 0 in a window or with --agent-port, --mcp, --rpc, --rpc-file)",
+                "(default: 1 headless, 0 in a window or with --agent-port, --host, --join, --mcp, --rpc, --rpc-file)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
@@ -425,6 +426,33 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
         .Apply = ReadLogLevel,
+    },
+    LaunchFlag{
+        .Name = "--host",
+        .ValueName = "<PORT>",
+        .Help = "Host a multiplayer game on this UDP port (0 = any free port, logged)",
+        .Group = Multiplayer,
+        .DevelopmentOnly = false,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadNumber("--host", Value, Options.HostPort.emplace());
+        },
+    },
+    LaunchFlag{
+        .Name = "--join",
+        .ValueName = "<ADDRESS>",
+        .Help = "Join the multiplayer game at this IP address: 192.168.0.5, 192.168.0.5:7777 or localhost",
+        .Group = Multiplayer,
+        .DevelopmentOnly = false,
+        .Apply = SetText<&LaunchOptions::JoinAddress>,
+    },
+    LaunchFlag{
+        .Name = "--player",
+        .ValueName = "<NAME>",
+        .Help = "Play as the person of this name instead of this PC's own, to join a game from a second window on\n"
+                "the same PC. The same name is the same person every time",
+        .Group = Multiplayer,
+        .DevelopmentOnly = true,
+        .Apply = SetText<&LaunchOptions::PlayerName>,
     },
     LaunchFlag{
         .Name = "--capture",
@@ -524,6 +552,8 @@ std::string_view GetGroupTitle(LaunchFlagGroup Group) {
             return "Scene and content";
         case LaunchFlagGroup::FramesAndDeterminism:
             return "Frames, determinism and logging";
+        case LaunchFlagGroup::Multiplayer:
+            return "Multiplayer";
         case LaunchFlagGroup::ImageOutput:
             return "Image, movie and state output (development builds)";
         case LaunchFlagGroup::Agent:
@@ -565,6 +595,9 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
     if (Options.Maximized && !HasWindow) {
         return core::Fail(core::ErrorCode::Refused, "--maximized needs --window or --editor");
     }
+    if (Options.HostPort.has_value() && !Options.JoinAddress.empty()) {
+        return core::Fail(core::ErrorCode::Refused, "--host opens a game and --join enters another; use one of them");
+    }
     if (Options.FrameRateHz > 0u && Options.Mode != runtime::RuntimeMode::Headless) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -585,7 +618,9 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
     if (!Options.Frames.has_value() && Options.MovieDirectory.empty()) {
         const bool RunsRequests = Options.RunMcpStdio || Options.AgentPort.has_value() ||
             !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
-        Options.Frames = (Options.Mode == runtime::RuntimeMode::Headless && !RunsRequests) ? 1u : 0u;
+        const bool PlaysWithOthers = Options.HostPort.has_value() || !Options.JoinAddress.empty();
+        const bool RunsOneFrame = Options.Mode == runtime::RuntimeMode::Headless && !RunsRequests && !PlaysWithOthers;
+        Options.Frames = RunsOneFrame ? 1u : 0u;
     }
     if (Options.GetFrames() > std::numeric_limits<u64>::max() - Options.WarmupFrames) {
         return core::Fail(core::ErrorCode::Refused, "--frames plus --warmup-frames overflows the frame counter");
@@ -772,6 +807,9 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, const ru
     Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Options.WarmupFrames;
     Config.DeterministicFrameDeltaSec = Options.FrameRateHz > 0u ? 1.0 / static_cast<f64>(Options.FrameRateHz) : 0.0;
+    if (!Options.PlayerName.empty()) {
+        Config.Person = core::PersonId{core::Uuid::FromName("plana://person/" + Options.PlayerName)};
+    }
     Config.EnableFrameReadback = !Options.MovieDirectory.empty();
     return Config;
 }
@@ -795,6 +833,15 @@ core::Result<void> StartRuntime(
     }
     if (Options.SceneFilePath.empty()) {
         EngineRuntime.ClearWorldScene("empty");
+    }
+    if (Options.HostPort.has_value()) {
+        const core::Result<u16> Hosted = EngineRuntime.HostGame(*Options.HostPort);
+        if (!Hosted) {
+            return core::Fail(Hosted.error());
+        }
+    }
+    if (!Options.JoinAddress.empty()) {
+        return EngineRuntime.JoinGame(Options.JoinAddress);
     }
     return {};
 }
