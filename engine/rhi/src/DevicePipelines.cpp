@@ -1,10 +1,15 @@
 #include <array>
+#include <filesystem>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "DeviceInternal.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/core/Uuid.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::rhi {
 
@@ -249,7 +254,7 @@ struct GraphicsPipelineArrays {
         .layout = Layout,
     };
     VkPipeline Pipeline = VK_NULL_HANDLE;
-    if (vkCreateGraphicsPipelines(State.LogicalDevice, VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline) !=
+    if (vkCreateGraphicsPipelines(State.LogicalDevice, State.PipelineCache, 1, &PipelineInfo, nullptr, &Pipeline) !=
         VK_SUCCESS) {
         return VK_NULL_HANDLE;
     }
@@ -318,8 +323,14 @@ struct GraphicsPipelineArrays {
         .stage = MakeShaderStage(*ComputeShader),
         .layout = Pipeline.Layout,
     };
-    if (vkCreateComputePipelines(State.LogicalDevice, VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline.Pipeline) !=
-        VK_SUCCESS) {
+    if (vkCreateComputePipelines(
+            State.LogicalDevice,
+            State.PipelineCache,
+            1,
+            &PipelineInfo,
+            nullptr,
+            &Pipeline.Pipeline
+        ) != VK_SUCCESS) {
         PLANA_LOG_ERROR("vkCreateComputePipelines failed for '{}'", Description.DebugName);
         DestroyObject(State, Pipeline);
         return {};
@@ -328,7 +339,64 @@ struct GraphicsPipelineArrays {
     return Pipeline;
 }
 
+// The driver trusts what it is given, so a file that was damaged on the disk must not reach it: its last bytes are the
+// hash of the others.
+[[nodiscard]] std::vector<u8> ReadPipelineCacheFile(const std::filesystem::path& File) {
+    // Old shaders and drivers leave entries behind that nothing removes, so a file this large starts over.
+    constexpr usize MaxFileBytes = 256u * 1024u * 1024u;
+    std::vector<u8> Bytes = platform::ReadFileBytes(File).value_or(std::vector<u8>{});
+    if (Bytes.size() < sizeof(u64) || Bytes.size() > MaxFileBytes) {
+        return {};
+    }
+    const usize DataBytes = Bytes.size() - sizeof(u64);
+    const std::optional<u64> Hash = core::ReadPod<u64>(std::span(Bytes).subspan(DataBytes));
+    Bytes.resize(DataBytes);
+    return Hash == core::HashString64(core::AsText(Bytes)) ? Bytes : std::vector<u8>{};
+}
+
+void SavePipelineCache(DeviceImplState& State) {
+    if (State.Config.PipelineCacheFile.empty()) {
+        return;
+    }
+    usize SizeBytes = 0;
+    if (vkGetPipelineCacheData(State.LogicalDevice, State.PipelineCache, &SizeBytes, nullptr) != VK_SUCCESS ||
+        SizeBytes == State.SavedPipelineCacheBytes) {
+        return;
+    }
+    std::vector<u8> Bytes(SizeBytes);
+    if (vkGetPipelineCacheData(State.LogicalDevice, State.PipelineCache, &SizeBytes, Bytes.data()) != VK_SUCCESS) {
+        return;
+    }
+    Bytes.resize(SizeBytes);
+    const u64 Hash = core::HashString64(core::AsText(Bytes));
+    const std::span<const u8> HashBytes = core::BytesOf(Hash);
+    Bytes.insert(Bytes.end(), HashBytes.begin(), HashBytes.end());
+    if (const core::Result<void> Written = platform::WriteFileAtomic(State.Config.PipelineCacheFile, Bytes); !Written) {
+        PLANA_LOG_WARN("The next start compiles the GPU pipelines again: {}", Written.error().Message);
+    }
+    State.SavedPipelineCacheBytes = SizeBytes;
+}
+
 }  // namespace
+
+core::Result<void> CreatePipelineCache(DeviceImplState& State) {
+    std::vector<u8> Saved;
+    if (!State.Config.PipelineCacheFile.empty()) {
+        Saved = ReadPipelineCacheFile(State.Config.PipelineCacheFile);
+    }
+    // The driver ignores what another GPU or driver version wrote.
+    const VkPipelineCacheCreateInfo Info{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+        .initialDataSize = Saved.size(),
+        .pInitialData = Saved.data(),
+    };
+    if (vkCreatePipelineCache(State.LogicalDevice, &Info, nullptr, &State.PipelineCache) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreatePipelineCache failed");
+    }
+    State.LoadedPipelineCacheBytes = Saved.size();
+    State.SavedPipelineCacheBytes = Saved.size();
+    return {};
+}
 
 PipelineHandles Device::CreatePipelines(
     std::span<const GraphicsPipelineDescription> Graphics,
@@ -348,6 +416,7 @@ PipelineHandles Device::CreatePipelines(
         Made[Index] = Index < Graphics.size() ? MakeGraphicsPipeline(*Impl, Graphics[Index])
                                               : MakeComputePipeline(*Impl, Compute[Index - Graphics.size()]);
     }));
+    SavePipelineCache(*Impl);
     for (usize Index = 0; Index < Made.size(); ++Index) {
         if (!Made[Index]) {
             continue;

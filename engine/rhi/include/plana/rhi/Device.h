@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
@@ -27,6 +28,8 @@ struct DeviceConfig {
     bool EnableVSync = true;
     bool PreferSoftwareAdapter = false;
     platform::Platform* TargetPlatform = nullptr;
+    // Keeps what the driver compiled, so that the next start does not compile it again. Empty keeps nothing.
+    std::filesystem::path PipelineCacheFile;
 };
 
 [[nodiscard]] constexpr u32 GetSwapchainImageCount(

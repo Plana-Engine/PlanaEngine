@@ -688,6 +688,9 @@ void SetBindlessCapacities(DeviceImplState& State, const AdapterLimits& Limits) 
     if (core::Result<void> Created = CreateCommandAndSyncObjects(State); !Created) {
         return Created;
     }
+    if (core::Result<void> Created = CreatePipelineCache(State); !Created) {
+        return Created;
+    }
     SetBindlessCapacities(State, Limits);
     if (core::Result<void> Created = CreateBindlessDescriptors(State); !Created) {
         return Created;
@@ -725,6 +728,7 @@ void DestroyLogicalDevice(DeviceImplState& State) {
     DestroyAll(State.Buffers);
 
     DestroySwapchain(State);
+    vkDestroyPipelineCache(LogicalDevice, State.PipelineCache, nullptr);
     vkDestroyDescriptorPool(LogicalDevice, State.BindlessPool, nullptr);
     vkDestroyDescriptorSetLayout(LogicalDevice, State.BindlessLayout, nullptr);
     for (const FrameSyncSlot& Frame : State.Frames) {
@@ -876,6 +880,7 @@ core::Json Device::Inspect() const {
         {"bindless_free_buffer_slots", Impl->BindlessBuffers.FreeIndices.size()},
         {"bindless_registered_cubemaps", Impl->BindlessCubemaps.Registered.size()},
         {"bindless_registered_shadow_arrays", Impl->BindlessShadowArrays.Registered.size()},
+        {"loaded_pipeline_cache_bytes", Impl->LoadedPipelineCacheBytes},
         {"pending_deferred_deletions", GetPendingDeletionCount()},
         {"total_garbage_collected", Impl->TotalGarbageCollected},
         {"device",
