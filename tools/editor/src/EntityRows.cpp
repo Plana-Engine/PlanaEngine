@@ -3,6 +3,7 @@
 #include <format>
 #include <utility>
 
+#include "EntitySelection.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/UndoStack.h"
 #include "plana/world/Components.h"
@@ -18,6 +19,16 @@ std::string_view FileName(std::string_view Path) {
 std::string EntityLabel(const world::World& WorldRef, world::EntityId Entity) {
     const auto* Name = WorldRef.TryGet<world::NameComponent>(Entity);
     return Name != nullptr && !Name->Name.empty() ? Name->Name : std::format("Entity #{}", Entity.Index);
+}
+
+bool HasPrefabInstanceAbove(const world::World& WorldRef, world::EntityId Entity) {
+    for (world::EntityId Above = ParentOf(WorldRef, Entity); WorldRef.IsAlive(Above);
+         Above = ParentOf(WorldRef, Above)) {
+        if (WorldRef.Has<world::PrefabComponent>(Above)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First) {

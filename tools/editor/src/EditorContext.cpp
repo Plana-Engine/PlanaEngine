@@ -37,16 +37,13 @@ std::string EditorContext::DescribeKey(ShortcutCommand Command) const {
 core::Result<core::Json> EditorContext::InvokeAsPerson(std::string_view CommandName, const core::Json& Params) {
     core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
     if (!Done) {
-        ShowError(std::format("{}: {}", CommandName, Done.error().Message));
+        ShowError(Done.error().Message);
     }
     return Done;
 }
 
 void EditorContext::RunAsPerson(std::string_view CommandName, const core::Json& Params) {
-    if (const core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
-        !Done) {
-        ShowError(std::format("{}: {}", CommandName, Done.error().Message));
-    }
+    [[maybe_unused]] const core::Result<core::Json> Done = InvokeAsPerson(CommandName, Params);
 }
 
 void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed) {

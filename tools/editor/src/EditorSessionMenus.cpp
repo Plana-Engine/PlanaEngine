@@ -182,8 +182,15 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListSelectedRows() {
                     .Label = "editor.item.make_prefab",
                     .Disabled = !HasSelected() || Editor.RuntimePtr->FindOpenPrefabRoot().IsValid(),
                 },
+            .Run =
+                [this] {
+                    OpenForSelected(EditorDialog::MakePrefab);
+                },
+        },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.unpack_prefab", .Disabled = !FindUnpackable().IsValid()},
             .Run = [this] {
-                OpenForSelected(EditorDialog::MakePrefab);
+                UnpackSelected();
             },
         },
     };
@@ -200,7 +207,11 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
     std::ranges::move(
         std::vector<ShellMenuRow>{
             ShellMenuRow{
-                .Item = EditorMenuItem{.Label = "editor.item.make_prefab_variant"},
+                .Item =
+                    EditorMenuItem{
+                        .Label = "editor.item.make_prefab_variant",
+                        .Disabled = FindVariantBase().empty(),
+                    },
                 .Run =
                     [this] {
                         OpenVariantDialog();
@@ -208,10 +219,14 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
             },
             CommandRow("editor.item.select_all", ShortcutCommand::SelectAll, true),
             ShellMenuRow{
-                .Item = EditorMenuItem{.Label = "editor.item.deselect", .Disabled = !HasSelected()},
+                .Item =
+                    EditorMenuItem{
+                        .Label = "editor.item.deselect",
+                        .Disabled = !HasSelected() && Effect.SelectedEmitter.empty(),
+                    },
                 .Run =
                     [this] {
-                        Editor.Selection.Clear();
+                        SelectNone();
                     },
             },
             CommandRow("editor.item.preferences", ShortcutCommand::OpenPreferences, true),
@@ -242,11 +257,13 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListContentRows() {
         },
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.copy_path", .Disabled = Kind == nullptr},
-            .Run = [this, Picked] {
-                Editor.RuntimePtr->GetPlatform().SetClipboardText(Picked);
-                Editor.ShowStatus(Editor.Translate("editor.status.path_copied", {{"path", Picked}}));
-            },
+            .Run =
+                [this, Picked] {
+                    Editor.RuntimePtr->GetPlatform().SetClipboardText(Picked);
+                    Editor.ShowStatus(Editor.Translate("editor.status.path_copied", {{"path", Picked}}));
+                },
         },
+        NewParticleEffectRow(),
     };
 }
 

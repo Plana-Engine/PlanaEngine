@@ -1722,6 +1722,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
                 "entity_spawn",
                 "prefab_spawn",
                 "prefab_create",
+                "prefab_unpack",
                 "prefab_create_variant",
                 "entity_patch",
                 "entity_duplicate",

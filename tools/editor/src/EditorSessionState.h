@@ -246,6 +246,11 @@ struct EditorSession::ImplState {
     [[nodiscard]] AiChatContextInfo MakeChatContext() const;
     void OnInputStage(const runtime::FrameContext& Frame);
 
+    // Where unsaved edits wait for a run after a crash; nothing while they are not kept.
+    std::optional<std::filesystem::path> UnsavedEditsDirectory;
+    void KeepUnsavedEdits(std::chrono::steady_clock::time_point Now);
+    [[nodiscard]] std::string_view GetUnsavedEditsGame() const;
+
     // Scene files and reopening in another game (EditorSessionScenes.cpp).
     [[nodiscard]] std::string_view GetActiveGameName() const noexcept;
     [[nodiscard]] std::string ReadSceneRequiredModule(std::string_view ScenePath) const;
@@ -337,6 +342,10 @@ struct EditorSession::ImplState {
     // Says after the status text how many edits were refused, and why.
     void AddRefused(const SelectedEdits& Edits);
     void DuplicateSelected();
+    void SelectNone();
+    // The selected instance of a prefab, when it can become plain entities.
+    [[nodiscard]] world::EntityId FindUnpackable() const;
+    void UnpackSelected();
     // Runs a command that makes entities and selects what it made.
     void SelectNewEntities(
         std::string_view CommandName,
@@ -363,6 +372,7 @@ struct EditorSession::ImplState {
     struct CreateKind;
     [[nodiscard]] static std::span<const CreateKind> ListCreateKinds();
     [[nodiscard]] std::vector<ShellMenuRow> ListCreateRows();
+    [[nodiscard]] ShellMenuRow NewParticleEffectRow();
     // Puts it on what the middle of the 3D view shows, or for a camera where the view is from, and selects it.
     void CreateEntity(const CreateKind& Kind);
     // Where a new entity goes for a point of the 3D view, on the grid while snapping is on.
@@ -488,11 +498,14 @@ struct EditorSession::ImplState {
     [[nodiscard]] bool CancelPointerDrag();
 
     // The particle effect that is open by itself (EditorSessionParticles.cpp).
-    // Reads the open effect for this frame; false while something else is open.
+    // Reads the open effect for this frame.
     void ReadOpenEffect();
     // The effect's values as Details shows them.
     void UpdateEffectRows();
     void PatchEffect(core::Json Patch);
+    void DeleteEmitter();
+    [[nodiscard]] core::Result<void> RenameEmitter(const std::string& NewName);
+    void MakeParticleEffect(const std::string& Path);
     void RunEffectButton(const FieldRowSource& Row);
     // What can be added to the selected emitter and the effect, for the Add dialog.
     [[nodiscard]] std::vector<DialogChoice> ListEffectAdditions();
@@ -500,9 +513,8 @@ struct EditorSession::ImplState {
     void ShowOnlyEmitters(const std::vector<std::string>& Names);
     // The eye of an emitter's row.
     void ToggleEmitter(const std::string& Name);
-    // Plays the effect from its start for a recording of a few seconds.
-    // A new emitter, selected so that Details shows it.
-    void AddEmitter();
+    // A new emitter or a copy of the one named, selected so that Details shows it.
+    void AddEmitter(std::string_view CopyOf = {});
     void RecordEffect();
 
     // Pictures and videos of what the 3D Viewport shows (EditorSessionCapture.cpp).

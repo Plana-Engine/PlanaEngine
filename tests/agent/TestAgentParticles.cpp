@@ -298,6 +298,39 @@ TEST_CASE("particle_patch adds, changes and removes emitters and modules by name
     }
 }
 
+TEST_CASE("particle_patch renames and copies an emitter, and a new one glows like its effect", "[agent][particles]") {
+    SparksGame Game;
+    REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-copies")));
+    Game.Run("scene_load", {{"path", SparksPath}});
+    Game.Patch(
+        {{"sparks_2", {{"copy_of", "sparks"}}}, {"smoke", {{"name", "fumes"}}}, {"dust", core::Json::MakeObject()}}
+    );
+
+    const core::Json Effect = Game.Run("particle_inspect")["effect"];
+    CHECK(Effect["emitter_order"] == core::Json::MakeArray({"sparks", "fumes", "sparks_2", "dust"}));
+    CHECK(Effect["emitters"]["sparks_2"] == Effect["emitters"]["sparks"]);
+    CHECK(test::ValueOf(Effect["emitters"]["dust"]["render"]["emissive_nits"].AsF64()) > 0.0);
+    CHECK(Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"x", {{"copy_of", "fog"}}}}}}}}).contains("fog"));
+    CHECK(
+        Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"dust", {{"name", "fumes"}}}}}}}}).contains("name")
+    );
+
+    Game.Run("edit_undo");
+    CHECK(Game.Run("particle_inspect")["effect"]["emitter_order"] == core::Json::MakeArray({"sparks", "smoke"}));
+}
+
+TEST_CASE("particle_create writes an effect that opens and plays", "[agent][particles]") {
+    SparksGame Game;
+    REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-create")));
+    constexpr std::string_view NewPath = "game://particles/fresh.particle.json";
+    Game.Run("particle_create", {{"path", NewPath}});
+    CHECK(Game.Refusal("particle_create", {{"path", NewPath}}).contains("already exists"));
+    CHECK(Game.Refusal("particle_create", {{"path", "game://particles/fresh.json"}}).contains(".particle.json"));
+    Game.Run("scene_load", {{"path", NewPath}});
+    CHECK(Game.Engine.StepFrames(5) == 5u);
+    CHECK(Game.Playing().GetSpawnedTotal() > 0u);
+}
+
 TEST_CASE("particle_play shows chosen emitters alone without touching the effect", "[agent][particles]") {
     SparksGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-play")));

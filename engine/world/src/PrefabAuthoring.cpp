@@ -34,7 +34,7 @@ void RemapEntityLinks(
     core::Json& Value,
     const World& Source,
     const std::map<std::string, std::string, std::less<>>& Renamed,
-    std::string& OutOutside
+    core::Uuid& OutOutside
 ) {
     if (Value.IsArray()) {
         for (core::Json& Child : Value.Elements()) {
@@ -57,9 +57,15 @@ void RemapEntityLinks(
     }
     if (const auto Found = Renamed.find(*Text); Found != Renamed.end()) {
         Value = Found->second;
-    } else if (OutOutside.empty() && Source.FindEntityByUuid(*Id).IsValid()) {
-        OutOutside = *Text;
+    } else if (!OutOutside.IsValid() && Source.FindEntityByUuid(*Id).IsValid()) {
+        OutOutside = *Id;
     }
+}
+
+// The name a person sees, or the uuid of an entity without one.
+[[nodiscard]] std::string LabelOf(const World& Source, const core::Uuid& Id) {
+    const auto* const Name = Source.TryGet<NameComponent>(Source.FindEntityByUuid(Id));
+    return std::format("'{}'", Name != nullptr && !Name->Name.empty() ? Name->Name : Id.ToString());
 }
 
 std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
@@ -316,8 +322,9 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 std::format(
-                    "entity {} belongs to a prefab instance; prefabs cannot hold other prefabs yet",
-                    Id.ToString()
+                    "{} belongs to a prefab instance, and a prefab cannot hold another one yet: unpack the instance "
+                    "first (prefab_unpack)",
+                    LabelOf(Source, Id)
                 )
             );
         }
@@ -336,15 +343,15 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
                 Kept["Transform"] = core::Json::MakeObject();
             }
         }
-        std::string Outside;
+        core::Uuid Outside;
         RemapEntityLinks(Kept, Source, Renamed, Outside);
-        if (!Outside.empty()) {
+        if (Outside.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "entity {} refers to entity {} outside the selection; a prefab can only link inside itself",
-                    Source.GetUuid(Entity).ToString(),
-                    Outside
+                    "{} refers to {} outside the selection; a prefab can only link inside itself",
+                    LabelOf(Source, Source.GetUuid(Entity)),
+                    LabelOf(Source, Outside)
                 )
             );
         }
@@ -484,8 +491,8 @@ core::Result<void> CheckPartStaysInInstance(
     return core::Fail(
         core::ErrorCode::Refused,
         std::format(
-            "entity {} is a part of an instance of '{}', which every instance shares: {}",
-            Source.GetUuid(Part).ToString(),
+            "{} is a part of an instance of '{}', which every instance shares: {}",
+            LabelOf(Source, Source.GetUuid(Part)),
             Instance->Prefab.GetPath(),
             Problem
         )
@@ -521,9 +528,9 @@ core::Result<void> CheckPartsCanGo(const World& Source, std::span<const EntityId
                 return core::Fail(
                     core::ErrorCode::Refused,
                     std::format(
-                        "entity {} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
+                        "{} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
                         "that first",
-                        PartText,
+                        LabelOf(Source, Source.GetUuid(Part)),
                         Instance->Prefab.GetPath(),
                         Link,
                         Whole.StringOr("name")

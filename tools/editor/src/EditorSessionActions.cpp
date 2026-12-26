@@ -183,8 +183,7 @@ void EditorSession::ImplState::RegisterOutlinerActions() {
         Outliner.RunAction(Asked);
     });
     Handle("editor.deselect"_id, [this](const Action&) {
-        Editor.Selection.Clear();
-        Effect.SelectedEmitter.clear();
+        SelectNone();
     });
     Handle("editor.attach_entity"_id, [this](const Action& Asked) {
         const EditorEntityItem* const Parent = Outliner.FindRow(Asked);

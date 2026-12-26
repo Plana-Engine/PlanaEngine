@@ -244,7 +244,25 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         Renderer->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
     }
     ++BuiltFrames;
-    Editor.Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
+    KeepUnsavedEdits(std::chrono::steady_clock::now());
+}
+
+// A window that opened another file keeps that one's edits under its own name, so they come back with it.
+void EditorSession::ImplState::KeepUnsavedEdits(std::chrono::steady_clock::time_point Now) {
+    agent::UnsavedEditsFile& UnsavedEdits = Editor.Commands->GetUnsavedEditsFile();
+    if (UnsavedEditsDirectory.has_value()) {
+        std::filesystem::path OwnFile =
+            GetUnsavedEditsPath(*UnsavedEditsDirectory, GetUnsavedEditsGame(), *Editor.RuntimePtr);
+        if (!UnsavedEdits.GetFile().empty() && OwnFile != UnsavedEdits.GetFile()) {
+            UnsavedEdits.Close();
+            UnsavedEdits.Open(std::move(OwnFile));
+        }
+    }
+    Editor.Commands->KeepUnsavedEdits(Now);
+}
+
+std::string_view EditorSession::ImplState::GetUnsavedEditsGame() const {
+    return GetActiveGameName().empty() ? std::string_view("engine") : std::string_view(GetActiveGameName());
 }
 
 AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
@@ -277,7 +295,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     }
     // Before the ticks, so an edit that makes one crash is already kept.
     const auto Now = std::chrono::steady_clock::now();
-    Editor.Commands->KeepUnsavedEdits(Now);
+    KeepUnsavedEdits(Now);
     Relaunch.Update(Editor.RuntimePtr->GetLoadedScenePath(), Now);
     // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
     // and shortcuts run with the frame's UI (OnBeforeRender).
@@ -422,10 +440,10 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     // After the chat, which goes on in the scene the Editor restarted in.
     if (Config.KeepUnsavedEdits) {
         agent::UnsavedEditsFile& UnsavedEdits = Commands.GetUnsavedEditsFile();
-        const std::string_view Game =
-            Impl->GetActiveGameName().empty() ? std::string_view("engine") : Impl->GetActiveGameName();
+        const std::string_view Game = Impl->GetUnsavedEditsGame();
         const std::filesystem::path OwnFile = GetUnsavedEditsPath(ChatDirectory, Game, TargetRuntime);
         UnsavedEdits.Open(OwnFile);
+        Impl->UnsavedEditsDirectory = ChatDirectory;
         if (Impl->ChatPanel->WentOnAfterRestart()) {
             UnsavedEdits.TakeLeftoverAsLive();
         } else if (!Config.CrashedProcess.has_value() && !TargetRuntime.IsPreviewStageShown()) {

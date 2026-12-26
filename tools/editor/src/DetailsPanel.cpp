@@ -183,6 +183,8 @@ void DetailsPanel::Update() {
             "editor.details.prefab_instances",
             {{"prefab", FileName(Instance->Prefab.GetPath())}, {"count", Instance->LiveInstanceCount}}
         );
+    } else if (HasPrefabInstanceAbove(WorldRef, SelectedEntity)) {
+        State.Note = Editor.Translate("editor.details.added_under_instance");
     }
     // The preview stage around an open prefab says so itself.
     if (WorldRef.IsSpawnedAtRuntime(SelectedEntity) && !Editor.RuntimePtr->IsPreviewStageShown()) {

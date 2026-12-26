@@ -74,6 +74,7 @@ enum class EditorDialog : u8 {
     Import,
     MakePrefab,
     MakePrefabVariant,
+    NewParticleEffect,
     Recover,
     AddComponent,
     PickEntity,
@@ -163,7 +164,8 @@ public:
     EditorDialog Kind = EditorDialog::None;
     [[nodiscard]] bool AsksForPath() const noexcept {
         return Kind == EditorDialog::SavePath || Kind == EditorDialog::MakePrefab ||
-            Kind == EditorDialog::MakePrefabVariant || (Kind == EditorDialog::LoadScene && !HasMatches());
+            Kind == EditorDialog::MakePrefabVariant || Kind == EditorDialog::NewParticleEffect ||
+            (Kind == EditorDialog::LoadScene && !HasMatches());
     }
 
     // The entity a dialog is about, as it was when the dialog opened.

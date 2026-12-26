@@ -73,7 +73,10 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
     } else if (Kind == EditorDialog::Rename) {
         const auto* const Name =
             std::as_const(Editor.RuntimePtr->GetWorld()).TryGet<world::NameComponent>(Editor.Selection.GetActive());
-        Dialog.Text = Name != nullptr ? Name->Name : std::string();
+        Dialog.Text = Effect.IsOpen() ? Effect.SelectedEmitter : Name != nullptr ? Name->Name : std::string();
+        Dialog.EditText();
+    } else if (Kind == EditorDialog::NewParticleEffect) {
+        Dialog.Text = std::format("{}://particles/new_effect{}", GetNewFileMount(), core::ParticleEffectFileSuffix);
         Dialog.EditText();
     } else if (Kind == EditorDialog::Import) {
         Imports.AskAboutFront();
@@ -116,7 +119,8 @@ std::optional<std::string> EditorSession::ImplState::CompleteDialogPath() const 
     const std::string& Loaded = Editor.RuntimePtr->GetLoadedScenePath();
     const bool Prefab = Dialog.Kind == EditorDialog::MakePrefab || Dialog.Kind == EditorDialog::MakePrefabVariant ||
         (Dialog.Kind == EditorDialog::SavePath && Loaded.ends_with(core::PrefabFileSuffix));
-    const bool OfEffect = Dialog.Kind == EditorDialog::SavePath && Loaded.ends_with(core::ParticleEffectFileSuffix);
+    const bool OfEffect = Dialog.Kind == EditorDialog::NewParticleEffect ||
+        (Dialog.Kind == EditorDialog::SavePath && Loaded.ends_with(core::ParticleEffectFileSuffix));
     FilePathDefaults Defaults{.Mount = GetNewFileMount(), .Folder = "scenes", .Suffix = SceneFileSuffix};
     if (Prefab) {
         Defaults = {.Mount = GetNewFileMount(), .Folder = "prefabs", .Suffix = core::PrefabFileSuffix};
@@ -135,7 +139,10 @@ void EditorSession::ImplState::OpenForSelected(EditorDialog Kind) {
         Editor.ShowStatus(Editor.Translate("editor.status.stop_before_prefab"));
         return;
     }
-    if ((Kind == EditorDialog::AddComponent && Effect.IsOpen()) || RequireSelected()) {
+    const bool OfEffect = Kind == EditorDialog::AddComponent
+        ? Effect.IsOpen()
+        : Kind == EditorDialog::Rename && !Effect.SelectedEmitter.empty();
+    if (OfEffect || RequireSelected()) {
         OpenDialog(Kind);
     }
 }
@@ -431,6 +438,9 @@ void EditorSession::ImplState::ShowDialogPath(EditorDialogResource& State) const
 }
 
 std::string EditorSession::ImplState::DescribeDialogTarget() const {
+    if (Effect.IsOpen()) {
+        return Effect.SelectedEmitter;
+    }
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const world::EntityId Target = World.FindEntityByUuid(Dialog.Target);
     return Target.IsValid() ? EntityLabel(World, Target) : Editor.Translate("editor.dialog.target_gone");
@@ -628,6 +638,15 @@ void EditorSession::ImplState::UpdateDialog() {
             ShowDialogPath(State);
             State.Confirm = Editor.Translate("editor.dialog.make");
             break;
+        case EditorDialog::NewParticleEffect:
+            State.Title = Editor.Translate("editor.dialog.new_effect");
+            State.Hint = "editor.dialog.effect_hint";
+            Line(Editor.Translate("editor.dialog.new_effect_as"));
+            State.ShowField = true;
+            Line(Editor.Translate("editor.dialog.new_effect_note"), "editor_muted");
+            ShowDialogPath(State);
+            State.Confirm = Editor.Translate("editor.dialog.make");
+            break;
         case EditorDialog::Rename:
             State.Title = Editor.Translate("editor.dialog.rename_entity", {{"name", DescribeDialogTarget()}});
             State.Hint = "editor.field.empty";
@@ -687,6 +706,9 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::MakePrefabVariant:
             MakePrefabVariant(FilePath);
             break;
+        case EditorDialog::NewParticleEffect:
+            MakeParticleEffect(FilePath);
+            break;
         case EditorDialog::SavePath:
             if (FilePath != Editor.RuntimePtr->GetLoadedScenePath() && FilePath != Dialog.ReplaceAskedFor &&
                 Editor.RuntimePtr->GetVfs().Exists(FilePath)) {
@@ -715,11 +737,17 @@ void EditorSession::ImplState::ConfirmDialog() {
             ChatPanel->StartNewChat(NewChatAgent);
             break;
         case EditorDialog::Rename:
-            if (const core::Result<core::Json> Renamed = Editor.InvokeAsPerson(
+            if (Effect.IsOpen()) {
+                if (const core::Result<void> Renamed = RenameEmitter(Dialog.Text); !Renamed) {
+                    KeepDialog(EditorDialog::Rename, Renamed.error().Message);
+                }
+            } else if (
+                const core::Result<core::Json> Renamed = Editor.InvokeAsPerson(
                     "entity_patch",
                     {{"uuid", Dialog.Target.ToString()}, {"set_name", Dialog.Text}}
                 );
-                !Renamed) {
+                !Renamed
+            ) {
                 KeepDialog(EditorDialog::Rename, Renamed.error().Message);
             }
             break;
@@ -733,7 +761,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     const auto ConfirmIfAllowed = [this] {
         const bool NeedsText = Dialog.Kind == EditorDialog::SavePath || Dialog.Kind == EditorDialog::Rename ||
             Dialog.Kind == EditorDialog::Import || Dialog.Kind == EditorDialog::MakePrefab ||
-            Dialog.Kind == EditorDialog::MakePrefabVariant;
+            Dialog.Kind == EditorDialog::MakePrefabVariant || Dialog.Kind == EditorDialog::NewParticleEffect;
         const bool CanImport = Dialog.Kind != EditorDialog::Import || Imports.CanConfirm();
         if (Dialog.IsSearch()) {
             // Enter can come in the same frame as the last letter.

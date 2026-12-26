@@ -289,6 +289,9 @@ struct ParticleSection {
     std::string_view Path
 );
 
+// Such an effect is previewed at night, where an emitter without light of its own cannot be seen.
+[[nodiscard]] bool GivesLight(const ParticleEffectDescription& Effect);
+
 struct ParticleEffectFormat {
     using Document = ParticleEffectDescription;
     static constexpr std::string_view Name = "Particle effect";

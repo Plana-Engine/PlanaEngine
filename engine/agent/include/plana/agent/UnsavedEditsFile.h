@@ -48,6 +48,9 @@ public:
     void OfferAlso(std::vector<std::filesystem::path> Files, std::vector<platform::ExclusiveFileLock> Marks);
     // The normal end of a run. Leftovers nobody answered for stay for the next one.
     void Close();
+    [[nodiscard]] const std::filesystem::path& GetFile() const noexcept {
+        return File;
+    }
     // The end of a run that failed or starts again: writes the edits as they are now and leaves the file for the next
     // one.
     void LeaveForNextRun(const runtime::Runtime& SourceRuntime);

@@ -298,7 +298,9 @@ bool EditorSession::ImplState::HasSelected() const {
 
 bool EditorSession::ImplState::RequireSelected() {
     if (!HasSelected()) {
-        Editor.ShowStatus(Editor.Translate("editor.status.select_first"));
+        Editor.ShowStatus(
+            Editor.Translate(Effect.IsOpen() ? "editor.status.not_for_emitters" : "editor.status.select_first")
+        );
         return false;
     }
     return true;
@@ -326,7 +328,17 @@ bool EditorSession::ImplState::CanRunCommand(ShortcutCommand Command) const {
     if (Command == ShortcutCommand::SelectAll || Command == ShortcutCommand::PasteCopied) {
         return !Effect.IsOpen();
     }
+    if (Effect.IsOpen() && NeedsSelected(Command)) {
+        using enum ShortcutCommand;
+        constexpr std::array OfEmitter{RenameSelected, DuplicateSelected, DeleteSelected};
+        return !Effect.SelectedEmitter.empty() && std::ranges::contains(OfEmitter, Command);
+    }
     return !NeedsSelected(Command) || HasSelected();
+}
+
+void EditorSession::ImplState::SelectNone() {
+    Editor.Selection.Clear();
+    Effect.SelectedEmitter.clear();
 }
 
 void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
@@ -551,6 +563,10 @@ void EditorSession::ImplState::AddRefused(const SelectedEdits& Edits) {
 }
 
 void EditorSession::ImplState::DuplicateSelected() {
+    if (!Effect.SelectedEmitter.empty()) {
+        AddEmitter(Effect.SelectedEmitter);
+        return;
+    }
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const std::vector<world::EntityId> Selected = Editor.Selection.ListTopmost(World);
     if (!RequireSelected()) {
@@ -626,6 +642,10 @@ bool EditorSession::ImplState::IsForPickedFile(ShortcutCommand Command) {
 }
 
 void EditorSession::ImplState::DeleteSelected() {
+    if (!Effect.SelectedEmitter.empty()) {
+        DeleteEmitter();
+        return;
+    }
     if (!RequireSelected()) {
         return;
     }
@@ -691,6 +711,21 @@ void EditorSession::ImplState::FocusSelection() {
         core::WorldPosition64(Bounds->GetCenter()),
         static_cast<f32>(Bounds->GetRadiusM())
     );
+}
+
+world::EntityId EditorSession::ImplState::FindUnpackable() const {
+    const world::EntityId Active = Editor.Selection.GetActive();
+    const bool Instance = Editor.RuntimePtr->GetWorld().Has<world::PrefabComponent>(Active) &&
+        Active != Editor.RuntimePtr->FindOpenPrefabRoot();
+    return Instance && !Editor.RuntimePtr->HasPlayStarted() ? Active : world::EntityId{};
+}
+
+void EditorSession::ImplState::UnpackSelected() {
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    const world::EntityId Root = FindUnpackable();
+    if (Editor.InvokeAsPerson("prefab_unpack", {{"uuid", World.GetUuid(Root).ToString()}})) {
+        Editor.ShowStatus(Editor.Translate("editor.status.unpacked", {{"name", EntityLabel(World, Root)}}));
+    }
 }
 
 void EditorSession::ImplState::OpenSelectedPrefab() {

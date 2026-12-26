@@ -31,6 +31,25 @@ constexpr u32 EffectRecordingSec = 3;
     return Textures;
 }
 
+// What an emitter had and its new renderer cannot take.
+[[nodiscard]] std::string ListLostWithRenderer(const core::Json& Before, const core::Json& Now) {
+    std::string Names;
+    for (const auto& [Emitter, Had] : Before.Members()) {
+        const core::Json& Has = Now[Emitter];
+        if (!Has.IsObject() || Had["render"]["type"] == Has["render"]["type"]) {
+            continue;
+        }
+        for (const std::string_view List : {"render", "init", "update"}) {
+            for (const auto& [Name, Unused] : Had[List].Members()) {
+                if (!Has[List].Contains(Name)) {
+                    Names += (Names.empty() ? "" : ", ") + Name;
+                }
+            }
+        }
+    }
+    return Names;
+}
+
 }  // namespace
 
 void EditorSession::ImplState::ReadOpenEffect() {
@@ -63,6 +82,10 @@ void EditorSession::ImplState::ReadOpenEffect() {
 }
 
 void EditorSession::ImplState::UpdateEffectRows() {
+    constexpr u64 FramesPerTextureCheck = 120;
+    if (BuiltFrames % FramesPerTextureCheck == 0u) {
+        Particles.OfferTextures(ListParticleTextures(std::as_const(*Editor.RuntimePtr).GetVfs()));
+    }
     auto& State = Editor.Shell.GetResource<EditorDetailsResource>();
     FieldRows Shown;
     State.CanAdd = false;
@@ -95,7 +118,17 @@ void EditorSession::ImplState::UpdateEffectRows() {
 }
 
 void EditorSession::ImplState::PatchEffect(core::Json Patch) {
-    Editor.RunAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", std::move(Patch)}});
+    const core::Json Before = Effect.Root["emitters"];
+    if (!Editor.InvokeAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", std::move(Patch)}})) {
+        return;
+    }
+    ReadOpenEffect();
+    if (const std::string Lost = ListLostWithRenderer(Before, Effect.Root["emitters"]); !Lost.empty()) {
+        Editor.ShowStatus(Editor.Translate(
+            "editor.effect.lost_with_renderer",
+            {{"names", Lost}, {"keys", Editor.DescribeKey(ShortcutCommand::Undo)}}
+        ));
+    }
 }
 
 void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
@@ -162,13 +195,46 @@ std::vector<DialogChoice> EditorSession::ImplState::ListEffectAdditions() {
     return Choices;
 }
 
-void EditorSession::ImplState::AddEmitter() {
-    const ParticlePanel::Addition Added = ParticlePanel::MakeNewEmitter(Effect.Root);
+void EditorSession::ImplState::AddEmitter(std::string_view CopyOf) {
+    const ParticlePanel::Addition Added = ParticlePanel::MakeNewEmitter(Effect.Root, CopyOf);
     if (Editor.InvokeAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", Added.Patch}})) {
         ReadOpenEffect();
         Effect.SelectedEmitter = Added.Detail;
         Editor.ShowStatus(Editor.Translate("editor.status.added", {{"name", Added.Detail}}));
     }
+}
+
+void EditorSession::ImplState::DeleteEmitter() {
+    const std::string Name = Effect.SelectedEmitter;
+    PatchEffect(ParticlePanel::MakeRemoval(ParticleValuePlace{.Emitter = Name}));
+    if (!Effect.Root["emitters"].Contains(Name)) {
+        Editor.ShowStatus(Editor.Translate(
+            "editor.status.deleted",
+            {{"name", Name}, {"keys", Editor.DescribeKey(ShortcutCommand::Undo)}}
+        ));
+    }
+}
+
+core::Result<void> EditorSession::ImplState::RenameEmitter(const std::string& NewName) {
+    const std::string Name = Effect.SelectedEmitter;
+    const core::Json Patch{{"emitters", {{Name, {{"name", NewName}}}}}};
+    if (const core::Result<core::Json> Renamed =
+            Editor.InvokeAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", Patch}});
+        !Renamed) {
+        return core::Fail(Renamed.error());
+    }
+    ReadOpenEffect();
+    Effect.SelectedEmitter = NewName;
+    return {};
+}
+
+void EditorSession::ImplState::MakeParticleEffect(const std::string& Path) {
+    if (const core::Result<core::Json> Made = Editor.InvokeAsPerson("particle_create", {{"path", Path}}); !Made) {
+        KeepDialog(EditorDialog::NewParticleEffect, Made.error().Message);
+        return;
+    }
+    Editor.ShowStatus(Editor.Translate("editor.status.created", {{"name", Path}}));
+    ContentBrowser->OpenFileWindow(Path);
 }
 
 std::vector<std::string> EditorSession::ImplState::ListShownEmitters() const {

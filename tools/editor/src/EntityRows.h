@@ -17,6 +17,7 @@ inline constexpr std::string_view UnsavedMark = " *";
 [[nodiscard]] std::string_view FileName(std::string_view Path);
 // What a person calls the entity: its name, or its index while it has none.
 [[nodiscard]] std::string EntityLabel(const world::World& WorldRef, world::EntityId Entity);
+[[nodiscard]] bool HasPrefabInstanceAbove(const world::World& WorldRef, world::EntityId Entity);
 // Marks the rows (from First on) of fields whose change is not saved yet, and says who made it.
 void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First);
 

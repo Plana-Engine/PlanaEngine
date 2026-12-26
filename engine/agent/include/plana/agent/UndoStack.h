@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <span>
@@ -144,6 +145,8 @@ private:
     struct PrefabFileEdit {
         std::optional<std::vector<u8>> Before;
         std::optional<std::vector<u8>> After;
+        // The folders the write had to make, the deepest first.
+        std::vector<std::filesystem::path> NewFolders;
     };
 
     [[nodiscard]] bool ChangesScene() const noexcept {

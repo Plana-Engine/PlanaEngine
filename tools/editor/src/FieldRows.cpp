@@ -96,6 +96,17 @@ std::string ShowJsonNumber(const core::Json& Value, bool Single) {
     return ShortenNumber(std::format("{}", Value.AsF64().value_or(0.0)));
 }
 
+// A file by its name alone, because a list is too narrow for paths; two files of one name keep theirs.
+std::string ShowOption(std::span<const core::EnumEntry> Options, std::string_view Option) {
+    const auto NameOf = [](std::string_view Path) {
+        return Path.contains("://") ? Path.substr(Path.rfind('/') + 1u) : Path;
+    };
+    const auto Alike = std::ranges::count_if(Options, [&](const core::EnumEntry& Other) {
+        return NameOf(Other.Name) == NameOf(Option);
+    });
+    return std::string(Alike > 1 ? Option : NameOf(Option));
+}
+
 bool IsNumberKind(core::FieldKind Kind) {
     switch (Kind) {
         case core::FieldKind::Int32:
@@ -337,7 +348,10 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
                 if (Option.Name == Item.Value) {
                     Item.Selected = static_cast<u32>(Item.Options.size());
                 }
-                Item.Options.push_back(Option.Name);
+                Item.Options.push_back(ShowOption(Field.EnumOptions, Option.Name));
+            }
+            if (Item.Value.contains("://")) {
+                Item.Tip += (Item.Tip.empty() ? "" : "\n") + Item.Value;
             }
             return Item;
         case core::FieldKind::String:

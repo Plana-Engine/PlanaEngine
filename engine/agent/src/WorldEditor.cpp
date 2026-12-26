@@ -328,8 +328,8 @@ core::Result<void> WorldEditor::CheckHoldsEntities() const {
     }
     return core::Fail(
         core::ErrorCode::Refused,
-        "a particle effect is open, and its file holds emitters, not entities: change them with particle_patch, or "
-        "load a scene to place entities"
+        "a particle effect is open, and its file holds emitters, not entities (particle_patch); load a scene to place "
+        "entities"
     );
 }
 
@@ -953,7 +953,7 @@ core::Result<std::string> WorldEditor::FindNewPrefabFile(const core::PrefabPath&
         return core::Fail(
             core::ErrorCode::Refused,
             std::format(
-                "'{}' already exists; pick a new path (scene_load opens an existing prefab to edit it)",
+                "'{}' already exists; pick another name, or open the existing prefab to edit it",
                 Path.GetPath()
             )
         );
@@ -1081,6 +1081,48 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     TargetWorld.SyncTransforms();
     TargetRuntime.GetSceneEdits().RecordSpawn(TargetWorld, Instance);
     return Instance;
+}
+
+core::Result<void> WorldEditor::UnpackPrefab(world::EntityId Root) {
+    world::World& TargetWorld = MutableWorld();
+    if (!TargetWorld.Has<world::PrefabComponent>(Root)) {
+        return core::Fail(core::ErrorCode::InvalidData, "only the top entity of a prefab instance can be unpacked");
+    }
+    if (Root == TargetRuntime.FindOpenPrefabRoot()) {
+        return core::Fail(core::ErrorCode::Refused, "this is the prefab itself, which is open here");
+    }
+    if (TargetRuntime.HasPlayStarted()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "the game is playing, so the entities would keep what the game changed; stop it (sim_stop) first"
+        );
+    }
+    std::vector<core::Uuid> Parts = world::ListPrefabInstanceMembers(TargetWorld, Root);
+    Parts.insert(Parts.begin(), TargetWorld.GetUuid(Root));
+    for (const core::Uuid& Id : Parts) {
+        if (core::Result<void> Free = CheckNotHeld(TargetWorld.FindEntityByUuid(Id)); !Free) {
+            return Free;
+        }
+    }
+    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    UndoStep& Step = RecordStep();
+    Step.BeforeComponentRemoved(TargetRuntime, Root, world::PrefabComponent::DescribeType().Name);
+    for (const core::Uuid& Id : Parts) {
+        Step.BeforeSceneEditsChange(TargetRuntime, Id);
+    }
+    TargetWorld.Remove<world::PrefabComponent>(Root);
+    // The file's entry of the instance gives way to one that holds every value.
+    SceneEdits.RecordDestroyed(TargetWorld, Root);
+    for (const core::Uuid& Id : Parts) {
+        const world::EntityId Part = TargetWorld.FindEntityByUuid(Id);
+        if (Part != Root) {
+            SceneEdits.RecordDiscarded(Id);
+        }
+        if (TargetWorld.IsAlive(Part)) {
+            SceneEdits.RecordSpawn(TargetWorld, Part);
+        }
+    }
+    return {};
 }
 
 core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const core::Json& Patch) {

@@ -104,6 +104,16 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     return Bytes ? std::optional(*std::move(Bytes)) : std::nullopt;
 }
 
+[[nodiscard]] std::vector<std::filesystem::path> ListMissingFolders(const std::filesystem::path& File) {
+    std::vector<std::filesystem::path> Missing;
+    std::error_code Error;
+    for (std::filesystem::path Folder = File.parent_path(); !Folder.empty() && !std::filesystem::exists(Folder, Error);
+         Folder = Folder.parent_path()) {
+        Missing.push_back(Folder);
+    }
+    return Missing;
+}
+
 core::Result<void> RestoreFile(const std::filesystem::path& Physical, const std::optional<std::vector<u8>>& Before) {
     if (Before.has_value()) {
         return platform::WriteFileAtomic(Physical, *Before);
@@ -294,7 +304,13 @@ void UndoStep::AfterParticleEffectEdit(std::string_view Path, const core::Json& 
 
 void UndoStep::BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
     if (!PrefabFileEdits.contains(LogicalPath)) {
-        PrefabFileEdits.emplace(LogicalPath, PrefabFileEdit{.Before = ReadPrefabFileBytes(Vfs, LogicalPath)});
+        PrefabFileEdits.emplace(
+            LogicalPath,
+            PrefabFileEdit{
+                .Before = ReadPrefabFileBytes(Vfs, LogicalPath),
+                .NewFolders = ListMissingFolders(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(LogicalPath))),
+            }
+        );
     }
 }
 
@@ -774,6 +790,10 @@ core::Result<void> UndoStep::RestorePrefabFile(
     if (core::Result<void> Restored = RestoreFile(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(Path)), Edit.Before);
         !Restored) {
         return Restored;
+    }
+    for (const std::filesystem::path& Folder : Edit.NewFolders) {
+        std::error_code StillUsed;
+        std::filesystem::remove(Folder, StillUsed);
     }
     world::World& TargetWorld = TargetRuntime.GetWorld();
     const core::PrefabPath Prefab(core::PathText{Path});
