@@ -75,9 +75,13 @@ const core::TypeDescriptor& BodyBuoyancyRequest::DescribeType() {
             .Field("Target", &BodyBuoyancyRequest::Target)
             .Describe("Body entity")
             .Field("WaterSurface", &BodyBuoyancyRequest::WaterSurface)
-            .Describe("A point of the level water surface; the body is in the water below it")
+            .Describe("A point of the water surface; the body is in the water below it")
+            .Field("WaterNormal", &BodyBuoyancyRequest::WaterNormal)
+            .Describe("World-space direction out of the water at that point")
             .Field("WaterVelocityMps", &BodyBuoyancyRequest::WaterVelocityMps)
             .Describe("World-space velocity of the water")
+            .Field("WaterHasWaves", &BodyBuoyancyRequest::WaterHasWaves)
+            .Describe("The surface goes up and down, so a body in it never comes to rest")
             .Build();
     return Descriptor;
 }

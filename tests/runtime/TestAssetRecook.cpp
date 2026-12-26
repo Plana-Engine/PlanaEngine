@@ -46,6 +46,7 @@ TEST_CASE("The engine knows which files of a game its build cooks", "[runtime][a
           "ui/Icon.PNG",
           "materials/wet.stone.material.json",
           "water/stream.water.json",
+          "water/beach.shore.json",
           "audio/step.wav",
           "videos/intro.mp4"}) {
         INFO(Cooked);

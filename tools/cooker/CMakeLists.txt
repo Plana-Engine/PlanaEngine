@@ -42,8 +42,10 @@ add_library(plana_cooker_lib STATIC
     src/MaterialCooker.cpp
     src/MeshCooker.cpp
     src/ParallelFor.cpp
+    src/SeaShoreCooker.cpp
     src/SpringBoneCooker.cpp
     src/StbImageUsage.cpp
+    src/TerrainGrid.cpp
     src/TextureBlockEncoder.cpp
     src/TextureCooker.cpp
     src/UsedEngineAssets.cpp
@@ -164,11 +166,13 @@ if(NOT PLANA_SHIPPING)
         "${CMAKE_SOURCE_DIR}/content/editor/ui/images/*.png")
 endif()
 
-# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py), IES
-# light profiles, HDR panoramas and the Editor's images.
+# Decals, particle textures, materials and their images, light cookies, input prompt icons
+# (scripts/content/generate_input_prompt_icons.py), IES light profiles, HDR panoramas and the Editor's images.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
+    "${CMAKE_SOURCE_DIR}/content/materials/*/*.png"
+    "${CMAKE_SOURCE_DIR}/content/materials/*/*.material.json"
     "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png"
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"

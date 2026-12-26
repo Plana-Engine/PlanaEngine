@@ -51,7 +51,9 @@ struct BodyImpulseRequest {
 struct BodyBuoyancyRequest {
     world::EntityRef Target{};
     core::WorldPosition64 WaterSurface{};
+    core::Vec3 WaterNormal = core::Axis::Up;
     core::Vec3 WaterVelocityMps{0.0f, 0.0f, 0.0f};
+    bool WaterHasWaves = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
