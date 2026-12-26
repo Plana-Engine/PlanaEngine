@@ -1,7 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <optional>
 #include <vector>
 
 #include "plana/anim/HumanoidRetargeter.h"
@@ -116,12 +115,12 @@ TEST_CASE("An arm that swings through a skirt under its shoulder is pushed witho
         .FlatEnds = true,
     });
     constexpr f32 StepRad = 0.02f;
-    std::optional<core::Vec3> LastM;
-    for (u32 Step = 0; Step < 100u; ++Step) {
+    core::Vec3 LastM = PlayOn(Target, -1.0f).RightM;
+    for (u32 Step = 1; Step < 100u; ++Step) {
         const f32 SwingRad = -1.0f + static_cast<f32>(Step) * StepRad;
         INFO("swing " << SwingRad);
         const core::Vec3 HandM = PlayOn(Target, SwingRad).RightM;
-        CHECK(glm::distance(HandM, LastM.value_or(HandM)) < 3.0f * StepRad * 2.0f * ArmM);
+        CHECK(glm::distance(HandM, LastM) < 3.0f * StepRad * 2.0f * ArmM);
         LastM = HandM;
     }
 }

@@ -344,10 +344,11 @@ void AppendBodyPoints(
 ) {
     const usize First = OutPoints.size();
     for (const auto& [Vertex, Skin] : std::views::zip(Vertices, SkinVertices)) {
-        const auto Heaviest = std::ranges::max_element(Skin.WeightsUnorm16) - Skin.WeightsUnorm16.begin();
+        const auto Heaviest =
+            static_cast<usize>(std::ranges::max_element(Skin.WeightsUnorm16) - Skin.WeightsUnorm16.begin());
         OutPoints.push_back({
             .PositionM = core::Vec3{Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]},
-            .Joint = Skin.JointIndices[static_cast<usize>(Heaviest)],
+            .Joint = Skin.JointIndices[Heaviest],
         });
     }
     const std::span<BodyPoint> Added = std::span{OutPoints}.subspan(First);
