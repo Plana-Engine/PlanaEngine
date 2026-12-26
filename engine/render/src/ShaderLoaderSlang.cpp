@@ -1,6 +1,7 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -79,115 +80,97 @@ void ShaderLoader::Shutdown() {
     Impl->Compiler.Shutdown();
 }
 
-std::vector<u32> ShaderLoader::Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics) {
-    rhi::CompiledShaderBlob Blob = Impl->Compiler.Compile(
-        rhi::ShaderCompileRequest{
+namespace {
+
+// What a custom surface shader is compiled with: every entry point of CustomSurfaceEntryPoints.
+constexpr std::string_view CustomSurfaceEntryPointSource = R"(
+[shader("fragment")]
+PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrFragmentWithSurface<CustomSurface, true, false>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrFragmentWithSurface<CustomSurface, false, true>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    return EvaluateOpaqueNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    return EvaluateGlassNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+)";
+
+[[nodiscard]] std::vector<LoadedShader> CompileAll(
+    rhi::ShaderCompiler& Compiler,
+    std::span<const rhi::ShaderCompileRequest> Requests
+) {
+    std::vector<rhi::CompiledShaderBlob> Blobs = Compiler.Compile(Requests);
+    std::vector<LoadedShader> Shaders(Blobs.size());
+    for (usize Index = 0; Index < Blobs.size(); ++Index) {
+        rhi::CompiledShaderBlob& Blob = Blobs[Index];
+        LoadedShader& Shader = Shaders[Index];
+        if (!Blob.Success) {
+            Shader.Diagnostics = std::move(Blob.Diagnostics);
+        } else if (Blob.Reflection.SpirvEntryPoint != Requests[Index].EntryPoint) {
+            Shader.Diagnostics = std::format(
+                "SPIR-V entry point is '{}', not '{}'",
+                Blob.Reflection.SpirvEntryPoint,
+                Requests[Index].EntryPoint
+            );
+        } else {
+            Shader.Spirv = std::move(Blob.SpirvWords);
+        }
+    }
+    return Shaders;
+}
+
+}  // namespace
+
+std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
+    std::vector<rhi::ShaderCompileRequest> Requests;
+    Requests.reserve(Recipes.size());
+    for (const ShaderRecipe& Recipe : Recipes) {
+        Requests.push_back({
             .ModuleName = std::string(Recipe.ModuleName),
             .SourcePath = (Impl->ShaderDirectory / Recipe.FileName).string(),
             .EntryPoint = std::string(Recipe.EntryPoint),
             .Stage = Recipe.Stage,
             .SearchPaths = {Impl->ShaderDirectory.string()},
-        }
-    );
-    if (!Blob.Success) {
-        OutDiagnostics = std::move(Blob.Diagnostics);
-        return {};
+        });
     }
-    if (Blob.Reflection.SpirvEntryPoint != Recipe.EntryPoint) {
-        OutDiagnostics =
-            std::format("SPIR-V entry point is '{}', not '{}'", Blob.Reflection.SpirvEntryPoint, Recipe.EntryPoint);
-        return {};
-    }
-    return std::move(Blob.SpirvWords);
+    return CompileAll(Impl->Compiler, Requests);
 }
 
-namespace {
-
-[[nodiscard]] std::string BuildCustomSurfaceWrapperSource(std::string_view UserSource, std::string_view EntryPoint) {
-    std::string Combined;
-    Combined.reserve(UserSource.size() + 384u);
-    Combined.append("import PbrLit;\n");
-    Combined.append(UserSource);
-    Combined.append("\n");
-    if (EntryPoint == "FragmentMainTransparent") {
-        Combined.append(
-            "[shader(\"fragment\")]\n"
-            "PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
-            "    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
-            "}\n"
-        );
-    } else if (EntryPoint == "FragmentMainNormalRoughness") {
-        Combined.append(
-            "[shader(\"fragment\")]\n"
-            "float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)\n"
-            "    : SV_Target0 {\n"
-            "    return EvaluateOpaqueNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
-            "}\n"
-        );
-    } else if (EntryPoint == "FragmentMainGlassNormalRoughness") {
-        Combined.append(
-            "[shader(\"fragment\")]\n"
-            "float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)\n"
-            "    : SV_Target0 {\n"
-            "    return EvaluateGlassNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
-            "}\n"
-        );
-    } else if (EntryPoint == "FragmentMainWithoutToon") {
-        Combined.append(
-            "[shader(\"fragment\")]\n"
-            "PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
-            "    return EvaluatePbrFragmentWithSurface<CustomSurface, false, true>(Input, IsFrontFace, "
-            "CustomSurface());\n"
-            "}\n"
-        );
-    } else {
-        Combined.append(
-            "[shader(\"fragment\")]\n"
-            "PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
-            "    return EvaluatePbrFragmentWithSurface<CustomSurface, true, false>(Input, IsFrontFace, "
-            "CustomSurface());\n"
-            "}\n"
-        );
-    }
-    return Combined;
-}
-
-}  // namespace
-
-std::vector<u32> ShaderLoader::LoadCustomSurface(
-    std::string_view CustomShaderPath,
-    std::string_view EntryPoint,
-    std::string& OutDiagnostics
-) {
+std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
+    const auto FailAll = [](std::string Diagnostics) {
+        return std::vector(CustomSurfaceEntryPoints.size(), LoadedShader{.Diagnostics = std::move(Diagnostics)});
+    };
     if (Impl->Files == nullptr) {
-        OutDiagnostics = std::format("Cannot read custom shader '{}' without a VirtualFileSystem", CustomShaderPath);
-        return {};
+        return FailAll(std::format("Cannot read custom shader '{}' without a VirtualFileSystem", CustomShaderPath));
     }
     const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(CustomShaderPath);
     if (!Bytes || Bytes->empty()) {
-        OutDiagnostics = std::format("Custom shader '{}' was not found or is empty", CustomShaderPath);
-        return {};
+        return FailAll(std::format("Custom shader '{}' was not found or is empty", CustomShaderPath));
     }
-    const std::string_view UserSource(reinterpret_cast<const char*>(Bytes->data()), Bytes->size());
-    rhi::CompiledShaderBlob Blob = Impl->Compiler.Compile(
-        rhi::ShaderCompileRequest{
-            .ModuleName = CookedCustomShaderFileName(CustomShaderPath, EntryPoint),
-            .SourceCode = BuildCustomSurfaceWrapperSource(UserSource, EntryPoint),
+    const std::string Source = std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
+    std::vector<rhi::ShaderCompileRequest> Requests;
+    Requests.reserve(CustomSurfaceEntryPoints.size());
+    for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
+        Requests.push_back({
+            .ModuleName = std::string(CustomShaderPath),
+            .SourceCode = Source,
             .EntryPoint = std::string(EntryPoint),
             .Stage = rhi::ShaderStage::Fragment,
             .SearchPaths = {Impl->ShaderDirectory.string()},
-        }
-    );
-    if (!Blob.Success) {
-        OutDiagnostics = std::move(Blob.Diagnostics);
-        return {};
+        });
     }
-    if (Blob.Reflection.SpirvEntryPoint != EntryPoint) {
-        OutDiagnostics =
-            std::format("SPIR-V entry point is '{}', not '{}'", Blob.Reflection.SpirvEntryPoint, EntryPoint);
-        return {};
-    }
-    return std::move(Blob.SpirvWords);
+    return CompileAll(Impl->Compiler, Requests);
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
@@ -210,13 +193,15 @@ namespace {
 [[nodiscard]] core::Result<void> WriteCookedShader(
     const std::filesystem::path& File,
     std::string_view Source,
-    const std::vector<u32>& Spirv,
-    std::string_view Diagnostics
+    const LoadedShader& Shader
 ) {
-    if (Spirv.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{} did not compile: {}", Source, Diagnostics));
+    if (Shader.Spirv.empty()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} did not compile: {}", Source, Shader.Diagnostics)
+        );
     }
-    return platform::WriteFileAtomic(File, core::BytesOfArray(Spirv));
+    return platform::WriteFileAtomic(File, core::BytesOfArray(Shader.Spirv));
 }
 
 // Every custom shader a packaged game can name: a material may name a .slang file in any content folder, but packages
@@ -244,14 +229,13 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const platform::Vir
     const std::filesystem::path Output = platform::Utf8ToPath(OutDirectory);
     u32 Written = 0;
     const PipelineRegistry Recipes;
-    for (const ShaderRecipe& Recipe : Recipes.GetShaderRecipes()) {
-        std::string Diagnostics;
-        const std::vector<u32> Spirv = Loader.Load(Recipe, Diagnostics);
+    const std::vector<LoadedShader> EngineShaders = Loader.Load(Recipes.GetShaderRecipes());
+    for (usize Index = 0; Index < EngineShaders.size(); ++Index) {
+        const ShaderRecipe& Recipe = Recipes.GetShaderRecipes()[Index];
         if (core::Result<void> Stored = WriteCookedShader(
                 Output / CookedShaderFileName(Recipe),
                 std::format("{}:{}", Recipe.FileName, Recipe.EntryPoint),
-                Spirv,
-                Diagnostics
+                EngineShaders[Index]
             );
             !Stored) {
             return core::Fail(std::move(Stored).error());
@@ -259,14 +243,13 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const platform::Vir
         ++Written;
     }
     for (const std::string& Path : ListPackagedCustomShaders(Files)) {
-        for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
-            std::string Diagnostics;
-            const std::vector<u32> Spirv = Loader.LoadCustomSurface(Path, EntryPoint, Diagnostics);
+        const std::vector<LoadedShader> Shaders = Loader.LoadCustomSurface(Path);
+        for (usize Index = 0; Index < Shaders.size(); ++Index) {
+            const std::string_view EntryPoint = CustomSurfaceEntryPoints[Index];
             if (core::Result<void> Stored = WriteCookedShader(
                     Output / platform::Utf8ToPath(CookedCustomShaderFileName(Path, EntryPoint)),
                     std::format("{}:{}", Path, EntryPoint),
-                    Spirv,
-                    Diagnostics
+                    Shaders[Index]
                 );
                 !Stored) {
                 return core::Fail(std::move(Stored).error());

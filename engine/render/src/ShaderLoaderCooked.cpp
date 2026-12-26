@@ -14,7 +14,7 @@ namespace plana::render {
 struct ShaderLoader::ImplState {
     const platform::VirtualFileSystem* Files = nullptr;
     std::filesystem::path NoShaderDirectory;
-    u32 LoadedCount = 0;
+    u64 LoadedCount = 0;
 };
 
 ShaderLoader::ShaderLoader()
@@ -48,32 +48,38 @@ core::Result<void> ShaderLoader::Initialize(
 
 void ShaderLoader::Shutdown() {}
 
-std::vector<u32> ShaderLoader::Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics) {
-    const std::string LogicalPath = "shader://cooked/" + CookedShaderFileName(Recipe);
-    const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(LogicalPath);
-    std::vector<u32> Spirv;
-    if (!Bytes || Bytes->empty() || !core::ReadPodArray(*Bytes, Spirv)) {
-        OutDiagnostics = std::format("'{}' is missing or not SPIR-V", LogicalPath);
-        return {};
+namespace {
+
+[[nodiscard]] LoadedShader ReadCookedShader(const platform::VirtualFileSystem& Files, std::string_view FileName) {
+    const std::string LogicalPath = std::format("shader://cooked/{}", FileName);
+    const core::Result<std::vector<u8>> Bytes = Files.ReadBytes(LogicalPath);
+    LoadedShader Shader;
+    if (!Bytes || Bytes->empty() || !core::ReadPodArray(*Bytes, Shader.Spirv)) {
+        return {.Diagnostics = std::format("'{}' is missing or not SPIR-V", LogicalPath)};
     }
-    ++Impl->LoadedCount;
-    return Spirv;
+    return Shader;
 }
 
-std::vector<u32> ShaderLoader::LoadCustomSurface(
-    std::string_view CustomShaderPath,
-    std::string_view EntryPoint,
-    std::string& OutDiagnostics
-) {
-    const std::string LogicalPath = "shader://cooked/" + CookedCustomShaderFileName(CustomShaderPath, EntryPoint);
-    const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(LogicalPath);
-    std::vector<u32> Spirv;
-    if (!Bytes || Bytes->empty() || !core::ReadPodArray(*Bytes, Spirv)) {
-        OutDiagnostics = std::format("'{}' is missing or not SPIR-V", LogicalPath);
-        return {};
+}  // namespace
+
+std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
+    std::vector<LoadedShader> Shaders;
+    Shaders.reserve(Recipes.size());
+    for (const ShaderRecipe& Recipe : Recipes) {
+        Shaders.push_back(ReadCookedShader(*Impl->Files, CookedShaderFileName(Recipe)));
     }
-    ++Impl->LoadedCount;
-    return Spirv;
+    Impl->LoadedCount += Shaders.size();
+    return Shaders;
+}
+
+std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
+    std::vector<LoadedShader> Shaders;
+    Shaders.reserve(CustomSurfaceEntryPoints.size());
+    for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
+        Shaders.push_back(ReadCookedShader(*Impl->Files, CookedCustomShaderFileName(CustomShaderPath, EntryPoint)));
+    }
+    Impl->LoadedCount += Shaders.size();
+    return Shaders;
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {

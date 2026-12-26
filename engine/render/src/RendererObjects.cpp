@@ -308,7 +308,7 @@ std::vector<GpuActiveMorphChannel> MergeMorphChannels(
 }
 
 // A mesh of many small submeshes is deformed in one dispatch when its vertices lie next to each other.
-[[nodiscard]] bool ContinuesDeformJob(const DeformPushConstants& Previous, const DeformPushConstants& Next) {
+[[nodiscard]] bool ContinuesDeformJob(const GpuDeformJob& Previous, const GpuDeformJob& Next) {
     const u32 Count = Previous.VertexCount;
     return Next.SourceVertexBase == Previous.SourceVertexBase + Count &&
         Next.DeformedVertexBase == Previous.DeformedVertexBase + Count &&
@@ -410,21 +410,6 @@ ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
     return Range;
 }
 
-// Only the bones of characters that are seen go to the GPU.
-DrawnBonePalette Renderer::ImplState::UseBonePalette(FrameState& F, const RenderObject& Object) const {
-    const std::span Current = ActiveScene.GetBoneMatrices().subspan(Object.BonePaletteOffset, Object.BoneCount);
-    if (F.BonePalettes.empty() || F.BonePalettes.back().Current.data() != Current.data()) {
-        DrawnBonePalette Palette{.Current = Current, .Previous = {}, .Offset = F.BoneMatrixCount};
-        if (Object.PreviousBonePaletteOffset) {
-            Palette.Previous =
-                ActiveScene.GetPreviousBoneMatrices().subspan(*Object.PreviousBonePaletteOffset, Object.BoneCount);
-        }
-        F.BonePalettes.push_back(Palette);
-        F.BoneMatrixCount += static_cast<u32>(Palette.Current.size() + Palette.Previous.size());
-    }
-    return F.BonePalettes.back();
-}
-
 // Itself or its shadow. Rays to mirrors and light panels go anywhere, so then everything counts as seen.
 bool Renderer::ImplState::IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const {
     if (!ActiveScene.PostProcess.GpuCullingEnabled || WantsScreenReflections() || WantsTracedPanelShadows() ||
@@ -443,10 +428,10 @@ void Renderer::ImplState::AppendDeformJob(
     FrameState& F,
     const GpuSubmeshDrawSlice& Slice,
     u32 Lod,
-    const std::optional<DrawnBonePalette>& Bones,
+    const RenderObject* Posed,
     const ActiveMorphRange& Morphs
 ) const {
-    DeformPushConstants Job{};
+    GpuDeformJob Job{};
     Job.SourceVertexBase = static_cast<u32>(Slice.BaseVertex);
     Job.DeformedVertexBase = F.DeformedVertexCount;
     Job.VertexCount = Slice.Lods[Lod].DeformedVertexCount;
@@ -454,11 +439,14 @@ void Renderer::ImplState::AppendDeformJob(
     constexpr u32 OutlineNormalFlags =
         asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
     Job.HasOutlineNormal = (Slice.VertexFlags & OutlineNormalFlags) == OutlineNormalFlags ? 1u : 0u;
-    if (Bones) {
+    if (Posed != nullptr) {
         Job.SkinVertexBase = Slice.SkinVertexBase;
-        Job.BonePaletteOffset = Bones->Offset;
-        Job.PreviousBonePaletteOffset = Bones->PreviousOffset();
-        Job.BoneCount = static_cast<u32>(Bones->Current.size());
+        Job.BonePaletteOffset = Posed->BonePaletteOffset;
+        // The previous poses lie behind the current ones.
+        Job.PreviousBonePaletteOffset = Posed->PreviousBonePaletteOffset
+            ? ActiveScene.Poses.GetMatrixCount() + *Posed->PreviousBonePaletteOffset
+            : Posed->BonePaletteOffset;
+        Job.BoneCount = Posed->BoneCount;
     }
     Job.MorphDeltaBase = Slice.MorphDeltaBase;
     Job.MorphVertexStride = Slice.MorphVertexStride;
@@ -602,7 +590,7 @@ void Renderer::ImplState::AppendSliceInstance(
     }
 
     const bool HasPalette = Object.HasSkinning && Object.BoneCount > 0u &&
-        static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.GetBoneMatrices().size();
+        static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.Poses.GetMatrixCount();
     const bool UseSkinning = HasPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
     ActiveMorphRange Morphs{};
     if (Slice.MorphTargetCount > 0u) {
@@ -617,13 +605,7 @@ void Renderer::ImplState::AppendSliceInstance(
         Flags |= interop::InstanceFlagDeformed;
         if (IsSeenThisFrame(F, Instance.BoundingSphere, Object.CastShadows && !Slice.AlphaBlend)) {
             Instance.DeformedVertexBase = F.DeformedVertexCount;
-            AppendDeformJob(
-                F,
-                Slice,
-                Lod,
-                UseSkinning ? std::optional(UseBonePalette(F, Object)) : std::nullopt,
-                Morphs
-            );
+            AppendDeformJob(F, Slice, Lod, UseSkinning ? &Object : nullptr, Morphs);
         } else {
             // It keeps its place among the instances but draws nothing, as its vertices are not up to date.
             Instance.IndexCount = 0u;

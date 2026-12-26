@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -158,24 +159,13 @@ void MakeRepository(const fs::path& Repository) {
         Repository / "CMakeLists.txt",
         std::format(
             "cmake_minimum_required(VERSION 3.28)\nproject(rebuild NONE)\nadd_custom_target(plana_cli)\n"
+            "include(\"{}/cmake/RebuildCommand.cmake\")\n"
             "add_custom_target({} COMMAND ${{CMAKE_COMMAND}} -P ${{CMAKE_SOURCE_DIR}}/build_step.cmake)\n",
+            test::GetContentDirectory().parent_path().generic_string(),
             Target
         )
     );
     WriteBuildStep(Repository, "message(STATUS built)\n");
-
-    // The Editor's restart hands its plan to this script and quits; the script only keeps the plan.
-    const fs::path Scripts = Repository / "scripts" / "dev";
-    WriteText(Scripts / "rebuild_and_restart.sh", "cp \"$1\" \"$1.taken.part\" && mv \"$1.taken.part\" \"$1.taken\"\n");
-    WriteText(
-        Scripts / "rebuild_and_restart.ps1",
-        "param([string]$PlanPath)\nCopy-Item -LiteralPath $PlanPath \"$PlanPath.taken.part\"\n"
-        "Move-Item -LiteralPath \"$PlanPath.taken.part\" \"$PlanPath.taken\"\n"
-    );
-    const fs::path RealScripts = test::GetContentDirectory().parent_path() / "scripts" / "dev";
-    for (const std::string_view Name : {"build_while_running.ps1", "build_helpers.ps1"}) {
-        fs::copy_file(RealScripts / Name, Scripts / Name);
-    }
 
     const ProgramRun Configured = RunProgram(
         PLANA_TEST_CMAKE_COMMAND,
@@ -237,6 +227,35 @@ void RunInOwnRepository(const std::function<void(const fs::path& Repository)>& T
     REQUIRE(Loaded);
     return *std::move(Loaded);
 }
+
+// The program the Editor starts to take its place is this one: it only writes down how it was started.
+constexpr std::string_view NextEditorFile = "next_editor.json";
+
+[[nodiscard]] std::string FindArgument(const std::vector<std::string>& Arguments, std::string_view Flag) {
+    const auto Found = std::ranges::find(Arguments, Flag);
+    return Found != Arguments.end() && Found + 1 != Arguments.end() ? *(Found + 1) : std::string();
+}
+
+bool WriteDownIfNextEditor() noexcept {
+    const std::vector<std::string> Arguments = platform::GetCurrentProcessArguments();
+    if (!std::ranges::contains(Arguments, "--after-restart")) {
+        return false;
+    }
+    const core::Json Next{
+        {"process", platform::GetCurrentProcessIdentifier()},
+        {"executable", platform::GetCurrentExecutablePath()},
+        {"after_restart", FindArgument(Arguments, "--after-restart")},
+        {"scene", FindArgument(Arguments, "--scene")},
+    };
+    const fs::path File = platform::Utf8ToPath(FindArgument(Arguments, "--ai-chat-dir")) / NextEditorFile;
+    fs::path Unfinished = File;
+    Unfinished += ".part";
+    WriteText(Unfinished, core::ToCompactJsonText(Next));
+    fs::rename(Unfinished, File);
+    std::_Exit(0);
+}
+
+[[maybe_unused]] const bool IsNextEditor = WriteDownIfNextEditor();
 
 // The Editor with its game in a DLL and an AI that writes down what it is told.
 class GameEditor {
@@ -384,18 +403,22 @@ public:
                )["components"]["Door"]["open"] == true;
     }
 
-    // The Editor quits, and only then does the script have work: no frame runs any more.
-    [[nodiscard]] core::Json WaitForRestartPlan() {
+    // How the Editor started the next one before it quit.
+    [[nodiscard]] core::Json WaitForNextEditor() {
         StepUntil("the Editor quits", [this] {
             return Engine.GetPlatform().ShouldQuit();
         });
-        const fs::path Taken = StateDirectory / "restart_plan.json.taken";
+        const fs::path File = StateDirectory / NextEditorFile;
         const auto Deadline = std::chrono::steady_clock::now() + std::chrono::minutes(1);
-        while (!fs::exists(Taken) && std::chrono::steady_clock::now() < Deadline) {
+        while (!fs::exists(File) && std::chrono::steady_clock::now() < Deadline) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
-        REQUIRE(fs::exists(Taken));
-        return ReadJson(Taken);
+        REQUIRE(fs::exists(File));
+        const core::Json Next = ReadJson(File);
+        fs::remove(File);
+        CHECK(platform::WaitForProcessExit(test::ValueOf(Next["process"].AsU32()), std::chrono::minutes(1)));
+        CHECK(fs::equivalent(platform::Utf8ToPath(Next.StringOr("executable")), OwnExecutable()));
+        return Next;
     }
 
     fs::path StateDirectory;
@@ -454,17 +477,13 @@ TEST_CASE("The Editor restarts for new engine code and goes on where the game wa
             StateDirectory = Editor.StateDirectory;
             Editor.OpenDoor();
             Editor.AsAi("engine_rebuild_restart", core::Json::MakeObject());
-            const core::Json Plan = Editor.WaitForRestartPlan();
-            CHECK(Plan["wait_process_id"] == platform::GetCurrentProcessIdentifier());
-            CHECK(fs::equivalent(platform::Utf8ToPath(Plan.StringOr("build_directory")), Repository / "build"));
-            CHECK(fs::equivalent(platform::Utf8ToPath(Plan.StringOr("executable")), OwnExecutable()));
-            CHECK(Plan.StringOr("scene_path") == GameScene);
-            CHECK(fs::exists(platform::Utf8ToPath(Plan.StringOr("fast_restart_path"))));
+            const core::Json Next = Editor.WaitForNextEditor();
+            CHECK(Next.StringOr("after_restart") == std::to_string(platform::GetCurrentProcessIdentifier()));
+            CHECK(ReadText(StateDirectory / "rebuild.log").contains("built"));
+            const core::Json Restart = ReadJson(StateDirectory / "restart.json");
+            CHECK(Restart.StringOr("scene_path") == GameScene);
+            CHECK(fs::exists(platform::Utf8ToPath(Restart.StringOr("fast_restart_path"))));
         }
-        WriteText(
-            StateDirectory / "restart_result.json",
-            core::ToCompactJsonText(core::Json{{"build_exit_code", 0}, {"engine_stopped", false}})
-        );
 
         GameEditor Restarted(Repository, false);
         Restarted.WaitUntilTold("where the game was; everything carried over");
@@ -472,11 +491,10 @@ TEST_CASE("The Editor restarts for new engine code and goes on where the game wa
         CHECK_FALSE(fs::exists(StateDirectory / "fast_restart.json"));
 
         // A fresh restart starts the scene from its file.
-        fs::remove(StateDirectory / "restart_plan.json.taken");
         Restarted.AsAi("engine_rebuild_restart", {{"fresh", true}});
-        const core::Json Plan = Restarted.WaitForRestartPlan();
-        CHECK(Plan.StringOr("fast_restart_path").empty());
-        CHECK(core::ToCompactJsonText(Plan["arguments"]).contains(std::format("\"--scene\",\"{}\"", GameScene)));
+        const core::Json Next = Restarted.WaitForNextEditor();
+        CHECK(ReadJson(StateDirectory / "restart.json").StringOr("fast_restart_path").empty());
+        CHECK(Next.StringOr("scene") == GameScene);
     });
 }
 
@@ -512,7 +530,7 @@ TEST_CASE("The AI chat's Undo button takes back the last reply only", "[editor][
         Editor.WaitUntilUndoKnows("Code.cpp");
         Editor.Click("chat_undo");
         Editor.PressAndRelease("dialog_confirm");
-        CHECK_FALSE(Editor.WaitForRestartPlan().IsNull());
+        CHECK_FALSE(Editor.WaitForNextEditor().IsNull());
         CHECK(ReadText(Repository / "engine" / "Code.cpp") == "int Value = 1;\n");
         CHECK(ReadText(Editor.StateDirectory / "undo" / "pending_notice.txt")
                   .contains("the person undid your previous reply"));

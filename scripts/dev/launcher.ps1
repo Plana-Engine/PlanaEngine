@@ -704,7 +704,6 @@ function Invoke-BuildScript {
     param([string]$Preset, [string[]]$Targets = @())
     $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $BuildScript, "-Preset", $Preset)
     if ($Targets.Count -gt 0) { $BuildArgs += @("-Targets", ($Targets -join ",")) }
-    Set-RunningExecutablesAside -BinDirectory (Join-Path $RepoRoot "build\$Preset\bin")
     # No -Wait: Windows PowerShell's -Wait also waits for every descendant, and build servers (mspdbsrv, sccache)
     # outlive the build. Reading Handle first keeps ExitCode available after the process ends.
     $Proc = Start-Process -FilePath "powershell.exe" `

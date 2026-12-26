@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -28,6 +29,8 @@ public:
     FileWatcher(const FileWatcher&) = delete;
     FileWatcher& operator=(const FileWatcher&) = delete;
 
+    // One watch for all files below, instead of one for the folder of each file.
+    void WatchFolder(const std::filesystem::path& Folder);
     [[nodiscard]] core::Result<void> WatchFile(std::string_view LogicalPath, std::string_view PhysicalPath);
     [[nodiscard]] bool IsWatching(std::string_view LogicalPath) const;
     void UnwatchFile(std::string_view LogicalPath);

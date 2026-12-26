@@ -575,7 +575,17 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
 
 core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
     std::string Path;
-    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterials.size()) {
+    if (Primitive.materialIndex.has_value()) {
+        if (*Primitive.materialIndex >= Gltf.materials.size()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "a mesh names material {}, but the file has {}",
+                    *Primitive.materialIndex,
+                    Gltf.materials.size()
+                )
+            );
+        }
         const CookedGltfMaterial& Material = CookedMaterials[*Primitive.materialIndex];
         Path = Material.LogicalPath;
         Work.UsesToonMaterial |= Material.IsToon;
@@ -707,6 +717,12 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
     fastgltf::iterateAccessorWithIndex<u32>(Gltf, *Accessors->Indices, [&](u32 Value, std::size_t Index) {
         Indices[Index] = Value;
     });
+    if (const u32 Last = std::ranges::max(Indices); Last >= VertexCount) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("Mesh index out of vertex bounds: a triangle names vertex {} of {}", Last, VertexCount)
+        );
+    }
     std::vector<asset::PbrStaticVertex> Vertices = ReadVertices(Gltf, Primitive, VertexCount, Indices);
     if (TurnedToEngineForward) {
         const auto Turn = [](auto& Xyz) noexcept {

@@ -201,7 +201,7 @@ def newest_source(repo_root):
 def build_start_sec(executable):
     """When the last build that finished this executable started (cmake/BuildRecord.cmake); 0 when none says so."""
     try:
-        return float(read_text(executable + ".built"))
+        return float(read_text(executable + ".built").partition("\n")[0])
     except ValueError:
         return 0.0
 

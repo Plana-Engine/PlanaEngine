@@ -317,21 +317,34 @@ void CommandList::BuildBottomLevelAccelerationStructures(std::span<const BottomL
         return;
     }
     const DeviceImplState& State = *OwnerDevice->Impl;
-    std::vector<std::vector<VkAccelerationStructureGeometryKHR>> Geometries;
-    std::vector<std::vector<VkAccelerationStructureBuildRangeInfoKHR>> Ranges;
-    std::vector<VkAccelerationStructureBuildGeometryInfoKHR> Infos;
-    std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> RangePointers;
-    Geometries.reserve(Builds.size());
-    Ranges.reserve(Builds.size());
+    struct ListedBuild {
+        const AccelerationStructureObject* Structure = nullptr;
+        bool Refit = false;
+    };
+    std::vector<ListedBuild> Listed;
+    Listed.reserve(Builds.size());
+    usize GeometryCount = 0;
     for (const BottomLevelBuild& Build : Builds) {
         const AccelerationStructureObject* Structure = State.AccelerationStructures.Find(Build.BottomLevel);
-        if (Structure == nullptr || Structure->IsTopLevel) {
-            continue;
+        if (Structure != nullptr && !Structure->IsTopLevel) {
+            Listed.push_back({.Structure = Structure, .Refit = Build.Refit});
+            GeometryCount += Structure->BottomLevel.Geometries.size();
         }
-        Geometries.push_back(MakeTriangleGeometries(State, Structure->BottomLevel));
-        std::vector<VkAccelerationStructureBuildRangeInfoKHR>& StructureRanges = Ranges.emplace_back();
+    }
+    // The build infos point into both lists, so these never grow past what is reserved here.
+    std::vector<VkAccelerationStructureGeometryKHR> Geometries;
+    std::vector<VkAccelerationStructureBuildRangeInfoKHR> Ranges;
+    std::vector<VkAccelerationStructureBuildGeometryInfoKHR> Infos;
+    std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> RangePointers;
+    Geometries.reserve(GeometryCount);
+    Ranges.reserve(GeometryCount);
+    Infos.reserve(Listed.size());
+    RangePointers.reserve(Listed.size());
+    for (const auto& [Structure, Refit] : Listed) {
+        const usize First = Geometries.size();
         for (const BottomLevelGeometry& Geometry : Structure->BottomLevel.Geometries) {
-            StructureRanges.push_back(
+            Geometries.push_back(MakeTriangleGeometry(State, Structure->BottomLevel, Geometry));
+            Ranges.push_back(
                 VkAccelerationStructureBuildRangeInfoKHR{
                     .primitiveCount = Geometry.IndexCount / 3u,
                     .firstVertex = Geometry.FirstVertex,
@@ -340,16 +353,16 @@ void CommandList::BuildBottomLevelAccelerationStructures(std::span<const BottomL
         }
         VkAccelerationStructureBuildGeometryInfoKHR& Info = Infos.emplace_back(MakeBuildInfo(
             VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
-            Geometries.back(),
+            std::span(Geometries).subspan(First),
             Structure->BottomLevel.AllowRefit
         ));
-        if (Build.Refit) {
+        if (Refit) {
             Info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
             Info.srcAccelerationStructure = Structure->Structure;
         }
         Info.dstAccelerationStructure = Structure->Structure;
         Info.scratchData.deviceAddress = GetAlignedScratchAddress(State, Structure->ScratchBuffer);
-        RangePointers.push_back(StructureRanges.data());
+        RangePointers.push_back(Ranges.data() + First);
     }
     if (Infos.empty()) {
         return;
