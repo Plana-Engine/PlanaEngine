@@ -378,7 +378,7 @@ void ContentBrowserPanel::ListMatches() {
 
 void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.content_engine"_id) {
-        ShowEngineContent = Action.Input != 0.0f;
+        ShowEngineContent = Action.Value.Checked.value_or(false);
         NextScanSec = NowSec;
     } else if (Action.Action == "editor.content_search"_id) {
         Search = Action.Text;

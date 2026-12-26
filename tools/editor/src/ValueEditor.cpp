@@ -451,8 +451,7 @@ std::optional<Json> ValueEditor::ReadEdit(const ui::UiRequestedAction& Action) {
         Picked = PickLinear(*Before, Picked);
         return WriteLinear(*Before);
     }
-    // Input 0 is a keystroke; Enter (1) and leaving the field (2) both apply the text.
-    if (Action.Input == 0.0f) {
+    if (!Action.Value.EndsTextEdit()) {
         return std::nullopt;
     }
     if (Action.Action == "editor.value_hex"_id) {

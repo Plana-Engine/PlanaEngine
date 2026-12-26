@@ -21,6 +21,7 @@ add_library(plana_core STATIC
     src/StringId.cpp
     src/Thread.cpp
     src/Timer.cpp
+    src/UiControlValue.cpp
     src/UiDrawList.cpp
     src/UnknownName.cpp
     src/Uuid.cpp

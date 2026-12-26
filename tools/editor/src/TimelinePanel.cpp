@@ -177,7 +177,7 @@ void TimelinePanel::Update(const TimelineView& View, EditorTimelineResource& Sta
 }
 
 std::optional<TimelineAction> TimelinePanel::RunAction(const ui::UiRequestedAction& Action) {
-    using Kind = TimelineAction::Kind;
+    using Kind = TimelineActionKind;
     static constexpr std::array<std::pair<core::StringId, Kind>, 5> Buttons = {{
         {"editor.timeline_to_start"_id, Kind::ToStart},
         {"editor.timeline_step_back"_id, Kind::StepBack},
@@ -185,16 +185,17 @@ std::optional<TimelineAction> TimelinePanel::RunAction(const ui::UiRequestedActi
         {"editor.timeline_step_forward"_id, Kind::StepForward},
         {"editor.timeline_to_end"_id, Kind::ToEnd},
     }};
-    if (Action.Action == "editor.timeline_scrub"_id) {
+    if (Action.Action == "editor.timeline_scrub"_id && Action.Value.Slider.has_value()) {
         if (Shown.LengthSec > 0.0) {
-            const f64 Wanted = ViewStartSec + (static_cast<f64>(std::clamp(Action.Input, 0.0f, 1.0f)) * GetWindowSec());
+            const f64 Wanted =
+                ViewStartSec + (static_cast<f64>(std::clamp(*Action.Value.Slider, 0.0f, 1.0f)) * GetWindowSec());
             DraggedSec = std::min(Wanted, Shown.LengthSec);
             PendingSeekSec = DraggedSec;
         }
         return std::nullopt;
     }
-    if (Action.Action == "editor.timeline_scroll"_id) {
-        ViewStartSec = ClampStart(static_cast<f64>(Action.Input) * (Shown.LengthSec - GetWindowSec()));
+    if (Action.Action == "editor.timeline_scroll"_id && Action.Value.Slider.has_value()) {
+        ViewStartSec = ClampStart(static_cast<f64>(*Action.Value.Slider) * (Shown.LengthSec - GetWindowSec()));
         return std::nullopt;
     }
     if (Action.Action == "editor.timeline_camera"_id) {
@@ -203,7 +204,7 @@ std::optional<TimelineAction> TimelinePanel::RunAction(const ui::UiRequestedActi
     }
     for (const auto& [Name, Button] : Buttons) {
         if (Action.Action == Name) {
-            return TimelineAction{.Action = Button};
+            return TimelineAction{.Kind = Button};
         }
     }
     return std::nullopt;
@@ -217,7 +218,7 @@ std::optional<TimelineAction> TimelinePanel::TakeSeek() {
     Busy = true;
     const f64 SeekSec = *PendingSeekSec;
     PendingSeekSec.reset();
-    return TimelineAction{.Action = TimelineActionKind::Seek, .SeekSec = SeekSec};
+    return TimelineAction{.Kind = TimelineActionKind::Seek, .SeekSec = SeekSec};
 }
 
 void TimelinePanel::EndDrag() {

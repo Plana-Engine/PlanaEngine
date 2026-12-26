@@ -444,7 +444,13 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     return First;
 }
 
-void AskAction(FocusWorld& World, world::EntityId Button, f32 Value, UiInputResult& Use, std::string Text = {}) {
+void AskAction(
+    FocusWorld& World,
+    world::EntityId Button,
+    core::UiControlValue Value,
+    UiInputResult& Use,
+    std::string Text = {}
+) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Button); Action != nullptr) {
         Use.Actions.push_back(MakeAction(World, Button, Action->Name, Value, std::move(Text)));
     }
@@ -525,7 +531,7 @@ void SelectTab(FocusWorld& World, world::EntityId Button, UiInputResult& Use) {
     if (Tabs.IsValid()) {
         World.Get<TabsComponent>(Tabs).Selected = Page;
     }
-    AskAction(World, Button, 0.0f, Use, std::string(Page.GetText()));
+    AskAction(World, Button, {}, Use, std::string(Page.GetText()));
 }
 
 world::EntityId TakeFocusToChosenOption(FocusWorld& World, const InputTargets& Targets, InputFocus& Focus) {
@@ -547,7 +553,7 @@ void ChooseOption(
 ) {
     const world::EntityId Dropdown = Targets.OpenDropdown;
     World.Get<DropdownComponent>(Dropdown).Selected = Index;
-    AskAction(World, Dropdown, static_cast<f32>(Index), Use);
+    AskAction(World, Dropdown, {.Option = Index}, Use);
     ClosePopupOf(World, Targets, Dropdown);
     if (KeepFocus) {
         Focus.Focused = World.MakeRef(Dropdown);
@@ -584,9 +590,9 @@ void Activate(
         SelectTab(World, Button, Use);
     } else if (auto* Checkbox = World.TryGet<CheckboxComponent>(Button); Checkbox != nullptr) {
         Checkbox->Checked = !Checkbox->Checked;
-        AskAction(World, Button, Checkbox->Checked ? 1.0f : 0.0f, Use);
+        AskAction(World, Button, {.Checked = Checkbox->Checked}, Use);
     } else {
-        AskAction(World, Button, 0.0f, Use);
+        AskAction(World, Button, {}, Use);
     }
     if (InMenuPopup && !IsSubmenu && !World.Has<DropdownComponent>(Button)) {
         const world::EntityId Outer = Targets.OpenPopupChain.front();
@@ -608,7 +614,7 @@ bool SetSliderValue(FocusWorld& World, world::EntityId Entity, f32 Asked, UiInpu
         return false;
     }
     Slider->Value = Next;
-    AskAction(World, Entity, Next, Use);
+    AskAction(World, Entity, {.Slider = Next}, Use);
     return true;
 }
 
@@ -902,7 +908,7 @@ bool EndHold(
             World,
             Target,
             World.Get<DropTargetComponent>(Target).Action,
-            0.0f,
+            {},
             World.Get<DragSourceComponent>(Held).Payload
         ));
     }

@@ -1336,9 +1336,10 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
     } else if (Action.Action == "editor.chat_log"_id) {
         Shell.SelectPage("page_output_log");
     } else if (Action.Action == "editor.chat_input"_id) {
-        if (Action.Input == ui::TextInputAbove || Action.Input == ui::TextInputBelow) {
-            RecallMessage(Action.Input == ui::TextInputAbove, Action.Text);
-        } else if (Action.Input == ui::TextInputSubmitted) {
+        const std::optional<core::UiTextEdit> Edit = Action.Value.TextEdit;
+        if (Edit == core::UiTextEdit::Above || Edit == core::UiTextEdit::Below) {
+            RecallMessage(Edit == core::UiTextEdit::Above, Action.Text);
+        } else if (Edit == core::UiTextEdit::Submitted) {
             RecalledMessage.reset();
             if (!SendInput(Info, Action.Text)) {
                 Shell.EditText(InputField, Action.Text);

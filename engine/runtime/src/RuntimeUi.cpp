@@ -185,7 +185,7 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
         SendUiAction(
             gameplay::UiActionRequest{
                 .Action = Action.Action,
-                .Input = Action.Input,
+                .Value = Action.Value,
                 .Text = Action.Text,
                 .Item = Action.Item,
                 .List = Action.List,

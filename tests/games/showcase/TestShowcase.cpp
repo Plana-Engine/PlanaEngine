@@ -192,12 +192,12 @@ TEST_CASE("Showcase: the schedule board flips to the event that moved up", "[sho
 
 TEST_CASE("Showcase: the settings form stamps a saved form until a value changes", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    Game.Send({.Action = "ui_showcase.set_music"_id, .Input = 25.0f});
+    Game.Send({.Action = "ui_showcase.set_music"_id, .Value = {.Slider = 25.0f}});
     Game.Send({.Action = "ui_showcase.set_name"_id, .Text = "바다"});
     CHECK(Game.Shown<SettingsFormResource>().MusicText == "25");
     Game.Send({.Action = "ui_showcase.save_settings"_id});
     CHECK(Game.Shown<SettingsFormResource>().Stamped);
-    Game.Send({.Action = "ui_showcase.set_subtitles"_id, .Input = 0.0f});
+    Game.Send({.Action = "ui_showcase.set_subtitles"_id, .Value = {.Checked = false}});
     CHECK_FALSE(Game.Shown<SettingsFormResource>().Stamped);
     Game.Send({.Action = "ui_showcase.reset_settings"_id});
     CHECK(Game.Shown<SettingsFormResource>().MusicText == "60");
@@ -373,8 +373,8 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
     CHECK(Game.Shown<AgedUnitsResource>().TitleKey == "aged_unit.wet");
     CHECK(Game.Shown<AgedUnitsResource>().ShowsUnit);
     CHECK(Game.Shown<AgedUnitsResource>().Wetness > 0.0f);
-    Game.Send({.Action = "material_showcase.set_wetness"_id, .Input = 0.0f});
-    Game.Send({.Action = "material_showcase.set_wear"_id, .Input = 100.0f});
+    Game.Send({.Action = "material_showcase.set_wetness"_id, .Value = {.Slider = 0.0f}});
+    Game.Send({.Action = "material_showcase.set_wear"_id, .Value = {.Slider = 100.0f}});
     REQUIRE(Game.Engine.StepFrames(300) == 300u);
 
     const world::World& World = Game.Engine.GetWorld();

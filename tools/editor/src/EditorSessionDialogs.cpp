@@ -795,7 +795,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
             Dialog.PickFirst();
         }
         Dialog.Text = Action.Text;
-        if (Action.Input == ui::TextInputSubmitted) {
+        if (Action.Value.TextEdit == core::UiTextEdit::Submitted) {
             ConfirmIfAllowed();
         }
     } else if (Action.Action == "editor.dialog_choice"_id && Action.Item.has_value()) {

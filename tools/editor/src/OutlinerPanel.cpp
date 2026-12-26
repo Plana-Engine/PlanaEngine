@@ -506,7 +506,7 @@ void OutlinerPanel::RunAction(const ui::UiRequestedAction& Action) {
         RevealedPick = 0;
         const auto& Rows = Editor.Shell.GetResource<EditorOutlinerResource>().Entities;
         const auto First = std::ranges::find_if(Rows, &EditorEntityItem::Matches);
-        if (Action.Input == ui::TextInputSubmitted && !Search.empty() && First != Rows.end()) {
+        if (Action.Value.TextEdit == core::UiTextEdit::Submitted && !Search.empty() && First != Rows.end()) {
             Editor.Selection.Set(Editor.RuntimePtr->GetWorld().Resolve(First->Target));
         }
     } else if (Action.Action == "editor.toggle_children"_id) {
