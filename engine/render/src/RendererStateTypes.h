@@ -219,6 +219,20 @@ struct WaterRippleState {
     u64 LastTick = 0;
 };
 
+struct SeaState {
+    std::optional<u32> GridFirstIndex;
+    // Slope along x and z, foam, and the mean square of the slopes; mips keep all of them right in the distance.
+    std::array<std::array<SampledTexture, SeaPatchCount>, FrameRingSlots> Waves{};
+    FrameRingBuffer Points{"SeaPoints"};
+    // The beach on the GPU: the height of its ground, then the arrivals at each baked level.
+    std::shared_ptr<const asset::SeaShoreMap> Shore;
+    std::vector<SampledTexture> ShoreTextures;
+    u32 DeformedVertexBase = 0;
+    u32 OutputVertexBase = 0;
+    f64 LastTimeSec = 0.0;
+    SeaMeshPushConstants FrameMesh{};
+};
+
 struct RenderTargetState {
     GraphTexture SceneColor;
     GraphTexture SceneDepth;
@@ -282,6 +296,8 @@ struct IblBakeInputs {
     u32 SkyTextureBindless = rhi::Device::InvalidBindlessIndex;
     f32 SkyYawRadians = 0.0f;
     u32 SampleCount = 0;
+    std::optional<RenderSkyAtmosphereSettings> SkyAtmosphere;
+    f32 CameraRadiusKm = 0.0f;
     SkyCubeSizes CubeSizes{};
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
@@ -289,15 +305,34 @@ struct IblBakeInputs {
     }
 };
 
+struct SkyCubes {
+    SampledTexture Sky;
+    SampledTexture Irradiance;
+    SampledTexture Prefiltered;
+    // What Sky and Prefiltered were created with.
+    SkyCubeSizes Sizes{};
+};
+
+struct SkyRefresh {
+    IblBakeInputs Inputs;
+    u32 Step = 0;
+};
+
 struct IblState {
-    SampledTexture SkyCube;
-    SampledTexture IrradianceCube;
-    SampledTexture PrefilteredCube;
+    // One set is shown while a refresh draws the other. The second one exists from the first change of the sky on.
+    std::array<SkyCubes, 2> Cubes{};
+    u32 ShownCubes = 0;
     SampledTexture BrdfLut;
-    // What SkyCube and PrefilteredCube were created with.
-    SkyCubeSizes CubeSizes{};
+    SampledTexture SkyTransmittance;
+    SampledTexture SkyMultiScattering;
+    SampledTexture SkyTable;
+    SampledTexture AirTable;
+    // The camera's distance from the planet's center that the tables were drawn for. None without an atmosphere.
+    std::optional<f32> TablesRadiusKm;
     bool BrdfLutBaked = false;
     std::optional<IblBakeInputs> BakedFrom;
+    std::optional<SkyRefresh> Refresh;
+    u32 FinishedRefreshes = 0;
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
         return BakedFrom.has_value() && BakedFrom->HasSkyTexture();
@@ -372,6 +407,12 @@ struct LightClusterState {
 };
 
 struct DecalState {
+    struct BanksTexture {
+        std::shared_ptr<const asset::RiverBanks> Banks;
+        SampledTexture WetHeights;
+    };
+
+    std::vector<BanksTexture> Banks;
     LightClusterResult ClusterScratch{};
     std::vector<GpuDecal> CpuDecals;
     std::vector<LightClusterBox> CpuBoxes;

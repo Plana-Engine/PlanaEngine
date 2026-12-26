@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/ci/mutation_changed_lines.py (CTest `plana_mutation_changed_lines_test`): how one test case is
-run, when a mutant counts as noticed, survived or not checked, and the exit code and summary of the report. Uses a
-stand-in for the Catch2 program; no build or Mull needed. Standard library only.
+run, when a mutant counts as noticed, survived or not checked, the order of the files, and the exit code and summary of
+the report. Uses a stand-in for the Catch2 program; no build or Mull needed. Standard library only.
 """
 
 import contextlib
@@ -66,6 +66,71 @@ class IsNoticed(unittest.TestCase):
 
     def test_is_not_checked_after_the_deadline(self) -> None:
         self.assertEqual(self.check({"a": False}, left_sec=-1.0), (None, []))
+
+
+class Run(unittest.TestCase):
+    """The whole run with a stand-in for the build, the tests and Mull."""
+
+    def run_all(self, time_budget_min: float) -> tuple[int, str, list[str]]:
+        files = ["engine/world/src/Slow.cpp", "engine/world/src/World.cpp"]
+        test_files = {files[0]: "TestSlow", files[1]: "TestWorld"}
+        mutants = {file: mutation.Mutant(f"m:{file}", file, 1, "cxx_lt_to_le") for file in files}
+        listed: list[str] = []
+
+        class FakeProgram:
+            def __init__(self, path: pathlib.Path, *_: object) -> None:
+                self.path = path
+
+            def list_cases(self, test_file: str) -> list[str]:
+                return [f"{test_file} case"]
+
+            def run_case(self, name: str, environment: dict[str, str], _: float | None) -> mutation.CaseRun:
+                if "LLVM_PROFILE_FILE" in environment:
+                    profile = pathlib.Path(environment["LLVM_PROFILE_FILE"].replace("%p", "1"))
+                    profile.parent.mkdir(parents=True, exist_ok=True)
+                    profile.touch()
+                    return mutation.CaseRun(True, 9.0 if "Slow" in name else 1.0, "")
+                return mutation.CaseRun(False, 0.0, "")
+
+        def find_reached_mutants(_: pathlib.Path, __: pathlib.Path, profile: pathlib.Path) -> list[mutation.Mutant]:
+            if profile.stem == "all":
+                return list(mutants.values())
+            file = profile.stem.replace("__", "/")
+            listed.append(file)
+            return [mutants[file]]
+
+        output = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.dict(os.environ),
+            mock.patch.multiple(
+                mutation,
+                TIME_BUDGET_MIN=time_budget_min,
+                TestProgram=FakeProgram,
+                changed_files=lambda _: files,
+                select_test_files=lambda names: sorted(test_files[name] for name in names),
+                merge_profiles=mock.DEFAULT,
+                find_reached_mutants=find_reached_mutants,
+            ),
+            mock.patch.object(mutation.subprocess, "run"),
+            mock.patch.object(mutation.os, "cpu_count", return_value=1),
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            os.environ.pop("GITHUB_STEP_SUMMARY", None)
+            return mutation.run(pathlib.Path(directory), "base"), output.getvalue(), listed
+
+    def test_checks_file_by_file_shortest_tests_first(self) -> None:
+        code, text, listed = self.run_all(time_budget_min=10.0)
+        self.assertEqual(code, 0)
+        self.assertIn("Score: 100% (2 of 2 checked mutants noticed)", text)
+        self.assertEqual(listed, ["engine/world/src/World.cpp", "engine/world/src/Slow.cpp"])
+
+    def test_lists_no_file_after_the_deadline(self) -> None:
+        code, text, listed = self.run_all(time_budget_min=0.0)
+        self.assertEqual(code, 1)
+        self.assertIn("(2 mutants)", text)
+        self.assertEqual(listed, [])
 
 
 class Report(unittest.TestCase):

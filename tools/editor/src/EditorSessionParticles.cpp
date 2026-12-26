@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "EntityRows.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
@@ -66,7 +67,7 @@ void EditorSession::ImplState::UpdateEffectRows() {
     FieldRows Shown;
     State.CanAdd = false;
     State.CanOpenPrefab = false;
-    State.Title = std::string(std::string_view(Effect.Path).substr(Effect.Path.find_last_of('/') + 1u));
+    State.Title = std::string(FileName(Effect.Path));
     if (!Effect.Problem.empty()) {
         State.Note = Effect.Problem;
         return;

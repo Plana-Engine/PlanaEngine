@@ -1,0 +1,16 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "glade_light",
+  "entities": [
+    {
+      "name": "GladeLight",
+      "components": {
+        "Transform": {},
+        "GiVolume": {
+          "half_extents_m": [6.5, 3.5, 9.0]
+        }
+      }
+    }
+  ]
+}

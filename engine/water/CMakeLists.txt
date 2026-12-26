@@ -1,5 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Water)
 add_library(plana_water STATIC
+    src/SeaWaves.cpp
+    src/ShoreWaves.cpp
     src/Water.cpp
     src/WaterContacts.cpp
 )

@@ -5,29 +5,16 @@
 #include <charconv>
 #include <cstdlib>
 #include <fstream>
-#include <iterator>
 #include <random>
 #include <string>
 #include <system_error>
 #include <utility>
-#include <vector>
 
+#include "plana/core/AsciiText.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 
 namespace plana::agent {
-
-namespace {
-
-std::string TrimWhitespace(const std::string& Text) {
-    const usize First = Text.find_first_not_of(" \t\r\n");
-    if (First == std::string::npos) {
-        return {};
-    }
-    const usize Last = Text.find_last_not_of(" \t\r\n");
-    return Text.substr(First, Last - First + 1);
-}
-
-}  // namespace
 
 std::filesystem::path GetDefaultAgentTokenDirectory() {
     if (std::string Override = platform::ReadEnvironmentVariable(AgentTokenDirectoryEnvironmentVar);
@@ -126,12 +113,7 @@ bool WriteAgentTokenFile(const std::filesystem::path& FilePath, std::string_view
 }
 
 std::string ReadAgentTokenFile(const std::filesystem::path& FilePath) {
-    std::ifstream In(FilePath, std::ios::binary);
-    if (!In) {
-        return {};
-    }
-    std::string Text{std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>()};
-    return TrimWhitespace(Text);
+    return std::string(core::TrimAscii(platform::ReadFileText(FilePath).value_or(std::string())));
 }
 
 std::string ResolveClientAgentToken(
@@ -142,9 +124,9 @@ std::string ResolveClientAgentToken(
     if (!ExplicitToken.empty()) {
         return std::string(ExplicitToken);
     }
-    if (std::string FromEnvironment = TrimWhitespace(platform::ReadEnvironmentVariable(AgentTokenEnvironmentVar));
-        !FromEnvironment.empty()) {
-        return FromEnvironment;
+    const std::string Environment = platform::ReadEnvironmentVariable(AgentTokenEnvironmentVar);
+    if (const std::string_view Token = core::TrimAscii(Environment); !Token.empty()) {
+        return std::string(Token);
     }
     const std::filesystem::path Directory = TokenDirectory.empty() ? GetDefaultAgentTokenDirectory() : TokenDirectory;
     return ReadAgentTokenFile(GetAgentTokenFilePath(Directory, Port));
