@@ -75,7 +75,7 @@ struct ClothStage {
         for (core::Mat4& Joint : Run.ModelSpaceMatrices) {
             Joint = Moved * Joint;
         }
-        Run.SkinningMatrices.assign(Skeleton->Joints.size(), Moved);
+        Run.SkinningMatrices.Edit().assign(Skeleton->Joints.size(), Moved);
     }
 
     void Run(f32 DeltaSec, u32 Ticks = 1) {
@@ -86,8 +86,12 @@ struct ClothStage {
         }
     }
 
+    [[nodiscard]] std::span<const core::Mat4> ClothMatrices(world::EntityId Entity) const {
+        return std::span(cloth::FindShownPalette(World, Entity)->Get()).subspan(Skeleton->Joints.size());
+    }
+
     [[nodiscard]] bool FollowsBones(world::EntityId Entity) const {
-        const std::span<const core::Mat4> Cloth = cloth::FindClothMatrices(World, Entity);
+        const std::span<const core::Mat4> Cloth = ClothMatrices(Entity);
         const core::Mat4 Bones = anim::FindSkinningPalette(World, Entity).front();
         return Cloth.size() == Skeleton->Cloth.Vertices.size() &&
             std::ranges::all_of(Cloth, [&](const core::Mat4& Vertex) {
@@ -125,10 +129,10 @@ TEST_CASE("Paused cloth stands still and follows a pose that is changed by hand"
     ClothStage Stage;
     const world::EntityId Wearer = Stage.SpawnWearer();
     Stage.Run(TickSec, 5);
-    const std::span<const core::Mat4> Now = cloth::FindClothMatrices(Stage.World, Wearer);
+    const std::span<const core::Mat4> Now = Stage.ClothMatrices(Wearer);
     const std::vector<core::Mat4> Before(Now.begin(), Now.end());
     Stage.Run(0.0f, 2);
-    CHECK(std::ranges::equal(cloth::FindClothMatrices(Stage.World, Wearer), Before));
+    CHECK(std::ranges::equal(Stage.ClothMatrices(Wearer), Before));
 
     Stage.Pose(Wearer, glm::translate(core::Mat4{1.0f}, core::Vec3{0.0f, 0.3f, 0.0f}));
     Stage.Run(0.0f);

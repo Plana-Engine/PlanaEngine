@@ -64,6 +64,7 @@ struct RendererShaders {
     rhi::ShaderHandle GiLookupFs{};
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
+    rhi::ShaderHandle BlendPosesCs{};
     rhi::ShaderHandle DeformMeshCs{};
     rhi::ShaderHandle SeaMeshCs{};
     rhi::ShaderHandle SkyboxVs{};
@@ -104,6 +105,8 @@ struct RendererShaders {
     rhi::ShaderHandle ParticleFs{};
     rhi::ShaderHandle WaterRipplesVs{};
     rhi::ShaderHandle WaterRipplesFs{};
+    rhi::ShaderHandle PrecipitationVs{};
+    rhi::ShaderHandle PrecipitationFs{};
     rhi::ShaderHandle ParticleRefractionVs{};
     rhi::ShaderHandle ParticleRefractionFs{};
     rhi::ShaderHandle GiTraceCs{};
@@ -119,6 +122,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
+    rhi::ComputePipelineHandle BlendPosesPipeline{};
     rhi::ComputePipelineHandle DeformMeshPipeline{};
     rhi::ComputePipelineHandle SeaMeshPipeline{};
     rhi::ComputePipelineHandle OcclusionCullPipeline{};
@@ -192,6 +196,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle FogApplyPipeline{};
     rhi::GraphicsPipelineHandle ParticlePipeline{};
     rhi::GraphicsPipelineHandle WaterRipplesPipeline{};
+    rhi::GraphicsPipelineHandle PrecipitationPipeline{};
     rhi::GraphicsPipelineHandle ParticleRefractionPipeline{};
     rhi::ComputePipelineHandle ParticleSpawnPipeline{};
     rhi::ComputePipelineHandle ParticleUpdatePipeline{};

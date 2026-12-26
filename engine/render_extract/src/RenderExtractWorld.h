@@ -6,7 +6,9 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/cloth/ClothRuntimeComponent.h"
 #include "plana/core/JobSystem.h"
+#include "plana/landscape/LandscapeComponents.h"
 #include "plana/particles/ParticleSimulation.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/render_extract/GraphicsSettings.h"
 #include "plana/render_extract/PostProcessVolume.h"
@@ -14,6 +16,7 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/water/WaterComponents.h"
 #include "plana/water/WaterContactComponents.h"
+#include "plana/weather/WeatherComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -40,6 +43,8 @@ using RenderExtractWorld = world::SystemWorld<
         PostProcessVolumeComponent,
         world::MeshComponent,
         world::MaterialOverrideComponent,
+        landscape::GroundCoverComponent,
+        landscape::TerrainComponent,
         anim::SkinnedMeshComponent,
         anim::LeaderPoseComponent,
         anim::SkinnedMeshRuntimeComponent,
@@ -57,6 +62,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::DecalComponent,
         world::ReflectionProbeComponent,
         world::GiVolumeComponent,
+        physics::ColliderComponent,
         physics::RagdollRuntimeComponent,
         world::FrameTime,
         world::ActiveCamera,
@@ -69,7 +75,8 @@ using RenderExtractWorld = world::SystemWorld<
         water::SeaRuntimeComponent,
         water::SeaShoreRuntimeComponent,
         water::RiverRuntimeComponent,
-        water::WaterContacts>,
+        water::WaterContacts,
+        weather::WeatherRuntimeComponent>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, core::JobSystem, RenderExtractor>>;
 
 }  // namespace plana::render_extract

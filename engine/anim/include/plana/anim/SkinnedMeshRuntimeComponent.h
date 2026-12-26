@@ -7,6 +7,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/world/SkinningPalette.h"
 #include "plana/world/World.h"
 
 namespace plana::anim {
@@ -25,7 +26,7 @@ struct SkinnedMeshRuntimeComponent {
     asset::HumanoidAvatarPtr Avatar;
     std::vector<JointLocalTransform> LocalPoses;
     std::vector<core::Mat4> ModelSpaceMatrices;
-    std::vector<core::Mat4> SkinningMatrices;
+    world::SkinningPalette SkinningMatrices;
     std::vector<ActiveMorphWeightEntry> MorphWeights;
     std::vector<ActiveMorphWeightEntry> PreviousMorphWeights;
 
@@ -66,7 +67,8 @@ template <typename SourceType>
     world::EntityId Entity
 ) noexcept {
     const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
-    return Shown != nullptr ? std::span<const core::Mat4>(Shown->SkinningMatrices) : std::span<const core::Mat4>{};
+    return Shown != nullptr ? std::span<const core::Mat4>(Shown->SkinningMatrices.Get())
+                            : std::span<const core::Mat4>{};
 }
 template <typename SourceType>
 [[nodiscard]] std::span<const core::Mat4> FindModelSpaceMatrices(

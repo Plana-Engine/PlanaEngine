@@ -35,5 +35,10 @@ namespace plana::asset {
     std::string_view LogicalKey,
     std::string_view CookedPath
 );
+[[nodiscard]] core::Result<TerrainAssetData> ReadCookedTerrain(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath
+);
 
 }  // namespace plana::asset

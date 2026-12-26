@@ -75,9 +75,13 @@ private:
     struct Reply {
         u64 Group = 0;
         std::optional<agent::AiChatCodeCheckpoint> Code;
+        // Its world edits were taken back from under later edits, so its steps are still listed.
+        bool WorldReverted = false;
     };
 
     void EndWorldEdits();
+    // Keeps what was edited after the reply.
+    void TakeBackWorldEdits(Reply& Of, std::vector<std::string>& Done, std::vector<std::string>& Problems);
     void KeepFilesWrittenByPerson();
     void StartEnding(const agent::AiChatCodeCheckpoint& Code);
     void AddReply(Reply Ended);
@@ -87,7 +91,7 @@ private:
     [[nodiscard]] bool HasWorldEdits(const Reply& Of) const;
     // The newest reply with anything left to undo.
     [[nodiscard]] const Reply* TryGetNext() const;
-    // Someone edited after the reply, and edits undo newest first.
+    // What the reply changed in the world was edited again later.
     [[nodiscard]] bool IsUnderNewerEdit(const Reply& Of) const;
 
     agent::EditorCommandRegistry& Commands;
@@ -97,6 +101,7 @@ private:
     std::vector<Reply> Replies;
     ReplyPhase Phase = ReplyPhase::None;
     u64 OpenGroup = 0;
+    bool LastReplyChangedNothing = false;
     std::optional<agent::AiChatCodeCheckpoint> OpenCode;
     // Written by the person while the other thread worked on OpenCode.
     std::vector<std::string> PersonsFiles;

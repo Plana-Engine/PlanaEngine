@@ -1,13 +1,11 @@
 #pragma once
 
-#include <span>
-#include <vector>
-
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
-#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Types.h"
 #include "plana/physics/ClothSolver.h"
+#include "plana/world/SkinningPalette.h"
 
 namespace plana::cloth {
 
@@ -21,16 +19,24 @@ struct ClothRuntimeComponent {
     physics::ClothState Simulation;
     core::WorldPosition64 EntityPosition{0.0, 0.0, 0.0};
     u32 TeleportSerial = 0;
-    // One for each cloth vertex. The drawn mesh takes them as joints after the skeleton's own.
-    std::vector<core::Mat4> Matrices;
+    // The skeleton's joints, then one for each cloth vertex.
+    world::SkinningPalette ShownMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// The matrices that move the mesh drawn with the pose of PoseOwner.
 template <typename SourceType>
-[[nodiscard]] std::span<const core::Mat4> FindClothMatrices(const SourceType& Source, world::EntityId Entity) noexcept {
-    const auto* const Cloth = Source.template TryGet<ClothRuntimeComponent>(anim::FindPoseOwner(Source, Entity));
-    return Cloth != nullptr ? std::span<const core::Mat4>(Cloth->Matrices) : std::span<const core::Mat4>{};
+[[nodiscard]] const world::SkinningPalette* FindShownPalette(
+    const SourceType& Source,
+    world::EntityId PoseOwner
+) noexcept {
+    const auto* const Cloth = Source.template TryGet<ClothRuntimeComponent>(PoseOwner);
+    if (Cloth != nullptr && !Cloth->ShownMatrices.Get().empty()) {
+        return &Cloth->ShownMatrices;
+    }
+    const auto* const Pose = Source.template TryGet<anim::SkinnedMeshRuntimeComponent>(PoseOwner);
+    return Pose != nullptr ? &Pose->SkinningMatrices : nullptr;
 }
 
 }  // namespace plana::cloth

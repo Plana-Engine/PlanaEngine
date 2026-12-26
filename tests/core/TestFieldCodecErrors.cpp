@@ -331,6 +331,37 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         CHECK(Probe.Limbs.size() == 2u);
     }
 
+    SECTION("writing an object field that keeps unnamed entries changes only the named fields") {
+        struct ArmProbe {
+            f32 LengthM = 1.0f;
+            f32 WidthM = 2.0f;
+
+            [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+                static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<ArmProbe>("arm probe")
+                                                                          .Field("LengthM", &ArmProbe::LengthM)
+                                                                          .AtLeast(0.0)
+                                                                          .Field("WidthM", &ArmProbe::WidthM)
+                                                                          .Build();
+                return Descriptor;
+            }
+        };
+        struct BodyProbe {
+            ArmProbe Arm{.LengthM = 3.0f, .WidthM = 4.0f};
+        };
+        const plana::core::TypeDescriptor Description =
+            plana::core::TypeBuilder<BodyProbe>("probe").Field("Arm", &BodyProbe::Arm).KeepsUnnamedEntries().Build();
+        BodyProbe Probe{};
+        REQUIRE(Description.PatchFromJson(&Probe, Json{{"arm", {{"length_m", 5.0f}}}}, plana::core::FieldFilter::All));
+        CHECK(Probe.Arm.LengthM == 5.0f);
+        CHECK(Probe.Arm.WidthM == 4.0f);
+        CHECK_FALSE(Description.PatchFromJson(
+            &Probe,
+            Json{{"arm", {{"width_m", 6.0f}, {"length_m", -1.0f}}}},
+            plana::core::FieldFilter::All
+        ));
+        CHECK(Probe.Arm.WidthM == 4.0f);
+    }
+
     SECTION("an optional value is null when empty and its value otherwise") {
         using OptionalLimb = std::optional<LimbProbe>;
         CHECK(FieldCodec<OptionalLimb>::ToJson(std::nullopt, plana::core::FieldFilter::Saved).IsNull());

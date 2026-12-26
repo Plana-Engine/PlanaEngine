@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 7u;
+inline constexpr u32 AssetSchemaVersion = 8u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -73,6 +73,9 @@ inline constexpr u32 ChunkWaterFlowCells = MakeFourCC('W', 'F', 'C', 'L');
 inline constexpr u32 ChunkSeaShoreHeader = MakeFourCC('S', 'S', 'H', 'D');
 inline constexpr u32 ChunkSeaShoreGround = MakeFourCC('S', 'S', 'G', 'R');
 inline constexpr u32 ChunkSeaShoreArrivals = MakeFourCC('S', 'S', 'A', 'R');
+inline constexpr u32 ChunkTerrainHeader = MakeFourCC('T', 'R', 'H', 'D');
+inline constexpr u32 ChunkTerrainHeights = MakeFourCC('T', 'R', 'H', 'T');
+inline constexpr u32 ChunkTerrainLayers = MakeFourCC('T', 'R', 'L', 'W');
 
 enum class AssetKind : u8 {
     Unknown = 0,
@@ -86,6 +89,7 @@ enum class AssetKind : u8 {
     Video = 8,
     WaterFlow = 9,
     SeaShore = 10,
+    Terrain = 11,
 };
 
 enum class CookedPixelFormat : u8 {
@@ -298,6 +302,16 @@ enum class MaterialTextureSlot : u8 {
 
 // The slot's key in a cooked material and in a model's cook sidecar; a material file writes "<name>_texture".
 [[nodiscard]] std::string_view GetMaterialTextureSlotName(MaterialTextureSlot Slot) noexcept;
+struct TerrainHeaderBinaryDescription {
+    u32 SampleCountX = 0;
+    u32 SampleCountZ = 0;
+    f32 CellSizeM = 0.0f;
+    f32 LowestM = 0.0f;
+    f32 HighestM = 0.0f;
+
+    bool operator==(const TerrainHeaderBinaryDescription&) const = default;
+};
+static_assert(sizeof(TerrainHeaderBinaryDescription) == 20, "TerrainHeaderBinaryDescription must be 20 bytes");
 
 struct MaterialBinaryDescription {
     std::array<f32, 4> BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
@@ -324,8 +338,11 @@ struct MaterialBinaryDescription {
     f32 ReliefDepthM = 0.0f;
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
+    f32 WindBend = 0.0f;
+    f32 WindFlutterM = 0.0f;
+    f32 Translucency = 0.0f;
 };
-static_assert(sizeof(MaterialBinaryDescription) == 160, "MaterialBinaryDescription must be 160 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 172, "MaterialBinaryDescription must be 172 bytes");
 
 inline constexpr u32 MaxSkeletonJoints = 4096;
 

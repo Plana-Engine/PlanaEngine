@@ -505,6 +505,8 @@ struct AnimationEngine::ImplState {
             *Clips.Skeleton,
             MotionFeatureJoints{
                 .Hips = Joints.Hips,
+                .LeftUpperArm = Joints.LeftUpperArm,
+                .RightUpperArm = Joints.RightUpperArm,
                 .LeftFoot = Joints.LeftFoot,
                 .RightFoot = Joints.RightFoot,
             },
@@ -513,7 +515,8 @@ struct AnimationEngine::ImplState {
             Settings.Variants,
             Sampler,
             Settings.Weights,
-            Settings.Phases
+            Settings.Phases,
+            Settings.AimClips
         ));
         PLANA_LOG_INFO(
             "Motion matching database for skeleton '{}': {} frames from {} clips x {} variants",
@@ -1028,6 +1031,7 @@ namespace {
 
 void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SkinnedMeshComponent>();
+    TargetWorld.RegisterComponent<LeaderPoseComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
     TargetWorld.RegisterComponent<AnimationClipPlayerComponent>();
     TargetWorld.RegisterComponent<AnimationGraphPlayerComponent>();
@@ -1084,9 +1088,6 @@ bool AnimationEngine::CanRunItems(AnimationStage Stage) const {
 
 void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const {
     PLANA_PROFILE_SCOPE("AnimationEngine::RunStage");
-    for (EvaluationWorkItem& Item : Impl->Tick.Items) {
-        Impl->BindWorkItem(TargetWorld, Item);
-    }
     void (*PerItem)(EvaluationWorkItem&) = nullptr;
     switch (Stage) {
         case AnimationStage::Prepare:
@@ -1115,8 +1116,10 @@ void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetW
     }
     const auto RunRange = [&](u32 Begin, u32 End) {
         for (u32 Index = Begin; Index < End; ++Index) {
-            if (!Impl->Tick.Items[Index].Gone) {
-                PerItem(Impl->Tick.Items[Index]);
+            EvaluationWorkItem& Item = Impl->Tick.Items[Index];
+            Impl->BindWorkItem(TargetWorld, Item);
+            if (!Item.Gone) {
+                PerItem(Item);
             }
         }
     };
@@ -1156,6 +1159,7 @@ void AnimationEngine::Prepare(
         .Items = std::move(Items),
         .StagesRun = StageBit(AnimationStage::Prepare),
     };
+    AddWeatherWind(Impl->Tick.SpringTuning.Wind, Options.WeatherWindMps);
     const bool Advancing = Impl->Tick.IsAdvancing();
     if (Advancing) {
         State.SimTimeSec += static_cast<f64>(Options.DeltaSec);
@@ -1195,7 +1199,7 @@ void AnimationEngine::Finish(
         if (Item.Gone || !Evaluated) {
             continue;
         }
-        Impl->Tick.Step.EvaluatedJoints += static_cast<u32>(Item.MeshRun->SkinningMatrices.size());
+        Impl->Tick.Step.EvaluatedJoints += static_cast<u32>(Item.MeshRun->SkinningMatrices.Get().size());
         for (AnimationNotifyMessage Notify : Item.State->LocalNotifies) {
             Notify.Source = TargetWorld.MakeRef(Item.Entity);
             TargetWorld.WriteMessage(Notify);
@@ -1264,7 +1268,8 @@ void PoseFromLimbs(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     MeshRun.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
-    MeshRun.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
+    std::vector<core::Mat4>& SkinningMatrices = MeshRun.SkinningMatrices.Edit();
+    SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
     for (usize Joint = 0; Joint < JointCount; ++Joint) {
         const i32 Parent = Skeleton.Joints[Joint].ParentIndex;
         const core::Mat4 ParentModel =
@@ -1279,7 +1284,7 @@ void PoseFromLimbs(
         } else {
             Model = ParentModel * Local.ToMatrix();
         }
-        MeshRun.SkinningMatrices[Joint] = Model * Skeleton.Joints[Joint].InverseBindMatrix;
+        SkinningMatrices[Joint] = Model * Skeleton.Joints[Joint].InverseBindMatrix;
     }
 }
 
@@ -1587,7 +1592,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         Out["state_local_time_sec"] = Run->StateLocalTimeSec;
         Out["skeleton_path"] = EffectiveState->SkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
-        Out["evaluated_joint_count"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.size() : 0U;
+        Out["evaluated_joint_count"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.Get().size() : 0U;
         Out["inertialization_active"] = Run->Inertialization.Active;
         AdjustmentsToJson(*Run, Out);
         Out["motion_matching"] = MotionMatchingToJson(

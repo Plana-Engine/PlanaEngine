@@ -166,6 +166,42 @@
       }
     },
     {
+      "name": "add_component_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "add_component"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "max_width": "420px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "right": "0px",
+          "top": "24px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        },
+        "Text": {
+          "key": "editor.tip.add_component"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
       "name": "inspector_note",
       "components": {
         "ChildOf": {

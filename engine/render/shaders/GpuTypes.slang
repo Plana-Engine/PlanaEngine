@@ -157,10 +157,19 @@ struct GpuMaterialData {
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
     u32 ToonControlBindlessIndex = InvalidBindlessIndex;
+    // In a wind of 10 m/s: how many metres the top of a plant 1 m tall leans, and how far its leaves tremble.
+    f32 WindBend = 0.0f;
+    f32 WindFlutterM = 0.0f;
+    // How much of the light on one side of a leaf shines out of the other.
+    f32 Translucency = 0.0f;
     u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's custom_mask_texture
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
-    u32 Reserved2 = 0;
+    // The materials that this one mixes, by their places in the material table.
+    Array<u32, 4> LayerMaterials = {
+        InvalidBindlessIndex,
+        InvalidBindlessIndex,
+        InvalidBindlessIndex,
+        InvalidBindlessIndex,
+    };
 };
 
 struct LinePushConstants {
@@ -172,6 +181,13 @@ struct GpuActiveMorphChannel {
     f32 Weight = 0.0f;
     f32 PreviousWeight = 0.0f;
     u32 Reserved = 0;
+};
+
+// One of the many places where a mesh stands, in the space of its entity.
+struct GpuMeshCopy {
+    Vec4 PositionAndScale = {0.0f, 0.0f, 0.0f, 1.0f};
+    // The vector part of a rotation whose scalar part is not negative, and from which distance on it is not seen.
+    Vec4 RotationAndVisibleM = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct GpuInstanceData {
@@ -195,6 +211,11 @@ struct GpuInstanceData {
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
+    // A draw repeats the mesh this many times. With no first copy it stands once, where the model matrix says.
+    u32 CopyCount = 1;
+    u32 FirstCopy = 0xFFFFFFFFu;
+    // Where the mesh stands in each copy; the model matrix then holds the space of the copies.
+    Mat4 CopyLocalModel = Mat4(1.0f);
 };
 
 struct GpuSceneGlobals {
@@ -338,9 +359,37 @@ struct GpuSceneGlobals {
     // Added to the mip level of every material texture on a visible surface.
     f32 MaterialMipBias = 0.0f;
     f32 SunShadowFilterScale = 1.0f;
+    u32 MeshCopyBufferBindless = InvalidBindlessIndex;
     u32 SceneBehindColorBindless = InvalidBindlessIndex;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec2 WindVelocityMps = {0.0f, 0.0f}; // along x and z
+    f32 WindGustStrength = 0.0f;
+    // The shadow maps hold sun casters that rays do not meet.
+    u32 RaysMissCasters = 0;
+    // Now and in the frame before: the time, and how far the wind has carried the air along x and z within the world
+    // pattern period.
+    Vec2 WindSec = {0.0f, 0.0f};
+    Vec4 WindTravelM = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    // The sun's light on level ground above the clouds, over pi. w: the share of the sky that clouds hide.
+    Vec4 CloudSunlightAndCover = {0.0f, 0.0f, 0.0f, 0.0f};
+    Mat4 SkyCoverViewProj = Mat4(1.0f);
+    u32 SkyCoverBindless = InvalidBindlessIndex;
+    f32 SkyCoverWidthM = 1.0f;
+    f32 SkyCoverDepthM = 1.0f;
+    f32 CloudTransmittance = 1.0f;
+    // What the weather left on open ground, each from 0 to 1.
+    f32 GroundWetness = 0.0f;
+    f32 PuddleFill = 0.0f;
+    f32 SnowCover = 0.0f;
+    f32 RainMmPerHour = 0.0f;
+    // Toward a flash of lightning. w: its light on level ground, over pi; 0 without one.
+    Vec4 LightningDirectionAndLight = {0.0f, 0.0f, -1.0f, 0.0f};
+    // What the weather adds to the wind of the scene.
+    Vec4 WeatherWindMps = {0.0f, 0.0f, 0.0f, 0.0f};
+    // The colour that light takes inside the clouds, with a luminance of one.
+    Vec4 CloudColor = {1.0f, 1.0f, 1.0f, 0.0f};
 };
 
 struct GpuGiVolume {
@@ -460,10 +509,10 @@ struct DepthPyramidBuildPushConstants {
 
 struct ShadowPushConstants {
     Mat4 LightViewProj = Mat4(1.0f);
+    u32 GlobalsBufferBindless = 0;
     u32 InstanceBufferBindless = 0;
-    u32 MaterialBufferBindless = 0;
-    u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
     u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
 };
 
 // What later passes need of a deformed vertex besides the vertex itself.
@@ -472,9 +521,18 @@ struct GpuDeformedVertex {
     u32 OutlineNormal = 0;
 };
 
-// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
-// buffer.
+struct BlendPosesPushConstants {
+    u32 FromBufferBindless = InvalidBindlessIndex;
+    u32 ToBufferBindless = InvalidBindlessIndex;
+    u32 OutputBufferBindless = InvalidBindlessIndex;
+    u32 OutputBase = 0;
+    u32 MatrixCount = 0;
+    f32 Alpha = 1.0f;
+};
+
 struct DeformPushConstants {
+    u32 JobBufferBindless = InvalidBindlessIndex;
+    u32 FirstJob = 0;
     u32 VertexBufferBindless = InvalidBindlessIndex;
     u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
     u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
@@ -482,6 +540,11 @@ struct DeformPushConstants {
     u32 BonePaletteBufferBindless = InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
     u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
+};
+
+// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
+// buffer.
+struct GpuDeformJob {
     u32 SourceVertexBase = 0;
     u32 OutputVertexBase = 0;
     u32 DeformedVertexBase = 0;
@@ -624,7 +687,10 @@ struct GpuFogParams {
     f32 HistoryClampScale = 1.25f;
     u32 BeamShadowSegments = 8;
     u32 BeamShadowTaps = 4;
-    u32 Reserved0 = 0;
+    f32 WeatherCeilingM = 1000.0f;
+    // Fog and dust of the weather, lit by the sky. They fill the open air up to the ceiling and keep out of rooms.
+    Vec4 WeatherAlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how uneven it is, from 0 to 1
     Array<UVec4, 16> BeamLightIndices = {};
 };
 
@@ -984,6 +1050,25 @@ struct WaterRipplesPushConstants {
     IVec2 WindowMoveCells = {0, 0};
     f32 DeltaSec = 1.0f / 60.0f;
     f32 Reserved0 = 0.0f;
+};
+
+static const u32 PrecipitationRain = 0u;
+static const u32 PrecipitationSnow = 1u;
+static const u32 PrecipitationSplash = 2u;
+static const u32 PrecipitationLightning = 3u;
+static const u32 PrecipitationSand = 4u;
+
+struct PrecipitationPushConstants {
+    Vec4 TravelAndBoxM = {0.0f, 0.0f, 0.0f, 16.0f};
+    Vec4 VelocityAndStreakSec = {0.0f, -8.0f, 0.0f, 0.02f};
+    u32 GlobalsBufferBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 Shape = 0;
+    f32 RadiusM = 0.001f;
+    f32 Opacity = 1.0f;
+    f32 NearestM = 0.0f;
+    u32 Seed = 0;
+    f32 Reserved1 = 0.0f;
 };
 
 struct ParticleRefractionPushConstants {

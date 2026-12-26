@@ -1,6 +1,8 @@
 #include "ChangesPanel.h"
 
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -108,7 +110,12 @@ core::Result<void> ChangesPanel::ListEntities(EditorChangesResource& State) {
     if (!Listed) {
         return core::Fail(Listed.error());
     }
-    for (const core::Json& Entity : (*Listed)["entities"].Elements()) {
+    std::vector<core::Json> Entities;
+    std::ranges::copy((*Listed)["entities"].Elements(), std::back_inserter(Entities));
+    std::ranges::stable_sort(Entities, {}, [](const core::Json& Entity) {
+        return Entity.StringOr("name");
+    });
+    for (const core::Json& Entity : Entities) {
         Row Added{
             .Entity = core::Uuid::Parse(Entity.StringOr("uuid")).value_or(core::Uuid{}),
             .Name = Entity.StringOr("name"),
@@ -158,7 +165,12 @@ std::optional<core::Uuid> ChangesPanel::FindEntity(const ui::UiRequestedAction& 
     return OfEntity ? std::optional(Rows[*Action.Item].Entity) : std::nullopt;
 }
 
-core::Result<usize> ChangesPanel::SaveRow(const Row& Picked) {
+std::string ChangesPanel::NameWithOthers(const Row& Picked, usize Count) const {
+    return Count > 1u ? Editor.Translate("editor.changes.and_more", {{"name", Picked.Name}, {"count", Count - 1u}})
+                      : Picked.Name;
+}
+
+core::Result<std::string> ChangesPanel::SaveRow(const Row& Picked) {
     core::Result<core::Json> Saved{core::Json{}};
     switch (Picked.Kind) {
         case RowKind::Entity:
@@ -177,7 +189,9 @@ core::Result<usize> ChangesPanel::SaveRow(const Row& Picked) {
     if (!Saved) {
         return core::Fail(std::move(Saved).error());
     }
-    return Picked.Kind == RowKind::Entity ? static_cast<usize>((*Saved)["edited_entities"].AsU64().value_or(0u)) : 0u;
+    const core::Json* const Entities = Saved->Find("edited_entities");
+    const usize Count = Entities != nullptr ? static_cast<usize>(Entities->AsU64().value_or(0u)) : 0u;
+    return Editor.DescribeSaved(NameWithOthers(Picked, Count), *Saved);
 }
 
 core::Result<usize> ChangesPanel::DiscardRow(const Row& Picked) {
@@ -236,9 +250,13 @@ void ChangesPanel::DiscardAll() {
     DiscardEach(RowKind::Material, Others.Materials);
     DiscardEach(RowKind::ParticleEffect, Others.ParticleEffects);
     Undo.EndGroup(agent::EditSource::Human());
-    Editor.StatusBanner = Done
-        ? Editor.Translate("editor.changes.discarded", {{"name", Editor.Translate("editor.changes.every_change")}})
-        : Editor.Translate("editor.changes.discard_failed", {{"reason", Done.error().Message}});
+    if (Done) {
+        Editor.ShowStatus(
+            Editor.Translate("editor.changes.discarded", {{"name", Editor.Translate("editor.changes.every_change")}})
+        );
+    } else {
+        Editor.ShowError(Editor.Translate("editor.changes.discard_failed", {{"reason", Done.error().Message}}));
+    }
 }
 
 void ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
@@ -251,18 +269,19 @@ void ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
         return;
     }
     const Row Picked = Rows[*Action.Item];
-    const core::Result<usize> Changed = Save ? SaveRow(Picked) : DiscardRow(Picked);
-    if (!Changed) {
-        Editor.StatusBanner = Editor.Translate(
-            Save ? "editor.status.save_failed" : "editor.changes.discard_failed",
-            {{"reason", Changed.error().Message}}
-        );
+    if (Save) {
+        if (const core::Result<std::string> Saved = SaveRow(Picked); Saved) {
+            Editor.ShowStatus(*Saved);
+        } else {
+            Editor.ShowError(Editor.Translate("editor.status.save_failed", {{"reason", Saved.error().Message}}));
+        }
         return;
     }
-    const std::string Name = *Changed > 1u
-        ? Editor.Translate("editor.changes.and_more", {{"name", Picked.Name}, {"count", *Changed - 1u}})
-        : Picked.Name;
-    Editor.StatusBanner = Editor.Translate(Save ? "editor.status.saved" : "editor.changes.discarded", {{"name", Name}});
+    if (const core::Result<usize> Count = DiscardRow(Picked); Count) {
+        Editor.ShowStatus(Editor.Translate("editor.changes.discarded", {{"name", NameWithOthers(Picked, *Count)}}));
+    } else {
+        Editor.ShowError(Editor.Translate("editor.changes.discard_failed", {{"reason", Count.error().Message}}));
+    }
 }
 
 }  // namespace plana::editor

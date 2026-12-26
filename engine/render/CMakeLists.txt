@@ -50,6 +50,7 @@ add_library(plana_render STATIC
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
     src/RendererWaterRipples.cpp
+    src/RendererWeather.cpp
     src/SampledTexture.cpp
     src/ToneMapLut.cpp
     src/TransparentOrder.cpp

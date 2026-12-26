@@ -264,14 +264,14 @@
           "parent": "tip"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "flex_shrink_factor": 1
         },
         "Text": {
           "key": "editor.text",
           "style": "editor_body"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "line_break": "AnyCharacter"
         },
         "UiBind": {
           "bindings": [

@@ -200,6 +200,8 @@ public:
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId FindEntityByUuid(const core::Uuid& Id) const noexcept;
     [[nodiscard]] EntityId FindEntityByName(std::string_view Name) const noexcept;
+    // Wanted, or with the first number that makes it a name no entity has: "Cube", "Cube 2", "Cube 3".
+    [[nodiscard]] std::string MakeUniqueName(std::string_view Wanted) const;
 
     [[nodiscard]] EntityRef MakeRef(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId Resolve(const EntityRef& Ref) const noexcept;

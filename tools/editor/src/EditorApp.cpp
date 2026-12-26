@@ -157,9 +157,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     UpdateHandoff();
     UpdateImports();
     if (Editor.RuntimePtr->GetPlatform().TakeCloseRequest()) {
-        AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
-            Editor.RuntimePtr->GetPlatform().RequestQuit();
-        });
+        AskToQuit();
     }
     RunActions(std::exchange(PendingShellActions, {}));
     if (!PointerDown) {
@@ -187,9 +185,11 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
         const EditorShortcut& Shortcut = EditorShortcuts[Row];
         const KeyChord Chord = Editor.Preferences.Keys.GetChord(Row);
-        const bool Typed = Typing && IsTextFieldChord(Chord, Editor.Shell.HoldsText());
-        const bool Allowed = !Capturing && !Typed && !MenuTakesKeys && (!Dialog.IsOpen() || Shortcut.InDialog) &&
-            (!GamePlaysWithInput || Shortcut.WhileGameHasInput) && !(Flying && IsPlainChord(Chord));
+        const bool Typed = Typing && IsTextFieldChord(Chord, Editor.Shell.HoldsText(), Editor.Shell.HasUndoneTyping());
+        const bool Behind = Editor.OpenWindow != EditorWindow::None && ActsOnScene(Shortcut.Command);
+        const bool Allowed = !Capturing && !Typed && !Behind && !MenuTakesKeys &&
+            (!Dialog.IsOpen() || Shortcut.InDialog) && (!GamePlaysWithInput || Shortcut.WhileGameHasInput) &&
+            !(Flying && IsPlainChord(Chord));
         const bool Fired = Shortcut.Repeat ? ShortcutRepeats[Row].Fires(Keys, Chord, FrameContext.FrameDeltaSec)
                                            : WasChordPressed(Keys, Chord);
         if (Allowed && Fired && !IsForPickedFile(Shortcut.Command)) {
@@ -209,7 +209,8 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     Editor.Shell.GetResource().Immersive = Immersive;
     // The conversation and the Output Log follow new rows while they are scrolled to their end.
     const bool ChatRowToggled = ChatPanel != nullptr && ChatPanel->TakeRowToggled();
-    const bool ChatAtEnd = !ChatRowToggled && Editor.Shell.IsScrolledToEnd("chat_rows");
+    const bool ChatJumps = ChatPanel != nullptr && ChatPanel->TakeScrollToEnd();
+    const bool ChatAtEnd = ChatJumps || (!ChatRowToggled && Editor.Shell.IsScrolledToEnd("chat_rows"));
     const bool LogAtEnd = Editor.Shell.IsScrolledToEnd("output_log_rows");
     Editor.Shell.Update(FrameContext.FrameDeltaSec);
     if (ChatAtEnd) {
@@ -266,17 +267,23 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     MenuTakesKeys = Editor.Shell.IsMenuOpen();
     if (MenuTakesKeys) {
         // The shell closes the menu or picks its row.
+    } else if (
+        PointerDragging &&
+        (Frame.Input.WasKeyPressed(platform::KeyCode::Escape) ||
+         Frame.Input.WasKeyPressed(platform::KeyCode::MouseRight))
+    ) {
+        TakeBackEdit("edit_undo", "editor.item.undo");
     } else if (Dialog.IsOpen()) {
         // Escape cancels the dialog and Enter confirms it, unless Enter ends typing in its field (which asks for
         // the field's action itself).
-        if (Frame.Input.WasKeyPressed(platform::KeyCode::Escape)) {
+        if (WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_cancel"_id});
         } else if (
             WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Enter}) && !Editor.Shell.IsEditingText()
         ) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
         }
-        Dialog.MovePick(Frame.Input);
+        Dialog.MovePick(Frame.Input, Frame.FrameDeltaSec);
     } else if (EntityLinks.IsWaitingForClick() && Frame.Input.WasKeyPressed(platform::KeyCode::Escape)) {
         EntityLinks.StopWaiting();
     } else if (
@@ -285,6 +292,11 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
     ) {
         PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.window_close"_id});
+    } else if (
+        Editor.OpenWindow == EditorWindow::None && !GameHasInput() && !Editor.Shell.IsEditingText() && !Immersive &&
+        WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
+    ) {
+        PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.deselect"_id});
     }
     Editor.Shell.ReadPointer(Frame.Input);
     if (!Immersive) {
@@ -292,6 +304,15 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
     }
     PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
+    if (Frame.Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+        PressKeys.KeysDown = Frame.Input.KeysDown;
+        PressedOnKeys = Editor.Shell.IsPointerOn("value_keys");
+        PressedOnOutliner = Editor.Shell.IsPointerOn("page_outliner");
+    }
+    if (PressedOnOutliner && !Effect.IsOpen() && !MenuTakesKeys && !Dialog.IsOpen() && !GameHasInput() &&
+        Editor.OpenWindow == EditorWindow::None && !Editor.Shell.IsEditingText()) {
+        Outliner.WalkRows(Frame.Input, Frame.FrameDeltaSec);
+    }
     if (Frame.Input.WasKeyPressed(platform::KeyCode::MouseLeft) && !Editor.Shell.IsPointerOn("page_content_browser")) {
         ContentBrowser->ForgetPick();
     }
@@ -349,7 +370,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->Editor.RuntimePtr = &TargetRuntime;
     TargetRuntime.GetPlatform().SetCloseAsks(true);
     Impl->PauseIfEditorStart();
-    ShowDefaultEditorGuides(TargetRuntime);
+    ShowEditorGuides(TargetRuntime, true, true);
     Impl->PreferencesWindow.Start(platform::Utf8ToPath(Config.PreferencesFile), Config.OsLanguages);
 
     const std::filesystem::path PreferredChatDirectory = Config.AiChatStateDirectory.empty()
@@ -389,8 +410,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
             // After a crash the other Editors start again by themselves, each with its own edits.
             OfferEditsOfOtherEditors(UnsavedEdits, PreferredChatDirectory, OwnFile);
             if (const std::string Paths = ListWaitingWindowEdits(ChatDirectory, Game, TargetRuntime); !Paths.empty()) {
-                Impl->Editor.StatusBanner =
-                    Impl->Editor.Translate("editor.status.window_edits_wait", {{"paths", Paths}});
+                Impl->Editor.ShowStatus(Impl->Editor.Translate("editor.status.window_edits_wait", {{"paths", Paths}}));
                 PLANA_LOG_WARN("Unsaved edits of a window that crashed wait in {}", Paths);
             }
         }
@@ -557,6 +577,10 @@ void EditorSession::FocusViewport() noexcept {
 
 bool EditorSession::IsViewportFocused() const noexcept {
     return Impl && Impl->ViewportFocused;
+}
+
+std::string EditorSession::GetStatusText() const {
+    return Impl ? Impl->Editor.Shell.GetResource().Status : std::string();
 }
 
 std::optional<ui::UiNodeRect> EditorSession::FindShellNode(std::string_view Name) const {

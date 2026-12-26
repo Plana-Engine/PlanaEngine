@@ -4,7 +4,9 @@
 #include <cmath>
 #include <iterator>
 #include <numbers>
+#include <span>
 #include <utility>
+#include <vector>
 
 #include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/cloth/ClothRuntimeComponent.h"
@@ -86,15 +88,19 @@ struct ClothWork {
 
 void StepCloth(const ClothWork& Work, const world::FixedTime& Time, const anim::SpringBoneTuningParams& Tuning) {
     ClothRuntimeComponent& Run = *Work.Run;
-    const std::vector<core::Mat4>& Skinning = Work.Pose->SkinningMatrices;
-    Run.Matrices.resize(Work.Cloth->Vertices.size());
+    const std::vector<core::Mat4>& Skinning = Work.Pose->SkinningMatrices.Get();
     const bool Simulates = Work.Solver != nullptr;
-    if (!Simulates || (Time.DeltaSec <= 0.0f && Run.Simulation.HeldBy != Skinning)) {
-        Run.Simulation = {};
-        physics::FollowBones(*Work.Cloth, Skinning, Run.Matrices);
+    const bool Paused = Time.DeltaSec <= 0.0f;
+    if (Simulates && Paused && Run.Simulation.HeldBy == Skinning) {
         return;
     }
-    if (Time.DeltaSec <= 0.0f) {
+    std::vector<core::Mat4>& Shown = Run.ShownMatrices.Edit();
+    Shown.resize(Skinning.size() + Work.Cloth->Vertices.size());
+    std::ranges::copy(Skinning, Shown.begin());
+    const std::span<core::Mat4> ClothMatrices = std::span(Shown).subspan(Skinning.size());
+    if (!Simulates || Paused) {
+        Run.Simulation = {};
+        physics::FollowBones(*Work.Cloth, Skinning, ClothMatrices);
         return;
     }
     const world::GlobalTransformComponent& Transform = *Work.Transform;
@@ -118,7 +124,7 @@ void StepCloth(const ClothWork& Work, const world::FixedTime& Time, const anim::
             .SkinningMatrices = Skinning,
         },
         Run.Simulation,
-        Run.Matrices
+        ClothMatrices
     );
 }
 
@@ -134,7 +140,7 @@ void SimulateCloth(ClothSystemWorld& World) {
             const anim::AnimationCacheRuntimeComponent& Cache,
             ClothRuntimeComponent& Run) {
             const bool HasCloth = Cache.Skeleton != nullptr && !Cache.Skeleton->Cloth.IsEmpty() &&
-                Pose.SkinningMatrices.size() == Cache.Skeleton->Joints.size();
+                Pose.SkinningMatrices.Get().size() == Cache.Skeleton->Joints.size();
             if (!HasCloth || Pose.ShowsLeaderPose) {
                 Run = {};
                 return;

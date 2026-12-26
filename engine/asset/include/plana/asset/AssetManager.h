@@ -75,6 +75,7 @@ using TextureLease = AssetLease<TextureAssetHandle>;
 using MaterialLease = AssetLease<MaterialAssetHandle>;
 using SkeletonLease = AssetLease<SkeletonAssetHandle>;
 using AnimationLease = AssetLease<AnimationAssetHandle>;
+using TerrainLease = AssetLease<TerrainAssetHandle>;
 
 class AssetManager {
 public:
@@ -142,6 +143,11 @@ public:
     [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view AssetKey);
     AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
     [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
+
+    [[nodiscard]] TerrainLease LoadTerrainAsync(std::string_view AssetKey);
+    [[nodiscard]] TerrainLease LoadTerrainSync(std::string_view AssetKey);
+    TerrainLease RegisterMemoryTerrain(std::string_view LogicalKey, TerrainAssetData Data);
+    [[nodiscard]] TerrainAssetPtr GetTerrain(TerrainAssetHandle Handle) const;
 
     template <typename HandleType>
     [[nodiscard]] AssetLoadState GetState(HandleType Handle) const;
