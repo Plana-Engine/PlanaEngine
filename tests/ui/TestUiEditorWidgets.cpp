@@ -417,6 +417,16 @@ TEST_CASE("Dragging a splitter resizes its target, kept at least its smallest si
     CHECK(Test.Placed("right_pane").SizePixels.x == 250.0f);
 }
 
+TEST_CASE("A splitter leaves room for what is on its other side", "[ui][splitter]") {
+    EditorScreenWorld Test;
+    Test.Press({304.0f, 700.0f});
+    Test.Point({5000.0f, 700.0f}, true);
+    const f32 Widest = Test.Placed("left_pane").SizePixels.x;
+    CHECK(Widest > 300.0f);
+    CHECK(Test.Placed("right_splitter").PositionPixels.x - Test.Placed("left_splitter").PositionPixels.x >= 160.0f);
+    Test.Release({5000.0f, 700.0f});
+}
+
 TEST_CASE("A texture node draws the texture its program names", "[ui][texture]") {
     EditorScreenWorld Test;
     const auto Draws = [&](u32 Texture) {

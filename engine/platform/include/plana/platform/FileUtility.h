@@ -17,6 +17,8 @@ namespace plana::platform {
 [[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path);
 
 [[nodiscard]] std::string LocalTimeStampForFileName();
+// "14:03:59" in the computer's time zone.
+[[nodiscard]] std::string ShowLocalTimeOfDay(u64 UnixNs);
 
 // Differs after a write; cheap, because the content is not read.
 struct FileStamp {

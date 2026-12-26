@@ -115,7 +115,7 @@ TEST_CASE("Slang and C++ lay out the shared GPU structs alike", "[render][guardr
     const plana::rhi::ShaderReflection& Reflection = Compiled.Reflection;
 
     for (const BufferStruct& Cpp : {
-             PLANA_BUFFER_STRUCT("SceneGlobalsBuffers", GpuSceneGlobals, PatternOriginAndTime),
+             PLANA_BUFFER_STRUCT("SceneGlobalsBuffers", GpuSceneGlobals, CloudColor),
              PLANA_BUFFER_STRUCT("InstanceBuffers", GpuInstanceData, ShaderParams),
              PLANA_BUFFER_STRUCT("MaterialBuffers", GpuMaterialData, Reserved2),
              PLANA_BUFFER_STRUCT("LocalLightBuffers", GpuLocalLight, RectSizeAndSource),

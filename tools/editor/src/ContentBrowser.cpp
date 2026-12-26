@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -61,7 +62,11 @@ ShellPanel ContentBrowserPanel::DescribePanel() {
 
 namespace {
 
+// Where nothing is drawn: the ground (Y 0), when the view looks at it from no farther than this, or in front of the
+// view.
+constexpr f64 FarthestGroundM = 100.0;
 constexpr f64 MissDistanceM = 10.0;
+constexpr f64 LevelViewSlope = 0.1;
 constexpr std::string_view ThumbnailStageScene = "engine://editor/scenes/prefab_thumbnail.scene.json";
 constexpr ThumbnailSize PictureSize{.WidthPixels = 128, .HeightPixels = 128};
 constexpr f64 LongestThumbnailWaitSec = 2.0;
@@ -158,6 +163,24 @@ struct ContentBrowserPanel::FileScan {
     }
 };
 
+namespace {
+
+[[nodiscard]] core::WorldPosition64 FindGroundPoint(const core::WorldPosition64& Origin, const core::DVec3& Direction) {
+    if (Direction.y * Origin.Y < 0.0) {
+        if (const f64 DistanceM = -Origin.Y / Direction.y; DistanceM <= FarthestGroundM) {
+            return Origin.Translated(Direction * DistanceM);
+        }
+    }
+    core::WorldPosition64 Ahead = Origin.Translated(Direction * MissDistanceM);
+    // A view that is nearly level would hold it at eye height, where a flat plane is only a line.
+    if (std::abs(Direction.y) < LevelViewSlope && std::abs(Ahead.Y) < MissDistanceM) {
+        Ahead.Y = 0.0;
+    }
+    return Ahead;
+}
+
+}  // namespace
+
 std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetRuntime, f32 NdcX, f32 NdcY) {
     const render::Renderer* const TargetRenderer = TargetRuntime.TryGetRenderer();
     if (TargetRenderer == nullptr) {
@@ -168,8 +191,11 @@ std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetR
     const core::WorldPosition64 Origin = Camera.WorldOrigin.Translated(Ray.OriginOffset);
     const std::optional<SurfaceHit> Hit =
         FindSurfaceAlongRay(TargetRuntime, {.Origin = Origin, .Direction = Ray.Direction});
-    const f64 Distance = Hit.has_value() ? static_cast<f64>(Hit->DistanceM) : MissDistanceM;
-    return RoundForSaving(Origin.Translated(core::DVec3{Ray.Direction} * Distance));
+    const core::DVec3 Direction{Ray.Direction};
+    return RoundForSaving(
+        Hit.has_value() ? Origin.Translated(Direction * static_cast<f64>(Hit->DistanceM))
+                        : FindGroundPoint(Origin, Direction)
+    );
 }
 
 ContentBrowserPanel::ContentBrowserPanel(
@@ -299,12 +325,7 @@ bool ContentBrowserPanel::IsShowingContents() const noexcept {
     return ShowingContents;
 }
 
-void ContentBrowserPanel::SpawnAtViewportPoint(const std::string& Path, f32 NdcX, f32 NdcY) {
-    const std::optional<core::WorldPosition64> Found = FindViewportPoint(*RuntimePtr, NdcX, NdcY);
-    if (!Found.has_value()) {
-        return;
-    }
-    const core::WorldPosition64& Point = *Found;
+std::optional<core::Uuid> ContentBrowserPanel::SpawnAt(const std::string& Path, const core::WorldPosition64& Point) {
     const core::Json Position{Point.X, Point.Y, Point.Z};
     const bool Effect = IsParticleEffect(Path);
     // An effect's particles start toward its forward, which points up here.
@@ -312,17 +333,18 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const std::string& Path, f32 NdcX
         ? core::
               Json{{"name", DescribeFileName(Path)}, {"components", {{"Transform", {{"position", Position}, {"rotation", {90.0, 0.0, 0.0}}}}, {"ParticleEffect", {{"effect_path", Path}}}}}}
         : core::Json{{"prefab", Path}, {"position", Position}};
-    if (const core::Result<core::Json> Spawned =
-            Commands.Invoke(Effect ? "entity_spawn" : "prefab_spawn", Params, agent::EditSource::Human());
-        !Spawned) {
+    const core::Result<core::Json> Spawned =
+        Commands.Invoke(Effect ? "entity_spawn" : "prefab_spawn", Params, agent::EditSource::Human());
+    if (!Spawned) {
         StatusLine = Shell.Translate("editor.content.spawn_failed", {{"reason", Spawned.error().Message}});
-        return;
+        return std::nullopt;
     }
     StatusLine = Shell.Translate(
         "editor.content.spawned",
         {{"name", DescribeFileName(Path)},
          {"position", std::format("({:.2f}, {:.2f}, {:.2f})", Point.X, Point.Y, Point.Z)}}
     );
+    return core::Uuid::Parse(Spawned->StringOr("uuid"));
 }
 
 }  // namespace plana::editor

@@ -33,14 +33,14 @@ void EditorSession::ImplState::CaptureIfAsked() {
     const core::Result<agent::SavedScreenshot> Saved =
         agent::SaveScreenshot(*Editor.RuntimePtr, render::CaptureSource::Viewport);
     if (!Saved) {
-        Editor.StatusBanner = Editor.Translate("editor.status.capture_failed", {{"reason", Saved.error().Message}});
+        Editor.ShowError(Editor.Translate("editor.status.capture_failed", {{"reason", Saved.error().Message}}));
         PLANA_LOG_ERROR("Capture failed: {}", Saved.error().Message);
         return;
     }
-    Editor.StatusBanner = Editor.Translate(
+    Editor.ShowStatus(Editor.Translate(
         Saved->CopiedToClipboard ? "editor.status.captured_and_copied" : "editor.status.captured",
         {{"width", Saved->Width}, {"height", Saved->Height}, {"file", Saved->PhysicalPath}}
-    );
+    ));
     PLANA_LOG_INFO("Captured {}x{}: {}", Saved->Width, Saved->Height, Saved->PhysicalPath);
 }
 
@@ -51,7 +51,7 @@ bool EditorSession::ImplState::IsRecording() {
 void EditorSession::ImplState::ToggleRecording() {
     if (IsRecording()) {
         Editor.Commands->GetRecorder().Finish();
-        Editor.StatusBanner = Editor.Translate("editor.status.saving_recording");
+        Editor.ShowStatus(Editor.Translate("editor.status.saving_recording"));
         return;
     }
     agent::SceneRecording Wanted;
@@ -72,11 +72,11 @@ void EditorSession::ImplState::StartRecording(agent::SceneRecording Wanted) {
     );
     const core::Result<void> Started = Editor.Commands->StartRecording(Path, std::move(Wanted));
     if (!Started) {
-        Editor.StatusBanner = Editor.Translate("editor.status.recording_failed", {{"reason", Started.error().Message}});
+        Editor.ShowError(Editor.Translate("editor.status.recording_failed", {{"reason", Started.error().Message}}));
     } else if (Video) {
-        Editor.StatusBanner.clear();
+        Editor.ShowStatus({});
     } else {
-        Editor.StatusBanner = Editor.Translate("editor.status.recording_pictures");
+        Editor.ShowStatus(Editor.Translate("editor.status.recording_pictures"));
     }
 }
 
@@ -86,11 +86,10 @@ void EditorSession::ImplState::UpdateRecording() {
         return;
     }
     if (const core::Result<core::Json>& Done = Recorder.GetResult(); !Done) {
-        Editor.StatusBanner = Editor.Translate("editor.status.recording_failed", {{"reason", Done.error().Message}});
+        Editor.ShowError(Editor.Translate("editor.status.recording_failed", {{"reason", Done.error().Message}}));
     } else {
         const std::string Sheet = Done->StringOr("sheet_path");
-        Editor.StatusBanner =
-            Editor.Translate("editor.status.recorded", {{"file", Done->StringOr("video_path", Sheet)}});
+        Editor.ShowStatus(Editor.Translate("editor.status.recorded", {{"file", Done->StringOr("video_path", Sheet)}}));
     }
 }
 

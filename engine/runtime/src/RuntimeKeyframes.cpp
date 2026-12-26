@@ -76,6 +76,7 @@ core::Result<void> Runtime::Impl::RestoreKeyframe(usize Index) {
         return Restored;
     }
     Sounds.Release(Audio);
+    WeatherPlayer.Release(Audio);
     Sequences.Release(Audio);
     if (core::Result<void> Restored = RestoreUiScreens(Saved.UiScreens); !Restored) {
         return Restored;

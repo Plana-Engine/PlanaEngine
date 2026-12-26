@@ -16,8 +16,8 @@ class World;
 
 namespace plana::editor {
 
-// What a click does to the selection: Ctrl toggles the clicked entity, Shift adds it (in the Outliner, with every row
-// up to it).
+// What a click does to the selection: Ctrl toggles the clicked entity, Shift adds it (in the Outliner, selects every
+// row from the last one clicked without Shift).
 enum class SelectionChange : u8 { Replace, Toggle, Extend };
 
 [[nodiscard]] SelectionChange ReadSelectionChange(const platform::InputFrame& Input) noexcept;
@@ -27,6 +27,7 @@ class EntitySelection {
 public:
     void Clear() noexcept {
         Entities.clear();
+        Anchor = {};
     }
     // Selects only this entity; an invalid one clears the selection.
     void Set(world::EntityId Entity);
@@ -34,9 +35,19 @@ public:
     void Add(world::EntityId Entity);
     // Adds the entity, or takes a selected one out.
     void Toggle(world::EntityId Entity);
+    // Selects exactly these, the last as the active one; the anchor stays for the next range.
+    void SetRange(std::vector<world::EntityId> Range);
     void ForgetDead(const world::World& World);
 
     [[nodiscard]] bool Contains(world::EntityId Entity) const noexcept;
+    // Where a range begins: the entity last picked by itself.
+    [[nodiscard]] world::EntityId GetAnchor() const noexcept {
+        return Anchor;
+    }
+    // Goes up when an entity is picked, not when one is left out or dies.
+    [[nodiscard]] u64 GetPickCount() const noexcept {
+        return PickCount;
+    }
     // Invalid while nothing is selected.
     [[nodiscard]] world::EntityId GetActive() const noexcept {
         return Entities.empty() ? world::EntityId{} : Entities.back();
@@ -49,6 +60,8 @@ public:
 
 private:
     std::vector<world::EntityId> Entities;
+    world::EntityId Anchor{};
+    u64 PickCount = 0;
 };
 
 // The entity it is attached to; invalid for one attached to nothing.

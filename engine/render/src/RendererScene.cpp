@@ -152,7 +152,7 @@ void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Glob
 void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
-    Globals.SunDirectionAndIntensity = core::Vec4{F.SafeSun, Environment.SunIntensity};
+    Globals.SunDirectionAndIntensity = core::Vec4{F.SafeSun, Environment.GetSunIntensityBelowClouds()};
     Globals.SunColorAndIblIntensity = core::Vec4{Environment.SunColor, Environment.IblIntensity};
     Globals.SkyHorizonColor = core::Vec4{Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{Environment.SkyZenithColor, 1.0f};
@@ -359,7 +359,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(F.Camera, F.RingSlot, Globals) || !PrepareDecals(F.Camera, F.RingSlot, Globals) ||
         !PrepareVolumetrics(F.Camera, F.RingSlot, F.ViewW, F.ViewH) || !PrepareParticles(F.Camera, F.RingSlot) ||
-        !PrepareWaterRipples(F, Globals) || !PrepareSea(F, Globals)) {
+        !PrepareWaterRipples(F, Globals) || !PrepareSea(F, Globals) || !PrepareWeather(F, Globals)) {
         return false;
     }
     HideIdleParticleMeshInstances(F);
@@ -401,6 +401,7 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
         Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
     }
     ReadProbeGi(Builder);
+    ReadSkyCover(Builder);
     if (Ripples.LifeLeftSec > 0.0f) {
         Builder.ReadTexture(Ripples.Heights[Ripples.Newest]);
     }

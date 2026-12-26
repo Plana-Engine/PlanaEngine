@@ -412,6 +412,7 @@ struct AiChatSession::ImplState {
         std::string PersonText;
     };
     std::deque<QueuedTurn> PromptQueue;
+    std::vector<std::string> UnsentMessages;
     bool PromptInFlight = false;
     u64 AnswerCount = 0;
     bool HoldQueuedTurns = false;
@@ -563,15 +564,19 @@ struct AiChatSession::ImplState {
         FoldFinishedTurn();
         ReplayUserEntry.reset();
         StreamingEntry.reset();
-        if (ChooseMode) {
-            for (const std::string& Preferred : Config->Agent.PreferredModeIds) {
-                if (Preferred == CurrentModeId) {
-                    break;
-                }
-                if (std::ranges::find(Modes, Preferred, &AiChatMode::Id) != Modes.end()) {
-                    SendSetMode(Preferred);
-                    break;
-                }
+        std::vector<std::string> Wanted;
+        if (!Config->PickedModeId.empty()) {
+            Wanted.push_back(Config->PickedModeId);
+        } else if (ChooseMode) {
+            Wanted = Config->Agent.PreferredModeIds;
+        }
+        for (const std::string& Mode : Wanted) {
+            if (Mode == CurrentModeId) {
+                break;
+            }
+            if (std::ranges::contains(Modes, Mode, &AiChatMode::Id)) {
+                SendSetMode(Mode);
+                break;
             }
         }
         SendNextPrompt();
@@ -619,13 +624,22 @@ struct AiChatSession::ImplState {
         Shutdown();
     }
 
+    void GiveBackQueue() {
+        for (QueuedTurn& Turn : PromptQueue) {
+            if (!Turn.PersonText.empty()) {
+                UnsentMessages.push_back(std::move(Turn.PersonText));
+            }
+        }
+        PromptQueue.clear();
+    }
+
     void ReportUnsentMessages() {
         if (!PromptQueue.empty()) {
             Push(AiChatEntryKind::Error, "The message was not sent", {}, true);
         }
         // An agent that never opened the conversation gets the messages once it does.
         if (Ready) {
-            PromptQueue.clear();
+            GiveBackQueue();
         } else if (!PromptQueue.empty()) {
             Push(AiChatEntryKind::Status, "It is sent once the AI runs");
         }
@@ -1172,8 +1186,11 @@ void AiChatSession::Interrupt() {
         return;
     }
     if (!Impl->PromptInFlight) {
-        Impl->PromptQueue.clear();
+        Impl->GiveBackQueue();
         Impl->Push(AiChatEntryKind::Error, "Stopped: the message was not sent", {}, true);
+        return;
+    }
+    if (Impl->InterruptRequested) {
         return;
     }
     Impl->CancelUnansweredPermissions(true);
@@ -1341,6 +1358,10 @@ void AiChatSession::SendHeldTurn() {
         Impl->SendNextPrompt();
         Impl->HoldQueuedTurns = true;
     }
+}
+
+std::vector<std::string> AiChatSession::TakeUnsentPersonMessages() {
+    return std::exchange(Impl->UnsentMessages, {});
 }
 
 std::vector<std::string> AiChatSession::GetQueuedPersonMessages() const {

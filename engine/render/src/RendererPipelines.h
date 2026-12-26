@@ -104,6 +104,8 @@ struct RendererShaders {
     rhi::ShaderHandle ParticleFs{};
     rhi::ShaderHandle WaterRipplesVs{};
     rhi::ShaderHandle WaterRipplesFs{};
+    rhi::ShaderHandle PrecipitationVs{};
+    rhi::ShaderHandle PrecipitationFs{};
     rhi::ShaderHandle ParticleRefractionVs{};
     rhi::ShaderHandle ParticleRefractionFs{};
     rhi::ShaderHandle GiTraceCs{};
@@ -192,6 +194,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle FogApplyPipeline{};
     rhi::GraphicsPipelineHandle ParticlePipeline{};
     rhi::GraphicsPipelineHandle WaterRipplesPipeline{};
+    rhi::GraphicsPipelineHandle PrecipitationPipeline{};
     rhi::GraphicsPipelineHandle ParticleRefractionPipeline{};
     rhi::ComputePipelineHandle ParticleSpawnPipeline{};
     rhi::ComputePipelineHandle ParticleUpdatePipeline{};

@@ -26,10 +26,7 @@ float3 SampleReflectedSky(GpuSceneGlobals Globals, ReflectionRay Reflection, flo
         return SampleSkyRadiance(Globals, RayDirection);
     }
     const float3 Mirror = normalize(CameraRelativeFromViewPosition(Globals, Reflection.MirrorDirection));
-    return BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)]
-               .SampleLevel(Mirror, Reflection.Roughness * PrefilteredCubeMaxLod)
-               .rgb *
-           Globals.SunColorAndIblIntensity.w;
+    return SampleSkyReflection(Globals, Mirror, Reflection.Roughness * PrefilteredCubeMaxLod);
 }
 
 // A hit counts as visible when the depth of the picture there differs from its own by less than this share of it.

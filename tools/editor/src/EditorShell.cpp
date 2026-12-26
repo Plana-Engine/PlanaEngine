@@ -45,6 +45,7 @@ const core::TypeDescriptor& EditorMenuItem::DescribeType() {
                                                        .Field("Text", &EditorMenuItem::Text)
                                                        .Field("Keys", &EditorMenuItem::Keys)
                                                        .Field("Checked", &EditorMenuItem::Checked)
+                                                       .Field("Disabled", &EditorMenuItem::Disabled)
                                                        .Field("GroupStart", &EditorMenuItem::GroupStart)
                                                        .Build();
     return Descriptor;
@@ -92,6 +93,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
+            .Field("StatusStyle", &EditorShellResource::StatusStyle)
             .Field("GitStatus", &EditorShellResource::GitStatus)
             .Field("GitCheckout", &EditorShellResource::GitCheckout)
             .Field("GitStatusStyle", &EditorShellResource::GitStatusStyle)
@@ -174,6 +176,17 @@ struct EditorShell::Impl {
     core::Vec2 PixelsPerPoint{1.0f, 1.0f};
     bool TextEditing = false;
     core::UiDrawList Empty;
+
+    // The component of the field being typed in.
+    template <typename ComponentType>
+    [[nodiscard]] const ComponentType* FindTyped() const {
+        if (Ui == nullptr || !TextEditing) {
+            return nullptr;
+        }
+        const world::World& Shell = Ui->GetWorld();
+        const world::EntityId Focused = Shell.Resolve(Shell.TryGetResource<ui::InputFocus>()->Focused);
+        return Focused.IsValid() ? Shell.TryGet<ComponentType>(Focused) : nullptr;
+    }
 };
 
 EditorShell::EditorShell()
@@ -255,6 +268,12 @@ void EditorShell::ReadPointer(const platform::InputFrame& Input) {
     Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * Self->PixelsPerPoint;
 }
 
+void EditorShell::LeavePointer() {
+    if (Self->Ui != nullptr) {
+        Self->Ui->HandleInput({});
+    }
+}
+
 std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::InputFrame& Input) {
     if (Self->Ui == nullptr) {
         return {};
@@ -297,14 +316,13 @@ bool EditorShell::IsEditingText() const noexcept {
 }
 
 bool EditorShell::HoldsText() const {
-    if (Self->Ui == nullptr || !Self->TextEditing) {
-        return false;
-    }
-    const world::World& Shell = Self->Ui->GetWorld();
-    const auto* const Focus = Shell.TryGetResource<ui::InputFocus>();
-    const auto* const Field =
-        Focus != nullptr ? Shell.TryGet<ui::TextInputComponent>(Shell.Resolve(Focus->Focused)) : nullptr;
+    const auto* const Field = Self->FindTyped<ui::TextInputComponent>();
     return Field != nullptr && !Field->Text.empty();
+}
+
+bool EditorShell::HasUndoneTyping() const {
+    const auto* const State = Self->FindTyped<ui::TextInputRuntimeComponent>();
+    return State != nullptr && !State->RedoStates.empty();
 }
 
 bool EditorShell::IsPointerOn(std::string_view Name) const {
@@ -382,6 +400,14 @@ void EditorShell::SetDrawing(core::StringId Name, ui::UiDrawing Drawing) {
 void EditorShell::EditText(std::string_view Name, std::optional<std::string> Text) {
     if (Self->Ui != nullptr && !Self->Ui->EditText(Name, std::move(Text))) {
         PLANA_LOG_WARN("The Editor has no text field named '{}'", Name);
+    }
+}
+
+void EditorShell::AddFieldLine(std::string_view Name, std::string_view Line) {
+    world::World* const Shell = Self->Ui != nullptr ? &Self->Ui->GetWorld() : nullptr;
+    const world::EntityId Field = Shell != nullptr ? Shell->FindEntityByName(Name) : world::EntityId{};
+    if (auto* const Input = Field.IsValid() ? Shell->TryGet<ui::TextInputComponent>(Field) : nullptr) {
+        Input->Text += (Input->Text.empty() ? "" : "\n") + std::string(Line);
     }
 }
 

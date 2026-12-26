@@ -131,6 +131,9 @@ void EditorSession::ImplState::RegisterActions() {
     Handle("editor.chat_agent"_id, [this](const Action&) {
         OpenDialog(EditorDialog::PickAgent);
     });
+    Handle("editor.chat_mode"_id, [this](const Action&) {
+        OpenDialog(EditorDialog::PickChatMode);
+    });
     Handle("editor.chat_new"_id, [this](const Action&) {
         AskForNewChat(std::nullopt);
     });
@@ -143,11 +146,21 @@ void EditorSession::ImplState::RegisterActions() {
         }
     });
     Handle(ChangesPanel::Actions, [this](const Action& Asked) {
+        if (Asked.Action == "editor.changes_save"_id && Editor.RuntimePtr->GetLoadedScenePath().empty() &&
+            UnsavedChanges.FindEntity(Asked).has_value()) {
+            OpenDialog(EditorDialog::SavePath);
+            return;
+        }
         UnsavedChanges.RunAction(Asked);
     });
     Handle("editor.changes_pick"_id, [this](const Action& Asked) {
         if (const std::optional<core::Uuid> Entity = UnsavedChanges.FindEntity(Asked)) {
-            Editor.Selection.Set(Editor.RuntimePtr->GetWorld().FindEntityByUuid(*Entity));
+            const world::World& World = Editor.RuntimePtr->GetWorld();
+            if (const world::EntityId Picked = World.FindEntityByUuid(*Entity); World.IsAlive(Picked)) {
+                Editor.Selection.Set(Picked);
+            } else {
+                Editor.ShowStatus(Editor.Translate("editor.changes.is_deleted"));
+            }
         }
     });
 }
@@ -182,7 +195,7 @@ void EditorSession::ImplState::RegisterOutlinerActions() {
     });
     Handle("editor.deselect"_id, [this](const Action&) {
         Editor.Selection.Clear();
-        Outliner.SelectFirstEntity(false);
+        Effect.SelectedEmitter.clear();
     });
     Handle("editor.attach_entity"_id, [this](const Action& Asked) {
         const EditorEntityItem* const Parent = Outliner.FindRow(Asked);
@@ -207,9 +220,8 @@ void EditorSession::ImplState::RegisterOutlinerActions() {
         if (Effect.IsOpen()) {
             Effect.SelectedEmitter = Row->Name == Effect.SelectedEmitter ? std::string() : Row->Name;
         } else {
-            Outliner.SelectRow(*Asked.Item, FrameKeys);
+            Outliner.SelectRow(*Asked.Item, PressKeys);
         }
-        Outliner.SelectFirstEntity(false);
     });
 }
 
