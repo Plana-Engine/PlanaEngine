@@ -64,6 +64,8 @@ Animation audio.footsteps
 Animation audio.play_sounds
     <- audio.footsteps (takes SoundPlayRequest)
     <- world.sync_animated_transforms (reads GlobalTransform)
+Animation cloth.simulate
+    <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
 Animation render_extract.particles_step
     <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
 Animation water.find_contacts
