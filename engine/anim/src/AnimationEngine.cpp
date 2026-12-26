@@ -893,6 +893,8 @@ struct AnimationEngine::ImplState {
         }
         if (!Cache.Joints.Resolved) {
             CacheHumanoidJointIndices(*Skeleton, Cache.Avatar.get(), Cache.Joints);
+            Cache.AppendsAboveHumanoidBones =
+                Cache.Avatar != nullptr ? FindAppendsAboveHumanoidBones(*Skeleton, *Cache.Avatar) : std::vector<u32>{};
             Cache.RootYawBaseValid = false;
         }
         return true;

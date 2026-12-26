@@ -10,6 +10,7 @@
 
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/asset/MmdRig.h"
 #include "plana/core/Json.h"
 
@@ -110,7 +111,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
 
     anim::MmdSolveScratch Scratch{};
     anim::MmdSolveStats Stats{};
-    anim::SolveMmdRig(Skeleton, IkOn, Poses, Scratch, &Stats);
+    anim::SolveMmdRig(Skeleton, IkOn, {}, Poses, Scratch, &Stats);
     CHECK(Stats.IkChainsSolved == 1u);
     CHECK(Stats.IkChainsDisabled == 0u);
     INFO("IK error " << Stats.MaxIkErrorM);
@@ -128,7 +129,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
         std::vector<anim::JointLocalTransform> Again = BindPose(Skeleton);
         Again[LegIk].Translation = Goal;
         anim::MmdSolveScratch OtherScratch{};
-        anim::SolveMmdRig(Skeleton, IkOn, Again, OtherScratch);
+        anim::SolveMmdRig(Skeleton, IkOn, {}, Again, OtherScratch);
         REQUIRE(Again.size() == Poses.size());
         CHECK(std::memcmp(Again.data(), Poses.data(), Poses.size() * sizeof(anim::JointLocalTransform)) == 0);
     }
@@ -136,7 +137,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
     SECTION("a goal out of reach stretches the leg toward it") {
         std::vector<anim::JointLocalTransform> Far = BindPose(Skeleton);
         Far[LegIk].Translation = {0.0f, -1.0f, 0.6f};
-        anim::SolveMmdRig(Skeleton, IkOn, Far, Scratch, &Stats);
+        anim::SolveMmdRig(Skeleton, IkOn, {}, Far, Scratch, &Stats);
         const core::Vec3 Ankle3 = ModelPosition(Skeleton, Far, Ankle);
         const core::Vec3 HipPosition = ModelPosition(Skeleton, Far, Hip);
         CHECK(glm::distance(Ankle3, HipPosition) > 0.84f);
@@ -145,6 +146,39 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
             0.999f
         );
     }
+}
+
+TEST_CASE("A retargeted pose keeps its legs when the MMD rig cancels the hips above them", "[cooker][anim][retarget]") {
+    constexpr u32 Hips = 0;
+    constexpr u32 HipCancel = 1;
+    constexpr u32 Leg = 2;
+    constexpr u32 LegDeform = 3;
+    asset::SkeletonAssetData Skeleton{};
+    Skeleton.Joints.resize(4);
+    Skeleton.Joints[Hips].ParentIndex = -1;
+    Skeleton.Joints[HipCancel].ParentIndex = static_cast<i32>(Hips);
+    Skeleton.Joints[Leg].ParentIndex = static_cast<i32>(HipCancel);
+    Skeleton.Joints[LegDeform].ParentIndex = static_cast<i32>(HipCancel);
+    Skeleton.MmdRig.EvaluationOrder = {Hips, HipCancel, Leg, LegDeform};
+    Skeleton.MmdRig.Appends = {
+        asset::MmdAppendDescription{.Joint = HipCancel, .Source = Hips, .Ratio = -1.0f, .Rotation = true},
+        asset::MmdAppendDescription{.Joint = LegDeform, .Source = Leg, .Ratio = 1.0f, .Rotation = true},
+    };
+    asset::HumanoidAvatarData Avatar{};
+    Avatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)].JointIndex = static_cast<i32>(Hips);
+    Avatar.Bones[static_cast<usize>(asset::HumanoidBoneId::LeftUpperLeg)].JointIndex = static_cast<i32>(Leg);
+
+    const std::vector<u32> Skipped = anim::FindAppendsAboveHumanoidBones(Skeleton, Avatar);
+    CHECK(Skipped == std::vector<u32>{0u});
+
+    std::vector<anim::JointLocalTransform> Poses = BindPose(Skeleton);
+    const core::Quat Bend = glm::angleAxis(0.4f, core::Vec3{1.0f, 0.0f, 0.0f});
+    Poses[Hips].Rotation = glm::angleAxis(1.0f, core::Vec3{0.0f, 1.0f, 0.0f});
+    Poses[Leg].Rotation = Bend;
+    anim::MmdSolveScratch Scratch{};
+    anim::SolveMmdRig(Skeleton, {}, Skipped, Poses, Scratch);
+    CHECK(Poses[HipCancel].Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    CHECK(std::abs(glm::dot(Poses[LegDeform].Rotation, Bend)) > 1.0f - 1e-6f);
 }
 
 TEST_CASE("MMD IK keys switch chains off and append bones follow their source", "[cooker][anim][ik]") {
@@ -157,7 +191,7 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
     const std::array<u8, 1> Off{0u};
     anim::MmdSolveScratch Scratch{};
     anim::MmdSolveStats Stats{};
-    anim::SolveMmdRig(Skeleton, Off, Poses, Scratch, &Stats);
+    anim::SolveMmdRig(Skeleton, Off, {}, Poses, Scratch, &Stats);
     CHECK(Stats.IkChainsSolved == 0u);
     CHECK(Stats.IkChainsDisabled == 1u);
     CHECK(Stats.AppendsApplied == 2u);
