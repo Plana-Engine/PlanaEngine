@@ -939,10 +939,16 @@ struct RebuildRun {
 
 TEST_CASE("A build beside the running engine tells whether the engine itself changed", "[agent][ai_chat]") {
     const plana::test::ScopedTemporaryDirectory Directory("ai_chat_rebuild");
-    plana::agent::AiChatRebuild Rebuild(MakeRunningExecutable(Directory.Path));
+    const std::filesystem::path Executable = MakeRunningExecutable(Directory.Path);
+    plana::agent::AiChatRebuild Rebuild(Executable);
+    CHECK(plana::agent::FindRunningExecutable(Executable) == Executable);
 
     const RebuildRun GameOnly = RunRebuild(Rebuild, Directory.Path, "COMMAND ${CMAKE_COMMAND} -E echo game_code_built");
     CHECK(GameOnly.StartError.empty());
+    CHECK(std::filesystem::exists(plana::agent::FindRunningExecutable(Executable)));
+#if defined(_WIN32)
+    CHECK(plana::agent::FindRunningExecutable(Executable) != Executable);
+#endif
     REQUIRE(GameOnly.Result.has_value());
     const plana::agent::AiChatRebuildResult GameResult = plana::test::ValueOf(GameOnly.Result);
     CHECK(GameResult.ExitCode == 0);

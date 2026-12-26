@@ -13,11 +13,11 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/BuildInfo.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
@@ -125,11 +125,11 @@ core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, c
 }  // namespace
 
 TEST_CASE("Build info names a commit and the build configuration", "[runtime][core][capture]") {
-    const core::BuildInfo Build = core::GetBuildInfo();
+    const platform::BuildInfo Build = platform::GetBuildInfo();
     CHECK_FALSE(Build.Commit.empty());
     CHECK_FALSE(Build.Config.empty());
     const bool IsHash =
-        Build.Commit.size() >= 40 && Build.Commit.find_first_not_of("0123456789abcdef") == std::string_view::npos;
+        Build.Commit.size() >= 40 && Build.Commit.find_first_not_of("0123456789abcdef") == std::string::npos;
     CHECK((IsHash || Build.Commit == "unknown"));
 }
 
@@ -177,7 +177,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
 
         const core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
         CHECK(Metadata["version"] == runtime::CaptureMetadataVersion);
-        CHECK(Metadata["build"]["commit"] == std::string{core::GetBuildInfo().Commit});
+        CHECK(Metadata["build"]["commit"] == platform::GetBuildInfo().Commit);
         CHECK(Metadata["scene"] == "engine://scenes/capture.scene.json");
         CHECK(Metadata["game_module"] == "");
         CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);

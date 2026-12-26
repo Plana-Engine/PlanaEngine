@@ -8,8 +8,8 @@
 
 #include "JsonRpcErrorCodes.h"
 #include "plana/agent/JsonRpcFraming.h"
-#include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/platform/BuildInfo.h"
 
 namespace plana::agent {
 
@@ -235,7 +235,7 @@ core::Json McpServerBridge::HandleInitialize(const core::Json& Id, const core::J
             {"serverInfo",
              {
                  {"name", "plana-engine"},
-                 {"version", std::string(core::GetBuildInfo().Commit)},
+                 {"version", platform::GetBuildInfo().Commit},
              }},
             {"instructions", std::string(AgentConventionText)},
         }

@@ -60,6 +60,11 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
     return Tail;
 }
 
+[[nodiscard]] std::filesystem::path AsidePath(const std::filesystem::path& Executable) {
+    std::filesystem::path Path = Executable;
+    return Path += std::format(".running_{}", platform::GetCurrentProcessIdentifier());
+}
+
 #if defined(_WIN32)
 [[nodiscard]] core::Result<void> SetRunningExecutableAside(const std::filesystem::path& Executable) {
     const std::string Prefix = platform::PathToUtf8(Executable.filename()) + ".running_";
@@ -70,8 +75,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
             std::filesystem::remove(Entry.path(), Ignored);
         }
     }
-    const std::filesystem::path Aside =
-        Executable.parent_path() / std::format("{}{}", Prefix, platform::GetCurrentProcessIdentifier());
+    const std::filesystem::path Aside = AsidePath(Executable);
     std::error_code Error;
     if (std::filesystem::exists(Aside, Error)) {
         return {};
@@ -126,6 +130,12 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
 }
 
 }  // namespace
+
+std::filesystem::path FindRunningExecutable(const std::filesystem::path& Executable) {
+    std::filesystem::path Aside = AsidePath(Executable);
+    std::error_code Error;
+    return std::filesystem::exists(Aside, Error) ? Aside : Executable;
+}
 
 AiChatRebuild::AiChatRebuild(std::filesystem::path InRunningExecutable)
     : RunningExecutable(std::move(InRunningExecutable)) {

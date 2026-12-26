@@ -12,6 +12,7 @@ add_library(plana_platform STATIC
     src/InputPrompt.cpp
     src/PakFile.cpp
     src/Platform.cpp
+    src/BuildInfo.cpp
     src/ChildProcess.cpp
     src/CrashHandler.cpp
     src/Process.cpp
@@ -45,3 +46,5 @@ if(WIN32)
             winhttp
     )
 endif()
+
+target_compile_definitions(plana_platform PRIVATE "PLANA_BUILD_CONFIG=\"$<CONFIG>\"")
