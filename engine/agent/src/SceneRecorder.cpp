@@ -165,8 +165,9 @@ void SceneRecorder::TakeFrame(const render::ImageRgba8& Image) {
 void SceneRecorder::StopFrames() {
     TargetRuntime.StopFrameRecording();
     SoundSamples = TargetRuntime.GetAudioEngine().TakeRecordedSamples();
-    if (Current.PlaysSimulation) {
-        TargetRuntime.SetSimulationPaused(WasPaused);
+    // A person who pauses or stops meanwhile has the last word.
+    if (Current.PlaysSimulation && WasPaused && !TargetRuntime.IsSimulationPaused()) {
+        TargetRuntime.SetSimulationPaused(true);
     }
     CameraMarkers(TargetRuntime) = ShowedCameras;
 }

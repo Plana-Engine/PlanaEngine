@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -49,6 +50,7 @@
 #include "plana/water/Water.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/PlayerSettings.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
@@ -107,6 +109,8 @@ struct Runtime::Impl {
     // file does not hold (the player's character).
     bool SceneAwaitsTick = true;
     bool SceneStarted = false;
+    // The edit count of the scene the navigation mesh was built from.
+    u64 NavigationEditCount = 0;
     RuntimeStats Stats{};
     FrameHistory Frames;
     core::JobSystem Jobs;
@@ -117,7 +121,7 @@ struct Runtime::Impl {
     platform::FileWatcher ShaderWatcher;
     std::unique_ptr<AssetRecooker> GameRecooker;
     std::unique_ptr<AssetRecooker> EngineRecooker;
-    std::map<std::string, std::string> ReloadFailures;
+    std::map<std::string, std::string> FileProblems;
     asset::AssetManager Assets;
     world::World ActiveWorld;
     u32 LocalPlayers = 1;
@@ -272,6 +276,7 @@ struct Runtime::Impl {
         }
     };
     InputRecordingState Recording;
+    void NoteUnrepeatedChange(std::string_view What);
 
     struct ReplayState {
         ReplayPhase Phase = ReplayPhase::Idle;
@@ -321,6 +326,19 @@ struct Runtime::Impl {
     void ResetAfterWorldReplacement();
     void SetRandomSeed(u64 Seed);
     void ChooseRandomSeed();
+    void SetSceneEdits(world::SceneEditSet Edits);
+    // The open scene, its file as last read, with these edits on it.
+    [[nodiscard]] core::Result<world::EditedScene> ReadEditedScene(const world::SceneEditSet& Edits) const;
+    [[nodiscard]] core::Result<void> LoadScratchWorld(
+        world::World& Out,
+        const core::Json& Scene,
+        const world::SceneEditSet& InstanceEdits
+    ) const;
+    // What turns From into To, put into the world the game goes on in.
+    [[nodiscard]] core::Result<void> ApplySceneDifference(const world::EditedScene& From, const world::EditedScene& To);
+    // Forgets the edits a file has now.
+    void KeepOnlyUnsaved(std::span<const core::Uuid> Unsaved);
+    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
@@ -342,6 +360,8 @@ struct Runtime::Impl {
         const core::Json& Root
     );
     [[nodiscard]] core::Result<void> RefreshCachedPrefab(std::string_view Path, const core::Json& Root);
+    [[nodiscard]] core::Result<void> TakeParticleFile(std::string_view Path, const core::Json& Root);
+    void PlayOpenEffectAsItEnds(std::string_view Path);
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 

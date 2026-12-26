@@ -26,6 +26,9 @@ struct EntityBounds {
         return (Min + Max) * 0.5;
     }
     [[nodiscard]] f64 GetRadiusM() const noexcept;
+    [[nodiscard]] EntityBounds JoinedWith(const EntityBounds& Other) const noexcept {
+        return {.Min = glm::min(Min, Other.Min), .Max = glm::max(Max, Other.Max)};
+    }
 };
 
 // The world box around every visible mesh of the entities, skinned ones in their bind pose; loads meshes that are not

@@ -212,6 +212,7 @@ struct TextEditKeyPress {
     KeyCode Key = KeyCode::Count;
     bool Shift = false;
     bool Control = false;
+    bool Alt = false;
 };
 
 struct TextInputFrame {
@@ -250,10 +251,14 @@ struct InputFrame {
     std::array<GamepadFrame, MaxLocalPlayers> PlayerGamepads{};
 
     bool QuitRequested = false;
+    // The window lost the focus, so every key came up without the person letting go of it.
+    bool FocusLost = false;
     bool Injected = false;
     // Typing an injected frame brings for the game's own UI. A person's typing comes from Platform::TakeTextInput,
     // which the Editor reads first, so text sent to the game never lands in an Editor field.
     TextInputFrame Text;
+    // Made for the game alone (Platform::InjectGameInput): the pointer is on the game's picture, not in the window.
+    bool ForGame = false;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
         return KeysDown.Contains(Key);
