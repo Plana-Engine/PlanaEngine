@@ -150,13 +150,13 @@ TEST_CASE("A config file that cannot be read is not replaced by a save", "[agent
     SettingsEditor Editor;
     constexpr std::string_view Broken = "<<<<<<< HEAD\n{";
     SECTION("broken before the start") {
-        std::ofstream(Editor.FileOf("animation")) << Broken;
+        std::ofstream(Editor.FileOf("animation"), std::ios::binary) << Broken;
         Editor.Start();
     }
     SECTION("broken while the Editor runs") {
         Editor.WriteConfig("animation", {{"lod_half_rate_distance_m", 20.0}});
         Editor.Start();
-        std::ofstream(Editor.FileOf("animation")) << Broken;
+        std::ofstream(Editor.FileOf("animation"), std::ios::binary) << Broken;
         Editor.Engine.PollHotReload();
     }
     Editor.Patch("animation", {{"lod_half_rate_distance_m", 77.0}});
