@@ -248,8 +248,8 @@ struct SeaState {
 };
 
 struct RenderTargetState {
-    GraphTexture SceneColor;
-    GraphTexture SceneDepth;
+    GraphTexture WindowColor;
+    GraphTexture WindowDepth;
     GraphBuffer ReadbackBuffer;
     GraphTexture ViewportColor;
     GraphTexture ViewportDepth;
@@ -271,7 +271,7 @@ struct RenderTargetState {
     GraphTexture TracedSunVisibility;
     GraphTexture SunVisibility;
     // What surfaces scatter and what they reflect, in this order.
-    std::array<GraphTexture, 2> TracedPanelVisibility{};
+    std::array<GraphTexture, 2> TracedPanelBlocked{};
     std::array<GraphTexture, 2> PanelVisibility{};
     GraphTexture GiLookup;
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};

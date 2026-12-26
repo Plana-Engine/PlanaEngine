@@ -77,7 +77,7 @@ std::vector<EditorCommand> ListEngineCommands(const world::World&) {
             "engine_quit",
             "Quit the running engine: its window closes and the process exits after this reply, so "
             "every later tool call fails until the user starts the engine again. Unsaved "
-            "entity_spawn / entity_patch changes are lost (scene_save first to keep them). Quit "
+            "edits are lost, but an agent is refused while a person has some in the Editor. Quit "
             "only when the user asks or at the end of a headless batch job; to restart the scene "
             "use scene_reload instead"
         ),

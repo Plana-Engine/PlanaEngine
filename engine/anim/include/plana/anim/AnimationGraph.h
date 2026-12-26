@@ -113,7 +113,7 @@ struct MotionMatchingDescription {
     f32 SteadyGaitTurnDeg = 20.0f;
     f32 SteadyGaitRootOffsetM = 0.15f;
     MotionFeatureWeights Weights{};
-    MotionPhaseRules Phases{};
+    MotionActivityRules Phases{};
     f32 RestingTravelM = 0.5f;
     f32 FootstepMarginM = 0.01f;
 

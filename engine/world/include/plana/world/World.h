@@ -222,6 +222,27 @@ public:
     void SetPrefabs(PrefabLibrary Library) {
         Prefabs = std::move(Library);
     }
+    // A component as the root of a prefab has it, for an entity that takes over the prefab's values.
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] core::Result<ComponentType> ReadPrefabRoot(const core::PrefabPath& Prefab) {
+        const core::Result<std::shared_ptr<const PrefabTemplate>> Template = Prefabs.GetOrLoad(*this, Prefab);
+        if (!Template) {
+            return core::Fail(Template.error());
+        }
+        const core::TypeDescriptor& Type = ComponentType::DescribeType();
+        const core::Json* const Saved = (*Template)->Entities.front().Components.Find(Type.Name);
+        if (Saved == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("prefab '{}': its root has no {}", Prefab.GetPath(), Type.Name)
+            );
+        }
+        ComponentType Value{};
+        if (core::Result<void> Read = Type.PatchFromJson(&Value, *Saved, core::FieldFilter::Saved); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+        return Value;
+    }
 
     template <ReflectableComponent ComponentType>
     const ComponentPool<ComponentType>& RegisterComponent() {

@@ -86,7 +86,7 @@ void AnswerEcho(const plana::core::Json& Id, const std::string& Text) {
     Update(
         plana::test::ParseJsonText(
             R"({"sessionUpdate":"tool_call","toolCallId":"call_1","title":"mcp__plana__world_query","kind":"other",)"
-            R"("status":"pending","rawInput":{"include_components":false}})"
+            R"("status":"pending","rawInput":{"components":[]}})"
         )
     );
     Update(

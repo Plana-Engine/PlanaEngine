@@ -128,8 +128,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
         "m.gltf",
         "--model-prefix",
         "engine://models/m",
-        "--no-lods",
-        "--no-mips",
         "--force",
         "--json",
     });
@@ -139,8 +137,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
     CHECK(Full->LogicalPrefix == "engine://models/x");
     CHECK(Full->ModelPath == "m.gltf");
     CHECK(Full->ModelPrefix == "engine://models/m");
-    CHECK_FALSE(Full->GenerateLods);
-    CHECK_FALSE(Full->GenerateMipmaps);
     CHECK(Full->ForceRecook);
     CHECK(Full->PrintJson);
     CHECK_FALSE(Full->ShowHelp);
@@ -149,7 +145,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
     REQUIRE(Short);
     CHECK(Short->InputPath == "a.gltf");
     CHECK(Short->OutputCookedDirectory == "content/cooked");
-    CHECK(Short->GenerateLods);
     CHECK_FALSE(Short->PrintJson);
 
     const core::Result<cooker::CookerCliOptions> Help = Parse({"--json", "-h", "--bogus"});

@@ -472,9 +472,9 @@ f32 WaterFlowSimulation::AdvanceStrip(f32 StepSec, f64 AverageWeight, Strip& Row
 }
 
 f32 WaterFlowSimulation::StepOnce(f32 StepSec, f64 AverageWeight) {
-    Jobs->Wait(Jobs->ParallelFor(static_cast<u32>(Strips.size()), 1u, [&](u32 Index) {
+    Jobs->ParallelFor(static_cast<u32>(Strips.size()), 1u, [&](u32 Index) {
         Strips[Index].FastestWave = AdvanceStrip(StepSec, AverageWeight, Strips[Index]);
-    }));
+    });
     std::swap(Current, Next);
     for (usize Row = 1; Row <= CellCountZ; ++Row) {
         const Columns Span = Reached[Row];

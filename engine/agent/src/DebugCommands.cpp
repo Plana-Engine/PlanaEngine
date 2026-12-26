@@ -46,15 +46,21 @@ struct LogReadParams {
     std::optional<core::LogCategory> Category;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogReadParams>()
-                                                           .Field("AfterSequence", &LogReadParams::AfterSequence)
-                                                           .Field("Limit", &LogReadParams::Limit)
-                                                           .Range(1.0, 500.0)
-                                                           .Field("MinLevel", &LogReadParams::MinLevel)
-                                                           .OneOf(LogLevelNames)
-                                                           .Field("Contains", &LogReadParams::Contains)
-                                                           .Field("Category", &LogReadParams::Category)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<LogReadParams>()
+                .Field("AfterSequence", &LogReadParams::AfterSequence)
+                .Describe("Only lines after this one: last_sequence of the last answer")
+                .Field("Limit", &LogReadParams::Limit)
+                .Range(1.0, 500.0)
+                .Describe("Most lines to return")
+                .Field("MinLevel", &LogReadParams::MinLevel)
+                .OneOf(LogLevelNames)
+                .Describe("This level and worse")
+                .Field("Contains", &LogReadParams::Contains)
+                .Describe("Only lines with this text, its category or system included")
+                .Field("Category", &LogReadParams::Category)
+                .Describe("Left out: every category")
+                .Build();
         return Descriptor;
     }
 };
@@ -68,7 +74,9 @@ struct LogSetLevelParams {
                                                            .Field("Level", &LogSetLevelParams::Level)
                                                            .Required()
                                                            .OneOf(LogLevelNames)
+                                                           .Describe("The lowest level kept")
                                                            .Field("Category", &LogSetLevelParams::Category)
+                                                           .Describe("Left out: every category")
                                                            .Build();
         return Descriptor;
     }
@@ -79,10 +87,13 @@ struct PerformanceInspectParams {
     u32 TopSystems = 5;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<PerformanceInspectParams>()
-                                                           .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
-                                                           .Field("TopSystems", &PerformanceInspectParams::TopSystems)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<PerformanceInspectParams>()
+                .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
+                .Describe("true starts a new measuring window after this answer")
+                .Field("TopSystems", &PerformanceInspectParams::TopSystems)
+                .Describe("How many of the slowest systems to list; 0 is all")
+                .Build();
         return Descriptor;
     }
 };
@@ -157,16 +168,23 @@ struct DebugDrawParams {
     u32 DurationFrames = 1;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawParams>()
-                                                           .Field("Clear", &DebugDrawParams::Clear)
-                                                           .Describe("true removes the shapes drawn before")
-                                                           .Field("Line", &DebugDrawParams::Line)
-                                                           .Field("Box", &DebugDrawParams::Box)
-                                                           .Field("Sphere", &DebugDrawParams::Sphere)
-                                                           .Field("Axes", &DebugDrawParams::Axes)
-                                                           .Field("DepthTest", &DebugDrawParams::DepthTest)
-                                                           .Field("DurationFrames", &DebugDrawParams::DurationFrames)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<DebugDrawParams>()
+                .Field("Clear", &DebugDrawParams::Clear)
+                .Describe("true removes the shapes drawn before")
+                .Field("Line", &DebugDrawParams::Line)
+                .Describe("Draw a line between two world positions")
+                .Field("Box", &DebugDrawParams::Box)
+                .Describe("Draw an upright box")
+                .Field("Sphere", &DebugDrawParams::Sphere)
+                .Describe("Draw a sphere")
+                .Field("Axes", &DebugDrawParams::Axes)
+                .Describe("Draw the world axes at a point")
+                .Field("DepthTest", &DebugDrawParams::DepthTest)
+                .Describe("false shows the shapes through what stands in front")
+                .Field("DurationFrames", &DebugDrawParams::DurationFrames)
+                .Describe("How many frames the shapes stay")
+                .Build();
         return Descriptor;
     }
 };

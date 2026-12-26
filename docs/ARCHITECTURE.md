@@ -165,8 +165,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그림 같은 색은 `SkyColors`가 해의 높이마다 정한 배수로 냅니다.
   구름은 높은 층 하나와 지평선의 구름 기둥 그림 한 장이고, 실행 중에 해와 하늘빛으로 칠합니다.
   최적화를 위해 볼륨 구름은 넣지 않습니다.
-- **날씨는 씬에 하나**: 엔티티의 `Weather`가 종류를 고르면 구름, 햇빛, 안개, 비와 눈, 바람, 소리, 젖거나 덮인 땅이 저절로 따라오고, 씬이나 재질에 따로 켤 것은 없습니다.
-  종류마다의 양은 튜닝 `"weather"`에 있고, 게임은 바꿀 값만 적습니다.
+- **날씨는 씬에 하나**: 엔티티의 `Weather`에 적힌 값이 곧 날씨이고, 구름, 햇빛, 안개, 비와 눈, 바람, 소리, 젖거나 덮인 땅이 저절로 따라옵니다.
+  씬이나 재질에 따로 켤 것은 없습니다.
+  비나 폭풍우 같은 시작값은 `content/prefabs/weather/`의 prefab이고, 땅이 젖고 마르는 속도는 튜닝 `"weather"`에 있습니다.
   땅의 물과 눈은 `WeatherRuntimeComponent`에 쌓이므로 저장, 되감기, 리플레이가 이어집니다.
   떨어지는 비와 눈은 상태 없이 카메라 둘레에 그리고, 떨어지는 방향으로 본 깊이 맵 하나로 지붕 아래를 가립니다.
   하늘을 읽는 셰이더는 모두 `SkyLight.slang`을 거쳐 구름이 한 번만 적용됩니다.
@@ -530,7 +531,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 빌드 후 Editor / 실행기 메뉴 | `run_plana.bat` / `run_plana.bat menu` (에이전트는 `run_plana.bat -NonInteractive`) |
+| 빌드 후 Editor / 실행기 메뉴 | `run_plana.bat` / `run_plana.bat menu` |
 | Visual Studio 솔루션 만들고 열기 | `open_solution.bat` (`build/visual-studio`, 커밋하지 않음) |
 | 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
@@ -558,7 +559,6 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
-| 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 
 인자가 하나라도 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.

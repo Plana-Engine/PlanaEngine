@@ -1,10 +1,13 @@
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "RuntimeImpl.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/UnknownName.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
@@ -49,7 +52,11 @@ core::Result<void> Runtime::Impl::WriteLiveTuning(const RepeatedChange& Change) 
 
 core::Result<void> Runtime::Impl::WriteTuning(const RepeatedChange& Change) {
     if (ActiveWorld.FindTuning(Change.Name) == nullptr) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown tuning domain '{}'", Change.Name));
+        std::vector<std::string_view> Known;
+        for (const world::TuningSlot& Slot : ActiveWorld.GetTunings()) {
+            Known.push_back(Slot.Name);
+        }
+        return core::Fail(core::ErrorCode::NotFound, core::DescribeUnknownName("tuning domain", Change.Name, Known));
     }
     if (core::Result<void> Written = Change.What == RepeatedChange::Kind::TuningPatch
             ? ActiveWorld.PatchTuning(Change.Name, Change.Value)

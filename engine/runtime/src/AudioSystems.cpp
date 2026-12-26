@@ -79,7 +79,7 @@ void UpdateAudio(AudioUpdateWorld& World) {
     u64 Frames = Clock.TakeTickFrames(Time.StepSec * Time.Speed);
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
-        Audio.ReadFrames(Chunk, {});
+        Audio.MixFrames(Chunk, {});
         Clock.Frames += Time.PausedByGame ? 0u : Chunk;
         Frames -= Chunk;
     }

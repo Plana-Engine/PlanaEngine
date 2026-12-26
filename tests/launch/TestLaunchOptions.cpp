@@ -74,12 +74,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         "2",
         "--seed",
         "0xABCD",
-        "--threads",
-        "2",
         "--no-hot-reload",
         "--no-validation",
-        "--instance",
-        "plana-7",
         "--game-content-root",
         "scratch/game_content",
         "--content-root",
@@ -95,6 +91,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         "--language",
         "en",
         "--pseudo-localize",
+        "--render",
         "--ui-screen",
         "engine://ui/pause_menu.ui.json",
         "--cook-shaders",
@@ -104,10 +101,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Parsed.Options.GetFrames() == 10u);
     CHECK(Parsed.Options.WarmupFrames == 2u);
     CHECK(Parsed.Options.Seed == 0xABCDu);
-    CHECK(Parsed.Options.WorkerThreads == 2u);
     CHECK_FALSE(Parsed.Options.EnableHotReload);
     CHECK_FALSE(Parsed.Options.EnableValidation);
-    CHECK(Parsed.Options.InstanceName == "plana-7");
     CHECK(Parsed.Options.GameContentRootDirectory == "scratch/game_content");
     CHECK(Parsed.Options.ContentRootDirectory == "content");
     CHECK(Parsed.Options.CaptureDirectory == "scratch/captures");
@@ -126,7 +121,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Config.UiPseudoLocalized);
     CHECK(Config.InitialUiScreenPath == "engine://ui/pause_menu.ui.json");
     CHECK_FALSE(Config.EnableAgentIpc);
-    CHECK(Config.Graphics == plana::runtime::GraphicsMode::Auto);
+    CHECK(Config.Graphics == plana::runtime::GraphicsMode::Enabled);
     CHECK(
         plana::launch::BuildRuntimeConfig(Parse({"--editor"}).Options).Graphics == plana::runtime::GraphicsMode::Enabled
     );
@@ -135,6 +130,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--window"}).Options.GetFrames() == 0u);
         CHECK(Parse({"--mcp"}).Options.GetFrames() == 0u);
         CHECK(Parse({"--rpc", "{}"}).Options.GetFrames() == 0u);
+        CHECK(Parse({"--agent-port", "0"}).Options.GetFrames() == 0u);
+        CHECK(Parse({"--agent-port", "0", "--frames", "3"}).Options.GetFrames() == 3u);
         CHECK(Parse({"--rpc-file", "requests.jsonl"}).Options.RpcFilePath == "requests.jsonl");
     }
     SECTION("--editor opens a window and nothing else") {
@@ -160,7 +157,6 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     }
     SECTION("image outputs render") {
         CHECK(Parse({"--capture", "a.png"}).Options.Render);
-        CHECK(Parse({"--golden", "a.png", "--golden-diff", "d.png"}).Options.GoldenDiffPath == "d.png");
         CHECK(Parse({"--render", "--inspect"}).Options.PrintInspectJson);
     }
     SECTION("agent options") {
@@ -262,6 +258,8 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
              {"--frames", "18446744073709551615", "--warmup-frames", "1"},
              {"--tick-rate", "5"},
              {"--tick-rate", "500"},
+             {"--ui-screen", "engine://ui/pause_menu.ui.json"},
+             {"--maximized"},
          }) {
         const ParseOutcome Result = Parse(Args);
         INFO(Args.front());
@@ -271,6 +269,15 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
     CHECK(Parse({"--help", "--not-an-option"}).Options.ShowHelp);
     CHECK(Parse({"--not-an-option"}).Code == plana::core::ErrorCode::NotFound);
     CHECK(Parse({"--frames", "abc"}).Code == plana::core::ErrorCode::InvalidData);
+    CHECK(Parse({"--maximized"}).ErrorMessage.contains("--window"));
+    CHECK(Parse({"--ui-screen", "engine://ui/pause_menu.ui.json"}).ErrorMessage.contains("--render"));
+}
+
+TEST_CASE("An unknown option names the closest one the build has", "[launch]") {
+    CHECK(Parse({"--rpc-fil"}).ErrorMessage.contains("did you mean '--rpc-file'?"));
+    CHECK(Parse({"--frames=3"}).ErrorMessage.contains("did you mean '--frames'?"));
+    CHECK_FALSE(Parse({"--headless"}).ErrorMessage.contains("did you mean"));
+    CHECK_FALSE(Parse({"--rpc-fil"}, LaunchBuild::Shipping).ErrorMessage.contains("--rpc-file"));
 }
 
 TEST_CASE("The tick-rate option replaces the game's fixed_tick_hz", "[launch][tick_rate]") {

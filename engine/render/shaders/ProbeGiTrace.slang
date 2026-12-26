@@ -58,7 +58,7 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
                                        Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
                                        Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(),
                                        0.0, BackFace);
-            Result = BackFace ? float4(0.0, 0.0, 0.0, -0.2 * HitDistance) : float4(Radiance, HitDistance);
+            Result = BackFace ? float4(0.0, 0.0, 0.0, -HitDistance) : float4(Radiance, HitDistance);
         } else {
             Result = float4(SampleSkyRadiance(Globals, Direction), GiMissDistance);
         }

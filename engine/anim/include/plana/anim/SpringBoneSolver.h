@@ -63,7 +63,7 @@ struct SpringBoneSimJoint {
     f32 DragForce = 0.5f;
     f32 MaxAngleRad = 0.0f;
     f32 PullTowardPose = 0.0f;
-    bool Locked = false;
+    bool TurnsAsRod = false;
     u32 ColliderRefBegin = 0;
     u32 ColliderRefCount = 0;
     u32 ColliderAllowanceBegin = 0;

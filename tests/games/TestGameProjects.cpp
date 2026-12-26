@@ -295,7 +295,6 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         Config.ContentRootDirectory = "content";
         Config.EnableAgentIpc = true;
         Config.AgentIpcPort = 19777;
-        Config.InstanceName = "plana-0";
         Config.Window.Maximized = true;
         const std::vector<std::string> Args =
             editor::BuildSceneHandoffArguments(Config, "game://scenes/third_person_sample.scene.json");
@@ -309,8 +308,6 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
                 "content",
                 "--agent-port",
                 "19777",
-                "--instance",
-                "plana-0",
                 "--maximized"
             }
         );

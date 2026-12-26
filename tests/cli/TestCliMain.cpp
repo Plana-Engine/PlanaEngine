@@ -97,7 +97,19 @@ TEST_CASE("plana --rpc playtest_run exits with code 5 when the scenario misses i
     CHECK(Run("missed") == 5);
 }
 
-TEST_CASE("plana --host without a window runs until engine_quit", "[cli][agent]") {
+TEST_CASE("plana --rpc answers a request without an id and fails with code 5 when it fails", "[cli]") {
     const plana::test::ScopedConsoleSilence Silence;
+    const auto Run = [](std::string_view Request) {
+        const std::array<std::string_view, 2> Args = {"--rpc", Request};
+        return plana::cli::RunCli(Args);
+    };
+    CHECK(Run(R"({"method":"engine_state"})") == 0);
+    CHECK(Run(R"({"method":"scene_open"})") == 5);
+    CHECK(Run(R"([{"method":"engine_state"},{"method":"scene_open"}])") == 5);
+}
+
+TEST_CASE("plana without a window runs until engine_quit with --agent-port and as a --host", "[cli][agent]") {
+    const plana::test::ScopedConsoleSilence Silence;
+    CHECK(CountFramesUntilQuit({}) == 0);
     CHECK(CountFramesUntilQuit({"--host", "0"}) > 0);
 }

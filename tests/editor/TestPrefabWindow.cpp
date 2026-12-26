@@ -152,7 +152,7 @@ TEST_CASE("A prefab window launches with this Editor's content and its own agent
     CHECK(ValueAfter("--scene") == CratePath);
     CHECK(ValueAfter("--content-root") == "engine_content");
     CHECK(ValueAfter("--game-content-root") == "game_content");
-    for (const std::string_view Left : {"--agent-port", "--instance", "--maximized"}) {
+    for (const std::string_view Left : {"--agent-port", "--maximized"}) {
         CHECK_FALSE(std::ranges::contains(Launch.Arguments, Left));
     }
 }

@@ -58,8 +58,6 @@ std::string GetCookerUsageText() {
            "<FILE>.d\n"
            "  --model <GLTF>             .vmd only: model converted by scripts/content/convert_pmx_to_gltf.py\n"
            "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model file>)\n"
-           "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
-           "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
            "  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode\n"
            "  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new\n"
@@ -104,14 +102,11 @@ constexpr std::array<ValueArgument, 12> ValueArguments{{
 struct SwitchArgument {
     std::string_view Name;
     bool CookerCliOptions::* Target = nullptr;
-    bool Value = true;
 };
 
-constexpr std::array<SwitchArgument, 9> SwitchArguments{{
+constexpr std::array<SwitchArgument, 7> SwitchArguments{{
     {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
-    {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
-    {.Name = "--no-mips", .Target = &CookerCliOptions::GenerateMipmaps, .Value = false},
     {.Name = "--force", .Target = &CookerCliOptions::ForceRecook},
     {.Name = "--compress-textures", .Target = &CookerCliOptions::CompressTextures},
     {.Name = "--list-textures", .Target = &CookerCliOptions::ListTextures},
@@ -127,7 +122,7 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
         const std::string_view Arg = Args[Index];
         if (const auto Switch = std::ranges::find(SwitchArguments, Arg, &SwitchArgument::Name);
             Switch != SwitchArguments.end()) {
-            Options.*(Switch->Target) = Switch->Value;
+            Options.*(Switch->Target) = true;
             continue;
         }
         const auto Option = std::ranges::find(ValueArguments, Arg, &ValueArgument::Name);
@@ -199,7 +194,7 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
         PathToUtf8(InPath),
         Options.OutputCookedDirectory,
         Options.LogicalPrefix,
-        Options.GenerateMipmaps,
+        true,
         Options.ForceRecook,
         Options.CompressTextures
     );
@@ -625,8 +620,6 @@ i32 RunGltfCook(
     core::Json Humanoids = core::Json::MakeArray();
     for (const GltfSource& Source : Sources) {
         GltfCookOptions GltfOptions{};
-        GltfOptions.GenerateLods = Options.GenerateLods;
-        GltfOptions.GenerateMipmaps = Options.GenerateMipmaps;
         GltfOptions.ForceRecook = Options.ForceRecook;
         GltfOptions.CompressTextures = Options.CompressTextures;
         GltfOptions.LogicalPrefix = Source.LogicalPrefix;

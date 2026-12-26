@@ -15,15 +15,15 @@ struct HipsPose {
     f32 YawRad = 0.0f;
 };
 
-[[nodiscard]] core::Quat HipsTPoseRotation(const AnimationCacheRuntimeComponent& State) {
-    return State.Joints.HasHipsTPose ? State.Joints.HipsTPoseModelRotation : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+[[nodiscard]] core::Quat HipsTPoseRotation(const AnimationCacheRuntimeComponent& Cache) {
+    return Cache.Joints.HasHipsTPose ? Cache.Joints.HipsTPoseModelRotation : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
 [[nodiscard]] HipsPose ReadHips(const EvaluationWorkItem& Item, std::span<const JointLocalTransform> Pose) {
-    const AnimationCacheRuntimeComponent& State = *Item.State;
+    const AnimationCacheRuntimeComponent& Cache = *Item.Cache;
     return HipsPose{
-        .PositionM = ExtractHipsTranslationFromPose(*Item.Skeleton, State.Joints.Hips, Pose),
-        .YawRad = ExtractHipsYawFromPose(*Item.Skeleton, State.Joints.Hips, HipsTPoseRotation(State), Pose),
+        .PositionM = ExtractHipsTranslationFromPose(*Item.Skeleton, Cache.Joints.Hips, Pose),
+        .YawRad = ExtractHipsYawFromPose(*Item.Skeleton, Cache.Joints.Hips, HipsTPoseRotation(Cache), Pose),
     };
 }
 
@@ -34,15 +34,15 @@ struct HipsPose {
 }
 
 [[nodiscard]] f32 FindClipStartYaw(EvaluationWorkItem& Item, const ResolvedClipRef& Clip) {
-    AnimationCacheRuntimeComponent& State = *Item.State;
-    if (!State.RootYawBaseValid || !SameOwner(State.RootYawBaseClip, Clip.Clip) ||
-        !SameOwner(State.RootYawBaseRigPair, Clip.RigPair)) {
-        State.RootYawBaseRad = SampleHips(Item, Clip, 0.0f).YawRad;
-        State.RootYawBaseClip = Clip.Clip;
-        State.RootYawBaseRigPair = Clip.RigPair;
-        State.RootYawBaseValid = true;
+    AnimationCacheRuntimeComponent& Cache = *Item.Cache;
+    if (!Cache.RootYawBaseValid || !SameOwner(Cache.RootYawBaseClip, Clip.Clip) ||
+        !SameOwner(Cache.RootYawBaseRigPair, Clip.RigPair)) {
+        Cache.RootYawBaseRad = SampleHips(Item, Clip, 0.0f).YawRad;
+        Cache.RootYawBaseClip = Clip.Clip;
+        Cache.RootYawBaseRigPair = Clip.RigPair;
+        Cache.RootYawBaseValid = true;
     }
-    return State.RootYawBaseRad;
+    return Cache.RootYawBaseRad;
 }
 
 struct RootDelta {
@@ -91,12 +91,12 @@ struct RootDelta {
 }
 
 void HoldHipsOverRoot(EvaluationWorkItem& Item, std::optional<f32> ClipStartYawRad) {
-    const AnimationCacheRuntimeComponent& State = *Item.State;
+    const AnimationCacheRuntimeComponent& Cache = *Item.Cache;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     std::vector<JointLocalTransform>& Pose = Item.MeshRun->LocalPoses;
     const usize RootJoint = Skeleton.RootJointIndex < Skeleton.Joints.size() ? Skeleton.RootJointIndex : 0u;
-    const usize Hips = IsValidJointIndex(State.Joints.Hips, Skeleton.Joints.size())
-        ? static_cast<usize>(State.Joints.Hips)
+    const usize Hips = IsValidJointIndex(Cache.Joints.Hips, Skeleton.Joints.size())
+        ? static_cast<usize>(Cache.Joints.Hips)
         : RootJoint;
     if (Hips >= Pose.size()) {
         return;
@@ -106,7 +106,7 @@ void HoldHipsOverRoot(EvaluationWorkItem& Item, std::optional<f32> ClipStartYawR
     const core::Vec3 ToBind{Bind.x - Current.x, 0.0f, Bind.z - Current.z};
     Pose[Hips].Translation += ModelDeltaToJointLocalDelta(Skeleton, Hips, Pose, ToBind);
 
-    const f32 YawRad = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation(State), Pose);
+    const f32 YawRad = ExtractHipsYawFromPose(Skeleton, Cache.Joints.Hips, HipsTPoseRotation(Cache), Pose);
     const f32 TurnedRad = core::WrapSignedRad(YawRad - ClipStartYawRad.value_or(YawRad));
     if (std::abs(TurnedRad) <= 1e-4f) {
         return;
@@ -127,7 +127,7 @@ void ExtractRootMotion(EvaluationWorkItem& Item, const RootMotionSpan& Span, f32
     const bool HasLength = DurationSec > 1e-4f;
     const RootDelta Delta =
         HasLength && PlaybackDeltaSec > 0.0f ? MeasureRootDelta(Item, Span, DurationSec, ClipStartYawRad) : RootDelta{};
-    auto& Pending = Item.Carried->PendingRootMotion;
+    auto& Pending = Item.Run->PendingRootMotion;
     Pending.Active = true;
     Pending.LocalTranslationDelta += core::Vec3{Delta.TranslationM.x, 0.0f, Delta.TranslationM.z};
     Pending.YawDeltaRad += Delta.YawRad;
@@ -136,8 +136,8 @@ void ExtractRootMotion(EvaluationWorkItem& Item, const RootMotionSpan& Span, f32
 
 void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    AnimationCacheRuntimeComponent& State = *Item.State;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    AnimationCacheRuntimeComponent& Cache = *Item.Cache;
+    AnimatorRuntimeComponent& Run = *Item.Run;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const core::StringId Action = Run.TargetUpperBodyAction;
     const f32 Weight = Run.TargetUpperBodyWeight;
@@ -160,7 +160,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         }
         BuildUpperBodyBoneMask(
             Skeleton,
-            State.Avatar.get(),
+            Cache.Avatar.get(),
             Item.UpperLayerSettings->SpineFeatherWeight,
             Item.UpperLayerSettings->ChestFeatherWeight,
             Scratch.BoneMask
@@ -190,7 +190,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         );
         if (!Item.UpperLayerSettings->Looping && PlaybackDeltaSec > 0.0f && LayerDuration > 1e-4f &&
             Run.UpperBodyTimeSec >= LayerDuration && PreviousLayerTimeSec < LayerDuration) {
-            State.LocalNotifies.push_back(
+            Cache.LocalNotifies.push_back(
                 AnimationNotifyMessage{
                     .Source = {},
                     .EventName = core::StringId::FromText(std::format("UpperBodyFinished:{}", Action.GetText())),
@@ -220,7 +220,7 @@ constexpr f32 PelvisRiseHalfLifeSec = 0.12f;
 
 // The lowest a clip brings the ankle while the foot rolls over the ball.
 f32 LowestAnkleHeightM(const EvaluationWorkItem& Item) noexcept {
-    return std::max(0.0f, Item.State->Joints.AnkleHeightM * 0.6f);
+    return std::max(0.0f, Item.Cache->Joints.AnkleHeightM * 0.6f);
 }
 
 FootLockParams FootLockParamsOf(const CachedHumanoidJoints& Joints) noexcept {
@@ -271,30 +271,30 @@ LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) no
 
 LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept {
     const AnimatorComponent& Animation = *Item.Animator;
-    const bool Advancing = Animation.Playing && Item.EffectiveDeltaSec > 0.0f;
+    const bool Advancing = Animation.Playing && Item.SinceLastEvaluationSec > 0.0f;
     return LocomotionFrameInfo{
         .EntityWorldPosition = Item.PositionOnGround,
         .EntityWorldRotation = Item.EntityWorldRotation,
         .EntityWorldScale = Item.EntityWorldScale,
-        .DeltaSec = Advancing ? Item.EffectiveDeltaSec : 0.0f,
-        .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
-            Item.Carried->TargetState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
+        .DeltaSec = Advancing ? Item.SinceLastEvaluationSec : 0.0f,
+        .Grounded = Item.Run->ActiveState == LocomotionAnimationState::Grounded &&
+            Item.Run->TargetState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
         .Crouching = Item.Input->Crouching,
-        .UsesClipContacts = Item.Carried->PoseOutput.UsesClipContacts,
-        .ClipContacts = Item.Carried->PoseOutput.ClipContacts,
-        .PoseJumpCount = Item.Carried->PoseOutput.PoseJumpCount,
-        .PlaysRecordedGait = Item.Carried->PoseOutput.PlaysRecordedGait,
+        .UsesClipContacts = Item.Run->PoseOutput.UsesClipContacts,
+        .ClipContacts = Item.Run->PoseOutput.ClipContacts,
+        .PoseJumpCount = Item.Run->PoseOutput.PoseJumpCount,
+        .PlaysRecordedGait = Item.Run->PoseOutput.PlaysRecordedGait,
     };
 }
 
 void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMps) {
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Run;
     const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
     core::Vec3 AccelerationMps2{0.0f};
     TrackLocomotionVelocity(Frame, Run.Locomotion, OutVelocityMps, AccelerationMps2);
     ApplyLocomotionLean(
         *Item.Skeleton,
-        ToLocomotionJoints(Item.State->Joints),
+        ToLocomotionJoints(Item.Cache->Joints),
         LocomotionLeanParams{},
         Frame,
         OutVelocityMps,
@@ -305,7 +305,7 @@ void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMp
 }
 
 void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Run;
     core::Vec2 ClipDirection = Run.PoseOutput.ClipDirection;
     if (ClipDirection == core::Vec2{0.0f, 0.0f}) {
         const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
@@ -314,7 +314,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
     }
     ApplyStrideWarping(
         *Item.Skeleton,
-        ToLocomotionJoints(Item.State->Joints),
+        ToLocomotionJoints(Item.Cache->Joints),
         StrideWarpingParams{},
         MakeLocomotionFrame(Item),
         VelocityMps,
@@ -330,15 +330,15 @@ bool HasFootPlacement(const EvaluationWorkItem& Item) {
 }
 
 void ApplyFootLockStep(EvaluationWorkItem& Item) {
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Run;
     LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
     if (HasFootPlacement(Item) && Run.Locomotion.HasFootGround) {
         Frame.FootFloorM = Run.Locomotion.FootGroundM;
     }
     ApplyFootLock(
         *Item.Skeleton,
-        ToLocomotionJoints(Item.State->Joints),
-        FootLockParamsOf(Item.State->Joints),
+        ToLocomotionJoints(Item.Cache->Joints),
+        FootLockParamsOf(Item.Cache->Joints),
         Frame,
         Run.Locomotion,
         Item.MeshRun->LocalPoses,
@@ -355,9 +355,9 @@ struct FootPlacementLeg {
 };
 
 std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item) {
-    const CachedHumanoidJoints& Joints = Item.State->Joints;
+    const CachedHumanoidJoints& Joints = Item.Cache->Joints;
     const FootPlacementRuntimeComponent& Foot = *Item.FootRun;
-    const std::array<f32, 2>& GroundM = Item.Carried->Locomotion.FootGroundM;
+    const std::array<f32, 2>& GroundM = Item.Run->Locomotion.FootGroundM;
     return {{
         {.Thigh = Joints.LeftThigh,
          .Calf = Joints.LeftCalf,
@@ -373,7 +373,7 @@ std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item
 }
 
 void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
-    LocomotionAdjustmentState& State = Item.Carried->Locomotion;
+    LocomotionAdjustmentState& State = Item.Run->Locomotion;
     if (!HasFootPlacement(Item)) {
         State.HasFootGround = false;
         return;
@@ -430,7 +430,7 @@ f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& Velocit
 
 f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     const FootPlacementRuntimeComponent* FootRun = Item.FootRun;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    AnimatorRuntimeComponent& Run = *Item.Run;
     if (FootRun == nullptr) {
         Run.Locomotion.PelvisOffsetM = 0.0f;
         Run.Locomotion.PelvisOffsetVelocityMps = 0.0f;
@@ -485,8 +485,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
             .TargetModelPosition = {Animated.x, Leg.GroundM + AnkleHeightM, Animated.z},
             .KeepsPosedBend = true,
             .Weight = Item.FootRun->Weight,
-            .AlignEndNormal = true,
-            .TargetEndModelNormal = Leg.NormalModel,
+            .EndModelNormal = Leg.NormalModel,
         }
     );
 }
@@ -494,8 +493,8 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
 }  // namespace
 
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
-    AnimationCacheRuntimeComponent& State = *Item.State;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    AnimationCacheRuntimeComponent& Cache = *Item.Cache;
+    AnimatorRuntimeComponent& Run = *Item.Run;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (!Item.CorrectsPose) {
@@ -509,8 +508,8 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     TrackFootGround(Item, VelocityMps);
 
     const f32 PelvisOffsetM = PelvisGroundOffsetM(Item, VelocityMps);
-    if (std::abs(PelvisOffsetM) > 1e-4f && IsValidJointIndex(State.Joints.Hips, Item.MeshRun->LocalPoses.size())) {
-        const auto HipsU = static_cast<usize>(State.Joints.Hips);
+    if (std::abs(PelvisOffsetM) > 1e-4f && IsValidJointIndex(Cache.Joints.Hips, Item.MeshRun->LocalPoses.size())) {
+        const auto HipsU = static_cast<usize>(Cache.Joints.Hips);
         Item.MeshRun->LocalPoses[HipsU].Translation += ModelDeltaToJointLocalDelta(
             Skeleton,
             HipsU,
@@ -522,8 +521,8 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     ComputeModelMatrices(Skeleton, Item.MeshRun->LocalPoses, Item.MeshRun->ModelSpaceMatrices);
     ApplyCrouchPose(
         Skeleton,
-        ToLocomotionJoints(State.Joints),
-        CrouchPoseParamsOf(State.Joints),
+        ToLocomotionJoints(Cache.Joints),
+        CrouchPoseParamsOf(Cache.Joints),
         MakeLocomotionFrame(Item),
         Run.Locomotion,
         Item.MeshRun->LocalPoses,
@@ -531,8 +530,8 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     );
     ApplyLandingAbsorption(
         Skeleton,
-        ToLocomotionJoints(State.Joints),
-        LandingAbsorptionParamsOf(State.Joints),
+        ToLocomotionJoints(Cache.Joints),
+        LandingAbsorptionParamsOf(Cache.Joints),
         MakeLocomotionFrame(Item),
         VelocityMps,
         Run.Locomotion,
@@ -565,7 +564,7 @@ core::Vec3 ToModelSpace(const EvaluationWorkItem& Item, const core::WorldPositio
 }
 
 void LookAtTarget(EvaluationWorkItem& Item, const LookAtIkComponent& LookAt) {
-    const auto& Joints = Item.State->Joints;
+    const auto& Joints = Item.Cache->Joints;
     SolveLookAtIk(
         *Item.Skeleton,
         Item.MeshRun->LocalPoses,
@@ -624,7 +623,7 @@ void ReachWithArm(
 }  // namespace
 
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
-    const auto& Joints = Item.State->Joints;
+    const auto& Joints = Item.Cache->Joints;
     if (Item.LookAtComponent != nullptr && Item.LookAtComponent->Weight > 1e-3f && Joints.Head >= 0) {
         LookAtTarget(Item, *Item.LookAtComponent);
     }

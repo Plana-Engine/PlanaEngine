@@ -1204,7 +1204,7 @@ void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontF
     }
 }
 
-float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
+PrepassSurface EvaluatePrepassSurface<TSurface : ISurfaceMaterial>(
     PbrVertexOutput Input,
     bool IsFrontFace,
     GpuInstanceData Instance,
@@ -1220,13 +1220,13 @@ float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
         EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
     const uint ShadingModel = ResolveShadingModel(Instance, Material);
     if (ShadingModel == ShadingModelToon || ShadingModel == ShadingModelUnlit) {
-        return float4(Surface.N, 1.0);
+        return PrepassSurface(Surface.N, 1.0, false, false);
     }
     if (Material.GetClearcoatFactor() > 0.0) {
-        return float4(Surface.Frame.GeomN, Material.GetClearcoatRoughness());
+        return PrepassSurface(Surface.Frame.GeomN, Material.GetClearcoatRoughness(), false, false);
     }
     ApplyDecals(Surface, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
-    return float4(Surface.N, Surface.Roughness);
+    return PrepassSurface(Surface.N, Surface.Roughness, false, false);
 }
 
 public float4 EvaluateOpaqueNormalRoughnessWithSurface<TSurface : ISurfaceMaterial>(
@@ -1236,14 +1236,11 @@ public float4 EvaluateOpaqueNormalRoughnessWithSurface<TSurface : ISurfaceMateri
 ) {
     GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
-    float4 NormalRoughness = EvaluateNormalRoughness<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
-    if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
-        NormalRoughness.a += LightSourceRoughnessOffset;
-    }
-    return NormalRoughness;
+    PrepassSurface Surface = EvaluatePrepassSurface<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
+    Surface.IsLightSource = (Instance.Flags & InstanceFlagLightSource) != 0u;
+    return Surface.Pack();
 }
 
-// The minus sign marks glass, whose reflections are traced at any roughness.
 public float4 EvaluateGlassNormalRoughnessWithSurface<TSurface : ISurfaceMaterial>(
     PbrVertexOutput Input,
     bool IsFrontFace,
@@ -1251,8 +1248,9 @@ public float4 EvaluateGlassNormalRoughnessWithSurface<TSurface : ISurfaceMateria
 ) {
     GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
-    const float4 NormalRoughness = EvaluateNormalRoughness<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
-    return float4(NormalRoughness.rgb, -max(NormalRoughness.a, 1e-3));
+    PrepassSurface Surface = EvaluatePrepassSurface<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
+    Surface.IsGlass = true;
+    return Surface.Pack();
 }
 
 [shader("fragment")]

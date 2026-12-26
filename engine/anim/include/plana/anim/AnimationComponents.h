@@ -53,8 +53,6 @@ struct AnimatorComponent {
     core::StringId UpperBodyAction;
     f32 UpperBodyWeight = 0.0f;
 
-    bool EnableRootMotion = false;
-
     bool Playing = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -63,6 +61,7 @@ struct AnimatorComponent {
 struct AnimationClipPlayerComponent {
     core::AnimationClipPath ClipAssetPath;
     bool Looping = true;
+    bool ExtractRootMotion = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

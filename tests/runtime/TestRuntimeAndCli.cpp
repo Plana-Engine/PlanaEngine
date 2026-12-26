@@ -282,10 +282,9 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
                         Recorded.emplace_back(plana::core::EnumName(Stage));
                         if (Stage == SystemStage::Physics) {
                             plana::core::JobSystem& Jobs = EngineRuntime.GetJobSystem();
-                            auto Handle = Jobs.ParallelFor(64, 16, [&](plana::u32) {
+                            Jobs.ParallelFor(64, 16, [&](plana::u32) {
                                 ParallelPhysicsWork.fetch_add(1, std::memory_order_relaxed);
                             });
-                            Jobs.Wait(Handle);
                         }
                     },
                 }
@@ -947,7 +946,7 @@ TEST_CASE("Fast forward scales the frame's game time by the play speed", "[runti
 TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    const std::array<std::string_view, 6> Args = {"--frames", "10", "--seed", "0xABCD", "--threads", "2"};
+    const std::array<std::string_view, 4> Args = {"--frames", "10", "--seed", "0xABCD"};
     REQUIRE(plana::cli::RunCli(Args) == 0);
 
     const plana::test::ScopedLogLevels LogLevels;

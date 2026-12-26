@@ -5,52 +5,56 @@
 
 namespace plana::weather {
 
-const core::TypeDescriptor& WeatherConditions::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<WeatherConditions>("What a weather is made of")
-            .Field("CloudCoverRatio", &WeatherConditions::CloudCoverRatio)
-            .Describe("Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share")
-            .Range(0.0, 1.0)
-            .Field("CloudTransmittanceRatio", &WeatherConditions::CloudTransmittanceRatio)
-            .Describe("Share of the daylight that comes through the clouds")
-            .Range(0.0, 1.0)
-            .Field("CloudColor", &WeatherConditions::CloudColor)
-            .Describe("The color that light takes inside the clouds; its brightness does not count")
-            .LinearColor()
-            .Field("RainPerHourMm", &WeatherConditions::RainPerHourMm)
-            .Describe("Rainfall in mm per hour (light 2, moderate 8, violent 50)")
-            .AtLeast(0.0)
-            .Field("SnowPerHourMm", &WeatherConditions::SnowPerHourMm)
-            .Describe("Snowfall in mm of melted water per hour (light 1, heavy 5)")
-            .AtLeast(0.0)
-            .Field("FogDensityPerM", &WeatherConditions::FogDensityPerM)
-            .Describe("Fog per meter; one sees about 3.9 / density meters far")
-            .AtLeast(0.0)
-            .Step(0.001)
-            .Field("DustDensityPerM", &WeatherConditions::DustDensityPerM)
-            .Describe("Blown sand per meter; one sees about 3.9 / density meters far")
-            .AtLeast(0.0)
-            .Step(0.001)
-            .Field("WindSpeedMps", &WeatherConditions::WindSpeedMps)
-            .Describe("Wind that this weather adds to the scene's, in meters per second")
-            .AtLeast(0.0)
-            .Field("LightningsPerSec", &WeatherConditions::LightningsPerSec)
-            .Describe("Lightning flashes per second, on average")
-            .AtLeast(0.0)
-            .Build();
-    return Descriptor;
-}
-
 const core::TypeDescriptor& WeatherComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<WeatherComponent>(
             "The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy "
-            "ground follow by themselves. Change Kind at any time, the weather turns over ChangeSec"
+            "ground follow by themselves. Start from a prefab in engine://prefabs/weather/ (rain, storm, snow and "
+            "more) and change any value, also while the game runs: rain with SnowPerHourMm 3 is sleet, a clear sky "
+            "with PuddleFillRatio 1 is the street after the rain"
         )
-            .Field("Kind", &WeatherComponent::Kind)
-            .Describe("What the weather is, or is turning into")
+            .Field("CloudCoverRatio", &WeatherComponent::CloudCoverRatio)
+            .Describe("Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share")
+            .Range(0.0, 1.0)
+            .Field("CloudTransmittanceRatio", &WeatherComponent::CloudTransmittanceRatio)
+            .Describe("Share of the daylight that comes through the clouds")
+            .Range(0.0, 1.0)
+            .Field("CloudColor", &WeatherComponent::CloudColor)
+            .Describe("The color that light takes inside the clouds; its brightness does not count")
+            .LinearColor()
+            .Field("RainPerHourMm", &WeatherComponent::RainPerHourMm)
+            .Describe("Rainfall in mm per hour (light 2, moderate 8, violent 50)")
+            .AtLeast(0.0)
+            .Field("SnowPerHourMm", &WeatherComponent::SnowPerHourMm)
+            .Describe("Snowfall in mm of melted water per hour (light 1, heavy 5)")
+            .AtLeast(0.0)
+            .Field("FogDensityPerM", &WeatherComponent::FogDensityPerM)
+            .Describe("Fog per meter; one sees about 3.9 / density meters far")
+            .AtLeast(0.0)
+            .Step(0.001)
+            .Field("DustDensityPerM", &WeatherComponent::DustDensityPerM)
+            .Describe("Blown sand per meter; one sees about 3.9 / density meters far")
+            .AtLeast(0.0)
+            .Step(0.001)
+            .Field("WindSpeedMps", &WeatherComponent::WindSpeedMps)
+            .Describe("Wind that this weather adds to the scene's, in meters per second")
+            .AtLeast(0.0)
+            .Field("LightningsPerSec", &WeatherComponent::LightningsPerSec)
+            .Describe("Lightning flashes per second, on average")
+            .AtLeast(0.0)
+            .Field("GroundWetnessRatio", &WeatherComponent::GroundWetnessRatio)
+            .Describe("Keeps open ground this wet, whatever falls (0 = dry, 1 = soaked); unset follows the rain")
+            .Range(0.0, 1.0)
+            .Field("PuddleFillRatio", &WeatherComponent::PuddleFillRatio)
+            .Describe("Keeps the puddles this full, whatever falls (0 = none, 1 = full); unset follows the rain")
+            .Range(0.0, 1.0)
+            .Field("SnowCoverRatio", &WeatherComponent::SnowCoverRatio)
+            .Describe(
+                "Keeps this much snow on open ground, whatever falls (0 = bare, 1 = white); unset follows the snow"
+            )
+            .Range(0.0, 1.0)
             .Field("ChangeSec", &WeatherComponent::ChangeSec)
-            .Describe("Seconds until a change of Kind is complete; snow and puddles take longer to come and go")
+            .Describe("Seconds that a change of the values above takes; snow and puddles take longer to come and go")
             .AtLeast(0.0)
             .Build();
     return Descriptor;
@@ -76,66 +80,10 @@ f32 LightningBrightness(f32 AgeSec, u32 Seed) noexcept {
     return Brightness;
 }
 
-WeatherConditions Blend(const WeatherConditions& From, const WeatherConditions& To, f32 Share) noexcept {
-    return WeatherConditions{
-        .CloudCoverRatio = glm::mix(From.CloudCoverRatio, To.CloudCoverRatio, Share),
-        .CloudTransmittanceRatio = glm::mix(From.CloudTransmittanceRatio, To.CloudTransmittanceRatio, Share),
-        .CloudColor = glm::mix(From.CloudColor, To.CloudColor, Share),
-        .RainPerHourMm = glm::mix(From.RainPerHourMm, To.RainPerHourMm, Share),
-        .SnowPerHourMm = glm::mix(From.SnowPerHourMm, To.SnowPerHourMm, Share),
-        .FogDensityPerM = glm::mix(From.FogDensityPerM, To.FogDensityPerM, Share),
-        .DustDensityPerM = glm::mix(From.DustDensityPerM, To.DustDensityPerM, Share),
-        .WindSpeedMps = glm::mix(From.WindSpeedMps, To.WindSpeedMps, Share),
-        .LightningsPerSec = glm::mix(From.LightningsPerSec, To.LightningsPerSec, Share),
-    };
-}
-
-const WeatherConditions& WeatherTuningParams::Of(WeatherKind Kind) const noexcept {
-    switch (Kind) {
-        case WeatherKind::Clear:
-            return Clear;
-        case WeatherKind::Cloudy:
-            return Cloudy;
-        case WeatherKind::Overcast:
-            return Overcast;
-        case WeatherKind::Fog:
-            return Fog;
-        case WeatherKind::Rain:
-            return Rain;
-        case WeatherKind::Storm:
-            return Storm;
-        case WeatherKind::Snow:
-            return Snow;
-        case WeatherKind::Blizzard:
-            return Blizzard;
-        case WeatherKind::Sandstorm:
-            return Sandstorm;
-    }
-    return Clear;
-}
-
 const core::TypeDescriptor& WeatherTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
         using Self = WeatherTuningParams;
-        return core::TypeBuilder<Self>("What each kind of weather is made of, and how fast the ground follows it")
-            .Field("Clear", &Self::Clear)
-            .KeepsUnnamedEntries()
-            .Field("Cloudy", &Self::Cloudy)
-            .KeepsUnnamedEntries()
-            .Field("Overcast", &Self::Overcast)
-            .KeepsUnnamedEntries()
-            .Field("Fog", &Self::Fog)
-            .KeepsUnnamedEntries()
-            .Field("Rain", &Self::Rain)
-            .KeepsUnnamedEntries()
-            .Field("Storm", &Self::Storm)
-            .KeepsUnnamedEntries()
-            .Field("Snow", &Self::Snow)
-            .KeepsUnnamedEntries()
-            .Field("Blizzard", &Self::Blizzard)
-            .KeepsUnnamedEntries()
-            .Field("Sandstorm", &Self::Sandstorm)
-            .KeepsUnnamedEntries()
+        return core::TypeBuilder<Self>("How fast the ground follows the weather")
             .Field("GroundWetSec", &Self::GroundWetSec)
             .Describe("Seconds of rain until dry ground is wet")
             .AtLeast(0.1)
@@ -162,12 +110,14 @@ const core::TypeDescriptor& WeatherTuningParams::DescribeType() {
 const core::TypeDescriptor& WeatherRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
         using Self = WeatherRuntimeComponent;
-        return core::TypeBuilder<Self>("The weather at this moment, between two kinds or settled")
+        return core::TypeBuilder<Self>("The weather at this moment, on its way to what the scene asks for")
             .Field("Started", &Self::Started)
-            .Field("ChangingTo", &Self::ChangingTo)
-            .Field("ChangeElapsedSec", &Self::ChangeElapsedSec)
-            .Field("ChangedFrom", &Self::ChangedFrom)
+            .Field("Following", &Self::Following)
+            .Field("ChangeLeftSec", &Self::ChangeLeftSec)
             .Field("Now", &Self::Now)
+            .Field("AgeSec", &Self::AgeSec)
+            .Field("GustScale", &Self::GustScale)
+            .Field("SpellScale", &Self::SpellScale)
             .Field("GroundWetnessRatio", &Self::GroundWetnessRatio)
             .Field("PuddleFillRatio", &Self::PuddleFillRatio)
             .Field("SnowCoverRatio", &Self::SnowCoverRatio)

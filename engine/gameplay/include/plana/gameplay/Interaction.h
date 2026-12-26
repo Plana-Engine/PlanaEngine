@@ -100,7 +100,7 @@ struct InteractionSlotStateItem {
 struct InteractionOverrideItem {
     core::StringId Action{};
     core::StringId Slot{};
-    InteractionAvailability Availability = InteractionAvailability::Available;
+    std::optional<InteractionAvailability> Availability;
     std::string Prompt;
     std::string DisabledReason;
 

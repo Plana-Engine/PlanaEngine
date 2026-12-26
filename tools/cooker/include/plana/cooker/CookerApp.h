@@ -20,8 +20,6 @@ struct CookerCliOptions {
     std::string GameSourceDirectory;
     std::string CheckedGame;
     std::string CheckedEngine;
-    bool GenerateLods = true;
-    bool GenerateMipmaps = true;
     bool ForceRecook = false;
     bool CompressTextures = false;
     bool PrintJson = false;

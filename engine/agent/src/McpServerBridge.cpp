@@ -249,6 +249,9 @@ core::Json McpServerBridge::HandleToolsList(const core::Json& Id) const {
 core::Json McpServerBridge::BuildToolList() const {
     core::Json ToolsArray = core::Json::MakeArray();
     for (const EditorCommand& Command : Dispatcher.GetCommands().ListCommands()) {
+        if (Command.ForEditorOnly) {
+            continue;
+        }
         ToolsArray.PushBack({
             {"name", std::string(Command.Name)},
             {"description", Command.Description},

@@ -737,7 +737,8 @@ void RenderGraph::SynthesizeBarriers(std::span<const u32> TextureSubOffsets) {
                 break;
             }
         }
-        Textures[TextureIndex]->State = AllSame ? FirstState : rhi::ResourceState::Undefined;
+        PLANA_ASSERT(AllSame, "a frame must leave all mips and layers of a texture in one state");
+        Textures[TextureIndex]->State = FirstState;
     }
     for (usize Index = 0; Index < Buffers.size(); ++Index) {
         Buffers[Index]->State = CurrentBufferState[Index];

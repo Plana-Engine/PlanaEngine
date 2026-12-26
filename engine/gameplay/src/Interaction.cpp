@@ -240,7 +240,7 @@ void CancelProgress(
     };
     InteractionOptionItem& Option = Evaluated.Option;
     if (const InteractionOverrideItem* Override = FindOverride(World, Interactor.Entity, Target.Entity, Authored)) {
-        Option.Availability = Override->Availability;
+        Option.Availability = Override->Availability.value_or(Option.Availability);
         Option.Prompt = Override->Prompt.empty() ? Option.Prompt : Override->Prompt;
         Option.DisabledReason = Override->DisabledReason.empty() ? Option.DisabledReason : Override->DisabledReason;
     }

@@ -73,9 +73,9 @@ TEST_CASE("Recorded samples are the mix, also while another reader takes it", "[
     Engine.Play(*Opened);
     std::vector<f32> Mixed(2000u);
     Engine.StartSampleRecording();
-    Engine.ReadFrames(1000u, Mixed);
+    Engine.MixFrames(1000u, Mixed);
     CHECK(Engine.TakeRecordedSamples() == Mixed);
-    Engine.ReadFrames(1000u, Mixed);
+    Engine.MixFrames(1000u, Mixed);
     CHECK(Engine.TakeRecordedSamples().empty());
     Engine.Shutdown();
 }

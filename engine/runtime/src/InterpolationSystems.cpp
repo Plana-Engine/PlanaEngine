@@ -57,11 +57,11 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
     );
     constexpr u32 PosesPerJob = 64;
     core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
-    Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
+    Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
         for (u32 Pose = Begin; Pose < End; ++Pose) {
             *Poses[Pose].To = *Poses[Pose].From;
         }
-    }));
+    });
 }
 
 }  // namespace

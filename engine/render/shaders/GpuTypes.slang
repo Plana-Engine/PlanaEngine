@@ -730,7 +730,7 @@ struct GpuFogParams {
     f32 WeatherCeilingM = 1000.0f;
     // Fog and dust of the weather, lit by the sky. They fill the open air up to the ceiling and keep out of rooms.
     Vec4 WeatherAlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
-    Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how uneven it is, from 0 to 1
+    Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how much the wind lifts from the ground, from 0 to 1
     Array<UVec4, 16> BeamLightIndices = {};
 };
 

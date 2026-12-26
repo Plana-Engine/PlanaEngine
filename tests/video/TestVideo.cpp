@@ -230,9 +230,9 @@ TEST_CASE("Sound that starts after the picture stays late in the cooked video", 
     Audio.Play(*Stream);
     const u32 FifthSecondFrames = Audio.GetSampleRate() / 5u;
     std::vector<f32> Mixed(usize{FifthSecondFrames} * 2u);
-    Audio.ReadFrames(FifthSecondFrames, Mixed);
+    Audio.MixFrames(FifthSecondFrames, Mixed);
     CHECK(std::ranges::max(Mixed) < 0.001f);
-    Audio.ReadFrames(FifthSecondFrames, Mixed);
+    Audio.MixFrames(FifthSecondFrames, Mixed);
     CHECK(std::ranges::max(Mixed) > 0.05f);
     Audio.Shutdown();
 }
