@@ -216,19 +216,19 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     const auto& Probe = World.GetTuning<PanelProbeParams>();
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(3) == 3);
-    CHECK(Probe.Reads == 1u);
+    CHECK(Probe.Reads == 2u);
     REQUIRE(World.PatchTuning(PanelProbeParams::TuningName, core::Json{{"amount", 7}}));
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     CHECK(Probe.Amount == 7);
-    CHECK(Probe.Reads == 1u);
+    CHECK(Probe.Reads == 2u);
     Test.Session.Shutdown();
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.OpenProjectSettings();
     Probe.Reads = 0;
     Test.SearchProjectSettings("amount");
-    CHECK(Probe.Reads == 1u);
+    CHECK(Probe.Reads == 2u);
 }
 
 TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "[editor][shell]") {

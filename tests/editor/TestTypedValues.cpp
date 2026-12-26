@@ -166,11 +166,11 @@ TEST_CASE("A file path from the file manager finds its content path", "[editor][
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize({.GameContentRoot = platform::PathToUtf8(Folder.Path)});
     const std::string File = platform::PathToUtf8(Folder.Path / "scenes" / "arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, File) == "game://scenes/arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, "\"" + File + "\"") == "game://scenes/arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, "arena") == "arena");
+    CHECK(editor::ReadTypedPath(Vfs, File) == "game://scenes/arena.scene.json");
+    CHECK(editor::ReadTypedPath(Vfs, "\"" + File + "\"") == "game://scenes/arena.scene.json");
+    CHECK(editor::ReadTypedPath(Vfs, "arena") == "arena");
     const std::string Outside = platform::PathToUtf8(Folder.Path.parent_path() / "arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, Outside) == Outside);
+    CHECK(editor::ReadTypedPath(Vfs, Outside) == Outside);
 }
 
 TEST_CASE("A file path through another name of the content folder finds its content path", "[editor][dialog]") {
@@ -186,7 +186,7 @@ TEST_CASE("A file path through another name of the content folder finds its cont
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize({.GameContentRoot = platform::PathToUtf8(Content)});
     const std::string File = platform::PathToUtf8(Link / "scenes" / "arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, File) == "game://scenes/arena.scene.json");
+    CHECK(editor::ReadTypedPath(Vfs, File) == "game://scenes/arena.scene.json");
 }
 
 TEST_CASE("A pasted color may have spaces and three digits", "[editor][color]") {

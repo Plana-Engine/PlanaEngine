@@ -276,14 +276,12 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
         );
     }
     Job.CookedManifest = platform::Utf8ToPath(ManifestPhysical);
-    const std::filesystem::path GameContent = Job.CookedManifest.parent_path().parent_path();
-    const std::filesystem::path Inside = std::filesystem::weakly_canonical(Source, Error)
-                                             .lexically_relative(std::filesystem::weakly_canonical(GameContent, Error));
-    if (!Inside.empty() && *Inside.begin() != "..") {
+    if (std::optional<std::string> InGame = Vfs.FindContentPath(Params.SourcePath);
+        InGame.has_value() && InGame->starts_with(GamePrefix)) {
         // The file is the game's already: only its cook and its prefab are missing.
-        Job.Key = std::format("{}{}", GamePrefix, platform::PathToUtf8(Inside));
+        Job.Key = *std::move(InGame);
         Job.AssetPhysical = Source;
-        if (!runtime::IsCookedGameFile(platform::PathToUtf8(Inside))) {
+        if (!runtime::IsCookedGameFile(std::string_view(Job.Key).substr(GamePrefix.size()))) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format("'{}' is in a folder whose files are not cooked", Params.SourcePath)

@@ -127,7 +127,7 @@ std::optional<std::string> EditorSession::ImplState::CompleteDialogPath() const 
     } else if (OfEffect) {
         Defaults = {.Mount = GetNewFileMount(), .Folder = "particles", .Suffix = core::ParticleEffectFileSuffix};
     }
-    return CompleteFilePath(FindContentPath(Editor.RuntimePtr->GetVfs(), Dialog.Text), Defaults);
+    return CompleteFilePath(ReadTypedPath(Editor.RuntimePtr->GetVfs(), Dialog.Text), Defaults);
 }
 
 std::string_view EditorSession::ImplState::GetNewFileMount() const {
@@ -382,10 +382,7 @@ bool EditorSession::ImplState::OpenDroppedFile(std::string File) {
         Imports.Add(std::move(Inside));
         return true;
     }
-    const std::string Path = FindContentPath(Editor.RuntimePtr->GetVfs(), File);
-    if (!Path.contains("://")) {
-        return false;
-    }
+    const std::string Path = Editor.RuntimePtr->GetVfs().FindContentPath(File).value_or(std::string());
     if (Path.ends_with(SceneFileSuffix)) {
         PickScene(Path);
         return true;

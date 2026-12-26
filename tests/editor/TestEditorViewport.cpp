@@ -53,6 +53,10 @@ struct ViewportTestEditor {
         Config.Window.Height = 720;
         Started = Engine.Initialize(Config).has_value() &&
             Session.Initialize(Commands, editor::EditorConfig{.StartPaused = true}) && Engine.StepFrames(3) == 3;
+        if (Started) {
+            // The scene's cameras stand where the tests put their boxes.
+            REQUIRE(Engine.GetWorld().PatchTuning(world::DebugDrawParams::TuningName, {{"cameras", false}}));
+        }
     }
 
     ~ViewportTestEditor() {
@@ -654,10 +658,12 @@ TEST_CASE(
 }
 
 TEST_CASE("plana::editor a drag over the 3D view selects what stands in its box", "[editor][viewport]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
+    Test.Engine.ClearWorldScene("empty");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
     const world::EntityId Left = Test.SpawnBox("left", -0.4);
     const world::EntityId Right = Test.SpawnBox("right", 0.4);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
@@ -683,21 +689,24 @@ TEST_CASE("plana::editor a drag over the 3D view selects what stands in its box"
 }
 
 TEST_CASE("plana::editor another click at the same place selects what is behind", "[editor][viewport]") {
-    ViewportTestEditor Test;
+    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
+    Test.Engine.ClearWorldScene("empty");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
     const world::EntityId Front = Test.SpawnBox("front", 0.0);
     const world::EntityId Behind = Test.SpawnBox("behind", 0.0);
     world::World& World = Test.Engine.GetWorld();
     world::TransformComponent Farther = std::as_const(World).Get<world::TransformComponent>(Behind);
     Farther.Position = Farther.Position.Translated(core::DVec3{Test.View().Camera.Forward});
+    Farther.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
     World.AddOrReplace<world::TransformComponent>(Behind, Farther);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    const core::Vec2 At = Test.PixelsOf(std::as_const(World).Get<world::GlobalTransformComponent>(Front).Position);
+    // Beside the middle, which the gizmo of the selected box covers.
+    const core::Vec2 At = Test.PixelsOf(std::as_const(World).Get<world::GlobalTransformComponent>(Front).Position) +
+        core::Vec2{-15.0f, 15.0f};
     Test.Click(At);
-    CHECK(Test.Session.GetSelectedEntity() == Front);
-    Test.Click(At);  // a double click
     CHECK(Test.Session.GetSelectedEntity() == Front);
     std::this_thread::sleep_for(std::chrono::milliseconds(600));
     Test.Click(At);

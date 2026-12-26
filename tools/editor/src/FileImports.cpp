@@ -69,7 +69,8 @@ bool FileImports::HasGame() const {
 }
 
 bool FileImports::IsInGame(const std::string& SourcePath) const {
-    return FindContentPath(Editor.RuntimePtr->GetVfs(), SourcePath).starts_with("game://");
+    const std::optional<std::string> Path = Editor.RuntimePtr->GetVfs().FindContentPath(SourcePath);
+    return Path.has_value() && Path->starts_with("game://");
 }
 
 std::string FileImports::MakeTarget(const std::string& SourcePath) const {
