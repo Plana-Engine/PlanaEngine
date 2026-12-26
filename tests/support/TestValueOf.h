@@ -22,4 +22,10 @@ template <typename OptionalType>
     throw std::runtime_error(Message);
 }
 
+// Why a step failed, for a test's message; empty when it did not.
+template <typename ResultType>
+[[nodiscard]] std::string WhyFailed(const ResultType& Outcome) {
+    return Outcome ? std::string() : Outcome.error().Message;
+}
+
 }  // namespace plana::test

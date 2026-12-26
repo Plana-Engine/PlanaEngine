@@ -1,0 +1,6 @@
+kloppenheim_02_puresky_2k.hdr - "Kloppenheim 02 (Pure Sky)", an HDR panorama by Greg Zaal and Jarod Guest (Poly Haven).
+
+Source:  https://polyhaven.com/a/kloppenheim_02_puresky
+File:    https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloppenheim_02_puresky_4k.hdr (scaled to 2048x1024)
+sha256:  b394c19453ac25d1e55af9320c70bcf0a8bd91e041305f471f6f1dfdbd2507df (the 4k original)
+License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)

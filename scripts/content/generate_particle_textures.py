@@ -10,9 +10,6 @@ The build cooks every PNG there to the texture key engine://particles/textures/<
 - debris_chunk.png: an irregular rock chip with faceted shading.
 - sparkle_star.png: a four-point glint.
 - leaf.png: a leaf with a stem and a center vein, light green-white (the particle color tints it).
-- metal_shard.png: a sharp sliver of metal with a bright edge glint.
-- flame_4x4.png: 16-frame flipbook (4 x 4) of a flickering flame tongue, white-hot at the base (the particle color
-  tints it).
 - soft_circle.png: a round dot fading to the edge (glows, dust, bokeh, any blob).
 - ring.png: a thin ring with a faint inner glow (shockwaves, ripples, magic circles).
 - explosion_4x4.png: 16-frame flipbook (4 x 4) of a fireball that swells and breaks into smoke.
@@ -193,34 +190,6 @@ def sparkle_star(size=64):
     return size, size, pixels
 
 
-def flame_flipbook(cell=128, columns=4, rows=4):
-    width = cell * columns
-    height = cell * rows
-    pixels = new_image(width, height)
-    frames = columns * rows
-    for frame in range(frames):
-        phase = frame / frames
-        origin_x = (frame % columns) * cell
-        origin_y = (frame // columns) * cell
-        for y in range(cell):
-            up = 1.0 - (y + 0.5) / cell  # 0 = bottom, 1 = top
-            for x in range(cell):
-                across = (x + 0.5) / cell * 2.0 - 1.0
-                angle = phase * math.tau
-                wobble = (fbm(31, across * 1.5 + math.cos(angle) * 0.6, up * 2.5 - phase * 2.5, octaves=3) - 0.5) * 0.5
-                bent = across + wobble * up
-                if up < 0.25:
-                    half_width = 0.5 * math.sqrt(max(0.0, 1.0 - ((0.25 - up) / 0.25) ** 2))
-                else:
-                    half_width = 0.5 * ((1.0 - up) / 0.75) ** 0.9
-                body = 1.0 - smoothstep(half_width * 0.35, half_width + 0.02, abs(bent))
-                tongues = fbm(43, across * 3.0 + math.sin(angle) * 0.8, up * 4.0 - phase * 4.0, octaves=3)
-                alpha = body * smoothstep(0.2, 0.6, tongues + 0.7 * (1.0 - up))
-                hot = smoothstep(0.85, 0.05, up) * math.exp(-((bent / (0.6 * half_width + 0.05)) ** 2))
-                put(pixels, width, origin_x + x, origin_y + y, 1.0, 0.75 + 0.25 * hot, 0.45 + 0.55 * hot, alpha)
-    return width, height, pixels
-
-
 def leaf(size=64):
     pixels = new_image(size, size)
     for y in range(size):
@@ -243,26 +212,6 @@ def leaf(size=64):
                 shade = 0.7
             put(pixels, size, x, y, shade * 0.9, shade, shade * 0.8, alpha)
     return size, size, pixels
-
-
-def metal_shard(width=32, height=64, seed=11):
-    random_generator = random.Random(seed)
-    tip_offset = 0.2 * (random_generator.random() - 0.5)
-    pixels = new_image(width, height)
-    for y in range(height):
-        v = (y + 0.5) / height  # 0 = point (top), 1 = broken base
-        for x in range(width):
-            u = (x + 0.5) / width * 2.0 - 1.0
-            center = tip_offset * (1.0 - v)
-            half_width = 0.85 * v
-            base = 0.92 - 0.12 * u
-            edge_px = 2.0 / width
-            alpha = smoothstep(0.0, edge_px, half_width - abs(u - center)) * smoothstep(0.0, 2.0 / height, base - v)
-            facet = 0.75 if u < center else 0.45
-            glint = math.exp(-(((u - center) / 0.12) ** 2)) * (1.0 - v)
-            shade = min(1.0, facet + 0.6 * glint)
-            put(pixels, width, x, y, shade, shade, shade * 1.03, alpha)
-    return width, height, pixels
 
 
 def tiled_value_noise(seed, x, y, period):
@@ -437,9 +386,7 @@ TEXTURES = {
     "muzzle_flash.png": muzzle_flash,
     "debris_chunk.png": debris_chunk,
     "sparkle_star.png": sparkle_star,
-    "flame_4x4.png": flame_flipbook,
     "leaf.png": leaf,
-    "metal_shard.png": metal_shard,
     "soft_circle.png": soft_circle,
     "ring.png": ring,
     "explosion_4x4.png": explosion_flipbook,

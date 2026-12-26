@@ -204,6 +204,11 @@ void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
 }
 
 core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
+    const bool Capture = CaptureFrame || Impl->Config.EnableReadback;
+    return DrawFrame(Capture, Source, Capture ? rhi::FramePurpose::Unseen : rhi::FramePurpose::ForWindow);
+}
+
+core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, rhi::FramePurpose Purpose) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
         return core::Fail(core::ErrorCode::Internal, "the renderer is not initialized");
@@ -211,7 +216,7 @@ core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource S
     Impl->LastFrameCaptured = false;
 
     FrameState F{};
-    F.DoCapture = CaptureFrame || Impl->Config.EnableReadback;
+    F.DoCapture = Capture;
 
     Impl->ResizeSwapchainTargetsIfNeeded();
     Impl->ResizeViewportTargetsIfNeeded();
@@ -227,7 +232,7 @@ core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource S
     }
 
     rhi::CommandList Command;
-    core::Result<rhi::FrameStart> Start = Impl->RhiDevice.BeginFrame(Command);
+    core::Result<rhi::FrameStart> Start = Impl->RhiDevice.BeginFrame(Command, Purpose);
     if (!Start) {
         return core::Fail(std::move(Start).error());
     }
@@ -315,7 +320,8 @@ core::Result<void> Renderer::RenderUntilSettled() {
     ProbeGiState& Gi = Impl->ProbeGi;
     const auto Draw = [&](bool OnlyLight) -> core::Result<void> {
         Impl->DrawsOnlyLight = OnlyLight;
-        const core::Result<FrameDraw> Frame = RenderFrame(false);
+        const core::Result<FrameDraw> Frame =
+            DrawFrame(Impl->Config.EnableReadback, CaptureSource::Window, rhi::FramePurpose::Unseen);
         Impl->DrawsOnlyLight = false;
         if (!Frame) {
             return core::Fail(Frame.error());

@@ -178,6 +178,9 @@
     {
       "name": "value_keys",
       "components": {
+        "Button": {
+          "style": "editor_field"
+        },
         "ChildOf": {
           "parent": "value_editor"
         },
@@ -466,6 +469,9 @@
     {
       "name": "value_square",
       "components": {
+        "Button": {
+          "style": "editor_dim"
+        },
         "ChildOf": {
           "parent": "value_color"
         },
@@ -481,6 +487,9 @@
     {
       "name": "value_hue",
       "components": {
+        "Button": {
+          "style": "editor_dim"
+        },
         "ChildOf": {
           "parent": "value_color"
         },
@@ -497,6 +506,9 @@
     {
       "name": "value_alpha",
       "components": {
+        "Button": {
+          "style": "editor_dim"
+        },
         "ChildOf": {
           "parent": "value_color"
         },

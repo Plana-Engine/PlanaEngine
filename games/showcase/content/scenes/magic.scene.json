@@ -1,0 +1,1286 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "magic",
+  "entities": [
+    {
+      "name": "Nave",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/nave.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "MoonAndSky",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/night_sky.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-29.907806740668548, -156.97450799147197, 0]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/ground.prefab.json"
+        },
+        "Transform": {
+          "position": [0, -0.47, -24]
+        }
+      }
+    },
+    {
+      "name": "Mage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/mage.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0.55]
+        }
+      }
+    },
+    {
+      "name": "SpellHand",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/spell.prefab.json"
+        },
+        "SpellCaster": {
+          "body": "Mage"
+        },
+        "Transform": {
+          "position": [0, 1.35, 0]
+        }
+      }
+    },
+    {
+      "name": "Film",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/film.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "Brazier0",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/brazier.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.4, 0.55, -9]
+        }
+      }
+    },
+    {
+      "name": "Brazier1",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/brazier.prefab.json"
+        },
+        "Transform": {
+          "position": [7.4, 0.55, -18]
+        }
+      }
+    },
+    {
+      "name": "Brazier2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/brazier_behind_statue.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.4, 0.55, -27]
+        }
+      }
+    },
+    {
+      "name": "Brazier3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/brazier.prefab.json"
+        },
+        "Transform": {
+          "position": [7.4, 0.55, -27.5]
+        }
+      }
+    },
+    {
+      "name": "Brazier4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/brazier.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 0.55, 13]
+        }
+      }
+    },
+    {
+      "name": "Piece0",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_00.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.14131014639219902, 7.712239078819092, -27.823769149184226],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece1",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_01.prefab.json"
+        },
+        "Transform": {
+          "position": [1.461163400434007, 4.228315272064899, -27.26214338456972],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_02.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.1812187115598525, 4.999104365057379, -29.206856309311227],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_03.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.30186309614824725, 1.5902010383572205, -27.289711867582092],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_04.prefab.json"
+        },
+        "Transform": {
+          "position": [0.7925318785311203, 0.6336230295069746, -26.495289525101622],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece5",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_05.prefab.json"
+        },
+        "Transform": {
+          "position": [0.17351968436729448, 0.7178658878302524, -25.25029181926144],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece6",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_06.prefab.json"
+        },
+        "Transform": {
+          "position": [1.3839602530949402, 2.8833568198170334, -27.430146227174504],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_07.prefab.json"
+        },
+        "Transform": {
+          "position": [1.981283533879408, 0.7923839584868303, -27.54950340383129],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_08.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.710712656122847, 0.21887779235839844, -27.730789007918112],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_09.prefab.json"
+        },
+        "Transform": {
+          "position": [2.5815841220451317, 0.18441230058670044, -24.26055218215179],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece10",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_10.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.0035604853126687, 0.7582217542827298, -26.06232252253262],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece11",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_11.prefab.json"
+        },
+        "Transform": {
+          "position": [0.31673597559779676, 2.2994872610396677, -26.559972245376144],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece12",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_12.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.7614622213580795, 0.21596008207091896, -24.048050962399884],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece13",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_13.prefab.json"
+        },
+        "Transform": {
+          "position": [0.5873819577578371, 0.19554227590560913, -23.21830251130005],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece14",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_14.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.2692279944676904, 2.980637670949565, -27.500537419304415],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece15",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_15.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.718605218386835, 0.15869587659835815, -26.233444166425905],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece16",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_16.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.2040468737100656, 0.21110534834286737, -28.57711663550755],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece17",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_17.prefab.json"
+        },
+        "Transform": {
+          "position": [3.390726866156032, 0.24563580854613495, -27.32814723529304],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece18",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_18.prefab.json"
+        },
+        "Transform": {
+          "position": [0.559316128964419, 3.2632581500494733, -27.92033232869283],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece19",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_19.prefab.json"
+        },
+        "Transform": {
+          "position": [2.6644619745813913, 0.35461581845234624, -26.112675598270062],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece20",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_20.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.153098704810681, 0.21925240755081177, -25.045720922370776],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece21",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_21.prefab.json"
+        },
+        "Transform": {
+          "position": [0.46237475309471243, 0.5918206696827412, -28.199652480249128],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece22",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_22.prefab.json"
+        },
+        "Transform": {
+          "position": [2.156912419928902, 0.19119620323181152, -28.816080750200406],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece23",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_23.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.0270389008151615, 3.4745619158052277, -28.256542879195916],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece24",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_24.prefab.json"
+        },
+        "Transform": {
+          "position": [1.179868373351848, 0.45194407284984095, -24.29904013800914],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece25",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_25.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.0546876888565506, 0.5470362341215744, -27.522679189963874],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece26",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_26.prefab.json"
+        },
+        "Transform": {
+          "position": [2.158596244740988, 1.6164965868982244, -27.56744501621361],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece27",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_27.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.09918608937266975, 3.375663266103719, -28.317227435830585],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece28",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_28.prefab.json"
+        },
+        "Transform": {
+          "position": [0.6107670815970134, 2.119567313847979, -27.831994887853625],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece29",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_29.prefab.json"
+        },
+        "Transform": {
+          "position": [0.6897560161669245, 4.648600630654331, -28.13304895495672],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece30",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_30.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.0053471034611885, 5.269145483888542, -27.792008071184668],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece31",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_31.prefab.json"
+        },
+        "Transform": {
+          "position": [0.687171867509022, 5.592301870122811, -27.474601640151423],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece32",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_32.prefab.json"
+        },
+        "Transform": {
+          "position": [0.26595872147295596, 3.8670462067229683, -27.362062309897155],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece33",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_33.prefab.json"
+        },
+        "Transform": {
+          "position": [0.23176880727281857, 6.723699696027782, -28.0361641374158],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece34",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_34.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.020291108224331014, 4.872857693861809, -28.160598497547475],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece35",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_35.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.4203199218248385, 4.041241246295976, -28.376162566213967],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece36",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_36.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.7239115754946089, 3.9512885745990776, -27.661785747524643],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece37",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_37.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.25303168811438703, 5.80920554358976, -27.5924327151589],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece38",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_38.prefab.json"
+        },
+        "Transform": {
+          "position": [0.9124772429793666, 4.146513393561929, -28.02063846566879],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece39",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_39.prefab.json"
+        },
+        "Transform": {
+          "position": [0.6285935608584869, 4.945585316841752, -27.65334444694992],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece40",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_40.prefab.json"
+        },
+        "Transform": {
+          "position": [0.21385305471531652, 5.591555592780987, -28.332334180178254],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece41",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_41.prefab.json"
+        },
+        "Transform": {
+          "position": [0.3298320604829954, 6.389061192030341, -27.516403263890773],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece42",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_42.prefab.json"
+        },
+        "Transform": {
+          "position": [0.40114091074762126, 4.752289282090462, -28.248571910697894],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece43",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_43.prefab.json"
+        },
+        "Transform": {
+          "position": [0.13829229946543298, 4.272682360992085, -27.742105401583572],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece44",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_44.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5862180836295723, 4.616249573742212, -28.382603820150102],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece45",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_45.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.41404566814415406, 4.801189363262991, -28.52381774279512],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece46",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_46.prefab.json"
+        },
+        "Transform": {
+          "position": [0.8160398817700458, 5.222839661791038, -28.070837022180456],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece47",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_47.prefab.json"
+        },
+        "Transform": {
+          "position": [0.7496632188552137, 6.154189519060028, -28.071204832033697],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece48",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_48.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.2450704965222112, 5.034631515643502, -28.338503629468537],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece49",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_49.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.675066283614369, 6.369739981770978, -27.812482848575936],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece50",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_50.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5850106853338523, 4.302616993437801, -28.083978395349604],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece51",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_51.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.24656120987843994, 6.0287739641573985, -28.02944050714568],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece52",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_52.prefab.json"
+        },
+        "Transform": {
+          "position": [0.9793648772100978, 5.190915341581153, -27.201186761940896],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece53",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_53.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.2709713100190921, 5.7411707597354695, -28.538856514145373],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece54",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_54.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.245584479420144, 4.390816659093691, -28.742620684791103],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece55",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_55.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.4916255582681748, 4.4299537770854815, -27.587004740039596],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece56",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_56.prefab.json"
+        },
+        "Transform": {
+          "position": [0.47511665152903954, 4.111739950201743, -28.02046791237811],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece57",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_57.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5575588774729195, 4.577395576360589, -29.37273847098387],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece58",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_58.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5353868951577732, 6.239005344525673, -28.437246319125993],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece59",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_59.prefab.json"
+        },
+        "Transform": {
+          "position": [0.16033502486705936, 5.148062512349513, -28.356922377144446],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece60",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_60.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.31695897631941833, 5.275941111596218, -28.512614001677715],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece61",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_61.prefab.json"
+        },
+        "Transform": {
+          "position": [0.17270134535422518, 5.197362747840836, -27.903531889947505],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece62",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_62.prefab.json"
+        },
+        "Transform": {
+          "position": [0.05214602290128696, 4.41440968969742, -28.370378825479218],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece63",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_63.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.4964410981630427, 5.0376781248209666, -28.074724882081878],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece64",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_64.prefab.json"
+        },
+        "Transform": {
+          "position": [0.6168229020400683, 5.022958078512172, -28.391872305766892],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece65",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_65.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.19127110989046037, 5.469414692498681, -28.159797675025654],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece66",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_66.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.7625824733508203, 5.7455804292121035, -28.124753853191347],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece67",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_67.prefab.json"
+        },
+        "Transform": {
+          "position": [0.6871721600884251, 5.570568715651519, -28.42504687779417],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece68",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_68.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.12451972739356167, 7.212355965805358, -28.264149565952962],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece69",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_69.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.0959921785945599, 4.853308698454036, -27.685204886633198],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece70",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_70.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.7187518662429013, 4.535138441931909, -29.031409473598377],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece71",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_71.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.3394032452445448, 5.4688825575887865, -28.79503839988123],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece72",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_72.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.8768674428378054, 5.9442513495214655, -27.590633358214376],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece73",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_73.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.333306152917789, 4.937289478311287, -27.643193243603285],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece74",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_74.prefab.json"
+        },
+        "Transform": {
+          "position": [0.573620410490059, 4.391790341749066, -28.286391890989975],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece75",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_75.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.9977068064087515, 4.990621021683344, -29.797756255920653],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece76",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_76.prefab.json"
+        },
+        "Transform": {
+          "position": [0.4343447110081586, 5.722302675983453, -28.027213880756126],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece77",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_77.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.04628626818825177, 4.795404550765571, -28.49668269676107],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece78",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_78.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.6939219423113661, 5.223198468829792, -28.47774424339671],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece79",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_79.prefab.json"
+        },
+        "Transform": {
+          "position": [0.3888634225964777, 6.015695263683368, -28.458947858997504],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Piece80",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_80.prefab.json"
+        },
+        "Transform": {
+          "position": [0.2479081317611298, 3.9944506195617375, -28.26790151879038],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    },
+    {
+      "name": "Slab0",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_00.prefab.json"
+        },
+        "Transform": {
+          "position": [4.415, -0.087, -29.854]
+        }
+      }
+    },
+    {
+      "name": "Slab1",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_01.prefab.json"
+        },
+        "Transform": {
+          "position": [4.89, -0.071, -24.458]
+        }
+      }
+    },
+    {
+      "name": "Slab2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_02.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.406, -0.089, -29.554]
+        }
+      }
+    },
+    {
+      "name": "Slab3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_03.prefab.json"
+        },
+        "Transform": {
+          "position": [-5.599, -0.075, -25.806]
+        }
+      }
+    },
+    {
+      "name": "Slab4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_04.prefab.json"
+        },
+        "Transform": {
+          "position": [4.023, -0.093, -27.884]
+        }
+      }
+    },
+    {
+      "name": "Slab5",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_05.prefab.json"
+        },
+        "Transform": {
+          "position": [1.143, -0.088, -30.359]
+        }
+      }
+    },
+    {
+      "name": "Slab6",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_06.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.889, -0.092, -28.108]
+        }
+      }
+    },
+    {
+      "name": "Slab7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_07.prefab.json"
+        },
+        "Transform": {
+          "position": [3.326, -0.086, -22.729]
+        }
+      }
+    },
+    {
+      "name": "Slab8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_08.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.521, -0.074, -29.577]
+        }
+      }
+    },
+    {
+      "name": "Slab9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_09.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.824, -0.081, -23.986]
+        }
+      }
+    },
+    {
+      "name": "Slab10",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_10.prefab.json"
+        },
+        "Transform": {
+          "position": [5.525, -0.095, -25.816]
+        }
+      }
+    },
+    {
+      "name": "Slab11",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_11.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.815, -0.074, -26.748]
+        }
+      }
+    },
+    {
+      "name": "Slab12",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_12.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.232, -0.087, -31.755]
+        }
+      }
+    },
+    {
+      "name": "Slab13",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_13.prefab.json"
+        },
+        "Transform": {
+          "position": [2.268, -0.098, -29.284]
+        }
+      }
+    },
+    {
+      "name": "Slab14",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_14.prefab.json"
+        },
+        "Transform": {
+          "position": [3.108, -0.077, -30.224]
+        }
+      }
+    },
+    {
+      "name": "Slab15",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_15.prefab.json"
+        },
+        "Transform": {
+          "position": [2.655, -0.089, -26.09]
+        }
+      }
+    },
+    {
+      "name": "Slab16",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_16.prefab.json"
+        },
+        "Transform": {
+          "position": [5.172, -0.097, -28.029]
+        }
+      }
+    }
+  ]
+}

@@ -92,14 +92,15 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     const bool RigWantsLock = gameplay::WantsMouseLock(Self->ActiveWorld) && !Self->SimulationInputSuppressed &&
-        !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
+        !Self->ViewerCamera.Enabled && !Self->SimulationPaused && !IsGamePaused() && !Self->UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             PlatformRef.UnlockMouse();
         }
         return;
     }
-    if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+    if (!RigWantsLock || Input.ForGame || !Self->FreeCameraEnabled ||
+        !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
     if (!PlatformRef.LockMouse()) {
@@ -179,6 +180,10 @@ void Runtime::RequestSimulationStep(u32 Ticks) noexcept {
     Self->PendingSimulationSteps += std::min(Ticks, Room);
 }
 
+void Runtime::DropSimulationSteps() noexcept {
+    Self->PendingSimulationSteps = 0;
+}
+
 u32 Runtime::GetPendingSimulationSteps() const noexcept {
     return Self->PendingSimulationSteps;
 }
@@ -195,8 +200,8 @@ const core::LogHistory& Runtime::GetLogHistory() const noexcept {
     return Self->Logs;
 }
 
-const std::map<std::string, std::string>& Runtime::GetReloadFailures() const noexcept {
-    return Self->ReloadFailures;
+const std::map<std::string, std::string>& Runtime::GetFileProblems() const noexcept {
+    return Self->FileProblems;
 }
 
 const std::string& Runtime::GetLoadedScenePath() const noexcept {
