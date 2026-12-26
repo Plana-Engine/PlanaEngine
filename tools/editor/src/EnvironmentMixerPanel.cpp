@@ -129,6 +129,7 @@ void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
         );
         Rows.Items[First].Note =
             OnlyPreview ? Editor.Translate("editor.env_mixer.preview_only") : EntityLabel(WorldRef, Look.Entity);
+        Rows.OfferReset(First, ReadStartValues(WorldRef, Look.Entity, **Pool));
         ShowEntityLinks(Editor, Rows, First);
         MarkUnsavedFields(Editor, Rows, First);
     }

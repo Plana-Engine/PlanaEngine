@@ -11,6 +11,14 @@ namespace plana::render::pipeline_recipes {
 std::vector<ShaderRecipe> SceneShaderRecipes() {
     return {
         Stage(
+            "BlendPoses",
+            "BlendPoses.slang",
+            "ComputeMain",
+            ShaderStage::Compute,
+            "BlendPosesCS",
+            &Shaders::BlendPosesCs
+        ),
+        Stage(
             "DeformMesh",
             "DeformMesh.slang",
             "ComputeMain",
@@ -241,6 +249,13 @@ void AddShadowPipelines(std::vector<PipelineRecipe>& Out) {
 std::vector<PipelineRecipe> ScenePipelineRecipes() {
     std::vector<PipelineRecipe> Out;
 
+    Out.push_back(Compute("BlendPosesPipeline", &Pipes::BlendPosesPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.BlendPosesCs,
+            .PushConstantBytes = sizeof(BlendPosesPushConstants),
+            .DebugName = "BlendPosesPipeline",
+        };
+    }));
     Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
             .ComputeShader = S.DeformMeshCs,

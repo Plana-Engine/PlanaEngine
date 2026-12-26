@@ -549,9 +549,18 @@ struct GpuDeformedVertex {
     u32 OutlineNormal = 0;
 };
 
-// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
-// buffer.
+struct BlendPosesPushConstants {
+    u32 FromBufferBindless = InvalidBindlessIndex;
+    u32 ToBufferBindless = InvalidBindlessIndex;
+    u32 OutputBufferBindless = InvalidBindlessIndex;
+    u32 OutputBase = 0;
+    u32 MatrixCount = 0;
+    f32 Alpha = 1.0f;
+};
+
 struct DeformPushConstants {
+    u32 JobBufferBindless = InvalidBindlessIndex;
+    u32 FirstJob = 0;
     u32 VertexBufferBindless = InvalidBindlessIndex;
     u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
     u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
@@ -559,6 +568,11 @@ struct DeformPushConstants {
     u32 BonePaletteBufferBindless = InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
     u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
+};
+
+// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
+// buffer.
+struct GpuDeformJob {
     u32 SourceVertexBase = 0;
     u32 OutputVertexBase = 0;
     u32 DeformedVertexBase = 0;
@@ -874,7 +888,7 @@ struct TaaPushConstants {
     u32 PreviousHistoryBindless = 0;
     u32 VelocityBindless = 0;
     u32 DepthBindless = 0;
-    u32 ResetHistory = 0;
+    u32 HistoryFrames = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 BlendFactor = 0.10f;
     u32 ReactiveBindless = InvalidBindlessIndex;

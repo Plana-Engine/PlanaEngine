@@ -4,7 +4,6 @@ add_library(plana_core STATIC
     src/Assert.cpp
     src/BinaryCodec.cpp
     src/BitStream.cpp
-    src/BuildInfo.cpp
     src/CanonicalJson.cpp
     src/FieldCodec.cpp
     src/FramePacer.cpp
@@ -49,22 +48,4 @@ if(PLANA_ENABLE_TRACY)
     )
 endif()
 
-set(PLANA_BUILD_COMMIT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildCommitGenerated.h")
-execute_process(
-    COMMAND "${CMAKE_COMMAND}"
-        "-DPLANA_REPO_DIR=${PROJECT_SOURCE_DIR}"
-        "-DPLANA_OUTPUT_FILE=${PLANA_BUILD_COMMIT_HEADER}"
-        -P "${PROJECT_SOURCE_DIR}/cmake/WriteBuildCommit.cmake"
-)
-add_custom_target(plana_build_commit
-    COMMAND "${CMAKE_COMMAND}"
-        "-DPLANA_REPO_DIR=${PROJECT_SOURCE_DIR}"
-        "-DPLANA_OUTPUT_FILE=${PLANA_BUILD_COMMIT_HEADER}"
-        -P "${PROJECT_SOURCE_DIR}/cmake/WriteBuildCommit.cmake"
-    BYPRODUCTS "${PLANA_BUILD_COMMIT_HEADER}"
-    COMMENT "Refreshing build commit"
-    VERBATIM
-)
-add_dependencies(plana_core plana_build_commit plana_build_start)
-target_include_directories(plana_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_compile_definitions(plana_core PRIVATE "PLANA_BUILD_CONFIG=\"$<CONFIG>\"")
+add_dependencies(plana_core plana_build_start)

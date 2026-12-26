@@ -49,7 +49,8 @@ public:
     };
 
     // Schema is particle_inspect's; Textures are the paths a texture value offers.
-    void Open(const core::Json& Schema, std::vector<std::string> Textures);
+    void Open(const core::Json& Schema, const std::vector<std::string>& Textures);
+    void OfferTextures(const std::vector<std::string>& Textures);
     [[nodiscard]] bool IsOpen() const noexcept {
         return !Sections.empty();
     }
@@ -74,7 +75,7 @@ public:
 
     // The modules and render options the emitter does not have and its renderer can take.
     [[nodiscard]] std::vector<Addition> ListAdditions(const core::Json& Effect, std::string_view Emitter) const;
-    [[nodiscard]] static Addition MakeNewEmitter(const core::Json& Effect);
+    [[nodiscard]] static Addition MakeNewEmitter(const core::Json& Effect, std::string_view CopyOf = {});
 
 private:
     struct Value {
@@ -87,11 +88,14 @@ private:
         std::vector<std::string> Renderers;
     };
     struct ScaleDrag {
+        FieldRowSource Row;
         f32 StartFraction = 0.0f;
+        f32 Fraction = 0.0f;
         core::Json Start;
     };
 
-    [[nodiscard]] static Section ReadSection(const core::Json& Schema, const std::vector<std::string>& Textures);
+    [[nodiscard]] static Section ReadSection(const core::Json& Schema);
+    [[nodiscard]] f32 FindDragFraction(const FieldRowSource& Row) const;
     void AddSectionRows(
         const std::string& Name,
         const ParticleValuePlace& Place,

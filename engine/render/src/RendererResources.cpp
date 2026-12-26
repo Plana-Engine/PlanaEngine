@@ -71,7 +71,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     DestroyScreenReflectionTargets();
     DestroyBloomChain(Targets.BloomChain);
     DestroyBloomChain(Targets.DiffusionChain);
-    Targets.TaaHistoryValid = false;
+    Targets.TaaHistoryFrames = 0;
     CameraHistory.HasPreviousCamera = false;
 
     bool AllCreated = Targets.ViewportColor.Create(

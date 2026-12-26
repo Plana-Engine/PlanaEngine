@@ -160,6 +160,8 @@ public:
     [[nodiscard]] u32 GetViewportBindlessTextureIndex() const noexcept;
 
     void SetSelectedEntityIds(std::vector<u64> EntityIds);
+    // Things that move in play leave the reflection probes as they are, so an edit of the scene asks for new ones.
+    void RecaptureReflectionProbes() noexcept;
 
     [[nodiscard]] core::Result<FrameDraw> RenderFrame(
         bool CaptureFrame = false,
@@ -183,6 +185,8 @@ public:
 
     [[nodiscard]] std::string GetShaderDirectory() const;
     ShaderReloadResult ReloadShaders();
+    // The content paths of those drawn since the renderer started.
+    [[nodiscard]] std::vector<std::string> ListCustomSurfaceShaders() const;
 
     [[nodiscard]] core::Json Inspect() const;
 

@@ -1,6 +1,11 @@
+#include <algorithm>
+#include <format>
+#include <map>
 #include <ranges>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "RendererState.h"
 
@@ -37,6 +42,10 @@ rhi::GraphicsPipelineDescription CustomNormalRoughnessDescription(rhi::Format De
     };
 }
 
+[[nodiscard]] std::vector<u64> HashCodeOf(std::span<const LoadedShader> Loaded) {
+    return std::ranges::to<std::vector>(Loaded | std::views::transform(&LoadedShader::HashCode));
+}
+
 }  // namespace
 
 const RendererPipelines& Renderer::ImplState::SelectSurfacePipelines() {
@@ -63,34 +72,52 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
     auto& Variants = CustomSurfacePipelines[HasDebugViews ? 1u : 0u];
     auto Found = Variants.find(ShaderPath);
     if (Found == Variants.end()) {
+        const std::vector<LoadedShader> Loaded = ShaderFiles.LoadCustomSurface(ShaderPath);
         Found =
-            Variants.emplace(std::string(ShaderPath), CreateCustomSurfacePipelines(ShaderPath, HasDebugViews)).first;
+            Variants.emplace(std::string(ShaderPath), CreateCustomSurfacePipelines(ShaderPath, HasDebugViews, Loaded))
+                .first;
     }
-    return Found->second.Failed ? nullptr : &Found->second;
+    return Found->second.Failures.empty() ? &Found->second : nullptr;
 }
 
 CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
     std::string_view ShaderPath,
-    bool HasDebugViews
+    bool HasDebugViews,
+    std::span<const LoadedShader> Loaded
 ) {
-    CustomSurfacePipelineSet Set;
-    const auto Create = [&](const char* EntryPoint, rhi::GraphicsPipelineDescription Description) {
-        CustomSurfacePassPipelines Created;
-        std::string Diagnostics;
-        const std::vector<u32> Spirv = ShaderFiles.LoadCustomSurface(ShaderPath, EntryPoint, Diagnostics);
-        if (Spirv.empty()) {
-            PLANA_LOG_ERROR("Custom surface shader '{}' has no usable {}: {}", ShaderPath, EntryPoint, Diagnostics);
-            Set.Failed = true;
-            return Created;
+    CustomSurfacePipelineSet Set{.CodeHashes = HashCodeOf(Loaded), .VertexShader = Shaders.PbrVs};
+    const auto Fail = [&Set](std::string Failure) {
+        PLANA_LOG_ERROR("{}", Failure);
+        Set.Failures += Failure + '\n';
+    };
+    std::vector<rhi::GraphicsPipelineDescription> Descriptions;
+    std::vector<rhi::GraphicsPipelineHandle*> Slots;
+    const auto Request = [&](CustomSurfacePassPipelines& Pass,
+                             std::string_view EntryPoint,
+                             rhi::GraphicsPipelineDescription Description) {
+        const auto Index = static_cast<usize>(
+            std::ranges::find(CustomSurfaceEntryPoints, EntryPoint) - CustomSurfaceEntryPoints.begin()
+        );
+        const LoadedShader& Shader = Loaded[Index];
+        if (Shader.Spirv.empty()) {
+            Fail(
+                std::format(
+                    "Custom surface shader '{}' has no usable {}: {}",
+                    ShaderPath,
+                    EntryPoint,
+                    Shader.Diagnostics
+                )
+            );
+            return;
         }
-        Created.FragmentShader = RhiDevice.CreateShader(
-            Spirv,
+        Pass.FragmentShader = RhiDevice.CreateShader(
+            Shader.Spirv,
             rhi::ShaderStage::Fragment,
             EntryPoint,
             std::format("CustomSurface{}({})", EntryPoint, ShaderPath)
         );
         Description.VertexShader = Shaders.PbrVs;
-        Description.FragmentShader = Created.FragmentShader;
+        Description.FragmentShader = Pass.FragmentShader;
         Description.VertexAttributes = CustomSurfaceVertexAttributes();
         Description.VertexStrideBytes = sizeof(asset::PbrStaticVertex);
         Description.DepthTestEnable = true;
@@ -98,38 +125,69 @@ CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
         Description.PushConstantBytes = sizeof(PbrPushConstants);
         Description.Cull = rhi::CullMode::Back;
         Description.DebugName = std::format("CustomSurface{}Single({})", EntryPoint, ShaderPath);
-        Created.SingleSided = RhiDevice.CreateGraphicsPipeline(Description);
+        Descriptions.push_back(Description);
+        Slots.push_back(&Pass.SingleSided);
         Description.Cull = rhi::CullMode::None;
         Description.DebugName = std::format("CustomSurface{}Double({})", EntryPoint, ShaderPath);
-        Created.DoubleSided = RhiDevice.CreateGraphicsPipeline(Description);
-        if (!Created.SingleSided.IsValid() || !Created.DoubleSided.IsValid()) {
-            PLANA_LOG_ERROR("Custom surface shader '{}' failed to create pipelines for {}", ShaderPath, EntryPoint);
-            Set.Failed = true;
-        }
-        return Created;
+        Descriptions.push_back(std::move(Description));
+        Slots.push_back(&Pass.DoubleSided);
     };
-    Set.Opaque = Create("FragmentMain", CustomLitDescription(false, HasDebugViews));
-    Set.OpaqueWithoutToon = Create("FragmentMainWithoutToon", CustomLitDescription(false, HasDebugViews));
-    Set.Transparent = Create("FragmentMainTransparent", CustomLitDescription(true, HasDebugViews));
-    Set.NormalRoughness =
-        Create("FragmentMainNormalRoughness", CustomNormalRoughnessDescription(rhi::Format::D32FloatS8Uint));
-    Set.GlassNormalRoughness =
-        Create("FragmentMainGlassNormalRoughness", CustomNormalRoughnessDescription(rhi::Format::D32Float));
+    Request(Set.Opaque, "FragmentMain", CustomLitDescription(false, HasDebugViews));
+    Request(Set.OpaqueWithoutToon, "FragmentMainWithoutToon", CustomLitDescription(false, HasDebugViews));
+    Request(Set.Transparent, "FragmentMainTransparent", CustomLitDescription(true, HasDebugViews));
+    Request(
+        Set.NormalRoughness,
+        "FragmentMainNormalRoughness",
+        CustomNormalRoughnessDescription(rhi::Format::D32FloatS8Uint)
+    );
+    Request(
+        Set.GlassNormalRoughness,
+        "FragmentMainGlassNormalRoughness",
+        CustomNormalRoughnessDescription(rhi::Format::D32Float)
+    );
+    const rhi::PipelineHandles Made = RhiDevice.CreatePipelines(Descriptions, {});
+    for (usize Index = 0; Index < Slots.size(); ++Index) {
+        *Slots[Index] = Made.Graphics[Index];
+        if (!Made.Graphics[Index].IsValid()) {
+            Fail(
+                std::format("Custom surface shader '{}' failed to create {}", ShaderPath, Descriptions[Index].DebugName)
+            );
+        }
+    }
     return Set;
 }
 
-void Renderer::ImplState::DestroySurfaceVariants() {
-    PipelineRecipes.DestroyPipelines(RhiDevice, DebugViewPipelines);
-    DebugViewPipelinesReady.reset();
-    for (const CustomSurfacePipelineSet& Set : CustomSurfacePipelines | std::views::join | std::views::values) {
-        for (const CustomSurfacePassPipelines& Pass :
-             {Set.Opaque, Set.OpaqueWithoutToon, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
-            RhiDevice.DestroyGraphicsPipeline(Pass.SingleSided);
-            RhiDevice.DestroyGraphicsPipeline(Pass.DoubleSided);
-            RhiDevice.DestroyShader(Pass.FragmentShader);
+std::string Renderer::ImplState::ReloadCustomSurfacePipelines() {
+    std::map<std::string_view, std::vector<LoadedShader>> LoadedByPath;
+    std::string Failures;
+    for (const bool HasDebugViews : {false, true}) {
+        for (auto& [Path, Set] : CustomSurfacePipelines[HasDebugViews ? 1u : 0u]) {
+            const auto [Loaded, IsNew] = LoadedByPath.try_emplace(Path);
+            if (IsNew) {
+                Loaded->second = ShaderFiles.LoadCustomSurface(Path);
+            }
+            if (Set.Failures.empty() && Set.CodeHashes == HashCodeOf(Loaded->second) &&
+                Set.VertexShader == Shaders.PbrVs) {
+                continue;
+            }
+            CustomSurfacePipelineSet Fresh = CreateCustomSurfacePipelines(Path, HasDebugViews, Loaded->second);
+            Failures += Fresh.Failures;
+            if (Fresh.Failures.empty()) {
+                std::swap(Set, Fresh);
+            }
+            DestroyCustomSurfacePipelines(Fresh);
         }
     }
-    CustomSurfacePipelines = {};
+    return Failures;
+}
+
+void Renderer::ImplState::DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set) {
+    for (const CustomSurfacePassPipelines& Pass :
+         {Set.Opaque, Set.OpaqueWithoutToon, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
+        RhiDevice.DestroyGraphicsPipeline(Pass.SingleSided);
+        RhiDevice.DestroyGraphicsPipeline(Pass.DoubleSided);
+        RhiDevice.DestroyShader(Pass.FragmentShader);
+    }
 }
 
 rhi::GraphicsPipelineHandle Renderer::ImplState::OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw) {

@@ -116,7 +116,7 @@ TEST_CASE("An enormous body is still made and pushed", "[physics][limits]") {
     Scene.World.SendRequest(
         physics::SetBodyVelocityRequest{
             .Target = Scene.World.MakeRef(Scene.Entity),
-            .LinearVelocityMps = {2.0f, 0.0f, 0.0f},
+            .LinearVelocityMps = core::Vec3{2.0f, 0.0f, 0.0f},
         }
     );
     CHECK(Scene.Step().LinearVelocityMps.x == Catch::Approx(2.0f));

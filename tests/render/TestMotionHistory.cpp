@@ -18,8 +18,14 @@ namespace {
 // Fills this extraction's palettes with one pose.
 void DrawPose(render::MotionHistoryCache& History, u64 PoseKey, const std::vector<core::Mat4>& Bones) {
     const std::shared_ptr<render::BonePaletteList> Palettes = History.TakeBonePalettes();
-    Palettes->Slices = {render::BonePaletteSlice{.PoseKey = PoseKey, .Count = static_cast<u32>(Bones.size())}};
+    static u64 LastRevision = 0;
+    Palettes->Slices = {render::BonePaletteSlice{
+        .PoseKey = PoseKey,
+        .Revision = ++LastRevision,
+        .Count = static_cast<u32>(Bones.size())
+    }};
     Palettes->Matrices = Bones;
+    History.RecordPoses({.From = Palettes, .To = Palettes});
 }
 
 }  // namespace
@@ -30,7 +36,7 @@ TEST_CASE("Motion history only advances on committed extractions", "[render][taa
     History.BeginExtraction();
     render::RenderObject First = MakeObject(1.0);
     History.TrackObject(First, 0u);
-    CHECK(History.GetPreviousBonePalettes() == nullptr);
+    CHECK(History.GetPreviousPoses().To == nullptr);
     DrawPose(History, 42u, std::vector<core::Mat4>(2u, core::Mat4{2.0f}));
     History.RecordMorphWeights(42u, {render::MotionMorphWeight{.MorphTargetName = "blink", .Weight = 0.25f}});
     History.Commit();
@@ -54,12 +60,12 @@ TEST_CASE("Motion history only advances on committed extractions", "[render][taa
     REQUIRE(PreviousMorphs->size() == 1u);
     CHECK((*PreviousMorphs)[0].Weight == 0.25f);
 
-    REQUIRE(History.GetPreviousBonePalettes() != nullptr);
-    const render::BonePaletteSlice* const PreviousPose = History.GetPreviousBonePalettes()->Find(42u);
+    REQUIRE(History.GetPreviousPoses().To != nullptr);
+    const render::BonePaletteSlice* const PreviousPose = History.GetPreviousPoses().To->Find(42u);
     REQUIRE(PreviousPose != nullptr);
     CHECK(PreviousPose->Count == 2u);
-    CHECK(History.GetPreviousBonePalettes()->Matrices[0][0][0] == 2.0f);
-    CHECK(History.GetPreviousBonePalettes()->Find(43u) == nullptr);
+    CHECK(History.GetPreviousPoses().To->Matrices[0][0][0] == 2.0f);
+    CHECK(History.GetPreviousPoses().To->Find(43u) == nullptr);
     History.Commit();
 
     History.BeginExtraction();
@@ -73,7 +79,7 @@ TEST_CASE("Motion history only advances on committed extractions", "[render][taa
     History.TrackObject(AfterClear, 0u);
     CHECK_FALSE(AfterClear.HasPreviousTransform);
     CHECK(History.FindPreviousMorphWeights(42u) == nullptr);
-    CHECK(History.GetPreviousBonePalettes() == nullptr);
+    CHECK(History.GetPreviousPoses().To == nullptr);
 }
 
 TEST_CASE("Bone palettes are filled again only when no scene holds them", "[render][taa]") {
@@ -82,7 +88,7 @@ TEST_CASE("Bone palettes are filled again only when no scene holds them", "[rend
         History.BeginExtraction();
         DrawPose(History, 42u, {core::Mat4{Value}});
         History.Commit();
-        return History.GetPreviousBonePalettes();
+        return History.GetPreviousPoses().To;
     };
     const std::shared_ptr<const render::BonePaletteList> HeldByScene = ExtractPose(1.0f);
     const render::BonePaletteList* const Second = ExtractPose(2.0f).get();

@@ -209,6 +209,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   파일·소리 출력·화면처럼 다음 틱의 결과를 바꾸지 않는 서비스만 타입에 `OutsideSimulation`을 적어 예외가 됩니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
   `.ReadOnlyNotSaved()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
+  엔진 모듈만 쓰는 런타임 컴포넌트는 세이브에 들어가지 않습니다.
+  플레이 진행이라 돌아와야 하면(`KinematicMover`의 원래 자세와 하던 움직임) `MarkSavedInGame()`으로 등록합니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르거나 동시에 켤 수 있는 기능이면 나누고, 여럿 중 하나는 enum 필드입니다.
   골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `CastShadows`).
@@ -391,6 +393,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
   응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `components`·`schemas`, `engine_state`의 부분 이름).
+- **배치 알림** (`placement_problems`): 에이전트가 `entity_spawn`·`prefab_spawn`·`entity_patch`로 무언가를 놓거나 옮기면, 떠 있는 높이와 겹친 상대, 빠져나올 최단 이동을 같은 응답에 싣습니다.
+  일부러 띄우거나 묻는 것도 많으므로 막거나 옮기지 않고 알리기만 합니다.
+  사람은 화면에서 보므로 재지 않습니다.
 - **되돌리기**: 사람과 에이전트의 편집이 `agent::UndoStack` 하나에 시간순으로 쌓이고 명령 하나가 한 칸입니다(드래그와 AI 답변 하나는 묶음).
   편집 명령(`EditorCommandKind::Edit`)은 월드 대신 `WorldEditor`만 받고, 드래그 중인지 확인하기, 되돌리기 기록, 변경 세트, 전역 좌표 갱신은 `WorldEditor`가 합니다.
   에이전트는 자기 편집만 되돌립니다.

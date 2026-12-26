@@ -196,6 +196,38 @@ TEST_CASE("A playing sequence preview moves only the cutscene, and its last pict
     CHECK(Test.IsShotCameraActive());
 }
 
+TEST_CASE("A cutscene follows edits of its start until play begins", "[runtime][sequence]") {
+    CutsceneEditor Test(CameraOnlyText);
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Player = Test.Find("Cutscene");
+    const auto PlayOnStart = [&](bool On) {
+        World.Get<world::SequencePlayerComponent>(Player).PlayOnStart = On;
+        REQUIRE(Test.Engine.StepFrames(1) == 1u);
+        return World.Get<world::SequencePlayerRuntimeComponent>(Player).Started;
+    };
+    CHECK(PlayOnStart(true));
+    CHECK_FALSE(PlayOnStart(false));
+    Test.Engine.SetSimulationPaused(false);
+    REQUIRE(Test.Engine.StepFrames(3) == 3u);
+    CHECK_FALSE(World.Get<world::SequencePlayerRuntimeComponent>(Player).Started);
+}
+
+TEST_CASE("Another sequence plays from its own start", "[runtime][sequence]") {
+    CutsceneEditor Test(CameraOnlyText);
+    Test.Write("sequences/other.sequence.json", CameraOnlyText);
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Player = Test.Find("Cutscene");
+    World.Get<world::SequencePlayerComponent>(Player).PlayOnStart = true;
+    Test.Engine.SetSimulationPaused(false);
+    REQUIRE(Test.Engine.StepFrames(20) == 20u);
+    CHECK(World.Get<world::SequencePlayerRuntimeComponent>(Player).TimeSec > 0.2f);
+    World.Get<world::SequencePlayerComponent>(Player).Sequence =
+        core::SequencePath("game://sequences/other.sequence.json");
+    REQUIRE(Test.Engine.StepFrames(1) == 1u);
+    CHECK(World.Get<world::SequencePlayerRuntimeComponent>(Player).TimeSec < 0.1f);
+    CHECK(World.Get<world::SequencePlayerRuntimeComponent>(Player).Playing);
+}
+
 TEST_CASE("Play after a sequence preview starts from the scene, not from the previewed moment", "[runtime][sequence]") {
     CutsceneEditor Test;
     Test.Show(1.5);

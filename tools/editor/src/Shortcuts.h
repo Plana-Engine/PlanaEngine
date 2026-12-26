@@ -35,7 +35,6 @@ struct KeyChord {
 [[nodiscard]] std::optional<KeyChord> FindPressedChord(const platform::InputFrame& Input);
 // A key that types text or moves something by itself: no Ctrl or Alt, and not a function key.
 [[nodiscard]] bool IsPlainChord(KeyChord Chord);
-[[nodiscard]] bool IsModifierKey(platform::KeyCode Key) noexcept;
 // A chord that a text field with the focus uses itself; it has something to take back once it holds text.
 [[nodiscard]] bool IsTextFieldChord(KeyChord Chord, bool HoldsText, bool HasUndoneTyping);
 // True on the frame the chord is pressed. Exact modifiers: F5 does not fire while Ctrl is held.
@@ -92,6 +91,12 @@ enum class ShortcutCommand : u8 {
     ViewDetailLighting,
     ViewLightingOnly,
     ViewLightComplexity,
+    ViewPerspective,
+    ViewTop,
+    ViewFront,
+    ViewSide,
+    SnapToFloor,
+    ToggleHidden,
 };
 
 // The headings of the key list in Editor Preferences, in their order.
@@ -122,7 +127,7 @@ struct EditorShortcut {
 // lists it. Add an Editor key here, never as a bare key check. While a text box has the focus its own keys
 // (IsTextFieldChord) stay with it. Only rows marked InDialog work while a dialog is open, and only rows marked
 // WhileGameHasInput while the game plays with the input: every other key, function keys included, is then the game's.
-inline constexpr std::array<EditorShortcut, 43> EditorShortcuts = {{
+inline constexpr std::array<EditorShortcut, 49> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowHelp,
      .Name = "show_help",
      .Group = ShortcutGroup::General,
@@ -352,6 +357,36 @@ inline constexpr std::array<EditorShortcut, 43> EditorShortcuts = {{
      .Group = ShortcutGroup::View,
      .Chord = {.Key = platform::KeyCode::Digit7, .Alt = true},
      .Action = "editor.shortcut.view_light_complexity"},
+    {.Command = ShortcutCommand::ViewPerspective,
+     .Name = "view_perspective",
+     .Group = ShortcutGroup::View,
+     .Chord = {.Key = platform::KeyCode::KeyG, .Alt = true},
+     .Action = "editor.shortcut.view_perspective"},
+    {.Command = ShortcutCommand::ViewTop,
+     .Name = "view_top",
+     .Group = ShortcutGroup::View,
+     .Chord = {.Key = platform::KeyCode::KeyJ, .Alt = true},
+     .Action = "editor.shortcut.view_top"},
+    {.Command = ShortcutCommand::ViewFront,
+     .Name = "view_front",
+     .Group = ShortcutGroup::View,
+     .Chord = {.Key = platform::KeyCode::KeyH, .Alt = true},
+     .Action = "editor.shortcut.view_front"},
+    {.Command = ShortcutCommand::ViewSide,
+     .Name = "view_side",
+     .Group = ShortcutGroup::View,
+     .Chord = {.Key = platform::KeyCode::KeyK, .Alt = true},
+     .Action = "editor.shortcut.view_side"},
+    {.Command = ShortcutCommand::SnapToFloor,
+     .Name = "snap_to_floor",
+     .Group = ShortcutGroup::Edit,
+     .Chord = {.Key = platform::KeyCode::End},
+     .Action = "editor.shortcut.snap_to_floor"},
+    {.Command = ShortcutCommand::ToggleHidden,
+     .Name = "hide_selected",
+     .Group = ShortcutGroup::Edit,
+     .Chord = {.Key = platform::KeyCode::KeyH},
+     .Action = "editor.shortcut.hide_selected"},
 }};
 
 [[nodiscard]] consteval bool ShortcutRowsAreUnique() {

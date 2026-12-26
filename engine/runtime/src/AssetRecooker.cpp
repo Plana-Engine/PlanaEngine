@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <map>
 #include <string_view>
 #include <system_error>
@@ -21,12 +22,15 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr f64 ScanIntervalMs = 500.0;
 constexpr std::string_view MaterialSuffix = ".material.json";
 // Added to the name of a model or an image, it names the file beside it that its cook reads.
 constexpr std::string_view SidecarSuffix = ".cook.json";
 
 using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
+
+[[nodiscard]] bool IsSourceFolder(const std::filesystem::path& FolderOrFile) {
+    return FolderOrFile != "cooked" && FolderOrFile != "local";
+}
 
 [[nodiscard]] FileStamps ReadFileStamps(const std::filesystem::path& Root) {
     FileStamps Stamps;
@@ -36,7 +40,7 @@ using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
         const std::string Path = platform::PathToUtf8(Entry->path().lexically_relative(Root));
         std::error_code EntryError;
         if (Entry->is_directory(EntryError)) {
-            if (Path == "cooked" || Path == "local") {
+            if (Entry.depth() == 0 && !IsSourceFolder(Entry->path().filename())) {
                 Entry.disable_recursion_pending();
             }
         } else if (const std::optional<platform::FileStamp> Stamp = platform::ReadFileStamp(*Entry)) {
@@ -150,64 +154,127 @@ void SaveStamps(const std::filesystem::path& Root, const FileStamps& Stamps) {
 }  // namespace
 
 struct AssetRecooker::SourceScan {
+    using Clock = std::chrono::steady_clock;
+
     std::filesystem::path Root;
     IsCookedFunction IsCooked;
-    FileStamps Cooked;
-    FileStamps LastSeen;
+    FileStamps Known;
     bool StampsChanged = false;
+    platform::FolderChanges Changes;
     std::set<std::string> ChangedSources;
+    std::map<std::string, Clock::time_point> Missing;
 
     void Run() {
         PLANA_PROFILE_SCOPE("AssetRecooker::Scan");
-        FileStamps Now = ReadFileStamps(Root);
-        for (const auto& [File, Stamp] : Now) {
-            const auto Known = Cooked.find(File);
-            if (Known != Cooked.end() && Known->second == Stamp) {
-                continue;
+        const platform::FolderChanges Told = std::exchange(Changes, {});
+        if (Told.AnyFile) {
+            const FileStamps Now = ReadFileStamps(Root);
+            for (const auto& [File, Stamp] : Now) {
+                Look(File, Stamp);
             }
-            // A file that still changes between two looks is being written.
-            const auto Before = LastSeen.find(File);
-            if (Before == LastSeen.end() || Before->second != Stamp) {
-                continue;
+            for (const auto& [File, Stamp] : Known) {
+                if (!Now.contains(File)) {
+                    Missing.try_emplace(File, Clock::now());
+                }
             }
-            Cooked[File] = Stamp;
-            StampsChanged = true;
-            AddSourcesReading(IsCooked, Root, Now, File, ChangedSources);
         }
-        LastSeen = std::move(Now);
+        for (const std::filesystem::path& Changed : Told.Files) {
+            const std::filesystem::path File = Changed.lexically_relative(Root);
+            if (IsSourceFolder(*File.begin())) {
+                Look(platform::PathToUtf8(File), platform::ReadFileStamp(Changed));
+            }
+        }
+    }
+
+    [[nodiscard]] std::vector<std::string> TakeDeletedSources() {
+        // A program that saves may take the file away for a moment.
+        constexpr std::chrono::seconds SavingTime{1};
+        std::vector<std::string> Deleted;
+        std::erase_if(Missing, [&](const auto& Each) {
+            const auto& [File, Since] = Each;
+            if (Clock::now() - Since < SavingTime) {
+                return false;
+            }
+            std::error_code Error;
+            if (!std::filesystem::exists(Root / platform::Utf8ToPath(File), Error)) {
+                Known.erase(File);
+                StampsChanged = true;
+                if (IsCooked(File)) {
+                    Deleted.push_back(File);
+                }
+            }
+            return true;
+        });
+        return Deleted;
+    }
+
+private:
+    void Look(const std::string& File, const std::optional<platform::FileStamp>& Stamp) {
+        if (!Stamp) {
+            // A folder that is moved away is told by its own name only.
+            for (const auto& [Name, Last] : Known) {
+                if (Name == File || Name.starts_with(File + "/")) {
+                    Missing.try_emplace(Name, Clock::now());
+                }
+            }
+            return;
+        }
+        const auto Before = Known.find(File);
+        if (Before != Known.end() && Before->second == *Stamp) {
+            return;
+        }
+        Known.insert_or_assign(File, *Stamp);
+        StampsChanged = true;
+        AddSourcesReading(IsCooked, Root, Known, File, ChangedSources);
     }
 };
 
 AssetRecooker::AssetRecooker(
-    std::filesystem::path InContentDirectory,
+    const std::filesystem::path& InContentDirectory,
     std::string_view InContentRoot,
     IsCookedFunction InIsCooked,
     core::JobSystem& InJobs
 )
-    : ContentDirectory(std::move(InContentDirectory))
+    : ContentDirectory(InContentDirectory.lexically_normal())
     , ContentRoot(InContentRoot)
     , IsCooked(std::move(InIsCooked))
     , Jobs(InJobs)
     , Scan(std::make_shared<SourceScan>()) {
+    // Watched first: a write that comes in between then still shows up as a change.
+    Folder.Watch(ContentDirectory);
     Scan->Root = ContentDirectory;
     Scan->IsCooked = IsCooked;
     std::optional<FileStamps> Known = LoadStamps(ContentDirectory);
     Scan->StampsChanged = !Known.has_value();
-    Scan->Cooked = Known.has_value() ? *std::move(Known) : ReadFileStamps(ContentDirectory);
+    Scan->Changes.AnyFile = Known.has_value();
+    Scan->Known = Known.has_value() ? *std::move(Known) : ReadFileStamps(ContentDirectory);
 }
 
 std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
     if (ScanJob.IsComplete()) {
         Waiting.merge(std::exchange(Scan->ChangedSources, {}));
+        for (const std::string& Source : Scan->TakeDeletedSources()) {
+            PLANA_LOG_WARN(
+                "'{}{}' was deleted: this computer still shows its cooked copy, and another one has none",
+                ContentRoot,
+                Source
+            );
+        }
         KeepStamps();
-        if (ScanTimer.ElapsedMs() >= ScanIntervalMs) {
-            ScanTimer.Reset();
+        if (Scan->Changes.IsEmpty()) {
+            Scan->Changes = Folder.TakeChanges();
+        }
+        if (!Scan->Changes.IsEmpty()) {
             ScanJob = Jobs.Dispatch([Shared = Scan] {
                 Shared->Run();
             });
         }
     }
     return Cooking.has_value() ? FinishCook() : StartNextCook();
+}
+
+void AssetRecooker::RetryFailed() {
+    Waiting.insert(FailedSources.begin(), FailedSources.end());
 }
 
 void AssetRecooker::KeepStamps() {
@@ -217,7 +284,7 @@ void AssetRecooker::KeepStamps() {
         return;
     }
     Scan->StampsChanged = false;
-    FileStamps Stamps = Scan->Cooked;
+    FileStamps Stamps = Scan->Known;
     for (const std::string& Source : FailedSources) {
         Stamps.erase(Source);
     }

@@ -87,7 +87,7 @@ public:
     // The arrow keys, Home and End go from row to row as in a file list; Left and Right also close and open one.
     void WalkRows(const platform::InputFrame& Input, f64 DeltaSec);
     // The eye of an entity's row, or of every selected one when the row is among them.
-    void ToggleVisibility(const EditorEntityItem& Row);
+    void ToggleVisibility(world::EntityId Entity);
     // Starts over for a scene that was just opened: no search, only the root of a prefab open.
     void ShowNewScene();
 

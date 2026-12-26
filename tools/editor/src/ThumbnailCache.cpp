@@ -6,6 +6,7 @@
 #include <system_error>
 #include <utility>
 
+#include "ContentKind.h"
 #include "EditorShell.h"
 #include "EntityRows.h"
 #include "plana/core/AssetPath.h"
@@ -54,10 +55,8 @@ constexpr f64 LongestRenderMs = 180'000.0;
 
 std::string DescribeFileName(std::string_view Path) {
     std::string_view Name = FileName(Path);
-    for (const std::string_view Suffix : {core::PrefabFileSuffix, SceneFileSuffix, core::ParticleEffectFileSuffix}) {
-        if (Name.ends_with(Suffix)) {
-            Name.remove_suffix(Suffix.size());
-        }
+    if (const ContentKind* const Kind = FindContentKind(Name); Kind != nullptr) {
+        Name.remove_suffix(Kind->Suffix.size());
     }
     return std::string(Name);
 }
@@ -117,8 +116,8 @@ void ThumbnailCache::RetryFailed() {
     }
 }
 
-void ThumbnailCache::Update(std::span<const std::string> Wanted) {
-    bool Free = FinishRender();
+void ThumbnailCache::Update(std::span<const std::string> Wanted, bool MayRender) {
+    bool Free = FinishRender() && MayRender;
     for (const std::string& Name : Wanted) {
         const auto Found = Pictures.find(Name);
         if (Found == Pictures.end()) {

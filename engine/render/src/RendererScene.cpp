@@ -90,7 +90,7 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     });
 }
 
-bool Renderer::ImplState::UploadInstances(const FrameState& F) {
+bool Renderer::ImplState::UploadInstances(FrameState& F) {
     if (!F.CpuInstances.empty() &&
         !FrameBuffers.InstanceBuffers[F.RingSlot]
              .Upload(RhiDevice, F.CpuInstances.data(), F.CpuInstances.size() * sizeof(GpuInstanceData))) {
@@ -98,22 +98,7 @@ bool Renderer::ImplState::UploadInstances(const FrameState& F) {
         return false;
     }
     return FrameBuffers.ActiveMorphs.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(F.CpuActiveMorphs))) &&
-        UploadBonePalettes(F);
-}
-
-bool Renderer::ImplState::UploadBonePalettes(const FrameState& F) {
-    const usize SizeBytes = F.BoneMatrixCount * sizeof(core::Mat4);
-    auto* const Matrices =
-        static_cast<core::Mat4*>(FrameBuffers.BonePalette.BeginWrites(RhiDevice, F.RingSlot, SizeBytes));
-    if (Matrices == nullptr) {
-        return false;
-    }
-    for (const DrawnBonePalette& Palette : F.BonePalettes) {
-        std::ranges::copy(Palette.Current, Matrices + Palette.Offset);
-        std::ranges::copy(Palette.Previous, Matrices + Palette.PreviousOffset());
-    }
-    FrameBuffers.BonePalette.FinishWrites(RhiDevice, F.RingSlot);
-    return true;
+        UploadDeformJobs(F);
 }
 
 core::Mat4 Renderer::ImplState::MakeJitteredViewProj(FrameState& F) const {
@@ -370,8 +355,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     );
     Shadows.LastCascadeSplits = F.CascadeSplits;
     // The trace reads the previous frame's image.
-    F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
-        EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
+    F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryFrames > 0 &&
+        CameraHistory.HasPreviousCamera && EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
     if (F.RunScreenReflections && !F.TransparentDraws.empty()) {
         F.ReflectionDepth = &Targets.ReflectionDepth;
     }

@@ -127,6 +127,9 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Config.InitialUiScreenPath == "engine://ui/pause_menu.ui.json");
     CHECK_FALSE(Config.EnableAgentIpc);
     CHECK(Config.Graphics == plana::runtime::GraphicsMode::Auto);
+    CHECK(
+        plana::launch::BuildRuntimeConfig(Parse({"--editor"}).Options).Graphics == plana::runtime::GraphicsMode::Enabled
+    );
 
     SECTION("a window runs until closed; requests and MCP run no frames by themselves") {
         CHECK(Parse({"--window"}).Options.GetFrames() == 0u);
@@ -151,6 +154,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--editor", "--ai-chat-dir", "chat_2"}).Options.AiChatDirectory == "chat_2");
         CHECK_FALSE(Editor.Options.CrashedProcess.has_value());
         CHECK(Parse({"--editor", "--after-crash", "4711"}).Options.CrashedProcess == std::optional<plana::u32>{4711});
+        CHECK(Parse({"--editor", "--after-restart", "12"}).Options.RestartedProcess == std::optional<plana::u32>{12});
         CHECK(Parse({"--editor", "--takes-over", "4711"}).Options.ReplacedProcess == std::optional<plana::u32>{4711});
         CHECK(plana::launch::BuildRuntimeConfig(Parse({"--save-dir", "saves_a"}).Options).SaveDirectory == "saves_a");
     }

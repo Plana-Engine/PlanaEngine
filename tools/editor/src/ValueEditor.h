@@ -5,8 +5,11 @@
 // value should become; the Editor sends that through the same command as any other row's edit.
 
 #include <array>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -37,6 +40,8 @@ struct EditorValueResource {
     bool HasNumber = false;
     bool HasAlpha = false;
     bool CanRemoveKey = false;
+    // One key alone is at birth and stays there.
+    bool LifeFixed = false;
     std::string KeysHeight = "120px";
     std::string Top;
     std::string Life;
@@ -112,6 +117,7 @@ private:
     [[nodiscard]] ShownRange FindRange() const;
     [[nodiscard]] static Part FindHeldPart(const EditorShell& Shell);
     void SelectKey(usize Index);
+    [[nodiscard]] std::string NameColor() const;
     // The value with the picked color, or with the selected key at Life and Value.
     [[nodiscard]] std::optional<core::Json> ChangeColor(const PickedColor& Color);
     [[nodiscard]] core::Json WriteLinear(const core::Vec4& Linear) const;
@@ -127,6 +133,8 @@ private:
     std::vector<LifeKey> Keys;
     usize Selected = 0;
     PickedColor Picked;
+    // How the person wrote each color: the stored light alone does not say which hex and brightness made it.
+    std::map<std::string, PickedColor, std::less<>> ChosenColors;
     // The color as it was when it was opened.
     std::optional<core::Vec4> Before;
     std::optional<Part> Dragged;

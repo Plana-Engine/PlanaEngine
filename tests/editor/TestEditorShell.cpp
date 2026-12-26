@@ -22,6 +22,7 @@
 
 #include "FieldRows.h"
 #include "InputRows.h"
+#include "TestContentFiles.h"
 #include "TestDetailsRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
@@ -216,19 +217,19 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     const auto& Probe = World.GetTuning<PanelProbeParams>();
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(3) == 3);
-    CHECK(Probe.Reads == 1u);
+    CHECK(Probe.Reads == 2u);
     REQUIRE(World.PatchTuning(PanelProbeParams::TuningName, core::Json{{"amount", 7}}));
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     CHECK(Probe.Amount == 7);
-    CHECK(Probe.Reads == 1u);
+    CHECK(Probe.Reads == 2u);
     Test.Session.Shutdown();
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.OpenProjectSettings();
     Probe.Reads = 0;
     Test.SearchProjectSettings("amount");
-    CHECK(Probe.Reads == 1u);
+    CHECK(Probe.Reads == 2u);
 }
 
 TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "[editor][shell]") {
@@ -1611,6 +1612,10 @@ TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns i
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     // Engine prefabs are listed once the page's checkbox is ticked.
     Test.Click(ShellTestEditor::Center(Test.Node("content_engine")));
+    test::WaitForContentFiles(Test.Engine, Test.Session);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("content_search")));
+    Test.Engine.GetPlatform().InjectTextInput("character");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     const usize Before = Test.Engine.GetWorld().GetAliveEntitiesSorted().size();
@@ -1634,6 +1639,10 @@ TEST_CASE("plana::editor a prefab dropped on a surface without a collider lands 
     Test.Session.BringContentBrowserToFront();
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click(ShellTestEditor::Center(Test.Node("content_engine")));
+    test::WaitForContentFiles(Test.Engine, Test.Session);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("content_search")));
+    Test.Engine.GetPlatform().InjectTextInput("character");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     world::World& World = Test.Engine.GetWorld();
@@ -1813,24 +1822,38 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
-    Test.Engine.GetPlatform().InjectOpenedFile(Sound.string());
-    Test.Engine.GetPlatform().InjectOpenedFile(Blend.string());
+    std::ofstream(Sources.Path / "door.bin") << "with the .gltf";
+    std::ofstream(Sources.Path / "door.gltf")
+        << R"({"asset":{"version":"2.0"},"buffers":[{"uri":"door.bin","byteLength":4}]})";
+    for (const std::string Dropped : {"Door Creak.wav", "door.bin", "tree.blend", "door.gltf"}) {
+        Test.Engine.GetPlatform().InjectOpenedFile((Sources.Path / Dropped).string());
+    }
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());
     CHECK(Test.Session.FindShellNode("dialog_field").has_value());
 
-    // Import shows "Importing" for a frame, then copies the sound to the target the dialog filled in.
+    // The sound goes to the target the dialog filled in, while the Editor runs on.
     Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(std::filesystem::is_regular_file(GameRoot.Path / "audio" / "door_creak.wav"));
+    for (u32 Wait = 0; Wait < 600u && Test.Session.FindShellNode("dialog_field").has_value(); ++Wait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
 
-    // The next file is one Import does not take: the dialog says why and only Cancel closes it.
+    // The next file is one Import does not take: the dialog says why.
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("dialog_field").has_value());
-    Test.Click(ShellTestEditor::Center(Test.Node("dialog_cancel")));
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_discard")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
+    // "Import all" goes on with the .gltf by itself, and the .bin came with it.
+    for (u32 Wait = 0; Wait < 600u && Test.Session.FindShellNode("dialog_box").has_value(); ++Wait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
-    CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "models"));
+    CHECK(std::filesystem::is_regular_file(GameRoot.Path / "models" / "door" / "door.gltf"));
+    CHECK(std::filesystem::is_regular_file(GameRoot.Path / "models" / "door" / "door.bin"));
 }
 
 TEST_CASE("plana::editor Engine help window shows its text and closes with its button", "[editor][shell]") {

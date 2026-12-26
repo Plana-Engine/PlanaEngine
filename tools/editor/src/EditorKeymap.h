@@ -40,6 +40,8 @@ public:
     // The first key that runs Command, as text for a menu; empty when it has none.
     [[nodiscard]] std::string LabelFor(ShortcutCommand Command) const;
     // The same for a sentence: NoKey when it has none.
+    // The key that works while the game has the input.
+    [[nodiscard]] std::string DescribeInGame(ShortcutCommand Command, std::string_view NoKey) const;
     [[nodiscard]] std::string DescribeFor(ShortcutCommand Command, std::string_view NoKey) const;
 
     // The changed rows, {"save_scene": "Ctrl+Shift+S", "rename_selected": ""}: an empty text is a removed key.

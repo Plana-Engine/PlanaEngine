@@ -131,12 +131,12 @@ struct ValuesWorld {
 TEST_CASE("Typed text stays with its item when rows come before it", "[ui][list][text_input]") {
     ValuesWorld Test;
     Test.ClickRow(1);
-    Test.Input(ui::UiInput{.TypedText = "x"});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Text = "x"}}});
     REQUIRE(Test.Actions.back().Item == 1u);
 
     Test.Rows().insert(Test.Rows().begin(), {.Key = "reset", .Value = "Reset"});
     Test.Update();
-    Test.Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Submit}}});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
     CHECK(Test.Actions.back().Input == ui::TextInputSubmitted);
     CHECK(Test.Actions.back().Item == 2u);
     CHECK(Test.Actions.back().Text.contains('x'));
@@ -145,12 +145,12 @@ TEST_CASE("Typed text stays with its item when rows come before it", "[ui][list]
 TEST_CASE("Typed text outlives its row being scrolled out of view", "[ui][list][text_input]") {
     ValuesWorld Test;
     Test.ClickRow(1);
-    Test.Input(ui::UiInput{.TypedText = "x"});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Text = "x"}}});
     Test.Ui.GetWorld().Get<ui::ScrollPositionComponent>(Test.Ui.GetWorld().FindEntityByName("values")).OffsetPixels.y =
         800.0f;
     Test.Update();
     Test.Update();
-    Test.Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Submit}}});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
     REQUIRE(Test.Actions.back().Input == ui::TextInputSubmitted);
     CHECK(Test.Actions.back().Item == 1u);
     CHECK(Test.Actions.back().Text.contains('x'));

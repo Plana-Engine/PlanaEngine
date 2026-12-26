@@ -75,6 +75,14 @@ struct PrefabInstanceEntity {
     bool operator==(const PrefabInstanceEntity&) const = default;
 };
 
+// The components that Entity of the template has in the instance under InstanceRootUuid.
+[[nodiscard]] core::Json MakePrefabInstanceComponents(
+    const World& ComponentSource,
+    const PrefabTemplate& Template,
+    const PrefabEntity& Entity,
+    const core::Uuid& InstanceRootUuid
+);
+
 // One for each entity of the template, in the same order: the root first.
 [[nodiscard]] std::vector<PrefabInstanceEntity> MakePrefabInstanceEntities(
     const World& ComponentSource,
