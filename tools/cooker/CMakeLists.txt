@@ -149,7 +149,7 @@ foreach(_plana_model IN ITEMS
     toon_test_kit/toon_test_kit.gltf
     lookdev_kit/lookdev_kit.gltf
     pbr_material_kit/pbr_material_kit.gltf
-    particle_showcase_glass/particle_showcase_glass.gltf
+    explosion_debris/explosion_debris.gltf
     campfire/campfire.gltf
 )
     _plana_cook_engine_asset("models/${_plana_model}")

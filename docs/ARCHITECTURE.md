@@ -240,6 +240,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai`
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
   충돌 여부는 `ColliderComponent::Layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
+  AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `is_wall`이 정합니다.
   플레이어, AI, 네트워크 모두 `CharacterMoveInputComponent`를 써서 캐릭터를 움직입니다(Unreal `AddMovementInput`).
 - **애니메이션**: GPU·물리와 무관한 CPU 계층이라 서버에서도 같은 결과를 냅니다.
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.

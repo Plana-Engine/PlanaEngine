@@ -696,9 +696,4 @@ EntityRef Commands::SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptio
     );
     return EntityRef{.Id = RootUuid, .Entity = EntityId{}};
 }
-
-const PrefabSpawnOptions* Commands::FindPendingSpawn(const EntityRef& Root) const noexcept {
-    const auto Found = std::ranges::find(PendingPrefabSpawns, Root.Id, &PendingPrefabSpawn::RootUuid);
-    return Found != PendingPrefabSpawns.end() ? &Found->Options : nullptr;
-}
 }  // namespace plana::world

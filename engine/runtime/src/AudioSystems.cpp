@@ -138,7 +138,7 @@ bool IsBehindWall(
             Emitter,
             OcclusionEmitterClearanceM,
             {
-                .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
+                .LayerMask = Physics.WallLayerMask(),
                 .IgnoreEntities = std::span<const world::EntityId>(&EmitterEntity, 1u),
             }
         )

@@ -214,6 +214,9 @@ CompiledPhysicsLayers CompiledPhysicsLayers::Compile(const PhysicsLayersTuningPa
         if (!IndexA.has_value()) {
             continue;
         }
+        if (LayerParams.IsWall) {
+            Out.WallMask |= (1u << *IndexA);
+        }
         for (const core::StringId Partner : LayerParams.CollidesWith) {
             const std::optional<u8> IndexB = Out.FindIndex(Partner);
             if (!IndexB.has_value()) {
@@ -404,15 +407,11 @@ void PhysicsWorld::AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseN
         return;
     }
     const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();
-    if (BodyId.IsInvalid() || Bodies.GetMotionType(BodyId) != JPH::EMotionType::Dynamic) {
-        PLANA_LOG_WARN(
-            "An impulse on entity {} does nothing: it is neither a dynamic body nor an active ragdoll",
-            Entity.Pack64()
-        );
+    if (BodyId.IsInvalid()) {
+        PLANA_LOG_WARN("An impulse on entity {} does nothing: it has no physics body", Entity.Pack64());
         return;
     }
-    Bodies.AddImpulse(BodyId, ToJoltVec3(ImpulseNs));
+    Sim.JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs));
 }
 
 core::Vec3 PhysicsWorld::GetLinearVelocity(world::EntityId Entity) const {

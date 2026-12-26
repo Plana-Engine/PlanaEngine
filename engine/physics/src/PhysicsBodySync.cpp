@@ -612,7 +612,6 @@ void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWor
         }
         if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
             CharacterRun->State = CharacterMovementState::Ragdoll;
-            CharacterRun->StateTimerSec = 0.0f;
             CharacterRun->IsGrounded = false;
             CharacterRun->VelocityMps = InheritedVelocity;
         }

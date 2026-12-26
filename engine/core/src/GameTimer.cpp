@@ -26,7 +26,7 @@ const TypeDescriptor& GameTimer::DescribeType() {
     static const TypeDescriptor Descriptor =
         TypeBuilder<GameTimer>("A game countdown a system advances with the tick's time")
             .Field("DurationSec", &GameTimer::DurationSec)
-            .AtLeast(0.001)
+            .AtLeast(0.0)
             .Field("Repeating", &GameTimer::Repeating)
             .Field("ElapsedSec", &GameTimer::ElapsedSec)
             .ReadOnlyNotSaved()

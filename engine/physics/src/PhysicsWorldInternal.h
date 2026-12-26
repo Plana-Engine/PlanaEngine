@@ -115,6 +115,8 @@ struct CompiledPhysicsLayers {
     PhysicsLayerMap<u8> IndexByName{};
     std::array<u32, MaxPhysicsLayers> CollisionMasks{};
     u32 DefaultSensorDetectMask = 0;
+    // The default layer is wall and floor whatever the project's table says.
+    u32 WallMask = 1u << DefaultIndex;
 
     [[nodiscard]] static CompiledPhysicsLayers Compile(const PhysicsLayersTuningParams& Tuning);
 
@@ -364,7 +366,7 @@ public:
 
 struct TrackedCharacterRecord {
     world::EntityId Entity{};
-    CharacterControllerComponent ActiveTuning{};
+    CharacterControllerComponent AppliedController{};
 
     JPH::Ref<JPH::CharacterVirtual> Character;
     JPH::RefConst<JPH::Shape> StandingShape;
@@ -380,7 +382,7 @@ struct TrackedCharacterRecord {
 struct TrackedRagdollRecord {
     world::EntityId Entity{};
     u32 GroupId = 1u;
-    RagdollComponent ActiveTuning{};
+    RagdollComponent AppliedRagdoll{};
     core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
     JPH::Ref<JPH::Ragdoll> RagdollInstance;
     std::array<RagdollLimbPose, RagdollLimbCount> LimbPoses{};
@@ -498,8 +500,9 @@ using CharacterStepWorld = world::SystemWorld<
         world::TransformComponent,
         CharacterControllerComponent,
         CharacterMoveInputComponent,
-        CharacterExternalControlComponent>,
-    world::Writes<CharacterControllerRuntimeComponent, RagdollRuntimeComponent>,
+        CharacterExternalControlComponent,
+        RagdollRuntimeComponent>,
+    world::Writes<CharacterControllerRuntimeComponent>,
     world::Sends<>,
     world::Takes<CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 void StepCharacters(

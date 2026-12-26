@@ -44,7 +44,7 @@ SliceBounds ComputeSliceBounds(const RenderObject& Object, const GpuSubmeshDrawS
     if (Object.BoundsRadiusOverride > 0.0f) {
         Bounds.Center = Frame.RootCameraRelative;
         Bounds.Radius = std::max(
-            Object.BoundsRadiusOverride,
+            Object.BoundsRadiusOverride * Frame.MaxScale,
             glm::length(RestWorldCenter - Frame.RootCameraRelative) + RestWorldRadius
         );
     } else if (Object.HasSkinning) {

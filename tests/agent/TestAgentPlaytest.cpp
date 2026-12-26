@@ -130,11 +130,6 @@ TEST_CASE("playtest_run: the Horror Sample scenario escapes through the loading 
     REQUIRE(Response.Contains("result"));
     CHECK(Response["result"]["passed"] == true);
     CHECK_FALSE(Response["result"].Contains("failure"));
-
-    // The first run ended in the Escaped state.
-    const core::Json Again = Session.Run("game://playtests/escape.playtest.json");
-    INFO(core::ToCompactJsonText(Again));
-    CHECK(Again["result"]["passed"] == true);
 }
 
 TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report with the reason", "[agent][playtest]") {

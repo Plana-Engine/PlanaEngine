@@ -32,6 +32,7 @@ using PhysicsLayerMap = std::unordered_map<core::StringId, ValueType, core::Stri
 
 struct PhysicsLayerParams {
     std::vector<core::StringId> CollidesWith;
+    bool IsWall = false;
 
     [[nodiscard]] bool operator==(const PhysicsLayerParams&) const = default;
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

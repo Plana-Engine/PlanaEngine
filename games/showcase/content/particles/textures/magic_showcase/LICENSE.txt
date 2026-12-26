@@ -1,0 +1,5 @@
+Everything in this folder is CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+brazier_8x8 and smoke_8x8 are sprite sheets of Unity Labs' simulations Flame02 and WispySmoke01 from
+https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks, which shares them under CC0.
+All other textures were made for Plana Engine.
