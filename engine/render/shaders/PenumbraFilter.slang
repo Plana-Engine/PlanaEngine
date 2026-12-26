@@ -29,17 +29,17 @@ struct SurfaceTaps {
     float3 Get(int Tap) {
         const float R = sqrt((float(Tap) + 0.5) / float(FilterTaps)) * RadiusM;
         const float Angle = Turn + float(Tap) * 2.3999632297;
-        const float2 OnScreen = UvFromViewPosition(P + (Side * cos(Angle) + Up * sin(Angle)) * R);
+        const float2 OnScreen = UvFromScreenView(P + (Side * cos(Angle) + Up * sin(Angle)) * R);
         const float2 TapUv = (floor(OnScreen / Push.DepthInverseResolution) + 0.5) * Push.DepthInverseResolution;
-        const float OffPlaneM = abs(dot(LoadViewPosition(TapUv) - P, N));
+        const float OffPlaneM = abs(dot(LoadScreenView(TapUv) - P, N));
         return float3(TapUv, saturate(1.0 - OffPlaneM / (0.01 + 0.003 * P.z)));
     }
 };
 
 SurfaceTaps MakeSurfaceTaps(float2 Uv, float RadiusPixels, float Turn) {
     SurfaceTaps Taps;
-    Taps.P = LoadViewPosition(Uv);
-    Taps.N = ReconstructViewNormal(Uv, Taps.P, Push.DepthInverseResolution);
+    Taps.P = LoadScreenView(Uv);
+    Taps.N = ReconstructScreenViewNormal(Uv, Taps.P, Push.DepthInverseResolution);
     Taps.Side = normalize(cross(Taps.N, abs(Taps.N.y) < 0.9 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
     Taps.Up = cross(Taps.N, Taps.Side);
     Taps.RadiusM = RadiusPixels * PixelSizeAt(Taps.P.z);

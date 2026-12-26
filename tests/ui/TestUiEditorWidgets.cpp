@@ -30,7 +30,7 @@ constexpr const char* EditorScreen = R"({
     {"name": "bar", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "40px"}}},
     {"name": "scene_menu", "components": {
-      "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {}, "Button": {"style": "button"},
       "Menu": {}, "ChildOf": {"parent": "bar"}}},
     {"name": "scene_popup", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
@@ -52,7 +52,7 @@ constexpr const char* EditorScreen = R"({
       "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.open_a"},
       "ChildOf": {"parent": "recent_popup"}}},
     {"name": "view_menu", "components": {
-      "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {}, "Button": {"style": "button"},
       "Menu": {}, "ChildOf": {"parent": "bar"}}},
     {"name": "view_popup", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
@@ -70,10 +70,10 @@ constexpr const char* EditorScreen = R"({
 
     {"name": "play", "components": {
       "Node": {"position_type": "Absolute", "left": "1500px", "top": "0px", "width": "100px", "height": "40px"},
-      "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.play"}}},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "editor.play"}}},
     {"name": "play_tip", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px", "height": "40px"},
-      "Panel": {"style": "panel"}, "Tooltip": {}, "GlobalZIndex": {"value": 1},
+      "Panel": {"style": "panel"}, "Tooltip": {"delay_sec": 0}, "GlobalZIndex": {"value": 1},
       "ChildOf": {"parent": "play"}}},
 
     {"name": "tabs", "components": {
@@ -83,10 +83,10 @@ constexpr const char* EditorScreen = R"({
     {"name": "tab_row", "components": {
       "Node": {"height": "40px"}, "ChildOf": {"parent": "tabs"}}},
     {"name": "tab_hierarchy", "components": {
-      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
       "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "tab_row"}}},
     {"name": "tab_inspector", "components": {
-      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
       "TabButton": {"page": "inspector"}, "UiAction": {"name": "editor.tab"},
       "ChildOf": {"parent": "tab_row"}}},
     {"name": "page_hierarchy", "components": {
@@ -101,13 +101,13 @@ constexpr const char* EditorScreen = R"({
     {"name": "left_pane", "components": {
       "Node": {"width": "300px"}, "ChildOf": {"parent": "panes"}}},
     {"name": "left_splitter", "components": {
-      "Node": {"width": "8px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "8px"}, "Panel": {}, "Button": {"style": "button"},
       "Splitter": {"target": "left_pane", "min_pixels": 64},
       "ChildOf": {"parent": "panes"}}},
     {"name": "middle_pane", "components": {
       "Node": {"flex_grow_factor": 1}, "ChildOf": {"parent": "panes"}}},
     {"name": "right_splitter", "components": {
-      "Node": {"width": "8px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "8px"}, "Panel": {}, "Button": {"style": "button"},
       "Splitter": {"target": "right_pane"},
       "ChildOf": {"parent": "panes"}}},
     {"name": "right_pane", "components": {
@@ -121,7 +121,7 @@ constexpr const char* EditorScreen = R"({
       "DrawingNode": {"drawing": "graph"}}},
     {"name": "asset", "components": {
       "Node": {"position_type": "Absolute", "left": "1200px", "top": "100px", "width": "200px", "height": "40px"},
-      "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.pick"},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "editor.pick"},
       "DragSource": {"payload": "engine://prefabs/crate.prefab.json"}}}
   ]
 })";
@@ -172,8 +172,8 @@ struct EditorScreenWorld {
         ));
     }
 
-    ui::UiInputUse Click(core::Vec2 At) {
-        ui::UiInputUse Use = Ui.HandleInput(
+    ui::UiInputResult Click(core::Vec2 At) {
+        ui::UiInputResult Use = Ui.HandleInput(
             ui::UiInput{
                 .PointerPresent = true,
                 .PointerPixels = At,
@@ -186,33 +186,33 @@ struct EditorScreenWorld {
         return Use;
     }
 
-    ui::UiInputUse Point(core::Vec2 At, bool Down = false) {
-        ui::UiInputUse Use =
+    ui::UiInputResult Point(core::Vec2 At, bool Down = false) {
+        ui::UiInputResult Use =
             Ui.HandleInput(ui::UiInput{.PointerPresent = true, .PointerPixels = At, .PointerDown = Down});
         Update();
         return Use;
     }
 
-    ui::UiInputUse Press(core::Vec2 At) {
-        ui::UiInputUse Use = Ui.HandleInput(
+    ui::UiInputResult Press(core::Vec2 At) {
+        ui::UiInputResult Use = Ui.HandleInput(
             ui::UiInput{.PointerPresent = true, .PointerPixels = At, .PointerPressed = true, .PointerDown = true}
         );
         Update();
         return Use;
     }
 
-    ui::UiInputUse Release(core::Vec2 At) {
-        ui::UiInputUse Use =
+    ui::UiInputResult Release(core::Vec2 At) {
+        ui::UiInputResult Use =
             Ui.HandleInput(ui::UiInput{.PointerPresent = true, .PointerPixels = At, .PointerReleased = true});
         Update();
         return Use;
     }
 
     // Keys pressed while the pointer rests at At.
-    ui::UiInputUse Keys(core::Vec2 At, ui::UiInput Pressed) {
+    ui::UiInputResult Keys(core::Vec2 At, ui::UiInput Pressed) {
         Pressed.PointerPresent = true;
         Pressed.PointerPixels = At;
-        ui::UiInputUse Use = Ui.HandleInput(Pressed);
+        ui::UiInputResult Use = Ui.HandleInput(Pressed);
         Update();
         return Use;
     }
@@ -285,7 +285,7 @@ TEST_CASE("A menu item asks for its action and closes every open menu", "[ui][me
     CHECK_FALSE(Test.Placed("scene_popup").Shown);
 
     Test.Click(OnSceneMenu);
-    const ui::UiInputUse Outside = Test.Click(OnNothing);
+    const ui::UiInputResult Outside = Test.Click(OnNothing);
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
     CHECK_FALSE(Test.Open("scene_menu"));
@@ -369,6 +369,41 @@ TEST_CASE("A tooltip shows only while the pointer is on its button", "[ui][toolt
     CHECK_FALSE(Test.Placed("play_tip").Shown);
 }
 
+TEST_CASE("A tooltip waits for the pointer to rest, and a disabled button has one too", "[ui][tooltip]") {
+    constexpr core::Vec2 OnPlay{1550.0f, 20.0f};
+    EditorScreenWorld Test;
+    Test.Ui.GetWorld().Get<ui::TooltipComponent>(Test.Find("play_tip")).DelaySec = 0.4f;
+    Test.Ui.GetWorld().Get<ui::ButtonComponent>(Test.Find("play")).Disabled = true;
+    Test.Point(OnPlay);
+    CHECK_FALSE(Test.Placed("play_tip").Shown);
+    for (i32 Frame = 0; Frame < 30; ++Frame) {
+        Test.Point(OnPlay);
+    }
+    CHECK(Test.Interaction("play") == ui::UiInteraction::None);
+    CHECK(Test.Placed("play_tip").Shown);
+    Test.Point(OnNothing);
+    Test.Point(OnPlay);
+    CHECK_FALSE(Test.Placed("play_tip").Shown);
+}
+
+TEST_CASE(
+    "A menu row is picked in one press, drag and release, and a menu closes behind another window",
+    "[ui][menu]"
+) {
+    EditorScreenWorld Test;
+    Test.Press(OnSceneMenu);
+    CHECK(Test.Open("scene_menu"));
+    Test.Point(OnSave, /*Down=*/true);
+    CHECK(Test.Release(OnSave).Actions == Actions{{.Action = "editor.save"_id}});
+    CHECK_FALSE(Test.Open("scene_menu"));
+
+    Test.Press(OnSceneMenu);
+    CHECK(Test.Release(OnSceneMenu).Actions.empty());
+    CHECK(Test.Open("scene_menu"));
+    Test.Keys(OnNothing, {.FocusLost = true});
+    CHECK_FALSE(Test.Open("scene_menu"));
+}
+
 TEST_CASE("Tabs show the selected page, which takes the room of the others", "[ui][tabs]") {
     EditorScreenWorld Test;
     CHECK(Test.Placed("page_hierarchy").Shown);
@@ -378,8 +413,8 @@ TEST_CASE("Tabs show the selected page, which takes the room of the others", "[u
     CHECK(Test.PanelStyle("tab_inspector") == "button"_id);
 
     Test.Click({50.0f, 220.0f});
-    const ui::UiInputUse Chosen = Test.Click({150.0f, 220.0f});
-    CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Input = 0.0f, .Text = "inspector"}});
+    const ui::UiInputResult Chosen = Test.Click({150.0f, 220.0f});
+    CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Text = "inspector"}});
     CHECK(Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected == "inspector"_id);
     CHECK_FALSE(Test.Placed("page_hierarchy").Shown);
     CHECK(Test.Placed("page_inspector").Shown);
@@ -481,7 +516,7 @@ TEST_CASE("Dragging a drag source onto a drop target asks for the target's actio
     Test.Point({1300.0f, 700.0f}, true);
     CHECK(
         Test.Release({1300.0f, 700.0f}).Actions ==
-        Actions{{.Action = "editor.drop"_id, .Input = 0.0f, .Text = "engine://prefabs/crate.prefab.json"}}
+        Actions{{.Action = "editor.drop"_id, .Text = "engine://prefabs/crate.prefab.json"}}
     );
 
     Test.Press({1250.0f, 120.0f});
@@ -523,12 +558,38 @@ TEST_CASE("A held button or drag that the pointer never lets go of ends without 
     CHECK(Test.Release({1250.0f, 120.0f}).Actions.empty());
 }
 
+TEST_CASE("Disabling a button ends the drag that holds it", "[ui][drag][splitter]") {
+    EditorScreenWorld Test;
+    const auto Disable = [&Test](std::string_view Name) {
+        world::World& World = Test.Ui.GetWorld();
+        World.Get<ui::ButtonComponent>(World.FindEntityByName(Name)).Disabled = true;
+    };
+    Test.Update();
+    const core::Vec2 Home = Test.Placed("asset").DrawCenterPixels;
+    Test.Press({1250.0f, 120.0f});
+    Test.Point({1300.0f, 700.0f}, true);
+    Test.Update();
+    REQUIRE(Test.Placed("asset").DrawCenterPixels != Home);
+    Disable("asset");
+    Test.Point({1310.0f, 700.0f}, true);
+    Test.Update();
+    CHECK(Test.Placed("asset").DrawCenterPixels == Home);
+
+    Test.Release({1310.0f, 700.0f});
+    Test.Press({304.0f, 700.0f});
+    Test.Point({404.0f, 700.0f}, true);
+    REQUIRE(Test.Placed("left_pane").SizePixels.x == 400.0f);
+    Disable("left_splitter");
+    Test.Point({450.0f, 700.0f}, true);
+    CHECK(Test.Placed("left_pane").SizePixels.x == 400.0f);
+}
+
 TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitter][drag]") {
     EditorScreenWorld Test;
     const auto Loads = [&](std::string_view Old, std::string_view New) {
         return Test.Ui.LoadScreen(ScreenPath, Edited(Old, New)).has_value();
     };
-    CHECK(Loads(R"("Tooltip": {},)", R"("Tooltip": {},)"));
+    CHECK(Loads(R"("Tooltip": {"delay_sec": 0},)", R"("Tooltip": {},)"));
     CHECK_FALSE(Loads(
         R"("Menu": {}, "ChildOf": {"parent": "bar"}}},
     {"name": "scene_popup")",
@@ -570,7 +631,7 @@ struct CountedWidgetItem {
 };
 
 struct HiddenListsResource {
-    static constexpr std::string_view ResourceName = "HiddenLists";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<CountedWidgetItem> TabItems;
     std::vector<CountedWidgetItem> MenuItems;
     std::vector<CountedWidgetItem> NoneItems;
@@ -593,7 +654,7 @@ constexpr const char* HiddenListsScreen = R"({
     {"name": "bar", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "40px"}}},
     {"name": "scene_menu", "components": {
-      "Node": {"width": "100px", "height": "40px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {}, "Button": {"style": "button"},
       "Menu": {}, "ChildOf": {"parent": "bar"}}},
     {"name": "scene_popup", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
@@ -612,10 +673,10 @@ constexpr const char* HiddenListsScreen = R"({
     {"name": "tab_row", "components": {
       "Node": {"height": "40px"}, "ChildOf": {"parent": "tabs"}}},
     {"name": "tab_hierarchy", "components": {
-      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
       "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "tab_row"}}},
     {"name": "tab_inspector", "components": {
-      "Node": {"width": "100px"}, "Panel": {"style": "button"}, "Button": {"style": "button"},
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
       "TabButton": {"page": "inspector"}, "ChildOf": {"parent": "tab_row"}}},
     {"name": "page_hierarchy", "components": {
       "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "hierarchy"},
@@ -708,7 +769,7 @@ TEST_CASE(
     const auto SpawnedCount = [&](std::string_view ListName) -> usize {
         const auto* Runtime =
             Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Ui.GetWorld().FindEntityByName(ListName));
-        return Runtime != nullptr ? Runtime->Items.size() : 0u;
+        return Runtime != nullptr ? Runtime->RowEntities.size() : 0u;
     };
 
     Update();

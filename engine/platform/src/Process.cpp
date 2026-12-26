@@ -34,7 +34,7 @@ extern char** environ;
 
 namespace plana::platform {
 
-std::optional<std::uint64_t> GetProcessMemoryBytes() {
+std::optional<std::uint64_t> TryGetProcessMemoryBytes() {
 #if defined(_WIN32)
     PROCESS_MEMORY_COUNTERS Counters{};
     if (::K32GetProcessMemoryInfo(::GetCurrentProcess(), &Counters, sizeof(Counters)) == FALSE) {
@@ -79,9 +79,9 @@ std::string QuoteWindowsCommandLineArgument(std::string_view Argument) {
     return Out;
 }
 
-std::string BuildWindowsCommandLine(const ProcessLaunchRequest& Request) {
-    std::string Line = QuoteWindowsCommandLineArgument(Request.ExecutablePath);
-    for (const std::string& Argument : Request.Arguments) {
+std::string BuildWindowsCommandLine(const ProcessLaunchOptions& Options) {
+    std::string Line = QuoteWindowsCommandLineArgument(Options.ExecutablePath);
+    for (const std::string& Argument : Options.Arguments) {
         Line.push_back(' ');
         Line += QuoteWindowsCommandLineArgument(Argument);
     }
@@ -200,8 +200,9 @@ std::string WideToUtf8(std::wstring_view Text) {
 }
 
 std::string SystemTextToUtf8(std::string_view Text) {
-    const auto Length = static_cast<i32>(Text.size());
-    if (Text.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), Length, nullptr, 0) > 0) {
+    if (Text.empty() ||
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), static_cast<i32>(Text.size()), nullptr, 0) >
+            0) {
         return std::string(Text);
     }
     // The engine's own code page (CP_ACP) is UTF-8, by its manifest.
@@ -214,7 +215,14 @@ std::string SystemTextToUtf8(std::string_view Text) {
     );
     std::wstring Wide(Text.size(), L'\0');
     Wide.resize(
-        static_cast<std::size_t>(MultiByteToWideChar(SystemCodePage, 0, Text.data(), Length, Wide.data(), Length))
+        static_cast<std::size_t>(MultiByteToWideChar(
+            SystemCodePage,
+            0,
+            Text.data(),
+            static_cast<i32>(Text.size()),
+            Wide.data(),
+            static_cast<i32>(Wide.size())
+        ))
     );
     return WideToUtf8(Wide);
 }
@@ -271,16 +279,16 @@ std::vector<std::string> GetCurrentProcessArguments() {
     return Out;
 }
 
-core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutProcess) {
-    if (Request.ExecutablePath.empty()) {
+core::Result<void> LaunchProcess(const ProcessLaunchOptions& Options, u32* OutProcess) {
+    if (Options.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
-    std::wstring CommandLine = Utf8ToWide(BuildWindowsCommandLine(Request));
+    std::wstring CommandLine = Utf8ToWide(BuildWindowsCommandLine(Options));
     const core::Result<PROCESS_INFORMATION> Started = CreateProcessWithStandardHandles(
-        Request.ExecutablePath,
-        Utf8ToWide(Request.ExecutablePath),
+        Options.ExecutablePath,
+        Utf8ToWide(Options.ExecutablePath),
         CommandLine,
-        Request.HideConsole ? DWORD{CREATE_NO_WINDOW} : DWORD{0},
+        Options.HideConsole ? DWORD{CREATE_NO_WINDOW} : DWORD{0},
         {},
         StandardHandles{
             .Input = GetStdHandle(STD_INPUT_HANDLE),
@@ -357,11 +365,11 @@ std::vector<std::string> GetCurrentProcessArguments() {
     return Out;
 }
 
-std::vector<char*> BuildSpawnArgv(const ProcessLaunchRequest& Request, std::vector<std::string>& OutStorage) {
+std::vector<char*> BuildSpawnArgv(const ProcessLaunchOptions& Options, std::vector<std::string>& OutStorage) {
     OutStorage.clear();
-    OutStorage.reserve(Request.Arguments.size() + 1u);
-    OutStorage.push_back(Request.ExecutablePath);
-    OutStorage.insert(OutStorage.end(), Request.Arguments.begin(), Request.Arguments.end());
+    OutStorage.reserve(Options.Arguments.size() + 1u);
+    OutStorage.push_back(Options.ExecutablePath);
+    OutStorage.insert(OutStorage.end(), Options.Arguments.begin(), Options.Arguments.end());
     std::vector<char*> Argv;
     Argv.reserve(OutStorage.size() + 1u);
     for (std::string& Item : OutStorage) {
@@ -371,19 +379,19 @@ std::vector<char*> BuildSpawnArgv(const ProcessLaunchRequest& Request, std::vect
     return Argv;
 }
 
-core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutProcess) {
-    if (Request.ExecutablePath.empty()) {
+core::Result<void> LaunchProcess(const ProcessLaunchOptions& Options, u32* OutProcess) {
+    if (Options.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
     std::vector<std::string> Storage;
-    const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
+    const std::vector<char*> Argv = BuildSpawnArgv(Options, Storage);
 
     pid_t Child = 0;
-    const i32 Rc = posix_spawn(&Child, Request.ExecutablePath.c_str(), nullptr, nullptr, Argv.data(), environ);
+    const i32 Rc = posix_spawn(&Child, Options.ExecutablePath.c_str(), nullptr, nullptr, Argv.data(), environ);
     if (Rc != 0) {
         return core::Fail(
             core::ErrorCode::IoFailed,
-            std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(Rc))
+            std::format("posix_spawn failed for '{}': {}", Options.ExecutablePath, std::strerror(Rc))
         );
     }
     if (OutProcess != nullptr) {

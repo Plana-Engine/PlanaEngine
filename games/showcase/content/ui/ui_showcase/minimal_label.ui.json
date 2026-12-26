@@ -26,6 +26,7 @@
     {
       "name": "label",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "min_label"
         },
@@ -40,9 +41,6 @@
           "position_type": "Absolute",
           "top": "-20px",
           "width": "160px"
-        },
-        "Panel": {
-          "style": "min_none"
         },
         "UiAction": {
           "name": "ui_showcase.select_item"

@@ -27,7 +27,7 @@ using namespace plana;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-third-person-fast-restart";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
     Config.DeterministicClock = true;
@@ -98,7 +98,7 @@ TEST_CASE(
     const core::Result<std::vector<std::string>> Dropped = Restarted.LoadFastRestart(Snapshot);
     REQUIRE(Dropped);
     CHECK(Dropped->empty());
-    CHECK(Restarted.GetStats().SimTicksExecuted == Original.GetStats().SimTicksExecuted);
+    CHECK(Restarted.GetSimTick() == Original.GetSimTick());
     const core::Json Rewritten = ReadSnapshot(Restarted, (Folder.Path / "rewritten.json").string());
     CHECK(Rewritten == Written);
 
@@ -135,12 +135,12 @@ TEST_CASE(
     WalkForward(Engine, 60);
     const core::Json Written = ReadSnapshot(Engine, (Folder.Path / "before.json").string());
     const core::DVec3 Start = PlayerPosition(Engine);
-    const u64 Tick = Engine.GetStats().SimTicksExecuted;
+    const u64 Tick = Engine.GetSimTick();
 
     const core::Result<std::vector<std::string>> Dropped = Engine.RebuildWorld();
     REQUIRE(Dropped);
     CHECK(Dropped->empty());
-    CHECK(Engine.GetStats().SimTicksExecuted == Tick);
+    CHECK(Engine.GetSimTick() == Tick);
     CHECK(ReadSnapshot(Engine, (Folder.Path / "after.json").string()) == Written);
 
     WalkForward(Engine, 1);

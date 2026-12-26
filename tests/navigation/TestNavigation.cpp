@@ -185,6 +185,24 @@ TEST_CASE("Paths follow the walls that were moved before the play", "[navigation
     Engine.Shutdown();
 }
 
+TEST_CASE("A long arrival distance does not cut the corners on the way", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
+    World.Get<navigation::NavigationAgentComponent>(Walker).ArriveDistanceM = 3.0f;
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}}
+    );
+    REQUIRE(Engine.StepFrames(360) == 360ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Arrived);
+    const core::WorldPosition64 End = World.Get<world::TransformComponent>(Walker).Position;
+    CHECK(std::hypot(End.X - 3.0, End.Z + 3.0) < 3.1);
+    Engine.Shutdown();
+}
+
 TEST_CASE("A navigation agent sent where it cannot reach stops at once", "[navigation][navmesh][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;

@@ -299,7 +299,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.EnableHotReload = true;
     REQUIRE(EngineRuntime.Initialize(Config));
@@ -814,7 +814,7 @@ TEST_CASE(
         plana::runtime::Runtime Engine;
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
-        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Config.Graphics = plana::runtime::GraphicsMode::Off;
         REQUIRE(Engine.Initialize(Config));
 
         plana::agent::EditorCommandRegistry Commands(Engine);
@@ -953,7 +953,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
 
     const plana::world::World& RuntimeWorld = Engine.GetWorld();

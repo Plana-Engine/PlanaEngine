@@ -39,7 +39,7 @@ struct ViewTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit ViewTestEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Disabled) {
+    explicit ViewTestEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Off) {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-view-keys-test";
         Config.Mode = runtime::RuntimeMode::Headless;
@@ -161,7 +161,7 @@ TEST_CASE("plana::editor keys change the play speed step by step and stop at the
 
 TEST_CASE("plana::editor keys capture the view and record it", "[editor][shell]") {
     using platform::KeyCode;
-    ViewTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor view key test");
     }

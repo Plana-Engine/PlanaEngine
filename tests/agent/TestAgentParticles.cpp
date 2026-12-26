@@ -126,7 +126,7 @@ TEST_CASE("scene_load opens a particle effect by itself and plays it toward up",
     CHECK(World.IsSpawnedAtRuntime(Effect));
     CHECK(World.Get<world::ParticleEffectComponent>(Effect).Playback == core::ParticlePlayback::Continuous);
     CHECK(World.Get<world::GlobalTransformComponent>(Effect).GetForward().y == Approx(1.0f));
-    CHECK(World.IsSpawnedAtRuntime(world::SelectActiveCamera(World).Entity));
+    CHECK(World.IsSpawnedAtRuntime(world::ChooseActiveCamera(World).Entity));
 
     CHECK(Game.Engine.StepFrames(5) == 5u);
     CHECK(Game.Playing().GetSpawnedTotal() > 0u);
@@ -298,6 +298,39 @@ TEST_CASE("particle_patch adds, changes and removes emitters and modules by name
     }
 }
 
+TEST_CASE("particle_patch renames and copies an emitter, and a new one glows like its effect", "[agent][particles]") {
+    SparksGame Game;
+    REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-copies")));
+    Game.Run("scene_load", {{"path", SparksPath}});
+    Game.Patch(
+        {{"sparks_2", {{"copy_of", "sparks"}}}, {"smoke", {{"name", "fumes"}}}, {"dust", core::Json::MakeObject()}}
+    );
+
+    const core::Json Effect = Game.Run("particle_inspect")["effect"];
+    CHECK(Effect["emitter_order"] == core::Json::MakeArray({"sparks", "fumes", "dust", "sparks_2"}));
+    CHECK(Effect["emitters"]["sparks_2"] == Effect["emitters"]["sparks"]);
+    CHECK(test::ValueOf(Effect["emitters"]["dust"]["render"]["emissive_nits"].AsF64()) > 0.0);
+    CHECK(Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"x", {{"copy_of", "fog"}}}}}}}}).contains("fog"));
+    CHECK(
+        Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"dust", {{"name", "fumes"}}}}}}}}).contains("name")
+    );
+
+    Game.Run("edit_undo");
+    CHECK(Game.Run("particle_inspect")["effect"]["emitter_order"] == core::Json::MakeArray({"sparks", "smoke"}));
+}
+
+TEST_CASE("particle_create writes an effect that opens and plays", "[agent][particles]") {
+    SparksGame Game;
+    REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-create")));
+    constexpr std::string_view NewPath = "game://particles/fresh.particle.json";
+    Game.Run("particle_create", {{"path", NewPath}});
+    CHECK(Game.Refusal("particle_create", {{"path", NewPath}}).contains("already exists"));
+    CHECK(Game.Refusal("particle_create", {{"path", "game://particles/fresh.json"}}).contains(".particle.json"));
+    Game.Run("scene_load", {{"path", NewPath}});
+    CHECK(Game.Engine.StepFrames(5) == 5u);
+    CHECK(Game.Playing().GetSpawnedTotal() > 0u);
+}
+
 TEST_CASE("particle_play shows chosen emitters alone without touching the effect", "[agent][particles]") {
     SparksGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-play")));
@@ -333,7 +366,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     );
     CHECK(test::ValueOf(Recorded["frames"].AsU64()) == 20u);
     REQUIRE(Recorded["stills"].Size() == 4u);
-    CHECK(test::ValueOf(Recorded["stills"][3]["time_sec"].AsF64()) == Approx(1.0));
+    CHECK(test::ValueOf(Recorded["stills"][3]["at_sec"].AsF64()) == Approx(0.95));
     CHECK(Game.Engine.IsSimulationPaused());
 
     const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Game.GameRoot.Path / "captures" / "sparks.png");

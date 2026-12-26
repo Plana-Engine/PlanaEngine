@@ -41,7 +41,7 @@ struct AssetManager::ManifestKeys {
 
 struct AssetManager::ImplState {
     platform::VirtualFileSystem* Vfs = nullptr;
-    core::JobSystem* Jobs = nullptr;
+    core::JobPool* Jobs = nullptr;
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingRequests{false};
     std::shared_ptr<AssetManagerToken> LeaseToken;
@@ -303,7 +303,7 @@ struct AssetManager::ImplState {
 
         if (!Job.IsValid()) {
             FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("Job system refused the load of {} '{}'", KindName, Key);
+            PLANA_LOG_WARN("Job pool refused the load of {} '{}'", KindName, Key);
             ReleasePendingLoad();
             return Handle;
         }
@@ -359,7 +359,7 @@ AssetManager::~AssetManager() {
 
 bool AssetManager::Initialize(
     platform::VirtualFileSystem& InVfs,
-    core::JobSystem& InJobs,
+    core::JobPool& InJobs,
     std::string_view ManifestLogicalPath
 ) {
     if (Impl->Initialized.load(std::memory_order_acquire)) {
@@ -553,7 +553,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
     });
 
     if (!Handle.IsValid()) {
-        PLANA_LOG_WARN("Job system refused the chunk read of '{}'", Path);
+        PLANA_LOG_WARN("Job pool refused the chunk read of '{}'", Path);
         Impl->ReleasePendingLoad();
         if (CompletionCallback) {
             CompletionCallback(ChunkReadResult{.OffsetBytes = OffsetBytes});
@@ -564,12 +564,21 @@ core::JobHandle AssetManager::ReadChunkAsync(
     return Handle;
 }
 
-std::string AssetManager::ResolveCookedPath(std::string_view AssetKey) const {
+std::optional<std::string> AssetManager::FindCookedPath(std::string_view AssetKey) const {
     if (!IsInitialized()) {
-        return {};
+        return std::nullopt;
     }
     std::shared_lock Lock(Impl->TableMutex);
-    return Impl->ResolveCookedUnlocked(AssetKey);
+    const auto Found = Impl->CookedAssets.find(std::string(CheckAssetKey(AssetKey)));
+    return Found != Impl->CookedAssets.end() ? std::optional(Found->second.CookedPath) : std::nullopt;
+}
+
+bool AssetManager::IsSameAsset(std::string_view AssetKey, std::string_view OtherKey) const {
+    if (!IsInitialized()) {
+        return AssetKey == OtherKey;
+    }
+    std::shared_lock Lock(Impl->TableMutex);
+    return Impl->ResolveCookedUnlocked(AssetKey) == Impl->ResolveCookedUnlocked(OtherKey);
 }
 
 AssetKind AssetManager::GetCookedKind(std::string_view AssetKey) const {

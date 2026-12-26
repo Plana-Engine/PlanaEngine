@@ -1,0 +1,19 @@
+{
+  "schema_version": 5,
+  "scene_name": "sandstorm",
+  "entities": [
+    {
+      "name": "Weather",
+      "components": {
+        "Transform": {},
+        "Weather": {
+          "cloud_color": [1.55, 0.95, 0.42],
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.4,
+          "dust_density_per_m": 0.07,
+          "wind_speed_mps": 12.0
+        }
+      }
+    }
+  ]
+}

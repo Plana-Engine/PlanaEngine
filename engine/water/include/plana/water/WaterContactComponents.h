@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/AssetPath.h"
@@ -46,7 +45,7 @@ struct WaterStep {
 
 // What touched water in the last ticks, for the waves the renderer draws.
 struct WaterContacts {
-    static constexpr std::string_view ResourceName = "WaterContacts";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = WaterWriteKey;
 
     static constexpr usize MaxSteps = 8;
@@ -63,7 +62,7 @@ struct WaterSpraySource {
 };
 
 struct WaterSpray {
-    static constexpr std::string_view ResourceName = "WaterSpray";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = WaterWriteKey;
 
     static constexpr usize MaxSources = 24;

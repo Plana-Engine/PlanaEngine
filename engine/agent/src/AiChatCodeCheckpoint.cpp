@@ -34,7 +34,7 @@ constexpr std::chrono::seconds GitTimeout{30};
     std::stop_source Overdue;
     const auto Deadline = std::chrono::steady_clock::now() + GitTimeout;
     core::Result<platform::FinishedProcess> Finished = platform::RunProcess(
-        platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
+        platform::ProcessLaunchOptions{.ExecutablePath = Git, .Arguments = Arguments},
         RepositoryRoot,
         Overdue.get_token(),
         [&] {
@@ -173,26 +173,26 @@ struct GitStatus {
     return platform::Utf8ToPath(Checkpoint.StorageDirectory) / std::format("file_{}", Index);
 }
 
-[[nodiscard]] const char* OriginName(AiChatFileOrigin Origin) {
+[[nodiscard]] const char* OriginName(AiChatFileBefore Origin) {
     switch (Origin) {
-        case AiChatFileOrigin::Committed:
+        case AiChatFileBefore::Committed:
             return "committed";
-        case AiChatFileOrigin::Saved:
+        case AiChatFileBefore::SavedCopy:
             return "saved";
-        case AiChatFileOrigin::Missing:
+        case AiChatFileBefore::DidNotExist:
             return "missing";
     }
     return "committed";
 }
 
-[[nodiscard]] AiChatFileOrigin ParseOrigin(std::string_view Name) {
+[[nodiscard]] AiChatFileBefore ParseOrigin(std::string_view Name) {
     if (Name == "saved") {
-        return AiChatFileOrigin::Saved;
+        return AiChatFileBefore::SavedCopy;
     }
     if (Name == "missing") {
-        return AiChatFileOrigin::Missing;
+        return AiChatFileBefore::DidNotExist;
     }
-    return AiChatFileOrigin::Committed;
+    return AiChatFileBefore::Committed;
 }
 
 // What an undo brings back for this file is what it holds now.
@@ -337,14 +337,14 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
     for (const std::string& Path : Candidates) {
         const std::string HashNow = HashPath(PhysicalPath(Checkpoint.RepositoryRoot, Path));
         const auto Before = std::ranges::find(Checkpoint.DirtyBefore, Path, &AiChatCodeCheckpoint::DirtyFile::Path);
-        AiChatChangedFile Changed{.Path = Path, .Origin = AiChatFileOrigin::Committed, .HashAfter = HashNow};
+        AiChatChangedFile Changed{.Path = Path, .Origin = AiChatFileBefore::Committed, .HashAfter = HashNow};
         if (Before != Checkpoint.DirtyBefore.end()) {
             if (HashNow == Before->Hash) {
                 continue;
             }
-            Changed.Origin = Before->Exists ? AiChatFileOrigin::Saved : AiChatFileOrigin::Missing;
+            Changed.Origin = Before->Exists ? AiChatFileBefore::SavedCopy : AiChatFileBefore::DidNotExist;
         } else {
-            Changed.Origin = Committed->contains(Path) ? AiChatFileOrigin::Committed : AiChatFileOrigin::Missing;
+            Changed.Origin = Committed->contains(Path) ? AiChatFileBefore::Committed : AiChatFileBefore::DidNotExist;
         }
         Checkpoint.Changed.push_back(std::move(Changed));
     }
@@ -372,7 +372,7 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
         std::string Error;
         bool Done = false;
         switch (File.Origin) {
-            case AiChatFileOrigin::Committed: {
+            case AiChatFileBefore::Committed: {
                 const core::Result<std::vector<std::string>> Restored = RunGit(
                     Checkpoint.RepositoryRoot,
                     {"restore", "--source=" + Checkpoint.HeadBefore, "--worktree", "--", File.Path}
@@ -383,7 +383,7 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
                 }
                 break;
             }
-            case AiChatFileOrigin::Saved: {
+            case AiChatFileBefore::SavedCopy: {
                 const auto Before =
                     std::ranges::find(Checkpoint.DirtyBefore, File.Path, &AiChatCodeCheckpoint::DirtyFile::Path);
                 if (Before == Checkpoint.DirtyBefore.end()) {
@@ -403,7 +403,7 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
                 }
                 break;
             }
-            case AiChatFileOrigin::Missing:
+            case AiChatFileBefore::DidNotExist:
                 Done = std::filesystem::remove(Physical, FileError) || !FileError;
                 if (!Done) {
                     Error = FileError.message();

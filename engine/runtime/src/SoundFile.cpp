@@ -12,8 +12,8 @@ core::Result<std::vector<u8>> ReadSoundFile(
     const asset::AssetManager& Assets,
     const core::SoundPath& Sound
 ) {
-    if (const std::string Cooked = Assets.ResolveCookedPath(Sound.GetPath()); !Cooked.empty()) {
-        if (core::Result<std::vector<u8>> Bytes = Vfs.ReadBytes(Cooked)) {
+    if (const std::optional<std::string> Cooked = Assets.FindCookedPath(Sound.GetPath())) {
+        if (core::Result<std::vector<u8>> Bytes = Vfs.ReadBytes(*Cooked)) {
             return Bytes;
         }
     }

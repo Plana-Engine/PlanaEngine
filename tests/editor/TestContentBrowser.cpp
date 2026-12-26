@@ -40,7 +40,7 @@ TEST_CASE("plana::editor Content Browser shows added, changed and deleted files 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-content-browser-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.GameContentRootDirectory = GameRoot.Path.string();
     Config.CaptureDirectory = (GameRoot.Path / "captures").string();
@@ -56,7 +56,11 @@ TEST_CASE("plana::editor Content Browser shows added, changed and deleted files 
         const auto ActionNames = std::views::keys(Session.ActionHandlers);
         REQUIRE(Shell.Initialize(Engine, {ActionNames.begin(), ActionNames.end()}));
         const rhi::SamplerHandle Sampler = Engine.TryGetRenderer()->GetDevice().CreateSampler({});
-        editor::ContentBrowserPanel Browser(Commands, Shell, Sampler, "no_such_program");
+        std::string OpenedScene;
+        editor::ContentBrowserPanel
+            Browser(Commands, Shell, Sampler, "no_such_program", false, [&OpenedScene](const std::string& Path) {
+                OpenedScene = Path;
+            });
 
         const auto ListTiles = [&] {
             std::vector<std::string> Paths;

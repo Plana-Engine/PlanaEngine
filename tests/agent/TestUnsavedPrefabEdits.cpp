@@ -46,13 +46,15 @@ void CheckOpensAfterSave(Yard& Game) {
 // Ends the run as a crash does: the file with the unsaved edits stays, and the next run finds it.
 void CrashAndRestart(Yard& Game, const std::filesystem::path& KeptFile) {
     const std::filesystem::path Copy = KeptFile.string() + ".copy";
-    Game.GetCommands().KeepUnsavedEdits(agent::UnsavedEditsFile::TimePoint{} + agent::UnsavedEditsFile::WriteInterval);
+    Game.GetCommands().AutosaveUnsavedEdits(
+        agent::UnsavedEditsFile::TimePoint{} + agent::UnsavedEditsFile::WriteInterval
+    );
     std::filesystem::copy_file(KeptFile, Copy);
     Game.Close();
     std::filesystem::copy_file(Copy, KeptFile, std::filesystem::copy_options::overwrite_existing);
     REQUIRE(Game.Open());
     Game.GetCommands().GetUnsavedEditsFile().Open(KeptFile);
-    REQUIRE(Game.GetCommands().GetUnsavedEditsFile().GetLeftover().has_value());
+    REQUIRE(Game.GetCommands().GetUnsavedEditsFile().TryGetLeftover().has_value());
 }
 
 }  // namespace

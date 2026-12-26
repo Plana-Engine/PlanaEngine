@@ -187,6 +187,28 @@ core::Result<void> ParticleEffectEdits::Revert(
     return Edit(Path, particles::RevertParticleEffectEdit(Before, After, Current->Root));
 }
 
+core::Result<void> ParticleEffectEdits::Create(std::string_view Path) {
+    if (!Path.ends_with(core::ParticleEffectFileSuffix)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("a particle effect's file ends in {}", core::ParticleEffectFileSuffix)
+        );
+    }
+    if (Uses.Vfs.Exists(Path)) {
+        return core::Fail(core::ErrorCode::Refused, std::format("'{}' already exists; pick another name", Path));
+    }
+    const core::Json Empty{
+        {"schema_version", particles::ParticleEffectSchemaVersion},
+        {"emitters", core::Json::MakeArray()},
+    };
+    const core::Json OneEmitter{{"emitters", {{"emitter", core::Json::MakeObject()}}}};
+    const core::Result<core::Json> Made = particles::PatchParticleEffect(Empty, OneEmitter);
+    if (!Made) {
+        return core::Fail(Made.error());
+    }
+    return Uses.Vfs.WriteTextAtomic(Path, core::ToCanonicalJsonText(*Made));
+}
+
 core::Result<void> ParticleEffectEdits::Save(std::string_view Path, std::string_view TargetPath) {
     core::Result<OpenEffect*> Opened = Open(Path);
     if (!Opened) {
@@ -223,7 +245,7 @@ core::Result<void> ParticleEffectEdits::Save(std::string_view Path, std::string_
     Effect.FileText = std::move(Text);
     Effect.FileRoot = Effect.Root;
     if (Uses.Config.EnableHotReload) {
-        WatchForHotReload(Uses.Watcher, Path, Uses.Vfs.LooseFilePath(Path));
+        WatchForHotReload(Uses.Watcher, Uses.Vfs, Path);
     }
     return {};
 }

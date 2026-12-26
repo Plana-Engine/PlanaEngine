@@ -51,15 +51,6 @@ struct UiEdges {
     constexpr bool operator==(const UiEdges&) const noexcept = default;
 };
 
-struct UiBorder {
-    f32 LeftPixels = 0.0f;
-    f32 RightPixels = 0.0f;
-    f32 TopPixels = 0.0f;
-    f32 BottomPixels = 0.0f;
-
-    constexpr bool operator==(const UiBorder&) const noexcept = default;
-};
-
 enum class UiDisplay : u8 {
     Flex,
     None,
@@ -149,7 +140,7 @@ struct NodeComponent {
     UiJustifyContent JustifyContent = UiJustifyContent::FlexStart;
     UiEdges Margin{};
     UiEdges Padding{};
-    UiBorder Border{};
+    f32 BorderPixels = 0.0f;
     UiLength RowGap = UiLength::Px(0.0f);
     UiLength ColumnGap = UiLength::Px(0.0f);
     core::Vec4 BorderRadiusPixels{0.0f};
@@ -176,7 +167,7 @@ struct NodeRuntimeComponent {
 
     core::Vec2 PositionPixels{0.0f, 0.0f};
     core::Vec2 SizePixels{0.0f, 0.0f};
-    core::Vec4 BorderPixels{0.0f};
+    f32 BorderPixels = 0.0f;
     core::Vec4 PaddingPixels{0.0f};
     core::Vec4 BorderRadiusPixels{0.0f};
     bool Shown = true;
@@ -315,6 +306,7 @@ struct UiClipKey {
     std::optional<core::Vec4> FillColor;
     std::optional<core::Vec4> BorderColor;
     std::optional<core::Vec4> TextColor;
+    // How it moves from this key to the next.
     UiEasing Easing = UiEasing::Linear;
 };
 
@@ -376,6 +368,8 @@ struct InteractionRuntimeComponent {
     using WriteKey = UiWriteKey;
 
     UiInteraction Value = UiInteraction::None;
+    // How long the pointer has rested on it, also on a disabled one; 0 while it is held.
+    f32 PointedSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -398,6 +392,8 @@ struct SliderComponent {
     f32 Max = 1.0f;
     f32 Step = 0.0f;
     f32 Value = 0.0f;
+    // A drag goes on past both ends, so its numbers may lie outside Min and Max.
+    bool Endless = false;
     core::StringId Style;
 
     [[nodiscard]] f32 Clamp(f32 Asked) const noexcept;
@@ -426,6 +422,9 @@ struct PopupComponent {
 };
 
 struct MenuComponent {
+    // Opens at the pointer on a right click on a list row beside or below it, instead of by a click on itself.
+    bool AtPointer = false;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -439,6 +438,8 @@ struct MenuRuntimeComponent {
 };
 
 struct TooltipComponent {
+    f32 DelaySec = 0.4f;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -473,8 +474,8 @@ struct SplitterRuntimeComponent {
 
     bool Dragging = false;
     f32 StartPointerPixels = 0.0f;
-    f32 StartSizePixels = 0.0f;
-    f32 LargestPixels = 0.0f;
+    f32 StartSizeReferencePixels = 0.0f;
+    f32 LargestReferencePixels = 0.0f;
     f32 Direction = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -513,6 +514,10 @@ struct TextInputComponent {
     bool SelectOnClick = false;
     // Submitting empties the field and typing goes on, as in a chat.
     bool ClearOnSubmit = false;
+    // Lines wrap and Shift+Enter starts a new one.
+    bool MultiLine = false;
+    // Its text can be selected and copied only.
+    bool ReadOnly = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -538,7 +543,7 @@ struct TextInputRuntimeComponent {
     f64 CaretMovedSec = 0.0;
     f64 PressedSec = -1.0;
     // The pointer that placed the caret, until it moves: what a click selected stays selected.
-    f32 PressedPixels = -1.0f;
+    core::Vec2 PressedPixels{-1.0f, -1.0f};
     // What the field held before each edit since editing began, and what an undo took back.
     std::vector<TextInputState> UndoStates;
     std::vector<TextInputState> RedoStates;
@@ -629,6 +634,7 @@ enum class UiBindTarget : u8 {
     Visibility,
     CheckboxChecked,
     SliderValue,
+    SliderEndless,
     DropdownSelected,
     TextInputText,
     WorldAnchor,
@@ -698,13 +704,13 @@ struct UiListRuntimeComponent {
     using RuntimeOf = UiListComponent;
     using WriteKey = UiWriteKey;
 
-    std::vector<world::EntityRef> Items;
-    std::vector<u32> ItemIndexes;
+    std::vector<world::EntityRef> RowEntities;
+    std::vector<u32> RowItemIndexes;
     std::vector<u32> TemplateIndexes;
     // Each row's item key, or its index in the array.
     std::vector<std::string> Keys;
-    u32 ItemCount = 0;
-    f32 RowHeightPixels = 0.0f;
+    u32 ShownItemCount = 0;
+    f32 RowHeightReferencePixels = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

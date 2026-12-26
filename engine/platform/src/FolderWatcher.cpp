@@ -51,7 +51,7 @@ constexpr std::chrono::seconds LongestWaitForWriter{1};
 
 [[nodiscard]] bool IsOpenForWriting(const std::filesystem::path& File) {
     // Refused while another program holds the file open for writing, because this does not share that.
-    const HANDLE Handle = CreateFileW(
+    HANDLE Handle = CreateFileW(
         File.c_str(),
         GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_DELETE,

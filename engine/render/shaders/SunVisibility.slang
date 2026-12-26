@@ -42,14 +42,14 @@ float2 TraceMain(FullscreenOutput Input) : SV_Target0 {
     const uint2 Pixel = uint2(Input.Position.xy);
     const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);
-    const float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    const float3 P = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     float Open = 1.0;
     float PenumbraM = 0.0;
     if (DeviceDepth < 1.0) {
-        const float3 ViewN = ReconstructViewNormal(Uv, P, Push.DepthInverseResolution);
-        const float3 N = CameraRelativeFromViewPosition(Globals, ViewN);
-        const float3 Origin = CameraRelativeFromViewPosition(Globals, P) + N * RayStartOffsetM(P.z);
-        const float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
+        const float3 ViewN = ReconstructScreenViewNormal(Uv, P, Push.DepthInverseResolution);
+        const float3 N = CameraRelativeFromScreenView(Globals, ViewN);
+        const float3 Origin = CameraRelativeFromScreenView(Globals, P) + N * RayStartOffsetM(P.z);
+        const float3 L = normalize(Globals.DirectionToSunAndIntensity.xyz);
         const float3 Side = normalize(cross(L, abs(L.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
         const float2 Noise = SunNoise(Pixel);
         const float Radius = sqrt(Noise.x) * SunHalfAngleTangent;

@@ -1,18 +1,16 @@
 #pragma once
 
 #include <catch2/catch_test_macros.hpp>
-#include <filesystem>
 #include <optional>
+#include <span>
 #include <utility>
 
+#include "GameSession.h"
 #include "GameplayWriteKey.h"
-#include "TestPlayerJoin.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
-#include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -25,11 +23,6 @@
 
 namespace plana::test {
 
-enum class SampleSessionStart : u8 {
-    PlayerJoined,  // After the first tick: the player has its character (ThirdPersonSampleSession::Player).
-    BeforeFirstTick,  // Nothing simulated yet, for tests that count or record every tick; Player is not set.
-};
-
 class ThirdPersonSampleSession final {
 public:
     explicit ThirdPersonSampleSession(
@@ -37,49 +30,19 @@ public:
         u32 Width = 960,
         u32 Height = 540,
         bool FrameReadback = false,
-        SampleSessionStart Start = SampleSessionStart::PlayerJoined,
+        SessionStart Start = SessionStart::PlayerJoined,
         runtime::InputRecordingMode Recording = runtime::InputRecordingMode::InputAndKeyframes
-    ) {
-        PreviousConsole = core::Logger::IsConsoleEnabled();
-        core::Logger::SetConsoleEnabled(false);
-        runtime::RuntimeConfig Config{};
-        Config.InstanceName = "plana-third-person-stations";
-        Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
-        Config.EnableGpuValidation = WithGraphics;
-#if defined(PLANA_TEST_CONTENT_DIR)
-        Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-#else
-        Config.ContentRootDirectory = (std::filesystem::current_path() / "content").string();
-#endif
-        Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
-        Config.DeterministicClock = true;
-        Config.InputRecording = Recording;
-        Config.WorkerThreads = 2;
-        Config.Window.Width = Width;
-        Config.Window.Height = Height;
-        Config.EnableFrameReadback = FrameReadback;
-        Initialized = Engine.Initialize(Config, &Module).has_value();
-        if (Initialized) {
-            if (Start == SampleSessionStart::PlayerJoined) {
-                test::StepJoinTick(Engine);
-                Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
-            }
-            Dispatcher.emplace(Commands, "test");
+    )
+        : Game(MakeConfig(WithGraphics, Width, Height, FrameReadback, Recording), Start) {
+        if (Initialized && Start == SessionStart::PlayerJoined) {
+            Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
         }
     }
     explicit ThirdPersonSampleSession(
-        SampleSessionStart Start,
+        SessionStart Start,
         runtime::InputRecordingMode Recording = runtime::InputRecordingMode::InputAndKeyframes
     )
         : ThirdPersonSampleSession(false, 960, 540, false, Start, Recording) {}
-    ~ThirdPersonSampleSession() {
-        Dispatcher.reset();
-        Engine.Shutdown();
-        core::Logger::SetConsoleEnabled(PreviousConsole);
-    }
-    ThirdPersonSampleSession(const ThirdPersonSampleSession&) = delete;
-    ThirdPersonSampleSession& operator=(const ThirdPersonSampleSession&) = delete;
 
     void PlacePlayer(const core::WorldPosition64& Position, f32 YawDeg) {
         const core::Quat Facing = glm::angleAxis(glm::radians(YawDeg), core::Vec3{0.0f, 1.0f, 0.0f});
@@ -110,7 +73,7 @@ public:
             StepWithStick(Frames, core::Vec2{0.0f, 1.0f}, false);
             return;
         }
-        ExecuteStep({{"frames", Frames}});
+        Game.Step(Frames);
     }
 
     void StepWithStick(i32 Frames, core::Vec2 MoveAxis, bool Sprint, bool Jump = false) {
@@ -127,7 +90,7 @@ public:
             }
             Inputs.PushBack(std::move(FrameInput));
         }
-        ExecuteStep({{"frames", Frames}, {"inputs", std::move(Inputs)}});
+        Game.StepWithInputs(Frames, Inputs);
     }
 
     [[nodiscard]] const world::TransformComponent& PlayerTransform() const {
@@ -191,29 +154,31 @@ public:
         return Position->Y - *GroundY;
     }
 
-    games::third_person_sample::ThirdPersonSampleModule Module;
-    runtime::Runtime Engine;
-    world::EntityId Player{};
-    bool Initialized = false;
-
 private:
-    void ExecuteStep(const core::Json& Params) {
-        if (!Dispatcher.has_value()) {
-            FAIL("the sample did not start");
-            return;
-        }
-        const core::Json Response = Dispatcher->ExecuteRequest({
-            {"jsonrpc", "2.0"},
-            {"id", 1},
-            {"method", "sim_step"},
-            {"params", Params},
-        });
-        REQUIRE(Response.Contains("result"));
+    [[nodiscard]] static runtime::RuntimeConfig MakeConfig(
+        bool WithGraphics,
+        u32 Width,
+        u32 Height,
+        bool FrameReadback,
+        runtime::InputRecordingMode Recording
+    ) {
+        runtime::RuntimeConfig Config =
+            MakeGameSessionConfig("plana-third-person-stations", "game://scenes/third_person_sample.scene.json");
+        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Required : runtime::GraphicsMode::Off;
+        Config.EnableGpuValidation = WithGraphics;
+        Config.InputRecording = Recording;
+        Config.Window.Width = Width;
+        Config.Window.Height = Height;
+        Config.EnableFrameReadback = FrameReadback;
+        return Config;
     }
 
-    bool PreviousConsole = false;
-    agent::EditorCommandRegistry Commands{Engine};
-    std::optional<agent::AgentDispatcher> Dispatcher;
+    GameSession<games::third_person_sample::ThirdPersonSampleModule> Game;
+
+public:
+    runtime::Runtime& Engine = Game.Engine;
+    const bool Initialized = Game.Initialized;
+    world::EntityId Player{};  // Not set when the session starts before the first tick.
 };
 
 }  // namespace plana::test

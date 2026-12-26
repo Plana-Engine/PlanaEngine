@@ -140,8 +140,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles`
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
-  C++과 셰이더가 함께 쓰는 상수는 `plana/render/ShaderInterop.h`에 두고 테스트가 셰이더 쪽과 대조합니다.
-  GPU 구조체는 `engine/render/shaders/GpuTypes.slang`에 한 번만 적습니다: C++은 이 파일을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
+  C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
 - **렌더러는 월드를 모름**: `render`는 `render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
@@ -161,8 +160,12 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   이때 방향광의 조도는 대기 밖의 값이고, 땅에 닿는 빛의 양과 색은 해의 높이로 정해집니다.
   하늘이 바뀌면 IBL을 일곱 프레임에 나눠 다시 만들고 완성된 뒤에 바꿔 끼웁니다.
   첫 프레임, 카메라 컷, 해가 한 번에 크게 옮겨진 때만 한 번에 만듭니다.
-- **날씨는 씬에 하나**: 엔티티의 `Weather`가 종류를 고르면 구름, 햇빛, 안개, 비와 눈, 바람, 소리, 젖거나 덮인 땅이 저절로 따라오고, 씬이나 재질에 따로 켤 것은 없습니다.
-  종류마다의 양은 튜닝 `"weather"`에 있고, 게임은 바꿀 값만 적습니다.
+  그림 같은 색은 `SkyColors`가 해의 높이마다 정한 배수로 냅니다.
+  구름은 높은 층 하나와 지평선의 구름 기둥 그림 한 장이고, 실행 중에 해와 하늘빛으로 칠합니다.
+  최적화를 위해 볼륨 구름은 넣지 않습니다.
+- **날씨는 씬에 하나**: 엔티티의 `Weather`에 적힌 값이 곧 날씨이고, 구름, 햇빛, 안개, 비와 눈, 바람, 소리, 젖거나 덮인 땅이 저절로 따라옵니다.
+  씬이나 재질에 따로 켤 것은 없습니다.
+  비나 폭풍우 같은 시작값은 `content/prefabs/weather/`의 prefab이고, 땅이 젖고 마르는 속도는 튜닝 `"weather"`에 있습니다.
   땅의 물과 눈은 `WeatherRuntimeComponent`에 쌓이므로 저장, 되감기, 리플레이가 이어집니다.
   떨어지는 비와 눈은 상태 없이 카메라 둘레에 그리고, 떨어지는 방향으로 본 깊이 맵 하나로 지붕 아래를 가립니다.
   하늘을 읽는 셰이더는 모두 `SkyLight.slang`을 거쳐 구름이 한 번만 적용됩니다.
@@ -205,6 +208,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   파일·소리 출력·화면처럼 다음 틱의 결과를 바꾸지 않는 서비스만 타입에 `OutsideSimulation`을 적어 예외가 됩니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
   `.ReadOnlyNotSaved()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
+  엔진 모듈만 쓰는 런타임 컴포넌트는 세이브에 들어가지 않습니다.
+  플레이 진행이라 돌아와야 하면(`KinematicMover`의 원래 자세와 하던 움직임) `MarkSavedInGame()`으로 등록합니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르거나 동시에 켤 수 있는 기능이면 나누고, 여럿 중 하나는 enum 필드입니다.
   골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `CastShadows`).
@@ -221,6 +226,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   바꾸는 길은 `Runtime::PatchTuning`·`ReplaceTuning`뿐이라 리플레이가 같은 변경을 다시 합니다.
   엔티티마다 다를 수 있는 값은 컴포넌트 필드, 종류별 값은 프리팹, 구조가 있는 데이터는 에셋입니다.
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고르면 어느 쪽이 이겼는지 따져야 합니다.
+- **씬과 레벨**: 씬(`.scene.json`)은 엔진이 저장하고 여는 단위이고, 레벨은 그중 플레이어가 한 장소로 플레이하는 씬입니다.
+  코드와 데이터의 이름은 모두 `Scene`이고, 레벨은 게임을 설명하는 글과 런처에서만 씁니다.
 - **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
   uuid는 이름에서 나오므로 같은 파일의 엔티티는 이름으로, 다른 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
   이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
@@ -237,7 +244,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   물리 바디, 캐릭터, `Animator`, 카메라 리그는 부모를 가질 수 없습니다.
 - **따라가는 지연**: 대상을 조금 늦게 따라가는 움직임은 모두 `FollowLag` 하나입니다(자식은 부모를, 3인칭·고정 각도 카메라는 대상을 따라감).
   시스템 하나가 틱마다 뒤처진 거리를 계산하고, 자식은 `World::SyncTransforms`가, 카메라는 리그가 벽 검사 전에 더합니다.
-- **카메라**: 화면 카메라는 `world::SelectActiveCamera` 한 곳이 골라 `ActiveCamera` 리소스에 둡니다.
+- **카메라**: 화면 카메라는 `world::ChooseActiveCamera` 한 곳이 골라 `ActiveCamera` 리소스에 둡니다.
   전환은 활성 카메라를 바꾸는 것이고, 블렌드(`Camera.BlendInSec`)와 흔들림(`CameraShake`, 게임은 `CameraShakeRequest`만 보냄)은 그린 시점에만 적용됩니다.
   그래서 카메라의 `Transform`을 읽는 조준이나 판정은 흔들리지 않습니다.
   렌더러는 보이는 폭을 `render::ViewShape`로만 계산해 원근과 직교를 같은 코드로 그립니다.
@@ -311,8 +318,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `InPause`로 밝힙니다.
 - **세이브 슬롯** (`plana/gameplay/SaveGame.h`): 게임은 요청으로 저장·불러오기·삭제하고 다음 틱에 `SaveSlotResultMessage`로 결과를, `SaveSlotsResource`로 지금 있는 슬롯을 읽습니다.
   세이브 파일은 시뮬레이션 밖의 것이라, 리플레이와 되감기는 파일을 읽거나 쓰지 않고 기록된 답을 되풀이합니다.
-- **씬보다 오래 사는 데이터**: 게임 리소스는 씬마다 기본값에서 시작하고, 타입에 `KeepsAcrossScenes`를 적은 것만 게임이 씬을 불러도 남습니다.
-  Stop, 도구로 연 씬, 새로 켠 게임은 그것도 기본값으로 되돌리고, 세이브를 불러오면 저장된 값이 됩니다.
+- **씬보다 오래 사는 데이터**: 게임이 씬을 부르면 기본값으로 되돌릴지(`Reset`) 그대로 둘지(`Keep`)를 게임 리소스 타입마다 `OnSceneLoad`에 적습니다.
+  Stop, 도구로 연 씬, 새로 켠 게임은 `Keep`도 기본값으로 되돌리고, 세이브를 불러오면 저장된 값이 됩니다.
 - **씬 로딩**: 새 씬의 월드는 틱이 끝날 때 한 번에 바뀌고, 그 씬이 이름으로 가리키는 에셋은 백그라운드에서 읽습니다.
   첫 틱은 에셋을 다 읽을 때까지, 첫 화면은 그 틱이 만든 것까지 GPU에 올라갈 때까지 기다리고, 그 사이에는 틱이 하나도 돌지 않습니다.
   그래서 리플레이와 네트워크에는 로딩에 걸린 시간이 남지 않습니다.
@@ -524,7 +531,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 빌드 후 Editor / 실행기 메뉴 | `run_plana.bat` / `run_plana.bat menu` (에이전트는 `run_plana.bat -NonInteractive`) |
+| 빌드 후 Editor / 실행기 메뉴 | `run_plana.bat` / `run_plana.bat menu` |
 | Visual Studio 솔루션 만들고 열기 | `open_solution.bat` (`build/visual-studio`, 커밋하지 않음) |
 | 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
@@ -552,10 +559,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
-| 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 
-인자가 하나라도 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
+창이 있는 빌드는 창을 띄우고, `--frames`, `--render`, `--rpc`처럼 혼자 도는 실행의 옵션(`LaunchFlag::NeedsNoWindow`)이 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
 골든은 안티에일리어싱을 끈 Lavapipe 프레임이고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
 PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*`와 `GOLDEN64` 로그 줄로 남깁니다.

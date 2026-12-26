@@ -75,6 +75,16 @@ std::string EditorKeymap::DescribeFor(ShortcutCommand Command, std::string_view 
     return Label.empty() ? std::string(NoKey) : Label;
 }
 
+std::string EditorKeymap::DescribeInGame(ShortcutCommand Command, std::string_view NoKey) const {
+    for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
+        if (EditorShortcuts[Row].Command == Command && EditorShortcuts[Row].WhileGameHasInput &&
+            Chords[Row].IsBound()) {
+            return KeyChordLabel(Chords[Row]);
+        }
+    }
+    return std::string(NoKey);
+}
+
 core::Json EditorKeymap::ToJson() const {
     core::Json Changed = core::Json::MakeObject();
     for (usize Row = 0; Row < Chords.size(); ++Row) {

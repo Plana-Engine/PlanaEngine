@@ -6,6 +6,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::world {
 class World;
@@ -23,7 +24,7 @@ struct SceneReadyMessage {
 
 // What the loading screen shows. No tick runs while a scene loads, so every system reads 1.
 struct SceneLoadingResource {
-    static constexpr std::string_view ResourceName = "SceneLoading";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     f32 Progress = 1.0f;
 

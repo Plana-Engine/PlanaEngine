@@ -80,7 +80,7 @@ struct ReflectionProbeSlot {
     u64 CapturedKey = 0;
     u64 CapturedEntityId = 0;
     // The number of its last capture, counted over all slots.
-    u32 CapturedAt = 0;
+    u32 LastCaptureNumber = 0;
     f32 CapturedEv100 = 0.0f;
 };
 
@@ -112,6 +112,10 @@ struct ReflectionProbeState {
     u32 FramesSinceCapture = 0;
     u32 CapturesDone = 0;
     ReflectionProbeCapturePlan Capture{};
+    std::optional<u64> EntityIdToCapture;
+    // The lights as a capture sees them: with the shadows of the lamps around the probe.
+    std::vector<GpuLocalLight> CpuLocalLights;
+    FrameRingBuffer LocalLightRing{"ReflectionProbeLocalLights"};
 };
 
 struct OcclusionCullState {
@@ -167,7 +171,7 @@ struct ParticleGpuState {
         .InitialCapacity = 16384,
         .ElementBytes = sizeof(GpuParticleState),
         .Usage =
-            rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination | rhi::BufferUsage::ShaderDeviceAddress,
+            rhi::BufferUsage::Storage | rhi::BufferUsage::TransferDestination | rhi::BufferUsage::ShaderDeviceAddress,
         .LimitToStorageRange = true,
         .DebugName = "ParticleState",
     }};
@@ -244,8 +248,8 @@ struct SeaState {
 };
 
 struct RenderTargetState {
-    GraphTexture SceneColor;
-    GraphTexture SceneDepth;
+    GraphTexture WindowColor;
+    GraphTexture WindowDepth;
     GraphBuffer ReadbackBuffer;
     GraphTexture ViewportColor;
     GraphTexture ViewportDepth;
@@ -257,7 +261,7 @@ struct RenderTargetState {
     GraphTexture ParticleRefractionShift;
     GraphTexture RefractedHdrColor;
     std::array<GraphTexture, 2> TaaHistory{};
-    bool TaaHistoryValid = false;
+    u32 TaaHistoryFrames = 0;
     GraphTexture PrepassDepth;
     GraphTexture PrepassNormalRoughness;
     GraphTexture ReflectionDepth;
@@ -267,8 +271,8 @@ struct RenderTargetState {
     GraphTexture TracedSunVisibility;
     GraphTexture SunVisibility;
     // What surfaces scatter and what they reflect, in this order.
-    std::array<GraphTexture, 2> TracedPanelVisibility{};
-    std::array<GraphTexture, 2> PanelVisibility{};
+    std::array<GraphTexture, 2> TracedRectLightBlocked{};
+    std::array<GraphTexture, 2> RectLightVisibility{};
     GraphTexture GiLookup;
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
@@ -298,7 +302,7 @@ struct LookTextureState {
 
 // Everything the image-based lighting cubemaps are baked from.
 struct IblBakeInputs {
-    core::Vec3 SunDirection = core::Axis::Up;
+    core::Vec3 DirectionToSun = core::Axis::Up;
     bool SunLit = false;
     core::Vec3 SkyZenithColor{0.0f};
     core::Vec3 SkyHorizonColor{0.0f};
@@ -308,6 +312,7 @@ struct IblBakeInputs {
     u32 SampleCount = 0;
     std::optional<RenderSkyAtmosphereSettings> SkyAtmosphere;
     f32 CameraRadiusKm = 0.0f;
+    GpuClouds Clouds;
     SkyCubeSizes CubeSizes{};
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
@@ -337,6 +342,8 @@ struct IblState {
     SampledTexture SkyMultiScattering;
     SampledTexture SkyTable;
     SampledTexture AirTable;
+    // Exists from the first scene with clouds on.
+    SampledTexture CloudNoise;
     // The camera's distance from the planet's center that the tables were drawn for. None without an atmosphere.
     std::optional<f32> TablesRadiusKm;
     bool BrdfLutBaked = false;
@@ -349,14 +356,14 @@ struct IblState {
     }
 };
 
-struct CasterMap {
+struct CasterCharacterMap {
     GraphTexture Texture;
     u32 Resolution = 0;
 };
 
 struct ShadowState {
-    std::array<CasterMap, MaxShadowCascades> CascadeCasterMaps{};
-    CasterMap LocalCasterMap{};
+    std::array<CasterCharacterMap, MaxShadowCascades> CascadeCasterMaps{};
+    CasterCharacterMap LocalCasterCharacterMap{};
     u32 ShadowMapResolution = 2048;
     GraphTexture ShadowArray;
     core::Vec4 LastCascadeSplits{0.0f};
@@ -406,7 +413,7 @@ inline constexpr u32 NoToonKeyLight = 0xFFFFFFFFu;
 
 struct LightClusterState {
     LightClusterGrid ClusterGrid{};
-    LightClusterResult ClusterScratch{};
+    LightClusterResult ClusterResult{};
     std::vector<GpuLocalLight> CpuLocalLights;
     std::vector<LightClusterSphere> CpuLightSpheres;
     FrameRingBuffer LocalLightRing{"LocalLights"};
@@ -422,7 +429,7 @@ struct DecalState {
     };
 
     std::vector<BanksTexture> Banks;
-    LightClusterResult ClusterScratch{};
+    LightClusterResult ClusterResult{};
     std::vector<GpuDecal> CpuDecals;
     std::vector<LightClusterBox> CpuBoxes;
     FrameRingBuffer DecalRing{"Decals"};
@@ -469,7 +476,7 @@ struct ProbeGiAtlas {
 
 // What decides the light the probes gather. Never the view: the probes keep their light when only the camera moves.
 struct ProbeGiLightInputs {
-    core::Vec3 SunDirection{0.0f};
+    core::Vec3 DirectionToSun{0.0f};
     f32 CameraExposure = 0.0f;
     f32 CameraExposureEv100 = 0.0f;
     RenderEnvironmentSettings Environment{};
@@ -615,12 +622,12 @@ struct FrameState {
     u32 DepthTestedLineVertices{0};
     u32 LineVertices{0};
     std::array<UiLayerDraws, UiDrawLayerCount> UiLayers{};
-    core::Vec3 SafeSun = core::Axis::Up;
+    core::Vec3 DirectionToSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
     u32 MeshCopiesDrawn{0};
     bool CopiesCastShadows{false};
-    std::array<bool, interop::MainViewCount> MainViewHasInstances{};
+    std::array<bool, MainBucketCount> MainBucketHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
     std::vector<GpuDeformJob> DeformJobs{};
@@ -645,11 +652,11 @@ struct FrameState {
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
     bool RunSunVisibility{false};
-    bool RunPanelVisibility{false};
+    bool RunRectLightVisibility{false};
     bool RunGiLookup{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;
-    RenderToonSettings ToonConfig{};
+    RenderToonSettings ToonSettings{};
     u32 RingSlot{0};
     u32 ViewW{0};
     u32 ViewH{0};
@@ -670,14 +677,14 @@ struct FrameState {
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     GraphTexture* ResolvedHdr = nullptr;
-    RenderPostProcessSettings PostConfig{};
+    RenderPostProcessSettings PostSettings{};
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
 
     // Whether the depth prepass also writes the normal and the roughness of each surface.
     [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
         // Custom surfaces enter the prepass with the shader that writes it.
-        return RunScreenReflections || RunPanelVisibility || RunGiLookup || !CustomOpaqueDraws.empty();
+        return RunScreenReflections || RunRectLightVisibility || RunGiLookup || !CustomOpaqueDraws.empty();
     }
 };
 

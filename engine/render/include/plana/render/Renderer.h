@@ -160,12 +160,15 @@ public:
     [[nodiscard]] u32 GetViewportBindlessTextureIndex() const noexcept;
 
     void SetSelectedEntityIds(std::vector<u64> EntityIds);
+    // Things that move in play leave the reflection probes as they are, so an edit of the scene asks for new ones.
+    void RecaptureReflectionProbes() noexcept;
 
     [[nodiscard]] core::Result<FrameDraw> RenderFrame(
         bool CaptureFrame = false,
         CaptureSource Source = CaptureSource::Window
     );
 
+    // False unless the last frame was drawn with CaptureFrame.
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
     [[nodiscard]] u32 GetTargetWidth() const noexcept;

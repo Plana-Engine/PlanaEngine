@@ -6,7 +6,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -19,7 +19,7 @@ using namespace plana;
 namespace {
 
 struct OneBody {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     world::World World;
     physics::PhysicsWorld Physics;
     world::EntityId Entity{};

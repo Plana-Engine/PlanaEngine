@@ -1,4 +1,4 @@
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -17,14 +17,14 @@ namespace {
 constexpr u32 ExternalThreadIndex = std::numeric_limits<u32>::max();
 
 struct WorkerThreadLocalContext {
-    const JobSystem* Owner = nullptr;
+    const JobPool* Owner = nullptr;
     u32 Index = ExternalThreadIndex;
 };
 
 thread_local WorkerThreadLocalContext WorkerThreadLocal{};
 
 struct RunningJobsContext {
-    const JobSystem* Owner = nullptr;
+    const JobPool* Owner = nullptr;
     u64 Depth = 0;
 };
 
@@ -32,11 +32,11 @@ thread_local RunningJobsContext RunningJobs{};
 
 }  // namespace
 
-JobSystem::~JobSystem() {
+JobPool::~JobPool() {
     Shutdown();
 }
 
-void JobSystem::Initialize(u32 RequestedWorkers) {
+void JobPool::Initialize(u32 RequestedWorkers) {
     if (Initialized.load(std::memory_order_acquire)) {
         return;
     }
@@ -73,7 +73,7 @@ void JobSystem::Initialize(u32 RequestedWorkers) {
     }
 }
 
-void JobSystem::Shutdown() {
+void JobPool::Shutdown() {
     if (!AcceptingJobs.exchange(false, std::memory_order_seq_cst)) {
         return;
     }
@@ -85,7 +85,7 @@ void JobSystem::Shutdown() {
         Stopping.store(true, std::memory_order_release);
     }
     WorkerWakeCondition.notify_all();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
 
     for (auto& Worker : Workers) {
         if (Worker.joinable()) {
@@ -98,7 +98,7 @@ void JobSystem::Shutdown() {
     Initialized.store(false, std::memory_order_release);
 }
 
-bool JobSystem::TryReserveInFlight(u32 JobCount, std::string_view Caller) {
+bool JobPool::TryReserveInFlight(u32 JobCount, std::string_view Caller) {
     InFlightJobs.fetch_add(JobCount, std::memory_order_seq_cst);
     // A running job may still start others during Shutdown(), which waits for them too.
     const bool Accepting = AcceptingJobs.load(std::memory_order_seq_cst) || RunningJobs.Owner == this;
@@ -107,23 +107,23 @@ bool JobSystem::TryReserveInFlight(u32 JobCount, std::string_view Caller) {
     }
     InFlightJobs.fetch_sub(JobCount, std::memory_order_seq_cst);
     LetWaitersSeeNewState();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
     PLANA_VERIFY(Accepting, "{} called before Initialize() or during Shutdown()", Caller);
     return false;
 }
 
 // Call after changing an atomic that a condition variable's predicate reads, and before notifying. Taking the lock
 // keeps a thread from missing the notification between checking its predicate and going to sleep.
-void JobSystem::LetWaitersSeeNewState() {
+void JobPool::LetWaitersSeeNewState() {
     const std::scoped_lock Lock(WakeMutex);
 }
 
-u32 JobSystem::CallingWorkerIndex() const noexcept {
+u32 JobPool::CallingWorkerIndex() const noexcept {
     return WorkerThreadLocal.Owner == this ? WorkerThreadLocal.Index : ExternalThreadIndex;
 }
 
-JobHandle JobSystem::Dispatch(std::function<void()> Job) {
-    if (!Job || !TryReserveInFlight(1, "JobSystem::Dispatch")) {
+JobHandle JobPool::Dispatch(std::function<void()> Job) {
+    if (!Job || !TryReserveInFlight(1, "JobPool::Dispatch")) {
         return JobHandle{};
     }
     auto Counter = std::make_shared<JobCounter>();
@@ -133,12 +133,12 @@ JobHandle JobSystem::Dispatch(std::function<void()> Job) {
     Enqueue(QueueForNextJobs(1), JobItem{.Task = std::move(Job), .Counter = Counter});
     LetWaitersSeeNewState();
     WorkerWakeCondition.notify_one();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
     return JobHandle{std::move(Counter)};
 }
 
-JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobBody) {
-    if (JobCount == 0 || !JobBody || !TryReserveInFlight(JobCount, "JobSystem::DispatchBatch")) {
+JobHandle JobPool::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobBody) {
+    if (JobCount == 0 || !JobBody || !TryReserveInFlight(JobCount, "JobPool::DispatchBatch")) {
         return JobHandle{};
     }
     auto Counter = std::make_shared<JobCounter>();
@@ -163,28 +163,24 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
     }
     LetWaitersSeeNewState();
     WorkerWakeCondition.notify_all();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
     return JobHandle{std::move(Counter)};
 }
 
-u32 JobSystem::QueueForNextJobs(u32 JobCount) {
+u32 JobPool::QueueForNextJobs(u32 JobCount) {
     const u32 WorkerIndex = CallingWorkerIndex();
     return WorkerIndex != ExternalThreadIndex ? WorkerIndex
                                               : NextSubmitQueue.fetch_add(JobCount, std::memory_order_relaxed);
 }
 
-void JobSystem::Enqueue(u32 QueueNumber, JobItem Job) {
+void JobPool::Enqueue(u32 QueueNumber, JobItem Job) {
     WorkerQueue& Queue = *Queues[QueueNumber % Queues.size()];
     const std::scoped_lock Lock(Queue.Mutex);
     Queue.Deque.push_back(std::move(Job));
     QueuedJobs.fetch_add(1, std::memory_order_release);
 }
 
-JobHandle JobSystem::ParallelForRange(
-    u32 ItemCount,
-    u32 GrainSize,
-    std::function<void(u32 Begin, u32 End)> RangeFunction
-) {
+JobHandle JobPool::DispatchRanges(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFunction) {
     if (ItemCount == 0 || !RangeFunction) {
         return JobHandle{};
     }
@@ -200,7 +196,7 @@ JobHandle JobSystem::ParallelForRange(
     });
 }
 
-void JobSystem::Wait(const JobHandle& Handle) {
+void JobPool::Wait(const JobHandle& Handle) {
     if (Handle.IsComplete()) {
         return;
     }
@@ -216,14 +212,14 @@ void JobSystem::Wait(const JobHandle& Handle) {
         }
 
         std::unique_lock Lock(WakeMutex);
-        CompletionCondition.wait(Lock, [this, &Handle]() {
+        WaiterWakeCondition.wait(Lock, [this, &Handle]() {
             return Handle.IsComplete() || QueuedJobs.load(std::memory_order_acquire) > 0 ||
                 Stopping.load(std::memory_order_acquire);
         });
     }
 }
 
-void JobSystem::WaitIdle() {
+void JobPool::WaitIdle() {
     if (!Initialized.load(std::memory_order_acquire)) {
         return;
     }
@@ -245,16 +241,16 @@ void JobSystem::WaitIdle() {
         }
 
         std::unique_lock Lock(WakeMutex);
-        CompletionCondition.wait(Lock, [this, TargetInFlight]() {
+        WaiterWakeCondition.wait(Lock, [this, TargetInFlight]() {
             return InFlightJobs.load(std::memory_order_seq_cst) <= TargetInFlight ||
                 QueuedJobs.load(std::memory_order_acquire) > 0 || Stopping.load(std::memory_order_acquire);
         });
     }
 }
 
-Json JobSystem::Inspect() const {
+Json JobPool::Inspect() const {
     return Json{
-        {"subsystem", "plana::core::JobSystem"},
+        {"subsystem", "plana::core::JobPool"},
         {"initialized", Initialized.load(std::memory_order_acquire)},
         {"worker_count", WorkerCount.load(std::memory_order_relaxed)},
         {"queued_jobs", QueuedJobs.load(std::memory_order_relaxed)},
@@ -265,7 +261,7 @@ Json JobSystem::Inspect() const {
     };
 }
 
-void JobSystem::WorkerLoop(u32 WorkerIndex) {
+void JobPool::WorkerLoop(u32 WorkerIndex) {
     WorkerThreadLocal.Owner = this;
     WorkerThreadLocal.Index = WorkerIndex;
     const std::string WorkerName = std::format("PlanaWorker-{}", WorkerIndex);
@@ -289,7 +285,7 @@ void JobSystem::WorkerLoop(u32 WorkerIndex) {
     WorkerThreadLocal = WorkerThreadLocalContext{};
 }
 
-bool JobSystem::TryExecuteOneJob(u32 CallerWorkerIndex) {
+bool JobPool::TryExecuteOneJob(u32 CallerWorkerIndex) {
     if (QueuedJobs.load(std::memory_order_acquire) == 0) {
         return false;
     }
@@ -303,7 +299,7 @@ bool JobSystem::TryExecuteOneJob(u32 CallerWorkerIndex) {
     return true;
 }
 
-bool JobSystem::TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob) {
+bool JobPool::TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob) {
     const u32 Count = WorkerCount.load(std::memory_order_acquire);
     if (Count == 0) {
         return false;
@@ -342,7 +338,7 @@ bool JobSystem::TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob) {
     return false;
 }
 
-void JobSystem::ExecuteJob(JobItem& Job) {
+void JobPool::ExecuteJob(JobItem& Job) {
     const RunningJobsContext OuterRunningJobs = RunningJobs;
     RunningJobs = RunningJobsContext{
         .Owner = this,
@@ -358,12 +354,12 @@ void JobSystem::ExecuteJob(JobItem& Job) {
 
         if (PreviousCounter == 1 || HasIdleWaiters) {
             LetWaitersSeeNewState();
-            CompletionCondition.notify_all();
+            WaiterWakeCondition.notify_all();
         }
     });
 
     if (Job.Task) {
-        PLANA_PROFILE_SCOPE("JobSystem::ExecuteJob");
+        PLANA_PROFILE_SCOPE("JobPool::ExecuteJob");
         Job.Task();
     }
 }

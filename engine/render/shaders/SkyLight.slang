@@ -56,8 +56,9 @@ float CloudRelief(GpuSceneGlobals Globals, float3 Direction) {
     if (Seen <= 0.0) {
         return 1.0;
     }
-    const float Drift = Globals.PatternOriginAndTime.w * 0.01;
-    const float2 Place = Direction.xz / (Direction.y + 0.12) * 1.1 + float2(Drift, 0.4 * Drift);
+    // Closed clouds hang lower than single ones, so the same wind carries them past faster.
+    static const float UndersideHeightKm = 1.5;
+    const float2 Place = (Direction.xz / (Direction.y + 0.12) - Globals.CloudTravelKm.xy / UndersideHeightKm) * 1.1;
     const float2 Bent = Place + 0.9 * float2(CloudNoise(Place * 0.8 + 7.0), CloudNoise(Place * 0.8 + 31.0));
     float Height = 0.0;
     float Share = 0.52;
@@ -68,7 +69,9 @@ float CloudRelief(GpuSceneGlobals Globals, float3 Direction) {
         Octave = float2(0.8 * Octave.x - 0.6 * Octave.y, 0.6 * Octave.x + 0.8 * Octave.y) * 2.07 + 11.0;
         Share *= 0.5;
     }
-    return lerp(1.0, lerp(0.68, 1.34, smoothstep(0.28, 0.76, Height)), Seen);
+    // The less light comes through, the darker the thick parts stand out against the thin ones.
+    const float Thickest = lerp(0.28, 0.68, saturate(Globals.CloudTransmittance * 2.5));
+    return lerp(1.0, lerp(Thickest, 1.34, smoothstep(0.28, 0.76, Height)), Seen);
 }
 
 // A closed sky glows where it meets the land, as light comes in below the edge of the clouds. Below the horizon the
@@ -81,7 +84,7 @@ float3 DarkenByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
     const ClosedClouds Clouds = EvaluateClosedClouds(Globals);
     float3 Above = Clouds.LevelIrradiance * (0.85 + 0.75 * pow(1.0 - saturate(Direction.y), 4.0));
     // The sun behind the clouds: a wide glow in its own colour, lowest where the sky meets the land.
-    const float TowardSun = saturate(dot(Direction, normalize(Globals.SunDirectionAndIntensity.xyz)) * 0.5 + 0.5);
+    const float TowardSun = saturate(dot(Direction, normalize(Globals.DirectionToSunAndIntensity.xyz)) * 0.5 + 0.5);
     Above *= 0.9 + 0.5 * pow(TowardSun, 6.0);
     Above += Globals.CloudSunlightAndCover.rgb * (Clouds.Dimming * 0.6 * pow(TowardSun, 12.0));
     if (Globals.LightningDirectionAndLight.w > 0.0) {
@@ -120,8 +123,8 @@ float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod)
 
 // For a ray that gathers light: a soft look, with the glare of the sun cut.
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
-    const float IblIntensity = Globals.SunColorAndIblIntensity.w;
-    float3 Clear = Globals.SkyHorizonColor.rgb * (0.5 * IblIntensity);
+    const float SkyIntensity = Globals.SunColorAndIblIntensity.w;
+    float3 Clear = Globals.SkyHorizonColor.rgb * (0.5 * SkyIntensity);
     if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
         uint Width;
         uint Height;
@@ -129,7 +132,7 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
         const float SkyLod = log2(float(Width) / 32.0);
         const float3 Sky =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
-        Clear = min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * IblIntensity;
+        Clear = min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * SkyIntensity;
     }
     return DarkenByClouds(Globals, Clear, Direction);
 }

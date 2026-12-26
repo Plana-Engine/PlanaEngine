@@ -21,7 +21,8 @@ struct FilePathDefaults {
 // names no file.
 [[nodiscard]] std::optional<std::string> CompleteFilePath(std::string_view Typed, const FilePathDefaults& Defaults);
 
-// The content path of a file of the open content, such as one copied out of a file manager; anything else as it is.
-[[nodiscard]] std::string FindContentPath(const platform::VirtualFileSystem& Vfs, std::string_view Path);
+// What a person typed or pasted as a path: a file of the open content gets its content path, anything else stays as it
+// is.
+[[nodiscard]] std::string ReadTypedPath(const platform::VirtualFileSystem& Vfs, std::string_view Path);
 
 }  // namespace plana::editor

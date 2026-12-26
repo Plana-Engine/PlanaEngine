@@ -12,7 +12,6 @@
 #include "plana/core/Log.h"
 #include "plana/core/SrgbTransfer.h"
 #include "plana/render/ProceduralGeometry.h"
-#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -21,7 +20,7 @@ namespace {
 constexpr u32 CheckerTextureDimension = 512;
 
 std::vector<std::vector<u8>> BuildCheckerMipChain() {
-    constexpr u32 SquareTexels = CheckerTextureDimension / interop::CheckerSquaresPerUv;
+    constexpr u32 SquareTexels = CheckerTextureDimension / CheckerSquaresPerUv;
     std::vector<f32> Linear(static_cast<usize>(CheckerTextureDimension) * CheckerTextureDimension);
     for (u32 Py = 0; Py < CheckerTextureDimension; ++Py) {
         for (u32 Px = 0; Px < CheckerTextureDimension; ++Px) {
@@ -162,7 +161,7 @@ void GpuAssetCache::ImplState::AddBuiltinMaterials() {
     MaterialTable.assign(BuiltinMaterialCount, Solid);
     MaterialTable[CheckerMaterialIndex].AlbedoBindlessIndex = Checker.BindlessIndex;
     MaterialTable[GridMaterialIndex].AlbedoBindlessIndex = Checker.BindlessIndex;
-    MaterialTable[GridMaterialIndex].MaterialFlags = interop::MaterialFlagWorldGrid;
+    MaterialTable[GridMaterialIndex].MaterialFlags = MaterialFlagWorldGrid;
     MaterialCustomShaderPaths.assign(BuiltinMaterialCount, {});
 }
 

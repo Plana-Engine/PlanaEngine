@@ -10,6 +10,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/UiControlValue.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::world {
@@ -20,7 +21,7 @@ namespace plana::gameplay {
 
 struct UiActionRequest {
     core::StringId Action;
-    f32 Input = 0.0f;
+    core::UiControlValue Value;
     std::string Text;
     std::optional<u32> Item;
     core::StringId List;
@@ -32,7 +33,7 @@ struct UiActionMessage {
     using IsMessage = std::true_type;
 
     core::StringId Action;
-    f32 Input = 0.0f;
+    core::UiControlValue Value;
     std::string Text;
     std::optional<u32> Item;
     core::StringId List;
@@ -41,7 +42,7 @@ struct UiActionMessage {
 };
 
 struct UiActionNames {
-    static constexpr std::string_view ResourceName = "UiActionNames";
+    static constexpr bool IsEngineResource = true;
 
     std::vector<core::StringId> Names;
 

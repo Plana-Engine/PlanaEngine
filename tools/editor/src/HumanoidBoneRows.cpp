@@ -96,7 +96,7 @@ void HumanoidBoneRows::Inspect(const std::string& Model) {
     core::Result<core::Json> Found = Editor.Commands->Invoke(
         "humanoid_inspect",
         {{"model", Model}, {"include_joints", true}},
-        agent::EditSource::Human()
+        agent::EditSource::Person()
     );
     Bones = Found ? *std::move(Found) : core::Json::MakeObject();
 }

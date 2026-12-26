@@ -84,7 +84,6 @@ TEST_CASE(
     WriteCameraScene(Engine.GetVfs(), "engine://scenes/first.scene.json", 2.0);
     WriteCameraScene(Engine.GetVfs(), "engine://scenes/second.scene.json", 7.0);
     REQUIRE(Engine.LoadScene("engine://scenes/first.scene.json"));
-    Engine.SetFreeCameraEnabled(true);
     Engine.SetViewerCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
 
@@ -139,7 +138,9 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     const world::EntityId Camera = world::ActiveCameraOf(std::as_const(Engine.GetWorld()));
     REQUIRE(Engine.GetWorld().IsAlive(Camera));
-    Engine.GetWorld().AddOrReplace<world::ProjectionComponent>(Camera).FovYDeg = core::Degrees{90.0f};
+    world::ProjectionComponent& GameLens = Engine.GetWorld().AddOrReplace<world::ProjectionComponent>(Camera);
+    GameLens.FovYDeg = core::Degrees{20.0f};
+    GameLens.FarPlaneM = 5.0f;
     const render::RenderScene Before = Engine.BuildWorldRenderScene();
 
     const core::WorldPosition64 Center{10.0, 1.0, -5.0};
@@ -147,7 +148,7 @@ TEST_CASE(
     Engine.FocusViewerCamera(Center, RadiusM);
 
     const runtime::ViewerCameraInfo Focused = Engine.GetViewerCameraInfo();
-    const f64 ExpectedDistanceM = RadiusM / std::sin(0.5 * glm::radians(90.0));
+    const f64 ExpectedDistanceM = RadiusM / std::sin(0.5 * glm::radians(55.0));  // the viewer's own lens
     CHECK(Focused.Position.DistanceTo(Center) == Catch::Approx(ExpectedDistanceM).epsilon(1e-4));
     const core::Vec3 Forward = Focused.Rotation * core::Axis::Forward;
     const core::Vec3 ToCenter = glm::normalize(core::Vec3{Center.OffsetFrom(Focused.Position)});
@@ -155,6 +156,15 @@ TEST_CASE(
     const render::RenderScene After = Engine.BuildWorldRenderScene();
     CHECK(After.Camera.WorldOrigin.DistanceTo(Focused.Position) == Catch::Approx(0.0).margin(1e-6));
     CHECK(After.CameraCutKey != Before.CameraCutKey);
+    CHECK(After.Camera.FarPlane > 1000.0f);
+
+    // From above a thing, a view that looks up does not back off through the floor.
+    Engine.PlaceViewerCamera(
+        Center.Translated(core::Vec3{0.0f, 3.0f, 8.0f}),
+        core::QuatFromPitchYawRollDeg({10.0f, 0.0f, 0.0f})
+    );
+    Engine.FocusViewerCamera(Center, RadiusM);
+    CHECK(Engine.GetViewerCameraInfo().Position.Y > Center.Y);
     Engine.Shutdown();
 }
 
@@ -168,7 +178,6 @@ TEST_CASE("The mouse zooms, pans, orbits and changes the speed of the viewer cam
     const auto Position = [&Engine] {
         return Engine.GetViewerCameraInfo().Position;
     };
-    Engine.SetFreeCameraEnabled(true);
     Engine.SetViewerCameraEnabled(true);
 
     Place();
@@ -224,7 +233,6 @@ TEST_CASE("A FreeFlyCamera's own speed sets how far the free-fly keys move it", 
     REQUIRE(Engine.Initialize(Config));
     WriteCameraScene(Engine.GetVfs(), "engine://scenes/camera.scene.json", 2.0);
     REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
-    Engine.SetFreeCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
 
     const world::EntityId Camera = world::ActiveCameraOf(std::as_const(Engine.GetWorld()));
@@ -325,5 +333,34 @@ TEST_CASE(
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 1u);
     Engine.FocusViewerCamera(CameraPosition, PreviewMeshRadiusM);
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 2u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("The viewer camera looks along an axis without perspective until it is turned", "[runtime][camera]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-viewer-axis")));
+    Engine.SetViewerCameraEnabled(true);
+    const core::WorldPosition64 Pivot{1.0, 0.0, -2.0};
+    Engine.PlaceViewerCamera(core::WorldPosition64{1.0, 0.0, 8.0}, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    Engine.ViewAlong(-core::Axis::Up, Pivot);
+    const auto Seen = [&Engine] {
+        return Engine.BuildWorldRenderScene().Camera;
+    };
+    CHECK(Seen().Orthographic);
+    CHECK(glm::dot(Seen().Forward, -core::Axis::Up) == Catch::Approx(1.0f));
+    CHECK(glm::dot(Seen().Up, core::Axis::Forward) == Catch::Approx(1.0f));
+    const f32 HeightM = Seen().OrthographicHeight;
+    CHECK(HeightM == Catch::Approx(20.0f * std::tan(glm::radians(27.5f))));
+    Engine.ZoomViewerCamera(1.0f);
+    CHECK(Seen().OrthographicHeight < HeightM);
+    Engine.ZoomViewerCamera(-1.0f);
+    CHECK(Seen().OrthographicHeight == Catch::Approx(HeightM));
+
+    Engine.OrbitViewerCamera(Pivot, core::Vec2{0.0f, 0.0f});
+    CHECK(Seen().Orthographic);
+    Engine.ViewInPerspective();
+    CHECK_FALSE(Seen().Orthographic);
+    CHECK(Engine.GetViewerCameraInfo().Position.DistanceTo(Pivot) == Catch::Approx(10.0).epsilon(1e-4));
     Engine.Shutdown();
 }

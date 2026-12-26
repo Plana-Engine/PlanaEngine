@@ -17,6 +17,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/world/EngineService.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/Message.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
@@ -88,13 +89,8 @@ struct BasicSystemContext {
 };
 using SystemContext = BasicSystemContext<SystemStage>;
 
-template <typename ResourceType>
-concept NamedResource = requires {
-    { ResourceType::ResourceName } -> std::convertible_to<std::string_view>;
-};
-
 template <typename AccessType>
-concept DeclarableAccess = NamedResource<AccessType> || EngineService<AccessType> || requires {
+concept DeclarableAccess = WorldResource<AccessType> || EngineService<AccessType> || requires {
     { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
 };
 
@@ -126,8 +122,8 @@ public:
 private:
     template <DeclarableAccess AccessType>
     [[nodiscard]] static std::string_view NameOf() {
-        if constexpr (NamedResource<AccessType>) {
-            return AccessType::ResourceName;
+        if constexpr (WorldResource<AccessType>) {
+            return core::ReflectedName<AccessType>();
         } else if constexpr (EngineService<AccessType>) {
             return AccessType::ServiceName;
         } else {
@@ -262,7 +258,7 @@ public:
     }
 
     void SetTieOrderSeed(std::optional<u64> Seed) noexcept;
-    [[nodiscard]] std::optional<u64> GetTieOrderSeed() const noexcept {
+    [[nodiscard]] std::optional<u64> TryGetTieOrderSeed() const noexcept {
         return TieOrderSeed;
     }
 

@@ -88,7 +88,7 @@ struct CaptureSceneFixture {
     [[nodiscard]] bool Start() {
         runtime::RuntimeConfig Config{};
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = (TemporaryRoot / "content").generic_string();
         Config.CaptureDirectory = (TemporaryRoot / "captures").generic_string();
         Config.InitialScenePath = "engine://scenes/capture.scene.json";
@@ -180,7 +180,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["build"]["commit"] == platform::GetBuildInfo().Commit);
         CHECK(Metadata["scene"] == "engine://scenes/capture.scene.json");
         CHECK(Metadata["game_module"] == "");
-        CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);
+        CHECK(Metadata["sim_tick"] == Fixture.Engine.GetSimTick());
         CHECK(Metadata["fixed_tick_hz"] == Fixture.Engine.GetConfig().Project.FixedTickHz);
         REQUIRE(Metadata["camera"].IsObject());
         CHECK(Metadata["camera"]["uuid"] == std::string{CameraUuidText});

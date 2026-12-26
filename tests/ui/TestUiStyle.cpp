@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiStyle.h"
@@ -171,7 +172,7 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
     ui::UiWorld Ui(ui::UiWorldConfig{.ReadFile = MapReader{.Files = Files}});
     REQUIRE(ui::RegisterUi(Ui));
 
-    const core::Result<void> Missing = Ui.LoadStyles();
+    const core::Result<std::string> Missing = Ui.LoadStyles();
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
 
@@ -196,7 +197,7 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
             {"name": "title", "components": {"Node": {}, "Text": {"key": "hud.title", "style": "title"}}}]})")));
     (*Files)["engine://ui/default_styles.json"] = R"({"palette": {"w": [1, 1, 1, 1]},
         "text_styles": {"body": {"color": "w"}}})";
-    const core::Result<void> Dropped = Ui.LoadStyles();
+    const core::Result<std::string> Dropped = Ui.LoadStyles();
     REQUIRE_FALSE(Dropped);
     CHECK(Dropped.error().Message.find("'title'") != std::string::npos);
     CHECK(Styles()->FindText("title"_id) != nullptr);
@@ -238,11 +239,11 @@ TEST_CASE("A wrong style stops only the screens that use it", "[ui][style]") {
         );
     };
 
-    const core::Result<void> Loaded = Ui.LoadStyles();
-    REQUIRE_FALSE(Loaded);
-    CHECK(Loaded.error().Message.contains("game://ui/styles.json"));
-    CHECK(Loaded.error().Message.contains("panel_styles.torn.background_color"));
-    CHECK(Loaded.error().Message.contains("whte"));
+    const core::Result<std::string> WrongStyles = Ui.LoadStyles();
+    REQUIRE(WrongStyles);
+    CHECK(WrongStyles->contains("game://ui/styles.json"));
+    CHECK(WrongStyles->contains("panel_styles.torn.background_color"));
+    CHECK(WrongStyles->contains("whte"));
     CHECK(Open("whole", "panel"));
     const core::Result<void> Torn = Open("torn", "torn");
     REQUIRE_FALSE(Torn);
@@ -250,12 +251,12 @@ TEST_CASE("A wrong style stops only the screens that use it", "[ui][style]") {
     CHECK(Ui.GetOpenScreens().size() == 1u);
 
     (*Files)["game://ui/styles.json"] = R"({"panel_styles": {"torn": {"background_color": "white"}}})";
-    REQUIRE(Ui.LoadStyles());
+    CHECK(test::ValueOf(Ui.LoadStyles()).empty());
     CHECK(Open("torn", "torn"));
 
     (*Files)["game://ui/styles.json"] = R"({"panel_styles": {"torn": {"background_color": "whte"}},
                                             "text_styles": {"body": {"color": "dark"}}})";
-    CHECK_FALSE(Ui.LoadStyles());
+    CHECK_FALSE(test::ValueOf(Ui.LoadStyles()).empty());
     const auto* Styles = Ui.GetWorld().TryGetResource<ui::UiStyles>();
     CHECK(Styles->FindPanel("torn"_id)->BackgroundColor == core::Vec4{1.0f});
     CHECK(Styles->FindText("body"_id)->Color == core::Vec4{0.1f, 0.1f, 0.1f, 1.0f});

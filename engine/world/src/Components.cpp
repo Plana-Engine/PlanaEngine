@@ -156,7 +156,7 @@ const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
             "saves leave it out (runtime only)"
         )
             .MarkRuntimeOnly()
-            .MarkSetWhenMade()
+            .MarkFixedAtSpawn()
             .Build();
     return Description;
 }
@@ -268,6 +268,10 @@ const core::TypeDescriptor& GlobalVisibilityComponent::DescribeType() {
     return Description;
 }
 
+core::Vec3 EnvironmentComponent::GetWindDirection() const noexcept {
+    return glm::angleAxis(core::ToRadians(WindYawDeg).Value, core::Axis::Up) * core::Axis::Forward;
+}
+
 const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<EnvironmentComponent>("Split-Sum IBL sky environment and look profiles")
@@ -301,10 +305,13 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             )
             .AtLeast(0.0)
             .Field("WindYawDeg", &EnvironmentComponent::WindYawDeg)
-            .Describe("Where the wind blows to, turned about +Y (positive = left); 0 = toward -Z")
+            .Describe(
+                "Where the wind blows to, also the wind of the Weather, turned about +Y (positive = left); 0 = toward "
+                "-Z"
+            )
             .SliderRange(-180.0, 180.0)
             .Field("WindGustStrength", &EnvironmentComponent::WindGustStrength)
-            .Describe("How much gusts change the speed, as a share of it: 0 = steady")
+            .Describe("How much gusts change the speed, also of the wind of the Weather, as a share of it: 0 = steady")
             .Range(0.0, 1.0)
             .Build();
     return Description;
@@ -396,6 +403,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field("ApertureFStop", &DepthOfFieldComponent::ApertureFStop)
             .Describe("Lens aperture f-number (smaller = shallower depth of field)")
             .Range(0.5, 64.0)
+            .SliderRange(0.5, 22.0)
             .Step(0.1)
             .Field("SensorHeightMm", &DepthOfFieldComponent::SensorHeightMm)
             .Describe("Sensor height in millimeters (24 = full frame)")
@@ -847,6 +855,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
         core::TypeBuilder<SequencePlayerRuntimeComponent>(
             "Play state, time, length and load state runtime.sequences computed (runtime only)"
         )
+            .Field("Sequence", &SequencePlayerRuntimeComponent::Sequence)
             .Field("Playing", &SequencePlayerRuntimeComponent::Playing)
             .Field("Started", &SequencePlayerRuntimeComponent::Started)
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)

@@ -30,7 +30,7 @@ using plana::operator""_id;
 namespace {
 
 struct DialogueActionsSeenResource {
-    static constexpr std::string_view ResourceName = "DialogueActionsSeen";
+    static constexpr auto OnSceneLoad = plana::world::SceneLoad::Reset;
     bool SawInventoryKeyPressed = false;
     bool SawChoice1KeyDown = false;
 
@@ -102,7 +102,7 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-custom-input-context";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -187,7 +187,7 @@ TEST_CASE(
             platform::InputFrame Frame{};
             Frame.Tick = Tick++;
             Frame.DeltaSec = 1.0f / 60.0f;
-            Frame.MoveAxis = Move;
+            Frame.InjectedMove = Move;
             for (const platform::KeyCode Key : Keys) {
                 Frame.SetKeyDown(Key, true);
             }
@@ -267,20 +267,20 @@ TEST_CASE(
     const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterMoveInputComponent& {
         return World.Get<physics::CharacterMoveInputComponent>(Entity);
     };
-    const auto YawOf = [&World](world::EntityId Rig) {
+    const auto YawRadOf = [&World](world::EntityId Rig) {
         return World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Rig).OrbitYawDeg.Value;
     };
     const auto StepWithLocalMove = [&](core::Vec2 Move) {
         platform::InputFrame Frame{};
         Frame.DeltaSec = 1.0f / 60.0f;
-        Frame.MoveAxis = Move;
+        Frame.InjectedMove = Move;
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrame());
     };
 
     StepWithLocalMove(core::Vec2{0.0f, 0.0f});
-    const f32 YawA = YawOf(RigA);
-    const f32 YawB = YawOf(RigB);
+    const f32 YawA = YawRadOf(RigA);
+    const f32 YawB = YawRadOf(RigB);
 
     platform::ResolvedInputActions SlotOneInput{};
     SlotOneInput.MoveVector = core::Vec2{1.0f, 0.0f};
@@ -290,8 +290,8 @@ TEST_CASE(
     CHECK(CharacterOf(CharacterA).MoveInput.x == 0.0f);
     CHECK(CharacterOf(CharacterB).MoveInput.x == 1.0f);
     CHECK(CharacterOf(CharacterC).MoveInput.x == 0.0f);
-    CHECK(YawOf(RigA) == YawA);
-    CHECK(YawOf(RigB) != YawB);
+    CHECK(YawRadOf(RigA) == YawA);
+    CHECK(YawRadOf(RigB) != YawB);
 
     StepWithLocalMove(core::Vec2{0.0f, 1.0f});
     CHECK(CharacterOf(CharacterA).MoveInput.y == 1.0f);

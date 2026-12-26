@@ -99,13 +99,13 @@ struct SampledClip {
 f32 ShouldersYaw(const std::vector<core::Mat4>& Model, const MotionFeatureJoints& Joints) {
     const core::Vec3 ToRight = MatrixPosition(Model[static_cast<usize>(Joints.RightUpperArm)]) -
         MatrixPosition(Model[static_cast<usize>(Joints.LeftUpperArm)]);
-    return core::YawOf(glm::cross(core::Axis::Up, ToRight));
+    return core::YawRadOf(glm::cross(core::Axis::Up, ToRight));
 }
 
 SampledClip SampleClipTrack(
     const asset::SkeletonAssetData& Skeleton,
     const MotionFeatureJoints& Joints,
-    u32 ClipIndex,
+    u32 SourceIndex,
     f32 DurationSec,
     const MotionClipSampler& Sampler,
     f32 SampleRateHz,
@@ -118,7 +118,7 @@ SampledClip SampleClipTrack(
     std::vector<core::Mat4> Model;
     for (usize Sample = 0; Sample < SampleCount; ++Sample) {
         const f32 TimeSec = std::min(DurationSec, static_cast<f32>(Sample) / SampleRateHz);
-        Sampler(ClipIndex, TimeSec, Pose);
+        Sampler(SourceIndex, TimeSec, Pose);
         if (Pose.size() != Skeleton.Joints.size()) {
             return SampledClip{};
         }
@@ -393,7 +393,7 @@ MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat
     const core::Vec3 Position = MatrixPosition(HipsModelMatrix);
     MotionRoot Root;
     Root.PositionM = core::Vec3{Position.x, 0.0f, Position.z};
-    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? core::YawOf(Forward) : 0.0f;
+    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? core::YawRadOf(Forward) : 0.0f;
     return Root;
 }
 
@@ -404,14 +404,14 @@ void AppendClipFrames(
     const SampledClip& Track,
     u32 ClipIndex,
     const MotionPlaybackVariant& Variant,
-    const MotionPhaseRules& PhaseRules,
+    const MotionActivityRules& ActivityRules,
     usize HorizonSamples,
     MotionDatabase& Database
 ) {
     const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
     const std::vector<u8> LeftStands = LabelStanding(Track.LeftFoot, Database.SampleRateHz);
     const std::vector<u8> RightStands = LabelStanding(Track.RightFoot, Database.SampleRateHz);
-    const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz, PhaseRules);
+    const std::vector<MotionActivity> Phases = LabelMotionActivities(Track.Roots, Database.SampleRateHz, ActivityRules);
     const auto LastStretchStart = static_cast<usize>(
         std::lround(MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2] * Database.SampleRateHz)
     );
@@ -451,7 +451,7 @@ MotionDatabase BuildMotionDatabase(
     std::span<const MotionPlaybackVariant> Variants,
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
-    const MotionPhaseRules& PhaseRules,
+    const MotionActivityRules& ActivityRules,
     std::span<const u8> AimClips,
     f32 SampleRateHz
 ) {
@@ -473,7 +473,7 @@ MotionDatabase BuildMotionDatabase(
     const std::span<const MotionPlaybackVariant> UsedVariants =
         Variants.empty() ? std::span<const MotionPlaybackVariant>{PlainVariant} : Variants;
     Database.HipsBindModelRotation = BindModelRotation(Skeleton, Joints.Hips);
-    Database.ClipPaths.assign(ClipPaths.begin(), ClipPaths.end());
+    Database.SourceClipPaths.assign(ClipPaths.begin(), ClipPaths.end());
     const auto HorizonSamples =
         static_cast<usize>(std::lround(MotionTrajectoryTimesSec.back() * Database.SampleRateHz));
     for (usize Clip = 0; Clip < ClipPaths.size(); ++Clip) {
@@ -500,7 +500,7 @@ MotionDatabase BuildMotionDatabase(
             if (Track.Hips.size() <= HorizonSamples + 1) {
                 continue;
             }
-            AppendClipFrames(Track, DatabaseClip, Variant, PhaseRules, HorizonSamples, Database);
+            AppendClipFrames(Track, DatabaseClip, Variant, ActivityRules, HorizonSamples, Database);
         }
     }
     for (usize Index = Database.Frames.size(); Index-- > 1;) {
@@ -551,13 +551,13 @@ constexpr usize Never = std::numeric_limits<usize>::max();
 
 }  // namespace
 
-std::vector<MotionPhase> LabelMotionPhases(
+std::vector<MotionActivity> LabelMotionActivities(
     std::span<const MotionRoot> Roots,
     f32 SampleRateHz,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 ) {
     const usize Count = Roots.size();
-    std::vector<MotionPhase> Phases(Count, MotionPhase::Moving);
+    std::vector<MotionActivity> Phases(Count, MotionActivity::Moving);
     if (Count < 2 || SampleRateHz <= 0.0f) {
         return Phases;
     }
@@ -568,42 +568,42 @@ std::vector<MotionPhase> LabelMotionPhases(
     const auto Window = static_cast<usize>(std::lround(Rules.WindowSec * SampleRateHz));
     for (usize Sample = 0; Sample < Count; ++Sample) {
         if (Standing[Sample]) {
-            Phases[Sample] = MotionPhase::Idle;
+            Phases[Sample] = MotionActivity::Idle;
         } else if (UntilStanding[Sample] <= Window && UntilStanding[Sample] <= SinceStanding[Sample]) {
-            Phases[Sample] = MotionPhase::Stopping;
+            Phases[Sample] = MotionActivity::Stopping;
         } else if (SinceStanding[Sample] <= Window) {
-            Phases[Sample] = MotionPhase::Starting;
+            Phases[Sample] = MotionActivity::Starting;
         }
     }
     return Phases;
 }
 
-std::optional<MotionPhase> WantedMotionPhase(
+std::optional<MotionActivity> WantedMotionActivity(
     const MotionTrajectoryQuery& Trajectory,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 ) noexcept {
     constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
     const f32 FirstSpeedMps = glm::length(Trajectory.PositionsM[0]) / MotionTrajectoryTimesSec[0];
     const f32 LastSpeedMps = glm::length(Trajectory.PositionsM[Last] - Trajectory.PositionsM[Last - 1]) /
         (MotionTrajectoryTimesSec[Last] - MotionTrajectoryTimesSec[Last - 1]);
     if (LastSpeedMps < Rules.StandingSpeedMps) {
-        return FirstSpeedMps < Rules.StandingSpeedMps ? MotionPhase::Idle : MotionPhase::Stopping;
+        return FirstSpeedMps < Rules.StandingSpeedMps ? MotionActivity::Idle : MotionActivity::Stopping;
     }
     if (FirstSpeedMps < Rules.StartingSpeedRatio * LastSpeedMps) {
-        return MotionPhase::Starting;
+        return MotionActivity::Starting;
     }
     return std::nullopt;
 }
 
-bool HasNoGaitChangeAhead(
+bool PredictsSteadyGait(
     const MotionTrajectoryQuery& Trajectory,
     f32 MaxTurnRad,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 ) noexcept {
     constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
-    const std::optional<MotionPhase> Phase = WantedMotionPhase(Trajectory, Rules);
+    const std::optional<MotionActivity> Phase = WantedMotionActivity(Trajectory, Rules);
     if (Phase.has_value()) {
-        return *Phase == MotionPhase::Idle;
+        return *Phase == MotionActivity::Idle;
     }
     const f32 MinCos = std::cos(MaxTurnRad);
     for (const core::Vec2& Direction : Trajectory.Directions) {
@@ -650,7 +650,7 @@ MotionTrajectoryQuery PredictGroundTrajectory(
     const f32 IntentLength = glm::length(Intent);
     const bool HasInput = IntentLength > 0.1f;
     const core::Vec2 Desired = HasInput ? Intent / IntentLength * GoalSpeedMps : core::Vec2{0.0f, 0.0f};
-    const f32 MoveYawRad = HasInput ? core::YawOfXz(Intent) : 0.0f;
+    const f32 MoveYawRad = HasInput ? core::YawRadOfXz(Intent) : 0.0f;
     const f32 TargetYawRad = FacingYawRad.value_or(core::Radians{MoveYawRad}).Value;
     core::Vec2 PositionM{0.0f, 0.0f};
     f32 YawRad = 0.0f;
@@ -817,7 +817,7 @@ std::optional<MotionArrival> FindMotionArrival(
             std::abs(core::WrapSignedRad(To.YawRad - From.YawRad)) < SteadyTurnRad;
         f32 TravelLeftRad = 0.0f;
         if (Goal.TravelRad.has_value() && !Stands) {
-            const f32 ClipTravelRad = core::YawOfXz(core::Vec2{TravelM.x, TravelM.z}) - To.YawRad;
+            const f32 ClipTravelRad = core::YawRadOfXz(core::Vec2{TravelM.x, TravelM.z}) - To.YawRad;
             TravelLeftRad = core::WrapSignedRad(*Goal.TravelRad - Goal.TurnRad - ClipTravelRad);
         }
         const bool GoesThere = std::abs(TravelLeftRad) < MaxTurnErrorRad;

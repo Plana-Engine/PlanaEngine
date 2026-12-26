@@ -62,10 +62,10 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     const ParseOutcome Defaults = Parse({});
     REQUIRE(Defaults.Ok);
     CHECK(Defaults.Options.Mode == plana::runtime::RuntimeMode::Headless);
-    CHECK_FALSE(Defaults.Options.Render);
+    CHECK_FALSE(Defaults.Options.RenderHeadless);
     CHECK(Defaults.Options.GetFrames() == 1u);
     CHECK(Defaults.Options.EnableHotReload);
-    CHECK(Defaults.Options.SceneFilePath.empty());
+    CHECK(Defaults.Options.ScenePath.empty());
 
     const ParseOutcome Parsed = Parse({
         "--frames",
@@ -74,12 +74,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         "2",
         "--seed",
         "0xABCD",
-        "--threads",
-        "2",
         "--no-hot-reload",
         "--no-validation",
-        "--instance",
-        "plana-7",
         "--game-content-root",
         "scratch/game_content",
         "--content-root",
@@ -95,6 +91,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         "--language",
         "en",
         "--pseudo-localize",
+        "--render",
         "--ui-screen",
         "engine://ui/pause_menu.ui.json",
         "--cook-shaders",
@@ -104,16 +101,14 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Parsed.Options.GetFrames() == 10u);
     CHECK(Parsed.Options.WarmupFrames == 2u);
     CHECK(Parsed.Options.Seed == 0xABCDu);
-    CHECK(Parsed.Options.WorkerThreads == 2u);
     CHECK_FALSE(Parsed.Options.EnableHotReload);
     CHECK_FALSE(Parsed.Options.EnableValidation);
-    CHECK(Parsed.Options.InstanceName == "plana-7");
     CHECK(Parsed.Options.GameContentRootDirectory == "scratch/game_content");
     CHECK(Parsed.Options.ContentRootDirectory == "content");
     CHECK(Parsed.Options.CaptureDirectory == "scratch/captures");
     CHECK(Parsed.Options.Width == 320u);
     CHECK(Parsed.Options.Height == 240u);
-    CHECK(Parsed.Options.SceneFilePath == "engine://scenes/default_sandbox.scene.json");
+    CHECK(Parsed.Options.ScenePath == "engine://scenes/default_sandbox.scene.json");
     CHECK(Parsed.Options.ShaderCookDirectory == "scratch/cooked_shaders");
 
     const plana::runtime::RuntimeConfig Config = plana::launch::BuildRuntimeConfig(Parsed.Options);
@@ -126,19 +121,25 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Config.UiPseudoLocalized);
     CHECK(Config.InitialUiScreenPath == "engine://ui/pause_menu.ui.json");
     CHECK_FALSE(Config.EnableAgentIpc);
-    CHECK(Config.Graphics == plana::runtime::GraphicsMode::Auto);
+    CHECK(Config.Graphics == plana::runtime::GraphicsMode::Required);
+    CHECK(
+        plana::launch::BuildRuntimeConfig(Parse({"--editor"}).Options).Graphics ==
+        plana::runtime::GraphicsMode::Required
+    );
 
     SECTION("a window runs until closed; requests and MCP run no frames by themselves") {
         CHECK(Parse({"--window"}).Options.GetFrames() == 0u);
         CHECK(Parse({"--mcp"}).Options.GetFrames() == 0u);
         CHECK(Parse({"--rpc", "{}"}).Options.GetFrames() == 0u);
+        CHECK(Parse({"--agent-port", "0"}).Options.GetFrames() == 0u);
+        CHECK(Parse({"--agent-port", "0", "--frames", "3"}).Options.GetFrames() == 3u);
         CHECK(Parse({"--rpc-file", "requests.jsonl"}).Options.RpcFilePath == "requests.jsonl");
     }
     SECTION("--editor opens a window and nothing else") {
         const ParseOutcome Editor = Parse({"--editor"});
         REQUIRE(Editor.Ok);
         CHECK(Editor.Options.LaunchEditor);
-        CHECK(plana::launch::BuildRuntimeConfig(Editor.Options).Graphics == plana::runtime::GraphicsMode::Enabled);
+        CHECK(plana::launch::BuildRuntimeConfig(Editor.Options).Graphics == plana::runtime::GraphicsMode::Required);
         CHECK(plana::launch::BuildRuntimeConfig(Editor.Options).GameQuit == plana::runtime::GameQuitMode::StopPlay);
         CHECK(
             plana::launch::BuildRuntimeConfig(Parse({"--window"}).Options).GameQuit ==
@@ -149,15 +150,14 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--window", "--maximized"}).Options.Maximized);
         CHECK(Editor.Options.AiChatDirectory.empty());
         CHECK(Parse({"--editor", "--ai-chat-dir", "chat_2"}).Options.AiChatDirectory == "chat_2");
-        CHECK_FALSE(Editor.Options.CrashedProcess.has_value());
-        CHECK(Parse({"--editor", "--after-crash", "4711"}).Options.CrashedProcess == std::optional<plana::u32>{4711});
+        CHECK_FALSE(Editor.Options.CrashedProcessId.has_value());
+        CHECK(Parse({"--editor", "--after-crash", "4711"}).Options.CrashedProcessId == std::optional<plana::u32>{4711});
         CHECK(Parse({"--editor", "--after-restart", "12"}).Options.RestartedProcess == std::optional<plana::u32>{12});
         CHECK(Parse({"--editor", "--takes-over", "4711"}).Options.ReplacedProcess == std::optional<plana::u32>{4711});
         CHECK(plana::launch::BuildRuntimeConfig(Parse({"--save-dir", "saves_a"}).Options).SaveDirectory == "saves_a");
     }
     SECTION("image outputs render") {
-        CHECK(Parse({"--capture", "a.png"}).Options.Render);
-        CHECK(Parse({"--golden", "a.png", "--golden-diff", "d.png"}).Options.GoldenDiffPath == "d.png");
+        CHECK(Parse({"--capture", "a.png"}).Options.RenderHeadless);
         CHECK(Parse({"--render", "--inspect"}).Options.PrintInspectJson);
     }
     SECTION("agent options") {
@@ -192,7 +192,7 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     const ParseOutcome Default = Parse({"--write-movie", "scratch/video/clip"});
     REQUIRE(Default.Ok);
     CHECK(Default.Options.MovieDirectory == "scratch/video/clip");
-    CHECK(Default.Options.Render);
+    CHECK(Default.Options.RenderHeadless);
     CHECK(plana::launch::GetMovieFrames(Default.Options, plana::launch::BuildRuntimeConfig(Default.Options)) == 900u);
     CHECK(plana::launch::BuildRuntimeConfig(Default.Options).EnableFrameReadback);
     const ParseOutcome Short = Parse({"--write-movie", "clip", "--frames", "120"});
@@ -259,6 +259,8 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
              {"--frames", "18446744073709551615", "--warmup-frames", "1"},
              {"--tick-rate", "5"},
              {"--tick-rate", "500"},
+             {"--ui-screen", "engine://ui/pause_menu.ui.json"},
+             {"--maximized"},
          }) {
         const ParseOutcome Result = Parse(Args);
         INFO(Args.front());
@@ -268,6 +270,15 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
     CHECK(Parse({"--help", "--not-an-option"}).Options.ShowHelp);
     CHECK(Parse({"--not-an-option"}).Code == plana::core::ErrorCode::NotFound);
     CHECK(Parse({"--frames", "abc"}).Code == plana::core::ErrorCode::InvalidData);
+    CHECK(Parse({"--maximized"}).ErrorMessage.contains("--window"));
+    CHECK(Parse({"--ui-screen", "engine://ui/pause_menu.ui.json"}).ErrorMessage.contains("--render"));
+}
+
+TEST_CASE("An unknown option names the closest one the build has", "[launch]") {
+    CHECK(Parse({"--rpc-fil"}).ErrorMessage.contains("did you mean '--rpc-file'?"));
+    CHECK(Parse({"--frames=3"}).ErrorMessage.contains("did you mean '--frames'?"));
+    CHECK_FALSE(Parse({"--headless"}).ErrorMessage.contains("did you mean"));
+    CHECK_FALSE(Parse({"--rpc-fil"}, LaunchBuild::Shipping).ErrorMessage.contains("--rpc-file"));
 }
 
 TEST_CASE("The tick-rate option replaces the game's fixed_tick_hz", "[launch][tick_rate]") {
@@ -316,29 +327,37 @@ TEST_CASE("Shipping builds refuse development options", "[launch]") {
     }
 }
 
-TEST_CASE("ComposeArgs: a bare launch opens a maximized window on the default scene", "[launch]") {
+TEST_CASE("AddDefaultArgs: a game opens a window on its default scene unless it runs on its own", "[launch]") {
     constexpr std::string_view DefaultScene = "game://scenes/first_person_sample.scene.json";
-    using plana::launch::ComposeArgs;
+    using plana::launch::AddDefaultArgs;
     CHECK(
-        ComposeArgs({}, DefaultScene, true) ==
+        AddDefaultArgs({}, DefaultScene, true) ==
         std::vector<std::string>{"--window", "--maximized", "--scene", std::string(DefaultScene)}
     );
-    CHECK(ComposeArgs({}, "", true) == std::vector<std::string>{"--window", "--maximized"});
-    CHECK(ComposeArgs({}, DefaultScene, false) == std::vector<std::string>{"--scene", std::string(DefaultScene)});
+    CHECK(AddDefaultArgs({}, "", true) == std::vector<std::string>{"--window", "--maximized"});
+    CHECK(AddDefaultArgs({}, DefaultScene, false) == std::vector<std::string>{"--scene", std::string(DefaultScene)});
     const std::vector<std::string_view> Frames{"--frames", "4"};
     CHECK(
-        ComposeArgs(Frames, DefaultScene, true) ==
+        AddDefaultArgs(Frames, DefaultScene, true) ==
         std::vector<std::string>{"--frames", "4", "--scene", std::string(DefaultScene)}
     );
     const std::vector<std::string_view> Scene{"--scene", "engine://scenes/other.scene.json"};
-    CHECK(ComposeArgs(Scene, DefaultScene, true) == std::vector<std::string>(Scene.begin(), Scene.end()));
+    CHECK(
+        AddDefaultArgs(Scene, DefaultScene, true) ==
+        std::vector<std::string>{"--scene", "engine://scenes/other.scene.json", "--window", "--maximized"}
+    );
+    CHECK(AddDefaultArgs(Scene, DefaultScene, false) == std::vector<std::string>(Scene.begin(), Scene.end()));
+    const std::vector<std::string_view> Sized{"--width", "640", "--height", "360"};
+    CHECK(AddDefaultArgs(Sized, "", true) == std::vector<std::string>{"--width", "640", "--height", "360", "--window"});
+    const std::vector<std::string_view> Editor{"--editor"};
+    CHECK(AddDefaultArgs(Editor, "", true) == std::vector<std::string>{"--editor"});
     const std::vector<std::string_view> Help{"-h"};
-    CHECK(ComposeArgs(Help, DefaultScene, true) == std::vector<std::string>{"-h"});
+    CHECK(AddDefaultArgs(Help, DefaultScene, true) == std::vector<std::string>{"-h"});
 
     std::vector<std::string> Main{"game", "--frames", "2"};
     std::vector<char*> Argv = MakeArgv(Main);
     CHECK(
-        ComposeArgs(static_cast<plana::i32>(Argv.size()), Argv.data(), DefaultScene, true) ==
+        AddDefaultArgs(static_cast<plana::i32>(Argv.size()), Argv.data(), DefaultScene, true) ==
         std::vector<std::string>{"--frames", "2", "--scene", std::string(DefaultScene)}
     );
 }
@@ -391,5 +410,5 @@ TEST_CASE("The --check-content option opens no window and no scene", "[launch]")
     REQUIRE(Parsed.Ok);
     CHECK(Parsed.Options.CheckContent);
     CHECK(Parsed.Options.Mode == plana::runtime::RuntimeMode::Headless);
-    CHECK(Parsed.Options.SceneFilePath.empty());
+    CHECK(Parsed.Options.ScenePath.empty());
 }

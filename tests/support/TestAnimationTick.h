@@ -8,7 +8,7 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Types.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/Time.h"
@@ -21,7 +21,7 @@ inline void RunAnimationTick(
     anim::AnimationEngine& Animation,
     world::World& World,
     asset::AssetManager& Assets,
-    core::JobSystem& Jobs,
+    core::JobPool& Jobs,
     f32 DeltaSec
 ) {
     World.SetService(Assets);
@@ -29,7 +29,13 @@ inline void RunAnimationTick(
     world::SystemScheduler Systems;
     REQUIRE(world::AddWorldSystems(Systems));
     REQUIRE(anim::AddAnimationSystems(Systems, World, Animation));
-    World.SetResource(world::FixedTime{.DeltaSec = DeltaSec, .Deterministic = true});
+    World.SetResource(
+        world::FixedTime{
+            .DeltaSec = DeltaSec,
+            .Deterministic = true,
+            .Pause = DeltaSec > 0.0f ? world::TimePause::None : world::TimePause::ByTools
+        }
+    );
     world::SystemContext Context{.TargetWorld = &World, .Stage = world::SystemStage::Animation};
     REQUIRE(Systems.RunStage(world::SystemStage::Animation, Context));
 }

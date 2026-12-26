@@ -5,8 +5,11 @@
 // value should become; the Editor sends that through the same command as any other row's edit.
 
 #include <array>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -20,13 +23,14 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 class EditorShell;
 
 struct EditorValueResource {
-    static constexpr std::string_view ResourceName = "EditorValue";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
     // the number at the top of the graph.
@@ -37,6 +41,8 @@ struct EditorValueResource {
     bool HasNumber = false;
     bool HasAlpha = false;
     bool CanRemoveKey = false;
+    // One key alone is at birth and stays there.
+    bool LifeFixed = false;
     std::string KeysHeight = "120px";
     std::string Top;
     std::string Life;
@@ -83,7 +89,7 @@ public:
     [[nodiscard]] ValueNotice TakeNotice() {
         return std::exchange(Notice, ValueNotice{});
     }
-    [[nodiscard]] const std::optional<FieldRowSource>& GetRow() const noexcept {
+    [[nodiscard]] const std::optional<FieldRowSource>& TryGetRow() const noexcept {
         return Row;
     }
 
@@ -112,6 +118,7 @@ private:
     [[nodiscard]] ShownRange FindRange() const;
     [[nodiscard]] static Part FindHeldPart(const EditorShell& Shell);
     void SelectKey(usize Index);
+    [[nodiscard]] std::string NameColor() const;
     // The value with the picked color, or with the selected key at Life and Value.
     [[nodiscard]] std::optional<core::Json> ChangeColor(const PickedColor& Color);
     [[nodiscard]] core::Json WriteLinear(const core::Vec4& Linear) const;
@@ -127,6 +134,8 @@ private:
     std::vector<LifeKey> Keys;
     usize Selected = 0;
     PickedColor Picked;
+    // How the person wrote each color: the stored light alone does not say which hex and brightness made it.
+    std::map<std::string, PickedColor, std::less<>> ChosenColors;
     // The color as it was when it was opened.
     std::optional<core::Vec4> Before;
     std::optional<Part> Dragged;

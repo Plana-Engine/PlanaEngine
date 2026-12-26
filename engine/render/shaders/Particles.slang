@@ -195,7 +195,7 @@ float SoftPositive(float Value, float Softness) {
 }
 
 // Dissolve on smoke: the noise takes thin smoke first, so round puffs get torn edges.
-float EatThinSmoke(ParticleVertexOutput Input, float2 Uv, float Opacity) {
+float ErodeSmokeOpacity(ParticleVertexOutput Input, float2 Uv, float Opacity) {
     GpuParticleEmitter Emitter = SpriteEmitter(Input);
     if (Emitter.DissolveMaskBindless == InvalidBindlessIndex) {
         return Opacity;
@@ -221,7 +221,7 @@ SpriteSurface ShadeSixWaySprite(ParticleVertexOutput Input, float2 Uv) {
     static const float ShadingMipBias = 2.5;
     float3 Positive = SampleFlipbook(Input.Sprite.x, At, ShadingMipBias).rgb;
     float3 Negative = SampleFlipbook(SpriteEmitter(Input).SixWayNegativeBindless, At, ShadingMipBias).rgb;
-    float Thickness = EatThinSmoke(Input, Uv, SampleFlipbook(Input.Sprite.x, At).a);
+    float Thickness = ErodeSmokeOpacity(Input, Uv, SampleFlipbook(Input.Sprite.x, At).a);
     SpriteSurface Out;
     // The particle's alpha thins the smoke itself, so a fading puff loses its edges before its middle.
     Out.Opacity = 1.0 - pow(1.0 - min(Thickness, 0.996), Input.RadianceAndOpacity.a);

@@ -20,6 +20,7 @@
 #include "TestRecordedLog.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -27,7 +28,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -132,6 +133,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
             {"outline", false},
             {"eye_parallax", true},
             {"custom_params", {0.1, 0.9}},
+            {"shading_shift", -0.25},
             {"toon_params", {0.5}},
             {"shade_color", {0.2, 0.3, 0.4}},
             {"ior", 1.33},
@@ -164,6 +166,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
     CHECK(Description.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
+    CHECK(Description.ShadingShift == -0.25f);
     CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
 
     const plana::core::Json Described = plana::asset::DescribeMaterialRuleFields(Description);
@@ -370,7 +373,7 @@ private:
 
     plana::test::ScopedTemporaryDirectory Temporary{"plana_asset_load_errors_test"};
     plana::platform::VirtualFileSystem Vfs;
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     plana::core::Json Manifest = {
         {"schema_version", plana::asset::AssetManifestSchemaVersion},
         {"assets", plana::core::Json::MakeObject()},
@@ -644,7 +647,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(4);
 
     plana::asset::AssetManager Assets;
@@ -654,8 +657,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(CookedModel != nullptr);
     REQUIRE(CookedModel->Nodes.size() == 2);
 
-    const std::string ResolvedMeshFile = Assets.ResolveCookedPath("engine://models/test_kit/mesh_1");
-    REQUIRE(!ResolvedMeshFile.empty());
+    const std::string ResolvedMeshFile = plana::test::ValueOf(Assets.FindCookedPath("engine://models/test_kit/mesh_1"));
 
     auto AsyncDone = std::make_shared<std::atomic<bool>>(false);
     auto ReadMagic = std::make_shared<plana::u32>(0u);
@@ -731,7 +733,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(4);
 
     plana::asset::AssetManager Assets;
@@ -994,7 +996,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -1053,7 +1055,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     Vfs.Shutdown();
 }
 
-TEST_CASE("AssetManager fails the requests its job system refuses and still shuts down", "[asset]") {
+TEST_CASE("AssetManager fails the requests its job pool refuses and still shuts down", "[asset]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     plana::u32 RefusedDispatches = 0;
     plana::core::SetAssertionHandler([&RefusedDispatches](const plana::core::AssertionInfo&) {
@@ -1069,7 +1071,7 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -1118,7 +1120,7 @@ TEST_CASE("AssetManager says why a manifest does not load", "[asset]") {
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     CHECK(plana::test::FailureMessage(Assets.ReloadManifest()).find("only once initialized") != std::string::npos);
@@ -1148,7 +1150,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -1174,8 +1176,8 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     REQUIRE(Manifest["schema_version"] == plana::asset::AssetManifestSchemaVersion);
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Manifest)));
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
-    CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
-    CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
+    CHECK(Assets.FindCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
+    CHECK(Assets.FindCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
     const plana::asset::CookedModelEntry* Kit = Assets.FindCookedModel("engine://models/kit");
     REQUIRE(Kit != nullptr);
     CHECK(Kit->AnimationLogicalPaths == std::vector<std::string>{"engine://models/kit/anim_Idle"});
@@ -1216,7 +1218,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     NoNodes["models"]["engine://models/kit"].Erase("nodes");
     REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", plana::core::ToCompactJsonText(NoNodes)));
     CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
-    CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
+    CHECK(Assets.FindCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
 
     plana::core::Json Recooked = Manifest;
     Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";
@@ -1242,7 +1244,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
     plana::test::ScopedTemporaryDirectory Temporary("plana_asset_single_wait_test");
     plana::platform::VirtualFileSystem Vfs;
     Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()});
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));

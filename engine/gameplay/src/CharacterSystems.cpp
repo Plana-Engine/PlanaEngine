@@ -97,7 +97,7 @@ struct BodyPosture {
     }
     if (CharacterIn(physics::CharacterMovementState::RecoveringFromRagdoll) ||
         (RagdollRun != nullptr && RagdollRun->IsRecovering())) {
-        const bool Front = RagdollRun != nullptr && RagdollRun->State == physics::RagdollState::RecoveringFront;
+        const bool Front = RagdollRun != nullptr && RagdollRun->State == physics::RagdollState::GettingUpFaceDown;
         return BodyPosture{
             .Posture = Front ? anim::LocomotionAnimationState::GetUpFront : anim::LocomotionAnimationState::GetUpBack,
             .OnGround = false,
@@ -111,7 +111,7 @@ struct BodyPosture {
         return BodyPosture{.Posture = anim::LocomotionAnimationState::Grounded, .OnGround = false};
     }
     const bool OnGround = CharacterRun->IsGrounded;
-    const bool Airborne = CharacterRun->JumpTakeoffTimerSec > 0.0f || !OnGround;
+    const bool Airborne = CharacterRun->JumpTakeoffRemainingSec > 0.0f || !OnGround;
     return BodyPosture{
         .Posture = Airborne ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded,
         .OnGround = OnGround,
@@ -133,7 +133,7 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
         }
         const core::Vec3 LocalVelocity = glm::inverse(Transform.Rotation) * CharacterRun.MoveVelocityMps();
         Input.LocalMoveVelocityXzMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
-        Input.LocomotionSpeedMps = CharacterRun.HorizontalSpeedMps;
+        Input.LocomotionSpeedMps = CharacterRun.SpeedOverGroundMps;
         Input.GroundTravelM = CharacterRun.GroundTravelM;
         const auto* AskedMoveInput = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity);
         const physics::CharacterMoveInputComponent MoveIntent =
@@ -144,7 +144,7 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
         Input.LocalFacingYawRad.reset();
         if (MoveIntent.FacingYawRad.has_value()) {
             const core::Vec3 WantedFacing = core::YawForward(MoveIntent.FacingYawRad->Value);
-            Input.LocalFacingYawRad = core::Radians{core::YawOf(glm::inverse(Transform.Rotation) * WantedFacing)};
+            Input.LocalFacingYawRad = core::Radians{core::YawRadOf(glm::inverse(Transform.Rotation) * WantedFacing)};
         }
         Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character, MoveIntent);
         Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
@@ -271,11 +271,11 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
             const anim::RootMotionDelta RootDelta = Run != nullptr ? Run->PendingRootMotion : anim::RootMotionDelta{};
             const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
-            if (RootDelta.TurnActive && Character != nullptr) {
+            if (RootDelta.HasClipTurn && Character != nullptr) {
                 ActiveWorld.SendRequest(
                     physics::CharacterAnimationTurnRequest{
                         .Target = ActiveWorld.MakeRef(Entity),
-                        .YawDeltaRad = RootDelta.TurnYawDeltaRad,
+                        .YawDeltaRad = RootDelta.ClipTurnYawDeltaRad,
                     }
                 );
             }

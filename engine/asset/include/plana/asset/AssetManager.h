@@ -11,7 +11,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -93,7 +93,7 @@ public:
 
     [[nodiscard]] bool Initialize(
         platform::VirtualFileSystem& InVfs,
-        core::JobSystem& InJobs,
+        core::JobPool& InJobs,
         std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
     );
     void Shutdown();
@@ -114,7 +114,9 @@ public:
         const std::function<void(ChunkReadResult&&)>& CompletionCallback
     );
 
-    [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
+    [[nodiscard]] std::optional<std::string> FindCookedPath(std::string_view AssetKey) const;
+    // Several keys may name one cooked file.
+    [[nodiscard]] bool IsSameAsset(std::string_view AssetKey, std::string_view OtherKey) const;
     // Unknown when no asset manifest lists the key.
     [[nodiscard]] AssetKind GetCookedKind(std::string_view AssetKey) const;
     [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;

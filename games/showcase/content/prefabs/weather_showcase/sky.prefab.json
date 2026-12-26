@@ -6,7 +6,6 @@
     {
       "name": "Sky",
       "components": {
-        "Environment": {},
         "SkyAtmosphere": {},
         "Transform": {},
         "DirectionalLight": {
@@ -14,6 +13,9 @@
           "illuminance_lux": 12000.0,
           "shadow_max_distance_m": 45.0,
           "shadow_normal_bias_m": 0.012
+        },
+        "Environment": {
+          "wind_yaw_deg": -75
         }
       }
     }

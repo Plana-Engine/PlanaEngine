@@ -162,7 +162,7 @@ TEST_CASE("An undone delete of an instance deletes nothing in its prefab", "[age
 
     for (const auto& [Id, Edits] : Game.GetEngine().GetSceneEdits().GetEntityEdits()) {
         INFO(Id.ToString() << " is in the world");
-        CHECK_FALSE(Edits.Destroyed);
+        CHECK_FALSE(Edits.Kind == world::EntityEditKind::Despawned);
     }
     Game.Do("scene_save");
     CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);

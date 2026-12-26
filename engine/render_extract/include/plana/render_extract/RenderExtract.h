@@ -37,8 +37,8 @@ struct ViewerCameraState {
     bool Placed = false;
     world::TransformComponent Pose;
     world::FreeFlyCameraComponent Controls;
-    std::optional<core::Degrees> FovY;  // unset: the game camera's
-    f32 ReachM = 0.0f;  // drawn at least this far, also where the game camera's far plane is nearer
+    // Its own lens: what is set on the game camera shows in the game.
+    world::ProjectionComponent Lens;
     u32 CutSerial = 0;
 };
 
@@ -89,7 +89,7 @@ public:
     struct Sources {
         const RenderExtractConfig& Config;
         const platform::VirtualFileSystem& Vfs;
-        const u64& SimTicksExecuted;
+        const u64& SimTick;
         const u64& HotReloadEventsApplied;
         const platform::Platform& PlatformLayer;
         const std::unique_ptr<render::Renderer>& RendererLayer;
@@ -123,7 +123,7 @@ public:
         CaptureOptions.reset();
         return std::exchange(CapturedScene, std::nullopt);
     }
-    [[nodiscard]] const std::optional<RenderExtractOptions>& GetCaptureOptions() const noexcept {
+    [[nodiscard]] const std::optional<RenderExtractOptions>& TryGetCaptureOptions() const noexcept {
         return CaptureOptions;
     }
     void KeepCapturedScene(render::RenderScene Scene) noexcept {

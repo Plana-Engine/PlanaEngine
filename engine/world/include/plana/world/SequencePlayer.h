@@ -31,6 +31,7 @@ struct SequencePlayerRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = SequencePlayerComponent;
 
+    core::SequencePath Sequence;  // what the values below are about
     bool Playing = false;
     bool Started = false;
     bool AtEnd = false;

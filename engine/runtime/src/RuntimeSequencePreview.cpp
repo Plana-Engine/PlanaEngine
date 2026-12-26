@@ -1,5 +1,5 @@
 // A sequence preview shows a cutscene while editing. The simulation stays paused, so the game does not start, and the
-// sequence jumps to any time with the same request a game sends. While it plays, FixedTime::PreviewsSequence lets only
+// sequence jumps to any time with the same request a game sends. While it plays, TimePause::SequencePreview lets only
 // the sequence's clock, sound and animation move on. What it moved leaves with the world that StopPlay loads again.
 
 #include <algorithm>
@@ -159,15 +159,11 @@ core::Result<void> Runtime::PreviewSequence(const core::Uuid& Player, std::optio
             .Paused = !Playing,
         }
     );
-    if (!Self->Preview.has_value()) {
-        // The viewer camera keeps its lens while the shots change the game camera's.
-        Self->ViewerCamera.FovY = Self->GameCameraFovY();
-    }
     Self->Preview = Impl::SequencePreviewState{.Player = Player, .Playing = Playing, .SeekSec = TimeSec};
     return {};
 }
 
-std::optional<SequencePreview> Runtime::GetSequencePreview() const {
+std::optional<SequencePreview> Runtime::TryGetSequencePreview() const {
     if (!Self->Preview.has_value()) {
         return std::nullopt;
     }

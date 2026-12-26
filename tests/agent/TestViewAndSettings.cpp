@@ -65,7 +65,7 @@ struct SettingsEditor {
         )["values"];
     }
     [[nodiscard]] core::Result<core::Json> Try(std::string_view Command, const core::Json& Params) {
-        return Commands.Invoke(Command, Params, agent::EditSource::Human());
+        return Commands.Invoke(Command, Params, agent::EditSource::Person());
     }
     void Do(std::string_view Command, const core::Json& Params = core::Json::MakeObject()) {
         const core::Result<core::Json> Done = Try(Command, Params);

@@ -64,7 +64,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-shader-hot-reload";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.Window.Width = 160;
     Config.Window.Height = 120;
     Config.DeterministicClock = true;
@@ -133,4 +133,17 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
 
     Engine.Shutdown();
     std::filesystem::remove_all(ShaderDirectory);
+}
+
+TEST_CASE("A configured shader folder without the shaders is an error that names it", "[render][runtime]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    if (!plana::test::IsGpuRequired()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader folder test");
+    }
+    render::RendererConfig Config{};
+    Config.ShaderSearchDirectory = "no/such/shader_folder";
+    render::Renderer Renderer;
+    const core::Result<void> Started = Renderer.Initialize(Config);
+    REQUIRE_FALSE(Started);
+    CHECK(Started.error().Message.contains("no/such/shader_folder"));
 }

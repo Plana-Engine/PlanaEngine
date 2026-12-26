@@ -26,6 +26,7 @@
     {
       "name": "sign",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_sign"
         },
@@ -40,9 +41,6 @@
           "position_type": "Absolute",
           "top": "-28px",
           "width": "150px"
-        },
-        "Panel": {
-          "style": "yellow"
         },
         "UiAction": {
           "name": "material_showcase.choose_unit"

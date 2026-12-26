@@ -91,7 +91,7 @@ struct CheckedGameWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>
         "game rules never depend on it; give the entities a component of the game's own instead"
     );
     static_assert(
-        ((!world::NamedResource<WriteTypes> || world::GameResource<WriteTypes>) && ...),
+        (!world::EngineResource<WriteTypes> && ...),
         "Writes<> lists an engine World resource; a game writes only its own game resources "
         "(plana/world/GameResource.h, registered with GameComponentRegistrar::RegisterGameResource)"
     );

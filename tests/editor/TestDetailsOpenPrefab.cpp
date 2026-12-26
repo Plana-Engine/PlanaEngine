@@ -51,7 +51,7 @@ TEST_CASE("The Details panel opens the prefab of the selected instance", "[edito
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-details-open-prefab-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.GameContentRootDirectory = (Folder.Path / "game").string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
@@ -66,7 +66,7 @@ TEST_CASE("The Details panel opens the prefab of the selected instance", "[edito
             Commands,
             editor::EditorConfig{.StartPaused = true, .EditorExecutablePath = Script.string()}
         ));
-        REQUIRE(Commands.Invoke("entity_spawn", {{"name", "NoPrefab"}}, agent::EditSource::Human()));
+        REQUIRE(Commands.Invoke("entity_spawn", {{"name", "NoPrefab"}}, agent::EditSource::Person()));
         REQUIRE(Engine.StepFrames(1) == 1);
         Session.SelectEntity(Engine.GetWorld().FindEntityByName("NoPrefab"));
         REQUIRE(Engine.StepFrames(2) == 2);
@@ -75,7 +75,7 @@ TEST_CASE("The Details panel opens the prefab of the selected instance", "[edito
         REQUIRE(Commands.Invoke(
             "prefab_spawn",
             {{"prefab", PostPath}, {"position", {0.0, 0.0, 0.0}}},
-            agent::EditSource::Human()
+            agent::EditSource::Person()
         ));
         REQUIRE(Engine.StepFrames(1) == 1);
         const world::EntityId Post = Engine.GetWorld().FindEntityByName("Post");

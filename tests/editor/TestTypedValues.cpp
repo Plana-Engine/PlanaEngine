@@ -1,5 +1,6 @@
 // What a person types into the Editor: numbers, paths, searches and keys, without a window.
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
@@ -8,11 +9,13 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "ColorModel.h"
 #include "FieldRows.h"
 #include "FilePathText.h"
 #include "HelpTopics.h"
+#include "InputRows.h"
 #include "Shortcuts.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -29,7 +32,7 @@ using namespace plana;
 namespace {
 
 [[nodiscard]] ui::UiRequestedAction Type(std::string Text, core::StringId Action = "editor.field_text"_id) {
-    return {.Action = Action, .Input = 1.0f, .Text = std::move(Text)};
+    return {.Action = Action, .Value = {.TextEdit = core::UiTextEdit::Submitted}, .Text = std::move(Text)};
 }
 
 struct Typed {
@@ -72,6 +75,44 @@ TEST_CASE("A field says why it does not take what was typed", "[editor][fields]"
     const core::FieldDescriptor Place{.JsonKey = "place", .CppName = "Place", .Kind = core::FieldKind::Vector3};
     const editor::FieldRowSource Row{.Field = &Place, .Current = core::Json::MakeArray({1.0, 2.0, 3.0})};
     CHECK(editor::CheckTypedValue(Row, Type("up", "editor.field_y"_id)).Key == "editor.value.not_a_number");
+}
+
+TEST_CASE("Up and Down in a number's field change it by one step", "[editor][fields]") {
+    const core::FieldDescriptor Real{.Kind = core::FieldKind::Float32};
+    const core::FieldDescriptor Whole{.Kind = core::FieldKind::UInt32};
+    const auto Press = [](const core::FieldDescriptor& Field, std::string Text, core::UiTextEdit Edit) {
+        const editor::FieldRowSource Row{.Field = &Field, .Current = core::Json(1.0)};
+        return editor::ReadFieldEdit(
+            Row,
+            {.Action = "editor.field_text"_id, .Value = {.TextEdit = Edit}, .Text = std::move(Text)}
+        );
+    };
+    CHECK(test::ValueOf(test::ValueOf(Press(Real, "1.5", core::UiTextEdit::Above)).AsF64()) == Catch::Approx(1.6));
+    CHECK(test::ValueOf(test::ValueOf(Press(Real, "0", core::UiTextEdit::Below)).AsF64()) == Catch::Approx(-0.1));
+    CHECK(Press(Whole, "3", core::UiTextEdit::Above) == core::Json(4u));
+}
+
+TEST_CASE("Dragging a number's label changes it from where the drag began", "[editor][fields]") {
+    const core::FieldDescriptor Position{.Kind = core::FieldKind::Vector3};
+    const core::Json Start = core::Json::MakeArray({1.0, 0.0, -5.0});
+    const auto Drag = [&](core::StringId Axis, f32 To) {
+        return editor::ReadNumberDrag(Position, Start, {.Action = Axis, .Value = {.Slider = To}});
+    };
+    CHECK(Drag("editor.field_drag_x"_id, 0.5f) == Start);
+    CHECK(Drag("editor.field_drag_x"_id, 1.0f) == core::Json::MakeArray({2.0, 0.0, -5.0}));
+    CHECK(Drag("editor.field_drag_y"_id, -0.5f) == core::Json::MakeArray({1.0, -2.0, -5.0}));
+    CHECK(Drag("editor.field_drag_z"_id, 1.5f) == core::Json::MakeArray({1.0, 0.0, 5.0}));
+
+    core::FieldDescriptor Limited{.Kind = core::FieldKind::Float32};
+    Limited.Minimum = 0.0;
+    Limited.Maximum = 2.0;
+    CHECK(
+        editor::ReadNumberDrag(
+            Limited,
+            core::Json(1.0),
+            {.Action = "editor.field_drag"_id, .Value = {.Slider = 9.0f}}
+        ) == core::Json(2.0)
+    );
 }
 
 TEST_CASE("Large round numbers show without an exponent", "[editor][fields]") {
@@ -131,11 +172,11 @@ TEST_CASE("A file path from the file manager finds its content path", "[editor][
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize({.GameContentRoot = platform::PathToUtf8(Folder.Path)});
     const std::string File = platform::PathToUtf8(Folder.Path / "scenes" / "arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, File) == "game://scenes/arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, "\"" + File + "\"") == "game://scenes/arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, "arena") == "arena");
+    CHECK(editor::ReadTypedPath(Vfs, File) == "game://scenes/arena.scene.json");
+    CHECK(editor::ReadTypedPath(Vfs, "\"" + File + "\"") == "game://scenes/arena.scene.json");
+    CHECK(editor::ReadTypedPath(Vfs, "arena") == "arena");
     const std::string Outside = platform::PathToUtf8(Folder.Path.parent_path() / "arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, Outside) == Outside);
+    CHECK(editor::ReadTypedPath(Vfs, Outside) == Outside);
 }
 
 TEST_CASE("A file path through another name of the content folder finds its content path", "[editor][dialog]") {
@@ -151,7 +192,7 @@ TEST_CASE("A file path through another name of the content folder finds its cont
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize({.GameContentRoot = platform::PathToUtf8(Content)});
     const std::string File = platform::PathToUtf8(Link / "scenes" / "arena.scene.json");
-    CHECK(editor::FindContentPath(Vfs, File) == "game://scenes/arena.scene.json");
+    CHECK(editor::ReadTypedPath(Vfs, File) == "game://scenes/arena.scene.json");
 }
 
 TEST_CASE("A pasted color may have spaces and three digits", "[editor][color]") {
@@ -219,6 +260,43 @@ TEST_CASE("One wrong name in a key list keeps the other keys", "[editor][input]"
     CHECK(TypeKeys("Jmp") == Jump.Current);
     CHECK(TypeKeys("") == core::Json::MakeArray({"GamepadSouth"}));
     CHECK(editor::CheckTypedValue(Jump, Type("W", "editor.field_x"_id)).Key.empty());
+}
+
+TEST_CASE("A quick shortcut counts with the modifiers held when its key went down", "[editor][input]") {
+    using platform::KeyCode;
+    constexpr editor::KeyChord Save{.Key = KeyCode::KeyS, .Ctrl = true};
+    platform::InputFrame Frame{};
+    Frame.RecordKeyEvent(KeyCode::KeyS, true);
+    CHECK_FALSE(editor::WasChordPressed(Frame, Save));
+    // Within one slow frame Ctrl and S went down and up again.
+    Frame.KeysDownAtPress.emplace();
+    Frame.KeysDownAtPress->Add(KeyCode::LeftControl);
+    Frame.KeysDownAtPress->Add(KeyCode::KeyS);
+    CHECK(editor::WasChordPressed(Frame, Save));
+}
+
+TEST_CASE("A field offers the way back only while it holds another value", "[editor][fields]") {
+    const core::FieldDescriptor Radius{.JsonKey = "radius_m", .CppName = "RadiusM", .Kind = core::FieldKind::Float32};
+    editor::FieldRows Rows;
+    Rows.AddValue(editor::FieldRowSource{.Field = &Radius, .Path = {"radius_m"}, .Current = 0.5});
+    Rows.OfferReset(0u, core::Json{{"radius_m", 0.5}});
+    CHECK_FALSE(Rows.Items[0].CanReset);
+    Rows.OfferReset(0u, core::Json{{"radius_m", 2}});
+    CHECK(Rows.Items[0].CanReset);
+    CHECK(Rows.Sources[0].StartValue == core::Json(2));
+}
+
+TEST_CASE("A key given to one input action names the others of its context that it works", "[editor][input]") {
+    const core::Json Crouches = core::Json::MakeArray({"KeyC"});
+    const core::Json Jumps = core::Json::MakeArray({"Space", "GamepadSouth"});
+    const core::Json Bindings{
+        {"contexts",
+         {{"game", {{"actions", {{"crouch", Crouches}, {"jump", Jumps}}}}},
+          {"menu", {{"actions", {{"accept", Jumps}}}}}}},
+    };
+    const std::vector<std::string> Crouch{"contexts", "game", "actions", "crouch"};
+    CHECK(editor::ListKeyUses(Bindings, Crouch, core::Json("Space")) == "jump");
+    CHECK(editor::ListKeyUses(Bindings, Crouch, core::Json("KeyC")).empty());
 }
 
 #endif

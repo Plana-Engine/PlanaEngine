@@ -25,8 +25,8 @@ namespace plana::physics {
 enum class RagdollState : u8 {
     Inactive = 0,
     ActivePhysics = 1,
-    RecoveringFront = 2,
-    RecoveringBack = 3,
+    GettingUpFaceDown = 2,
+    GettingUpFaceUp = 3,
 };
 
 inline constexpr usize RagdollLimbCount = 11u;
@@ -92,9 +92,9 @@ struct RagdollRuntimeComponent {
     using RuntimeOf = RagdollComponent;
 
     RagdollState State = RagdollState::Inactive;
-    f32 ActiveTimerSec = 0.0f;
-    f32 SettledTimerSec = 0.0f;
-    f32 RecoveryTimerSec = 0.0f;
+    f32 ActiveElapsedSec = 0.0f;
+    f32 SettledElapsedSec = 0.0f;
+    f32 RecoveryElapsedSec = 0.0f;
     f32 MaxLimbLinearSpeedMps = 0.0f;
     f32 CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
 
@@ -103,7 +103,7 @@ struct RagdollRuntimeComponent {
     }
 
     [[nodiscard]] bool IsRecovering() const noexcept {
-        return State == RagdollState::RecoveringFront || State == RagdollState::RecoveringBack;
+        return State == RagdollState::GettingUpFaceDown || State == RagdollState::GettingUpFaceUp;
     }
 
     [[nodiscard]] f32 GetDrawBoundsRadiusM() const noexcept {

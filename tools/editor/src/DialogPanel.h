@@ -4,7 +4,6 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "DoubleClick.h"
@@ -18,6 +17,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/rhi/Device.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
@@ -36,7 +36,7 @@ struct EditorDialogTile {
 };
 
 struct EditorDialogResource {
-    static constexpr std::string_view ResourceName = "EditorDialog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The modal dialog over the Editor: title, lines (Label, Style), the path field, and the confirm button's label.
     bool Shown = false;
@@ -74,6 +74,7 @@ enum class EditorDialog : u8 {
     Import,
     MakePrefab,
     MakePrefabVariant,
+    NewParticleEffect,
     Recover,
     AddComponent,
     PickEntity,
@@ -163,7 +164,8 @@ public:
     EditorDialog Kind = EditorDialog::None;
     [[nodiscard]] bool AsksForPath() const noexcept {
         return Kind == EditorDialog::SavePath || Kind == EditorDialog::MakePrefab ||
-            Kind == EditorDialog::MakePrefabVariant || (Kind == EditorDialog::LoadScene && !HasMatches());
+            Kind == EditorDialog::MakePrefabVariant || Kind == EditorDialog::NewParticleEffect ||
+            (Kind == EditorDialog::LoadScene && !HasMatches());
     }
 
     // The entity a dialog is about, as it was when the dialog opened.
@@ -174,6 +176,8 @@ public:
     std::string Error;
     // The existing file the person was asked about replacing; confirming the same path again replaces it.
     std::string ReplaceAskedFor;
+    // Of a save under another name: files the open scene uses too, which it changes all the same.
+    std::string SharedPrefabs;
 
 private:
     // Where a match's tile lies: its row among the shown ones, headings included, and pixels from the list's top.

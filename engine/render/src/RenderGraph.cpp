@@ -146,7 +146,7 @@ bool GraphBuffer::Grow(rhi::Device& RhiDevice, const rhi::BufferDescription& Des
 }
 
 bool GraphBuffer::Upload(rhi::Device& RhiDevice, const void* Data, usize SizeBytes, usize OffsetBytes) {
-    if (!RhiDevice.UploadBufferData(Handle, Data, SizeBytes, OffsetBytes)) {
+    if (!RhiDevice.UploadBufferBeforeFrame(Handle, Data, SizeBytes, OffsetBytes)) {
         return false;
     }
     State = UploadedState;
@@ -164,18 +164,18 @@ void GraphBuffer::Destroy(rhi::Device& RhiDevice) {
 }
 
 void RenderGraph::PassBuilder::WriteClearedColor(GraphTexture& Target, core::Vec4 ClearColor) {
-    AddColorAttachment(Target, ColorAttachmentBinding{.LoadClear = true, .ClearColor = ClearColor});
+    AddColorAttachment(Target, ColorAttachmentBinding{.ClearOnLoad = true, .ClearColor = ClearColor});
 }
 
 void RenderGraph::PassBuilder::WriteOverColor(GraphTexture& Target) {
-    AddColorAttachment(Target, ColorAttachmentBinding{.LoadClear = false});
+    AddColorAttachment(Target, ColorAttachmentBinding{.ClearOnLoad = false});
 }
 
 void RenderGraph::PassBuilder::WriteOverColorSubresource(GraphTexture& Target, u32 MipLevel, u32 ArrayLayer) {
     AddColorAttachment(
         Target,
         ColorAttachmentBinding{
-            .LoadClear = false,
+            .ClearOnLoad = false,
             .UseSubresource = true,
             .MipLevel = MipLevel,
             .ArrayLayer = ArrayLayer,
@@ -184,18 +184,18 @@ void RenderGraph::PassBuilder::WriteOverColorSubresource(GraphTexture& Target, u
 }
 
 void RenderGraph::PassBuilder::WriteClearedDepth(GraphTexture& Target) {
-    AddDepthAttachment(Target, DepthAttachmentBinding{.LoadClear = true});
+    AddDepthAttachment(Target, DepthAttachmentBinding{.ClearOnLoad = true});
 }
 
 void RenderGraph::PassBuilder::WriteOverDepth(GraphTexture& Target) {
-    AddDepthAttachment(Target, DepthAttachmentBinding{.LoadClear = false});
+    AddDepthAttachment(Target, DepthAttachmentBinding{.ClearOnLoad = false});
 }
 
 void RenderGraph::PassBuilder::WriteClearedDepthSubresource(GraphTexture& Target, u32 MipLevel, u32 ArrayLayer) {
     AddDepthAttachment(
         Target,
         DepthAttachmentBinding{
-            .LoadClear = true,
+            .ClearOnLoad = true,
             .UseSubresource = true,
             .MipLevel = MipLevel,
             .ArrayLayer = ArrayLayer,
@@ -209,7 +209,7 @@ void RenderGraph::PassBuilder::AddColorAttachment(GraphTexture& Target, const Co
     AddAttachmentAccess(
         Target,
         TextureAccess{
-            .Texture = Graph.IndexOfTexture(Target),
+            .Texture = Graph.FindOrAddTexture(Target),
             .State = rhi::ResourceState::ColorAttachment,
             .IsWrite = true,
             .UseSubresource = Binding.UseSubresource,
@@ -227,7 +227,7 @@ void RenderGraph::PassBuilder::AddDepthAttachment(GraphTexture& Target, const De
     AddAttachmentAccess(
         Target,
         TextureAccess{
-            .Texture = Graph.IndexOfTexture(Target),
+            .Texture = Graph.FindOrAddTexture(Target),
             .State = rhi::ResourceState::DepthAttachmentWrite,
             .IsWrite = true,
             .UseSubresource = Binding.UseSubresource,
@@ -246,7 +246,7 @@ void RenderGraph::PassBuilder::AddAttachmentAccess(const GraphTexture& Target, c
 }
 
 u32 RenderGraph::PassBuilder::ReadTexture(GraphTexture& Texture, rhi::ResourceState ReadState) {
-    const u32 TextureIndex = Graph.IndexOfTexture(Texture);
+    const u32 TextureIndex = Graph.FindOrAddTexture(Texture);
     auto& Accesses = Graph.Passes[PassIndex].TextureAccesses;
     const bool Duplicate = std::ranges::any_of(Accesses, [&](const TextureAccess& Existing) {
         return Existing.Texture == TextureIndex && Existing.State == ReadState && !Existing.IsWrite;
@@ -264,7 +264,7 @@ u32 RenderGraph::PassBuilder::ReadTexture(GraphTexture& Texture, rhi::ResourceSt
 }
 
 u32 RenderGraph::PassBuilder::ReadBuffer(GraphBuffer& Buffer, rhi::ResourceState ReadState) {
-    const u32 BufferIndex = Graph.IndexOfBuffer(Buffer);
+    const u32 BufferIndex = Graph.FindOrAddBuffer(Buffer);
     auto& Accesses = Graph.Passes[PassIndex].BufferAccesses;
     const bool Duplicate = std::ranges::any_of(Accesses, [&](const BufferAccess& Existing) {
         return Existing.Buffer == BufferIndex && Existing.State == ReadState && !Existing.IsWrite;
@@ -284,7 +284,7 @@ u32 RenderGraph::PassBuilder::ReadBuffer(GraphBuffer& Buffer, rhi::ResourceState
 u32 RenderGraph::PassBuilder::WriteBuffer(GraphBuffer& Buffer, rhi::ResourceState WriteState) {
     Graph.Passes[PassIndex].BufferAccesses.push_back(
         BufferAccess{
-            .Buffer = Graph.IndexOfBuffer(Buffer),
+            .Buffer = Graph.FindOrAddBuffer(Buffer),
             .State = WriteState,
             .IsWrite = true,
         }
@@ -306,7 +306,7 @@ void RenderGraph::Reset() {
     Compiled = false;
 }
 
-u32 RenderGraph::IndexOfTexture(GraphTexture& Texture) {
+u32 RenderGraph::FindOrAddTexture(GraphTexture& Texture) {
     PLANA_ASSERT(Texture.IsValid(), "a pass uses a texture that was not created");
     const auto Found = std::ranges::find(Textures, &Texture);
     const auto Index = static_cast<u32>(Found - Textures.begin());
@@ -316,7 +316,7 @@ u32 RenderGraph::IndexOfTexture(GraphTexture& Texture) {
     return Index;
 }
 
-u32 RenderGraph::IndexOfBuffer(GraphBuffer& Buffer) {
+u32 RenderGraph::FindOrAddBuffer(GraphBuffer& Buffer) {
     PLANA_ASSERT(Buffer.IsValid(), "a pass uses a buffer that was not created");
     const auto Found = std::ranges::find(Buffers, &Buffer);
     const auto Index = static_cast<u32>(Found - Buffers.begin());
@@ -737,7 +737,8 @@ void RenderGraph::SynthesizeBarriers(std::span<const u32> TextureSubOffsets) {
                 break;
             }
         }
-        Textures[TextureIndex]->State = AllSame ? FirstState : rhi::ResourceState::Undefined;
+        PLANA_ASSERT(AllSame, "a frame must leave all mips and layers of a texture in one state");
+        Textures[TextureIndex]->State = FirstState;
     }
     for (usize Index = 0; Index < Buffers.size(); ++Index) {
         Buffers[Index]->State = CurrentBufferState[Index];
@@ -799,7 +800,7 @@ void RenderGraph::Execute(rhi::CommandList& Command, const rhi::Device& RhiDevic
                 RenderInfo.ColorAttachments.push_back(
                     rhi::RenderAttachment{
                         .Texture = TextureHandle,
-                        .LoadClear = ColorBind.LoadClear,
+                        .ClearOnLoad = ColorBind.ClearOnLoad,
                         .Store = true,
                         .ClearColor = ColorBind.ClearColor,
                         .UseSubresource = ColorBind.UseSubresource,
@@ -819,7 +820,7 @@ void RenderGraph::Execute(rhi::CommandList& Command, const rhi::Device& RhiDevic
                 RenderInfo.HasDepthAttachment = true;
                 RenderInfo.DepthAttachment = rhi::RenderAttachment{
                     .Texture = DepthHandle,
-                    .LoadClear = Pass.DepthAttachment.LoadClear,
+                    .ClearOnLoad = Pass.DepthAttachment.ClearOnLoad,
                     .Store = true,
                     .ClearDepth = Pass.DepthAttachment.ClearDepth,
                     .UseSubresource = Pass.DepthAttachment.UseSubresource,

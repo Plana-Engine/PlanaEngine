@@ -140,7 +140,7 @@ void WorldContactListener::OnContactAdded(
         .EntityA = world::EntityRef{.Id = {}, .Entity = EntityA},
         .EntityB = world::EntityRef{.Id = {}, .Entity = EntityB},
         .ContactPoint = FromJoltRVec3(ContactPosition),
-        .WorldNormal = Normal,
+        .AToBNormal = Normal,
         .NormalImpulseNs = EstimatedImpulse,
         .RelativeSpeedMps = glm::length(RelativeVelocity),
         .SurfaceA = SurfA,
@@ -298,9 +298,9 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterMessage<SensorExitedMessage>();
 }
 
-void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
+void PhysicsWorld::CreateSimulationState(core::JobPool& InJobPool, asset::AssetManager* InAssetManager) {
     auto NewSim = std::make_unique<JoltSimulationState>(&Impl->CompiledLayers);
-    NewSim->Jobs = &InJobSystem;
+    NewSim->Jobs = &InJobPool;
     NewSim->Assets = InAssetManager;
 
     for (u8 SurfIndex = 0; SurfIndex < static_cast<u8>(SurfaceType::Count); ++SurfIndex) {
@@ -314,7 +314,7 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     // How much a step needs follows from the bodies and contacts of that step. A busy step allocates the rest.
     constexpr u32 PreallocatedStepBytes = 16u * 1024u * 1024u;
     NewSim->TempAllocator = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(PreallocatedStepBytes);
-    NewSim->JobAdapter.Initialize(InJobSystem);
+    NewSim->JobAdapter.Initialize(InJobPool);
 
     NewSim->JoltSystem.Init(
         Impl->Config.MaxBodies,
@@ -327,8 +327,8 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     );
 
     JPH::PhysicsSettings Settings = NewSim->JoltSystem.GetPhysicsSettings();
-    Settings.mNumVelocitySteps = std::max(2u, Impl->Config.VelocitySteps);
-    Settings.mNumPositionSteps = std::max(1u, Impl->Config.PositionSteps);
+    Settings.mNumVelocitySteps = std::max(2u, Impl->Config.SolverVelocityIterations);
+    Settings.mNumPositionSteps = std::max(1u, Impl->Config.SolverPositionIterations);
     NewSim->JoltSystem.SetPhysicsSettings(Settings);
     NewSim->JoltSystem.SetGravity(ToJoltVec3(Impl->Config.Gravity));
     NewSim->JoltSystem.SetContactListener(&NewSim->ContactCollector);
@@ -337,7 +337,7 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
 }
 
 void PhysicsWorld::Initialize(
-    core::JobSystem& InJobSystem,
+    core::JobPool& InJobPool,
     asset::AssetManager* InAssetManager,
     const PhysicsWorldConfig& InConfig
 ) {
@@ -348,7 +348,7 @@ void PhysicsWorld::Initialize(
     AcquireJoltGlobalTypes();
 
     Impl = std::make_unique<ImplState>(InConfig);
-    CreateSimulationState(InJobSystem, InAssetManager);
+    CreateSimulationState(InJobPool, InAssetManager);
     PLANA_LOG_INFO("Initialized Jolt PhysicsWorld (max_bodies={})", Impl->Config.MaxBodies);
 }
 
@@ -375,7 +375,7 @@ void PhysicsWorld::ResetSimulationState() {
     }
     DestroyAllBodies();
 
-    core::JobSystem* const Jobs = Impl->Sim->Jobs;
+    core::JobPool* const Jobs = Impl->Sim->Jobs;
     asset::AssetManager* const Assets = Impl->Sim->Assets;
     Impl->Sim->JobAdapter.Shutdown();
     Impl->Sim.reset();
@@ -562,7 +562,7 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         Out["ragdoll"] = {
             {"active_physics", false},
             {"state", core::EnumName(RagdollRun != nullptr ? RagdollRun->State : RagdollState::Inactive)},
-            {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryTimerSec : 0.0f},
+            {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryElapsedSec : 0.0f},
         };
     }
 

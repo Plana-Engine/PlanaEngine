@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <format>
 #include <optional>
 #include <string>
@@ -6,8 +7,10 @@
 #include <utility>
 #include <vector>
 
+#include "CommandTargets.h"
 #include "EditorCommandGroups.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/ClosestName.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -34,6 +37,12 @@ struct StagedInputs {
     core::Json AxisContexts = core::Json::MakeObject();
 };
 
+[[nodiscard]] std::string SuggestKeyCode(std::string_view KeyName) {
+    const std::string_view Closest = core::FindClosestName(KeyName, core::EnumNames<platform::KeyCode>);
+    return Closest.empty() ? " (e.g. KeyW, Space, MouseLeft, GamepadSouth)"
+                           : std::format("; did you mean '{}'?", Closest);
+}
+
 [[nodiscard]] core::Result<void> HoldKeys(
     const std::vector<std::string>& KeyNames,
     std::string_view Where,
@@ -44,7 +53,7 @@ struct StagedInputs {
         if (!Key) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("unknown KeyCode name '{}' in '{}'", KeyName, Where)
+                std::format("unknown KeyCode name '{}' in '{}'{}", KeyName, Where, SuggestKeyCode(KeyName))
             );
         }
         Held.Add(*Key);
@@ -66,6 +75,7 @@ struct SimGamepadParams {
                                                            .Field("LeftStick", &SimGamepadParams::LeftStick)
                                                            .Describe("[right, up], each -1 to 1, before the deadzone")
                                                            .Field("RightStick", &SimGamepadParams::RightStick)
+                                                           .Describe("[right, up], each -1 to 1, before the deadzone")
                                                            .Field("LeftTrigger", &SimGamepadParams::LeftTrigger)
                                                            .Range(0.0, 1.0)
                                                            .Field("RightTrigger", &SimGamepadParams::RightTrigger)
@@ -124,7 +134,7 @@ struct SimObserveParams {
         static const core::TypeDescriptor Descriptor =
             core::TypeBuilder<SimObserveParams>("What to report after stepping")
                 .Field("Entities", &SimObserveParams::Entities)
-                .Describe("Entity uuids to inspect")
+                .Describe("Entities to inspect, by uuid or name")
                 .Field("EngineState", &SimObserveParams::EngineState)
                 .Describe("engine_state part names")
                 .Field("Query", &SimObserveParams::Query)
@@ -138,7 +148,7 @@ struct SimObserveParams {
 };
 
 struct SimStepParams {
-    u64 Frames = 1;
+    std::optional<u64> Frames;
     std::vector<SimInputFrameParams> Inputs;
     std::optional<SimObserveParams> Observe;
 
@@ -146,8 +156,11 @@ struct SimStepParams {
         static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStepParams>()
                                                            .Field("Frames", &SimStepParams::Frames)
                                                            .Range(0.0, 100000.0)
+                                                           .Describe("Left out: as many as inputs hold, at least 1")
                                                            .Field("Inputs", &SimStepParams::Inputs)
+                                                           .Describe("The input of each frame, from the first")
                                                            .Field("Observe", &SimStepParams::Observe)
+                                                           .Describe("What to read after the last frame")
                                                            .Build();
         return Descriptor;
     }
@@ -157,8 +170,11 @@ struct SimSetPausedParams {
     bool Paused = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<SimSetPausedParams>().Field("Paused", &SimSetPausedParams::Paused).Required().Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimSetPausedParams>()
+                                                           .Field("Paused", &SimSetPausedParams::Paused)
+                                                           .Required()
+                                                           .Describe("false lets it run")
+                                                           .Build();
         return Descriptor;
     }
 };
@@ -171,6 +187,7 @@ struct SimSetSpeedParams {
                                                            .Field("Speed", &SimSetSpeedParams::Speed)
                                                            .Required()
                                                            .Range(0.05, 4.0)
+                                                           .Describe("1 is normal speed")
                                                            .Build();
         return Descriptor;
     }
@@ -228,7 +245,7 @@ struct SimStopParams {
         platform::GamepadFrame& Gamepad = Frame.PlayerGamepads[Player];
         Gamepad.Connected = true;
         Gamepad.RawLeftStick += Given.LeftStick;
-        Gamepad.RawRightStick += Given.RightStick;
+        Gamepad.RawRightStick += core::Vec2{Given.RightStick.x, -Given.RightStick.y};  // raw is down
         Gamepad.RawLeftTrigger = Given.LeftTrigger;
         Gamepad.RawRightTrigger = Given.RightTrigger;
         if (core::Result<void> Held = HoldKeys(Given.Keys, "inputs.gamepads", Gamepad.KeysDown); !Held) {
@@ -254,10 +271,12 @@ struct SequencePreviewParams {
         static const core::TypeDescriptor Descriptor = core::TypeBuilder<SequencePreviewParams>()
                                                            .Field("Uuid", &SequencePreviewParams::Uuid)
                                                            .Required()
-                                                           .Describe("Entity with the SequencePlayer")
+                                                           .Describe("Entity with the SequencePlayer, by uuid or name")
                                                            .Field("TimeSec", &SequencePreviewParams::TimeSec)
                                                            .Range(0.0, 86400.0)
+                                                           .Describe("The moment to show, from the sequence's start")
                                                            .Field("Playing", &SequencePreviewParams::Playing)
+                                                           .Describe("true plays on from there")
                                                            .Build();
         return Descriptor;
     }
@@ -271,7 +290,7 @@ struct SequencePreviewParams {
     const auto& Bindings = Engine.GetWorld().GetTuning<platform::InputBindingsParams>();
     const core::StringId PlayerContext = Engine.GetInputContext();
     platform::InputFrame Frame;
-    Frame.MoveAxis = Input.MoveAxis;
+    Frame.InjectedMove = Input.MoveAxis;
     Frame.LookDelta = Input.LookDelta;
     if (Input.Pointer.has_value()) {
         Frame.PointerPosition = Engine.GameViewToWindow(*Input.Pointer);
@@ -279,7 +298,9 @@ struct SequencePreviewParams {
     if (core::Result<void> Held = HoldKeys(Input.Keys, "inputs.keys", Frame.KeysDown); !Held) {
         return core::Fail(std::move(Held).error());
     }
-    Frame.Text.Typed = Input.TypedText;
+    if (!Input.TypedText.empty()) {
+        Frame.Text.Type(Input.TypedText);
+    }
     for (const std::string& ActionName : Input.Actions) {
         const core::Result<core::StringId> Context = platform::InputActionMap::ApplyActionToFrame(
             Bindings,
@@ -311,7 +332,7 @@ void AddTextEditPresses(const platform::InputFrame& Previous, platform::InputFra
     using platform::KeyCode;
     for (const KeyCode Key : core::EnumValues<KeyCode>) {
         if (Frame.IsKeyDown(Key) && !Previous.IsKeyDown(Key)) {
-            Frame.Text.Presses.push_back({
+            Frame.Text.Edits.push_back({
                 .Key = Key,
                 .Shift = Frame.IsKeyDown(KeyCode::LeftShift) || Frame.IsKeyDown(KeyCode::RightShift),
                 .Control = Frame.IsKeyDown(KeyCode::LeftControl) || Frame.IsKeyDown(KeyCode::RightControl),
@@ -432,16 +453,16 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
     if (core::Result<void> Free = CheckNotRewinding(TargetRuntime); !Free) {
         return core::Fail(std::move(Free).error());
     }
-    const u64 Frames = Params.Frames;
     core::Result<StagedInputs> Staged = StageInputs(Params.Inputs, TargetRuntime);
     if (!Staged) {
         return core::Fail(std::move(Staged).error());
     }
+    const u64 Frames = Params.Frames.value_or(std::max<u64>(Staged->Frames.size(), 1u));
     if (Staged->Frames.size() > Frames) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "'inputs' hold {} frames but 'frames' is {}: ask for at least as many frames as inputs",
+                "'inputs' hold {} frames but 'frames' is {}: leave 'frames' out to run them all",
                 Staged->Frames.size(),
                 Frames
             )
@@ -466,7 +487,7 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
         {"frames_requested", Frames},
         {"frames_executed", *Executed},
         {"total_frames", RStats.FramesExecuted},
-        {"sim_ticks", RStats.SimTicksExecuted},
+        {"sim_ticks", TargetRuntime.GetSimTick()},
         {"simulation_paused", Paused},
         {"game_paused", TargetRuntime.IsGamePaused()},
     };
@@ -530,7 +551,11 @@ core::Result<core::Json> HandleSimStop(EditorCommandRegistry& Commands, const Si
 
 core::Result<core::Json> HandleSequencePreview(EditorCommandRegistry& Commands, const SequencePreviewParams& Params) {
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
-    const core::Uuid Player = core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
+    const core::Result<world::EntityId> Entity = ResolveTargetEntity(TargetRuntime.GetWorld(), Params.Uuid);
+    if (!Entity) {
+        return core::Fail(Entity.error());
+    }
+    const core::Uuid Player = TargetRuntime.GetWorld().GetUuid(*Entity);
     if (core::Result<void> Started = TargetRuntime.PreviewSequence(Player, Params.TimeSec, Params.Playing); !Started) {
         return core::Fail(std::move(Started).error());
     }
@@ -550,7 +575,7 @@ core::Result<core::Json> HandleSequencePreview(EditorCommandRegistry& Commands, 
             return core::Fail(core::ErrorCode::Cancelled, "the engine stopped while the sequence loaded");
         }
     }
-    const std::optional<runtime::SequencePreview> Preview = TargetRuntime.GetSequencePreview();
+    const std::optional<runtime::SequencePreview> Preview = TargetRuntime.TryGetSequencePreview();
     if (!Preview.has_value()) {
         return core::Fail(core::ErrorCode::Internal, "the scene loaded again, which ended the preview");
     }
@@ -583,13 +608,14 @@ std::vector<EditorCommand> ListSimulationCommands(const world::World&) {
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
             "then optionally observe the result in the same call. Each inputs[] entry is one frame "
-            "(repeat=N for N frames; no more in all than frames): move_axis, look_delta (mouse), keys (KeyCode names "
+            "(repeat=N for N frames); without frames it runs as many as inputs hold. An entry has: move_axis, "
+            "look_delta (mouse), keys (KeyCode names "
             "such as "
-            "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] display pixels, so a UI "
+            "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] pixels of the game view, so a UI "
             "button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime box, then a frame "
             "with the same pointer and no key) and/or "
             "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
-            "active input context, then Default, then other contexts. observe: {entities (uuids), "
+            "active input context, then Default, then other contexts. observe: {entities (uuids or names), "
             "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
             "paused (Editor), each frame advances one tick and the simulation stays paused"
         ),

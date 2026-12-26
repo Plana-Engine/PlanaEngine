@@ -120,7 +120,7 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Vec3{-std::sin(YawRad) * std::cos(PitchRad), std::sin(PitchRad), -std::cos(YawRad) * std::cos(PitchRad)};
 }
 
-[[nodiscard]] inline f32 YawOf(const Vec3& Direction) noexcept {
+[[nodiscard]] inline f32 YawRadOf(const Vec3& Direction) noexcept {
     return std::atan2(0.0f - Direction.x, 0.0f - Direction.z);
 }
 
@@ -128,7 +128,7 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Vec2{-std::sin(YawRad), -std::cos(YawRad)};
 }
 
-[[nodiscard]] inline f32 YawOfXz(const Vec2& DirectionXz) noexcept {
+[[nodiscard]] inline f32 YawRadOfXz(const Vec2& DirectionXz) noexcept {
     return std::atan2(0.0f - DirectionXz.x, 0.0f - DirectionXz.y);
 }
 

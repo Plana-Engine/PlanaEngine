@@ -8,7 +8,6 @@
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"
-#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -83,12 +82,12 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
         0.0f,
     };
     Gpu.ShadingModel = static_cast<u32>(Description.ShadingModel);
-    Gpu.MaterialFlags =
-        (Description.AlphaMode == asset::MaterialAlphaMode::Mask ? interop::MaterialFlagAlphaMask : 0u) |
-        (Description.DoubleSided != 0 ? interop::MaterialFlagDoubleSided : 0u) |
-        (Description.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
+    Gpu.MaterialFlags = (Description.AlphaMode == asset::MaterialAlphaMode::Mask ? MaterialFlagAlphaMask : 0u) |
+        (Description.DoubleSided != 0 ? MaterialFlagDoubleSided : 0u) |
+        (Description.AlphaMode == asset::MaterialAlphaMode::Blend ? MaterialFlagAlphaBlend : 0u);
     Gpu.PartRole = static_cast<u32>(Description.PartRole);
     Gpu.CustomParams = ToVec4(Description.CustomParams);
+    Gpu.ShadingShift = Description.ShadingShift;
     Gpu.ToonParams = ToVec4(Description.ToonParams);
     Gpu.ToonFlags = Description.ToonFlags;
     Gpu.ShadeColorFactor = ToVec4(Description.ShadeColorFactor);
@@ -201,15 +200,15 @@ bool GpuAssetCache::HasMaterialFlag(u32 MaterialIndex, u32 Flag) const noexcept 
 }
 
 bool GpuAssetCache::IsMaterialDoubleSided(u32 MaterialIndex) const noexcept {
-    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagDoubleSided);
+    return HasMaterialFlag(MaterialIndex, MaterialFlagDoubleSided);
 }
 
 bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
-    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagAlphaBlend);
+    return HasMaterialFlag(MaterialIndex, MaterialFlagAlphaBlend);
 }
 
 bool GpuAssetCache::IsMaterialAlphaMask(u32 MaterialIndex) const noexcept {
-    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagAlphaMask);
+    return HasMaterialFlag(MaterialIndex, MaterialFlagAlphaMask);
 }
 
 void GpuAssetCache::SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept {

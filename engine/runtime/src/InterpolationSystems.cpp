@@ -5,7 +5,7 @@
 
 #include "RuntimeWriteKey.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
@@ -23,7 +23,7 @@ using TickStartPoseWorld = world::SystemWorld<
         world::CameraComponent,
         anim::SkinnedMeshRuntimeComponent,
         world::FixedTime>,
-    world::Writes<world::PreviousGlobalTransformRuntimeComponent, core::JobSystem>>;
+    world::Writes<world::PreviousGlobalTransformRuntimeComponent, core::JobPool>>;
 
 void RecordTickStartPoses(TickStartPoseWorld& World) {
     const u64 Tick = World.GetResource<world::FixedTime>().Tick;
@@ -56,12 +56,12 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
         }
     );
     constexpr u32 PosesPerJob = 64;
-    core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
-    Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
+    core::JobPool& Jobs = World.GetResource<core::JobPool>();
+    Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
         for (u32 Pose = Begin; Pose < End; ++Pose) {
             *Poses[Pose].To = *Poses[Pose].From;
         }
-    }));
+    });
 }
 
 }  // namespace

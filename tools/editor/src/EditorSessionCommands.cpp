@@ -15,6 +15,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/EntityBounds.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 
@@ -35,11 +36,12 @@ void EditorSession::ImplState::ShowFailure(const core::Result<void>& Done) {
 }
 
 void EditorSession::ImplState::SetPaused(bool Paused) {
+    PersonPlays = !Paused;
     Editor.RunAsPerson("sim_set_paused", {{"paused", Paused}});
 }
 
 bool EditorSession::ImplState::CanStop() const {
-    return CurrentPlayState() != EditorPlayState::Editing || Editor.RuntimePtr->GetSequencePreview().has_value();
+    return CurrentPlayState() != EditorPlayState::Editing || Editor.RuntimePtr->TryGetSequencePreview().has_value();
 }
 
 void EditorSession::ImplState::StopPlay() {
@@ -161,6 +163,10 @@ void EditorSession::ImplState::RewindTo(f64 TimeSec) {
 
 void EditorSession::ImplState::StepBackOneTick() {
     const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
+    if (Rewind.PastRecording) {
+        Editor.ShowStatus(Editor.Translate("editor.timeline.full"));
+        return;
+    }
     if (CurrentPlayState() != EditorPlayState::Paused || Rewind.CurrentSec <= 0.0) {
         Editor.ShowStatus(Editor.Translate("editor.status.nothing_to_step_back"));
         return;
@@ -181,6 +187,8 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
         .Busy = Rewind.Seeking,
         .Note = Rewind.Seeking                 ? "editor.timeline.rewinding"
             : Rewind.LengthSec <= 0.0          ? "editor.timeline.empty"
+            : Rewind.PastRecording             ? "editor.timeline.full"
+            : Rewind.SinceSceneLoad            ? "editor.timeline.since_load"
             : Play == EditorPlayState::Playing ? "editor.timeline.recording"
                                                : "editor.timeline.paused",
     };
@@ -224,7 +232,7 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
 }
 
 void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input) {
-    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.TryGetPointer();
     const std::optional<ui::UiNodeRect> Page = Editor.Shell.FindNode("page_timeline");
     if (Input.ScrollDelta == 0.0f || !Pointer.has_value() || !Page.has_value()) {
         return;
@@ -238,29 +246,29 @@ void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input)
     }
 }
 
-void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {
+void EditorSession::ImplState::RunTimelineAction(const TimelineAction& Action) {
     if (const world::EntityId Sequence = FindTimelineSequence(); Sequence.IsValid()) {
-        RunSequenceRequest(Sequence, Request);
+        RunSequenceAction(Sequence, Action);
         return;
     }
     const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
-    switch (Request.Action) {
-        case TimelineRequest::Kind::Seek:
-            RewindTo(Request.SeekSec);
+    switch (Action.Kind) {
+        case TimelineActionKind::Seek:
+            RewindTo(Action.SeekSec);
             return;
-        case TimelineRequest::Kind::ToStart:
+        case TimelineActionKind::ToStart:
             RewindTo(0.0);
             return;
-        case TimelineRequest::Kind::StepBack:
+        case TimelineActionKind::StepBack:
             StepBackOneTick();
             return;
-        case TimelineRequest::Kind::PlayPause:
+        case TimelineActionKind::PlayPause:
             RunCommand(ShortcutCommand::TogglePause);
             return;
-        case TimelineRequest::Kind::StepForward:
+        case TimelineActionKind::StepForward:
             StepOneTick();
             return;
-        case TimelineRequest::Kind::ToEnd:
+        case TimelineActionKind::ToEnd:
             if (CurrentPlayState() == EditorPlayState::Paused) {
                 RewindTo(Rewind.LengthSec);
             }
@@ -270,6 +278,7 @@ void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request
 
 void EditorSession::ImplState::ShowWindow(EditorWindow Window) {
     Editor.OpenWindow = Window;
+    WindowOffset = {0.0f, 0.0f};
     PreferencesWindow.Reset();
     ProjectSettings.StopWaitingForKey();
     if (Window == EditorWindow::None) {
@@ -291,7 +300,9 @@ bool EditorSession::ImplState::HasSelected() const {
 
 bool EditorSession::ImplState::RequireSelected() {
     if (!HasSelected()) {
-        Editor.ShowStatus(Editor.Translate("editor.status.select_first"));
+        Editor.ShowStatus(
+            Editor.Translate(Effect.IsOpen() ? "editor.status.not_for_emitters" : "editor.status.select_first")
+        );
         return false;
     }
     return true;
@@ -305,7 +316,15 @@ bool EditorSession::ImplState::ActsOnScene(ShortcutCommand Command) {
 
 bool EditorSession::ImplState::NeedsSelected(ShortcutCommand Command) {
     using enum ShortcutCommand;
-    constexpr std::array OfSelected{RenameSelected, DuplicateSelected, DeleteSelected, CopySelected, CutSelected};
+    constexpr std::array OfSelected{
+        RenameSelected,
+        DuplicateSelected,
+        DeleteSelected,
+        CopySelected,
+        CutSelected,
+        SnapToFloor,
+        ToggleHidden,
+    };
     return std::ranges::contains(OfSelected, Command);
 }
 
@@ -319,7 +338,17 @@ bool EditorSession::ImplState::CanRunCommand(ShortcutCommand Command) const {
     if (Command == ShortcutCommand::SelectAll || Command == ShortcutCommand::PasteCopied) {
         return !Effect.IsOpen();
     }
+    if (Effect.IsOpen() && NeedsSelected(Command)) {
+        using enum ShortcutCommand;
+        constexpr std::array OfEmitter{RenameSelected, DuplicateSelected, DeleteSelected};
+        return !Effect.SelectedEmitter.empty() && std::ranges::contains(OfEmitter, Command);
+    }
     return !NeedsSelected(Command) || HasSelected();
+}
+
+void EditorSession::ImplState::SelectNone() {
+    Editor.Selection.Clear();
+    Effect.SelectedEmitter.clear();
 }
 
 void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
@@ -363,9 +392,12 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
                 Editor.ShowStatus(Editor.Translate("editor.status.wait_for_rewind"));
                 return;
             }
-            if (CurrentPlayState() == EditorPlayState::Editing) {
-                // Wherever the last click was, the game gets input with a click on it, and the same key stops it.
-                ViewportFocused = false;
+            if (Editor.RuntimePtr->IsSimulationPaused()) {
+                FinishTyping();
+                ViewportFocused = true;
+                if (CurrentPlayState() == EditorPlayState::Editing && Editor.RuntimePtr->GetLoadedScenePath().empty()) {
+                    Editor.ShowStatus(Editor.Translate("editor.status.plays_unsaved"));
+                }
             }
             SetPaused(!Editor.RuntimePtr->IsSimulationPaused());
             return;
@@ -389,6 +421,29 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             return;
         case ShortcutCommand::FocusSelection:
             FocusSelection();
+            return;
+        case ShortcutCommand::ViewPerspective:
+            Editor.RuntimePtr->ViewInPerspective();
+            return;
+        case ShortcutCommand::ViewTop:
+            ViewAlongAxis(-core::Axis::Up);
+            return;
+        case ShortcutCommand::ViewFront:
+            ViewAlongAxis(core::Axis::Forward);
+            return;
+        case ShortcutCommand::ViewSide:
+            ViewAlongAxis(-core::Axis::Right);
+            return;
+        case ShortcutCommand::SnapToFloor:
+            // End in the Outliner's list goes to its last row.
+            if (!PressedOnOutliner && RequireSelected()) {
+                SnapSelectedToFloor();
+            }
+            return;
+        case ShortcutCommand::ToggleHidden:
+            if (RequireSelected()) {
+                Outliner.ToggleVisibility(Editor.Selection.GetActive());
+            }
             return;
         case ShortcutCommand::GizmoMove:
             SetGizmoMode(GizmoMode::Move);
@@ -433,7 +488,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             PasteCopied();
             return;
         case ShortcutCommand::DeleteSelected:
-            if (PressedOnKeys && OpenValue.GetRow().has_value() && OpenValue.CanRemoveKey()) {
+            if (PressedOnKeys && OpenValue.TryGetRow().has_value() && OpenValue.CanRemoveKey()) {
                 EditOpenValue(ui::UiRequestedAction{.Action = "editor.value_remove_key"_id});
             } else {
                 DeleteSelected();
@@ -529,6 +584,10 @@ void EditorSession::ImplState::AddRefused(const SelectedEdits& Edits) {
 }
 
 void EditorSession::ImplState::DuplicateSelected() {
+    if (!Effect.SelectedEmitter.empty()) {
+        AddEmitter(Effect.SelectedEmitter);
+        return;
+    }
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const std::vector<world::EntityId> Selected = Editor.Selection.ListTopmost(World);
     if (!RequireSelected()) {
@@ -538,7 +597,13 @@ void EditorSession::ImplState::DuplicateSelected() {
     for (const world::EntityId Entity : Selected | std::views::drop(1)) {
         Params["with_uuids"].PushBack(World.GetUuid(Entity).ToString());
     }
+    const bool FromGame = std::ranges::any_of(Selected, [&World](world::EntityId Entity) {
+        return World.IsSpawnedAtRuntime(Entity);
+    });
     SelectNewEntities("entity_duplicate", Params, "editor.status.duplicated", "editor.status.duplicated_several");
+    if (FromGame) {
+        Editor.AddStatus("; " + Editor.Translate("editor.status.duplicated_from_game"));
+    }
 }
 
 void EditorSession::ImplState::SelectNewEntities(
@@ -603,12 +668,43 @@ bool EditorSession::ImplState::IsForPickedFile(ShortcutCommand Command) {
     return true;
 }
 
+namespace {
+
+// The fields of living entities that still name one of Uuids.
+usize CountLinksTo(const world::World& World, std::span<const std::string> Uuids) {
+    usize Links = 0;
+    for (const world::EntityId Entity : World.GetAliveEntitiesSorted()) {
+        core::Json Saved = World.SerializeEntity(Entity, core::FieldFilter::All);
+        world::ForEachEntityLink(
+            World,
+            Saved["components"],
+            [&](std::string_view, std::string_view, const core::Json& Slot) {
+                const std::string* const Text = Slot.AsString();
+                Links += Text != nullptr && std::ranges::contains(Uuids, *Text) ? 1u : 0u;
+            }
+        );
+    }
+    return Links;
+}
+
+}  // namespace
+
 void EditorSession::ImplState::DeleteSelected() {
+    if (!Effect.SelectedEmitter.empty()) {
+        DeleteEmitter();
+        return;
+    }
     if (!RequireSelected()) {
         return;
     }
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const std::string Name = EntityLabel(World, Editor.Selection.ListTopmost(World).front());
+    std::vector<std::string> Doomed;
+    for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
+        for (const world::EntityId Each : World.CollectWithDescendants(Entity)) {
+            Doomed.push_back(World.GetUuid(Each).ToString());
+        }
+    }
     const SelectedEdits Removed = EditEachSelected("entity_despawn", [](world::EntityId) {
         return core::Json::MakeObject();
     });
@@ -623,6 +719,9 @@ void EditorSession::ImplState::DeleteSelected() {
             ? Editor.Translate("editor.status.deleted", {{"name", Name}, {"keys", Keys}})
             : Editor.Translate("editor.status.deleted_several", {{"count", Count}, {"keys", Keys}})
     );
+    if (const usize Links = CountLinksTo(World, Doomed); Links > 0u) {
+        Editor.AddStatus("; " + Editor.Translate("editor.status.links_broken", {{"count", Links}}));
+    }
     AddRefused(Removed);
 }
 
@@ -644,7 +743,7 @@ std::optional<runtime::EntityBounds> EditorSession::ImplState::MeasureSelectedBo
 
 // A drag goes on with the handle it took.
 void EditorSession::ImplState::SetGizmoMode(GizmoMode Mode) {
-    if (!Gizmo.GetDraggedHandle().has_value()) {
+    if (!Gizmo.TryGetDraggedHandle().has_value()) {
         Handles.Mode = Mode;
     }
 }
@@ -669,6 +768,21 @@ void EditorSession::ImplState::FocusSelection() {
         core::WorldPosition64(Bounds->GetCenter()),
         static_cast<f32>(Bounds->GetRadiusM())
     );
+}
+
+world::EntityId EditorSession::ImplState::FindUnpackable() const {
+    const world::EntityId Active = Editor.Selection.GetActive();
+    const bool Instance = Editor.RuntimePtr->GetWorld().Has<world::PrefabComponent>(Active) &&
+        Active != Editor.RuntimePtr->FindOpenPrefabRoot();
+    return Instance && !Editor.RuntimePtr->HasPlayStarted() ? Active : world::EntityId{};
+}
+
+void EditorSession::ImplState::UnpackSelected() {
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    const world::EntityId Root = FindUnpackable();
+    if (Editor.InvokeAsPerson("prefab_unpack", {{"uuid", World.GetUuid(Root).ToString()}})) {
+        Editor.ShowStatus(Editor.Translate("editor.status.unpacked", {{"name", EntityLabel(World, Root)}}));
+    }
 }
 
 void EditorSession::ImplState::OpenSelectedPrefab() {

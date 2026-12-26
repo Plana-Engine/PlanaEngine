@@ -88,7 +88,7 @@ void SpawnHero(SpawnWorld& World, gameplay::PlayerComponent& Player) {
 }
 
 struct MatchResource {
-    static constexpr std::string_view ResourceName = "Match";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     // Counted by a system of the host alone; the others are told.
     u32 HostTicks = 0;
     // Counted on every machine for itself.
@@ -174,7 +174,7 @@ enum class MachineClock : u8 { CountsTicks, RealTime };
 }
 
 [[nodiscard]] bool WaitsForAssets(const test::GameMachine& Machine) {
-    const core::Json State = test::ValueOf(Machine.Engine.InspectEngineState("runtime"));
+    const core::Json State = test::ValueOf(Machine.Engine.InspectSubsystem("runtime"));
     return *State.Find("scene_loading")->Find("stage")->AsString() != "Shown";
 }
 
@@ -208,7 +208,7 @@ TEST_CASE("Two machines play one game, each steering its own character", "[runti
     Guest.Stick = {1.0f, 0.0f};
     Net.Run(60u);
     const auto& SeenWalk = Host.World().Get<physics::CharacterControllerRuntimeComponent>(Host.CharacterOf(Ben));
-    CHECK(SeenWalk.HorizontalSpeedMps > 1.0f);
+    CHECK(SeenWalk.SpeedOverGroundMps > 1.0f);
     CHECK(SeenWalk.IsGrounded);
     Guest.Stick = {0.0f, 0.0f};
     Host.Stick = {0.0f, 1.0f};

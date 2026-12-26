@@ -63,7 +63,7 @@ public:
 
     void AddContext(core::StringId Name, const platform::InputContextBindings& Context) {
         const std::string Text(Name.GetText());
-        const bool EngineOwn = Name == platform::FreeCameraInputContext || Name == platform::UiInputContext;
+        const bool EngineOwn = Name == platform::FreeFlyCameraInputContext || Name == platform::UiInputContext;
         if (!Rows.AddGroup(
                 GroupName(Text),
                 Shell.Translate("editor.input.context", {{"name", Text}}),
@@ -198,6 +198,22 @@ private:
     const EditorShell& Shell;
 };
 
+// The key lists under Value that hold Name, each by its place below the context.
+void FindKeyUses(
+    const core::Json& Value,
+    const core::Json& Name,
+    const std::vector<std::string>& At,
+    std::vector<std::vector<std::string>>& Found
+) {
+    if (Value.IsArray() && std::ranges::contains(Value.Elements(), Name)) {
+        Found.push_back(At);
+    } else if (Value.IsObject()) {
+        for (const auto& [Key, Inner] : Value.Members()) {
+            FindKeyUses(Inner, Name, Under(At, Key), Found);
+        }
+    }
+}
+
 [[nodiscard]] std::string PickKeyNames(std::string_view Text, bool Known) {
     std::string Picked;
     const core::Json Names = ReadKeyListText(Text);
@@ -262,6 +278,24 @@ core::Json ReadKeyListText(std::string_view Text) {
     return Names;
 }
 
+std::string ListKeyUses(const core::Json& Bindings, const std::vector<std::string>& Path, const core::Json& Name) {
+    constexpr usize ContextDepth = 2;  // "contexts" and the context's name
+    if (Path.size() <= ContextDepth) {
+        return {};
+    }
+    const std::vector<std::string> Context(Path.begin(), Path.begin() + ContextDepth);
+    std::vector<std::vector<std::string>> Found;
+    FindKeyUses(Bindings[Path[0]][Path[1]], Name, Context, Found);
+    std::string Text;
+    for (const std::vector<std::string>& Use : Found) {
+        if (Use != Path) {
+            const std::string Owner = Use[ContextDepth] == "actions" ? std::string{} : Use[Use.size() - 2u] + "/";
+            Text += (Text.empty() ? "" : ", ") + Owner + Use.back();
+        }
+    }
+    return Text;
+}
+
 std::string ListUnknownKeys(std::string_view Text) {
     return PickKeyNames(Text, false);
 }
@@ -304,7 +338,7 @@ void AddInputBindingRows(
     std::vector<core::StringId> Names = Bindings.ListContextNames();
     // The game's own contexts first, then the engine's free camera and UI keys.
     std::ranges::stable_partition(Names, [](core::StringId Name) {
-        return Name != platform::FreeCameraInputContext && Name != platform::UiInputContext;
+        return Name != platform::FreeFlyCameraInputContext && Name != platform::UiInputContext;
     });
     for (const core::StringId Name : Names) {
         Adder.AddContext(Name, Bindings.Contexts.at(Name));

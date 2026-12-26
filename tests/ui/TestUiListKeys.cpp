@@ -33,7 +33,7 @@ struct ValueItem {
 };
 
 struct ValuesResource {
-    static constexpr std::string_view ResourceName = "Values";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<ValueItem> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -62,7 +62,7 @@ constexpr std::string_view RowTemplate = R"({
   "entities": [
     {"name": "field", "components": {
       "Node": {"height": "40px", "overflow_x": "Scroll"},
-      "Panel": {"style": "text_input"},
+      "Panel": {},
       "Button": {"style": "text_input"},
       "TextInput": {"style": "text_input", "max_characters": 20},
       "ScrollPosition": {},
@@ -115,7 +115,7 @@ struct ValuesWorld {
         ));
     }
     void Input(const ui::UiInput& Frame) {
-        const ui::UiInputUse Used = Ui.HandleInput(Frame);
+        const ui::UiInputResult Used = Ui.HandleInput(Frame);
         Actions.insert(Actions.end(), Used.Actions.begin(), Used.Actions.end());
         Update();
     }
@@ -131,13 +131,13 @@ struct ValuesWorld {
 TEST_CASE("Typed text stays with its item when rows come before it", "[ui][list][text_input]") {
     ValuesWorld Test;
     Test.ClickRow(1);
-    Test.Input(ui::UiInput{.TypedText = "x"});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Text = "x"}}});
     REQUIRE(Test.Actions.back().Item == 1u);
 
     Test.Rows().insert(Test.Rows().begin(), {.Key = "reset", .Value = "Reset"});
     Test.Update();
-    Test.Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Submit}}});
-    CHECK(Test.Actions.back().Input == ui::TextInputSubmitted);
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
+    CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Submitted);
     CHECK(Test.Actions.back().Item == 2u);
     CHECK(Test.Actions.back().Text.contains('x'));
 }
@@ -145,13 +145,13 @@ TEST_CASE("Typed text stays with its item when rows come before it", "[ui][list]
 TEST_CASE("Typed text outlives its row being scrolled out of view", "[ui][list][text_input]") {
     ValuesWorld Test;
     Test.ClickRow(1);
-    Test.Input(ui::UiInput{.TypedText = "x"});
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Text = "x"}}});
     Test.Ui.GetWorld().Get<ui::ScrollPositionComponent>(Test.Ui.GetWorld().FindEntityByName("values")).OffsetPixels.y =
         800.0f;
     Test.Update();
     Test.Update();
-    Test.Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::Submit}}});
-    REQUIRE(Test.Actions.back().Input == ui::TextInputSubmitted);
+    Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
+    REQUIRE(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Submitted);
     CHECK(Test.Actions.back().Item == 1u);
     CHECK(Test.Actions.back().Text.contains('x'));
 }

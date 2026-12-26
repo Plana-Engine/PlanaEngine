@@ -11,11 +11,11 @@ JoltJobSystemAdapter::~JoltJobSystemAdapter() {
     Shutdown();
 }
 
-void JoltJobSystemAdapter::Initialize(core::JobSystem& InJobSystem, u32 MaxJobs, u32 MaxBarriers) {
+void JoltJobSystemAdapter::Initialize(core::JobPool& InJobPool, u32 MaxJobs, u32 MaxBarriers) {
     if (Initialized) {
         return;
     }
-    CoreJobs = &InJobSystem;
+    CoreJobs = &InJobPool;
     const u32 ClampedMaxJobs = std::clamp(MaxJobs, 64u, 2048u);
     JPH::JobSystemWithBarrier::Init(std::max(1u, MaxBarriers));
     JobsPool.Init(ClampedMaxJobs, ClampedMaxJobs);

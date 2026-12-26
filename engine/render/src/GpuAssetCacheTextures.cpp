@@ -46,11 +46,14 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
         return FallbackBindless;
     }
 
-    const std::string Key(LogicalPath);
-    CachedGpuTexture& Entry = TexturesByPath[Key];
+    auto Found = TexturesByPath.find(LogicalPath);
+    if (Found == TexturesByPath.end()) {
+        Found = TexturesByPath.try_emplace(std::string(LogicalPath)).first;
+    }
+    CachedGpuTexture& Entry = Found->second;
     Entry.LastUseMark = UseMark;
     EnsureLoading(Assets, Entry.CpuLease, WaitIfLoading, [&] {
-        return WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
+        return WaitIfLoading ? Assets.LoadTextureSync(LogicalPath) : Assets.LoadTextureAsync(LogicalPath);
     });
 
     // Until the new asset is up, a swapped texture keeps its old GPU copy.
@@ -93,13 +96,13 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
                                                            : rhi::TextureDimension::Texture2D,
             .PixelFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat),
             .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = Key,
+            .DebugName = Found->first,
         },
         Slices
     );
     if (!Created) {
         if (!Entry.FailureLogged) {
-            PLANA_LOG_WARN("Texture '{}' uses the fallback texture: {}", Key, Created.error().Message);
+            PLANA_LOG_WARN("Texture '{}' uses the fallback texture: {}", LogicalPath, Created.error().Message);
         }
         Entry.FailureLogged = true;
         return Current;

@@ -1,12 +1,14 @@
 #pragma once
 
-// WeatherPicker: the screen lists every weather the engine has and changes the one of the scene.
+// WeatherPicker: the screen lists weather prefabs, and the scene's weather turns into the one that is picked.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -14,6 +16,14 @@ class GameSystemRegistrar;
 }  // namespace plana::gameplay
 
 namespace plana::games::showcase {
+
+// Goes on the entity of the scene's Weather.
+struct WeatherPickerComponent {
+    std::vector<core::PrefabPath> Weathers;
+    u32 Current = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 struct WeatherItem {
     std::string NameKey;
@@ -23,7 +33,7 @@ struct WeatherItem {
 };
 
 struct WeatherPickerResource {
-    static constexpr std::string_view ResourceName = "WeatherPicker";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::string TitleKey;
     std::string NoteKey;

@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <string>
-#include <string_view>
 #include <utility>
 
 #include "TestUiFiles.h"
@@ -166,7 +165,7 @@ TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text][.benchmark]")
 namespace {
 
 struct PerformanceHudResource {
-    static constexpr std::string_view ResourceName = "PerformanceHud";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::string RowStyle = "gray";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

@@ -18,7 +18,7 @@ struct EarFilter {
     std::array<f32, TapCount> Taps{};
 };
 
-struct EarFilters {
+struct EarHrtfFilters {
     EarFilter Left;
     EarFilter Right;
 };
@@ -32,7 +32,7 @@ public:
 
     // Direction is in the listener's axes, 1 long. A shorter one is inside the head: the head changes the sound less,
     // and at zero not at all.
-    [[nodiscard]] EarFilters At(const core::Vec3& Direction) const;
+    [[nodiscard]] EarHrtfFilters At(const core::Vec3& Direction) const;
 
 private:
     // AzimuthDeg turns left from the front, -180 to 180.

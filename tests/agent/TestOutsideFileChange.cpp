@@ -87,7 +87,7 @@ TEST_CASE("A tuning file changed outside keeps the unsaved values of its tuning"
     REQUIRE(Engine.Initialize(Config));
     agent::EditorCommandRegistry Commands(Engine);
     const core::Json Patch{{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
-    REQUIRE(Commands.Invoke("tuning_patch", Patch, agent::EditSource::Human()));
+    REQUIRE(Commands.Invoke("tuning_patch", Patch, agent::EditSource::Person()));
 
     WriteTuningFile(120.0);
     Engine.PollHotReload();

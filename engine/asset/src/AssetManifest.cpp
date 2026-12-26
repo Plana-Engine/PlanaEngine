@@ -33,7 +33,7 @@ void ReadManifestAssets(
 ) {
     for (const std::string& Key : Assets.Keys()) {
         CookedAssetEntry Asset;
-        if (const core::Json* Value = Assets.Find(Key); Value != nullptr && Value->IsObject()) {
+        if (const core::Json* Value = Assets.Take(Key); Value != nullptr && Value->IsObject()) {
             Assets.ReadObject(Key, [&Asset](core::JsonObjectReader& Entry) {
                 std::string ContentHash;
                 std::string Kind;

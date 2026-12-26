@@ -13,6 +13,7 @@ The layout is read by engine/audio/src/HeadphoneFilters.cpp.
 
 from __future__ import annotations
 
+import argparse
 import struct
 import sys
 from pathlib import Path
@@ -57,10 +58,9 @@ def arrival_frames(measured: np.ndarray, minimum: np.ndarray) -> float:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__)
-        return 2
-    with h5py.File(sys.argv[1]) as sofa:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("sofa", help="the measurements, a .sofa file")
+    with h5py.File(parser.parse_args().sofa) as sofa:
         if sofa["Data.SamplingRate"][0] != SAMPLE_RATE_HZ:
             raise ValueError(f"expected responses at {SAMPLE_RATE_HZ} Hz")
         # SOFA azimuth turns left from the front, elevation goes up.

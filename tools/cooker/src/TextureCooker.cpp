@@ -208,12 +208,10 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
 }
 
 std::vector<u8> ConvertFloat32ToRgba16FBytes(std::span<const f32> Rgba32F) {
-    std::vector<u8> Bytes(Rgba32F.size() * sizeof(u16));
-    auto* DestinationHalf = reinterpret_cast<u16*>(Bytes.data());
-    for (usize Index = 0; Index < Rgba32F.size(); ++Index) {
-        DestinationHalf[Index] = Float32ToFloat16(Rgba32F[Index]);
-    }
-    return Bytes;
+    std::vector<u16> Halves(Rgba32F.size());
+    std::ranges::transform(Rgba32F, Halves.begin(), Float32ToFloat16);
+    const std::span<const u8> Bytes = core::BytesOfArray(Halves);
+    return {Bytes.begin(), Bytes.end()};
 }
 
 struct StbiImageFree {

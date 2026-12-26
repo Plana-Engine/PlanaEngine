@@ -1,10 +1,13 @@
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "RuntimeImpl.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/UnknownName.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
@@ -13,7 +16,7 @@ namespace plana::runtime {
 
 core::Result<core::Json> Runtime::PatchTuning(std::string_view Domain, const core::Json& Patch) {
     if (core::Result<void> Patched = Self->WriteLiveTuning(
-            {.What = RepeatedChange::Kind::TuningPatch, .Name = std::string(Domain), .Value = Patch}
+            {.What = ReplayedChange::Kind::TuningPatch, .Name = std::string(Domain), .Value = Patch}
         );
         !Patched) {
         return core::Fail(std::move(Patched).error());
@@ -23,19 +26,19 @@ core::Result<core::Json> Runtime::PatchTuning(std::string_view Domain, const cor
 
 core::Result<void> Runtime::ReplaceTuning(std::string_view Domain, const core::Json& FileJson) {
     return Self->WriteLiveTuning(
-        {.What = RepeatedChange::Kind::TuningReplace, .Name = std::string(Domain), .Value = FileJson}
+        {.What = ReplayedChange::Kind::TuningReplace, .Name = std::string(Domain), .Value = FileJson}
     );
 }
 
 // A change made while a rewind replays its ticks starts from the live values, not from those of the past.
-core::Result<void> Runtime::Impl::WriteLiveTuning(const RepeatedChange& Change) {
+core::Result<void> Runtime::Impl::WriteLiveTuning(const ReplayedChange& Change) {
     if (Replay.Phase != ReplayPhase::Rewinding) {
         return WriteTuning(Change);
     }
     core::Json& LiveTuning = Replay.LiveTuning;
     if (const core::Json* const Live = LiveTuning.Find(Change.Name); Live != nullptr) {
         if (core::Result<void> Replaced =
-                WriteTuning({.What = RepeatedChange::Kind::TuningReplace, .Name = Change.Name, .Value = *Live});
+                WriteTuning({.What = ReplayedChange::Kind::TuningReplace, .Name = Change.Name, .Value = *Live});
             !Replaced) {
             return Replaced;
         }
@@ -47,21 +50,25 @@ core::Result<void> Runtime::Impl::WriteLiveTuning(const RepeatedChange& Change) 
     return {};
 }
 
-core::Result<void> Runtime::Impl::WriteTuning(const RepeatedChange& Change) {
+core::Result<void> Runtime::Impl::WriteTuning(const ReplayedChange& Change) {
     if (ActiveWorld.FindTuning(Change.Name) == nullptr) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown tuning domain '{}'", Change.Name));
+        std::vector<std::string_view> Known;
+        for (const world::TuningSlot& Slot : ActiveWorld.GetTunings()) {
+            Known.push_back(Slot.Name);
+        }
+        return core::Fail(core::ErrorCode::NotFound, core::DescribeUnknownName("tuning domain", Change.Name, Known));
     }
-    if (core::Result<void> Written = Change.What == RepeatedChange::Kind::TuningPatch
+    if (core::Result<void> Written = Change.What == ReplayedChange::Kind::TuningPatch
             ? ActiveWorld.PatchTuning(Change.Name, Change.Value)
             : world::ReplaceTuningFromFileJson(ActiveWorld, Change.Name, Change.Value);
         !Written) {
         return Written;
     }
-    if (Change.What == RepeatedChange::Kind::TuningReplace) {
-        RecordRepeatedChange(Change);
+    if (Change.What == ReplayedChange::Kind::TuningReplace) {
+        RecordReplayedChange(Change);
         return {};
     }
-    RepeatedChange Repeated{.What = Change.What, .Name = Change.Name, .Value = core::Json::MakeObject()};
+    ReplayedChange Repeated{.What = Change.What, .Name = Change.Name, .Value = core::Json::MakeObject()};
     for (const auto& [Key, Value] : Change.Value.Members()) {
         if (!ActiveWorld.FindTuning(Change.Name)->IsViewOption(Key)) {
             Repeated.Value[Key] = Value;
@@ -69,7 +76,7 @@ core::Result<void> Runtime::Impl::WriteTuning(const RepeatedChange& Change) {
     }
     const bool ChangesOnlyTheView = Repeated.Value.IsEmpty() && !Change.Value.IsEmpty();
     if (!ChangesOnlyTheView) {
-        RecordRepeatedChange(std::move(Repeated));
+        RecordReplayedChange(std::move(Repeated));
     }
     return {};
 }
@@ -85,7 +92,7 @@ core::Result<std::string> Runtime::SaveTuning(std::string_view Domain) {
     }
     // The file is not a change from outside.
     if (Self->Config.EnableHotReload) {
-        WatchForHotReload(Self->Watcher, Path, Self->Vfs.LooseFilePath(Path));
+        WatchForHotReload(Self->Watcher, Self->Vfs, Path);
     }
     return Path;
 }
@@ -97,7 +104,7 @@ core::Result<void> Runtime::Impl::ReloadTuningFile(const world::TuningSlot& Slot
         ActiveWorld.NoteTuningFileError(Name, Replaced.error().Message);
         return Replaced;
     }
-    ActiveWorld.NoteTuningIsAsInFile(Name);
+    ActiveWorld.MarkTuningSaved(Name);
     if (Unsaved.IsEmpty()) {
         return {};
     }

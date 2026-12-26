@@ -36,7 +36,7 @@ namespace {
 [[nodiscard]] render::RenderScene MakeFloorScene(
     render::AntiAliasingMode AntiAliasing,
     render::ScreenReflectionQuality Quality,
-    u32 VisualizationMode
+    render::VisualizationMode Mode
 ) {
     render::RenderScene Scene{};
     Scene.Environment.SunIntensity = 3.2f;
@@ -45,7 +45,7 @@ namespace {
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
     Scene.PostProcess.AntiAliasing = AntiAliasing;
     Scene.PostProcess.AutoExposureEnabled = false;
-    Scene.PostProcess.VisualizationMode = VisualizationMode;
+    Scene.PostProcess.VisualizationMode = Mode;
     Scene.PostProcess.ScreenReflections.Quality = Quality;
     Scene.PostProcess.ScreenReflections.MaxRoughness = 1.0f;
 
@@ -104,8 +104,8 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     if (!TargetRenderer.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping screen-space reflection test");
     }
-    const u32 Lit = static_cast<u32>(render::VisualizationMode::Lit);
-    const u32 ReflectionsView = static_cast<u32>(render::VisualizationMode::ScreenReflections);
+    const render::VisualizationMode Lit = render::VisualizationMode::Lit;
+    const render::VisualizationMode ReflectionsView = render::VisualizationMode::ScreenReflections;
 
     const render::ImageRgba8 Off = RenderFloor(
         TargetRenderer,

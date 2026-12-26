@@ -316,7 +316,7 @@ TEST_CASE("An IES profile is as bright on the axis of the light as beside it", "
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     render::RenderObject Wall{};
     Wall.MeshKind = render::RenderMeshKind::Box;
     Wall.UseBindlessChecker = false;

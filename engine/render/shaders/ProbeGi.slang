@@ -1,12 +1,3 @@
-static const uint GiRayGroupSize = 32u;
-static const uint GiMaxRaysPerProbe = 256u;
-static const uint GiIrradianceTexels = 8u;
-static const uint GiDistanceTexels = 16u;
-static const uint GiMaxVolumes = 8u;
-static const uint GiMaxProbes = 16384u;
-static const uint GiMaxProbesPerAxis = 64u;
-static const uint GiAtlasProbesPerRow = 128u;
-
 [[vk::binding(1, 0)]] StructuredBuffer<GpuGiVolume> GiVolumeBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> GiFloat4Buffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float2> GiFloat2Buffers[];
@@ -204,7 +195,7 @@ GiLight SampleGiLight(GpuSceneGlobals Globals, float3 P, float3 N, float3 Reflec
     Light.ReflectedLuminance = 0.0;
     for (uint VolumeIndex = 0u; VolumeIndex < Globals.GiVolumeCount; ++VolumeIndex) {
         const GpuGiVolume Volume = LoadGiVolume(Globals, VolumeIndex);
-        const float3 LookupP = GiLookupPoint(Volume, Globals.GiSurfaceBias, P, N, V, SeenDistance);
+        const float3 LookupP = GiLookupPoint(Volume, Globals.GiSurfaceBiasFraction, P, N, V, SeenDistance);
         if (!IsInGiVolume(Volume, LookupP)) {
             continue;
         }

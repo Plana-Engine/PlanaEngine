@@ -81,7 +81,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Job.HasOutlineNormal != 0u) {
         OutlineNormal =
             DecodeOctahedralNormal(ExtraVertexBuffers[Push.ExtraVertexBufferBindless][Job.ExtraVertexBase + Vertex]
-                                       .CustomFlags);
+                                       .OutlineNormalOctahedral);
     }
 
     if (Job.BoneCount > 0u) {

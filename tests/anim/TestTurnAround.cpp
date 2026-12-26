@@ -17,7 +17,7 @@
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/TurnAround.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -73,7 +73,7 @@ namespace {
 constexpr f32 TickSec = 1.0f / 60.0f;
 
 struct MannequinDriver {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     platform::VirtualFileSystem Vfs;
     asset::AssetManager Assets;
     anim::AnimationEngine Animation;

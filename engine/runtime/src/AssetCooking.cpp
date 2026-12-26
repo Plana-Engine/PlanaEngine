@@ -21,8 +21,8 @@ namespace {
 
 constexpr std::chrono::minutes CookTimeLimit{10};
 constexpr std::string_view MaterialSuffix = ".material.json";
-constexpr std::array<std::string_view, 9> ImageAndVideoExtensions =
-    {".png", ".jpg", ".jpeg", ".tga", ".hdr", ".mp4", ".mov", ".webm", ".mkv"};
+constexpr std::array<std::string_view, 10> ImageAndVideoExtensions =
+    {".png", ".jpg", ".jpeg", ".tga", ".hdr", ".ies", ".mp4", ".mov", ".webm", ".mkv"};
 constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".flac"};
 
 [[nodiscard]] std::string LowerExtension(std::string_view Path) {
@@ -174,7 +174,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
         );
     }
     auto Process = std::make_unique<platform::ChildProcess>();
-    const platform::ProcessLaunchRequest Launch{
+    const platform::ProcessLaunchOptions Launch{
         .ExecutablePath = platform::PathToUtf8(Cooker),
         .Arguments = std::move(Arguments),
     };
@@ -186,7 +186,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
 }
 
 std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
-    const std::optional<i32> ExitCode = Process->GetExitCode();
+    const std::optional<i32> ExitCode = Process->TryGetExitCode();
     if (!ExitCode.has_value()) {
         if (std::chrono::steady_clock::now() <= Deadline) {
             return std::nullopt;

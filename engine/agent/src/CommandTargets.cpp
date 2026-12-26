@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "EntityLinkNames.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
@@ -20,26 +21,29 @@ const core::TypeDescriptor& EntityTargetParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityTargetParams>()
                                                        .Field("Uuid", &EntityTargetParams::Uuid)
                                                        .Required()
-                                                       .Describe("The entity's uuid; world_query finds it by name")
+                                                       .Describe("The entity, by uuid or by a name only it has")
                                                        .Build();
     return Descriptor;
 }
 
-core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view Uuid) {
-    const std::optional<core::Uuid> ParsedUuid = core::Uuid::Parse(Uuid);
-    if (!ParsedUuid.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format");
+core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view NameOrUuid) {
+    if (NameOrUuid.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "'uuid' is empty; give the entity's uuid or name");
     }
-    const world::EntityId Entity = TargetWorld.FindEntityByUuid(*ParsedUuid);
+    const core::Result<core::Uuid> Id = ResolveEntityLink(TargetWorld, NameOrUuid);
+    if (!Id) {
+        return core::Fail(Id.error());
+    }
+    const world::EntityId Entity = TargetWorld.FindEntityByUuid(*Id);
     if (!Entity.IsValid()) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("no alive entity found for uuid '{}'", Uuid));
+        return core::Fail(core::ErrorCode::NotFound, std::format("no alive entity found for uuid '{}'", NameOrUuid));
     }
     return Entity;
 }
 
 core::Result<std::string> ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath) {
-    std::string Physical = Engine.GetVfs().MountedLooseFilePath(LogicalPath);
-    if (Physical.empty()) {
+    std::optional<std::string> Physical = Engine.GetVfs().FindMountedLooseFile(LogicalPath);
+    if (!Physical.has_value()) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -50,7 +54,7 @@ core::Result<std::string> ResolveAgentReadPath(const runtime::Runtime& Engine, s
             )
         );
     }
-    return Physical;
+    return *std::move(Physical);
 }
 
 core::Result<std::string> ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_view LogicalPath) {

@@ -35,17 +35,17 @@ struct LaunchOptions {
     runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;
     bool LaunchEditor = false;
     std::string AiChatDirectory;
-    std::optional<u32> CrashedProcess;
+    std::optional<u32> CrashedProcessId;
     std::optional<u32> RestartedProcess;
     std::optional<u32> ReplacedProcess;
-    bool Render = false;
+    bool RenderHeadless = false;
     bool EnableValidation = true;
     runtime::InputRecordingMode InputRecording = runtime::InputRecordingMode::InputAndKeyframes;
     bool Maximized = false;
     u32 Width = 1280;
     u32 Height = 720;
 
-    std::string SceneFilePath;
+    std::string ScenePath;
     std::string UiScreenPath;
     std::string ContentRootDirectory;
     std::string GameContentRootDirectory;
@@ -60,13 +60,9 @@ struct LaunchOptions {
     u32 FrameRateHz = 0;
     u32 TickRateHz = 0;
     std::optional<u64> Seed;
-    u32 WorkerThreads = 0;
-    std::string InstanceName = "plana-0";
     std::vector<LogLevelOverride> LogLevels;
 
     std::string CapturePath;
-    std::string GoldenPath;
-    std::string GoldenDiffPath;
     std::string MovieDirectory;
     std::string ShaderCookDirectory;
     bool PrintInspectJson = false;
@@ -78,7 +74,7 @@ struct LaunchOptions {
 
     std::optional<u16> AgentPort;
     bool RunMcpStdio = false;
-    std::vector<std::string> InlineRpcCommands;
+    std::vector<std::string> InlineRpcRequests;
     std::string RpcFilePath;
 
     bool ShowHelp = false;
@@ -103,6 +99,8 @@ struct LaunchFlag {
     std::string_view Help;
     LaunchFlagGroup Group = LaunchFlagGroup::WindowAndRendering;
     bool DevelopmentOnly = false;
+    // For a run on its own (a test, a capture, an agent), which opens a window only with --window or --editor.
+    bool NeedsNoWindow = false;
     core::Result<void> (*Apply)(LaunchOptions& Options, std::string_view Value) = nullptr;
 };
 
@@ -114,16 +112,16 @@ struct LaunchFlag {
 );
 [[nodiscard]] std::string GetUsageText(LaunchBuild Build = LaunchBuild::Development);
 
-[[nodiscard]] std::vector<std::string> ComposeArgs(
+[[nodiscard]] std::vector<std::string> AddDefaultArgs(
     std::span<const std::string_view> Args,
     std::string_view DefaultScene,
-    bool BareRunOpensWindow
+    bool CanOpenWindow
 );
-[[nodiscard]] std::vector<std::string> ComposeArgs(
+[[nodiscard]] std::vector<std::string> AddDefaultArgs(
     i32 Argc,
     char** Argv,
     std::string_view DefaultScene,
-    bool BareRunOpensWindow
+    bool CanOpenWindow
 );
 
 void ApplyLogLevels(const LaunchOptions& Options);

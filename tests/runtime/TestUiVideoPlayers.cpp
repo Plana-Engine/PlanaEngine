@@ -74,12 +74,12 @@ struct VideoTest {
         std::string_view Video = "game://videos/two_colors"
     ) {
         return Players->Show(
-            ui::UiVideoShow{.NodeKey = Node, .Video = Video, .Loop = Loop, .FinishedAction = "tutorial.done"_id}
+            ui::UiVideoPlayOptions{.NodeKey = Node, .Video = Video, .Loop = Loop, .FinishedAction = "tutorial.done"_id}
         );
     }
 
     void Mix(u32 Frames) {
-        Audio.ReadFrames(Frames, {});
+        Audio.MixFrames(Frames, {});
     }
 };
 

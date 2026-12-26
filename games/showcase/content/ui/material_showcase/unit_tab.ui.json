@@ -5,6 +5,7 @@
     {
       "name": "unit_tab",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_tab"
         },
@@ -13,9 +14,6 @@
           "height": "72px",
           "padding_left": "22px",
           "padding_right": "22px"
-        },
-        "Panel": {
-          "style": "material_none"
         },
         "UiAction": {
           "name": "material_showcase.choose_unit"

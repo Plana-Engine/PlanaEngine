@@ -86,9 +86,6 @@ std::vector<std::string> BuildSceneHandoffArguments(const runtime::RuntimeConfig
     if (Config.EnableAgentIpc && Config.AgentIpcPort != 0) {
         Args.insert(Args.end(), {"--agent-port", std::to_string(Config.AgentIpcPort)});
     }
-    if (!Config.InstanceName.empty()) {
-        Args.insert(Args.end(), {"--instance", Config.InstanceName});
-    }
     if (Config.Window.Maximized) {
         Args.emplace_back("--maximized");
     }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <initializer_list>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -29,11 +30,18 @@ struct YardShell {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit YardShell(const core::Json& Scene = PrefabYard::MakeYard(), gameplay::IGameModule* GameModule = nullptr) {
+    explicit YardShell(
+        const core::Json& Scene = PrefabYard::MakeYard(),
+        gameplay::IGameModule* GameModule = nullptr,
+        const std::string& PreferencesFile = {}
+    ) {
         Yard.Write(PrefabYard::YardPath, Scene);
         const runtime::RuntimeConfig Config = MakeGpuSceneConfig("plana-yard-shell", {}, 1280, 720);
         Started = Yard.Open(Config, GameModule).has_value() &&
-            Session.Initialize(Yard.GetCommands(), editor::EditorConfig{.StartPaused = true});
+            Session.Initialize(
+                Yard.GetCommands(),
+                editor::EditorConfig{.StartPaused = true, .PreferencesFile = PreferencesFile}
+            );
         if (Started) {
             Step(2);
             Session.SelectEntity({});

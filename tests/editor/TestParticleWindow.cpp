@@ -115,7 +115,7 @@ struct PanelRows {
 };
 
 [[nodiscard]] ui::UiRequestedAction Type(core::StringId Action, std::string Text) {
-    return {.Action = Action, .Input = 1.0f, .Text = std::move(Text)};
+    return {.Action = Action, .Value = {.TextEdit = core::UiTextEdit::Submitted}, .Text = std::move(Text)};
 }
 
 struct FireEditor {
@@ -131,7 +131,7 @@ struct FireEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-particle-window-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = GameRoot.Path.string();
         Config.CaptureDirectory = (GameRoot.Path / "captures").string();
@@ -186,7 +186,7 @@ struct FireEditor {
 
     [[nodiscard]] core::Json Inspect() {
         const core::Result<core::Json> Read =
-            Commands.Invoke("particle_inspect", core::Json::MakeObject(), agent::EditSource::Human());
+            Commands.Invoke("particle_inspect", core::Json::MakeObject(), agent::EditSource::Person());
         REQUIRE(Read);
         return *Read;
     }
@@ -214,7 +214,8 @@ TEST_CASE("An open effect's rows cover every value of its emitters", "[editor][p
     CHECK_FALSE(Scale.IsColor());
     const editor::EditorFieldItem& Texture = Test.Rows.Items[Test.Find("texture")];
     REQUIRE(Texture.Options.size() == 3u);
-    CHECK(Texture.Options[Texture.Selected] == "engine://particles/textures/soft_circle.png");
+    CHECK(Texture.Options[Texture.Selected] == "soft_circle.png");
+    CHECK(Texture.Value == "engine://particles/textures/soft_circle.png");
     const editor::EditorFieldItem& Blend = Test.Rows.Items[Test.Find("blend_mode")];
     CHECK(Blend.Options[Blend.Selected] == "Additive");
     const editor::FieldRowSource& Gradient = Test.Rows.Sources[Test.Find("color")];
@@ -234,7 +235,7 @@ TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes
     SECTION("a slider without limits scales from where the drag starts") {
         const usize Row = Test.Find("rate_per_sec");
         const auto Slide = [](f32 To) {
-            return ui::UiRequestedAction{.Action = "editor.field_slider"_id, .Input = To};
+            return ui::UiRequestedAction{.Action = "editor.field_slider"_id, .Value = {.Slider = To}};
         };
         CHECK(Test.Edit(Row, Slide(0.3f)) == core::Json(40.0));
         CHECK(Test.Edit(Row, Slide(0.8f)) == core::Json(160.0));
@@ -250,7 +251,7 @@ TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes
         CHECK(Test.Write(Row, core::Json::MakeArray({core::Json::MakeArray({0.4, 0.5})})) == core::Json(0.5));
     }
     SECTION("no texture takes the value away") {
-        const ui::UiRequestedAction None{.Action = "editor.field_enum"_id, .Input = 0.0f};
+        const ui::UiRequestedAction None{.Action = "editor.field_enum"_id, .Value = {.Option = 0u}};
         CHECK(Test.Edit(Test.Find("texture"), None).IsNull());
     }
 }
@@ -340,7 +341,7 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     REQUIRE(Test.Commands.Invoke(
         "particle_patch",
         {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 90.0}}}}}}}}}},
-        agent::EditSource::Human()
+        agent::EditSource::Person()
     ));
     CHECK(test::ValueOf(Test.Inspect()["unsaved"].AsBool()));
     Test.Click(Test.MiddleOf("toolbar_save"));
@@ -350,7 +351,7 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     REQUIRE(Test.Commands.Invoke(
         "particle_patch",
         {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 20.0}}}}}}}}}},
-        agent::EditSource::Human()
+        agent::EditSource::Person()
     ));
     platform::InputFrame Close{};
     Close.QuitRequested = true;

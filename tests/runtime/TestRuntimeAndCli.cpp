@@ -112,7 +112,7 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
 
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 1;
     runtime::Runtime EngineRuntime;
@@ -123,7 +123,7 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     );
     EngineRuntime.GetPlatform().InjectInput(Tap);
     REQUIRE(EngineRuntime.StepFrame());
-    const core::Json Input = test::ValueOf(EngineRuntime.InspectEngineState("input"));
+    const core::Json Input = test::ValueOf(EngineRuntime.InspectSubsystem("input"));
     CHECK(Input["actions_pressed"] == core::Json::MakeArray({"jump"}));
     CHECK(Input["actions_down"] == core::Json::MakeArray());
     EngineRuntime.Shutdown();
@@ -135,15 +135,15 @@ TEST_CASE("engine_state \"systems\" is the full schedule", "[runtime][inspect]")
 
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.WorkerThreads = 1;
     runtime::Runtime EngineRuntime;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
-        std::ranges::find(runtime::Runtime::GetEngineStateNames(), "systems") !=
-        runtime::Runtime::GetEngineStateNames().end()
+        std::ranges::find(runtime::Runtime::GetSubsystemNames(), "systems") !=
+        runtime::Runtime::GetSubsystemNames().end()
     );
-    const core::Json Systems = test::ValueOf(EngineRuntime.InspectEngineState("systems"));
+    const core::Json Systems = test::ValueOf(EngineRuntime.InspectSubsystem("systems"));
     const core::Json Full = EngineRuntime.Inspect();
     CHECK(Systems == Full["systems"]);
     EngineRuntime.Shutdown();
@@ -171,14 +171,13 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
 
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 1;
 
     runtime::Runtime EngineRuntime;
     REQUIRE(EngineRuntime.Initialize(Config));
     EngineRuntime.ClearWorldScene("free_camera_test");
-    EngineRuntime.SetFreeCameraEnabled(true);
 
     world::World& RuntimeWorld = EngineRuntime.GetWorld();
     const world::EntityId Camera = RuntimeWorld.Spawn("FreeCamera");
@@ -281,11 +280,10 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
                     .Run = [Stage, &Recorded, &ParallelPhysicsWork, &EngineRuntime](plana::world::SystemContext&) {
                         Recorded.emplace_back(plana::core::EnumName(Stage));
                         if (Stage == SystemStage::Physics) {
-                            plana::core::JobSystem& Jobs = EngineRuntime.GetJobSystem();
-                            auto Handle = Jobs.ParallelFor(64, 16, [&](plana::u32) {
+                            plana::core::JobPool& Jobs = EngineRuntime.GetJobPool();
+                            Jobs.ParallelFor(64, 16, [&](plana::u32) {
                                 ParallelPhysicsWork.fetch_add(1, std::memory_order_relaxed);
                             });
-                            Jobs.Wait(Handle);
                         }
                     },
                 }
@@ -301,7 +299,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
 
     const plana::runtime::RuntimeStats Stats = plana::test::ValueOf(EngineRuntime.Run());
     REQUIRE(Stats.FramesExecuted == 10);
-    REQUIRE(Stats.SimTicksExecuted == 10);
+    REQUIRE(EngineRuntime.GetSimTick() == 10);
     REQUIRE(ParallelPhysicsWork.load() == 640);
     const std::vector<std::string> FrameOrder = {
         "BeforeTicks",
@@ -405,7 +403,7 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.WorkerThreads = 2;
     Config.DeterministicClock = true;
 
@@ -442,7 +440,7 @@ TEST_CASE("Runtime::Initialize says why it did not start", "[runtime]") {
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.WorkerThreads = 2;
     Config.DeterministicClock = true;
 
@@ -484,7 +482,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = EmptyContent.generic_string();
     Config.WorkerThreads = 2;
     Config.DeterministicClock = true;
@@ -517,7 +515,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 namespace {
 
 struct StageOrderProbeResource {
-    static constexpr std::string_view ResourceName = "StageOrderProbe";
+    static constexpr auto OnSceneLoad = plana::world::SceneLoad::Reset;
     std::vector<std::string> Ran;
     bool AllDeltasPositive = true;
     bool SawResolvedInput = false;
@@ -670,7 +668,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.WorkerThreads = 2;
     Config.DeterministicClock = true;
 
@@ -749,7 +747,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.footsteps",
             "audio.play_sounds",
             "audio.weather_sounds",
-            "water.find_contacts",
+            "water.record_contacts",
             "water.raise_spray",
             "render_extract.particles_step"
         }
@@ -871,7 +869,7 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.WorkerThreads = 2;
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
@@ -927,7 +925,7 @@ TEST_CASE("Fast forward scales the frame's game time by the play speed", "[runti
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.WorkerThreads = 2;
     Config.DeterministicClock = false;
     REQUIRE(EngineRuntime.Initialize(Config));
@@ -947,7 +945,7 @@ TEST_CASE("Fast forward scales the frame's game time by the play speed", "[runti
 TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    const std::array<std::string_view, 6> Args = {"--frames", "10", "--seed", "0xABCD", "--threads", "2"};
+    const std::array<std::string_view, 4> Args = {"--frames", "10", "--seed", "0xABCD"};
     REQUIRE(plana::cli::RunCli(Args) == 0);
 
     const plana::test::ScopedLogLevels LogLevels;
@@ -968,7 +966,7 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     plana::runtime::Runtime WindowedRuntime;
     plana::runtime::RuntimeConfig WinConfig{};
     WinConfig.Mode = plana::runtime::RuntimeMode::Window;
-    WinConfig.Graphics = plana::runtime::GraphicsMode::Disabled;
+    WinConfig.Graphics = plana::runtime::GraphicsMode::Off;
     WinConfig.Window.Title = "PlanaEngine Hidden Test";
     WinConfig.Window.Width = 640;
     WinConfig.Window.Height = 360;
@@ -1046,7 +1044,7 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
         plana::core::Json Snapshot;
         const plana::runtime::RuntimeStats Stats = RunWithStalledFirstFrame(1, Snapshot);
         REQUIRE(Stats.FramesExecuted == 6);
-        REQUIRE(Stats.SimTicksExecuted == 6);
+        REQUIRE(Snapshot["sim_ticks_executed"] == 6);
         REQUIRE(Stats.TimedFrames == 5);
         REQUIRE(Stats.MaxFrameTimeMs < StallMs);
         REQUIRE(Stats.AverageFrameTimeMs == Catch::Approx(Stats.TotalWallTimeMs / 5.0));
@@ -1108,7 +1106,7 @@ TEST_CASE("A frame stops when its system schedule does not build", "[runtime][sc
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
     REQUIRE(EngineRuntime.StepFrame());
-    const plana::u64 TicksBefore = EngineRuntime.GetStats().SimTicksExecuted;
+    const plana::u64 TicksBefore = EngineRuntime.GetSimTick();
     {
         const plana::test::ScopedTestSystem First(
             EngineRuntime,
@@ -1129,10 +1127,10 @@ TEST_CASE("A frame stops when its system schedule does not build", "[runtime][sc
             }
         );
         CHECK_FALSE(EngineRuntime.StepFrame());
-        CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore);
+        CHECK(EngineRuntime.GetSimTick() == TicksBefore);
     }
     CHECK(EngineRuntime.StepFrame());
-    CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore + 1u);
+    CHECK(EngineRuntime.GetSimTick() == TicksBefore + 1u);
 }
 
 TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime][perf][agent]") {
@@ -1165,7 +1163,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "perf_inspect"},
-        {"params", {{"reset_peaks", true}}},
+        {"params", plana::core::Json::MakeObject()},
     });
     REQUIRE(Performance.Contains("result"));
     const plana::core::Json& Result = Performance["result"];
@@ -1183,6 +1181,14 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
 
     REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);
 
+    REQUIRE(Dispatcher
+                .ExecuteRequest({
+                    {"jsonrpc", "2.0"},
+                    {"id", 3},
+                    {"method", "perf_reset"},
+                    {"params", plana::core::Json::MakeObject()},
+                })
+                .Contains("result"));
     const plana::core::Json AfterReset = EngineRuntime.CapturePerformanceSnapshot();
     REQUIRE(AfterReset["frame_wall_time_ms"]["recent_frames"] == 0);
     REQUIRE(AfterReset["slowest_recent_frame"].IsNull());
@@ -1230,7 +1236,7 @@ namespace {
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.EnableHotReload = true;
     Config.HotReloadPollIntervalMs = PollIntervalMs;

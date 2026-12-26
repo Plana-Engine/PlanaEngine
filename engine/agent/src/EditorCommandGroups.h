@@ -27,17 +27,22 @@ CommandHandler<TargetType, ParamsType> ReadHandler(core::Result<core::Json> (*)(
 
 }  // namespace detail
 
+// Writes the value each optional param has when it is left out into its property, except an empty one.
+void AddDefaults(core::Json& Schema, const core::Json& Defaults);
+
 // A command that runs Handler, a function of the EditorCommandRegistry or of a WorldEditor, and its params. An Edit
 // command takes a WorldEditor, which records what it changes; the runtime itself is not for it.
 template <EditorCommandKind Kind, auto Handler>
 [[nodiscard]] EditorCommand MakeCommand(
     std::string_view Name,
     std::string_view Description,
-    const core::Json& InputSchema = decltype(detail::ReadHandler(Handler))::Params::DescribeType().BuildJsonSchema()
+    core::Json InputSchema = decltype(detail::ReadHandler(Handler))::Params::DescribeType().BuildJsonSchema()
 ) {
     using ParamsType = decltype(detail::ReadHandler(Handler))::Params;
     constexpr bool EditsWorld = std::is_same_v<typename decltype(detail::ReadHandler(Handler))::Target, WorldEditor>;
     static_assert(Kind != EditorCommandKind::Edit || EditsWorld, "an Edit command takes a WorldEditor");
+    const ParamsType Defaults{};
+    AddDefaults(InputSchema, ParamsType::DescribeType().ToJson(&Defaults, core::FieldFilter::All));
     return EditorCommand{
         .Kind = Kind,
         .Name = Name,
@@ -54,7 +59,7 @@ template <EditorCommandKind Kind, auto Handler>
             }
         },
         .Description = std::string(Description),
-        .InputSchema = InputSchema,
+        .InputSchema = std::move(InputSchema),
     };
 }
 

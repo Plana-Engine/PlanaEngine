@@ -1,7 +1,6 @@
 #include "plana/games/horror_sample/Settings.h"
 
 #include <array>
-#include <cmath>
 #include <optional>
 
 #include "plana/core/AssetPath.h"
@@ -52,8 +51,8 @@ void OpenSettings(OpenSettingsWorld& World) {
 
 void HandleSettingsActions(SettingsActionsWorld& World) {
     for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
-        if (Message.Action == QualityAction) {
-            if (const std::optional<world::GraphicsQuality> Quality = GraphicsQualityOfRow(Message.Input)) {
+        if (Message.Action == QualityAction && Message.Value.Option.has_value()) {
+            if (const std::optional<world::GraphicsQuality> Quality = GraphicsQualityOfRow(*Message.Value.Option)) {
                 World.SendRequest(world::GraphicsSettingsRequest{.Quality = *Quality});
             }
         } else if (Message.Action == CloseAction) {
@@ -93,11 +92,8 @@ u32 GraphicsQualityRow(world::GraphicsQuality Quality) {
     return 0u;
 }
 
-std::optional<world::GraphicsQuality> GraphicsQualityOfRow(f32 Row) {
-    if (!(Row >= 0.0f) || Row != std::floor(Row) || Row >= static_cast<f32>(RowQualities.size())) {
-        return std::nullopt;
-    }
-    return RowQualities[static_cast<usize>(Row)];
+std::optional<world::GraphicsQuality> GraphicsQualityOfRow(u32 Row) {
+    return Row < RowQualities.size() ? std::optional(RowQualities[Row]) : std::nullopt;
 }
 
 void RegisterSettingsComponents(gameplay::GameComponentRegistrar& Components) {

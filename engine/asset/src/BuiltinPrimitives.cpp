@@ -1,5 +1,6 @@
 #include "plana/asset/BuiltinPrimitives.h"
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 
@@ -285,12 +286,11 @@ BuiltinPrimitiveMesh BuildRamp() {
 }  // namespace
 
 bool IsBuiltinPrimitiveMeshPath(std::string_view MeshAssetPath) noexcept {
-    for (const std::string_view Path : BuiltinPrimitiveMeshPaths) {
-        if (Path == MeshAssetPath) {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::contains(BuiltinPrimitiveMeshPaths, MeshAssetPath);
+}
+
+bool IsBuiltinAssetPath(std::string_view AssetPath) noexcept {
+    return IsBuiltinPrimitiveMeshPath(AssetPath) || std::ranges::contains(BuiltinMaterialPaths, AssetPath);
 }
 
 namespace {

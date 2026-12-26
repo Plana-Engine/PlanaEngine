@@ -17,9 +17,9 @@
 namespace {
 
 using plana::rhi::CompiledShaderBlob;
+using plana::rhi::ShaderCompileOptions;
 using plana::rhi::ShaderCompiler;
 using plana::rhi::ShaderCompilerConfig;
-using plana::rhi::ShaderCompileRequest;
 using plana::rhi::ShaderStage;
 
 void WriteText(const std::filesystem::path& Path, std::string_view Text) {
@@ -60,7 +60,7 @@ struct ShaderFolder {
         WriteText(Sources.Path / "CacheIncluded.slang", "static const uint GroupWidth = 64;\n");
     }
 
-    [[nodiscard]] ShaderCompileRequest Request() const {
+    [[nodiscard]] ShaderCompileOptions Options() const {
         return {
             .ModuleName = "CacheMain",
             .SourcePath = (Sources.Path / "CacheMain.slang").string(),
@@ -77,10 +77,10 @@ struct CompileRun {
     plana::u64 CacheHits = 0;
 };
 
-[[nodiscard]] CompileRun CompileOnce(const std::filesystem::path& CacheDirectory, const ShaderCompileRequest& Request) {
+[[nodiscard]] CompileRun CompileOnce(const std::filesystem::path& CacheDirectory, const ShaderCompileOptions& Options) {
     ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize(ShaderCompilerConfig{.CacheDirectory = CacheDirectory}));
-    CompileRun Run{.Blob = Compiler.Compile(Request)};
+    CompileRun Run{.Blob = Compiler.Compile(Options)};
     const plana::core::Json Info = Compiler.Inspect();
     REQUIRE(Info["compiled_count"].IsNumber());
     REQUIRE(Info["cache_hit_count"].IsNumber());
@@ -94,7 +94,7 @@ struct CompileRun {
 TEST_CASE("Shader reflection reads back from its JSON unchanged", "[rhi][slang][shader_cache]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const ShaderFolder Folder;
-    const CompileRun Run = CompileOnce({}, Folder.Request());
+    const CompileRun Run = CompileOnce({}, Folder.Options());
     REQUIRE(Run.Blob.Success);
     REQUIRE_FALSE(Run.Blob.Reflection.Bindings.empty());
     REQUIRE_FALSE(Run.Blob.Reflection.Bindings.front().ElementFields.empty());
@@ -109,12 +109,12 @@ TEST_CASE("A cached shader is used until a file it imports or includes changes",
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const ShaderFolder Folder;
 
-    const CompileRun First = CompileOnce(Folder.Cache.Path, Folder.Request());
+    const CompileRun First = CompileOnce(Folder.Cache.Path, Folder.Options());
     REQUIRE(First.Blob.Success);
     CHECK(First.Compiled == 1u);
     CHECK(First.CacheHits == 0u);
 
-    const CompileRun Second = CompileOnce(Folder.Cache.Path, Folder.Request());
+    const CompileRun Second = CompileOnce(Folder.Cache.Path, Folder.Options());
     REQUIRE(Second.Blob.Success);
     CHECK(Second.CacheHits == 1u);
     CHECK(Second.Compiled == 0u);
@@ -123,25 +123,25 @@ TEST_CASE("A cached shader is used until a file it imports or includes changes",
 
     SECTION("an included file") {
         WriteText(Folder.Sources.Path / "CacheIncluded.slang", "static const uint GroupWidth = 32;\n");
-        const CompileRun Changed = CompileOnce(Folder.Cache.Path, Folder.Request());
+        const CompileRun Changed = CompileOnce(Folder.Cache.Path, Folder.Options());
         REQUIRE(Changed.Blob.Success);
         CHECK(Changed.Compiled == 1u);
         CHECK(Changed.Blob.Reflection.ThreadGroupSize[0] == 32u);
-        CHECK(CompileOnce(Folder.Cache.Path, Folder.Request()).CacheHits == 1u);
+        CHECK(CompileOnce(Folder.Cache.Path, Folder.Options()).CacheHits == 1u);
     }
     SECTION("an imported module") {
         WriteText(Folder.Sources.Path / "CacheImported.slang", std::string(ImportedSource) + "\n// edited\n");
-        CHECK(CompileOnce(Folder.Cache.Path, Folder.Request()).Compiled == 1u);
+        CHECK(CompileOnce(Folder.Cache.Path, Folder.Options()).Compiled == 1u);
     }
     SECTION("the module itself") {
         WriteText(Folder.Sources.Path / "CacheMain.slang", std::string(MainSource) + "\n// edited\n");
-        CHECK(CompileOnce(Folder.Cache.Path, Folder.Request()).Compiled == 1u);
+        CHECK(CompileOnce(Folder.Cache.Path, Folder.Options()).Compiled == 1u);
     }
     SECTION("a damaged cache file") {
         for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Folder.Cache.Path)) {
             WriteText(Entry.path(), "damaged");
         }
-        const CompileRun Repaired = CompileOnce(Folder.Cache.Path, Folder.Request());
+        const CompileRun Repaired = CompileOnce(Folder.Cache.Path, Folder.Options());
         REQUIRE(Repaired.Blob.Success);
         CHECK(Repaired.Compiled == 1u);
         CHECK(Repaired.Blob.SpirvWords == First.Blob.SpirvWords);
@@ -166,9 +166,9 @@ TEST_CASE(
         std::filesystem::rename(Saved, Imported, Ec);
     };
 
-    std::vector<ShaderCompileRequest> Requests(16, Folder.Request());
-    for (plana::usize Index = 0; Index < Requests.size(); ++Index) {
-        Requests[Index].ModuleName += std::to_string(Index);
+    std::vector<ShaderCompileOptions> Shaders(16, Folder.Options());
+    for (plana::usize Index = 0; Index < Shaders.size(); ++Index) {
+        Shaders[Index].ModuleName += std::to_string(Index);
     }
     {
         std::atomic<bool> Compiling = true;
@@ -180,8 +180,8 @@ TEST_CASE(
         });
         // Windows can refuse to open a file that is being replaced. Such a compile fails and must keep nothing.
         plana::usize Succeeded = 0;
-        for (const ShaderCompileRequest& Request : Requests) {
-            if (CompileOnce(Folder.Cache.Path, Request).Blob.Success) {
+        for (const ShaderCompileOptions& Options : Shaders) {
+            if (CompileOnce(Folder.Cache.Path, Options).Blob.Success) {
                 ++Succeeded;
             }
         }
@@ -191,25 +191,25 @@ TEST_CASE(
     }
     SaveImport("2.0");
 
-    for (const ShaderCompileRequest& Request : Requests) {
-        CHECK(CompileOnce(Folder.Cache.Path, Request).Blob.SpirvWords == CompileOnce({}, Request).Blob.SpirvWords);
+    for (const ShaderCompileOptions& Options : Shaders) {
+        CHECK(CompileOnce(Folder.Cache.Path, Options).Blob.SpirvWords == CompileOnce({}, Options).Blob.SpirvWords);
     }
 }
 
 TEST_CASE("A shader compiled from text is cached by its text", "[rhi][slang][shader_cache]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Cache("plana_shader_cache_text");
-    ShaderCompileRequest Request{
+    ShaderCompileOptions Options{
         .ModuleName = "CacheText",
         .SourceCode = "[shader(\"compute\")] [numthreads(8, 1, 1)] void Main() {}\n",
         .EntryPoint = "Main",
         .Stage = ShaderStage::Compute,
     };
-    REQUIRE(CompileOnce(Cache.Path, Request).Compiled == 1u);
-    CHECK(CompileOnce(Cache.Path, Request).CacheHits == 1u);
+    REQUIRE(CompileOnce(Cache.Path, Options).Compiled == 1u);
+    CHECK(CompileOnce(Cache.Path, Options).CacheHits == 1u);
 
-    Request.SourceCode = "[shader(\"compute\")] [numthreads(16, 1, 1)] void Main() {}\n";
-    const CompileRun Changed = CompileOnce(Cache.Path, Request);
+    Options.SourceCode = "[shader(\"compute\")] [numthreads(16, 1, 1)] void Main() {}\n";
+    const CompileRun Changed = CompileOnce(Cache.Path, Options);
     CHECK(Changed.Compiled == 1u);
     CHECK(Changed.Blob.Reflection.ThreadGroupSize[0] == 16u);
 }
@@ -217,7 +217,7 @@ TEST_CASE("A shader compiled from text is cached by its text", "[rhi][slang][sha
 TEST_CASE("Shaders compiled together come out as when compiled alone", "[rhi][slang]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const auto MakeRequest = [](std::string Module, plana::u32 Width, std::string EntryPoint) {
-        return ShaderCompileRequest{
+        return ShaderCompileOptions{
             .ModuleName = std::move(Module),
             .SourceCode = "[shader(\"compute\")] [numthreads(" + std::to_string(Width) + ", 1, 1)] void First() {}\n" +
                 "[shader(\"compute\")] [numthreads(" + std::to_string(Width + 1u) + ", 1, 1)] void Second() {}\n",
@@ -226,7 +226,7 @@ TEST_CASE("Shaders compiled together come out as when compiled alone", "[rhi][sl
         };
     };
     // Two texts under one module name, entry points out of order and one that does not exist.
-    const std::vector<ShaderCompileRequest> Requests{
+    const std::vector<ShaderCompileOptions> Shaders{
         MakeRequest("Same", 8u, "Second"),
         MakeRequest("Same", 16u, "First"),
         MakeRequest("Other", 32u, "First"),
@@ -237,15 +237,15 @@ TEST_CASE("Shaders compiled together come out as when compiled alone", "[rhi][sl
 
     ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize({}));
-    const std::vector<CompiledShaderBlob> Together = Compiler.Compile(Requests);
-    REQUIRE(Together.size() == Requests.size());
-    for (plana::usize Index = 0; Index < Requests.size(); ++Index) {
+    const std::vector<CompiledShaderBlob> Together = Compiler.Compile(Shaders);
+    REQUIRE(Together.size() == Shaders.size());
+    for (plana::usize Index = 0; Index < Shaders.size(); ++Index) {
         CAPTURE(Index);
-        const CompiledShaderBlob Alone = Compiler.Compile(Requests[Index]);
-        CHECK(Together[Index].Success == (Requests[Index].EntryPoint != "Missing"));
+        const CompiledShaderBlob Alone = Compiler.Compile(Shaders[Index]);
+        CHECK(Together[Index].Success == (Shaders[Index].EntryPoint != "Missing"));
         CHECK(Together[Index].Success == Alone.Success);
         CHECK(Together[Index].SpirvWords == Alone.SpirvWords);
         CHECK(Together[Index].Reflection == Alone.Reflection);
     }
-    CHECK(Compiler.Compile(std::vector<ShaderCompileRequest>{}).empty());
+    CHECK(Compiler.Compile(std::vector<ShaderCompileOptions>{}).empty());
 }

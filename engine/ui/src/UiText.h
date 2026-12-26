@@ -41,6 +41,8 @@ struct UiTextLine {
     u32 First = 0;
     u32 End = 0;
     f32 WidthEm = 0.0f;
+    // The text goes on after a line end, not where this line was wrapped.
+    bool EndsParagraph = false;
 };
 
 [[nodiscard]] std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm, UiLineBreak Mode);
@@ -65,24 +67,24 @@ public:
     UiTextService& operator=(const UiTextService&) = delete;
 
     // What the size of a text depends on.
-    struct Measure {
+    struct MeasureKey {
         u64 ShapeRevision = 0;
         f32 EmPixels = 0.0f;
         f32 OutlinePixels = 0.0f;
         f32 LineHeightPixels = 0.0f;
         UiLineBreak LineBreak = UiLineBreak::WordOrCharacter;
 
-        bool operator==(const Measure&) const = default;
+        bool operator==(const MeasureKey&) const = default;
     };
 
     // What the glyph quads of a text depend on.
-    struct Placement {
-        Measure Measured;
+    struct PlacementKey {
+        MeasureKey Measure;
         u64 AtlasGeneration = 0;
         f32 WidthPixels = 0.0f;
         UiJustifyText Justify = UiJustifyText::Left;
 
-        bool operator==(const Placement&) const = default;
+        bool operator==(const PlacementKey&) const = default;
     };
 
     struct Entry {
@@ -90,8 +92,8 @@ public:
         std::string Font;
         UiShapedText Shaped;
         u64 ShapeRevision = 0;
-        Measure Measured;
-        std::optional<Placement> Placed;
+        MeasureKey LastMeasure;
+        std::optional<PlacementKey> LastPlacement;
         u64 SeenFrame = 0;
     };
 
@@ -106,7 +108,7 @@ public:
     [[nodiscard]] u32 GetAtlasTexture() const noexcept;
     void SetAtlasTexture(u32 BindlessTextureIndex) noexcept;
 
-    [[nodiscard]] bool ReportOnce(std::string_view Scope, core::StringId Name);
+    [[nodiscard]] bool MarkReported(std::string_view Scope, core::StringId Name);
 
     [[nodiscard]] usize GetFontCount() const noexcept;
     [[nodiscard]] usize GetAtlasGlyphCount() const noexcept;

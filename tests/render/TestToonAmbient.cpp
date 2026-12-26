@@ -6,7 +6,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -23,7 +23,7 @@ TEST_CASE(
     const plana::test::ScopedTemporaryDirectory Temporary("plana_toon_ambient_test");
     platform::VirtualFileSystem Files;
     Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Files, Jobs));
@@ -44,7 +44,7 @@ TEST_CASE(
         asset::MaterialAssetData Material{};
         Material.Description.ShadingModel = asset::ShadingModelId::Toon;
         Material.Description.PartRole = Role;
-        Material.Description.CustomParams[0] = ShadingShift;
+        Material.Description.ShadingShift = ShadingShift;
         return Assets.RegisterMemoryMaterial(Key, std::move(Material));
     };
     const asset::MaterialLease Cloth = RegisterToon("engine://test/cloth", asset::MaterialPartRole::Cloth);
@@ -55,7 +55,7 @@ TEST_CASE(
     const asset::MaterialLease AlwaysLit =
         RegisterToon("engine://test/always_lit", asset::MaterialPartRole::Cloth, 1.0f);
 
-    const auto RenderBall = [&](const char* MaterialPath, std::optional<core::Vec3> SunDirection) {
+    const auto RenderBall = [&](const char* MaterialPath, std::optional<core::Vec3> DirectionToSun) {
         render::RenderScene Scene{};
         Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 3.0};
         Scene.Camera.Forward = core::Axis::Forward;
@@ -66,8 +66,8 @@ TEST_CASE(
         Scene.Toon.Shading.RimEnabled = false;
         Scene.Toon.Shading.HairSpecularStrength = 0.0f;
         Scene.Toon.Shading.HairSecondaryStrength = 0.0f;
-        if (SunDirection) {
-            Scene.SunDirection = *SunDirection;
+        if (DirectionToSun) {
+            Scene.DirectionToSun = *DirectionToSun;
             Scene.Environment.SunIntensity = 3.0f;
         }
         render::RenderObject Ball{};
@@ -101,8 +101,8 @@ TEST_CASE(
     CHECK(HairContrast < 1.05);
 
     // The side of a character away from the sun is in its own shadow, whatever its material's shade settings say.
-    const auto CenterWithSun = [&](const core::Vec3& SunDirection) {
-        return test::MeanLuma(RenderBall("engine://test/always_lit", SunDirection), 76u, 56u, 84u, 64u);
+    const auto CenterWithSun = [&](const core::Vec3& DirectionToSun) {
+        return test::MeanLuma(RenderBall("engine://test/always_lit", DirectionToSun), 76u, 56u, 84u, 64u);
     };
     const double FrontSun = CenterWithSun(core::Vec3{0.0f, 0.0f, 1.0f});
     const double BackSun = CenterWithSun(core::Vec3{0.0f, 0.0f, -1.0f});

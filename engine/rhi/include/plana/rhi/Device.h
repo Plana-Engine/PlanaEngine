@@ -1,11 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -26,9 +28,11 @@ struct DeviceConfig {
     bool EnableVSync = true;
     bool PreferSoftwareAdapter = false;
     platform::Platform* TargetPlatform = nullptr;
+    // Keeps what the driver compiled, so that the next start does not compile it again. Empty keeps nothing.
+    std::filesystem::path PipelineCacheFile;
 };
 
-[[nodiscard]] constexpr u32 GetSwapchainImageCount(
+[[nodiscard]] constexpr u32 ChooseSwapchainImageCount(
     bool Fifo,
     u32 MinimumImages,
     u32 MaximumImages,
@@ -43,6 +47,12 @@ enum class FrameStart : u8 {
     Recording,
     // The window has no picture to draw into now (minimized or changing size). The next frame tries again.
     Skipped,
+};
+
+// In the order of the descriptions; the handle of a pipeline that could not be made is not valid.
+struct PipelineHandles {
+    std::vector<GraphicsPipelineHandle> Graphics;
+    std::vector<ComputePipelineHandle> Compute;
 };
 
 enum class FramePurpose : u8 {
@@ -80,13 +90,13 @@ public:
     void DestroyBuffer(BufferHandle Handle);
     [[nodiscard]] void* MapBuffer(BufferHandle Handle);
     void UnmapBuffer(BufferHandle Handle);
-    [[nodiscard]] bool UploadBufferData(
+    [[nodiscard]] bool UploadBufferBeforeFrame(
         BufferHandle DestinationBuffer,
         const void* Data,
         usize SizeBytes,
         usize DestinationOffsetBytes = 0
     );
-    [[nodiscard]] bool ReadbackBufferData(
+    [[nodiscard]] bool ReadMappedBuffer(
         BufferHandle SourceBuffer,
         void* OutData,
         usize SizeBytes,
@@ -120,10 +130,12 @@ public:
     );
     void DestroyShader(ShaderHandle Handle);
 
-    [[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDescription& Description);
+    // Makes them on all cores at once: the driver compiles the shaders of each one, which takes long.
+    [[nodiscard]] PipelineHandles CreatePipelines(
+        std::span<const GraphicsPipelineDescription> Graphics,
+        std::span<const ComputePipelineDescription> Compute
+    );
     void DestroyGraphicsPipeline(GraphicsPipelineHandle Handle);
-
-    [[nodiscard]] ComputePipelineHandle CreateComputePipeline(const ComputePipelineDescription& Description);
     void DestroyComputePipeline(ComputePipelineHandle Handle);
 
     [[nodiscard]] u32 RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler);
@@ -151,7 +163,7 @@ public:
     void MoveBottomLevelVertices(AccelerationStructureHandle BottomLevel, std::span<const u32> FirstVertices);
     // The instances this frame builds the structure from, as a storage buffer: 16 words each, the first 12 a row-major
     // 3x4 transform. A compute shader may write those transforms before the build.
-    [[nodiscard]] u32 GetBindlessInstances(AccelerationStructureHandle TopLevel) const;
+    [[nodiscard]] u32 GetInstanceBufferBindlessIndex(AccelerationStructureHandle TopLevel) const;
     void SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel);
 
     u32 CollectGarbage();
@@ -184,7 +196,7 @@ public:
 
 private:
     friend class CommandList;
-    void LimitPendingStaging(u64 AddedBytes);
+    void AddStagingBytesAndWaitIfOverLimit(u64 AddedBytes);
 
     struct ImplState;
     std::unique_ptr<ImplState> Impl;

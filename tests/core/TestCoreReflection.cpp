@@ -242,11 +242,11 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     REQUIRE(Vfs.ListFiles("engine://missing_dir", ".scene.json", true).empty());
 
     REQUIRE(Vfs.ListFiles("vfs_list_test", ".scene.json").empty());
-    REQUIRE(Vfs.MountedLooseFilePath("vfs_list_test/top.scene.json").empty());
-    REQUIRE(Vfs.MountedLooseFilePath("engine/vfs_list_test/top.scene.json").empty());
-    REQUIRE(Vfs.MountedLooseFilePath("/engine/vfs_list_test/top.scene.json").empty());
+    REQUIRE_FALSE(Vfs.FindMountedLooseFile("vfs_list_test/top.scene.json").has_value());
+    REQUIRE_FALSE(Vfs.FindMountedLooseFile("engine/vfs_list_test/top.scene.json").has_value());
+    REQUIRE_FALSE(Vfs.FindMountedLooseFile("/engine/vfs_list_test/top.scene.json").has_value());
     REQUIRE(Vfs.ResolveMountedWritePath("vfs_list_test/new.scene.json").empty());
-    REQUIRE_FALSE(Vfs.MountedLooseFilePath("engine://vfs_list_test/top.scene.json").empty());
+    REQUIRE(Vfs.FindMountedLooseFile("engine://vfs_list_test/top.scene.json").has_value());
 
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
@@ -273,8 +273,7 @@ TEST_CASE(
     const std::string& ReadBack = *LiveRead;
     REQUIRE(ReadBack == R"({"speed": 10})");
 
-    const std::string PhysicalPath = Vfs.LooseFilePath("engine://tuning/test_live.json");
-    REQUIRE_FALSE(PhysicalPath.empty());
+    const std::string PhysicalPath = plana::test::ValueOf(Vfs.FindLooseFile("engine://tuning/test_live.json"));
 
     plana::platform::FileWatcher Watcher;
     REQUIRE(Watcher.WatchFile("engine://tuning/test_live.json", PhysicalPath));
@@ -297,9 +296,9 @@ TEST_CASE(
     Vfs.MountDirectory("engine", AltDirectory.generic_string(), 200, true);
     REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://tuning/test_live.json")) == R"({"speed": 999})");
 
-    REQUIRE(Vfs.LooseFilePath("engine://C:/Windows/win.ini").empty());
+    REQUIRE_FALSE(Vfs.FindLooseFile("engine://C:/Windows/win.ini").has_value());
     REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());
-    REQUIRE(Vfs.LooseFilePath("engine://../outside.json").empty());
+    REQUIRE_FALSE(Vfs.FindLooseFile("engine://../outside.json").has_value());
     REQUIRE(Vfs.ResolveWritePath("engine://../outside.json").empty());
     // ':' never forms a logical path on any platform (Windows drives / NTFS alternate data streams).
     REQUIRE(Vfs.ResolveWritePath("engine://tuning/test_live.json:stream").empty());

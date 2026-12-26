@@ -3,12 +3,12 @@
 // Storage: a chest of drawers. A thing is dragged from one drawer to another; two things change places.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -44,7 +44,7 @@ struct DrawerItem {
 };
 
 struct StorageResource {
-    static constexpr std::string_view ResourceName = "Storage";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::vector<DrawerItem> Drawers;
     std::string NameKey;

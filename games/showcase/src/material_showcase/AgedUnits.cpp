@@ -52,12 +52,12 @@ void ApplyAction(
         ++Shown.Changes;
     } else if (Message.Action == ChooseViewAction) {
         ++Shown.Changes;
-    } else if (Message.Action == WetnessAction) {
-        Chosen.Goal.x = 0.01f * Message.Input;
-    } else if (Message.Action == DirtAction) {
-        Chosen.Goal.y = 0.01f * Message.Input;
-    } else if (Message.Action == WearAction) {
-        Chosen.Goal.z = 0.01f * Message.Input;
+    } else if (Message.Action == WetnessAction && Message.Value.Slider) {
+        Chosen.Goal.x = 0.01f * *Message.Value.Slider;
+    } else if (Message.Action == DirtAction && Message.Value.Slider) {
+        Chosen.Goal.y = 0.01f * *Message.Value.Slider;
+    } else if (Message.Action == WearAction && Message.Value.Slider) {
+        Chosen.Goal.z = 0.01f * *Message.Value.Slider;
     } else if (Message.Action == ResetAction) {
         Chosen.Goal = Chosen.Aging;
     }
