@@ -217,6 +217,9 @@ class ParticleEffectEdits;
 struct RewindTimeline {
     f64 LengthSec = 0.0;
     f64 CurrentSec = 0.0;
+    // Where one recorded tick back and forward lead; a slowed play has shorter ticks. No next one at the end.
+    f64 PreviousTickSec = 0.0;
+    std::optional<f64> NextTickSec;
     bool Seeking = false;
 };
 

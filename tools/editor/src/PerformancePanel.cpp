@@ -81,6 +81,21 @@ EditorReportItem Line(std::string Text, std::string Style = "editor_body") {
     return EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)};
 }
 
+struct FramesSummary {
+    f64 AverageMs = 0.0;
+    u64 LongFrames = 0;
+};
+
+FramesSummary SummarizeFrames(const runtime::FrameHistory& Frames, f64 LongFrameMs) {
+    FramesSummary Summary;
+    for (usize Index = 0; Index < Frames.GetCount(); ++Index) {
+        const f64 Ms = Frames.Get(Index).WallMs;
+        Summary.AverageMs += Ms / static_cast<f64>(Frames.GetCount());
+        Summary.LongFrames += Ms > LongFrameMs ? 1u : 0u;
+    }
+    return Summary;
+}
+
 void AddFrameBreakdown(
     const EditorContext& Editor,
     const runtime::FrameSample& Frame,
@@ -113,23 +128,26 @@ void AddFrameBreakdown(
 
 }  // namespace
 
-void PerformancePanel::Update(f32 GraphWidthPixels) {
+void PerformancePanel::Update(f32 GraphWidthPixels, bool Pressed) {
     const runtime::Runtime& Engine = *Editor.RuntimePtr;
     auto& State = Editor.Shell.GetResource<EditorProfilerResource>();
-    const runtime::FrameHistory& Frames = Engine.GetFrameHistory();
+    if (Pressed && !BarFrames.empty()) {
+        return;
+    }
+    const runtime::FrameHistory& Frames = PickedFrame != 0 ? PickedFrom : Engine.GetFrameHistory();
     const runtime::RuntimeStats& Stats = Engine.GetStats();
-    const f64 Average = Stats.AverageFrameTimeMs;
+    const FramesSummary Recent = SummarizeFrames(Frames, Engine.GetLongFrameThresholdMs());
     std::vector<EditorReportItem>& Rows = State.Rows;
     Rows.clear();
     Rows.push_back(Line(Editor.Translate(
         "editor.profiler.frame",
         {{"ms", std::format("{:.2f}", Stats.LastFrameTimeMs)},
-         {"fps", std::format("{:.0f}", Average > 0.001 ? 1000.0 / Average : 0.0)},
-         {"average", std::format("{:.2f}", Average)},
+         {"fps", std::format("{:.0f}", Recent.AverageMs > 0.001 ? 1000.0 / Recent.AverageMs : 0.0)},
+         {"average", std::format("{:.2f}", Recent.AverageMs)},
          {"p50", std::format("{:.2f}", Frames.GetWallMsPercentile(0.50))},
          {"p95", std::format("{:.2f}", Frames.GetWallMsPercentile(0.95))},
          {"p99", std::format("{:.2f}", Frames.GetWallMsPercentile(0.99))},
-         {"long", Stats.LongFrames}}
+         {"long", Recent.LongFrames}}
     )));
 
     const usize TotalFrames = Frames.GetCount();
@@ -210,6 +228,9 @@ void PerformancePanel::Update(f32 GraphWidthPixels) {
 
 void PerformancePanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.frame_bar"_id && Action.Item.has_value() && *Action.Item < BarFrames.size()) {
+        if (PickedFrame == 0) {
+            PickedFrom = Editor.RuntimePtr->GetFrameHistory();
+        }
         PickedFrame = BarFrames[*Action.Item];
     } else if (Action.Action == "editor.report_button"_id && Action.List == "performance_rows"_id) {
         PickedFrame = 0;

@@ -267,6 +267,7 @@
         },
         "TextInput": {
           "max_characters": 4096,
+          "select_on_click": true,
           "style": "editor_field"
         },
         "UiAction": {
@@ -330,6 +331,7 @@
         },
         "TextInput": {
           "max_characters": 4096,
+          "select_on_click": true,
           "style": "editor_field"
         },
         "UiAction": {
@@ -393,6 +395,7 @@
         },
         "TextInput": {
           "max_characters": 4096,
+          "select_on_click": true,
           "style": "editor_field"
         },
         "UiAction": {
@@ -456,6 +459,7 @@
         },
         "TextInput": {
           "max_characters": 4096,
+          "select_on_click": true,
           "style": "editor_field"
         },
         "UiAction": {

@@ -774,6 +774,7 @@
           "style": "editor_field"
         },
         "TextInput": {
+          "clear_on_submit": true,
           "max_characters": 4096,
           "style": "editor_field"
         },

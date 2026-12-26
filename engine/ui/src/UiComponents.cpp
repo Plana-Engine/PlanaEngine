@@ -89,10 +89,11 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 26> NamedTargets = {{
+constexpr std::array<BindTargetName, 27> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
+    {.Target = ui::UiBindTarget::ButtonStyle, .Name = "Button.style"},
     {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.image"},
     {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
     {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.position"},
@@ -381,6 +382,12 @@ const core::TypeDescriptor& TextInputComponent::DescribeType() {
             .Describe("Most characters Text takes")
             .Field("Style", &TextInputComponent::Style)
             .Describe("A text input style name (caret and selection)")
+            .Field("ClearOnCancel", &TextInputComponent::ClearOnCancel)
+            .Describe("Cancel (Escape) also empties it, as a search field does")
+            .Field("SelectOnClick", &TextInputComponent::SelectOnClick)
+            .Describe("The first click selects all of the text, so typing replaces it, as in a number field")
+            .Field("ClearOnSubmit", &TextInputComponent::ClearOnSubmit)
+            .Describe("Submitting (Enter) empties it and typing goes on, as in a chat")
             .Build();
     return Description;
 }
@@ -843,6 +850,7 @@ const core::TypeDescriptor& SplitterRuntimeComponent::DescribeType() {
             .Field("Dragging", &SplitterRuntimeComponent::Dragging)
             .Field("StartPointerPixels", &SplitterRuntimeComponent::StartPointerPixels)
             .Field("StartSizePixels", &SplitterRuntimeComponent::StartSizePixels)
+            .Field("LargestPixels", &SplitterRuntimeComponent::LargestPixels)
             .Field("Direction", &SplitterRuntimeComponent::Direction)
             .Build();
     return Description;

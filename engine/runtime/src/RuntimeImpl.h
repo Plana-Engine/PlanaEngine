@@ -224,6 +224,10 @@ struct Runtime::Impl {
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
     render_extract::ViewerCameraState ViewerCamera;
+    std::string ViewerCameraScene;
+    std::map<std::string, world::TransformComponent, std::less<>> ViewerCameraPlaces;  // by scene path
+    void LeaveViewerCameraPlace();
+    void MoveViewerCameraTo(std::string_view ScenePath);
     bool SimulationInputSuppressed = false;
     bool SimulationPaused = false;
     bool FullReloadRequested = false;
@@ -588,6 +592,7 @@ struct Runtime::Impl {
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     void UpdateMouseLock(platform::InputFrame& Input);
+    void UpdateFlightMouseLock(const platform::InputFrame& Devices);
     [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
     // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
     [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;

@@ -38,6 +38,10 @@ struct EntityChanges {
     std::optional<core::WorldPosition64> LookAt{};
     // Writes the Transform with which a new or lost parent leaves the entity where it is in the world.
     bool KeepWorldTransform = false;
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return !Name.has_value() && Components.IsNull() && RemoveComponents.empty() && !LookAt.has_value();
+    }
 };
 
 // The only way an edit command changes the world: each call checks the change, refuses what the person holds, and
@@ -64,6 +68,8 @@ public:
         const std::optional<core::WorldPosition64>& LookAt
     );
     [[nodiscard]] core::Result<world::EntityCopies> Duplicate(std::span<const world::EntityId> Roots);
+    // What world::CopyEntities gave, in an open prefab under its root.
+    [[nodiscard]] core::Result<world::EntityCopies> Paste(const core::Json& Copied);
     [[nodiscard]] core::Result<void> Change(world::EntityId Entity, const EntityChanges& Asked);
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Despawn(world::EntityId Root);
     // Puts the picked entities back as the scene file has them and forgets their unsaved edits, with those of the
@@ -114,6 +120,7 @@ private:
     ) const;
     [[nodiscard]] core::Result<void> ApplyFields(world::EntityId Entity, const core::Json& Components);
     void RecordSpawned(UndoStep& Step, world::EntityId Entity);
+    [[nodiscard]] core::Result<world::EntityCopies> RecordCopies(core::Result<world::EntityCopies> Copies);
     [[nodiscard]] std::vector<core::Uuid> ListDiscardedWith(
         const world::World& Saved,
         std::span<const core::Uuid> Picked
@@ -128,7 +135,7 @@ private:
         world::EntityId Entity,
         const world::SceneEditSet::EntityEdits& Edits
     );
-    void RecordDestroyed(UndoStep& Step, world::EntityId Entity);
+    void RecordDestroyed(UndoStep& Step, std::span<const world::EntityId> Removed);
 
     runtime::Runtime& TargetRuntime;
     UndoStack& Undo;

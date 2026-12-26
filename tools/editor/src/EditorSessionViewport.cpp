@@ -5,6 +5,7 @@
 
 #include "EditorSessionState.h"
 #include "plana/render/Renderer.h"
+#include "plana/world/ActiveCamera.h"
 
 namespace plana::editor {
 
@@ -30,12 +31,21 @@ std::string_view WindowNode(EditorWindow Window) {
 void EditorSession::ImplState::DropFileOnViewport(const std::string& Path) {
     const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
     const bool IsFile = Path.contains("://");
-    if (!IsFile || !Pointer.has_value() || !ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f ||
-        ViewportRect->SizePixels.y <= 0.0f) {
+    if (!IsFile || !Pointer.has_value() || !IsPointerOnViewport() || !ViewportRect.has_value() ||
+        ViewportRect->SizePixels.x <= 0.0f || ViewportRect->SizePixels.y <= 0.0f) {
         return;
     }
     const core::Vec2 Uv = (*Pointer - ViewportRect->MinPixels) / ViewportRect->SizePixels;
-    ContentBrowser->SpawnAtViewportPoint(Path, (Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
+    const std::optional<core::WorldPosition64> Place = FindPlace((Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
+    if (!Place.has_value()) {
+        return;
+    }
+    if (const std::optional<core::Uuid> Spawned = ContentBrowser->SpawnAt(Path, *Place)) {
+        Editor.Selection.Set(Editor.RuntimePtr->GetWorld().FindEntityByUuid(*Spawned));
+        // The next key edits what was dropped, not the file it came from.
+        ContentBrowser->ForgetPick();
+    }
+    Editor.ShowStatus(ContentBrowser->GetStatus());
 }
 
 void EditorSession::ImplState::PlaceViewport() {
@@ -71,10 +81,17 @@ void EditorSession::ImplState::UpdateViewportHint() {
     const bool PicksEntity = EntityLinks.IsWaitingForClick();
     if (PicksEntity) {
         State.ViewportHint = "editor.viewport.pick_entity";
+    } else if (
+        Play == EditorPlayState::Playing &&
+        world::SelectActiveCamera(Editor.RuntimePtr->GetWorld()).Entity == world::EntityId{}
+    ) {
+        State.ViewportHint = "editor.viewport.no_camera";
     } else if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {
         State.ViewportHint = ViewportFocused ? "editor.viewport.game_focused" : "editor.viewport.game";
     } else if (IsSequenceCameraUsed()) {
         State.ViewportHint = "editor.viewport.sequence";
+    } else if (!IsViewerCameraUsed()) {
+        State.ViewportHint = "editor.viewport.paused";
     } else {
         State.ViewportHint = ViewportFocused ? "editor.viewport.viewer_focused" : "editor.viewport.viewer";
     }
@@ -102,8 +119,11 @@ bool EditorSession::ImplState::IsPointerOnViewport() const {
     if (MenuOpen || Dialog.IsOpen()) {
         return false;
     }
-    const EditorShell& Shell = Editor.Shell;
-    return Shell.IsPointerOn("viewport_image") && !Shell.IsPointerOn(WindowNode(Editor.OpenWindow));
+    return Editor.Shell.IsPointerOn("viewport_image") && !IsPointerOnWindow();
+}
+
+bool EditorSession::ImplState::IsPointerOnWindow() const {
+    return Editor.Shell.IsPointerOn(WindowNode(Editor.OpenWindow));
 }
 
 void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& Input) {
@@ -147,7 +167,7 @@ void EditorSession::ImplState::UpdateViewportCamera(const platform::InputFrame& 
     }
     if (IsPointerOnViewport()) {
         const bool Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt);
-        if (Alt && !RightDown && Input.WasKeyPressed(KeyCode::MouseLeft)) {
+        if (Alt && !RightDown && !HoveredHandle.has_value() && Input.WasKeyPressed(KeyCode::MouseLeft)) {
             OrbitPivot = FindOrbitPivot();
         }
         PanningCamera = PanningCamera || Input.WasKeyPressed(KeyCode::MouseMiddle);
