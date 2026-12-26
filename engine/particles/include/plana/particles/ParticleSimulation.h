@@ -73,7 +73,7 @@ struct ParticleStep {
 };
 
 struct ParticleInstances {
-    static constexpr std::string_view ResourceName = "ParticleInstances";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = render_extract::RenderExtractWriteKey;
 
     std::map<core::Uuid, ParticleEffectInstance> EntityInstances;

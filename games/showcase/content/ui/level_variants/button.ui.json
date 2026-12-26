@@ -5,6 +5,7 @@
     {
       "name": "variant_button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "bar"
         },
@@ -13,9 +14,6 @@
           "height": "36px",
           "justify_content": "Center",
           "width": "64px"
-        },
-        "Panel": {
-          "style": "bar_clear"
         },
         "UiAction": {
           "name": "showcase.open_variant"

@@ -357,7 +357,9 @@ struct RenderCaptureParams {
                 .Field("Path", &RenderCaptureParams::Path)
                 .Describe("PNG to write, e.g. 'capture/<name>.png'")
                 .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
+                .Describe("true puts the picture itself in the answer")
                 .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
+                .Describe("Left out: the mode shown now")
                 .Field("View", &RenderCaptureParams::View)
                 .Describe(
                     "Take this one capture from here without moving any camera (default: the active camera). Leaves "
@@ -382,7 +384,7 @@ struct RenderTurnaroundParams {
                 .Required()
                 .Describe("PNG to write, e.g. 'capture/<name>.png'")
                 .Field("Uuid", &RenderTurnaroundParams::Uuid)
-                .Describe("The entity to look at, with its children; empty is the open prefab")
+                .Describe("The entity to look at, with its children, by uuid or name; empty is the open prefab")
                 .Field("VisualizationMode", &RenderTurnaroundParams::VisualizationMode)
                 .Describe("As in render_capture, e.g. WorldNormal or Roughness")
                 .Build();
@@ -452,6 +454,7 @@ struct CaptureRestoreParams {
                                                            .AtLeast(0.0)
                                                            .Describe(AtSecHelp)
                                                            .Field("LoadScene", &CaptureRestoreParams::LoadScene)
+                                                           .Describe("false keeps the scene that is already loaded")
                                                            .Build();
         return Descriptor;
     }
@@ -482,31 +485,16 @@ struct CaptureRestoreParams {
     return TargetRuntime.RenderAndCaptureFromView(OutImage, *Pose);
 }
 
-struct PixelSummary {
-    u64 NonBackground = 0;
-    f64 MeanLuminance = 0.0;
-};
-
-[[nodiscard]] PixelSummary SummarizePixels(const render::ImageRgba8& Image) {
-    constexpr std::array<i32, 3> BackgroundRgb{13, 18, 28};
-    constexpr i32 BackgroundTolerance = 4;
-    PixelSummary Summary;
+[[nodiscard]] f64 MeasureMeanLuminance(const render::ImageRgba8& Image) {
     f64 LuminanceSum = 0.0;
     const usize PixelCount = static_cast<usize>(Image.Width) * Image.Height;
     for (usize Pixel = 0; Pixel < PixelCount; ++Pixel) {
         const std::span<const u8> Rgb = std::span(Image.Pixels).subspan(Pixel * 4u, 3u);
-        bool IsBackground = true;
-        for (usize Channel = 0; Channel < Rgb.size(); ++Channel) {
-            IsBackground = IsBackground &&
-                std::abs(static_cast<i32>(Rgb[Channel]) - BackgroundRgb[Channel]) <= BackgroundTolerance;
-        }
-        Summary.NonBackground += IsBackground ? 0u : 1u;
         LuminanceSum += (0.2126 * static_cast<f64>(Rgb[0]) + 0.7152 * static_cast<f64>(Rgb[1]) +
                          0.0722 * static_cast<f64>(Rgb[2])) /
             255.0;
     }
-    Summary.MeanLuminance = PixelCount > 0 ? LuminanceSum / static_cast<f64>(PixelCount) : 0.0;
-    return Summary;
+    return PixelCount > 0 ? LuminanceSum / static_cast<f64>(PixelCount) : 0.0;
 }
 
 [[nodiscard]] core::Json ReadCenterPixel(const render::ImageRgba8& Image) {
@@ -594,15 +582,7 @@ void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 In
         }
         return Root;
     }
-    const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
-    if (!Id.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected 8-4-4-4-12 hex)");
-    }
-    const world::EntityId Entity = TargetRuntime.GetWorld().FindEntityByUuid(*Id);
-    if (!Entity.IsValid()) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", UuidText));
-    }
-    return Entity;
+    return ResolveTargetEntity(TargetRuntime.GetWorld(), UuidText);
 }
 
 core::Result<core::Json> HandleRenderCapture(EditorCommandRegistry& Commands, const RenderCaptureParams& Params) {
@@ -645,13 +625,11 @@ core::Result<core::Json> HandleRenderCapture(EditorCommandRegistry& Commands, co
         }
     }
 
-    const PixelSummary Pixels = SummarizePixels(Captured);
     core::Json Response{
         {"width", Captured.Width},
         {"height", Captured.Height},
         {"path", ResolvedOutputPath},
-        {"non_background_pixels", Pixels.NonBackground},
-        {"mean_luminance", Pixels.MeanLuminance},
+        {"mean_luminance", MeasureMeanLuminance(Captured)},
         {"center_pixel_rgba", ReadCenterPixel(Captured)},
         {"visualization_mode",
          TargetRuntime.GetWorld().TuningToJson(
@@ -695,7 +673,7 @@ core::Result<core::Json> HandleRenderTurnaround(EditorCommandRegistry& Commands,
         return core::Fail(core::ErrorCode::Refused, "the entity has no Transform, so there is nothing to look at");
     }
     const auto* const Projection =
-        WorldRef.TryGet<world::ProjectionComponent>(world::SelectActiveCamera(WorldRef).Entity);
+        WorldRef.TryGet<world::ProjectionComponent>(world::ChooseActiveCamera(WorldRef).Entity);
     if (Projection != nullptr && Projection->Kind != world::ProjectionKind::Perspective) {
         return core::Fail(
             core::ErrorCode::Unsupported,

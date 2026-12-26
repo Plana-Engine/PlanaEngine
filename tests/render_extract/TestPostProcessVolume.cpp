@@ -49,7 +49,7 @@ struct VolumeTestWorld {
     VolumeTestWorld() {
         runtime::RuntimeConfig Config{};
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         REQUIRE(Engine.Initialize(Config));
         world::World& World = Engine.GetWorld();
         Camera = World.Spawn("Camera");

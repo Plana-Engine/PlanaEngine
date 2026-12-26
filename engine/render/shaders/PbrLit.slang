@@ -5,12 +5,6 @@ import MeshPlacement;
 import SeaShore;
 import SurfaceMaterial;
 
-static const uint PassFlagSeeThrough = 1u;
-static const uint PassFlagNoSceneDepth = 2u;
-static const uint PassFlagNoScreenSpaceTextures = 4u;
-static const uint PassFlagWireframe = 8u;
-static const uint PassFlagApplyFog = 16u;
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
@@ -36,8 +30,8 @@ static const uint PassFlagApplyFog = 16u;
 [vk::constant_id(0)]
 const bool HasDebugViews = false;
 
-uint ActiveVisualizationMode(GpuSceneGlobals Globals) {
-    return HasDebugViews ? Globals.VisualizationMode : VisualizationModeLit;
+VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
+    return HasDebugViews ? Globals.ViewMode : VisualizationMode::Lit;
 }
 
 #include "LocalLighting.slang"
@@ -142,7 +136,7 @@ PbrVertexOutput EvaluatePbrVertex(
             HasUv1 = true;
         }
         if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
-            OutlineLocalN = DecodeOctahedralNormal(Extra.CustomFlags);
+            OutlineLocalN = DecodeOctahedralNormal(Extra.OutlineNormalOctahedral);
         }
     }
 
@@ -289,15 +283,15 @@ GiLight LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
     return Light;
 }
 
-// Without rays every panel takes its shadow from its shadow map.
-Optional<TracedPanelShadow> LoadPanelShadow(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
-    if (Globals.PanelDiffuseBindless == 0xFFFFFFFFu) {
+// Without rays every rect light takes its shadow from its shadow map.
+Optional<TracedRectLightShadow> LoadRectLightShadow(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
+    if (Globals.RectLightDiffuseBindless == 0xFFFFFFFFu) {
         return none;
     }
     const int3 At = int3(int2(FragmentCoordinate), 0);
-    TracedPanelShadow Shadow;
-    Shadow.Diffuse = BindlessTextures[NonUniformResourceIndex(Globals.PanelDiffuseBindless)].Load(At).rgb;
-    Shadow.Specular = BindlessTextures[NonUniformResourceIndex(Globals.PanelSpecularBindless)].Load(At).rgb;
+    TracedRectLightShadow Shadow;
+    Shadow.Diffuse = BindlessTextures[NonUniformResourceIndex(Globals.RectLightDiffuseBindless)].Load(At).rgb;
+    Shadow.Specular = BindlessTextures[NonUniformResourceIndex(Globals.RectLightSpecularBindless)].Load(At).rgb;
     return Shadow;
 }
 
@@ -528,8 +522,8 @@ struct ToonKeyLight {
 
 ToonKeyLight EvaluateToonKeyLight(GpuSceneGlobals Globals, float3 P, float3 GeomN, uint Character) {
     ToonKeyLight Key;
-    Key.L = normalize(Globals.SunDirectionAndIntensity.xyz);
-    Key.Radiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    Key.L = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    Key.Radiance = Globals.SunColorAndIblIntensity.rgb * Globals.DirectionToSunAndIntensity.w;
     Key.LightIndex = NoLocalLight;
     if (Globals.LocalLightCount == 0u || Globals.ToonKeyLightIndex >= Globals.LocalLightCount) {
         Key.CastShadow = EvaluateDirectionalShadow(Globals, P, GeomN, Key.L, Character);
@@ -882,22 +876,22 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     float Roughness = Evaluated.Roughness;
     float Ao = Evaluated.Ao;
 
-    const uint Mode = ActiveVisualizationMode(Globals);
-    bool NeutralMaterial = Mode == VisualizationModeLightingOnly || Mode == VisualizationModeDetailLighting;
+    const VisualizationMode Mode = ActiveVisualizationMode(Globals);
+    bool NeutralMaterial = Mode == VisualizationMode::LightingOnly || Mode == VisualizationMode::DetailLighting;
     float3 MaterialBaseColor = BaseColor.rgb;
     if (NeutralMaterial) {
         BaseColor.rgb = float3(0.5, 0.5, 0.5);
         Metallic = 0.0;
         Emissive = float3(0.0, 0.0, 0.0);
-        if (Mode == VisualizationModeLightingOnly) {
+        if (Mode == VisualizationMode::LightingOnly) {
             N = GeomN;
         }
     }
 
     uint ShadingModel = ResolveShadingModel(Instance, Material);
 
-    float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
-    float SunIntensity = Globals.SunDirectionAndIntensity.w;
+    float3 L = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    float SunIntensity = Globals.DirectionToSunAndIntensity.w;
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunIntensity;
 
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
@@ -1044,13 +1038,13 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
-            Optional<TracedPanelShadow> PanelShadow = none;
+            Optional<TracedRectLightShadow> RectLightShadow = none;
             if (ReadsScreenLight) {
-                PanelShadow = LoadPanelShadow(Globals, Input.Position.xy);
+                RectLightShadow = LoadRectLightShadow(Globals, Input.Position.xy);
             }
             FinalHdr +=
                 EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface,
-                                       ScreenReflection.a, PanelShadow);
+                                       ScreenReflection.a, RectLightShadow);
         }
     }
 
@@ -1066,19 +1060,19 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     }
 
     float VisualizationShape = 0.35 + 0.65 * saturate(dot(N, V));
-    if (Mode == VisualizationModeWorldNormal) {
+    if (Mode == VisualizationMode::WorldNormal) {
         FinalHdr = N * 0.5 + 0.5;
-    } else if (Mode == VisualizationModeOrmMaterial) {
+    } else if (Mode == VisualizationMode::OrmMaterial) {
         FinalHdr = float3(Ao, Roughness, Metallic);
-    } else if (Mode == VisualizationModeScreenOcclusion) {
+    } else if (Mode == VisualizationMode::ScreenOcclusion) {
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
-    } else if (Mode == VisualizationModeToonRamp || Mode == VisualizationModeToonShadow ||
-               Mode == VisualizationModeToonFaceSdf) {
+    } else if (Mode == VisualizationMode::ToonRamp || Mode == VisualizationMode::ToonShadow ||
+               Mode == VisualizationMode::ToonFaceSdf) {
         FinalHdr = ToonDebugColor;
-    } else if (Mode == VisualizationModePartRole) {
+    } else if (Mode == VisualizationMode::PartRole) {
         FinalHdr =
             (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Material.PartRole) : float3(0.05, 0.05, 0.05);
-    } else if (Mode == VisualizationModeCsmCascades) {
+    } else if (Mode == VisualizationMode::CsmCascades) {
         float ViewDistance = length(Input.CameraRelativePosition);
         if (ViewDistance < Globals.CascadeEndDistances.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);
@@ -1089,32 +1083,32 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         } else {
             FinalHdr *= float3(1.2, 1.1, 0.5);
         }
-    } else if (Mode == VisualizationModeUnlit) {
+    } else if (Mode == VisualizationMode::Unlit) {
         FinalHdr = MaterialBaseColor + Emissive;
-    } else if (Mode == VisualizationModeBaseColor) {
+    } else if (Mode == VisualizationMode::BaseColor) {
         FinalHdr = MaterialBaseColor;
-    } else if (Mode == VisualizationModeRoughness) {
+    } else if (Mode == VisualizationMode::Roughness) {
         FinalHdr = float3(Roughness, Roughness, Roughness);
-    } else if (Mode == VisualizationModeMetallic) {
+    } else if (Mode == VisualizationMode::Metallic) {
         FinalHdr = float3(Metallic, Metallic, Metallic);
-    } else if (Mode == VisualizationModeShadingModel) {
+    } else if (Mode == VisualizationMode::ShadingModel) {
         FinalHdr = ShadingModelVisualizationColor(ShadingModel) * VisualizationShape;
-    } else if (Mode == VisualizationModeWireframe) {
+    } else if (Mode == VisualizationMode::Wireframe) {
         FinalHdr = ((Push.PassFlags & PassFlagWireframe) != 0u) ? float3(0.3, 0.9, 1.0)
                                                                  : float3(0.06, 0.06, 0.07) * VisualizationShape;
-    } else if (Mode == VisualizationModeMeshLod) {
+    } else if (Mode == VisualizationMode::MeshLod) {
         uint Lod = (Instance.Flags >> InstanceLodLevelShift) & InstanceLodLevelMask;
         FinalHdr = MeshLodVisualizationColor(Lod) * VisualizationShape;
-    } else if (Mode == VisualizationModeSceneDepth) {
+    } else if (Mode == VisualizationMode::SceneDepth) {
         float ViewDistance = length(Input.CameraRelativePosition);
         float Near = 1.0 - saturate(log2(1.0 + ViewDistance) / log2(1001.0));
         FinalHdr = float3(Near, Near, Near);
-    } else if (Mode == VisualizationModeMotionVectors) {
+    } else if (Mode == VisualizationMode::MotionVectors) {
         float2 VelocityPixels = (Velocity.x > 1.5) ? float2(0.0, 0.0) : Velocity * Globals.ViewportSizeAndInverse.xy;
         FinalHdr = MotionVisualizationColor(VelocityPixels);
-    } else if (Mode == VisualizationModeScreenReflections) {
+    } else if (Mode == VisualizationMode::ScreenReflections) {
         FinalHdr = ScreenReflection.rgb * ScreenReflection.a;
-    } else if (Mode == VisualizationModeLightComplexity) {
+    } else if (Mode == VisualizationMode::LightComplexity) {
         uint LightCount = 0u;
         if (Globals.LocalLightCount > 0u) {
             LightCount = LoadLocalLightCluster(Globals, Input.Position.xy, Input.CameraRelativePosition).y;
@@ -1204,7 +1198,7 @@ void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontF
     }
 }
 
-float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
+PrepassSurface EvaluatePrepassSurface<TSurface : ISurfaceMaterial>(
     PbrVertexOutput Input,
     bool IsFrontFace,
     GpuInstanceData Instance,
@@ -1220,13 +1214,13 @@ float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
         EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
     const uint ShadingModel = ResolveShadingModel(Instance, Material);
     if (ShadingModel == ShadingModelToon || ShadingModel == ShadingModelUnlit) {
-        return float4(Surface.N, 1.0);
+        return PrepassSurface(Surface.N, 1.0, false, false);
     }
     if (Material.GetClearcoatFactor() > 0.0) {
-        return float4(Surface.Frame.GeomN, Material.GetClearcoatRoughness());
+        return PrepassSurface(Surface.Frame.GeomN, Material.GetClearcoatRoughness(), false, false);
     }
     ApplyDecals(Surface, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
-    return float4(Surface.N, Surface.Roughness);
+    return PrepassSurface(Surface.N, Surface.Roughness, false, false);
 }
 
 public float4 EvaluateOpaqueNormalRoughnessWithSurface<TSurface : ISurfaceMaterial>(
@@ -1236,14 +1230,11 @@ public float4 EvaluateOpaqueNormalRoughnessWithSurface<TSurface : ISurfaceMateri
 ) {
     GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
-    float4 NormalRoughness = EvaluateNormalRoughness<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
-    if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
-        NormalRoughness.a += LightSourceRoughnessOffset;
-    }
-    return NormalRoughness;
+    PrepassSurface Surface = EvaluatePrepassSurface<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
+    Surface.IsLightSource = (Instance.Flags & InstanceFlagLightSource) != 0u;
+    return Surface.Pack();
 }
 
-// The minus sign marks glass, whose reflections are traced at any roughness.
 public float4 EvaluateGlassNormalRoughnessWithSurface<TSurface : ISurfaceMaterial>(
     PbrVertexOutput Input,
     bool IsFrontFace,
@@ -1251,8 +1242,9 @@ public float4 EvaluateGlassNormalRoughnessWithSurface<TSurface : ISurfaceMateria
 ) {
     GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
-    const float4 NormalRoughness = EvaluateNormalRoughness<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
-    return float4(NormalRoughness.rgb, -max(NormalRoughness.a, 1e-3));
+    PrepassSurface Surface = EvaluatePrepassSurface<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
+    Surface.IsGlass = true;
+    return Surface.Pack();
 }
 
 [shader("fragment")]

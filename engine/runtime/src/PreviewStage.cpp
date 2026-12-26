@@ -103,12 +103,6 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
     return PlaysOnce ? core::ParticlePlayback::Repeat : core::ParticlePlayback::Continuous;
 }
 
-[[nodiscard]] bool GivesLight(const particles::ParticleEffectDescription& Effect) {
-    return std::ranges::any_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        return Emitter.Render.EmissiveNits > 0.0f || Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive;
-    });
-}
-
 }  // namespace
 
 void SpawnPreviewStage(world::World& TargetWorld, const EntityBounds& Subject) {
@@ -153,7 +147,7 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
     Subject.Min.y = std::max(Subject.Min.y + HeightM, 0.0);
     Subject.Max.y += HeightM;
 
-    const bool Night = GivesLight(Effect);
+    const bool Night = particles::GivesLight(Effect);
     world::Commands& Commands = TargetWorld.GetCommands();
     Commands.SpawnPrefab(
         Night ? core::PrefabPath("engine://editor/prefabs/particle_preview/night_stage.prefab.json")

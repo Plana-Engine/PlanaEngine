@@ -53,11 +53,12 @@
 | 아래 `보기` | 전체, 정류장, 바닥, 식물, 캐릭터, 유리 가까이 보기 |
 | `Esc` (또는 패드 Start) | 끝내기 |
 
-- 다른 씬에 날씨를 넣으려면 엔티티 하나에 `Weather` 컴포넌트를 넣고 `kind`를 고릅니다.
+- 다른 씬에 날씨를 넣으려면 `content/prefabs/weather/`에 있는 날씨 prefab 하나를 놓습니다.
+  값을 고치려면 그 prefab의 변형을 만들어 다른 값만 적습니다.
   하늘빛, 비와 눈, 젖은 바닥, 웅덩이, 안개, 바람, 소리는 엔진이 알아서 따라 바꿉니다.
-- 게임 도중에 바꾸려면 `Weather.kind`만 바꿉니다.
+- 게임 도중에 바꾸려면 `Weather`의 값을 바꿉니다.
   `change_sec` 동안 서서히 넘어갑니다.
-- `WeatherPicker`가 그 `kind`를 바꾸는 코드의 전부입니다.
+- 다른 prefab의 날씨로 통째로 바꾸는 코드는 `WeatherPicker`에 있습니다(`ReadPrefabRoot`).
 - 짧은 시간에 볼 수 있도록 `games/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
 - 소품과 식물은 Poly Haven의 CC0이며 `games/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
 

@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "PrefabYard.h"
+#include "TestContentFiles.h"
 #include "TestGpu.h"
 #include "YardShell.h"
 #include "plana/agent/EditSource.h"
@@ -27,7 +28,7 @@ using test::YardShell;
 namespace {
 
 struct ClickCountResource {
-    static constexpr std::string_view ResourceName = "ClickCount";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Clicks = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -166,6 +167,7 @@ TEST_CASE("plana::editor Delete with a Content Browser file picked keeps the sel
     }
     Test.Session.BringContentBrowserToFront();
     Test.Session.SelectEntity(Test.Yard.Find(PrefabYard::PostUuid));
+    test::WaitForContentFiles(Test.Yard.GetEngine(), Test.Session);
     Test.Step(2);
     Test.Click(Test.MiddleOf("tile"));
     Test.Press(KeyCode::Delete);

@@ -10,7 +10,7 @@
 
 #include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/cloth/ClothRuntimeComponent.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
@@ -35,7 +35,7 @@ using ClothSystemWorld = world::SystemWorld<
         world::GlobalTransformComponent,
         world::GlobalVisibilityComponent,
         world::FixedTime>,
-    world::Writes<ClothRuntimeComponent, ClothSolvers, core::JobSystem>>;
+    world::Writes<ClothRuntimeComponent, ClothSolvers, core::JobPool>>;
 
 // The capsules of the body itself. A shape with flat ends stands for the cloth.
 [[nodiscard]] std::vector<physics::ClothCollider> ListBodyColliders(const asset::HumanoidAvatarData& Avatar) {
@@ -163,7 +163,7 @@ void SimulateCloth(ClothSystemWorld& World) {
     std::erase_if(Solvers.OfSkeleton, [](const auto& Entry) {
         return Entry.first.use_count() <= 2;
     });
-    core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
+    core::JobPool& Jobs = World.GetResource<core::JobPool>();
     const auto StepRange = [&](u32 Begin, u32 End) {
         for (u32 Index = Begin; Index < End; ++Index) {
             StepCloth(Works[Index], Time, Tuning);
@@ -171,7 +171,7 @@ void SimulateCloth(ClothSystemWorld& World) {
     };
     const auto WorkCount = static_cast<u32>(Works.size());
     if (WorkCount >= 2u && Jobs.IsInitialized()) {
-        Jobs.Wait(Jobs.ParallelFor(WorkCount, 1u, StepRange));
+        Jobs.ParallelFor(WorkCount, 1u, StepRange);
     } else {
         StepRange(0u, WorkCount);
     }

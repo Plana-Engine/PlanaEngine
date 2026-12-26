@@ -10,7 +10,23 @@ vcpkg_from_github(
 
 # Only the block encoder and decoder: the repository builds a command line tool of it and more.
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/CMakeLists.txt" DESTINATION "${SOURCE_PATH}")
-vcpkg_cmake_configure(SOURCE_PATH "${SOURCE_PATH}")
+
+# Unoptimized, the encoders make a Debug cook of a textured model take about twice as long.
+if(VCPKG_TARGET_IS_WINDOWS)
+    if(VCPKG_CRT_LINKAGE STREQUAL "static")
+        set(debug_flags "/MTd /Z7 /O2 /Ob2")
+    else()
+        set(debug_flags "/MDd /Z7 /O2 /Ob2")
+    endif()
+else()
+    set(debug_flags "-g -O2")
+endif()
+
+vcpkg_cmake_configure(
+    SOURCE_PATH "${SOURCE_PATH}"
+    OPTIONS_DEBUG
+        "-DCMAKE_CXX_FLAGS_DEBUG=${debug_flags}"
+)
 vcpkg_cmake_install()
 vcpkg_cmake_config_fixup(PACKAGE_NAME bc7enc CONFIG_PATH share/bc7enc)
 file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/include")

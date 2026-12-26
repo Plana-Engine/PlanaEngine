@@ -40,7 +40,7 @@ constexpr u32 ViewHeight = 240u;
     Scene.Camera.AspectRatio = static_cast<f32>(ViewWidth) / static_cast<f32>(ViewHeight);
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
     Scene.PostProcess.AutoExposureEnabled = false;
-    Scene.SunDirection = glm::normalize(core::Vec3{0.0f, 1.0f, 1.0f});
+    Scene.DirectionToSun = glm::normalize(core::Vec3{0.0f, 1.0f, 1.0f});
     Scene.Environment.SunIntensity = 3.2f;
     const core::Vec3 SkyColor{0.3f, 0.3f, 0.3f};
     Scene.Environment.SkyZenithColor = SkyColor;
@@ -122,7 +122,7 @@ TEST_CASE("Toon light: a cast shadow removes the key light and the cap follows t
     SECTION("the light cap shows a white toon surface just below the display limit with every tone mapper") {
         render::RenderScene Scene = MakeTwoBoxScene(false);
         Scene.Environment.SunIntensity = 2000.0f;
-        Scene.SunDirection = glm::normalize(core::Vec3{0.0f, 0.2f, 1.0f});
+        Scene.DirectionToSun = glm::normalize(core::Vec3{0.0f, 0.2f, 1.0f});
         Scene.Environment.SunColor = core::Vec3{1.0f, 1.0f, 1.0f};
         Scene.Objects.front().TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
         Scene.Toon.Shading.SpecularStrength = 0.0f;

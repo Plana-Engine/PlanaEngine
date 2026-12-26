@@ -12,6 +12,7 @@
 #include "EditorCommandGroups.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/UnknownName.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
@@ -50,14 +51,31 @@ constexpr std::array CommandGroups = {
                 Command.Description += ". [query: reads only]";
                 break;
             case EditorCommandKind::Edit:
-                Command.Description += ". [edit: recorded for scene_save]";
+                Command.Description += ". [edit: changes the scene]";
                 break;
             case EditorCommandKind::Control:
-                Command.Description += ". [control: drives the running engine; scene_save never keeps it]";
+                Command.Description += ". [control: drives the engine]";
                 break;
         }
     }
     return Table;
+}
+
+// "scene_open" shows the scene_ tools, and a name of no such group every tool.
+[[nodiscard]] std::string DescribeUnknownTool(std::string_view Name, const std::vector<EditorCommand>& Commands) {
+    const std::string_view Group = Name.substr(0, Name.find_first_of("_."));
+    std::vector<std::string_view> All;
+    std::vector<std::string_view> InGroup;
+    for (const EditorCommand& Command : Commands) {
+        if (Command.ForEditorOnly) {
+            continue;
+        }
+        All.push_back(Command.Name);
+        if (Command.Name.substr(0, Command.Name.find('_')) == Group) {
+            InGroup.push_back(Command.Name);
+        }
+    }
+    return core::DescribeUnknownName("tool", Name, InGroup.empty() ? All : InGroup);
 }
 
 }  // namespace
@@ -75,6 +93,17 @@ core::Json WithPropertySchema(
     }
     Property = std::move(Described);
     return Schema;
+}
+
+void AddDefaults(core::Json& Schema, const core::Json& Defaults) {
+    for (const auto& [Key, Value] : Defaults.Members()) {
+        const bool SaysNothing =
+            Value.IsNull() || Value == core::Json("") || ((Value.IsArray() || Value.IsObject()) && Value.IsEmpty());
+        const bool IsRequired = std::ranges::contains(std::as_const(Schema)["required"].Elements(), core::Json(Key));
+        if (!SaysNothing && !IsRequired) {
+            Schema["properties"][Key]["default"] = Value;
+        }
+    }
 }
 
 const char* EditorCommandKindToString(EditorCommandKind Kind) noexcept {
@@ -160,15 +189,7 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
     }
     const EditorCommand* Command = FindCommand(Name);
     if (Command == nullptr) {
-        std::string Message = std::format("Unknown tool '{}'", Name);
-        if (Name.find('.') != std::string_view::npos) {
-            Message += "; tool names use '_', never '.' (tools/list has them all)";
-        } else if (Name == "subsystem_inspect") {
-            Message +=
-                "; World values (entities, components, tunings, game resources) are world_query, engine "
-                "internals engine_state";
-        }
-        return core::Fail(core::ErrorCode::NotFound, std::move(Message));
+        return core::Fail(core::ErrorCode::NotFound, DescribeUnknownTool(Name, ListCommands()));
     }
     const EditSource* const OuterSource = std::exchange(RunningSource, &Source);
     if (OuterSource == nullptr) {
@@ -181,13 +202,13 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
     const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
     const u64 WritesBefore = Vfs.GetWriteCount();
     core::Result<core::Json> Result = Command->Run(*this, Params);
-    if (Source.GetKind() == EditSource::Kind::Human) {
+    if (Source.GetKind() == EditSource::Kind::Person) {
         for (std::string& File : Vfs.ListFilesWrittenSince(WritesBefore)) {
             PersonsFiles.insert(std::move(File));
         }
     }
     if (OwnGroup) {
-        Undo.EndGroup(Source);
+        EndUndoGroup(Source);
     }
     RunningSource = OuterSource;
     ++CommandsRun;
@@ -195,12 +216,18 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
     return Result;
 }
 
+void EditorCommandRegistry::EndUndoGroup(const EditSource& Source) {
+    if (const UndoStep* const Step = Undo.TryGetOpenStep(Source); Step != nullptr) {
+        Step->ForgetUnchanged(TargetRuntime);
+    }
+    Undo.EndGroup(Source);
+}
+
 core::Result<runtime::FrameEnd> EditorCommandRegistry::StepFrame() {
     return StopAsked ? runtime::FrameEnd::Quit : TargetRuntime.StepFrame();
 }
 
 core::Json EditorCommandRegistry::Inspect() const {
-    Recorder->UpdateEncoding();
     return core::Json{
         {"subsystem", "plana::agent::EditorCommandRegistry"},
         {"commands_run", CommandsRun},

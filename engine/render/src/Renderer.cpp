@@ -5,6 +5,8 @@
 #include <ranges>
 
 #include "RendererState.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/LocalLightOrder.h"
 #include "plana/render/ProbeGiPlan.h"
 
@@ -38,6 +40,9 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
     DeviceConfig.EnableSwapchain = Config.EnableSwapchain;
     DeviceConfig.EnableVSync = Config.EnableVSync;
     DeviceConfig.TargetPlatform = Config.TargetPlatform;
+    if (const std::string UserData = platform::VirtualFileSystem::GetUserDataDirectory("plana"); !UserData.empty()) {
+        DeviceConfig.PipelineCacheFile = platform::Utf8ToPath(UserData) / "gpu_pipelines.cache";
+    }
 
     if (core::Result<void> DeviceUp = Impl->RhiDevice.Initialize(DeviceConfig); !DeviceUp) {
         return core::Fail(std::move(DeviceUp).error().WithContext("Vulkan device"));
@@ -112,7 +117,7 @@ void Renderer::ClearRenderScene() {
     Active = RenderScene{
         .Camera = Active.Camera,
         .CameraCutKey = Active.CameraCutKey,
-        .SunDirection = Active.SunDirection,
+        .DirectionToSun = Active.DirectionToSun,
         .Environment = std::move(Active.Environment),
         .CameraExposure = Active.CameraExposure,
         .PostProcess = std::move(Active.PostProcess),
@@ -221,12 +226,16 @@ u32 Renderer::GetViewportHeight() const noexcept {
 
 u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
     const RenderTargetState& Targets = Impl->Targets;
-    return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.SceneColor).GetIndexForGpuTable();
+    return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.WindowColor).GetIndexForGpuTable();
 }
 
 void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
     std::ranges::sort(EntityIds);
     Impl->SelectedEntityIds = std::move(EntityIds);
+}
+
+void Renderer::RecaptureReflectionProbes() noexcept {
+    ++Impl->Probes.ContentRevision;
 }
 
 core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
@@ -248,10 +257,10 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
     Impl->ResizeViewportTargetsIfNeeded();
     Impl->ApplyCameraCutIfNeeded();
 
-    F.SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
-        ? glm::normalize(Impl->ActiveScene.SunDirection)
+    F.DirectionToSun = (glm::dot(Impl->ActiveScene.DirectionToSun, Impl->ActiveScene.DirectionToSun) > 1e-8f)
+        ? glm::normalize(Impl->ActiveScene.DirectionToSun)
         : core::Axis::Up;
-    F.ToonConfig = Impl->ActiveScene.Toon;
+    F.ToonSettings = Impl->ActiveScene.Toon;
     Impl->SetUpFrameView(F);
     if (!Impl->PreparePbrFrame(F)) {
         return core::Fail(core::ErrorCode::DeviceLost, "the GPU buffers of the scene were not created");
@@ -274,7 +283,7 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
     F.CaptureViewport = Source == CaptureSource::Viewport && Impl->ViewportCompositionMode &&
         Impl->ViewportWidth <= Impl->TargetWidth && Impl->ViewportHeight <= Impl->TargetHeight;
     F.RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
-    if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->UploadPbrFrameData(F)) {
+    if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->PrepareFrameGpuData(F)) {
         Impl->RhiDevice.CancelFrame();
         return core::Fail(core::ErrorCode::DeviceLost, "the frame's data was not uploaded to the GPU");
     }
@@ -303,14 +312,8 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
 
 bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage = ImageRgba8{};
-    if (!IsInitialized()) {
+    if (!IsInitialized() || !Impl->LastFrameCaptured) {
         return false;
-    }
-
-    if (!Impl->LastFrameCaptured) {
-        if (const core::Result<FrameDraw> Frame = RenderFrame(true); !Frame || *Frame == FrameDraw::Skipped) {
-            return false;
-        }
     }
 
     const usize ByteCount = static_cast<usize>(Impl->CapturedWidth) * static_cast<usize>(Impl->CapturedHeight) * 4ULL;
@@ -319,7 +322,7 @@ bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage.Pixels.resize(ByteCount);
 
     if (!Impl->RhiDevice
-             .ReadbackBufferData(Impl->Targets.ReadbackBuffer.GetHandle(), OutImage.Pixels.data(), ByteCount)) {
+             .ReadMappedBuffer(Impl->Targets.ReadbackBuffer.GetHandle(), OutImage.Pixels.data(), ByteCount)) {
         OutImage = ImageRgba8{};
         return false;
     }
@@ -463,7 +466,7 @@ core::Json Renderer::Inspect() const {
              {"auto_min_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMinCompensationEv},
              {"auto_max_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMaxCompensationEv},
              {"sun_pre_exposed", Impl->ActiveScene.Environment.SunIntensity},
-             {"sky_pre_exposed", Impl->ActiveScene.Environment.IblIntensity},
+             {"sky_pre_exposed", Impl->ActiveScene.Environment.SkyIntensity},
              {"tone_mapper", static_cast<u32>(Impl->ActiveScene.PostProcess.ToneMapper)},
              {"tony_lut_loaded", Impl->LookTextures.TonyLut.IsValid()},
          }},

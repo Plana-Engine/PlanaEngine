@@ -377,9 +377,9 @@ const core::TypeDescriptor& RagdollRuntimeComponent::DescribeType() {
             "Ragdoll simulation state (runtime only, added by physics): state, timers, limb speed, bounds"
         )
             .Field("State", &RagdollRuntimeComponent::State)
-            .Field("ActiveTimerSec", &RagdollRuntimeComponent::ActiveTimerSec)
-            .Field("SettledTimerSec", &RagdollRuntimeComponent::SettledTimerSec)
-            .Field("RecoveryTimerSec", &RagdollRuntimeComponent::RecoveryTimerSec)
+            .Field("ActiveElapsedSec", &RagdollRuntimeComponent::ActiveElapsedSec)
+            .Field("SettledElapsedSec", &RagdollRuntimeComponent::SettledElapsedSec)
+            .Field("RecoveryElapsedSec", &RagdollRuntimeComponent::RecoveryElapsedSec)
             .Field("MaxLimbLinearSpeedMps", &RagdollRuntimeComponent::MaxLimbLinearSpeedMps)
             .Field("CurrentBoundsRadiusM", &RagdollRuntimeComponent::CurrentBoundsRadiusM)
             .Build();
@@ -656,7 +656,7 @@ void ApplyActivationImpulse(
     if (glm::dot(FacingXz, FacingXz) <= 1e-4f) {
         FacingXz = core::Vec2{Forward.x, Forward.z};
     }
-    return glm::dot(FacingXz, FacingXz) > 1e-6f ? std::optional<f32>{core::YawOfXz(FacingXz)} : std::nullopt;
+    return glm::dot(FacingXz, FacingXz) > 1e-6f ? std::optional<f32>{core::YawRadOfXz(FacingXz)} : std::nullopt;
 }
 
 struct StandingSpot {
@@ -803,16 +803,16 @@ void StartGettingUp(
         TargetWorld.Set(Entity, Transform);
     }
     if (auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
-        RagdollRun->State = FaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
-        RagdollRun->SettledTimerSec = 0.0f;
-        RagdollRun->RecoveryTimerSec = 0.0f;
+        RagdollRun->State = FaceDown ? RagdollState::GettingUpFaceDown : RagdollState::GettingUpFaceUp;
+        RagdollRun->SettledElapsedSec = 0.0f;
+        RagdollRun->RecoveryElapsedSec = 0.0f;
         RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
         RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
     }
     if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
         CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
         CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
-        CharacterRun->HorizontalSpeedMps = 0.0f;
+        CharacterRun->SpeedOverGroundMps = 0.0f;
         TeleportTrackedCharacter(Sim, Entity, GroundOrigin, UprightRotation);
         SetTrackedCharacterPresence(Sim, Entity, true);
     }
@@ -830,7 +830,7 @@ void ReturnBodyToCharacter(JoltSimulationState& Sim, RagdollSourceWorld& TargetW
     }
     CharacterRun->State = CharacterMovementState::Grounded;
     CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
-    CharacterRun->HorizontalSpeedMps = 0.0f;
+    CharacterRun->SpeedOverGroundMps = 0.0f;
     if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
         TeleportTrackedCharacter(Sim, Entity, Transform->Position, SafeNormalizeQuat(Transform->Rotation));
     }
@@ -958,11 +958,11 @@ void MoveEntityUnderPelvis(
     f32 DeltaSec,
     RagdollRuntimeComponent& RagdollRun
 ) {
-    RagdollRun.ActiveTimerSec += DeltaSec;
+    RagdollRun.ActiveElapsedSec += DeltaSec;
     const bool Still = Motion.Asleep || Motion.MassSpeedMps <= Ragdoll.SettleSpeedMps;
-    RagdollRun.SettledTimerSec = Still && OnGround ? RagdollRun.SettledTimerSec + DeltaSec : 0.0f;
-    return RagdollRun.ActiveTimerSec >= Ragdoll.MinActiveDurationSec &&
-        RagdollRun.SettledTimerSec >= Ragdoll.SettleRequiredDurationSec;
+    RagdollRun.SettledElapsedSec = Still && OnGround ? RagdollRun.SettledElapsedSec + DeltaSec : 0.0f;
+    return RagdollRun.ActiveElapsedSec >= Ragdoll.MinActiveDurationSec &&
+        RagdollRun.SettledElapsedSec >= Ragdoll.SettleRequiredDurationSec;
 }
 
 }  // namespace
@@ -1003,8 +1003,8 @@ void SyncRagdollsFromWorld(
                 // settle.
                 ReturnBodyToCharacter(Sim, TargetWorld, Entity);
             } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
-                RagdollRun.RecoveryTimerSec += DeltaSec;
-                if (RagdollRun.RecoveryTimerSec >= Ragdoll.GetUpDurationSec) {
+                RagdollRun.RecoveryElapsedSec += DeltaSec;
+                if (RagdollRun.RecoveryElapsedSec >= Ragdoll.GetUpDurationSec) {
                     RagdollRun = RagdollRuntimeComponent{};
                 }
             }
@@ -1031,7 +1031,7 @@ void SyncRagdollsToWorld(
 
         if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
             CharacterRun->VelocityMps = Motion.PelvisVelocityMps;
-            CharacterRun->HorizontalSpeedMps = 0.0f;
+            CharacterRun->SpeedOverGroundMps = 0.0f;
             CharacterRun->IsGrounded = Spot.OnGround;
         }
         const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
@@ -1095,8 +1095,8 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World& T
             {"entity_index", Entity.Index},
             {"group_id", Record->GroupId},
             {"state", core::EnumName(Shown.State)},
-            {"active_timer_sec", Shown.ActiveTimerSec},
-            {"settled_timer_sec", Shown.SettledTimerSec},
+            {"active_timer_sec", Shown.ActiveElapsedSec},
+            {"settled_timer_sec", Shown.SettledElapsedSec},
         });
     }
     return Array;

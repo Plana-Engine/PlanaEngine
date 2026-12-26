@@ -3,27 +3,25 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "GameSession.h"
+#include "RendererGpuTypes.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
-#include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
-#include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
-#include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
@@ -45,7 +43,6 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/render/Renderer.h"
-#include "plana/render/ShaderInterop.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
@@ -59,128 +56,66 @@ namespace {
 using plana::games::horror_sample::DoorComponent;
 using plana::games::horror_sample::KeyRingComponent;
 
-[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(
-    plana::u32 WorkerThreads,
-    const std::filesystem::path& SaveDirectory
-) {
-    plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-horror-sample";
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = "game://scenes/horror_sample.scene.json";
-    Config.DeterministicClock = true;
-    Config.WorkerThreads = WorkerThreads;
+using SampleSession = plana::test::GameSession<plana::games::horror_sample::HorrorSampleModule>;
+
+[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(const std::filesystem::path& SaveDirectory = {}) {
+    plana::runtime::RuntimeConfig Config =
+        plana::test::MakeGameSessionConfig("plana-horror-sample", "game://scenes/horror_sample.scene.json");
     Config.SaveDirectory = SaveDirectory.string();
     return Config;
 }
 
-class SampleSession {
-public:
-    explicit SampleSession(
-        plana::u32 WorkerThreads = 2,
-        const std::optional<std::filesystem::path>& SaveDirectory = {}
-    ) {
-        PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-        plana::core::Logger::SetConsoleEnabled(false);
-        Initialized =
-            Engine.Initialize(MakeSampleConfig(WorkerThreads, SaveDirectory.value_or(Saves.Path)), &Module).has_value();
-        if (Initialized) {
-            plana::test::StepJoinTick(Engine);
-            Dispatcher.emplace(Commands, "test");
-        }
-    }
-    ~SampleSession() {
-        Dispatcher.reset();
-        Engine.Shutdown();
-        plana::core::Logger::SetConsoleEnabled(PreviousConsole);
-    }
-    SampleSession(const SampleSession&) = delete;
-    SampleSession& operator=(const SampleSession&) = delete;
+void StartRound(SampleSession& Session) {
+    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1);
+}
 
-    plana::core::Json Call(const char* Method, const plana::core::Json& Params) {
-        if (!Dispatcher.has_value()) {
-            return plana::core::Json::MakeObject();
-        }
-        plana::core::Json Response = Dispatcher->ExecuteRequest({
-            {"jsonrpc", "2.0"},
-            {"id", 1},
-            {"method", Method},
-            {"params", Params},
+[[nodiscard]] plana::core::Json GameStateName(SampleSession& Session) {
+    return Session.Call("engine_state", {{"subsystem", "game"}})["game_state"];
+}
+
+// Everything the tests compare about a round. Too slow for every frame.
+[[nodiscard]] plana::core::Json GameState(SampleSession& Session) {
+    using plana::core::Json;
+    const auto Entities = [&Session](const char* Component) {
+        return Session.Call("world_query", {{"with_components", Json::MakeArray({Component})}})["entities"];
+    };
+    Json Chasers = Json::MakeArray();
+    const Json ChaserEntities = Entities("Chaser");
+    for (const Json& Entity : ChaserEntities.Elements()) {
+        Chasers.PushBack(
+            {{"name", Entity["name"]}, {"controlled", Entity["components"]["AiController"]["controlled"]}}
+        );
+    }
+    Json Rings = Json::MakeArray();
+    const Json RingEntities = Entities("KeyRing");
+    for (const Json& Entity : RingEntities.Elements()) {
+        Rings.PushBack({{"name", Entity["name"]}, {"keys", Entity["components"]["KeyRing"]["keys"]}});
+    }
+    Json Doors = Json::MakeArray();
+    const Json DoorEntities = Entities("Door");
+    for (const Json& Entity : DoorEntities.Elements()) {
+        const Json& Door = Entity["components"]["Door"];
+        Doors.PushBack({
+            {"name", Entity["name"]},
+            {"required_key", Door["required_key"]},
+            {"unlocked", Door["unlocked"]},
+            {"open", Door["open"]},
         });
-        INFO(Method << " answered " << plana::core::ToCompactJsonText(Response));
-        REQUIRE(Response.Contains("result"));
-        return Response["result"];
     }
-
-    void Step(plana::i32 Frames, const plana::core::Json& Input = plana::core::Json::MakeObject()) {
-        plana::core::Json Repeated = Input;
-        Repeated["repeat"] = Frames;
-        Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
+    Json Pickups = Json::MakeArray();
+    const Json PickupEntities = Entities("KeyPickup");
+    for (const Json& Entity : PickupEntities.Elements()) {
+        Pickups.PushBack({{"name", Entity["name"]}, {"key", Entity["components"]["KeyPickup"]["key"]}});
     }
-
-    void StartRound() {
-        Step(1, {{"actions", {"interact"}}});
-        Step(1);
-    }
-
-    [[nodiscard]] plana::core::Json GameStateName() {
-        return Call("engine_state", {{"subsystem", "game"}})["game_state"];
-    }
-
-    // Everything the tests compare about a round. Too slow for every frame.
-    [[nodiscard]] plana::core::Json GameState() {
-        using plana::core::Json;
-        const auto Entities = [this](const char* Component) {
-            return Call("world_query", {{"with_components", Json::MakeArray({Component})}})["entities"];
-        };
-        Json Chasers = Json::MakeArray();
-        const Json ChaserEntities = Entities("Chaser");
-        for (const Json& Entity : ChaserEntities.Elements()) {
-            Chasers.PushBack(
-                {{"name", Entity["name"]}, {"controlled", Entity["components"]["AiController"]["controlled"]}}
-            );
-        }
-        Json Rings = Json::MakeArray();
-        const Json RingEntities = Entities("KeyRing");
-        for (const Json& Entity : RingEntities.Elements()) {
-            Rings.PushBack({{"name", Entity["name"]}, {"keys", Entity["components"]["KeyRing"]["keys"]}});
-        }
-        Json Doors = Json::MakeArray();
-        const Json DoorEntities = Entities("Door");
-        for (const Json& Entity : DoorEntities.Elements()) {
-            const Json& Door = Entity["components"]["Door"];
-            Doors.PushBack({
-                {"name", Entity["name"]},
-                {"required_key", Door["required_key"]},
-                {"unlocked", Door["unlocked"]},
-                {"open", Door["open"]},
-            });
-        }
-        Json Pickups = Json::MakeArray();
-        const Json PickupEntities = Entities("KeyPickup");
-        for (const Json& Entity : PickupEntities.Elements()) {
-            Pickups.PushBack({{"name", Entity["name"]}, {"key", Entity["components"]["KeyPickup"]["key"]}});
-        }
-        return Json{
-            {"state", GameStateName()},
-            {"chasers", std::move(Chasers)},
-            {"key_rings", std::move(Rings)},
-            {"doors", std::move(Doors)},
-            {"key_pickups", std::move(Pickups)},
-        };
-    }
-
-    plana::test::ScopedTemporaryDirectory Saves{"plana_horror_saves"};
-    plana::games::horror_sample::HorrorSampleModule Module;
-    plana::runtime::Runtime Engine;
-    bool Initialized = false;
-
-private:
-    bool PreviousConsole = false;
-    plana::agent::EditorCommandRegistry Commands{Engine};
-    std::optional<plana::agent::AgentDispatcher> Dispatcher;
-};
+    return Json{
+        {"state", GameStateName(Session)},
+        {"chasers", std::move(Chasers)},
+        {"key_rings", std::move(Rings)},
+        {"doors", std::move(Doors)},
+        {"key_pickups", std::move(Pickups)},
+    };
+}
 
 [[nodiscard]] std::string NameOf(const plana::world::World& World, plana::world::EntityId Entity) {
     if (!Entity.IsValid() || !World.IsAlive(Entity)) {
@@ -292,7 +227,7 @@ void PressInteract(SampleSession& Session) {
     const core::Vec3 Forward = CameraView(World).GetForward();
     const core::Vec3 Wanted = glm::normalize(Direction);
     const f32 TurnDeg =
-        core::ToDegrees(core::WrapSigned(core::Radians{core::YawOf(Wanted) - core::YawOf(Forward)})).Value;
+        core::ToDegrees(core::WrapSigned(core::Radians{core::YawRadOf(Wanted) - core::YawRadOf(Forward)})).Value;
     const f32 DownDeg = core::ToDegrees(core::Radians{std::asin(-Wanted.y) - std::asin(-Forward.y)}).Value;
     const f32 Units = LookUnitsPerDeg(World);
     return core::Json{{"look_delta", {-TurnDeg * Units, DownDeg * Units}}};
@@ -391,10 +326,10 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
 
-    const core::Json State = Session.GameState();
+    const core::Json State = GameState(Session);
     INFO("game state: " << core::ToCompactJsonText(State));
     CHECK(State["doors"].Size() == 16u);
     const core::Json* Office = FindByName(State["doors"], "OfficeDoor");
@@ -432,7 +367,7 @@ TEST_CASE(
         ShadowTiles += 1u;
     });
     CHECK(ShadowTiles > 0u);
-    CHECK(ShadowTiles <= render::interop::LocalShadowViewCount);
+    CHECK(ShadowTiles <= render::LocalShadowViewCount);
 }
 
 TEST_CASE(
@@ -440,9 +375,9 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
-    Session.StartRound();
+    StartRound(Session);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Door = World.FindEntityByName("LobbyDoor");
     REQUIRE(Door.IsValid());
@@ -465,7 +400,7 @@ TEST_CASE(
     CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_open.wav"});
     Session.Step(60);
 
-    const core::Json After = Session.GameState();
+    const core::Json After = GameState(Session);
     const core::Json* Opened = FindByName(After["doors"], "LobbyDoor");
     REQUIRE(Opened != nullptr);
     CHECK((*Opened)["open"] == true);
@@ -482,41 +417,41 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
-    Session.StartRound();
+    StartRound(Session);
     world::World& World = Session.Engine.GetWorld();
     Session.Step(40, {{"keys", {"KeyW"}}});
     Session.Step(20);
     Session.Step(1, {{"actions", {"interact"}}});
     Session.Step(60);
-    const core::Json Before = Session.GameState();
+    const core::Json Before = GameState(Session);
     const core::Json* OpenedBefore = FindByName(Before["doors"], "LobbyDoor");
     REQUIRE(OpenedBefore != nullptr);
     REQUIRE((*OpenedBefore)["open"] == true);
-    const u64 TickBefore = Session.Engine.GetStats().SimTicksExecuted;
+    const u64 TickBefore = Session.Engine.GetSimTick();
     const u64 GenerationBefore = Session.Engine.GetSceneGeneration();
 
     const gameplay::IGameModule* const Module = Session.Engine.TryGetGameModule();
     CHECK(test::FailureMessage(Session.Engine.SwapGameModule(nullptr)).contains("rebuild world"));
     CHECK(Session.Engine.TryGetGameModule() == Module);
     CHECK(Session.Engine.GetSceneGeneration() == GenerationBefore);
-    CHECK(Session.GameState() == Before);
+    CHECK(GameState(Session) == Before);
 
     const core::Result<std::vector<std::string>> Dropped = Session.Engine.RebuildWorld();
     REQUIRE(Dropped);
     CHECK(Dropped->empty());
     CHECK(&Session.Engine.GetWorld() == &World);
     CHECK(Session.Engine.GetSceneGeneration() > GenerationBefore);
-    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore);
-    CHECK(Session.GameState() == Before);
+    CHECK(Session.Engine.GetSimTick() == TickBefore);
+    CHECK(GameState(Session) == Before);
 
     Session.Step(30);
-    const core::Json After = Session.GameState();
+    const core::Json After = GameState(Session);
     const core::Json* OpenedAfter = FindByName(After["doors"], "LobbyDoor");
     REQUIRE(OpenedAfter != nullptr);
     CHECK((*OpenedAfter)["open"] == true);
-    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore + 30u);
+    CHECK(Session.Engine.GetSimTick() == TickBefore + 30u);
 }
 
 TEST_CASE(
@@ -524,9 +459,9 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
-    Session.StartRound();
+    StartRound(Session);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
     const world::EntityId OfficeDoor = World.FindEntityByName("OfficeDoor");
@@ -645,9 +580,9 @@ TEST_CASE("Horror Sample: a search walks to where the chaser lost the player, th
 
 TEST_CASE("Horror Sample: the chaser patrols to where the points of a moved group stand", "[horror_sample]") {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
-    Session.StartRound();
+    StartRound(Session);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
     std::vector<world::EntityId> Points;
@@ -713,21 +648,21 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
     const world::EntityId KeyItem = World.FindEntityByName("OfficeKeyItem");
-    CHECK(Session.GameStateName() == "Title");
+    CHECK(GameStateName(Session) == "Title");
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
-    Session.StartRound();
-    CHECK(Session.GameStateName() == "Playing");
+    StartRound(Session);
+    CHECK(GameStateName(Session) == "Playing");
     CHECK(World.IsAlive(KeyItem));
-    CHECK(Session.GameState()["chasers"].IsEmpty());
+    CHECK(GameState(Session)["chasers"].IsEmpty());
 
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
     PressInteract(Session);
-    const core::Json WithKey = Session.GameState();
+    const core::Json WithKey = GameState(Session);
     INFO("game state: " << core::ToCompactJsonText(WithKey));
     REQUIRE(WithKey["chasers"].Size() == 1u);
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
@@ -754,13 +689,13 @@ TEST_CASE(
         physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {InFront.X, 0.0, InFront.Z}}
     );
     Session.Step(2);
-    CHECK(Session.GameStateName() == "Caught");
+    CHECK(GameStateName(Session) == "Caught");
     CHECK(
         World.Get<navigation::NavigationAgentRuntimeComponent>(Chaser).Status == navigation::NavigationAgentStatus::Idle
     );
     CHECK(World.Get<physics::CharacterMoveInputComponent>(Chaser).MoveInput == core::Vec2{0.0f, 0.0f});
     Session.Step(150);
-    const core::Json Restarted = Session.GameState();
+    const core::Json Restarted = GameState(Session);
     INFO("game state after the restart: " << core::ToCompactJsonText(Restarted));
     CHECK(Restarted["state"] == "Playing");
     CHECK(Restarted["chasers"].Size() == 1u);
@@ -778,7 +713,7 @@ namespace {
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
     const world::EntityId KeyItem = World.FindEntityByName("OfficeKeyItem");
-    Session.StartRound();
+    StartRound(Session);
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
     PressInteract(Session);
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
@@ -832,7 +767,7 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -862,7 +797,7 @@ TEST_CASE(
     Session.Step(14 * 60);
     CHECK(ChaserStateName(World, Chaser) == "search"_id);
     REQUIRE(StepUntilState(Session, Chaser, "patrol"_id, 90));
-    CHECK(Session.GameStateName() == "Playing");
+    CHECK(GameStateName(Session) == "Playing");
 }
 
 TEST_CASE(
@@ -870,7 +805,7 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -891,7 +826,7 @@ TEST_CASE(
         const auto* Door = World.TryGet<games::horror_sample::DoorComponent>(LaundryDoor);
         REQUIRE(Door != nullptr);
         DoorOpened = DoorOpened || Door->Open;
-        Chased = ChaserStateName(World, Chaser) == "chase"_id || Session.GameStateName() == "Caught";
+        Chased = ChaserStateName(World, Chaser) == "chase"_id || GameStateName(Session) == "Caught";
     }
     CHECK(DoorOpened);
     CHECK(Chased);
@@ -927,7 +862,7 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -984,7 +919,7 @@ TEST_CASE(
     for (i32 Frame = 0; Frame < 20 * 60 && !Caught; ++Frame) {
         Session.Step(1);
         Reopened = Reopened || IsDoorOpen(World, Door);
-        Caught = Session.GameStateName() == "Caught";
+        Caught = GameStateName(Session) == "Caught";
         CaughtBeforeReopened = CaughtBeforeReopened || (Caught && !Reopened);
     }
     INFO("chaser at " << PositionOf(World, Chaser).X << ", " << PositionOf(World, Chaser).Z);
@@ -998,7 +933,7 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -1019,7 +954,7 @@ TEST_CASE(
         const core::WorldPosition64 At = PositionOf(World, Chaser);
         NearestM = std::min(NearestM, std::hypot(At.X - WardrobeX, At.Z - WardrobeInsideZ));
         REQUIRE_FALSE(IsDoorOpen(World, Door));
-        REQUIRE(Session.GameStateName() == "Playing");
+        REQUIRE(GameStateName(Session) == "Playing");
     }
     CHECK(NearestM < 2.0);
     CHECK(ChaserStateName(World, Chaser) == "patrol"_id);
@@ -1030,9 +965,9 @@ TEST_CASE(
     "[horror_sample][game_project]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
-    Session.StartRound();
+    StartRound(Session);
     world::World& World = Session.Engine.GetWorld();
     const auto Find = [&World](const char* Name) {
         const world::EntityId Entity = World.FindEntityByName(Name);
@@ -1049,7 +984,7 @@ TEST_CASE(
     REQUIRE(UseAt(Session, Find("BarDoor"), 0.0, 1.2, -4.0));
     REQUIRE(RunTo(Session, 0.0, -2.0));
     REQUIRE(UseAt(Session, Find("OfficeKeyItem"), 0.0, 0.85, -1.0));
-    CHECK(Session.GameState()["chasers"].Size() == 1u);
+    CHECK(GameState(Session)["chasers"].Size() == 1u);
     REQUIRE(RunTo(Session, 0.0, -5.0));
     REQUIRE(RunTo(Session, -9.0, -5.0));
     REQUIRE(UseAt(Session, Find("OfficeDoor"), -9.0, 1.2, -6.0));
@@ -1077,7 +1012,7 @@ TEST_CASE(
     REQUIRE(UseAt(Session, Find("LoadingDockDoor"), -18.0, 1.2, 3.0));
     CHECK_FALSE(RunTo(Session, -20.0, 3.0));  // Escaping ends play on the way.
 
-    const core::Json End = Session.GameState();
+    const core::Json End = GameState(Session);
     INFO("game state: " << core::ToCompactJsonText(End));
     CHECK(End["state"] == "Escaped");
     const auto* Memos = World.TryGet<games::horror_sample::MemoLogComponent>(FindPlayerCharacter(World));
@@ -1087,7 +1022,7 @@ TEST_CASE(
     // The ending video's end (or Esc) sends horror.ending_done; a headless run has no screens to send it.
     World.SendRequest(gameplay::UiActionRequest{.Action = "horror.ending_done"_id});
     Session.Step(4);
-    CHECK(Session.GameStateName() == "Title");
+    CHECK(GameStateName(Session) == "Title");
 }
 
 TEST_CASE(
@@ -1097,7 +1032,7 @@ TEST_CASE(
     "[horror_sample][game_project][slow]"
 ) {
     using namespace plana;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -1159,14 +1094,14 @@ TEST_CASE(
     REQUIRE(RunTo(Session, LinenWardrobeX, LinenWardrobeFrontZ));
     REQUIRE(RunTo(Session, LinenWardrobeX, LinenWardrobeInsideZ));
     REQUIRE(Shut(WardrobeDoor));
-    REQUIRE(Session.GameStateName() == "Playing");
+    REQUIRE(GameStateName(Session) == "Playing");
 
     bool CameIn = false;
     bool Searched = false;
     bool Patrolling = false;
     for (i32 Frame = 0; Frame < 40 * 60 && !Patrolling; ++Frame) {
         Session.Step(1);
-        REQUIRE(Session.GameStateName() == "Playing");
+        REQUIRE(GameStateName(Session) == "Playing");
         REQUIRE_FALSE(IsDoorOpen(World, WardrobeDoor));
         CameIn = CameIn || PositionOf(World, Chaser).Z < InRoomZ;
         const core::StringId State = ChaserStateName(World, Chaser);
@@ -1184,7 +1119,7 @@ TEST_CASE(
         LeftRoom = PositionOf(World, Chaser).Z > CorridorZ - 0.5;
     }
     CHECK(LeftRoom);
-    CHECK(Session.GameStateName() == "Playing");
+    CHECK(GameStateName(Session) == "Playing");
 }
 
 namespace {
@@ -1202,7 +1137,9 @@ struct ChaserFrame {
 
 [[nodiscard]] std::vector<ChaserFrame> RecordChaser(plana::u32 WorkerThreads) {
     using namespace plana;
-    SampleSession Session{WorkerThreads};
+    runtime::RuntimeConfig Config = MakeSampleConfig();
+    Config.WorkerThreads = WorkerThreads;
+    SampleSession Session{Config};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -1278,7 +1215,7 @@ TEST_CASE(
 ) {
     using namespace plana;
     using games::horror_sample::HorrorHudResource;
-    SampleSession Session;
+    SampleSession Session{MakeSampleConfig()};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const auto Hud = [&]() -> const HorrorHudResource& {
@@ -1288,7 +1225,7 @@ TEST_CASE(
     };
     const world::EntityId Memo = World.FindEntityByName("FrontDeskMemoItem");
     REQUIRE(Memo.IsValid());
-    Session.StartRound();
+    StartRound(Session);
     CHECK_FALSE(Hud().PromptShown);
     CHECK(Hud().Keys.empty());
 
@@ -1410,7 +1347,7 @@ TEST_CASE(
         return *Door;
     };
     {
-        SampleSession Session(2, Saves.Path);
+        SampleSession Session{MakeSampleConfig(Saves.Path)};
         REQUIRE(Session.Initialized);
         world::World& World = Session.Engine.GetWorld();
         const world::EntityId Character = FindPlayerCharacter(World);
@@ -1419,7 +1356,7 @@ TEST_CASE(
             REQUIRE(Entity.IsValid());
             return Entity;
         };
-        Session.StartRound();
+        StartRound(Session);
         REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, Find("OfficeKeyItem")));
         PressInteract(Session);
         REQUIRE(std::filesystem::exists(Saves.Path / "checkpoint.save.json"));
@@ -1442,13 +1379,13 @@ TEST_CASE(
         CHECK(DoorOf(World, "OfficeDoor").Open);
     }
 
-    SampleSession Session(2, Saves.Path);
+    SampleSession Session{MakeSampleConfig(Saves.Path)};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
-    CHECK(Session.GameStateName() == "Title");
+    CHECK(GameStateName(Session) == "Title");
     World.SendRequest(gameplay::LoadGameRequest{.Slot = games::horror_sample::CheckpointSlot});
     Session.Step(60);
-    const core::Json Loaded = Session.GameState();
+    const core::Json Loaded = GameState(Session);
     INFO("game state after loading: " << core::ToCompactJsonText(Loaded));
     CHECK(Loaded["state"] == "Playing");
     CHECK(Loaded["chasers"].Size() == 1u);
@@ -1474,7 +1411,7 @@ TEST_CASE(
     using namespace plana;
     // Within the catch distance the round ends on the tick the key is taken, just outside it soon after.
     for (const f64 ChaserAwayM : {1.1, 1.6}) {
-        SampleSession Session;
+        SampleSession Session{MakeSampleConfig()};
         REQUIRE(Session.Initialized);
         world::World& World = Session.Engine.GetWorld();
         const world::EntityId Chaser = BringChaser(Session);
@@ -1508,18 +1445,18 @@ TEST_CASE(
         Session.Step(1);
         INFO("chaser " << ChaserAwayM << " m away");
         REQUIRE_FALSE(World.IsAlive(Key));
-        for (i32 Tick = 0; Tick < 240 && Session.GameStateName() != "Caught"; ++Tick) {
+        for (i32 Tick = 0; Tick < 240 && GameStateName(Session) != "Caught"; ++Tick) {
             Session.Step(1);
         }
-        REQUIRE(Session.GameStateName() == "Caught");
+        REQUIRE(GameStateName(Session) == "Caught");
 
         Session.Step(150);
-        CHECK(Session.GameStateName() == "Playing");
+        CHECK(GameStateName(Session) == "Playing");
         const world::EntityId Again = World.FindEntityByName("Chaser");
         REQUIRE(Again.IsValid());
         CHECK(PositionOf(World, Again).DistanceTo(ChaserStart) < 3.0);
         Session.Step(120);
-        CHECK(Session.GameStateName() == "Playing");
+        CHECK(GameStateName(Session) == "Playing");
     }
 }
 
@@ -1575,7 +1512,7 @@ TEST_CASE(
 ) {
     using namespace plana;
     const test::ScopedTemporaryDirectory Saves("plana_horror_reveal");
-    SampleSession Session(2, Saves.Path);
+    SampleSession Session{MakeSampleConfig(Saves.Path)};
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -1585,7 +1522,7 @@ TEST_CASE(
     REQUIRE(Start.IsValid());
     REQUIRE(RevealCamera.IsValid());
     REQUIRE(PlayerCamera.IsValid());
-    Session.StartRound();
+    StartRound(Session);
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, World.FindEntityByName("OfficeKeyItem")));
     Session.Step(1, {{"actions", {"interact"}}});
     Session.Step(30);
@@ -1626,7 +1563,7 @@ TEST_CASE(
 
     World.SendRequest(gameplay::LoadGameRequest{.Slot = games::horror_sample::CheckpointSlot});
     Session.Step(30);
-    REQUIRE(Session.GameStateName() == "Playing");
+    REQUIRE(GameStateName(Session) == "Playing");
     const auto* Loaded = World.TryGet<world::SequencePlayerRuntimeComponent>(World.FindEntityByName("ChaserStart"));
     CHECK((Loaded == nullptr || !Loaded->IsRunning()));
 }

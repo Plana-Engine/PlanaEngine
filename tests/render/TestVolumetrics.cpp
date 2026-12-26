@@ -715,7 +715,7 @@ TEST_CASE("Fog in front of an object does not depend on where the camera looks",
         Scene.PostProcess.AutoExposureEnabled = false;
         Scene.PostProcess.Bloom.Enabled = false;
         Scene.Environment.SunIntensity = 0.0f;
-        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Environment.SkyIntensity = 0.0f;
         Scene.Environment.SkyZenithColor = core::Vec3{0.0f};
         Scene.Environment.SkyHorizonColor = core::Vec3{0.0f};
         Scene.Environment.GroundColor = core::Vec3{0.0f};
@@ -781,7 +781,7 @@ TEST_CASE("The glow of a lamp in fog does not flicker", "[render][volumetrics]")
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.Environment.SkyZenithColor = core::Vec3{0.0f};
     Scene.Environment.SkyHorizonColor = core::Vec3{0.0f};
     Scene.Environment.GroundColor = core::Vec3{0.0f};
@@ -838,7 +838,7 @@ TEST_CASE("Evenly lit fog has no bright spots", "[render][volumetrics]") {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.5f;
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.Environment.SkyZenithColor = core::Vec3{0.0f};
     Scene.Environment.SkyHorizonColor = core::Vec3{0.0f};
     Scene.Environment.GroundColor = core::Vec3{0.0f};

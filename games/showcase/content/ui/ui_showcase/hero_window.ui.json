@@ -922,6 +922,7 @@
     {
       "name": "level_up",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "hero_plate"
         },
@@ -934,9 +935,6 @@
           "justify_content": "Center",
           "margin_top": "34px",
           "width": "520px"
-        },
-        "Panel": {
-          "style": "hero_plate"
         },
         "UiAction": {
           "name": "ui_showcase.level_hero_up"
@@ -1245,6 +1243,7 @@
     {
       "name": "equip",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "hero_plate"
         },
@@ -1257,9 +1256,6 @@
           "justify_content": "Center",
           "margin_top": "34px",
           "width": "520px"
-        },
-        "Panel": {
-          "style": "hero_plate"
         },
         "UiAction": {
           "name": "ui_showcase.equip_hero_gear"
@@ -1514,6 +1510,7 @@
     {
       "name": "learn",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "hero_plate"
         },
@@ -1526,9 +1523,6 @@
           "justify_content": "Center",
           "margin_top": "34px",
           "width": "520px"
-        },
-        "Panel": {
-          "style": "hero_plate"
         },
         "UiAction": {
           "name": "ui_showcase.learn_hero_skill"

@@ -18,8 +18,8 @@ const core::TypeDescriptor& UiActionRequest::DescribeType() {
         core::TypeBuilder<UiActionRequest>("A UI button asks the game for an action")
             .Field("Action", &UiActionRequest::Action)
             .Describe("A name the game registered")
-            .Field("Input", &UiActionRequest::Input)
-            .Describe("Slider value, Checkbox 1 or 0, Dropdown option index, or TextInput 1 when its editing ends")
+            .Field("Value", &UiActionRequest::Value)
+            .Describe("What the player set the control to")
             .Field("Text", &UiActionRequest::Text)
             .Describe("A TextInput's text")
             .Field("Item", &UiActionRequest::Item)
@@ -35,8 +35,8 @@ const core::TypeDescriptor& UiActionMessage::DescribeType() {
         core::TypeBuilder<UiActionMessage>("A UI button asked the game for an action this tick")
             .Field("Action", &UiActionMessage::Action)
             .Describe("A name the game registered")
-            .Field("Input", &UiActionMessage::Input)
-            .Describe("Slider value, Checkbox 1 or 0, Dropdown option index, or TextInput 1 when its editing ends")
+            .Field("Value", &UiActionMessage::Value)
+            .Describe("What the player set the control to")
             .Field("Text", &UiActionMessage::Text)
             .Describe("A TextInput's text")
             .Field("Item", &UiActionMessage::Item)
@@ -100,7 +100,7 @@ void RelayUiActions(UiActionWorld& World) {
         World.WriteMessage(
             UiActionMessage{
                 .Action = Request.Action,
-                .Input = Request.Input,
+                .Value = Request.Value,
                 .Text = Request.Text,
                 .Item = Request.Item,
                 .List = Request.List,

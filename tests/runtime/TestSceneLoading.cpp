@@ -39,7 +39,7 @@ runtime::RuntimeConfig InRealTime(runtime::RuntimeConfig Config) {
 }
 
 core::Json InspectLoading(const runtime::Runtime& Engine) {
-    return *test::ValueOf(Engine.InspectEngineState("runtime")).Find("scene_loading");
+    return *test::ValueOf(Engine.InspectSubsystem("runtime")).Find("scene_loading");
 }
 
 std::string StageOf(const runtime::Runtime& Engine) {
@@ -64,11 +64,11 @@ void StepUntilShown(runtime::Runtime& Engine) {
 }
 
 void StepTicks(runtime::Runtime& Engine, u64 Ticks) {
-    const u64 End = Engine.GetStats().SimTicksExecuted + Ticks;
+    const u64 End = Engine.GetSimTick() + Ticks;
     StepWhile(Engine, [&] {
-        return Engine.GetStats().SimTicksExecuted < End;
+        return Engine.GetSimTick() < End;
     });
-    REQUIRE(Engine.GetStats().SimTicksExecuted >= End);
+    REQUIRE(Engine.GetSimTick() >= End);
 }
 
 usize CountReady(const runtime::Runtime& Engine) {
@@ -90,28 +90,28 @@ TEST_CASE("No tick runs until everything a scene names has loaded", "[runtime][s
     i32 Frames = 0;
     StepWhile(Engine, [&] {
         const bool Waiting = StageOf(Engine) == "AwaitsFirstTick";
-        CHECK(Engine.GetStats().SimTicksExecuted == (Waiting ? 0u : 1u));
+        CHECK(Engine.GetSimTick() == (Waiting ? 0u : 1u));
         Frames += Waiting ? 1 : 0;
         return Waiting;
     });
     CHECK(Frames > 1);
-    CHECK(Engine.GetStats().SimTicksExecuted == 1u);
+    CHECK(Engine.GetSimTick() == 1u);
     const core::Json Loading = InspectLoading(Engine);
     // The character is named as a whole model, which stands for its meshes, their materials and textures.
     CHECK(test::ValueOf(Loading.Find("assets")->AsU64()) > 20u);
     CHECK(Loading.Find("loaded_assets")->AsU64() == Loading.Find("assets")->AsU64());
 
     StepUntilShown(Engine);
-    CHECK(Engine.GetStats().SimTicksExecuted == 1u);
+    CHECK(Engine.GetSimTick() == 1u);
     CHECK(Assets.GetPendingAsyncCount() == 0u);
     // Named by a material, which a mesh names, which the scene names.
     CHECK(test::ValueOf(Assets.Inspect().Find("alive_textures")->AsU64()) > 0u);
 
     StepTicks(Engine, 2);
     REQUIRE(Engine.LoadScene(SandboxScene));
-    const u64 Before = Engine.GetStats().SimTicksExecuted;
+    const u64 Before = Engine.GetSimTick();
     StepUntilShown(Engine);
-    CHECK(Engine.GetStats().SimTicksExecuted == Before + 1u);
+    CHECK(Engine.GetSimTick() == Before + 1u);
 }
 
 TEST_CASE("A paused scene and one that counts time in ticks are not held", "[runtime][scene][loading]") {
@@ -121,7 +121,7 @@ TEST_CASE("A paused scene and one that counts time in ticks are not held", "[run
         REQUIRE(Engine.Initialize(InRealTime(test::MakeHeadlessConfig("plana-loading-paused", LookdevScene))));
         Engine.SetSimulationPaused(true);
         StepWhile(Engine, [&] {
-            return Engine.GetStats().SimTicksExecuted == 0u;
+            return Engine.GetSimTick() == 0u;
         });
         CHECK(StageOf(Engine) == "Shown");
         CHECK(InspectLoading(Engine).Find("assets")->AsU64() == 0u);
@@ -129,7 +129,7 @@ TEST_CASE("A paused scene and one that counts time in ticks are not held", "[run
     SECTION("counting ticks") {
         REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-loading-ticks", LookdevScene)));
         REQUIRE(Engine.StepFrame());
-        CHECK(Engine.GetStats().SimTicksExecuted == 1u);
+        CHECK(Engine.GetSimTick() == 1u);
         CHECK(StageOf(Engine) == "Shown");
     }
 }
@@ -143,7 +143,7 @@ TEST_CASE("An asset that is missing does not hold the scene", "[runtime][scene][
     Engine.GetWorld().AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
         core::MeshPath(core::PathText{"engine://models/not_there/mesh_0"});
     StepUntilShown(Engine);
-    CHECK(Engine.GetStats().SimTicksExecuted == 1u);
+    CHECK(Engine.GetSimTick() == 1u);
 }
 
 TEST_CASE("The loading screen shows between ticks only", "[runtime][scene][loading][ui]") {
@@ -213,7 +213,7 @@ TEST_CASE("A play that began with a loading screen replays to the same end", "[r
     REQUIRE(Engine.LoadScene("game://scenes/third_person_sample.scene.json"));
     StepTicks(Engine, 90);
 
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
     REQUIRE(Engine.StartReplay(*Recording, -1.0));
     StepWhile(Engine, [&] {

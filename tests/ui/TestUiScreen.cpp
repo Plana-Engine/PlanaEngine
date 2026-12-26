@@ -70,7 +70,7 @@ constexpr std::string_view TitleName = "title";
 constexpr std::string_view BodyName = "body";
 
 struct PurposeListResource {
-    static constexpr std::string_view ResourceName = "PurposeList";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<std::string> Items{"one"};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -117,6 +117,8 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
         R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "BackgroundColor": {}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Panel": {"style": "x"}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Text": {"key": "a"}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [
+            {"name": "a", "components": {"Node": {}, "Button": {"style": "button"}, "Panel": {"style": "panel"}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [
             {"name": "twin", "components": {"Node": {}}},

@@ -36,20 +36,20 @@ public:
     }
 
 private:
-    friend class JobSystem;
+    friend class JobPool;
     std::shared_ptr<JobCounter> Counter;
 };
 
-class JobSystem {
+class JobPool {
 public:
-    static constexpr std::string_view ServiceName = "JobSystem";
+    static constexpr std::string_view ServiceName = "JobPool";
     static constexpr bool OutsideSimulation = true;
 
-    JobSystem() = default;
-    ~JobSystem();
+    JobPool() = default;
+    ~JobPool();
 
-    JobSystem(const JobSystem&) = delete;
-    JobSystem& operator=(const JobSystem&) = delete;
+    JobPool(const JobPool&) = delete;
+    JobPool& operator=(const JobPool&) = delete;
 
     void Initialize(u32 RequestedWorkers = 0);
     void Shutdown();
@@ -65,25 +65,20 @@ public:
     JobHandle Dispatch(std::function<void()> Job);
     JobHandle DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobBody);
 
-    JobHandle ParallelForRange(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFunction);
+    JobHandle DispatchRanges(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFunction);
 
     template <typename Function>
         requires std::invocable<Function, u32, u32>
-    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Function&& RangeFunction) {
-        return ParallelForRange(
-            ItemCount,
-            GrainSize,
-            std::function<void(u32, u32)>(std::forward<Function>(RangeFunction))
-        );
+    void ParallelFor(u32 ItemCount, u32 GrainSize, Function&& RangeFunction) {
+        Wait(DispatchRanges(ItemCount, GrainSize, std::ref(RangeFunction)));
     }
 
     template <typename Function>
         requires(std::invocable<Function, u32> && !std::invocable<Function, u32, u32>)
-    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Function&& ItemFunction) {
-        auto SharedFunction = std::make_shared<std::decay_t<Function>>(std::forward<Function>(ItemFunction));
-        return ParallelForRange(ItemCount, GrainSize, [SharedFunction](u32 Begin, u32 End) {
+    void ParallelFor(u32 ItemCount, u32 GrainSize, Function&& ItemFunction) {
+        ParallelFor(ItemCount, GrainSize, [&ItemFunction](u32 Begin, u32 End) {
             for (u32 Index = Begin; Index < End; ++Index) {
-                (*SharedFunction)(Index);
+                ItemFunction(Index);
             }
         });
     }
@@ -119,7 +114,7 @@ private:
 
     mutable std::mutex WakeMutex;
     std::condition_variable WorkerWakeCondition;
-    std::condition_variable CompletionCondition;
+    std::condition_variable WaiterWakeCondition;
 
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingJobs{false};

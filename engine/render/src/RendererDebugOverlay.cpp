@@ -181,9 +181,9 @@ void Renderer::ImplState::AddUiPasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             if (ViewportCompositionMode) {
                 Builder.ReadTexture(*F.ViewportColor);
-                Builder.WriteClearedColor(Targets.SceneColor, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
+                Builder.WriteClearedColor(Targets.WindowColor, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
             } else {
-                Builder.WriteOverColor(Targets.SceneColor);
+                Builder.WriteOverColor(Targets.WindowColor);
             }
         },
         [this, &F, &GameUi, &ToolsUi](rhi::CommandList& PassCommand) {

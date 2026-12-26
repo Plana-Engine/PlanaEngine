@@ -154,17 +154,28 @@ TEST_CASE("Injected text reaches TakeTextInput only while text input is on", "[p
     plana::platform::Platform Headless;
     REQUIRE(Headless.Initialize(plana::platform::PlatformConfig{}));
     Headless.InjectTextInput("ignored");
-    CHECK(Headless.TakeTextInput().Typed.empty());
+    CHECK(Headless.TakeTextInput().Edits.empty());
 
-    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .AreaSizePixels = {10.0f, 10.0f}});
+    Headless.SetTextInput(plana::platform::TextInputState{.On = true, .AreaSizePixels = {10.0f, 10.0f}});
     Headless.InjectTextInput("sun");
     Headless.InjectTextInput("light");
-    CHECK(Headless.TakeTextInput().Typed == "sunlight");
-    CHECK(Headless.TakeTextInput().Typed.empty());
+    const plana::platform::TextInputFrame Typed = Headless.TakeTextInput();
+    REQUIRE(Typed.Edits.size() == 1u);
+    CHECK(Typed.Edits[0].Typed == "sunlight");
+    CHECK(Headless.TakeTextInput().Edits.empty());
+
+    // What follows Enter waits, because Enter may send the text or leave the field.
+    Headless.InjectTextInput("a");
+    Headless.InjectTextEditKey(plana::platform::KeyCode::Backspace);
+    Headless.InjectTextInput("b");
+    Headless.InjectTextEditKey(plana::platform::KeyCode::Enter);
+    Headless.InjectTextInput("c");
+    CHECK(Headless.TakeTextInput().Edits.size() == 4u);
+    CHECK(Headless.TakeTextInput().Edits.size() == 1u);
 
     Headless.InjectTextInput("stale");
-    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .DropComposition = true});
-    CHECK(Headless.TakeTextInput().Typed.empty());
+    Headless.SetTextInput(plana::platform::TextInputState{.On = true, .DropComposition = true});
+    CHECK(Headless.TakeTextInput().Edits.empty());
     Headless.Shutdown();
 }
 

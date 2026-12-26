@@ -122,13 +122,13 @@ TEST_CASE("Node JSON keys come from the C++ names and lengths patch as UiLength 
     core::Json Patch = core::Json::MakeObject();
     Patch["width"] = std::string("25%");
     Patch["padding_left"] = std::string("8px");
-    Patch["border_top_pixels"] = 2.0;
+    Patch["border_pixels"] = 2.0;
     Patch["flex_direction"] = std::string("Column");
     Patch["flex_grow_factor"] = 1.0;
     REQUIRE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Patch, core::FieldFilter::All));
     CHECK(Node.Width == ui::UiLength::Percent(25.0f));
     CHECK(Node.Padding.Left == ui::UiLength::Px(8.0f));
-    CHECK(Node.Border.TopPixels == 2.0f);
+    CHECK(Node.BorderPixels == 2.0f);
     CHECK(Node.FlexDirection == ui::UiFlexDirection::Column);
     CHECK(Node.FlexGrowFactor == 1.0f);
 
@@ -230,7 +230,7 @@ TEST_CASE("UI draw list: shown nodes with a color, in ZIndex order, hidden and u
     const world::EntityId Root = Test.Spawn(FullScreenColumn(0.0f));
     ui::NodeComponent Box{};
     Box.Height = ui::UiLength::Px(100.0f);
-    Box.Border = {.LeftPixels = 4.0f, .RightPixels = 4.0f, .TopPixels = 4.0f, .BottomPixels = 4.0f};
+    Box.BorderPixels = 4.0f;
     Box.BorderRadiusPixels = core::Vec4{8.0f};
     const world::EntityId Upper = Test.Spawn(Box, Root);
     const world::EntityId Lower = Test.Spawn(Box, Root);

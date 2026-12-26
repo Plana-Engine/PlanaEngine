@@ -96,7 +96,7 @@ core::Result<void> UiVideoPlayers::Start(Player& Playing, bool Loop) {
 }
 
 // The sound is the clock of the picture.
-u64 UiVideoPlayers::AdvanceClock(Player& Playing, const ui::UiVideoShow& Shown) {
+u64 UiVideoPlayers::AdvanceClock(Player& Playing, const ui::UiVideoPlayOptions& Shown) {
     const u64 Cursor = Audio.GetStreamCursorFrames(Playing.Sound);
     if (Cursor < Playing.LastCursorFrames) {
         Playing.Decoder->Restart();
@@ -130,7 +130,7 @@ core::Result<void> UiVideoPlayers::ShowPictureAt(Player& Playing, u64 TimeMicros
     return {};
 }
 
-std::optional<ui::UiVideoFrame> UiVideoPlayers::Show(const ui::UiVideoShow& Shown) {
+std::optional<ui::UiVideoFrame> UiVideoPlayers::Show(const ui::UiVideoPlayOptions& Shown) {
     const auto [Found, IsNew] = Players.try_emplace(Shown.NodeKey);
     Player& Playing = Found->second;
     const bool Starts = IsNew || Playing.Video != Shown.Video;

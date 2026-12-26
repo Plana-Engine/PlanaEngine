@@ -39,7 +39,7 @@ void PlayFrames(runtime::Runtime& Engine, u64 FirstFrame, u64 Count) {
         Frame.SetKeyDown(platform::KeyCode::KeyW, Index >= 10u);
         Frame.SetKeyDown(platform::KeyCode::LeftShift, Index >= 50u && Index < 90u);
         Frame.SetKeyDown(platform::KeyCode::Space, Index == 70u);
-        Frame.MoveAxis = core::Vec2{Index >= 30u ? 0.4f : 0.0f, 0.0f};
+        Frame.InjectedMove = core::Vec2{Index >= 30u ? 0.4f : 0.0f, 0.0f};
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrames(1) == 1u);
     }
@@ -162,7 +162,7 @@ TEST_CASE(
     "[runtime][replay][rewind][agent][slow]"
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -240,7 +240,7 @@ TEST_CASE(
 
 TEST_CASE("Rewind refuses before any game time has passed", "[runtime][rewind][agent]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     agent::EditorCommandRegistry Commands(Session.Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -260,7 +260,7 @@ TEST_CASE(
     "[runtime][replay][rewind][snapshot][slow]"
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     const f64 TickSec = Engine.GetConfig().GetFixedTimestepSec();
@@ -317,7 +317,7 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const auto RewindAfterPlay = [](runtime::InputRecordingMode Recording) {
-        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, Recording);
+        test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick, Recording);
         REQUIRE(Session.Initialized);
         runtime::Runtime& Engine = Session.Engine;
         PlayFrames(Engine, 0, 240);
@@ -435,7 +435,7 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
     const test::ScopedConsoleSilence ConsoleSilence;
     const auto Recording =
         GENERATE(runtime::InputRecordingMode::InputOnly, runtime::InputRecordingMode::InputAndKeyframes);
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, Recording);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick, Recording);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     const f64 TickSec = Engine.GetConfig().GetFixedTimestepSec();
@@ -481,7 +481,7 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
     }
     SECTION("in the recording that goes on from there") {
         Seek();
-        const core::Result<core::Json> Built = Engine.BuildInputRecording();
+        const core::Result<core::Json> Built = Engine.BuildReplay();
         REQUIRE(Built);
         const core::Json& Changes = (*Built)["repeated_changes"];
         REQUIRE(Changes.Size() == 1u);

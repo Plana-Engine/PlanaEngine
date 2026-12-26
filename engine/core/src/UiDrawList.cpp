@@ -16,15 +16,15 @@ public:
         , Sin(std::sin(InTransform.Rotation.Value))
         , Identity(
               InTransform.Rotation.Value == 0.0f && InTransform.Scale == Vec2{1.0f, 1.0f} &&
-              InTransform.From == InTransform.To
+              InTransform.Pivot == InTransform.PivotPosition
           ) {}
 
     [[nodiscard]] Vec2 Apply(Vec2 Point) const noexcept {
         if (Identity) {
             return Point;
         }
-        const Vec2 Scaled = Transform.Scale * (Point - Transform.From);
-        return Transform.To + Vec2{(Scaled.x * Cos) - (Scaled.y * Sin), (Scaled.x * Sin) + (Scaled.y * Cos)};
+        const Vec2 Scaled = Transform.Scale * (Point - Transform.Pivot);
+        return Transform.PivotPosition + Vec2{(Scaled.x * Cos) - (Scaled.y * Sin), (Scaled.x * Sin) + (Scaled.y * Cos)};
     }
 
 private:
@@ -65,8 +65,8 @@ void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
     const u32 Color = Options.FillColorRgba8;
     const VertexPlacer Turn(
         UiDrawTransform{
-            .From = Min + (Options.Rect.Size * 0.5f),
-            .To = Min + (Options.Rect.Size * 0.5f),
+            .Pivot = Min + (Options.Rect.Size * 0.5f),
+            .PivotPosition = Min + (Options.Rect.Size * 0.5f),
             .Rotation = Options.Rect.Rotation,
         }
     );

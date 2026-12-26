@@ -30,6 +30,7 @@
     {
       "name": "help_window",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_popup"
         },
@@ -37,11 +38,8 @@
           "parent": "help_layer"
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [6, 6, 6, 6],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "flex_direction": "Column",
           "height": "640px",
           "max_height": "94%",
@@ -51,8 +49,17 @@
           "padding_right": "10px",
           "width": "900px"
         },
-        "Panel": {
-          "style": "editor_popup"
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.window_left",
+              "to": "Node.left"
+            },
+            {
+              "from": "EditorShell.window_top",
+              "to": "Node.top"
+            }
+          ]
         }
       }
     },
@@ -91,6 +98,7 @@
     {
       "name": "help_close",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -103,9 +111,6 @@
           "height": "22px",
           "justify_content": "Center",
           "width": "26px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.window_close"
@@ -183,6 +188,7 @@
     {
       "name": "help_keys",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -195,9 +201,6 @@
           "flex_shrink_factor": 0,
           "height": "24px",
           "justify_content": "Center"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.preferences_open"

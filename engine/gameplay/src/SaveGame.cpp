@@ -200,14 +200,30 @@ void DropUnknownComponents(core::Json& Components, const world::World& Target, s
     return {Dropped.begin(), Dropped.end()};
 }
 
-// Engine state: what only systems write, which a Fast Restart puts back apart from the rest.
-void SplitEngineState(const core::Json& Components, const world::World& Target, SaveGameContents::Entity& OutEntry) {
-    OutEntry.Components = core::Json::MakeObject();
-    OutEntry.EngineState = core::Json::MakeObject();
+[[nodiscard]] bool SavesEngineState(const world::IComponentPool& Pool, SaveScope Scope) {
+    return Pool.HasWriteOwner() && (Scope == SaveScope::FastRestart || Pool.GetTypeDescriptor().SavedInGame);
+}
+
+// Engine state: what only systems write, which is put back apart from the rest.
+[[nodiscard]] core::Result<void> SplitEngineState(
+    const core::Json& Components,
+    const world::World& Target,
+    SaveScope Scope,
+    SaveGameContents::Entity& OutEntry
+) {
     for (const auto& [Name, Fields] : Components.Members()) {
         const world::IComponentPool* const Pool = Target.FindPoolByName(Name);
-        (Pool != nullptr && Pool->HasWriteOwner() ? OutEntry.EngineState : OutEntry.Components)[Name] = Fields;
+        if (Pool == nullptr || !SavesEngineState(*Pool, Scope)) {
+            OutEntry.Components[Name] = Fields;
+            continue;
+        }
+        if (core::Result<void> Checked = Pool->ValidatePatchJson(world::EntityId{}, Fields, core::FieldFilter::All);
+            !Checked) {
+            return Checked;
+        }
+        OutEntry.EngineState[Name] = Fields;
     }
+    return {};
 }
 
 [[nodiscard]] core::Result<core::Uuid> ReadUuid(std::string_view Path, std::string_view Text) {
@@ -224,7 +240,7 @@ void SplitEngineState(const core::Json& Components, const world::World& Target, 
     SaveGameContents& Contents
 ) {
     const core::FieldFilter Filter = GetSaveFieldFilter(Contents.Scope);
-    world::World Staging(Target.GetDeterministicSeed());
+    world::World Staging(Target.GetRandomSeed());
     Target.CloneRegisteredComponentsTo(Staging);
     Staging.SetPrefabs(Target.GetPrefabs());
     for (usize Index = 0; Index < EntitiesJson.Size(); ++Index) {
@@ -233,10 +249,11 @@ void SplitEngineState(const core::Json& Components, const world::World& Target, 
         std::string UuidText;
         SaveGameContents::Entity Entry;
         Entry.Components = core::Json::MakeObject();
+        Entry.EngineState = core::Json::MakeObject();
         core::JsonObjectReader Reader(EntryJson, Path);
         Reader.ReadRequired("uuid", UuidText);
         Reader.Read("name", Entry.Name);
-        const core::Json* const Components = Reader.Find("components");
+        const core::Json* const Components = Reader.Take("components");
         Reader.Read("spawned_at_runtime", Entry.SpawnedAtRuntime);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return Read;
@@ -246,8 +263,10 @@ void SplitEngineState(const core::Json& Components, const world::World& Target, 
             return core::Fail(std::move(Id).error());
         }
         Entry.Id = *Id;
-        if (Contents.Scope == SaveScope::FastRestart && Components != nullptr && Components->IsObject()) {
-            SplitEngineState(*Components, Target, Entry);
+        if (Components != nullptr && Components->IsObject()) {
+            if (core::Result<void> Split = SplitEngineState(*Components, Target, Contents.Scope, Entry); !Split) {
+                return core::Fail(std::move(Split).error().WithContext(Path));
+            }
         } else if (Components != nullptr) {
             Entry.Components = *Components;
         }
@@ -359,6 +378,12 @@ void SplitEngineState(const core::Json& Components, const world::World& Target, 
     core::Json Entities = core::Json::MakeArray();
     for (const world::EntityId Entity : SavedEntities) {
         core::Json Entry = Source.SerializeEntity(Entity, Filter);
+        for (const world::IComponentPool* const Pool : Source.GetEntityComponentPools(Entity)) {
+            if (Pool->GetTypeDescriptor().SavedInGame) {
+                Entry["components"][Pool->GetTypeDescriptor().Name] =
+                    Pool->SerializeEntityJson(Entity, core::FieldFilter::All).value_or(core::Json::MakeObject());
+            }
+        }
         if (Source.IsSpawnedAtRuntime(Entity)) {
             Entry["spawned_at_runtime"] = true;
         }
@@ -516,7 +541,7 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
         (*Root)["play_start_scene_edits"] = Run.PlayStartSceneEdits;
         (*Root)["unsaved_tuning"] = Run.UnsavedTuning;
         (*Root)["unsaved_particle_effects"] = Run.UnsavedParticleEffects;
-        (*Root)["unsaved_materials"] = Run.UnsavedMaterials;
+        (*Root)["unsaved_materials"] = Run.MaterialOverrides;
     }
     return Root;
 }
@@ -551,16 +576,16 @@ core::Result<SaveGameContents> SaveGameFromJson(
     Reader.Read("schema_version", Version);
     Reader.ReadRequired("scene", Scene);
     Reader.Read("game_state", StateName);
-    const core::Json* const Resources = Reader.Find("game_resources");
-    const core::Json* const Entities = Reader.Find("entities");
-    const core::Json* const Players = Reader.Find("players");
+    const core::Json* const Resources = Reader.Take("game_resources");
+    const core::Json* const Entities = Reader.Take("entities");
+    const core::Json* const Players = Reader.Take("players");
     Reader.Read("uuid_counter", Contents.UuidCounter);
     if (Scope == SaveScope::FastRestart) {
         Contents.Run.SceneEdits = core::Json::MakeObject();
         Contents.Run.PlayStartSceneEdits = core::Json::MakeObject();
         Contents.Run.UnsavedTuning = core::Json::MakeObject();
         Contents.Run.UnsavedParticleEffects = core::Json::MakeObject();
-        Contents.Run.UnsavedMaterials = core::Json::MakeObject();
+        Contents.Run.MaterialOverrides = core::Json::MakeObject();
         Reader.Read("scope", ScopeText);
         Reader.Read("game_pause", PauseName);
         Reader.Read("tick", Contents.Run.Tick);
@@ -574,7 +599,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
         Reader.Read("play_start_scene_edits", Contents.Run.PlayStartSceneEdits);
         Reader.Read("unsaved_tuning", Contents.Run.UnsavedTuning);
         Reader.Read("unsaved_particle_effects", Contents.Run.UnsavedParticleEffects);
-        Reader.Read("unsaved_materials", Contents.Run.UnsavedMaterials);
+        Reader.Read("unsaved_materials", Contents.Run.MaterialOverrides);
     }
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());

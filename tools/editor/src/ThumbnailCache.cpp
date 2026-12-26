@@ -6,6 +6,7 @@
 #include <system_error>
 #include <utility>
 
+#include "ContentKind.h"
 #include "EditorShell.h"
 #include "EntityRows.h"
 #include "plana/core/AssetPath.h"
@@ -54,10 +55,8 @@ constexpr f64 LongestRenderMs = 180'000.0;
 
 std::string DescribeFileName(std::string_view Path) {
     std::string_view Name = FileName(Path);
-    for (const std::string_view Suffix : {core::PrefabFileSuffix, SceneFileSuffix, core::ParticleEffectFileSuffix}) {
-        if (Name.ends_with(Suffix)) {
-            Name.remove_suffix(Suffix.size());
-        }
+    if (const ContentKind* const Kind = FindContentKind(Name); Kind != nullptr) {
+        Name.remove_suffix(Kind->Suffix.size());
     }
     return std::string(Name);
 }
@@ -117,8 +116,8 @@ void ThumbnailCache::RetryFailed() {
     }
 }
 
-void ThumbnailCache::Update(std::span<const std::string> Wanted) {
-    bool Free = FinishRender();
+void ThumbnailCache::Update(std::span<const std::string> Wanted, bool MayRender) {
+    bool Free = FinishRender() && MayRender;
     for (const std::string& Name : Wanted) {
         const auto Found = Pictures.find(Name);
         if (Found == Pictures.end()) {
@@ -138,7 +137,7 @@ bool ThumbnailCache::FinishRender() {
     if (RenderProcess == nullptr) {
         return true;
     }
-    const std::optional<i32> ExitCode = RenderProcess->GetExitCode();
+    const std::optional<i32> ExitCode = RenderProcess->TryGetExitCode();
     const bool Hangs = !ExitCode.has_value() && RenderTimer.ElapsedMs() > LongestRenderMs;
     if (!ExitCode.has_value() && !Hangs) {
         return false;
@@ -199,7 +198,7 @@ void ThumbnailCache::StartRender(Picture& Entry) {
     Params["path"] = "capture/" + platform::PathToUtf8(ImagePath.filename());
     const core::Json Request{{"jsonrpc", "2.0"}, {"id", 1}, {"method", Source.Command}, {"params", std::move(Params)}};
     const bool OtherGame = !Source.OtherExecutable.empty();
-    platform::ProcessLaunchRequest Launch{
+    platform::ProcessLaunchOptions Launch{
         .ExecutablePath = OtherGame ? Source.OtherExecutable : Executable,
         .Arguments = {
             "--render",

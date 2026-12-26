@@ -34,14 +34,13 @@
 #include "plana/render/ProbeGiPlan.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/Renderer.h"
-#include "plana/render/ShaderInterop.h"
 #include "plana/render/ToneMapLut.h"
 #include "plana/render/TransparentOrder.h"
 
 namespace plana::render {
 
-static_assert(static_cast<u32>(asset::ShadingModelId::Toon) <= interop::InstanceOverrideModelMask);
-static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop::InstanceOverrideModelMask);
+static_assert(static_cast<u32>(asset::ShadingModelId::Toon) <= InstanceOverrideModelMask);
+static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= InstanceOverrideModelMask);
 
 struct ScreenReflectionTraceShape {
     u32 ResolutionDivisor = 1;
@@ -64,14 +63,11 @@ struct ScreenReflectionTraceShape {
     return {.ResolutionDivisor = 1, .StepCount = 0};
 }
 
-[[nodiscard]] inline bool IsRawVisualizationMode(u32 VisualizationMode) noexcept {
-    return VisualizationMode != interop::VisualizationModeLit &&
-        VisualizationMode != interop::VisualizationModeCsmCascades &&
-        VisualizationMode != interop::VisualizationModeLightingOnly &&
-        VisualizationMode != interop::VisualizationModeDetailLighting;
+[[nodiscard]] inline bool IsRawVisualizationMode(VisualizationMode Mode) noexcept {
+    return Mode != VisualizationMode::Lit && Mode != VisualizationMode::CsmCascades &&
+        Mode != VisualizationMode::LightingOnly && Mode != VisualizationMode::DetailLighting;
 }
 
-inline constexpr u32 FogFlagXyJitter = 1u << 2u;
 inline constexpr f32 FogLightResetThreshold = 0.1f;
 inline constexpr f32 FogEvenDepthM = 1.0f;
 
@@ -119,9 +115,9 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
     Command.DrawIndexed(Instance.IndexCount, Instance.CopyCount, Instance.FirstIndex, Instance.BaseVertex, 0);
 }
 
-[[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {
-    return ((InstanceFlags & interop::InstanceFlagDoubleSided) != 0u ? interop::MainViewDoubleSidedBit : 0u) |
-        ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
+[[nodiscard]] constexpr u32 MainBucketOf(u32 InstanceFlags) noexcept {
+    return ((InstanceFlags & InstanceFlagDoubleSided) != 0u ? MainBucketDoubleSidedBit : 0u) |
+        ((InstanceFlags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u);
 }
 
 struct CustomSurfacePassPipelines {

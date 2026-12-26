@@ -49,7 +49,7 @@ void ReadLookEnum(
 
 // A shorter list changes only its first numbers. A base or emissive color is always written whole.
 void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& Field, MaterialLook& Look) {
-    const core::Json* const Value = Reader.Find(Field.JsonKey);
+    const core::Json* const Value = Reader.Take(Field.JsonKey);
     if (Value == nullptr) {
         return;
     }
@@ -114,6 +114,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     SetFlag(MaterialToonFlags::FabricSheen, Look.FabricSheen);
     SetFlag(MaterialToonFlags::FaceFeatureMap, Look.FaceFeatureMap);
     Out.CustomParams = ToArray4(Look.CustomParams);
+    Out.ShadingShift = Look.ShadingShift;
     Out.ToonParams = ToArray4(Look.ToonParams);
     Out.ShadeColorFactor = {Look.ShadeColor.x, Look.ShadeColor.y, Look.ShadeColor.z, Out.ShadeColorFactor[3]};
     Out.OutlineColor = ToArray4(Look.OutlineColor);
@@ -160,7 +161,10 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("FabricSheen", &MaterialLook::FabricSheen)
             .Field("FaceFeatureMap", &MaterialLook::FaceFeatureMap)
             .Field("CustomParams", &MaterialLook::CustomParams)
-            .Describe("Toon: ShadingShift, ShadingToony, ShadeColor luminance, (reserved)")
+            .Describe("What each value does is up to the custom shader")
+            .Field("ShadingShift", &MaterialLook::ShadingShift)
+            .Range(-1.0, 1.0)
+            .Describe("Toon: higher is lit more")
             .Field("ToonParams", &MaterialLook::ToonParams)
             .Describe("Toon: OutlineWidthScale, RimScale, SpecularScale, ShadowScale")
             .Field("ShadeColor", &MaterialLook::ShadeColor)
@@ -231,6 +235,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .FabricSheen = HasFlag(MaterialToonFlags::FabricSheen),
         .FaceFeatureMap = HasFlag(MaterialToonFlags::FaceFeatureMap),
         .CustomParams = ToVec4(Description.CustomParams),
+        .ShadingShift = Description.ShadingShift,
         .ToonParams = ToVec4(Description.ToonParams),
         .ShadeColor = {Shade[0], Shade[1], Shade[2]},
         .OutlineColor = ToVec4(Description.OutlineColor),

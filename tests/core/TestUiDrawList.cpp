@@ -121,8 +121,8 @@ TEST_CASE("UiDrawTransform scales and turns about From and lands it on To", "[co
     CHECK(Identity.Apply(core::Vec2{3.0f, 4.0f}) == core::Vec2{3.0f, 4.0f});
 
     const core::UiDrawTransform Turn{
-        .From = core::Vec2{10.0f, 10.0f},
-        .To = core::Vec2{100.0f, 50.0f},
+        .Pivot = core::Vec2{10.0f, 10.0f},
+        .PivotPosition = core::Vec2{100.0f, 50.0f},
         .Scale = core::Vec2{2.0f, 2.0f},
         .Rotation = core::ToRadians(core::Degrees{90.0f}),
     };

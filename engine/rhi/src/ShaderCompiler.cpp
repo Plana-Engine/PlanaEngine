@@ -439,9 +439,9 @@ namespace {
     return Session;
 }
 
-// A request whose compiled shader is not in the cache.
+// A shader that is not in the cache.
 struct PendingCompile {
-    const ShaderCompileRequest* Request = nullptr;
+    const ShaderCompileOptions* Options = nullptr;
     CompiledShaderBlob* Result = nullptr;
     std::string VirtualPath;
     std::string_view SourceText;
@@ -451,7 +451,7 @@ struct PendingCompile {
     std::shared_ptr<const shader_cache::Entry> Entry;
 
     [[nodiscard]] auto ModuleKey() const {
-        return std::tie(Request->ModuleName, VirtualPath, SourceText, SearchPaths);
+        return std::tie(Options->ModuleName, VirtualPath, SourceText, SearchPaths);
     }
 };
 
@@ -479,14 +479,14 @@ struct LoadedModule {
     }
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
     Loaded->Module = Loaded->Session->loadModuleFromSourceString(
-        Compile.Request->ModuleName.c_str(),
+        Compile.Options->ModuleName.c_str(),
         Compile.VirtualPath.c_str(),
         std::string(Compile.SourceText).c_str(),
         DiagnosticsBlob.writeRef()
     );
     AppendBlobText(DiagnosticsBlob.get(), Loaded->Diagnostics);
     if (Loaded->Module == nullptr) {
-        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Compile.Request->ModuleName, Loaded->Diagnostics);
+        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Compile.Options->ModuleName, Loaded->Diagnostics);
     }
     return Loaded;
 }
@@ -494,14 +494,14 @@ struct LoadedModule {
 [[nodiscard]] Slang::ComPtr<slang::IComponentType> LinkProgram(
     slang::ISession& Session,
     slang::IModule& Module,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Options,
     std::string& Diagnostics
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
     Slang::ComPtr<slang::IEntryPoint> EntryPoint;
     const SlangResult EntryPointResult = Module.findAndCheckEntryPoint(
-        Request.EntryPoint.c_str(),
-        ToSlangStage(Request.Stage),
+        Options.EntryPoint.c_str(),
+        ToSlangStage(Options.Stage),
         EntryPoint.writeRef(),
         DiagnosticsBlob.writeRef()
     );
@@ -509,8 +509,8 @@ struct LoadedModule {
     if (SLANG_FAILED(EntryPointResult) || EntryPoint == nullptr) {
         PLANA_LOG_ERROR(
             "Slang entry point '{}' not found in '{}': {}",
-            Request.EntryPoint,
-            Request.ModuleName,
+            Options.EntryPoint,
+            Options.ModuleName,
             Diagnostics
         );
         return nullptr;
@@ -535,7 +535,7 @@ struct LoadedModule {
     const SlangResult LinkResult = Composite->link(LinkedProgram.writeRef(), DiagnosticsBlob.writeRef());
     AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
     if (SLANG_FAILED(LinkResult) || LinkedProgram == nullptr) {
-        PLANA_LOG_ERROR("Slang link failed ({}): {}", Request.ModuleName, Diagnostics);
+        PLANA_LOG_ERROR("Slang link failed ({}): {}", Options.ModuleName, Diagnostics);
         return nullptr;
     }
     return LinkedProgram;
@@ -543,7 +543,7 @@ struct LoadedModule {
 
 [[nodiscard]] bool ExtractSpirv(
     slang::IComponentType& LinkedProgram,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Options,
     CompiledShaderBlob& Result
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
@@ -553,7 +553,7 @@ struct LoadedModule {
     AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (SLANG_FAILED(CodeResult) || SpirvBlob == nullptr || SpirvBlob->getBufferSize() == 0 ||
         (SpirvBlob->getBufferSize() % sizeof(u32)) != 0) {
-        PLANA_LOG_ERROR("Slang SPIR-V codegen failed ({}): {}", Request.ModuleName, Result.Diagnostics);
+        PLANA_LOG_ERROR("Slang SPIR-V codegen failed ({}): {}", Options.ModuleName, Result.Diagnostics);
         return false;
     }
 
@@ -562,7 +562,7 @@ struct LoadedModule {
     std::memcpy(Result.SpirvWords.data(), SpirvBlob->getBufferPointer(), SpirvBlob->getBufferSize());
 
     const std::string ParsedEntryName = ExtractSpirvOpEntryPointName(Result.SpirvWords);
-    Result.Reflection.SpirvEntryPoint = ParsedEntryName.empty() ? Request.EntryPoint : ParsedEntryName;
+    Result.Reflection.SpirvEntryPoint = ParsedEntryName.empty() ? Options.EntryPoint : ParsedEntryName;
     return true;
 }
 
@@ -605,7 +605,7 @@ void CollectVertexInputs(slang::VariableLayoutReflection* EntryPointParam, Shade
 
 void ReflectProgramLayout(
     slang::IComponentType& LinkedProgram,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Options,
     CompiledShaderBlob& Result
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
@@ -624,7 +624,7 @@ void ReflectProgramLayout(
     if (EntryPointLayout == nullptr) {
         return;
     }
-    if (Request.Stage == ShaderStage::Compute) {
+    if (Options.Stage == ShaderStage::Compute) {
         std::array<SlangUInt, 3> GroupDimensions{1, 1, 1};
         EntryPointLayout->getComputeThreadGroupSize(3, GroupDimensions.data());
         Result.Reflection.ThreadGroupSize = {
@@ -640,7 +640,7 @@ void ReflectProgramLayout(
             continue;
         }
         ExtractParameterReflection(EntryPointParam, Result.Reflection);
-        if (Request.Stage == ShaderStage::Vertex) {
+        if (Options.Stage == ShaderStage::Vertex) {
             CollectVertexInputs(EntryPointParam, Result.Reflection);
         }
     }
@@ -660,11 +660,11 @@ struct CompileWorker {
         return {};
     }
     Slang::ComPtr<slang::IComponentType> LinkedProgram =
-        LinkProgram(*Loaded.Session, *Loaded.Module, *Compile.Request, Result.Diagnostics);
-    if (LinkedProgram == nullptr || !ExtractSpirv(*LinkedProgram, *Compile.Request, Result)) {
+        LinkProgram(*Loaded.Session, *Loaded.Module, *Compile.Options, Result.Diagnostics);
+    if (LinkedProgram == nullptr || !ExtractSpirv(*LinkedProgram, *Compile.Options, Result)) {
         return {};
     }
-    ReflectProgramLayout(*LinkedProgram, *Compile.Request, Result);
+    ReflectProgramLayout(*LinkedProgram, *Compile.Options, Result);
     Result.Success = true;
     if (Compile.CachePath.empty()) {
         return {};
@@ -699,51 +699,51 @@ void ForEachOnWorkers(usize WorkerCount, usize Count, const Function& Body) {
 
 }  // namespace
 
-CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
-    return std::move(Compile(std::span(&Request, 1)).front());
+CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileOptions& Options) {
+    return std::move(Compile(std::span(&Options, 1)).front());
 }
 
-std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCompileRequest> Requests) {
-    std::vector<CompiledShaderBlob> Results(Requests.size());
+std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCompileOptions> Shaders) {
+    std::vector<CompiledShaderBlob> Results(Shaders.size());
     shader_cache::SourceTexts Files;
-    std::vector<PendingCompile> Asked(Requests.size());
+    std::vector<PendingCompile> Asked(Shaders.size());
 
     // More threads wait for each other in the allocator: 28 were 2.5 times slower than one in a Windows Debug build.
     constexpr usize CacheReaders = 4;
-    ForEachOnWorkers(CacheReaders, Requests.size(), [&](usize, usize Index) {
-        const ShaderCompileRequest& Request = Requests[Index];
+    ForEachOnWorkers(CacheReaders, Shaders.size(), [&](usize, usize Index) {
+        const ShaderCompileOptions& Options = Shaders[Index];
         CompiledShaderBlob& Result = Results[Index];
-        Result.Reflection.EntryPoint = Request.EntryPoint;
-        Result.Reflection.Stage = Request.Stage;
+        Result.Reflection.EntryPoint = Options.EntryPoint;
+        Result.Reflection.Stage = Options.Stage;
         if (!IsInitialized()) {
             Result.Diagnostics = "ShaderCompiler is not initialized";
             return;
         }
         PendingCompile Compile{
-            .Request = &Request,
+            .Options = &Options,
             .Result = &Result,
-            .VirtualPath = Request.SourcePath.empty() ? (Request.ModuleName + ".slang") : Request.SourcePath,
-            .SourceText = Request.SourceCode,
-            .SearchPaths = Request.SearchPaths,
+            .VirtualPath = Options.SourcePath.empty() ? (Options.ModuleName + ".slang") : Options.SourcePath,
+            .SourceText = Options.SourceCode,
+            .SearchPaths = Options.SearchPaths,
         };
-        if (!Request.SourceCode.empty() || Request.SourcePath.empty()) {
-            Compile.SourceHash = shader_cache::HashText(Request.SourceCode);
+        if (!Options.SourceCode.empty() || Options.SourcePath.empty()) {
+            Compile.SourceHash = shader_cache::HashText(Options.SourceCode);
         } else {
-            const shader_cache::SourceText* Source = Files.Find(Request.SourcePath);
+            const shader_cache::SourceText* Source = Files.Find(Options.SourcePath);
             if (Source == nullptr) {
-                Result.Diagnostics = std::format("Failed to open shader source file '{}'", Request.SourcePath);
+                Result.Diagnostics = std::format("Failed to open shader source file '{}'", Options.SourcePath);
                 PLANA_LOG_ERROR("{}", Result.Diagnostics);
                 return;
             }
             Compile.SourceText = Source->Content;
             Compile.SourceHash = Source->Hash;
-            if (const std::filesystem::path Folder = std::filesystem::path(Request.SourcePath).parent_path();
+            if (const std::filesystem::path Folder = std::filesystem::path(Options.SourcePath).parent_path();
                 !Folder.empty()) {
                 Compile.SearchPaths.push_back(Folder.string());
             }
         }
         if (!Impl->CacheDirectory.empty()) {
-            Compile.CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Request, Impl->BuildTag);
+            Compile.CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Options, Impl->BuildTag);
             if (const auto Known = Impl->Entries.find(Compile.CachePath); Known != Impl->Entries.end()) {
                 Compile.Entry = Known->second;
             } else if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(Compile.CachePath)) {

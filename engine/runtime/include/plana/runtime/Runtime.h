@@ -31,7 +31,7 @@
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::core {
-class JobSystem;
+class JobPool;
 class LogHistory;
 }  // namespace plana::core
 
@@ -48,7 +48,7 @@ class AssetManager;
 namespace plana::world {
 class World;
 class SceneEditSet;
-struct PrefabPatchBack;
+struct PrefabFileChange;
 struct TransformComponent;
 }  // namespace plana::world
 
@@ -78,7 +78,7 @@ namespace plana::ui {
 class UiWorld;
 struct UiImageInfo;
 struct UiInput;
-struct UiInputUse;
+struct UiInputResult;
 }  // namespace plana::ui
 
 namespace plana::runtime {
@@ -96,9 +96,11 @@ enum class InputRecordingMode : u8 {
 };
 
 enum class GraphicsMode : u8 {
-    Auto = 0,
-    Enabled = 1,
-    Disabled = 2,
+    Off,
+    // A window draws, and goes on without a picture when the GPU does not start; a headless engine does not draw.
+    WindowOnly,
+    // The engine does not start when it cannot draw.
+    Required,
 };
 
 struct FrameContext {
@@ -122,7 +124,7 @@ struct RuntimeConfig {
     std::string UiLanguage;
     bool UiPseudoLocalized = false;
     RuntimeMode Mode = RuntimeMode::Headless;
-    GraphicsMode Graphics = GraphicsMode::Auto;
+    GraphicsMode Graphics = GraphicsMode::WindowOnly;
     bool EnableGpuValidation = true;
     bool EnableVSync = true;
     platform::WindowDescription Window{};
@@ -141,6 +143,10 @@ struct RuntimeConfig {
 
     [[nodiscard]] f64 GetFixedTimestepSec() const noexcept {
         return Project.GetFixedTimestepSec();
+    }
+    // A window follows real time whatever DeterministicClock says.
+    [[nodiscard]] bool UsesDeterministicClock() const noexcept {
+        return DeterministicClock && Mode == RuntimeMode::Headless;
     }
     [[nodiscard]] f64 GetDeterministicFrameSec() const noexcept {
         return DeterministicFrameDeltaSec > 0.0 ? DeterministicFrameDeltaSec : GetFixedTimestepSec();
@@ -187,7 +193,6 @@ enum class FrameEnd : u8 {
 struct RuntimeStats {
     u64 FramesExecuted = 0;
     u64 TimedFrames = 0;
-    u64 SimTicksExecuted = 0;
     f64 LastFrameTimeMs = 0.0;
     f64 TotalWallTimeMs = 0.0;
     f64 AverageFrameTimeMs = 0.0;
@@ -208,7 +213,6 @@ struct RuntimeStats {
 };
 
 struct PerformanceSnapshotOptions {
-    bool ResetPeaks = false;
     u32 TopSystems = 5;
 };
 
@@ -221,6 +225,10 @@ struct RewindTimeline {
     f64 PreviousTickSec = 0.0;
     std::optional<f64> NextTickSec;
     bool Seeking = false;
+    // The play went on past the longest recording, so its last part is not kept.
+    bool PastRecording = false;
+    // The game loaded a scene since Play began: only what came after it is here.
+    bool SinceSceneLoad = false;
 };
 
 struct RecordedChange {
@@ -316,18 +324,21 @@ public:
     u64 RegisterFrameBoundaryHook(FrameBoundaryHook Hook);
     void UnregisterFrameBoundaryHook(u64 HookId);
 
-    void SetFreeCameraEnabled(bool Enabled) noexcept;
-
     void SetViewerCameraEnabled(bool Enabled) noexcept;
     [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
     void PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept;
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
+    // Looks along an axis of the world without perspective, with Pivot in the middle; turning the camera ends it.
+    void ViewAlong(const core::Vec3& Direction, const core::WorldPosition64& Pivot) noexcept;
+    void ViewInPerspective() noexcept;
     void ZoomViewerCamera(f32 WheelSteps) noexcept;
     void ScaleViewerCameraSpeed(f32 WheelSteps) noexcept;
     void PanViewerCamera(core::Vec2 MousePixels) noexcept;
     void OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 MousePixels) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
+    // A game that looks with the mouse takes it without a click first, while this is on.
+    void SetMouseLockedWithoutClick(bool WithoutClick) noexcept;
     // The input_bindings context the first player's input is read in.
     [[nodiscard]] core::StringId GetInputContext() const;
 
@@ -354,20 +365,26 @@ public:
 
     [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
     // Loads the scene with these edits on it, still unsaved; gives the edited entities the file no longer has.
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithEdits(
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> OpenSceneForEditing(
         std::string_view LogicalPath,
         world::SceneEditSet Edits
     );
     [[nodiscard]] core::Result<void> SaveScene(
         std::string_view LogicalOrPhysicalPath,
         std::vector<core::Uuid>* OutSkipped = nullptr,
-        std::vector<world::PrefabPatchBack>* OutPrefabs = nullptr,
+        std::vector<world::PrefabFileChange>* OutPrefabs = nullptr,
         std::span<const core::Uuid> OnlyEntities = {}
     );
     // The scene as its file has it now, without the unsaved edits; empty when no file is loaded.
     [[nodiscard]] core::Result<void> ReadSavedScene(world::World& Out) const;
+    // The same, kept until a file is written or loaded; null when the scene file cannot be read.
+    [[nodiscard]] const world::World* FindSavedScene() const;
     // OnlyEntities and the edits SaveScene has to save with them.
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> CollectWithSaveDependencies(
+        std::span<const core::Uuid> OnlyEntities
+    ) const;
+    // Saving the scene also writes the prefab files its edited instances come from. No entities = all.
+    [[nodiscard]] std::vector<std::string> ListPrefabFilesOfSave(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Goes from the open scene's edits to these: the world gets only what differs, so what the game did stays.
@@ -379,7 +396,7 @@ public:
     // Two when the game went on to another scene than Play began in and both have edits; the one Stop returns to first.
     [[nodiscard]] std::vector<UnsavedScene> ListUnsavedScenes() const;
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
-    [[nodiscard]] core::Result<std::string> CookNavigation();
+    [[nodiscard]] core::Result<std::string> BakeNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     // LoadScene also opens a prefab file by itself, on a preview stage no save keeps: its root entity, or an invalid id
     // while a scene is loaded.
@@ -402,7 +419,10 @@ public:
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();
+    // Reads every watched file again and tries the assets that did not cook once more.
     void RequestFullReload() noexcept;
+    // How many files the requested reload took in, once it ran.
+    [[nodiscard]] std::optional<u32> TakeFullReloadCount() noexcept;
     // Loads a cooked asset manifest, swapping the assets it changes, and watches it from then on.
     [[nodiscard]] core::Result<void> LoadAssetManifest(std::string_view LogicalPath);
     u32 PollShaderHotReload();
@@ -440,8 +460,8 @@ public:
     // Runs until the game or the person quits, or MaxFrames is reached. A frame that fails ends it with the reason.
     [[nodiscard]] core::Result<RuntimeStats> Run();
 
-    [[nodiscard]] core::JobSystem& GetJobSystem() noexcept;
-    [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept;
+    [[nodiscard]] core::JobPool& GetJobPool() noexcept;
+    [[nodiscard]] const core::JobPool& GetJobPool() const noexcept;
 
     [[nodiscard]] platform::Platform& GetPlatform() noexcept;
     [[nodiscard]] const platform::Platform& GetPlatform() const noexcept;
@@ -498,13 +518,20 @@ public:
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
+    // The tick the world is at; Stop and a rewind set it back.
+    [[nodiscard]] u64 GetSimTick() const noexcept;
 
     [[nodiscard]] const FrameHistory& GetFrameHistory() const noexcept;
     [[nodiscard]] std::vector<SystemTimingInfo> GetSystemsByTotalTime(u32 Count) const;
-    [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {});
+    [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {}) const;
+    // Maxima and the recent frames are counted from now on.
+    void ResetPerformancePeaks();
     [[nodiscard]] core::Json BuildCaptureMetadata();
-    [[nodiscard]] core::Result<core::Json> BuildInputRecording() const;
-    [[nodiscard]] core::Result<core::Json> StartReplay(const core::Json& Recording, f64 WatchLastSec);
+    [[nodiscard]] core::Result<core::Json> BuildReplay() const;
+    [[nodiscard]] core::Result<core::Json> StartReplay(
+        const core::Json& Recording,
+        std::optional<f64> WatchLastSec = std::nullopt
+    );
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
     [[nodiscard]] core::Json InspectReplay() const;
@@ -536,7 +563,7 @@ public:
         std::optional<f64> TimeSec,
         bool Playing
     );
-    [[nodiscard]] std::optional<SequencePreview> GetSequencePreview() const;
+    [[nodiscard]] std::optional<SequencePreview> TryGetSequencePreview() const;
     // Empty when Player plays no sequence that loaded. The length grows until its clips and sounds are loaded.
     [[nodiscard]] std::optional<SequenceInfo> DescribeSequence(world::EntityId Player) const;
     [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
@@ -544,8 +571,8 @@ public:
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] core::Json Inspect() const;
-    [[nodiscard]] static std::span<const std::string_view> GetEngineStateNames() noexcept;
-    [[nodiscard]] std::optional<core::Json> InspectEngineState(std::string_view Name) const;
+    [[nodiscard]] static std::span<const std::string_view> GetSubsystemNames() noexcept;
+    [[nodiscard]] std::optional<core::Json> InspectSubsystem(std::string_view Name) const;
     [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
     [[nodiscard]] core::Result<void> EditEntityComponents(
         world::EntityId Entity,
@@ -566,6 +593,6 @@ void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
     const std::optional<core::Vec2>& PointerPixels
 );
 // ToWindow scales the UI's pixels to the window's points.
-[[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow);
+[[nodiscard]] platform::TextInputState MakeTextInputState(const ui::UiInputResult& Used, core::Vec2 ToWindow);
 
 }  // namespace plana::runtime

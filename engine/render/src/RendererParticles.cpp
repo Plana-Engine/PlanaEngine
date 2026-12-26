@@ -148,7 +148,7 @@ void Renderer::ImplState::ReadParticleLiveCounts(u32 RingSlot) {
         return;
     }
     std::vector<u32> Words(Keys.size() + 1u);
-    if (!RhiDevice.ReadbackBufferData(State.Stats[RingSlot].GetHandle(), Words.data(), Words.size() * sizeof(u32))) {
+    if (!RhiDevice.ReadMappedBuffer(State.Stats[RingSlot].GetHandle(), Words.data(), Words.size() * sizeof(u32))) {
         return;
     }
     State.LiveCounts.clear();
@@ -398,14 +398,14 @@ std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveParticleMeshSlices(
 }
 
 GpuInstanceData Renderer::ImplState::MakeParticleMeshInstance(const GpuSubmeshDrawSlice& Slice) const {
-    u32 Flags = interop::InstanceFlagCastShadow | interop::InstanceFlagParticle;
-    Flags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
-    Flags |= Slice.DoubleSided ? interop::InstanceFlagDoubleSided : 0u;
+    u32 Flags = InstanceFlagCastShadow | InstanceFlagParticle;
+    Flags |= (Slice.VertexFlags & InstanceVertexFlagsMask) << InstanceVertexFlagsShift;
+    Flags |= Slice.DoubleSided ? InstanceFlagDoubleSided : 0u;
     const GpuMaterialData* Material = AssetCache.FindMaterialData(Slice.MaterialIndex);
     if (Material != nullptr && Material->ShadingModel == static_cast<u32>(asset::ShadingModelId::Toon)) {
-        Flags |= interop::InstanceFlagToon;
+        Flags |= InstanceFlagToon;
     }
-    Flags |= AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex) ? interop::InstanceFlagShadedCaster : 0u;
+    Flags |= AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex) ? InstanceFlagCasterNeedsFragment : 0u;
     GpuInstanceData Instance{};
     Instance.BoundingSphere = core::Vec4{Slice.LocalSphereCenter, Slice.LocalSphereRadius};
     Instance.FirstIndex = Slice.Lods[0].FirstIndex;
@@ -453,7 +453,7 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
         };
         RayInstanceCount += Capacity;
         for (const GpuInstanceData& Instance : OneParticle) {
-            F.MainViewHasInstances[MainViewOf(Instance.Flags)] = true;
+            F.MainBucketHasInstances[MainBucketOf(Instance.Flags)] = true;
         }
         for (u32 Particle = 0; Particle < Capacity; ++Particle) {
             F.CpuInstances.insert(F.CpuInstances.end(), OneParticle.begin(), OneParticle.end());
@@ -564,8 +564,8 @@ void Renderer::ImplState::AddParticleStepPasses(FrameState& F) {
             ParticleSimulatePushConstants Push = UseParticleStepBuffers(F, Builder);
             Push.InstanceBufferBindless = Builder.WriteBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
             Push.MeshPass = 1u;
-            Push.RayInstancesBindless =
-                RayScene.Active ? RhiDevice.GetBindlessInstances(RayScene.TopLevel) : rhi::Device::InvalidBindlessIndex;
+            Push.RayInstancesBindless = RayScene.Active ? RhiDevice.GetInstanceBufferBindlessIndex(RayScene.TopLevel)
+                                                        : rhi::Device::InvalidBindlessIndex;
             return Push;
         },
         [this](rhi::CommandList& PassCommand, const ParticleSimulatePushConstants& Push) {

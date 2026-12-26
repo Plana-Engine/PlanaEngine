@@ -391,7 +391,7 @@ struct RenderScene {
     f32 ElapsedSec = 0.0f;
     CameraData Camera{};
     u64 CameraCutKey = 0;
-    core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
+    core::Vec3 DirectionToSun = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     RenderEnvironmentSettings Environment{};
     RenderWind Wind{};
     RenderWeatherSettings Weather{};

@@ -27,14 +27,14 @@ std::string MissingProgramPath() {
 }  // namespace
 
 TEST_CASE("Launching a process names why it could not start", "[platform][process]") {
-    const core::Result<void> Empty = platform::LaunchProcess(platform::ProcessLaunchRequest{});
+    const core::Result<void> Empty = platform::LaunchProcess(platform::ProcessLaunchOptions{});
     REQUIRE_FALSE(Empty);
     CHECK(Empty.error().Code == core::ErrorCode::InvalidData);
     CHECK(Empty.error().Message == "executable path is empty");
 
     const std::string Missing = MissingProgramPath();
     const core::Result<void> NotThere =
-        platform::LaunchProcess(platform::ProcessLaunchRequest{.ExecutablePath = Missing});
+        platform::LaunchProcess(platform::ProcessLaunchOptions{.ExecutablePath = Missing});
     REQUIRE_FALSE(NotThere);
     CHECK(NotThere.error().Code == core::ErrorCode::IoFailed);
     CHECK(NotThere.error().Message.find(Missing) != std::string::npos);
@@ -45,7 +45,7 @@ TEST_CASE("Launching a process names why it could not start", "[platform][proces
 
 TEST_CASE("A child process that cannot start says why", "[platform][process]") {
     platform::ChildProcess EmptyPath;
-    const core::Result<void> Empty = EmptyPath.Start(platform::ProcessLaunchRequest{}, {});
+    const core::Result<void> Empty = EmptyPath.Start(platform::ProcessLaunchOptions{}, {});
     REQUIRE_FALSE(Empty);
     CHECK(Empty.error().Code == core::ErrorCode::InvalidData);
     CHECK(Empty.error().Message == "executable path is empty");
@@ -53,7 +53,7 @@ TEST_CASE("A child process that cannot start says why", "[platform][process]") {
     platform::ChildProcess MissingProgram;
     const std::string Missing = MissingProgramPath();
     const core::Result<void> NotThere =
-        MissingProgram.Start(platform::ProcessLaunchRequest{.ExecutablePath = Missing}, {});
+        MissingProgram.Start(platform::ProcessLaunchOptions{.ExecutablePath = Missing}, {});
     REQUIRE_FALSE(NotThere);
     CHECK(NotThere.error().Code == core::ErrorCode::IoFailed);
     CHECK(NotThere.error().Message.find(Missing) != std::string::npos);
@@ -93,7 +93,7 @@ TEST_CASE("A child process reports how it ended", "[platform][process]") {
     std::optional<i32> Code;
     for (i32 Try = 0; Try < 4000 && !Code; ++Try) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        Code = Child.GetExitCode();
+        Code = Child.TryGetExitCode();
     }
     CHECK(Code == 3);
 }
@@ -120,7 +120,7 @@ TEST_CASE("A child process gets every byte written to it, also when it reads lat
     std::optional<i32> Code;
     for (i32 Try = 0; Try < 4000 && !Code; ++Try) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        Code = Child.GetExitCode();
+        Code = Child.TryGetExitCode();
     }
     CHECK(Code == 0);
 }
@@ -140,7 +140,7 @@ TEST_CASE("A detached process gets this process's standard handles and no other"
     const std::filesystem::path Command = R"(C:\Windows\System32\cmd.exe)";
     REQUIRE(std::filesystem::exists(Command));
     const core::Result<void> Launched = platform::LaunchProcess(
-        platform::ProcessLaunchRequest{
+        platform::ProcessLaunchOptions{
             .ExecutablePath = Command.string(),
             .Arguments = {"/c", "ping -n 5 127.0.0.1 >nul"}
         }

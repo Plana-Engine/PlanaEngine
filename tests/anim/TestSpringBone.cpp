@@ -27,7 +27,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -245,7 +245,7 @@ struct SolverHarness {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = InstanceName;
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.RandomSeed = 0x504C414E415F4D36ULL;
@@ -569,7 +569,7 @@ TEST_CASE(
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});
@@ -1269,7 +1269,7 @@ TEST_CASE("SpringBone locked rigid chains only move for colliders", "[anim][spri
     }
     SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 1u);
-    CHECK(Harness.Rig.SimJoints[0].Locked);
+    CHECK(Harness.Rig.SimJoints[0].TurnsAsRod);
     CHECK(Harness.Rig.SimJoints[0].TailPathCount == 3u);
     for (i32 Tick = 0; Tick < 20; ++Tick) {
         Harness.Tick();
@@ -1321,7 +1321,7 @@ TEST_CASE("SpringBone locked rods collide along their length and carry their col
     SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 2u);
     const anim::SpringBoneSimJoint& Rod = Harness.Rig.SimJoints[0];
-    REQUIRE(Rod.Locked);
+    REQUIRE(Rod.TurnsAsRod);
     REQUIRE(Rod.DrivenColliderCount == 1u);
     CHECK(Harness.Rig.DrivenColliders[Rod.DrivenColliderBegin] == 1u);
     CHECK(Rod.ColliderRefCount == 1u);
@@ -1586,7 +1586,7 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-springbone-tuning";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.EnableHotReload = true;
     REQUIRE(Engine.Initialize(Config));
@@ -1812,16 +1812,16 @@ world::EntityId SpawnSpringDancer(world::World& W, i32 Index) {
     Frame.Tick = Tick;
     Frame.DeltaSec = 1.0f / 60.0f;
     if (Tick < 200u) {
-        Frame.MoveAxis = core::Vec2{0.75f, 0.85f};
+        Frame.InjectedMove = core::Vec2{0.75f, 0.85f};
         Frame.LookDelta = core::Vec2{0.35f, 0.0f};
     } else if (Tick < 420u) {
-        Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
+        Frame.InjectedMove = core::Vec2{-0.65f, -0.80f};
         Frame.LookDelta = core::Vec2{-0.5f, 0.0f};
         if (Tick == 260u) {
             Frame.SetKeyDown(platform::KeyCode::Space, true);
         }
     } else if (Tick >= 700u) {
-        Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
+        Frame.InjectedMove = core::Vec2{0.35f, 1.0f};
         Frame.LookDelta = core::Vec2{0.6f, 0.0f};
         Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
     }

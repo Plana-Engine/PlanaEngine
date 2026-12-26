@@ -70,7 +70,7 @@ public:
         const glm::dvec3 Target = PlayerPosition + CameraOffsetM;
         Position = Snap ? Target : Position + (Target - Position) * CameraFollowShare;
         const glm::dvec3 Look = glm::normalize(PlayerPosition + glm::dvec3{0.0, LookAtHeightM, 0.0} - Position);
-        const f32 YawRad = core::YawOf(core::Vec3{static_cast<f32>(Look.x), 0.0f, static_cast<f32>(Look.z)});
+        const f32 YawRad = core::YawRadOf(core::Vec3{static_cast<f32>(Look.x), 0.0f, static_cast<f32>(Look.z)});
         const auto PitchRad = static_cast<f32>(-std::asin(Look.y));
         world::World& WorldRef = Session.Engine.GetWorld();
         auto* Transform = WorldRef.TryGet<world::TransformComponent>(Camera);
@@ -111,7 +111,7 @@ public:
         core::Json Sample = core::Json::MakeObject();
         Sample["left_foot_cm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::LeftFoot);
         Sample["right_foot_cm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::RightFoot);
-        Sample["speed_mps"] = Rounded(Session.PlayerCharacter().HorizontalSpeedMps);
+        Sample["speed_mps"] = Rounded(Session.PlayerCharacter().SpeedOverGroundMps);
         Sample["animation"] = DescribeAnimation(Session, AnimationNames);
         glm::dvec3 HipsOffsetM{0.0};
         if (const std::optional<core::WorldPosition64> Hips = Session.BoneWorldPosition(asset::HumanoidBoneId::Hips)) {

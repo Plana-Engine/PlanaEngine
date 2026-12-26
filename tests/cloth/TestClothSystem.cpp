@@ -11,7 +11,7 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/cloth/Cloth.h"
 #include "plana/cloth/ClothRuntimeComponent.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/Time.h"
@@ -22,7 +22,7 @@ using namespace plana;
 namespace {
 
 struct ClothStage {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     world::World World;
     cloth::ClothSolvers Solvers;
     world::SystemScheduler Systems;

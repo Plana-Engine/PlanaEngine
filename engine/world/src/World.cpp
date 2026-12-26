@@ -27,8 +27,8 @@
 
 namespace plana::world {
 
-World::World(u64 InDeterministicSeed)
-    : DeterministicSeed(InDeterministicSeed) {
+World::World(u64 InRandomSeed)
+    : RandomSeed(InRandomSeed) {
     RegisterComponent<NameComponent>();
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
@@ -85,8 +85,8 @@ bool World::IsSteeredElsewhere(EntityId Entity) const noexcept {
     return Shared != nullptr && Shared->OwnerPeer != LocalPeer;
 }
 
-void World::SetDeterministicSeed(u64 InSeed) noexcept {
-    DeterministicSeed = InSeed;
+void World::SetRandomSeed(u64 InSeed) noexcept {
+    RandomSeed = InSeed;
 }
 
 EntityId World::Spawn(std::string_view Name) {
@@ -107,7 +107,7 @@ bool World::IsSpawnedAtRuntime(EntityId Entity) const noexcept {
 }
 
 core::Uuid World::TakeSeededUuid() {
-    const u64 Seed = DeterministicSeed ^ (static_cast<u64>(LocalPeer) * 0x9E3779B97F4A7C15ULL);
+    const u64 Seed = RandomSeed ^ (static_cast<u64>(LocalPeer) * 0x9E3779B97F4A7C15ULL);
     core::Uuid AssignedUuid{};
     do {
         ++NextUuidCounter;
@@ -412,7 +412,7 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Next, TuningWriteStart::Defaults);
 }
 
-void World::NoteTuningIsAsInFile(std::string_view Name) {
+void World::MarkTuningSaved(std::string_view Name) {
     const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
     if (Found != Tunings.end()) {
         Found->Saved = TuningToJson(Name, core::FieldFilter::InFile);
@@ -983,7 +983,7 @@ core::Result<void> World::PatchComponents(
         if (!Index) {
             return core::Fail(Index.error());
         }
-        core::Result<std::function<void()>> Write = Pools[*Index]->CheckPatchJson(Entity, Payload, Filter);
+        core::Result<std::function<void()>> Write = Pools[*Index]->MakePatchWriter(Entity, Payload, Filter);
         if (!Write) {
             return core::Fail(std::move(Write).error());
         }
@@ -1326,7 +1326,7 @@ core::Json World::Inspect() const {
         {"subsystem", "plana::world::World"},
         {"scene_name", SceneName},
         {"required_game_module", RequiredGameModule},
-        {"deterministic_seed", DeterministicSeed},
+        {"random_seed", RandomSeed},
         {"local_peer", LocalPeer},
         {"uuid_counter", NextUuidCounter},
         {"alive_entities", AliveCount},

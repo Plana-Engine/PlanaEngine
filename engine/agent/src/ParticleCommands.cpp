@@ -87,6 +87,20 @@ struct ParticleSaveParams {
     }
 };
 
+struct ParticleCreateParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<ParticleCreateParams>()
+                .Field("Path", &ParticleCreateParams::Path)
+                .Required()
+                .Describe("The new file, such as game://particles/sparks.particle.json")
+                .Build();
+        return Descriptor;
+    }
+};
+
 struct ParticlePlayParams {
     std::string Path;
     std::vector<std::string> OnlyEmitters;
@@ -157,6 +171,17 @@ core::Result<core::Json> HandleParticleSave(EditorCommandRegistry& Commands, con
     return core::Json{{"path", Target}, {"saved", true}};
 }
 
+core::Result<core::Json> HandleParticleCreate(EditorCommandRegistry& Commands, const ParticleCreateParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+    if (const core::Result<std::string> Physical = ResolveAgentWritePath(TargetRuntime, Params.Path); !Physical) {
+        return core::Fail(Physical.error());
+    }
+    if (core::Result<void> Created = TargetRuntime.GetParticleEffectEdits().Create(Params.Path); !Created) {
+        return core::Fail(std::move(Created).error());
+    }
+    return core::Json{{"path", Params.Path}, {"created", true}};
+}
+
 core::Result<core::Json> HandleParticlePlay(EditorCommandRegistry& Commands, const ParticlePlayParams& Params) {
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     const core::Result<std::string> Path = ResolveParticleEffectPath(TargetRuntime, Params.Path);
@@ -201,7 +226,8 @@ std::vector<EditorCommand> ListParticleCommands(const world::World&) {
             "the effect starts over when emitters, max_particles or a renderer change. patch has the shape "
             "particle_inspect returns and only what changes; a value replaces the old one whole (a curve or a "
             "random range too), null removes an emitter, module or value, and a new emitter or module name is added "
-            "with its starting values. A wrong value is refused and nothing changes. Not written to the file until "
+            "with its starting values, or as a copy with {\"copy_of\": \"flames\"}; {\"name\": \"embers\"} renames an "
+            "emitter. A wrong value is refused and nothing changes. Not written to the file until "
             "particle_save. scene_load of the .particle.json shows the effect alone on a preview stage; "
             "render_record shows how it moves"
         ),
@@ -214,6 +240,10 @@ std::vector<EditorCommand> ListParticleCommands(const world::World&) {
             "particle_save",
             "Write an effect's particle_patch changes into its .particle.json, or a copy to target_path. Refused "
             "when the file changed on disk meanwhile. Save only when the user asks"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleParticleCreate>(
+            "particle_create",
+            "Write a new .particle.json with one emitter that has its starting values. scene_load of it shows it alone"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleParticlePlay>(
             "particle_play",

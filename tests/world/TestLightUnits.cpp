@@ -52,7 +52,7 @@ TEST_CASE("Light units: the extraction pre-exposes lights with the camera EV100"
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
 
     world::World& WorldRef = Engine.GetWorld();
@@ -74,14 +74,14 @@ TEST_CASE("Light units: the extraction pre-exposes lights with the camera EV100"
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
     CHECK(Scene.PostProcess.CameraExposureEv100 == Catch::Approx(10.0f));
     CHECK(Scene.Environment.SunIntensity == Catch::Approx(10.0f));
-    CHECK(Scene.Environment.IblIntensity == Catch::Approx(2.0f));
+    CHECK(Scene.Environment.SkyIntensity == Catch::Approx(2.0f));
     REQUIRE(Scene.LocalLights.size() == 1u);
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(1.0f));
 
     WorldRef.Get<world::ExposureComponent>(CameraEntity).Ev100 = 9.0f;
     Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
     CHECK(Scene.Environment.SunIntensity == Catch::Approx(20.0f));
-    CHECK(Scene.Environment.IblIntensity == Catch::Approx(4.0f));
+    CHECK(Scene.Environment.SkyIntensity == Catch::Approx(4.0f));
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(2.0f));
 
     Engine.Shutdown();
@@ -93,7 +93,7 @@ TEST_CASE("Light units: a scene without a visible light entity is dark", "[world
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     world::World& WorldRef = Engine.GetWorld();
     CHECK(Engine.BuildWorldRenderScene({.WaitForAssets = false}).Environment.SunIntensity == 0.0f);
@@ -128,7 +128,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
 
     world::World& WorldRef = Engine.GetWorld();
@@ -149,7 +149,7 @@ TEST_CASE(
     WorldRef.SyncTransforms();
 
     const render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
-    CHECK(Scene.SunDirection.y == Catch::Approx(1.0f));
+    CHECK(Scene.DirectionToSun.y == Catch::Approx(1.0f));
     CHECK(Scene.Environment.SunColor.x == Catch::Approx(0.0f));
     CHECK(Scene.Environment.SunColor.y == Catch::Approx(1.0f));
 

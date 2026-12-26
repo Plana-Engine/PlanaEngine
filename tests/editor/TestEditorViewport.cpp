@@ -1,5 +1,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <span>
+#include <thread>
+#include <vector>
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <array>
@@ -38,7 +42,7 @@ struct ViewportTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit ViewportTestEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Disabled) {
+    explicit ViewportTestEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Off) {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-viewport-test";
         Config.Mode = runtime::RuntimeMode::Headless;
@@ -49,6 +53,10 @@ struct ViewportTestEditor {
         Config.Window.Height = 720;
         Started = Engine.Initialize(Config).has_value() &&
             Session.Initialize(Commands, editor::EditorConfig{.StartPaused = true}) && Engine.StepFrames(3) == 3;
+        if (Started) {
+            // The scene's cameras stand where the tests put their boxes.
+            REQUIRE(Engine.GetWorld().PatchTuning(world::DebugDrawParams::TuningName, {{"cameras", false}}));
+        }
     }
 
     ~ViewportTestEditor() {
@@ -125,7 +133,7 @@ struct ViewportTestEditor {
 }  // namespace
 
 TEST_CASE("plana::editor a click on the 3D view selects the entity drawn there", "[editor][viewport]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -156,14 +164,14 @@ TEST_CASE("plana::editor a click on the 3D view selects the entity drawn there",
 }
 
 TEST_CASE("plana::editor a link field picks its entity from a list or with a click", "[editor][viewport][links]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Left = Test.SpawnBox("left_box", -0.4);
     const world::EntityId Right = Test.SpawnBox("right_box", 0.4);
-    const world::EntityId Camera = world::SelectActiveCamera(World).Entity;
+    const world::EntityId Camera = world::ChooseActiveCamera(World).Entity;
     World.AddOrReplace<world::DepthOfFieldComponent>(Camera, world::DepthOfFieldComponent{});
     Test.Session.SelectEntity(Camera);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
@@ -217,7 +225,7 @@ TEST_CASE("plana::editor a link field picks its entity from a list or with a cli
 }
 
 TEST_CASE("plana::editor a picked link goes to every selected entity as one undo step", "[editor][viewport][links]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -283,7 +291,7 @@ TEST_CASE("plana::editor a link's row shows the entity's name, and marks one tha
 }
 
 TEST_CASE("plana::editor a click passes through the side of a surface that is not drawn", "[editor][viewport]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -318,7 +326,7 @@ TEST_CASE("plana::editor a click passes through the side of a surface that is no
 }
 
 TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into", "[editor][viewport][undo]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -371,14 +379,14 @@ TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into"
 }
 
 TEST_CASE("plana::editor undo in the middle of a gizmo drag takes the drag back", "[editor][viewport][undo]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Box = Test.SpawnBox("box", 0.0);
     const core::Json Rename{{"uuid", World.GetUuid(Box).ToString()}, {"set_name", "crate"}};
-    REQUIRE(Test.Commands.Invoke("entity_patch", Rename, agent::EditSource::Human()));
+    REQUIRE(Test.Commands.Invoke("entity_patch", Rename, agent::EditSource::Person()));
     Test.Session.SelectEntity(Box);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const core::WorldPosition64 Start = World.Get<world::TransformComponent>(Box).Position;
@@ -413,7 +421,7 @@ TEST_CASE("plana::editor undo in the middle of a gizmo drag takes the drag back"
 }
 
 TEST_CASE("plana::editor gizmo keys and toolbar buttons change what a drag does", "[editor][viewport]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -450,7 +458,7 @@ TEST_CASE("plana::editor gizmo keys and toolbar buttons change what a drag does"
 }
 
 TEST_CASE("plana::editor several selected entities move, copy and go together", "[editor][viewport][undo]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -511,7 +519,7 @@ TEST_CASE("plana::editor several selected entities move, copy and go together", 
 }
 
 TEST_CASE("plana::editor turning several selected entities turns them around the gizmo", "[editor][viewport]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -551,7 +559,7 @@ TEST_CASE("plana::editor turning several selected entities turns them around the
 }
 
 TEST_CASE("plana::editor the mouse moves the viewer camera over the 3D view only", "[editor][viewport][camera]") {
-    ViewportTestEditor Test(runtime::GraphicsMode::Enabled);
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
     }
@@ -647,4 +655,60 @@ TEST_CASE(
     CHECK(glm::distance(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}), View.MinPixels) < 0.01f);
     Test.Session.Shutdown();
     CHECK(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}) == core::Vec2{0.0f, 0.0f});
+}
+
+TEST_CASE("plana::editor a drag over the 3D view selects what stands in its box", "[editor][viewport]") {
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const world::EntityId Left = Test.SpawnBox("left", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right", 0.4);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const world::World& World = Test.Engine.GetWorld();
+    const core::Vec2 LeftAt = Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Left).Position);
+    const core::Vec2 RightAt = Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Right).Position);
+    const auto DragBox = [&Test](core::Vec2 From, core::Vec2 To, bool Ctrl) {
+        Test.Pointer(From, true, true, Ctrl);
+        Test.Pointer(To, true, false, Ctrl);
+        Test.Pointer(To, false, true, Ctrl);
+    };
+    const auto Selected = [&Test] {
+        const std::span<const world::EntityId> All = Test.Session.GetSelectedEntities();
+        return std::vector(All.begin(), All.end());
+    };
+    const core::Vec2 Around{60.0f, 60.0f};
+    DragBox(LeftAt - Around, RightAt + Around, false);
+    CHECK(Selected() == std::vector{Left, Right});
+    DragBox(RightAt - Around, RightAt + Around, false);
+    CHECK(Selected() == std::vector{Right});
+    DragBox(LeftAt - Around, LeftAt + Around, true);
+    CHECK(Selected() == std::vector{Right, Left});
+}
+
+TEST_CASE("plana::editor another click at the same place selects what is behind", "[editor][viewport]") {
+    ViewportTestEditor Test(runtime::GraphicsMode::Required);
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const world::EntityId Front = Test.SpawnBox("front", 0.0);
+    const world::EntityId Behind = Test.SpawnBox("behind", 0.0);
+    world::World& World = Test.Engine.GetWorld();
+    world::TransformComponent Farther = std::as_const(World).Get<world::TransformComponent>(Behind);
+    Farther.Position = Farther.Position.Translated(core::DVec3{Test.View().Camera.Forward});
+    Farther.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
+    World.AddOrReplace<world::TransformComponent>(Behind, Farther);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    // Beside the middle, which the gizmo of the selected box covers.
+    const core::Vec2 At = Test.PixelsOf(std::as_const(World).Get<world::GlobalTransformComponent>(Front).Position) +
+        core::Vec2{-15.0f, 15.0f};
+    Test.Click(At);
+    CHECK(Test.Session.GetSelectedEntity() == Front);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    Test.Click(At);
+    CHECK(Test.Session.GetSelectedEntity() == Behind);
 }

@@ -68,7 +68,7 @@ void PatchTuning(agent::EditorCommandRegistry& Commands, std::string_view Domain
     const core::Result<core::Json> Patched = Commands.Invoke(
         "tuning_patch",
         {{"domain", std::string(Domain)}, {"patch", std::move(Patch)}},
-        agent::EditSource::Human()
+        agent::EditSource::Person()
     );
     if (!Patched) {
         PLANA_LOG_ERROR("View setting not changed: {}", Patched.error().Message);

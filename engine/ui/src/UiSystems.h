@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -39,7 +40,11 @@ template <typename WorldType>
 
 // The entity itself or its nearest ancestor that matches.
 template <typename WorldType, typename MatchesFunction>
-[[nodiscard]] world::EntityId FindUp(WorldType& World, world::EntityId Entity, const MatchesFunction& Matches) {
+[[nodiscard]] world::EntityId FindSelfOrAncestor(
+    WorldType& World,
+    world::EntityId Entity,
+    const MatchesFunction& Matches
+) {
     while (Entity.IsValid() && !Matches(Entity)) {
         Entity = ParentOf(World, Entity);
     }
@@ -48,7 +53,7 @@ template <typename WorldType, typename MatchesFunction>
 
 template <typename WorldType>
 [[nodiscard]] std::optional<UiListRow> FindListRow(WorldType& World, world::EntityId Entity) {
-    const world::EntityId Child = FindUp(World, Entity, [&World](world::EntityId At) {
+    const world::EntityId Child = FindSelfOrAncestor(World, Entity, [&World](world::EntityId At) {
         const world::EntityId Parent = ParentOf(World, At);
         return Parent.IsValid() && World.template Has<UiListRuntimeComponent>(Parent);
     });
@@ -57,16 +62,16 @@ template <typename WorldType>
     }
     const world::EntityId List = ParentOf(World, Child);
     const auto& Rows = World.template Get<UiListRuntimeComponent>(List);
-    const auto Row = std::ranges::find(Rows.Items, Child, [&World](const world::EntityRef& Item) {
+    const auto Row = std::ranges::find(Rows.RowEntities, Child, [&World](const world::EntityRef& Item) {
         return World.Resolve(Item);
     });
-    if (Row == Rows.Items.end()) {
+    if (Row == Rows.RowEntities.end()) {
         return std::nullopt;
     }
     const auto* Name = World.template TryGet<world::NameComponent>(List);
     return UiListRow{
         .List = Name != nullptr ? core::StringId::FromText(Name->Name) : core::StringId{},
-        .Item = Rows.ItemIndexes[static_cast<usize>(Row - Rows.Items.begin())],
+        .Item = Rows.RowItemIndexes[static_cast<usize>(Row - Rows.RowEntities.begin())],
     };
 }
 
@@ -75,10 +80,10 @@ template <typename WorldType>
     WorldType& World,
     world::EntityId Control,
     core::StringId Action,
-    f32 Input,
+    core::UiControlValue Value,
     std::string Text
 ) {
-    UiRequestedAction Asked{.Action = Action, .Input = Input, .Text = std::move(Text)};
+    UiRequestedAction Asked{.Action = Action, .Value = Value, .Text = std::move(Text)};
     if (const std::optional<UiListRow> Row = FindListRow(World, Control); Row.has_value()) {
         Asked.Item = Row->Item;
         Asked.List = Row->List;
@@ -87,7 +92,7 @@ template <typename WorldType>
 }
 
 template <typename WorldType>
-[[nodiscard]] f32 PixelsPerUnit(const WorldType& World) {
+[[nodiscard]] f32 PixelsPerReferencePixel(const WorldType& World) {
     return std::max(World.template GetResource<UiScale>().Factor, 0.001f);
 }
 
@@ -102,7 +107,7 @@ void ScrollBy(WorldType& World, world::EntityId Entity, f32 Pixels) {
     if (Scroll == nullptr || Placed == nullptr) {
         return;
     }
-    const f32 Reach = Placed->ScrollReachPixels().y / PixelsPerUnit(World);
+    const f32 Reach = Placed->ScrollReachPixels().y / PixelsPerReferencePixel(World);
     Scroll->OffsetPixels.y = std::clamp(Scroll->OffsetPixels.y + Pixels, 0.0f, Reach);
 }
 
@@ -129,7 +134,7 @@ void ScrollIntoView(WorldType& World, world::EntityId Entity) {
         const auto* Style = World.template TryGet<NodeComponent>(At);
         const auto* View = World.template TryGet<NodeRuntimeComponent>(At);
         if (Style != nullptr && View != nullptr && Scrolls(*Style) && World.template Has<ScrollPositionComponent>(At)) {
-            ScrollBy(World, At, PixelsToShow(*Item, *View) / PixelsPerUnit(World));
+            ScrollBy(World, At, PixelsToShow(*Item, *View) / PixelsPerReferencePixel(World));
             return;
         }
     }
@@ -183,7 +188,7 @@ public:
         return Images.size();
     }
 
-    void ForgetSwapped(u64 InImageRevision) {
+    void ClearIfRevisionChanged(u64 InImageRevision) {
         if (ImageRevision != InImageRevision) {
             ImageRevision = InImageRevision;
             Images.clear();
@@ -204,7 +209,7 @@ public:
     explicit UiVideoService(UiVideoPlayer InPlay)
         : Play(std::move(InPlay)) {}
 
-    [[nodiscard]] std::optional<UiVideoFrame> Show(const UiVideoShow& Shown) {
+    [[nodiscard]] std::optional<UiVideoFrame> Show(const UiVideoPlayOptions& Shown) {
         return Play ? Play(Shown) : std::nullopt;
     }
 
@@ -251,33 +256,33 @@ struct UiBindingFrame {
 // The list item the entity shows: its row's, or the preview item of a template opened alone.
 template <typename WorldType>
 [[nodiscard]] const core::Json* FindItem(WorldType& World, const UiBindingFrame& Frame, world::EntityId Entity) {
-    const world::EntityId Row = FindUp(World, Entity, [&Frame](world::EntityId At) {
+    const world::EntityId Row = FindSelfOrAncestor(World, Entity, [&Frame](world::EntityId At) {
         return Frame.Rows.contains(At.Pack64());
     });
     return Row.IsValid() ? Frame.Rows.at(Row.Pack64()) : Frame.PreviewItem;
 }
 
 struct UiTextures {
-    static constexpr std::string_view ResourceName = "UiTextures";
+    static constexpr bool IsEngineResource = true;
 
     std::unordered_map<core::StringId, UiImageInfo, core::StringIdHasher> Textures;
 };
 
 struct UiDrawings {
-    static constexpr std::string_view ResourceName = "UiDrawings";
+    static constexpr bool IsEngineResource = true;
 
     std::unordered_map<core::StringId, UiDrawing, core::StringIdHasher> Drawings;
 };
 
 struct UiScrollBarDrag {
-    static constexpr std::string_view ResourceName = "UiScrollBarDrag";
+    static constexpr bool IsEngineResource = true;
 
     world::EntityRef Node{};
     f32 GrabPixels = 0.0f;
 };
 
 struct UiDrag {
-    static constexpr std::string_view ResourceName = "UiDrag";
+    static constexpr bool IsEngineResource = true;
 
     world::EntityRef Source{};
     core::Vec2 StartPixels{0.0f, 0.0f};
@@ -285,18 +290,18 @@ struct UiDrag {
 };
 
 struct UiPointer {
-    static constexpr std::string_view ResourceName = "UiPointer";
+    static constexpr bool IsEngineResource = true;
 
     std::optional<core::Vec2> LastPixels;
     bool Moved = false;
     core::Vec2 MovedPixels{0.0f, 0.0f};
-    // Where the held slider's thumb was taken, from its middle.
+    // Where the held slider's thumb was taken, from its middle; for an endless slider, where it was pressed.
     f32 ThumbOffsetPixels = 0.0f;
 };
 
 // Where each entity of the open screens stands in its screen file.
 struct UiFileOrder {
-    static constexpr std::string_view ResourceName = "UiFileOrder";
+    static constexpr bool IsEngineResource = true;
 
     std::unordered_map<u64, usize> PlaceOf;
 };
@@ -346,8 +351,9 @@ struct ScrollBarPlace {
     f32 Scale
 );
 
-[[nodiscard]] f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte);
-[[nodiscard]] u32 NearestCaretByte(const std::vector<UiCaretStop>& Stops, f32 XPixels);
+// The last stop at or before Byte.
+[[nodiscard]] UiCaretStop FindCaretStop(std::span<const UiCaretStop> Stops, u32 Byte);
+[[nodiscard]] u32 NearestCaretByte(std::span<const UiCaretStop> Stops, f32 XPixels, u32 Line);
 
 [[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddTextInputSystems(UiScheduler& Systems);

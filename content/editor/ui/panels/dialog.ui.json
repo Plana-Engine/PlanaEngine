@@ -5,6 +5,7 @@
     {
       "name": "dialog",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_dim"
         },
@@ -16,9 +17,6 @@
           "position_type": "Absolute",
           "top": "0px",
           "width": "100%"
-        },
-        "Panel": {
-          "style": "editor_dim"
         },
         "UiBind": {
           "bindings": [
@@ -40,11 +38,8 @@
           "parent": "dialog"
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [6, 6, 6, 6],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "flex_direction": "Column",
           "max_width": "920px",
           "min_width": "420px",
@@ -104,6 +99,7 @@
     {
       "name": "dialog_field",
       "components": {
+        "Panel": {},
         "ScrollPosition": {},
         "Button": {
           "style": "editor_field"
@@ -113,20 +109,14 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [3, 3, 3, 3],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "flex_shrink_factor": 0,
           "height": "24px",
           "margin_top": "6px",
           "overflow_x": "Scroll",
           "padding_left": "6px",
           "padding_right": "6px"
-        },
-        "Panel": {
-          "style": "editor_field"
         },
         "TextInput": {
           "max_characters": 1024,
@@ -304,6 +294,7 @@
     {
       "name": "dialog_confirm",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_primary_tool"
         },
@@ -319,9 +310,6 @@
           "margin_left": "6px",
           "padding_left": "14px",
           "padding_right": "14px"
-        },
-        "Panel": {
-          "style": "editor_primary"
         },
         "UiAction": {
           "name": "editor.dialog_confirm"
@@ -368,6 +356,7 @@
     {
       "name": "dialog_discard",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -383,9 +372,6 @@
           "margin_left": "6px",
           "padding_left": "14px",
           "padding_right": "14px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.dialog_discard"
@@ -428,6 +414,7 @@
     {
       "name": "dialog_cancel",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -443,9 +430,6 @@
           "margin_left": "6px",
           "padding_left": "14px",
           "padding_right": "14px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.dialog_cancel"

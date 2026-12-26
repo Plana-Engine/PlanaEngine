@@ -126,15 +126,15 @@ private:
 
 class World {
 public:
-    explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
+    explicit World(u64 InRandomSeed = 0x504C414E415F5732ULL);
     ~World() noexcept;
 
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
-    void SetDeterministicSeed(u64 InSeed) noexcept;
-    [[nodiscard]] u64 GetDeterministicSeed() const noexcept {
-        return DeterministicSeed;
+    void SetRandomSeed(u64 InSeed) noexcept;
+    [[nodiscard]] u64 GetRandomSeed() const noexcept {
+        return RandomSeed;
     }
 
     // Which machine of a multiplayer game this is. The Uuids of what it spawns differ from every other machine's.
@@ -221,6 +221,27 @@ public:
     }
     void SetPrefabs(PrefabLibrary Library) {
         Prefabs = std::move(Library);
+    }
+    // A component as the root of a prefab has it, for an entity that takes over the prefab's values.
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] core::Result<ComponentType> ReadPrefabRoot(const core::PrefabPath& Prefab) {
+        const core::Result<std::shared_ptr<const PrefabTemplate>> Template = Prefabs.GetOrLoad(*this, Prefab);
+        if (!Template) {
+            return core::Fail(Template.error());
+        }
+        const core::TypeDescriptor& Type = ComponentType::DescribeType();
+        const core::Json* const Saved = (*Template)->Entities.front().Components.Find(Type.Name);
+        if (Saved == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("prefab '{}': its root has no {}", Prefab.GetPath(), Type.Name)
+            );
+        }
+        ComponentType Value{};
+        if (core::Result<void> Read = Type.PatchFromJson(&Value, *Saved, core::FieldFilter::Saved); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+        return Value;
     }
 
     template <ReflectableComponent ComponentType>
@@ -466,10 +487,6 @@ public:
             core::TypeName<ResourceType>().ends_with("Resource"),
             "a game resource type is named <Name>Resource"
         );
-        static_assert(
-            ResourceType::ResourceName == core::ReflectedName<ResourceType>(),
-            "a game resource's ResourceName is its type name without Resource"
-        );
         const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
         SetResource(ResourceType{});
         const std::type_index Key(typeid(ResourceType));
@@ -497,7 +514,7 @@ public:
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
                     },
-                .KeepsAcrossScenes = ResourceKeepsAcrossScenes<ResourceType>(),
+                .OnSceneLoad = ResourceType::OnSceneLoad,
                 .Copy = [](const World& Source) -> GameResourceSetter {
                     return [Value = *Source.TryGetResource<ResourceType>()](World& Target) {
                         Target.SetResource(Value);
@@ -558,7 +575,7 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
-    void NoteTuningIsAsInFile(std::string_view Name);
+    void MarkTuningSaved(std::string_view Name);
     void NoteTuningFileError(std::string_view Name, std::string Error);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
@@ -1017,7 +1034,7 @@ private:
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
     std::vector<u64> CheckedMembershipRevisions;
-    u64 DeterministicSeed = 0x504C414E415F5732ULL;
+    u64 RandomSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
     u32 LocalPeer = HostPeer;
 

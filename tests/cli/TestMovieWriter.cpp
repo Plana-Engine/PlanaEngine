@@ -125,7 +125,7 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-movie-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.DeterministicClock = true;
     Config.EnableFrameReadback = true;
     Config.EnableHotReload = false;
@@ -233,7 +233,7 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
     runtime::Runtime EngineRuntime;
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.EnableHotReload = false;
     REQUIRE(EngineRuntime.Initialize(Config));
     const test::ScopedTemporaryDirectory Parent("plana_movie_refuse_test");

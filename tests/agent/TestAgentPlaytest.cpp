@@ -553,7 +553,7 @@ TEST_CASE("playtest_run: seconds are simulated ones at any frame rate, paused or
     PlaytestSession Session(Module, "game://scenes/third_person_sample.scene.json", 1.0 / FramesPerSec);
     REQUIRE(Session.Initialized);
     Session.Engine.SetSimulationPaused(Paused);
-    const u64 TicksBefore = Session.Engine.GetStats().SimTicksExecuted;
+    const u64 TicksBefore = Session.Engine.GetSimTick();
 
     const Json Response = Session.RunWritten(
         "one_second",
@@ -566,7 +566,7 @@ TEST_CASE("playtest_run: seconds are simulated ones at any frame rate, paused or
     );
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
-    CHECK(Session.Engine.GetStats().SimTicksExecuted - TicksBefore == 60u);
+    CHECK(Session.Engine.GetSimTick() - TicksBefore == 60u);
     CHECK(plana::test::ValueOf(Response["result"]["sim_sec"].AsF64()) == Catch::Approx(1.0));
 }
 

@@ -23,7 +23,7 @@
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -41,7 +41,7 @@ namespace {
 
 // Two characters with their own skeletons that play the same animation graph.
 struct TwoRigs {
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     plana::platform::VirtualFileSystem Vfs;
     plana::asset::AssetManager Assets;
     plana::anim::AnimationEngine AnimationEngine;
@@ -401,7 +401,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
@@ -538,7 +538,7 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-action-chain";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -641,6 +641,18 @@ TEST_CASE("A state plays clips that were loaded before it; an action the graph d
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName == "Rolling"_id);
     CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).UpperBodyActionName.IsEmpty());
+
+    World.Get<anim::AnimationGraphPlayerComponent>(Hero).OverrideClipPath =
+        core::AnimationClipPath("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
+    World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Hero), .StateName = "Roling"_id});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName != "Roling"_id);
+
+    World.Remove<anim::AnimationGraphPlayerComponent>(Hero);
+    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Hero);
+    World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Hero), .StateName = "Landing"_id});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName != "Landing"_id);
 }
 
 namespace {
@@ -654,7 +666,7 @@ struct HumanoidShowcase {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-humanoid-showcase";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -892,12 +904,13 @@ TEST_CASE("A clip that turns the hips turns the entity instead, also under a sca
     auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(TurnEntity);
     TurnSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_scaled_rig/skeleton");
     TurnSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_scaled_rig/avatar");
-    WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity).EnableRootMotion = true;
+    WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity);
     WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
         TurnEntity,
         anim::AnimationClipPlayerComponent{
             .ClipAssetPath = core::AnimationClipPath("engine://test_scaled_rig/anim_Turn90"),
-            .Looping = false
+            .Looping = false,
+            .ExtractRootMotion = true,
         }
     );
     REQUIRE(Engine.StepFrames(62) == 62ULL);
@@ -1005,12 +1018,13 @@ TEST_CASE("Root motion walks in the direction the clip turned to, and starts ove
     auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(WalkEntity);
     WalkSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_turn_walk_rig/skeleton");
     WalkSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_turn_walk_rig/avatar");
-    WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity).EnableRootMotion = true;
+    WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity);
     WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
         WalkEntity,
         anim::AnimationClipPlayerComponent{
             .ClipAssetPath = core::AnimationClipPath("engine://test_turn_walk_rig/anim_TurnThenWalk"),
-            .Looping = false
+            .Looping = false,
+            .ExtractRootMotion = true,
         }
     );
 
@@ -1106,7 +1120,7 @@ TEST_CASE(
         runtime::RuntimeConfig Config{};
         Config.InstanceName = Name;
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -1191,7 +1205,7 @@ TEST_CASE(
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
@@ -1292,8 +1306,25 @@ TEST_CASE(
     );
     Assets.RegisterMemoryAnimation("engine://test_mmd_retarget/anim_Own", MakeKickClip(TargetThigh, {}));
 
-    const auto ThighRotationPlaying = [&](const char* ClipPath) {
+    asset::AnimationAssetData IkOffClip = MakeKickClip(TargetThigh, {});
+    IkOffClip.KeyframeValues.push_back(0.0f);
+    IkOffClip.Channels.push_back(
+        asset::AnimationChannelBinaryDescription{
+            .TargetJointIndex = Rig.IkChains[0].IkJoint,
+            .TargetProperty = asset::AnimationTargetProperty::IkEnabled,
+            .Interpolation = asset::AnimationInterpolation::Step,
+            .SampleCount = 1u,
+            .FirstTimeIndex = 0u,
+            .FirstValueIndex = 8u,
+            .ValueArity = 1u,
+        }
+    );
+    Assets.RegisterMemoryAnimation("engine://test_mmd_retarget/anim_IkOff", std::move(IkOffClip));
+
+    enum class Player : u8 { Clip, GraphState };
+    const auto ThighRotationPlaying = [&](const char* ClipPath, Player Through, core::StringId UpperBodyAction) {
         anim::AnimationEngine Engine;
+        Engine.GetAnimationGraphs().SetFileSystem(&Vfs);
         world::World World;
         anim::AnimationEngine::RegisterComponents(World);
         const world::EntityId Entity = World.Spawn("MmdLeg");
@@ -1302,10 +1333,19 @@ TEST_CASE(
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
         Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{TargetSkeletonPath});
         Mesh.AvatarAssetPath = core::AvatarPath("engine://test_mmd_retarget/target_avatar");
-        World.AddOrReplace<anim::AnimatorComponent>(Entity);
-        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
-            core::AnimationClipPath(core::PathText{ClipPath});
-        test::RunAnimationTick(Engine, World, Assets, Jobs, 1.0f / 60.0f);
+        World.AddOrReplace<anim::AnimatorComponent>(Entity).UpperBodyAction = UpperBodyAction;
+        const core::AnimationClipPath Clip(core::PathText{ClipPath});
+        if (Through == Player::Clip) {
+            World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = Clip;
+        } else {
+            auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
+            GraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
+            GraphPlayer.CustomStateName = "Kick"_id;
+            GraphPlayer.OverrideClipPath = Clip;
+        }
+        for (i32 Tick = 0; Tick < 30; ++Tick) {
+            test::RunAnimationTick(Engine, World, Assets, Jobs, 1.0f / 60.0f);
+        }
         const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
         REQUIRE(Matrices.size() == Target.Joints.size());
         return glm::quat_cast(Matrices[TargetThigh]);
@@ -1314,9 +1354,18 @@ TEST_CASE(
         return std::abs(glm::dot(A, B)) > 0.99999f;
     };
 
-    CHECK(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Retargeted"), Kick));
-    // The rig's own clip (a VMD) leaves its IK chain on, as MMD does: the leg goes back to the IK bone.
-    CHECK_FALSE(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Own"), Kick));
+    const char* Retargeted = "engine://test_mmd_retarget/anim_Retargeted";
+    const char* Own = "engine://test_mmd_retarget/anim_Own";
+    const char* IkOff = "engine://test_mmd_retarget/anim_IkOff";
+    for (const Player Through : {Player::Clip, Player::GraphState}) {
+        CAPTURE(Through == Player::GraphState);
+        CHECK(SameRotation(ThighRotationPlaying(Retargeted, Through, {}), Kick));
+        // The rig's own clip (a VMD) leaves its IK chain on, as MMD does: the leg goes back to the IK bone.
+        CHECK_FALSE(SameRotation(ThighRotationPlaying(Own, Through, {}), Kick));
+        CHECK(SameRotation(ThighRotationPlaying(IkOff, Through, {}), Kick));
+        const core::StringId RetargetedArms = core::StringId::FromText(Retargeted);
+        CHECK_FALSE(SameRotation(ThighRotationPlaying(Own, Through, RetargetedArms), Kick));
+    }
 
     Assets.Shutdown();
     Jobs.Shutdown();
@@ -1327,7 +1376,7 @@ TEST_CASE("A clip whose source avatar cannot be found is not played by joint ind
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});

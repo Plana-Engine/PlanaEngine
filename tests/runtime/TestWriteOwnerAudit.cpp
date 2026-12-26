@@ -259,7 +259,7 @@ TEST_CASE(
 
     for (i32 Tick = 0; Tick < 150; ++Tick) {
         platform::InputFrame Frame{};
-        Frame.MoveAxis = core::Vec2{0.3f, 1.0f};
+        Frame.InjectedMove = core::Vec2{0.3f, 1.0f};
         Frame.LookDelta = (Tick % 3 == 0) ? core::Vec2{2.0f, 0.5f} : core::Vec2{0.0f, 0.0f};
         Frame.SetKeyDown(platform::KeyCode::LeftShift, Tick >= 30 && Tick < 60);
         Frame.SetKeyDown(platform::KeyCode::Space, Tick == 70);
@@ -293,7 +293,7 @@ TEST_CASE("Engine systems write only their own runtime components (showcase)", "
             );
         }
         platform::InputFrame Frame{};
-        Frame.MoveAxis = core::Vec2{0.0f, 1.0f};
+        Frame.InjectedMove = core::Vec2{0.0f, 1.0f};
         Frame.LookDelta = core::Vec2{1.0f, 0.0f};
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrame());

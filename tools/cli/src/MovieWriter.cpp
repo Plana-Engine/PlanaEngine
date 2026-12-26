@@ -92,7 +92,7 @@ core::Result<void> MovieRecorder::Start(runtime::Runtime& EngineRuntime, const s
             {.Code = core::ErrorCode::Unsupported, .Message = "--write-movie needs GPU rendering, which is unavailable"}
         );
     }
-    if (Config.Mode != runtime::RuntimeMode::Headless || !Config.DeterministicClock || !Config.EnableFrameReadback) {
+    if (!Config.UsesDeterministicClock() || !Config.EnableFrameReadback) {
         return Stop(
             {.Code = core::ErrorCode::Unsupported,
              .Message = "--write-movie needs the Headless mode, the deterministic clock and frame readback"}

@@ -32,6 +32,10 @@ struct ResolvedClipRef {
     asset::SkeletonAssetPtr SourceSkeleton;
     RetargetRigPairPtr RigPair;
     bool LoadFailed = false;
+
+    [[nodiscard]] bool IsRetargeted() const noexcept {
+        return Clip != nullptr && RigPair != nullptr && !RigPair->IsIdentityPassThrough && SourceSkeleton != nullptr;
+    }
 };
 
 struct EvaluateSampleInput {
@@ -84,7 +88,8 @@ inline const AnimationUpperLayerDescription DefaultUpperLayer{};
 
 struct EvaluationWorkItem {
     world::EntityId Entity{};
-    f32 EffectiveDeltaSec = 0.0f;
+    f32 SinceLastEvaluationSec = 0.0f;
+    bool HeldByTools = false;
     const SkinnedMeshComponent* SkeletonMesh = nullptr;
     const AnimatorComponent* Animator = nullptr;
     const AnimationClipPlayerComponent* ClipPlayer = nullptr;
@@ -107,15 +112,15 @@ struct EvaluationWorkItem {
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
     u32 EntityTeleportSerial = 0;
 
-    AnimationCacheRuntimeComponent* State = nullptr;
-    AnimatorRuntimeComponent* Carried = nullptr;
+    AnimationCacheRuntimeComponent* Cache = nullptr;
+    AnimatorRuntimeComponent* Run = nullptr;
     SkinnedMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;
     std::shared_ptr<const AnimationGraph> Graph;
 
     // Entries of Graph, or the defaults when no entry applies.
     const AnimationStateClipDescription* StateSettings = &DefaultStateClip;
-    const AnimationStateClipDescription* LandingSettings = &DefaultStateClip;
+    const AnimationStateClipDescription* LandingStateSettings = &DefaultStateClip;
     const AnimationUpperLayerDescription* UpperLayerSettings = &DefaultUpperLayer;
 
     ResolvedClipRef PlayerClip{};
@@ -127,7 +132,6 @@ struct EvaluationWorkItem {
     std::span<const ResolvedClipRef> MovingAirClips;
     ResolvedClipRef LandClip{};
     std::span<const ResolvedClipRef> MovingLandClips;
-    bool PendingClipTransition = false;
 
     std::span<const ResolvedClipRef> MotionClips;
     std::shared_ptr<const MotionDatabase> MotionDatabasePtr;
@@ -139,7 +143,7 @@ struct EvaluationWorkItem {
     const SpringBoneComponent* SpringComponent = nullptr;
     SpringBoneRuntimeComponent* SpringRun = nullptr;
     const SpringBoneTuningParams* SpringTuning = nullptr;
-    f32 TickDeltaSec = 0.0f;
+    f32 SpringTickSec = 0.0f;
     f64 SpringSimTimeSec = 0.0;
 
     bool Gone = false;
@@ -147,10 +151,10 @@ struct EvaluationWorkItem {
     bool AnimatedPose = false;
     bool MatricesCurrent = false;
     f32 PlaybackDeltaSec = 0.0f;
-    f32 PreviousGlobalTime = 0.0f;
+    f32 PreviousTimeSec = 0.0f;
 };
 
-[[nodiscard]] inline const std::vector<JointLocalTransform>& TransitionSourcePose(
+[[nodiscard]] inline const std::vector<JointLocalTransform>& LastBasePose(
     const AnimatorRuntimeComponent& Run,
     const SkinnedMeshRuntimeComponent& MeshRun
 ) noexcept {
@@ -243,11 +247,11 @@ void StepPoseBack(
 
 void BlendAirPose(EvaluationWorkItem& Item);
 
-struct AirPoseSample {
+struct AirPoseBlend {
     f32 Weight = 0.0f;
-    f32 ClipShare = 0.0f;
+    f32 NormalizedClipTime = 0.0f;
 };
-[[nodiscard]] AirPoseSample SampleAirPose(
+[[nodiscard]] AirPoseBlend ComputeAirPoseBlend(
     f32 SinceAirStartSec,
     f32 AirBlendSec,
     f32 VerticalSpeedMps,
@@ -273,16 +277,19 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool 
 
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
-void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
+void UpdateSteadyGaitBlend(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
-[[nodiscard]] bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept;
+[[nodiscard]] bool HasGroundedMotionDatabase(const EvaluationWorkItem& Item) noexcept;
+[[nodiscard]] bool PlaysStateClip(const EvaluationWorkItem& Item) noexcept;
+[[nodiscard]] bool JumpsBetweenMotions(const EvaluationWorkItem& Item, f32 PlaybackDeltaSec) noexcept;
+void BeginMotionJumpInertialization(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
 void PredictLocomotionTrajectory(EvaluationWorkItem& Item);
 
 // The motion below a landing clip was chosen for the pose at touchdown and shows only from here on.
 [[nodiscard]] bool LandClipStartsToFade(const EvaluationWorkItem& Item);
 
-void SearchMotionMatching(EvaluationWorkItem& Item);
+void AdvanceMotionMatching(EvaluationWorkItem& Item);
 
 // The clip span one tick played, for a clip whose hips motion moves the entity.
 struct RootMotionSpan {

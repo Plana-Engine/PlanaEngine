@@ -35,6 +35,7 @@
     {
       "name": "chat_new",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -52,9 +53,6 @@
           "margin_top": "2px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.chat_new"
@@ -81,6 +79,7 @@
     {
       "name": "chat_undo",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -98,9 +97,6 @@
           "margin_top": "2px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.chat_undo"
@@ -143,11 +139,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -176,6 +169,7 @@
     {
       "name": "chat_agent",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -193,9 +187,6 @@
           "margin_top": "2px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.chat_agent"
@@ -249,11 +240,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -274,6 +262,7 @@
     {
       "name": "chat_mode",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -291,9 +280,6 @@
           "margin_top": "2px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.chat_mode"
@@ -347,11 +333,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -372,6 +355,7 @@
     {
       "name": "chat_button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -389,9 +373,6 @@
           "margin_top": "2px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.chat_button"
@@ -442,11 +423,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -496,6 +474,10 @@
               "to": "Text.key"
             },
             {
+              "from": "EditorChat.status_text",
+              "to": "Text.args.text"
+            },
+            {
               "from": "EditorChat.status_style",
               "to": "Text.style"
             }
@@ -506,6 +488,7 @@
     {
       "name": "chat_context",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -523,9 +506,6 @@
           "margin_top": "2px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiBind": {
           "bindings": [
@@ -576,11 +556,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -601,6 +578,7 @@
     {
       "name": "chat_log",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -618,9 +596,6 @@
           "margin_top": "2px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.chat_log"
@@ -683,11 +658,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -749,6 +721,7 @@
     {
       "name": "chat_input",
       "components": {
+        "Panel": {},
         "ScrollPosition": {},
         "Button": {
           "style": "editor_field"
@@ -757,25 +730,24 @@
           "parent": "page_ai_chat"
         },
         "Node": {
-          "align_items": "Center",
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [3, 3, 3, 3],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
+          "flex_direction": "Column",
           "flex_shrink_factor": 0,
-          "height": "28px",
           "margin_top": "4px",
-          "overflow_x": "Scroll",
+          "max_height": "120px",
+          "min_height": "28px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll",
+          "padding_bottom": "4px",
           "padding_left": "6px",
-          "padding_right": "6px"
-        },
-        "Panel": {
-          "style": "editor_field"
+          "padding_right": "6px",
+          "padding_top": "4px"
         },
         "TextInput": {
           "clear_on_submit": true,
-          "max_characters": 4096,
+          "max_characters": 16384,
+          "multi_line": true,
           "style": "editor_field"
         },
         "UiAction": {
@@ -794,9 +766,6 @@
         },
         "Text": {
           "key": "editor.chat.input_hint"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
         }
       }
     }

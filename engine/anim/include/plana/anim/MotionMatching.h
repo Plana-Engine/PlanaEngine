@@ -60,7 +60,7 @@ struct MotionDatabaseClip {
     MotionPlaybackVariant Variant{};
 };
 
-enum class MotionPhase : u8 {
+enum class MotionActivity : u8 {
     Moving,
     Idle,
     Starting,
@@ -78,7 +78,7 @@ struct MotionDatabaseFrame {
     f32 EndSpeedMps = 0.0f;
     // Clip time left after this frame, up to the last frame in the database.
     f32 RemainingSec = 0.0f;
-    MotionPhase Phase = MotionPhase::Moving;
+    MotionActivity Phase = MotionActivity::Moving;
 };
 
 struct MotionRoot {
@@ -88,7 +88,7 @@ struct MotionRoot {
 
 struct MotionDatabase {
     f32 SampleRateHz = 30.0f;
-    std::vector<std::string> ClipPaths;
+    std::vector<std::string> SourceClipPaths;
     std::vector<MotionDatabaseClip> Clips;
     std::vector<MotionDatabaseFrame> Frames;
     std::vector<f32> Features;
@@ -106,9 +106,9 @@ struct MotionDatabase {
 };
 
 using MotionClipSampler =
-    std::function<void(u32 ClipIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
+    std::function<void(u32 SourceIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
 
-struct MotionPhaseRules {
+struct MotionActivityRules {
     f32 StandingSpeedMps = 0.2f;
     f32 WindowSec = 0.8f;
     f32 StartingSpeedRatio = 0.6f;
@@ -124,7 +124,7 @@ struct MotionPhaseRules {
     std::span<const MotionPlaybackVariant> Variants,
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
-    const MotionPhaseRules& PhaseRules,
+    const MotionActivityRules& ActivityRules,
     std::span<const u8> AimClips = {},
     f32 SampleRateHz = 30.0f
 );
@@ -238,7 +238,7 @@ struct MotionGaitQuery {
     f32 RunSpeedMps = 0.0f;
     bool FlightAlsoRuns = false;
     f32 MinRemainingSec = 0.0f;
-    std::optional<MotionPhase> Phase;
+    std::optional<MotionActivity> Phase;
     f32 PhaseMismatchCost = 0.0f;
     std::span<const u8> ExcludedSources;
     std::optional<MotionGoal> Goal;
@@ -247,21 +247,21 @@ struct MotionGaitQuery {
     std::span<const f32> SourceCosts;
 };
 
-[[nodiscard]] std::optional<MotionPhase> WantedMotionPhase(
+[[nodiscard]] std::optional<MotionActivity> WantedMotionActivity(
     const MotionTrajectoryQuery& Trajectory,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 ) noexcept;
 
-[[nodiscard]] bool HasNoGaitChangeAhead(
+[[nodiscard]] bool PredictsSteadyGait(
     const MotionTrajectoryQuery& Trajectory,
     f32 MaxTurnRad,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 ) noexcept;
 
-[[nodiscard]] std::vector<MotionPhase> LabelMotionPhases(
+[[nodiscard]] std::vector<MotionActivity> LabelMotionActivities(
     std::span<const MotionRoot> Roots,
     f32 SampleRateHz,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 );
 
 struct MotionSearchResult {
@@ -360,7 +360,7 @@ struct MotionMatchingState {
     MotionRootHistory History;
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;
-    bool SteadyGaitBlend = false;
+    bool PlaysBlendSpace = false;
     f32 SteadyGaitSec = 0.0f;
     u32 SourceSwitchCount = 0;
     MotionCostBreakdown CurrentBreakdown{};

@@ -274,10 +274,10 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances (.material.json),
-# terrains (.terrain.json), rivers (.water.json), sea shores (.shore.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and
-# videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is
-# the file's own path, game://<path in content/>.
+# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), light profiles (.ies), models (.gltf/.glb/.vrm/.fbx), material
+# instances (.material.json), terrains (.terrain.json), rivers (.water.json), sea shores (.shore.json), sounds
+# (.wav/.mp3/.flac, to Opus .paudio) and videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/
+# (minus local/ and cooked/). The key is the file's own path, game://<path in content/>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
@@ -285,6 +285,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         "${CONTENT_DIR}/*.jpeg"
         "${CONTENT_DIR}/*.tga"
         "${CONTENT_DIR}/*.hdr"
+        "${CONTENT_DIR}/*.ies"
         "${CONTENT_DIR}/*.gltf"
         "${CONTENT_DIR}/*.glb"
         "${CONTENT_DIR}/*.vrm"

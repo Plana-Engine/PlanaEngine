@@ -34,7 +34,7 @@ void RemapEntityLinks(
     core::Json& Value,
     const World& Source,
     const std::map<std::string, std::string, std::less<>>& Renamed,
-    std::string& OutOutside
+    core::Uuid& OutOutside
 ) {
     if (Value.IsArray()) {
         for (core::Json& Child : Value.Elements()) {
@@ -57,9 +57,15 @@ void RemapEntityLinks(
     }
     if (const auto Found = Renamed.find(*Text); Found != Renamed.end()) {
         Value = Found->second;
-    } else if (OutOutside.empty() && Source.FindEntityByUuid(*Id).IsValid()) {
-        OutOutside = *Text;
+    } else if (!OutOutside.IsValid() && Source.FindEntityByUuid(*Id).IsValid()) {
+        OutOutside = *Id;
     }
+}
+
+// The name a person sees, or the uuid of an entity without one.
+[[nodiscard]] std::string LabelOf(const World& Source, const core::Uuid& Id) {
+    const auto* const Name = Source.TryGet<NameComponent>(Source.FindEntityByUuid(Id));
+    return std::format("'{}'", Name != nullptr && !Name->Name.empty() ? Name->Name : Id.ToString());
 }
 
 std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
@@ -152,16 +158,17 @@ void SplitRootEdits(
     SceneEditSet::EntityEdits& OutToPrefab
 ) {
     const MemberUuidTexts Members = ListMemberUuidTexts(Root);
-    OutStay.Spawned = Recorded.Spawned;
+    OutStay.Kind = Recorded.Kind;
     OutStay.ReplacesFileEntry = Recorded.ReplacesFileEntry;
-    OutStay.Header = Recorded.Header;
+    OutStay.SpawnedEntry = Recorded.SpawnedEntry;
+    OutStay.Name = Recorded.Name;
     OutStay.RecordedAt = Recorded.RecordedAt;
     OutToPrefab.RecordedAt = Recorded.RecordedAt;
     for (const std::string& Component : Recorded.RemovedComponents) {
         (IsPrefabInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
     }
-    if (Recorded.Spawned) {
-        if (const core::Json* const Components = Recorded.Header.Find("components")) {
+    if (Recorded.Kind == EntityEditKind::Spawned) {
+        if (const core::Json* const Components = Recorded.SpawnedEntry.Find("components")) {
             core::Json Kept = core::Json::MakeObject();
             core::Json ToPrefab = core::Json::MakeObject();
             for (const auto& [Component, Fields] : Components->Members()) {
@@ -170,7 +177,7 @@ void SplitRootEdits(
             for (const auto& [Component, Fields] : ToPrefab.Members()) {
                 OutToPrefab.ChangedFields.emplace(Component, Fields);
             }
-            OutStay.Header["components"] = std::move(Kept);
+            OutStay.SpawnedEntry["components"] = std::move(Kept);
         }
         return;
     }
@@ -252,7 +259,7 @@ void IndexPartsPutBack(const SceneEditSet& Edits, InstanceIndex& InOutIndex) {
             if (!Recorded.PrefabLocalUuid.IsValid() || InOutIndex.contains(Id)) {
                 continue;
             }
-            const auto Above = InOutIndex.find(ReadParentUuid(Recorded.Header));
+            const auto Above = InOutIndex.find(ReadParentUuid(Recorded.SpawnedEntry));
             if (Above == InOutIndex.end()) {
                 continue;
             }
@@ -278,7 +285,8 @@ void IndexPartsPutBack(const SceneEditSet& Edits, InstanceIndex& InOutIndex) {
     for (const auto& [Id, Recorded] : InOutEdits.GetEntityEdits()) {
         const auto Where = Instances.find(Id);
         if (Where == Instances.end() ||
-            (Recorded.Spawned && !Where->second.IsRoot && !Recorded.PrefabLocalUuid.IsValid())) {
+            (Recorded.Kind == EntityEditKind::Spawned && !Where->second.IsRoot &&
+             !Recorded.PrefabLocalUuid.IsValid())) {
             continue;
         }
         SceneEditSet::EntityEdits Stay;
@@ -316,8 +324,9 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 std::format(
-                    "entity {} belongs to a prefab instance; prefabs cannot hold other prefabs yet",
-                    Id.ToString()
+                    "{} belongs to a prefab instance, and a prefab cannot hold another one yet: unpack the instance "
+                    "first (prefab_unpack)",
+                    LabelOf(Source, Id)
                 )
             );
         }
@@ -332,19 +341,20 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
                                                 : core::Json::MakeObject();
         if (Entity == Root) {
             Kept.Erase("ChildOf");
-            if (Kept.Contains("Transform")) {
-                Kept["Transform"] = core::Json::MakeObject();
+            // A new instance has the size and direction this one was given; each stands where it is put.
+            if (core::Json* const Transform = Kept.Find("Transform")) {
+                Transform->Erase("position");
             }
         }
-        std::string Outside;
+        core::Uuid Outside;
         RemapEntityLinks(Kept, Source, Renamed, Outside);
-        if (!Outside.empty()) {
+        if (Outside.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "entity {} refers to entity {} outside the selection; a prefab can only link inside itself",
-                    Source.GetUuid(Entity).ToString(),
-                    Outside
+                    "{} refers to {} outside the selection; a prefab can only link inside itself",
+                    LabelOf(Source, Source.GetUuid(Entity)),
+                    LabelOf(Source, Outside)
                 )
             );
         }
@@ -364,6 +374,7 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
     if (!Source.GetRequiredGameModule().empty()) {
         Prefab["required_game_module"] = Source.GetRequiredGameModule();
     }
+    SceneSerializer::DropDefaultFields(Source, Prefab);
     return Prefab;
 }
 
@@ -429,12 +440,12 @@ std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, Enti
     return Info;
 }
 
-void RecordDestroyedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed) {
+void RecordDespawnedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed) {
     const std::optional<PrefabInstanceInfo> Instance = FindPrefabInstanceOf(Source, Entity);
     if (Instance.has_value() && Instance->Root != Entity && std::ranges::contains(Removed, Instance->Root)) {
-        Edits.RecordDiscarded(Source.GetUuid(Entity));
+        Edits.DiscardEntityEdits(Source.GetUuid(Entity));
     } else {
-        Edits.RecordDestroyed(Source, Entity);
+        Edits.RecordDespawned(Source, Entity);
     }
 }
 
@@ -484,8 +495,8 @@ core::Result<void> CheckPartStaysInInstance(
     return core::Fail(
         core::ErrorCode::Refused,
         std::format(
-            "entity {} is a part of an instance of '{}', which every instance shares: {}",
-            Source.GetUuid(Part).ToString(),
+            "{} is a part of an instance of '{}', which every instance shares: {}",
+            LabelOf(Source, Source.GetUuid(Part)),
             Instance->Prefab.GetPath(),
             Problem
         )
@@ -521,9 +532,9 @@ core::Result<void> CheckPartsCanGo(const World& Source, std::span<const EntityId
                 return core::Fail(
                     core::ErrorCode::Refused,
                     std::format(
-                        "entity {} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
+                        "{} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
                         "that first",
-                        PartText,
+                        LabelOf(Source, Source.GetUuid(Part)),
                         Instance->Prefab.GetPath(),
                         Link,
                         Whole.StringOr("name")
@@ -570,13 +581,21 @@ core::Result<core::Json> CopyEntities(const World& Source, std::span<const Entit
 
 core::Result<EntityCopies> PasteEntities(World& Target, const core::Json& Copied, EntityId ParentOfOrphans) {
     std::map<std::string, std::string, std::less<>> Renamed;
+    std::set<core::Uuid> Listed;
     for (const core::Json& Entity : Copied["entities"].Elements()) {
-        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entity.StringOr("uuid"));
+        const std::string Text = Entity.StringOr("uuid");
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Text);
         if (!Id.has_value() || !Entity["components"].IsObject()) {
             return core::Fail(core::ErrorCode::InvalidData, "a copied entity has no uuid or no components");
         }
+        if (!Listed.insert(*Id).second) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("the entity '{}' is copied twice", Text));
+        }
         const core::Uuid CopyId = core::Uuid::NewRandom();
-        const bool Added = Renamed.try_emplace(Id->ToString(), CopyId.ToString()).second;
+        const auto [Place, Added] = Renamed.try_emplace(Id->ToString(), CopyId.ToString());
+        // The copy may write its UUIDs in upper case, and its links in the same way.
+        const std::string NewText = Place->second;
+        Renamed.try_emplace(Text, NewText);
         const std::string Prefab = Entity["components"]["Prefab"].StringOr("path");
         const std::shared_ptr<const PrefabTemplate> Template =
             Added && !Prefab.empty() ? Target.GetPrefabs().Find(core::PrefabPath(core::PathText(Prefab))) : nullptr;
@@ -654,7 +673,7 @@ core::Result<EntityCopies> DuplicateEntities(World& Target, std::span<const Enti
     return PasteEntities(Target, *Copied, EntityId{});
 }
 
-core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
+core::Result<std::vector<PrefabFileChange>> TakePrefabFileChanges(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
     SceneEditSet& Edits
@@ -675,7 +694,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     for (const auto& [Id, ToPrefab] : ToPrefabs.GetEntityEdits()) {
         const InstanceEntity& Where = Instances.at(Id);
         SceneEditSet::EntityEdits Local = ToPrefab;
-        RenameStrings(Local.Header, ToLocalByRoot.at(Where.RootUuid));
+        RenameStrings(Local.SpawnedEntry, ToLocalByRoot.at(Where.RootUuid));
         for (auto& [Component, Fields] : Local.ChangedFields) {
             RenameStrings(Fields, ToLocalByRoot.at(Where.RootUuid));
         }
@@ -688,7 +707,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
         Merged.Edits.SetEntityEdits(Where.LocalUuid, std::move(Local));
     }
 
-    std::vector<PrefabPatchBack> Patches;
+    std::vector<PrefabFileChange> Patches;
     for (const auto& [Path, Merged] : ByFile) {
         core::Result<core::Json> ParsedFile = Vfs.ReadJson(Path);
         if (!ParsedFile) {
@@ -718,7 +737,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
         }
         std::set<core::Uuid> Deleted;
         for (const auto& [LocalUuid, Recorded] : Merged.Edits.GetEntityEdits()) {
-            if (Recorded.Destroyed) {
+            if (Recorded.Kind == EntityEditKind::Despawned) {
                 Deleted.insert(LocalUuid);
             }
         }
@@ -741,7 +760,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
             return core::Fail(std::move(Kept).error().WithContext(std::format("prefab '{}'", Path)));
         }
         Patches.push_back(
-            PrefabPatchBack{
+            PrefabFileChange{
                 .Prefab = Prefab,
                 .NewFile = *std::move(File),
                 .InstanceCount = InstanceCounts[Path],
@@ -759,7 +778,7 @@ SceneEditSet TakeInstanceEdits(const World& Source, const platform::VirtualFileS
 
 core::Result<void> ApplyInstanceEdits(World& Target, const SceneEditSet& InstanceEdits) {
     for (const auto& [Id, Edits] : InstanceEdits.GetEntityEdits()) {
-        if (Edits.Destroyed) {
+        if (Edits.Kind == EntityEditKind::Despawned) {
             continue;
         }
         const EntityId Entity = Target.FindEntityByUuid(Id);
@@ -769,8 +788,8 @@ core::Result<void> ApplyInstanceEdits(World& Target, const SceneEditSet& Instanc
                 std::format("instance entity {} is not in the scene", Id.ToString())
             );
         }
-        if (Edits.Header.Contains("name")) {
-            Target.AddOrReplace<NameComponent>(Entity).Name = Edits.Header.StringOr("name");
+        if (const std::optional<std::string> Name = Edits.FindName()) {
+            Target.AddOrReplace<NameComponent>(Entity).Name = *Name;
         }
         core::Json Components = core::Json::MakeObject();
         for (const auto& [Component, Fields] : Edits.ChangedFields) {
@@ -786,7 +805,7 @@ core::Result<void> ApplyInstanceEdits(World& Target, const SceneEditSet& Instanc
         }
     }
     for (const auto& [Id, Edits] : InstanceEdits.GetEntityEdits()) {
-        const EntityId Entity = Edits.Destroyed ? Target.FindEntityByUuid(Id) : EntityId{};
+        const EntityId Entity = Edits.Kind == EntityEditKind::Despawned ? Target.FindEntityByUuid(Id) : EntityId{};
         if (Entity.IsValid()) {
             Target.Despawn(Entity);
         }

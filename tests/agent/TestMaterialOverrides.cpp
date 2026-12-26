@@ -28,7 +28,7 @@ using namespace plana;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-material-override-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/character_closeup.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -338,6 +338,23 @@ TEST_CASE(
             test::ValueOf(core::Json::Parse(Text)) ==
             core::Json{{"metallic", 1.0}, {"role", "Hair"}, {"roughness", 0.25}}
         );
+    }
+    SECTION("taking a saved change back can be saved too") {
+        constexpr std::string_view Paint = "engine://models/toon_test_kit/paint.material.json";
+        std::ofstream(KitFolder / "paint.material.json") << R"({})";
+        const asset::MaterialLease Lease =
+            Engine.GetAssetManager().RegisterMemoryMaterial(Paint, asset::MaterialAssetData{});
+        const core::Json Before = runtime::DescribeMaterialLook(Engine, Paint);
+        REQUIRE(agent::PatchMaterial(Engine, Paint, {{"roughness", 0.25}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Paint).has_value());
+        CHECK_FALSE(runtime::CaptureUnsavedMaterials(Engine).Contains(Paint));
+
+        REQUIRE(runtime::RestoreMaterialLook(Engine, Paint, {{"roughness", Before["roughness"]}}).has_value());
+        CHECK(runtime::CaptureUnsavedMaterials(Engine).Contains(Paint));
+        REQUIRE(agent::SaveMaterial(Engine, Paint).has_value());
+        std::ifstream File(KitFolder / "paint.material.json");
+        const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+        CHECK(test::ValueOf(core::Json::Parse(Text)) == core::Json{{"roughness", Before["roughness"]}});
     }
     SECTION("a key changed in the file since the last save stays") {
         constexpr std::string_view Paint = "engine://models/toon_test_kit/paint.material.json";

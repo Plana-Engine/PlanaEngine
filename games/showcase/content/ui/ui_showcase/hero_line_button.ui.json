@@ -5,6 +5,7 @@
     {
       "name": "hero_line_button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "hero_plain"
         },
@@ -12,9 +13,6 @@
           "align_items": "Center",
           "height": "76px",
           "width": "520px"
-        },
-        "Panel": {
-          "style": "hero_clear"
         },
         "UiAction": {
           "name": "ui_showcase.play_hero_line"

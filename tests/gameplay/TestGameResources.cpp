@@ -26,7 +26,7 @@ namespace {
 using namespace plana;
 
 struct KeysCollectedResource {
-    static constexpr std::string_view ResourceName = "KeysCollected";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Count = 0;
     bool AllFound = false;
 
@@ -41,7 +41,7 @@ struct KeysCollectedResource {
 };
 
 struct KeysSeenResource {
-    static constexpr std::string_view ResourceName = "KeysSeen";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 LastSeenCount = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -159,7 +159,7 @@ struct KeyBalanceParams {
 };
 
 struct KeyBalanceSeenResource {
-    static constexpr std::string_view ResourceName = "KeyBalanceSeen";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 SeenKeysToWin = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -272,7 +272,7 @@ TEST_CASE("A game's input_bindings.json adds its own context and keeps the engin
     REQUIRE(Default != nullptr);
     CHECK(Default->Actions.contains("rotate"_id));
     CHECK_FALSE(Default->Actions.contains("jump"_id));
-    CHECK(Bindings.FindContext(platform::FreeCameraInputContext) != nullptr);
+    CHECK(Bindings.FindContext(platform::FreeFlyCameraInputContext) != nullptr);
     CHECK(Bindings.FindContext(platform::UiInputContext) != nullptr);
     Engine.Shutdown();
 }

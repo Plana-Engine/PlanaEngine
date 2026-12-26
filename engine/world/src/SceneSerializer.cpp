@@ -62,12 +62,10 @@ void ReadSceneEntry(core::JsonObjectReader& Entry, SceneEntry& Out) {
     std::string UuidText;
     Entry.Read("uuid", UuidText);
     Entry.Read("name", Out.Name);
-    if (const core::Json* const Components = Entry.Find("components")) {
-        if (!Components->IsObject()) {
-            Entry.Fail("components", "must be a JSON object");
-            return;
-        }
-        Out.Components = *Components;
+    Entry.Read("components", Out.Components);
+    if (!Out.Components.IsObject()) {
+        Entry.Fail("components", "must be a JSON object");
+        return;
     }
     Out.Id = core::Uuid::Parse(UuidText).value_or(core::Uuid{});
     if (Entry.HasError() || Out.Id.IsValid()) {
@@ -602,7 +600,7 @@ core::Result<void> SceneSerializer::FromJson(
         return core::Fail(File.error());
     }
 
-    World Staging(TargetWorld.GetDeterministicSeed());
+    World Staging(TargetWorld.GetRandomSeed());
     TargetWorld.CloneRegisteredComponentsTo(Staging);
     Staging.SetPrefabs(TargetWorld.GetPrefabs());
     if (core::Result<void> Checked = CheckEntries(Staging, File->Entities); !Checked) {
@@ -811,7 +809,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
         return core::Fail(File.error());
     }
 
-    World ValidationWorld(TargetWorld.GetDeterministicSeed());
+    World ValidationWorld(TargetWorld.GetRandomSeed());
     TargetWorld.CloneRegisteredComponentsTo(ValidationWorld);
     ValidationWorld.SetPrefabs(TargetWorld.GetPrefabs());
     if (core::Result<void> Validated = FromJson(ValidationWorld, RootJson); !Validated) {

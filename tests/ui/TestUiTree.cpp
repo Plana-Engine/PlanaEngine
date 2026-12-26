@@ -32,7 +32,7 @@ struct OutlineItem {
 };
 
 struct OutlineResource {
-    static constexpr std::string_view ResourceName = "Outline";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<OutlineItem> Items;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -145,9 +145,9 @@ struct OutlineWorld {
 
     world::EntityId RowOf(u32 Item) {
         const ui::UiListRuntimeComponent& Shown = Rows();
-        for (usize Row = 0; Row < Shown.Items.size(); ++Row) {
-            if (Shown.ItemIndexes[Row] == Item) {
-                return Ui.GetWorld().Resolve(Shown.Items[Row]);
+        for (usize Row = 0; Row < Shown.RowEntities.size(); ++Row) {
+            if (Shown.RowItemIndexes[Row] == Item) {
+                return Ui.GetWorld().Resolve(Shown.RowEntities[Row]);
             }
         }
         return {};
@@ -185,8 +185,8 @@ struct OutlineWorld {
 
 TEST_CASE("A tree starts with its roots shown and its other items collapsed", "[ui][tree]") {
     OutlineWorld Test;
-    CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 5});
-    CHECK(Test.Rows().ItemCount == 2u);
+    CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 5});
+    CHECK(Test.Rows().ShownItemCount == 2u);
     CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Test.ToggleOf(0)).Value == world::Visibility::Inherited);
     CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Test.ToggleOf(5)).Value == world::Visibility::Hidden);
     CHECK_FALSE(Test.Ui.GetWorld().Get<ui::CheckboxComponent>(Test.ToggleOf(0)).Checked);
@@ -195,7 +195,7 @@ TEST_CASE("A tree starts with its roots shown and its other items collapsed", "[
 TEST_CASE("A tree toggle expands and collapses its item", "[ui][tree]") {
     OutlineWorld Test;
     Test.ClickToggle(0);
-    CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 1, 4, 5});
+    CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 1, 4, 5});
     CHECK(Test.Ui.GetWorld().Get<ui::CheckboxComponent>(Test.ToggleOf(0)).Checked);
     CHECK(Test.Ui.GetWorld().Get<ui::UiTreeRuntimeComponent>(Test.List()).Expanded == std::vector<u32>{0});
 
@@ -205,21 +205,21 @@ TEST_CASE("A tree toggle expands and collapses its item", "[ui][tree]") {
     CHECK(Hall.PositionPixels == ListAt + (core::Vec2{20.0f, 2.0f * 40.0f} * Factor));
 
     Test.ClickToggle(1);
-    CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
+    CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
     const auto& Lamp = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.RowOf(2));
     CHECK(Lamp.PositionPixels == ListAt + (core::Vec2{40.0f, 2.0f * 40.0f} * Factor));
 
     SECTION("collapsing an item hides its whole subtree and keeps what is expanded under it") {
         Test.ClickToggle(0);
-        CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 5});
+        CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 5});
         Test.ClickToggle(0);
-        CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
+        CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
     }
 
     SECTION("a shorter array drops what was expanded past its end") {
         Test.Game.TryGetResource<OutlineResource>()->Items.resize(1);
         Test.Update();
-        CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0});
+        CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0});
         CHECK(Test.Ui.GetWorld().Get<ui::UiTreeRuntimeComponent>(Test.List()).Expanded == std::vector<u32>{0});
         CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Test.ToggleOf(0)).Value == world::Visibility::Hidden);
     }

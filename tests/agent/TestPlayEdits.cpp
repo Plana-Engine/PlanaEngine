@@ -105,7 +105,7 @@ TEST_CASE("Two equal cameras choose the same one in every play", "[agent][play_s
     }
     const auto FindActive = [&Yard] {
         const world::World& World = Yard.GetWorld();
-        return World.GetUuid(world::SelectActiveCamera(World).Entity).ToString();
+        return World.GetUuid(world::ChooseActiveCamera(World).Entity).ToString();
     };
     CHECK(FindActive() == Earlier);
     Yard.PlayAndPause(3);

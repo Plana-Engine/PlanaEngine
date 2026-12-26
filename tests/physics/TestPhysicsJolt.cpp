@@ -7,7 +7,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -24,7 +24,7 @@
 TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, and SurfaceType", "[physics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     plana::world::World SimWorld;
@@ -145,8 +145,8 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
 TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiinstance]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem JobsA;
-    plana::core::JobSystem JobsB;
+    plana::core::JobPool JobsA;
+    plana::core::JobPool JobsB;
     JobsA.Initialize(2);
     JobsB.Initialize(2);
 
@@ -200,7 +200,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -291,7 +291,7 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const auto SlowestTurnSpeed = [](f32 TurnFrictionPerSec) {
-        plana::core::JobSystem Jobs;
+        plana::core::JobPool Jobs;
         Jobs.Initialize(2);
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -356,7 +356,7 @@ TEST_CASE(
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -404,8 +404,8 @@ TEST_CASE(
     REQUIRE(CharacterRunOf().UsingCrouchShape);
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
     StepTicks(1);
-    CHECK(CharacterRunOf().JumpBufferTimerSec > 0.0f);
-    CHECK(CharacterRunOf().CoyoteTimerSec > 0.0f);
+    CHECK(CharacterRunOf().JumpBufferRemainingSec > 0.0f);
+    CHECK(CharacterRunOf().CoyoteRemainingSec > 0.0f);
     CHECK(CharacterRunOf().VelocityMps.y < 1.0f);
 
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
@@ -416,7 +416,7 @@ TEST_CASE(
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
     CHECK(CharacterRunOf().VelocityMps.y > 2.0f);
-    CHECK(CharacterRunOf().JumpBufferTimerSec == 0.0f);
+    CHECK(CharacterRunOf().JumpBufferRemainingSec == 0.0f);
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -427,7 +427,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
@@ -506,7 +506,7 @@ TEST_CASE("Walking off a step is a step down, walking off a drop is a fall", "[p
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
@@ -575,7 +575,7 @@ TEST_CASE("A changed character field reaches that character only, while it runs"
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -647,7 +647,7 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -687,11 +687,11 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
         }
         StepTick();
         INFO("tick " << Tick);
-        CHECK(CharacterRunOf().JumpTakeoffTimerSec > 0.0f);
+        CHECK(CharacterRunOf().JumpTakeoffRemainingSec > 0.0f);
         CHECK(CharacterRunOf().VelocityMps.y < 0.5f);
     }
     StepTick();
-    CHECK(CharacterRunOf().JumpTakeoffTimerSec == 0.0f);
+    CHECK(CharacterRunOf().JumpTakeoffRemainingSec == 0.0f);
     CHECK(CharacterRunOf().VelocityMps.y > 2.0f);
 
     Physics.Shutdown();
@@ -703,7 +703,7 @@ TEST_CASE("A jump asked for before external control does not go off when the con
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -737,10 +737,10 @@ TEST_CASE("A jump asked for before external control does not go off when the con
 
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
     StepTicks(2);
-    REQUIRE(CharacterRunOf().JumpTakeoffTimerSec > 0.0f);
+    REQUIRE(CharacterRunOf().JumpTakeoffRemainingSec > 0.0f);
     SimWorld.AddOrReplace<physics::CharacterExternalControlComponent>(Walker);
     StepTicks(1);
-    CHECK(CharacterRunOf().JumpTakeoffTimerSec == 0.0f);
+    CHECK(CharacterRunOf().JumpTakeoffRemainingSec == 0.0f);
     SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker);
     for (i32 Tick = 0; Tick < 30; ++Tick) {
         StepTicks(1);
@@ -757,7 +757,7 @@ TEST_CASE("A jump under a low ceiling falls at once instead of hanging on it", "
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     constexpr f64 DeltaSec = 1.0 / 60.0;
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -818,7 +818,7 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
 
     static constexpr f64 TickSec = 1.0 / 60.0;
     const auto TurnAfterTenTicks = [](f32 Blend, f32 AnimationDeg) {
-        plana::core::JobSystem Jobs;
+        plana::core::JobPool Jobs;
         Jobs.Initialize(2);
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -888,7 +888,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -1026,7 +1026,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         Edited.Position = plana::core::WorldPosition64{6.0, 5.0, 0.0};
         SimWorld.Set(Ball, Edited);
     }
-    physics::FollowEditedTransform(SimWorld, Ball);
+    physics::TeleportToEditedTransform(SimWorld, Ball);
     StepTicks(1);
     CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.X == Catch::Approx(6.0).margin(1e-3));
 
@@ -1063,7 +1063,7 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -1125,7 +1125,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -1218,7 +1218,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
 TEST_CASE("Repeated static body sync follows collider edits, scaling and removal", "[physics]") {
     using namespace plana;
     const test::ScopedConsoleSilence Quiet;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
@@ -1257,7 +1257,7 @@ TEST_CASE("Repeated static body sync follows collider edits, scaling and removal
 TEST_CASE("Live body settings match newly applied settings without replaying initial velocity", "[physics]") {
     using namespace plana;
     const test::ScopedConsoleSilence Quiet;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
@@ -1295,7 +1295,7 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
 
 TEST_CASE("The first step uses the initial velocity set last, also after the body was made", "[physics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::world::World World;
     plana::physics::PhysicsWorld::RegisterComponents(World);
@@ -1331,7 +1331,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -1381,7 +1381,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
 
 TEST_CASE("A physics world steps with the largest contact limit a game can ask for", "[physics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::world::World SimWorld;
     plana::physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -1406,6 +1406,50 @@ TEST_CASE("A physics world steps with the largest contact limit a game can ask f
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     }
     CHECK(SimWorld.Get<plana::world::TransformComponent>(Box).Position.Y == Catch::Approx(1.0).margin(0.02));
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("A velocity request changes only the velocity it names", "[physics]") {
+    using namespace plana;
+
+    const test::ScopedConsoleSilence Quiet;
+    core::JobPool Jobs;
+    Jobs.Initialize(2);
+    world::World World;
+    physics::PhysicsWorld::RegisterComponents(World);
+    physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs, nullptr, {.Gravity = core::Vec3{0.0f}});
+    const world::EntityId Ball = World.Spawn("Ball");
+    World.AddOrReplace<world::TransformComponent>(Ball);
+    World.AddOrReplace<physics::ColliderComponent>(Ball);
+    World.AddOrReplace<physics::RigidBodyComponent>(Ball).MotionKind = physics::BodyMotionKind::Dynamic;
+    const auto Step = [&] {
+        test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
+        test::StepPhysics(Physics, World, 1.0 / 60.0);
+        test::SyncPhysicsToWorld(Physics, World);
+    };
+    Step();
+    const auto Send = [&](physics::SetBodyVelocityRequest Request) {
+        Request.Target = World.MakeRef(Ball);
+        World.SendRequest(Request);
+    };
+    const auto& Run = World.Get<physics::RigidBodyRuntimeComponent>(Ball);
+
+    Send({.AngularVelocityRadPerSec = core::Vec3{0.0f, 8.0f, 0.0f}});
+    Step();
+    REQUIRE(Run.AngularVelocityRadPerSec.y > 7.0f);
+    Send({.LinearVelocityMps = core::Vec3{3.0f, 0.0f, 0.0f}});
+    Step();
+    CHECK(Run.LinearVelocityMps.x > 2.5f);
+    CHECK(Run.AngularVelocityRadPerSec.y > 7.0f);
+
+    Send({.LinearVelocityMps = core::Vec3{0.0f, 0.0f, 5.0f}});
+    Send({.AngularVelocityRadPerSec = core::Vec3{0.0f}});
+    Step();
+    CHECK(Run.LinearVelocityMps.z > 4.5f);
+    CHECK(Run.AngularVelocityRadPerSec.y == 0.0f);
 
     Physics.Shutdown();
     Jobs.Shutdown();

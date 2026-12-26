@@ -10,7 +10,7 @@
 #include "TestPaths.h"
 #include "TestTerrain.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -35,7 +35,7 @@ constexpr const char* TerrainWeights = "engine://test/terrain_weights";
 
 struct TerrainStage {
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
 
@@ -96,7 +96,7 @@ TEST_CASE("A terrain shows each ground material where its weight is, on every le
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 60.0, -32.0};
     Scene.Camera.Forward = core::Vec3{0.0f, -1.0f, 0.0f};
     Scene.Camera.Up = core::Axis::Forward;
-    Scene.SunDirection = core::Axis::Up;
+    Scene.DirectionToSun = core::Axis::Up;
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
     const asset::MeshLease Tile = Stage.Assets.RegisterMemoryMesh(

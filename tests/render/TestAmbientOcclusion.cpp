@@ -10,7 +10,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -56,7 +56,7 @@ constexpr const char* DarkMaterial = "engine://test/dark";
     Scene.Camera.Orthographic = true;
     Scene.Camera.OrthographicHeight = 1.5f;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.5f;
+    Scene.Environment.SkyIntensity = 0.5f;
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
     Scene.PostProcess.AmbientOcclusion.Enabled = Occlusion;
@@ -73,7 +73,7 @@ TEST_CASE("Occlusion takes less light from a bright floor than from a dark one",
     test::ScopedTemporaryDirectory Temporary{"plana_ambient_occlusion_test"};
     platform::VirtualFileSystem Files;
     Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Files, Jobs));

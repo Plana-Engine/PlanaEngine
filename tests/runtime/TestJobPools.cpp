@@ -21,7 +21,7 @@ TEST_CASE("Job pools leave the main thread and the background workers out of the
     CHECK(ChooseJobPoolSizes(32u, 0u).FrameWorkers == 27u);
 }
 
-TEST_CASE("Job pools use --threads for the frame pool as given", "[runtime][jobs]") {
+TEST_CASE("Job pools use a given count of frame workers as it is", "[runtime][jobs]") {
     const plana::runtime::JobPoolSizes Sizes = ChooseJobPoolSizes(8u, 3u);
     CHECK(Sizes.FrameWorkers == 3u);
     CHECK(Sizes.BackgroundWorkers == 2u);

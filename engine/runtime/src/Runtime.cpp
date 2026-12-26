@@ -15,6 +15,7 @@
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/MaterialRule.h"
 #include "plana/cloth/Cloth.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
@@ -27,6 +28,7 @@
 #include "plana/gameplay/SceneLoading.h"
 #include "plana/landscape/LandscapeComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/water/Water.h"
 #include "plana/weather/Weather.h"
 #include "plana/world/SystemScheduler.h"
@@ -75,8 +77,8 @@ bool Runtime::IsInitialized() const noexcept {
     return Self->Initialized;
 }
 
-void Runtime::SetFreeCameraEnabled(bool Enabled) noexcept {
-    Self->FreeCameraEnabled = Enabled;
+void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
+    Self->SimulationInputSuppressed = Suppressed;
     if (auto* const Drawn = Self->ActiveWorld.TryGetResource<gameplay::DrawnCameraInput>()) {
         Drawn->FreeFlyMovesPerFrame = Self->FreeFlyMovesPerFrame();
     }
@@ -109,21 +111,24 @@ void Runtime::Impl::UpdateMouseLock(platform::InputFrame& Input) {
         }
         return;
     }
-    if (!RigWantsLock || Input.ForGame || !FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+    const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft);
+    if (!RigWantsLock || Input.ForGame || (!Clicked && !MouseLockedWithoutClick)) {
         return;
     }
     if (!PlatformRef.LockMouse()) {
         return;
     }
-    Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
-    TakenKeys.Add(platform::KeyCode::MouseLeft);
+    if (Clicked) {
+        Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
+        TakenKeys.Add(platform::KeyCode::MouseLeft);
+    }
 }
 
 // So the view can keep turning past the edge of the monitor, and the pointer is back where it was after it.
 void Runtime::Impl::UpdateFlightMouseLock(const platform::InputFrame& Devices) {
     platform::Platform& PlatformRef = PlatformLayer;
-    const bool Flies =
-        FreeCameraEnabled && Config.Mode != RuntimeMode::Headless && Devices.IsKeyDown(platform::KeyCode::MouseRight);
+    const bool Flies = ViewerCamera.Enabled && Config.Mode != RuntimeMode::Headless &&
+        Devices.IsKeyDown(platform::KeyCode::MouseRight);
     if (Flies && !PlatformRef.IsMouseLocked()) {
         // The camera also turns without the lock.
         [[maybe_unused]] const bool Locked = PlatformRef.LockMouse();
@@ -132,8 +137,8 @@ void Runtime::Impl::UpdateFlightMouseLock(const platform::InputFrame& Devices) {
     }
 }
 
-void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
-    Self->SimulationInputSuppressed = Suppressed;
+void Runtime::SetMouseLockedWithoutClick(bool WithoutClick) noexcept {
+    Self->MouseLockedWithoutClick = WithoutClick;
 }
 
 bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& Actions) {
@@ -149,7 +154,7 @@ core::Result<void> Runtime::SendRecordedRequest(std::string_view TypeName, const
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
-    Self->RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
+    Self->RecordReplayedChange({.What = ReplayedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
     return {};
 }
 
@@ -164,6 +169,10 @@ void Runtime::RequestFullReload() noexcept {
     Self->FullReloadRequested = true;
 }
 
+std::optional<u32> Runtime::TakeFullReloadCount() noexcept {
+    return std::exchange(Self->FullReloadCount, std::nullopt);
+}
+
 bool Runtime::IsSimulationPaused() const noexcept {
     return Self->SimulationPaused;
 }
@@ -173,7 +182,7 @@ bool Runtime::IsGamePaused() const noexcept {
     return State != nullptr && State->IsPaused();
 }
 
-bool Runtime::Impl::IsTimeHeld() const noexcept {
+bool Runtime::Impl::IsInAnyPause() const noexcept {
     return SimulationPaused || Owner.IsGamePaused();
 }
 
@@ -187,6 +196,22 @@ std::shared_ptr<const render::MaterialOverrideMap> Runtime::GetMaterialOverrides
 
 void Runtime::SetSavedMaterialLook(std::string_view MaterialPath, core::Json Look) {
     Self->SavedMaterialLooks.insert_or_assign(std::string(MaterialPath), std::move(Look));
+}
+
+void Runtime::Impl::DropCookedMaterialLooks() {
+    std::erase_if(SavedMaterialLooks, [this](const auto& Saved) {
+        const auto& [Path, Look] = Saved;
+        asset::MaterialBinaryDescription Cooked{};
+        std::string SourceName;
+        if (!LoadCookedMaterial(Assets, Path, Cooked, SourceName) ||
+            asset::DescribeMaterialRuleFields(Cooked) != Look) {
+            return false;
+        }
+        if (DescribeMaterialLook(Owner, Path) == Look) {
+            ResetMaterialOverrides(Owner, Path);
+        }
+        return true;
+    });
 }
 
 core::Json Runtime::GetSavedMaterialLook(std::string_view MaterialPath) const {
@@ -227,14 +252,14 @@ const std::map<std::string, std::string>& Runtime::GetFileProblems() const noexc
 }
 
 const std::string& Runtime::GetLoadedScenePath() const noexcept {
-    return Self->WatchedSceneLogicalPath;
+    return Self->OpenScenePath;
 }
 
-core::JobSystem& Runtime::GetJobSystem() noexcept {
+core::JobPool& Runtime::GetJobPool() noexcept {
     return Self->Jobs;
 }
 
-const core::JobSystem& Runtime::GetJobSystem() const noexcept {
+const core::JobPool& Runtime::GetJobPool() const noexcept {
     return Self->Jobs;
 }
 
@@ -342,6 +367,10 @@ const RuntimeConfig& Runtime::GetConfig() const noexcept {
     return Self->Config;
 }
 
+u64 Runtime::GetSimTick() const noexcept {
+    return Self->SimTick;
+}
+
 const RuntimeStats& Runtime::GetStats() const noexcept {
     return Self->Stats;
 }
@@ -402,7 +431,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     Self->UpdateActiveCamera();
     const world::FrameTime FrameShown = *Self->ActiveWorld.TryGetResource<world::FrameTime>();
     world::FrameTime CaptureTime = FrameShown;
-    CaptureTime.LatestTick = Self->Stats.SimTicksExecuted;
+    CaptureTime.LatestTick = Self->SimTick;
     if (!Options.InterpolateBetweenTicks) {
         CaptureTime.InterpolationAlpha = 1.0;
     }
@@ -462,7 +491,7 @@ void Runtime::Impl::RunCaptureHooksAndUi() {
     }
     const FrameContext CaptureContext{
         .FrameIndex = Stats.FramesExecuted,
-        .SimTick = Stats.SimTicksExecuted,
+        .SimTick = SimTick,
         .FixedDeltaSec = Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Config.GetFixedTimestepSec(),
         .InterpolationAlpha = 1.0,
@@ -492,6 +521,7 @@ core::Result<void> Runtime::RenderAndCaptureFromView(
     Viewer.Enabled = true;
     Viewer.Placed = true;
     Viewer.Pose = View;
+    Viewer.Lens = Self->FindGameLens();
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     Viewer = Saved;
     render::RenderScene Shown = Scene;
@@ -543,6 +573,7 @@ void Runtime::StartFrameRecording(
         Viewer.Enabled = true;
         Viewer.Placed = true;
         Viewer.Pose = *View;
+        Viewer.Lens = Self->FindGameLens();
         ++Viewer.CutSerial;
     }
 }

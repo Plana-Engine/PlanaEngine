@@ -77,7 +77,7 @@ public:
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
     // Whether a person or an agent may add, change and remove it on an entity.
     [[nodiscard]] bool IsEditable() const noexcept {
-        return !HasWriteOwner() && !GetTypeDescriptor().SetWhenMade;
+        return !HasWriteOwner() && !GetTypeDescriptor().FixedAtSpawn;
     }
 
     [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
@@ -112,7 +112,7 @@ private:
     [[nodiscard]] virtual bool EditRaw(EntityId Entity, const std::function<bool(void*)>& Edit) = 0;
 
     // Checks the patch now and returns the write, so that a patch of several components changes all of them or none.
-    [[nodiscard]] virtual core::Result<std::function<void()>> CheckPatchJson(
+    [[nodiscard]] virtual core::Result<std::function<void()>> MakePatchWriter(
         EntityId Entity,
         const core::Json& Json,
         core::FieldFilter Filter
@@ -369,7 +369,7 @@ private:
         return Existing != nullptr ? *Existing : ComponentType{};
     }
 
-    [[nodiscard]] core::Result<std::function<void()>> CheckPatchJson(
+    [[nodiscard]] core::Result<std::function<void()>> MakePatchWriter(
         EntityId Entity,
         const core::Json& Json,
         core::FieldFilter Filter

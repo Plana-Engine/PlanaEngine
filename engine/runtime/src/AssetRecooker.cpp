@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <map>
 #include <string_view>
 #include <system_error>
@@ -153,19 +154,28 @@ void SaveStamps(const std::filesystem::path& Root, const FileStamps& Stamps) {
 }  // namespace
 
 struct AssetRecooker::SourceScan {
+    using Clock = std::chrono::steady_clock;
+
     std::filesystem::path Root;
     IsCookedFunction IsCooked;
     FileStamps Known;
     bool StampsChanged = false;
     platform::FolderChanges Changes;
     std::set<std::string> ChangedSources;
+    std::map<std::string, Clock::time_point> Missing;
 
     void Run() {
         PLANA_PROFILE_SCOPE("AssetRecooker::Scan");
         const platform::FolderChanges Told = std::exchange(Changes, {});
         if (Told.AnyFile) {
-            for (const auto& [File, Stamp] : ReadFileStamps(Root)) {
+            const FileStamps Now = ReadFileStamps(Root);
+            for (const auto& [File, Stamp] : Now) {
                 Look(File, Stamp);
+            }
+            for (const auto& [File, Stamp] : Known) {
+                if (!Now.contains(File)) {
+                    Missing.try_emplace(File, Clock::now());
+                }
             }
         }
         for (const std::filesystem::path& Changed : Told.Files) {
@@ -176,10 +186,41 @@ struct AssetRecooker::SourceScan {
         }
     }
 
+    [[nodiscard]] std::vector<std::string> TakeDeletedSources() {
+        // A program that saves may take the file away for a moment.
+        constexpr std::chrono::seconds SavingTime{1};
+        std::vector<std::string> Deleted;
+        std::erase_if(Missing, [&](const auto& Each) {
+            const auto& [File, Since] = Each;
+            if (Clock::now() - Since < SavingTime) {
+                return false;
+            }
+            std::error_code Error;
+            if (!std::filesystem::exists(Root / platform::Utf8ToPath(File), Error)) {
+                Known.erase(File);
+                StampsChanged = true;
+                if (IsCooked(File)) {
+                    Deleted.push_back(File);
+                }
+            }
+            return true;
+        });
+        return Deleted;
+    }
+
 private:
     void Look(const std::string& File, const std::optional<platform::FileStamp>& Stamp) {
+        if (!Stamp) {
+            // A folder that is moved away is told by its own name only.
+            for (const auto& [Name, Last] : Known) {
+                if (Name == File || Name.starts_with(File + "/")) {
+                    Missing.try_emplace(Name, Clock::now());
+                }
+            }
+            return;
+        }
         const auto Before = Known.find(File);
-        if (!Stamp || (Before != Known.end() && Before->second == *Stamp)) {
+        if (Before != Known.end() && Before->second == *Stamp) {
             return;
         }
         Known.insert_or_assign(File, *Stamp);
@@ -192,7 +233,7 @@ AssetRecooker::AssetRecooker(
     const std::filesystem::path& InContentDirectory,
     std::string_view InContentRoot,
     IsCookedFunction InIsCooked,
-    core::JobSystem& InJobs
+    core::JobPool& InJobs
 )
     : ContentDirectory(InContentDirectory.lexically_normal())
     , ContentRoot(InContentRoot)
@@ -212,6 +253,13 @@ AssetRecooker::AssetRecooker(
 std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
     if (ScanJob.IsComplete()) {
         Waiting.merge(std::exchange(Scan->ChangedSources, {}));
+        for (const std::string& Source : Scan->TakeDeletedSources()) {
+            PLANA_LOG_WARN(
+                "'{}{}' was deleted: this computer still shows its cooked copy, and another one has none",
+                ContentRoot,
+                Source
+            );
+        }
         KeepStamps();
         if (Scan->Changes.IsEmpty()) {
             Scan->Changes = Folder.TakeChanges();
@@ -223,6 +271,10 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
         }
     }
     return Cooking.has_value() ? FinishCook() : StartNextCook();
+}
+
+void AssetRecooker::RetryFailed() {
+    Waiting.insert(FailedSources.begin(), FailedSources.end());
 }
 
 void AssetRecooker::KeepStamps() {

@@ -12,6 +12,7 @@
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/World.h"
 
@@ -149,11 +150,10 @@ f32 FindBuiltinHit(const LocalRay& Ray, render::RenderMeshKind Kind, HitSides Si
 
 enum class PreviewStageHits : bool { Skipped, Counted };
 
-std::optional<SurfaceHit> FindDrawnSurface(runtime::Runtime& Engine, const WorldRay& Ray, PreviewStageHits StageHits) {
+std::vector<SurfaceHit> ListDrawnSurfaces(runtime::Runtime& Engine, const WorldRay& Ray, PreviewStageHits StageHits) {
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     asset::AssetManager& Assets = Engine.GetAssetManager();
-    f32 Nearest = Missed;
-    u64 Found = 0;
+    std::vector<SurfaceHit> Hits;
     const bool SkipsStage = StageHits == PreviewStageHits::Skipped && Engine.IsPreviewStageShown();
     for (const render::RenderObject& Object : Scene.Objects) {
         if (SkipsStage && Engine.GetWorld().IsSpawnedAtRuntime(world::EntityId::Unpack64(Object.EntityId))) {
@@ -181,26 +181,61 @@ std::optional<SurfaceHit> FindDrawnSurface(runtime::Runtime& Engine, const World
                 Distance = FindMeshHit(Local, *Mesh, Bones, Assets, Object.MaterialOverridePath.GetText());
             }
         }
-        if (Distance < Nearest) {
-            Nearest = Distance;
-            Found = Object.EntityId;
+        if (Distance != Missed) {
+            Hits.push_back({.Entity = world::EntityId::Unpack64(Object.EntityId), .DistanceM = Distance});
         }
     }
-    if (Nearest == Missed) {
-        return std::nullopt;
-    }
-    return SurfaceHit{.Entity = world::EntityId::Unpack64(Found), .DistanceM = Nearest};
+    std::ranges::stable_sort(Hits, {}, &SurfaceHit::DistanceM);
+    return Hits;
 }
 
 }  // namespace
 
-std::optional<SurfaceHit> FindSurfaceAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {
-    return FindDrawnSurface(Engine, Ray, PreviewStageHits::Counted);
+std::optional<SurfaceHit> FindSurfaceAlongRay(
+    runtime::Runtime& Engine,
+    const WorldRay& Ray,
+    std::span<const world::EntityId> Passed
+) {
+    const std::vector<SurfaceHit> Hits = ListDrawnSurfaces(Engine, Ray, PreviewStageHits::Counted);
+    const auto First = std::ranges::find_if(Hits, [&Passed](const SurfaceHit& Hit) {
+        return !std::ranges::contains(Passed, Hit.Entity);
+    });
+    return First == Hits.end() ? std::nullopt : std::optional(*First);
 }
 
-world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {
-    const std::optional<SurfaceHit> Hit = FindDrawnSurface(Engine, Ray, PreviewStageHits::Skipped);
-    return Hit.has_value() ? Hit->Entity : world::EntityId{};
+std::vector<world::EntityId> ListEntitiesAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {
+    std::vector<world::EntityId> Entities;
+    for (const SurfaceHit& Hit : ListDrawnSurfaces(Engine, Ray, PreviewStageHits::Skipped)) {
+        if (!std::ranges::contains(Entities, Hit.Entity)) {
+            Entities.push_back(Hit.Entity);
+        }
+    }
+    return Entities;
+}
+
+std::vector<world::EntityId> ListEntitiesInBox(
+    runtime::Runtime& Engine,
+    const ViewportView& View,
+    core::Vec2 Corner,
+    core::Vec2 OtherCorner
+) {
+    const core::Vec2 Min = glm::min(Corner, OtherCorner);
+    const core::Vec2 Max = glm::max(Corner, OtherCorner);
+    const world::World& World = Engine.GetWorld();
+    std::vector<world::EntityId> Entities;
+    for (const world::EntityId Entity : World.GetAliveEntitiesSorted()) {
+        const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Entity);
+        const std::optional<core::Vec2> Pixels =
+            Pose != nullptr && !World.IsSpawnedAtRuntime(Entity) ? View.ToPixels(Pose->Position) : std::nullopt;
+        if (!Pixels.has_value() || glm::clamp(*Pixels, Min, Max) != *Pixels) {
+            continue;
+        }
+        const world::EntityId Whole = ChooseClicked(World, Entity, world::EntityId{});
+        if (!std::ranges::contains(Entities, Whole)) {
+            Entities.push_back(Whole);
+        }
+    }
+    return Entities;
 }
 
 world::EntityId ChooseClicked(const world::World& World, world::EntityId Hit, world::EntityId Selected) {

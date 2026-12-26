@@ -1,13 +1,5 @@
 import PbrCommon;
 
-static const uint MainViewDoubleSidedBit = 1u;
-static const uint MainViewToonBit = 2u;
-
-static const uint OcclusionPhaseEarly = 0u;
-static const uint OcclusionPhaseLate = 1u;
-static const uint OcclusionStatOccluded = 0u;
-static const uint OcclusionStatLateDrawn = 1u;
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuOcclusionCullParams> ParamsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
@@ -31,7 +23,7 @@ void BuildDepthPyramid(uint3 DispatchThreadId : SV_DispatchThreadID) {
         for (uint X = 0u; X < 2u; ++X) {
             uint2 Source = min(DispatchThreadId.xy * 2u + uint2(X, Y), BuildPush.SourceSize - 1u);
             float Depth;
-            if (BuildPush.Mode == 0u) {
+            if (BuildPush.Source == DepthPyramidSource::SceneDepth) {
                 float2 Uv = (float2(Source) + 0.5) / float2(BuildPush.SourceSize);
                 Depth = BindlessTextures[NonUniformResourceIndex(BuildPush.SourceDepthBindless)].SampleLevel(Uv, 0.0).r;
             } else {
@@ -134,14 +126,14 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Instance.IndexCount == 0u || (Instance.Flags & InstanceFlagsDrawnOneByOne) != 0u) {
         return;
     }
-    uint MainView = ((Instance.Flags & InstanceFlagDoubleSided) != 0u ? MainViewDoubleSidedBit : 0u) |
-                    ((Instance.Flags & InstanceFlagToon) != 0u ? MainViewToonBit : 0u);
+    uint MainBucket = ((Instance.Flags & InstanceFlagDoubleSided) != 0u ? MainBucketDoubleSidedBit : 0u) |
+                    ((Instance.Flags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u);
     bool InFrustum = IsSphereInFrustum(Params, Instance.BoundingSphere);
     bool WasVisible = UintBuffers[NonUniformResourceIndex(Push.VisibilityBufferBindless)][InstanceIndex] != 0u;
 
     if (Push.Phase == OcclusionPhaseEarly) {
         if (InFrustum && WasVisible) {
-            EmitDraw(Params, Instance, InstanceIndex, Params.FirstEarlyView + MainView);
+            EmitDraw(Params, Instance, InstanceIndex, Params.FirstEarlyView + MainBucket);
         }
         return;
     }
@@ -152,7 +144,7 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         InterlockedAdd(UintBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][OcclusionStatOccluded], 1u);
     }
     if (Visible && !WasVisible) {
-        EmitDraw(Params, Instance, InstanceIndex, Params.FirstLateView + MainView);
+        EmitDraw(Params, Instance, InstanceIndex, Params.FirstLateView + MainBucket);
         InterlockedAdd(UintBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][OcclusionStatLateDrawn], 1u);
     }
 }

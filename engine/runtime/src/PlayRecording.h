@@ -25,8 +25,8 @@ struct RecordedStart {
     core::Json Save;  // null when no save was loaded
     std::vector<std::string> UiScreens;
     core::Json Tuning = core::Json::MakeObject();
-    u64 WorldSeed = 0;
-    u32 LocalPlayers = 1;
+    u64 RandomSeed = 0;
+    u32 LocalPlayerCount = 1;
     core::PersonId Person;  // who played at slot 0
     core::StringId GameState;
     core::StringId GamePause;
@@ -34,7 +34,7 @@ struct RecordedStart {
     core::Json KeptResources = core::Json::MakeObject();  // the game resources that outlive a scene
 };
 
-struct RepeatedChange {
+struct ReplayedChange {
     enum class Kind : u8 { Request, TuningPatch, TuningReplace };
 
     u64 RecordingTick = 0;
@@ -43,19 +43,19 @@ struct RepeatedChange {
     core::Json Value;
 };
 
-struct UnrepeatedChange {
+struct UnreplayableChange {
     u64 SimTick = 0;
     std::string What;
 };
 
-[[nodiscard]] core::Json UnrepeatedChangesToJson(const std::vector<UnrepeatedChange>& Changes);
+[[nodiscard]] core::Json UnreplayableChangesToJson(const std::vector<UnreplayableChange>& Changes);
 
 struct PlayRecording {
     RecordedStart Start;
     InputTickLog Ticks;
     OtherPlayersTickLog OtherPlayerTicks;
-    std::vector<RepeatedChange> RepeatedChanges;
-    std::vector<UnrepeatedChange> UnrepeatedChanges;
+    std::vector<ReplayedChange> ReplayedChanges;
+    std::vector<UnreplayableChange> UnreplayableChanges;
     f64 FixedTimestepSec = 0.0;
     std::string GameModule;
     core::Json PrefabHashes = core::Json::MakeObject();

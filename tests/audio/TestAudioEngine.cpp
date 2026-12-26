@@ -80,7 +80,7 @@ std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
     std::vector<f32> All;
     std::vector<f32> Tick(static_cast<usize>(TickFrames) * Channels);
     for (u32 Index = 0; Index < Ticks; ++Index) {
-        REQUIRE(Engine.ReadFrames(TickFrames, Tick) == TickFrames);
+        REQUIRE(Engine.MixFrames(TickFrames, Tick) == TickFrames);
         All.insert(All.end(), Tick.begin(), Tick.end());
     }
     return All;

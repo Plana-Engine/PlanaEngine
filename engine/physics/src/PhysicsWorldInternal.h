@@ -317,6 +317,7 @@ struct TrackedBodyRecord {
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
+    u32 LastTeleportSerial = 0;
     bool KinematicMoving = false;
     u64 StepsWhenAdded = 0;
 
@@ -403,7 +404,7 @@ struct CarriedStepState {
 };
 
 struct JoltSimulationState {
-    core::JobSystem* Jobs = nullptr;
+    core::JobPool* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
     SyncedWorld Synced;
     CarriedStepState Carried;
@@ -417,7 +418,7 @@ struct JoltSimulationState {
     ObjectVsBroadPhaseFilter ObjectVsBroadPhaseLayerFilterInstance;
     ObjectLayerPairCollisionFilter ObjectPairFilter;
     WorldContactListener ContactCollector;
-    CharacterPushContactListener CharacterContactCollector;
+    CharacterPushContactListener CharacterPushListener;
     JPH::CharacterVsCharacterCollisionSimple CharacterVsCharacter;
 
     explicit JoltSimulationState(const CompiledPhysicsLayers* InCompiledLayers) noexcept
@@ -482,7 +483,7 @@ void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record);
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
 // Makes the Jolt character of a record a snapshot saved, with the ids it had.
-[[nodiscard]] bool MakeTrackedCharacterAgain(
+[[nodiscard]] bool RecreateTrackedCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Saved,
     JPH::CharacterID Id,

@@ -39,7 +39,7 @@ constexpr const char* Menu = R"({
   "entities": [
     {"name": "resume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "menu.resume"}}},
     {"name": "resume_label", "components": {
@@ -48,12 +48,12 @@ constexpr const char* Menu = R"({
       "ChildOf": {"parent": "resume"}}},
     {"name": "quit", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "menu.quit"}}},
     {"name": "locked", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "500px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button", "disabled": true},
       "UiAction": {"name": "menu.quit"}}}
   ]
@@ -106,7 +106,7 @@ struct MenuWorld {
         ));
     }
 
-    ui::UiInputUse Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
+    ui::UiInputResult Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
         return Ui.HandleInput(
             ui::UiInput{
                 .PointerPresent = true,
@@ -120,7 +120,7 @@ struct MenuWorld {
 };
 
 struct MenuLogResource {
-    static constexpr std::string_view ResourceName = "MenuLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Resumed = 0;
     u32 Quit = 0;
 
@@ -162,7 +162,7 @@ public:
 };
 
 struct ScreenFlowResource {
-    static constexpr std::string_view ResourceName = "ScreenFlow";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     bool Opened = false;
     u32 Resumed = 0;
 
@@ -249,7 +249,7 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     MenuWorld Test;
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::None);
 
-    const ui::UiInputUse Hover = Test.Pointer(OnResume, false, false, false);
+    const ui::UiInputResult Hover = Test.Pointer(OnResume, false, false, false);
     CHECK_FALSE(Hover.PointerUsed);
     CHECK(Hover.PointerOverUi);
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
@@ -257,14 +257,14 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Test.PanelStyleOf("resume") == "button_hovered"_id);
     CHECK(Test.PanelStyleOf("quit") == "button"_id);
 
-    const ui::UiInputUse Press = Test.Pointer(OnResume, true, true, false);
+    const ui::UiInputResult Press = Test.Pointer(OnResume, true, true, false);
     CHECK(Press.PointerUsed);
     CHECK(Press.Actions.empty());
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Pressed);
     Test.Update();
     CHECK(Test.PanelStyleOf("resume") == "button_pressed"_id);
 
-    const ui::UiInputUse Release = Test.Pointer(OnResume, false, false, true);
+    const ui::UiInputResult Release = Test.Pointer(OnResume, false, false, true);
     CHECK(Release.PointerUsed);
     CHECK(Release.Actions == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
@@ -277,13 +277,13 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
 
     const core::SoundCuePath Click("engine://audio/blip.soundcue.json");
     Test.Ui.GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound = Click;
-    const ui::UiInputUse Tap = Test.Pointer(OnQuit, true, false, true);
+    const ui::UiInputResult Tap = Test.Pointer(OnQuit, true, false, true);
     CHECK(Tap.PointerUsed);
     CHECK(Tap.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
     CHECK(Tap.Sounds == std::vector<core::SoundCuePath>{Click});
 
     CHECK(Test.Pointer(OnResume, true, true, false).PointerUsed);
-    const ui::UiInputUse Moved = Test.Pointer(OnQuit, false, false, true);
+    const ui::UiInputResult Moved = Test.Pointer(OnQuit, false, false, true);
     CHECK(Moved.PointerUsed);
     CHECK(Moved.Actions.empty());
     CHECK(Moved.Sounds.empty());
@@ -310,7 +310,7 @@ TEST_CASE("The pointer is over the UI on a button and anywhere under a menu", "[
 
 TEST_CASE("An open menu always shows a focused button while a gamepad is in use", "[ui][button][focus]") {
     MenuWorld Test;
-    const ui::UiInputUse Opened = Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
+    const ui::UiInputResult Opened = Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
     CHECK_FALSE(Opened.NavigationUsed);
     CHECK(Test.Focused() == Test.Find("resume"));
 
@@ -319,7 +319,7 @@ TEST_CASE("An open menu always shows a focused button while a gamepad is in use"
     Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
     CHECK(Test.Focused() == Test.Find("quit"));
 
-    const ui::UiInputUse Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true, .GamepadInUse = true});
+    const ui::UiInputResult Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true, .GamepadInUse = true});
     CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
 }
 
@@ -330,7 +330,7 @@ TEST_CASE(
     MenuWorld Test;
     CHECK_FALSE(Test.Focused().IsValid());
 
-    const ui::UiInputUse Unfocused = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    const ui::UiInputResult Unfocused = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK_FALSE(Unfocused.NavigationUsed);
     CHECK(Unfocused.AllInputUsed);
     CHECK(Unfocused.Actions.empty());
@@ -345,7 +345,7 @@ TEST_CASE(
     CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
     CHECK(Test.Focused() == Test.Find("quit"));
 
-    const ui::UiInputUse Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    const ui::UiInputResult Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(Confirm.NavigationUsed);
     CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
 
@@ -551,11 +551,11 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
         return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
     };
     REQUIRE(Log().Resumed == 1u);
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
 
     Engine.TryGetUi()->ClearScreens();
-    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StartReplay(*Recording));
     CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
     // A click during the replay is not part of it.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnQuit));

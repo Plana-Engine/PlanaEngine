@@ -27,7 +27,7 @@ constexpr std::array<std::string_view, 19> EngineStateNames = {
 
 }  // namespace
 
-std::span<const std::string_view> Runtime::GetEngineStateNames() noexcept {
+std::span<const std::string_view> Runtime::GetSubsystemNames() noexcept {
     return EngineStateNames;
 }
 
@@ -65,13 +65,13 @@ core::Json Runtime::Impl::InspectSelf() const {
                   {ViewerCamera.Pose.Position.X, ViewerCamera.Pose.Position.Y, ViewerCamera.Pose.Position.Z}
               )},
          }},
-        {"random_seed", ActiveWorld.GetDeterministicSeed()},
+        {"random_seed", ActiveWorld.GetRandomSeed()},
         {"agent_ipc_port_configured", Config.AgentIpcPort},
         {"stats",
          {
              {"frames_executed", Stats.FramesExecuted},
              {"timing_warmup_frames", Config.TimingWarmupFrames},
-             {"sim_ticks_executed", Stats.SimTicksExecuted},
+             {"sim_ticks_executed", SimTick},
              {"hot_reload_events_applied", Stats.HotReloadEventsApplied},
              {"shader_hot_reloads_applied", Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", ShaderWatcher.GetWatchedCount()},
@@ -121,7 +121,7 @@ core::Json Runtime::Impl::InspectAudio() const {
     return State;
 }
 
-std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) const {
+std::optional<core::Json> Runtime::InspectSubsystem(std::string_view Name) const {
     if (Name == "runtime") {
         return Self->InspectSelf();
     }
@@ -203,7 +203,7 @@ core::Result<void> Runtime::EditEntityComponents(
         return Applied;
     }
     if (Components.Contains(world::TransformComponent::DescribeType().Name)) {
-        physics::FollowEditedTransform(Self->ActiveWorld, Entity);
+        physics::TeleportToEditedTransform(Self->ActiveWorld, Entity);
     }
     Self->ActiveWorld.SyncTransforms();
     return {};
@@ -335,7 +335,7 @@ core::Json Runtime::Impl::BuildSlowestRecentFrameJson() const {
 core::Json Runtime::Impl::BuildMemoryJson() const {
     constexpr f64 BytesPerMegabyte = 1024.0 * 1024.0;
     core::Json Memory = core::Json::MakeObject();
-    if (const std::optional<u64> Process = platform::GetProcessMemoryBytes(); Process.has_value()) {
+    if (const std::optional<u64> Process = platform::TryGetProcessMemoryBytes(); Process.has_value()) {
         Memory["process_mb"] = static_cast<f64>(*Process) / BytesPerMegabyte;
     }
     if (Owner.IsGraphicsActive()) {
@@ -348,7 +348,7 @@ core::Json Runtime::Impl::BuildMemoryJson() const {
     return Memory;
 }
 
-core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options) {
+core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options) const {
     core::Json ValidationJson{
         {"enabled", false},
         {"error_count", 0u},
@@ -368,7 +368,7 @@ core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions&
     core::Json Snapshot{
         {"instance_name", Self->Config.InstanceName},
         {"frames_executed", Self->Stats.FramesExecuted},
-        {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
+        {"sim_ticks_executed", Self->SimTick},
         {"frame_wall_time_ms",
          {
              {"last_ms", Self->Stats.LastFrameTimeMs},
@@ -410,28 +410,28 @@ core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions&
         {"validation", std::move(ValidationJson)},
     };
 
-    if (Options.ResetPeaks) {
-        Self->Stats.MaxFrameTimeMs = Self->Stats.LastFrameTimeMs;
-        Self->Stats.MaxTickTimeMs = Self->Stats.LastTickTimeMs;
-        Self->Stats.MaxFrameTicks = Self->Stats.LastFrameTicks;
-        for (StageTimingStats& Timing : Self->Stats.StageTimings) {
-            Timing.MaxMs = Timing.LastMs;
-        }
-        Self->Systems.ResetTimingPeaks();
-        Self->Frames.Clear();
-    }
-
     return Snapshot;
+}
+
+void Runtime::ResetPerformancePeaks() {
+    Self->Stats.MaxFrameTimeMs = Self->Stats.LastFrameTimeMs;
+    Self->Stats.MaxTickTimeMs = Self->Stats.LastTickTimeMs;
+    Self->Stats.MaxFrameTicks = Self->Stats.LastFrameTicks;
+    for (StageTimingStats& Timing : Self->Stats.StageTimings) {
+        Timing.MaxMs = Timing.LastMs;
+    }
+    Self->Systems.ResetTimingPeaks();
+    Self->Frames.Clear();
 }
 
 core::Json Runtime::Inspect() const {
     const auto* const ParticleState = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>();
     const auto InspectOne = [this](std::string_view Name) {
-        return InspectEngineState(Name).value_or(core::Json());
+        return InspectSubsystem(Name).value_or(core::Json());
     };
     core::Json Json = InspectOne("runtime");
     Json["hot_reload"] = InspectOne("hot_reload");
-    Json["job_system"] = InspectOne("jobs");
+    Json["job_pool"] = InspectOne("jobs");
     Json["platform"] = Self->PlatformLayer.Inspect();
     Json["vfs"] = Self->Vfs.Inspect();
     Json["file_watcher"] = Self->Watcher.Inspect();

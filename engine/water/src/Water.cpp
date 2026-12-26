@@ -7,7 +7,7 @@
 
 #include "WaterWriteKey.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -94,14 +94,9 @@ void LoadFlows(LoadFlowsWorld& World) {
 
 using MoveSeasWorld = world::SystemWorld<
     world::Reads<SeaComponent, SeaShoreRuntimeComponent, world::FixedTime>,
-    world::Writes<core::JobSystem, SeaRuntimeComponent>>;
+    world::Writes<core::JobPool, SeaRuntimeComponent>>;
 
-void MoveSea(
-    const SeaComponent& Sea,
-    SeaRuntimeComponent& Moving,
-    const world::FixedTime& Time,
-    core::JobSystem& Jobs
-) {
+void MoveSea(const SeaComponent& Sea, SeaRuntimeComponent& Moving, const world::FixedTime& Time, core::JobPool& Jobs) {
     const f64 TimeSec = static_cast<f64>(Time.Tick) * Time.StepSec;
     if (Moving.Waves == nullptr || Moving.MadeFor != Sea) {
         Moving = {.MadeFor = Sea, .ShoreWaves = ShoreWaveTrain::From(Sea)};
@@ -136,7 +131,7 @@ void MoveSeas(MoveSeasWorld& World) {
         }));
     World.Each<SeaComponent, SeaRuntimeComponent>(
         [&](world::EntityId, const SeaComponent& Sea, SeaRuntimeComponent& Moving) {
-            MoveSea(Sea, Moving, World.GetResource<world::FixedTime>(), World.GetResource<core::JobSystem>());
+            MoveSea(Sea, Moving, World.GetResource<world::FixedTime>(), World.GetResource<core::JobPool>());
             Moving.Beach = Beach;
         }
     );
@@ -196,11 +191,11 @@ core::Result<MapType> ReadCooked(
     const std::string& Path,
     core::Result<MapType> (*Read)(std::span<const u8>)
 ) {
-    const std::string Cooked = Assets.ResolveCookedPath(Path);
-    if (Cooked.empty()) {
+    const std::optional<std::string> Cooked = Assets.FindCookedPath(Path);
+    if (!Cooked) {
         return core::Fail(core::ErrorCode::NotFound, "it is not cooked");
     }
-    const core::Result<std::vector<u8>> Bytes = Files.ReadBytes(Cooked);
+    const core::Result<std::vector<u8>> Bytes = Files.ReadBytes(*Cooked);
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }

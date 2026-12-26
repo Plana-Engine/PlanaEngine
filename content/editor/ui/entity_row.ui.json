@@ -48,6 +48,7 @@
     {
       "name": "expand",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -59,9 +60,6 @@
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "width": "18px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.toggle_children"
@@ -124,6 +122,7 @@
     {
       "name": "button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -137,10 +136,8 @@
           "align_items": "Center",
           "flex_direction": "Row",
           "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
           "padding_left": "2px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.select_entity"
@@ -195,16 +192,31 @@
       }
     },
     {
-      "name": "label",
+      "name": "label_box",
       "components": {
         "ChildOf": {
           "parent": "button"
         },
         "Node": {
+          "flex_direction": "Row",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip"
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "label_box"
+        },
+        "Node": {
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text"
+          "key": "editor.text",
+          "style": "editor_body"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -226,6 +238,7 @@
     {
       "name": "visibility",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -237,9 +250,6 @@
           "flex_shrink_factor": 0,
           "justify_content": "Center",
           "width": "26px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.toggle_visibility"
@@ -294,6 +304,59 @@
             {
               "from": "item.visibility_style",
               "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "button"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "22px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "tip_text",
+      "components": {
+        "ChildOf": {
+          "parent": "tip"
+        },
+        "Node": {
+          "flex_shrink_factor": 1
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "AnyCharacter"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text",
+              "to": "Text.args.text"
             }
           ]
         }

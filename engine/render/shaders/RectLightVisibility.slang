@@ -12,7 +12,7 @@ import PbrCommon;
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 [[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
 
-[[vk::push_constant]] ConstantBuffer<PanelVisibilityPushConstants> Push;
+[[vk::push_constant]] ConstantBuffer<RectLightVisibilityPushConstants> Push;
 
 #include "ScreenSpace.slang"
 #include "SceneRays.slang"
@@ -28,36 +28,36 @@ float3 LoadTracedSpecular(float2 Uv) {
 
 #include "PenumbraFilter.slang"
 
-// The share of the light of all panels that is blocked, by colour channel: once for what a surface scatters, once for
-// its highlights.
-struct BlockedPanels {
+// The share of the light of all rect lights that is blocked, by colour channel: once for what a surface scatters,
+// once for its highlights.
+struct BlockedRectLights {
     float4 DiffuseAndPenumbra : SV_Target0;
     float4 Specular : SV_Target1;
 };
 
-struct PanelRatios {
+struct RectLightRatios {
     float4 Diffuse : SV_Target0;
     float4 Specular : SV_Target1;
 };
 
-// Two numbers for each panel that move independently of each other.
-float2 PanelNoise(uint2 Pixel, uint Panel) {
-    const float2 Quad = float2(Pixel >> 1u) + float2(5.0, 11.0) * float(Panel);
+// Two numbers for each rect light that move independently of each other.
+float2 RectLightNoise(uint2 Pixel, uint RectLight) {
+    const float2 Quad = float2(Pixel >> 1u) + float2(5.0, 11.0) * float(RectLight);
     const float InQuad = float((Pixel.x & 1u) + 2u * (Pixel.y & 1u));
     const float2 Offset = float2(InterleavedGradientNoise(Quad.yx + float2(29.0, 151.0)),
                                  InterleavedGradientNoise(Quad + float2(5.0, 211.0)));
     return frac(Offset + (float(Push.NoiseFrame) * 4.0 + InQuad) * float2(0.7548776662, 0.5698402910));
 }
 
-struct PanelShare {
+struct RectLightShare {
     uint Light;
     float3 Diffuse;
     float3 Specular;
 };
 
-// More panels than these in one place stay without a shadow there.
-static const uint MostPanels = 8u;
-// A panel that brings less than this of every colour channel gets no ray.
+// More rect lights than these in one place stay without a shadow there.
+static const uint MostRectLights = 8u;
+// A rect light that brings less than this of every colour channel gets no ray.
 static const float LeastShare = 0.02;
 
 struct Blocked {
@@ -65,7 +65,7 @@ struct Blocked {
     float PenumbraM;
 };
 
-Blocked TracePanel(GpuSceneGlobals Globals, GpuLocalLight Light, float3 Origin, float2 Point) {
+Blocked TraceRectLight(GpuSceneGlobals Globals, GpuLocalLight Light, float3 Origin, float2 Point) {
     Blocked Result;
     const float2 Size = Light.RectSizeAndSource.xy;
     const float3 Right = Light.CookieRightAndTexture.xyz;
@@ -82,9 +82,9 @@ Blocked TracePanel(GpuSceneGlobals Globals, GpuLocalLight Light, float3 Origin, 
     return Result;
 }
 
-BlockedPanels TracePanels(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 Origin, float3 V,
+BlockedRectLights TraceRectLights(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 Origin, float3 V,
                           float3 N, float Roughness) {
-    PanelShare Panels[MostPanels];
+    RectLightShare RectLights[MostRectLights];
     uint Count = 0u;
     float3 DiffuseSum = 1e-12;
     float3 SpecularSum = 1e-12;
@@ -94,7 +94,7 @@ BlockedPanels TracePanels(GpuSceneGlobals Globals, float2 FragmentCoordinate, fl
     const float3x3 SpecularFrame = mul(Lobes.F0ToCosine, Frame);
     for (uint Item = OffsetCount.x + OffsetCount.y; Item > OffsetCount.x; --Item) {
         const uint Index = LoadClusterLightIndex(Globals, Item - 1u);
-        if (Index < Globals.FirstRectLight || Count == MostPanels) {
+        if (Index < Globals.FirstRectLight || Count == MostRectLights) {
             break;
         }
         const GpuLocalLight Light = LoadLocalLight(Globals, Index);
@@ -104,30 +104,31 @@ BlockedPanels TracePanels(GpuSceneGlobals Globals, float2 FragmentCoordinate, fl
         }
         const RectCorners Corners = CornersFrom(Light, P);
         const float3 Radiance = Light.RadianceAndType.rgb * Window;
-        PanelShare Panel;
-        Panel.Light = Index;
-        Panel.Diffuse = Radiance * CoveredCosine(Corners, Frame);
-        Panel.Specular = Radiance * (Lobes.Energy.x * CoveredCosine(Corners, SpecularFrame));
-        DiffuseSum += Panel.Diffuse;
-        SpecularSum += Panel.Specular;
-        Panels[Count++] = Panel;
+        RectLightShare RectLight;
+        RectLight.Light = Index;
+        RectLight.Diffuse = Radiance * CoveredCosine(Corners, Frame);
+        RectLight.Specular = Radiance * (Lobes.Energy.x * CoveredCosine(Corners, SpecularFrame));
+        DiffuseSum += RectLight.Diffuse;
+        SpecularSum += RectLight.Specular;
+        RectLights[Count++] = RectLight;
     }
-    BlockedPanels Result;
+    BlockedRectLights Result;
     Result.DiffuseAndPenumbra = 0.0;
     Result.Specular = 0.0;
     float WeightSum = 0.0;
     for (uint Item = 0u; Item < Count; ++Item) {
-        const float3 Diffuse = Panels[Item].Diffuse / DiffuseSum;
-        const float3 Specular = Panels[Item].Specular / SpecularSum;
+        const float3 Diffuse = RectLights[Item].Diffuse / DiffuseSum;
+        const float3 Specular = RectLights[Item].Specular / SpecularSum;
         const float3 Most = max(Diffuse, Specular);
         const float Weight = max(Most.r, max(Most.g, Most.b));
-        const GpuLocalLight Light = LoadLocalLight(Globals, Panels[Item].Light);
+        const GpuLocalLight Light = LoadLocalLight(Globals, RectLights[Item].Light);
         if (Weight < LeastShare || SelectLocalShadowTile(Light, P, Globals.LocalShadowCount) == 0xFFFFFFFFu) {
             continue;
         }
-        const Blocked Panel = TracePanel(Globals, Light, Origin, PanelNoise(uint2(FragmentCoordinate), Item));
-        if (Panel.Any) {
-            Result.DiffuseAndPenumbra += float4(Diffuse, Panel.PenumbraM * Weight);
+        const Blocked RectLight =
+            TraceRectLight(Globals, Light, Origin, RectLightNoise(uint2(FragmentCoordinate), Item));
+        if (RectLight.Any) {
+            Result.DiffuseAndPenumbra += float4(Diffuse, RectLight.PenumbraM * Weight);
             Result.Specular.rgb += Specular;
             WeightSum += Weight;
         }
@@ -137,27 +138,24 @@ BlockedPanels TracePanels(GpuSceneGlobals Globals, float2 FragmentCoordinate, fl
 }
 
 [shader("fragment")]
-BlockedPanels TraceMain(FullscreenOutput Input) {
+BlockedRectLights TraceMain(FullscreenOutput Input) {
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
     const uint2 Pixel = uint2(Input.Position.xy);
     const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);
-    const float3 ViewP = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
-    BlockedPanels Result;
+    const float3 ViewP = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    BlockedRectLights Result;
     Result.DiffuseAndPenumbra = 0.0;
     Result.Specular = 0.0;
     if (DeviceDepth < 1.0) {
         const float3 GeomN =
-            CameraRelativeFromViewPosition(Globals, ReconstructViewNormal(Uv, ViewP, Push.DepthInverseResolution));
-        const float3 P = CameraRelativeFromViewPosition(Globals, ViewP);
-        float4 Surface =
-            BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
-        if (Surface.a >= LightSourceRoughnessOffset) {
-            Surface.a -= LightSourceRoughnessOffset;
-        }
-        Result = TracePanels(Globals, Input.Position.xy, P, P + GeomN * RayStartOffsetM(ViewP.z),
-                             CameraRelativeFromViewPosition(Globals, TowardEye(ViewP)), normalize(Surface.xyz),
-                             Surface.a);
+            CameraRelativeFromScreenView(Globals, ReconstructScreenViewNormal(Uv, ViewP, Push.DepthInverseResolution));
+        const float3 P = CameraRelativeFromScreenView(Globals, ViewP);
+        const PrepassSurface Surface = PrepassSurface.Unpack(
+            BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0));
+        Result = TraceRectLights(Globals, Input.Position.xy, P, P + GeomN * RayStartOffsetM(ViewP.z),
+                             CameraRelativeFromScreenView(Globals, TowardEye(ViewP)), normalize(Surface.Normal),
+                             Surface.Roughness);
     }
     const float PenumbraM = Result.DiffuseAndPenumbra.a;
     const float Share = QuadShare(PenumbraM, ViewP.z);
@@ -168,7 +166,7 @@ BlockedPanels TraceMain(FullscreenOutput Input) {
 }
 
 [shader("fragment")]
-PanelRatios FilterMain(FullscreenOutput Input) {
+RectLightRatios FilterMain(FullscreenOutput Input) {
     const uint2 Pixel = uint2(Input.Position.xy);
     const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
     const float4 Center = LoadTraced(Uv);
@@ -188,7 +186,7 @@ PanelRatios FilterMain(FullscreenOutput Input) {
         Diffuse /= WeightSum;
         Specular /= WeightSum;
     }
-    PanelRatios Result;
+    RectLightRatios Result;
     Result.Diffuse = float4(1.0 - Diffuse, 1.0);
     Result.Specular = float4(1.0 - Specular, 1.0);
     return Result;

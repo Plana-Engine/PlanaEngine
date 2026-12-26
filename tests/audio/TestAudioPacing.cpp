@@ -36,7 +36,7 @@ struct PacingRun {
     const audio::AudioPacerConfig Pacer{};
     Engine.EnableOutputRing(9600);
     std::vector<f32> Silence(static_cast<usize>(Pacer.TargetBufferedFrames) * 2u, 0.0f);
-    Engine.ReadFrames(Pacer.TargetBufferedFrames, Silence);
+    Engine.MixFrames(Pacer.TargetBufferedFrames, Silence);
     std::vector<f32> Device(static_cast<usize>(DevicePeriodFrames) * 2u);
 
     core::FixedTimestepStepper Stepper(1.0 / 60.0);
@@ -53,7 +53,7 @@ struct PacingRun {
         const f64 Scale = Paced ? audio::ComputeAudioPaceScale(Engine.GetOutputBufferedFrames(), Pacer) : 1.0;
         const core::FixedStepResult Step = Stepper.Advance(FrameSec * Scale);
         for (u32 Tick = 0; Tick < Step.Ticks; ++Tick) {
-            Engine.ReadFrames(TickFrames, {});
+            Engine.MixFrames(TickFrames, {});
         }
         DeviceFramesOwed += FrameSec * 48000.0 * (1.0 + DeviceDrift);
         while (DeviceFramesOwed >= DevicePeriodFrames) {
@@ -102,11 +102,11 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     std::vector<f32> Mixed(static_cast<usize>(TickFrames) * 2u);
     std::vector<f32> Expected;
     for (u32 Tick = 0; Tick < 2u; ++Tick) {
-        CHECK(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
+        CHECK(Engine.MixFrames(TickFrames, Mixed) == TickFrames);
         Expected.insert(Expected.end(), Mixed.begin(), Mixed.end());
     }
     CHECK(Engine.GetOutputBufferedFrames() == 1600u);
-    CHECK(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
+    CHECK(Engine.MixFrames(TickFrames, Mixed) == TickFrames);
     Expected.insert(Expected.end(), Mixed.begin(), Mixed.begin() + 800);
     CHECK(Engine.GetOutputBufferedFrames() == 2000u);
     CHECK(Engine.GetOutputOverflowFrames() == 400u);
@@ -127,7 +127,7 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     CHECK(Json["output_ring"]["overflow_frames"] == 400u);
 
     Engine.DisableOutputRing();
-    CHECK(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
+    CHECK(Engine.MixFrames(TickFrames, Mixed) == TickFrames);
     CHECK(Engine.GetOutputBufferedFrames() == 0u);
 }
 
@@ -136,13 +136,13 @@ TEST_CASE("Suspended output queues nothing and resumes at the target latency", "
     REQUIRE(Engine.Initialize({}));
     Engine.EnableOutputRing(9600);
     CHECK_FALSE(Engine.IsOutputSuspended());
-    Engine.ReadFrames(TickFrames, {});
+    Engine.MixFrames(TickFrames, {});
     CHECK(Engine.GetOutputBufferedFrames() == TickFrames);
 
     Engine.SetOutputSuspended(true, 2400);
     CHECK(Engine.IsOutputSuspended());
     for (u32 Tick = 0; Tick < 10u; ++Tick) {
-        Engine.ReadFrames(TickFrames / 2u, {});
+        Engine.MixFrames(TickFrames / 2u, {});
     }
     CHECK(Engine.GetClockFrames() == TickFrames + (5u * TickFrames));
     CHECK(Engine.GetOutputBufferedFrames() == TickFrames);
@@ -154,7 +154,7 @@ TEST_CASE("Suspended output queues nothing and resumes at the target latency", "
     Engine.SetOutputSuspended(false, 2400);
     CHECK(Engine.GetOutputBufferedFrames() == 2400u);
     CHECK(Engine.GetOutputRefillFrames() == 2400u);
-    Engine.ReadFrames(TickFrames, {});
+    Engine.MixFrames(TickFrames, {});
     CHECK(Engine.GetOutputBufferedFrames() == 2400u + TickFrames);
     Engine.SetOutputSuspended(true, 2400);
     Engine.SetOutputSuspended(false, 2400);

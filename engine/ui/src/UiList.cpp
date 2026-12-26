@@ -159,7 +159,7 @@ struct TreeToggle {
 
 std::vector<TreeToggle> FindToggles(world::World& Ui, const UiListRuntimeComponent& Rows) {
     std::unordered_map<u64, u32> ItemOfRow;
-    for (const auto& [Row, Item] : std::views::zip(Rows.Items, Rows.ItemIndexes)) {
+    for (const auto& [Row, Item] : std::views::zip(Rows.RowEntities, Rows.RowItemIndexes)) {
         if (const world::EntityId Entity = Ui.Resolve(Row); Entity.IsValid()) {
             ItemOfRow.emplace(Entity.Pack64(), Item);
         }
@@ -169,7 +169,7 @@ std::vector<TreeToggle> FindToggles(world::World& Ui, const UiListRuntimeCompone
         return Toggles;
     }
     Ui.Each<TreeToggleComponent>([&](world::EntityId Toggle, const TreeToggleComponent&) {
-        const world::EntityId Row = FindUp(Ui, Toggle, [&ItemOfRow](world::EntityId At) {
+        const world::EntityId Row = FindSelfOrAncestor(Ui, Toggle, [&ItemOfRow](world::EntityId At) {
             return ItemOfRow.contains(At.Pack64());
         });
         if (Row.IsValid()) {
@@ -300,7 +300,7 @@ bool HidesItsSubtree(const world::World& Ui, world::EntityId Entity) {
 }
 
 bool IsInHiddenSubtree(const world::World& Ui, world::EntityId List) {
-    return FindUp(
+    return FindSelfOrAncestor(
                Ui,
                List,
                [&Ui](world::EntityId At) {
@@ -311,10 +311,10 @@ bool IsInHiddenSubtree(const world::World& Ui, world::EntityId List) {
 
 void DespawnRows(world::World& Ui, world::EntityId List) {
     const auto* Rows = Ui.TryGet<UiListRuntimeComponent>(List);
-    if (Rows == nullptr || Rows->Items.empty()) {
+    if (Rows == nullptr || Rows->RowEntities.empty()) {
         return;
     }
-    const std::vector<world::EntityRef> Items = Rows->Items;
+    const std::vector<world::EntityRef> Items = Rows->RowEntities;
     for (const world::EntityRef& Item : Items) {
         if (const world::EntityId Entity = Ui.Resolve(Item); Entity.IsValid()) {
             Ui.Despawn(Entity);
@@ -356,9 +356,9 @@ std::string FindTypedRow(const world::World& Ui, const UiListRuntimeComponent& R
     if (Typing == nullptr || !Typing->Editing) {
         return {};
     }
-    for (const auto& [Row, Key] : std::views::zip(Rows.Items, Rows.Keys)) {
+    for (const auto& [Row, Key] : std::views::zip(Rows.RowEntities, Rows.Keys)) {
         const world::EntityId Entity = Ui.Resolve(Row);
-        if (Entity.IsValid() && FindUp(Ui, Focused, [Entity](world::EntityId At) {
+        if (Entity.IsValid() && FindSelfOrAncestor(Ui, Focused, [Entity](world::EntityId At) {
                                     return At == Entity;
                                 }).IsValid()) {
             return Key;
@@ -378,7 +378,7 @@ std::unordered_map<u32, world::EntityId> KeepWantedRows(
     for (const WantedRow& Row : Wanted) {
         WantedByKey.emplace(Row.Key, &Row);
     }
-    for (const auto& [Row, Key, TemplateIndex] : std::views::zip(Old.Items, Old.Keys, Old.TemplateIndexes)) {
+    for (const auto& [Row, Key, TemplateIndex] : std::views::zip(Old.RowEntities, Old.Keys, Old.TemplateIndexes)) {
         const world::EntityId Entity = Ui.Resolve(Row);
         if (!Entity.IsValid()) {
             continue;
@@ -441,12 +441,12 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
     const std::unordered_map<u32, world::EntityId> Kept = KeepWantedRows(Ui, Old, Wanted);
 
     UiListRuntimeComponent Rows{
-        .Items = {},
-        .ItemIndexes = {},
+        .RowEntities = {},
+        .RowItemIndexes = {},
         .TemplateIndexes = {},
         .Keys = {},
-        .ItemCount = Shown,
-        .RowHeightPixels = RowHeight.value_or(0.0f),
+        .ShownItemCount = Shown,
+        .RowHeightReferencePixels = RowHeight.value_or(0.0f),
     };
     for (const WantedRow& Row : Wanted) {
         const auto Found = Kept.find(Row.Item);
@@ -457,8 +457,8 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
             PlaceVirtualRow(Ui, Entity, Row.Position, *RowHeight, Indent);
         }
         Frame.Rows.emplace(Entity.Pack64(), &Array->At(Row.Item));
-        Rows.Items.push_back(Ui.MakeRef(Entity));
-        Rows.ItemIndexes.push_back(Row.Item);
+        Rows.RowEntities.push_back(Ui.MakeRef(Entity));
+        Rows.RowItemIndexes.push_back(Row.Item);
         Rows.TemplateIndexes.push_back(Row.TemplateIndex);
         Rows.Keys.push_back(Row.Key);
     }

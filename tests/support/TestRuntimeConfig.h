@@ -16,7 +16,7 @@ namespace plana::test {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(ScenePath);
     Config.EnableHotReload = false;
@@ -32,7 +32,7 @@ namespace plana::test {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.ContentRootDirectory = GetContentDirectory().string();
     Config.InitialScenePath = std::string(ScenePath);
     Config.Window.Width = Width;

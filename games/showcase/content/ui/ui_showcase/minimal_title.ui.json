@@ -86,6 +86,7 @@
     {
       "name": "continue",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "min_menu"
         },
@@ -95,9 +96,6 @@
         "Node": {
           "align_items": "Center",
           "height": "66px"
-        },
-        "Panel": {
-          "style": "min_none"
         },
         "UiAction": {
           "name": "ui_showcase.next_page"
@@ -125,6 +123,7 @@
     {
       "name": "new",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "min_menu"
         },
@@ -134,9 +133,6 @@
         "Node": {
           "align_items": "Center",
           "height": "66px"
-        },
-        "Panel": {
-          "style": "min_none"
         },
         "UiAction": {
           "name": "ui_showcase.next_page"
@@ -164,6 +160,7 @@
     {
       "name": "quit",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "min_menu"
         },
@@ -173,9 +170,6 @@
         "Node": {
           "align_items": "Center",
           "height": "66px"
-        },
-        "Panel": {
-          "style": "min_none"
         },
         "UiAction": {
           "name": "ui_showcase.open_menu"

@@ -25,7 +25,7 @@ using namespace plana;
 namespace {
 
 struct HudResource {
-    static constexpr std::string_view ResourceName = "Hud";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::string Prompt = "press_e";
     u32 Ammo = 12;
     bool Shown = true;
@@ -60,7 +60,7 @@ struct TypedRowItem {
 };
 
 struct TypedRowsResource {
-    static constexpr std::string_view ResourceName = "TypedRows";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<TypedRowItem> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -152,7 +152,7 @@ struct BindTestWorld {
         std::vector<std::string> Keys;
         const auto* Items = Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Find(InventoryName));
         REQUIRE(Items != nullptr);
-        for (const world::EntityRef& Item : Items->Items) {
+        for (const world::EntityRef& Item : Items->RowEntities) {
             const world::EntityId Slot = Ui.GetWorld().Resolve(Item);
             Ui.GetWorld().Each<ui::TextComponent, world::ChildOfComponent>(
                 [&](world::EntityId, const ui::TextComponent& Text, const world::ChildOfComponent& Parent) {
@@ -283,11 +283,11 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities + 6u);
     const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName));
     REQUIRE(Items != nullptr);
-    CHECK(Items->ItemCount == 3u);
-    const world::EntityId First = Test.Ui.GetWorld().Resolve(Items->Items.front());
+    CHECK(Items->ShownItemCount == 3u);
+    const world::EntityId First = Test.Ui.GetWorld().Resolve(Items->RowEntities.front());
     const auto* FirstBox = Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(First);
     const auto* SecondBox =
-        Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().Resolve(Items->Items[1]));
+        Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().Resolve(Items->RowEntities[1]));
     REQUIRE(FirstBox != nullptr);
     REQUIRE(SecondBox != nullptr);
     CHECK(SecondBox->PositionPixels.y == FirstBox->PositionPixels.y + 40.0f);
@@ -299,7 +299,7 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     CHECK(
         Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld()
                                        .TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName))
-                                       ->Items.front()) == First
+                                       ->RowEntities.front()) == First
     );
 
     Test.Hud().Items.clear();
@@ -329,7 +329,7 @@ TEST_CASE("A UiList lays its rows out in item order when a new row takes a freed
     const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName));
     REQUIRE(Items != nullptr);
     const auto RowTop = [&](usize Row) {
-        const world::EntityId Entity = Test.Ui.GetWorld().Resolve(Items->Items[Row]);
+        const world::EntityId Entity = Test.Ui.GetWorld().Resolve(Items->RowEntities[Row]);
         return Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Entity).PositionPixels.y;
     };
     CHECK(RowTop(1) == RowTop(0) + 40.0f);
@@ -343,7 +343,7 @@ TEST_CASE("A control in a list row asks for its action with the row's UiList ite
   "entities": [
     {"name": "slot", "components": {
       "Node": {"height": "40px", "width": "200px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "slot.use"}}}
   ]
@@ -354,12 +354,13 @@ TEST_CASE("A control in a list row asks for its action with the row's UiList ite
     Test.Update();
     const auto* Items = Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryName));
     REQUIRE(Items != nullptr);
-    REQUIRE(Items->Items.size() == 3u);
-    const auto* Row = Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().Resolve(Items->Items[2]));
+    REQUIRE(Items->RowEntities.size() == 3u);
+    const auto* Row =
+        Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Test.Ui.GetWorld().Resolve(Items->RowEntities[2]));
     REQUIRE(Row != nullptr);
     const core::Vec2 OnRow = Row->PositionPixels + core::Vec2{10.0f, 10.0f};
 
-    const ui::UiInputUse Used = Test.Ui.HandleInput(
+    const ui::UiInputResult Used = Test.Ui.HandleInput(
         ui::UiInput{.PointerPresent = true, .PointerPixels = OnRow, .PointerPressed = true, .PointerReleased = true}
     );
 
@@ -385,7 +386,7 @@ struct FieldRowItem {
 };
 
 struct FieldRowsResource {
-    static constexpr std::string_view ResourceName = "FieldRows";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<FieldRowItem> Rows;
     mutable usize WholeArrayReads = 0;
     mutable usize SizeReads = 0;
@@ -479,15 +480,15 @@ TEST_CASE("A list item can pick another of the list's templates by its template 
             REQUIRE(Ui.Update(ui::UiFrameOptions{.DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}));
             const world::World& World = Ui.GetWorld();
             const auto& List = World.Get<ui::UiListRuntimeComponent>(World.FindEntityByName("rows"));
-            REQUIRE(List.Items.size() > 1u);
+            REQUIRE(List.RowEntities.size() > 1u);
             CHECK(Source.WholeArrayReads == 0u);
             CHECK(Source.SizeReads == 1u);
-            CHECK(Source.ElementReads == List.Items.size());
+            CHECK(Source.ElementReads == List.RowEntities.size());
             CHECK(Source.ElementReads < Source.Rows.size());
             Source.WholeArrayReads = 0;
             Source.SizeReads = 0;
             Source.ElementReads = 0;
-            const auto& Text = World.Get<ui::TextComponent>(World.Resolve(List.Items.front()));
+            const auto& Text = World.Get<ui::TextComponent>(World.Resolve(List.RowEntities.front()));
             const core::Json* Bound = Text.Args.Find("label");
             REQUIRE(Bound != nullptr);
             CHECK(*Bound == core::Json(Label));
@@ -511,8 +512,8 @@ TEST_CASE("A list item can pick another of the list's templates by its template 
             const auto* List = World.TryGet<ui::UiListRuntimeComponent>(World.FindEntityByName("rows"));
             REQUIRE(List != nullptr);
             std::vector<std::string> Names;
-            Names.reserve(List->Items.size());
-            for (const world::EntityRef& Row : List->Items) {
+            Names.reserve(List->RowEntities.size());
+            for (const world::EntityRef& Row : List->RowEntities) {
                 Names.push_back(World.Get<world::NameComponent>(World.Resolve(Row)).Name);
             }
             return Names;
@@ -653,7 +654,7 @@ TEST_CASE("A list template opened alone shows the lists of its preview item", "[
 namespace {
 
 struct MeterResource {
-    static constexpr std::string_view ResourceName = "Meter";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::string Fill = "25%";
     std::string Height = "12px";
     std::string Left = "50%";
@@ -738,7 +739,7 @@ TEST_CASE("A binding sets a Node's left and top edges, width and height from a l
 namespace {
 
 struct DrawerResource {
-    static constexpr std::string_view ResourceName = "Drawer";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     bool Open = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -818,7 +819,7 @@ TEST_CASE(
 namespace {
 
 struct NeedleResource {
-    static constexpr std::string_view ResourceName = "Needle";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     core::Vec2 Offset{12.0f, -4.0f};
     core::Vec2 Scale{2.0f, 0.5f};
     f32 AngleDeg = 30.0f;

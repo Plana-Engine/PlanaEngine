@@ -82,7 +82,7 @@ void CheckBlue(const video::VideoPicture& Picture) {
     std::vector<std::string> Arguments = {"-nostdin", "-v", "error", "-y"};
     Arguments.insert(Arguments.end(), InputsAndOutput.begin(), InputsAndOutput.end());
     platform::ChildProcess Process;
-    if (!Process.Start(platform::ProcessLaunchRequest{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)}, "")
+    if (!Process.Start(platform::ProcessLaunchOptions{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)}, "")
              .has_value()) {
         return false;
     }
@@ -92,7 +92,7 @@ void CheckBlue(const video::VideoPicture& Picture) {
         Process.TakeOutputLines();
         Process.TakeErrorLines();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        ExitCode = Process.GetExitCode();
+        ExitCode = Process.TryGetExitCode();
     }
     return ExitCode == 0;
 }
@@ -230,9 +230,9 @@ TEST_CASE("Sound that starts after the picture stays late in the cooked video", 
     Audio.Play(*Stream);
     const u32 FifthSecondFrames = Audio.GetSampleRate() / 5u;
     std::vector<f32> Mixed(usize{FifthSecondFrames} * 2u);
-    Audio.ReadFrames(FifthSecondFrames, Mixed);
+    Audio.MixFrames(FifthSecondFrames, Mixed);
     CHECK(std::ranges::max(Mixed) < 0.001f);
-    Audio.ReadFrames(FifthSecondFrames, Mixed);
+    Audio.MixFrames(FifthSecondFrames, Mixed);
     CHECK(std::ranges::max(Mixed) > 0.05f);
     Audio.Shutdown();
 }

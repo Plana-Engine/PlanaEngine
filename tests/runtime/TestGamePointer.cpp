@@ -214,7 +214,7 @@ TEST_CASE("A replay gives the game the recorded pointer rays, not the live ones"
         Played.push_back(Step(core::Vec2{100.0f + (static_cast<f32>(Tick) * 7.3f), 50.0f}));
     }
     REQUIRE(Played.back().has_value());
-    REQUIRE(Engine.StartReplay(test::ValueOf(Engine.BuildInputRecording()), -1.0));
+    REQUIRE(Engine.StartReplay(test::ValueOf(Engine.BuildReplay())));
     for (const std::optional<platform::PointerState>& Expected : Played) {
         CHECK(Step(core::Vec2{5.0f, 5.0f}) == Expected);
     }

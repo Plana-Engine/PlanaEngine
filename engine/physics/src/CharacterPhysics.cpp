@@ -196,13 +196,13 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps, OwnerDecides)
             .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps, OwnerDecides)
             .Describe("Velocity of the ground that carries it, a lift or a moving platform")
-            .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps, OwnerDecides)
+            .Field("SpeedOverGroundMps", &CharacterControllerRuntimeComponent::SpeedOverGroundMps, OwnerDecides)
             .Describe("Speed over the ground it stands on")
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded, OwnerDecides)
             .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
-            .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
-            .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
-            .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec)
+            .Field("CoyoteRemainingSec", &CharacterControllerRuntimeComponent::CoyoteRemainingSec)
+            .Field("JumpBufferRemainingSec", &CharacterControllerRuntimeComponent::JumpBufferRemainingSec)
+            .Field("JumpTakeoffRemainingSec", &CharacterControllerRuntimeComponent::JumpTakeoffRemainingSec)
             .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, OwnerDecides)
             .Field("IsLaunched", &CharacterControllerRuntimeComponent::IsLaunched)
             .Describe("Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it")
@@ -242,7 +242,7 @@ namespace {
     f32 Blend
 ) {
     const core::Vec3 LocalInput = glm::inverse(SafeNormalizeQuat(Rotation)) * MoveDirection;
-    const f32 OffRad = core::YawOf(LocalInput);
+    const f32 OffRad = core::YawRadOf(LocalInput);
     if (std::abs(OffRad) > std::numbers::pi_v<f32> * 0.5f) {
         return MoveDirection;
     }
@@ -427,7 +427,7 @@ void StoreController(
         Record.Entity.Pack64(),
         &Sim.JoltSystem
     );
-    Made->SetListener(&Sim.CharacterContactCollector);
+    Made->SetListener(&Sim.CharacterPushListener);
     Made->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
     return Made;
 }
@@ -459,7 +459,7 @@ void TrackInnerBody(JoltSimulationState& Sim, const TrackedCharacterRecord& Reco
 
 }  // namespace
 
-bool MakeTrackedCharacterAgain(
+bool RecreateTrackedCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Saved,
     JPH::CharacterID Id,
@@ -660,25 +660,25 @@ struct CharacterMoveDirection {
     f32 DeltaSec
 ) {
     const bool StartsPushOff = Pressed && OnSupportedGround && Controller.JumpTakeoffDelaySec > 0.0f &&
-        CharacterRun.JumpTakeoffTimerSec <= 0.0f;
-    bool BufferJump = Pressed && !StartsPushOff && CharacterRun.JumpTakeoffTimerSec <= 0.0f;
+        CharacterRun.JumpTakeoffRemainingSec <= 0.0f;
+    bool BufferJump = Pressed && !StartsPushOff && CharacterRun.JumpTakeoffRemainingSec <= 0.0f;
     if (StartsPushOff) {
-        CharacterRun.JumpTakeoffTimerSec = Controller.JumpTakeoffDelaySec;
+        CharacterRun.JumpTakeoffRemainingSec = Controller.JumpTakeoffDelaySec;
     }
-    if (CharacterRun.JumpTakeoffTimerSec > 0.0f) {
+    if (CharacterRun.JumpTakeoffRemainingSec > 0.0f) {
         constexpr f32 TickRoundingSec = 1e-4f;
-        CharacterRun.JumpTakeoffTimerSec -= DeltaSec;
-        if (CharacterRun.JumpTakeoffTimerSec <= TickRoundingSec) {
-            CharacterRun.JumpTakeoffTimerSec = 0.0f;
+        CharacterRun.JumpTakeoffRemainingSec -= DeltaSec;
+        if (CharacterRun.JumpTakeoffRemainingSec <= TickRoundingSec) {
+            CharacterRun.JumpTakeoffRemainingSec = 0.0f;
             BufferJump = true;
         }
     }
     if (BufferJump) {
-        CharacterRun.JumpBufferTimerSec = Controller.JumpBufferTimeSec;
+        CharacterRun.JumpBufferRemainingSec = Controller.JumpBufferTimeSec;
     } else {
-        CharacterRun.JumpBufferTimerSec = std::max(0.0f, CharacterRun.JumpBufferTimerSec - DeltaSec);
+        CharacterRun.JumpBufferRemainingSec = std::max(0.0f, CharacterRun.JumpBufferRemainingSec - DeltaSec);
     }
-    return BufferJump || CharacterRun.JumpBufferTimerSec > 0.0f;
+    return BufferJump || CharacterRun.JumpBufferRemainingSec > 0.0f;
 }
 
 void UpdateCrouchShape(
@@ -774,7 +774,7 @@ void TurnToward(
 ) {
     const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
     const core::Vec3 LocalTarget = glm::inverse(Rotation) * WantedFacing;
-    const f32 RemainingRad = core::YawOf(LocalTarget);
+    const f32 RemainingRad = core::YawRadOf(LocalTarget);
     const f32 OwnStepRad = core::FacingTurnStepRad(RemainingRad, glm::radians(Controller.TurnSpeedDegPerSec), DeltaSec);
     const f32 StepRad = AnimationTurnRad.has_value() ? FacingStepFollowingAnimation(
                                                            RemainingRad,
@@ -860,7 +860,7 @@ void StoreCharacterStepResults(
     CharacterRun.VelocityMps = RequestedVelocity - CharacterRun.BlockedVelocityMps;
     const core::Vec3 RequestedMove = RequestedVelocity - CharacterRun.GroundVelocityMps;
     const core::Vec3 Move = CharacterRun.MoveVelocityMps();
-    CharacterRun.HorizontalSpeedMps =
+    CharacterRun.SpeedOverGroundMps =
         std::min(std::hypot(RequestedMove.x, RequestedMove.z), std::hypot(Move.x, Move.z));
     CharacterRun.IsGrounded = Support.has_value();
     CharacterRun.GroundSurface = Support.value_or(CharacterSupport{}).Surface;
@@ -1034,8 +1034,8 @@ void MoveCharacter(
         ObjectFilter,
         BodyFilter
     );
-    CharacterRun.CoyoteTimerSec =
-        Support.has_value() ? Controller.CoyoteTimeSec : std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
+    CharacterRun.CoyoteRemainingSec =
+        Support.has_value() ? Controller.CoyoteTimeSec : std::max(0.0f, CharacterRun.CoyoteRemainingSec - DeltaSec);
     // Feet push off and gravity rests only where they touch.
     const std::optional<SurfaceType> Ground =
         Support.has_value() && Support->Touching ? std::optional(Support->Surface) : std::nullopt;
@@ -1074,7 +1074,7 @@ void MoveCharacter(
     const core::Vec3 GravityMps2 = State.Config.Gravity * Controller.GravityScale;
     const auto Launch = Requests.Launches.find(Entity);
     const bool Launches = Launch != Requests.Launches.end();
-    const bool DidJump = !Launches && WantsJump && (Support.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) &&
+    const bool DidJump = !Launches && WantsJump && (Support.has_value() || CharacterRun.CoyoteRemainingSec > 0.0f) &&
         !CharacterRun.UsingCrouchShape;
     core::Vec3 VelocityMps = GroundVelocity + Horizontal;
     if (Launches) {
@@ -1086,9 +1086,9 @@ void MoveCharacter(
     }
     const bool LeavesGround = DidJump || (Launches && VelocityMps.y > GroundVelocity.y);
     if (LeavesGround) {
-        CharacterRun.JumpBufferTimerSec = 0.0f;
-        CharacterRun.CoyoteTimerSec = 0.0f;
-        CharacterRun.JumpTakeoffTimerSec = 0.0f;
+        CharacterRun.JumpBufferRemainingSec = 0.0f;
+        CharacterRun.CoyoteRemainingSec = 0.0f;
+        CharacterRun.JumpTakeoffRemainingSec = 0.0f;
     }
 
     const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());

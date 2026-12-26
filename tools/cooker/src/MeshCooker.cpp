@@ -225,7 +225,7 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
         const auto& Fallback = MeshIn.Vertices[VIndex].Normal;
         const core::Vec3 Smoothed = (glm::dot(Sum, Sum) > 1e-20) ? core::Vec3{glm::normalize(Sum)}
                                                                  : core::Vec3{Fallback[0], Fallback[1], Fallback[2]};
-        MeshIn.ExtraVertices[VIndex].CustomFlags = EncodeOctahedralNormal(Smoothed);
+        MeshIn.ExtraVertices[VIndex].OutlineNormalOctahedral = EncodeOctahedralNormal(Smoothed);
     }
     MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
 }
@@ -314,6 +314,47 @@ struct MeshVertexStreams {
         }
     }
     return Streams;
+}
+
+// Tangents as glTF 2.0 asks for (MikkTSpace), which is what normal maps are baked with. Corners holds three vertices
+// per triangle and SourceVertices the vertex each came from: corners of one vertex keep one tangent unless its
+// triangles mirror the texture or turn it by more than 5 degrees, because every further tangent costs a vertex.
+void GenerateTangents(std::vector<asset::PbrStaticVertex>& Corners, std::span<const u32> SourceVertices) {
+    const f32 MinSharedCosine = std::cos(glm::radians(5.0f));
+    std::vector<core::Vec4> Tangents(Corners.size());
+    constexpr usize Stride = sizeof(asset::PbrStaticVertex);
+    meshopt_generateTangents(
+        &Tangents[0].x,
+        nullptr,
+        Corners.size(),
+        Corners[0].Position.data(),
+        Corners.size(),
+        Stride,
+        Corners[0].Normal.data(),
+        Stride,
+        Corners[0].Uv0.data(),
+        Stride,
+        meshopt_TangentCompatible | meshopt_TangentZeroFallback
+    );
+    std::unordered_map<u32, std::vector<core::Vec4>> TangentsOfVertex;
+    for (const auto& [Vertex, Source, Made] : std::views::zip(Corners, SourceVertices, Tangents)) {
+        core::Vec3 Direction{Made};
+        if (Direction == core::Vec3{0.0f}) {
+            const core::Vec3 Normal = glm::make_vec3(Vertex.Normal.data());
+            const core::Vec3 Across = std::abs(Normal.y) < 0.99f ? core::Axis::Up : core::Axis::Right;
+            Direction = core::SafeNormalize(glm::cross(Across, Normal), core::Axis::Right);
+        }
+        // glTF's V points down the image, a normal map's Y up.
+        const core::Vec4 Tangent{Direction, -Made.w};
+        std::vector<core::Vec4>& Kept = TangentsOfVertex[Source];
+        auto Shared = std::ranges::find_if(Kept, [&](const core::Vec4& Other) {
+            return Other.w == Tangent.w && glm::dot(core::Vec3{Other}, Direction) >= MinSharedCosine;
+        });
+        if (Shared == Kept.end()) {
+            Shared = Kept.insert(Kept.end(), Tangent);
+        }
+        Vertex.Tangent = {Shared->x, Shared->y, Shared->z, Shared->w};
+    }
 }
 
 [[nodiscard]] usize BuildUniqueVertexRemap(
@@ -541,6 +582,9 @@ void AppendSimplifiedLods(
         return core::Fail(std::move(Gathered).error());
     }
     MeshVertexStreams& SubVertices = *Gathered;
+    if (Sub.NeedsTangents) {
+        GenerateTangents(SubVertices.Base, std::span(Input.Indices).subspan(Sub.FirstIndex, Sub.IndexCount));
+    }
 
     std::vector<u32> Remap;
     const usize UniqueVertexCount = BuildUniqueVertexRemap(SubVertices, Layout, Remap);

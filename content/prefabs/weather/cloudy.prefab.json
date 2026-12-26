@@ -1,0 +1,17 @@
+{
+  "schema_version": 5,
+  "scene_name": "cloudy",
+  "entities": [
+    {
+      "name": "Weather",
+      "components": {
+        "Transform": {},
+        "Weather": {
+          "cloud_cover_ratio": 0.55,
+          "cloud_transmittance_ratio": 0.5,
+          "wind_speed_mps": 1.0
+        }
+      }
+    }
+  ]
+}

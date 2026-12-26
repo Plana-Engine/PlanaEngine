@@ -17,7 +17,7 @@ namespace {
 
 constexpr usize MaxListedEntities = 8;
 
-void ShowEntityLink(const world::World& Source, core::Json& Slot) {
+void ExpandEntityLink(const world::World& Source, core::Json& Slot) {
     const core::Result<core::Uuid> Linked = core::FieldCodec<core::Uuid>::FromJson(Slot);
     if (!Linked || !Linked->IsValid()) {
         Slot = nullptr;
@@ -82,7 +82,7 @@ void ReadLinkSlot(
     if (OutError.has_value()) {
         return;
     }
-    core::Result<core::Uuid> Linked = ReadEntityLink(Source, Slot);
+    core::Result<core::Uuid> Linked = ResolveEntityLink(Source, Slot);
     if (!Linked) {
         OutError = std::move(Linked).error().WithContext(Label);
         return;
@@ -92,9 +92,9 @@ void ReadLinkSlot(
 
 }  // namespace
 
-void ShowEntityLinks(const world::World& Source, const core::TypeDescriptor& Type, core::Json& Fields) {
+void ExpandEntityLinks(const world::World& Source, const core::TypeDescriptor& Type, core::Json& Fields) {
     world::ForEachEntityLinkOf(Type, Fields, [&](std::string_view, core::Json& Slot) {
-        ShowEntityLink(Source, Slot);
+        ExpandEntityLink(Source, Slot);
     });
 }
 
@@ -104,13 +104,13 @@ core::Json DescribeEntity(const world::World& Source, world::EntityId Entity) {
         Source,
         Described["components"],
         [&](std::string_view, std::string_view, core::Json& Slot) {
-            ShowEntityLink(Source, Slot);
+            ExpandEntityLink(Source, Slot);
         }
     );
     return Described;
 }
 
-core::Result<core::Uuid> ReadEntityLink(const world::World& Source, const core::Json& Asked) {
+core::Result<core::Uuid> ResolveEntityLink(const world::World& Source, const core::Json& Asked) {
     if (Asked.IsNull()) {
         return core::Uuid{};
     }
@@ -128,7 +128,7 @@ core::Result<core::Uuid> ReadEntityLink(const world::World& Source, const core::
     return FindOnlyEntityNamed(Source, *Text);
 }
 
-core::Result<core::Json> ReadEntityLinks(
+core::Result<core::Json> ResolveEntityLinks(
     const world::World& Source,
     const core::TypeDescriptor& Type,
     core::Json Fields

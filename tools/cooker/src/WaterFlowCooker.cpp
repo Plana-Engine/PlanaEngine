@@ -41,7 +41,7 @@ struct RiverOnGrid {
     const WaterFlowDescription& Description,
     std::span<const core::Vec3> Triangles,
     f32 CellSizeM,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     core::Result<WaterTerrain> Terrain = MeasureTerrain(Triangles, CellSizeM);
     if (!Terrain) {
@@ -124,7 +124,7 @@ core::Result<WaterFlowDescription> ParseWaterFlowDescription(std::string_view Js
 core::Result<BakedWaterFlow> BakeWaterFlow(
     const WaterFlowDescription& Description,
     std::span<const core::Vec3> Triangles,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     const core::Result<RiverOnGrid> River = SettleRiver(Description, Triangles, Description.CellSizeM, Jobs);
     if (!River) {
@@ -183,7 +183,7 @@ core::Result<WaterFlowCookSummary> CookWaterFlowFile(
         return core::Fail(Description.error());
     }
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     const std::filesystem::path OutputDirectory = Utf8ToPath(OutputCookedPhysicalDirectory);
     const core::Result<CookedTerrain> Terrain = LoadCookedTerrain(OutputDirectory, Description->Terrain, Jobs);

@@ -21,13 +21,17 @@ namespace plana::render {
 
 namespace {
 
-std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirectory) {
+core::Result<std::filesystem::path> ResolveShaderDirectory(const std::string& ConfiguredDirectory) {
     std::error_code Ec;
     if (!ConfiguredDirectory.empty()) {
-        const std::filesystem::path Direct(ConfiguredDirectory);
-        if (std::filesystem::exists(Direct / "PbrLit.slang", Ec)) {
-            return Direct;
+        std::filesystem::path Configured = platform::Utf8ToPath(ConfiguredDirectory);
+        if (!std::filesystem::exists(Configured / "PbrCommon.slang", Ec)) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("the configured shader folder '{}' has no PbrCommon.slang", ConfiguredDirectory)
+            );
         }
+        return Configured;
     }
 
     const std::filesystem::path ExecutableDirectory(platform::VirtualFileSystem::GetExecutableDirectory());
@@ -45,7 +49,7 @@ std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirect
             return Directory;
         }
     }
-    return {};
+    return core::Fail(core::ErrorCode::NotFound, "the Slang shader folder (with PbrCommon.slang) was not found");
 }
 
 }  // namespace
@@ -66,10 +70,11 @@ core::Result<void> ShaderLoader::Initialize(
     const platform::VirtualFileSystem* Files
 ) {
     Impl->Files = Files;
-    Impl->ShaderDirectory = ResolveShaderDirectory(ConfiguredDirectory);
-    if (Impl->ShaderDirectory.empty()) {
-        return core::Fail(core::ErrorCode::NotFound, "the Slang shader folder (with PbrCommon.slang) was not found");
+    core::Result<std::filesystem::path> ShaderDirectory = ResolveShaderDirectory(ConfiguredDirectory);
+    if (!ShaderDirectory) {
+        return core::Fail(std::move(ShaderDirectory).error());
     }
+    Impl->ShaderDirectory = *std::move(ShaderDirectory);
     const rhi::ShaderCompilerConfig CompilerConfig{
         .CacheDirectory = platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shader_cache",
     };
@@ -108,35 +113,35 @@ float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace 
 
 [[nodiscard]] std::vector<LoadedShader> CompileAll(
     rhi::ShaderCompiler& Compiler,
-    std::span<const rhi::ShaderCompileRequest> Requests
+    std::span<const rhi::ShaderCompileOptions> Shaders
 ) {
-    std::vector<rhi::CompiledShaderBlob> Blobs = Compiler.Compile(Requests);
-    std::vector<LoadedShader> Shaders(Blobs.size());
+    std::vector<rhi::CompiledShaderBlob> Blobs = Compiler.Compile(Shaders);
+    std::vector<LoadedShader> Loaded(Blobs.size());
     for (usize Index = 0; Index < Blobs.size(); ++Index) {
         rhi::CompiledShaderBlob& Blob = Blobs[Index];
-        LoadedShader& Shader = Shaders[Index];
+        LoadedShader& Shader = Loaded[Index];
         if (!Blob.Success) {
             Shader.Diagnostics = std::move(Blob.Diagnostics);
-        } else if (Blob.Reflection.SpirvEntryPoint != Requests[Index].EntryPoint) {
+        } else if (Blob.Reflection.SpirvEntryPoint != Shaders[Index].EntryPoint) {
             Shader.Diagnostics = std::format(
                 "SPIR-V entry point is '{}', not '{}'",
                 Blob.Reflection.SpirvEntryPoint,
-                Requests[Index].EntryPoint
+                Shaders[Index].EntryPoint
             );
         } else {
             Shader.Spirv = std::move(Blob.SpirvWords);
         }
     }
-    return Shaders;
+    return Loaded;
 }
 
 }  // namespace
 
 std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
-    std::vector<rhi::ShaderCompileRequest> Requests;
-    Requests.reserve(Recipes.size());
+    std::vector<rhi::ShaderCompileOptions> Shaders;
+    Shaders.reserve(Recipes.size());
     for (const ShaderRecipe& Recipe : Recipes) {
-        Requests.push_back({
+        Shaders.push_back({
             .ModuleName = std::string(Recipe.ModuleName),
             .SourcePath = (Impl->ShaderDirectory / Recipe.FileName).string(),
             .EntryPoint = std::string(Recipe.EntryPoint),
@@ -144,7 +149,7 @@ std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recip
             .SearchPaths = {Impl->ShaderDirectory.string()},
         });
     }
-    return CompileAll(Impl->Compiler, Requests);
+    return CompileAll(Impl->Compiler, Shaders);
 }
 
 std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
@@ -159,10 +164,10 @@ std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view Custo
         return FailAll(std::format("Custom shader '{}' was not found or is empty", CustomShaderPath));
     }
     const std::string Source = std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
-    std::vector<rhi::ShaderCompileRequest> Requests;
-    Requests.reserve(CustomSurfaceEntryPoints.size());
+    std::vector<rhi::ShaderCompileOptions> Shaders;
+    Shaders.reserve(CustomSurfaceEntryPoints.size());
     for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
-        Requests.push_back({
+        Shaders.push_back({
             .ModuleName = std::string(CustomShaderPath),
             .SourceCode = Source,
             .EntryPoint = std::string(EntryPoint),
@@ -170,7 +175,7 @@ std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view Custo
             .SearchPaths = {Impl->ShaderDirectory.string()},
         });
     }
-    return CompileAll(Impl->Compiler, Requests);
+    return CompileAll(Impl->Compiler, Shaders);
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {

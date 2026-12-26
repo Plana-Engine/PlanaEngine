@@ -11,7 +11,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -55,7 +55,7 @@ constexpr const char* DarkMaterial = "engine://test/dark";
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 2.5, 6.0};
     Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.35f, -1.0f});
     Scene.Camera.AspectRatio = static_cast<f32>(ViewWidth) / static_cast<f32>(ViewHeight);
-    Scene.SunDirection = glm::normalize(core::Vec3{-0.6f, 1.0f, 0.4f});
+    Scene.DirectionToSun = glm::normalize(core::Vec3{-0.6f, 1.0f, 0.4f});
     Scene.Environment.SunIntensity = 2.0f;
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
@@ -68,7 +68,7 @@ constexpr const char* DarkMaterial = "engine://test/dark";
 struct CopyStage {
     test::ScopedTemporaryDirectory Temporary{"plana_mesh_copies_test"};
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
     std::vector<asset::MaterialLease> Materials;
@@ -243,8 +243,8 @@ TEST_CASE("Sunlight comes through a leaf from behind", "[render][gpu]") {
     }
     const auto Middle = [&](const char* Material) {
         render::RenderScene Scene = MakeScene();
-        Scene.SunDirection = glm::normalize(core::Vec3{0.0f, 0.5f, -1.0f});
-        Scene.Environment.IblIntensity = 0.0f;
+        Scene.DirectionToSun = glm::normalize(core::Vec3{0.0f, 0.5f, -1.0f});
+        Scene.Environment.SkyIntensity = 0.0f;
         Scene.Objects.push_back(MakeBox({0.0f, 1.0f, 3.0f}, {2.0f, 2.0f, 0.001f}, Material));
         const render::ImageRgba8 Image = Stage.Draw(Scene);
         return MiddleRed(Image);
@@ -265,7 +265,7 @@ TEST_CASE("Copies throw shadows where the sun is ray traced too", "[render][gpu]
         render::RenderScene Scene = MakeScene();
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
         Scene.PostProcess.RayTracedShadows = true;
-        Scene.SunDirection = core::Axis::Up;
+        Scene.DirectionToSun = core::Axis::Up;
         Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.0, 0.0};
         Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -1.0f, -0.01f});
         render::RenderObject Roof = MakeBox({0.0f, 2.0f, 0.0f}, {8.0f, 0.1f, 8.0f});

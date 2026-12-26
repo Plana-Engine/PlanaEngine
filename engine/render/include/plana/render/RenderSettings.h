@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "../../../shaders/RenderModes.slang"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
-#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -28,29 +28,14 @@ enum class AntiAliasingMode : u8 {
     Taa = 2,
 };
 
-enum class VisualizationMode : u32 {
-    Lit = interop::VisualizationModeLit,
-    WorldNormal = interop::VisualizationModeWorldNormal,
-    OrmMaterial = interop::VisualizationModeOrmMaterial,
-    CsmCascades = interop::VisualizationModeCsmCascades,
-    ScreenOcclusion = interop::VisualizationModeScreenOcclusion,
-    ToonRamp = interop::VisualizationModeToonRamp,
-    ToonShadow = interop::VisualizationModeToonShadow,
-    ToonFaceSdf = interop::VisualizationModeToonFaceSdf,
-    PartRole = interop::VisualizationModePartRole,
-    Unlit = interop::VisualizationModeUnlit,
-    BaseColor = interop::VisualizationModeBaseColor,
-    LightingOnly = interop::VisualizationModeLightingOnly,
-    DetailLighting = interop::VisualizationModeDetailLighting,
-    Roughness = interop::VisualizationModeRoughness,
-    Metallic = interop::VisualizationModeMetallic,
-    ShadingModel = interop::VisualizationModeShadingModel,
-    Wireframe = interop::VisualizationModeWireframe,
-    MeshLod = interop::VisualizationModeMeshLod,
-    SceneDepth = interop::VisualizationModeSceneDepth,
-    MotionVectors = interop::VisualizationModeMotionVectors,
-    LightComplexity = interop::VisualizationModeLightComplexity,
-    ScreenReflections = interop::VisualizationModeScreenReflections,
+// What the colors of the sky and the sunlight are multiplied by, for a painted look. 1 leaves them as in nature.
+struct RenderSkyColorFactors {
+    core::Vec3 ZenithFactor{1.0f};
+    core::Vec3 HorizonFactor{1.0f};
+    core::Vec3 TowardSunFactor{1.0f};
+    core::Vec3 SunlightFactor{1.0f};
+
+    [[nodiscard]] bool operator==(const RenderSkyColorFactors&) const = default;
 };
 
 struct RenderWind {
@@ -62,6 +47,7 @@ struct RenderWind {
 struct RenderSkyAtmosphereSettings {
     f32 HazeScale = 1.0f;
     f32 GroundHeightM = 0.0f;
+    RenderSkyColorFactors Colors{};
 
     [[nodiscard]] bool operator==(const RenderSkyAtmosphereSettings&) const = default;
 };
@@ -76,7 +62,7 @@ struct RenderEnvironmentSettings {
     f32 SkyYawRadians = 0.0f;
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
     f32 SunIntensity = 0.0f;
-    f32 IblIntensity = 1.0f;
+    f32 SkyIntensity = 1.0f;
     // The share of the sky that clouds hide, and the share of the light that comes through them.
     f32 CloudCover = 0.0f;
     f32 CloudTransmittance = 1.0f;
@@ -91,12 +77,17 @@ struct RenderEnvironmentSettings {
 
     [[nodiscard]] bool operator==(const RenderEnvironmentSettings&) const = default;
 
+    // How far the sky has closed to an even grey. A computed sky draws its clouds one by one until they close.
+    [[nodiscard]] f32 GetClosedCloudShare() const noexcept {
+        return SkyAtmosphere ? glm::smoothstep(0.75f, 1.0f, CloudCover) : CloudCover;
+    }
+
     [[nodiscard]] f32 GetSunIntensityBelowClouds() const noexcept {
-        return SunIntensity * (1.0f - CloudCover);
+        return SunIntensity * (1.0f - GetClosedCloudShare());
     }
     // The share of a clear day's light that is left on level ground.
     [[nodiscard]] f32 GetDaylightBelowClouds() const noexcept {
-        return glm::mix(1.0f, CloudTransmittance, CloudCover);
+        return glm::mix(1.0f, CloudTransmittance, GetClosedCloudShare());
     }
 };
 
@@ -108,6 +99,9 @@ struct RenderWeatherSettings {
     core::Vec3 RainTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 SnowTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 AirTravelM{0.0f, 0.0f, 0.0f};
+    // The clouds', over a longer period. Not in RenderEnvironmentSettings: drifting clouds are no new light to wait
+    // for.
+    core::Vec3 CloudTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 RainVelocityMps{0.0f, -8.0f, 0.0f};
     core::Vec3 SnowVelocityMps{0.0f, -1.2f, 0.0f};
     core::Vec3 WindVelocityMps{0.0f, 0.0f, 0.0f};
@@ -288,14 +282,14 @@ struct RenderPostProcessSettings {
     f32 ExposureCompensationEv = 0.0f;
     f32 AutoExposureMinCompensationEv = -2.737f;
     f32 AutoExposureMaxCompensationEv = 2.0f;
-    f32 AdaptationSpeed = 3.0f;
+    f32 ExposureAdaptationPerSec = 3.0f;
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
     bool RayTracedShadows = true;
     u32 TextureMaxAnisotropy = 8;
     u32 ReflectionProbeResolution = 128;
-    u32 VisualizationMode = interop::VisualizationModeLit;
+    render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
     RenderDepthOfFieldSettings DepthOfField{};
     RenderMotionBlurSettings MotionBlur{};
     RenderBloomSettings Bloom{};
@@ -415,11 +409,6 @@ struct RenderLocalLightSettings {
 
 struct RenderDecalSettings {
     u32 MaxDecals = 256;
-};
-
-enum class SpotBeamMethod : u8 {
-    Raymarch = 0,
-    Analytic = 1,
 };
 
 struct RenderVolumetricSettings {

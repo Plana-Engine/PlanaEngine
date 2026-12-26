@@ -4,90 +4,43 @@ __exported import GpuTypes;
 
 public static const float Pi = 3.14159265359;
 
-public static const uint ShadingModelLitPbr = 0u;
-public static const uint ShadingModelUnlit = 1u;
-public static const uint ShadingModelToon = 2u;
-
-public static const uint VisualizationModeLit = 0u;
-public static const uint VisualizationModeWorldNormal = 1u;
-public static const uint VisualizationModeOrmMaterial = 2u;
-public static const uint VisualizationModeCsmCascades = 3u;
-public static const uint VisualizationModeScreenOcclusion = 4u;
-public static const uint VisualizationModeToonRamp = 5u;
-public static const uint VisualizationModeToonShadow = 6u;
-public static const uint VisualizationModeToonFaceSdf = 7u;
-public static const uint VisualizationModePartRole = 8u;
-public static const uint VisualizationModeUnlit = 9u;
-public static const uint VisualizationModeBaseColor = 10u;
-public static const uint VisualizationModeLightingOnly = 11u;
-public static const uint VisualizationModeDetailLighting = 12u;
-public static const uint VisualizationModeRoughness = 13u;
-public static const uint VisualizationModeMetallic = 14u;
-public static const uint VisualizationModeShadingModel = 15u;
-public static const uint VisualizationModeWireframe = 16u;
-public static const uint VisualizationModeMeshLod = 17u;
-public static const uint VisualizationModeSceneDepth = 18u;
-public static const uint VisualizationModeMotionVectors = 19u;
-public static const uint VisualizationModeLightComplexity = 20u;
-public static const uint VisualizationModeScreenReflections = 21u;
-
-public bool VisualizationModeHidesSky(uint Mode) {
-    return Mode == VisualizationModeRoughness || Mode == VisualizationModeMetallic ||
-           Mode == VisualizationModeShadingModel || Mode == VisualizationModeWireframe ||
-           Mode == VisualizationModeMeshLod || Mode == VisualizationModeSceneDepth ||
-           Mode == VisualizationModeMotionVectors || Mode == VisualizationModeLightComplexity ||
-           Mode == VisualizationModeScreenReflections;
+public bool VisualizationModeHidesSky(VisualizationMode Mode) {
+    return Mode == VisualizationMode::Roughness || Mode == VisualizationMode::Metallic ||
+           Mode == VisualizationMode::ShadingModel || Mode == VisualizationMode::Wireframe ||
+           Mode == VisualizationMode::MeshLod || Mode == VisualizationMode::SceneDepth ||
+           Mode == VisualizationMode::MotionVectors || Mode == VisualizationMode::LightComplexity ||
+           Mode == VisualizationMode::ScreenReflections;
 }
 
-public static const uint PartRoleNone = 0u;
-public static const uint PartRoleFace = 1u;
-public static const uint PartRoleSkin = 2u;
-public static const uint PartRoleHair = 3u;
-public static const uint PartRoleEye = 4u;
-public static const uint PartRoleBrow = 5u;
-public static const uint PartRoleCloth = 6u;
-public static const uint PartRoleMetal = 7u;
-
-public static const uint ToonFlagDisableOutline = 1u;
-public static const uint ToonFlagHasShadeColor = 2u;
-public static const uint ToonFlagDisableSeeThrough = 4u;
-public static const uint ToonFlagEyeParallax = 8u;
-public static const uint ToonFlagFabricSheen = 16u;
-public static const uint ToonFlagFaceFeatureMap = 32u;
-
-public static const uint InstanceFlagCastShadow = 1u;
-public static const uint InstanceFlagHasExtra = 2u;
-public static const uint InstanceFlagColor0 = 4u;
-public static const uint InstanceFlagUv1 = 8u;
-public static const uint InstanceFlagOverrideShading = 16u;
-public static const uint InstanceOverrideModelShift = 5u;
-public static const uint InstanceOverrideModelMask = 3u;
-public static const uint InstanceFlagDoubleSided = 128u;
-public static const uint InstanceFlagDeformed = 256u;
-public static const uint InstanceFlagAlphaBlend = 1024u;
-public static const uint InstanceFlagHairStencil = 2048u;
-public static const uint InstanceFlagParticle = 4096u;
-public static const uint InstanceFlagOutline = 8192u;
-public static const uint InstanceFlagOutlineNormal = 16384u;
-public static const uint InstanceLodLevelShift = 15u;
-public static const uint InstanceLodLevelMask = 3u;
-public static const uint InstanceFlagCustomShader = 131072u;
-public static const uint InstanceFlagToon = 262144u;
-public static const uint InstanceFlagLightSource = 524288u;
-// Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
-public static const uint InstanceFlagShadedCaster = 1048576u;
-// The prepass adds this to the roughness of a mesh that a light shines from.
-public static const float LightSourceRoughnessOffset = 2.0;
 // The CPU draws these one by one, so the GPU culling leaves them out of every view a camera sees.
 public static const uint InstanceFlagsDrawnOneByOne = InstanceFlagAlphaBlend | InstanceFlagCustomShader;
 
-public static const uint MaterialFlagAlphaMask = 1u;
-public static const uint MaterialFlagDoubleSided = 2u;
-public static const uint MaterialFlagAlphaBlend = 4u;
-public static const uint MaterialFlagWorldGrid = 8u;
+// What the prepass keeps of a surface. The alpha holds the roughness, plus 2 for a mesh that a light shines from and
+// negative for glass, whose reflections are traced at any roughness. A clear coat stores its own normal and roughness.
+public struct PrepassSurface {
+    public float3 Normal;
+    public float Roughness;
+    public bool IsLightSource;
+    public bool IsGlass;
 
-public static const uint CheckerSquaresPerUv = 8u;
-public static const uint WorldPatternPeriodM = 1024u;
+    public float4 Pack() {
+        if (IsGlass) {
+            return float4(Normal, -max(Roughness, 1e-3));
+        }
+        return float4(Normal, IsLightSource ? Roughness + LightSourceOffset : Roughness);
+    }
+
+    public static PrepassSurface Unpack(float4 Stored) {
+        PrepassSurface Surface;
+        Surface.Normal = Stored.xyz;
+        Surface.IsGlass = Stored.a < 0.0;
+        Surface.IsLightSource = Stored.a >= LightSourceOffset;
+        Surface.Roughness = Surface.IsLightSource ? Stored.a - LightSourceOffset : abs(Stored.a);
+        return Surface;
+    }
+
+    static const float LightSourceOffset = 2.0;
+};
 
 public extension GpuMaterialData {
     public float GetMetallicFactor() { return PbrFactors.x; }
@@ -98,7 +51,6 @@ public extension GpuMaterialData {
     public float GetRimScale() { return ToonParams.y; }
     public float GetSpecularScale() { return ToonParams.z; }
     public float GetShadowScale() { return ToonParams.w; }
-    public float GetShadingShift() { return CustomParams.x; }
     public float GetClearcoatFactor() { return ClearcoatAndRelief.x; }
     public float GetClearcoatRoughness() { return ClearcoatAndRelief.y; }
     public float GetReliefDepthM() { return ClearcoatAndRelief.z; }
@@ -137,7 +89,7 @@ public extension GpuSceneGlobals {
 public struct GpuExtraVertex {
     public uint Color0Rgba8;
     public float2 Uv1;
-    public uint CustomFlags;
+    public uint OutlineNormalOctahedral;
 };
 
 public struct GpuIndirectDrawCommand {
@@ -430,10 +382,10 @@ public float3 LargestSkyRadiance(uint SkyTableBindless, float InTexture) {
     return float3(Largest, Largest, Largest);
 }
 
-public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool SunLit,
+public float3 EvaluateAnalyticalSky(float3 Direction, float3 DirectionToSun, bool SunLit,
                                     float3 ZenithColor, float3 HorizonColor, float3 GroundColor) {
     float3 V = normalize(Direction);
-    float3 L = normalize(SunDirection);
+    float3 L = normalize(DirectionToSun);
     float UpFactor = saturate(V.y);
     float3 SkyGrad = lerp(HorizonColor, ZenithColor, pow(UpFactor, 0.65));
 

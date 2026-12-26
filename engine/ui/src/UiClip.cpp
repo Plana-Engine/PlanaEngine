@@ -87,7 +87,7 @@ void Evaluate(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, f6
         const f32 Progress = Span > 0.0
             ? std::clamp(static_cast<f32>((Time - static_cast<f64>(From.TimeSec)) / Span), 0.0f, 1.0f)
             : 1.0f;
-        const f32 T = Ease(To.Easing, Progress);
+        const f32 T = Ease(From.Easing, Progress);
         State.TranslationPixels = glm::mix(From.TranslationPixels, To.TranslationPixels, T);
         State.Scale = glm::mix(From.Scale, To.Scale, T);
         State.Rotation = core::Lerp(From.Rotation, To.Rotation, T);

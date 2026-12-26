@@ -96,7 +96,7 @@ core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
     if (const VkResult Read =
             vkGetPhysicalDeviceSurfaceCapabilitiesKHR(State.PhysicalDevice, State.Surface, &Capabilities);
         Read != VK_SUCCESS) {
-        return core::Fail(LoseDevice(State, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR", Read));
+        return core::Fail(MarkDeviceLost(State, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR", Read));
     }
     const VkExtent2D Extent = ChooseExtent(Capabilities, RequestedWidth, RequestedHeight);
     if (Extent.width == 0 || Extent.height == 0) {
@@ -113,7 +113,7 @@ core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
     const VkSwapchainCreateInfoKHR CreateInfo{
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
         .surface = State.Surface,
-        .minImageCount = GetSwapchainImageCount(
+        .minImageCount = ChooseSwapchainImageCount(
             PresentMode == VK_PRESENT_MODE_FIFO_KHR,
             Capabilities.minImageCount,
             Capabilities.maxImageCount,
@@ -142,7 +142,7 @@ core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
         return SwapchainBuild::TryAgain;
     }
     if (Created != VK_SUCCESS) {
-        return core::Fail(LoseDevice(State, "vkCreateSwapchainKHR", Created));
+        return core::Fail(MarkDeviceLost(State, "vkCreateSwapchainKHR", Created));
     }
 
     State.Swapchain = NewSwapchain;
@@ -150,7 +150,7 @@ core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
     State.SwapchainHeight = Extent.height;
     State.SwapchainFormat = FromVkFormat(SurfaceFormat->format);
     if (!ReadSwapchainImages(State)) {
-        return core::Fail(LoseDevice(State, "vkCreateSemaphore of a swapchain image", VK_ERROR_OUT_OF_HOST_MEMORY));
+        return core::Fail(MarkDeviceLost(State, "vkCreateSemaphore of a swapchain image", VK_ERROR_OUT_OF_HOST_MEMORY));
     }
     State.SwapchainNeedsRecreate = false;
     return SwapchainBuild::Ready;

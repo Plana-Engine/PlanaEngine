@@ -63,7 +63,7 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     Engine.SetStreamMix(*Opened, {.Gain = 0.5f, .Direction = {1.0f, 0.0f, 0.0f}});
     Engine.Play(*Opened);
     std::vector<f32> Mixed(Samples, 0.0f);
-    REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+    REQUIRE(Engine.MixFrames(Frames, Mixed) == Frames);
     CHECK(Mixed[LastLeft] == Catch::Approx(0.0f).margin(1.0e-6));
     CHECK(Mixed[LastLeft + 1u] == Catch::Approx(0.25f).margin(1.0e-6));
     const core::Json Streams = Engine.Inspect()["streams"];
@@ -74,7 +74,7 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     CHECK(Engine.Inspect()["streams"] == Streams);
 
     CHECK_FALSE(Engine.IsAtEnd(*Opened));
-    REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+    REQUIRE(Engine.MixFrames(Frames, Mixed) == Frames);
     CHECK(Engine.IsAtEnd(*Opened));
     Engine.Shutdown();
 }
@@ -92,7 +92,7 @@ TEST_CASE("A category gain turns its own streams down and the master gain all of
     };
     const auto MixedLevel = [&Engine] {
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
-        REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+        REQUIRE(Engine.MixFrames(Frames, Mixed) == Frames);
         return Mixed.back();
     };
     Engine.SetCategoryGain(audio::SoundCategory::Music, 0.5f);
@@ -129,7 +129,7 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
         }
         Engine.Play(*Opened);
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
-        REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+        REQUIRE(Engine.MixFrames(Frames, Mixed) == Frames);
         f64 Sum = 0.0;
         constexpr u32 Half = Frames / 2u;
         for (usize Frame = Half; Frame < Frames; ++Frame) {
@@ -166,10 +166,10 @@ TEST_CASE("A volume or direction that jumps between ticks reaches the output wit
         Engine.SetStreamMix(*Opened, {.Direction = {-1.0f, 0.0f, 0.0f}});
         Engine.Play(*Opened);
         std::vector<f32> Settled(usize{TickFrames} * 2u, 0.0f);
-        REQUIRE(Engine.ReadFrames(TickFrames, Settled) == TickFrames);
+        REQUIRE(Engine.MixFrames(TickFrames, Settled) == TickFrames);
         Engine.SetStreamMix(*Opened, {.Gain = 0.25f, .Direction = {1.0f, 0.0f, 0.0f}});
         std::vector<f32> Mixed(usize{TickFrames} * 2u, 0.0f);
-        REQUIRE(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
+        REQUIRE(Engine.MixFrames(TickFrames, Mixed) == TickFrames);
         Settled.insert(Settled.end(), Mixed.begin(), Mixed.end());
         f32 Largest = 0.0f;
         for (usize Sample = usize{TickFrames} * 2u; Sample < Settled.size(); ++Sample) {
@@ -199,7 +199,7 @@ TEST_CASE("Headphones tell front from back and above from below, and hear the ne
         Engine.SetStreamMix(*Opened, {.Direction = Direction});
         Engine.Play(*Opened);
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
-        REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+        REQUIRE(Engine.MixFrames(Frames, Mixed) == Frames);
         Engine.Shutdown();
         return Mixed;
     };
@@ -265,7 +265,7 @@ TEST_CASE("The effects bus adds a room tail that lasts as long as its decay, and
         Engine.SetEffectsReverb(DecaySec, WetGain);
         Engine.Play(*Opened);
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
-        REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+        REQUIRE(Engine.MixFrames(Frames, Mixed) == Frames);
         const core::Json Reverb = Engine.Inspect()["effects_reverb"];
         CHECK(Reverb["wet_gain"].AsF32() == WetGain);
         CHECK(Engine.Inspect()["streams"][usize{0}]["through_effects"] == true);
