@@ -570,7 +570,10 @@ TEST_CASE("An object that was behind the camera a frame ago is not sharpened", "
         Stage.ShutdownCleanly();
         return Image;
     };
-    CHECK(DifferentShare(DrawArriving(1.0f), DrawArriving(0.0f)) == 0.0);
+    // Drawn before the check: a test cannot skip inside one.
+    const render::ImageRgba8 Sharpened = DrawArriving(1.0f);
+    const render::ImageRgba8 Plain = DrawArriving(0.0f);
+    CHECK(DifferentShare(Sharpened, Plain) == 0.0);
 }
 
 TEST_CASE("A character is deformed by the vertices of the level of detail it is drawn in", "[render][skinning]") {
