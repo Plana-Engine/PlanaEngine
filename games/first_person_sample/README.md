@@ -1,6 +1,6 @@
 # First Person Sample
 
-1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 나무 블럭 벽을 물리로 무너뜨리는 샘플입니다.
+1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 상자를 물리로 무너뜨리는 샘플입니다.
 실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 `plana_first_person_sample.exe`로 열립니다.
 
 ## 조작법
@@ -17,11 +17,11 @@
 
 ## 레벨
 
-평평한 바닥과, 정면(-Z) 10m에 가로 6개 × 세로 4개로 쌓은 블럭 벽만 있는 기본 레벨입니다.
+평평한 바닥과, 정면(-Z) 10m에 쌓은 1.2m 상자 3개만 있는 기본 레벨입니다.
 
 ## 구성
 
-- 이동·시점·블럭 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 한계·감도·화각도 이 컴포넌트 필드), `RigidBody`.
+- 이동·시점·상자 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 한계·감도·화각도 이 컴포넌트 필드), `RigidBody`.
 - 플레이어는 보이지 않는 캐릭터 캡슐이고, 총은 캐릭터가 가집니다.
   캐릭터 프리팹 `games/first_person_sample/content/prefabs/first_person_character.prefab.json` 안에 총(`Gun`, `ProjectileLauncher`)이 자식으로 들어 있고, 캐릭터의 `WeaponHolder`가 지금 든 무기를 가리킵니다.
   그래서 총은 캐릭터와 함께 생기고 함께 사라집니다.
@@ -30,7 +30,7 @@
 - 조준점은 플레이어와 함께 열리는 UI `game://ui/crosshair.ui.json`입니다.
 - 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체)만 담당하고, 에이전트는 두 컴포넌트를 `world_query`로 읽습니다.
   플레이어가 발사를 누르면 조종하는 캐릭터가 든 무기가 그 캐릭터의 1인칭 시점 방향으로 쏩니다.
-  공은 프리팹 `games/first_person_sample/content/prefabs/projectile_ball.prefab.json`이고, 빠르게 날아도 얇은 블럭을 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
+  공은 프리팹 `games/first_person_sample/content/prefabs/projectile_ball.prefab.json`이고, 빠르게 날아도 얇은 물체를 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
 - 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.

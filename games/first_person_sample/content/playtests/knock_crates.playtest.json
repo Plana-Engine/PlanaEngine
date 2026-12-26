@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "title": "Shooting range: walk up to the block wall and knock it with a ball",
+  "title": "Crates: walk up to the stack and knock it with a ball",
   "goal": [
     {
       "tool": "world_query",
@@ -23,11 +23,11 @@
     {
       "do": "Step",
       "duration_sec": 1.0,
-      "label": "let the blocks settle"
+      "label": "let the crates settle"
     },
     {
       "do": "MoveTo",
-      "label": "walk toward the wall",
+      "label": "walk toward the crates",
       "max_sec": 10.0,
       "position": [0.0, 0.0, -4.0],
       "input": {
@@ -36,8 +36,8 @@
     },
     {
       "do": "LookAt",
-      "entity": "WallBlock2_3",
-      "label": "aim at the middle of the wall"
+      "entity": "Crate3",
+      "label": "aim at the top crate"
     },
     {
       "do": "Step",

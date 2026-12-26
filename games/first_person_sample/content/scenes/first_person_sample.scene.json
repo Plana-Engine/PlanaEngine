@@ -38,290 +38,38 @@
       }
     },
     {
-      "name": "WallBlock1_1",
+      "name": "Crate1",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
+          "path": "game://prefabs/first_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "position": [1.25, 0.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
+          "position": [0.7, 0.6, -10.0],
+          "scale": [1.2, 1.2, 1.2]
         }
       }
     },
     {
-      "name": "WallBlock1_2",
+      "name": "Crate2",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
+          "path": "game://prefabs/first_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "position": [0.75, 0.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
+          "position": [-0.7, 0.6, -10.0],
+          "scale": [1.2, 1.2, 1.2]
         }
       }
     },
     {
-      "name": "WallBlock1_3",
+      "name": "Crate3",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
+          "path": "game://prefabs/first_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "position": [0.25, 0.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock1_4",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.25, 0.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock1_5",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.75, 0.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock1_6",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [-1.25, 0.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock2_1",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [1.25, 0.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock2_2",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [0.75, 0.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock2_3",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [0.25, 0.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock2_4",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.25, 0.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock2_5",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.75, 0.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock2_6",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [-1.25, 0.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock3_1",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [1.25, 1.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock3_2",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [0.75, 1.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock3_3",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [0.25, 1.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock3_4",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.25, 1.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock3_5",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.75, 1.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock3_6",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [-1.25, 1.25, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock4_1",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [1.25, 1.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock4_2",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [0.75, 1.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock4_3",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [0.25, 1.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock4_4",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.25, 1.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock4_5",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block_2.prefab.json"
-        },
-        "Transform": {
-          "position": [-0.75, 1.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
-      "name": "WallBlock4_6",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/first_person_sample/wall_block.prefab.json"
-        },
-        "Transform": {
-          "position": [-1.25, 1.75, -10.0],
-          "scale": [0.5, 0.5, 0.5]
+          "position": [0.0, 1.8, -10.0],
+          "scale": [1.2, 1.2, 1.2]
         }
       }
     },

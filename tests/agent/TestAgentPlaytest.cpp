@@ -106,13 +106,13 @@ TEST_CASE("playtest_run: the Third Person Sample scenario hops onto the higher b
     CHECK(Report.Contains("performance"));
 }
 
-TEST_CASE("playtest_run: the First Person Sample scenario knocks the block wall", "[agent][playtest]") {
+TEST_CASE("playtest_run: the First Person Sample scenario knocks the crates", "[agent][playtest]") {
     using namespace plana;
     games::first_person_sample::FirstPersonSampleModule Module;
     PlaytestSession Session(Module, "game://scenes/first_person_sample.scene.json");
     REQUIRE(Session.Initialized);
 
-    const core::Json Response = Session.Run("game://playtests/knock_wall.playtest.json");
+    const core::Json Response = Session.Run("game://playtests/knock_crates.playtest.json");
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
     CHECK(Response["result"]["passed"] == true);

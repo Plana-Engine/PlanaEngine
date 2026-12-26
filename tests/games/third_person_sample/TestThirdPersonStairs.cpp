@@ -5,7 +5,6 @@
 
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
-#include "ThirdPersonMovementStations.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
@@ -33,7 +32,6 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config, &Module));
     test::StepJoinTick(Engine);
-    test::SpawnMovementStations(Engine.GetWorld());
 
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId Player = WorldRef.FindEntityByName("PlayerMannequin");

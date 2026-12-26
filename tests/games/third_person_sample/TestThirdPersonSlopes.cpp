@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "TestGpu.h"
-#include "ThirdPersonMovementStations.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -116,7 +115,6 @@ TEST_CASE(
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
-    test::SpawnMovementStations(Session.Engine.GetWorld());
     REQUIRE(Session.Player.IsValid());
     Session.Step(10);
 
@@ -147,7 +145,6 @@ TEST_CASE(
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
-    test::SpawnMovementStations(Session.Engine.GetWorld());
     Session.Step(10);
 
     for (usize SlopeIndex = 0; SlopeIndex < SlopeAnglesDeg.size(); ++SlopeIndex) {
@@ -209,7 +206,6 @@ TEST_CASE("Third Person Sample: slope station frames for review", "[third_person
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping slope station capture");
         return;
     }
-    test::SpawnMovementStations(Session.Engine.GetWorld());
     REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     Session.Step(10);
 
