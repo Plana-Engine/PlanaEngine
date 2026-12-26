@@ -52,15 +52,17 @@ std::string FindContentPath(const platform::VirtualFileSystem& Vfs, std::string_
     if (Typed.size() > 1u && Typed.starts_with('"') && Typed.ends_with('"')) {
         Typed = Typed.substr(1u, Typed.size() - 2u);
     }
-    const std::filesystem::path File = platform::Utf8ToPath(Typed).lexically_normal();
-    if (!File.is_absolute()) {
+    const std::filesystem::path Absolute = platform::Utf8ToPath(Typed);
+    if (!Absolute.is_absolute()) {
         return std::string(Typed);
     }
+    // One folder can have several names: a link, or a short 8.3 name on Windows.
+    std::error_code Error;
+    const std::filesystem::path File = std::filesystem::weakly_canonical(Absolute, Error);
     for (const std::string_view Mount : {"game://", "engine://"}) {
         const std::string Root = Vfs.ResolveMountedWritePath(std::format("{}scenes", Mount));
-        std::error_code Error;
         const std::filesystem::path Folder =
-            std::filesystem::absolute(platform::Utf8ToPath(Root), Error).lexically_normal().parent_path();
+            std::filesystem::weakly_canonical(platform::Utf8ToPath(Root).parent_path(), Error);
         const std::filesystem::path Inside = File.lexically_relative(Folder);
         if (!Root.empty() && !Inside.empty() && *Inside.begin() != "..") {
             return std::format("{}{}", Mount, platform::PathToUtf8(Inside));
