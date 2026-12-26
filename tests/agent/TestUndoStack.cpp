@@ -706,9 +706,7 @@ TEST_CASE("Taking back an older spawn tells about the newer children that go wit
 }
 
 TEST_CASE("An edit costs the same however many unsaved edits there are", "[agent][undo]") {
-    if constexpr (!PLANA_TEST_COUNTS_ALLOCATIONS) {
-        SKIP("allocations are not counted in this build");
-    }
+#if PLANA_TEST_COUNTS_ALLOCATIONS
     YardEditor Editor;
     const auto CountMoveAllocations = [&Editor](double X) {
         const u64 Before = test::GetAllocationCount();
@@ -723,4 +721,7 @@ TEST_CASE("An edit costs the same however many unsaved edits there are", "[agent
     const u64 Last = CountMoveAllocations(3.0);
     CAPTURE(First, Last);
     CHECK(Last < First + 300);
+#else
+    SKIP("Allocations are not counted in sanitizer and MSVC debug builds");
+#endif
 }
