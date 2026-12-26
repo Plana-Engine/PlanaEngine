@@ -144,6 +144,9 @@ float LoadToneLuminance(uint TextureIndex, int2 Pixel) {
                              .rgb);
 }
 
+// Of the tone luminance. In the dark, noise is many times as bright as what lies around it, but nobody sees it.
+static const float SmallestVisible = 0.002;
+
 static const int2 Ring[8] = {int2(1, 0),  int2(1, 1),   int2(0, 1),  int2(-1, 1),
                              int2(-1, 0), int2(-1, -1), int2(0, -1), int2(1, -1)};
 
@@ -165,7 +168,7 @@ bool IsThinHighlight(int2 Pixel) {
         const int Left = Along + 2;
         const int Right = (Along + 6) % 8;
         const float Sides = min(max(Near[Left], Far[Right]), max(Far[Left], Near[Right]));
-        if (min(Center, min(Ahead, Behind)) > Sides * BrighterRatio) {
+        if (min(Center, min(Ahead, Behind)) > Sides * BrighterRatio + SmallestVisible) {
             return true;
         }
     }
@@ -184,7 +187,6 @@ float DarkestAround(uint TextureIndex, int2 Pixel) {
 
 bool IsOtherBrightness(float Now, float Before) {
     static const float LargestRatio = 1.5;
-    static const float SmallestVisible = 0.002;
     return max(Now, Before) > min(Now, Before) * LargestRatio + SmallestVisible;
 }
 
