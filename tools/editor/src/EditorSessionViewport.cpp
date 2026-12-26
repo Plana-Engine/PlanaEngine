@@ -36,7 +36,10 @@ void EditorSession::ImplState::DropFileOnViewport(const std::string& Path) {
         return;
     }
     const core::Vec2 Uv = (*Pointer - ViewportRect->MinPixels) / ViewportRect->SizePixels;
-    const std::optional<core::WorldPosition64> Place = FindPlace((Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
+    PlaceFile(Path, FindPlace((Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f)));
+}
+
+void EditorSession::ImplState::PlaceFile(const std::string& Path, const std::optional<core::WorldPosition64>& Place) {
     if (!Place.has_value()) {
         return;
     }
@@ -108,6 +111,10 @@ void EditorSession::ImplState::UpdateViewportHint() {
             break;
     }
     State.HelpKeys = Editor.DescribeKey(ShortcutCommand::ShowHelp);
+    State.PauseKeys = Editor.Preferences.Keys.DescribeInGame(
+        ShortcutCommand::TogglePause,
+        Editor.Translate("editor.shortcut.no_key")
+    );
     State.ReleaseKeys = Editor.DescribeKey(ShortcutCommand::ReleaseViewportFocus);
     State.ImmersiveKeys = Editor.DescribeKey(ShortcutCommand::ToggleImmersive);
 }
@@ -124,6 +131,22 @@ bool EditorSession::ImplState::IsPointerOnViewport() const {
 
 bool EditorSession::ImplState::IsPointerOnWindow() const {
     return Editor.Shell.IsPointerOn(WindowNode(Editor.OpenWindow));
+}
+
+// The empty parts of a window move it, so that it need not cover what is worked on.
+void EditorSession::ImplState::MoveOpenWindow() {
+    EditorShellResource& State = Editor.Shell.GetResource();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    if (Editor.OpenWindow == EditorWindow::None || !Pointer.has_value() ||
+        !Editor.Shell.IsHeld(WindowNode(Editor.OpenWindow))) {
+        WindowGrab.reset();
+    } else {
+        const core::Vec2 Units = *Pointer / Editor.Shell.GetScale();
+        WindowGrab = WindowGrab.value_or(Units - WindowOffset);
+        WindowOffset = Units - *WindowGrab;
+    }
+    State.WindowLeft = std::format("{:.0f}px", WindowOffset.x);
+    State.WindowTop = std::format("{:.0f}px", WindowOffset.y);
 }
 
 void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& Input) {

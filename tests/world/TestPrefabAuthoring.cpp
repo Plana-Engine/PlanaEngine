@@ -3,6 +3,7 @@
 #include <cctype>
 #include <string>
 
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
@@ -57,6 +58,22 @@ TEST_CASE("Save as prefab writes the selection with new uuids and links inside i
     CHECK(LensEntry["components"]["ChildOf"]["parent"] == RootEntry["uuid"]);
     CHECK(LensEntry["components"]["DepthOfField"]["focus_target"] == RootEntry["uuid"]);
     CHECK(LensEntry["components"]["Transform"]["position"][1] == 3.0);
+}
+
+TEST_CASE("Save as prefab keeps the size and direction of its root, and not its place", "[world][prefab]") {
+    Tower Scene;
+    Scene.Target.AddOrReplace<plana::world::TransformComponent>(
+        Scene.Root,
+        plana::world::TransformComponent{
+            .Position = plana::core::WorldPosition64{5.0, 0.0, 0.0},
+            .Scale = {2.0f, 3.0f, 2.0f},
+        }
+    );
+    const plana::core::Json Prefab =
+        plana::test::ValueOf(plana::world::BuildPrefabFromEntities(Scene.Target, Scene.Root));
+    const plana::core::Json& Transform = Prefab["entities"][0]["components"]["Transform"];
+    CHECK(Transform["scale"] == plana::core::Json::MakeArray({2.0, 3.0, 2.0}));
+    CHECK_FALSE(Transform.Contains("position"));
 }
 
 TEST_CASE("Save as prefab refuses links out of the selection", "[world][prefab]") {

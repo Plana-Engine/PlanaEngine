@@ -54,20 +54,55 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         ProjectSettings.WaitForKey(*Row);
         return;
     }
+    if (Action.Action == "editor.field_reset"_id) {
+        EditField(*Row, false, [&Row](const FieldRowSource&) {
+            return Row->StartValue;
+        });
+        return;
+    }
     if (Action.Action == "editor.field_pick"_id || Action.Action == "editor.field_pick_in_viewport"_id) {
         PickEntityFor(*Row, Action.Action == "editor.field_pick_in_viewport"_id);
         return;
     }
+    if (Action.Action == "editor.field_drop"_id) {
+        const bool IsFile = Action.Text.contains("://");
+        const bool Taken = Row->Field != nullptr &&
+            (IsFile ? Row->Field->Kind == core::FieldKind::String && Row->Field->JsonKey.ends_with("path")
+                    : Row->Field->Kind == core::FieldKind::EntityRef);
+        if (Taken) {
+            EditField(*Row, false, [&Action](const FieldRowSource&) {
+                return core::Json(Action.Text);
+            });
+        } else {
+            Editor.ShowStatus(Editor.Translate(
+                "editor.status.drop_not_taken",
+                {{"field", Row->Field != nullptr ? Row->Field->JsonKey : Row->Owner}}
+            ));
+        }
+        return;
+    }
     ShowNotice(CheckTypedValue(*Row, Action));
     // Each entity's own value with this edit: typing X leaves every entity's Y and Z.
-    EditField(*Row, Action.Action == "editor.field_slider"_id, [this, &Action](const FieldRowSource& Edited) {
-        std::optional<core::Json> Value = Particles.ReadEdit(Edited, Action);
-        if (Value.has_value() && *Value != ParticlePanel::ReadShown(Edited) && IsAxisAction(Action.Action) &&
+    const bool Drags = IsNumberDrag(Action.Action);
+    EditField(*Row, Drags || Action.Action == "editor.field_slider"_id, [&](const FieldRowSource& Edited) {
+        std::optional<core::Json> Value = Drags ? ReadDrag(Edited, Action) : Particles.ReadEdit(Edited, Action);
+        if (Value.has_value() && *Value != ParticlePanel::ReadShown(Edited) && (Drags || IsAxisAction(Action.Action)) &&
             Edited.OwnerKind == FieldOwnerKind::Component && Edited.Kind == FieldRowKind::Field) {
             Value = KeepOtherNumbers(Edited.Current, *std::move(Value));
         }
         return Value;
     });
+}
+
+std::optional<core::Json> EditorSession::ImplState::ReadDrag(
+    const FieldRowSource& Row,
+    const ui::UiRequestedAction& Action
+) {
+    if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr || Row.Unset) {
+        return std::nullopt;
+    }
+    const auto Start = DragStarts.try_emplace(Row.Entity.value_or(core::Uuid{}), ParticlePanel::ReadShown(Row)).first;
+    return ReadNumberDrag(*Row.Field, Start->second, Action);
 }
 
 void EditorSession::ImplState::EditField(
@@ -76,10 +111,12 @@ void EditorSession::ImplState::EditField(
     const std::function<std::optional<core::Json>(const FieldRowSource&)>& ReadEdit
 ) {
     std::vector<std::pair<FieldRowSource, core::Json>> Edits;
-    std::vector<core::Uuid> Entities;
+    std::vector<std::string> Held;
     for (FieldRowSource& Edited : Details.ListEditedRows(Row)) {
-        if (Edited.Entity.has_value()) {
-            Entities.push_back(*Edited.Entity);
+        if (Edited.OwnerKind == FieldOwnerKind::Particle) {
+            Held.push_back(Effect.Path);
+        } else {
+            Held.push_back(Edited.Entity.has_value() ? Edited.Entity->ToString() : Edited.Owner);
         }
         std::optional<core::Json> Value = ReadEdit(Edited);
         const core::Json Before = Edited.Unset ? core::Json() : ParticlePanel::ReadShown(Edited);
@@ -91,7 +128,7 @@ void EditorSession::ImplState::EditField(
         return;
     }
     if (ByDrag) {
-        BeginPointerDrag(std::move(Entities));
+        BeginPointerDrag(std::move(Held));
     }
     Editor.RunAsOneStep([&] {
         for (auto& [Edited, Value] : Edits) {
@@ -230,7 +267,11 @@ void EditorSession::ImplState::UpdateOpenValue() {
 void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
     switch (Row.OwnerKind) {
         case FieldOwnerKind::Tuning:
-            Editor.SaveTuning(Row.Owner);
+            if (Row.Button == FieldButton::Reset) {
+                Editor.DiscardTuningEdits(Row.Owner);
+            } else {
+                Editor.SaveTuning(Row.Owner);
+            }
             return;
         case FieldOwnerKind::Material:
             if (Row.Button == FieldButton::Reset) {
@@ -239,6 +280,10 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
                 const core::Result<core::Json> Saved = Editor.InvokeAsPerson("material_save", {{"path", Row.Owner}})
             ) {
                 Editor.ShowStatus(Editor.Translate("editor.status.saved", {{"name", Saved->StringOr("file")}}));
+                // A running game cooks its own files again, the engine's only a build.
+                if (Saved->StringOr("file").starts_with("engine://")) {
+                    Editor.AddStatus("; " + Editor.Translate("editor.status.shown_after_build"));
+                }
             }
             return;
         case FieldOwnerKind::Particle:
@@ -256,7 +301,7 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
     }
 }
 
-void EditorSession::ImplState::BeginPointerDrag(std::vector<core::Uuid> Held) {
+void EditorSession::ImplState::BeginPointerDrag(std::vector<std::string> Held) {
     if (PointerDragging) {
         return;
     }
@@ -274,9 +319,10 @@ bool EditorSession::ImplState::CancelPointerDrag() {
 
 void EditorSession::ImplState::EndPointerDrag() {
     Particles.EndDrag();
+    DragStarts.clear();
     if (PointerDragging) {
         PointerDragging = false;
-        Editor.Commands->GetUndoStack().EndGroup(agent::EditSource::Human());
+        Editor.Commands->EndUndoGroup(agent::EditSource::Human());
     }
 }
 

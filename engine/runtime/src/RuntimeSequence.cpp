@@ -442,6 +442,28 @@ void ClearSequenceLightKeys(SequenceWorld& World) {
     });
 }
 
+// Another sequence plays from its own start, and until time first moves PlayOnStart still counts as it is now.
+void FollowAuthoredStart(
+    const world::SequencePlayerComponent& Player,
+    const world::FixedTime& Time,
+    world::SequencePlayerRuntimeComponent& Run
+) {
+    if (Run.Sequence != Player.Sequence) {
+        const bool Changed = Run.Sequence.IsSet();
+        const bool GoesOn = Changed && Run.Playing;
+        Run = {
+            .Sequence = Player.Sequence,
+            .Playing = GoesOn,
+            .Started = GoesOn,
+            .CutCount = Run.CutCount + (Changed ? 1u : 0u),
+        };
+    }
+    if (!Time.HasTimeMoved() && !Player.PlayOnStart && Run.SeekCount == 0u && Run.ExactTimeSec == 0.0) {
+        Run.Playing = false;
+        Run.Started = false;
+    }
+}
+
 void StepPlayer(
     SequenceWorld& World,
     world::EntityId Entity,
@@ -461,6 +483,7 @@ void StepPlayer(
         Run.ClipsLoading = false;
         return;
     }
+    FollowAuthoredStart(Player, Time, Run);
     const bool WasStarted = Run.Started;
     const bool StartsByItself = !Play.has_value() && Player.PlayOnStart && !Run.Started;
     if (StartsByItself) {

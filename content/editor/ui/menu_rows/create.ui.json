@@ -61,7 +61,7 @@
           "style": "row"
         },
         "UiAction": {
-          "name": "editor.create_menu"
+          "name": "editor.menu_row"
         },
         "UiBind": {
           "bindings": [

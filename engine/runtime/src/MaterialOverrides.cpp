@@ -97,7 +97,9 @@ core::Result<void> RestoreMaterialLook(
             Look[Field] = Value;
         }
     }
-    if (Look == asset::DescribeMaterialRuleFields(Cooked)) {
+    // Until the last save is cooked, the file holds that and not what is cooked.
+    if (Look == asset::DescribeMaterialRuleFields(Cooked) &&
+        TargetRuntime.GetSavedMaterialLook(MaterialPath).IsNull()) {
         ResetMaterialOverrides(TargetRuntime, MaterialPath);
         return {};
     }

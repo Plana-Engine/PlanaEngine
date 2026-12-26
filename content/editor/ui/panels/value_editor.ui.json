@@ -329,6 +329,10 @@
             {
               "from": "EditorValue.has_keys",
               "to": "Node.display"
+            },
+            {
+              "from": "EditorValue.life_fixed",
+              "to": "Button.disabled"
             }
           ]
         }

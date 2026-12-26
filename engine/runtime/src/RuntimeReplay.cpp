@@ -670,6 +670,8 @@ RewindTimeline Runtime::GetRewindTimeline() const {
         .PreviousTickSec = Ticks.FindPreviousTickSec(CurrentSec),
         .NextTickSec = Ticks.FindNextTickSec(CurrentSec),
         .Seeking = Seeking,
+        .PastRecording = Ticks.IsFull() && CurrentSec > Ticks.GetSimTimeSec(Ticks.GetTickCount()),
+        .SinceSceneLoad = Self->PlayStart.Started && Self->Recording.Recorded.Start.SimTick > Self->PlayStart.Tick,
     };
 }
 

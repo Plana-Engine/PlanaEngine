@@ -56,7 +56,11 @@ TEST_CASE("plana::editor Content Browser shows added, changed and deleted files 
         const auto ActionNames = std::views::keys(Session.ActionHandlers);
         REQUIRE(Shell.Initialize(Engine, {ActionNames.begin(), ActionNames.end()}));
         const rhi::SamplerHandle Sampler = Engine.TryGetRenderer()->GetDevice().CreateSampler({});
-        editor::ContentBrowserPanel Browser(Commands, Shell, Sampler, "no_such_program");
+        std::string OpenedScene;
+        editor::ContentBrowserPanel
+            Browser(Commands, Shell, Sampler, "no_such_program", false, [&OpenedScene](const std::string& Path) {
+                OpenedScene = Path;
+            });
 
         const auto ListTiles = [&] {
             std::vector<std::string> Paths;

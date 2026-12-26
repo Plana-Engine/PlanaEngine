@@ -280,6 +280,7 @@ void BindPoseSettings(const WorldType& TargetWorld, EvaluationWorkItem& Item) {
 // What the stages of one tick hand on to each other. Prepare starts it anew.
 struct TickWork {
     f32 DeltaSec = 0.0f;
+    bool HeldByTools = false;
     AnimationWorldState State;
     std::optional<AnimationViewer> Viewer;
     SpringBoneTuningParams SpringTuning{};
@@ -750,12 +751,12 @@ struct AnimationEngine::ImplState {
         }
     }
 
-    static void StartAnimatorClocks(AnimationPrepareWorld TargetWorld) {
+    static void StartAnimatorClocks(AnimationPrepareWorld TargetWorld, bool TimeHasMoved) {
         TargetWorld.Each<AnimatorRuntimeComponent>([&](world::EntityId Entity, AnimatorRuntimeComponent& Carried) {
             if (!Carried.ClockStarted) {
                 const AnimatorComponent* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
                 Carried.CurrentTimeSec = Animator != nullptr ? Animator->StartTimeSec : 0.0f;
-                Carried.ClockStarted = true;
+                Carried.ClockStarted = TimeHasMoved;
             }
         });
     }
@@ -832,6 +833,7 @@ struct AnimationEngine::ImplState {
             return;
         }
         Item.EffectiveDeltaSec = *EvaluationSec;
+        Item.HeldByTools = Tick.HeldByTools;
         BindPoseSettings(TargetWorld, Item);
         Item.CorrectsPose = TargetWorld.Has<AnimationGraphPlayerComponent>(Entity);
         if (Transform != nullptr) {
@@ -1152,6 +1154,7 @@ void AnimationEngine::Prepare(
     Items.clear();
     Impl->Tick = TickWork{
         .DeltaSec = Options.DeltaSec,
+        .HeldByTools = Options.HeldByTools,
         .Viewer = Options.Viewer,
         .SpringTuning = TargetWorld.GetResource<SpringBoneTuningParams>(),
         .SpringTuningRevision = TargetWorld.GetTuningRevision<SpringBoneTuningParams>(),
@@ -1165,7 +1168,7 @@ void AnimationEngine::Prepare(
     }
     Impl->Tick.State = State;
     Impl->CollectRequiredPoseEntities(TargetWorld);
-    Impl->StartAnimatorClocks(TargetWorld);
+    Impl->StartAnimatorClocks(TargetWorld, Options.TimeHasMoved);
     Impl->StartGraphClips();
 
     TickRequests Requests = TakeTickRequests(TargetWorld);

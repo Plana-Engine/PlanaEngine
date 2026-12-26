@@ -41,6 +41,8 @@ struct UiTextLine {
     u32 First = 0;
     u32 End = 0;
     f32 WidthEm = 0.0f;
+    // The text goes on after a line end, not where this line was wrapped.
+    bool EndsParagraph = false;
 };
 
 [[nodiscard]] std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm, UiLineBreak Mode);

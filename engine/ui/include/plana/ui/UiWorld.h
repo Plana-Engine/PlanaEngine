@@ -101,6 +101,8 @@ struct UiSafeArea {
 };
 
 enum class UiEditKey : u8 {
+    // Types UiEdit::Text.
+    Type,
     Backspace,
     Delete,
     Left,
@@ -113,19 +115,25 @@ enum class UiEditKey : u8 {
     Paste,
     Undo,
     Redo,
+    // Between the lines of a MultiLine field.
+    Up,
+    Down,
+    NewLine,
     Submit,
     Cancel,
     // Goes on in the next text field, or in the one before with Extend.
     NextField,
 };
 
-struct UiEditPress {
-    UiEditKey Key = UiEditKey::Left;
+struct UiEdit {
+    UiEditKey Key = UiEditKey::Type;
     bool Extend = false;
     // Moves or erases to the end of the word.
     bool ByWord = false;
 
-    bool operator==(const UiEditPress&) const = default;
+    std::string Text;
+
+    bool operator==(const UiEdit&) const = default;
 };
 
 struct UiInput {
@@ -137,6 +145,10 @@ struct UiInput {
     bool PointerDown = false;
     bool PointerReleased = false;
     bool PointerExtends = false;
+    // The right button: opens the menu of the list row under the pointer.
+    bool MenuPressed = false;
+    // The window went behind another one: open menus close.
+    bool FocusLost = false;
     f32 WheelSteps = 0.0f;
     bool UpPressed = false;
     bool DownPressed = false;
@@ -146,9 +158,9 @@ struct UiInput {
     bool CancelPressed = false;
     // A gamepad has no pointer to show what it would press, so while one is in use an open menu always has a focus.
     bool GamepadInUse = false;
-    std::string TypedText;
     std::string ComposingText;
-    std::vector<UiEditPress> EditPresses;
+    // In the order they came.
+    std::vector<UiEdit> Edits;
     std::string ClipboardText;
 };
 
@@ -163,6 +175,9 @@ inline constexpr f32 TextInputTyped = 0.0f;
 inline constexpr f32 TextInputSubmitted = 1.0f;
 // The field lost the focus after its text was changed.
 inline constexpr f32 TextInputLeft = 2.0f;
+// Up on the first line of a MultiLine field and Down on its last.
+inline constexpr f32 TextInputAbove = 3.0f;
+inline constexpr f32 TextInputBelow = 4.0f;
 
 struct UiRequestedAction {
     core::StringId Action;
@@ -178,6 +193,8 @@ struct UiInputUse {
     static constexpr std::string_view ResourceName = "UiInputUse";
 
     bool PointerUsed = false;
+    // The payload of the DragSource being dragged; nothing while none is.
+    std::optional<std::string> Dragged;
     // A click here would go to the UI.
     bool PointerOverUi = false;
     bool WheelUsed = false;
@@ -302,6 +319,9 @@ enum class UiPurpose : u8 {
 
 inline constexpr std::string_view EditorStringTableFolder = "engine://editor/localization/";
 
+// The files a language's texts are read from, there or not.
+[[nodiscard]] std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language);
+
 struct UiWorldConfig {
     UiPurpose Purpose = UiPurpose::Runtime;
     UiFileReader ReadFile;
@@ -363,6 +383,8 @@ public:
 
     void SetGameWorld(const world::World* Game) noexcept;
     [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
+    // Reads the shown language's files again.
+    [[nodiscard]] core::Result<void> ReloadLanguage();
     void SetPseudoLocalized(bool PseudoLocalized);
     // The text a node with this key and these arguments shows; the key itself when no string table has it.
     [[nodiscard]] std::string GetText(core::StringId Key, const UiTextArgs& Args) const;

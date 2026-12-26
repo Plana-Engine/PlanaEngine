@@ -183,6 +183,74 @@
           "virtual": true
         }
       }
+    },
+    {
+      "name": "selected_menu",
+      "components": {
+        "Button": {
+          "style": "editor_flat_tool"
+        },
+        "ChildOf": {
+          "parent": "page_outliner"
+        },
+        "Menu": {
+          "at_pointer": true
+        },
+        "Node": {
+          "height": "0px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "0px"
+        },
+        "Panel": {
+          "style": "row"
+        }
+      }
+    },
+    {
+      "name": "selected_menu_popup",
+      "components": {
+        "Popup": {},
+        "ChildOf": {
+          "parent": "selected_menu"
+        },
+        "GlobalZIndex": {
+          "value": 14
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding_bottom": "4px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "selected_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "selected_menu_popup"
+        },
+        "Node": {
+          "flex_direction": "Column"
+        },
+        "UiList": {
+          "from": "EditorShell.selected_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
+        }
+      }
     }
   ]
 }
