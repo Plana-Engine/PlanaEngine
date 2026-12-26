@@ -190,9 +190,13 @@ impl Maker<'_> {
                 .usage(usage | vk::ImageUsageFlags::SAMPLED);
             let image = self.device.create_image(&info, None)?;
             let need = self.device.get_image_memory_requirements(image);
-            let info = vk::MemoryAllocateInfo::default()
+            let mut info = vk::MemoryAllocateInfo::default()
                 .allocation_size(need.size)
                 .memory_type_index(self.memory_type(need.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL));
+            let mut flags = vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+            if self.addresses && std::env::var_os("TRIAL_IMAGE_ADDRESS").is_some() {
+                info = info.push_next(&mut flags);
+            }
             self.device.bind_image_memory(image, self.device.allocate_memory(&info, None)?, 0)?;
             let range = vk::ImageSubresourceRange {
                 aspect_mask: aspect,
