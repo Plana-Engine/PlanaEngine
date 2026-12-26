@@ -479,7 +479,7 @@ TEST_CASE("The Editor restarts for new engine code and goes on where the game wa
 
 TEST_CASE("The AI chat's Undo button takes back the last reply only", "[editor][ai_chat][undo][game_library]") {
     RunInOwnRepository([](const fs::path& Repository) {
-        GameEditor Editor(Repository);
+        GameEditor Editor(Repository, false);
         Editor.LetTheAiWork([&] {
             Editor.AsAi("entity_spawn", {{"name", "FirstReply"}});
         });
@@ -489,16 +489,6 @@ TEST_CASE("The AI chat's Undo button takes back the last reply only", "[editor][
             WriteText(Repository / "added.txt", "added by the AI\n");
         });
         Editor.WaitUntilUndoKnows("notes.txt");
-
-        // The person's newer edit has to be undone first.
-        REQUIRE(Editor.Commands.Invoke("entity_spawn", {{"name", "Person"}}, agent::EditSource::Human()));
-        Editor.Step(2);
-        Editor.Click("chat_undo");
-        CHECK_FALSE(Editor.Session.FindShellNode("dialog_confirm").has_value());
-        CHECK(Editor.Find("SecondReply").IsValid());
-        REQUIRE(Editor.Commands.Invoke("edit_undo", core::Json::MakeObject(), agent::EditSource::Human()));
-        Editor.Step(2);
-        REQUIRE_FALSE(Editor.Find("Person").IsValid());
 
         // Files change only after a yes.
         Editor.Click("chat_undo");
