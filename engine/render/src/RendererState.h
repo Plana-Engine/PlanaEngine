@@ -261,6 +261,8 @@ struct Renderer::ImplState {
 
     [[nodiscard]] u32 ComputeGiSettleStep(u32 QuietFrames) const;
 
+    void ReportProbesWithoutRoom();
+
     // The probe that the frame before has chosen, unless the scene no longer has it.
     [[nodiscard]] const RenderReflectionProbe* FindProbeToCapture() const;
 

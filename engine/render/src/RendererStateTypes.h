@@ -97,6 +97,7 @@ struct ReflectionProbeState {
     u32 Resolution = 0;
     std::array<ReflectionProbeSlot, MaxReflectionProbes> Slots{};
     std::array<u64, MaxReflectionProbes> SlotEntityIds{};
+    bool ReportedNoRoom = false;
     GraphTexture FaceColor;
     GraphTexture FaceVelocity;
     GraphTexture FaceDepth;

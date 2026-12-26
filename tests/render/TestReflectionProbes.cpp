@@ -6,6 +6,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestRecordedLog.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
@@ -80,12 +81,13 @@ namespace {
 }  // namespace
 
 TEST_CASE("Reflection probes order smallest first and keep their slots", "[render][probes]") {
+    const core::WorldPosition64 Camera{0.0, 1.0, 0.0};
     const std::vector<render::RenderReflectionProbe> Probes{
         MakeProbe(1u, {10.0f, 5.0f, 10.0f}),
         MakeProbe(2u, {2.0f, 2.0f, 2.0f}),
         MakeProbe(3u, {4.0f, 2.0f, 4.0f}),
     };
-    const std::vector<u32> Order = render::OrderReflectionProbes(Probes);
+    const std::vector<u32> Order = render::OrderReflectionProbes(Probes, Camera);
     REQUIRE(Order == std::vector<u32>{1u, 2u, 0u});
 
     std::array<u64, render::MaxReflectionProbes> Slots{};
@@ -97,7 +99,7 @@ TEST_CASE("Reflection probes order smallest first and keep their slots", "[rende
         MakeProbe(4u, {1.0f, 1.0f, 1.0f}),
         MakeProbe(3u, {4.0f, 2.0f, 4.0f}),
     };
-    const std::vector<u32> LaterOrder = render::OrderReflectionProbes(Later);
+    const std::vector<u32> LaterOrder = render::OrderReflectionProbes(Later, Camera);
     REQUIRE(LaterOrder == std::vector<u32>{1u, 2u, 0u});
     const std::vector<u32> LaterSlots = render::AssignReflectionProbeSlots(Later, LaterOrder, Slots);
     CHECK(LaterSlots == std::vector<u32>{0u, 1u, 2u});
@@ -110,9 +112,38 @@ TEST_CASE("Reflection probes order smallest first and keep their slots", "[rende
         const f32 Half = 1.0f + static_cast<f32>(Index);
         Many.push_back(MakeProbe(100u + Index, {Half, Half, Half}));
     }
-    const std::vector<u32> ManyOrder = render::OrderReflectionProbes(Many);
+    const std::vector<u32> ManyOrder = render::OrderReflectionProbes(Many, Camera);
     REQUIRE(ManyOrder.size() == render::MaxReflectionProbes);
     CHECK(ManyOrder.back() == render::MaxReflectionProbes - 1u);
+}
+
+TEST_CASE("The room the camera stands in keeps its reflection probe among many smaller ones", "[render][probes]") {
+    std::vector<render::RenderReflectionProbe> Rooms;
+    for (u32 Index = 0; Index < render::MaxReflectionProbes + 4u; ++Index) {
+        const f32 Half = Index == 0u ? 6.0f : 1.0f;
+        Rooms.push_back(MakeProbe(1u + Index, {Half, Half, Half}, 20.0 * Index));
+    }
+    const std::vector<u32> Order = render::OrderReflectionProbes(Rooms, core::WorldPosition64{5.0, 1.0, 0.0});
+    CHECK(Order == std::vector<u32>{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u});
+}
+
+TEST_CASE("More reflection probes than there is room for are reported once", "[render][probes]") {
+    render::Renderer TargetRenderer;
+    if (!TargetRenderer.Initialize(
+            render::RendererConfig{.Width = 64, .Height = 48, .EnableValidation = true, .EnableSwapchain = false}
+        )) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
+    }
+    render::RenderScene Scene = MakeClosedRoom(true);
+    for (u32 Index = 0; Index < render::MaxReflectionProbes; ++Index) {
+        Scene.ReflectionProbes.push_back(MakeProbe(100u + Index, {1.0f, 1.0f, 1.0f}, 20.0 + Index));
+    }
+    TargetRenderer.SetRenderScene(std::move(Scene));
+    test::RecordedLog Log(core::LogCategory::Render);
+    for (u32 Frame = 0; Frame < 3u; ++Frame) {
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    CHECK(Log.Count("reflection probes", "nearest to the camera") == 1);
 }
 
 TEST_CASE("Reflection probe capture keys change with position, recapture counter and content", "[render][probes]") {
