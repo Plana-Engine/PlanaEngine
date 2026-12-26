@@ -68,7 +68,9 @@ bool Runtime::Impl::UpdateSceneAssets() {
     if (std::exchange(Loading.WorldChanged, false)) {
         Loading.Assets.AddWorld(ActiveWorld);
     }
-    return Loading.Assets.Update();
+    // The shaders are compiled together once all are known: one batch takes as long as its slowest shader.
+    return Loading.Assets.Update() &&
+        (!Owner.IsGraphicsActive() || RendererLayer->PrepareCustomSurfaces(Loading.Assets.GetCustomShaders()));
 }
 
 bool Runtime::Impl::IsFirstPictureReady() {

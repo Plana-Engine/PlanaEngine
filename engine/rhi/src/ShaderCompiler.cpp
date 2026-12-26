@@ -332,10 +332,11 @@ struct ShaderCompiler::ImplState {
     // What this run read from the cache or put there, by its path: a reload reads none of it again.
     std::map<std::filesystem::path, std::shared_ptr<const shader_cache::Entry>> Entries;
     bool Initialized = false;
-    u64 CompiledCount = 0;
-    u64 CacheHitCount = 0;
     bool CacheWriteFailed = false;
-    u64 FailedCount = 0;
+    // Inspect() reads them while another thread compiles.
+    std::atomic<u64> CompiledCount = 0;
+    std::atomic<u64> CacheHitCount = 0;
+    std::atomic<u64> FailedCount = 0;
 };
 
 ShaderCompiler::ShaderCompiler()
@@ -821,10 +822,10 @@ core::Json ShaderCompiler::Inspect() const {
         {"subsystem", "plana::rhi::ShaderCompiler"},
         {"initialized", Impl->Initialized},
         {"slang_build_tag", Impl->BuildTag},
-        {"compiled_count", Impl->CompiledCount},
+        {"compiled_count", Impl->CompiledCount.load()},
         {"cache_directory", platform::PathToUtf8(Impl->CacheDirectory)},
-        {"cache_hit_count", Impl->CacheHitCount},
-        {"failed_count", Impl->FailedCount},
+        {"cache_hit_count", Impl->CacheHitCount.load()},
+        {"failed_count", Impl->FailedCount.load()},
     };
 }
 

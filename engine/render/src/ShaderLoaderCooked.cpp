@@ -1,3 +1,4 @@
+#include <atomic>
 #include <filesystem>
 #include <format>
 #include <string>
@@ -14,7 +15,8 @@ namespace plana::render {
 struct ShaderLoader::ImplState {
     const platform::VirtualFileSystem* Files = nullptr;
     std::filesystem::path NoShaderDirectory;
-    u64 LoadedCount = 0;
+    // Inspect() reads it while another thread loads.
+    std::atomic<u64> LoadedCount = 0;
 };
 
 ShaderLoader::ShaderLoader()
@@ -72,14 +74,17 @@ std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recip
     return Shaders;
 }
 
-std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
-    std::vector<LoadedShader> Shaders;
-    Shaders.reserve(CustomSurfaceEntryPoints.size());
-    for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
-        Shaders.push_back(ReadCookedShader(*Impl->Files, CookedCustomShaderFileName(CustomShaderPath, EntryPoint)));
+LoadedCustomSurfaces ShaderLoader::LoadCustomSurfaces(std::span<const std::string> CustomShaderPaths) {
+    LoadedCustomSurfaces Surfaces;
+    for (const std::string& Path : CustomShaderPaths) {
+        std::vector<LoadedShader> Shaders;
+        for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
+            Shaders.push_back(ReadCookedShader(*Impl->Files, CookedCustomShaderFileName(Path, EntryPoint)));
+        }
+        Impl->LoadedCount += Shaders.size();
+        Surfaces.insert_or_assign(Path, std::move(Shaders));
     }
-    Impl->LoadedCount += Shaders.size();
-    return Shaders;
+    return Surfaces;
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
@@ -94,7 +99,7 @@ const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
 core::Json ShaderLoader::Inspect() const {
     return core::Json{
         {"source", "cooked"},
-        {"loaded_count", Impl->LoadedCount},
+        {"loaded_count", Impl->LoadedCount.load()},
     };
 }
 

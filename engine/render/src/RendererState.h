@@ -22,7 +22,10 @@ struct Renderer::ImplState {
     // Unset until then; false when they could not be made.
     std::optional<bool> DebugViewPipelinesReady;
     // By whether they have the debug views.
-    std::array<std::map<std::string, CustomSurfacePipelineSet, std::less<>>, 2> CustomSurfacePipelines;
+    std::array<CustomSurfacePipelineSets, 2> CustomSurfacePipelines;
+    std::unique_ptr<CustomSurfaceLoad> CustomSurfacesInWork;
+    // Its one thread lives as long as the renderer: a thread that has run Slang takes 20-40 ms to end.
+    core::JobSystem CustomSurfaceLoader;
     u64 ShaderReloadAttempts = 0;
     u64 ShaderReloadsApplied = 0;
     bool LastShaderReloadOk = true;
@@ -146,11 +149,23 @@ struct Renderer::ImplState {
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
     const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
-    [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
-        std::string_view ShaderPath,
+    [[nodiscard]] bool ShowsDebugViews() const noexcept;
+    // Starts those that have no pipelines yet. The ones started before have to be finished.
+    void StartCustomSurfaces(std::span<const std::string> ShaderPaths);
+    // Takes them as far as it goes without waiting. True once none is in work.
+    [[nodiscard]] bool AdvanceCustomSurfaces();
+    // Waits for them.
+    void FinishCustomSurfaces();
+    // Starts it, once the shaders are loaded.
+    [[nodiscard]] CustomSurfacePipelineBuild& PipelineBuildOf(CustomSurfaceLoad& Load);
+    void AddCustomSurface(
+        CustomSurfacePipelineRequest& Request,
+        const std::string& ShaderPath,
         bool HasDebugViews,
         std::span<const LoadedShader> Loaded
     );
+    [[nodiscard]] CustomSurfacePipelineBuild StartCustomSurfacePipelines(CustomSurfacePipelineRequest Request);
+    [[nodiscard]] CustomSurfacePipelineSets FinishCustomSurfacePipelines(CustomSurfacePipelineBuild Build);
     // Returns why shaders could not be reloaded; their previous pipelines go on drawing.
     [[nodiscard]] std::string ReloadCustomSurfacePipelines();
     void DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set);

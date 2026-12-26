@@ -146,6 +146,26 @@ struct CustomSurfacePipelineSet {
     std::string Failures;
 };
 
+// By the content path of the shader.
+using CustomSurfacePipelineSets = std::map<std::string, CustomSurfacePipelineSet, std::less<>>;
+
+struct CustomSurfacePipelineRequest {
+    struct Slot {
+        CustomSurfacePipelineSet* Set = nullptr;
+        rhi::GraphicsPipelineHandle* Pipeline = nullptr;
+    };
+
+    CustomSurfacePipelineSets Sets;
+    // One for each description.
+    std::vector<Slot> Slots;
+    std::vector<rhi::GraphicsPipelineDescription> Descriptions;
+};
+
+struct CustomSurfacePipelineBuild {
+    CustomSurfacePipelineRequest Request;
+    rhi::PipelineBuild Pipelines;
+};
+
 [[nodiscard]] inline bool IsSphereInCpuFrustum(
     const std::array<core::Vec4, 6>& Planes,
     const core::Vec4& Sphere

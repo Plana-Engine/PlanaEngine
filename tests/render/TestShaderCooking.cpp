@@ -127,8 +127,9 @@ TEST_CASE("Cooking keeps every custom shader a game can name apart and finds it 
 
     plana::render::ShaderLoader Loader;
     REQUIRE(Loader.Initialize({}, &Files));
+    const plana::render::LoadedCustomSurfaces Surfaces = Loader.LoadCustomSurfaces(Packaged);
     for (const std::string& Path : Packaged) {
-        const std::vector<plana::render::LoadedShader> Loaded = Loader.LoadCustomSurface(Path);
+        const std::vector<plana::render::LoadedShader>& Loaded = Surfaces.at(Path);
         REQUIRE(Loaded.size() == plana::render::CustomSurfaceEntryPoints.size());
         for (plana::usize Index = 0; Index < Loaded.size(); ++Index) {
             const std::string_view EntryPoint = plana::render::CustomSurfaceEntryPoints[Index];
@@ -168,13 +169,15 @@ TEST_CASE("A custom surface shader that is missing or does not compile says why"
         Broken << "this is not Slang";
     }
 
-    const auto CheckAllFail = [](plana::render::ShaderLoader& Loader, std::string_view Path, std::string_view Reason) {
-        for (const plana::render::LoadedShader& Shader : Loader.LoadCustomSurface(Path)) {
-            CHECK(Shader.Spirv.empty());
-            CHECK_FALSE(Shader.Diagnostics.empty());
-            CHECK(Shader.Diagnostics.contains(Reason));
-        }
-    };
+    const auto CheckAllFail =
+        [](plana::render::ShaderLoader& Loader, const std::string& Path, std::string_view Reason) {
+            const plana::render::LoadedCustomSurfaces Surfaces = Loader.LoadCustomSurfaces({&Path, 1});
+            for (const plana::render::LoadedShader& Shader : Surfaces.at(Path)) {
+                CHECK(Shader.Spirv.empty());
+                CHECK_FALSE(Shader.Diagnostics.empty());
+                CHECK(Shader.Diagnostics.contains(Reason));
+            }
+        };
     plana::render::ShaderLoader WithoutFiles;
     REQUIRE(WithoutFiles.Initialize({}, nullptr));
     CheckAllFail(WithoutFiles, "game://shaders/Broken.slang", "without a VirtualFileSystem");
