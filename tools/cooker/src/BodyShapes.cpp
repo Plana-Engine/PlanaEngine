@@ -215,7 +215,7 @@ private:
     ) {
         const core::Vec3 Along = glm::normalize(EndM - StartM);
         const core::Vec3 Across =
-            glm::normalize(glm::cross(Along, std::abs(Along.z) < 0.9f ? core::Vec3{0, 0, 1} : core::Vec3{0, 1, 0}));
+            glm::normalize(glm::cross(Along, std::abs(Along.z) < 0.9f ? core::Axis::Forward : core::Axis::Up));
         const core::Vec3 Other = glm::cross(Along, Across);
         const f32 RadiusM = MedianDistanceM(Surface, StartM, Along);
         return FitCapsule(Surface, {RadiusM, RadiusM}, 6, [&](const CapsuleNumbers& Numbers) {
@@ -340,25 +340,29 @@ void AppendBodyPoints(
     std::span<const asset::PbrStaticVertex> Vertices,
     std::span<const asset::SkinnedVertexBinary> SkinVertices,
     std::span<const u32> Indices,
+    std::span<const f32> DrawnShares,
     std::vector<BodyPoint>& OutPoints
 ) {
     const usize First = OutPoints.size();
     for (const auto& [Vertex, Skin] : std::views::zip(Vertices, SkinVertices)) {
-        const auto Heaviest = std::ranges::max_element(Skin.WeightsUnorm16) - Skin.WeightsUnorm16.begin();
+        const auto Heaviest =
+            static_cast<usize>(std::ranges::max_element(Skin.WeightsUnorm16) - Skin.WeightsUnorm16.begin());
         OutPoints.push_back({
             .PositionM = core::Vec3{Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]},
-            .Joint = Skin.JointIndices[static_cast<usize>(Heaviest)],
+            .Joint = Skin.JointIndices[Heaviest],
         });
     }
     const std::span<BodyPoint> Added = std::span{OutPoints}.subspan(First);
-    for (const auto& Corners : Indices | std::views::chunk(3)) {
+    for (const auto& [Corners, DrawnShare] : std::views::zip(Indices | std::views::chunk(3), DrawnShares)) {
         const core::Vec3& CornerM = Added[Corners[0]].PositionM;
-        const f32 AreaM2 = 0.5f *
+        const f32 AreaM2 = DrawnShare * 0.5f *
             glm::length(glm::cross(Added[Corners[1]].PositionM - CornerM, Added[Corners[2]].PositionM - CornerM));
         for (const u32 Corner : Corners) {
             Added[Corner].AreaM2 += AreaM2 / 3.0f;
         }
     }
+    const auto Undrawn = std::ranges::remove(Added, 0.0f, &BodyPoint::AreaM2);
+    OutPoints.resize(OutPoints.size() - Undrawn.size());
 }
 
 std::vector<asset::BodyShapeDescription> MeasureBodyShapes(

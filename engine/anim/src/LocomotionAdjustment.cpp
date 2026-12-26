@@ -25,7 +25,7 @@ f32 SmoothRampRate(f32 X) noexcept {
     return 30.0f * P * P * (P - 1.0f) * (P - 1.0f);
 }
 
-f32 SettleTravel(f32 P, const FootLockComponent& Settings) noexcept {
+f32 SettleTravel(f32 P, const FootLockParams& Settings) noexcept {
     return SmoothRamp((P - Settings.SettleTravelStartFraction) / (1.0f - Settings.SettleTravelStartFraction));
 }
 f32 SettleHeight(f32 P, f32 LiftFraction) noexcept {
@@ -100,14 +100,12 @@ void SolveLegTo(
     const core::Vec3& TargetModel,
     const core::Quat& FootModelRotation,
     std::vector<JointLocalTransform>& Pose,
-    std::vector<core::Mat4>& ModelMatrices,
-    std::vector<core::Mat4>& SkinningMatrices
+    std::vector<core::Mat4>& ModelMatrices
 ) {
     SolveTwoBoneIk(
         Skeleton,
         Pose,
         ModelMatrices,
-        SkinningMatrices,
         TwoBoneIkTarget{
             .Enabled = true,
             .RootJointIndex = Leg.Thigh,
@@ -128,11 +126,10 @@ void SolveLegTo(
     const LegJoints& Leg,
     const core::Vec3& TargetModel,
     std::vector<JointLocalTransform>& Pose,
-    std::vector<core::Mat4>& ModelMatrices,
-    std::vector<core::Mat4>& SkinningMatrices
+    std::vector<core::Mat4>& ModelMatrices
 ) {
     const core::Quat FootModelRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
-    SolveLegTo(Skeleton, Leg, TargetModel, FootModelRotation, Pose, ModelMatrices, SkinningMatrices);
+    SolveLegTo(Skeleton, Leg, TargetModel, FootModelRotation, Pose, ModelMatrices);
 }
 
 core::Quat FlatFootRotation(
@@ -203,7 +200,7 @@ struct AnimatedFoot {
 }
 
 [[nodiscard]] bool TouchesGround(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     const FootLockFootState& Foot
@@ -221,7 +218,7 @@ struct AnimatedFoot {
 
 // Returns true while the lock holds only because the pose just jumped, not because the foot touches the ground.
 [[nodiscard]] bool KeepOrReleaseLock(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     bool Contact,
@@ -231,12 +228,12 @@ struct AnimatedFoot {
     if (Frame.PoseJumpCount != Foot.LockPoseJumpCount) {
         Foot.LockPoseJumpCount = Frame.PoseJumpCount;
         const bool JustLanded = Foot.LockedSec < Settings.MinStanceSec;
-        Foot.JumpHoldSec = JustLanded ? Settings.MinStanceSec - Foot.LockedSec
-                                      : (Animated.OtherFootPlanted ? Settings.JumpHoldSec : 0.0f);
-        Foot.JumpHoldReachM = JustLanded ? std::numeric_limits<f32>::max() : Settings.JumpHoldReachM;
+        Foot.PoseJumpHoldSec = JustLanded ? Settings.MinStanceSec - Foot.LockedSec
+                                          : (Animated.OtherFootPlanted ? Settings.PoseJumpHoldSec : 0.0f);
+        Foot.PoseJumpHoldReachM = JustLanded ? std::numeric_limits<f32>::max() : Settings.PoseJumpHoldReachM;
     }
-    const bool HeldAfterJump = Foot.JumpHoldSec > 1e-4f && glm::length(Offset) < Foot.JumpHoldReachM;
-    Foot.JumpHoldSec = std::max(0.0f, Foot.JumpHoldSec - Frame.DeltaSec);
+    const bool HeldAfterJump = Foot.PoseJumpHoldSec > 1e-4f && glm::length(Offset) < Foot.PoseJumpHoldReachM;
+    Foot.PoseJumpHoldSec = std::max(0.0f, Foot.PoseJumpHoldSec - Frame.DeltaSec);
     Foot.LockedSec += Frame.DeltaSec;
 
     const f32 UnlockDistanceM = Animated.BodyStanding
@@ -256,7 +253,7 @@ void LockWhereShown(const LocomotionFrameInfo& Frame, const AnimatedFoot& Animat
     Foot.Locked = true;
     Foot.LockedSec = 0.0f;
     Foot.LockPoseJumpCount = Frame.PoseJumpCount;
-    Foot.JumpHoldSec = 0.0f;
+    Foot.PoseJumpHoldSec = 0.0f;
     Foot.LockWorld = Animated.World.Translated(Foot.ReleaseOffsetM);
     Foot.PinVelocityMps = core::Vec3{0.0f};
     if (Animated.BodyStanding && Foot.HasPrevious) {
@@ -270,7 +267,7 @@ void LockWhereShown(const LocomotionFrameInfo& Frame, const AnimatedFoot& Animat
 }
 
 void AdvanceSettlingStep(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     FootLockFootState& Foot
@@ -304,7 +301,7 @@ void AdvanceSettlingStep(
 }
 
 [[nodiscard]] f32 FindSwingLift(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     const FootLockFootState& Foot
@@ -323,7 +320,7 @@ void AdvanceSettlingStep(
 }
 
 void DampLift(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     f32 SwingLiftM,
@@ -337,7 +334,7 @@ void DampLift(
 }
 
 void RememberShownFoot(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     FootLockFootState& Foot
@@ -356,7 +353,7 @@ void RememberShownFoot(
 }
 
 void AdvanceFootLock(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     FootLockFootState& Foot
@@ -386,7 +383,7 @@ void AdvanceFootLock(
 }
 
 [[nodiscard]] f32 FindPinnedReach(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LegJoints& Leg,
     const AnimatedFoot& Animated,
     const std::vector<core::Mat4>& ModelMatrices
@@ -412,7 +409,7 @@ void AdvanceFootLock(
 }
 
 [[nodiscard]] f32 FindHipsDrop(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LegJoints& Leg,
     const AnimatedFoot& Animated,
     const core::Vec3& AnkleTarget,
@@ -427,13 +424,12 @@ void AdvanceFootLock(
 void UpdateFootLock(
     const asset::SkeletonAssetData& Skeleton,
     const LegJoints& Leg,
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const AnimatedFoot& Animated,
     FootLockFootState& Foot,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
-    std::vector<core::Mat4>& SkinningMatrices,
     f32& OutHipsDropM
 ) {
     if (Frame.DeltaSec > 0.0f) {
@@ -480,20 +476,20 @@ void UpdateFootLock(
         FootRotation = HeelRise * FootRotation;
         RotateJointInModelSpace(Skeleton, Leg.Toes, glm::inverse(HeelRise), Pose);
     }
-    SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices, SkinningMatrices);
+    SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices);
 }
 
 [[nodiscard]] bool StandsStill(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     const LocomotionAdjustmentState& State
 ) {
-    return Frame.Grounded && !Frame.UsesClipContacts && State.HasPreviousVelocity &&
-        glm::length(State.PreviousVelocityMps) < Settings.StandingSpeedMps;
+    return Frame.Grounded && !Frame.UsesClipContacts && State.HasLastVelocity &&
+        glm::length(State.LastVelocityMps) < Settings.StandingSpeedMps;
 }
 
 void StartSettlingStep(
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     LocomotionAdjustmentState& State
 ) {
@@ -533,8 +529,7 @@ void MoveHipsOverFeet(
     f32 HeadUpRad,
     f32 ArmHangRatio,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
@@ -560,9 +555,9 @@ void MoveHipsOverFeet(
     if (IsValidJointIndex(Joints.Neck, Count)) {
         RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, LeftAxis), InOutLocalPoses);
     }
-    ComputeModelAndSkinningMatrices(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
-    SolveLegTo(Skeleton, Left, LeftAnkle, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
-    SolveLegTo(Skeleton, Right, RightAnkle, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
+    ComputeModelMatrices(Skeleton, InOutLocalPoses, InOutModelMatrices);
+    SolveLegTo(Skeleton, Left, LeftAnkle, InOutLocalPoses, InOutModelMatrices);
+    SolveLegTo(Skeleton, Right, RightAnkle, InOutLocalPoses, InOutModelMatrices);
 }
 
 }  // namespace
@@ -575,26 +570,26 @@ void TrackLocomotionVelocity(
 ) {
     OutAccelerationMps2 = core::Vec3{0.0f};
     if (!(Frame.DeltaSec > 0.0f)) {
-        OutVelocityMps = State.PreviousVelocityMps;
+        OutVelocityMps = State.LastVelocityMps;
         return;
     }
     OutVelocityMps = core::Vec3{0.0f};
-    if (State.HasPreviousEntity) {
-        OutVelocityMps = core::Vec3{Frame.EntityWorldPosition.OffsetFrom(State.PreviousEntityWorld)} / Frame.DeltaSec;
-        if (State.HasPreviousVelocity) {
-            OutAccelerationMps2 = (OutVelocityMps - State.PreviousVelocityMps) / Frame.DeltaSec;
+    if (State.HasLastEntity) {
+        OutVelocityMps = core::Vec3{Frame.EntityWorldPosition.OffsetFrom(State.LastEntityWorld)} / Frame.DeltaSec;
+        if (State.HasLastVelocity) {
+            OutAccelerationMps2 = (OutVelocityMps - State.LastVelocityMps) / Frame.DeltaSec;
         }
-        State.PreviousVelocityMps = OutVelocityMps;
-        State.HasPreviousVelocity = State.HasPreviousEntity;
+        State.LastVelocityMps = OutVelocityMps;
+        State.HasLastVelocity = State.HasLastEntity;
     }
-    State.PreviousEntityWorld = Frame.EntityWorldPosition;
-    State.HasPreviousEntity = true;
+    State.LastEntityWorld = Frame.EntityWorldPosition;
+    State.HasLastEntity = true;
 }
 
 namespace {
 
 core::Vec2 UphillLeanRad(
-    const LocomotionLeanComponent& Settings,
+    const LocomotionLeanParams& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& GroundVelocityMps,
     LocomotionAdjustmentState& State
@@ -638,7 +633,7 @@ void TiltBodyAboutFloor(
 void ApplyLocomotionLean(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const LocomotionLeanComponent& Settings,
+    const LocomotionLeanParams& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
     const core::Vec3& AccelerationMps2,
@@ -653,7 +648,7 @@ void ApplyLocomotionLean(
         const core::Vec3 Local = glm::inverse(Frame.EntityWorldRotation) * AccelerationMps2;
         const f32 MaxLeanRad = std::abs(core::ToRadians(Settings.MaxLeanDeg).Value);
         const f32 RadPerMps2 = core::ToRadians(core::Degrees{Settings.LeanDegPerMps2}).Value;
-        const bool Leans = Frame.Grounded && !Frame.UsesClipContacts;
+        const bool Leans = Frame.Grounded && !Frame.UsesClipContacts && !Frame.PlaysRecordedGait;
         const core::Vec2 UphillRad = UphillLeanRad(Settings, Frame, Leans ? VelocityMps : core::Vec3{0.0f}, State);
         const f32 RightMps2 = glm::dot(Local, core::Axis::Right);
         const f32 ForwardMps2 = glm::dot(Local, core::Axis::Forward);
@@ -698,13 +693,12 @@ void ApplyLocomotionLean(
 void ApplyLandingAbsorption(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const LandingAbsorptionComponent& Settings,
+    const LandingAbsorptionParams& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 ) {
     if (Frame.DeltaSec > 0.0f) {
         if (!Frame.Grounded) {
@@ -738,20 +732,18 @@ void ApplyLandingAbsorption(
         0.0f,
         0.0f,
         InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices
+        InOutModelMatrices
     );
 }
 
 void ApplyCrouchPose(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const CrouchPoseComponent& Settings,
+    const CrouchPoseParams& Settings,
     const LocomotionFrameInfo& Frame,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 ) {
     if (Frame.DeltaSec > 0.0f) {
         const f32 Target = (Frame.Crouching && Frame.Grounded) ? 1.0f : 0.0f;
@@ -772,22 +764,20 @@ void ApplyCrouchPose(
         BendRad * Settings.HeadUpFraction,
         Settings.ArmHangRatio,
         InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices
+        InOutModelMatrices
     );
 }
 
 void ApplyStrideWarping(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const StrideWarpingComponent& Settings,
+    const StrideWarpingParams& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
     const core::Vec2& ClipVelocityMps,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const f32 ClipSpeedMps = glm::length(ClipVelocityMps);
@@ -802,7 +792,7 @@ void ApplyStrideWarping(
     const core::Vec3 ClipDirection{ClipVelocityMps.x / ClipSpeedMps, 0.0f, ClipVelocityMps.y / ClipSpeedMps};
     core::Vec3 Direction = ClipDirection;
     f32 TargetRatio = 1.0f;
-    if (SpeedMps >= Settings.MinSpeedMps && SpeedMps > 0.0f) {
+    if (!Frame.PlaysRecordedGait && SpeedMps >= Settings.MinSpeedMps && SpeedMps > 0.0f) {
         const f32 MinRatio = std::max(0.1f, std::min(Settings.MinStrideRatio, Settings.MaxStrideRatio));
         const f32 MaxRatio = std::max(MinRatio, Settings.MaxStrideRatio);
         TargetRatio = std::clamp(SpeedMps / ClipSpeedMps, MinRatio, MaxRatio);
@@ -826,19 +816,18 @@ void ApplyStrideWarping(
         const core::Vec3 Foot = JointModelPosition(InOutModelMatrices, Leg.Foot);
         const f32 Along = glm::dot(Foot - Hips, ClipDirection);
         const core::Vec3 Target = Foot + (Direction * Ratio - ClipDirection) * Along;
-        SolveLegTo(Skeleton, Leg, Target, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
+        SolveLegTo(Skeleton, Leg, Target, InOutLocalPoses, InOutModelMatrices);
     }
 }
 
 void ApplyFootLock(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const LegJoints Left{
@@ -855,6 +844,16 @@ void ApplyFootLock(
     };
     StartSettlingStep(Settings, Frame, State);
     const bool BodyStanding = StandsStill(Settings, Frame, State);
+    if (Frame.DeltaSec > 0.0f) {
+        DampSpring(
+            State.PinnedHipsDropM,
+            State.PinnedHipsDropVelocityMps,
+            State.PinnedHipsGoalM,
+            Settings.PinnedHipsHalfLifeSec,
+            Frame.DeltaSec
+        );
+        State.PinnedHipsDropM = std::max(0.0f, State.PinnedHipsDropM);
+    }
     if (State.PinnedHipsDropM > 1e-4f) {
         MoveHipsOverFeet(
             Skeleton,
@@ -864,8 +863,7 @@ void ApplyFootLock(
             0.0f,
             0.0f,
             InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices
+            InOutModelMatrices
         );
     }
     std::array<f32, 2> HipsDropM{std::numeric_limits<f32>::lowest(), std::numeric_limits<f32>::lowest()};
@@ -889,7 +887,6 @@ void ApplyFootLock(
             Foot,
             InOutLocalPoses,
             InOutModelMatrices,
-            InOutSkinningMatrices,
             HipsDropM[Side]
         );
     };
@@ -897,211 +894,8 @@ void ApplyFootLock(
     UpdateLeg(Right, 1, State.RightFoot, State.LeftFoot.Locked);
     if (Frame.DeltaSec > 0.0f) {
         const f32 NeededM = State.PinnedHipsDropM + std::max(HipsDropM[0], HipsDropM[1]);
-        const f32 GoalM = BodyStanding ? std::max(0.0f, NeededM) : 0.0f;
-        DampSpring(
-            State.PinnedHipsDropM,
-            State.PinnedHipsDropVelocityMps,
-            GoalM,
-            Settings.PinnedHipsHalfLifeSec,
-            Frame.DeltaSec
-        );
-        State.PinnedHipsDropM = std::max(0.0f, State.PinnedHipsDropM);
+        State.PinnedHipsGoalM = BodyStanding ? std::max(0.0f, NeededM) : 0.0f;
     }
-}
-
-const core::TypeDescriptor& FootLockComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<FootLockComponent>("Pins planted feet in the world until the clip lifts them")
-            .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &FootLockComponent::Enabled)
-            .Describe("Lock planted feet")
-            .Field("BallContactHeightM", &FootLockComponent::BallContactHeightM)
-            .Describe(
-                "A foot counts as planted while its ball (toe joint) is at most this high above the ground under it"
-            )
-            .Field("ContactHeightM", &FootLockComponent::ContactHeightM)
-            .Describe("The same limit for the ankle, on rigs without toe joints")
-            .Field("ContactSpeedMps", &FootLockComponent::ContactSpeedMps)
-            .Describe("...and the clip moves it slower than this in the world")
-            .Field("UnlockDistanceM", &FootLockComponent::UnlockDistanceM)
-            .Describe("Release a pinned foot once the clip's foot is this far from the pin")
-            .Field("ReleaseHalfLifeSec", &FootLockComponent::ReleaseHalfLifeSec)
-            .Describe("After release, the gap back to the clip's foot halves every this many seconds")
-            .Field("SwingClearanceM", &FootLockComponent::SwingClearanceM)
-            .Describe("A foot moving fast over the ground is raised to at least this height")
-            .Field("SettleStepDistanceM", &FootLockComponent::SettleStepDistanceM)
-            .Describe("After a stop, a foot farther than this from the standing pose steps back to it (0 = stays)")
-            .Field("LockedSpeedRatio", &FootLockComponent::LockedSpeedRatio)
-            .Describe("A pinned foot stays pinned up to this many times ContactSpeedMps")
-            .AtLeast(1.0)
-            .Field("ClipContactReachRatio", &FootLockComponent::ClipContactReachRatio)
-            .Describe("UnlockDistanceM grows by this while the foot stands in the clip itself")
-            .AtLeast(1.0)
-            .Field("FullSwingSpeedRatio", &FootLockComponent::FullSwingSpeedRatio)
-            .Describe("A free foot gets its whole SwingClearanceM at this many times ContactSpeedMps")
-            .AtLeast(1.01)
-            .Field("LiftHalfLifeSec", &FootLockComponent::LiftHalfLifeSec)
-            .Describe("Half-life of the spring that raises and lowers a swinging foot")
-            .AtLeast(0.001)
-            .Field("OutOfFloorHalfLifeSec", &FootLockComponent::OutOfFloorHalfLifeSec)
-            .Describe("The same for a foot under the floor, which rises out of it faster")
-            .AtLeast(0.001)
-            .Field("LiftLookaheadSec", &FootLockComponent::LiftLookaheadSec)
-            .Describe("The lift answers the height a sinking foot will have this much later")
-            .AtLeast(0.0)
-            .Field("StandingSpeedMps", &FootLockComponent::StandingSpeedMps)
-            .Describe("Below this speed the body stands: planted feet stay and settle")
-            .AtLeast(0.0)
-            .Field("SettleDelaySec", &FootLockComponent::SettleDelaySec)
-            .Describe("The settling step starts once the character stood this long")
-            .AtLeast(0.0)
-            .Field("SettleBaseSec", &FootLockComponent::SettleBaseSec)
-            .Describe("Time of a settling step, before the part that grows with its length")
-            .AtLeast(0.01)
-            .Field("SettleSecPerM", &FootLockComponent::SettleSecPerM)
-            .Describe("Time a settling step takes more per metre it travels")
-            .AtLeast(0.0)
-            .Field("SettleLiftFraction", &FootLockComponent::SettleLiftFraction)
-            .Describe("Share of a settling step the foot rises for, and lands for")
-            .Range(0.01, 0.5)
-            .Field("SettleTravelStartFraction", &FootLockComponent::SettleTravelStartFraction)
-            .Describe("Share of a settling step done before the foot starts to travel")
-            .Range(0.0, 0.9)
-            .Field("FlattenHalfLifeSec", &FootLockComponent::FlattenHalfLifeSec)
-            .Describe("Half-life a foot pinned while the body stands turns flat with")
-            .AtLeast(0.001)
-            .Field("PinnedReachRatio", &FootLockComponent::PinnedReachRatio)
-            .Describe(
-                "The hips sink so a leg reaching such a foot keeps this share of its length, or more if the clip does"
-            )
-            .Range(0.5, 1.0)
-            .Field("PinnedHipsHalfLifeSec", &FootLockComponent::PinnedHipsHalfLifeSec)
-            .Describe("Half-life of that sinking")
-            .AtLeast(0.001)
-            .Field("PinStopHalfLifeSec", &FootLockComponent::PinStopHalfLifeSec)
-            .Describe("A foot caught while still moving comes to rest with this half-life")
-            .AtLeast(0.001)
-            .Field("MinStanceSec", &FootLockComponent::MinStanceSec)
-            .Describe("A foot that just landed stands at least this long across a motion matching jump")
-            .AtLeast(0.0)
-            .Field("JumpHoldSec", &FootLockComponent::JumpHoldSec)
-            .Describe("A foot planted longer stays this long after such a jump while the other foot stands")
-            .AtLeast(0.0)
-            .Field("JumpHoldReachM", &FootLockComponent::JumpHoldReachM)
-            .Describe("...and while the clip's foot is closer than this to the pin")
-            .AtLeast(0.0)
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<LocomotionLeanComponent>(
-            "Tilts the spine into the character's horizontal acceleration and into the hill it climbs"
-        )
-            .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &LocomotionLeanComponent::Enabled)
-            .Describe("Lean into acceleration")
-            .Field("LeanDegPerMps2", &LocomotionLeanComponent::LeanDegPerMps2)
-            .Describe("Lean angle per m/s^2 of horizontal acceleration")
-            .Field("MaxLeanDeg", &LocomotionLeanComponent::MaxLeanDeg)
-            .Describe("Largest lean into an acceleration")
-            .Field("UphillFraction", &LocomotionLeanComponent::UphillFraction)
-            .Describe("Share of the steepness of a climb added as lean toward it")
-            .Field("LeanHalfLifeSec", &LocomotionLeanComponent::LeanHalfLifeSec)
-            .Describe("Half-life of the spring that follows the target lean")
-            .Field("SpineFraction", &LocomotionLeanComponent::SpineFraction)
-            .Describe("Share of the lean on the lower spine; the chest takes the rest")
-            .Range(0.0, 1.0)
-            .Field("BodyFraction", &LocomotionLeanComponent::BodyFraction)
-            .Describe(
-                "Share of the lean into a turn that tilts the whole body about its feet; the spine bends the rest"
-            )
-            .Range(0.0, 1.0)
-            .Field("UphillHalfLifeSec", &LocomotionLeanComponent::UphillHalfLifeSec)
-            .Describe("Half-life of the average over the steps that measures how steep a climb is")
-            .AtLeast(0.001)
-            .Field("MaxUphillDeg", &LocomotionLeanComponent::MaxUphillDeg)
-            .Describe("Steepest climb the uphill lean answers")
-            .Field("UphillFullSpeedMps", &LocomotionLeanComponent::UphillFullSpeedMps)
-            .Describe("The uphill lean grows with the speed up to this one")
-            .AtLeast(0.01)
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& CrouchPoseComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<CrouchPoseComponent>("Crouches over bent knees on top of any grounded clip")
-            .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &CrouchPoseComponent::Enabled)
-            .Describe("Show the crouch")
-            .Field("HipsDropM", &CrouchPoseComponent::HipsDropM)
-            .Describe("How far the hips sink")
-            .Field("HipsBackM", &CrouchPoseComponent::HipsBackM)
-            .Describe("How far the hips move back to keep the balance")
-            .Field("SpineBendDeg", &CrouchPoseComponent::SpineBendDeg)
-            .Describe("Forward bend of the spine")
-            .Field("HeadUpFraction", &CrouchPoseComponent::HeadUpFraction)
-            .Describe("Share of the spine bend the neck takes back to look ahead")
-            .Field("HalfLifeSec", &CrouchPoseComponent::HalfLifeSec)
-            .Describe("Half of the way down (or up) is done after this many seconds")
-            .Field("ArmHangRatio", &CrouchPoseComponent::ArmHangRatio)
-            .Describe("The arms turn back by this many times the spine bend: above 1 they hang ahead of the back")
-            .AtLeast(0.0)
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<LandingAbsorptionComponent>(
-            "Sinks the hips into the knees after a fall and springs them back up"
-        )
-            .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &LandingAbsorptionComponent::Enabled)
-            .Describe("Absorb landings")
-            .Field("FallSpeedFraction", &LandingAbsorptionComponent::FallSpeedFraction)
-            .Describe("Share of the fall speed the hips keep at touchdown")
-            .Field("RunningSpeedMps", &LandingAbsorptionComponent::RunningSpeedMps)
-            .Describe("Planar speed at which the drop has shrunk to RunningScale")
-            .AtLeast(0.1)
-            .Field("RunningScale", &LandingAbsorptionComponent::RunningScale)
-            .Describe("Scale of the drop when landing at RunningSpeedMps or faster")
-            .Field("HardLandingSpeedMps", &LandingAbsorptionComponent::HardLandingSpeedMps)
-            .Describe("Hard landing speed")
-            .AtLeast(0.1)
-            .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM)
-            .Describe("Largest hips drop")
-            .AtLeast(0.0)
-            .Field("RecoverHalfLifeSec", &LandingAbsorptionComponent::RecoverHalfLifeSec)
-            .Describe("The drop halves every this many seconds once it has peaked")
-            .AtLeast(0.02)
-            .Field("SpineBendDegPerM", &LandingAbsorptionComponent::SpineBendDegPerM)
-            .Describe("Forward bend of the spine per metre of drop")
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& StrideWarpingComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<StrideWarpingComponent>(
-            "Scales the stride along the travel direction to the character's real speed"
-        )
-            .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &StrideWarpingComponent::Enabled)
-            .Describe("Warp the stride")
-            .Field("MinStrideRatio", &StrideWarpingComponent::MinStrideRatio)
-            .Describe("Smallest stride scale (character speed / clip speed)")
-            .Field("MaxStrideRatio", &StrideWarpingComponent::MaxStrideRatio)
-            .Describe("Largest stride scale (character speed / clip speed)")
-            .Field("MinSpeedMps", &StrideWarpingComponent::MinSpeedMps)
-            .Describe("Below this character speed the stride is left alone")
-            .Field("HalfLifeSec", &StrideWarpingComponent::HalfLifeSec)
-            .Describe("The stride length follows the speed with this half-life")
-            .AtLeast(0.001)
-            .Build();
-    return Description;
 }
 
 void ResetLocomotionAdjustment(LocomotionAdjustmentState& State) {

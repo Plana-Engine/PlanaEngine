@@ -134,6 +134,13 @@ struct FogComponent {
     [[nodiscard]] render::RenderVolumetricSettings ToRenderSettings() const;
 };
 
+struct SkyAtmosphereComponent {
+    f32 HazeScale = 1.0f;
+    f32 GroundHeightM = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct CubeLutStrip {
     u32 Size = 0;
     std::vector<u8> StripRgba8;

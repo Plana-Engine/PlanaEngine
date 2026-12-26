@@ -267,38 +267,6 @@ void EditorSession::ImplState::EndPointerDrag() {
     }
 }
 
-// A click on a row of the Outliner, whose rows are emitters while a particle effect is open.
-bool EditorSession::ImplState::RunOutlinerRowAction(const ui::UiRequestedAction& Action) {
-    if (Action.Action == "editor.attach_entity"_id) {
-        const EditorEntityItem* const Parent = Outliner.FindRow(Action);
-        AttachEntities(Action.Text, Parent != nullptr ? Parent->Target.Id : core::Uuid{});
-        return true;
-    }
-    const bool Selects = Action.Action == "editor.select_entity"_id;
-    if (!Selects && Action.Action != "editor.toggle_visibility"_id) {
-        return false;
-    }
-    const EditorEntityItem* const Row = Outliner.FindRow(Action);
-    if (Row == nullptr || !Action.Item.has_value()) {
-        return true;
-    }
-    if (!Selects) {
-        if (Effect.IsOpen()) {
-            ToggleEmitter(Row->Name);
-        } else {
-            Outliner.ToggleVisibility(*Row);
-        }
-        return true;
-    }
-    if (Effect.IsOpen()) {
-        Effect.SelectedEmitter = Row->Name == Effect.SelectedEmitter ? std::string() : Row->Name;
-    } else {
-        Outliner.SelectRow(*Action.Item, FrameKeys);
-    }
-    Outliner.SelectFirstEntity(false);
-    return true;
-}
-
 // The dragged row's entity, or the whole selection when it is selected, goes under Parent; under nothing without one.
 void EditorSession::ImplState::AttachEntities(std::string_view DraggedUuid, const core::Uuid& Parent) {
     const world::World& World = Editor.RuntimePtr->GetWorld();
@@ -325,25 +293,6 @@ void EditorSession::ImplState::AttachEntities(std::string_view DraggedUuid, cons
         }
         return Params;
     });
-}
-
-bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Action) {
-    if (Outliner.RunAction(Action) || RunOutlinerRowAction(Action) || UnsavedChanges.RunAction(Action) ||
-        OutputLog.RunAction(Action)) {
-        return true;
-    }
-    if (Action.Action == "editor.details_search"_id) {
-        Details.SetSearch(Action.Text);
-    } else if (Action.Action == "editor.changes_pick"_id) {
-        if (const std::optional<core::Uuid> Entity = UnsavedChanges.FindEntity(Action)) {
-            Editor.Selection.Set(Editor.RuntimePtr->GetWorld().FindEntityByUuid(*Entity));
-        }
-    } else if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Action)) {
-        RunTimelineRequest(*Request);
-    } else {
-        return false;
-    }
-    return true;
 }
 
 }  // namespace plana::editor

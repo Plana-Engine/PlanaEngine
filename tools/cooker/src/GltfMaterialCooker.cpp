@@ -277,16 +277,15 @@ core::Result<void> GltfCookJob::CookGltfTexture(
 
 core::Result<void> GltfCookJob::LoadCookSidecar() {
     const std::filesystem::path SidecarPath = SidecarPathOf(GltfPath);
-    std::error_code Ec;
-    if (!std::filesystem::exists(SidecarPath, Ec)) {
-        return {};
-    }
-    Summary.CompanionFiles.push_back(PathToUtf8(SidecarPath));
-    const core::Result<std::string> Text = platform::ReadFileText(SidecarPath);
+    const core::Result<std::optional<std::string>> Text = ReadSidecarOf(GltfPath);
     if (!Text) {
         return core::Fail(Text.error());
     }
-    core::Result<CookSidecar> Parsed = ParseCookSidecar(*Text);
+    if (!*Text) {
+        return {};
+    }
+    Summary.CompanionFiles.push_back(PathToUtf8(SidecarPath));
+    core::Result<CookSidecar> Parsed = ParseCookSidecar(**Text);
     if (!Parsed) {
         return core::Fail(
             std::move(Parsed).error().WithContext(
@@ -672,6 +671,9 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
         .LogicalPath = MaterialData.LogicalPath,
         .IsToon = MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon,
         .IsIris = (MaterialData.Description.ToonFlags & asset::MaterialToonFlags::EyeParallax) != 0u,
+        .AlphaCutoff = MaterialData.Description.AlphaMode == asset::MaterialAlphaMode::Mask
+            ? std::optional{MaterialData.Description.AlphaCutoff}
+            : std::nullopt,
     });
     return {};
 }

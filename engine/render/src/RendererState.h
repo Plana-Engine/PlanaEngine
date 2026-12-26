@@ -53,6 +53,8 @@ struct Renderer::ImplState {
 
     WaterRippleState Ripples{};
 
+    SeaState Sea{};
+
     RenderTargetState Targets{};
 
     LookTextureState LookTextures{};
@@ -89,6 +91,10 @@ struct Renderer::ImplState {
             return;
         }
         CameraHistory.LastCameraCutKey = Key;
+        CutCamera();
+    }
+
+    void CutCamera() {
         if (RenderedFrames > 0) {
             ++CameraHistory.CameraCuts;
         }
@@ -103,6 +109,7 @@ struct Renderer::ImplState {
     RenderFrameStats LastStats{};
     u64 RenderedFrames = 0;
     bool LastFrameCaptured = false;
+    bool DrawsOnlyLight = false;
     u32 CapturedWidth = 0;
     u32 CapturedHeight = 0;
     bool Initialized = false;
@@ -184,6 +191,8 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PlaceLocalLights(const CameraData& Camera);
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
+    // Uploads the banks of the rivers in the scene and forgets those of others.
+    void UpdateRiverBanks();
     [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
     [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
@@ -205,9 +214,19 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool RecreateBakedTexture(SampledTexture& Texture, const rhi::TextureDescription& Description);
     [[nodiscard]] IblBakeInputs GatherIblBakeInputs(const core::Vec3& SafeSunDirection);
-    void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection);
-    void BakeSkyCube(rhi::CommandList& Command, const IblBakeInputs& Inputs);
-    void BakeSkyLighting(rhi::CommandList& Command, const IblBakeInputs& Inputs);
+    // Draws the light of a changed sky a step per frame, or at once when no older sky is on the screen.
+    void RefreshSkyLight(const core::Vec3& SafeSunDirection);
+    [[nodiscard]] bool EnsureSkyCubes(SkyCubes& Cubes, const SkyCubeSizes& Sizes);
+    void DrawSkyRefreshStep(rhi::CommandList& Command, const SkyCubes& Cubes, const SkyRefresh& Refresh);
+    [[nodiscard]] bool IsAirVisible(const CameraData& Camera) const;
+    void BakeSkyTables(
+        rhi::CommandList& Command,
+        const IblBakeInputs& Inputs,
+        const RenderSkyAtmosphereSettings& Atmosphere
+    );
+    void BakeSkyCube(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
+    void BakeIrradiance(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
+    void BakePrefilteredMip(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs, u32 Mip);
     void BakeBrdfLut(rhi::CommandList& Command);
 
     void DestroyReflectionProbeTextures();
@@ -295,6 +314,7 @@ struct Renderer::ImplState {
     void SetUpFrameView(FrameState& F);
     void BeginFrameGraph(FrameState& F);
     void AddFramePasses(FrameState& F);
+    void AddImagePasses(FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
     [[nodiscard]] bool WantsScreenReflections() const;
@@ -368,6 +388,9 @@ struct Renderer::ImplState {
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;
+    [[nodiscard]] ProbeGiLightInputs GatherProbeGiLightInputs() const;
+    [[nodiscard]] u32 CountGiFramesToSettle() const noexcept;
+    void CountSettledGiFrame();
     void ReportUnlitGiVolumes(std::span<const u32> Selected);
     [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
     [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
@@ -394,6 +417,7 @@ struct Renderer::ImplState {
     void AddCharacterOutlinePass(FrameState& F);
     void AddToonSeeThroughPass(FrameState& F);
     void AddVolumetricFogPasses(FrameState& F);
+    void AddFogAndAirPass(FrameState& F);
     void OrderTransparentRuns(FrameState& F);
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
@@ -424,6 +448,13 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadWaterContacts(std::span<const RenderWaterStep> Steps, u32 RingSlot);
     void MoveWaterRippleWindow(const core::WorldPosition64& Center);
     void AddWaterRipplePasses(const FrameState& F);
+
+    [[nodiscard]] GpuSubmeshDrawSlice MakeSeaSlice(const RenderObject& Object);
+    [[nodiscard]] bool PrepareSea(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool UploadSeaWaves(const RenderSea& Drawn, u32 RingSlot);
+    [[nodiscard]] bool UploadSeaShore(const RenderSea& Drawn);
+    [[nodiscard]] GpuSeaShore MakeSeaShore(const RenderSea& Drawn, const RenderObject& Water) const;
+    void AddSeaMeshPass(const FrameState& F);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);

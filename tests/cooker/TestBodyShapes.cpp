@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -109,5 +110,19 @@ TEST_CASE("The cooker finds a thigh that is skinned to a helper joint under the 
     REQUIRE(Shapes.size() == 1u);
     CHECK(Shapes[0].Bone == HumanoidBoneId::RightUpperLeg);
     CHECK(Shapes[0].EndRadiusM == Catch::Approx(0.07f).margin(1e-4));
+}
+
+TEST_CASE("The cooker measures no vertex around which the alpha cutout leaves nothing", "[cooker]") {
+    std::array<asset::PbrStaticVertex, 4> Vertices{};
+    Vertices[1].Position = {1.0f, 0.0f, 0.0f};
+    Vertices[2].Position = {0.0f, 1.0f, 0.0f};
+    Vertices[3].Position = {1.0f, 1.0f, 0.0f};
+    std::array<asset::SkinnedVertexBinary, 4> Skin{};
+    constexpr std::array<u32, 6> Indices{0, 1, 2, 1, 3, 2};
+    std::vector<cooker::BodyPoint> Points;
+    cooker::AppendBodyPoints(Vertices, Skin, Indices, std::array{0.6f, 0.0f}, Points);
+    REQUIRE(Points.size() == 3u);
+    CHECK(Points[2].PositionM.y == 1.0f);
+    CHECK(Points[2].AreaM2 == Catch::Approx(0.1f));
 }
 #endif

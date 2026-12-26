@@ -93,7 +93,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 22> Values{
+    const std::array<f32, 20> Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
@@ -110,9 +110,7 @@ void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3&
         Environment.GroundColor.x,
         Environment.GroundColor.y,
         Environment.GroundColor.z,
-        static_cast<f32>(Ibl.BakedFrom ? Ibl.BakedFrom->SkyTextureBindless : rhi::Device::InvalidBindlessIndex),
-        Ibl.BakedFrom ? Ibl.BakedFrom->SkyYawRadians : 0.0f,
-        static_cast<f32>(ActiveScene.PostProcess.Advanced.SkyLightSampleCount),
+        static_cast<f32>(Ibl.FinishedRefreshes),
         static_cast<f32>(ActiveScene.Objects.size()),
         static_cast<f32>(ActiveScene.LocalLights.size()),
         ProbeGi.Active ? 1.0f : 0.0f,
@@ -285,11 +283,11 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
 
 void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
     LastStats.ReflectionProbes = static_cast<u32>(Probes.CpuProbes.size());
+    LastStats.ReflectionProbeCaptures = Probes.CapturesDone;
     if (!Probes.Capture.Active) {
         return;
     }
     LastStats.ReflectionProbeCaptured = true;
-    LastStats.ReflectionProbeCaptures = Probes.CapturesDone;
 
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
         const u32 FaceGlobalsBindless = Probes.FaceGlobals[Face].GetBindlessIndex(F.RingSlot);

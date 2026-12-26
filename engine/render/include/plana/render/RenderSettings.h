@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,16 @@ enum class VisualizationMode : u32 {
     ScreenReflections = interop::VisualizationModeScreenReflections,
 };
 
+struct RenderSkyAtmosphereSettings {
+    f32 HazeScale = 1.0f;
+    f32 GroundHeightM = 0.0f;
+
+    [[nodiscard]] bool operator==(const RenderSkyAtmosphereSettings&) const = default;
+};
+
 struct RenderEnvironmentSettings {
+    // Draws the sky from the air and the sun in place of the colors or the texture below.
+    std::optional<RenderSkyAtmosphereSettings> SkyAtmosphere;
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};
     core::Vec3 SkyHorizonColor{0.58f, 0.74f, 0.94f};
     core::Vec3 GroundColor{0.14f, 0.13f, 0.12f};
@@ -68,6 +78,8 @@ struct RenderEnvironmentSettings {
     f32 ShadowCascadeSplitBlend = 0.65f;
     u32 ShadowMapResolution = 2048;
     f32 ContactShadowLengthM = 0.0f;
+
+    [[nodiscard]] bool operator==(const RenderEnvironmentSettings&) const = default;
 };
 
 struct RenderDepthOfFieldSettings {
@@ -140,6 +152,8 @@ struct RenderGiSettings {
     bool Enabled = true;
     u32 ProbesPerFrame = 2048;
     f32 HistoryWeight = 0.98f;
+
+    [[nodiscard]] bool operator==(const RenderGiSettings&) const = default;
 };
 
 struct RenderScreenEffectSettings {
@@ -187,6 +201,8 @@ struct RenderAdvancedSettings {
     u32 SkyGradientCubeResolution = 128;
     u32 SkyPanoramaCubeResolution = 1024;
     u32 SkyLightSampleCount = 64;
+
+    [[nodiscard]] bool operator==(const RenderAdvancedSettings&) const = default;
 };
 
 struct RenderToneCurveSettings {

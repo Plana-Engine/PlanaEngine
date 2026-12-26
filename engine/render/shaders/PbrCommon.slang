@@ -422,6 +422,12 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL * Surface.ClearcoatHighlightShare) * Radiance;
 }
 
+// Keeps the few very bright texels of a sky texture from showing as dots. The atmosphere has none.
+public float3 LargestSkyRadiance(uint SkyTableBindless, float InTexture) {
+    const float Largest = (SkyTableBindless != 0xFFFFFFFFu) ? 65504.0 : InTexture;
+    return float3(Largest, Largest, Largest);
+}
+
 public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool SunLit,
                                     float3 ZenithColor, float3 HorizonColor, float3 GroundColor) {
     float3 V = normalize(Direction);
@@ -438,6 +444,27 @@ public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool 
     float DownFactor = saturate(-V.y);
     float3 Lower = lerp(HorizonColor * 0.65, GroundColor, pow(DownFactor, 0.45));
     return (V.y >= 0.0) ? Upper : lerp(Upper, Lower, smoothstep(0.0, 0.12, DownFactor));
+}
+
+public float3 CubeFaceUvToDirection(uint FaceIndex, float2 Uv) {
+    float U = Uv.x * 2.0 - 1.0;
+    float V = Uv.y * 2.0 - 1.0;
+    if (FaceIndex == 0u) {
+        return normalize(float3(1.0, -V, -U));
+    }
+    if (FaceIndex == 1u) {
+        return normalize(float3(-1.0, -V, U));
+    }
+    if (FaceIndex == 2u) {
+        return normalize(float3(U, 1.0, V));
+    }
+    if (FaceIndex == 3u) {
+        return normalize(float3(U, -1.0, -V));
+    }
+    if (FaceIndex == 4u) {
+        return normalize(float3(U, -V, 1.0));
+    }
+    return normalize(float3(-U, -V, -1.0));
 }
 
 // Two unit directions across a unit axis, for particles laid out around their effect's forward.

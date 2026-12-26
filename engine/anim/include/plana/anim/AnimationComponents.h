@@ -106,37 +106,15 @@ struct AnimationRagdollPoseRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct FootPlacementComponent {
-    bool Enabled = true;
-    f32 RayUpMarginM = 0.48f;
-    f32 RayDownMarginM = 0.55f;
-    f32 SoleHeightM = 0.045f;
-    f32 MaxPelvisDropM = 0.38f;
-    f32 MaxPelvisRaiseM = 0.25f;
-    f32 PelvisInterpPerSec = 14.0f;
-    f32 MaxSpeedMps = 7.5f;
-    f32 BlendOutPerSec = 10.0f;
-
-    f32 GroundHalfLifeSec = 0.04f;
-    f32 SlopeHalfLifeSec = 0.01f;
-    f32 MaxSlopeProbeSpeedMps = 3.6f;
-    f32 StraightLegRatio = 0.975f;
-    f32 PelvisDropMarginM = 0.17f;
-    f32 PelvisHalfLifeSec = 0.06f;
-    f32 PelvisRiseHalfLifeSec = 0.12f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 struct FootPlacementRuntimeComponent {
     using WriteKey = gameplay::GameplayWriteKey;
-    using RuntimeOf = FootPlacementComponent;
+    using RuntimeOf = AnimationGraphPlayerComponent;
 
     bool Active = false;
     f32 Weight = 0.0f;
     f32 PelvisHeightOffsetM = 0.0f;
-    core::Vec3 LeftFootTargetModelM{0.0f, 0.0f, 0.0f};
-    core::Vec3 RightFootTargetModelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 LeftFootGroundModelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 RightFootGroundModelM{0.0f, 0.0f, 0.0f};
     core::Vec3 LeftFootModelNormal = core::Axis::Up;
     core::Vec3 RightFootModelNormal = core::Axis::Up;
 

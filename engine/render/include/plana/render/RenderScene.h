@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/asset/SeaShoreMap.h"
+#include "plana/asset/WaterFlowMap.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
 #include "plana/core/StringId.h"
@@ -90,6 +92,9 @@ struct RenderObject {
     // Objects with the same value are parts of one character; none means the object stands alone.
     std::optional<u64> CharacterEntityId;
 
+    // The water of RenderScene::Sea, drawn on a grid around the camera instead of a mesh.
+    bool IsSea = false;
+
     bool HasFaceFrame = false;
     core::WorldPosition64 FaceCenterWorld{0.0, 0.0, 0.0};
     core::Vec3 FaceForward = core::Axis::Forward;
@@ -113,6 +118,8 @@ struct RenderObject {
         const core::Mat4 EntityMatrix = core::ComposeTransform(CameraRelativePosition, PreviousRotation, PreviousScale);
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
+
+    [[nodiscard]] bool operator==(const RenderObject&) const = default;
 };
 
 struct BonePaletteSlice {
@@ -163,6 +170,8 @@ struct RenderLocalLight {
     // Glowing area of the mesh the light shines from; 0 without such a mesh.
     f32 SourceAreaM2 = 0.0f;
     u64 EntityId = 0;
+
+    [[nodiscard]] bool operator==(const RenderLocalLight&) const = default;
 };
 
 struct RenderDecal {
@@ -180,6 +189,9 @@ struct RenderDecal {
     f32 CosFadeStart = 0.5f;
     f32 CosFadeEnd = 0.17f;
     i32 SortOrder = 0;
+    // With banks the decal is their box, looking down with Up along -Z of the map, and wets everything up to their
+    // height, whichever way it faces.
+    std::shared_ptr<const asset::RiverBanks> Banks;
 };
 
 inline constexpr usize RenderParticleCurveMaxKeys = 8;
@@ -287,12 +299,47 @@ struct RenderWaterStep {
     std::vector<RenderWaterContact> Contacts;
 };
 
+struct RenderSeaPoint {
+    core::Vec3 OffsetM{0.0f, 0.0f, 0.0f};  // of the water that rests at this place
+    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
+    core::Vec2 Slope{0.0f, 0.0f};
+    f32 Foam = 0.0f;
+};
+
+// A square of waves that repeats over the whole sea, along the x and z of the object that is the sea.
+struct RenderSeaPatch {
+    static constexpr u32 Cells = 128;
+
+    f32 SizeM = 0.0f;
+    std::vector<RenderSeaPoint> Points;
+};
+
+inline constexpr usize RenderSeaPatchCount = 3;
+
+// The beach the waves of the sea run up.
+struct RenderSeaShore {
+    std::shared_ptr<const asset::SeaShoreMap> Map;
+    core::WorldPosition64 WorldPosition{};  // of the terrain it was baked over
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    f32 WaveHeightM = 0.0f;
+    f32 WavePeriodSec = 1.0f;
+};
+
+struct RenderSea {
+    f64 TimeSec = 0.0;
+    core::Vec2 HalfExtentsXzM{0.0f, 0.0f};
+    std::array<RenderSeaPatch, RenderSeaPatchCount> Patches;
+    std::optional<RenderSeaShore> Shore;
+};
+
 struct RenderReflectionProbe {
     u64 EntityId = 0;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
+
+    [[nodiscard]] bool operator==(const RenderReflectionProbe&) const = default;
 };
 
 struct RenderGiVolume {
@@ -333,6 +380,7 @@ struct RenderScene {
     std::vector<RenderParticleStep> ParticleSteps;
     u64 ParticleFrame = 0;
     std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
+    std::optional<RenderSea> Sea;
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 
     [[nodiscard]] std::span<const core::Mat4> GetBoneMatrices() const noexcept {

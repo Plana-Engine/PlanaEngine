@@ -1,0 +1,348 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "waterfall",
+  "entities": [
+    {
+      "name": "Waterfall",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Fall",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/water_showcase/simulated_fall.material.json",
+          "shader_params": [1, 0, 1, 0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "game://models/water_showcase/simulated_fall.glb/mesh_0"
+        }
+      }
+    },
+    {
+      "name": "Pool",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/water_showcase/water_pool.material.json",
+          "shader_params": [1, 1, 1, 1]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "game://models/water_showcase/pool.glb/mesh_0"
+        }
+      }
+    },
+    {
+      "name": "Stream",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "River": {
+          "flow": "game://water/water_showcase/stream.water.json"
+        },
+        "WaterSplash": {
+          "min_drop_speed_mps": 1.0,
+          "prefab": "game://prefabs/water_showcase/drop_splash.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "FallFoot2",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_2.particle.json"
+        },
+        "Transform": {
+          "position": [0.237, 0.0, 0.592],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot2b",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_4.particle.json"
+        },
+        "Transform": {
+          "position": [0.337, 0.0, 0.422],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot3",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_3.particle.json"
+        },
+        "Transform": {
+          "position": [-0.033, 0.0, 0.634],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot3b",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_0.particle.json"
+        },
+        "Transform": {
+          "position": [0.067, 0.0, 0.464],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot4",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_4.particle.json"
+        },
+        "Transform": {
+          "position": [-0.302, 0.0, 0.656],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot4b",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_1.particle.json"
+        },
+        "Transform": {
+          "position": [-0.202, 0.0, 0.486],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot5",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_0.particle.json"
+        },
+        "Transform": {
+          "position": [-0.59, 0.0, 0.616],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot5b",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_2.particle.json"
+        },
+        "Transform": {
+          "position": [-0.49, 0.0, 0.446],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot6",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_1.particle.json"
+        },
+        "Transform": {
+          "position": [-0.845, 0.0, 0.524],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FallFoot6b",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/fall_foot_3.particle.json"
+        },
+        "Transform": {
+          "position": [-0.745, 0.0, 0.354],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Lip0",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip.particle.json"
+        },
+        "Transform": {
+          "position": [-0.86, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Lip1",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip.particle.json"
+        },
+        "Transform": {
+          "position": [-0.576, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Lip2",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip.particle.json"
+        },
+        "Transform": {
+          "position": [-0.292, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Lip3",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip.particle.json"
+        },
+        "Transform": {
+          "position": [-0.008, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Lip4",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip.particle.json"
+        },
+        "Transform": {
+          "position": [0.276, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Lip5",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip.particle.json"
+        },
+        "Transform": {
+          "position": [0.56, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "LipEdge0",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip_edge.particle.json"
+        },
+        "Transform": {
+          "position": [-1.04, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "LipEdge1",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/lip_edge.particle.json"
+        },
+        "Transform": {
+          "position": [0.72, 2.1, 2.16],
+          "rotation": [-15, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Haze",
+      "components": {
+        "ChildOf": {
+          "parent": "Waterfall"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/water_showcase/hanging_mist.particle.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.45, 0.1],
+          "rotation": [90, 0, 0]
+        }
+      }
+    }
+  ]
+}

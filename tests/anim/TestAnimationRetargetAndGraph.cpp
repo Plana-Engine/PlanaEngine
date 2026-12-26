@@ -357,6 +357,45 @@ TEST_CASE("A walking character sends footsteps and carries what is attached to i
     );
 }
 
+TEST_CASE("Retargeted hips travel as far as the legs are long, however high the hips joint sits", "[anim][retarget]") {
+    using namespace plana;
+    using enum asset::HumanoidBoneId;
+
+    const auto MakeSkeleton = [](u64 Hash, f32 HipsHeightM, f32 LegLengthM) {
+        asset::SkeletonAssetData Skeleton{};
+        Skeleton.ContentHash = core::Uuid{Hash, Hash};
+        const auto AddJoint = [&](const char* Name, i32 Parent, f32 HeightOverParentM) {
+            Skeleton.Joints.push_back(
+                asset::SkeletonJointDescription{
+                    .Name = Name,
+                    .ParentIndex = Parent,
+                    .BindTranslation = core::Vec3{0.0f, HeightOverParentM, 0.0f},
+                }
+            );
+        };
+        AddJoint("Hips", -1, HipsHeightM);
+        AddJoint("Thigh", 0, LegLengthM - HipsHeightM);
+        AddJoint("Calf", 1, -LegLengthM * 0.5f);
+        AddJoint("Foot", 2, -LegLengthM * 0.5f);
+        return Skeleton;
+    };
+    const auto MakeAvatar = [](f32 HipsHeightM) {
+        asset::HumanoidAvatarData Avatar{};
+        Avatar.ReferenceHipsHeightM = HipsHeightM;
+        i32 Joint = 0;
+        for (const asset::HumanoidBoneId Bone : {Hips, LeftUpperLeg, LeftLowerLeg, LeftFoot}) {
+            Avatar.Bones[static_cast<usize>(Bone)].JointIndex = Joint++;
+        }
+        return Avatar;
+    };
+    const asset::SkeletonAssetData Source = MakeSkeleton(1u, 0.88f, 0.8f);
+    const asset::SkeletonAssetData Target = MakeSkeleton(2u, 1.1f, 0.84f);
+    const asset::HumanoidAvatarData SourceAvatar = MakeAvatar(0.88f);
+    const asset::HumanoidAvatarData TargetAvatar = MakeAvatar(1.1f);
+    const anim::RetargetRigPair Pair = anim::BuildRetargetRigPair(&Source, SourceAvatar, Target, TargetAvatar);
+    CHECK(Pair.LegLengthScale == Catch::Approx(0.84f / 0.8f));
+}
+
 TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleton", "[anim][retarget]") {
     using namespace plana;
 
@@ -707,16 +746,12 @@ TEST_CASE("A saved humanoid holds its settings, an inspected one also its runtim
     const world::EntityId Hero = Showcase.Hero;
     const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::Saved);
     REQUIRE(SavedHero.Contains("components"));
-    REQUIRE(SavedHero["components"].Contains("FootPlacement"));
-    CHECK(SavedHero["components"]["FootPlacement"].Contains("sole_height_m"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("active"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("left_foot_target_model_m"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("weight"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("pelvis_height_offset_m"));
+    REQUIRE(SavedHero["components"].Contains("AnimationGraphPlayer"));
+    CHECK(SavedHero["components"]["AnimationGraphPlayer"].Contains("graph"));
 
     const core::Json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::All);
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("active"));
-    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model_m"));
+    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_ground_model_m"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
     agent::EditorCommandRegistry Commands(Engine);
@@ -865,7 +900,20 @@ TEST_CASE("A clip that turns the hips turns the entity instead, also under a sca
             .Looping = false
         }
     );
-    WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
+    REQUIRE(Engine.StepFrames(62) == 62ULL);
+    const core::Vec3 TurnForward = WorldRef.Get<world::TransformComponent>(TurnEntity).Rotation * core::Axis::Forward;
+    CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
+    CHECK(std::abs(TurnForward.z) < 0.08f);
+    const auto TurnModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), TurnEntity);
+    REQUIRE(TurnModelMatrices.size() == 2u);
+    CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.94f).margin(0.02f));
+    // The entity turned, so the hips no longer turn inside it.
+    const core::Quat HipsRotation = core::ExtractRotation(TurnModelMatrices[1]);
+    const core::Quat UnturnedHips = core::ExtractRotation(TurnModelMatrices[0]) * StartLocalRotation;
+    CHECK(std::abs(glm::dot(HipsRotation, UnturnedHips)) == Catch::Approx(1.0f).margin(1e-3f));
+
+    WorldRef.Remove<anim::AnimationClipPlayerComponent>(TurnEntity);
+    WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(TurnEntity);
     {
         const test::ScopedTestSystem PinPelvis(
             Engine,
@@ -882,18 +930,9 @@ TEST_CASE("A clip that turns the hips turns the entity instead, also under a sca
                 },
             }
         );
-        REQUIRE(Engine.StepFrames(62) == 62ULL);
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
     }
-    const core::Vec3 TurnForward = WorldRef.Get<world::TransformComponent>(TurnEntity).Rotation * core::Axis::Forward;
-    CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
-    CHECK(std::abs(TurnForward.z) < 0.08f);
-    const auto TurnModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), TurnEntity);
-    REQUIRE(TurnModelMatrices.size() == 2u);
-    CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
-    // The entity turned, so the hips no longer turn inside it.
-    const core::Quat HipsRotation = core::ExtractRotation(TurnModelMatrices[1]);
-    const core::Quat UnturnedHips = core::ExtractRotation(TurnModelMatrices[0]) * StartLocalRotation;
-    CHECK(std::abs(glm::dot(HipsRotation, UnturnedHips)) == Catch::Approx(1.0f).margin(1e-3f));
+    CHECK(anim::FindModelSpaceMatrices(WorldRef, TurnEntity)[1][3].y == Catch::Approx(0.74f).margin(0.02f));
     REQUIRE(WorldRef.IsAlive(TurnEntity));
     WorldRef.Despawn(TurnEntity);
 }

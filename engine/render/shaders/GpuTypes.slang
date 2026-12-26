@@ -37,6 +37,34 @@ static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 // Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
 static const f32 PointShadowGuardTexels = 5.0f;
 
+// The air of the Earth (S. Hillaire, EGSR 2020), in kilometers. The colors of the Rayleigh scattering and the ozone
+// are averages over the wavelengths that each channel sees. The usual values are those of 680, 550 and 440 nm, which
+// make the light after sunset twice as red as a sum over the whole spectrum does.
+static const f32 GroundRadiusKm = 6360.0f;
+static const f32 AtmosphereRadiusKm = 6460.0f;
+inline Vec3 RayleighScatteringPerKm() {
+    return {0.007246f, 0.013763f, 0.032528f};
+}
+static const f32 RayleighHeightKm = 8.0f;
+static const f32 MieScatteringPerKm = 0.003996f;
+static const f32 MieExtinctionPerKm = 0.00444f;
+static const f32 MieHeightKm = 1.2f;
+inline Vec3 OzoneAbsorptionPerKm() {
+    return {0.002452f, 0.001787f, 0.0f};
+}
+static const f32 OzoneCenterKm = 25.0f;
+static const f32 OzoneHalfWidthKm = 15.0f;
+// The tables and the sky cube hold the light of a sun this strong. Half floats would show steps in the light after
+// sunset for a sun of 1.
+static const f32 SkyTableLight = 1024.0f;
+static const u32 SkyTableWidth = 200u;
+static const u32 SkyTableHeight = 100u;
+// The air in front of things: directions like in the sky table, once per distance, side by side.
+static const u32 AirTableWidth = 32u;
+static const u32 AirTableHeight = 48u;
+static const u32 AirTableSlices = 32u;
+static const f32 AirTableReachKm = 32.0f;
+
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
 static const u32 ParticleFlagRibbon = 4u;
@@ -74,6 +102,31 @@ static const f32 WaterRippleSpeedMps = 0.75f;
 static const f32 WaterRippleSmoothing = 0.03f; // calms waves too short for the cells
 static const f32 WaterContactStrength = 0.35f;
 
+// The waves of the sea: patches of water that repeat, each finer than the one before.
+static const u32 SeaPatchCount = 3u;
+static const u32 SeaPatchCells = 128u;
+// The grid the sea is drawn on: circles around the camera, wider apart the farther away they are. Most spokes lie where
+// the camera looks.
+static const u32 SeaGridCircles = 432u;
+static const u32 SeaGridSpokes = 512u;
+
+// How the waves come ashore. Places are on the sea, along its x and z.
+struct GpuSeaShore {
+    u32 GroundBindless = InvalidBindlessIndex;
+    u32 LowerLevelBindless = InvalidBindlessIndex; // SeaShoreArrival of the baked levels around the sea's
+    u32 HigherLevelBindless = InvalidBindlessIndex;
+    f32 LevelBlend = 0.0f;
+    f32 LevelM = 0.0f; // of the still water over the terrain of the beach
+    Vec2 OriginM = {0.0f, 0.0f}; // of that terrain
+    Vec2 AxisX = {1.0f, 0.0f};
+    Vec2 MinM = {0.0f, 0.0f}; // on the terrain
+    Vec2 SizeM = {1.0f, 1.0f};
+    f32 WaveHeightM = 0.0f;
+    f32 PeriodSec = 1.0f;
+    i32 WaveNumber = 0; // of the wave that came ashore first, and how long ago it did
+    f32 TimeInWaveSec = 0.0f;
+};
+
 static const u32 LocalExposureTilesX = 32u;
 static const u32 LocalExposureTilesY = 18u;
 static const u32 LocalExposureSlices = 32u;
@@ -104,6 +157,10 @@ struct GpuMaterialData {
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
     u32 ToonControlBindlessIndex = InvalidBindlessIndex;
+    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's custom_mask_texture
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
     Vec4 SkinUnderFabric = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
@@ -256,6 +313,12 @@ struct GpuSceneGlobals {
     u32 InstanceBufferBindless = InvalidBindlessIndex;
     u32 WaterRippleBindless = InvalidBindlessIndex;
     Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
+    Array<u32, SeaPatchCount> SeaWavesBindless = {InvalidBindlessIndex, InvalidBindlessIndex, InvalidBindlessIndex};
+    Vec3 SeaPatchSizesM = {1.0f, 1.0f, 1.0f};
+    f32 SeaLevelY = 0.0f; // of the still water, camera-relative
+    Vec2 SeaAxisX = {1.0f, 0.0f}; // where the x of the sea points, along x and z of the world
+    Vec2 SeaOrigin = {0.0f, 0.0f}; // camera-relative x and z
+    GpuSeaShore SeaShore;
     u32 SunVisibilityBindless = InvalidBindlessIndex;
     // Turns nits into the units of the lights and the HDR image.
     f32 CameraExposure = 1.0f;
@@ -268,6 +331,10 @@ struct GpuSceneGlobals {
     // Images of the visible surfaces: the light of the probes, and how much of the panels' light arrives.
     u32 GiLookupBindless = InvalidBindlessIndex;
     u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    // The light of the whole sky from the camera, or none without an atmosphere.
+    u32 SkyTableBindless = InvalidBindlessIndex;
+    u32 AirTableBindless = InvalidBindlessIndex;
+    f32 CameraRadiusKm = GroundRadiusKm;
     u32 PanelSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
@@ -332,7 +399,7 @@ struct GpuLocalLight {
 
 struct GpuDecal {
     Vec4 RightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 Up = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 UpAndBanks = {0.0f, 1.0f, 0.0f, 0.0f}; // w: bindless index + 1 of asset::RiverBanks heights; 0 for others
     Vec4 Forward = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 CenterAndWetness = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ColorAndOpacity = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -435,6 +502,28 @@ struct DeformPushConstants {
     u32 ActiveMorphCount = 0;
 };
 
+struct GpuSeaPoint {
+    Vec3 OffsetM = {0.0f, 0.0f, 0.0f}; // of the water that rests at this place
+    f32 Reserved0 = 0.0f;
+    Vec3 VelocityMps = {0.0f, 0.0f, 0.0f};
+    f32 Reserved1 = 0.0f;
+};
+
+struct SeaMeshPushConstants {
+    u32 VertexBufferBindless = InvalidBindlessIndex;
+    u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
+    u32 PointBufferBindless = InvalidBindlessIndex; // the patches one after the other
+    u32 OutputVertexBase = 0;
+    u32 DeformedVertexBase = 0;
+    f32 SinceLastFrameSec = 0.0f;
+    Vec2 HalfExtentsM = {0.0f, 0.0f};
+    Vec2 GridCenterM = {0.0f, 0.0f}; // x and z on the sea
+    f32 FirstCircleM = 0.5f;
+    f32 ViewAngleRad = 0.0f; // from the x of the sea toward its z
+    Vec3 PatchSizesM = {1.0f, 1.0f, 1.0f};
+    GpuSeaShore Shore;
+};
+
 struct IblBakePushConstants {
     Vec4 SunDirectionAndRoughness = {0.55f, 0.80f, 0.65f, 0.0f};
     Vec4 ZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
@@ -448,11 +537,24 @@ struct IblBakePushConstants {
     f32 SkyYawRadians = 0.0f;
     u32 PanoramaCubeDimension = 0;
     u32 SunLit = 0;
+    u32 SkyTableBindless = InvalidBindlessIndex;
+};
+
+struct SkyAtmospherePushConstants {
+    Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 GroundColor = {0.14f, 0.13f, 0.12f, 1.0f};
+    f32 HazeScale = 1.0f;
+    f32 CameraRadiusKm = GroundRadiusKm;
+    u32 TransmittanceBindless = InvalidBindlessIndex;
+    u32 MultiScatteringBindless = InvalidBindlessIndex;
+    u32 SkyTableBindless = InvalidBindlessIndex;
+    u32 AirTableBindless = InvalidBindlessIndex;
+    u32 FaceIndex = 0;
 };
 
 struct SkyboxPushConstants {
     u32 GlobalsBufferBindless = 0;
-    u32 Reserved0 = 0;
+    u32 ShowsSunDisc = 0;
     u32 Reserved1 = 0;
     u32 Reserved2 = 0;
 };

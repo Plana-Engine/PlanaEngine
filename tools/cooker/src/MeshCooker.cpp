@@ -475,7 +475,11 @@ void AppendSimplifiedLods(
     // The error also counts normals that turn and texture coordinates that shift. It is relative to the longest side of
     // the mesh, so a shift by the whole range of the coordinates counts as much as one by that side.
     constexpr f32 NormalWeight = 0.5f;
-    const f32 UvWeight = 1.0f / std::max(LongestUvRange(Vertices), 1e-6f);
+    // A flat color often puts every vertex on one texel. No shift shows there, and a weight would only blow up rounding
+    // errors until they stop the simplifier.
+    constexpr f32 OneTexelUv = 1.0f / 8192.0f;
+    const f32 UvRange = LongestUvRange(Vertices);
+    const f32 UvWeight = UvRange > OneTexelUv ? 1.0f / UvRange : 0.0f;
     const std::array<f32, 9> AttributeWeights =
         {NormalWeight, NormalWeight, NormalWeight, 0.0f, 0.0f, 0.0f, 0.0f, UvWeight, UvWeight};
     static_assert(

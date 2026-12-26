@@ -1403,8 +1403,8 @@ TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[edi
     Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
 
-    // Rows are 24 px tall. With the Sky section closed they are Sky, the Add Fog button, Toon Shading, then one closed
-    // row per group, Skin first.
+    // Rows are 24 px tall. With the Sky section closed they are Sky, the Add Physical Sky and Add Fog
+    // buttons, Toon Shading, then one closed row per group, Skin first.
     const ui::UiNodeRect List = Test.Node("env_mixer_rows");
     const auto OnRow = [&](f32 Row, f32 Part) {
         return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * Row) + 12.0f};
@@ -1413,11 +1413,11 @@ TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[edi
         return World.Get<render_extract::ToonComponent>(Sky).Skin.FirstShadeAmountRatio;
     };
     Test.Click(OnRow(0.0f, 0.2f));
-    Test.Click(OnRow(3.0f, 0.2f));
+    Test.Click(OnRow(4.0f, 0.2f));
     // Under it are the four colors and a closed Advanced row, whose first field is the amount. Its slider starts right
     // after the label (44% of the row).
-    Test.Click(OnRow(8.0f, 0.2f));
-    Test.Click(OnRow(9.0f, 0.48f));
+    Test.Click(OnRow(9.0f, 0.2f));
+    Test.Click(OnRow(10.0f, 0.48f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     const f32 Edited = AmountRatio();
     CHECK(Edited != Start);
@@ -1426,8 +1426,8 @@ TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[edi
     test::SaveTestImage("editor_env_mixer_group", Image);
 
     // Closed again, the same place holds the next group's row.
-    Test.Click(OnRow(3.0f, 0.2f));
-    Test.Click(OnRow(4.0f, 0.7f));
+    Test.Click(OnRow(4.0f, 0.2f));
+    Test.Click(OnRow(5.0f, 0.7f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(AmountRatio() == Edited);
 }
@@ -1779,7 +1779,7 @@ TEST_CASE("plana::editor Load Scene dialog shows a rendered picture of the scene
     const test::ScopedTemporaryDirectory GameRoot("plana_editor_scene_picture");
     std::filesystem::create_directories(GameRoot.Path / "scenes");
     std::filesystem::copy_file(
-        test::GetContentDirectory() / "scenes" / "lookdev_materials.scene.json",
+        test::GetContentDirectory() / "scenes" / "default_sandbox.scene.json",
         GameRoot.Path / "scenes" / "yard.scene.json"
     );
     ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());

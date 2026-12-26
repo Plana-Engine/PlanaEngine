@@ -75,7 +75,7 @@ struct Surface {
     const asset::SkeletonJointDescription& End =
         Child != Skeleton.Joints.end() ? *Child : Skeleton.Joints[static_cast<usize>(Last)];
     const core::Vec3 AlongM = PlaceM(End) - PlaceM(Skeleton.Joints[static_cast<usize>(First)]);
-    return -AlongM.y > 0.6f * glm::length(AlongM);
+    return glm::dot(AlongM, core::Axis::Up) < -0.6f * glm::length(AlongM);
 }
 
 // The strand of each joint, -1 for none. Hair and sleeves are left to the spring bones.
@@ -468,11 +468,8 @@ namespace {
             };
         }
     }
-    std::vector<asset::ClothUnderlayBinary> Underlay;
-    for (const auto& [Cell, Nearest] : NearestInCell) {
-        Underlay.push_back(Nearest);
-    }
-    return Underlay;
+    const auto Underlay = std::views::values(NearestInCell);
+    return {Underlay.begin(), Underlay.end()};
 }
 
 }  // namespace

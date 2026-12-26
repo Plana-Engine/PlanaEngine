@@ -142,7 +142,7 @@ void SimulateCloth(ClothSystemWorld& World) {
             const auto* const Spring = World.TryGet<anim::SpringBoneComponent>(Entity);
             const auto* const Transform = World.TryGet<world::GlobalTransformComponent>(Entity);
             const bool Simulates = Tuning.Enabled && Spring != nullptr && Spring->Enabled && Transform != nullptr &&
-                Cache.Avatar != nullptr && world::IsShown(World, Entity);
+                Cache.Avatar != nullptr && !Pose.LooksSmall && world::IsShown(World, Entity);
             Works.push_back({
                 .Solver = Simulates ? &FindSolver(Solvers, Cache.Skeleton, Cache.Avatar) : nullptr,
                 .Cloth = &Cache.Skeleton->Cloth,

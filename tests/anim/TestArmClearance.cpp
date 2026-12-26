@@ -1,7 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <optional>
 #include <vector>
 
 #include "plana/anim/HumanoidRetargeter.h"
@@ -91,10 +90,11 @@ struct HandPositions {
 
 }  // namespace
 
-TEST_CASE("A retargeted clip keeps the hands of a wide body outside it", "[anim][retarget]") {
+TEST_CASE("A retargeted clip keeps the hands of a wide body outside it and close to it", "[anim][retarget]") {
     constexpr f32 BodyRadiusM = 0.15f;
     const HandPositions Hands = PlayOn(MakeRig(2u, 0.12f, BodyRadiusM));
     CHECK(Hands.RightM.x >= BodyRadiusM + HandRadiusM - 0.002f);
+    CHECK(Hands.RightM.x < BodyRadiusM + HandRadiusM + 0.017f);
     CHECK(Hands.LeftM.x == Catch::Approx(-Hands.RightM.x).margin(1e-4));
     CHECK(Hands.RightM.z == Catch::Approx(0.0f).margin(1e-4));
 }
@@ -116,12 +116,12 @@ TEST_CASE("An arm that swings through a skirt under its shoulder is pushed witho
         .FlatEnds = true,
     });
     constexpr f32 StepRad = 0.02f;
-    std::optional<core::Vec3> LastM;
-    for (u32 Step = 0; Step < 100u; ++Step) {
+    core::Vec3 LastM = PlayOn(Target, -1.0f).RightM;
+    for (u32 Step = 1; Step < 100u; ++Step) {
         const f32 SwingRad = -1.0f + static_cast<f32>(Step) * StepRad;
         INFO("swing " << SwingRad);
         const core::Vec3 HandM = PlayOn(Target, SwingRad).RightM;
-        CHECK(glm::distance(HandM, LastM.value_or(HandM)) < 3.0f * StepRad * 2.0f * ArmM);
+        CHECK(glm::distance(HandM, LastM) < 3.0f * StepRad * 2.0f * ArmM);
         LastM = HandM;
     }
 }

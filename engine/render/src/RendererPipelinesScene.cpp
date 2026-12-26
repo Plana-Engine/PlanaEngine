@@ -18,6 +18,7 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
             "DeformMeshCS",
             &Shaders::DeformMeshCs
         ),
+        Stage("SeaMesh", "SeaMesh.slang", "ComputeMain", ShaderStage::Compute, "SeaMeshCS", &Shaders::SeaMeshCs),
         Stage(
             "CullInstances",
             "CullInstances.slang",
@@ -77,6 +78,54 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
         Stage("IblBake", "IblBake.slang", "VertexMain", ShaderStage::Vertex, "IblBakeVS", &Shaders::IblBakeVs),
         Stage("IblBake", "IblBake.slang", "FragmentMain", ShaderStage::Fragment, "IblBakeFS", &Shaders::IblBakeFs),
         Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "SkyTablesVS",
+            &Shaders::SkyTablesVs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "TransmittanceMain",
+            ShaderStage::Fragment,
+            "SkyTransmittanceFS",
+            &Shaders::SkyTransmittanceFs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "MultiScatteringMain",
+            ShaderStage::Fragment,
+            "SkyMultiScatteringFS",
+            &Shaders::SkyMultiScatteringFs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "SkyTableMain",
+            ShaderStage::Fragment,
+            "SkyTableFS",
+            &Shaders::SkyTableFs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "AirTableMain",
+            ShaderStage::Fragment,
+            "AirTableFS",
+            &Shaders::AirTableFs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "SkyCubeMain",
+            ShaderStage::Fragment,
+            "SkyCubeFS",
+            &Shaders::SkyCubeFs
+        ),
+        Stage(
             "ReflectionProbeCapture",
             "ReflectionProbeCapture.slang",
             "VertexMain",
@@ -97,38 +146,9 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
     };
 }
 
-std::vector<PipelineRecipe> ScenePipelineRecipes() {
-    using rhi::CullMode;
-    std::vector<PipelineRecipe> Out;
+namespace {
 
-    Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.DeformMeshCs,
-            .PushConstantBytes = sizeof(DeformPushConstants),
-            .DebugName = "DeformMeshPipeline",
-        };
-    }));
-    Out.push_back(Compute("GpuCullInstancesPipeline", &Pipes::CullPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.CullCs,
-            .PushConstantBytes = sizeof(CullPushConstants),
-            .DebugName = "GpuCullInstancesPipeline",
-        };
-    }));
-    Out.push_back(Compute("OcclusionCullPipeline", &Pipes::OcclusionCullPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.OcclusionCullCs,
-            .PushConstantBytes = sizeof(OcclusionCullPushConstants),
-            .DebugName = "OcclusionCullPipeline",
-        };
-    }));
-    Out.push_back(Compute("DepthPyramidBuildPipeline", &Pipes::DepthPyramidBuildPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.DepthPyramidBuildCs,
-            .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
-            .DebugName = "DepthPyramidBuildPipeline",
-        };
-    }));
+void AddShadowPipelines(std::vector<PipelineRecipe>& Out) {
     struct ShadowDraw {
         std::string_view Name;
         rhi::GraphicsPipelineHandle Pipes::* Slot;
@@ -188,7 +208,7 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
                 .DepthTestEnable = true,
                 .DepthWriteEnable = true,
                 .DepthCompare = rhi::CompareOp::LessOrEqual,
-                .Cull = CullMode::None,
+                .Cull = rhi::CullMode::None,
                 .DepthClampEnable = Draw.DepthClamp,
                 .DepthBiasEnable = true,
                 .DepthBiasConstantFactor = 1.25f,
@@ -206,6 +226,49 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             return Description;
         }));
     }
+}
+
+}  // namespace
+
+std::vector<PipelineRecipe> ScenePipelineRecipes() {
+    std::vector<PipelineRecipe> Out;
+
+    Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.DeformMeshCs,
+            .PushConstantBytes = sizeof(DeformPushConstants),
+            .DebugName = "DeformMeshPipeline",
+        };
+    }));
+    Out.push_back(Compute("SeaMeshPipeline", &Pipes::SeaMeshPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.SeaMeshCs,
+            .PushConstantBytes = sizeof(SeaMeshPushConstants),
+            .DebugName = "SeaMeshPipeline",
+        };
+    }));
+    Out.push_back(Compute("GpuCullInstancesPipeline", &Pipes::CullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.CullCs,
+            .PushConstantBytes = sizeof(CullPushConstants),
+            .DebugName = "GpuCullInstancesPipeline",
+        };
+    }));
+    Out.push_back(Compute("OcclusionCullPipeline", &Pipes::OcclusionCullPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.OcclusionCullCs,
+            .PushConstantBytes = sizeof(OcclusionCullPushConstants),
+            .DebugName = "OcclusionCullPipeline",
+        };
+    }));
+    Out.push_back(Compute("DepthPyramidBuildPipeline", &Pipes::DepthPyramidBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.DepthPyramidBuildCs,
+            .PushConstantBytes = sizeof(DepthPyramidBuildPushConstants),
+            .DebugName = "DepthPyramidBuildPipeline",
+        };
+    }));
+    AddShadowPipelines(Out);
     Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.IblBakeVs,
@@ -213,6 +276,51 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             rhi::Format::RGBA16Float,
             sizeof(IblBakePushConstants),
             "IblCubeBakePipeline"
+        );
+    }));
+    Out.push_back(Graphics("SkyTransmittancePipeline", &Pipes::SkyTransmittancePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.SkyTransmittanceFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "SkyTransmittancePipeline"
+        );
+    }));
+    Out.push_back(Graphics("SkyMultiScatteringPipeline", &Pipes::SkyMultiScatteringPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.SkyMultiScatteringFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "SkyMultiScatteringPipeline"
+        );
+    }));
+    Out.push_back(Graphics("SkyTablePipeline", &Pipes::SkyTablePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.SkyTableFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "SkyTablePipeline"
+        );
+    }));
+    Out.push_back(Graphics("AirTablePipeline", &Pipes::AirTablePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.AirTableFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "AirTablePipeline"
+        );
+    }));
+    Out.push_back(Graphics("SkyCubePipeline", &Pipes::SkyCubePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.SkyCubeFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "SkyCubePipeline"
         );
     }));
     Out.push_back(Graphics("IblBrdfLutPipeline", &Pipes::IblBrdfLutPipeline, [](const Shaders& S) {
@@ -244,7 +352,7 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             .DepthTestEnable = true,
             .DepthWriteEnable = false,
             .DepthCompare = rhi::CompareOp::LessOrEqual,
-            .Cull = CullMode::None,
+            .Cull = rhi::CullMode::None,
             .PushConstantBytes = sizeof(SkyboxPushConstants),
             .DebugName = "HdrSkyboxPipeline",
         };

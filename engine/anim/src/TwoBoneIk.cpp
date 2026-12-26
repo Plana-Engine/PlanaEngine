@@ -44,20 +44,14 @@ public:
     SkeletonPoseEdit(
         const asset::SkeletonAssetData& InSkeleton,
         std::vector<JointLocalTransform>& InOutLocalPoses,
-        std::vector<core::Mat4>& InOutModelMatrices,
-        std::vector<core::Mat4>& InOutSkinningMatrices
+        std::vector<core::Mat4>& InOutModelMatrices
     )
         : Skeleton(InSkeleton)
         , LocalPoses(InOutLocalPoses)
-        , ModelMatrices(InOutModelMatrices)
-        , SkinningMatrices(InOutSkinningMatrices) {
+        , ModelMatrices(InOutModelMatrices) {
         if (ModelMatrices.size() < Skeleton.Joints.size()) {
-            RefreshMatrices();
+            ComputeModelMatrices(Skeleton, LocalPoses, ModelMatrices);
         }
-    }
-
-    void RefreshMatrices() {
-        ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, ModelMatrices, SkinningMatrices);
     }
 
     [[nodiscard]] core::Vec3 ModelPosition(usize Joint) const {
@@ -77,16 +71,31 @@ public:
     }
 
     void BlendLocalRotation(usize Joint, const core::Quat& Goal, f32 Weight) {
-        LocalPoses[Joint].Rotation = core::SlerpShortest(LocalPoses[Joint].Rotation, Goal, Weight);
-        RefreshMatrices();
+        SetLocalRotation(Joint, core::SlerpShortest(LocalPoses[Joint].Rotation, Goal, Weight));
+    }
+
+    // Every joint below this one comes later in the list and has a parent at or after it.
+    void SetLocalRotation(usize Joint, const core::Quat& Rotation) {
+        LocalPoses[Joint].Rotation = Rotation;
+        UpdateModelMatrix(Joint);
+        for (usize Later = Joint + 1; Later < Skeleton.Joints.size(); ++Later) {
+            if (std::cmp_greater_equal(Skeleton.Joints[Later].ParentIndex, Joint)) {
+                UpdateModelMatrix(Later);
+            }
+        }
     }
 
     const asset::SkeletonAssetData& Skeleton;
     std::vector<JointLocalTransform>& LocalPoses;
 
 private:
+    void UpdateModelMatrix(usize Joint) {
+        const i32 Parent = Skeleton.Joints[Joint].ParentIndex;
+        const core::Mat4 Local = LocalPoses[Joint].ToMatrix();
+        ModelMatrices[Joint] = Parent < 0 ? Local : ModelMatrices[static_cast<usize>(Parent)] * Local;
+    }
+
     std::vector<core::Mat4>& ModelMatrices;
-    std::vector<core::Mat4>& SkinningMatrices;
 };
 
 [[nodiscard]] f32 InteriorAngleRad(f32 LengthAb, f32 LengthBc, f32 LengthAc) {
@@ -223,9 +232,7 @@ struct LookAtAim {
 
 void TurnInModelSpace(SkeletonPoseEdit& Pose, i32 Joint, const core::Quat& ModelTurn) {
     const auto Index = static_cast<usize>(Joint);
-    Pose.LocalPoses[Index].Rotation =
-        Pose.ToLocalRotation(Index, glm::normalize(ModelTurn * Pose.ModelRotation(Index)));
-    Pose.RefreshMatrices();
+    Pose.SetLocalRotation(Index, Pose.ToLocalRotation(Index, glm::normalize(ModelTurn * Pose.ModelRotation(Index))));
 }
 
 }  // namespace
@@ -252,28 +259,32 @@ void ComputeModelMatrices(
     }
 }
 
+void ComputeSkinningMatrices(
+    const asset::SkeletonAssetData& Skeleton,
+    std::span<const core::Mat4> ModelMatrices,
+    std::vector<core::Mat4>& OutSkinningMatrices
+) {
+    const usize JointCount = Skeleton.Joints.size();
+    OutSkinningMatrices.resize(JointCount, core::Mat4{1.0f});
+    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
+        OutSkinningMatrices[JIndex] = ModelMatrices[JIndex] * Skeleton.Joints[JIndex].InverseBindMatrix;
+    }
+}
+
 void ComputeModelAndSkinningMatrices(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const JointLocalTransform> LocalPoses,
     std::vector<core::Mat4>& OutModelMatrices,
     std::vector<core::Mat4>& OutSkinningMatrices
 ) {
-    const usize JointCount = Skeleton.Joints.size();
     ComputeModelMatrices(Skeleton, LocalPoses, OutModelMatrices);
-    OutSkinningMatrices.resize(JointCount, core::Mat4{1.0f});
-    if (LocalPoses.size() < JointCount) {
-        return;
-    }
-    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        OutSkinningMatrices[JIndex] = OutModelMatrices[JIndex] * Skeleton.Joints[JIndex].InverseBindMatrix;
-    }
+    ComputeSkinningMatrices(Skeleton, OutModelMatrices, OutSkinningMatrices);
 }
 
 void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
     const TwoBoneIkTarget& Target
 ) {
     const usize JointCount = Skeleton.Joints.size();
@@ -288,7 +299,7 @@ void SolveTwoBoneIk(
     const auto RootIndex = static_cast<usize>(Target.RootJointIndex);
     const auto MidIndex = static_cast<usize>(Target.MidJointIndex);
     const auto EndIndex = static_cast<usize>(Target.EndJointIndex);
-    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
+    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices);
     const core::Quat AnimatedEndRotation = Pose.ModelRotation(EndIndex);
     const core::Vec3 Root = Pose.ModelPosition(RootIndex);
     const core::Vec3 Mid = Pose.ModelPosition(MidIndex);
@@ -336,7 +347,6 @@ void SolveLookAtIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
     const LookAtIkTarget& Target
 ) {
     const usize JointCount = Skeleton.Joints.size();
@@ -345,7 +355,7 @@ void SolveLookAtIk(
         return;
     }
 
-    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
+    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices);
     const auto HeadIndex = static_cast<usize>(Target.HeadJointIndex);
     const core::Vec3 ToTarget = Target.TargetModelPosition - Pose.ModelPosition(HeadIndex);
     const f32 Distance = glm::length(ToTarget);

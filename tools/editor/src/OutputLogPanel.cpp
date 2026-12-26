@@ -23,16 +23,10 @@ const core::TypeDescriptor& EditorOutputLogResource::DescribeType() {
 }
 
 ShellPanel OutputLogPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.output_log_clear"_id,
-        "editor.output_log_pick"_id,
-        "editor.output_log_problems"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/output_log.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorOutputLogResource>,
-        .Actions = Actions,
     };
 }
 
@@ -70,17 +64,17 @@ void OutputLogPanel::ShowDetail(std::string Text) {
     State.Detail = std::move(Text);
 }
 
-bool OutputLogPanel::RunAction(const ui::UiRequestedAction& Action) {
+void OutputLogPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.output_log_clear"_id) {
         ClearedAfter = Editor.RuntimePtr->GetLogHistory().GetLastSequence();
         ShownSequence.reset();
         ShowDetail({});
-        return true;
+        return;
     }
     if (Action.Action == "editor.output_log_pick"_id) {
         const usize Row = Action.Item.value_or(ShownMessages.size());
         ShowDetail(Row < ShownMessages.size() ? ShownMessages[Row] : std::string());
-        return true;
+        return;
     }
     if (Action.Action == "editor.output_log_problems"_id) {
         std::string Text;
@@ -89,9 +83,7 @@ bool OutputLogPanel::RunAction(const ui::UiRequestedAction& Action) {
         }
         Editor.Shell.SelectPage("page_output_log");
         ShowDetail(std::move(Text));
-        return true;
     }
-    return false;
 }
 
 }  // namespace plana::editor

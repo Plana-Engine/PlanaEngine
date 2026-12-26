@@ -274,6 +274,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             }
             SkyboxPushConstants SkyPush{};
             SkyPush.GlobalsBufferBindless = Push.GlobalsBufferBindless;
+            SkyPush.ShowsSunDisc = 1u;
             DrawFullscreen(PassCommand, Pipelines.SkyboxPipeline, F.ViewW, F.ViewH, SkyPush);
             ++LastStats.DrawCalls;
         }

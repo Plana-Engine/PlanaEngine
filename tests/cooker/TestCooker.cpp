@@ -600,6 +600,12 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
     CHECK(Misspelled.error().Message.contains("unrelated_channel"));
     CHECK(Misspelled.error().Message.contains("noise.png.cook.json"));
 
+    std::filesystem::rename(Sidecar, Temporary.Path / "noise.cook.json");
+    const plana::core::Result<plana::cooker::ImageCookSummary> Misnamed = Cook();
+    REQUIRE_FALSE(Misnamed);
+    CHECK(Misnamed.error().Message.contains("noise.cook.json"));
+    std::filesystem::remove(Temporary.Path / "noise.cook.json");
+
     std::ofstream(Sidecar) << R"({"unrelated_channels": true})";
     REQUIRE(Cook());
     plana::platform::VirtualFileSystem Vfs;

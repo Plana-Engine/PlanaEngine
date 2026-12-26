@@ -1,3 +1,5 @@
+#include "SkyAtmosphere.slang"
+
 uint FroxelIndex(GpuFogParams Fog, uint X, uint Y, uint Z) {
     return (Z * Fog.GridY + Y) * Fog.GridX + X;
 }
@@ -47,4 +49,39 @@ float4 FogInFrontOf(GpuFogParams Fog, uint IntegratedBindless, float2 PixelPosit
                    SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(-0.125, 0.375), Slice) +
                    SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(-0.375, -0.125), Slice) +
                    SampleIntegratedVolume(Fog, IntegratedBindless, Xy + float2(0.125, -0.375), Slice));
+}
+
+// Straight ahead is -Z of the camera, one meter deep.
+float3 WorldRayAt(GpuSceneGlobals Globals, float2 PixelPosition) {
+    const float2 Uv = PixelPosition * Globals.ViewportSizeAndInverse.zw;
+    const float2 Slope = float2(Globals.CameraParams.z * Globals.CameraParams.w, Globals.CameraParams.z);
+    const float3 Ray = float3((Uv.x * 2.0 - 1.0) * Slope.x, (1.0 - Uv.y * 2.0) * Slope.y, -1.0);
+    return mul(transpose(float3x3(Globals.CameraRelativeView)), Ray);
+}
+
+float4 AirInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float ViewDepth) {
+    if (Globals.AirTableBindless == 0xFFFFFFFFu) {
+        return float4(0.0, 0.0, 0.0, 1.0);
+    }
+    const float3 Ray = WorldRayAt(Globals, PixelPosition);
+    const float DistancePerDepth = length(Ray);
+    float4 Air = SampleAirTable(Globals.AirTableBindless, Globals.CameraRadiusKm, Ray / DistancePerDepth,
+                                normalize(Globals.SunDirectionAndIntensity.xyz), ViewDepth * DistancePerDepth * 0.001);
+    Air.rgb *= Globals.SunColorAndIblIntensity.w;
+    return Air;
+}
+
+// The fog is thin air close to the camera, so it lies in front of the air of the far distance.
+float4 FogBeforeAir(float4 Fog, float4 Air) {
+    return float4(max(Fog.rgb, float3(0.0, 0.0, 0.0)) + saturate(Fog.a) * Air.rgb, saturate(Fog.a) * Air.a);
+}
+
+// Light added in front of a surface, and the share of the surface's own light that is left.
+float4 FogAndAirInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float ViewDepth) {
+    float4 Volume = float4(0.0, 0.0, 0.0, 1.0);
+    if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
+        const GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
+        Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, PixelPosition, ViewDepth);
+    }
+    return FogBeforeAir(Volume, AirInFrontOf(Globals, PixelPosition, ViewDepth));
 }

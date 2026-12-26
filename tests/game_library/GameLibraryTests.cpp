@@ -1,17 +1,24 @@
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <iostream>
+#include <optional>
 #include <span>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "TestPaths.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/GameLibrary.h"
@@ -24,13 +31,33 @@ namespace {
     return plana::platform::Utf8ToPath(plana::platform::GetCurrentExecutablePath()).parent_path();
 }
 
-[[nodiscard]] plana::usize CountLoadedCopies() {
-    const std::string OwnPrefix = std::to_string(plana::platform::GetCurrentProcessIdentifier()) + "_";
+[[nodiscard]] plana::usize CountCopiesOf(std::string_view ProcessIdentifier) {
+    const std::string OwnPrefix = std::format("{}_", ProcessIdentifier);
     plana::usize Count = 0;
     for (const auto& Entry : std::filesystem::directory_iterator(BinFolder() / "game_libraries")) {
         Count += Entry.path().filename().string().starts_with(OwnPrefix) ? 1u : 0u;
     }
     return Count;
+}
+
+[[nodiscard]] plana::usize CountLoadedCopies() {
+    return CountCopiesOf(std::to_string(plana::platform::GetCurrentProcessIdentifier()));
+}
+
+constexpr std::string_view LibraryUserTest = "Keeps a game library loaded until its input ends";
+constexpr std::string_view LoadedBy = "loaded by ";
+
+[[nodiscard]] std::optional<std::string> WaitForLibraryUser(plana::platform::ChildProcess& User) {
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (User.IsRunning() && std::chrono::steady_clock::now() < Deadline) {
+        for (const std::string& Line : User.TakeOutputLines()) {
+            if (Line.starts_with(LoadedBy)) {
+                return Line.substr(LoadedBy.size());
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return std::nullopt;
 }
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeConfig(
@@ -131,6 +158,34 @@ TEST_CASE("A game library takes over a world that no file holds", "[runtime][gam
     CHECK(Engine.TryGetGameModule() != Module);
     CHECK(Engine.StepFrame());
     Engine.Shutdown();
+}
+
+// Hidden: the test below starts it as a second process.
+TEST_CASE("Keeps a game library loaded until its input ends", "[.]") {
+    const plana::core::Result<plana::runtime::GameLibrary> Library =
+        plana::runtime::GameLibrary::Load(PLANA_TEST_GAME_LIBRARY);
+    REQUIRE(Library);
+    std::cout << LoadedBy << plana::platform::GetCurrentProcessIdentifier() << '\n' << std::flush;
+    std::string Ignored;
+    std::getline(std::cin, Ignored);
+}
+
+TEST_CASE("Loading a game library keeps the copy of a running process and removes a dead one's", "[game_library]") {
+    using namespace plana;
+    platform::ChildProcess User;
+    REQUIRE(User.Start(
+        {.ExecutablePath = platform::GetCurrentExecutablePath(), .Arguments = {std::string(LibraryUserTest)}},
+        platform::PathToUtf8(BinFolder())
+    ));
+    const std::string UserProcess = test::ValueOf(WaitForLibraryUser(User));
+    REQUIRE(CountCopiesOf(UserProcess) == 1u);
+
+    CHECK(runtime::GameLibrary::Load(PLANA_TEST_GAME_LIBRARY));
+    CHECK(CountCopiesOf(UserProcess) == 1u);
+
+    User.Terminate();
+    CHECK(runtime::GameLibrary::Load(PLANA_TEST_GAME_LIBRARY));
+    CHECK(CountCopiesOf(UserProcess) == 0u);
 }
 
 TEST_CASE("Loading a game library says what is wrong with the file", "[runtime][game_library]") {

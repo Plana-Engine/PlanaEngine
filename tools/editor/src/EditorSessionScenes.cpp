@@ -1,8 +1,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,6 +15,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -84,15 +83,14 @@ std::filesystem::path EditorSession::ImplState::ResolveProjectRegistryPath() con
 
 core::Result<core::Json> EditorSession::ImplState::ReadProjectRegistry() const {
     const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-    std::ifstream Stream(RegistryPath, std::ios::binary);
-    if (!Stream.is_open()) {
+    const core::Result<std::string> Text = platform::ReadFileText(RegistryPath);
+    if (!Text) {
         return core::Fail(
             core::ErrorCode::NotFound,
             Editor.Translate("editor.handoff.no_registry", {{"path", RegistryPath.string()}})
         );
     }
-    const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-    return core::Json::Parse(Text);
+    return core::Json::Parse(*Text);
 }
 
 std::vector<GameProjectScene> EditorSession::ImplState::ListOtherProjectScenes() const {
@@ -364,7 +362,7 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
         return Editor.Translate("editor.status.no_scene_file");
     }
     if (Editor.RuntimePtr->GetVfs().Exists(Path) && Editor.RuntimePtr->GetSceneEdits().IsEmpty() &&
-        !std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), Path)) {
+        !std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), Path)) {
         return Editor.Translate("editor.status.scene_unchanged", {{"path", Path}});
     }
     const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save");
@@ -406,8 +404,8 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
 core::Result<void> EditorSession::ImplState::OpenSavedEffect(const std::string& LeftPath, const std::string& Path) {
     // The new file has the changes now; the one left behind keeps what it had. No undo step: undo would put the changes
     // back into the file that is no longer open.
-    if (std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
-        ShowFailure(Editor.RuntimePtr->ResetParticleEffect(LeftPath));
+    if (std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), LeftPath)) {
+        ShowFailure(Editor.RuntimePtr->GetParticleEffectEdits().Reset(LeftPath));
     }
     const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
     if (core::Result<void> Opened = LoadSceneAndResetSelection(Path); !Opened) {
@@ -429,7 +427,7 @@ void EditorSession::ImplState::SaveAll() {
 
 void EditorSession::ImplState::SaveAllButTheScene(std::string_view SceneText) {
     std::string EffectText;
-    for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+    for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
         if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
             Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Saved.error().Message}});
             return;
