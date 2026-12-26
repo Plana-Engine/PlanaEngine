@@ -55,6 +55,26 @@ void ReadClipCosts(core::JsonObjectReader& Reader, MotionMatchingDescription& Ou
     });
 }
 
+void ReadAimClips(core::JsonObjectReader& Reader, MotionMatchingDescription& Out) {
+    std::vector<std::string> AimClips;
+    Reader.Read("aim_clips", AimClips);
+    if (AimClips.empty()) {
+        return;
+    }
+    Out.AimClips.assign(Out.Clips.size(), 0);
+    for (const std::string& Clip : AimClips) {
+        const auto Found = std::ranges::find(Out.Clips, Clip);
+        if (Found == Out.Clips.end()) {
+            Reader.Fail("aim_clips", "every clip must also be in clips");
+            return;
+        }
+        Out.AimClips[static_cast<usize>(Found - Out.Clips.begin())] = 1;
+    }
+    if (!std::ranges::contains(Out.AimClips, 0)) {
+        Reader.Fail("aim_clips", "clips needs one that is not an aim clip");
+    }
+}
+
 void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescription& Out) {
     Reader.Read("clips", Out.Clips);
     Reader.Read("turn_clips", Out.TurnClips);
@@ -64,6 +84,7 @@ void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescriptio
         Reader.Fail("turn_clips", "every clip must also be in clips");
     }
     ReadClipCosts(Reader, Out);
+    ReadAimClips(Reader, Out);
     Reader.Read("clip_moves_capsule", Out.ClipMovesCapsule);
     ReadPositive(Reader, "min_steer_sec", Out.MinSteerSec);
     ReadFraction(Reader, "max_speed_change_ratio", Out.MaxSpeedChangeRatio);
@@ -73,7 +94,7 @@ void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescriptio
     Reader.Read("gait_from_speed", Out.GaitFromSpeed);
     Reader.Read("gait_flight_also_runs", Out.GaitFlightAlsoRuns);
     MotionFeatureWeights& Weights = Out.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 41> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 42> NonNegativeValues{{
         {"search_interval_sec", &Out.SearchIntervalSec},
         {"min_cost_improvement", &Out.MinCostImprovement},
         {"upper_body_jump_half_life_sec", &Out.UpperBodyJumpHalfLifeSec},
@@ -109,6 +130,7 @@ void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescriptio
         {"resting_travel_m", &Out.RestingTravelM},
         {"footstep_margin_m", &Out.FootstepMarginM},
         {"steer_deg_per_sec", &Out.SteerDegPerSec},
+        {"standing_steer_ratio", &Out.StandingSteerRatio},
         {"miss_goal_cost", &Out.Arrival.MissCost},
         {"steer_cost_per_deg", &Out.Arrival.SteerCostPerDeg},
         {"leave_arriving_clip_cost", &Out.Arrival.LeaveCost},

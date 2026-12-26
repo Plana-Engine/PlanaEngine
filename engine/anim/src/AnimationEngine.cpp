@@ -505,6 +505,8 @@ struct AnimationEngine::ImplState {
             *Clips.Skeleton,
             MotionFeatureJoints{
                 .Hips = Joints.Hips,
+                .LeftUpperArm = Joints.LeftUpperArm,
+                .RightUpperArm = Joints.RightUpperArm,
                 .LeftFoot = Joints.LeftFoot,
                 .RightFoot = Joints.RightFoot,
             },
@@ -513,7 +515,8 @@ struct AnimationEngine::ImplState {
             Settings.Variants,
             Sampler,
             Settings.Weights,
-            Settings.Phases
+            Settings.Phases,
+            Settings.AimClips
         ));
         PLANA_LOG_INFO(
             "Motion matching database for skeleton '{}': {} frames from {} clips x {} variants",
