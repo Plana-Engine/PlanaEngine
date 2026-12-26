@@ -41,6 +41,16 @@ void Runtime::SetGameViewArea(const std::optional<GameViewArea>& Area) noexcept 
     Self->ViewArea = Area;
 }
 
+core::Vec2 Runtime::GetDisplaySizePixels() const noexcept {
+    if (const render::Renderer* const Renderer = Self->RendererLayer.get(); Renderer != nullptr) {
+        return core::Vec2{static_cast<f32>(Renderer->GetTargetWidth()), static_cast<f32>(Renderer->GetTargetHeight())};
+    }
+    return core::Vec2{
+        static_cast<f32>(Self->PlatformLayer.GetWindowWidth()),
+        static_cast<f32>(Self->PlatformLayer.GetWindowHeight())
+    };
+}
+
 core::Vec2 Runtime::Impl::GetGameViewSizePixels() const noexcept {
     if (const render::Renderer* const Renderer = RendererLayer.get(); Renderer != nullptr) {
         return core::Vec2{

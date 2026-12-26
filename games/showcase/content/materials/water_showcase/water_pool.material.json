@@ -1,9 +1,8 @@
 {
   "schema_version": 1,
-  "albedo_texture": "game://materials/water_showcase/foam_pattern.png",
+  "albedo_texture": "engine://materials/water/foam_pattern.png",
   "alpha_mode": "Blend",
+  "base_color": [0.01, 0.034, 0.027, 1.0],
   "custom_shader": "game://shaders/water_showcase/WaterPool.slang",
-  "metallic": 0.0,
-  "normal_texture": "game://materials/water_showcase/maps.glb/tex_18_normal",
-  "roughness": 0.05
+  "custom_texture": "engine://materials/water/ripple_slopes.png"
 }

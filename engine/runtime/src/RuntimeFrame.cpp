@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "PlayerJoin.h"
 #include "RuntimeImpl.h"
 #include "SequenceSystems.h"
 #include "plana/audio/AudioPacer.h"
@@ -35,11 +34,11 @@ namespace plana::runtime {
 namespace {
 
 // Keeps to the schedule, so a sleep that takes too long shortens the next one; a late frame moves the schedule.
-void WaitForRecordedFrame(FrameRecordingState& Recording) {
-    std::this_thread::sleep_until(Recording.NextFrame);
-    const std::chrono::duration<f64> Frame(Recording.FrameSec);
+void WaitForNextFrame(std::chrono::steady_clock::time_point& NextFrame, f64 FrameSec) {
+    std::this_thread::sleep_until(NextFrame);
+    const std::chrono::duration<f64> Frame(FrameSec);
     const auto Step = std::chrono::duration_cast<std::chrono::steady_clock::duration>(Frame);
-    Recording.NextFrame = std::max(Recording.NextFrame + Step, std::chrono::steady_clock::now());
+    NextFrame = std::max(NextFrame + Step, std::chrono::steady_clock::now());
 }
 
 // A key stays taken until the frame that lets it go has passed, or until it is pressed again.
@@ -117,7 +116,9 @@ core::Result<FrameEnd> Runtime::Impl::RunFrame() {
         return FrameEnd::Quit;
     }
     EndPreviewBeforePlay();
+    ReceiveMultiplayer(Clock.FrameDeltaSec);
     core::Result<FixedTicksResult> Ticks = RunFixedTicks(*Context, Clock, Stages);
+    SendMultiplayer();
     if (!Ticks) {
         return core::Fail(std::move(Ticks).error());
     }
@@ -164,10 +165,13 @@ Runtime::Impl::FrameClock Runtime::Impl::AdvanceFrameClock() {
     if (FrameRecording.has_value()) {
         FrameDeltaSec = FrameRecording->FrameSec;
         if (Config.Mode == RuntimeMode::Window) {
-            WaitForRecordedFrame(*FrameRecording);
+            WaitForNextFrame(FrameRecording->NextFrame, FrameDeltaSec);
         }
     } else if (Deterministic) {
         FrameDeltaSec = Config.GetDeterministicFrameSec();
+        if (Multiplayer.RunsInRealTime) {
+            WaitForNextFrame(Multiplayer.NextFrame, FrameDeltaSec);
+        }
     } else if (UsePacer) {
         FrameDeltaSec = Pacer.Advance(FrameDeltaSec);
     }
@@ -414,7 +418,7 @@ void Runtime::Impl::PrepareFirstTick(bool Starts) {
         return;
     }
     // A scene made empty has no player until it is played.
-    JoinPlayer(ActiveWorld, 0);
+    JoinLocalPlayer(0);
     if (NavigationEditCount != EditCount) {
         Navigation.Reset();
     }
@@ -458,6 +462,7 @@ core::Result<f64> Runtime::Impl::RunFixedTick(
     Context.Input.DeltaSec = static_cast<f32>(Config.GetFixedTimestepSec());
 
     Stages.Restart();
+    BeginMultiplayerTick();
     gameplay::PlayerInputs TickInputs = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
 
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
@@ -469,6 +474,7 @@ core::Result<f64> Runtime::Impl::RunFixedTick(
     if (core::Result<void> Ran = RunFixedTickStages(Stages); !Ran) {
         return core::Fail(std::move(Ran).error());
     }
+    EndMultiplayerTick();
     FinishPreviewSeek();
     TakeTickEndRequests();
     DropUntakenRequests(Context.SimTick);

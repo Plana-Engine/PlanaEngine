@@ -74,6 +74,7 @@ world::SystemPlacement GameSystemRegistrar::ToStateTransition(
         .Stage = world::SystemStage::StateTransition,
         .After = std::move(Placement.After),
         .Before = std::move(Placement.Before),
+        .Machines = Placement.Machines,
     };
     Result.After.emplace_back("gameplay.state_transition");
     if (Condition.When == RunWhen::OnExit) {
@@ -92,6 +93,7 @@ world::SystemPlacement GameSystemRegistrar::ToPlayerJoined(EventSystemPlacement 
         .Stage = world::SystemStage::Input,
         .After = std::move(Placement.After),
         .Before = std::move(Placement.Before),
+        .Machines = Placement.Machines,
     };
     Result.Before.emplace_back("gameplay.end_player_joins");
     return Result;
@@ -190,6 +192,7 @@ void GameSystemRegistrar::AddErased(
     EngineDescription.Stage = Placement.Stage;
     EngineDescription.After = std::move(Placement.After);
     EngineDescription.Before = std::move(Placement.Before);
+    EngineDescription.Machines = Placement.Machines;
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);

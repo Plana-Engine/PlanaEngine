@@ -61,17 +61,58 @@ def shrunk(image, texture_size):
     return image.resize((texture_size, texture_size * image.height // image.width), Image.Resampling.LANCZOS)
 
 
-def pack_maps(sources, gain, is_dyed, texture_size):
+def spread_pieces(color, height, piece_px, strength):
+    """Sets bricks further apart in color: each one's difference from the average grows by `strength`. The joints
+    between them are low and stay as they are. Also gives how much darker each became, 0 for the average."""
+    values = np.asarray(color, dtype=np.float32) / 255.0 + 1e-3
+    levels = np.asarray(height.convert("L").resize(color.size), dtype=np.float32) / 255.0
+    saturation = 1.0 - values.min(axis=-1) / values.max(axis=-1)
+    is_piece = np.clip((saturation - 0.3) / 0.15, 0.0, 1.0) * np.clip(
+        (levels - np.percentile(levels, 12)) * 12.0, 0.0, 1.0
+    )
+    weights = wrapped_blur(is_piece, piece_px) + 1e-4
+    logarithm = np.log(values)
+    pieces = np.stack([wrapped_blur(logarithm[..., c] * is_piece, piece_px) / weights for c in range(3)], axis=-1)
+    average = (logarithm * is_piece[..., None]).sum(axis=(0, 1)) / is_piece.sum()
+    change = (pieces - average) * is_piece[..., None] * strength
+    spread = np.exp(np.minimum(logarithm + change, 0.0))
+    return Image.fromarray((spread * 255.0).astype(np.uint8)), -change.mean(axis=-1)
+
+
+def paint_over_yellow(image, paint):
+    """Gives the yellow paint of a rusty scan another color and leaves its rust: next to red, paint keeps far more green
+    than rust does. The scan's own light and dark stay in the new color."""
+    values = (np.asarray(image, dtype=np.float32) / 255.0) ** 2.2
+    is_paint = np.clip((values[..., 1] / np.maximum(values[..., 0], 1e-3) - 0.25) / 0.18, 0.0, 1.0)[..., None]
+    luminance = values @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    shade = np.clip(luminance / np.percentile(luminance[is_paint[..., 0] > 0.9], 60), 0.35, 1.5)[..., None]
+    painted = np.array(paint) * shade * is_paint + values * (1.0 - is_paint)
+    return Image.fromarray((np.clip(painted, 0.0, 1.0) ** (1.0 / 2.2) * 255.0).astype(np.uint8))
+
+
+def wrapped_blur(picture, sigma_px):
+    response = [np.exp(-2.0 * (np.pi * sigma_px * np.fft.fftfreq(size)) ** 2) for size in picture.shape]
+    return np.fft.irfft2(
+        np.fft.rfft2(picture) * np.outer(response[0], response[1][: picture.shape[1] // 2 + 1]), s=picture.shape
+    )
+
+
+def pack_maps(sources, gain, is_dyed, texture_size, piece_spread=0.0, paint=None):
     """(media type, bytes) of the color with height, the normal and the occlusion-roughness-metallic map of a scan, from
     its color, normal, "arm" and height files. No map is wider than texture_size."""
     color, normal, arm, height = sources
     image = shrunk(Image.open(color).convert("RGB"), texture_size)
+    darkened = None
+    if piece_spread > 0.0:
+        image, darkened = spread_pieces(image, Image.open(height), image.width / 146.0, piece_spread)
     if is_dyed:
         grey = np.asarray(image.convert("L"), dtype=np.float32)
         image = Image.fromarray(np.clip(grey * (225.0 / grey.mean()), 0, 255).astype(np.uint8)).convert("RGB")
     image = image.point(
         [min(255, round(value * channel_gain ** (1 / 2.2))) for channel_gain in gain for value in range(256)]
     )
+    if paint is not None:
+        image = paint_over_yellow(image, paint)
     levels = np.asarray(Image.open(height).convert("L").resize(image.size), dtype=np.float32)
     low, high = np.percentile(levels, (1, 99))
     image.putalpha(Image.fromarray((np.clip((levels - low) / max(high - low, 1.0), 0, 1) * 255).astype(np.uint8)))
@@ -79,6 +120,12 @@ def pack_maps(sources, gain, is_dyed, texture_size):
     image.save(color_height, "PNG", compress_level=6)
     # Occlusion and roughness change slowly, so half the resolution looks the same.
     surface = shrunk(Image.open(arm).convert("RGB"), texture_size)
+    if darkened is not None:
+        # A brick that burnt darker is glassier.
+        occlusion, roughness, metallic = surface.split()
+        smoother = 1.0 - np.clip(1.4 * darkened, -0.1, 0.45)
+        roughness = np.clip(np.asarray(roughness, dtype=np.float32) * smoother, 0, 255).astype(np.uint8)
+        surface = Image.merge("RGB", (occlusion, Image.fromarray(roughness), metallic))
     packed = io.BytesIO()
     surface.resize((surface.width // 2, surface.height // 2), Image.Resampling.BOX).save(packed, "JPEG", quality=95)
     normal_data = normal.read_bytes()

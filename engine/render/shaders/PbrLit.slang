@@ -106,7 +106,8 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float HandednessSign = Input.Tangent.w * ModelDirections.MirrorSign;
 
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
-    float2 Uv1 = Input.Uv0;
+    float2 Uv1 = 0.0;
+    bool HasUv1 = false;
     if ((Instance.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
         uint LocalVertexIndex = VertexId;
         GpuExtraVertex Extra =
@@ -117,6 +118,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         }
         if ((Instance.Flags & InstanceFlagUv1) != 0u) {
             Uv1 = Extra.Uv1;
+            HasUv1 = true;
         }
         if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
             OutlineLocalN = DecodeOctahedralNormal(Extra.CustomFlags);
@@ -166,7 +168,8 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     Out.WorldNormal = N;
     Out.WorldTangent = float4(T, HandednessSign);
     Out.Uv0 = SurfaceUv(Globals, Material, Input.Uv0, CameraRelativePosition.xyz, N) * Instance.UvScale;
-    Out.Uv1 = SurfaceUv(Globals, Material, Uv1, CameraRelativePosition.xyz, N) * Instance.UvScale;
+    // A mesh's second set is a layout or data of its own, so the size of the material's tiles leaves it alone.
+    Out.Uv1 = HasUv1 ? Uv1 : Out.Uv0;
     Out.VertexColor = VColor * Instance.TintColor;
     Out.CurrentUnjitteredClip = mul(Globals.UnjitteredViewProj, CameraRelativePosition);
     Out.PreviousUnjitteredClip = mul(Globals.PreviousUnjitteredViewProj, PreviousCameraRelativePosition);

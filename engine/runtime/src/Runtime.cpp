@@ -21,6 +21,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
+#include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/gameplay/SceneLoading.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -43,6 +44,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterSaveGameTypes(TargetWorld);
+    gameplay::RegisterMultiplayerTypes(TargetWorld);
     gameplay::RegisterSceneLoadingTypes(TargetWorld);
     gameplay::RegisterInteractionTypes(TargetWorld);
     gameplay::RegisterUiActionTypes(TargetWorld);

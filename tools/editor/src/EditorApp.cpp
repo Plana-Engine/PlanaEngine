@@ -143,7 +143,7 @@ void OfferEditsOfOtherEditors(
 
 void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& FrameContext) {
     PLANA_PROFILE_SCOPE("EditorSession::OnBeforeRender");
-    if (!Initialized || Editor.RuntimePtr == nullptr || Editor.RuntimePtr->TryGetRenderer() == nullptr) {
+    if (!Initialized || Editor.RuntimePtr == nullptr) {
         return;
     }
 
@@ -204,16 +204,14 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     for (const world::EntityId Entity : WorldRef.CollectWithDescendants(ListMarkedEntities())) {
         Outlined.push_back(Entity.Pack64());
     }
-    Editor.RuntimePtr->TryGetRenderer()->SetSelectedEntityIds(std::move(Outlined));
 
     // Immersive, the shell shows only the 3D view.
-    const render::Renderer& Renderer = *Editor.RuntimePtr->TryGetRenderer();
     Editor.Shell.GetResource().Immersive = Immersive;
     // The conversation and the Output Log follow new rows while they are scrolled to their end.
     const bool ChatRowToggled = ChatPanel != nullptr && ChatPanel->TakeRowToggled();
     const bool ChatAtEnd = !ChatRowToggled && Editor.Shell.IsScrolledToEnd("chat_rows");
     const bool LogAtEnd = Editor.Shell.IsScrolledToEnd("output_log_rows");
-    Editor.Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
+    Editor.Shell.Update(FrameContext.FrameDeltaSec);
     if (ChatAtEnd) {
         Editor.Shell.ScrollToEnd("chat_rows");
     }
@@ -223,7 +221,10 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     PlaceViewport();
     core::UiDrawList DrawList = Editor.Shell.GetDrawList();
     DrawGizmo(DrawList);
-    Editor.RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
+    if (render::Renderer* const Renderer = Editor.RuntimePtr->TryGetRenderer(); Renderer != nullptr) {
+        Renderer->SetSelectedEntityIds(std::move(Outlined));
+        Renderer->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
+    }
     ++BuiltFrames;
     Editor.Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
 }
@@ -329,8 +330,8 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         return true;
     }
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
-    if (!TargetRuntime.IsInitialized() || TargetRuntime.TryGetRenderer() == nullptr) {
-        PLANA_LOG_ERROR("EditorSession requires an initialized Runtime with GPU Renderer");
+    if (!TargetRuntime.IsInitialized()) {
+        PLANA_LOG_ERROR("EditorSession requires an initialized Runtime");
         return false;
     }
 
@@ -398,15 +399,17 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Commands.SetPersonPresent(true);
     TargetRuntime.SetViewerCameraEnabled(Impl->IsViewerCameraUsed());
 
-    rhi::Device& Device = TargetRuntime.TryGetRenderer()->GetDevice();
-    Impl->UiLinearSampler = Device.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = true,
-            .LinearMipFilter = false,
-            .AddressClamp = true,
-            .DebugName = "EditorLinearClampSampler",
-        }
-    );
+    if (render::Renderer* const Renderer = TargetRuntime.TryGetRenderer(); Renderer != nullptr) {
+        Impl->UiLinearSampler = Renderer->GetDevice().CreateSampler(
+            rhi::SamplerDescription{
+                .LinearFilter = true,
+                .LinearMipFilter = false,
+                .AddressClamp = true,
+                .DebugName = "EditorLinearClampSampler",
+            }
+        );
+        Renderer->SetViewportCompositionMode(true);
+    }
     Impl->ContentBrowser = std::make_unique<ContentBrowserPanel>(
         Commands,
         Impl->Editor.Shell,
@@ -415,7 +418,6 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     );
     Impl->Dialog.StartPictures(Impl->UiLinearSampler, Config.EditorExecutablePath);
 
-    TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
     TargetRuntime.GetPlatform().SetFullScreenKeyEnabled(false);
     Impl->InputCallbackId = TargetRuntime.RegisterFrameHook(
         runtime::FrameHookPoint::BeforeTicks,

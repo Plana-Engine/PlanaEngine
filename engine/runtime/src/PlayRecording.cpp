@@ -4,6 +4,7 @@
 #include <string_view>
 #include <utility>
 
+#include "PlayerJoin.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Reflection.h"
 
@@ -82,6 +83,7 @@ core::Json PlayRecording::ToJson() const {
         {"fixed_timestep_sec", FixedTimestepSec},
         {"start_tick", Start.SimTick},
         {"start_local_players", Start.LocalPlayers},
+        {"start_person", Start.Person.ToString()},
         {"tick_count", Ticks.GetTickCount()},
         {"game_module", GameModule},
         {"end_state_hash", EndStateHash},
@@ -133,6 +135,12 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     Reader.Read("start_local_players", Start.LocalPlayers);
     if (!Reader.HasError() && (Start.LocalPlayers < 1u || Start.LocalPlayers > gameplay::MaxPlayerSlots)) {
         Reader.Fail("start_local_players", std::format("must be 1 to {}", gameplay::MaxPlayerSlots));
+    }
+    std::string PersonText = DefaultPerson.ToString();
+    Reader.Read("start_person", PersonText);
+    Start.Person = core::PersonId::Parse(PersonText).value_or(core::PersonId{});
+    if (!Reader.HasError() && !Start.Person.IsValid()) {
+        Reader.Fail("start_person", std::format("'{}' is not a Uuid", PersonText));
     }
     Reader.ReadRequired("fixed_timestep_sec", Recording.FixedTimestepSec);
     Reader.Read("game_module", Recording.GameModule);

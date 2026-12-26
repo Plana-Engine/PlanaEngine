@@ -19,6 +19,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/Player.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
@@ -86,8 +87,10 @@ TEST_CASE("plana::editor the Outliner lists what the game made only while it pla
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor selection test");
     }
-    const std::string PlayerUuid = core::Uuid::FromName("plana://player_slot/0").ToString();
-    REQUIRE(Test.Yard.HasEntity(PlayerUuid));
+    const world::World& World = Test.Yard.GetWorld();
+    const world::EntityId Player = World.Find<gameplay::PlayerComponent>();
+    REQUIRE(Player.IsValid());
+    const std::string PlayerUuid = World.GetUuid(Player).ToString();
     Test.Click(Test.OutlinerRow(1));
     CHECK_FALSE(Test.IsSelected(PlayerUuid));
     Test.Yard.PlayAndPause(3);

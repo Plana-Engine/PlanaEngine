@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      actions: write # cancels the run of a draft pull request
+      actions: write # cancels the runs of draft pull requests and of removed merge queue entries
     outputs:
       code: ${{ steps.filter.outputs.code }}
       motion_changed: ${{ steps.filter.outputs.motion_changed }}
@@ -90,6 +90,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '0' || '1' }}
+
+      # They would hold the runners this run waits for.
+      - name: Cancel the runs of removed merge queue entries
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci/cancel_removed_queue_runs.py
 
       - name: Plan the Windows and Linux jobs
         id: jobs
@@ -349,12 +358,14 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
           TIDY: ${{ matrix.tidy && 'ON' || 'OFF' }}
+          # clang-tidy checks every file after a fault too: all faults show in one run, and the cache stays whole.
+          KEEP_GOING: ${{ matrix.tidy && '0' || '1' }}
         run: |
           cmake --preset $env:PRESET "-DPLANA_CLANG_TIDY_ON_COMPILE=$env:TIDY"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $objects = @(python scripts/ci/object_shard.py "build/$env:PRESET" $env:OBJECT_SHARD $env:SHARDS)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build --preset $env:PRESET --target $objects
+          cmake --build --preset $env:PRESET --target $objects -- -k $env:KEEP_GOING
           exit $LASTEXITCODE
 
       - name: Build cache statistics
@@ -863,11 +874,13 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
           TIDY: ${{ matrix.tidy && 'ON' || 'OFF' }}
+          # clang-tidy checks every file after a fault too: all faults show in one run, and the cache stays whole.
+          KEEP_GOING: ${{ matrix.tidy && '0' || '1' }}
         run: |
           cmake --preset "$PRESET" -DPLANA_CLANG_TIDY_ON_COMPILE="$TIDY"
           objects=$(python3 scripts/ci/object_shard.py "build/$PRESET" "$OBJECT_SHARD" "$SHARDS")
           # shellcheck disable=SC2086 # one target per line
-          cmake --build --preset "$PRESET" --target $objects
+          cmake --build --preset "$PRESET" --target $objects -- -k "$KEEP_GOING"
 
       - name: Build cache statistics
         if: ${{ !cancelled() }}

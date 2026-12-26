@@ -339,6 +339,9 @@ namespace {
 
 template <typename SourceType>
 bool IsMovedByPhysics(const SourceType& TargetWorld, world::EntityId Entity) {
+    if (TargetWorld.IsSteeredElsewhere(Entity)) {
+        return false;
+    }
     if (const auto* Character = TargetWorld.template TryGet<CharacterControllerComponent>(Entity)) {
         if (Character->Enabled && !TargetWorld.template Has<CharacterExternalControlComponent>(Entity)) {
             return true;
@@ -397,7 +400,12 @@ void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     for (const auto& [Entity, Request] : TakeLastRequestPerEntity<TeleportRequest>(TargetWorld)) {
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
-        if (!IsMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
+        const bool SteeredElsewhere = TargetWorld.IsSteeredElsewhere(Entity);
+        if (SteeredElsewhere && !TargetWorld.IsHost()) {
+            continue;  // the host sends the place
+        }
+        if (!SteeredElsewhere &&
+            (!IsMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive()))) {
             PLANA_LOG_WARN(
                 "TeleportRequest: entity {} is not a dynamic body or a character physics moves (an active ragdoll "
                 "cannot be teleported); whoever moves it writes its Transform",
@@ -430,6 +438,9 @@ void ApplyVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
     for (const auto& [Entity, Request] : TakeLastRequestPerEntity<SetBodyVelocityRequest>(TargetWorld)) {
         const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
         const auto Body = Sim.BodiesByEntity.find(Entity);
+        if (TargetWorld.IsSteeredElsewhere(Entity)) {
+            continue;
+        }
         if (RigidBody == nullptr || RigidBody->MotionKind != BodyMotionKind::Dynamic ||
             Body == Sim.BodiesByEntity.end() || Body->second.Owner != BodyOwnerKind::StandaloneCollider) {
             PLANA_LOG_WARN(
@@ -501,6 +512,9 @@ struct WantedBody {
         }
         if (BuildAllowedDofs(Wanted.Settings.Locked) == JPH::EAllowedDOFs::None) {
             Wanted.Settings.Body.MotionKind = BodyMotionKind::Static;
+        }
+        if (Wanted.Settings.Body.MotionKind == BodyMotionKind::Dynamic && TargetWorld.IsSteeredElsewhere(Entity)) {
+            Wanted.Settings.Body.MotionKind = BodyMotionKind::Kinematic;
         }
     }
     return Wanted;

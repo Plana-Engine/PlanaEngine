@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,6 +16,7 @@
 #include "AssetRecooker.h"
 #include "AudioSystems.h"
 #include "PlayRecording.h"
+#include "PlayerJoin.h"
 #include "SceneAssets.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
@@ -35,6 +37,7 @@
 #include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/navigation/Navigation.h"
+#include "plana/net/NetSession.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
@@ -143,6 +146,9 @@ struct Runtime::Impl {
     asset::AssetManager Assets;
     world::World ActiveWorld;
     u32 LocalPlayers = 1;
+    // A replay plays as the persons who were recorded; the next scene file is played by this machine's again.
+    LocalPersonList OwnPersons{};
+    LocalPersonList LocalPersons{};
     std::array<platform::InputActionMap, gameplay::MaxPlayerSlots> InputActions;
     physics::PhysicsWorld Physics;
     gameplay::GamePhysics GamePhysicsService{Physics};
@@ -328,6 +334,20 @@ struct Runtime::Impl {
     };
     PlayStartState PlayStart;
 
+    struct MultiplayerGame {
+        std::unique_ptr<net::NetSession> Session;
+        f64 ClockSec = 0.0;
+        // The host's scene was asked for, and what loads next is that scene.
+        bool SceneOnTheWay = false;
+        // On the host.
+        std::set<core::Uuid> SteeredByPlayers;
+        std::set<core::Uuid> WarnedNotReplicated;
+        // Over a real network even a machine without a window plays no faster than the others.
+        bool RunsInRealTime = false;
+        std::chrono::steady_clock::time_point NextFrame;
+    };
+    MultiplayerGame Multiplayer;
+
     struct SequencePreviewState {
         core::Uuid Player;
         bool Playing = false;
@@ -368,6 +388,7 @@ struct Runtime::Impl {
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
     [[nodiscard]] core::Json InspectHotReload() const;
     [[nodiscard]] core::Json InspectGame() const;
+    [[nodiscard]] core::Json InspectMultiplayer() const;
     [[nodiscard]] core::Json InspectAudio() const;
     // Returns the scene's own entities that hang under another part now; that is an edit of the scene.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ReloadPrefab(
@@ -389,6 +410,7 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
     void WatchTuningFiles();
     [[nodiscard]] core::Result<void> StartGraphics();
+    [[nodiscard]] std::optional<ui::UiImageInfo> ResolveUiImage(std::string_view Path);
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();
     [[nodiscard]] core::Result<void> RegisterGameAndSystems(
@@ -524,8 +546,23 @@ struct Runtime::Impl {
     void OpenLoadingScreenIfDue();
     void CloseLoadingScreen();
     void ApplyPendingUiScreens();
+    [[nodiscard]] core::Result<void> CheckMultiplayerCanStart() const;
+    [[nodiscard]] net::NetSessionConfig MakeNetSessionConfig(u32 MaxPlayers) const;
+    [[nodiscard]] std::vector<core::PersonId> ListPeopleHere() const;
+    void EndMultiplayer();
+    void PublishMultiplayerState(core::StringId EndReason);
+    void ReceiveMultiplayer(f64 FrameDeltaSec);
+    void SendMultiplayer();
+    void BeginMultiplayerTick();
+    void EndMultiplayerTick();
+    void EnterMultiplayerScene(std::string_view LogicalPath);
+    void RefuseHostScene();
+    void TakeMultiplayerRequests();
+    void DropRequestsOnlyTheHostMayMake();
     void ApplyPendingGameQuit();
     void SetLocalPlayers(u32 Count);
+    void JoinLocalPlayer(u32 Slot);
+    [[nodiscard]] core::PersonId ReadOrMakePlayerProfile();
     [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
     void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadAndWatchUiScreenFile(std::string_view Path);

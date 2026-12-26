@@ -1074,7 +1074,7 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
     CHECK(TestWorld.SpawnWithUuid("Crate", CrateId).IsValid());
 }
 
-TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit Uuids are random", "[world][ecs]") {
+TEST_CASE("Seeded entity Uuids repeat per seed, differ per machine, and edit Uuids are random", "[world][ecs]") {
     using namespace plana;
 
     constexpr u64 Seed = 0x5EEDu;
@@ -1088,7 +1088,7 @@ TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit U
     CHECK(Second.GetUuid(Second.Spawn()) == FirstA);
 
     world::World Client(Seed);
-    Client.SetUuidNamespace(2u);
+    Client.SetLocalPeer(2u);
     const plana::core::Uuid ClientA = Client.GetUuid(Client.Spawn());
     CHECK(ClientA != FirstA);
     CHECK(ClientA != FirstB);

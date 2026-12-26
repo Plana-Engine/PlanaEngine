@@ -122,6 +122,10 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
                     StartMove(Mover, Transform, Move);
                 }
             }
+            if (World.IsSteeredElsewhere(Entity)) {
+                Mover.Moving = false;
+                return;
+            }
             if (!Mover.Moving) {
                 return;
             }
