@@ -16,6 +16,7 @@
 #include "PlayRecording.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
+#include "WeatherSounds.h"
 #include "plana/ai/Behavior.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -228,6 +229,7 @@ struct Runtime::Impl {
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
+    WeatherSounds WeatherPlayer{Vfs};
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;

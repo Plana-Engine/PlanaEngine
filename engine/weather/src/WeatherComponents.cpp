@@ -1,5 +1,7 @@
 #include "plana/weather/WeatherComponents.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace plana::weather {
@@ -16,6 +18,7 @@ void DescribeConditions(
         .Describe("Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share")
         .Range(0.0, 1.0)
         .Field(Name + ".CloudTransmittance", Conditions, &WeatherConditions::CloudTransmittance)
+        .Field(Name + ".CloudColor", Conditions, &WeatherConditions::CloudColor)
         .Describe("Share of the daylight that comes through the clouds")
         .Range(0.0, 1.0)
         .Field(Name + ".RainMmPerHour", Conditions, &WeatherConditions::RainMmPerHour)
@@ -57,10 +60,31 @@ const core::TypeDescriptor& WeatherComponent::DescribeType() {
     return Descriptor;
 }
 
+f32 LightningBrightness(f32 AgeSec, u32 Seed) noexcept {
+    constexpr f32 LongestSec = 0.8f;
+    constexpr f32 StrokeFadeSec = 0.045f;
+    if (AgeSec < 0.0f || AgeSec > LongestSec) {
+        return 0.0f;
+    }
+    const u32 StrokeCount = 1u + (Seed % 4u);
+    f32 Brightness = 0.0f;
+    f32 StrokeStartSec = 0.0f;
+    for (u32 Stroke = 0; Stroke < StrokeCount; ++Stroke) {
+        const f32 Varied = static_cast<f32>((Seed >> (4u + (Stroke * 5u))) & 31u) / 31.0f;
+        if (AgeSec >= StrokeStartSec) {
+            const f32 Strength = Stroke == 0u ? 1.0f : 0.35f + (0.5f * Varied);
+            Brightness = std::max(Brightness, Strength * std::exp(-(AgeSec - StrokeStartSec) / StrokeFadeSec));
+        }
+        StrokeStartSec += 0.05f + (0.12f * Varied);
+    }
+    return Brightness;
+}
+
 WeatherConditions Blend(const WeatherConditions& From, const WeatherConditions& To, f32 Share) noexcept {
     return WeatherConditions{
         .CloudCover = glm::mix(From.CloudCover, To.CloudCover, Share),
         .CloudTransmittance = glm::mix(From.CloudTransmittance, To.CloudTransmittance, Share),
+        .CloudColor = glm::mix(From.CloudColor, To.CloudColor, Share),
         .RainMmPerHour = glm::mix(From.RainMmPerHour, To.RainMmPerHour, Share),
         .SnowMmPerHour = glm::mix(From.SnowMmPerHour, To.SnowMmPerHour, Share),
         .FogDensityPerM = glm::mix(From.FogDensityPerM, To.FogDensityPerM, Share),

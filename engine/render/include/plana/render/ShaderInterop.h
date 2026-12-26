@@ -77,6 +77,7 @@ inline constexpr u32 CullFilterWithoutToon = 128u;
 inline constexpr u32 CullFilterWithoutLightSources = 256u;
 inline constexpr u32 CullFilterDepthOnlyCasters = 512u;
 inline constexpr u32 CullFilterShadedCasters = 1024u;
+inline constexpr u32 CullFilterWithGlass = 2048u;
 
 inline constexpr u32 IndirectViewShadowCascade0 = 0u;
 inline constexpr u32 IndirectViewMain0 = 4u;

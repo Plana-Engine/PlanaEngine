@@ -7,10 +7,14 @@ From Poly Haven (https://polyhaven.com), CC0 1.0. Each was joined into one mesh,
   old_drill_press, bench_vice_01, metal_tool_chest, desk_lamp_arm_01, metal_toolbox, vintage_radio_transceiver,
   small_oil_can_01, oil_tin, can_rusted, screwdrivers_02, tongue_groove_pliers, measuring_tape_01, brass_blowtorch,
   retro_multimeter, lightbulb_01, handsaw_wood, cross_pein_hammer, adjustable_wrench, pliers, metal_jerrycan
+  weather_showcase: bench (painted_wooden_bench), street_lamp (street_lamp_01), hydrant (fire_hydrant),
+  potted_plant (potted_plant_01) and planters built from planter_box_02, potted_plant_01, calathea_orbifolia_01,
+  periwinkle_plant and pachira_aquatica_01
 
 VRoid Studio sample models by pixiv, CC0 1.0, from https://opengameart.org/content/vroid-studio-cc0-models.
 Some textures were made smaller.
   avatar_mora (AvatarSample_D_Darkness), avatar_lumen (AvatarSample_F), avatar_flora (AvatarSample_G)
 
 Made for Plana Engine
-  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame
+  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame,
+  weather_showcase/shelter_frame, weather_showcase/shelter_glass

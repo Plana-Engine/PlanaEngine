@@ -16,18 +16,27 @@ struct ClosedClouds {
     float Dimming;          // of the light on level ground, against a clear sky
 };
 
+static const float3 LightningColor = float3(0.86, 0.92, 1.0);
+
+// The eye bears only so much more light than it is used to.
+float LightningFlash(float Daylight, float Light) {
+    static const float MostTimesDaylight = 25.0;
+    return Light / (1.0 + Light / max(MostTimesDaylight * Daylight, 1e-6));
+}
+
 ClosedClouds EvaluateClosedClouds(GpuSceneGlobals Globals) {
     const float3 Luma = float3(0.2126, 0.7152, 0.0722);
     const float3 Above = SampleClearIrradiance(Globals, float3(0.0, 1.0, 0.0)) + Globals.CloudSunlightAndCover.rgb;
-    // Drops scatter every colour alike, so the blue of the sky mostly mixes away inside the clouds.
-    const float3 Mixed = lerp(Above, dot(Above, Luma).xxx, 0.6);
+    const float3 Mixed = lerp(Above, Globals.CloudColor.rgb * dot(Above, Luma), 0.75);
     ClosedClouds Clouds;
     Clouds.LevelIrradiance = Mixed * Globals.CloudTransmittance;
+    const float Flash = LightningFlash(dot(Clouds.LevelIrradiance, Luma), Globals.LightningDirectionAndLight.w);
+    Clouds.LevelIrradiance += LightningColor * Flash;
     Clouds.Dimming = Globals.CloudTransmittance;
     return Clouds;
 }
 
-// A closed sky is three times as bright overhead as at the horizon (CIE standard overcast sky). Below the horizon the
+// A closed sky glows where it meets the land, as light comes in below the edge of the clouds. Below the horizon the
 // picture of the sky stays, in the light that is left.
 float3 DimByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
     const float Cover = Globals.CloudSunlightAndCover.w;
@@ -35,7 +44,16 @@ float3 DimByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
         return Clear;
     }
     const ClosedClouds Clouds = EvaluateClosedClouds(Globals);
-    const float3 Above = Clouds.LevelIrradiance * ((9.0 / 7.0) * (1.0 + 2.0 * saturate(Direction.y)) / 3.0);
+    float3 Above = Clouds.LevelIrradiance * (0.85 + 0.75 * pow(1.0 - saturate(Direction.y), 4.0));
+    // The sun behind the clouds: a wide glow in its own colour, lowest where the sky meets the land.
+    const float TowardSun = saturate(dot(Direction, normalize(Globals.SunDirectionAndIntensity.xyz)) * 0.5 + 0.5);
+    Above *= 0.9 + 0.5 * pow(TowardSun, 6.0);
+    Above += Globals.CloudSunlightAndCover.rgb * (Clouds.Dimming * 0.6 * pow(TowardSun, 12.0));
+    if (Globals.LightningDirectionAndLight.w > 0.0) {
+        // The clouds light up around the lightning.
+        const float Toward = saturate(dot(Direction, Globals.LightningDirectionAndLight.xyz) * 0.5 + 0.5);
+        Above *= 0.6 + 1.4 * pow(Toward, 8.0);
+    }
     const float3 Closed = lerp(Clear * Clouds.Dimming, Above, smoothstep(-0.06, 0.04, Direction.y));
     return lerp(Clear, Closed, Cover);
 }

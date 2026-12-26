@@ -179,6 +179,24 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
     return Descriptor;
 }
 
+void AddWeatherWind(SpringBoneWindParams& Wind, const core::Vec3& VelocityMps) noexcept {
+    const f32 SpeedMps = glm::length(VelocityMps);
+    if (SpeedMps <= 0.0f) {
+        return;
+    }
+    constexpr f32 ForcePerMps = 0.03f;
+    constexpr f32 GustShare = 0.8f;
+    const f32 DirectionLength = glm::length(Wind.Direction);
+    const core::Vec3 Steady =
+        DirectionLength > 0.0f ? Wind.Direction * (Wind.Strength / DirectionLength) : core::Vec3{0.0f};
+    const core::Vec3 Sum = Steady + (VelocityMps * ForcePerMps);
+    Wind.Strength = glm::length(Sum);
+    if (Wind.Strength > 0.0f) {
+        Wind.Direction = Sum / Wind.Strength;
+    }
+    Wind.GustStrength += SpeedMps * ForcePerMps * GustShare;
+}
+
 core::Vec3 EvaluateSpringBoneWind(
     const SpringBoneWindParams& Wind,
     f64 SimTimeSec,

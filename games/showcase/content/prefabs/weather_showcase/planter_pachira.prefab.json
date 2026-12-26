@@ -1,0 +1,16 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "planter_pachira",
+  "entities": [
+    {
+      "name": "PlanterPachira",
+      "components": {
+        "Mesh": {
+          "mesh_asset_path": "game://models/weather_showcase/planter_pachira/planter_pachira.glb"
+        },
+        "Transform": {}
+      }
+    }
+  ]
+}

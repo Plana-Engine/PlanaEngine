@@ -1409,8 +1409,13 @@ void ExtractWeather(RenderExtractContext& Context) {
     const auto& Weather = Context.ActiveWorld.Get<weather::WeatherRuntimeComponent>(Entity);
     Context.Scene.Environment.CloudCover = Weather.Now.CloudCover;
     Context.Scene.Environment.CloudTransmittance = Weather.Now.CloudTransmittance;
+    Context.Scene.Environment.CloudColor = Weather.Now.CloudColor;
     // The picture shows a moment between the last two ticks.
     const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
+    constexpr f32 LightningLuxAtOneKm = 9000.0f;
+    const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
+    const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
+        weather::LightningBrightness(Weather.LightningAgeSec - BehindSec, Weather.LightningSeed);
     Context.Scene.Weather = render::RenderWeatherSettings{
         .RainMmPerHour = Weather.Now.RainMmPerHour,
         .SnowMmPerHour = Weather.Now.SnowMmPerHour,
@@ -1419,11 +1424,16 @@ void ExtractWeather(RenderExtractContext& Context) {
         .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
         .RainVelocityMps = Weather.RainVelocityMps,
         .SnowVelocityMps = Weather.SnowVelocityMps,
+        .WindVelocityMps = Weather.WindVelocityMps,
         .FogDensityPerM = Weather.Now.FogDensityPerM,
         .DustDensityPerM = Weather.Now.DustDensityPerM,
         .GroundWetness = Weather.GroundWetness,
         .PuddleFill = Weather.PuddleFill,
         .SnowCover = Weather.SnowCover,
+        .LightningIlluminance = LightningLux * Context.Scene.CameraExposure,
+        .LightningDirection = glm::angleAxis(Weather.LightningBearingRadians, core::Axis::Up) * core::Axis::Forward,
+        .LightningDistanceM = Weather.LightningDistanceM,
+        .LightningSeed = Weather.LightningSeed,
     };
 }
 

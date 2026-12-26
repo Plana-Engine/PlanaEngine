@@ -1386,6 +1386,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
+    WeatherPlayer.Release(Audio);
     Sequences.Release(Audio);
     // What was drawn before is no pose to blend from; the count of view cuts goes on.
     ActiveWorld.SetResource(

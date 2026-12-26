@@ -76,6 +76,7 @@ core::Result<void> Runtime::RegisterGameAndSystems(
     TargetWorld.SetService(Self->Extractor);
     AddModule(world::AddWorldSystems(Systems));
     AddModule(AddAudioSystems(Systems, TargetWorld, Self->Audio, Self->Sounds));
+    AddModule(AddWeatherSounds(Systems, TargetWorld, Self->WeatherPlayer));
     AddModule(AddSequenceSystems(Systems, TargetWorld, Self->Sequences));
     AddModule(physics::AddPhysicsSystems(Systems, TargetWorld, Self->Physics));
     AddModule(gameplay::AddFollowLagSystems(Systems));

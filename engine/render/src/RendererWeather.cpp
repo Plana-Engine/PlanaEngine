@@ -40,9 +40,15 @@ struct DropLayer {
 };
 
 constexpr std::array<DropLayer, 2> DropLayers{{
-    {.PassName = "PrecipitationNearPass", .BoxM = 16.0f, .MostDrops = 16000, .NearestRainM = 0.3f, .NearestSnowM = 1.2f},
+    {.PassName = "PrecipitationNearPass",
+     .BoxM = 16.0f,
+     .MostDrops = 16000,
+     .NearestRainM = 0.3f,
+     .NearestSnowM = 1.2f},
     {.PassName = "PrecipitationFarPass", .BoxM = 64.0f, .MostDrops = 32000, .NearestRainM = 7.0f, .NearestSnowM = 7.0f},
 }};
+// As Precipitation.slang draws them: the bolt itself and its branches.
+constexpr u32 LightningSegments = 64 + (5 * 16);
 constexpr f32 SplashBoxM = 24.0f;
 constexpr u32 MostSplashes = 5000;
 constexpr f32 MostRainMmPerHour = 40.0f;
@@ -106,14 +112,21 @@ bool Renderer::ImplState::PrepareSkyCover(const FrameState& F, GpuSceneGlobals& 
 
 bool Renderer::ImplState::PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const f32 LevelSunlight =
-        Environment.SunIntensity * std::max(F.SafeSun.y, 0.0f) * std::numbers::inv_pi_v<f32>;
+    const f32 LevelSunlight = Environment.SunIntensity * std::max(F.SafeSun.y, 0.0f) * std::numbers::inv_pi_v<f32>;
     Globals.CloudSunlightAndCover = core::Vec4{Environment.SunColor * LevelSunlight, Environment.CloudCover};
     Globals.CloudTransmittance = Environment.CloudTransmittance;
+    const f32 CloudLuminance = glm::dot(Environment.CloudColor, core::Vec3{0.2126f, 0.7152f, 0.0722f});
+    Globals.CloudColor = core::Vec4{Environment.CloudColor / std::max(CloudLuminance, 1.0e-3f), 0.0f};
     Globals.GroundWetness = ActiveScene.Weather.GroundWetness;
     Globals.PuddleFill = ActiveScene.Weather.PuddleFill;
     Globals.SnowCover = ActiveScene.Weather.SnowCover;
     Globals.RainMmPerHour = ActiveScene.Weather.RainMmPerHour;
+    Globals.LightningDirectionAndLight = core::Vec4{
+        ActiveScene.Weather.LightningDirection,
+        ActiveScene.Weather.LightningIlluminance * std::numbers::inv_pi_v<f32>,
+    };
+
+    Globals.WeatherWindMps = core::Vec4{ActiveScene.Weather.WindVelocityMps, 0.0f};
 
     Weather.DrawsSkyCover = false;
     if (!ActiveScene.Weather.StopsAtRoofs()) {
@@ -144,13 +157,7 @@ void Renderer::ImplState::AddSkyCoverPass(const FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
             PassCommand.SetSceneViewport(SkyCoverTexels, SkyCoverTexels);
-            DrawIndirectView(
-                PassCommand,
-                F,
-                Pipelines.CsmShadowDepthOnlyPipeline,
-                Push,
-                interop::IndirectViewSkyCover
-            );
+            DrawIndirectView(PassCommand, F, Pipelines.CsmShadowDepthOnlyPipeline, Push, interop::IndirectViewSkyCover);
             DrawIndirectView(PassCommand, F, Pipelines.CsmShadowPipeline, Push, interop::IndirectViewShadedSkyCover);
         }
     );
@@ -161,6 +168,20 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
         return;
     }
     const RenderWeatherSettings& Falling = ActiveScene.Weather;
+    // Most lightning stays inside the clouds; only some of it reaches the ground.
+    const bool StrikesGround = Falling.LightningIlluminance > 0.0f && Falling.LightningSeed % 5u < 2u;
+    AddPrecipitationPass(
+        F,
+        "LightningPass",
+        PrecipitationPushConstants{
+            .TravelAndBoxM = core::Vec4{Falling.LightningDirection, Falling.LightningDistanceM},
+            .Shape = PrecipitationLightning,
+            .RadiusM = 0.6f,
+            .Opacity = std::min(Falling.LightningIlluminance, 1.0f),
+            .Seed = Falling.LightningSeed,
+        },
+        StrikesGround ? LightningSegments : 0u
+    );
     AddPrecipitationPass(
         F,
         "PrecipitationSplashPass",

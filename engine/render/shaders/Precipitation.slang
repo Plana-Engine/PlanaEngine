@@ -105,6 +105,75 @@ float SplashShape(float2 Corner, float3 Seed, float Age) {
     return Shape * (1.0 - Age * Age);
 }
 
+// Sideways steps of a bolt at a height share from 0 (cloud) to 1 (ground).
+float BoltOffset(float Along, uint Seed) {
+    float Offset = 0.0;
+    float Amplitude = 0.09;
+    float Cells = 3.0;
+    [unroll]
+    for (uint Octave = 0u; Octave < 5u; ++Octave) {
+        const float Place = Along * Cells;
+        const uint Cell = uint(Place);
+        const float Here = HashDrop(Seed + Octave * 977u + Cell).x - 0.5;
+        const float Next = HashDrop(Seed + Octave * 977u + Cell + 1u).x - 0.5;
+        Offset += lerp(Here, Next, frac(Place)) * Amplitude;
+        Amplitude *= 0.55;
+        Cells *= 2.3;
+    }
+    return Offset;
+}
+
+static const uint BoltSegments = 64u;
+static const uint BranchSegments = 16u;
+
+// A point of the bolt, or of one of its branches: across and up, as shares of the height of the clouds.
+float2 BoltPoint(uint Segment, float End, uint Seed) {
+    if (Segment < BoltSegments) {
+        const float Along = (float(Segment) + End) / float(BoltSegments);
+        return float2(BoltOffset(Along, Seed), 1.0 - Along);
+    }
+    const uint Branch = (Segment - BoltSegments) / BranchSegments;
+    const float Along = (float((Segment - BoltSegments) % BranchSegments) + End) / float(BranchSegments);
+    const float3 Shape = HashDrop(Seed + 7000u + Branch * 31u);
+    const float Fork = 0.12 + 0.6 * Shape.x;
+    const float LengthShare = (0.12 + 0.22 * Shape.y) * (1.0 - 0.5 * Fork);
+    const float Lean = (0.5 + 0.7 * Shape.z) * ((Branch & 1u) != 0u ? 1.0 : -1.0);
+    const uint BranchSeed = Seed + 9000u + Branch * 5000u;
+    const float Wander = (BoltOffset(Along, BranchSeed) - BoltOffset(0.0, BranchSeed)) * 0.6;
+    return float2(BoltOffset(Fork, Seed) + Along * LengthShare * Lean + Wander, 1.0 - Fork - Along * LengthShare);
+}
+
+DropVertexOutput MakeLightning(GpuSceneGlobals Globals, uint Segment, float2 Corner) {
+    static const float CloudHeightM = 900.0;
+    static const float GroundBelowCameraM = 30.0;
+    const uint Seed = Push.Seed & 0xFFFFu;
+    const float3 Up = float3(0.0, 1.0, 0.0);
+    const float3 Right = normalize(cross(Push.TravelAndBoxM.xyz, Up));
+    const float3 Foot = Push.TravelAndBoxM.xyz * Push.TravelAndBoxM.w - Up * GroundBelowCameraM;
+    const float2 From = BoltPoint(Segment, 0.0, Seed) * CloudHeightM;
+    const float2 To = BoltPoint(Segment, 1.0, Seed) * CloudHeightM;
+    const float2 Place = lerp(From, To, 0.5 + 0.5 * Corner.y);
+    const float2 Across = normalize(float2(To.y - From.y, From.x - To.x));
+    const bool IsBranch = Segment >= BoltSegments;
+    const float PixelM = Push.TravelAndBoxM.w * 2.0 * Globals.CameraParams.z * Globals.ViewportSizeAndInverse.w;
+    const float RadiusM = max(Push.RadiusM, (IsBranch ? 0.7 : 1.4) * PixelM);
+    float3 Position = Foot + Right * (Place.x + Across.x * Corner.x * RadiusM) +
+                      Up * (Place.y + Across.y * Corner.x * RadiusM);
+    const float ViewDepth = -mul(Globals.CameraRelativeView, float4(Position, 1.0)).z;
+    if (ViewDepth <= Globals.CameraParams.x) {
+        return HiddenDrop();
+    }
+    Position *= min(1.0, 0.9 * Globals.CameraParams.y / ViewDepth);
+    static const float BoltRadiance = 30.0;
+    DropVertexOutput Out;
+    Out.Position = mul(Globals.CameraRelativeViewProj, float4(Position, 1.0));
+    Out.Corner = float2(Corner.x, 0.0);
+    Out.RadianceAndOpacity = float4(float3(0.8, 0.88, 1.0) * BoltRadiance, Push.Opacity * (IsBranch ? 0.35 : 1.0));
+    Out.ViewDepth = ViewDepth;
+    Out.SeedAndAge = float4(0.0, 0.0, 0.0, 0.0);
+    return Out;
+}
+
 // The drops fill a box of air around the camera. A drop that leaves on one side comes in on the other, so its place
 // follows from its number and how far everything has fallen, and nothing has to be simulated.
 [shader("vertex")]
@@ -114,6 +183,9 @@ DropVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     const float2 Corner = QuadCorners[VertexId % 6u];
     if (Push.Shape == PrecipitationSplash) {
         return MakeSplash(Globals, DropIndex, Corner);
+    }
+    if (Push.Shape == PrecipitationLightning) {
+        return MakeLightning(Globals, DropIndex, Corner);
     }
     const float3 Seed = HashDrop(DropIndex);
     const float3 More = HashDrop(DropIndex + 0x40000000u);
@@ -167,7 +239,9 @@ DropFragmentOutput FragmentMain(DropVertexOutput Input) {
     const float2 Uv = Input.Position.xy * Globals.ViewportSizeAndInverse.zw;
     const float DeviceDepth =
         BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
-    if (LinearizeSceneDepth(Globals, DeviceDepth) < Input.ViewDepth) {
+    // Lightning strikes beyond everything that is drawn.
+    const float HiddenBehindM = min(Input.ViewDepth, 0.99 * Globals.CameraParams.y);
+    if (LinearizeSceneDepth(Globals, DeviceDepth) < HiddenBehindM) {
         discard;
     }
     const float2 Inside = 1.0 - Input.Corner * Input.Corner;

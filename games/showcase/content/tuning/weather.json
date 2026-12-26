@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "values": {
+    "ground_wet_sec": 8.0,
+    "ground_dry_sec": 25.0,
+    "puddle_fill_sec": 25.0,
+    "puddle_dry_sec": 40.0,
+    "snow_cover_sec": 30.0,
+    "snow_melt_sec": 25.0
+  }
+}

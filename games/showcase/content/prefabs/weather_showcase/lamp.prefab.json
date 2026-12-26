@@ -1,0 +1,77 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "lamp",
+  "entities": [
+    {
+      "name": "Lamp",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Post",
+      "components": {
+        "ChildOf": {
+          "parent": "Lamp"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/weather_showcase/street_lamp/street_lamp.glb"
+        },
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Glow",
+      "components": {
+        "ChildOf": {
+          "parent": "Lamp"
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/lamp_glow.material.json"
+        },
+        "Transform": {
+          "position": [
+            0,
+            3.275,
+            0
+          ],
+          "scale": [
+            0.06,
+            0.075,
+            0.06
+          ]
+        }
+      }
+    },
+    {
+      "name": "Light",
+      "components": {
+        "ChildOf": {
+          "parent": "Lamp"
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [
+            1.0,
+            0.74,
+            0.44
+          ],
+          "intensity_lm": 30000.0,
+          "range_m": 12.0
+        },
+        "Transform": {
+          "position": [
+            0,
+            3.1,
+            0
+          ]
+        }
+      }
+    }
+  ]
+}

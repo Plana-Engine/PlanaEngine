@@ -7,6 +7,7 @@
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTuning.h"
+#include "plana/weather/WeatherComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
@@ -45,6 +46,7 @@ using PrepareSystemWorld = world::SystemWorld<
         world::ActiveCamera,
         AnimationTuningParams,
         SpringBoneTuningParams,
+        weather::WeatherRuntimeComponent,
         AnimationEngine>,
     world::Writes<
         AnimatorRuntimeComponent,
@@ -70,6 +72,7 @@ void Prepare(PrepareSystemWorld& World) {
             ViewerPosition = CameraTransform->Position;
         }
     }
+    const world::EntityId Weather = World.Find<weather::WeatherRuntimeComponent>();
     const AnimationTuningParams& Params = World.GetResource<AnimationTuningParams>();
     World.GetResource<AnimationEngine>().Prepare(
         World,
@@ -77,6 +80,8 @@ void Prepare(PrepareSystemWorld& World) {
         AnimationPrepareOptions{
             .DeltaSec = Time.DeltaSec,
             .ViewerPosition = ViewerPosition,
+            .WeatherWindMps = Weather.IsValid() ? World.Get<weather::WeatherRuntimeComponent>(Weather).WindVelocityMps
+                                                : core::Vec3{0.0f},
             .Throttle =
                 {
                     .Enabled = Params.EnableLodThrottling,

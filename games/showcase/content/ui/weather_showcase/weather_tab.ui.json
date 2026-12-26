@@ -1,16 +1,16 @@
 {
   "schema_version": 5,
-  "screen": "view_tab",
+  "screen": "weather_tab",
   "entities": [
     {
-      "name": "view_tab",
+      "name": "weather_tab",
       "components": {
         "Button": {
-          "style": "material_view"
+          "style": "material_tab"
         },
         "Node": {
           "align_items": "Center",
-          "height": "52px",
+          "height": "72px",
           "padding_left": "22px",
           "padding_right": "22px"
         },
@@ -18,7 +18,7 @@
           "style": "material_none"
         },
         "UiAction": {
-          "name": "material_showcase.choose_view"
+          "name": "weather_showcase.choose_weather"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -30,11 +30,11 @@
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "view_tab"
+          "parent": "weather_tab"
         },
         "Text": {
-          "key": "unit_view.brick",
-          "style": "material_view"
+          "key": "weather.Rain",
+          "style": "material_tab"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -54,7 +54,7 @@
       "components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "view_tab"
+          "parent": "weather_tab"
         },
         "Node": {
           "align_items": "Center",
@@ -86,8 +86,8 @@
           "parent": "current"
         },
         "Text": {
-          "key": "unit_view.brick",
-          "style": "material_view_on"
+          "key": "weather.Rain",
+          "style": "material_tab_on"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -105,6 +105,6 @@
   ],
   "preview_item": {
     "current": false,
-    "name_key": "unit_view.brick"
+    "name_key": "weather.Rain"
   }
 }

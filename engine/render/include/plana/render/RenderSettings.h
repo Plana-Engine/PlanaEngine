@@ -64,6 +64,8 @@ struct RenderEnvironmentSettings {
     // The share of the sky that clouds hide, and the share of the light that comes through them.
     f32 CloudCover = 0.0f;
     f32 CloudTransmittance = 1.0f;
+    // The colour that light takes inside the clouds; its brightness does not count.
+    core::Vec3 CloudColor{1.0f, 1.0f, 1.0f};
     f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBiasM = 0.025f;
     u32 ShadowCascadeCount = 4;
@@ -90,11 +92,18 @@ struct RenderWeatherSettings {
     core::Vec3 AirTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 RainVelocityMps{0.0f, -8.0f, 0.0f};
     core::Vec3 SnowVelocityMps{0.0f, -1.2f, 0.0f};
+    core::Vec3 WindVelocityMps{0.0f, 0.0f, 0.0f};
     f32 FogDensityPerM = 0.0f;
     f32 DustDensityPerM = 0.0f;
     f32 GroundWetness = 0.0f;
     f32 PuddleFill = 0.0f;
     f32 SnowCover = 0.0f;
+    // The light of a flash of lightning on the ground, exposed like SunIntensity; 0 when there is none.
+    f32 LightningIlluminance = 0.0f;
+    // Level, toward the lightning.
+    core::Vec3 LightningDirection{0.0f, 0.0f, -1.0f};
+    f32 LightningDistanceM = 1000.0f;
+    u32 LightningSeed = 0;
 
     [[nodiscard]] f32 GetAirDensityPerM() const noexcept {
         return FogDensityPerM + DustDensityPerM;

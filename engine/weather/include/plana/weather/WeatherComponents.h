@@ -34,6 +34,8 @@ struct WeatherComponent {
 struct WeatherConditions {
     f32 CloudCover = 0.0f;
     f32 CloudTransmittance = 0.5f;
+    // The colour that light takes inside the clouds; its brightness does not count.
+    core::Vec3 CloudColor{0.72f, 0.98f, 1.45f};
     f32 RainMmPerHour = 0.0f;
     f32 SnowMmPerHour = 0.0f;
     f32 FogDensityPerM = 0.0f;
@@ -49,18 +51,25 @@ struct WeatherTuningParams {
 
     WeatherConditions Clear{};
     WeatherConditions Cloudy{.CloudCover = 0.55f, .CloudTransmittance = 0.5f, .WindSpeedMps = 1.0f};
-    WeatherConditions Overcast{.CloudCover = 1.0f, .CloudTransmittance = 0.3f, .WindSpeedMps = 1.0f};
-    WeatherConditions Fog{.CloudCover = 1.0f, .CloudTransmittance = 0.5f, .FogDensityPerM = 0.045f};
+    WeatherConditions Overcast{.CloudCover = 1.0f, .CloudTransmittance = 0.38f, .WindSpeedMps = 1.0f};
+    WeatherConditions Fog{
+        .CloudCover = 1.0f,
+        .CloudTransmittance = 0.5f,
+        .CloudColor = {0.70f, 1.00f, 1.50f},
+        .FogDensityPerM = 0.032f
+    };
     WeatherConditions Rain{
         .CloudCover = 1.0f,
-        .CloudTransmittance = 0.2f,
+        .CloudTransmittance = 0.3f,
+        .CloudColor = {0.60f, 1.00f, 1.65f},
         .RainMmPerHour = 8.0f,
-        .FogDensityPerM = 0.0025f,
+        .FogDensityPerM = 0.0015f,
         .WindSpeedMps = 2.5f,
     };
     WeatherConditions Storm{
         .CloudCover = 1.0f,
-        .CloudTransmittance = 0.09f,
+        .CloudTransmittance = 0.14f,
+        .CloudColor = {0.50f, 0.96f, 1.85f},
         .RainMmPerHour = 40.0f,
         .FogDensityPerM = 0.007f,
         .WindSpeedMps = 8.0f,
@@ -69,6 +78,7 @@ struct WeatherTuningParams {
     WeatherConditions Snow{
         .CloudCover = 1.0f,
         .CloudTransmittance = 0.5f,
+        .CloudColor = {0.82f, 1.00f, 1.32f},
         .SnowMmPerHour = 2.0f,
         .FogDensityPerM = 0.005f,
         .WindSpeedMps = 0.7f,
@@ -76,6 +86,7 @@ struct WeatherTuningParams {
     WeatherConditions Blizzard{
         .CloudCover = 1.0f,
         .CloudTransmittance = 0.4f,
+        .CloudColor = {0.80f, 1.00f, 1.36f},
         .SnowMmPerHour = 8.0f,
         .FogDensityPerM = 0.03f,
         .WindSpeedMps = 9.0f,
@@ -83,6 +94,7 @@ struct WeatherTuningParams {
     WeatherConditions Sandstorm{
         .CloudCover = 0.6f,
         .CloudTransmittance = 0.4f,
+        .CloudColor = {1.55f, 0.95f, 0.42f},
         .DustDensityPerM = 0.05f,
         .WindSpeedMps = 12.0f,
     };
@@ -131,5 +143,8 @@ struct WeatherRuntimeComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+// How bright a lightning is at an age, from 0 to 1. The strokes of one lightning flicker.
+[[nodiscard]] f32 LightningBrightness(f32 AgeSec, u32 Seed) noexcept;
 
 }  // namespace plana::weather

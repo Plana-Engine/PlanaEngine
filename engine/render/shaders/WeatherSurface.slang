@@ -112,7 +112,7 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
     }
     const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
     if (IsWet) {
-        static const float RainedOnWetness = 0.85;
+        static const float RainedOnWetness = 0.92;
         const float Upward = saturate(GeomN.y * 0.6 + 0.4);
         Out.Wetness = Globals.GroundWetness * Open * RainedOnWetness * Upward;
         if (Globals.PuddleFill > 0.0 && GeomN.y > 0.98 && Open > 0.6) {
@@ -138,5 +138,97 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
             Out.SnowNormal = SnowReliefNormal(WrappedXzM, GeomN, PixelM);
         }
     }
+    return Out;
+}
+
+struct DropsOnGlass {
+    float Coverage;
+    float4 Lens; // a drop shows the world upside down: the bright sky below, the dark ground above
+    float3 N;
+};
+
+// One dome of water. The slope points away from the middle and is steepest at the rim.
+void AddDrop(inout float Coverage, inout float2 Slope, float2 AwayM, float RadiusM, float PixelM) {
+    const float Distance = length(AwayM) / RadiusM;
+    const float Inside = 1.0 - smoothstep(1.0 - min(PixelM / RadiusM, 0.6), 1.0, Distance);
+    if (Inside > Coverage) {
+        Coverage = Inside;
+        Slope = AwayM / RadiusM * 1.3;
+    }
+}
+
+// Rain on a pane at P: drops that stay, and drops that run down where the pane is steep.
+DropsOnGlass EvaluateDropsOnGlass(GpuSceneGlobals Globals, float3 P, float3 GeomN, float3 N, float PixelM) {
+    static const float LargestVisiblePixelM = 0.006;
+    DropsOnGlass Out;
+    Out.Coverage = 0.0;
+    Out.Lens = float4(0.0, 0.0, 0.0, 0.0);
+    Out.N = N;
+    const float Wetness = Globals.GroundWetness * saturate(1.5 - 1.5 * PixelM / LargestVisiblePixelM);
+    if (Wetness <= 0.0) {
+        return Out;
+    }
+    // Both faces of a pane show the drops on its outer face, and wind blows rain onto a pane below the edge of a roof.
+    static const float OutsideM = 0.6;
+    const float Open = max(SampleSkyOpenness(Globals, P + GeomN * OutsideM, 0.35),
+                           SampleSkyOpenness(Globals, P - GeomN * OutsideM, 0.35));
+    if (Open <= 0.0) {
+        return Out;
+    }
+    const float Steepness = sqrt(saturate(1.0 - GeomN.y * GeomN.y));
+    const float3 Side = Steepness > 0.1 ? normalize(cross(GeomN, float3(0.0, 1.0, 0.0))) : float3(1.0, 0.0, 0.0);
+    const float3 Up = cross(Side, GeomN);
+    const float3 WrappedP = P + Globals.PatternOriginAndTime.xyz;
+    const float2 Place = float2(dot(WrappedP, Side), dot(WrappedP, Up));
+
+    float Coverage = 0.0;
+    float2 Slope = float2(0.0, 0.0);
+    static const float2 CellsM = float2(0.017, 0.0085);
+    [unroll]
+    for (uint Layer = 0u; Layer < 2u; ++Layer) {
+        const float CellM = CellsM[Layer];
+        const int2 Cell = int2(floor(Place / CellM));
+        const uint Hash = HashCell(Cell, 60u + Layer);
+        const float Size = Hash01(HashCell(Cell, Hash));
+        if (Hash01(Hash) < 0.55 * Wetness * Open) {
+            const float RadiusM = CellM * lerp(0.1, 0.34, Size * Size * Size);
+            const float2 Jitter = float2(Hash01(HashCell(Cell, Hash + 1u)), Hash01(HashCell(Cell, Hash + 2u))) - 0.5;
+            const float2 Center = (float2(Cell) + 0.5 + Jitter * 0.4) * CellM;
+            AddDrop(Coverage, Slope, Place - Center, RadiusM, PixelM);
+        }
+    }
+    if (Steepness > 0.3 && Globals.RainMmPerHour > 0.0) {
+        static const float ColumnM = 0.06;
+        static const float RunM = 1.1;
+        const int Column = int(floor(Place.x / ColumnM));
+        const uint ColumnHash = HashCell(int2(Column, 0), 70u);
+        const float SpeedMps = lerp(0.12, 0.3, Hash01(HashCell(int2(Column, 1), 70u))) * Steepness;
+        const float Fallen = Place.y + Globals.PatternOriginAndTime.w * SpeedMps + Hash01(ColumnHash) * RunM;
+        const int Run = int(floor(Fallen / RunM));
+        const uint RunHash = HashCell(int2(Column, Run), 71u);
+        if (Hash01(RunHash) < saturate(Globals.RainMmPerHour / 25.0) * 0.6 * Open) {
+            const float AboveHeadM = Fallen - float(Run) * RunM - 0.05;
+            const float Bend = sin(Place.y * 23.0 + Hash01(RunHash) * 40.0) * 0.004;
+            const float AsideM = Place.x - (float(Column) + 0.5) * ColumnM - Bend;
+            const float RadiusM = 0.0035;
+            const float Trail = saturate(1.0 - AboveHeadM / 0.35);
+            const float WidthM = RadiusM * lerp(0.25, 0.6, Trail);
+            if (AboveHeadM > 0.0 && Trail > 0.0 && abs(AsideM) < 0.008) {
+                // The running drop takes the ones in its way along.
+                const float Swept = saturate(2.0 - abs(AsideM) / 0.004) * Trail;
+                Coverage *= 1.0 - Swept;
+                const float Film = (1.0 - smoothstep(WidthM * 0.4, WidthM, abs(AsideM))) * Trail * 0.6;
+                if (Film > Coverage) {
+                    Coverage = Film;
+                    Slope = float2(AsideM / WidthM, 0.0);
+                }
+            }
+            AddDrop(Coverage, Slope, float2(AsideM, AboveHeadM * 0.75), RadiusM, PixelM);
+        }
+    }
+    Out.Coverage = Coverage;
+    const float Brightness = lerp(0.02, 1.0, smoothstep(-0.9, 0.7, -Slope.y));
+    Out.Lens = float4(Brightness.xxx, lerp(0.35, 0.9, saturate(dot(Slope, Slope))));
+    Out.N = normalize(lerp(N, normalize(GeomN + Side * Slope.x + Up * Slope.y), Coverage));
     return Out;
 }

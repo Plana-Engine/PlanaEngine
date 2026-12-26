@@ -50,6 +50,8 @@ struct AnimationLodThrottleParams {
 struct AnimationPrepareOptions {
     f32 DeltaSec = 0.0f;
     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
+    // Swings hair and cloth on top of the wind of SpringBoneTuningParams.
+    core::Vec3 WeatherWindMps{0.0f, 0.0f, 0.0f};
     AnimationLodThrottleParams Throttle{};
     bool WaitForAssets = false;
 };

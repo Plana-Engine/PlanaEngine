@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI와 재질이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI, 재질, 날씨이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -32,9 +32,28 @@
 | `Esc` (또는 패드 Start) | 끝내기 |
 
 - 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.shader_params`에 물기, 때, 마모를 씁니다.
-- `UnitCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
+- `ViewCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
 - 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `games/showcase/content/materials/material_showcase/`에 둡니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
+
+## Weather Showcase
+
+작업장 앞 거리에 날씨 하나를 놓고, 화면에서 고른 날씨로 바꿉니다.
+유리 지붕 아래는 젖지 않고, 바닥에는 물이 고이고, 유리에는 물방울이 흐르고, 눈은 위를 보는 면부터 쌓입니다.
+
+| 입력 | 동작 |
+| --- | --- |
+| 아래 `날씨` | 아홉 가지 날씨 가운데 고르기 |
+| 아래 `보기` | 전체, 정류장, 바닥, 식물, 캐릭터, 유리 가까이 보기 |
+| `Esc` (또는 패드 Start) | 끝내기 |
+
+- 다른 씬에 날씨를 넣으려면 엔티티 하나에 `Weather` 컴포넌트를 넣고 `kind`를 고릅니다.
+  하늘빛, 비와 눈, 젖은 바닥, 웅덩이, 안개, 바람, 소리는 엔진이 알아서 따라 바꿉니다.
+- 게임 도중에 바꾸려면 `Weather.kind`만 바꿉니다.
+  `change_sec` 동안 서서히 넘어갑니다.
+- `WeatherPicker`가 그 `kind`를 바꾸는 코드의 전부입니다.
+- 짧은 시간에 볼 수 있도록 `games/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
+- 소품과 식물은 Poly Haven의 CC0이며 `games/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
 
 ## UI Showcase
 
@@ -86,6 +105,7 @@
 ## 구성
 
 - `QuitAction`이 `showcase.quit`을 받아 게임을 끝냅니다.
+- `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.

@@ -1,0 +1,27 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "lumen",
+  "entities": [
+    {
+      "name": "Lumen",
+      "components": {
+        "Animator": {},
+        "AnimationGraphPlayer": {
+          "graph": "game://animation_graphs/hero_lumen.animgraph.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm/avatar",
+          "skeleton_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm/skeleton"
+        },
+        "SpringBone": {
+          "wind_scale": 0.8
+        },
+        "Transform": {}
+      }
+    }
+  ]
+}

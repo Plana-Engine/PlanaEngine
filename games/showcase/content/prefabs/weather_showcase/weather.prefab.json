@@ -1,0 +1,17 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "weather",
+  "entities": [
+    {
+      "name": "Weather",
+      "components": {
+        "Weather": {
+          "kind": "Rain",
+          "change_sec": 5.0
+        },
+        "Transform": {}
+      }
+    }
+  ]
+}

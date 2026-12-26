@@ -287,6 +287,12 @@ struct GpuSceneGlobals {
     f32 PuddleFill = 0.0f;
     f32 SnowCover = 0.0f;
     f32 RainMmPerHour = 0.0f;
+    // Toward a flash of lightning. w: its light on level ground, over pi; 0 without one.
+    Vec4 LightningDirectionAndLight = {0.0f, 0.0f, -1.0f, 0.0f};
+    // What the weather adds to the wind of the scene.
+    Vec4 WeatherWindMps = {0.0f, 0.0f, 0.0f, 0.0f};
+    // The colour that light takes inside the clouds, with a luminance of one.
+    Vec4 CloudColor = {1.0f, 1.0f, 1.0f, 0.0f};
 };
 
 struct GpuGiVolume {
@@ -903,6 +909,7 @@ struct WaterRipplesPushConstants {
 static const u32 PrecipitationRain = 0u;
 static const u32 PrecipitationSnow = 1u;
 static const u32 PrecipitationSplash = 2u;
+static const u32 PrecipitationLightning = 3u;
 
 struct PrecipitationPushConstants {
     Vec4 TravelAndBoxM = {0.0f, 0.0f, 0.0f, 16.0f};
@@ -913,7 +920,7 @@ struct PrecipitationPushConstants {
     f32 RadiusM = 0.001f;
     f32 Opacity = 1.0f;
     f32 NearestM = 0.0f;
-    f32 Reserved0 = 0.0f;
+    u32 Seed = 0;
     f32 Reserved1 = 0.0f;
 };
 

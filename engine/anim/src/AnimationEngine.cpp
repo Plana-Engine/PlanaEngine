@@ -1143,6 +1143,7 @@ void AnimationEngine::Prepare(
         .Items = std::move(Items),
         .StagesRun = StageBit(AnimationStage::Prepare),
     };
+    AddWeatherWind(Impl->Tick.SpringTuning.Wind, Options.WeatherWindMps);
     const bool Advancing = Impl->Tick.IsAdvancing();
     if (Advancing) {
         State.SimTimeSec += static_cast<f64>(Options.DeltaSec);

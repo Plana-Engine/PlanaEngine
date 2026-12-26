@@ -317,6 +317,8 @@ float4 SampleScreenReflection(GpuSceneGlobals Globals, float4 FragmentPosition) 
 
 // Glass: how much light the surface reflects. Opacity thins the body colour, not the reflection on the surface.
 static bool ShadesGlass = false;
+// Rain leaves drops on glass, but not on other see-through surfaces, such as a river.
+static bool HoldsDrops = false;
 static float3 GlassSpecularWeight = float3(0.0, 0.0, 0.0);
 
 static const float MaxProbeRelight = 2.0;
@@ -733,6 +735,14 @@ SurfaceDecals ApplyDecals(
             Soaked = Weathered.Soaked;
         }
     }
+    if (HoldsDrops && KeepsSnow && Globals.GroundWetness > 0.0) {
+        const float PixelM = max(length(PositionDx), length(PositionDy));
+        const DropsOnGlass Drops = EvaluateDropsOnGlass(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN,
+                                                        Surface.N, PixelM);
+        Surface.N = Drops.N;
+        Surface.Roughness = lerp(Surface.Roughness, 0.08, Drops.Coverage);
+        Surface.BaseColor = lerp(Surface.BaseColor, Drops.Lens, Drops.Coverage);
+    }
     if (Decals.Blend.Wetness > 0.0) {
         const WetSurface Wet = WetTheSurface(Surface.N, Decals.Blend.WaterNormal, Surface.Roughness,
                                              Surface.Metallic, Decals.Blend.Wetness);
@@ -1090,6 +1100,7 @@ PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFac
 
 [shader("fragment")]
 PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    HoldsDrops = true;
     return EvaluatePbrTransparentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 

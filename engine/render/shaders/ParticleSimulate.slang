@@ -26,6 +26,7 @@ static const uint SortThreadCount = SortLocalSize / 2u;
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
 #include "LightAtPoint.slang"
+#include "SkyCover.slang"
 #include "SixWayLight.slang"
 #include "SpriteAxes.slang"
 
@@ -108,6 +109,18 @@ float3 VortexPush(GpuParticleEmitter Emitter, float3 ToSource) {
         Around * (Emitter.SourceAxisAndSwirl.w / max(AroundLength, 1e-4));
 }
 
+// The wind of the weather, which does not reach under a roof. Heavy meshes stay as they fly.
+float3 AirVelocityAt(GpuParticleEmitter Emitter, float3 Offset) {
+    if (Push.MeshPass != 0u || Emitter.AnchorAndDrag.w <= 0.0) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    if (all(Globals.WeatherWindMps.xyz == 0.0)) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    return Globals.WeatherWindMps.xyz * SampleSkyOpenness(Globals, Emitter.AnchorAndDrag.xyz + Offset, 1.0);
+}
+
 void MoveParticle(GpuParticleEmitter Emitter, inout GpuParticleState State) {
     float DeltaSec = Push.DeltaSec;
     State.OffsetAndAge.w += DeltaSec;
@@ -115,7 +128,8 @@ void MoveParticle(GpuParticleEmitter Emitter, inout GpuParticleState State) {
     float3 Acceleration = Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz) +
         VortexPush(Emitter, ToSource);
     float3 Velocity = State.VelocityAndLifetime.xyz + Acceleration * DeltaSec;
-    Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
+    const float3 Air = AirVelocityAt(Emitter, State.OffsetAndAge.xyz);
+    Velocity = Air + (Velocity - Air) * exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
     State.VelocityAndLifetime.xyz = Velocity;
     State.OffsetAndAge.xyz += Velocity * DeltaSec;
     State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;

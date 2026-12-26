@@ -465,6 +465,7 @@ void Runtime::TearDown(const StartedServices& Started) {
     Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Sequences.Release(Self->Audio);
     Self->Sounds.Release(Self->Audio);
+    Self->WeatherPlayer.Release(Self->Audio);
     if (Started.AudioUp) {
         Self->Audio.Shutdown();
     }
