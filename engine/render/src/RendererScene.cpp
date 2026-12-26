@@ -336,8 +336,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     );
     Shadows.LastCascadeSplits = F.CascadeSplits;
     // The trace reads the previous frame's image.
-    F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
-        EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
+    F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryFrames > 0 &&
+        CameraHistory.HasPreviousCamera && EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
     if (F.RunScreenReflections && !F.TransparentDraws.empty()) {
         F.ReflectionDepth = &Targets.ReflectionDepth;
     }

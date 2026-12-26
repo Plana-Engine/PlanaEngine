@@ -93,7 +93,7 @@ struct Renderer::ImplState {
             ++CameraHistory.CameraCuts;
         }
         CameraHistory.HasPreviousCamera = false;
-        Targets.TaaHistoryValid = false;
+        Targets.TaaHistoryFrames = 0;
         VolumetricFog.FogHistoryValid = false;
         AutoExposure.ExposureInitialized = false;
         CameraHistory.TemporalSequenceStart = RenderedFrames;

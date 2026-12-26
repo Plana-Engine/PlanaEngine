@@ -182,14 +182,30 @@ float DarkestAround(uint TextureIndex, int2 Pixel) {
     return Darkest;
 }
 
-// Whether the light on the surface changed. A line that this frame missed leaves the darker surface beside it as it
-// was, so only that surface is compared.
-bool HasLightChanged(int2 Pixel, float2 PreviousUv) {
+bool IsOtherBrightness(float Now, float Before) {
     static const float LargestRatio = 1.5;
     static const float SmallestVisible = 0.002;
-    const float Now = DarkestAround(Push.CurrentHdrBindless, Pixel);
-    const float Before = DarkestAround(Push.PreviousHistoryBindless, int2(PreviousUv / Push.InverseResolution));
     return max(Now, Before) > min(Now, Before) * LargestRatio + SmallestVisible;
+}
+
+// Whether the light on the surface changed. A line that this frame missed leaves the darker surface beside it as it
+// was, and most of what lies two pixels away. A changed light changes both.
+bool HasLightChanged(int2 Pixel, float2 PreviousUv) {
+    static const int LargestCountBesideALine = 4;
+    const int2 PreviousPixel = int2(PreviousUv / Push.InverseResolution);
+    if (!IsOtherBrightness(DarkestAround(Push.CurrentHdrBindless, Pixel),
+                           DarkestAround(Push.PreviousHistoryBindless, PreviousPixel))) {
+        return false;
+    }
+    int Changed = 0;
+    for (int Index = 0; Index < 8; ++Index) {
+        const int2 Beside = 2 * Ring[Index];
+        Changed += IsOtherBrightness(LoadToneLuminance(Push.CurrentHdrBindless, Pixel + Beside),
+                                     LoadToneLuminance(Push.PreviousHistoryBindless, PreviousPixel + Beside))
+            ? 1
+            : 0;
+    }
+    return Changed > LargestCountBesideALine;
 }
 
 // Whether everything around the pixel moves with it, so its history belongs to the same surface.
@@ -218,7 +234,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         CurrentRgb = float3(0.0, 0.0, 0.0);
     }
 
-    if (Push.ResetHistory != 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
+    if (Push.HistoryFrames == 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
         return float4(CurrentRgb, 0.0);
     }
 
@@ -297,14 +313,14 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
     const float SurfaceCurrentWeight = max(Push.BlendFactor, 0.05);
-    // A single frame hits only parts of a wire or line, so it needs more frames than a surface to look unbroken. The
-    // memory also covers the outlines of shapes, which must settle soon after a cut. A history that moves by parts of a
-    // texel wears a line away, the more so the longer it is kept.
-    static const float WireCurrentWeight = 0.03;
-    static const float LineCurrentWeight = 0.06;
+    // A single frame hits only parts of a wire or line, so it needs more frames than a surface to look unbroken. A young
+    // history is the mean of its frames, or its first one would show for long. A history that moves by parts of a texel
+    // wears a line away, the more so the longer it is kept.
+    static const float SettledThinWeight = 0.03;
     static const float WearingMotionPixels = 0.25;
-    const float StillWeight = IsThinSurface(NearestSurface) ? WireCurrentWeight
-        : LineMemory > 0.0 ? lerp(LineCurrentWeight, SurfaceCurrentWeight, saturate(MotionLength / WearingMotionPixels))
+    const float ThinCurrentWeight = max(SettledThinWeight, 1.0 / float(Push.HistoryFrames + 1u));
+    const float StillWeight = IsThinSurface(NearestSurface) ? ThinCurrentWeight
+        : LineMemory > 0.0 ? lerp(ThinCurrentWeight, SurfaceCurrentWeight, saturate(MotionLength / WearingMotionPixels))
                            : SurfaceCurrentWeight;
     float Alpha = min(StillWeight + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
