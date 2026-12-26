@@ -143,8 +143,11 @@ struct RenderObject {
 
 struct BonePaletteSlice {
     u64 PoseKey = 0;
+    u64 Revision = 0;  // slices with the same revision hold the same matrices
     u32 Offset = 0;
     u32 Count = 0;
+
+    bool operator==(const BonePaletteSlice&) const = default;
 };
 
 struct BonePaletteList {
@@ -153,6 +156,18 @@ struct BonePaletteList {
 
     // Null when the pose is not in the list.
     [[nodiscard]] const BonePaletteSlice* Find(u64 PoseKey) const noexcept;
+};
+
+// The poses of a frame between two ticks. Both lists have the same slices apart from the revisions, and are the same
+// list when nothing moved. The GPU blends them, so frames between the same ticks share the lists.
+struct RenderPoses {
+    std::shared_ptr<const BonePaletteList> From;
+    std::shared_ptr<const BonePaletteList> To;  // null when no pose is drawn
+    f32 Alpha = 1.0f;
+
+    [[nodiscard]] u32 GetMatrixCount() const noexcept {
+        return To != nullptr ? static_cast<u32>(To->Matrices.size()) : 0u;
+    }
 };
 
 struct DebugLineSegment {
@@ -394,9 +409,8 @@ struct RenderScene {
     RenderDecalSettings DecalSettings{};
     std::vector<RenderReflectionProbe> ReflectionProbes;
     std::vector<RenderGiVolume> GiVolumes;
-    // Shared with the frame after this one, whose previous palettes these are. Null when no pose is drawn.
-    std::shared_ptr<const BonePaletteList> BonePalettes;
-    std::shared_ptr<const BonePaletteList> PreviousBonePalettes;
+    RenderPoses Poses;
+    RenderPoses PreviousPoses;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
     std::vector<RenderParticleEmitter> ParticleEmitters;
@@ -405,14 +419,6 @@ struct RenderScene {
     std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
     std::optional<RenderSea> Sea;
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
-
-    [[nodiscard]] std::span<const core::Mat4> GetBoneMatrices() const noexcept {
-        return BonePalettes != nullptr ? std::span(BonePalettes->Matrices) : std::span<const core::Mat4>{};
-    }
-    [[nodiscard]] std::span<const core::Mat4> GetPreviousBoneMatrices() const noexcept {
-        return PreviousBonePalettes != nullptr ? std::span(PreviousBonePalettes->Matrices)
-                                               : std::span<const core::Mat4>{};
-    }
 };
 
 }  // namespace plana::render

@@ -197,6 +197,101 @@ public struct CustomSurface : ISurfaceMaterial {
     Engine.Shutdown();
 }
 
+TEST_CASE("A custom surface shader edited while the game runs is drawn with its new code", "[render][shader][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_hot_reload");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::filesystem::path ShaderFile = GameContentRoot / "shaders" / "Glow.slang";
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "glow.material.json";
+    const auto WriteGlow = [&](std::string_view Nits) {
+        WriteTextFile(
+            ShaderFile,
+            std::format(
+                R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {{
+    public __init() {{}}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {{
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.BaseColor = float4(0.0, 0.0, 0.0, 1.0);
+        Out.EmissiveNits = {};
+        return Out;
+    }}
+}};
+)",
+                Nits
+            )
+        );
+    };
+    WriteGlow("0.0");
+    WriteTextFile(MaterialFile, R"({"schema_version": 1, "custom_shader": "game://shaders/Glow.slang"})");
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/glow"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-reload", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    Config.EnableHotReload = true;
+    Config.EnableShaderHotReload = true;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface reload test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto BoxTransform = World.Get<world::TransformComponent>(Box);
+    BoxTransform.Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+    World.Set(Box, BoxTransform);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 1.0, 4.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/glow");
+    const auto Capture = [&] {
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+
+    const f64 Dark = CenterRegionBrightness(Capture());
+    REQUIRE(Engine.StepFrame());
+    CHECK(Engine.GetStats().ShaderHotReloadsApplied == 0u);
+
+    WriteGlow("100000.0");
+    const f64 Glowing = CenterRegionBrightness(Capture());
+    CHECK(Glowing > Dark + 0.25);
+    CHECK(Engine.GetStats().ShaderHotReloadsApplied == 1u);
+    // The engine's own shaders did not change.
+    CHECK(Engine.TryGetRenderer()->Inspect()["shader_hot_reload"]["last_pipelines_made"] == 0u);
+
+    WriteGlow("this is not Slang");
+    CHECK(std::abs(CenterRegionBrightness(Capture()) - Glowing) < 0.01);
+    CHECK(Engine.GetStats().ShaderHotReloadsApplied == 1u);
+    CHECK(Engine.TryGetRenderer()->Inspect()["shader_hot_reload"]["last_result"] == "failed");
+
+    WriteGlow("0.0");
+    CHECK(std::abs(CenterRegionBrightness(Capture()) - Dark) < 0.01);
+    CHECK(Engine.GetStats().ShaderHotReloadsApplied == 2u);
+
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
 TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shader][cooker]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::string Shader = GENERATE("LayeredSurface", "CeramicTile");

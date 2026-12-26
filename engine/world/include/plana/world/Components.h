@@ -13,6 +13,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/SkinningPalette.h"
 
 namespace plana::runtime {
 struct RuntimeWriteKey;
@@ -213,7 +214,7 @@ struct PreviousGlobalTransformRuntimeComponent {
     u32 CameraCutSerial = 0;
     u64 Tick = std::numeric_limits<u64>::max();
     bool Shown = true;
-    std::vector<core::Mat4> SkinningMatrices;
+    SkinningPalette SkinningMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

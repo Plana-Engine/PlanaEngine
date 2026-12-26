@@ -169,7 +169,10 @@ struct CustomSurfacePipelineSet {
     CustomSurfacePassPipelines DepthOnly;
     CustomSurfacePassPipelines NormalRoughness;
     CustomSurfacePassPipelines GlassNormalRoughness;
-    bool Failed = false;
+    // What they were made of: the SPIR-V in the order of CustomSurfaceEntryPoints.
+    std::vector<u64> CodeHashes;
+    rhi::ShaderHandle VertexShader{};
+    std::string Failures;
 };
 
 [[nodiscard]] inline bool IsSphereInCpuFrustum(

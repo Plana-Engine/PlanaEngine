@@ -102,7 +102,7 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
     REQUIRE(Shown != nullptr);
     CHECK(Shown->LocalPoses.size() == StillPose.size());
 
-    for (const core::Mat4& Skin : Shown->SkinningMatrices) {
+    for (const core::Mat4& Skin : Shown->SkinningMatrices.Get()) {
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
                 CHECK(std::abs(Skin[Column][Row] - (Column == Row ? 1.0f : 0.0f)) < 1e-4f);
