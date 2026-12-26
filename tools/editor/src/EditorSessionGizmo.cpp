@@ -49,11 +49,13 @@ constexpr std::array<f32, 4> ScaleSteps = {0.05f, 0.1f, 0.25f, 0.5f};
 }  // namespace
 
 std::optional<ViewportView> EditorSession::ImplState::FindViewportView() const {
-    if (!ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f || ViewportRect->SizePixels.y <= 0.0f) {
+    const render::Renderer* const Renderer = Editor.RuntimePtr->TryGetRenderer();
+    if (Renderer == nullptr || !ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f ||
+        ViewportRect->SizePixels.y <= 0.0f) {
         return std::nullopt;
     }
     ViewportView View{
-        .Camera = Editor.RuntimePtr->TryGetRenderer()->GetRenderCamera(),
+        .Camera = Renderer->GetRenderCamera(),
         .MinPixels = ViewportRect->MinPixels,
         .SizePixels = ViewportRect->SizePixels,
     };

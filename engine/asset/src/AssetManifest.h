@@ -4,14 +4,20 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/core/Result.h"
 #include "plana/platform/FileSystem.h"
 
 namespace plana::asset {
 
+struct CookedAssetEntry {
+    std::string CookedPath;
+    AssetKind Kind = AssetKind::Unknown;
+};
+
 struct AssetManifest {
-    std::unordered_map<std::string, std::string> CookedPathByKey;
+    std::unordered_map<std::string, CookedAssetEntry> AssetsByKey;
     std::unordered_map<std::string, CookedModelEntry> ModelsByKey;
 };
 

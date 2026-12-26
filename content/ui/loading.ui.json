@@ -1,0 +1,93 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "loading",
+  "entities": [
+    {
+      "name": "backdrop",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "loading_backdrop"
+        }
+      }
+    },
+    {
+      "name": "ring_area",
+      "components": {
+        "ChildOf": {
+          "parent": "backdrop"
+        },
+        "Node": {
+          "height": "96px",
+          "width": "96px"
+        }
+      }
+    },
+    {
+      "name": "ring_track",
+      "components": {
+        "ChildOf": {
+          "parent": "ring_area"
+        },
+        "Node": {
+          "border_bottom_pixels": 8,
+          "border_left_pixels": 8,
+          "border_radius_pixels": [48, 48, 48, 48],
+          "border_right_pixels": 8,
+          "border_top_pixels": 8,
+          "height": "96px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "96px"
+        },
+        "Panel": {
+          "style": "loading_ring_track"
+        }
+      }
+    },
+    {
+      "name": "ring",
+      "components": {
+        "ChildOf": {
+          "parent": "ring_area"
+        },
+        "Node": {
+          "border_bottom_pixels": 8,
+          "border_left_pixels": 8,
+          "border_radius_pixels": [48, 48, 48, 48],
+          "border_right_pixels": 8,
+          "border_top_pixels": 8,
+          "height": "96px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "96px"
+        },
+        "Panel": {
+          "style": "loading_ring"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "SceneLoading.progress",
+              "to": "UiRadialFill.fraction"
+            }
+          ]
+        },
+        "UiRadialFill": {
+          "fraction": 0.0
+        }
+      }
+    }
+  ]
+}

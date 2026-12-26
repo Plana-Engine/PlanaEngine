@@ -104,11 +104,8 @@ void MoveSea(
 ) {
     const f64 TimeSec = static_cast<f64>(Time.Tick) * Time.StepSec;
     if (Moving.Waves == nullptr || Moving.MadeFor != Sea) {
-        Moving = {
-            .MadeFor = Sea,
-            .Waves = std::make_shared<const SeaWaves>(Sea),
-            .ShoreWaves = ShoreWaveTrain::From(Sea),
-        };
+        Moving = {.MadeFor = Sea, .ShoreWaves = ShoreWaveTrain::From(Sea)};
+        Moving.Waves = std::make_shared<const SeaWaves>(Sea);
     }
     if (Moving.Surface != nullptr && Moving.Surface->TimeSec == TimeSec) {
         return;
@@ -320,7 +317,8 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
                            f32 LocalDepthM,
                            const core::Vec3& LocalVelocityMps,
                            const core::Vec3& LocalNormal,
-                           bool HasWaves) {
+                           bool HasWaves,
+                           f32 Breaking) {
         const WaterInfo Water{
             .Water = Entity,
             .Surface = Place.TransformPoint(LocalSurface),
@@ -328,6 +326,7 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
             .VelocityMps = Place.TransformVector(LocalVelocityMps),
             .Normal = Place.Rotation * LocalNormal,
             .HasWaves = HasWaves,
+            .Breaking = Breaking,
         };
         if (Position.Y < Water.Surface.Y - static_cast<f64>(Water.DepthM + BottomToleranceM)) {
             return;
@@ -345,8 +344,10 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
             const core::Vec3 Local = ToLocal(Place, Position);
             if (const auto Sample = asset::SampleWaterFlow(*River.Flow, {Local.x, Local.z})) {
                 const core::Vec3 Surface{Local.x, Sample->SurfaceHeightM, Local.z};
+                const f32 SpeedMps = glm::length(Sample->VelocityXzMps);
+                const f32 Breaking = glm::smoothstep(0.25f, 0.7f, Sample->Foam) * glm::smoothstep(1.0f, 2.4f, SpeedMps);
                 const core::Vec3 Velocity{Sample->VelocityXzMps.x, 0.0f, Sample->VelocityXzMps.y};
-                Offer(Entity, Place, Surface, Sample->DepthM, Velocity, core::Axis::Up, false);
+                Offer(Entity, Place, Surface, Sample->DepthM, Velocity, core::Axis::Up, false, Breaking);
             }
         }
     );
@@ -355,7 +356,7 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
             const core::Vec3 Local = ToLocal(Place, Position);
             if (std::abs(Local.x) <= Pool.HalfExtentsXzM.x && std::abs(Local.z) <= Pool.HalfExtentsXzM.y) {
                 const core::Vec3 Still{0.0f, 0.0f, 0.0f};
-                Offer(Entity, Place, {Local.x, 0.0f, Local.z}, Pool.DepthM, Still, core::Axis::Up, false);
+                Offer(Entity, Place, {Local.x, 0.0f, Local.z}, Pool.DepthM, Still, core::Axis::Up, false, 0.0f);
             }
         }
     );
@@ -399,7 +400,16 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
                 VelocityMps += ToSea * Ashore->VelocityMps;
                 Climb -= ToSea * core::Vec3{Ashore->Slope.x, 0.0f, Ashore->Slope.y};
             }
-            Offer(Entity, Place, SurfaceM, DepthM + SurfaceM.y, VelocityMps, glm::normalize(Climb), true);
+            Offer(
+                Entity,
+                Place,
+                SurfaceM,
+                DepthM + SurfaceM.y,
+                VelocityMps,
+                glm::normalize(Climb),
+                true,
+                Ashore ? Ashore->Water.Breaking : 0.0f
+            );
         }
     );
     return Nearest;
@@ -414,6 +424,7 @@ void RegisterWaterTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SeaShoreComponent>();
     TargetWorld.RegisterComponent<SeaShoreRuntimeComponent>();
     TargetWorld.RegisterComponent<WaterSplashComponent>();
+    TargetWorld.RegisterComponent<WaterSprayComponent>();
 }
 
 core::Result<void> AddWaterSystems(world::SystemScheduler& Systems, world::World& TargetWorld, WaterService& Water) {

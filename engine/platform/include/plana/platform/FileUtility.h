@@ -33,8 +33,12 @@ struct FileStamp {
 [[nodiscard]] core::Result<std::string> ReadFileText(const std::filesystem::path& Path);
 [[nodiscard]] core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes);
 
+// The system frees it when its process ends, however that happens.
 class ExclusiveFileLock final {
 public:
+    // Waits in the system's queue until every earlier holder is done.
+    [[nodiscard]] static core::Result<ExclusiveFileLock> Acquire(const std::filesystem::path& Path);
+    // Refused while another holds it.
     [[nodiscard]] static core::Result<ExclusiveFileLock> TryAcquire(const std::filesystem::path& Path);
 
     ExclusiveFileLock(ExclusiveFileLock&& Other) noexcept;
@@ -44,6 +48,8 @@ public:
     ~ExclusiveFileLock();
 
 private:
+    [[nodiscard]] static core::Result<ExclusiveFileLock> Open(const std::filesystem::path& Path, bool Wait);
+
     ExclusiveFileLock(void* InWindowsHandle, i32 InDescriptor) noexcept
         : WindowsHandle(InWindowsHandle)
         , Descriptor(InDescriptor) {}

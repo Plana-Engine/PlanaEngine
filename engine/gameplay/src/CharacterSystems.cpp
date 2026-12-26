@@ -70,7 +70,7 @@ using HumanoidPostPhysicsWorld = world::SystemWorld<
         anim::LeaderPoseComponent,
         anim::AnimatorComponent,
         anim::AnimatorRuntimeComponent,
-        anim::FootPlacementComponent,
+        anim::AnimationGraphPlayerComponent,
         world::FixedTime,
         physics::PhysicsWorld,
         world::DebugDrawParams>,
@@ -229,23 +229,34 @@ void SolveFootPlacement(
         return anim::FootGroundHit{.Hit = Hit.Hit, .Position = Hit.Position, .Normal = Hit.Normal};
     };
 
-    ActiveWorld.Each<world::TransformComponent, anim::FootPlacementComponent>(
+    ActiveWorld.Each<world::TransformComponent, anim::AnimationGraphPlayerComponent>(
         [&](world::EntityId Entity,
             const world::TransformComponent& Transform,
-            const anim::FootPlacementComponent& Foot) {
+            const anim::AnimationGraphPlayerComponent&) {
             auto* const FootRun = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity);
-            if (FootRun == nullptr || !ActiveWorld.Has<anim::AnimatorComponent>(Entity) ||
-                !ActiveWorld.Has<anim::AnimatorRuntimeComponent>(Entity)) {
+            const auto* const Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
+            if (FootRun == nullptr || Run == nullptr) {
+                return;
+            }
+            const bool WasPosed = Run->Locomotion.HasLastEntity;
+            if (!WasPosed) {
+                *FootRun = anim::FootPlacementRuntimeComponent{};
+                return;
+            }
+            const asset::HumanoidAvatarData* const Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
+            if (Avatar == nullptr || Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot) < 0 ||
+                Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot) < 0) {
                 return;
             }
             ProbedEntity = Entity;
             const anim::FootPlacementPose Pose{
                 .Transform = Transform,
-                .Avatar = anim::FindEntityAvatar(ActiveWorld, Entity),
+                .Avatar = Avatar,
                 .ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity),
                 .Input = ActiveWorld.TryGet<anim::LocomotionInputRuntimeComponent>(Entity),
+                .OnlySeenSmall = Run->OnlySeenSmall,
             };
-            anim::UpdateFootPlacement(Foot, Pose, StepDeltaSec, ProbeGround, *FootRun);
+            anim::UpdateFootPlacement(anim::FootPlacementParams{}, Pose, StepDeltaSec, ProbeGround, *FootRun);
         }
     );
 }

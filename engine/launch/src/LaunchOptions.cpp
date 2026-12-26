@@ -755,7 +755,9 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, const ru
     }
     Config.InstanceName = Options.InstanceName;
     Config.Mode = Options.Mode;
-    Config.Graphics = Options.Render ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Auto;
+    // Without a picture the Editor is of no use to a person, so it does not start.
+    Config.Graphics =
+        Options.Render || Options.LaunchEditor ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Auto;
     Config.EnableGpuValidation = Options.EnableValidation;
     Config.ContentRootDirectory = Options.ContentRootDirectory;
     Config.GameContentRootDirectory = Options.GameContentRootDirectory;

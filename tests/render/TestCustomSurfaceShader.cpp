@@ -1,17 +1,20 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -117,6 +120,18 @@ public struct CustomSurface : ISurfaceMaterial {
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    render::Renderer& Renderer = *Engine.TryGetRenderer();
+    const auto CountShaders = [&Renderer] {
+        return test::ValueOf(Renderer.Inspect()["shader_hot_reload"]["custom_surface_shaders"].AsU64());
+    };
+    CHECK(CountShaders() == 0u);
+    render::RenderScene Upcoming;
+    Upcoming.Objects.push_back({.MaterialOverridePath = "game://materials/pulse"_id});
+    for (i32 Frame = 0; Frame < 5000 && !Renderer.PrepareSceneAssets(Upcoming); ++Frame) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(CountShaders() == 1u);
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Box = World.FindEntityByName("CenterBox");

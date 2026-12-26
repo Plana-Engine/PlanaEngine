@@ -48,7 +48,7 @@ TEST_CASE("Foot Placement drops the pelvis and the lower foot onto ground the ca
     const world::TransformComponent Transform{};
     const anim::LocomotionInputRuntimeComponent Input = StandingInput();
     const anim::FootPlacementPose Pose{.Transform = Transform, .Input = &Input};
-    const anim::FootPlacementComponent Foot{};
+    const anim::FootPlacementParams Foot{};
     anim::FootPlacementRuntimeComponent FootRun{};
 
     SteppedGround Ground{.FloorY = 0.0, .LowY = -0.1};
@@ -60,18 +60,18 @@ TEST_CASE("Foot Placement drops the pelvis and the lower foot onto ground the ca
     CHECK(FootRun.Active);
     CHECK(FootRun.Weight == Catch::Approx(1.0f).margin(1e-3f));
     CHECK(FootRun.PelvisHeightOffsetM == Catch::Approx(-0.1f).margin(1e-3f));
-    CHECK(FootRun.LeftFootTargetModelM.y == Catch::Approx(-0.1f + Foot.SoleHeightM).margin(1e-4f));
-    CHECK(FootRun.RightFootTargetModelM.y == Catch::Approx(Foot.SoleHeightM).margin(1e-4f));
+    CHECK(FootRun.LeftFootGroundModelM.y == Catch::Approx(-0.1f).margin(1e-4f));
+    CHECK(FootRun.RightFootGroundModelM.y == Catch::Approx(0.0f).margin(1e-4f));
     // Rays start RayUpMarginM above the feet: heel rays and, on this flat ground, toe rays.
     REQUIRE_FALSE(Ground.Probes.empty());
     CHECK(Ground.Probes.front().Y == Catch::Approx(Foot.RayUpMarginM));
 }
 
-TEST_CASE("Foot Placement blends out off the ground and casts no rays", "[anim][foot-ik]") {
+TEST_CASE("Foot Placement blends out off the ground or seen small and casts no rays", "[anim][foot-ik]") {
     const world::TransformComponent Transform{};
     anim::LocomotionInputRuntimeComponent Input = StandingInput();
-    const anim::FootPlacementPose Pose{.Transform = Transform, .Input = &Input};
-    const anim::FootPlacementComponent Foot{};
+    anim::FootPlacementPose Pose{.Transform = Transform, .Input = &Input};
+    const anim::FootPlacementParams Foot{};
     anim::FootPlacementRuntimeComponent FootRun{};
     SteppedGround Ground{.FloorY = 0.0, .LowY = -0.2};
     const anim::FootGroundProbe Probe = Ground.Probe();
@@ -80,7 +80,12 @@ TEST_CASE("Foot Placement blends out off the ground and casts no rays", "[anim][
     }
     REQUIRE(FootRun.Active);
 
-    Input.OnGround = false;
+    SECTION("off the ground") {
+        Input.OnGround = false;
+    }
+    SECTION("seen small") {
+        Pose.OnlySeenSmall = true;
+    }
     Ground.Probes.clear();
     for (i32 Tick = 0; Tick < 60; ++Tick) {
         anim::UpdateFootPlacement(Foot, Pose, StepDeltaSec, Probe, FootRun);
@@ -95,7 +100,7 @@ TEST_CASE("Foot Placement lets go at once when no ray finds ground", "[anim][foo
     const world::TransformComponent Transform{};
     const anim::LocomotionInputRuntimeComponent Input = StandingInput();
     const anim::FootPlacementPose Pose{.Transform = Transform, .Input = &Input};
-    const anim::FootPlacementComponent Foot{};
+    const anim::FootPlacementParams Foot{};
     anim::FootPlacementRuntimeComponent FootRun{.Active = true, .Weight = 1.0f, .PelvisHeightOffsetM = -0.2f};
 
     const anim::FootGroundProbe NoGround = [](const core::WorldPosition64&, f64) {

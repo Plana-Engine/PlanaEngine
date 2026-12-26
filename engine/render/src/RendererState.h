@@ -143,7 +143,7 @@ struct Renderer::ImplState {
 
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
-    [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
+    const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
     [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
         std::string_view ShaderPath,
         bool HasDebugViews
@@ -285,6 +285,7 @@ struct Renderer::ImplState {
         MeshWinding Winding,
         bool WaitForAssetLoad
     );
+    void ResolveSceneAssets(const RenderScene& Scene);
     void AppendDeformJob(
         FrameState& F,
         const GpuSubmeshDrawSlice& Slice,
@@ -418,7 +419,7 @@ struct Renderer::ImplState {
     void OrderTransparentRuns(FrameState& F);
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
-    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter);
+    std::vector<GpuSubmeshDrawSlice> ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter);
     [[nodiscard]] GpuInstanceData MakeParticleMeshInstance(const GpuSubmeshDrawSlice& Slice) const;
     void AppendParticleMeshInstances(FrameState& F);
     void HideIdleParticleMeshInstances(FrameState& F);
