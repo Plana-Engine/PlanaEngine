@@ -35,11 +35,11 @@ struct ClothStage {
         anim::AnimationEngine::RegisterComponents(World);
         cloth::RegisterClothTypes(World);
         World.SetService(Jobs);
-        world::SystemDescription Posed;
-        Posed.Name = "anim.finish";
-        Posed.Stage = world::SystemStage::Animation;
-        Posed.Run = [](world::SystemContext&) {};
-        REQUIRE(Systems.AddSystem(std::move(Posed)));
+        REQUIRE(Systems.AddSystem({
+            .Name = "anim.finish",
+            .Stage = world::SystemStage::Animation,
+            .Run = [](world::SystemContext&) {},
+        }));
         REQUIRE(cloth::AddClothSystems(Systems, World, Solvers));
 
         test::Skirt Skirt(6);
