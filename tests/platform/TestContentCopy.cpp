@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestTemporaryPath.h"
 #include "plana/platform/FileSystem.h"
 
 namespace {
@@ -55,4 +56,22 @@ TEST_CASE("A file only the build's copy of the game content holds is not there",
         Vfs.MountDirectory("game", Copy.Root.string(), 200, true);
         CHECK(Vfs.Exists(OldScene));
     }
+}
+
+TEST_CASE(
+    "A chosen content folder replaces the project's: only cooked files still come from the build",
+    "[platform][vfs]"
+) {
+    const ContentCopy Copy;
+    const plana::test::ScopedTemporaryDirectory Chosen("plana_chosen_content");
+    std::filesystem::create_directories(Chosen.Path / "scenes");
+    std::ofstream(Chosen.Path / "scenes" / "yard.scene.json") << "{}";
+    plana::platform::VirtualFileSystem Vfs;
+    Vfs.Initialize({.GameProjectName = "template_3d", .GameContentRoot = Chosen.Path.string()});
+
+    CHECK(Vfs.ListFiles("game://scenes", ".json") == std::vector<std::string>{"game://scenes/yard.scene.json"});
+    CHECK_FALSE(Vfs.Exists("game://scenes/main.scene.json"));
+    CHECK_FALSE(Vfs.Exists(OldScene));
+    CHECK(Vfs.Exists(CookedFile));
+    CHECK(Vfs.Exists("engine://ui/default_styles.json"));
 }

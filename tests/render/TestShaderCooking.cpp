@@ -91,6 +91,9 @@ TEST_CASE("Cooking keeps every custom shader a game can name apart and finds it 
     const plana::test::ScopedTemporaryDirectory Tree("plana_cooked_custom_shaders");
     const std::filesystem::path EngineContent = Tree.Path / "engine_content";
     const std::filesystem::path GameContent = Tree.Path / "game_content";
+    const std::filesystem::path EngineShaderFolder = std::filesystem::path(PLANA_TEST_CONTENT_DIR) / "shaders";
+    std::filesystem::create_directories(EngineContent);
+    std::filesystem::copy(EngineShaderFolder, EngineContent / "shaders", std::filesystem::copy_options::recursive);
     // Every shader is a different surface, so a file written over another one shows.
     const std::vector<std::string> Packaged{
         "engine://shaders/water.slang",
@@ -147,8 +150,7 @@ TEST_CASE("Cooking keeps every custom shader a game can name apart and finds it 
             }
         ));
     };
-    // The engine's own shaders stay in reach under the content folder given here.
-    const plana::usize EngineShaders = CountFiles(std::filesystem::path(PLANA_TEST_CONTENT_DIR) / "shaders", ".slang");
+    const plana::usize EngineShaders = CountFiles(EngineShaderFolder, ".slang");
     CHECK(
         CountFiles(Output / "custom", ".spv") ==
         (Packaged.size() + EngineShaders) * plana::render::CustomSurfaceEntryPoints.size()

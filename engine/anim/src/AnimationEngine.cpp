@@ -1027,6 +1027,7 @@ namespace {
 
 void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SkinnedMeshComponent>();
+    TargetWorld.RegisterComponent<LeaderPoseComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
     TargetWorld.RegisterComponent<AnimationClipPlayerComponent>();
     TargetWorld.RegisterComponent<AnimationGraphPlayerComponent>();

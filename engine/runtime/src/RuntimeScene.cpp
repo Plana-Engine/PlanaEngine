@@ -1476,7 +1476,7 @@ core::Result<void> Runtime::ChangeSceneEditsTo(const world::SceneEditSet& Edits)
     if (core::Result<void> Changed = Self->ApplySceneDifference(*Now, *Next); !Changed) {
         return Changed;
     }
-    Self->SceneEdits.GoBackTo(Edits);
+    Self->SceneEdits = Edits;
     return {};
 }
 

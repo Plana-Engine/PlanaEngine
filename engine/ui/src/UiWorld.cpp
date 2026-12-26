@@ -314,6 +314,39 @@ core::Result<void> UiWorld::CheckScreen(std::string_view Path, const core::Json&
     if (core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen); !Read) {
         return core::Fail(std::move(Read).error());
     }
+    // A string table that does not load is a problem of its own file.
+    const core::Result<UiStrings> Strings = LoadLanguageStrings(Self->ReadFile, Self->Purpose, Self->DefaultLanguage);
+    return Strings ? CheckScreenTexts(Screen, *Strings) : core::Result<void>{};
+}
+
+core::Result<void> UiWorld::CheckStringTable(std::string_view Path, const core::Json& Table) const {
+    const core::Result<UiStringTable> Read = UiStringTable::FromJson(Table);
+    if (!Read) {
+        return core::Fail(Read.error());
+    }
+    const bool OfEditor = Path.starts_with(EditorStringTableFolder);
+    const core::Result<UiStrings> Defaults = LoadLanguageStrings(
+        Self->ReadFile,
+        OfEditor ? UiPurpose::Editor : UiPurpose::Runtime,
+        OfEditor ? EngineContentLanguage : std::string_view(Self->DefaultLanguage)
+    );
+    if (!Defaults) {
+        return {};
+    }
+    for (const auto& [Key, String] : Read->Strings) {
+        const auto Default = Defaults->find(Key);
+        if (Default != Defaults->end() && FindTextArgs(String) != FindTextArgs(Default->second)) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    R"('{}' ("{}") has other {{arguments}} than the default language's string ("{}"))",
+                    Key.GetText(),
+                    String,
+                    Default->second
+                )
+            );
+        }
+    }
     return {};
 }
 
