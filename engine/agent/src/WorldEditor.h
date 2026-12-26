@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -39,6 +40,11 @@ struct EntityChanges {
     // Writes the Transform with which a new or lost parent leaves the entity where it is in the world.
     bool KeepWorldTransform = false;
 
+    [[nodiscard]] bool MovesEntity() const noexcept {
+        return LookAt.has_value() || Components.Contains("Transform") || Components.Contains("Mesh") ||
+            Components.Contains("ChildOf") || std::ranges::contains(RemoveComponents, "ChildOf");
+    }
+
     [[nodiscard]] bool IsEmpty() const noexcept {
         return !Name.has_value() && Components.IsNull() && RemoveComponents.empty() && !LookAt.has_value();
     }
@@ -72,6 +78,8 @@ public:
     [[nodiscard]] core::Result<world::EntityCopies> Paste(const core::Json& Copied);
     [[nodiscard]] core::Result<void> Change(world::EntityId Entity, const EntityChanges& Asked);
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Despawn(world::EntityId Root);
+    // What looks like a mistake in where the thing stands, in words; nothing for a person, who sees it.
+    [[nodiscard]] std::vector<std::string> DescribePlacementProblems(world::EntityId Entity) const;
     // Puts the picked entities back as the scene file has them and forgets their unsaved edits, with those of the
     // entities they need: what was deleted with them or is under a new one. Returns every entity put back.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Discard(std::span<const core::Uuid> Picked);

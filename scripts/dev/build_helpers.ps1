@@ -44,31 +44,6 @@ function ConvertTo-QuotedArguments {
     return @($Arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } })
 }
 
-# Builds $Targets in $BuildDirectory, appending the output to $LogPath, and returns the build's exit code.
-# The log is UTF-8 (Tee-Object would write UTF-16 on Windows PowerShell 5.1); the Editor AI chat shows its tail to the AI.
-function Invoke-LoggedBuild {
-    param(
-        [Parameter(Mandatory = $true)][string]$BuildDirectory,
-        [string[]]$Targets = @(),
-        [Parameter(Mandatory = $true)][string]$LogPath
-    )
-    $BuildArguments = @("--build", $BuildDirectory)
-    if ($Targets.Count -gt 0) {
-        $BuildArguments += "--target"
-        $BuildArguments += $Targets
-    }
-    Write-Host "Rebuilding: cmake $($BuildArguments -join ' ')"
-    # cl writes its messages in the code page of the console; this makes PowerShell read them in the same one.
-    try { [Console]::OutputEncoding = [Text.Encoding]::Default } catch { Write-Host "Console encoding kept: $_" }
-    & cmake @BuildArguments 2>&1 | ForEach-Object {
-        $Line = "$_"
-        Add-Content -LiteralPath $LogPath -Value $Line -Encoding UTF8
-        Write-Host $Line
-    }
-    if ($null -eq $LASTEXITCODE) { return 1 }
-    return $LASTEXITCODE
-}
-
 # Removes the CMake cache of $BuildDirectory when the C++ compiler it names no longer exists, so the next configure finds the
 # installed one; returns that compiler path, or $null when nothing was removed. A Visual Studio update replaces the
 # toolset folder (VC\Tools\MSVC\<version>), and CMake never looks for the compiler again once it is cached.
@@ -130,23 +105,6 @@ function Test-ExeStale {
     if ($null -eq $Newest) { return $false }
     $NewestSec = ([DateTimeOffset]$Newest.LastWriteTimeUtc).ToUnixTimeMilliseconds() / 1000.0
     return (Get-BuildStartSec -Exe $Exe) -lt $NewestSec
-}
-
-# Windows lets a running executable be renamed but not written, so a copy takes its name and the build can replace that.
-# The next call removes the renamed ones that no longer run. The Editor's own rebuild does the same (AiChatRestart.cpp).
-function Set-RunningExecutablesAside {
-    param([Parameter(Mandatory = $true)][string]$BinDirectory)
-    if (-not (Test-Path -LiteralPath $BinDirectory)) { return }
-    Get-ChildItem -LiteralPath $BinDirectory -File -Filter "plana*.running_*" | Remove-Item -Force -ErrorAction SilentlyContinue
-    foreach ($Exe in (Get-ChildItem -LiteralPath $BinDirectory -File -Filter "plana*.exe")) {
-        try {
-            [IO.File]::Open($Exe.FullName, "Open", "ReadWrite", "None").Close()
-        } catch {
-            $Aside = "{0}.running_{1}" -f $Exe.FullName, [Guid]::NewGuid().ToString("N")
-            Move-Item -LiteralPath $Exe.FullName -Destination $Aside
-            Copy-Item -LiteralPath $Aside -Destination $Exe.FullName
-        }
-    }
 }
 
 # A prefab or a particle effect opens in a process of its own, of the same executable as the Editor it was opened from.

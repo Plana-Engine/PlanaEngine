@@ -3,17 +3,26 @@
 #include <slang-com-ptr.h>
 #include <slang.h>
 
-#include <cstdio>
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstring>
 #include <filesystem>
+#include <format>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <optional>
+#include <thread>
+#include <tuple>
 #include <utility>
 
 #include "ShaderCache.h"
-#include "plana/core/ByteIo.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
+#include "plana/core/Thread.h"
 #include "plana/platform/FileUtility.h"
 
 namespace plana::rhi {
@@ -182,6 +191,9 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
 // compile would note a newer text when the file was saved meanwhile.
 class SourceReader final : public ISlangFileSystem {
 public:
+    explicit SourceReader(shader_cache::SourceTexts& InFiles)
+        : Files(InFiles) {}
+
     // The compile owns it: Slang's reference counts change nothing.
     SLANG_NO_THROW uint32_t SLANG_MCALL addRef() override {
         return 1;
@@ -199,14 +211,13 @@ public:
         return Known ? static_cast<ISlangFileSystem*>(this) : nullptr;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL loadFile(const char* Path, ISlangBlob** OutBlob) override {
-        const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(platform::Utf8ToPath(Path));
-        if (!Bytes) {
+        const shader_cache::SourceText* Text = Files.Find(Path);
+        if (Text == nullptr) {
             return SLANG_E_NOT_FOUND;
         }
-        const std::string_view Text = core::AsText(*Bytes);
-        Sources.push_back({.Path = Path, .ContentHash = shader_cache::HashText(Text)});
+        Sources.push_back({.Path = Path, .ContentHash = Text->Hash});
         // Slang makes no blob without bytes, and an empty shader file means the same as an empty line.
-        const std::string_view Content = Text.empty() ? std::string_view{"\n"} : Text;
+        const std::string_view Content = Text->Content.empty() ? std::string_view{"\n"} : Text->Content;
         *OutBlob = slang_createBlob(Content.data(), Content.size());
         return SLANG_OK;
     }
@@ -216,6 +227,7 @@ public:
     }
 
 private:
+    shader_cache::SourceTexts& Files;
     std::vector<shader_cache::SourceFile> Sources;
 };
 
@@ -313,9 +325,12 @@ core::Result<ShaderReflection> ShaderReflection::FromJson(const core::Json& Json
 }
 
 struct ShaderCompiler::ImplState {
+    // Made by the first compile, because a start that finds every shader in the cache needs none.
     Slang::ComPtr<slang::IGlobalSession> GlobalSession;
     std::string BuildTag;
     std::filesystem::path CacheDirectory;
+    // What this run read from the cache or put there, by its path: a reload reads none of it again.
+    std::map<std::filesystem::path, std::shared_ptr<const shader_cache::Entry>> Entries;
     bool Initialized = false;
     u64 CompiledCount = 0;
     u64 CacheHitCount = 0;
@@ -336,19 +351,7 @@ core::Result<void> ShaderCompiler::Initialize(const ShaderCompilerConfig& Config
     }
     Impl->CacheDirectory = Config.CacheDirectory;
 
-    SlangGlobalSessionDesc GlobalDescription{};
-    GlobalDescription.structureSize = sizeof(SlangGlobalSessionDesc);
-    GlobalDescription.apiVersion = SLANG_API_VERSION;
-
-    const SlangResult Result = slang::createGlobalSession(&GlobalDescription, Impl->GlobalSession.writeRef());
-    if (SLANG_FAILED(Result) || Impl->GlobalSession == nullptr) {
-        return core::Fail(
-            core::ErrorCode::Unsupported,
-            std::format("slang::createGlobalSession failed (0x{:08X})", static_cast<u32>(Result))
-        );
-    }
-
-    const char* Tag = Impl->GlobalSession->getBuildTagString();
+    const char* Tag = spGetBuildTagString();
     Impl->BuildTag = (Tag != nullptr) ? Tag : "unknown";
     Impl->Initialized = true;
     PLANA_LOG_INFO("Initialized Slang compiler (version={})", Impl->BuildTag);
@@ -360,6 +363,7 @@ void ShaderCompiler::Shutdown() {
         return;
     }
     Impl->GlobalSession = nullptr;
+    Impl->Entries.clear();
     Impl->Initialized = false;
 }
 
@@ -369,25 +373,26 @@ bool ShaderCompiler::IsInitialized() const noexcept {
 
 namespace {
 
-[[nodiscard]] bool ReadShaderSourceFile(
-    const ShaderCompileRequest& Request,
-    std::string& SourceText,
-    std::vector<std::string>& SearchPaths,
-    std::string& Diagnostics
-) {
-    core::Result<std::string> Text = platform::ReadFileText(Request.SourcePath);
-    if (!Text) {
-        Diagnostics = "Failed to open shader source file: " + Text.error().Message;
-        PLANA_LOG_ERROR("{}", Diagnostics);
-        return false;
-    }
-    SourceText = *std::move(Text);
+[[nodiscard]] usize HardwareThreads() {
+    return std::max(1u, std::thread::hardware_concurrency());
+}
 
-    const std::filesystem::path ParentDirectory = std::filesystem::path(Request.SourcePath).parent_path();
-    if (!ParentDirectory.empty()) {
-        SearchPaths.push_back(ParentDirectory.string());
+// Slang threads cannot share a global session. Each takes 170 MB and as long to make as two small shaders to compile.
+[[nodiscard]] usize ChooseCompileWorkers(usize CompileCount) {
+    constexpr usize MostWorkers = 8;
+    return CompileCount <= 2 ? std::min<usize>(CompileCount, 1)
+                             : std::min({CompileCount, MostWorkers, HardwareThreads()});
+}
+
+[[nodiscard]] Slang::ComPtr<slang::IGlobalSession> CreateGlobalSession() {
+    SlangGlobalSessionDesc Description{};
+    Description.structureSize = sizeof(SlangGlobalSessionDesc);
+    Description.apiVersion = SLANG_API_VERSION;
+    Slang::ComPtr<slang::IGlobalSession> Session;
+    if (SLANG_FAILED(slang::createGlobalSession(&Description, Session.writeRef()))) {
+        return nullptr;
     }
-    return true;
+    return Session;
 }
 
 [[nodiscard]] Slang::ComPtr<slang::ISession> CreateSpirvSession(
@@ -434,29 +439,67 @@ namespace {
     return Session;
 }
 
-[[nodiscard]] Slang::ComPtr<slang::IComponentType> LoadAndLinkProgram(
+// A request whose compiled shader is not in the cache.
+struct PendingCompile {
+    const ShaderCompileRequest* Request = nullptr;
+    CompiledShaderBlob* Result = nullptr;
+    std::string VirtualPath;
+    std::string_view SourceText;
+    u64 SourceHash = 0;
+    std::vector<std::string> SearchPaths;
+    std::filesystem::path CachePath;
+    std::shared_ptr<const shader_cache::Entry> Entry;
+
+    [[nodiscard]] auto ModuleKey() const {
+        return std::tie(Request->ModuleName, VirtualPath, SourceText, SearchPaths);
+    }
+};
+
+// A module with what it imports. Reading it takes longer than most of its entry points, so they share it.
+struct LoadedModule {
+    explicit LoadedModule(shader_cache::SourceTexts& Files)
+        : Imported(Files) {}
+
+    SourceReader Imported;
+    Slang::ComPtr<slang::ISession> Session;
+    slang::IModule* Module = nullptr;
+    std::string Diagnostics;
+};
+
+[[nodiscard]] std::unique_ptr<LoadedModule> LoadModule(
+    slang::IGlobalSession& GlobalSession,
+    const PendingCompile& Compile,
+    shader_cache::SourceTexts& Files
+) {
+    auto Loaded = std::make_unique<LoadedModule>(Files);
+    Loaded->Session = CreateSpirvSession(GlobalSession, Compile.SearchPaths, Loaded->Imported);
+    if (Loaded->Session == nullptr) {
+        Loaded->Diagnostics = "Failed to create Slang compilation session";
+        return Loaded;
+    }
+    Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
+    Loaded->Module = Loaded->Session->loadModuleFromSourceString(
+        Compile.Request->ModuleName.c_str(),
+        Compile.VirtualPath.c_str(),
+        std::string(Compile.SourceText).c_str(),
+        DiagnosticsBlob.writeRef()
+    );
+    AppendBlobText(DiagnosticsBlob.get(), Loaded->Diagnostics);
+    if (Loaded->Module == nullptr) {
+        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Compile.Request->ModuleName, Loaded->Diagnostics);
+    }
+    return Loaded;
+}
+
+[[nodiscard]] Slang::ComPtr<slang::IComponentType> LinkProgram(
     slang::ISession& Session,
+    slang::IModule& Module,
     const ShaderCompileRequest& Request,
-    const std::string& VirtualPath,
-    const std::string& SourceText,
     std::string& Diagnostics
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
-    slang::IModule* const Module = Session.loadModuleFromSourceString(
-        Request.ModuleName.c_str(),
-        VirtualPath.c_str(),
-        SourceText.c_str(),
-        DiagnosticsBlob.writeRef()
-    );
-    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
-    if (Module == nullptr) {
-        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Request.ModuleName, Diagnostics);
-        return nullptr;
-    }
-
-    DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IEntryPoint> EntryPoint;
-    const SlangResult EntryPointResult = Module->findAndCheckEntryPoint(
+    const SlangResult EntryPointResult = Module.findAndCheckEntryPoint(
         Request.EntryPoint.c_str(),
         ToSlangStage(Request.Stage),
         EntryPoint.writeRef(),
@@ -473,7 +516,7 @@ namespace {
         return nullptr;
     }
 
-    const std::array<slang::IComponentType*, 2> Components = {Module, EntryPoint.get()};
+    const std::array<slang::IComponentType*, 2> Components = {&Module, EntryPoint.get()};
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> Composite;
     const SlangResult ComponentResult = Session.createCompositeComponentType(
@@ -603,73 +646,174 @@ void ReflectProgramLayout(
     }
 }
 
+struct CompileWorker {
+    Slang::ComPtr<slang::IGlobalSession> GlobalSession;
+    std::unique_ptr<LoadedModule> Module;
+    const PendingCompile* ModuleOf = nullptr;
+    core::Result<void> Stored;
+};
+
+[[nodiscard]] core::Result<void> CompileInto(LoadedModule& Loaded, PendingCompile& Compile) {
+    CompiledShaderBlob& Result = *Compile.Result;
+    Result.Diagnostics = Loaded.Diagnostics;
+    if (Loaded.Module == nullptr) {
+        return {};
+    }
+    Slang::ComPtr<slang::IComponentType> LinkedProgram =
+        LinkProgram(*Loaded.Session, *Loaded.Module, *Compile.Request, Result.Diagnostics);
+    if (LinkedProgram == nullptr || !ExtractSpirv(*LinkedProgram, *Compile.Request, Result)) {
+        return {};
+    }
+    ReflectProgramLayout(*LinkedProgram, *Compile.Request, Result);
+    Result.Success = true;
+    if (Compile.CachePath.empty()) {
+        return {};
+    }
+    auto Entry = std::make_shared<shader_cache::Entry>(shader_cache::Entry{
+        .Sources = {{.Path = Compile.VirtualPath, .ContentHash = Compile.SourceHash}},
+        .SpirvWords = Result.SpirvWords,
+        .Reflection = Result.Reflection,
+    });
+    std::ranges::copy(Loaded.Imported.GetSources(), std::back_inserter(Entry->Sources));
+    Compile.Entry = Entry;
+    return shader_cache::Store(Compile.CachePath, *Entry);
+}
+
+// Calls Body(Worker, Index) for every index below Count, each worker on its own thread.
+template <typename Function>
+void ForEachOnWorkers(usize WorkerCount, usize Count, const Function& Body) {
+    std::atomic<usize> Next = 0;
+    const auto Work = [&](usize Worker) {
+        for (usize Index = Next++; Index < Count; Index = Next++) {
+            Body(Worker, Index);
+        }
+    };
+    std::vector<std::jthread> Threads;
+    for (usize Worker = 1; Worker < std::min(WorkerCount, Count); ++Worker) {
+        Threads.push_back(core::StartThread([&Work, Worker] {
+            Work(Worker);
+        }));
+    }
+    Work(0);
+}
+
 }  // namespace
 
 CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
-    CompiledShaderBlob Result{};
-    Result.Reflection.EntryPoint = Request.EntryPoint;
-    Result.Reflection.Stage = Request.Stage;
+    return std::move(Compile(std::span(&Request, 1)).front());
+}
 
-    if (!IsInitialized()) {
-        Result.Diagnostics = "ShaderCompiler is not initialized";
-        ++Impl->FailedCount;
-        return Result;
-    }
+std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCompileRequest> Requests) {
+    std::vector<CompiledShaderBlob> Results(Requests.size());
+    shader_cache::SourceTexts Files;
+    std::vector<PendingCompile> Asked(Requests.size());
 
-    std::string SourceText = Request.SourceCode;
-    std::string VirtualPath = Request.SourcePath.empty() ? (Request.ModuleName + ".slang") : Request.SourcePath;
-    std::vector<std::string> OwnedSearchPaths = Request.SearchPaths;
-    if (SourceText.empty() && !Request.SourcePath.empty() &&
-        !ReadShaderSourceFile(Request, SourceText, OwnedSearchPaths, Result.Diagnostics)) {
-        ++Impl->FailedCount;
-        return Result;
-    }
-
-    const shader_cache::SourceFile MainSource{.Path = VirtualPath, .ContentHash = shader_cache::HashText(SourceText)};
-    std::filesystem::path CachePath;
-    if (!Impl->CacheDirectory.empty()) {
-        CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Request, Impl->BuildTag);
-        if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(CachePath, MainSource)) {
-            Result.SpirvWords = std::move(Cached->SpirvWords);
-            Result.Reflection = std::move(Cached->Reflection);
-            Result.Success = true;
-            ++Impl->CacheHitCount;
-            return Result;
+    // More threads wait for each other in the allocator: 28 were 2.5 times slower than one in a Windows Debug build.
+    constexpr usize CacheReaders = 4;
+    ForEachOnWorkers(CacheReaders, Requests.size(), [&](usize, usize Index) {
+        const ShaderCompileRequest& Request = Requests[Index];
+        CompiledShaderBlob& Result = Results[Index];
+        Result.Reflection.EntryPoint = Request.EntryPoint;
+        Result.Reflection.Stage = Request.Stage;
+        if (!IsInitialized()) {
+            Result.Diagnostics = "ShaderCompiler is not initialized";
+            return;
         }
-    }
-
-    SourceReader ImportedFiles;
-    Slang::ComPtr<slang::ISession> Session = CreateSpirvSession(*Impl->GlobalSession, OwnedSearchPaths, ImportedFiles);
-    if (Session == nullptr) {
-        Result.Diagnostics = "Failed to create Slang compilation session";
-        ++Impl->FailedCount;
-        return Result;
-    }
-    Slang::ComPtr<slang::IComponentType> LinkedProgram =
-        LoadAndLinkProgram(*Session, Request, VirtualPath, SourceText, Result.Diagnostics);
-    if (LinkedProgram == nullptr || !ExtractSpirv(*LinkedProgram, Request, Result)) {
-        ++Impl->FailedCount;
-        return Result;
-    }
-    ReflectProgramLayout(*LinkedProgram, Request, Result);
-
-    Result.Success = true;
-    ++Impl->CompiledCount;
-    if (!CachePath.empty()) {
-        shader_cache::Entry Entry{
-            .Sources = {MainSource},
-            .SpirvWords = Result.SpirvWords,
-            .Reflection = Result.Reflection,
+        PendingCompile Compile{
+            .Request = &Request,
+            .Result = &Result,
+            .VirtualPath = Request.SourcePath.empty() ? (Request.ModuleName + ".slang") : Request.SourcePath,
+            .SourceText = Request.SourceCode,
+            .SearchPaths = Request.SearchPaths,
         };
-        const std::vector<shader_cache::SourceFile>& Imported = ImportedFiles.GetSources();
-        Entry.Sources.insert(Entry.Sources.end(), Imported.begin(), Imported.end());
-        if (const core::Result<void> Stored = shader_cache::Store(CachePath, Entry);
-            !Stored && !Impl->CacheWriteFailed) {
-            Impl->CacheWriteFailed = true;
-            PLANA_LOG_WARN("Could not keep a compiled shader: {}", Stored.error().Message);
+        if (!Request.SourceCode.empty() || Request.SourcePath.empty()) {
+            Compile.SourceHash = shader_cache::HashText(Request.SourceCode);
+        } else {
+            const shader_cache::SourceText* Source = Files.Find(Request.SourcePath);
+            if (Source == nullptr) {
+                Result.Diagnostics = std::format("Failed to open shader source file '{}'", Request.SourcePath);
+                PLANA_LOG_ERROR("{}", Result.Diagnostics);
+                return;
+            }
+            Compile.SourceText = Source->Content;
+            Compile.SourceHash = Source->Hash;
+            if (const std::filesystem::path Folder = std::filesystem::path(Request.SourcePath).parent_path();
+                !Folder.empty()) {
+                Compile.SearchPaths.push_back(Folder.string());
+            }
+        }
+        if (!Impl->CacheDirectory.empty()) {
+            Compile.CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Request, Impl->BuildTag);
+            if (const auto Known = Impl->Entries.find(Compile.CachePath); Known != Impl->Entries.end()) {
+                Compile.Entry = Known->second;
+            } else if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(Compile.CachePath)) {
+                Compile.Entry = std::make_shared<shader_cache::Entry>(std::move(*Cached));
+            }
+        }
+        if (Compile.Entry != nullptr) {
+            const shader_cache::SourceFile MainSource{.Path = Compile.VirtualPath, .ContentHash = Compile.SourceHash};
+            if (shader_cache::IsCurrent(*Compile.Entry, MainSource, Files)) {
+                Result.SpirvWords = Compile.Entry->SpirvWords;
+                Result.Reflection = Compile.Entry->Reflection;
+                Result.Success = true;
+            }
+        }
+        Asked[Index] = std::move(Compile);
+    });
+
+    std::vector<PendingCompile*> Compiles;
+    for (PendingCompile& Compile : Asked) {
+        if (Compile.Result != nullptr && !Compile.Result->Success) {
+            Compiles.push_back(&Compile);
         }
     }
-    return Result;
+    std::ranges::stable_sort(Compiles, {}, &PendingCompile::ModuleKey);
+
+    std::vector<CompileWorker> Workers(ChooseCompileWorkers(Compiles.size()));
+    if (!Workers.empty()) {
+        Workers.front().GlobalSession = Impl->GlobalSession;
+    }
+    ForEachOnWorkers(Workers.size(), Compiles.size(), [&](usize Worker, usize Index) {
+        PendingCompile& Compile = *Compiles[Index];
+        CompileWorker& State = Workers[Worker];
+        if (State.GlobalSession == nullptr) {
+            State.GlobalSession = CreateGlobalSession();
+        }
+        if (State.GlobalSession == nullptr) {
+            Compile.Result->Diagnostics = "slang::createGlobalSession failed";
+            return;
+        }
+        if (State.ModuleOf == nullptr || State.ModuleOf->ModuleKey() != Compile.ModuleKey()) {
+            State.Module = LoadModule(*State.GlobalSession, Compile, Files);
+            State.ModuleOf = &Compile;
+        }
+        if (core::Result<void> Stored = CompileInto(*State.Module, Compile); !Stored) {
+            State.Stored = std::move(Stored);
+        }
+    });
+
+    if (!Workers.empty()) {
+        Impl->GlobalSession = Workers.front().GlobalSession;
+    }
+    for (const CompileWorker& State : Workers) {
+        if (!State.Stored && !Impl->CacheWriteFailed) {
+            Impl->CacheWriteFailed = true;
+            PLANA_LOG_WARN("Could not keep a compiled shader: {}", State.Stored.error().Message);
+        }
+    }
+    for (PendingCompile& Compile : Asked) {
+        if (Compile.Entry != nullptr) {
+            Impl->Entries.insert_or_assign(std::move(Compile.CachePath), std::move(Compile.Entry));
+        }
+    }
+    const u64 Failed = static_cast<u64>(std::ranges::count(Results, false, &CompiledShaderBlob::Success));
+    const u64 Compiled = static_cast<u64>(std::ranges::count_if(Compiles, [](const PendingCompile* Compile) {
+        return Compile->Result->Success;
+    }));
+    Impl->FailedCount += Failed;
+    Impl->CompiledCount += Compiled;
+    Impl->CacheHitCount += Results.size() - Failed - Compiled;
+    return Results;
 }
 
 core::Json ShaderCompiler::Inspect() const {

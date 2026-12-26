@@ -104,6 +104,8 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     core::Json Status = Renderer->Inspect()["shader_hot_reload"];
     CHECK(Status["last_result"] == "ok");
     CHECK(Status["applied"] == 1u);
+    // Only what draws with the changed shader is made again.
+    CHECK(Status["last_pipelines_made"] == 1u);
 
     WriteText(ToneMapSource, Magenta + "\nthis is not valid slang;\n");
     REQUIRE(Engine.StepFrame());

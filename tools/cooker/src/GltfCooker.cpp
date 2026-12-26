@@ -9,6 +9,7 @@
 
 #include "CookerFiles.h"
 #include "FbxToGltf.h"
+#include "GltfBufferData.h"
 #include "GltfCookJob.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -313,6 +314,9 @@ core::Result<GltfCookSummary> CookGltfFile(
     }
 
     const fastgltf::Asset& Gltf = AssetExpected.get();
+    if (core::Result<void> Fits = CheckAccessorsFitTheirData(Gltf); !Fits) {
+        return core::Fail(std::move(Fits).error());
+    }
     core::Result<core::Json> RawGltfJson = ExtractRawGltfJson(*GltfBytes);
     if (!RawGltfJson) {
         return core::Fail(RawGltfJson.error().WithContext("glTF JSON"));

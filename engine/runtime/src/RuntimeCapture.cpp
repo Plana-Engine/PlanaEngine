@@ -3,13 +3,13 @@
 #include <string_view>
 
 #include "RuntimeImpl.h"
-#include "plana/core/BuildInfo.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/platform/BuildInfo.h"
 #include "plana/render/CameraData.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -37,7 +37,7 @@ constexpr std::array<std::string_view, 5>
 }  // namespace
 
 core::Json Runtime::BuildCaptureMetadata() {
-    const core::BuildInfo Build = core::GetBuildInfo();
+    const platform::BuildInfo Build = platform::GetBuildInfo();
     world::World& WorldRef = Self->ActiveWorld;
 
     core::Json CameraJson = nullptr;
