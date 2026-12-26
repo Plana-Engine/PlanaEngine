@@ -55,7 +55,9 @@ class BuildRecordTest(unittest.TestCase):
         return path
 
     def run_cmake(self, *arguments):
-        return subprocess.run(["cmake", *arguments], capture_output=True, text=True, check=True).stdout
+        return subprocess.run(
+            ["cmake", *arguments], capture_output=True, encoding="utf-8", errors="replace", check=True
+        ).stdout
 
     def build(self):
         return self.run_cmake("--build", self.build_directory)

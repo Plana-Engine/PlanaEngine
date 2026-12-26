@@ -58,7 +58,7 @@ class LinkWhileRunningTest(unittest.TestCase):
             handle.write(PROGRAM % number)
 
     def run_cmake(self, *arguments):
-        result = subprocess.run(["cmake", *arguments], capture_output=True, text=True)
+        result = subprocess.run(["cmake", *arguments], capture_output=True, encoding="utf-8", errors="replace")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def build(self):
