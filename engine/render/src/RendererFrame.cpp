@@ -69,6 +69,7 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
 
 void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddDeformPass(F);
+    AddSeaMeshPass(F);
     AddParticleStepPasses(F);
     AddWaterRipplePasses(F);
     AddCullPasses(F);
@@ -85,6 +86,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddCharacterOutlinePass(F);
     AddToonSeeThroughPass(F);
     AddVolumetricFogPasses(F);
+    AddFogAndAirPass(F);
     AddTransparentAndParticlePasses(F);
     AddTaaPass(F);
     AddDepthOfFieldPass(F);

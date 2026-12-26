@@ -40,6 +40,7 @@ namespace {
 
 constexpr const char* UiLevel = "game://scenes/ui.scene.json";
 constexpr const char* MaterialLevel = "game://scenes/material.scene.json";
+constexpr const char* WaterLevel = "game://scenes/water.scene.json";
 
 struct ShowcaseGame {
     const test::ScopedConsoleSilence Silence;
@@ -425,4 +426,26 @@ TEST_CASE("Showcase: the material level opens its screen without an error", "[sh
         Engine.TryGetUi()->GetOpenScreens() ==
         std::vector<std::string>{"game://ui/material_showcase/material_showcase.ui.json"}
     );
+}
+
+TEST_CASE("Showcase: the stream carries the driftwood away and the stone sinks", "[showcase][game_project]") {
+    ShowcaseGame Game(WaterLevel);
+    const auto PlaceOf = [&](std::string_view Name) {
+        std::optional<core::WorldPosition64> Place;
+        Game.Engine.GetWorld().Each<world::NameComponent, world::TransformComponent>(
+            [&](world::EntityId /*Entity*/, const world::NameComponent& Entity, const world::TransformComponent& At) {
+                Place = Entity.Name == Name ? At.Position : Place;
+            }
+        );
+        REQUIRE(Place.has_value());
+        return *Place;
+    };
+    const core::WorldPosition64 RapidsStart = PlaceOf("LogRapids");
+    const core::WorldPosition64 StreamStart = PlaceOf("LogStream");
+    REQUIRE(Game.Engine.StepFrames(600) == 600u);
+    // How far they get differs, because a log can catch on a stone.
+    CHECK(PlaceOf("LogRapids").Z < RapidsStart.Z - 1.0);
+    CHECK(PlaceOf("LogStream").Z < StreamStart.Z - 1.0);
+    CHECK(PlaceOf("LogPool").Y == Catch::Approx(0.0).margin(0.1));
+    CHECK(PlaceOf("RiverStone").Y < -0.3);
 }

@@ -18,27 +18,6 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     return Out;
 }
 
-float3 CubeFaceUvToDirection(uint FaceIndex, float2 Uv) {
-    float U = Uv.x * 2.0 - 1.0;
-    float V = Uv.y * 2.0 - 1.0;
-    if (FaceIndex == 0u) {
-        return normalize(float3(1.0, -V, -U));
-    }
-    if (FaceIndex == 1u) {
-        return normalize(float3(-1.0, -V, U));
-    }
-    if (FaceIndex == 2u) {
-        return normalize(float3(U, 1.0, V));
-    }
-    if (FaceIndex == 3u) {
-        return normalize(float3(U, -1.0, -V));
-    }
-    if (FaceIndex == 4u) {
-        return normalize(float3(U, -V, 1.0));
-    }
-    return normalize(float3(-U, -V, -1.0));
-}
-
 float3 SamplePanorama(float3 Direction) {
     uint Width;
     uint Height;
@@ -101,7 +80,7 @@ float3 IntegrateIrradiance(float3 N) {
         if (Weight > 0.0) {
             float3 Radiance =
                 BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)].SampleLevel(L, Lod).rgb;
-            Accumulated += min(Radiance, float3(16.0, 16.0, 16.0)) * Weight;
+            Accumulated += min(Radiance, LargestSkyRadiance(Push.SkyTableBindless, 16.0)) * Weight;
             TotalWeight += Weight;
         }
     }
@@ -188,7 +167,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
             float3 SampleCol = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]
                                    .SampleLevel(L, Lod)
                                    .rgb;
-            Prefiltered += min(SampleCol, float3(24.0, 24.0, 24.0)) * NdotL;
+            Prefiltered += min(SampleCol, LargestSkyRadiance(Push.SkyTableBindless, 24.0)) * NdotL;
             TotalWeight += NdotL;
         }
     }

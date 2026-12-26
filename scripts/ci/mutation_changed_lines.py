@@ -6,7 +6,8 @@ those tests do not notice ("survived") marks a changed line whose behavior they 
 annotations on the run. The job fails when fewer than MIN_SCORE_PERCENT of the checked mutants are noticed.
 
 A day's changes can hold more mutants than fit in the job's time, so the run stops by itself after TIME_BUDGET_MIN and
-reports the score so far and the files it did not finish. The mutants with the shortest tests go first.
+reports the score so far and the files it did not finish. It goes file by file (finding the mutants of one file alone
+takes about a minute), the files with the shortest tests first.
 
 The rendering modules (engine/rhi, engine/render) and Editor are left out: their tests need the software GPU and
 take minutes per run, once per mutant. GPU tests skip here (no Vulkan driver is visible to the test run).
@@ -236,7 +237,7 @@ def report(
     survivors = [mutant for mutant, result in results.items() if result is False]
     unchecked = collections.Counter(mutant.file for mutant, result in results.items() if result is None)
     checked = noticed + len(survivors)
-    lines = [f"{len(files)} changed files, {len(results)} mutants on lines their own tests run."]
+    lines = [f"{len(files)} changed files, {len(results)} mutants."]
     if checked > 0:
         lines.append(f"Score: {100 * noticed // checked}% ({noticed} of {checked} checked mutants noticed).")
     if unreached:
@@ -316,13 +317,17 @@ def run(build_directory: Path, base: str) -> int:
         merge_profiles(sorted(work_directory.glob("*/*.profraw")), all_profiles)
         all_mutants = find_reached_mutants(tests.path, config, all_profiles)
         mutated_files = sorted({mutant.file for mutant in all_mutants})
-        cases_of_file: dict[str, list[str]] = {}
+        print(f"Found {len(all_mutants)} mutants in {len(mutated_files)} files in", end=" ")
+        print(f"{time.monotonic() - started:.0f} s", flush=True)
+
+        test_files_of = {file: select_test_files([file]) for file in mutated_files}
+        cases_of: dict[str, list[str]] = {}
+        for file in mutated_files:
+            own_cases = {name for test_file in test_files_of[file] for name in cases[test_file]} - set(failed_cases)
+            cases_of[file] = sorted(own_cases, key=lambda name: case_sec[name])
 
         def find_mutants_of_file(file: str) -> list[Mutant]:
-            own_test_files = select_test_files([file])
-            own_cases = {name for test_file in own_test_files for name in cases[test_file]} - set(failed_cases)
-            cases_of_file[file] = sorted(own_cases, key=lambda name: case_sec[name])
-            profiles = [path for own in own_test_files for path in (work_directory / own).glob("*.profraw")]
+            profiles = [path for own in test_files_of[file] for path in (work_directory / own).glob("*.profraw")]
             if not profiles:
                 return []
             stem = work_directory / file.replace("/", "__")
@@ -330,18 +335,21 @@ def run(build_directory: Path, base: str) -> int:
             file_config = write_mull_config(stem.with_name(stem.name + ".yml"), base, [file])
             return find_reached_mutants(tests.path, file_config, stem.with_name(stem.name + ".profdata"))
 
-        mutants = [mutant for found in workers.map(find_mutants_of_file, mutated_files) for mutant in found]
-        print(f"Found {len(mutants)} mutants in {len(mutated_files)} files in", end=" ")
-        print(f"{time.monotonic() - started:.0f} s", flush=True)
+        def check_file(file: str) -> dict[Mutant, bool | None]:
+            if time.monotonic() >= deadline:
+                return {mutant: None for mutant in all_mutants if mutant.file == file}
+            return {
+                mutant: is_noticed(tests, mutant, cases_of[file], case_sec, deadline)
+                for mutant in find_mutants_of_file(file)
+            }
 
         started = time.monotonic()
-        mutants.sort(key=lambda mutant: sum(case_sec[name] for name in cases_of_file[mutant.file]))
-        noticed = workers.map(
-            lambda mutant: is_noticed(tests, mutant, cases_of_file[mutant.file], case_sec, deadline), mutants
-        )
-        results = dict(zip(mutants, noticed, strict=True))
-        print(f"Ran the mutants for {time.monotonic() - started:.0f} s")
-    unreached = sorted(set(all_mutants) - set(mutants), key=lambda mutant: mutant.identifier)
+        mutated_files.sort(key=lambda file: sum(case_sec[name] for name in cases_of[file]))
+        results: dict[Mutant, bool | None] = {}
+        for results_of_file in workers.map(check_file, mutated_files):
+            results |= results_of_file
+        print(f"Checked the files for {time.monotonic() - started:.0f} s")
+    unreached = sorted(set(all_mutants) - set(results), key=lambda mutant: mutant.identifier)
     return report(files, results, unreached, failed_cases)
 
 
