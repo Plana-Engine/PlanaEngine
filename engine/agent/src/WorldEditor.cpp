@@ -6,6 +6,7 @@
 #include <format>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <utility>
 
 #include "CommandTargets.h"
@@ -16,6 +17,7 @@
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/ParticleEffectEdits.h"
+#include "plana/runtime/PlacementCheck.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -720,6 +722,42 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
         return ApplyFields(Entity, LookAtRotationPatch(TargetWorld, Entity, *Changes.LookAt));
     }
     return {};
+}
+
+std::vector<std::string> WorldEditor::DescribePlacementProblems(world::EntityId Entity) const {
+    if (Source.GetKind() == EditSource::Kind::Human || TargetRuntime.FindOpenPrefabRoot().IsValid()) {
+        return {};
+    }
+    constexpr usize MaxOverlaps = 5;
+    const world::World& SourceWorld = GetWorld();
+    const auto NameOf = [&SourceWorld](world::EntityId Other) {
+        const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Other);
+        return Name != nullptr && !Name->Name.empty() ? Name->Name : SourceWorld.GetUuid(Other).ToString();
+    };
+    const runtime::PlacementInfo Info = runtime::CheckPlacement(SourceWorld, TargetRuntime.GetAssetManager(), Entity);
+    std::vector<std::string> Problems;
+    if (Info.Floating.has_value()) {
+        Problems.push_back(
+            Info.Floating->Below.IsValid()
+                ? std::format("floats {:.2f} m above '{}'", Info.Floating->HeightM, NameOf(Info.Floating->Below))
+                : "floats, with nothing below it"
+        );
+    }
+    for (const runtime::PlacementOverlap& Overlap : Info.Overlaps | std::views::take(MaxOverlaps)) {
+        Problems.push_back(
+            std::format(
+                "overlaps '{}'; moving it by [{:.2f}, {:.2f}, {:.2f}] takes it out",
+                NameOf(Overlap.Other),
+                Overlap.WayOutM.x,
+                Overlap.WayOutM.y,
+                Overlap.WayOutM.z
+            )
+        );
+    }
+    if (Info.Overlaps.size() > MaxOverlaps) {
+        Problems.push_back(std::format("overlaps {} more", Info.Overlaps.size() - MaxOverlaps));
+    }
+    return Problems;
 }
 
 core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root) {
