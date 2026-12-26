@@ -341,6 +341,20 @@ constexpr u32 TextureWithoutGpu = 0;
 
 }  // namespace
 
+std::optional<ui::UiImageInfo> Runtime::ResolveUiImage(std::string_view Path) {
+    if (Self->RendererLayer == nullptr) {
+        return ReadUiImageSize(Self->Assets, Path);
+    }
+    const std::optional<render::UiImageTextureInfo> Image = Self->RendererLayer->ResolveUiImage(Path);
+    if (!Image) {
+        return std::nullopt;
+    }
+    return ui::UiImageInfo{
+        .BindlessTextureIndex = Image->BindlessTextureIndex,
+        .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
+    };
+}
+
 core::Result<void> Runtime::StartUi() {
     render::Renderer* const Target = Self->RendererLayer.get();
     Self->UiVideos = std::make_unique<UiVideoPlayers>(
@@ -358,19 +372,10 @@ core::Result<void> Runtime::StartUi() {
         .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Self->Vfs.ReadBytes(Path);
         },
-        .ResolveImage = [this, Target](std::string_view Path) -> std::optional<ui::UiImageInfo> {
-            if (Target == nullptr) {
-                return ReadUiImageSize(Self->Assets, Path);
-            }
-            const std::optional<render::UiImageTextureInfo> Image = Target->ResolveUiImage(Path);
-            if (!Image) {
-                return std::nullopt;
-            }
-            return ui::UiImageInfo{
-                .BindlessTextureIndex = Image->BindlessTextureIndex,
-                .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
-            };
-        },
+        .ResolveImage =
+            [this](std::string_view Path) {
+                return ResolveUiImage(Path);
+            },
         .PlayVideo =
             [this](const ui::UiVideoShow& Shown) {
                 return Self->UiVideos->Show(Shown);

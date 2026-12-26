@@ -161,8 +161,8 @@ public:
     [[nodiscard]] bool IsPointerOn(std::string_view Name) const;
     // Leaves the field being typed in, as a click elsewhere does, and gives what it asks for.
     [[nodiscard]] std::vector<ui::UiRequestedAction> FinishTyping();
-    // Lays out and draws the shell over a display of Width x Height pixels.
-    void Update(f64 DeltaSec, u32 Width, u32 Height);
+    // Lays out and draws the shell over the whole display.
+    void Update(f64 DeltaSec);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
     // The texture the shell's TextureNodes named Name show, such as "viewport".
     void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
