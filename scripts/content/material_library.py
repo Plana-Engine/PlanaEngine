@@ -90,6 +90,7 @@ class Base:
     variants: tuple[Variant, ...]
     gain: tuple[float, float, float] = (1.0, 1.0, 1.0)  # linear, for a scan darker or more colorful than its material
     is_dyed: bool = False  # the scan's own color is taken out, so `color` is the color of the cloth
+    paint_over_yellow: tuple[float, float, float] | None = None  # linear: the scan's yellow paint gets this color
     piece_spread: float = 0.0  # how much further apart in color and shine the bricks are set than in the scan
 
 
@@ -115,6 +116,8 @@ LIBRARY_BASES = (
         Variant("painted_mint", kind=PAINTED, wear=0.25, dirt=0.35, color=(0.27, 0.4, 0.34)))),
     Base("old_plaster", "grey_plaster_02", 1.0, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.75), Variant("dirty", dirt=0.45), Variant("worn", wear=0.5))),
+    Base("damaged_plaster", "damaged_plaster", 1.85, MINERAL, (
+        Variant("clean"), Variant("wet", wet=0.75), Variant("dirty", dirt=0.45)), gain=(1.4, 1.3, 1.09)),
     Base("brick", "brick_wall_006", 3.0, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.75), Variant("sooty", dirt=0.65), Variant("worn", wear=0.5),
         Variant("painted_white", kind=PAINTED, wear=0.3, dirt=0.35, color=(0.6, 0.58, 0.53))),
@@ -135,6 +138,9 @@ LIBRARY_BASES = (
         Variant("steel", kind=STEEL, color=(0.53, 0.51, 0.49)),
         Variant("steel_rusty", kind=STEEL, wear=0.45, dirt=0.1, color=(0.5, 0.48, 0.46)),
         Variant("rusted", wear=1.0))),
+    Base("rusted_paint", "rusty_metal_03", 1.35, MINERAL, (
+        Variant("clean"), Variant("wet", wet=0.8), Variant("dirty", dirt=0.45)),
+        gain=(1.2, 1.25, 2.2), paint_over_yellow=(0.062, 0.165, 0.125)),
     Base("corrugated_iron", "corrugated_iron_02", 2.7, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.75), Variant("dirty", dirt=0.45),
         Variant("painted_blue", kind=PAINTED, wear=0.2, dirt=0.3, color=(0.04, 0.1, 0.18)))),
@@ -249,7 +255,9 @@ def write_library(chosen, directory, library_key, texture_size):
             sources = [DOWNLOADS / name for name, _, _ in Scan(base.scan).downloads()]
             write_maps_glb(
                 folder / "maps.glb",
-                material_library_maps.pack_maps(sources, base.gain, base.is_dyed, texture_size, base.piece_spread),
+                material_library_maps.pack_maps(
+                    sources, base.gain, base.is_dyed, texture_size, base.piece_spread, base.paint_over_yellow
+                ),
             )
         for variant in variants:
             write_canonical(folder / f"{variant.name}.material.json", material_of(base, variant, library_key))

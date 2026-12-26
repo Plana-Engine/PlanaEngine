@@ -261,6 +261,18 @@ class MaterialLibraryTest(unittest.TestCase):
         self.assertGreater(darkened[64, 96], 0.0)
         self.assertAlmostEqual(spread[64, 0, 0], 150, delta=1)
 
+    @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+    def test_yellow_paint_gets_the_new_color_and_rust_stays(self):
+        import numpy as np  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+
+        maps = importlib.import_module("material_library_maps")
+        scan = np.full((8, 8, 3), (190, 150, 60), np.uint8)
+        scan[:, 4:] = (110, 50, 25)
+        painted = np.asarray(maps.paint_over_yellow(Image.fromarray(scan), (0.06, 0.16, 0.12))).astype(int)
+        self.assertGreater(painted[0, 0, 1], painted[0, 0, 0] + 30)
+        self.assertLessEqual(abs(painted[0, 7] - scan[0, 7]).max(), 1)
+
     def test_showroom_has_a_camera_for_every_material(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
             self.library.write_scene("day", 14.3, self.library.day_lights())
@@ -348,6 +360,20 @@ class SurfaceAgingTest(unittest.TestCase):
         # The underside is unfolded onto the plate above it, 5 cm deep.
         self.assertAlmostEqual(float(coordinates[4, 1]), 0.45, delta=0.02)
         self.assertAlmostEqual(float(coordinates[7, 1]), 0.5, delta=0.02)
+
+    def test_a_wearer_gets_the_layout_and_leaves_the_texture_alone(self):
+        baker = importlib.import_module("bake_surface_aging")
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory)
+            model = self.write_plate(content)
+            wearer = content / "models" / "wearer" / "wearer.glb"
+            wearer.parent.mkdir()
+            wearer.write_bytes(model.read_bytes())
+            baker.bake(self.RECIPE, content)
+            texture = (content / self.RECIPE["output"]).read_bytes()
+            baker.bake(self.RECIPE | {"wearers": ["wearer"]}, content)
+            self.assertEqual(wearer.read_bytes(), model.read_bytes())
+            self.assertEqual((content / self.RECIPE["output"]).read_bytes(), texture)
 
 
 @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
