@@ -418,6 +418,13 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.
   Editor만 쓰는 콘텐츠는 `content/editor/`에 두고, 게임 패키지에는 넣지 않습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
+- **소품 모델 만들기** (`scripts/content/make_model.py`): 모델 하나가 파이썬 레시피 하나이고, AI가 레시피를 쓰고 고쳐 가며 다듬습니다.
+  스크립트가 Blender를 창 없이 돌려 점 약 200만 개짜리 형태를 조각하고, 그 표면을 게임용 메시의 텍스처로 구워 `.glb` 하나로 씁니다.
+  결과 `.glb`를 커밋하므로 빌드, CI, 게임에는 Blender가 필요 없고, 켜 둔 엔진은 바뀐 `.glb`를 스스로 다시 쿠킹해 바꿔 끼웁니다.
+  Editor에 모델링 화면을 두지 않는 것은 레시피가 텍스트라 AI가 고치고 비교하기 쉽기 때문입니다.
+  중간 거리에서 보는 단단한 소품과 건축에 맞고, 코앞에서 보는 물건, 캐릭터, 식물은 만들지 않습니다.
+  Blender가 GPL이라 이를 부르는 스크립트도 GPL이므로 배포본과 게임 패키지에 넣지 않습니다(만든 모델은 해당하지 않음).
+  그래서 소스 없이 설치한 Editor에서는 쓸 수 없습니다.
 - **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도·거품을 저장합니다.
   수면을 그릴 메시도 `<키>/surface`로 함께 구우며, 정점의 Uv1이 속도(m/s)이고 정점 색의 파랑이 거품입니다.
   화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
@@ -487,6 +494,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
+| 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
