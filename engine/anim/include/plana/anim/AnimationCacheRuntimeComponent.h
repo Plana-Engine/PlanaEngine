@@ -86,6 +86,11 @@ struct CachedHumanoidJoints {
     i32 RightUpperArm = -1;
     i32 RightLowerArm = -1;
     i32 RightHand = -1;
+
+    // Of the bind pose, in model space.
+    f32 LegLengthM = 0.0f;
+    f32 AnkleHeightM = 0.0f;
+    f32 BallHeightM = 0.0f;
 };
 
 // What the animation looked up or worked out for one entity, kept from tick to tick.
@@ -109,6 +114,7 @@ struct AnimationCacheRuntimeComponent {
     std::string CachedAvatarPath;
     asset::SkeletonLease SkeletonLease;
     asset::SkeletonAssetPtr Skeleton;
+    f32 SkeletonSizeM = 0.0f;  // longest side of the box around the bind pose's joints
     asset::HumanoidAvatarPtr Avatar;
 
     world::EntityRef Leader{};
@@ -118,7 +124,6 @@ struct AnimationCacheRuntimeComponent {
     std::shared_ptr<ResolvedGraphClips> GraphClips;
 
     std::vector<f32> LastBlendWeights2D;
-    std::vector<std::string> LastBlendClips2D;
     bool ReportedBrokenPose = false;
 
     std::vector<ActiveMorphWeightEntry> ClipMorphs;

@@ -296,6 +296,8 @@ struct IblBakeInputs {
     u32 SkyTextureBindless = rhi::Device::InvalidBindlessIndex;
     f32 SkyYawRadians = 0.0f;
     u32 SampleCount = 0;
+    std::optional<RenderSkyAtmosphereSettings> SkyAtmosphere;
+    f32 CameraRadiusKm = 0.0f;
     SkyCubeSizes CubeSizes{};
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
@@ -303,15 +305,34 @@ struct IblBakeInputs {
     }
 };
 
+struct SkyCubes {
+    SampledTexture Sky;
+    SampledTexture Irradiance;
+    SampledTexture Prefiltered;
+    // What Sky and Prefiltered were created with.
+    SkyCubeSizes Sizes{};
+};
+
+struct SkyRefresh {
+    IblBakeInputs Inputs;
+    u32 Step = 0;
+};
+
 struct IblState {
-    SampledTexture SkyCube;
-    SampledTexture IrradianceCube;
-    SampledTexture PrefilteredCube;
+    // One set is shown while a refresh draws the other. The second one exists from the first change of the sky on.
+    std::array<SkyCubes, 2> Cubes{};
+    u32 ShownCubes = 0;
     SampledTexture BrdfLut;
-    // What SkyCube and PrefilteredCube were created with.
-    SkyCubeSizes CubeSizes{};
+    SampledTexture SkyTransmittance;
+    SampledTexture SkyMultiScattering;
+    SampledTexture SkyTable;
+    SampledTexture AirTable;
+    // The camera's distance from the planet's center that the tables were drawn for. None without an atmosphere.
+    std::optional<f32> TablesRadiusKm;
     bool BrdfLutBaked = false;
     std::optional<IblBakeInputs> BakedFrom;
+    std::optional<SkyRefresh> Refresh;
+    u32 FinishedRefreshes = 0;
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
         return BakedFrom.has_value() && BakedFrom->HasSkyTexture();
@@ -437,6 +458,24 @@ struct ProbeGiAtlas {
     u32 Rows = 0;
 };
 
+// What decides the light the probes gather. Never the view: the probes keep their light when only the camera moves.
+struct ProbeGiLightInputs {
+    core::Vec3 SunDirection{0.0f};
+    f32 CameraExposure = 0.0f;
+    f32 CameraExposureEv100 = 0.0f;
+    RenderEnvironmentSettings Environment{};
+    RenderGiSettings Gi{};
+    RenderAdvancedSettings Advanced{};
+    std::vector<RenderObject> Objects;
+    std::vector<RenderLocalLight> LocalLights;
+    std::vector<RenderReflectionProbe> ReflectionProbes;
+    // Index and mask of the instances that probe rays can hit.
+    std::vector<std::pair<u32, u8>> RayInstances;
+    u64 AssetContentRevision = 0;
+
+    [[nodiscard]] bool operator==(const ProbeGiLightInputs&) const = default;
+};
+
 struct ProbeGiState {
     ProbeGiAtlas IrradianceAtlas{};
     ProbeGiAtlas DistanceAtlas{};
@@ -450,10 +489,18 @@ struct ProbeGiState {
     std::vector<GiVolumeKey> UnlitVolumes;
     f32 AtlasExposure = 1.0f;
     bool ResetProbes = false;
+    // Kept from the last settled image until a frame has other light, so that the next one need not wait again.
+    std::optional<ProbeGiLightInputs> SettledLight;
+    u32 SettledFrames = 0;
     u32 TotalProbes = 0;
     GiProbeUpdateRange Update{};
     u32 RaysPerProbe = 0;
     bool Active = false;
+
+    void ForgetSettledLight() noexcept {
+        SettledLight.reset();
+        SettledFrames = 0;
+    }
 };
 
 struct RayMesh {

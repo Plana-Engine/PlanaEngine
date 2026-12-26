@@ -19,7 +19,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
-#include "TestRecordedWarnings.h"
+#include "TestRecordedLog.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
@@ -386,7 +386,7 @@ TEST_CASE("A cooked file that is missing, cut off or of another kind logs why", 
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     const std::string Missing = Files.AddToManifest("missing");
     const MeshLease MissingLease = Assets.LoadMeshSync(Missing);
     CHECK_FALSE(Assets.GetMesh(MissingLease.Get()));
@@ -414,7 +414,7 @@ TEST_CASE("A broken cooked mesh logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     MeshHeaderBinaryDescription MeshHdr{};
     MeshHdr.TotalVertexCount = 3u;
     MeshHdr.TotalIndexCount = 3u;
@@ -486,7 +486,7 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     TextureHeaderBinaryDescription TextureHdr{};
     TextureHdr.Width = 2u;
     TextureHdr.Height = 2u;
@@ -520,7 +520,7 @@ TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
     SkeletonJointBinaryDescription Joint{};
     const auto WriteSkeleton = [&](const std::string& Name) {
@@ -566,7 +566,7 @@ TEST_CASE("A broken cooked animation logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     AnimationHeaderBinaryDescription AnimationHdr{
         .DurationSec = 1.0f,
         .ChannelCount = 1u,
@@ -652,9 +652,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const plana::asset::CookedModelEntry* Prefab = Assets.FindModelPrefab("engine://models/test_kit");
-    REQUIRE(Prefab != nullptr);
-    REQUIRE(Prefab->Nodes.size() == 2);
+    const plana::asset::CookedModelEntry* CookedModel = Assets.FindCookedModel("engine://models/test_kit");
+    REQUIRE(CookedModel != nullptr);
+    REQUIRE(CookedModel->Nodes.size() == 2);
 
     const std::string ResolvedMeshFile = Assets.ResolveCookedPath("engine://models/test_kit/mesh_1");
     REQUIRE(!ResolvedMeshFile.empty());
@@ -1178,7 +1178,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
     CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
-    const plana::asset::CookedModelEntry* Kit = Assets.FindModelPrefab("engine://models/kit");
+    const plana::asset::CookedModelEntry* Kit = Assets.FindCookedModel("engine://models/kit");
     REQUIRE(Kit != nullptr);
     CHECK(Kit->AnimationLogicalPaths == std::vector<std::string>{"engine://models/kit/anim_Idle"});
     REQUIRE(Kit->Nodes.size() == 2u);
@@ -1224,7 +1224,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Recooked)));
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
-    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindModelPrefab("engine://models/kit");
+    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindCookedModel("engine://models/kit");
     REQUIRE(RecookedKit != nullptr);
     CHECK(RecookedKit != Kit);
     CHECK(RecookedKit->SkeletonLogicalPath == "engine://models/kit/skeleton_v2");

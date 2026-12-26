@@ -77,6 +77,7 @@ std::optional<WaterFlowSample> SampleWaterFlow(const WaterFlowMap& Map, const co
             Sum.SurfaceHeightM += Weight * Cell.SurfaceHeightM;
             Sum.DepthM += Weight * Cell.DepthM;
             Sum.VelocityXzMps += Weight * core::Vec2{Cell.VelocityXMps, Cell.VelocityZMps};
+            Sum.Foam += Weight * Cell.Foam;
             WetWeight += Weight;
         }
     }
@@ -84,6 +85,7 @@ std::optional<WaterFlowSample> SampleWaterFlow(const WaterFlowMap& Map, const co
         .SurfaceHeightM = Sum.SurfaceHeightM / WetWeight,
         .DepthM = Sum.DepthM / WetWeight,
         .VelocityXzMps = Sum.VelocityXzMps / WetWeight,
+        .Foam = Sum.Foam / WetWeight,
     };
 }
 

@@ -27,6 +27,7 @@
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
+#include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
 #include "plana/world/LightUnits.h"
@@ -146,7 +147,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     if (MeshLogicalPath.empty()) {
         return {};
     }
-    if (const asset::CookedModelEntry* DirectModel = Assets.FindModelPrefab(MeshLogicalPath)) {
+    if (const asset::CookedModelEntry* DirectModel = Assets.FindCookedModel(MeshLogicalPath)) {
         if (!DirectModel->SkeletonLogicalPath.empty()) {
             return DirectModel->SkeletonLogicalPath;
         }
@@ -154,7 +155,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     const usize Slash = MeshLogicalPath.rfind('/');
     if (Slash != std::string_view::npos && Slash > 0u) {
         const std::string_view Prefix = MeshLogicalPath.substr(0u, Slash);
-        if (const asset::CookedModelEntry* ParentModel = Assets.FindModelPrefab(Prefix)) {
+        if (const asset::CookedModelEntry* ParentModel = Assets.FindCookedModel(Prefix)) {
             for (const asset::CookedModelNodeDescription& Node : ParentModel->Nodes) {
                 if (Node.MeshLogicalPath == MeshLogicalPath && !Node.SkeletonLogicalPath.empty()) {
                     return Node.SkeletonLogicalPath;
@@ -906,7 +907,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
-            const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath.GetPath());
+            const asset::CookedModelEntry* Prefab = Context.Assets.FindCookedModel(Mesh.MeshAssetPath.GetPath());
             if (Prefab != nullptr && !Prefab->SkeletonLogicalPath.empty()) {
                 ReportUnskinnedModel(Context, Entity, Mesh.MeshAssetPath.GetPath());
                 return;
@@ -1269,7 +1270,7 @@ void SetBonePalette(const render::RenderScene& Scene, u64 PoseKey, render::Rende
 // Visits each mesh of the model once; the mesh itself when the path names one mesh.
 template <typename Visitor>
 void EachMeshPath(const asset::AssetManager& Assets, std::string_view Path, Visitor&& Visit) {
-    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(Path);
+    const asset::CookedModelEntry* const Model = Assets.FindCookedModel(Path);
     if (Model == nullptr || Model->Nodes.empty()) {
         Visit(Path);
         return;
@@ -1370,7 +1371,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
         return;
     }
     constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera/editor_camera.gltf";
-    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
+    const asset::CookedModelEntry* const Prefab = Context.Assets.FindCookedModel(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
@@ -1537,6 +1538,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
+    TargetWorld.RegisterComponent<SkyAtmosphereComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
 
@@ -1650,6 +1652,17 @@ namespace {
     Drawn.IblIntensity = Environment.SkyLuminanceNits * Exposure;
     Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
     Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
+    if (const auto* const Atmosphere = Context.ActiveWorld.TryGet<SkyAtmosphereComponent>(Entity)) {
+        const render::RenderSkyAtmosphereSettings Air{
+            .HazeScale = Atmosphere->HazeScale,
+            .GroundHeightM = Atmosphere->GroundHeightM,
+        };
+        Drawn.SkyAtmosphere = Air;
+        // The sky is lit by the same sun as the ground, but from above the air.
+        Drawn.IblIntensity = Drawn.SunIntensity;
+        Drawn.SunColor *=
+            render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
+    }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);
     return Fog != nullptr ? *Fog : FogComponent{};
 }

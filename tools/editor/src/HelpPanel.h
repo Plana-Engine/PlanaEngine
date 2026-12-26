@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string_view>
 #include <vector>
 
@@ -8,6 +9,7 @@
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -33,6 +35,9 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.help_topic"_id,
+    };
 
     // Reads the topics in the shown language.
     [[nodiscard]] core::Result<void> Open();

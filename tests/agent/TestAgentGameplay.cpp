@@ -6,7 +6,7 @@
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -47,7 +47,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"params", {{"include_resources", true}, {"limit", 0}}},
     });
     REQUIRE(AllTuning.Contains("result"));
-    CHECK(AllTuning["result"]["resources"].Contains("animation"));
+    CHECK(AllTuning["result"]["resources"].Contains("spring_bone"));
     CHECK(AllTuning["result"]["resources"].Contains("surface_materials"));
     CHECK(AllTuning["result"]["resources"].Contains("input_bindings"));
 
@@ -55,7 +55,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 0.5f}}}}},
+        {"params", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 0.5f}}}}},
     });
     CHECK(BadPatch.Contains("error"));
 
@@ -63,14 +63,14 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 46.0f}}}}},
+        {"params", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 46.0f}}}}},
     });
     REQUIRE(GoodPatch.Contains("result"));
-    CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
+    CHECK(Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>().ReferenceRateHz == Catch::Approx(46.0f));
 
     for (const core::Json& RefusedParams : {
-             core::Json{{"domain", "animation"}, {"lod_half_rate_distance_m", 47.0f}},
-             core::Json{{"domain", "animation"}, {"patch", {{"values", {{"lod_half_rate_distance_m", 47.0f}}}}}},
+             core::Json{{"domain", "spring_bone"}, {"reference_rate_hz", 47.0f}},
+             core::Json{{"domain", "spring_bone"}, {"patch", {{"values", {{"reference_rate_hz", 47.0f}}}}}},
              core::Json{{"domain", "surface_materials"}, {"patch", core::Json::MakeObject()}, {"profile", "default"}},
          }) {
         const core::Json Refused = Dispatcher.ExecuteRequest({
@@ -95,7 +95,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(core::ToCompactJsonText(AcceptedParams));
         CHECK(Accepted.Contains("result"));
     }
-    CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
+    CHECK(Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>().ReferenceRateHz == Catch::Approx(46.0f));
 
     const world::EntityId Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());

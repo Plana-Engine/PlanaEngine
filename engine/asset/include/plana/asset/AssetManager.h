@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
@@ -110,7 +111,9 @@ public:
     );
 
     [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
-    [[nodiscard]] const CookedModelEntry* FindModelPrefab(std::string_view SourceLogicalPath) const;
+    // Unknown when no asset manifest lists the key.
+    [[nodiscard]] AssetKind GetCookedKind(std::string_view AssetKey) const;
+    [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;
 
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);

@@ -72,6 +72,7 @@ struct AnimatorRuntimeComponent {
 
     RootMotionDelta PendingRootMotion{};
 
+    bool OnlySeenSmall = false;
     f32 AccumulatedThrottleSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

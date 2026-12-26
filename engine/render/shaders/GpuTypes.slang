@@ -37,6 +37,34 @@ static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 // Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
 static const f32 PointShadowGuardTexels = 5.0f;
 
+// The air of the Earth (S. Hillaire, EGSR 2020), in kilometers. The colors of the Rayleigh scattering and the ozone
+// are averages over the wavelengths that each channel sees. The usual values are those of 680, 550 and 440 nm, which
+// make the light after sunset twice as red as a sum over the whole spectrum does.
+static const f32 GroundRadiusKm = 6360.0f;
+static const f32 AtmosphereRadiusKm = 6460.0f;
+inline Vec3 RayleighScatteringPerKm() {
+    return {0.007246f, 0.013763f, 0.032528f};
+}
+static const f32 RayleighHeightKm = 8.0f;
+static const f32 MieScatteringPerKm = 0.003996f;
+static const f32 MieExtinctionPerKm = 0.00444f;
+static const f32 MieHeightKm = 1.2f;
+inline Vec3 OzoneAbsorptionPerKm() {
+    return {0.002452f, 0.001787f, 0.0f};
+}
+static const f32 OzoneCenterKm = 25.0f;
+static const f32 OzoneHalfWidthKm = 15.0f;
+// The tables and the sky cube hold the light of a sun this strong. Half floats would show steps in the light after
+// sunset for a sun of 1.
+static const f32 SkyTableLight = 1024.0f;
+static const u32 SkyTableWidth = 200u;
+static const u32 SkyTableHeight = 100u;
+// The air in front of things: directions like in the sky table, once per distance, side by side.
+static const u32 AirTableWidth = 32u;
+static const u32 AirTableHeight = 48u;
+static const u32 AirTableSlices = 32u;
+static const f32 AirTableReachKm = 32.0f;
+
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
 static const u32 ParticleFlagRibbon = 4u;
@@ -129,6 +157,10 @@ struct GpuMaterialData {
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
     u32 ToonControlBindlessIndex = InvalidBindlessIndex;
+    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's custom_mask_texture
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 };
 
 struct LinePushConstants {
@@ -295,6 +327,10 @@ struct GpuSceneGlobals {
     // Images of the visible surfaces: the light of the probes, and how much of the panels' light arrives.
     u32 GiLookupBindless = InvalidBindlessIndex;
     u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    // The light of the whole sky from the camera, or none without an atmosphere.
+    u32 SkyTableBindless = InvalidBindlessIndex;
+    u32 AirTableBindless = InvalidBindlessIndex;
+    f32 CameraRadiusKm = GroundRadiusKm;
     u32 PanelSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
@@ -497,11 +533,24 @@ struct IblBakePushConstants {
     f32 SkyYawRadians = 0.0f;
     u32 PanoramaCubeDimension = 0;
     u32 SunLit = 0;
+    u32 SkyTableBindless = InvalidBindlessIndex;
+};
+
+struct SkyAtmospherePushConstants {
+    Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 GroundColor = {0.14f, 0.13f, 0.12f, 1.0f};
+    f32 HazeScale = 1.0f;
+    f32 CameraRadiusKm = GroundRadiusKm;
+    u32 TransmittanceBindless = InvalidBindlessIndex;
+    u32 MultiScatteringBindless = InvalidBindlessIndex;
+    u32 SkyTableBindless = InvalidBindlessIndex;
+    u32 AirTableBindless = InvalidBindlessIndex;
+    u32 FaceIndex = 0;
 };
 
 struct SkyboxPushConstants {
     u32 GlobalsBufferBindless = 0;
-    u32 Reserved0 = 0;
+    u32 ShowsSunDisc = 0;
     u32 Reserved1 = 0;
     u32 Reserved2 = 0;
 };

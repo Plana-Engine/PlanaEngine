@@ -38,7 +38,7 @@ namespace {
 // Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
 // mesh is still loading.
 void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
-    if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
+    if (const asset::CookedModelEntry* Model = Assets.FindCookedModel(Mesh); Model != nullptr) {
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
                 AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);
@@ -107,12 +107,10 @@ std::vector<const world::IComponentPool*> ListDetailsPools(const world::World& W
 }  // namespace
 
 ShellPanel DetailsPanel::DescribePanel() {
-    static constexpr std::array Actions = {"editor.add_component"_id, "editor.open_prefab"_id};
     return {
         .Screen = "engine://editor/ui/panels/details.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorDetailsResource>,
-        .Actions = Actions,
     };
 }
 

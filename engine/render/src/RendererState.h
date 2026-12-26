@@ -91,6 +91,10 @@ struct Renderer::ImplState {
             return;
         }
         CameraHistory.LastCameraCutKey = Key;
+        CutCamera();
+    }
+
+    void CutCamera() {
         if (RenderedFrames > 0) {
             ++CameraHistory.CameraCuts;
         }
@@ -105,6 +109,7 @@ struct Renderer::ImplState {
     RenderFrameStats LastStats{};
     u64 RenderedFrames = 0;
     bool LastFrameCaptured = false;
+    bool DrawsOnlyLight = false;
     u32 CapturedWidth = 0;
     u32 CapturedHeight = 0;
     bool Initialized = false;
@@ -136,7 +141,7 @@ struct Renderer::ImplState {
 
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
-    [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
+    const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
     [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
         std::string_view ShaderPath,
         bool HasDebugViews
@@ -209,9 +214,19 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool RecreateBakedTexture(SampledTexture& Texture, const rhi::TextureDescription& Description);
     [[nodiscard]] IblBakeInputs GatherIblBakeInputs(const core::Vec3& SafeSunDirection);
-    void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection);
-    void BakeSkyCube(rhi::CommandList& Command, const IblBakeInputs& Inputs);
-    void BakeSkyLighting(rhi::CommandList& Command, const IblBakeInputs& Inputs);
+    // Draws the light of a changed sky a step per frame, or at once when no older sky is on the screen.
+    void RefreshSkyLight(const core::Vec3& SafeSunDirection);
+    [[nodiscard]] bool EnsureSkyCubes(SkyCubes& Cubes, const SkyCubeSizes& Sizes);
+    void DrawSkyRefreshStep(rhi::CommandList& Command, const SkyCubes& Cubes, const SkyRefresh& Refresh);
+    [[nodiscard]] bool IsAirVisible(const CameraData& Camera) const;
+    void BakeSkyTables(
+        rhi::CommandList& Command,
+        const IblBakeInputs& Inputs,
+        const RenderSkyAtmosphereSettings& Atmosphere
+    );
+    void BakeSkyCube(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
+    void BakeIrradiance(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
+    void BakePrefilteredMip(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs, u32 Mip);
     void BakeBrdfLut(rhi::CommandList& Command);
 
     void DestroyReflectionProbeTextures();
@@ -268,6 +283,7 @@ struct Renderer::ImplState {
         MeshWinding Winding,
         bool WaitForAssetLoad
     );
+    void ResolveSceneAssets(const RenderScene& Scene);
     void AppendDeformJob(
         FrameState& F,
         const GpuSubmeshDrawSlice& Slice,
@@ -299,6 +315,7 @@ struct Renderer::ImplState {
     void SetUpFrameView(FrameState& F);
     void BeginFrameGraph(FrameState& F);
     void AddFramePasses(FrameState& F);
+    void AddImagePasses(FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
     [[nodiscard]] bool WantsScreenReflections() const;
@@ -367,6 +384,9 @@ struct Renderer::ImplState {
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;
+    [[nodiscard]] ProbeGiLightInputs GatherProbeGiLightInputs() const;
+    [[nodiscard]] u32 CountGiFramesToSettle() const noexcept;
+    void CountSettledGiFrame();
     void ReportUnlitGiVolumes(std::span<const u32> Selected);
     [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
     [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
@@ -393,10 +413,11 @@ struct Renderer::ImplState {
     void AddCharacterOutlinePass(FrameState& F);
     void AddToonSeeThroughPass(FrameState& F);
     void AddVolumetricFogPasses(FrameState& F);
+    void AddFogAndAirPass(FrameState& F);
     void OrderTransparentRuns(FrameState& F);
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
-    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter);
+    std::vector<GpuSubmeshDrawSlice> ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter);
     [[nodiscard]] GpuInstanceData MakeParticleMeshInstance(const GpuSubmeshDrawSlice& Slice) const;
     void AppendParticleMeshInstances(FrameState& F);
     void HideIdleParticleMeshInstances(FrameState& F);

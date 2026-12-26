@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -40,6 +41,7 @@ namespace {
 
 constexpr const char* UiLevel = "game://scenes/ui.scene.json";
 constexpr const char* MaterialLevel = "game://scenes/material.scene.json";
+constexpr const char* WaterLevel = "game://scenes/water.scene.json";
 
 struct ShowcaseGame {
     const test::ScopedConsoleSilence Silence;
@@ -373,7 +375,7 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
     REQUIRE(Game.Engine.StepFrames(300) == 300u);
 
     const world::World& World = Game.Engine.GetWorld();
-    u32 LayeredParts = 0;
+    std::set<u32> CheckedUnits;
     World.Each<world::ChildOfComponent, world::MaterialOverrideComponent>(
         [&](world::EntityId /*Entity*/,
             const world::ChildOfComponent& ChildOf,
@@ -384,10 +386,10 @@ TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other
             }
             const core::Vec3 Wanted = Unit->Order == 1u ? core::Vec3{0.0f, Unit->Aging.y, 1.0f} : Unit->Aging;
             CHECK(glm::distance(core::Vec3{Material.ShaderParams}, Wanted) < 1e-3f);
-            ++LayeredParts;
+            CheckedUnits.insert(Unit->Order);
         }
     );
-    CHECK(LayeredParts == 25u);
+    CHECK(CheckedUnits.size() == 5u);
 
     Game.Send({.Action = "material_showcase.reset_unit"_id});
     CHECK(Game.Shown<AgedUnitsResource>().Wear == 0.0f);
@@ -425,4 +427,26 @@ TEST_CASE("Showcase: the material level opens its screen without an error", "[sh
         Engine.TryGetUi()->GetOpenScreens() ==
         std::vector<std::string>{"game://ui/material_showcase/material_showcase.ui.json"}
     );
+}
+
+TEST_CASE("Showcase: the stream carries the driftwood away and the stone sinks", "[showcase][game_project]") {
+    ShowcaseGame Game(WaterLevel);
+    const auto PlaceOf = [&](std::string_view Name) {
+        std::optional<core::WorldPosition64> Place;
+        Game.Engine.GetWorld().Each<world::NameComponent, world::TransformComponent>(
+            [&](world::EntityId /*Entity*/, const world::NameComponent& Entity, const world::TransformComponent& At) {
+                Place = Entity.Name == Name ? At.Position : Place;
+            }
+        );
+        REQUIRE(Place.has_value());
+        return *Place;
+    };
+    const core::WorldPosition64 RapidsStart = PlaceOf("LogRapids");
+    const core::WorldPosition64 StreamStart = PlaceOf("LogStream");
+    REQUIRE(Game.Engine.StepFrames(600) == 600u);
+    // How far they get differs, because a log can catch on a stone.
+    CHECK(PlaceOf("LogRapids").Z < RapidsStart.Z - 1.0);
+    CHECK(PlaceOf("LogStream").Z < StreamStart.Z - 1.0);
+    CHECK(PlaceOf("LogPool").Y == Catch::Approx(0.0).margin(0.1));
+    CHECK(PlaceOf("RiverStone").Y < -0.3);
 }

@@ -1,0 +1,12 @@
+maps.glb, from Poly Haven, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), scaled to 1K, colors shifted:
+
+https://polyhaven.com/a/rock_face_01
+https://polyhaven.com/a/rock_face_02
+https://polyhaven.com/a/rock_moss_set_01
+https://polyhaven.com/a/rock_moss_set_02
+https://polyhaven.com/a/ganges_river_pebbles
+https://polyhaven.com/a/forest_leaves_02
+
+mossy_forest.hdr, from https://polyhaven.com/a/mossy_forest (CC0 1.0), its blue cast reduced.
+
+moss.png and simulated_fall_maps.glb (64 moments of a fluid simulation over this level's rocks) are made for this level.

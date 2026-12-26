@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "scene": "game://scenes/horror_sample.scene.json",
   "title": "start to escape",
   "fail_if": [
     {

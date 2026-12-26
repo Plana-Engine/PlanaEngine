@@ -50,16 +50,16 @@
 
 namespace plana::runtime {
 
-core::Result<void> Runtime::RegisterGameAndSystems(
+core::Result<void> Runtime::Impl::RegisterGameAndSystems(
     world::World& TargetWorld,
-    world::SystemScheduler& Systems,
+    world::SystemScheduler& TargetSystems,
     gameplay::IGameModule* Module
 ) {
     if (Module != nullptr) {
         gameplay::GameComponentRegistrar Components(TargetWorld);
         Module->OnRegisterComponents(Components);
     }
-    Systems.RemoveSystemsWithPrefix("");
+    TargetSystems.RemoveSystemsWithPrefix("");
     std::optional<core::Error> FirstFailure;
 
     const auto AddModule = [&](const core::Result<void>& Added) {
@@ -70,41 +70,42 @@ core::Result<void> Runtime::RegisterGameAndSystems(
             }
         }
     };
-    TargetWorld.SetService(Self->Assets);
-    TargetWorld.SetService(Self->Jobs);
-    TargetWorld.SetService(Self->Extractor);
-    AddModule(world::AddWorldSystems(Systems));
-    AddModule(AddAudioSystems(Systems, TargetWorld, Self->Audio, Self->Sounds));
-    AddModule(AddSequenceSystems(Systems, TargetWorld, Self->Sequences));
-    AddModule(physics::AddPhysicsSystems(Systems, TargetWorld, Self->Physics));
-    AddModule(gameplay::AddFollowLagSystems(Systems));
-    AddModule(gameplay::AddCameraRigSystems(Systems));
-    AddModule(gameplay::AddCameraShakeSystems(Systems));
-    AddModule(gameplay::AddGameStateSystems(Systems));
-    AddModule(gameplay::AddPlayerJoinSystems(Systems));
-    AddModule(gameplay::AddInteractionSystems(Systems));
-    AddModule(gameplay::AddUiActionSystems(Systems));
-    AddModule(gameplay::AddSaveGameSystems(Systems));
-    AddModule(gameplay::AddKinematicMoverSystems(Systems));
-    AddModule(navigation::AddNavigationSystems(Systems));
-    AddModule(water::AddWaterSystems(Systems, TargetWorld, Self->Water));
-    AddModule(water::AddWaterContactSystems(Systems, TargetWorld));
-    AddModule(ai::AddPerceptionSystems(Systems));
-    AddModule(ai::AddBehaviorSystems(Systems, TargetWorld, Self->Behaviors));
-    AddModule(anim::AddAnimationSystems(Systems, TargetWorld, Self->Animation));
-    AddModule(gameplay::AddCharacterSystems(Systems));
-    AddModule(AddInterpolationSystems(Systems));
-    AddModule(render_extract::AddRenderExtractSystems(Systems));
-    AddModule(render_extract::AddParticleSystems(Systems, TargetWorld, Self->Particles));
+    TargetWorld.SetService(Assets);
+    TargetWorld.SetService(Jobs);
+    TargetWorld.SetService(Extractor);
+    AddModule(world::AddWorldSystems(TargetSystems));
+    AddModule(AddAudioSystems(TargetSystems, TargetWorld, Audio, Sounds));
+    AddModule(AddSequenceSystems(TargetSystems, TargetWorld, Sequences));
+    AddModule(physics::AddPhysicsSystems(TargetSystems, TargetWorld, Physics));
+    AddModule(gameplay::AddFollowLagSystems(TargetSystems));
+    AddModule(gameplay::AddCameraRigSystems(TargetSystems));
+    AddModule(gameplay::AddCameraShakeSystems(TargetSystems));
+    AddModule(gameplay::AddGameStateSystems(TargetSystems));
+    AddModule(gameplay::AddPlayerJoinSystems(TargetSystems));
+    AddModule(gameplay::AddInteractionSystems(TargetSystems));
+    AddModule(gameplay::AddUiActionSystems(TargetSystems));
+    AddModule(gameplay::AddSaveGameSystems(TargetSystems));
+    AddModule(gameplay::AddKinematicMoverSystems(TargetSystems));
+    AddModule(navigation::AddNavigationSystems(TargetSystems));
+    AddModule(water::AddWaterSystems(TargetSystems, TargetWorld, Water));
+    AddModule(water::AddWaterContactSystems(TargetSystems, TargetWorld));
+    AddModule(water::AddWaterSpraySystems(TargetSystems, TargetWorld));
+    AddModule(ai::AddPerceptionSystems(TargetSystems));
+    AddModule(ai::AddBehaviorSystems(TargetSystems, TargetWorld, Behaviors));
+    AddModule(anim::AddAnimationSystems(TargetSystems, TargetWorld, Animation));
+    AddModule(gameplay::AddCharacterSystems(TargetSystems));
+    AddModule(AddInterpolationSystems(TargetSystems));
+    AddModule(render_extract::AddRenderExtractSystems(TargetSystems));
+    AddModule(render_extract::AddParticleSystems(TargetSystems, TargetWorld, Particles));
 
     if (Module != nullptr) {
-        TargetWorld.SetService(Self->GamePhysicsService);
+        TargetWorld.SetService(GamePhysicsService);
     } else {
         TargetWorld.RemoveResource<gameplay::GamePhysics>();
     }
     if (!FirstFailure && Module != nullptr) {
         gameplay::GameSystemRegistrar Registrar(
-            Systems,
+            TargetSystems,
             std::format("{}.", Module->GetName()),
             std::as_const(TargetWorld).TryGetResource<gameplay::GameStateResource>()
         );
@@ -119,7 +120,7 @@ core::Result<void> Runtime::RegisterGameAndSystems(
     if (FirstFailure) {
         return core::Fail(std::move(*FirstFailure));
     }
-    if (core::Result<void> Built = Systems.Build(); !Built) {
+    if (core::Result<void> Built = TargetSystems.Build(); !Built) {
         return core::Fail(std::move(Built).error().WithContext("the system schedule is invalid"));
     }
     return {};
