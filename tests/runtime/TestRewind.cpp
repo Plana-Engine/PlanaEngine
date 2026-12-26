@@ -162,7 +162,7 @@ TEST_CASE(
     "[runtime][replay][rewind][agent][slow]"
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -240,7 +240,7 @@ TEST_CASE(
 
 TEST_CASE("Rewind refuses before any game time has passed", "[runtime][rewind][agent]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     agent::EditorCommandRegistry Commands(Session.Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -260,7 +260,7 @@ TEST_CASE(
     "[runtime][replay][rewind][snapshot][slow]"
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     const f64 TickSec = Engine.GetConfig().GetFixedTimestepSec();
@@ -317,7 +317,7 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const auto RewindAfterPlay = [](runtime::InputRecordingMode Recording) {
-        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, Recording);
+        test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick, Recording);
         REQUIRE(Session.Initialized);
         runtime::Runtime& Engine = Session.Engine;
         PlayFrames(Engine, 0, 240);
@@ -435,7 +435,7 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
     const test::ScopedConsoleSilence ConsoleSilence;
     const auto Recording =
         GENERATE(runtime::InputRecordingMode::InputOnly, runtime::InputRecordingMode::InputAndKeyframes);
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, Recording);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick, Recording);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     const f64 TickSec = Engine.GetConfig().GetFixedTimestepSec();
