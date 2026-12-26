@@ -114,6 +114,10 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("Immersive", &EditorShellResource::Immersive)
             .Field("BottomPanelShown", &EditorShellResource::BottomPanelShown)
             .Field("StatusButtonsShown", &EditorShellResource::StatusButtonsShown)
+            .Field("Dragged", &EditorShellResource::Dragged)
+            .Field("DraggedLeft", &EditorShellResource::DraggedLeft)
+            .Field("DraggedTop", &EditorShellResource::DraggedTop)
+            .Field("DraggedShown", &EditorShellResource::DraggedShown)
             .Field("FileProblems", &EditorShellResource::FileProblems)
             .Field("FileProblemsShown", &EditorShellResource::FileProblemsShown)
             .Build();
