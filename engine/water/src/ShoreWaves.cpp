@@ -114,6 +114,12 @@ std::optional<ShoreWater> FindShoreWater(
                 Pace * (Since < 0.0f ? std::lerp(0.95f, 0.13f, Steep) : std::lerp(1.1f, 0.85f, Steep));
             const f32 Sech = 1.0f / std::cosh(std::min(1.6f * std::abs(Since) / LengthSec, 20.0f));
             Out.HeightM += Risen * Sech * Sech;
+            const f32 Broken = 1.0f - glm::smoothstep(0.72f * BreakDepthM, 1.12f * BreakDepthM, WetDepthM);
+            const f32 FromFront = Since / 0.2f;
+            Out.Breaking = std::max(
+                Out.Breaking,
+                Broken * glm::smoothstep(0.12f, 0.45f, Risen) * std::exp(-FromFront * FromFront)
+            );
         }
         // The water that runs up the beach is thrown up it like a stone, and gravity pulls it back.
         const f32 Ran = SinceAshoreSec - WaveSec + 0.25f;

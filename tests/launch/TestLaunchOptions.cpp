@@ -138,6 +138,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         const ParseOutcome Editor = Parse({"--editor"});
         REQUIRE(Editor.Ok);
         CHECK(Editor.Options.LaunchEditor);
+        CHECK(plana::launch::BuildRuntimeConfig(Editor.Options).Graphics == plana::runtime::GraphicsMode::Enabled);
         CHECK(plana::launch::BuildRuntimeConfig(Editor.Options).GameQuit == plana::runtime::GameQuitMode::StopPlay);
         CHECK(
             plana::launch::BuildRuntimeConfig(Parse({"--window"}).Options).GameQuit ==
