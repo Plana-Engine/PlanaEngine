@@ -69,31 +69,31 @@ public:
     bool Initialized = false;
 };
 
-[[nodiscard]] plana::core::Json PlayerFinishedCheck(bool Finished) {
+[[nodiscard]] plana::core::Json PlayerCrouchedCheck(bool Crouched) {
     return {
         {"tool", "world_query"},
         {"params", {{"name", "PlayerMannequin"}}},
-        {"path", "/entities/0/components/CourseRunner/finished"},
-        {"equals", Finished},
+        {"path", "/entities/0/components/CharacterControllerRuntime/using_crouch_shape"},
+        {"equals", Crouched},
     };
 }
 
 }  // namespace
 
-TEST_CASE("playtest_run: the Third Person Sample course scenario reaches the goal", "[agent][playtest]") {
+TEST_CASE("playtest_run: the Third Person Sample scenario hops onto the higher block", "[agent][playtest]") {
     using namespace plana;
     games::third_person_sample::ThirdPersonSampleModule Module;
     PlaytestSession Session(Module, "game://scenes/third_person_sample.scene.json");
     REQUIRE(Session.Initialized);
 
-    const core::Json Response = Session.Run("game://playtests/course_run.playtest.json");
+    const core::Json Response = Session.Run("game://playtests/jump_blocks.playtest.json");
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
     const core::Json& Report = Response["result"];
     CHECK(Report["passed"] == true);
     CHECK_FALSE(Report.Contains("failure"));
-    CHECK(Report["scenario"] == "game://playtests/course_run.playtest.json");
-    REQUIRE(Report["steps"].Size() == 3u);
+    CHECK(Report["scenario"] == "game://playtests/jump_blocks.playtest.json");
+    REQUIRE(Report["steps"].Size() == 4u);
     for (const core::Json& Step : Report["steps"].Elements()) {
         CHECK(Step["ok"] == true);
     }
@@ -106,13 +106,13 @@ TEST_CASE("playtest_run: the Third Person Sample course scenario reaches the goa
     CHECK(Report.Contains("performance"));
 }
 
-TEST_CASE("playtest_run: the First Person Sample scenario knocks the block wall", "[agent][playtest]") {
+TEST_CASE("playtest_run: the First Person Sample scenario knocks the crates", "[agent][playtest]") {
     using namespace plana;
     games::first_person_sample::FirstPersonSampleModule Module;
     PlaytestSession Session(Module, "game://scenes/first_person_sample.scene.json");
     REQUIRE(Session.Initialized);
 
-    const core::Json Response = Session.Run("game://playtests/knock_wall.playtest.json");
+    const core::Json Response = Session.Run("game://playtests/knock_crates.playtest.json");
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
     CHECK(Response["result"]["passed"] == true);
@@ -150,7 +150,7 @@ TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report wi
                 {"schema_version", 1},
                 {"title", "stand still"},
                 {"steps", core::Json::MakeArray({{{"do", "Step"}, {"duration_sec", 0.2}}})},
-                {"goal", core::Json::MakeArray({PlayerFinishedCheck(true)})},
+                {"goal", core::Json::MakeArray({PlayerCrouchedCheck(true)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
@@ -166,13 +166,13 @@ TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report wi
             "fail_if",
             {
                 {"schema_version", 1},
-                {"title", "the player has not finished, which fail_if forbids"},
-                {"fail_if", core::Json::MakeArray({PlayerFinishedCheck(false)})},
+                {"title", "the player stands, which fail_if forbids"},
+                {"fail_if", core::Json::MakeArray({PlayerCrouchedCheck(false)})},
                 {"steps",
                  core::Json::MakeArray(
                      {{{"do", "Step"}, {"duration_sec", 0.2}}, {{"do", "Step"}, {"duration_sec", 0.2}}}
                  )},
-                {"goal", core::Json::MakeArray({PlayerFinishedCheck(false)})},
+                {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
@@ -189,12 +189,12 @@ TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report wi
             "wait_timeout",
             {
                 {"schema_version", 1},
-                {"title", "wait for a finish that never comes"},
+                {"title", "wait for a crouch that never comes"},
                 {"steps",
                  core::Json::MakeArray(
-                     {{{"do", "WaitUntil"}, {"check", PlayerFinishedCheck(true)}, {"max_sec", 0.5}}}
+                     {{{"do", "WaitUntil"}, {"check", PlayerCrouchedCheck(true)}, {"max_sec", 0.5}}}
                  )},
-                {"goal", core::Json::MakeArray({PlayerFinishedCheck(true)})},
+                {"goal", core::Json::MakeArray({PlayerCrouchedCheck(true)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
@@ -215,7 +215,7 @@ TEST_CASE("playtest_run: a malformed scenario is refused before anything runs", 
     const u64 TickBefore = Session.Engine.GetStats().FramesExecuted;
 
     const core::Json Step = {{"do", "Step"}, {"duration_sec", 0.1}};
-    const core::Json Goal = PlayerFinishedCheck(true);
+    const core::Json Goal = PlayerCrouchedCheck(true);
     const auto Scenario = [&](const core::Json& Steps, const core::Json& Goals) {
         return core::Json{
             {"schema_version", 1},
@@ -404,15 +404,15 @@ TEST_CASE("playtest_run: a check reads with a query tool only", "[agent][playtes
              {"title", "fail_if names it"},
              {"fail_if", core::Json::MakeArray({Named})},
              {"steps", core::Json::MakeArray({Step})},
-             {"goal", core::Json::MakeArray({PlayerFinishedCheck(false)})}},
+             {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
             {{"schema_version", 1},
              {"title", "a Check step names it"},
              {"steps", core::Json::MakeArray({{{"do", "Check"}, {"check", Named}}})},
-             {"goal", core::Json::MakeArray({PlayerFinishedCheck(false)})}},
+             {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
             {{"schema_version", 1},
              {"title", "a WaitUntil step names it"},
              {"steps", core::Json::MakeArray({{{"do", "WaitUntil"}, {"check", Named}}})},
-             {"goal", core::Json::MakeArray({PlayerFinishedCheck(false)})}},
+             {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
         };
         for (const core::Json& Case : Cases) {
             const core::Json Response = Session.RunWritten("check_tool", Case);
@@ -454,7 +454,7 @@ TEST_CASE(
                        {"input", {{"move_axis", Json::MakeArray({0.0, 1.0})}}},
                        {"max_sec", MaxFrames.has_value() ? static_cast<f64>(*MaxFrames) * Result.FrameSec : 10.0}}}
                  )},
-                {"goal", Json::MakeArray({PlayerFinishedCheck(false)})},
+                {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
@@ -521,7 +521,7 @@ TEST_CASE("playtest_run: WaitUntil never runs past max_sec and judges its last f
                     {{"tool", "perf_inspect"}, {"path", "/frames_executed"}, {"at_least", FramesBefore + Frame}}},
                    {"max_sec", 0.05}}}
              )},
-            {"goal", Json::MakeArray({PlayerFinishedCheck(false)})},
+            {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
         };
     };
 
@@ -561,7 +561,7 @@ TEST_CASE("playtest_run: seconds are simulated ones at any frame rate, paused or
             {"schema_version", 1},
             {"title", "one second"},
             {"steps", Json::MakeArray({{{"do", "Step"}, {"duration_sec", 1.0}}})},
-            {"goal", Json::MakeArray({PlayerFinishedCheck(false)})},
+            {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
         }
     );
     INFO(core::ToCompactJsonText(Response));
@@ -581,13 +581,13 @@ TEST_CASE("playtest_run: a check whose path names nothing is an error, not null"
             {"schema_version", 1},
             {"title", "check a path"},
             {"steps", Json::MakeArray({{{"do", "Check"}, {"check", Check}}})},
-            {"goal", Json::MakeArray({PlayerFinishedCheck(false)})},
+            {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
         };
     };
     const Json Typo{
         {"tool", "world_query"},
         {"params", {{"name", "PlayerMannequin"}}},
-        {"path", "/entities/0/components/CourseRunner/finishd"},
+        {"path", "/entities/0/components/CharacterControllerRuntime/using_crouch_shap"},
     };
 
     const std::vector<std::pair<const char*, Json>> Compares = {{"not_equals", true}, {"equals", Json{}}};
@@ -600,7 +600,8 @@ TEST_CASE("playtest_run: a check whose path names nothing is an error, not null"
         CHECK(Response["result"]["passed"] == false);
         CHECK(
             *Response["result"]["failure"]["reason"].AsString() ==
-            "world_query /entities/0/components/CourseRunner/finishd: the path names nothing in the result"
+            "world_query /entities/0/components/CharacterControllerRuntime/using_crouch_shap: the path names nothing "
+            "in the result"
         );
     }
 
@@ -625,7 +626,7 @@ TEST_CASE(
     PlaytestSession Session(Module, "game://scenes/third_person_sample.scene.json");
     REQUIRE(Session.Initialized);
 
-    const Json SoakResponse = Session.Run("game://playtests/course_run.playtest.json", 3u);
+    const Json SoakResponse = Session.Run("game://playtests/jump_blocks.playtest.json", 3u);
     INFO(core::ToCompactJsonText(SoakResponse));
     REQUIRE(SoakResponse.Contains("result"));
     const Json& SoakReport = SoakResponse["result"];
@@ -641,7 +642,7 @@ TEST_CASE(
     CHECK(SoakReport["soak"]["runs"][0]["alive_entities"] == SoakReport["soak"]["runs"][2]["alive_entities"]);
     CHECK(SoakReport.Contains("frame_budget"));
 
-    const Json ZeroRuns = Session.Run("game://playtests/course_run.playtest.json", 0u);
+    const Json ZeroRuns = Session.Run("game://playtests/jump_blocks.playtest.json", 0u);
     CHECK(ZeroRuns.Contains("error"));
 
     games::horror_sample::HorrorSampleModule HorrorModule;

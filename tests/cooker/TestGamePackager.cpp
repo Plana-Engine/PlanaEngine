@@ -21,6 +21,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/GamePackager.h"
+#include "plana/cooker/LevelFiles.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #endif
@@ -348,6 +349,61 @@ TEST_CASE("A game that names an engine asset that does not exist fails its check
     REQUIRE_FALSE(Packaged);
     CHECK(Packaged.error().Message.contains("'" + Name + "'"));
     CHECK_FALSE(std::filesystem::exists(Temporary.Path / "package"));
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Each level of a game lists the files that nothing else uses", "[cooker]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_level_files_test");
+    const std::filesystem::path Game = Temporary.Path / "show";
+    const std::filesystem::path Content = Game / "content";
+    WriteCookedAssets(
+        Content,
+        std::vector<TestAsset>{
+            {.Key = "game://models/hero/hero.glb/mesh_0", .CookedText = "\"game://models/hero/hero.glb/mat_0\""},
+            {.Key = "game://models/hero/hero.glb/mat_0", .CookedText = ""},
+            {.Key = "game://models/hero/hero.glb/unused", .CookedText = ""},
+            {.Key = "game://models/rock/rock.glb/mesh_0", .CookedText = ""},
+            {.Key = "game://ui/icons/sword.png", .CookedText = ""},
+            {.Key = "game://ui/badge.png", .CookedText = ""},
+        }
+    );
+    WriteTestFile(
+        Content / "scenes" / "ui.scene.json",
+        R"({"a": "game://prefabs/hero.prefab.json", "b": "game://models/rock/rock.glb"})"
+    );
+    WriteTestFile(Content / "scenes" / "toon.scene.json", R"({"b": "game://models/rock/rock.glb"})");
+    WriteTestFile(Content / "prefabs" / "hero.prefab.json", R"({"model": "game://models/hero/hero.glb"})");
+    WriteTestFile(Content / "models" / "hero" / "hero.glb", "");
+    WriteTestFile(Content / "models" / "hero" / "LICENSE.txt", "");
+    WriteTestFile(Content / "models" / "rock" / "LICENSE.txt", "");
+    WriteTestFile(Content / "ui" / "icons" / "sword.png", "");
+    WriteTestFile(Content / "ui" / "badge.png", "");
+    WriteTestFile(Content / "ui" / "styles.json", R"({"font": "game://fonts/title.ttf"})");
+    WriteTestFile(Content / "fonts" / "title.ttf", "");
+    WriteTestFile(Game / "src" / "toon_show" / "Icons.cpp", R"(std::format("game://ui/icons/{}.png", Name))");
+    WriteTestFile(Game / "src" / "ShowModule.cpp", R"(Show("game://ui/badge.png");)");
+
+    const plana::core::Result<plana::cooker::LevelFiles> Levels = plana::cooker::FindLevelFiles(Game);
+    if (!Levels) {
+        FAIL(Levels.error().Message);
+    }
+    CHECK(
+        *Levels ==
+        plana::cooker::LevelFiles{
+            {"toon", {"cooked/asset4.passet", "scenes/toon.scene.json", "ui/icons/sword.png"}},
+            {"ui",
+             {"cooked/asset0.passet",
+              "cooked/asset1.passet",
+              "cooked/asset2.passet",
+              "models/hero/LICENSE.txt",
+              "models/hero/hero.glb",
+              "prefabs/hero.prefab.json",
+              "scenes/ui.scene.json"}},
+        }
+    );
 #else
     SKIP("Built without the cooker");
 #endif

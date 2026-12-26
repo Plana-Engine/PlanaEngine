@@ -1,24 +1,58 @@
 #pragma once
 
+#include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
+#include "plana/cooker/TextureCooker.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 
 namespace plana::cooker {
 
+struct SidecarTexture {
+    asset::MaterialTextureSlot Slot = asset::MaterialTextureSlot::Ramp;
+    TextureSemantic Semantic = TextureSemantic::LinearData;
+    bool AllowMipmaps = true;
+};
+
+// The textures a sidecar can give a material, because glTF has no slot for them.
+inline constexpr std::array SidecarTextures{
+    SidecarTexture{
+        .Slot = asset::MaterialTextureSlot::Ramp,
+        .Semantic = TextureSemantic::BaseColorSrgb,
+        .AllowMipmaps = false,
+    },
+    SidecarTexture{
+        .Slot = asset::MaterialTextureSlot::FaceSdf,
+        .Semantic = TextureSemantic::LinearData,
+        .AllowMipmaps = false,
+    },
+    SidecarTexture{
+        .Slot = asset::MaterialTextureSlot::MatCap,
+        .Semantic = TextureSemantic::BaseColorSrgb,
+        .AllowMipmaps = false,
+    },
+    SidecarTexture{
+        .Slot = asset::MaterialTextureSlot::DetailNormal,
+        .Semantic = TextureSemantic::NormalMapLinear,
+    },
+    SidecarTexture{
+        .Slot = asset::MaterialTextureSlot::ToonControl,
+        .Semantic = TextureSemantic::LinearData,
+    },
+};
+
 struct CookSidecarMaterialRule {
     std::optional<std::string> Name;
     std::string Match = "*";
-    std::string FaceSdf;
-    std::string Ramp;
-    std::string MatCap;
-    std::string DetailNormal;
-    std::string ToonControl;
+    // Image files beside the model, only for the slots of SidecarTextures.
+    std::map<asset::MaterialTextureSlot, std::string> TextureFiles;
     core::Json LookFields = core::Json::MakeObject();
 };
 

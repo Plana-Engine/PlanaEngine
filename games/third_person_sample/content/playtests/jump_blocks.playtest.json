@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "scene": "game://scenes/third_person_sample.scene.json",
+  "title": "Jump blocks: run to the blocks and hop onto the higher one",
+  "goal": [
+    {
+      "tool": "world_query",
+      "equals": true,
+      "path": "/entities/0/components/CharacterControllerRuntime/is_grounded",
+      "params": {
+        "name": "PlayerMannequin"
+      }
+    },
+    {
+      "tool": "world_query",
+      "at_least": 1.1,
+      "path": "/entities/0/components/Transform/position/1",
+      "params": {
+        "name": "PlayerMannequin"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "do": "Step",
+      "duration_sec": 0.5,
+      "label": "land after the spawn"
+    },
+    {
+      "do": "MoveTo",
+      "label": "run to the foot of the first block",
+      "max_sec": 10.0,
+      "position": [0.0, 0.0, -3.5],
+      "input": {
+        "move_axis": [0.0, 1.0]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "entity": "Riser2",
+      "label": "hop onto the higher block",
+      "max_sec": 20.0,
+      "press_repeatedly": ["jump"],
+      "within_m": 0.6,
+      "input": {
+        "move_axis": [0.0, 1.0]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "label": "land on it"
+    }
+  ]
+}

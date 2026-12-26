@@ -39,13 +39,15 @@ Vec2 StepGroundVelocity(
     const GroundMoveLimits& Limits,
     f32 DeltaSec
 ) {
+    const f32 AccelerationMps2 =
+        Limits.FullSpeedSec > 0.0f ? glm::length(DesiredXz) / Limits.FullSpeedSec : Limits.AccelerationMps2;
     if (Limits.FaceBeforeAccelerating && HasInput && glm::length(DesiredXz) > NoMotionMps) {
         DesiredXz *= std::clamp(glm::dot(FacingXz, glm::normalize(DesiredXz)), 0.0f, 1.0f);
     }
     const f32 DesiredSpeedMps = glm::length(DesiredXz);
     const f32 SpeedMps = glm::length(VelocityXz);
     const bool SlowingDown = !HasInput || (DesiredSpeedMps < SpeedMps && glm::dot(DesiredXz, VelocityXz) > 0.0f);
-    const f32 SpeedStepMps = (SlowingDown ? Limits.DecelerationMps2 : Limits.AccelerationMps2) * DeltaSec;
+    const f32 SpeedStepMps = (SlowingDown ? Limits.DecelerationMps2 : AccelerationMps2) * DeltaSec;
 
     const bool CanSwing = Limits.TurnFrictionPerSec > 0.0f && Limits.TurnRateRadPerSec > 0.0f &&
         DesiredSpeedMps > NoMotionMps && SpeedMps > NoMotionMps;

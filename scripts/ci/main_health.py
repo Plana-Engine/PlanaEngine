@@ -55,7 +55,9 @@ def open_report(run: dict) -> None:
     # The job `CI` only repeats the result of the others.
     failed = [job for job in jobs if job["conclusion"] == "failure" and job["name"] != "CI"]
     tests = {
-        job["id"]: failed_tests(gh("api", f"repos/{os.environ['GH_REPO']}/actions/jobs/{job['id']}/logs"))
+        job["id"]: failed_tests(
+            gh("api", "--allow-escape-sequences", f"repos/{os.environ['GH_REPO']}/actions/jobs/{job['id']}/logs")
+        )
         for job in failed
     }
     green = api("actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1")["workflow_runs"]

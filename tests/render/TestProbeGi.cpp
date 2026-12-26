@@ -394,7 +394,7 @@ TEST_CASE("Probe GI bounces light off metal and off the reflection of other surf
     const auto RegisterMaterial = [&](const char* Key, f32 MetallicFactor, const char* OrmTexturePath) {
         asset::MaterialAssetData Data{};
         Data.Description.MetallicFactor = MetallicFactor;
-        Data.OrmTexturePath = OrmTexturePath;
+        Data.TexturePaths[asset::MaterialTextureSlot::Orm] = OrmTexturePath;
         Rooms.RegisterMaterial(Key, std::move(Data));
     };
     RegisterMaterial("engine://test/plain", 0.0f, "");
