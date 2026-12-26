@@ -446,7 +446,12 @@ TEST_CASE(
         CHECK(Weathers[Item].Current);
         CHECK(Game.Shown<WeatherPickerResource>().TitleKey == Weathers[Item].NameKey);
     }
-    Game.Send({.Action = "weather_showcase.choose_weather"_id, .Item = static_cast<u32>(weather::WeatherKind::Snow)});
+    const auto Snow = std::ranges::find(Weathers, "weather.snow", &WeatherItem::NameKey);
+    REQUIRE(Snow != Weathers.end());
+    Game.Send(
+        {.Action = "weather_showcase.choose_weather"_id,
+         .Item = static_cast<u32>(std::distance(Weathers.begin(), Snow))}
+    );
     REQUIRE(Game.Engine.StepFrames(600) == 600u);
     Game.Engine.GetWorld().Each<weather::WeatherRuntimeComponent>([](world::EntityId /*Entity*/,
                                                                      const weather::WeatherRuntimeComponent& Now) {

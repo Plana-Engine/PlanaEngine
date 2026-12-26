@@ -219,8 +219,7 @@ TEST_CASE("Weather draws single clouds in a sky with an atmosphere, and none on 
         }
         const world::EntityId Sun = SpawnView(Engine, true, 14.0f, 60.0f);
         if (Cover) {
-            REQUIRE(Engine.PatchTuning("weather", core::Json{{"clear", core::Json{{"cloud_cover_ratio", *Cover}}}}));
-            Engine.GetWorld().AddOrReplace<weather::WeatherComponent>(Sun).Kind = weather::WeatherKind::Clear;
+            Engine.GetWorld().AddOrReplace<weather::WeatherComponent>(Sun).CloudCoverRatio = *Cover;
         }
         Image = DrawFrame(Engine);
         Engine.Shutdown();

@@ -97,13 +97,14 @@ void WeatherSounds::Step(WeatherSoundsWorld& World) {
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     Hold(Audio, Time.PausedByGame);
     const auto& Weather = World.Get<weather::WeatherRuntimeComponent>(Entity);
-    const weather::WeatherConditions& Now = Weather.Now;
+    const f32 RainPerHourMm = Weather.Now.RainPerHourMm * Weather.SpellScale;
+    const f32 WindSpeedMps = Weather.Now.WindSpeedMps * Weather.GustScale;
     const asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();
 
     const world::EntityId Camera = world::ActiveCameraOf(World);
     const auto* const Listener = Camera.IsValid() ? World.TryGet<world::GlobalTransformComponent>(Camera) : nullptr;
     const physics::PhysicsWorld* const Physics = World.TryGetResource<physics::PhysicsWorld>();
-    const bool IsHeard = Now.RainPerHourMm > 0.0f || Now.WindSpeedMps > 0.0f || !Thunders.empty();
+    const bool IsHeard = RainPerHourMm > 0.0f || WindSpeedMps > 0.0f || !Thunders.empty();
     if (Listener != nullptr) {
         ListenerRotation = Listener->Rotation;
         if (Physics != nullptr && IsHeard) {
@@ -115,15 +116,15 @@ void WeatherSounds::Step(WeatherSoundsWorld& World) {
     constexpr f32 FullRainMmPerHour = 6.0f;
     constexpr f32 FullDownpourMmPerHour = 40.0f;
     constexpr f32 FullWindMps = 11.0f;
-    const f32 Pouring = glm::smoothstep(FullRainMmPerHour, FullDownpourMmPerHour, Now.RainPerHourMm);
+    const f32 Pouring = glm::smoothstep(FullRainMmPerHour, FullDownpourMmPerHour, RainPerHourMm);
     UpdateLoop(
         Audio,
         Assets,
         Rain,
-        std::sqrt(std::min(Now.RainPerHourMm / FullRainMmPerHour, 1.0f)) * (1.0f - (0.5f * Pouring))
+        std::sqrt(std::min(RainPerHourMm / FullRainMmPerHour, 1.0f)) * (1.0f - (0.5f * Pouring))
     );
     UpdateLoop(Audio, Assets, Downpour, std::sqrt(Pouring));
-    UpdateLoop(Audio, Assets, Wind, std::min(Now.WindSpeedMps / FullWindMps, 1.2f));
+    UpdateLoop(Audio, Assets, Wind, std::min(WindSpeedMps / FullWindMps, 1.2f));
 
     if (Time.DeltaSec > 0.0f && Weather.LightningAgeSec == 0.0f) {
         Thunders.push_back({

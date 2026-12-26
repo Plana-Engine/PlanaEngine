@@ -311,6 +311,18 @@ struct PrefabContent {
 
 }  // namespace
 
+TEST_CASE("Prefab: a component is read from the root of a prefab without spawning it", "[world][prefab]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+
+    REQUIRE(World.ReadPrefabRoot<plana::world::TransformComponent>(GunPrefab()));
+    CHECK(World.GetAliveEntityCount() == 0u);
+    CHECK_FALSE(World.ReadPrefabRoot<plana::world::CameraComponent>(GunPrefab()));
+    CHECK_FALSE(World.ReadPrefabRoot<plana::world::TransformComponent>(PrefabPath("game://prefabs/none.prefab.json")));
+}
+
 TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync point", "[world][prefab]") {
     const PrefabContent Content;
     ComponentWorld Components;
