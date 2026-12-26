@@ -119,6 +119,15 @@ template <typename ReadList, typename WriteList, typename SendList>
 inline constexpr bool IsGameWorld<world::SystemWorld<ReadList, WriteList, SendList, world::Takes<>>> =
     std::is_same_v<GameWorld<ReadList, WriteList, SendList>, world::SystemWorld<ReadList, WriteList, SendList>>;
 
+// A pause is a state of its own: a system that runs in one is added with AddInState(<the pause>).
+struct GameSystemPlacement {
+    std::string Name{};
+    world::RequiredStage<world::SystemStage> Stage;
+    std::vector<std::string> After{};
+    std::vector<std::string> Before{};
+    world::RunsOn Machines = world::RunsOn::EveryMachine;
+};
+
 struct EventSystemPlacement {
     std::string Name{};
     std::vector<std::string> After{};
@@ -135,13 +144,13 @@ public:
     );
 
     template <typename GameWorldType>
-    void Add(world::SystemPlacement Placement, void (*Run)(GameWorldType&)) {
+    void Add(GameSystemPlacement Placement, void (*Run)(GameWorldType&)) {
         AddChecked<GameWorldType>(std::move(Placement), RunCondition{}, Run);
     }
 
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
-    void AddInState(StateEnum State, world::SystemPlacement Placement, void (*Run)(GameWorldType&)) {
+    void AddInState(StateEnum State, GameSystemPlacement Placement, void (*Run)(GameWorldType&)) {
         AddChecked<GameWorldType>(
             std::move(Placement),
             RunCondition{.When = RunWhen::InState, .State = GameStateName(State)},
@@ -235,7 +244,7 @@ private:
     }
 
     template <typename GameWorldType>
-    void AddChecked(world::SystemPlacement Placement, RunCondition Condition, void (*Run)(GameWorldType&)) {
+    void AddChecked(GameSystemPlacement Placement, RunCondition Condition, void (*Run)(GameWorldType&)) {
         static_assert(
             IsGameWorld<GameWorldType>,
             "a game system's view is a gameplay::GameWorld<world::Reads<...>, world::Writes<...>>"
@@ -257,23 +266,23 @@ private:
         );
     }
 
-    [[nodiscard]] world::SystemPlacement ToStateTransition(
+    [[nodiscard]] GameSystemPlacement ToStateTransition(
         EventSystemPlacement Placement,
         const RunCondition& Condition
     ) const;
-    [[nodiscard]] static world::SystemPlacement ToPlayerJoined(EventSystemPlacement Placement);
+    [[nodiscard]] static GameSystemPlacement ToPlayerJoined(EventSystemPlacement Placement);
     static void ForEachJoiningPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
     void FailNoRun(const std::string& SystemName);
 
     [[nodiscard]] core::Result<void> CheckPlacement(
-        const world::SystemPlacement& Placement,
+        const GameSystemPlacement& Placement,
         const RunCondition& Condition
     ) const;
 
     using ErasedRun = std::function<void(world::World&)>;
     // Keeps the first failure in Outcome; nothing is added after it.
     void AddErased(
-        world::SystemPlacement Placement,
+        GameSystemPlacement Placement,
         RunCondition Condition,
         const world::SystemAccess& ReadNames,
         world::SystemAccess WriteNames,

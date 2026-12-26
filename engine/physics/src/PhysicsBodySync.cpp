@@ -416,7 +416,7 @@ void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
             (!IsMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive()))) {
             PLANA_LOG_WARN(
                 "TeleportRequest: entity {} is not a dynamic body or a character physics moves (an active ragdoll "
-                "cannot be teleported); whoever moves it writes its Transform",
+                "cannot be teleported); whoever moves it writes its Transform and calls MarkTeleported()",
                 Entity.Pack64()
             );
             continue;
@@ -443,7 +443,11 @@ void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
 
 void ApplyVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    for (const auto& [Entity, Request] : TakeLastRequestPerEntity<SetBodyVelocityRequest>(TargetWorld)) {
+    for (const SetBodyVelocityRequest& Request : TargetWorld.TakeRequests<SetBodyVelocityRequest>()) {
+        const world::EntityId Entity = TargetWorld.Resolve(Request.Target);
+        if (!Entity.IsValid()) {
+            continue;
+        }
         const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
         const auto Body = Sim.BodiesByEntity.find(Entity);
         if (TargetWorld.IsSteeredElsewhere(Entity)) {
@@ -458,16 +462,20 @@ void ApplyVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
             );
             continue;
         }
-        BodyInterface.SetLinearAndAngularVelocity(
-            Body->second.BodyId,
-            ToJoltVec3(Request.LinearVelocityMps),
-            ToJoltVec3(Request.AngularVelocityRadPerSec)
-        );
-        BodyInterface.ActivateBody(Body->second.BodyId);
-        if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
-            BodyRun->LinearVelocityMps = Request.LinearVelocityMps;
-            BodyRun->AngularVelocityRadPerSec = Request.AngularVelocityRadPerSec;
+        auto* const BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
+        if (Request.LinearVelocityMps) {
+            BodyInterface.SetLinearVelocity(Body->second.BodyId, ToJoltVec3(*Request.LinearVelocityMps));
+            if (BodyRun != nullptr) {
+                BodyRun->LinearVelocityMps = *Request.LinearVelocityMps;
+            }
         }
+        if (Request.AngularVelocityRadPerSec) {
+            BodyInterface.SetAngularVelocity(Body->second.BodyId, ToJoltVec3(*Request.AngularVelocityRadPerSec));
+            if (BodyRun != nullptr) {
+                BodyRun->AngularVelocityRadPerSec = *Request.AngularVelocityRadPerSec;
+            }
+        }
+        BodyInterface.ActivateBody(Body->second.BodyId);
     }
 }
 
@@ -590,6 +598,7 @@ struct WantedBody {
             .LastPosition = Transform.Position,
             .LastRotation = SafeNormalizeQuat(Transform.Rotation),
             .LastScale = Transform.Scale,
+            .LastTeleportSerial = Transform.TeleportSerial,
             .StepsWhenAdded = Sim.Carried.StepsExecuted,
         }
     );
@@ -721,18 +730,22 @@ void FollowTransform(
     const BodyMotionKind MotionKind = Record.MotionKind();
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     const core::Quat Rotation = SafeNormalizeQuat(Transform.Rotation);
-    if (MotionKind != BodyMotionKind::Dynamic &&
-        (Transform.Position != Record.LastPosition || Rotation != Record.LastRotation)) {
-        if (MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6f) {
-            BodyInterface
-                .MoveKinematic(Record.BodyId, ToJoltRVec3(Transform.Position), ToJoltQuat(Rotation), FixedDeltaSec);
-            Record.KinematicMoving = true;
-            Record.LastPosition = Transform.Position;
-            Record.LastRotation = Rotation;
-        } else {
-            PlaceBody(Sim, Record, Transform.Position, Rotation);
-        }
-    } else if (Record.KinematicMoving) {
+    const bool Teleported = Transform.TeleportSerial != Record.LastTeleportSerial;
+    Record.LastTeleportSerial = Transform.TeleportSerial;
+    const bool Moved = MotionKind != BodyMotionKind::Dynamic &&
+        (Transform.Position != Record.LastPosition || Rotation != Record.LastRotation);
+    if (Moved && MotionKind == BodyMotionKind::Kinematic && !Teleported && FixedDeltaSec > 1e-6f) {
+        BodyInterface
+            .MoveKinematic(Record.BodyId, ToJoltRVec3(Transform.Position), ToJoltQuat(Rotation), FixedDeltaSec);
+        Record.KinematicMoving = true;
+        Record.LastPosition = Transform.Position;
+        Record.LastRotation = Rotation;
+        return;
+    }
+    if (Moved) {
+        PlaceBody(Sim, Record, Transform.Position, Rotation);
+    }
+    if (Record.KinematicMoving) {
         if (MotionKind == BodyMotionKind::Kinematic) {
             BodyInterface.SetLinearAndAngularVelocity(Record.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
         }

@@ -360,3 +360,25 @@ TEST_CASE("A navigation agent that cannot get past a locked door says so", "[nav
     CHECK(World.Get<world::TransformComponent>(Walker).Position.X < 0.0);
     Engine.Shutdown();
 }
+
+TEST_CASE("A navigation agent that could not get there goes on once the way opens", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 6.0);
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}}
+    );
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    REQUIRE(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Unreachable);
+
+    World.Despawn(World.FindEntityByName("Wall"));
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    World.SendRequest(navigation::NavigationRebuildRequest{});
+    REQUIRE(Engine.StepFrames(180) == 180ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Arrived);
+    Engine.Shutdown();
+}
