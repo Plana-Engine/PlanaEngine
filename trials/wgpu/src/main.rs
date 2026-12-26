@@ -155,7 +155,8 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
         ..Default::default()
     }))
     .expect("no adapter");
-    let mut features = wgpu::Features::TIMESTAMP_QUERY | (adapter.features() & wgpu::Features::INDIRECT_FIRST_INSTANCE);
+    let mut features =
+        adapter.features() & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::INDIRECT_FIRST_INSTANCE);
     if o.kind == Kind::Native {
         features |= gpu::NATIVE_FEATURES;
     }
@@ -190,19 +191,23 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
         // Two frames in flight, as in vk.rs. The time wgpu spends looking after finished work counts as CPU time.
         let mut gpu = None;
         if waiting.len() == 2 {
-            let (submission, buffer): (Option<wgpu::SubmissionIndex>, wgpu::Buffer) = waiting.pop_front().unwrap();
-            buffer.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+            let (submission, buffer): (Option<wgpu::SubmissionIndex>, Option<wgpu::Buffer>) = waiting.pop_front().unwrap();
+            if let Some(buffer) = &buffer {
+                buffer.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+            }
             device.poll(wgpu::PollType::Wait { submission_index: submission, timeout: None }).unwrap();
-            let bytes = buffer.slice(..).get_mapped_range().unwrap().to_vec();
-            buffer.unmap();
-            let ticks: Vec<u64> = bytes.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
-            gpu = Some(ticks[1].saturating_sub(ticks[0]) as f64 * period / 1e6);
+            if let Some(buffer) = buffer {
+                let bytes = buffer.slice(..).get_mapped_range().unwrap().to_vec();
+                buffer.unmap();
+                let ticks: Vec<u64> = bytes.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
+                gpu = Some(ticks[1].saturating_sub(ticks[0]) as f64 * period / 1e6);
+            }
         }
         let start = Instant::now();
         let (eye, target) = camera(index as f32 / 600.0 % 1.0);
         let (submission, buffer) = renderer.render(&scene.frame(eye, target, o.size.0, o.size.1), &output_view);
         let end = Instant::now();
-        waiting.push_back((submission, buffer.unwrap()));
+        waiting.push_back((submission, buffer));
         if index == WARM_UP {
             thread = thread_ms();
         }

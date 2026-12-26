@@ -283,7 +283,7 @@ impl Renderer {
         unsafe {
             let entry = ash::Entry::load().expect("no Vulkan loader");
             let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
-            let layers: &[*const i8] =
+            let layers: &[*const std::ffi::c_char] =
                 if std::env::var_os("TRIAL_VALIDATE").is_some() { &[c"VK_LAYER_KHRONOS_validation".as_ptr()] } else { &[] };
             let info = vk::InstanceCreateInfo::default().application_info(&app).enabled_layer_names(layers);
             let instance = entry.create_instance(&info, None)?;

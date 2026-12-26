@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26, api: wgpu-metal, browsers: "safari chrome" }
-          - { os: windows-latest, api: wgpu-dx12, browsers: "chrome edge" }
+          - { os: macos-26, api: wgpu-metal, frames: 240, browsers: "safari chrome" }
+          - { os: windows-latest, api: wgpu-dx12, frames: 10, browsers: "chrome edge" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -39,7 +39,7 @@ jobs:
       - name: Draw natively
         run: |
           for mode in indirect direct; do for checks in "" --unchecked; do
-            ./target/release/trial ${{ matrix.api }} portable $mode $checks --frames 240 --size 1280x720 \
+            ./target/release/trial ${{ matrix.api }} portable $mode $checks --frames ${{ matrix.frames }} --size 1280x720 \
               --picture out/${{ matrix.api }}-$mode$checks.png 2>&1 | tee -a out/results.txt || true
           done; done
       - name: Metal compiler on the engine's shaders
@@ -47,11 +47,7 @@ jobs:
         run: |
           mkdir engine_metal && tar -C engine_metal -xzf survey/engine_shaders_metal.tar.gz
           xcrun --sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
-          ls engine_metal/*.metal | xargs -P 4 -I{} sh -c \
-            'xcrun --sdk macosx metal -std=metal3.1 -w -c "{}" -o /dev/null 2> "{}.err" && echo ok "{}" || echo FAIL "{}"' \
-            | sort > out/metal_compiler.txt
-          cut -d" " -f1 out/metal_compiler.txt | uniq -c
-          grep -h "error:" engine_metal/*.err | tee out/metal_errors.txt | head -40
+          python survey/metal_check.py engine_metal out/metal_compiler.txt
       - name: Build for iOS
         if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-ios && cargo build --release --bin trial --target aarch64-apple-ios
