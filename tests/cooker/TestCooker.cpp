@@ -1,5 +1,9 @@
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -18,10 +22,14 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include <bc7decomp.h>
+
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/IesProfile.h"
+#include "plana/cooker/ParallelFor.h"
 #include "plana/cooker/TextureCooker.h"
 #endif
 
@@ -859,3 +867,105 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
     CHECK(Cook.error().Message.find(std::to_string(JointCount) + " joints") != std::string::npos);
 #endif
 }
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("BC7 blocks decode to the image they were made from, edge blocks and alpha included", "[cooker]") {
+    using namespace plana;
+    // No multiple of 4, so the last blocks reach past the edge.
+    constexpr u32 Width = 30;
+    constexpr u32 Height = 21;
+    std::vector<u8> Rgba8;
+    for (u32 Y = 0; Y < Height; ++Y) {
+        for (u32 X = 0; X < Width; ++X) {
+            Rgba8.insert(
+                Rgba8.end(),
+                {static_cast<u8>(X * 8u),
+                 static_cast<u8>(Y * 10u),
+                 static_cast<u8>(200u - X * 4u),
+                 static_cast<u8>(255u - Y)}
+            );
+        }
+    }
+    cooker::DecodedImageRgba Image{};
+    Image.Width = Width;
+    Image.Height = Height;
+    Image.PixelsRgba8 = Rgba8;
+    const core::Result<cooker::CookedTexture> Cooked =
+        cooker::CookDecodedTexture(Image, cooker::TextureSemantic::BaseColorSrgb, core::Uuid{}, false, true);
+    REQUIRE(Cooked);
+    REQUIRE(Cooked->Header.PixelFormat == asset::CookedPixelFormat::BC7Srgb);
+
+    constexpr u32 BlocksPerRow = (Width + 3u) / 4u;
+    constexpr usize BlockBytes = usize{BlocksPerRow} * ((Height + 3u) / 4u) * 16u;
+    const auto Directory = asset::ParseAssetContainerDirectory(Cooked->ContainerBytes);
+    REQUIRE(Directory);
+    const asset::AssetChunkEntry* const Mip = asset::FindChunkEntry(Directory->Chunks, asset::ChunkTextureMip);
+    REQUIRE(Mip != nullptr);
+    REQUIRE(Mip->SizeBytes == BlockBytes);
+    const std::span<const u8> Blocks = std::span(Cooked->ContainerBytes).subspan(Mip->OffsetBytes, BlockBytes);
+    i32 WorstDifference = 0;
+    for (u32 Y = 0; Y < Height; ++Y) {
+        for (u32 X = 0; X < Width; ++X) {
+            std::array<bc7decomp::color_rgba, 16> Texels{};
+            const usize Block = usize{Y / 4u} * BlocksPerRow + X / 4u;
+            REQUIRE(bc7decomp::unpack_bc7(Blocks.data() + Block * 16u, Texels.data()));
+            const auto Texel = std::bit_cast<std::array<u8, 4>>(Texels[usize{Y % 4u} * 4u + X % 4u]);
+            for (u32 Channel = 0; Channel < 4u; ++Channel) {
+                const i32 Decoded = Texel[Channel];
+                const i32 Source = Rgba8[(usize{Y} * Width + X) * 4u + Channel];
+                WorstDifference = std::max(WorstDifference, std::abs(Decoded - Source));
+            }
+        }
+    }
+    CHECK(WorstDifference <= 8);
+}
+
+TEST_CASE("Two textures of one model with the same texels are one cooked file, the same in every cook", "[cooker]") {
+    using namespace plana;
+    const test::ScopedTemporaryDirectory Temporary("plana_twin_textures");
+    std::filesystem::copy_file(
+        test::GetContentDirectory() / "particles" / "textures" / "leaf.png",
+        Temporary.Path / "first.png"
+    );
+    std::filesystem::copy_file(Temporary.Path / "first.png", Temporary.Path / "second.png");
+    std::ofstream(Temporary.Path / "twins.gltf") << R"({"asset": {"version": "2.0"},
+        "images": [{"uri": "first.png"}, {"uri": "second.png"}], "textures": [{"source": 0}, {"source": 1}],
+        "materials": [{"name": "First", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}},
+                      {"name": "Second", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}}}]})";
+    std::vector<std::string> CookedBytes;
+    for (const std::string_view Folder : {"one", "two"}) {
+        const std::filesystem::path Cooked = Temporary.Path / Folder;
+        const core::Result<cooker::GltfCookSummary> Summary = cooker::CookGltfFile(
+            (Temporary.Path / "twins.gltf").string(),
+            Cooked.string(),
+            {.LogicalPrefix = "game://twins.gltf"}
+        );
+        REQUIRE(Summary);
+        CHECK(Summary->TexturesCooked == 2u);
+        const core::Json Assets = test::ReadJsonFile(Cooked / "asset_manifest.json")["assets"];
+        const std::string File = Assets["game://twins.gltf/tex_0_albedo"].StringOr("cooked_path");
+        CHECK(Assets["game://twins.gltf/tex_1_albedo"].StringOr("cooked_path") == File);
+        CookedBytes.push_back(
+            platform::ReadFileText(Temporary.Path / Folder / std::filesystem::path(File).filename())
+                .value_or(std::string(Folder))
+        );
+    }
+    CHECK(CookedBytes[0] == CookedBytes[1]);
+}
+
+TEST_CASE("ParallelFor runs every index once, also from inside another one", "[cooker]") {
+    using namespace plana;
+    std::array<std::atomic<u32>, 64> Runs{};
+    cooker::ParallelFor(8u, [&](usize Outer) {
+        cooker::ParallelFor(8u, [&, Outer](usize Inner) {
+            Runs[Outer * 8u + Inner].fetch_add(1u);
+        });
+    });
+    CHECK(std::ranges::all_of(Runs, [](const std::atomic<u32>& Count) {
+        return Count.load() == 1u;
+    }));
+    cooker::ParallelFor(0u, [](usize) {
+        FAIL("nothing to run");
+    });
+}
+#endif

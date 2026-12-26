@@ -44,6 +44,7 @@ struct UndoResult {
     bool MaterialsRestored = false;
     std::vector<std::string> ParticleEffectsRestored;
     u32 PrefabFilesRestored = 0;
+    std::vector<core::Uuid> Revived;
     std::vector<std::string> Problems;
 
     [[nodiscard]] std::string Describe() const;
@@ -122,6 +123,8 @@ private:
         bool Existed = true;
         std::optional<std::string> Name;
         core::Json Destroyed;
+        // Entities come back in this order, which is the one the Outliner shows.
+        u32 DestroyedSlot = 0;
         // Of a part of a prefab instance: its uuid in the prefab file.
         core::Uuid PrefabLocalUuid{};
         bool SpawnedAtRuntime = false;
@@ -230,6 +233,9 @@ public:
     [[nodiscard]] const std::vector<UndoStep>& GetUndone() const noexcept {
         return Undone;
     }
+    [[nodiscard]] bool HasAgentDroppedRedo() const noexcept {
+        return AgentDroppedRedo;
+    }
 
     // Who last edited the entity's field (its name with no Component, the whole entity with no Field either); nothing
     // when that step is no longer kept.
@@ -241,6 +247,8 @@ public:
     ) const;
 
     [[nodiscard]] bool HasStepOf(u64 Group) const;
+    // Another group changed something of Group's later, which reverting Group's steps would take back too.
+    [[nodiscard]] bool HasLaterEditOver(u64 Group) const;
 
     [[nodiscard]] UndoResult Undo(runtime::Runtime& TargetRuntime);
     [[nodiscard]] UndoResult Redo(runtime::Runtime& TargetRuntime);
@@ -255,6 +263,7 @@ private:
 
     // Puts a step the person is still making on top again, over what an agent changed elsewhere meanwhile.
     void MoveOpenStepToTop(u64 Group, const runtime::Runtime& SourceRuntime);
+    void DropRedo(const EditSource& By);
     [[nodiscard]] static UndoResult RestoreNewest(
         std::vector<UndoStep>& From,
         std::vector<UndoStep>& To,
@@ -265,6 +274,7 @@ private:
     u64 LastGroup = 0;
     std::vector<UndoStep> Steps;
     std::vector<UndoStep> Undone;
+    bool AgentDroppedRedo = false;
 };
 
 }  // namespace plana::agent

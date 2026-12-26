@@ -14,7 +14,7 @@ namespace plana::anim {
 
 namespace {
 
-constexpr f32 MinRodContactParam = 0.1f;
+constexpr f32 MinContactParam = 0.1f;
 
 [[nodiscard]] core::Vec3 ConstrainLength(
     const core::Vec3& Tail,
@@ -47,15 +47,12 @@ constexpr f32 MinRodContactParam = 0.1f;
     return glm::normalize(AxisIsUp ? glm::cross(Axis, core::Axis::Right) : AcrossUp);
 }
 
-enum class TailFlip { Allow, Prevent };
-
 bool ResolveColliderOnBoneSphere(
     const SpringBoneModelCollider& Collider,
     f32 JointHitRadius,
     const core::Vec3& JointPosition,
     f32 Length,
     const core::Vec3& FallbackDirection,
-    TailFlip Flip,
     core::Vec3& InOutTail
 ) noexcept {
     const core::Vec3 Closest =
@@ -78,11 +75,7 @@ bool ResolveColliderOnBoneSphere(
         return false;
     }
     if (CosLimit <= -1.0f) {
-        if (Flip == TailFlip::Prevent) {
-            return false;
-        }
-        InOutTail = JointPosition - Axis * Length;
-        return true;
+        return false;
     }
     const core::Vec3 TailDirection = (InOutTail - JointPosition) / Length;
     const core::Vec3 Perpendicular = PerpendicularToward(Axis, {TailDirection, FallbackDirection});
@@ -145,8 +138,14 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
             .Field("HitRadiusScale", &Self::HitRadiusScale)
             .Describe("Scales every joint's collision radius")
             .Range(0.0, 10.0)
+            .Field("ContactAngleScale", &Self::ContactAngleScale)
+            .Describe("How many times its swing limit a joint may turn while a collider pushes it")
+            .Range(1.0, 10.0)
             .Field("SideShareFraction", &Self::SideShareFraction)
             .Describe("Share of the swing difference to side neighbors a linked strand closes per reference-rate step")
+            .Range(0.0, 1.0)
+            .Field("BodyFollowFraction", &Self::BodyFollowFraction)
+            .Describe("Share of a nearby body part's outward motion that the rest pose of a strand follows")
             .Range(0.0, 1.0)
             .Field("InertiaClampSpeedMps", &Self::InertiaClampSpeedMps)
             .Describe("Root motion faster than this is carried instead of turning into swing")
@@ -211,7 +210,8 @@ namespace {
         Sim.ModelColliders.size() == Rig.Colliders.size() &&
         Sim.PreviousModelColliders.size() == Rig.Colliders.size() &&
         Sim.PreviousAnchorPositions.size() == Rig.AnchorJoints.size() &&
-        Sim.PreviousAnchorRotations.size() == Rig.AnchorJoints.size();
+        Sim.PreviousAnchorRotations.size() == Rig.AnchorJoints.size() && Sim.OwnBodyShifts.size() == JointCount &&
+        Sim.BodyFollowShifts.size() == JointCount && Sim.BodyFollowTurns.size() == JointCount;
 }
 
 }  // namespace
@@ -230,6 +230,9 @@ void PrepareSpringBoneSimulation(const SpringBoneRig& Rig, SpringBoneSimState& S
     Sim.PreviousModelColliders.assign(Rig.Colliders.size(), SpringBoneModelCollider{});
     Sim.PreviousAnchorPositions.assign(Rig.AnchorJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
     Sim.PreviousAnchorRotations.assign(Rig.AnchorJoints.size(), core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    Sim.OwnBodyShifts.assign(JointCount, core::Vec3{0.0f, 0.0f, 0.0f});
+    Sim.BodyFollowShifts.assign(JointCount, core::Vec3{0.0f, 0.0f, 0.0f});
+    Sim.BodyFollowTurns.assign(JointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 }
 
 void ResetSpringBoneSimulation(SpringBoneSimState& Sim) noexcept {
@@ -392,7 +395,7 @@ struct SpringJointStepParams {
     f32 HitRadius = 0.0f;
     bool HasAngleLimit = false;
     f32 PullStep = 0.0f;
-    f32 CosMaxAngle = -1.0f;
+    f32 MaxContactAngleRad = 0.0f;
     bool Linked = false;
     core::Vec3 SideSwing{0.0f};
     f32 SideStep = 0.0f;
@@ -413,18 +416,21 @@ struct SpringSubstep {
     core::Vec3 RestDirection{0.0f};
 };
 
+[[nodiscard]] core::Mat4 TurnMatrix(const core::Mat4& Matrix, const core::Quat& Turn) noexcept {
+    core::Mat4 Turned = Matrix;
+    Turned[0] = core::Vec4{Turn * core::Vec3{Matrix[0]}, 0.0f};
+    Turned[1] = core::Vec4{Turn * core::Vec3{Matrix[1]}, 0.0f};
+    Turned[2] = core::Vec4{Turn * core::Vec3{Matrix[2]}, 0.0f};
+    return Turned;
+}
+
 [[nodiscard]] core::Mat4 SwingJointMatrix(
     const core::Mat4& RestMatrix,
     const SpringJointRest& Rest,
     const core::Vec3& Tail
 ) noexcept {
     const core::Vec3 SwingDirection = (Tail - Rest.Head) / Rest.Length;
-    const core::Quat Swing = core::ShortestArcRotation(Rest.Direction, glm::normalize(SwingDirection));
-    core::Mat4 NewMatrix = RestMatrix;
-    NewMatrix[0] = core::Vec4{Swing * core::Vec3{RestMatrix[0]}, 0.0f};
-    NewMatrix[1] = core::Vec4{Swing * core::Vec3{RestMatrix[1]}, 0.0f};
-    NewMatrix[2] = core::Vec4{Swing * core::Vec3{RestMatrix[2]}, 0.0f};
-    return NewMatrix;
+    return TurnMatrix(RestMatrix, core::ShortestArcRotation(Rest.Direction, glm::normalize(SwingDirection)));
 }
 
 class SpringBoneStepper {
@@ -509,6 +515,46 @@ public:
         return SwingJointMatrix(RestMatrix, Rest, Current);
     }
 
+    // Measures how far the body pushes every strand from its animated place. Reads the animated matrices of all
+    // strands, so call it before the first joint is solved.
+    void MeasureBodyShifts() noexcept {
+        for (usize SimIndex = 0; SimIndex < Rig.SimJoints.size(); ++SimIndex) {
+            const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
+            Sim.OwnBodyShifts[SimIndex] = BodyShift(Joint, AnimatedTail(Joint));
+        }
+    }
+
+    // RestMatrix turned so that the strand's rest pose moves along with the body parts beside it. Reads the joint's
+    // animated matrix, so call it before that is overwritten.
+    [[nodiscard]] core::Mat4 FollowBody(usize SimIndex, const core::Mat4& RestMatrix) noexcept {
+        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
+        core::Vec3 ParentShift{0.0f};
+        core::Quat ParentTurn{1.0f, 0.0f, 0.0f, 0.0f};
+        if (Joint.ParentSimIndex >= 0) {
+            ParentShift = Sim.BodyFollowShifts[static_cast<usize>(Joint.ParentSimIndex)];
+            ParentTurn = Sim.BodyFollowTurns[static_cast<usize>(Joint.ParentSimIndex)];
+        }
+        const core::Mat4& Animated = ModelSpaceMatrices[Joint.JointIndex];
+        const core::Vec3 Tail = AnimatedTail(Joint);
+        const core::Vec3 Shift = SharedBodyShift(SimIndex);
+        const core::Vec3 Bone = Tail - core::Vec3{Animated[3]};
+        const core::Vec3 MovedBone = Bone + Shift - ParentShift;
+        const f32 Lengths = glm::length(Bone) * glm::length(MovedBone);
+        const bool CanTurn = std::isfinite(Lengths) && Lengths > MinBoneLength * MinBoneLength;
+        const core::Quat Turn =
+            CanTurn ? core::ShortestArcRotation(glm::normalize(Bone), glm::normalize(MovedBone)) : ParentTurn;
+        Sim.BodyFollowShifts[SimIndex] = CanTurn ? Shift : ParentShift;
+        Sim.BodyFollowTurns[SimIndex] = Turn;
+        if (Turn == ParentTurn) {
+            return RestMatrix;
+        }
+        // The parent already swung by ParentSwing, so only the part of the turn that it does not have is added.
+        const core::Quat ParentSwing =
+            core::ExtractRotation(RestMatrix) * glm::conjugate(core::ExtractRotation(Animated));
+        const core::Quat Added = ParentSwing * glm::conjugate(ParentTurn) * Turn * glm::conjugate(ParentSwing);
+        return TurnMatrix(RestMatrix, glm::normalize(Added));
+    }
+
     [[nodiscard]] u32 Penetrations() const noexcept {
         return PenetrationCount;
     }
@@ -520,6 +566,41 @@ public:
     }
 
 private:
+    [[nodiscard]] core::Vec3 AnimatedTail(const SpringBoneSimJoint& Joint) const noexcept {
+        const usize TailJoint =
+            Joint.TailPathCount > 0u ? Rig.TailPaths[Joint.TailPathBegin + Joint.TailPathCount - 1u] : Joint.JointIndex;
+        return TransformPoint(ModelSpaceMatrices[TailJoint], Joint.VirtualTailLocal);
+    }
+
+    // The mean with the linked neighbors, so a strand that a body part pushes takes the cloth beside it along. It comes
+    // from the animated pose alone, so it adds no momentum.
+    [[nodiscard]] core::Vec3 SharedBodyShift(usize SimIndex) const noexcept {
+        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
+        core::Vec3 Sum = Sim.OwnBodyShifts[SimIndex];
+        for (u32 Side = 0; Side < Joint.SideCount; ++Side) {
+            Sum += Sim.OwnBodyShifts[Rig.SideJoints[Joint.SideBegin + Side]];
+        }
+        return Sum / static_cast<f32>(Joint.SideCount + 1u);
+    }
+
+    // How far the body parts beside the tail push it outward from its animated place.
+    [[nodiscard]] core::Vec3 BodyShift(const SpringBoneSimJoint& Joint, const core::Vec3& Tail) const noexcept {
+        core::Vec3 Shift{0.0f};
+        f32 TotalWeight = 0.0f;
+        for (u32 Index = 0; Index < Joint.NearBodyCount; ++Index) {
+            const SpringBoneNearBody& Body = Rig.NearBodies[Joint.NearBodyBegin + Index];
+            const core::Mat4& BodyMatrix = ModelSpaceMatrices[Rig.Colliders[Body.ColliderIndex].JointIndex];
+            const SpringBoneModelCollider& Collider = Sim.ModelColliders[Body.ColliderIndex];
+            const core::Vec3 Outward = glm::normalize(core::Vec3{BodyMatrix * core::Vec4{Body.Outward, 0.0f}});
+            const f32 Carried = glm::dot(TransformPoint(BodyMatrix, Body.BindTail) - Tail, Outward);
+            const f32 Gap =
+                glm::length(Tail - ClosestPointOnSegment(Tail, Collider.PointA, Collider.PointB)) - Collider.Radius;
+            Shift += Outward * (std::max(0.0f, std::min(Carried, Body.BindGap - Gap)) * Body.Weight);
+            TotalWeight += Body.Weight;
+        }
+        return Shift * (std::clamp(Tuning.BodyFollowFraction, 0.0f, 1.0f) / std::max(1.0f, TotalWeight));
+    }
+
     void SimulateSubsteps(
         const SpringBoneSimJoint& Joint,
         const SpringJointRest& Rest,
@@ -583,7 +664,8 @@ private:
         Params.HasAngleLimit = Joint.MaxAngleRad > 0.0f;
         Params.PullStep =
             Joint.PullTowardPose > 0.0f ? 1.0f - std::pow(1.0f - Joint.PullTowardPose, RetentionExponent) : 0.0f;
-        Params.CosMaxAngle = Params.HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
+        Params.MaxContactAngleRad =
+            std::min(Joint.MaxAngleRad * std::max(1.0f, Tuning.ContactAngleScale), std::numbers::pi_v<f32>);
 
         Params.Linked = Joint.SideCount > 0u;
         if (Params.Linked && WasInitialized) {
@@ -699,27 +781,23 @@ private:
         f32 Length,
         core::Vec3& Next
     ) noexcept {
-        const auto ApplyAngleLimit = [&] {
-            if (Params.HasAngleLimit &&
+        const auto LimitSwing = [&](f32 MaxAngleRad) {
+            if (Params.HasAngleLimit && !Joint.Locked &&
                 ClampSwingAngle(
                     Substep.Head,
                     Length,
                     Substep.RestDirection,
-                    Joint.MaxAngleRad,
-                    Params.CosMaxAngle,
+                    MaxAngleRad,
+                    std::cos(MaxAngleRad),
                     Next
                 )) {
                 ++AngleClampCount;
             }
         };
-        if (Params.Linked) {
-            ApplyAngleLimit();
-        }
+        LimitSwing(Joint.MaxAngleRad);
         if (Joint.ColliderRefCount > 0u) {
             ResolveColliders(Joint, Params, Substep, Length, Next);
-        }
-        if (!Params.Linked && !Joint.Locked) {
-            ApplyAngleLimit();
+            LimitSwing(Params.MaxContactAngleRad);
         }
     }
 
@@ -745,15 +823,34 @@ private:
                 const f32 StepHitRadius = std::max(0.0f, Params.HitRadius - Allowance);
                 StepCollider.Radius =
                     std::max(0.0f, StepCollider.Radius - std::max(0.0f, Allowance - Params.HitRadius));
-                if (PushOutOfCollider(Joint, StepCollider, StepHitRadius, Substep, Length, Next)) {
+                if (Joint.ParentSimIndex < 0) {
+                    ShrinkBesideHead(StepHitRadius, Substep.Head, Next, StepCollider);
+                }
+                if (PushOutOfCollider(StepCollider, StepHitRadius, Substep, Length, Next)) {
                     ++PenetrationCount;
                 }
             }
         }
     }
 
+    // Nothing moves the top of a strand out of a collider. Trying to free the part beside it would throw the bone up,
+    // so the collider shrinks there, the more the deeper the top is.
+    static void ShrinkBesideHead(
+        f32 HitRadius,
+        const core::Vec3& Head,
+        const core::Vec3& Tail,
+        SpringBoneModelCollider& InOutCollider
+    ) noexcept {
+        const core::Vec3 Closest = ClosestPointOnSegment(Head, InOutCollider.PointA, InOutCollider.PointB);
+        const f32 HeadGap = glm::length(Head - Closest) - InOutCollider.Radius - HitRadius;
+        if (HeadGap < 0.0f) {
+            constexpr f32 FadePerDepth = 2.0f;
+            const f32 Param = ClosestParamToSegment(Head, Tail, InOutCollider.PointA, InOutCollider.PointB);
+            InOutCollider.Radius = std::max(0.0f, InOutCollider.Radius + HeadGap * (1.0f - Param) * FadePerDepth);
+        }
+    }
+
     [[nodiscard]] static bool PushOutOfCollider(
-        const SpringBoneSimJoint& Joint,
         const SpringBoneModelCollider& Collider,
         f32 HitRadius,
         const SpringSubstep& Substep,
@@ -761,30 +858,11 @@ private:
         core::Vec3& Next
     ) noexcept {
         const core::Vec3& Head = Substep.Head;
-        if (!Joint.Locked) {
-            return ResolveColliderOnBoneSphere(
-                Collider,
-                HitRadius,
-                Head,
-                Length,
-                Substep.RestDirection,
-                TailFlip::Allow,
-                Next
-            );
-        }
         const f32 Param = ClosestParamToSegment(Head, Next, Collider.PointA, Collider.PointB);
         const f32 ProbeLength = Length * Param;
         core::Vec3 Probe = Head + (Next - Head) * Param;
-        if (Param > MinRodContactParam && ProbeLength > MinBoneLength &&
-            ResolveColliderOnBoneSphere(
-                Collider,
-                HitRadius,
-                Head,
-                ProbeLength,
-                Substep.RestDirection,
-                TailFlip::Prevent,
-                Probe
-            )) {
+        if (Param > MinContactParam && ProbeLength > MinBoneLength &&
+            ResolveColliderOnBoneSphere(Collider, HitRadius, Head, ProbeLength, Substep.RestDirection, Probe)) {
             Next = Head + (Probe - Head) * (Length / ProbeLength);
             return true;
         }
@@ -844,6 +922,7 @@ void StepSpringBones(
     }
 
     SpringBoneStepper Stepper(Rig, Sim, Tuning, Input, Timing, ModelSpaceMatrices);
+    Stepper.MeasureBodyShifts();
     for (const SpringBoneRigNode& Node : Rig.Nodes) {
         const usize JIndex = Node.JointIndex;
         const i32 Parent = Skeleton.Joints[JIndex].ParentIndex;
@@ -854,7 +933,7 @@ void StepSpringBones(
         core::Mat4 SolvedMatrix = RestMatrix;
         if (Node.SimJointIndex >= 0) {
             const auto SimIndex = static_cast<usize>(Node.SimJointIndex);
-            SolvedMatrix = Stepper.SolveJoint(SimIndex, RestMatrix, LocalPoses);
+            SolvedMatrix = Stepper.SolveJoint(SimIndex, Stepper.FollowBody(SimIndex, RestMatrix), LocalPoses);
             PoseDrivenColliders(Rig, Sim, ModelSpaceMatrices, Rig.SimJoints[SimIndex], JIndex, SolvedMatrix);
         }
         ModelSpaceMatrices[JIndex] = SolvedMatrix;

@@ -18,6 +18,8 @@ namespace plana::runtime {
 
 namespace {
 
+constexpr f64 TickTimeToleranceSec = 1.0e-9;
+
 [[nodiscard]] f32 WithoutNegativeZero(f32 Value) noexcept {
     return std::bit_cast<u32>(Value) == 0x80000000u ? 0.0f : Value;
 }
@@ -167,7 +169,7 @@ f64 InputTickLog::GetSimTimeSec(u64 Ticks) const noexcept {
 }
 
 u64 InputTickLog::CountTicksForSimTime(f64 SimTimeSec) const noexcept {
-    constexpr f64 Tolerance = 1.0e-9;
+    constexpr f64 Tolerance = TickTimeToleranceSec;
     f64 Elapsed = 0.0;
     for (const Run& Source : Runs) {
         if (Elapsed >= SimTimeSec - Tolerance) {
@@ -182,6 +184,37 @@ u64 InputTickLog::CountTicksForSimTime(f64 SimTimeSec) const noexcept {
         Elapsed += static_cast<f64>(Source.Count) * Source.Input.SimDeltaSec;
     }
     return TickCount;
+}
+
+f64 InputTickLog::FindPreviousTickSec(f64 SimTimeSec) const noexcept {
+    const f64 LatestSec = SimTimeSec - TickTimeToleranceSec;
+    f64 RunStartSec = 0.0;
+    f64 PreviousSec = 0.0;
+    for (const Run& Source : Runs) {
+        if (RunStartSec >= LatestSec) {
+            break;
+        }
+        if (const f64 DeltaSec = Source.Input.SimDeltaSec; DeltaSec > 0.0) {
+            const f64 Ticks = std::ceil((LatestSec - RunStartSec) / DeltaSec) - 1.0;
+            PreviousSec = RunStartSec + (std::min(Ticks, static_cast<f64>(Source.Count)) * DeltaSec);
+            RunStartSec += static_cast<f64>(Source.Count) * DeltaSec;
+        }
+    }
+    return PreviousSec;
+}
+
+std::optional<f64> InputTickLog::FindNextTickSec(f64 SimTimeSec) const noexcept {
+    const f64 EarliestSec = SimTimeSec + TickTimeToleranceSec;
+    f64 RunStartSec = 0.0;
+    for (const Run& Source : Runs) {
+        const f64 DeltaSec = Source.Input.SimDeltaSec;
+        const f64 RunEndSec = RunStartSec + (static_cast<f64>(Source.Count) * DeltaSec);
+        if (DeltaSec > 0.0 && RunEndSec > EarliestSec) {
+            return RunStartSec + ((std::floor(std::max(EarliestSec - RunStartSec, 0.0) / DeltaSec) + 1.0) * DeltaSec);
+        }
+        RunStartSec = RunEndSec;
+    }
+    return std::nullopt;
 }
 
 std::vector<InputActionSpan> InputTickLog::ListActionSpans() const {

@@ -199,17 +199,14 @@ TEST_CASE("plana::editor viewport focus: the game takes every key until Shift+F1
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-viewport-focus-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 960;
     Config.Window.Height = 540;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport focus test");
-    }
+    REQUIRE(Engine.Initialize(Config));
 
     plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
@@ -324,17 +321,14 @@ TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one",
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-load-scene-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath.clear();
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor Load Scene test");
-    }
+    REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("empty");
 
     plana::agent::EditorCommandRegistry Commands(Engine);
@@ -386,16 +380,14 @@ TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[edi
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-start-paused-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor StartPaused test");
-    }
+    REQUIRE(Engine.Initialize(Config));
 
     {
         plana::agent::EditorCommandRegistry Commands(Engine);
@@ -514,16 +506,14 @@ TEST_CASE("plana::editor F moves the viewer camera to the selected entity", "[ed
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-focus-selection-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor focus selection test");
-    }
+    REQUIRE(Engine.Initialize(Config));
     plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
     plana::agent::EditorCommandRegistry Commands(Engine);
@@ -616,11 +606,14 @@ private:
     plana::test::ScopedTemporaryDirectory Directory{"plana_editor_agent_tokens"};
 };
 
-plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceName) {
+plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(
+    std::string_view InstanceName,
+    plana::runtime::GraphicsMode Graphics = plana::runtime::GraphicsMode::Disabled
+) {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = Graphics;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 1280;
@@ -632,7 +625,9 @@ plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceN
 
 TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-connect-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-connect-test", plana::runtime::GraphicsMode::Enabled)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
@@ -671,9 +666,7 @@ TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai
 
 TEST_CASE("plana::editor AI chat Connect button starts the agent", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-button-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-button-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_button", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     {
@@ -717,7 +710,9 @@ TEST_CASE(
     "[editor][ai_chat]"
 ) {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-steps-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-steps-test", plana::runtime::GraphicsMode::Enabled)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
@@ -831,9 +826,7 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
 
 TEST_CASE("plana::editor AI chat starts a new conversation on a normal launch", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-fresh-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-fresh-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_fresh", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
@@ -848,9 +841,7 @@ TEST_CASE("plana::editor AI chat starts a new conversation on a normal launch", 
 
 TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and restart", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-restart-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-restart-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_restart", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
@@ -871,9 +862,7 @@ TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and 
 
 TEST_CASE("plana::editor goes on after a crash: the conversation and the unsaved edits", "[editor][ai_chat][crash]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-after-crash-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-after-crash-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_after_crash", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
@@ -898,7 +887,9 @@ TEST_CASE(
     "[editor][ai_chat]"
 ) {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-missing-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-missing-test", plana::runtime::GraphicsMode::Enabled)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
@@ -928,9 +919,7 @@ TEST_CASE(
 
 TEST_CASE("plana::editor AI chat downloads the AI that was picked and connects to it", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-download-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-download-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_download", {"plana_no_such_agent_command"}, "ready");
     const plana::test::ScopedTemporaryDirectory AgentFolder("plana_editor_ai_agents");
@@ -1010,9 +999,7 @@ TEST_CASE("plana::editor AI chat downloads the AI that was picked and connects t
 
 TEST_CASE("plana::editor AI chat does not hand one agent's conversation to another", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-switch-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-switch-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_switch", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     const auto MakeAgent = [](std::string_view Id, const std::vector<std::string>& Command) {
@@ -1073,7 +1060,9 @@ TEST_CASE("plana::editor AI chat does not hand one agent's conversation to anoth
 
 TEST_CASE("plana::editor AI chat asks which AI to use and how to sign in", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-choose-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-choose-test", plana::runtime::GraphicsMode::Enabled)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     std::filesystem::path StateDirectory;

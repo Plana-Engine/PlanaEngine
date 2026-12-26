@@ -15,11 +15,13 @@ add_library(plana_gameplay STATIC
     src/UiAction.cpp
     src/UiScreen.cpp
     src/KinematicMover.cpp
+    src/Multiplayer.cpp
     src/Player.cpp
     src/PlayerSpawn.cpp
     src/PlayerStartDebugDraw.cpp
     src/PlayerCharacterInput.cpp
     src/SaveGame.cpp
+    src/SceneLoading.cpp
     src/SkeletonDebugDraw.cpp
     src/InteractionTypes.cpp
 )

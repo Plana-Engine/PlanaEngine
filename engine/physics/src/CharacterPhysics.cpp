@@ -52,6 +52,9 @@ namespace {
 
 }  // namespace
 
+// What the other machines need to show the character as its own machine moves it.
+constexpr core::Replicated OwnerDecides{.DecidedBy = core::FieldDecider::Owner, .Precision = 0.01};
+
 const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerComponent>(
@@ -150,15 +153,15 @@ const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
             "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"
         )
             .Requires<CharacterControllerComponent>()
-            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput)
+            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput, OwnerDecides)
             .Transient()
-            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad)
+            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, OwnerDecides)
             .Transient()
             .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps)
             .Transient()
             .AtLeast(0.0)
             .Step(0.05)
-            .Field("Crouch", &CharacterMoveInputComponent::Crouch)
+            .Field("Crouch", &CharacterMoveInputComponent::Crouch, OwnerDecides)
             .Transient()
             .Build();
     return Descriptor;
@@ -179,18 +182,18 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         core::TypeBuilder<CharacterControllerRuntimeComponent>(
             "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"
         )
-            .Field("State", &CharacterControllerRuntimeComponent::State)
-            .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
-            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps)
+            .Field("State", &CharacterControllerRuntimeComponent::State, OwnerDecides)
+            .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps, OwnerDecides)
+            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps, OwnerDecides)
             .Describe("Velocity of the ground that carries it, a lift or a moving platform")
-            .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
+            .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps, OwnerDecides)
             .Describe("Speed over the ground it stands on")
-            .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
+            .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded, OwnerDecides)
             .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
             .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
             .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec)
-            .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape)
+            .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, OwnerDecides)
             .Field("IsLaunched", &CharacterControllerRuntimeComponent::IsLaunched)
             .Describe("Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it")
             .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps)
@@ -616,6 +619,19 @@ void EndRecoveryWithRagdoll(
     if (RagdollRun == nullptr || !RagdollRun->IsRecovering()) {
         CharacterRun.State = CharacterMovementState::Grounded;
     }
+}
+
+// Others still bump into a character that another machine steers.
+void FollowRemoteCharacter(
+    CharacterStepWorld& TargetWorld,
+    JoltSimulationState& Sim,
+    TrackedCharacterRecord& Record,
+    const CharacterControllerRuntimeComponent& CharacterRun
+) {
+    Record.AppliedCrouchShape = CharacterRun.UsingCrouchShape;
+    SyncCharacterPresence(Sim, Record, ControllerMovesEntity(TargetWorld, Record.Entity, CharacterRun));
+    SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
+    Record.Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
 }
 
 struct CharacterMoveDirection {
@@ -1071,6 +1087,10 @@ void StepCharacters(
             continue;
         }
 
+        if (TargetWorld.IsSteeredElsewhere(Record.Entity)) {
+            FollowRemoteCharacter(TargetWorld, Sim, Record, *CharacterRun);
+            continue;
+        }
         if (CharacterRun->State == CharacterMovementState::Ragdoll) {
             ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, SnapVelocity::Preserve);
             continue;
@@ -1116,7 +1136,8 @@ void SyncCharactersToWorld(JoltSimulationState& Sim, CharacterResultWorld Target
             !ControllerMovesEntity(TargetWorld, Record.Entity, *CharacterRun)) {
             continue;
         }
-        if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+        const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity);
+        if (CurrentTransform != nullptr && !TargetWorld.IsSteeredElsewhere(Record.Entity)) {
             auto Transform = *CurrentTransform;
             Transform.Position = Record.LastPosition;
             Transform.Rotation = Record.LastRotation;

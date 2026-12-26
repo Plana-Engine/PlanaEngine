@@ -123,6 +123,7 @@ struct EventSystemPlacement {
     std::string Name{};
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
+    world::RunsOn Machines = world::RunsOn::EveryMachine;
 };
 
 class GameSystemRegistrar {

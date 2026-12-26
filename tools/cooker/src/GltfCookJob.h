@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SkeletonJointOrder.h"
+#include "plana/cooker/BodyShapes.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
@@ -51,6 +52,24 @@ namespace plana::cooker {
 void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, core::Vec3& OutS);
 
 struct MeshCookWork;
+
+// A texture that a material names: an image of the glTF, two packed into one, or an image file that the sidecar names.
+// The materials are read first, so that all their textures are cooked at the same time.
+struct TextureRequest {
+    std::string LogicalPath;
+    TextureSemantic Semantic = TextureSemantic::BaseColorSrgb;
+    bool GenerateMipmaps = true;
+    std::string ErrorContext;
+    std::string SidecarFile;
+    std::optional<usize> Image;
+    bool IsOrm = false;
+    std::optional<usize> OcclusionImage;
+};
+
+struct WrittenCook {
+    core::Uuid ContentHash{};
+    bool SkippedUpToDate = false;
+};
 
 // The emission of a mesh added up over its area, triangle by triangle.
 struct EmissionSum {
@@ -110,23 +129,31 @@ private:
         const core::Uuid& ContentHash,
         std::span<const u8> ContainerBytes
     );
-    // Null for a texture without an image of its own (one that only an unread extension gives), which is left out.
-    [[nodiscard]] core::Result<const DecodedImageRgba*> DecodeGltfTextureImage(usize GltfTextureIndex);
-    [[nodiscard]] core::Result<void> CookAndSaveTexture(
-        const DecodedImageRgba& Image,
-        TextureSemantic Semantic,
-        const std::string& LogicalPath,
-        bool GenerateMipmaps
-    );
-    [[nodiscard]] core::Result<void> CookGltfTexture(
+    [[nodiscard]] core::Result<WrittenCook> WriteContainer(
+        const core::Uuid& ContentHash,
+        std::span<const u8> ContainerBytes
+    ) const;
+    void RecordArtifact(const std::string& LogicalKey, asset::AssetKind Kind, const WrittenCook& Written);
+    // Nothing for a texture without an image of its own (one that only an unread extension gives), which is left out.
+    [[nodiscard]] core::Result<std::optional<usize>> FindTextureImage(usize GltfTextureIndex) const;
+    [[nodiscard]] core::Result<DecodedImageRgba> DecodeGltfImage(usize ImageIndex) const;
+    // The image of a texture, noted for DecodeRequestedImages.
+    [[nodiscard]] core::Result<std::optional<usize>> RequestImage(usize GltfTextureIndex, std::string_view Role);
+    [[nodiscard]] std::string AddTextureRequest(TextureRequest Request, std::string_view What);
+    [[nodiscard]] core::Result<void> RequestGltfTexture(
         usize GltfTextureIndex,
         TextureSemantic Semantic,
         std::string_view RoleSuffix,
         std::string& OutLogicalPath
     );
+    [[nodiscard]] core::Result<void> DecodeRequestedImages();
+    // Null for a texture without an image of its own.
+    [[nodiscard]] core::Result<const DecodedImageRgba*> FindDecodedImage(usize GltfTextureIndex) const;
+    [[nodiscard]] core::Result<void> CookRequestedTextures();
+    [[nodiscard]] core::Result<WrittenCook> CookRequestedTexture(const TextureRequest& Request) const;
     // Optional `<model file>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
     [[nodiscard]] core::Result<void> LoadCookSidecar();
-    [[nodiscard]] core::Result<void> CookSidecarTexture(
+    void RequestSidecarTexture(
         const std::string& RelativeFile,
         TextureSemantic Semantic,
         bool AllowMipmaps,
@@ -141,12 +168,13 @@ private:
     );
 
     [[nodiscard]] core::Result<void> CookMaterials();
-    [[nodiscard]] core::Result<void> CookMaterial(usize MaterialIndex);
+    [[nodiscard]] core::Result<void> ReadMaterial(usize MaterialIndex, asset::MaterialAssetData& MaterialData);
+    [[nodiscard]] core::Result<void> SaveMaterial(const asset::MaterialAssetData& MaterialData);
     [[nodiscard]] core::Result<void> ApplyVrmMaterialHint(
         const VrmMaterialHint& Hint,
         asset::MaterialAssetData& MaterialData
     );
-    [[nodiscard]] core::Result<void> CookOrmTexture(
+    [[nodiscard]] core::Result<void> RequestOrmTexture(
         const fastgltf::Material& SourceMaterial,
         usize MaterialIndex,
         asset::MaterialAssetData& MaterialData
@@ -156,6 +184,12 @@ private:
     [[nodiscard]] core::Result<void> CookMeshes();
     [[nodiscard]] core::Result<void> CookMesh(usize MeshIndex);
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
+    // How much of each triangle the alpha cutout leaves.
+    [[nodiscard]] core::Result<std::vector<f32>> DrawnShares(
+        const fastgltf::Primitive& Primitive,
+        std::span<const asset::PbrStaticVertex> Vertices,
+        std::span<const u32> Indices
+    );
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<void> AddEmission(
@@ -218,19 +252,27 @@ private:
     // cook wrote meanwhile stays.
     core::Json CookedEntries{{"assets", core::Json::MakeObject()}, {"models", core::Json::MakeObject()}};
 
-    std::unordered_map<usize, DecodedImageRgba> DecodedImages;
-    std::map<std::pair<usize, u8>, std::string> CookedTextureCache;
+    std::map<usize, DecodedImageRgba> DecodedImages;
+    // "material 0 ('Paint')" of the material being read, for the errors of what it asks for.
+    std::string MaterialBeingRead;
+    // Each image to decode, with what asked for it first.
+    std::map<usize, std::string> RequestedImages;
+    std::vector<TextureRequest> TextureRequests;
+    std::map<std::pair<usize, u8>, std::string> RequestedGltfTextures;
     CookSidecar Sidecar;
-    std::map<std::pair<std::string, u8>, std::string> CookedSidecarTextureCache;
+    std::map<std::pair<std::string, u8>, std::string> RequestedSidecarTextures;
 
     struct CookedGltfMaterial {
         std::string LogicalPath;
         bool IsToon = false;
+        // The base color alpha below which nothing is drawn. Absent when the material cuts nothing away.
+        std::optional<f32> AlphaCutoff;
     };
     std::vector<CookedGltfMaterial> CookedMaterials;
     std::string DefaultMaterialPath;
 
     std::vector<CookedGltfMesh> CookedMeshes;
+    std::vector<BodyPoint> BodyPoints;
 
     // For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;

@@ -45,6 +45,7 @@ const core::TypeDescriptor& EditorMenuItem::DescribeType() {
                                                        .Field("Text", &EditorMenuItem::Text)
                                                        .Field("Keys", &EditorMenuItem::Keys)
                                                        .Field("Checked", &EditorMenuItem::Checked)
+                                                       .Field("Disabled", &EditorMenuItem::Disabled)
                                                        .Field("GroupStart", &EditorMenuItem::GroupStart)
                                                        .Build();
     return Descriptor;
@@ -92,6 +93,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
+            .Field("StatusStyle", &EditorShellResource::StatusStyle)
             .Field("GitStatus", &EditorShellResource::GitStatus)
             .Field("GitCheckout", &EditorShellResource::GitCheckout)
             .Field("GitStatusStyle", &EditorShellResource::GitStatusStyle)
@@ -174,6 +176,17 @@ struct EditorShell::Impl {
     core::Vec2 PixelsPerPoint{1.0f, 1.0f};
     bool TextEditing = false;
     core::UiDrawList Empty;
+
+    // The component of the field being typed in.
+    template <typename ComponentType>
+    [[nodiscard]] const ComponentType* FindTyped() const {
+        if (Ui == nullptr || !TextEditing) {
+            return nullptr;
+        }
+        const world::World& Shell = Ui->GetWorld();
+        const world::EntityId Focused = Shell.Resolve(Shell.TryGetResource<ui::InputFocus>()->Focused);
+        return Focused.IsValid() ? Shell.TryGet<ComponentType>(Focused) : nullptr;
+    }
 };
 
 EditorShell::EditorShell()
@@ -184,10 +197,6 @@ EditorShell::~EditorShell() {
 }
 
 core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine, std::vector<core::StringId> ActionNames) {
-    render::Renderer* Renderer = Engine.TryGetRenderer();
-    if (Renderer == nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "the Editor shell needs the renderer");
-    }
     Self->Engine = &Engine;
     Self->State.RegisterGameResource<EditorShellResource>();
     for (const ShellPanel& Panel : GetPanels()) {
@@ -198,16 +207,10 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine, std::vector
         .ReadFile = [&Engine](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Engine.GetVfs().ReadBytes(Path);
         },
-        .ResolveImage = [Renderer](std::string_view Path) -> std::optional<ui::UiImageInfo> {
-            const std::optional<render::UiImageTextureInfo> Image = Renderer->ResolveUiImage(Path);
-            if (!Image) {
-                return std::nullopt;
-            }
-            return ui::UiImageInfo{
-                .BindlessTextureIndex = Image->BindlessTextureIndex,
-                .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
-            };
-        },
+        .ResolveImage =
+            [&Engine](std::string_view Path) {
+                return Engine.ResolveUiImage(Path);
+            },
         .DefaultLanguage = std::string(Languages.front().first),
     });
     ui::UiWorld& Ui = *Self->Ui;
@@ -229,8 +232,10 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine, std::vector
     if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Screen); !Opened) {
         return core::Fail(std::move(Opened).error().WithContext(EditorShellScreen));
     }
-    const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
-    Self->GlyphAtlasTexture = Renderer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+    if (render::Renderer* const Renderer = Engine.TryGetRenderer(); Renderer != nullptr) {
+        const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
+        Self->GlyphAtlasTexture = Renderer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+    }
     Ui.SetGlyphAtlasTexture(Self->GlyphAtlasTexture);
     Self->UploadedGlyphAtlasRevision = 0;
     return {};
@@ -253,18 +258,20 @@ world::World& EditorShell::GetState() noexcept {
 
 void EditorShell::ReadPointer(const platform::InputFrame& Input) {
     const platform::Platform& Window = Self->Engine->GetPlatform();
-    const render::Renderer& Renderer = *Self->Engine->TryGetRenderer();
+    const core::Vec2 DisplayPixels = Self->Engine->GetDisplaySizePixels();
     // The pointer comes in window points; the shell lays out in the render target's pixels.
     Self->PixelsPerPoint = {
-        Window.GetWindowWidth() > 0
-            ? static_cast<f32>(Renderer.GetTargetWidth()) / static_cast<f32>(Window.GetWindowWidth())
-            : 1.0f,
-        Window.GetWindowHeight() > 0
-            ? static_cast<f32>(Renderer.GetTargetHeight()) / static_cast<f32>(Window.GetWindowHeight())
-            : 1.0f,
+        Window.GetWindowWidth() > 0 ? DisplayPixels.x / static_cast<f32>(Window.GetWindowWidth()) : 1.0f,
+        Window.GetWindowHeight() > 0 ? DisplayPixels.y / static_cast<f32>(Window.GetWindowHeight()) : 1.0f,
     };
     Self->PointerPresent = !Window.IsMouseLocked() && Input.PointerPosition.has_value();
     Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * Self->PixelsPerPoint;
+}
+
+void EditorShell::LeavePointer() {
+    if (Self->Ui != nullptr) {
+        Self->Ui->HandleInput({});
+    }
 }
 
 std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::InputFrame& Input) {
@@ -309,14 +316,13 @@ bool EditorShell::IsEditingText() const noexcept {
 }
 
 bool EditorShell::HoldsText() const {
-    if (Self->Ui == nullptr || !Self->TextEditing) {
-        return false;
-    }
-    const world::World& Shell = Self->Ui->GetWorld();
-    const auto* const Focus = Shell.TryGetResource<ui::InputFocus>();
-    const auto* const Field =
-        Focus != nullptr ? Shell.TryGet<ui::TextInputComponent>(Shell.Resolve(Focus->Focused)) : nullptr;
+    const auto* const Field = Self->FindTyped<ui::TextInputComponent>();
     return Field != nullptr && !Field->Text.empty();
+}
+
+bool EditorShell::HasUndoneTyping() const {
+    const auto* const State = Self->FindTyped<ui::TextInputRuntimeComponent>();
+    return State != nullptr && !State->RedoStates.empty();
 }
 
 bool EditorShell::IsPointerOn(std::string_view Name) const {
@@ -341,28 +347,31 @@ std::vector<ui::UiRequestedAction> EditorShell::FinishTyping() {
     return Used.Actions;
 }
 
-void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
+void EditorShell::Update(f64 DeltaSec) {
     if (Self->Ui == nullptr) {
         return;
     }
     ui::UiWorld& Ui = *Self->Ui;
+    const core::Vec2 DisplayPixels = Self->Engine->GetDisplaySizePixels();
     // One shell pixel is one display pixel at every window size.
     if (auto* Scale = Ui.GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
-        Scale->ReferenceWidthPixels = static_cast<f32>(std::max(Width, 1u));
-        Scale->ReferenceHeightPixels = static_cast<f32>(std::max(Height, 1u));
+        Scale->ReferenceWidthPixels = std::max(DisplayPixels.x, 1.0f);
+        Scale->ReferenceHeightPixels = std::max(DisplayPixels.y, 1.0f);
     }
     if (!Ui.Update(
             ui::UiFrameOptions{
                 .DeltaSec = DeltaSec,
-                .DisplayWidthPixels = Width,
-                .DisplayHeightPixels = Height,
+                .DisplayWidthPixels = static_cast<u32>(DisplayPixels.x),
+                .DisplayHeightPixels = static_cast<u32>(DisplayPixels.y),
                 .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
             }
         )) {
         return;
     }
-    if (const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas(); Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
-        if (Self->Engine->TryGetRenderer()->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+    render::Renderer* const Renderer = Self->Engine->TryGetRenderer();
+    if (const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
+        Renderer != nullptr && Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
+        if (Renderer->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
             Self->UploadedGlyphAtlasRevision = Atlas.Revision;
         } else {
             PLANA_LOG_WARN("Editor shell glyph atlas upload failed: new glyphs draw blank until the next frame");
@@ -389,6 +398,14 @@ void EditorShell::SetDrawing(core::StringId Name, ui::UiDrawing Drawing) {
 void EditorShell::EditText(std::string_view Name, std::optional<std::string> Text) {
     if (Self->Ui != nullptr && !Self->Ui->EditText(Name, std::move(Text))) {
         PLANA_LOG_WARN("The Editor has no text field named '{}'", Name);
+    }
+}
+
+void EditorShell::AddFieldLine(std::string_view Name, std::string_view Line) {
+    world::World* const Shell = Self->Ui != nullptr ? &Self->Ui->GetWorld() : nullptr;
+    const world::EntityId Field = Shell != nullptr ? Shell->FindEntityByName(Name) : world::EntityId{};
+    if (auto* const Input = Field.IsValid() ? Shell->TryGet<ui::TextInputComponent>(Field) : nullptr) {
+        Input->Text += (Input->Text.empty() ? "" : "\n") + std::string(Line);
     }
 }
 

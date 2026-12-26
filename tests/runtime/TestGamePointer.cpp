@@ -232,7 +232,7 @@ TEST_CASE("Each player's input is read in the context the game gave that player"
         }
     ));
     const world::EntityId Player = World.Spawn("Driver");
-    World.AddOrReplace<gameplay::PlayerComponent>(Player);
+    World.AddOrReplace<gameplay::PlayerComponent>(Player).Slot = 0u;
     const auto PressSpace = [&]() -> const platform::ResolvedInputActions& {
         platform::InputFrame Frame{};
         Frame.SetKeyDown(platform::KeyCode::Space, true);

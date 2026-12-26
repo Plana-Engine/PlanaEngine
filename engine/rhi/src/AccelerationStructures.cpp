@@ -41,9 +41,9 @@ constexpr std::array<f32, 12>
     VkAccelerationStructureGeometryTrianglesDataKHR& Triangles = Result.geometry.triangles;
     Triangles.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
     Triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
-    Triangles.vertexData.deviceAddress = GetBufferAddress(State, Description.VertexBuffer) + Geometry.VertexOffsetBytes;
+    Triangles.vertexData.deviceAddress = GetBufferAddress(State, Description.VertexBuffer);
     Triangles.vertexStride = Description.VertexStrideBytes;
-    Triangles.maxVertex = Geometry.VertexCount > 0u ? Geometry.VertexCount - 1u : 0u;
+    Triangles.maxVertex = Description.VertexBufferCount - 1u;
     Triangles.indexType = VK_INDEX_TYPE_UINT32;
     Triangles.indexData.deviceAddress = GetBufferAddress(State, Description.IndexBuffer) + Geometry.IndexOffsetBytes;
     return Result;
@@ -184,8 +184,8 @@ void DestroyOwnedBuffers(Device& Owner, const AccelerationStructureObject& Struc
 }  // namespace
 
 AccelerationStructureHandle Device::CreateBottomLevelAccelerationStructure(const BottomLevelDescription& Description) {
-    const auto HasTriangles = [](const BottomLevelGeometry& Geometry) {
-        return Geometry.IndexCount >= 3u && Geometry.VertexCount > 0u;
+    const auto HasTriangles = [&Description](const BottomLevelGeometry& Geometry) {
+        return Geometry.IndexCount >= 3u && Geometry.FirstVertex < Description.VertexBufferCount;
     };
     if (!IsInitialized() || !Impl->Properties.SupportsRayQuery || Description.Geometries.empty() ||
         !std::ranges::all_of(Description.Geometries, HasTriangles) || Description.VertexStrideBytes < 12u ||
@@ -273,6 +273,16 @@ void Device::DestroyAccelerationStructure(AccelerationStructureHandle Handle) {
     DestroyOwnedBuffers(*this, *Structure);
 }
 
+void Device::MoveBottomLevelVertices(AccelerationStructureHandle BottomLevel, std::span<const u32> FirstVertices) {
+    AccelerationStructureObject* Structure = Impl->AccelerationStructures.Find(BottomLevel);
+    if (Structure == nullptr || Structure->BottomLevel.Geometries.size() != FirstVertices.size()) {
+        return;
+    }
+    for (usize Index = 0; Index < FirstVertices.size(); ++Index) {
+        Structure->BottomLevel.Geometries[Index].FirstVertex = FirstVertices[Index];
+    }
+}
+
 u32 Device::GetBindlessInstances(AccelerationStructureHandle TopLevel) const {
     const AccelerationStructureObject* Structure = Impl->AccelerationStructures.Find(TopLevel);
     return Structure != nullptr
@@ -322,7 +332,10 @@ void CommandList::BuildBottomLevelAccelerationStructures(std::span<const BottomL
         std::vector<VkAccelerationStructureBuildRangeInfoKHR>& StructureRanges = Ranges.emplace_back();
         for (const BottomLevelGeometry& Geometry : Structure->BottomLevel.Geometries) {
             StructureRanges.push_back(
-                VkAccelerationStructureBuildRangeInfoKHR{.primitiveCount = Geometry.IndexCount / 3u}
+                VkAccelerationStructureBuildRangeInfoKHR{
+                    .primitiveCount = Geometry.IndexCount / 3u,
+                    .firstVertex = Geometry.FirstVertex,
+                }
             );
         }
         VkAccelerationStructureBuildGeometryInfoKHR& Info = Infos.emplace_back(MakeBuildInfo(

@@ -72,8 +72,10 @@ private:
     [[nodiscard]] Snapshot TakeSnapshot() const;
     [[nodiscard]] core::Result<void> ListEntities(EditorChangesResource& State);
     void ListOthers(EditorChangesResource& State);
-    // Gives how many entities it saved or discarded, 0 for a row of another kind.
-    [[nodiscard]] core::Result<usize> SaveRow(const Row& Picked);
+    [[nodiscard]] std::string NameWithOthers(const Row& Picked, usize Count) const;
+    // Gives the status text.
+    [[nodiscard]] core::Result<std::string> SaveRow(const Row& Picked);
+    // Gives how many entities it discarded, 0 for a row of another kind.
     [[nodiscard]] core::Result<usize> DiscardRow(const Row& Picked);
     void DiscardAll();
 

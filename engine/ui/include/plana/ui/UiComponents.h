@@ -474,6 +474,7 @@ struct SplitterRuntimeComponent {
     bool Dragging = false;
     f32 StartPointerPixels = 0.0f;
     f32 StartSizePixels = 0.0f;
+    f32 LargestPixels = 0.0f;
     f32 Direction = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -507,8 +508,19 @@ struct TextInputComponent {
     std::string Text;
     u32 MaxCharacters = 256;
     core::StringId Style;
+    bool ClearOnCancel = false;
+    // The first click selects all of the text, so typing replaces it.
+    bool SelectOnClick = false;
+    // Submitting empties the field and typing goes on, as in a chat.
+    bool ClearOnSubmit = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct TextInputState {
+    std::string Text;
+    u32 CaretByte = 0;
+    u32 AnchorByte = 0;
 };
 
 struct TextInputRuntimeComponent {
@@ -524,6 +536,14 @@ struct TextInputRuntimeComponent {
     // Editing began with a click, not with the menu's focus.
     bool ByPointer = false;
     f64 CaretMovedSec = 0.0;
+    f64 PressedSec = -1.0;
+    // The pointer that placed the caret, until it moves: what a click selected stays selected.
+    f32 PressedPixels = -1.0f;
+    // What the field held before each edit since editing began, and what an undo took back.
+    std::vector<TextInputState> UndoStates;
+    std::vector<TextInputState> RedoStates;
+    // Letters typed one after another undo together.
+    bool InTypingRun = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -604,6 +624,7 @@ enum class UiBindTarget : u8 {
     TextKey,
     TextStyle,
     PanelStyle,
+    ButtonStyle,
     Image,
     Visibility,
     CheckboxChecked,

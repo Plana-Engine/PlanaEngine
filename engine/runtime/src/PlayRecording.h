@@ -6,6 +6,7 @@
 
 #include "OtherPlayersTickLog.h"
 #include "plana/core/Json.h"
+#include "plana/core/PersonId.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
@@ -26,6 +27,7 @@ struct RecordedStart {
     core::Json Tuning = core::Json::MakeObject();
     u64 WorldSeed = 0;
     u32 LocalPlayers = 1;
+    core::PersonId Person;  // who played at slot 0
     core::StringId GameState;
     core::StringId GamePause;
     std::vector<gameplay::SaveSlotItem> SaveSlots;

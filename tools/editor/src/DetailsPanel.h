@@ -22,6 +22,7 @@ struct EditorDetailsResource {
     std::string Note;
     bool CanAdd = false;
     bool CanOpenPrefab = false;
+    std::string Search;
     std::vector<EditorFieldItem> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -55,6 +56,10 @@ public:
     }
     // Row for each selected entity that has its component, the shown one first. Any other row stands for itself alone.
     [[nodiscard]] std::vector<FieldRowSource> ListEditedRows(const FieldRowSource& Row) const;
+    // A person typed them into Row.
+    void RememberAngles(const FieldRowSource& Row, const core::Json& Typed) {
+        Angles.Remember(Row, Typed);
+    }
     [[nodiscard]] HumanoidBoneRows& GetBoneRows() noexcept {
         return BoneRows;
     }
@@ -62,6 +67,8 @@ public:
     [[nodiscard]] std::vector<DialogChoice> ListAddableComponents();
 
 private:
+    // Scrolls to the section of a component that was just added.
+    void RevealAddedSection();
     void AddToEditedEntities(const std::string& ComponentName);
     void AddMaterialRows(FieldRows& Shown);
 
@@ -69,7 +76,9 @@ private:
     HumanoidBoneRows BoneRows;
     FieldRows Rows;
     std::string Search;
+    std::string AddedSection;
     FieldSections Sections;
+    TypedAngles Angles;
     // The active entity last shown; another one is shown from its top.
     world::EntityId ShownEntity{};
     // The selected entities when the rows were made, the active one first: a value typed before a click that selects

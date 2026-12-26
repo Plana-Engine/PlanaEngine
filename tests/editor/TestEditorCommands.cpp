@@ -15,7 +15,6 @@
 
 #include "TestAgentTools.h"
 #include "TestDetailsRows.h"
-#include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
@@ -54,7 +53,7 @@ struct CommandTestEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-commands-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.GameContentRootDirectory = GameRoot.string();
@@ -152,9 +151,7 @@ struct CommandTestEditor {
 
 TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][shell][undo][mcp]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = Test.SpawnCamera("probe");
@@ -209,9 +206,7 @@ TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][she
 
 TEST_CASE("plana::editor keys duplicate, step and change the speed through commands", "[editor][shell]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = Test.SpawnCamera("probe");
@@ -224,7 +219,7 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     CHECK(World.GetAliveEntitiesSorted().size() == AliveBefore + 1u);
     CHECK(Copy != Probe);
     REQUIRE(World.IsAlive(Copy));
-    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe");
+    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe 2");
 
     // F2 opens the rename dialog with the name in its field, ready to type.
     Test.Press(platform::KeyCode::F2);
@@ -234,12 +229,12 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     const ui::UiNodeRect Rename = Test.Node("dialog_confirm");
     Test.Click(Rename.MinPixels + (Rename.SizePixels * 0.5f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe_b");
+    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe 2_b");
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     Test.Press(platform::KeyCode::F2);
     Test.Press(platform::KeyCode::Enter);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 2u);
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
 
     u32 AdvancedFrames = 0;  // frames whose tick moved time on: a paused simulation's ticks do not
     Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
@@ -260,9 +255,7 @@ TEST_CASE(
     "[editor][shell][undo]"
 ) {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("probe");
@@ -297,9 +290,7 @@ TEST_CASE(
 
 TEST_CASE("plana::editor an optional field is edited only while its tick is on", "[editor][shell][undo]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("probe");
@@ -335,9 +326,7 @@ TEST_CASE("plana::editor an optional field is edited only while its tick is on",
 
 TEST_CASE("plana::editor the command search finds a menu row by name and runs it", "[editor][shell]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const auto NameOfSelected = [&Test] {
@@ -376,9 +365,7 @@ TEST_CASE("plana::editor the command search finds a menu row by name and runs it
 TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance", "[editor][shell][undo]") {
     const test::ScopedTemporaryDirectory GameRoot("plana_editor_make_prefab");
     CommandTestEditor Test(GameRoot.Path);
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = Test.SpawnCamera("My Probe");
@@ -416,9 +403,7 @@ TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance"
 TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected instance's prefab", "[editor][shell]") {
     const test::ScopedTemporaryDirectory GameRoot("plana_editor_make_variant");
     CommandTestEditor Test(GameRoot.Path);
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     // The new variant would open in a window of its own; without an Editor to start, only that fails.
     const editor::EditorConfig Config{.StartPaused = true, .EditorExecutablePath = "no_such_editor"};
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
@@ -545,38 +530,34 @@ struct UnsavedYard {
 
 TEST_CASE("plana::editor Changes saves and discards one entity's unsaved change", "[editor][shell][undo]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     Yard.ClickNode("tab_changes");
-    // The rows come in uuid order: the Post, then the Lamp.
+    // The rows come by name: the Lamp, then the Post.
     Yard.ClickNode("changes_save");
-    CHECK_FALSE(Yard.IsUnsaved(YardPostUuid));
-    CHECK(Yard.IsUnsaved(YardLampUuid));
+    CHECK_FALSE(Yard.IsUnsaved(YardLampUuid));
+    CHECK(Yard.IsUnsaved(YardPostUuid));
     Yard.ClickNode("changes_pick");
     const auto* const Name =
         std::as_const(Yard.Test.Engine.GetWorld()).TryGet<world::NameComponent>(Yard.Test.Session.GetSelectedEntity());
     REQUIRE(Name != nullptr);
-    CHECK(Name->Name == "Lamp");
+    CHECK(Name->Name == "Post");
     Yard.ClickNode("changes_discard");
-    CHECK(Yard.GetX(YardLampUuid) == 0.0);
+    CHECK(Yard.GetX(YardPostUuid) == 0.0);
     CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
     CHECK_FALSE(Yard.Test.Session.FindShellNode("changes_save").has_value());
 
     Yard.Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
-    CHECK(Yard.GetX(YardLampUuid) == 1.0);
+    CHECK(Yard.GetX(YardPostUuid) == 1.0);
     Yard.ClickNode("changes_discard_all");
     CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
-    CHECK(Yard.GetX(YardPostUuid) == 1.0);
+    CHECK(Yard.GetX(YardLampUuid) == 1.0);
 }
 
 TEST_CASE("plana::editor asks about unsaved changes before it closes or opens another scene", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
 
     REQUIRE(Yard.CloseWindow());
@@ -611,9 +592,7 @@ TEST_CASE("plana::editor asks about unsaved changes before it closes or opens an
 
 TEST_CASE("plana::editor Save writes the open scene whoever opened it", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
     const std::string YardFile = Yard.ReadSceneFile("yard.scene.json");
@@ -633,9 +612,7 @@ TEST_CASE("plana::editor Save writes the open scene whoever opened it", "[editor
 
 TEST_CASE("plana::editor Save As goes on in the new file", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     const std::string YardFile = Yard.ReadSceneFile("yard.scene.json");
     const world::World& World = Yard.Test.Engine.GetWorld();
@@ -669,9 +646,7 @@ TEST_CASE("plana::editor Save As goes on in the new file", "[editor][shell]") {
 
 TEST_CASE("plana::editor closing with an unsaved new scene asks for its file", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
     Yard.RunMenuRow("empty scene");
@@ -705,9 +680,7 @@ TEST_CASE("plana::editor asks to restore the edits a crash left unsaved", "[edit
         .KeepUnsavedEdits = true,
     };
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open(Config);
     REQUIRE(std::filesystem::exists(KeptFile));
     // What a crash leaves: the file as it was before the normal end deletes it.
@@ -743,9 +716,7 @@ TEST_CASE("plana::editor asks to restore the edits a crash left unsaved", "[edit
 TEST_CASE("plana::editor keeps the edits of a prefab window apart from the scene's", "[editor][unsaved_edits]") {
     const test::ScopedTemporaryDirectory ChatRoot("plana_editor_recover_prefab");
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Engine.LoadScene("engine://prefabs/lookdev_night/lights.prefab.json"));
     REQUIRE(Test.Session.Initialize(
         Test.Commands,

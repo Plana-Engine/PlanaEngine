@@ -264,6 +264,24 @@ TEST_CASE("AI chat entries revision advances only when entries change", "[agent]
     CHECK(Session.GetEntriesRevision() == AfterClear);
 }
 
+TEST_CASE("AI chat opens every conversation in the mode the person picked", "[agent][ai_chat]") {
+    plana::agent::AiChatConfig Config = MakeFakeConfig();
+    SECTION("new conversation") {
+        Config.PickedModeId = "default";
+    }
+    SECTION("continued conversation") {
+        Config.PickedModeId = "acceptEdits";
+        Config.ResumeSessionId = "fake-session-0";
+    }
+    plana::agent::AiChatSession Session;
+    REQUIRE(Session.Start(Config));
+    Session.Send("hello");
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(Session.GetCurrentModeId() == Config.PickedModeId);
+}
+
 TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     plana::agent::AiChatConfig Config = MakeFakeConfig();
@@ -600,6 +618,8 @@ TEST_CASE(
     }));
     const std::vector<AiChatEntry> Errors = EntriesOfKind(Session, AiChatEntryKind::Error);
     CHECK(std::ranges::contains(Errors, "The message was not sent", &AiChatEntry::Text));
+    CHECK(Session.TakeUnsentPersonMessages() == std::vector<std::string>{"still waiting"});
+    CHECK(Session.TakeUnsentPersonMessages().empty());
 
     Config.ResumeSessionId = Session.GetSessionId();
     REQUIRE(Session.Start(Config));

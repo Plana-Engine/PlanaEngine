@@ -21,7 +21,9 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
+#include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/SaveGame.h"
+#include "plana/gameplay/SceneLoading.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/water/Water.h"
 #include "plana/world/SystemScheduler.h"
@@ -42,6 +44,8 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterSaveGameTypes(TargetWorld);
+    gameplay::RegisterMultiplayerTypes(TargetWorld);
+    gameplay::RegisterSceneLoadingTypes(TargetWorld);
     gameplay::RegisterInteractionTypes(TargetWorld);
     gameplay::RegisterUiActionTypes(TargetWorld);
     gameplay::RegisterUiScreenTypes(TargetWorld);
@@ -107,6 +111,19 @@ void Runtime::Impl::UpdateMouseLock(platform::InputFrame& Input) {
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
     TakenKeys.Add(platform::KeyCode::MouseLeft);
+}
+
+// So the view can keep turning past the edge of the monitor, and the pointer is back where it was after it.
+void Runtime::Impl::UpdateFlightMouseLock(const platform::InputFrame& Devices) {
+    platform::Platform& PlatformRef = PlatformLayer;
+    const bool Flies =
+        FreeCameraEnabled && Config.Mode != RuntimeMode::Headless && Devices.IsKeyDown(platform::KeyCode::MouseRight);
+    if (Flies && !PlatformRef.IsMouseLocked()) {
+        // The camera also turns without the lock.
+        [[maybe_unused]] const bool Locked = PlatformRef.LockMouse();
+    } else if (!Flies && PlatformRef.IsMouseLocked()) {
+        PlatformRef.UnlockMouse();
+    }
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {

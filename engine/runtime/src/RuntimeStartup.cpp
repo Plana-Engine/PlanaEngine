@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
@@ -244,6 +245,7 @@ core::Result<void> Runtime::Impl::PrepareWorld() {
     Active.SetResource(world::DrawnCamera{});
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
+    Active.SetResource(gameplay::MultiplayerResource{});
     if (core::Result<void> Registered = RegisterGameAndSystems(Active, Systems, GameModule); !Registered) {
         return Registered;
     }
@@ -256,6 +258,10 @@ core::Result<void> Runtime::Impl::PrepareWorld() {
     }
     WatchTuningFiles();
     LoadPlayerSettings();
+    const bool HasProfile = Config.Mode == RuntimeMode::Window;
+    OwnPersons =
+        ListLocalPersons(Config.Person ? *Config.Person : (HasProfile ? ReadOrMakePlayerProfile() : DefaultPerson));
+    LocalPersons = OwnPersons;
     Active.SetResource(gameplay::SaveSlotsResource{.Slots = ListSaveSlots()});
     return {};
 }
@@ -339,6 +345,24 @@ constexpr u32 TextureWithoutGpu = 0;
 
 }  // namespace
 
+std::optional<ui::UiImageInfo> Runtime::Impl::ResolveUiImage(std::string_view Path) {
+    if (RendererLayer == nullptr) {
+        return ReadUiImageSize(Assets, Path);
+    }
+    const std::optional<render::UiImageTextureInfo> Image = RendererLayer->ResolveUiImage(Path);
+    if (!Image) {
+        return std::nullopt;
+    }
+    return ui::UiImageInfo{
+        .BindlessTextureIndex = Image->BindlessTextureIndex,
+        .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
+    };
+}
+
+std::optional<ui::UiImageInfo> Runtime::ResolveUiImage(std::string_view Path) {
+    return Self->ResolveUiImage(Path);
+}
+
 core::Result<void> Runtime::Impl::StartUi() {
     render::Renderer* const Target = RendererLayer.get();
     UiVideos = std::make_unique<UiVideoPlayers>(
@@ -356,19 +380,10 @@ core::Result<void> Runtime::Impl::StartUi() {
         .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Vfs.ReadBytes(Path);
         },
-        .ResolveImage = [this, Target](std::string_view Path) -> std::optional<ui::UiImageInfo> {
-            if (Target == nullptr) {
-                return ReadUiImageSize(Assets, Path);
-            }
-            const std::optional<render::UiImageTextureInfo> Image = Target->ResolveUiImage(Path);
-            if (!Image) {
-                return std::nullopt;
-            }
-            return ui::UiImageInfo{
-                .BindlessTextureIndex = Image->BindlessTextureIndex,
-                .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
-            };
-        },
+        .ResolveImage =
+            [this](std::string_view Path) {
+                return ResolveUiImage(Path);
+            },
         .PlayVideo =
             [this](const ui::UiVideoShow& Shown) {
                 return UiVideos->Show(Shown);
@@ -450,6 +465,7 @@ core::Result<void> Runtime::Impl::LoadInitialContent() {
 }
 
 void Runtime::Impl::TearDown(const StartedServices& Started) {
+    Multiplayer = {};
     if (Started.AssetsUp) {
         Assets.Shutdown();
     }

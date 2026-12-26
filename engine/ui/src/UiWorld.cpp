@@ -635,6 +635,9 @@ bool UiWorld::EditText(std::string_view EntityName, std::optional<std::string> T
     }
     if (Text.has_value()) {
         Input->Text = *std::move(Text);
+        State->UndoStates.clear();
+        State->RedoStates.clear();
+        State->InTypingRun = false;
     }
     State->Editing = true;
     State->CaretByte = static_cast<u32>(Input->Text.size());

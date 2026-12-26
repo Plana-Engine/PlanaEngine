@@ -416,6 +416,109 @@ TEST_CASE("Edit keys move the caret, select, delete, copy and paste by character
     CHECK(Test.Shown() == "profile.name_placeholder");
 }
 
+TEST_CASE("A text input takes edits back one after another and brings them again", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    Test.Type("a");
+    Test.Type("b");
+    Test.Press(ui::UiEditKey::Left);
+    Test.Type("c");
+    Test.Press(ui::UiEditKey::SelectAll);
+    Test.Press(ui::UiEditKey::Delete);
+    REQUIRE(Test.Text().empty());
+
+    Test.Actions.clear();
+    Test.Press(ui::UiEditKey::Undo);
+    CHECK(Test.Text() == "acb");
+    REQUIRE(Test.Actions.size() == 1u);
+    CHECK(Test.Actions[0].Text == "acb");
+    Test.Press(ui::UiEditKey::Undo);
+    CHECK(Test.Text() == "ab");
+    CHECK(Test.State().CaretByte == 1u);
+    // Letters typed in one go come back together.
+    Test.Press(ui::UiEditKey::Undo);
+    CHECK(Test.Text().empty());
+    Test.Press(ui::UiEditKey::Undo);
+    CHECK(Test.Text().empty());
+
+    Test.Press(ui::UiEditKey::Redo);
+    Test.Press(ui::UiEditKey::Redo);
+    CHECK(Test.Text() == "acb");
+    Test.Type("d");
+    Test.Press(ui::UiEditKey::Redo);
+    CHECK(Test.Text() == "acbd");
+
+    REQUIRE(Test.Ui.EditText("name", "new"));
+    Test.Press(ui::UiEditKey::Undo);
+    CHECK(Test.Text() == "new");
+}
+
+TEST_CASE("A text input that empties on submit goes on typing", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Ui.GetWorld().Get<ui::TextInputComponent>(Test.NameField()).ClearOnSubmit = true;
+    Test.Click(Test.Center("name"));
+    Test.Type("hello");
+    Test.Actions.clear();
+    const ui::UiInputUse Sent = Test.Press(ui::UiEditKey::Submit);
+    CHECK(Sent.TextEditing);
+    REQUIRE(Test.Actions.size() == 1u);
+    CHECK(Test.Actions[0].Input == ui::TextInputSubmitted);
+    CHECK(Test.Actions[0].Text == "hello");
+    CHECK(Test.Text().empty());
+    CHECK(Test.State().Editing);
+    Test.Type("w");
+    CHECK(Test.Text() == "w");
+}
+
+TEST_CASE("Edit keys and double click go by word, Shift and a click select up to it", "[ui][text_input]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    Test.Type("red lamp_2, on");
+    const auto ByWord = [&Test](ui::UiEditKey Key, bool Extend = false) {
+        Test.Input(ui::UiInput{.EditPresses = {ui::UiEditPress{.Key = Key, .Extend = Extend, .ByWord = true}}});
+    };
+    ByWord(ui::UiEditKey::Left);
+    CHECK(Test.State().CaretByte == 12u);
+    ByWord(ui::UiEditKey::Left, true);
+    CHECK(Test.State().CaretByte == 4u);
+    CHECK(Test.State().AnchorByte == 12u);
+    ByWord(ui::UiEditKey::Right);
+    ByWord(ui::UiEditKey::Backspace);
+    CHECK_FALSE(Test.Text().contains("lamp_2"));
+
+    Test.Press(ui::UiEditKey::End);
+    const u32 End = Test.State().CaretByte;
+    const auto& Placed = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.NameField());
+    const core::Vec2 Start = Placed.PositionPixels + core::Vec2{2.0f, 0.5f * Placed.SizePixels.y};
+    Test.Input(
+        ui::UiInput{
+            .PointerPresent = true,
+            .PointerPixels = Start,
+            .PointerPressed = true,
+            .PointerDown = true,
+            .PointerExtends = true,
+        }
+    );
+    Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = Start, .PointerReleased = true});
+    CHECK(Test.State().CaretByte == 0u);
+    CHECK(Test.State().AnchorByte == End);
+}
+
+TEST_CASE("A text input that selects on a click takes a new value without erasing the old one", "[ui][text_input]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    NameWorld Test;
+    Test.Ui.GetWorld().Get<ui::TextInputComponent>(Test.NameField()).SelectOnClick = true;
+    Test.Game.TryGetResource<ProfileResource>()->Name = "10";
+    Test.Update();
+    REQUIRE(Test.Text() == "10");
+    Test.Click(Test.Center("name"));
+    CHECK(Test.State().AnchorByte == 0u);
+    CHECK(Test.State().CaretByte == static_cast<u32>(Test.Text().size()));
+    Test.Type("25");
+    CHECK(Test.Text() == "25");
+}
+
 TEST_CASE("A text input takes at most its max characters", "[ui][text_input]") {
     NameWorld Test;
     Test.Click(Test.Center("name"));

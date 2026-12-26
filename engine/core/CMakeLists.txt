@@ -2,6 +2,8 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Core)
 add_library(plana_core STATIC
     src/AssetPath.cpp
     src/Assert.cpp
+    src/BinaryCodec.cpp
+    src/BitStream.cpp
     src/BuildInfo.cpp
     src/CanonicalJson.cpp
     src/FieldCodec.cpp

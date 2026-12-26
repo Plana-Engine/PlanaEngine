@@ -106,7 +106,21 @@ public static class PlanaConsoleTui {
     public static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hWnd);
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    public static bool BringToFront(IntPtr hWnd) {
+        const int SW_RESTORE = 9;
+        if (IsIconic(hWnd)) {
+            ShowWindow(hWnd, SW_RESTORE);
+        }
+        return SetForegroundWindow(hWnd);
+    }
 
     private static bool LeftButtonDown = false;
 
@@ -1059,7 +1073,7 @@ function Get-MainMenuItems {
         @{ Id = "1"; Key = "1"; Label = "씬 열기"; Color = "Green"; Enabled = $true },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Color = "White"; Enabled = $true },
-        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Color = "White"; Enabled = $true },
+        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 테스트"; Color = "White"; Enabled = $true },
         @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "6"; Label = "실행기 종료 (열린 에디터는 그대로 둠)"; Color = "White"; Enabled = $true }
     )
@@ -1070,7 +1084,7 @@ if ($Action -eq "editor") {
     $EditorExe = Get-PlanaExe -Preset "windows-debug"
     $Running = @(Get-SceneEditors -Exe $EditorExe)
     if ($Running.Count -gt 0 -and -not (Test-ExeStale -Exe $EditorExe -RepoRoot $RepoRoot)) {
-        $null = [PlanaConsoleTui]::SetForegroundWindow($Running[0].MainWindowHandle)
+        $null = [PlanaConsoleTui]::BringToFront($Running[0].MainWindowHandle)
         Write-Host "에디터가 이미 열려 있어 그 창을 앞으로 가져왔습니다." -ForegroundColor Green
         exit 0
     }

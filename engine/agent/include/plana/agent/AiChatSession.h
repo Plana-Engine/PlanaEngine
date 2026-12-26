@@ -49,6 +49,8 @@ struct AiChatConfig {
     std::string WorkingDirectory;
     std::vector<AiChatMcpServer> McpServers;
     std::string ResumeSessionId;
+    // Picked by the person, so it comes before the agent's preferred ones and also holds for a resumed conversation.
+    std::string PickedModeId;
     std::string Instructions;
 };
 
@@ -152,6 +154,8 @@ public:
     [[nodiscard]] bool HasHeldTurn() const noexcept;
     void SendHeldTurn();
     [[nodiscard]] std::vector<std::string> GetQueuedPersonMessages() const;
+    // What a person sent and the agent never got, since it stopped or the person took it back.
+    [[nodiscard]] std::vector<std::string> TakeUnsentPersonMessages();
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;
     [[nodiscard]] u64 GetEntriesRevision() const noexcept;
     // The conversation that a later Start can continue; empty when there is none.
