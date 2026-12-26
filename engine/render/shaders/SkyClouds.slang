@@ -11,7 +11,8 @@ static const float FullTowerCover = 0.35;
 struct SkyLightOnClouds {
     float3 Above;
     float3 Aside;
-    float3 Below;
+    // The horizon below the sun, which glows long after it has set.
+    float3 TowardSun;
 };
 
 SkyLightOnClouds GatherSkyLight(uint SkyTable, float RadiusKm, float3 LightDirection) {
@@ -20,7 +21,7 @@ SkyLightOnClouds GatherSkyLight(uint SkyTable, float RadiusKm, float3 LightDirec
     const float3 TowardSun = normalize(float3(LightDirection.x, 0.02, LightDirection.z + 1e-4));
     Light.Above = SampleSkyTable(SkyTable, RadiusKm, float3(0.0, 1.0, 0.0), LightDirection);
     Light.Aside = SampleSkyTable(SkyTable, RadiusKm, Aside, LightDirection);
-    Light.Below = 0.5 * (SampleSkyTable(SkyTable, RadiusKm, TowardSun, LightDirection) + Light.Aside);
+    Light.TowardSun = SampleSkyTable(SkyTable, RadiusKm, TowardSun, LightDirection);
     return Light;
 }
 
@@ -99,7 +100,10 @@ float4 TowersBefore(GpuClouds Clouds, float RadiusKm, float3 Direction, float3 L
     // The thin rim lets the light of a sun behind the cloud through, which draws it as a bright line.
     const float Depth = -log(max(1.0 - Tower.a, 0.01));
     const float Rim = min(Depth, 1.0) * exp(-Depth) * MiePhase(dot(Direction, LightDirection));
-    const float3 Around = lerp(SkyLight.Below, 0.5 * (SkyLight.Above + SkyLight.Aside), 0.5 + 0.5 * Normal.y);
+    // The glow is a narrow band, seen most by the side turned to it. A little wanders through to the far side.
+    const float Glow = 0.14 + 0.1 * dot(Normal.xz, normalize(LightDirection.xz + float2(0.0, 1e-4)));
+    const float3 Below = lerp(SkyLight.Aside, SkyLight.TowardSun, Glow);
+    const float3 Around = lerp(Below, 0.5 * (SkyLight.Above + SkyLight.Aside), 0.5 + 0.5 * Normal.y);
     const float3 Light = Sun * (Lit + Rim) + Around * lerp(0.6, 1.0, Open);
     const float4 Air = SampleAirTable(Clouds.AirTableBindless, RadiusKm, Direction, LightDirection,
                                       CloudTowerDistanceKm);
