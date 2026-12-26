@@ -242,6 +242,25 @@ class MaterialLibraryTest(unittest.TestCase):
                 self.assertEqual([Image.open(io.BytesIO(data)).width for _, data in packed], widths)
                 self.assertEqual([media for media, _ in packed], ["image/png", "image/jpeg", "image/jpeg"])
 
+    @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+    def test_bricks_are_set_further_apart_than_in_the_scan_and_joints_stay(self):
+        import numpy as np  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+
+        maps = importlib.import_module("material_library_maps")
+        color = np.full((128, 128, 3), 150, np.uint8)
+        height = np.zeros((128, 128), np.uint8)
+        for left, brick in ((4, (150, 60, 40)), (68, (100, 40, 27))):
+            color[8:120, left : left + 56] = brick
+            height[8:120, left : left + 56] = 200
+        spread, darkened = maps.spread_pieces(Image.fromarray(color), Image.fromarray(height), 4.0, 0.8)
+        spread = np.asarray(spread).astype(int)
+        self.assertGreater(spread[64, 32, 0], 160)
+        self.assertLess(spread[64, 96, 0], 92)
+        self.assertLess(darkened[64, 32], 0.0)
+        self.assertGreater(darkened[64, 96], 0.0)
+        self.assertAlmostEqual(spread[64, 0, 0], 150, delta=1)
+
     def test_showroom_has_a_camera_for_every_material(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
             self.library.write_scene("day", 14.3, self.library.day_lights())
@@ -319,12 +338,27 @@ class SurfaceAgingTest(unittest.TestCase):
             baker.bake(self.RECIPE, content)
             self.assertEqual(first, (model.read_bytes(), texture.read_bytes()))
             order = np.asarray(Image.open(texture))[..., 0].astype(float)
+            dirt = np.asarray(Image.open(texture))[..., 2]
             mesh = mesh_module.GlbMesh(model)
             coordinates = mesh.accessor(mesh.attributes["TEXCOORD_1"])
         self.assertGreater(order[62:64].mean(), order[20:44].mean() + 30.0)
+        # Over half (188 in sRGB) is the damp foot: along the ground only.
+        self.assertGreater(dirt[-1].min(), 188)
+        self.assertLessEqual(dirt[:64].max(), 188)
         # The underside is unfolded onto the plate above it, 5 cm deep.
         self.assertAlmostEqual(float(coordinates[4, 1]), 0.45, delta=0.02)
         self.assertAlmostEqual(float(coordinates[7, 1]), 0.5, delta=0.02)
+
+
+@unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+class PieceTonesTest(unittest.TestCase):
+    def test_a_board_has_one_tone_and_boards_differ(self):
+        import numpy as np  # noqa: PLC0415
+
+        tones = importlib.import_module("surface_aging_mesh").piece_tones(np.array([0, 0, 1, 1, 2]), 0.5)
+        self.assertTrue((tones[0] == tones[1]).all() and (tones[2] == tones[3]).all())
+        self.assertGreater(np.ptp(tones[[0, 2, 4], 1]), 0.05)
+        self.assertTrue(((tones >= 0.4) & (tones <= 1.0)).all())
 
 
 class CityAlleyTest(unittest.TestCase):

@@ -379,10 +379,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
     void AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
-    [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(
-        const std::vector<RayMeshSlice>& Slices,
-        bool Deformed
-    );
+    [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(std::span<const GpuInstanceData> Submeshes);
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;

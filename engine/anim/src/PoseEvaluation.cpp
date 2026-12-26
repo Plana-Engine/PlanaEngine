@@ -319,7 +319,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     }
     UpdateGroundedSource(Item, PlaybackDeltaSec);
     UpdateTurnAround(Item, PlaybackDeltaSec);
-    if (PlaybackDeltaSec > 0.0f && !Run.PendingInertialization) {
+    if (PlaybackDeltaSec > 0.0f && !Run.PendingInertialization && !LandClipStartsToFade(Item)) {
         Run.PreviousLocalPoses = TransitionSourcePose(Run, *Item.MeshRun);
     }
     Item.AnimatedPose = Run.ActiveState != LocomotionAnimationState::Ragdoll;
