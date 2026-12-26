@@ -1521,6 +1521,10 @@ void ExtractWeather(RenderExtractContext& Context) {
     Context.Scene.Environment.CloudColor = Weather.Now.CloudColor;
     // The picture shows a moment between the last two ticks.
     const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
+    static_assert(
+        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % render::interop::CloudPatternPeriodM ==
+        0u
+    );
     constexpr f32 LightningLuxAtOneKm = 9000.0f;
     const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
     const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
@@ -1531,6 +1535,7 @@ void ExtractWeather(RenderExtractContext& Context) {
         .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
         .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
         .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
+        .CloudTravelM = Weather.CloudTravelM - (Weather.CloudVelocityMps * BehindSec),
         .RainVelocityMps = Weather.RainVelocityMps,
         .SnowVelocityMps = Weather.SnowVelocityMps,
         .WindVelocityMps = Weather.WindVelocityMps,

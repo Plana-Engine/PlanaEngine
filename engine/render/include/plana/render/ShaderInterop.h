@@ -36,6 +36,7 @@ inline constexpr u32 CheckerSquaresPerUv = 8u;
 
 inline constexpr u32 WorldPatternPeriodM = 1024u;
 static_assert(WorldPatternPeriodM % CheckerSquaresPerUv == 0u, "the world grid's checker tile must divide the period");
+inline constexpr u32 CloudPatternPeriodM = 36000u;
 
 inline constexpr u32 PassFlagSeeThrough = 1u;
 inline constexpr u32 PassFlagNoSceneDepth = 2u;

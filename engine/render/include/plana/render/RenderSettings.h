@@ -82,8 +82,6 @@ struct RenderEnvironmentSettings {
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
     f32 SunIntensity = 0.0f;
     f32 IblIntensity = 1.0f;
-    // How far the wind has carried the clouds toward +X and +Z.
-    core::Vec2 CloudTravelKm{0.0f, 0.0f};
     // The share of the sky that clouds hide, and the share of the light that comes through them.
     f32 CloudCover = 0.0f;
     f32 CloudTransmittance = 1.0f;
@@ -98,12 +96,17 @@ struct RenderEnvironmentSettings {
 
     [[nodiscard]] bool operator==(const RenderEnvironmentSettings&) const = default;
 
+    // How far the sky has closed to an even grey. A computed sky draws its clouds one by one until they close.
+    [[nodiscard]] f32 GetClosedCloudShare() const noexcept {
+        return SkyAtmosphere ? glm::smoothstep(0.75f, 1.0f, CloudCover) : CloudCover;
+    }
+
     [[nodiscard]] f32 GetSunIntensityBelowClouds() const noexcept {
-        return SunIntensity * (1.0f - CloudCover);
+        return SunIntensity * (1.0f - GetClosedCloudShare());
     }
     // The share of a clear day's light that is left on level ground.
     [[nodiscard]] f32 GetDaylightBelowClouds() const noexcept {
-        return glm::mix(1.0f, CloudTransmittance, CloudCover);
+        return glm::mix(1.0f, CloudTransmittance, GetClosedCloudShare());
     }
 };
 
@@ -115,6 +118,9 @@ struct RenderWeatherSettings {
     core::Vec3 RainTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 SnowTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 AirTravelM{0.0f, 0.0f, 0.0f};
+    // The clouds', over a longer period. Not in RenderEnvironmentSettings: drifting clouds are no new light to wait
+    // for.
+    core::Vec3 CloudTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 RainVelocityMps{0.0f, -8.0f, 0.0f};
     core::Vec3 SnowVelocityMps{0.0f, -1.2f, 0.0f};
     core::Vec3 WindVelocityMps{0.0f, 0.0f, 0.0f};

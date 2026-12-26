@@ -343,9 +343,10 @@ GpuClouds Renderer::ImplState::MakeClouds(
     }
     const RenderSkyAtmosphereSettings& Atmosphere = *Environment.SkyAtmosphere;
     const core::WorldPosition64& Camera = ActiveScene.Camera.WorldOrigin;
+    static_assert(static_cast<u32>(CloudTileKm * 1000.0f) == interop::CloudPatternPeriodM);
     // The pattern moves with the wind, so the camera moves against it.
-    const auto PlaceInPattern = [](f64 CameraM, f32 TravelKm) {
-        const f64 Tiles = (CameraM * 0.001 - static_cast<f64>(TravelKm)) / static_cast<f64>(CloudTileKm);
+    const auto PlaceInPattern = [](f64 CameraM, f32 TravelM) {
+        const f64 Tiles = (CameraM - static_cast<f64>(TravelM)) * 0.001 / static_cast<f64>(CloudTileKm);
         return static_cast<f32>(Tiles - std::floor(Tiles));
     };
     const auto SunAt = [&](f32 HeightKm) {
@@ -360,8 +361,8 @@ GpuClouds Renderer::ImplState::MakeClouds(
         .SunOnTowerTops = SunAt(CloudTowerHeightKm),
         .AirTableBindless = Ibl.AirTable.BindlessIndex,
         .PatternOffset =
-            {PlaceInPattern(Camera.X, Environment.CloudTravelKm.x),
-             PlaceInPattern(Camera.Z, Environment.CloudTravelKm.y)},
+            {PlaceInPattern(Camera.X, ActiveScene.Weather.CloudTravelM.x),
+             PlaceInPattern(Camera.Z, ActiveScene.Weather.CloudTravelM.z)},
         .NoiseBindless = Ibl.CloudNoise.BindlessIndex,
     };
 }

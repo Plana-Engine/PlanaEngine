@@ -15,6 +15,7 @@
 #include "plana/render/SkyAtmosphere.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/weather/WeatherComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -206,6 +207,45 @@ TEST_CASE("A sky with an atmosphere is blue at noon, red at sunset and dark at n
     }
     CHECK(PixelAt(Night, CenterX, 2) == std::array<i32, 3>{0, 0, 0});
     Engine.Shutdown();
+}
+
+TEST_CASE("Weather draws single clouds in a sky with an atmosphere, and none on a cloudless day", "[render][sky]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const auto DrawSky = [](const char* Name, std::optional<f32> Cover) {
+        render::ImageRgba8 Image{};
+        runtime::Runtime Engine;
+        if (!StartEngine(Engine, Name)) {
+            return Image;
+        }
+        const world::EntityId Sun = SpawnView(Engine, true, 14.0f, 60.0f);
+        if (Cover) {
+            REQUIRE(Engine.PatchTuning("weather", core::Json{{"clear", core::Json{{"cloud_cover_ratio", *Cover}}}}));
+            Engine.GetWorld().AddOrReplace<weather::WeatherComponent>(Sun).Kind = weather::WeatherKind::Clear;
+        }
+        Image = DrawFrame(Engine);
+        Engine.Shutdown();
+        return Image;
+    };
+    const render::ImageRgba8 NoWeather = DrawSky("plana-sky-no-weather", std::nullopt);
+    if (NoWeather.Pixels.empty()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping cloud test");
+    }
+    CHECK(DrawSky("plana-sky-cloudless", 0.0f).Pixels == NoWeather.Pixels);
+
+    const render::ImageRgba8 Cloudy = DrawSky("plana-sky-clouds", 0.5f);
+    test::SaveTestImage("sky_atmosphere_clouds", Cloudy);
+    // Clouds are whiter than the blue behind them. The horizon and the ball stay out of the count.
+    const u32 SkyRows = Cloudy.Height * 2u / 5u;
+    u32 Whiter = 0;
+    for (u32 Y = 0; Y < SkyRows; ++Y) {
+        for (u32 X = 0; X < Cloudy.Width; ++X) {
+            Whiter += PixelAt(Cloudy, X, Y)[0] > PixelAt(NoWeather, X, Y)[0] + 30 ? 1u : 0u;
+        }
+    }
+    const f32 Share = static_cast<f32>(Whiter) / static_cast<f32>(SkyRows * Cloudy.Width);
+    INFO("share of the sky that is whiter: " << Share);
+    CHECK(Share > 0.1f);
+    CHECK(Share < 0.9f);
 }
 
 TEST_CASE("The light of a sky follows a moving sun and ends where a fresh start does", "[render][sky]") {

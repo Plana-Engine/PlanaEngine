@@ -133,6 +133,11 @@ struct WeatherRuntimeComponent {
     core::Vec3 RainTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 SnowTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 AirTravelM{0.0f, 0.0f, 0.0f};
+    // The clouds of a closed sky never repeat and jump where this wraps, so it takes hours of wind to get there. Single
+    // clouds repeat many times on the way.
+    static constexpr f32 CloudTravelPeriodM = 360000.0f;
+    core::Vec3 CloudTravelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 CloudVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 RainVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 SnowVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 WindVelocityMps{0.0f, 0.0f, 0.0f};

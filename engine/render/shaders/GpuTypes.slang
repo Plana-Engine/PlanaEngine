@@ -386,6 +386,8 @@ struct GpuSceneGlobals {
     Vec4 WeatherWindMps = {0.0f, 0.0f, 0.0f, 0.0f};
     // The colour that light takes inside the clouds, with a luminance of one.
     Vec4 CloudColor = {1.0f, 1.0f, 1.0f, 0.0f};
+    // How far the wind has carried the clouds toward +X (x) and +Z (y).
+    Vec4 CloudTravelKm = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct GpuGiVolume {
