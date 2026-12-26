@@ -80,6 +80,20 @@ pub struct VrmMetadata {
     expressions: Vec<RawExpression>,
 }
 
+impl Default for VrmMetadata {
+    fn default() -> Self {
+        Self {
+            is_vrm0: false,
+            is_vrm1: false,
+            bone_nodes: [-1; BONE_COUNT],
+            material_hints: Vec::new(),
+            mesh_morph_names: Vec::new(),
+            mesh_default_morph_weights: Vec::new(),
+            expressions: Vec::new(),
+        }
+    }
+}
+
 /// Returns the JSON of a .gltf, or the JSON chunk of a .glb.
 pub fn extract_raw_gltf_json(gltf_or_glb: &[u8]) -> Result<Json> {
     const JSON_CHUNK_OFFSET: usize = 20;

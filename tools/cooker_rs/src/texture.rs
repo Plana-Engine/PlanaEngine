@@ -14,7 +14,7 @@ use crate::reader::JsonObjectReader;
 use crate::uuid::Uuid;
 use crate::{native, parallel, srgb};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TextureSemantic {
     BaseColorSrgb,
     EmissiveSrgb,
