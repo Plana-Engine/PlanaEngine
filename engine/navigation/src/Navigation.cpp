@@ -392,6 +392,9 @@ void FollowPaths(FollowPathsWorld& World) {
             const NavigationAgentComponent& Settings,
             NavigationAgentRuntimeComponent& Agent,
             const world::GlobalTransformComponent& Place) {
+            if (World.IsSteeredElsewhere(Entity)) {
+                return;
+            }
             auto* MoveInput = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
             for (const auto& [Target, Move] : Moves) {
                 if (Target == Entity) {

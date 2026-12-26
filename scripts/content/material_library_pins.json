@@ -47,6 +47,12 @@
     "height": ["damaged_concrete_floor_02_disp_2k.jpg", "e927e14b5353c5df1f2e6a038a599538ac06c2be4611fdb7c96283e5869b2f94"],
     "normal": ["damaged_concrete_floor_02_nor_gl_2k.jpg", "c41c21a2ee69819285e8047129da8698ad034c0599a5f6781b5a048042bbf43f"]
   },
+  "damaged_plaster": {
+    "arm": ["damaged_plaster_arm_2k.jpg", "c618562937238681739c4d77f134133977e1370cd473b6ca1cb3948d585c9832"],
+    "color": ["damaged_plaster_diff_2k.jpg", "7bb34e3829bac09d9bc7d667998e7d02b19ffda50b8be3452f9edfdfedb3012f"],
+    "height": ["damaged_plaster_disp_2k.jpg", "48badca01ab4f5250054b592612b5222c8d570991d6fee6a079a6ba39ef189bb"],
+    "normal": ["damaged_plaster_nor_gl_2k.jpg", "75ddabef98424d57d7b9ab44890532dba886e3f3fca10264b36de0640386d9ab"]
+  },
   "dark_wooden_planks": {
     "arm": ["dark_wooden_planks_arm_2k.jpg", "f1ac45d462735e24fbc443d7825a5528bf7a7dafd9d42597cb40172bec339d58"],
     "color": ["dark_wooden_planks_diff_2k.jpg", "527fa684c78d0a3b4fbfa87b9e2b48691215fcac8af0bf79fc6e01cefb4c4647"],
@@ -100,6 +106,12 @@
     "color": ["rust_coarse_01_diff_2k.jpg", "5b8801674fa53ff1b6f7853300f50aa7a1b31e69278554803bd957fe9fa7e392"],
     "height": ["rust_coarse_01_disp_2k.jpg", "50aa9c1c01cad6d5b445da5ba9b733058cfee07b173ee4dc0d1ab16dce7264b7"],
     "normal": ["rust_coarse_01_nor_gl_2k.jpg", "495d3c87da059827ffaf49dae59f967cb3e0b187f4426ab0a47088c3fa83e50b"]
+  },
+  "rusty_metal_03": {
+    "arm": ["rusty_metal_03_arm_2k.jpg", "56de7c23d6a02bab548a70784ad1542680f978c294904350994f43c626a59a01"],
+    "color": ["rusty_metal_03_diff_2k.jpg", "7bd898b6218ab9fb9ddbe07fa7706efb761552252f3e0dc78798b03fef2b2fa2"],
+    "height": ["rusty_metal_03_disp_2k.jpg", "fe7fa3ccf910d5a6482168998369dd9085a5fff7e83c71d343e35468e9fa3dbd"],
+    "normal": ["rusty_metal_03_nor_gl_2k.jpg", "3b4074ac7b6d9c489abcafd2dababfeedd9dc4b8d2d1156d48de4aee3f186543"]
   },
   "wood_floor_worn": {
     "arm": ["wood_floor_worn_arm_2k.jpg", "fc4ea76de51603812ce83bc5e0c2a47d8de0925cd79571c9e4c80564e145d581"],

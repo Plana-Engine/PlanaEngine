@@ -58,6 +58,7 @@ function(plana_configure_test_sources TARGET)
             plana::compiler_options
             Catch2::Catch2WithMain
             plana::core
+            plana::net
             plana::platform
             plana::asset
             plana::rhi
@@ -173,6 +174,14 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     if(TARGET plana_cooker)
         set_property(TEST plana_cook_rebuild_test APPEND PROPERTY ENVIRONMENT "PLANA_COOKER=$<TARGET_FILE:plana_cooker>")
+    endif()
+    # Not in the sanitizer builds: it checks files, and those games start slowly.
+    if(PLANA_SANITIZER STREQUAL "")
+        add_test(
+            NAME plana_release_check
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/release/check_release.py"
+                --bin "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+        )
     endif()
     add_test(
         NAME plana_localization_check

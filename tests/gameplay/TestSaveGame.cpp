@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "PlayerJoin.h"
 #include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
@@ -449,7 +450,11 @@ TEST_CASE(
     REQUIRE(Written["entities"].Size() == 3u);
     CHECK(
         Written["players"] ==
-        core::Json::MakeArray({{{"slot", 0}, {"controlled", "00000000-0000-4000-8000-00000000000c"}}})
+        core::Json::MakeArray(
+            {{{"person", runtime::DefaultPerson.ToString()},
+              {"slot", 0},
+              {"controlled", "00000000-0000-4000-8000-00000000000c"}}}
+        )
     );
 
     MoveTo(LiveWorld, "Door", {0.0, 9.0, 0.0});

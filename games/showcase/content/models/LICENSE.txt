@@ -20,3 +20,4 @@ Some textures were made smaller.
 
 Made for Plana Engine
   backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame, mage_cape
+  oak_barrel: scripts/content/model_recipes/oak_barrel.py, with the Poly Haven textures rough_wood and rust_coarse_01

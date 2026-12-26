@@ -279,6 +279,9 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
 void PredictLocomotionTrajectory(EvaluationWorkItem& Item);
 
+// The motion below a landing clip was chosen for the pose at touchdown and shows only from here on.
+[[nodiscard]] bool LandClipStartsToFade(const EvaluationWorkItem& Item);
+
 void SearchMotionMatching(EvaluationWorkItem& Item);
 
 // The clip span one tick played, for a clip whose hips motion moves the entity.

@@ -39,6 +39,7 @@ struct GameResourceSlot {
     std::type_index Type;
     const core::TypeDescriptor* Descriptor = nullptr;
     std::function<const void*(const World&)> Find;
+    std::function<void*(World&)> FindToEdit;
     std::function<void(World&)> Reset;
     bool KeepsAcrossScenes = false;
     std::function<GameResourceSetter(const World&)> Copy;

@@ -438,8 +438,8 @@ struct VolumetricFogState {
 struct RayMeshSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    i32 BaseVertex = 0;
     bool AlphaMask = false;
+    bool Deformed = false;
 
     auto operator<=>(const RayMeshSlice&) const = default;
 };
@@ -508,10 +508,17 @@ struct RayMesh {
     u64 LastUsedFrame = 0;
 };
 
+// All instances of a mesh share its first structure. Characters differ in their poses, so each takes the next one, no
+// matter which of them had it in the last frame: a character that comes or goes makes no other build its own again.
+struct RayMeshSet {
+    std::vector<RayMesh> Meshes;
+    usize TakenByCharacters = 0;
+};
+
 // The meshes rays can hit. Probe GI and reflections trace it, and it is built when either of them runs.
 struct RaySceneState {
     bool Active = false;
-    std::map<std::vector<RayMeshSlice>, RayMesh> Meshes;
+    std::map<std::vector<RayMeshSlice>, RayMeshSet> Meshes;
     std::vector<rhi::BottomLevelBuild> Builds;
     u64 GeometryRevision = 0;
     rhi::AccelerationStructureHandle TopLevel{};
