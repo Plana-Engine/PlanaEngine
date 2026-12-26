@@ -218,7 +218,7 @@ Plana의 방향도 여기에 있습니다.
 | 상태가 게임 객체의 숨은 곳에 없을 것 | 다음 틱이 읽는 상태는 컴포넌트와 게임 리소스에만 있음 (`ecs-state-placement`) |
 | 전송 시점이 분명할 것 | 고정 틱 단계가 `StateTransition`에서 끝나므로 그 뒤가 읽을 자리 |
 | 타입 정보 | `TypeDescriptor`, `FieldDescriptor`. 범위(`Range`)도 있어 비트 수를 정하는 데 쓸 수 있음 |
-| 프로세스 밖에서 쓰는 ID | `Uuid`, `World::FindEntityByUuid`, 피어별로 나눌 수 있는 `World::SetUuidNamespace` |
+| 프로세스 밖에서 쓰는 ID | `Uuid`, `World::FindEntityByUuid`, 피어별로 나눌 수 있는 `World::SetLocalPeer` |
 | 받는 쪽의 객체 생성 | 실행 중 엔티티는 프리팹으로만 만드므로 프리팹 번호와 바뀐 값이면 충분 |
 | 순간 이동 구분 | `TransformComponent::TeleportSerial`을 함께 보내면 보간을 끊을 때를 알 수 있음 |
 

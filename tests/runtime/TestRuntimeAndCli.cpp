@@ -544,7 +544,7 @@ void RecordProbeRun(ProbeWorld& World, std::string Name) {
     Probe.Ran.push_back(std::move(Name));
     Probe.SawResolvedInput = Probe.SawResolvedInput ||
         !World.GetResource<plana::gameplay::PlayerInputs>()
-             .ForPlayer(plana::gameplay::PlayerComponent{})
+             .ForPlayer(plana::gameplay::PlayerComponent{.Slot = 0u})
              .ActiveContext.IsEmpty();
     Probe.AllDeltasPositive = Probe.AllDeltasPositive && World.GetResource<plana::world::FixedTime>().DeltaSec > 0.0f;
 }
