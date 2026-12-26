@@ -187,8 +187,10 @@ enum class ExitCode : i32 {
     if (!Options.MovieDirectory.empty()) {
         return RunMovieWrite(Commands.GetRuntime(), Options);
     }
-    const bool WindowStaysOpen = Options.Mode == runtime::RuntimeMode::Window && RpcCommands.empty();
-    if (Options.GetFrames() > 0 || WindowStaysOpen) {
+    const bool HasWindow = Options.Mode == runtime::RuntimeMode::Window;
+    const bool PlaysWithOthers = Options.HostPort.has_value() || !Options.JoinAddress.empty();
+    const bool RunsUntilQuit = (HasWindow || PlaysWithOthers) && RpcCommands.empty();
+    if (Options.GetFrames() > 0 || RunsUntilQuit) {
         if (!Commands.GetRuntime().Run()) {
             Commands.KeepUnsavedEditsForNextRun();
             return ExitCode::RuntimeFailed;
