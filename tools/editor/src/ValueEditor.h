@@ -23,13 +23,14 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 class EditorShell;
 
 struct EditorValueResource {
-    static constexpr std::string_view ResourceName = "EditorValue";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
     // the number at the top of the graph.
@@ -88,7 +89,7 @@ public:
     [[nodiscard]] ValueNotice TakeNotice() {
         return std::exchange(Notice, ValueNotice{});
     }
-    [[nodiscard]] const std::optional<FieldRowSource>& GetRow() const noexcept {
+    [[nodiscard]] const std::optional<FieldRowSource>& TryGetRow() const noexcept {
         return Row;
     }
 

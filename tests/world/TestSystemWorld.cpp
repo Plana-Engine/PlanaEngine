@@ -374,7 +374,7 @@ struct NameClashComponent {
     }
 };
 struct NameClashResource {
-    static constexpr std::string_view ResourceName = "NameClash";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         return DescribeEmptyType<NameClashResource>();
     }
@@ -401,7 +401,7 @@ struct NameClashComponent {
     }
 };
 struct NameClashResource {
-    static constexpr std::string_view ResourceName = "NameClash";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         return DescribeEmptyType<NameClashResource>();
     }

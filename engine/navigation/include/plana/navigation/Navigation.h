@@ -3,7 +3,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -80,7 +79,7 @@ struct NavigationStopRequest {
 // The navigation mesh of the World. A copy shares the meshes and a running rebuild; neither is changed in place.
 class NavigationState {
 public:
-    static constexpr std::string_view ResourceName = "NavigationState";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = NavigationWriteKey;
 
     [[nodiscard]] const NavigationMesh* TryGetMesh() const noexcept {

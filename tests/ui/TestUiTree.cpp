@@ -32,7 +32,7 @@ struct OutlineItem {
 };
 
 struct OutlineResource {
-    static constexpr std::string_view ResourceName = "Outline";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<OutlineItem> Items;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

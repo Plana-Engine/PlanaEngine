@@ -30,7 +30,7 @@ using plana::operator""_id;
 namespace {
 
 struct DialogueActionsSeenResource {
-    static constexpr std::string_view ResourceName = "DialogueActionsSeen";
+    static constexpr auto OnSceneLoad = plana::world::SceneLoad::Reset;
     bool SawInventoryKeyPressed = false;
     bool SawChoice1KeyDown = false;
 

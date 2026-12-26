@@ -46,8 +46,7 @@ enum class RoundPause : u8 {
 };
 
 struct FlowEventsResource {
-    static constexpr std::string_view ResourceName = "FlowEvents";
-    static constexpr bool KeepsAcrossScenes = true;
+    static constexpr auto OnSceneLoad = world::SceneLoad::Keep;
     std::string Text;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -60,8 +59,7 @@ struct FlowEventsResource {
 };
 
 struct SlotEventsResource {
-    static constexpr std::string_view ResourceName = "SlotEvents";
-    static constexpr bool KeepsAcrossScenes = true;
+    static constexpr auto OnSceneLoad = world::SceneLoad::Keep;
     std::string Text;
     u32 SlotCount = 0;
 
@@ -76,7 +74,7 @@ struct SlotEventsResource {
 };
 
 struct RoundScoreResource {
-    static constexpr std::string_view ResourceName = "RoundScore";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Points = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

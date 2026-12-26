@@ -10,13 +10,13 @@
 //   keys     the keys the player carries (KeyTextKey), in pickup order
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/games/horror_sample/Flow.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -27,7 +27,7 @@ namespace plana::games::horror_sample {
 
 // What the HUD screen shows, written by horror_sample.update_hud while Playing.
 struct HorrorHudResource {
-    static constexpr std::string_view ResourceName = "HorrorHud";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The focused object's prompt key and where it shows; PromptShown is false when nothing is focused or a memo
     // shows.

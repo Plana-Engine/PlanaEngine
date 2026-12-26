@@ -63,7 +63,7 @@ struct AnimationPrepareOptions {
 
 // What the animation of the whole World carries to the next tick.
 struct AnimationWorldState {
-    static constexpr std::string_view ResourceName = "AnimationWorldState";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = AnimationWriteKey;
 
     // Stands while the simulation is paused.

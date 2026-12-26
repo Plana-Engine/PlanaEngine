@@ -24,7 +24,7 @@ using namespace plana;
 namespace {
 
 struct ContentResource {
-    static constexpr std::string_view ResourceName = "Content";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<std::string> Files;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -418,7 +418,7 @@ struct CountedFileItem {
 };
 
 struct CountedContentResource {
-    static constexpr std::string_view ResourceName = "CountedContent";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<CountedFileItem> Files;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

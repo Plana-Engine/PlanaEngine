@@ -140,8 +140,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles`
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
-  C++과 셰이더가 함께 쓰는 상수는 `plana/render/ShaderInterop.h`에 두고 테스트가 셰이더 쪽과 대조합니다.
-  GPU 구조체는 `engine/render/shaders/GpuTypes.slang`에 한 번만 적습니다: C++은 이 파일을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
+  C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
 - **렌더러는 월드를 모름**: `render`는 `render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
@@ -227,6 +226,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   바꾸는 길은 `Runtime::PatchTuning`·`ReplaceTuning`뿐이라 리플레이가 같은 변경을 다시 합니다.
   엔티티마다 다를 수 있는 값은 컴포넌트 필드, 종류별 값은 프리팹, 구조가 있는 데이터는 에셋입니다.
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고르면 어느 쪽이 이겼는지 따져야 합니다.
+- **씬과 레벨**: 씬(`.scene.json`)은 엔진이 저장하고 여는 단위이고, 레벨은 그중 플레이어가 한 장소로 플레이하는 씬입니다.
+  코드와 데이터의 이름은 모두 `Scene`이고, 레벨은 게임을 설명하는 글과 런처에서만 씁니다.
 - **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
   uuid는 이름에서 나오므로 같은 파일의 엔티티는 이름으로, 다른 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
   이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
@@ -317,8 +318,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `InPause`로 밝힙니다.
 - **세이브 슬롯** (`plana/gameplay/SaveGame.h`): 게임은 요청으로 저장·불러오기·삭제하고 다음 틱에 `SaveSlotResultMessage`로 결과를, `SaveSlotsResource`로 지금 있는 슬롯을 읽습니다.
   세이브 파일은 시뮬레이션 밖의 것이라, 리플레이와 되감기는 파일을 읽거나 쓰지 않고 기록된 답을 되풀이합니다.
-- **씬보다 오래 사는 데이터**: 게임 리소스는 씬마다 기본값에서 시작하고, 타입에 `KeepsAcrossScenes`를 적은 것만 게임이 씬을 불러도 남습니다.
-  Stop, 도구로 연 씬, 새로 켠 게임은 그것도 기본값으로 되돌리고, 세이브를 불러오면 저장된 값이 됩니다.
+- **씬보다 오래 사는 데이터**: 게임이 씬을 부르면 기본값으로 되돌릴지(`Reset`) 그대로 둘지(`Keep`)를 게임 리소스 타입마다 `OnSceneLoad`에 적습니다.
+  Stop, 도구로 연 씬, 새로 켠 게임은 `Keep`도 기본값으로 되돌리고, 세이브를 불러오면 저장된 값이 됩니다.
 - **씬 로딩**: 새 씬의 월드는 틱이 끝날 때 한 번에 바뀌고, 그 씬이 이름으로 가리키는 에셋은 백그라운드에서 읽습니다.
   첫 틱은 에셋을 다 읽을 때까지, 첫 화면은 그 틱이 만든 것까지 GPU에 올라갈 때까지 기다리고, 그 사이에는 틱이 하나도 돌지 않습니다.
   그래서 리플레이와 네트워크에는 로딩에 걸린 시간이 남지 않습니다.
@@ -560,7 +561,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 
-인자가 하나라도 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
+창이 있는 빌드는 창을 띄우고, `--frames`, `--render`, `--rpc`처럼 혼자 도는 실행의 옵션(`LaunchFlag::NeedsNoWindow`)이 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
 골든은 안티에일리어싱을 끈 Lavapipe 프레임이고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
 PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*`와 `GOLDEN64` 로그 줄로 남깁니다.

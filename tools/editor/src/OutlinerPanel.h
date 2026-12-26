@@ -5,7 +5,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "ShellPanel.h"
@@ -18,6 +17,7 @@
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/World.h"
 
 namespace plana::editor {
@@ -53,7 +53,7 @@ struct EditorEntityItem {
 };
 
 struct EditorOutlinerResource {
-    static constexpr std::string_view ResourceName = "EditorOutliner";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::vector<EditorEntityItem> Entities;
     std::string Search;

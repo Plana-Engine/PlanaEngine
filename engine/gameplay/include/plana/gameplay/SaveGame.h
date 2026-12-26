@@ -72,7 +72,7 @@ struct SaveSlotItem {
 
 // The save files the player has, in order of their names; the engine keeps it up to date.
 struct SaveSlotsResource {
-    static constexpr std::string_view ResourceName = "SaveSlots";
+    static constexpr bool IsEngineResource = true;
 
     std::vector<SaveSlotItem> Slots;
 

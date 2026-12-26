@@ -3,7 +3,6 @@
 #include <array>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "ShellPanel.h"
@@ -11,6 +10,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
@@ -29,7 +29,7 @@ struct EditorTimelineItem {
 };
 
 struct EditorTimelineResource {
-    static constexpr std::string_view ResourceName = "EditorTimeline";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Timeline page: the playhead's place on the ruler (0 to 1, and as a length for the line over the tracks), the
     // time shown, the string key of the line beside it, the ruler's marks, the tracks and the blocks on them (one list,
@@ -86,10 +86,11 @@ struct TimelineView {
     std::vector<TimelineTrack> Tracks;
 };
 
+enum class TimelineActionKind : u8 { Seek, ToStart, StepBack, PlayPause, StepForward, ToEnd };
+
 // What the person asked of a timeline: go to SeekSec, or one of the transport buttons.
 struct TimelineAction {
-    enum class Kind : u8 { Seek, ToStart, StepBack, PlayPause, StepForward, ToEnd };
-    Kind Action = Kind::Seek;
+    TimelineActionKind Kind = TimelineActionKind::Seek;
     f64 SeekSec = 0.0;
 };
 

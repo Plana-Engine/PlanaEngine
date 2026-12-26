@@ -20,7 +20,7 @@ using namespace plana;
 namespace {
 
 struct ProfileResource {
-    static constexpr std::string_view ResourceName = "Profile";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::string Name;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -163,14 +163,14 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
     REQUIRE(Test.Actions.size() == 1u);
     CHECK(Test.Actions.back().Action == "profile.name"_id);
     CHECK(Test.Actions.back().Text == "Mina");
-    CHECK(Test.Actions.back().Input == 0.0f);
+    CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Typed);
     CHECK_FALSE(Test.Actions.back().Item.has_value());
 
     SECTION("Enter ends editing, asks once more as done, and the game's value shows again") {
         Test.Press(ui::UiEditKey::Submit);
         CHECK_FALSE(Test.State().Editing);
         REQUIRE(Test.Actions.size() == 2u);
-        CHECK(Test.Actions.back().Input == 1.0f);
+        CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Submitted);
         CHECK(Test.Actions.back().Text == "Mina");
         Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
         Test.Update();
@@ -197,7 +197,7 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
         Test.Click(Test.Center("ok"));
         CHECK_FALSE(Test.State().Editing);
         CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
-            return Action.Action == "profile.name"_id && Action.Input == 2.0f;
+            return Action.Action == "profile.name"_id && Action.Value.TextEdit == core::UiTextEdit::Left;
         }));
         CHECK_FALSE(Test.Type("x").TextEditing);
         CHECK(Test.Text() == "Mina");
@@ -216,7 +216,7 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
         CHECK_FALSE(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused).IsValid());
         CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style == "text_input"_id);
         CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
-            return Action.Action == "profile.name"_id && Action.Input == 2.0f;
+            return Action.Action == "profile.name"_id && Action.Value.TextEdit == core::UiTextEdit::Left;
         }));
     }
 
@@ -367,14 +367,14 @@ TEST_CASE("Leaving an unfinished syllable keeps it where it was typed", "[ui][te
         CHECK(Used.CompositionCommitted);
         CHECK_FALSE(Used.TextEditing);
         CHECK(std::ranges::any_of(Test.Actions, [](const ui::UiRequestedAction& Action) {
-            return Action.Input == 2.0f && Action.Text == "가나다";
+            return Action.Value.TextEdit == core::UiTextEdit::Left && Action.Text == "가나다";
         }));
     }
 
     SECTION("Enter sends the syllable too") {
         Test.Input(ui::UiInput{.ComposingText = "가", .Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
         REQUIRE_FALSE(Test.Actions.empty());
-        CHECK(Test.Actions.back().Input == 1.0f);
+        CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Submitted);
         CHECK(Test.Actions.back().Text == "가나다");
     }
 }
@@ -462,7 +462,7 @@ TEST_CASE("A text input that empties on submit goes on typing", "[ui][text_input
     const ui::UiInputResult Sent = Test.Press(ui::UiEditKey::Submit);
     CHECK(Sent.TextEditing);
     REQUIRE(Test.Actions.size() == 1u);
-    CHECK(Test.Actions[0].Input == ui::TextInputSubmitted);
+    CHECK(Test.Actions[0].Value.TextEdit == core::UiTextEdit::Submitted);
     CHECK(Test.Actions[0].Text == "hello");
     CHECK(Test.Text().empty());
     CHECK(Test.State().Editing);
@@ -619,7 +619,7 @@ TEST_CASE("Tab goes on in the next text field beside it and Shift+Tab back", "[u
         Test.Input({.Edits = {ui::UiEdit{.Text = "1"}, ui::UiEdit{.Key = ui::UiEditKey::NextField}}});
     CHECK(Tabbed.TextEditing);
     CHECK(Test.Actions.back().Text == "1");
-    CHECK(Test.Actions.back().Input == ui::TextInputLeft);
+    CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Left);
     CHECK_FALSE(IsEdited("x"));
     CHECK(IsEdited("y"));
 
@@ -690,12 +690,12 @@ TEST_CASE("A multi-line text input starts new lines and moves between them", "[u
     Test.Actions.clear();
     Test.Press(ui::UiEditKey::Up);
     REQUIRE(Test.Actions.size() == 1u);
-    CHECK(Test.Actions.back().Input == ui::TextInputAbove);
+    CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Above);
     Test.Press(ui::UiEditKey::Down);
     CHECK(Test.State().CaretByte == 4u);
     Test.Press(ui::UiEditKey::Down);
     Test.Press(ui::UiEditKey::Down);
-    CHECK(Test.Actions.back().Input == ui::TextInputBelow);
+    CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Below);
 }
 
 TEST_CASE("A read-only text input lets its text be selected and copied only", "[ui][text_input]") {

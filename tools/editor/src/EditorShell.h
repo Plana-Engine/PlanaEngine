@@ -27,6 +27,7 @@
 #include "plana/core/UiDrawList.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -58,7 +59,7 @@ struct ShellMenuRow {
 
 // What shell.ui.json shows; EditorSession rewrites it every frame. What a panel shows is in the panel's header.
 struct EditorShellResource {
-    static constexpr std::string_view ResourceName = "EditorShell";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The menu bar's menus (File, Edit, Create, View, Window, Help), their submenus and the Main Toolbar's play
     // options.

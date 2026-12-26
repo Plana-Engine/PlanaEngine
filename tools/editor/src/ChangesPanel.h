@@ -3,7 +3,6 @@
 #include <array>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "PanelRows.h"
@@ -15,13 +14,14 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 struct EditorContext;
 
 struct EditorChangesResource {
-    static constexpr std::string_view ResourceName = "EditorChanges";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Changes: the tab's label with the count, and one row per entity, tuning, material and particle effect not saved
     // yet (Label its name, Value what changed, Third who did). None greys out Save All and Discard All.

@@ -34,7 +34,7 @@ struct BumpMessage {
 };
 
 struct StepClock {
-    static constexpr std::string_view ResourceName = "StepClock";
+    static constexpr bool IsEngineResource = true;
     plana::u64 Ticks = 0;
     plana::f64 ElapsedSec = 0.0;
 };

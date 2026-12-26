@@ -55,7 +55,7 @@ struct BurningComponent {
 };
 
 struct ScoreResource {
-    static constexpr std::string_view ResourceName = "Score";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Wave = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

@@ -33,7 +33,7 @@ struct ValueItem {
 };
 
 struct ValuesResource {
-    static constexpr std::string_view ResourceName = "Values";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<ValueItem> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -137,7 +137,7 @@ TEST_CASE("Typed text stays with its item when rows come before it", "[ui][list]
     Test.Rows().insert(Test.Rows().begin(), {.Key = "reset", .Value = "Reset"});
     Test.Update();
     Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
-    CHECK(Test.Actions.back().Input == ui::TextInputSubmitted);
+    CHECK(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Submitted);
     CHECK(Test.Actions.back().Item == 2u);
     CHECK(Test.Actions.back().Text.contains('x'));
 }
@@ -151,7 +151,7 @@ TEST_CASE("Typed text outlives its row being scrolled out of view", "[ui][list][
     Test.Update();
     Test.Update();
     Test.Input(ui::UiInput{.Edits = {ui::UiEdit{.Key = ui::UiEditKey::Submit}}});
-    REQUIRE(Test.Actions.back().Input == ui::TextInputSubmitted);
+    REQUIRE(Test.Actions.back().Value.TextEdit == core::UiTextEdit::Submitted);
     CHECK(Test.Actions.back().Item == 1u);
     CHECK(Test.Actions.back().Text.contains('x'));
 }

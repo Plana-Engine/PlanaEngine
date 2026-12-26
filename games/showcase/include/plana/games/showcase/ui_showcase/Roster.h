@@ -4,7 +4,6 @@
 // voice lines. A hero is an entity, so a new one needs no code. RosterStage.h moves the camera and the faces.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Angle.h"
@@ -12,6 +11,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -163,7 +163,7 @@ struct RosterLineItem {
 };
 
 struct RosterResource {
-    static constexpr std::string_view ResourceName = "Roster";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     bool Open = false;
     u32 Hero = 0;

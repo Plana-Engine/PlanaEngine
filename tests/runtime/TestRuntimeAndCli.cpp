@@ -515,7 +515,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 namespace {
 
 struct StageOrderProbeResource {
-    static constexpr std::string_view ResourceName = "StageOrderProbe";
+    static constexpr auto OnSceneLoad = plana::world::SceneLoad::Reset;
     std::vector<std::string> Ran;
     bool AllDeltasPositive = true;
     bool SawResolvedInput = false;
