@@ -176,7 +176,7 @@ void Renderer::ImplState::RecordViewCulling(
             interop::IndirectViewSkyCover,
             interop::IndirectViewShadedSkyCover,
             Planes,
-            interop::CullFilterShadowCasters | interop::CullFilterStaticOnly | interop::CullFilterWithGlass
+            interop::CullFilterShadowCasters | interop::CullFilterStaticOnly | interop::CullFilterStopsRain
         );
     }
 

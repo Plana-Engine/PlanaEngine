@@ -125,6 +125,9 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     Out.DetailUvScale = Look.DetailUvScale;
     Out.DetailNormalScale = Look.DetailNormalScale;
     Out.ReliefDepthM = Look.ReliefDepthM;
+    Out.WindBend = Look.WindBend;
+    Out.WindFlutterM = Look.WindFlutterM;
+    Out.Translucency = Look.Translucency;
 }
 
 }  // namespace
@@ -182,6 +185,19 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
                 "How far the surface sinks where the albedo's alpha is 0; alpha 1 lies on the mesh. Brick ~ 0.01, 0 = "
                 "flat"
             )
+            .Field("WindBend", &MaterialLook::WindBend)
+            .AtLeast(0.0)
+            .Describe(
+                "How many meters the top of a plant 1 m tall leans in a wind of 10 m/s; it grows with the square of "
+                "the "
+                "height. Grass ~ 1.5, a tree ~ 0.01, 0 = stiff"
+            )
+            .Field("WindFlutterM", &MaterialLook::WindFlutterM)
+            .AtLeast(0.0)
+            .Describe("How far leaves tremble in a wind of 10 m/s, in meters. Grass ~ 0.01")
+            .Field("Translucency", &MaterialLook::Translucency)
+            .Range(0.0, 1.0)
+            .Describe("LitPbr: how much of the light on one side of a leaf shines out of the other. Leaves ~ 0.5")
             .Build();
     return Descriptor;
 }
@@ -225,6 +241,9 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .DetailUvScale = Description.DetailUvScale,
         .DetailNormalScale = Description.DetailNormalScale,
         .ReliefDepthM = Description.ReliefDepthM,
+        .WindBend = Description.WindBend,
+        .WindFlutterM = Description.WindFlutterM,
+        .Translucency = Description.Translucency,
     };
 }
 

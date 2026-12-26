@@ -157,6 +157,10 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 "Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in "
                 "engine://primitives/<shape>"
             )
+            .Field("TerrainAssetPath", &ColliderComponent::TerrainAssetPath)
+            .Describe(
+                "Terrain for the Terrain shape, cooked from a .terrain.json; the entity's Terrain component draws it"
+            )
             .Field("Enabled", &ColliderComponent::Enabled)
             .Describe("Enable collision shape")
             .Build();

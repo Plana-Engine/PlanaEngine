@@ -149,6 +149,26 @@ void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Glob
     Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
 }
 
+void Renderer::ImplState::BlowWind(GpuSceneGlobals& Globals) {
+    const RenderWind& Blowing = ActiveScene.Wind;
+    const WindState Previous = Wind;
+    // Added up from frame to frame, so that a change of the wind does not move the gusts that are under way.
+    const auto Carry = [&](f32 TravelM, f32 VelocityMps) {
+        constexpr auto PeriodM = static_cast<f32>(interop::WorldPatternPeriodM);
+        return std::remainder(TravelM + VelocityMps * (Blowing.TimeSec - Previous.TimeSec), PeriodM);
+    };
+    Wind.TravelM = {
+        Carry(Previous.TravelM.x, Blowing.VelocityMps.x),
+        Carry(Previous.TravelM.y, Blowing.VelocityMps.y),
+    };
+    Wind.TimeSec = Blowing.TimeSec;
+    const WindState& Before = CameraHistory.HasPreviousCamera ? Previous : Wind;
+    Globals.WindVelocityMps = Blowing.VelocityMps;
+    Globals.WindGustStrength = Blowing.Gustiness;
+    Globals.WindSec = {Wind.TimeSec, Before.TimeSec};
+    Globals.WindTravelM = core::Vec4{Wind.TravelM, Before.TravelM};
+}
+
 void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
@@ -192,6 +212,8 @@ void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGloba
     Globals.IndexBufferBindless = AssetCache.GetIndexBuffer().GetIndexForGpuTable();
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBuffer().GetIndexForGpuTable();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBuffer().GetIndexForGpuTable();
+    Globals.MeshCopyBufferBindless = AssetCache.GetMeshCopyBuffer().GetIndexForGpuTable();
+    Globals.RaysMissCasters = F.CopiesCastShadows ? 1u : 0u;
     Globals.InstanceBufferBindless = FrameBuffers.InstanceBuffers[F.RingSlot].GetIndexForGpuTable();
     Globals.DeformedVertexBufferBindless = Deform.DeformedVertexBuffer.GetIndexForGpuTable();
 }
@@ -353,6 +375,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
 
     GpuSceneGlobals Globals{};
     FillCameraGlobals(F, Globals);
+    BlowWind(Globals);
     FillEnvironmentGlobals(F, Globals);
     FillGeometryGlobals(F, Globals);
     FillToonGlobals(F, Globals);
@@ -388,6 +411,7 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
     Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
     Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
     Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    Builder.ReadBuffer(AssetCache.GetMeshCopyBuffer());
     if (F.DeformedVertexCount > 0u) {
         Builder.ReadBuffer(Deform.DeformedVertexBuffer);
     }
@@ -413,8 +437,10 @@ ShadowPushConstants Renderer::ImplState::ReadShadowGeometry(const FrameState& F,
     Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
     ShadowPushConstants Push{};
     Push.InstanceBufferBindless = Builder.ReadBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
-    Push.MaterialBufferBindless = Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
-    Push.ExtraVertexBufferBindless = Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    Push.GlobalsBufferBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
+    Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    Builder.ReadBuffer(AssetCache.GetMeshCopyBuffer());
     return Push;
 }
 

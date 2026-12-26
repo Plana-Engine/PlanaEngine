@@ -57,6 +57,7 @@ function(plana_configure_test_sources TARGET)
         PUBLIC
             plana::compiler_options
             Catch2::Catch2WithMain
+            lodepng
             plana::core
             plana::net
             plana::platform

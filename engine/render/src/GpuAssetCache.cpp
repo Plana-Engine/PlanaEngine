@@ -226,7 +226,7 @@ bool GpuAssetCache::Initialize(
 
     const bool BuffersCreated = Impl->VertexArena.Create(InDevice) && Impl->IndexArena.Create(InDevice) &&
         Impl->ExtraVertexArena.Create(InDevice) && Impl->SkinVertexArena.Create(InDevice) &&
-        Impl->MorphDeltaArena.Create(InDevice) && Impl->CreateMaterialBuffer();
+        Impl->MorphDeltaArena.Create(InDevice) && Impl->MeshCopyArena.Create(InDevice) && Impl->CreateMaterialBuffer();
     if (!BuffersCreated || !Impl->UploadProceduralGeometry()) {
         PLANA_LOG_ERROR("The GPU asset cache could not create its buffers");
         Shutdown();
@@ -273,7 +273,8 @@ void GpuAssetCache::Shutdown() {
           &Impl->IndexArena,
           &Impl->ExtraVertexArena,
           &Impl->SkinVertexArena,
-          &Impl->MorphDeltaArena}) {
+          &Impl->MorphDeltaArena,
+          &Impl->MeshCopyArena}) {
         Arena->Destroy(Device);
     }
     Impl->MaterialBuffer.Destroy(Device);
@@ -289,6 +290,7 @@ void GpuAssetCache::BeginFrameUploads() {
     Impl->FrameUploadedBytes = 0;
     Impl->AssetsLeft = false;
     ++Impl->FrameNumber;
+    Impl->RetireUnheldMeshCopies();
     Impl->FreeRetiredArenaRanges();
 }
 
@@ -374,6 +376,10 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
         return true;
     });
     return Released;
+}
+
+GraphBuffer& GpuAssetCache::GetMeshCopyBuffer() noexcept {
+    return Impl->MeshCopyArena.GetBuffer();
 }
 
 GraphBuffer& GpuAssetCache::GetVertexBuffer() noexcept {

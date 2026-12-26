@@ -35,6 +35,7 @@ enum class AssetPathKind : u8 {
     Sequence,
     WaterFlow,
     SeaShore,
+    Terrain,
 };
 
 // A path written out in the source: the compiler refuses text made at run time.
@@ -114,6 +115,7 @@ using UiScreenPath = AssetPath<AssetPathKind::UiScreen>;
 using SequencePath = AssetPath<AssetPathKind::Sequence>;
 using WaterFlowPath = AssetPath<AssetPathKind::WaterFlow>;
 using SeaShorePath = AssetPath<AssetPathKind::SeaShore>;
+using TerrainPath = AssetPath<AssetPathKind::Terrain>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
@@ -127,6 +129,10 @@ inline constexpr std::string_view ParticleEffectFileSuffix = ".particle.json";
 inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
 inline constexpr std::string_view WaterFlowFileSuffix = ".water.json";
 inline constexpr std::string_view SeaShoreFileSuffix = ".shore.json";
+inline constexpr std::string_view TerrainFileSuffix = ".terrain.json";
+// The images beside a .terrain.json that hold its heights and its layer weights.
+inline constexpr std::string_view TerrainHeightsSuffix = ".terrain.heights.png";
+inline constexpr std::string_view TerrainLayersSuffix = ".terrain.layers.png";
 inline constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 
 [[nodiscard]] constexpr bool IsEditorUiPath(std::string_view Path) noexcept {

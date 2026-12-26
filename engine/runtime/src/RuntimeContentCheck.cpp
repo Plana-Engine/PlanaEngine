@@ -82,12 +82,13 @@ template <typename FormatTraits>
 // plana_cooker reads or writes the cooker's files and stops the build at a wrong one. The Editor alone knows the types
 // its screens bind, and playtest_run's tools exist only in the agent library.
 [[nodiscard]] bool IsReadElsewhere(std::string_view Path) {
-    constexpr std::array<std::string_view, 6> Suffixes = {
+    constexpr std::array<std::string_view, 7> Suffixes = {
         ".material.json",
         ".cook.json",
         ".avatar.json",
         core::WaterFlowFileSuffix,
         core::SeaShoreFileSuffix,
+        core::TerrainFileSuffix,
         core::PlaytestFileSuffix,
     };
     return Path.contains("://cooked/") || Path.starts_with(core::EditorUiPathPrefix) ||

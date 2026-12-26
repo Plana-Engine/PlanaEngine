@@ -116,8 +116,8 @@ TEST_CASE("Slang and C++ lay out the shared GPU structs alike", "[render][guardr
 
     for (const BufferStruct& Cpp : {
              PLANA_BUFFER_STRUCT("SceneGlobalsBuffers", GpuSceneGlobals, CloudColor),
-             PLANA_BUFFER_STRUCT("InstanceBuffers", GpuInstanceData, ShaderParams),
-             PLANA_BUFFER_STRUCT("MaterialBuffers", GpuMaterialData, Reserved2),
+             PLANA_BUFFER_STRUCT("InstanceBuffers", GpuInstanceData, CopyLocalModel),
+             PLANA_BUFFER_STRUCT("MaterialBuffers", GpuMaterialData, LayerMaterials),
              PLANA_BUFFER_STRUCT("LocalLightBuffers", GpuLocalLight, RectSizeAndSource),
              PLANA_BUFFER_STRUCT("DecalBuffers", GpuDecal, Params),
              PLANA_BUFFER_STRUCT("LocalShadowBuffers", GpuLocalShadow, AtlasRect),

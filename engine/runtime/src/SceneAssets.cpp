@@ -79,6 +79,9 @@ void SceneAssets::Add(std::string_view Path) {
         case asset::AssetKind::Animation:
             Loading.emplace_back(Assets.LoadAnimationAsync(Path));
             return;
+        case asset::AssetKind::Terrain:
+            Loading.emplace_back(Assets.LoadTerrainAsync(Path));
+            return;
         case asset::AssetKind::Unknown:
         case asset::AssetKind::Environment:
         case asset::AssetKind::Audio:

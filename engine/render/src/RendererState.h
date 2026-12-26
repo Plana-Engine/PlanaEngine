@@ -52,6 +52,7 @@ struct Renderer::ImplState {
     ParticleGpuState Particles{};
 
     WaterRippleState Ripples{};
+    WindState Wind{};
 
     WeatherState Weather{};
 
@@ -270,12 +271,15 @@ struct Renderer::ImplState {
     [[nodiscard]] bool ClearStatsBuffer(GraphBuffer& Buffer, usize WordCount, const char* Name);
 
     struct PreparedObject;
+    struct DrawnCopies;
     void AppendObjectInstances(FrameState& F, usize ObjectIndex);
+    void AppendObjectSlices(FrameState& F, PreparedObject& Prepared, std::span<const GpuSubmeshDrawSlice> Slices);
     void AppendSliceInstance(
         FrameState& F,
         PreparedObject& Prepared,
         const GpuSubmeshDrawSlice& Slice,
-        usize SliceIndex
+        usize SliceIndex,
+        const DrawnCopies& Drawn
     );
     void AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const;
     [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
@@ -328,6 +332,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadBonePalettes(const FrameState& F);
     [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
     void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
+    void BlowWind(GpuSceneGlobals& Globals);
     void FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
     void FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals);
     void FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
