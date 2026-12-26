@@ -174,6 +174,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
             VolumetricPushConstants Push = Shared;
             ReadShadowMaps(F, Builder);
             ReadSkyCover(Builder);
+            ReadProbeGi(Builder);
             Push.RawBindless = Builder.WriteBuffer(VolumetricFog.FogRaw);
             return Push;
         }

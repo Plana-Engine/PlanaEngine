@@ -18,6 +18,7 @@ import PbrCommon;
 #include "PointShadows.slang"
 #include "SkyLight.slang"
 #include "WeatherSurface.slang"
+#include "ProbeGi.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -131,7 +132,7 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
-// The light of the sky that reaches the fog from all around, on average.
+// The light of the sky that reaches the fog from all around, on average, where no probes know better.
 float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
     if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
         return Fog.AmbientAndJitter.rgb;
@@ -159,13 +160,14 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
-    float3 Lighting = SkyLightInFog(Globals, Fog);
+    const GiLightInAir Air = SampleGiLightInAir(Globals, P);
+    float3 DirectLight = float3(0.0, 0.0, 0.0);
 
     float3 SunL = normalize(Globals.DirectionToSunAndIntensity.xyz);
     float SunScale = Fog.LightScales.x * Globals.DirectionToSunAndIntensity.w;
     if (SunScale > 0.0) {
         float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunScale;
-        Lighting +=
+        DirectLight +=
             SunRadiance * PhaseHenyeyGreenstein(dot(SunL, RayDirection), G) * SampleSunShadowAtPoint(Globals, P);
     }
 
@@ -185,17 +187,18 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
                 continue;
             }
             Radiance *= Light.SpotParams.z * Fog.LightScales.y * SampleLocalShadowAtPoint(Globals, Light, P);
-            Lighting += Radiance * PhaseHenyeyGreenstein(dot(L, RayDirection), G);
+            DirectLight += Radiance * PhaseHenyeyGreenstein(dot(L, RayDirection), G);
         }
     }
 
-    float4 Current = float4(Lighting * Fog.AlbedoAndDensity.rgb * Density, Density);
+    const float3 FogLight = DirectLight + Air.Light + SkyLightInFog(Globals, Fog) * Air.OutsideShare;
+    float4 Current = float4(FogLight * Fog.AlbedoAndDensity.rgb * Density, Density);
     const float2 Weather = WeatherDensityAt(Globals, Fog, P);
     if (Weather.x > 0.0) {
-        // Little light of the sky comes into the middle of a bank.
-        const float3 FromSky = AverageSkyLight(Globals) * lerp(1.25, 0.8, 0.5 * Weather.y);
-        const float3 WeatherLight = Lighting - SkyLightInFog(Globals, Fog) + FromSky;
-        Current += float4(WeatherLight * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * Weather.x;
+        // Little light from around comes into the middle of a bank.
+        const float3 FromAround =
+            (Air.Light + AverageSkyLight(Globals) * Air.OutsideShare) * lerp(1.25, 0.8, 0.5 * Weather.y);
+        Current += float4((DirectLight + FromAround) * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * Weather.x;
     }
     if (!all(isfinite(Current))) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
