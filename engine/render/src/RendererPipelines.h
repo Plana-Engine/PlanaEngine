@@ -30,6 +30,7 @@ struct RendererShaders {
     rhi::ShaderHandle SkyTableFs{};
     rhi::ShaderHandle AirTableFs{};
     rhi::ShaderHandle SkyCubeFs{};
+    rhi::ShaderHandle CloudNoiseFs{};
     rhi::ShaderHandle PbrVs{};
     rhi::ShaderHandle PbrFs{};
     rhi::ShaderHandle PbrWithoutToonFs{};
@@ -148,6 +149,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle SkyTablePipeline{};
     rhi::GraphicsPipelineHandle AirTablePipeline{};
     rhi::GraphicsPipelineHandle SkyCubePipeline{};
+    rhi::GraphicsPipelineHandle CloudNoisePipeline{};
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};
