@@ -172,7 +172,7 @@ TEST_CASE(
     StepUntilFeetStill(Session, 3.0);
     const anim::FootPlacementRuntimeComponent& Foot = Session.PlayerFootPlacement();
     CHECK(Foot.Active);
-    CHECK(std::abs(Foot.LeftFootTargetModelM.y - Foot.RightFootTargetModelM.y) > 0.03f);
+    CHECK(std::abs(Foot.LeftFootGroundModelM.y - Foot.RightFootGroundModelM.y) > 0.03f);
     CHECK(Foot.PelvisHeightOffsetM < -0.01f);
     CheckFootOnSlope(Session, asset::HumanoidBoneId::LeftFoot, asset::HumanoidBoneId::LeftToes);
     CheckFootOnSlope(Session, asset::HumanoidBoneId::RightFoot, asset::HumanoidBoneId::RightToes);

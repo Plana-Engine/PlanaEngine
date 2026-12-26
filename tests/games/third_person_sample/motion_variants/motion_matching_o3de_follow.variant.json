@@ -20,23 +20,6 @@
       "sprint_speed_mps": 3.7,
       "turn_speed_deg_per_sec": 110,
       "walk_speed_mps": 1.25
-    },
-    "FootLock": {
-      "full_swing_speed_ratio": 1.4,
-      "settle_step_distance_m": 0.12
-    },
-    "FootPlacement": {
-      "slope_half_life_sec": 0.001
-    },
-    "LandingAbsorption": {
-      "recover_half_life_sec": 0.09,
-      "running_scale": 0.7
-    },
-    "LocomotionLean": {
-      "enabled": false
-    },
-    "StrideWarping": {
-      "enabled": false
     }
   },
   "title": "Motion matching, the clip moves the capsule"

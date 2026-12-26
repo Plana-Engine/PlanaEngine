@@ -37,6 +37,10 @@ inline constexpr std::array<std::string_view, 4> ModelExtensions{".gltf", ".glb"
 // <file>.cook.json beside a model or an image: what its cook needs that the file does not say.
 [[nodiscard]] std::filesystem::path SidecarPathOf(std::filesystem::path Source);
 
+// Nothing when Source has no sidecar. Fails when a sidecar in its folder is named after no file, since no cook reads
+// it.
+[[nodiscard]] core::Result<std::optional<std::string>> ReadSidecarOf(const std::filesystem::path& Source);
+
 [[nodiscard]] std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex);
 
 [[nodiscard]] std::string CookedFileName(const core::Uuid& ContentHash);

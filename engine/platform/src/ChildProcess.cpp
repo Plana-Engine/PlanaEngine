@@ -302,6 +302,7 @@ struct ChildProcess::ImplState {
         }
         CloseHandleIfValid(OutputRead);
         CloseHandleIfValid(ErrorRead);
+        WaitForSingleObject(Process, INFINITE);
         CloseHandleIfValid(Process);
         CloseHandleIfValid(Job);
         Started = false;
