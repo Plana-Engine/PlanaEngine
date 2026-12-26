@@ -122,6 +122,18 @@ constexpr std::array WrongFiles = {
     WrongFile{.Path = "notes.json", .Text = "{}", .Problem = "nothing in the engine reads this file"},
 };
 
+void CheckAllContent(const runtime::RuntimeConfig& Config, gameplay::IGameModule* Module) {
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config, Module));
+    agent::EditorCommandRegistry Commands(Engine);
+    for (const runtime::ContentProblem& Problem : Commands.CheckContent().Problems) {
+        FAIL_CHECK(
+            (Module != nullptr ? Module->GetName() : "tests/content") << ": " << Problem.Path << ": " << Problem.Message
+        );
+    }
+    Engine.Shutdown();
+}
+
 }  // namespace
 
 TEST_CASE("content_check names every wrong JSON file with its field, and keeps the right ones", "[agent][content]") {
@@ -164,14 +176,9 @@ TEST_CASE("content_check names every wrong JSON file with its field, and keeps t
 
 TEST_CASE("Every JSON file of the engine and of every game passes content_check", "[games][content]") {
     const test::ScopedConsoleSilence Silence;
+    const runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-content");
     for (const std::unique_ptr<gameplay::IGameModule>& Module : games::CreateAllGameModules()) {
-        runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-content");
-        runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config, Module.get()));
-        agent::EditorCommandRegistry Commands(Engine);
-        for (const runtime::ContentProblem& Problem : Commands.CheckContent().Problems) {
-            FAIL_CHECK(Module->GetName() << ": " << Problem.Path << ": " << Problem.Message);
-        }
-        Engine.Shutdown();
+        CheckAllContent(Config, Module.get());
     }
+    CheckAllContent(test::InTestGame(Config), nullptr);
 }
