@@ -1,0 +1,11 @@
+Weather sounds, made from recordings that their authors released under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/) on OpenGameArt.org:
+
+rain.wav, downpour.wav         "Rain (Loopable)", files 3 and 2
+                               https://opengameart.org/content/rain-loopable
+wind.wav                       "Storm Arwen 2022" by Tsorthan Grove
+                               https://opengameart.org/content/storm-arwen-2022
+thunder_near.wav,              "Rain + Long Thunder" by WuxiaScrub
+thunder_far.wav                https://opengameart.org/content/rain-long-thunder
+
+Changed for PlanaEngine: cut, leveled and joined into seamless loops; thunder_far.wav is slowed down and muffled.

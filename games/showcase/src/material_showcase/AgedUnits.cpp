@@ -6,7 +6,7 @@
 
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/UiAction.h"
-#include "plana/games/showcase/material_showcase/UnitCamera.h"
+#include "plana/games/showcase/ViewCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Time.h"
 
@@ -15,15 +15,14 @@ namespace plana::games::showcase {
 namespace {
 
 constexpr core::StringId ChooseUnitAction = "material_showcase.choose_unit"_id;
-constexpr core::StringId ChooseViewAction = "material_showcase.choose_view"_id;
 constexpr core::StringId WetnessAction = "material_showcase.set_wetness"_id;
 constexpr core::StringId DirtAction = "material_showcase.set_dirt"_id;
 constexpr core::StringId WearAction = "material_showcase.set_wear"_id;
 constexpr core::StringId ResetAction = "material_showcase.reset_unit"_id;
 
 using ChooseUnitWorld = gameplay::GameWorld<
-    world::Reads<gameplay::UiActionMessage, UnitCameraComponent, world::TransformComponent>,
-    world::Writes<AgedUnitsResource, AgedUnitComponent>>;
+    world::Reads<gameplay::UiActionMessage, world::TransformComponent>,
+    world::Writes<AgedUnitsResource, AgedUnitComponent, ViewCameraResource>>;
 using AgeUnitsWorld = gameplay::GameWorld<
     world::Reads<world::ChildOfComponent, world::FixedTime>,
     world::Writes<AgedUnitComponent, world::MaterialOverrideComponent>>;
@@ -41,13 +40,17 @@ std::vector<world::EntityId> SortedUnits(ChooseUnitWorld& World) {
     return Units;
 }
 
-void ApplyAction(AgedUnitsResource& Shown, AgedUnitComponent& Chosen, const gameplay::UiActionMessage& Message) {
+void ApplyAction(
+    AgedUnitsResource& Shown,
+    ViewCameraResource& Film,
+    AgedUnitComponent& Chosen,
+    const gameplay::UiActionMessage& Message
+) {
     if (Message.Action == ChooseUnitAction && Message.Item && *Message.Item < Shown.Units.size()) {
         Shown.Unit = *Message.Item;
-        Shown.View = std::max(Shown.View, 1u);
+        Film.View = std::max(Film.View, 1u);
         ++Shown.Changes;
-    } else if (Message.Action == ChooseViewAction && Message.Item && *Message.Item < Shown.Views.size()) {
-        Shown.View = *Message.Item;
+    } else if (Message.Action == ChooseViewAction) {
         ++Shown.Changes;
     } else if (Message.Action == WetnessAction) {
         Chosen.Goal.x = 0.01f * Message.Input;
@@ -64,9 +67,9 @@ void DescribeUnits(
     ChooseUnitWorld& World,
     AgedUnitsResource& Shown,
     const std::vector<world::EntityId>& Units,
-    const std::vector<UnitView>& Views
+    u32 View
 ) {
-    Shown.ShowsRow = Shown.View == 0;
+    Shown.ShowsRow = View == 0;
     Shown.ShowsUnit = !Shown.ShowsRow;
     Shown.Units.clear();
     for (const world::EntityId Entity : Units) {
@@ -80,15 +83,6 @@ void DescribeUnits(
             }
         );
     }
-    Shown.Views.clear();
-    for (const UnitView& View : Views) {
-        Shown.Views.push_back(
-            UnitViewItem{
-                .NameKey = std::format("unit_view.{}", View.Name.GetText()),
-                .Current = Shown.Views.size() == Shown.View,
-            }
-        );
-    }
     const AgedUnitComponent& Chosen = World.Get<AgedUnitComponent>(Units[Shown.Unit]);
     Shown.TitleKey = Shown.ShowsRow ? "material_showcase.row_title" : Shown.Units[Shown.Unit].NameKey;
     Shown.NoteKey = std::format("{}.note", Shown.TitleKey);
@@ -98,9 +92,8 @@ void DescribeUnits(
 }
 
 void ChooseUnit(ChooseUnitWorld& World) {
-    const world::EntityId Camera = World.Find<UnitCameraComponent>();
     const std::vector<world::EntityId> Units = SortedUnits(World);
-    if (!Camera.IsValid() || Units.empty()) {
+    if (Units.empty()) {
         return;
     }
     for (const world::EntityId Entity : Units) {
@@ -112,10 +105,15 @@ void ChooseUnit(ChooseUnitWorld& World) {
         }
     }
     AgedUnitsResource& Shown = World.GetResource<AgedUnitsResource>();
+    ViewCameraResource& Film = World.GetResource<ViewCameraResource>();
     for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
-        ApplyAction(Shown, World.Get<AgedUnitComponent>(Units[Shown.Unit]), Message);
+        ApplyAction(Shown, Film, World.Get<AgedUnitComponent>(Units[Shown.Unit]), Message);
     }
-    DescribeUnits(World, Shown, Units, World.Get<UnitCameraComponent>(Camera).Views);
+    DescribeUnits(World, Shown, Units, Film.View);
+    // The first view shows the whole row, the others are the same for each unit, so that they compare the same spot.
+    Film.Origin = Shown.ShowsRow
+        ? core::Vec3{0.0f, 0.0f, 0.0f}
+        : World.Get<world::TransformComponent>(Units[Shown.Unit]).Position.ToCameraRelative({});
 }
 
 void AgeUnits(AgeUnitsWorld& World) {
@@ -169,21 +167,10 @@ const core::TypeDescriptor& AgedUnitItem::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& UnitViewItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<UnitViewItem>("Material showcase: a view to pick")
-                                                       .Field("NameKey", &UnitViewItem::NameKey)
-                                                       .Field("Current", &UnitViewItem::Current)
-                                                       .Build();
-    return Descriptor;
-}
-
 const core::TypeDescriptor& AgedUnitsResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<AgedUnitsResource>("Material showcase: the chosen unit and view")
             .Field("Unit", &AgedUnitsResource::Unit)
-            .ReadOnlyNotSaved()
-            .Field("View", &AgedUnitsResource::View)
-            .Describe("0 shows the whole row")
             .ReadOnlyNotSaved()
             .Field("ShowsRow", &AgedUnitsResource::ShowsRow)
             .ReadOnlyNotSaved()
@@ -207,8 +194,6 @@ const core::TypeDescriptor& AgedUnitsResource::DescribeType() {
             .ReadOnlyNotSaved()
             .Field("Units", &AgedUnitsResource::Units)
             .ReadOnlyNotSaved()
-            .Field("Views", &AgedUnitsResource::Views)
-            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -217,7 +202,6 @@ void RegisterAgedUnitsComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<AgedUnitComponent>();
     Components.RegisterGameResource<AgedUnitsResource>();
     Components.RegisterUiAction(ChooseUnitAction.GetText());
-    Components.RegisterUiAction(ChooseViewAction.GetText());
     Components.RegisterUiAction(WetnessAction.GetText());
     Components.RegisterUiAction(DirtAction.GetText());
     Components.RegisterUiAction(WearAction.GetText());
@@ -225,7 +209,10 @@ void RegisterAgedUnitsComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 void RegisterAgedUnitsSystems(gameplay::GameSystemRegistrar& Systems) {
-    Systems.Add({.Name = "showcase.choose_unit", .Stage = world::SystemStage::Gameplay}, ChooseUnit);
+    Systems.Add(
+        {.Name = "showcase.choose_unit", .Stage = world::SystemStage::Gameplay, .After = {"showcase.choose_view"}},
+        ChooseUnit
+    );
     Systems.Add(
         {.Name = "showcase.age_units", .Stage = world::SystemStage::Gameplay, .After = {"showcase.choose_unit"}},
         AgeUnits

@@ -196,7 +196,7 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
             .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, OwnerDecides)
             .Field("IsLaunched", &CharacterControllerRuntimeComponent::IsLaunched)
             .Describe("Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it")
-            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps)
+            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps, OwnerDecides)
             .Build();
     return Descriptor;
 }
@@ -621,19 +621,6 @@ void EndRecoveryWithRagdoll(
     }
 }
 
-// Others still bump into a character that another machine steers.
-void FollowRemoteCharacter(
-    CharacterStepWorld& TargetWorld,
-    JoltSimulationState& Sim,
-    TrackedCharacterRecord& Record,
-    const CharacterControllerRuntimeComponent& CharacterRun
-) {
-    Record.AppliedCrouchShape = CharacterRun.UsingCrouchShape;
-    SyncCharacterPresence(Sim, Record, ControllerMovesEntity(TargetWorld, Record.Entity, CharacterRun));
-    SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
-    Record.Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
-}
-
 struct CharacterMoveDirection {
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
     f32 ClampedMagnitude = 0.0f;
@@ -949,6 +936,43 @@ void SlideThroughWorld(
     );
 }
 
+// Others still bump into a character that another machine steers. What it presses against there gives way here, where
+// this machine decides how things move.
+void FollowRemoteCharacter(
+    const PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    CharacterStepWorld& TargetWorld,
+    TrackedCharacterRecord& Record,
+    const CharacterControllerRuntimeComponent& CharacterRun,
+    const MaskedObjectLayerFilter& ObjectFilter,
+    f32 DeltaSec
+) {
+    constexpr f32 MinPressingSpeedMps = 0.1f;
+    Record.AppliedCrouchShape = CharacterRun.UsingCrouchShape;
+    const bool IsMoved = ControllerMovesEntity(TargetWorld, Record.Entity, CharacterRun);
+    SyncCharacterPresence(Sim, Record, IsMoved);
+    SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
+    if (IsMoved && TargetWorld.IsHost() && glm::length(CharacterRun.BlockedVelocityMps) > MinPressingSpeedMps) {
+        const QueryBodyExclusionFilter BodyFilter(
+            Sim.Synced,
+            PhysicsQueryFilter{.IgnoreSensors = true},
+            Record.Character->GetInnerBodyID()
+        );
+        SlideThroughWorld(
+            Sim,
+            Record,
+            CharacterRun.VelocityMps + CharacterRun.BlockedVelocityMps,
+            State.Config.Gravity * Record.AppliedController.GravityScale,
+            false,
+            ObjectFilter,
+            BodyFilter,
+            DeltaSec
+        );
+        SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
+    }
+    Record.Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
+}
+
 void MoveCharacter(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
@@ -1088,7 +1112,7 @@ void StepCharacters(
         }
 
         if (TargetWorld.IsSteeredElsewhere(Record.Entity)) {
-            FollowRemoteCharacter(TargetWorld, Sim, Record, *CharacterRun);
+            FollowRemoteCharacter(State, Sim, TargetWorld, Record, *CharacterRun, ObjectFilter, DeltaSec);
             continue;
         }
         if (CharacterRun->State == CharacterMovementState::Ragdoll) {
