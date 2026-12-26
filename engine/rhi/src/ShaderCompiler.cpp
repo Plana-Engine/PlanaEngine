@@ -647,10 +647,7 @@ struct CompileWorker {
     core::Result<void> Stored;
 };
 
-[[nodiscard]] core::Result<void> CompileInto(
-    LoadedModule& Loaded,
-    const PendingCompile& Compile
-) {
+[[nodiscard]] core::Result<void> CompileInto(LoadedModule& Loaded, const PendingCompile& Compile) {
     CompiledShaderBlob& Result = *Compile.Result;
     Result.Diagnostics = Loaded.Diagnostics;
     if (Loaded.Module == nullptr) {
@@ -739,8 +736,7 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
                 .Path = Compile.VirtualPath,
                 .ContentHash = shader_cache::HashText(Compile.SourceText),
             };
-            if (std::optional<shader_cache::Entry> Cached =
-                    shader_cache::Load(Compile.CachePath, MainSource, Files)) {
+            if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(Compile.CachePath, MainSource, Files)) {
                 Result.SpirvWords = std::move(Cached->SpirvWords);
                 Result.Reflection = std::move(Cached->Reflection);
                 Result.Success = true;
@@ -791,10 +787,9 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
         }
     }
     const u64 Failed = static_cast<u64>(std::ranges::count(Results, false, &CompiledShaderBlob::Success));
-    const u64 Compiled =
-        static_cast<u64>(std::ranges::count_if(Compiles, [](const PendingCompile& Compile) {
-            return Compile.Result->Success;
-        }));
+    const u64 Compiled = static_cast<u64>(std::ranges::count_if(Compiles, [](const PendingCompile& Compile) {
+        return Compile.Result->Success;
+    }));
     Impl->FailedCount += Failed;
     Impl->CompiledCount += Compiled;
     Impl->CacheHitCount += Results.size() - Failed - Compiled;

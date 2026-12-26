@@ -135,7 +135,7 @@ private:
 };
 
 AssetRecooker::AssetRecooker(
-    std::filesystem::path InContentDirectory,
+    const std::filesystem::path& InContentDirectory,
     std::string_view InContentRoot,
     IsCookedFunction InIsCooked,
     core::JobSystem& InJobs

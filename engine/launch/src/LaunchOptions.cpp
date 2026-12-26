@@ -178,6 +178,22 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
+        .Name = "--after-restart",
+        .ValueName = "<PID>",
+        .Help = "The Editor passes this when it starts itself again after a rebuild: waits until its process <PID>\n"
+                "has exited",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            u32 Process = 0;
+            if (core::Result<void> Read = ReadNumber("--after-restart", Value, Process); !Read) {
+                return Read;
+            }
+            Options.RestartedProcess = Process;
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--render",
         .ValueName = "",
         .Help = "Render headless frames offscreen (a window always renders)",

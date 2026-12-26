@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -59,6 +60,21 @@ TEST_CASE("A child process that cannot start says why", "[platform][process]") {
 }
 
 #if !defined(_WIN32)
+TEST_CASE("A program that does not exit by itself is stopped", "[platform][process]") {
+    platform::ChildProcess Child;
+    REQUIRE(Child.Start({.ExecutablePath = "/bin/sh", .Arguments = {"-c", "echo $$; exec sleep 60"}}, {}));
+    std::vector<std::string> Lines;
+    for (i32 Try = 0; Try < 4000 && Lines.empty(); ++Try) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        Lines = Child.TakeOutputLines();
+    }
+    REQUIRE(Lines.size() == 1u);
+    const auto Program = static_cast<std::uint32_t>(std::stoul(Lines.front()));
+    CHECK_FALSE(platform::WaitForProcessExit(Program, std::chrono::milliseconds(1)));
+    platform::StopProcess(Program);
+    CHECK(platform::WaitForProcessExit(Program, std::chrono::milliseconds(1)));
+}
+
 TEST_CASE("Terminate reaches a process the child started and left behind", "[platform][process]") {
     platform::ChildProcess Child;
     REQUIRE(Child.Start({.ExecutablePath = "/bin/sh", .Arguments = {"-c", "sleep 60 & exit 3"}}, {}));
