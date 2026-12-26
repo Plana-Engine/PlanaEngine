@@ -570,13 +570,21 @@ core::Result<core::Json> CopyEntities(const World& Source, std::span<const Entit
 
 core::Result<EntityCopies> PasteEntities(World& Target, const core::Json& Copied, EntityId ParentOfOrphans) {
     std::map<std::string, std::string, std::less<>> Renamed;
+    std::set<core::Uuid> Listed;
     for (const core::Json& Entity : Copied["entities"].Elements()) {
-        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entity.StringOr("uuid"));
+        const std::string Text = Entity.StringOr("uuid");
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Text);
         if (!Id.has_value() || !Entity["components"].IsObject()) {
             return core::Fail(core::ErrorCode::InvalidData, "a copied entity has no uuid or no components");
         }
+        if (!Listed.insert(*Id).second) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("the entity '{}' is copied twice", Text));
+        }
         const core::Uuid CopyId = core::Uuid::NewRandom();
-        const bool Added = Renamed.try_emplace(Id->ToString(), CopyId.ToString()).second;
+        const auto [Place, Added] = Renamed.try_emplace(Id->ToString(), CopyId.ToString());
+        // The copy may write its UUIDs in upper case, and its links in the same way.
+        const std::string NewText = Place->second;
+        Renamed.try_emplace(Text, NewText);
         const std::string Prefab = Entity["components"]["Prefab"].StringOr("path");
         const std::shared_ptr<const PrefabTemplate> Template =
             Added && !Prefab.empty() ? Target.GetPrefabs().Find(core::PrefabPath(core::PathText(Prefab))) : nullptr;
