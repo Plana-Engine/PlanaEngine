@@ -104,11 +104,8 @@ void MoveSea(
 ) {
     const f64 TimeSec = static_cast<f64>(Time.Tick) * Time.StepSec;
     if (Moving.Waves == nullptr || Moving.MadeFor != Sea) {
-        Moving = {
-            .MadeFor = Sea,
-            .Waves = std::make_shared<const SeaWaves>(Sea),
-            .ShoreWaves = ShoreWaveTrain::From(Sea),
-        };
+        Moving = {.MadeFor = Sea, .ShoreWaves = ShoreWaveTrain::From(Sea)};
+        Moving.Waves = std::make_shared<const SeaWaves>(Sea);
     }
     if (Moving.Surface != nullptr && Moving.Surface->TimeSec == TimeSec) {
         return;
