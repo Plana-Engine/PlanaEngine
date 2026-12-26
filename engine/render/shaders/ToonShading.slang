@@ -471,7 +471,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     const float FabricSmoothness = 1.0 - smoothstep(0.35, 0.8, S.Roughness);
     if (IsFabric) {
         // Through the hard step of the ramp, fine folds on glossy cloth tear the shade into blots.
-        N = normalize(lerp(N, S.GeomN, 0.5 * FabricSmoothness));
+        N = normalize(lerp(N, S.GeomN, 0.85 * FabricSmoothness));
     }
 
     float NdotL = dot(N, S.L);
@@ -669,7 +669,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                     float3(0.2126, 0.7152, 0.0722));
             const float Fresnel = 0.05 + 0.4 * pow(1.0 - NdotV, 3.0);
             const float DrawnShine =
-                0.12 * smoothstep(0.38, 0.72, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
+                0.12 * smoothstep(0.2, 0.85, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
             SkyShine = (Reflected * Reflected * Fresnel + DrawnShine) * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
         }
     }
