@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstring>
 #include <span>
 #include <string>
@@ -11,6 +13,11 @@
 namespace plana::rhi {
 
 namespace {
+
+// Stands in for InactiveInstanceTransform on Lavapipe: Mesa 26.2.4 counts only the active instances but numbers all of
+// them, so every inactive one leaves an instance at the end of the list without its data, and a ray to it crashes.
+constexpr std::array<f32, 12>
+    OutOfReachTransform{1e-3f, 0.0f, 0.0f, 0.0f, 0.0f, 1e-3f, 0.0f, -1e5f, 0.0f, 0.0f, 1e-3f, 0.0f};
 
 [[nodiscard]] VkDeviceAddress GetBufferAddress(const DeviceImplState& State, BufferHandle Handle) noexcept {
     const BufferObject* Structure = State.Buffers.Find(Handle);
@@ -370,7 +377,10 @@ void CommandList::BuildTopLevelAccelerationStructure(
         }
         const AccelerationStructureObject* Bottom = State.AccelerationStructures.Find(Instance.BottomLevel);
         VkAccelerationStructureInstanceKHR Record{};
-        std::memcpy(&Record.transform.matrix[0][0], Instance.Transform.data(), sizeof(Record.transform.matrix));
+        const std::array<f32, 12>& Transform =
+            State.Properties.IsSoftwareRasterizer && std::isnan(Instance.Transform.front()) ? OutOfReachTransform
+                                                                                            : Instance.Transform;
+        std::memcpy(&Record.transform.matrix[0][0], Transform.data(), sizeof(Record.transform.matrix));
         Record.instanceCustomIndex = Instance.CustomIndex & 0xFFFFFFu;
         Record.mask = Instance.Mask;
         Record.instanceShaderBindingTableRecordOffset = 0;

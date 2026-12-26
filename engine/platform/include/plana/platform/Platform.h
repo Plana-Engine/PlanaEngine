@@ -73,7 +73,12 @@ public:
 
     InputFrame PollEvents(u64 Tick, f32 DeltaSec);
 
+    // Comes in as if the devices had made it.
     void InjectInput(const InputFrame& Frame);
+    // Plays the game in place of the devices for one frame; an Editor around the game does not see it.
+    void InjectGameInput(const InputFrame& Frame);
+    // The next injected game frame, or else what the devices gave.
+    [[nodiscard]] InputFrame TakeGameInput(const InputFrame& Devices);
     // With more than one, InputFrame::PlayerGamepads holds each player's own gamepad.
     void SetLocalPlayers(u32 Count);
 

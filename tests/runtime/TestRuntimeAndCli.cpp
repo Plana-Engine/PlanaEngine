@@ -985,6 +985,10 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
 
 namespace {
 
+// Longer than a busy machine holds up a frame by itself, so that only a frame or stage with this stall takes this long.
+constexpr std::chrono::milliseconds StallTime{500};
+constexpr double StallMs = std::chrono::duration<double, std::milli>(StallTime).count();
+
 plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, plana::core::Json& OutSnapshot) {
     using plana::world::SystemStage;
     plana::runtime::Runtime EngineRuntime;
@@ -1004,7 +1008,7 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
             .Stage = SystemStage::PrePhysics,
             .Run = [&Runs](plana::world::SystemContext&) {
                 if (Runs++ == 0) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+                    std::this_thread::sleep_for(StallTime);
                 }
             },
         }
@@ -1021,7 +1025,6 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
 TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage aggregates", "[runtime][perf]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    constexpr double StallMs = 40.0;
     constexpr auto PrePhysicsIndex = static_cast<plana::usize>(plana::world::SystemStage::PrePhysics);
 
     SECTION("Without warm-up the stalled first frame dominates the aggregates") {
@@ -1075,14 +1078,13 @@ TEST_CASE("Each fixed-tick stage's CPU time counts under that stage", "[runtime]
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
-    constexpr double StallMs = 20.0;
     const plana::test::ScopedTestSystem Stall(
         EngineRuntime,
         {
             .Name = "test.input_stall",
             .Stage = SystemStage::Input,
             .Run = [](plana::world::SystemContext&) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                std::this_thread::sleep_for(StallTime);
             },
         }
     );

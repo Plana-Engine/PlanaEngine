@@ -1,0 +1,70 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "yard",
+  "entities": [
+    {
+      "name": "Yard",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "Yard"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/asphalt_ground/asphalt_ground.glb/mesh_0"
+        }
+      }
+    },
+    {
+      "name": "Barrier",
+      "components": {
+        "ChildOf": {
+          "parent": "Yard"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_0"
+        },
+        "Transform": {
+          "position": [-3.4, 0, -2.6],
+          "rotation": [0, 12, 0]
+        }
+      }
+    },
+    {
+      "name": "Barrier_2",
+      "components": {
+        "ChildOf": {
+          "parent": "Yard"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_0"
+        },
+        "Transform": {
+          "position": [3.8, 0, -3.2],
+          "rotation": [0, -14, 0]
+        }
+      }
+    },
+    {
+      "name": "CoveredCar",
+      "components": {
+        "ChildOf": {
+          "parent": "Yard"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/covered_car/covered_car.glb/mesh_0"
+        },
+        "Transform": {
+          "position": [5.2956, 0, -6.5182],
+          "rotation": [0, 35, 0]
+        }
+      }
+    }
+  ]
+}

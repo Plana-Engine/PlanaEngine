@@ -1,0 +1,55 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "smoke",
+  "entities": [
+    {
+      "name": "Yard",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/yard.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "SmokingBarrel",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/smoking_barrel.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "DaySky",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/day_sky.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "DayView",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/day_view.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 1.6, 11.5],
+          "rotation": [8.2048, -12.7396, 0.0]
+        }
+      }
+    },
+    {
+      "name": "DayAndNight",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/day_and_night.prefab.json"
+        }
+      }
+    }
+  ]
+}

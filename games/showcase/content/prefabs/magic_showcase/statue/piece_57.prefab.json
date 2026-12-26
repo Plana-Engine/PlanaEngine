@@ -1,0 +1,79 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_57",
+  "entities": [
+    {
+      "name": "Piece57",
+      "components": {
+        "Transform": {},
+        "BreakAway": {
+          "delay_sec": 5.749,
+          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
+        },
+        "Collider": {
+          "enabled": false,
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_57",
+          "override_friction": 0.75,
+          "override_restitution": 0.08,
+          "shape": "ConvexHull"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_57"
+        },
+        "RigidBody": {
+          "enabled": false,
+          "initial_angular_velocity_rad_per_sec": [-0.3, 0.16, 0.88],
+          "initial_linear_velocity_mps": [-0.91, -0.15, -0.73],
+          "mass_kg": 2.4
+        }
+      }
+    },
+    {
+      "name": "Glow_seams_57",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece57"
+        },
+        "Grow": {
+          "delay_sec": 5.584,
+          "grow_sec": 0.02,
+          "hold_sec": 0.19,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.04
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_217"
+        },
+        "Transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
+        }
+      }
+    },
+    {
+      "name": "Glow_hot_57",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece57"
+        },
+        "Grow": {
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 0.23,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.5
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_138"
+        },
+        "Transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
+        }
+      }
+    }
+  ]
+}

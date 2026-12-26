@@ -1,3 +1,20 @@
+PrePhysics gameplay.ragdoll_activation
+    <- showcase.direct_camera (reads Transform)
+PrePhysics showcase.break_pieces
+    <- showcase.end_and_start (After in showcase.break_pieces)
+PrePhysics showcase.cast_spells
+PrePhysics showcase.direct_camera
+    <- showcase.move_parts (After in showcase.direct_camera)
+PrePhysics showcase.end_and_start
+    <- showcase.move_parts (After in showcase.end_and_start)
+PrePhysics showcase.fly_bolts
+    <- gameplay.root_motion_handoff (After in showcase.fly_bolts)
+    <- showcase.cast_spells (After in showcase.fly_bolts)
+PrePhysics showcase.move_parts
+    <- showcase.fly_bolts (After in showcase.move_parts)
+PrePhysics showcase.pulse_lights
+PrePhysics water.float_bodies
+    <- showcase.break_pieces (reads RigidBody)
 Gameplay gameplay.camera_rig
     <- showcase.turn_page (reads Camera)
 Gameplay showcase.act_hero
@@ -10,6 +27,7 @@ Gameplay showcase.choose_unit
     <- showcase.film_hero (reads Transform)
 Gameplay showcase.choose_view
 Gameplay showcase.choose_weather
+Gameplay showcase.choose_variant
 Gameplay showcase.film_bench
     <- showcase.update_scan (After in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench)
@@ -21,6 +39,7 @@ Gameplay showcase.greet_hero
     <- showcase.update_roster (reads Roster, Hero)
 Gameplay showcase.light_bench
     <- showcase.update_workbench (reads Workbench)
+Gameplay showcase.loop_film
 Gameplay showcase.quit
 Gameplay showcase.turn_page
 Gameplay showcase.update_bag

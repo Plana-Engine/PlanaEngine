@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <functional>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -65,7 +64,6 @@ const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& E
     return Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
 }
 
-// Through the command agents call, so the change is an undo step like any other.
 void PatchTuning(agent::EditorCommandRegistry& Commands, std::string_view Domain, core::Json Patch) {
     const core::Result<core::Json> Patched = Commands.Invoke(
         "tuning_patch",
@@ -75,19 +73,6 @@ void PatchTuning(agent::EditorCommandRegistry& Commands, std::string_view Domain
     if (!Patched) {
         PLANA_LOG_ERROR("View setting not changed: {}", Patched.error().Message);
     }
-}
-
-void EditRender(
-    agent::EditorCommandRegistry& Commands,
-    const std::function<void(render_extract::RenderTuningParams&)>& Edit
-) {
-    render_extract::RenderTuningParams Copy = RenderParams(Commands.GetRuntime());
-    Edit(Copy);
-    PatchTuning(
-        Commands,
-        render_extract::RenderTuningParams::TuningName,
-        render_extract::RenderTuningParams::DescribeType().ToJson(&Copy, core::FieldFilter::Editable)
-    );
 }
 
 const core::FieldDescriptor* FindVisualizationField() {
@@ -109,9 +94,7 @@ void SetMode(agent::EditorCommandRegistry& Commands, VisualizationMode Mode) {
     if (RenderParams(Commands.GetRuntime()).VisualizationMode == Mode) {
         return;
     }
-    EditRender(Commands, [Mode](render_extract::RenderTuningParams& Params) {
-        Params.VisualizationMode = Mode;
-    });
+    PatchTuning(Commands, render_extract::RenderTuningParams::TuningName, {{"visualization_mode", ModeName(Mode)}});
 }
 
 bool IsListed(i64 Value) {
@@ -223,9 +206,10 @@ void ShowDefaultEditorGuides(runtime::Runtime& Engine) {
 
 void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDrawParams& Hidden) {
     const world::DebugDrawParams Shown = ShownDebugDraw(Commands.GetRuntime());
+    // The Editor's own guides, player starts and cameras, stay as they are.
     const auto AnyOn = [](const world::DebugDrawParams& Flags) {
         return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.HumanoidSkeleton ||
-            Flags.Locomotion || Flags.PlayerStarts || Flags.Cameras || Flags.WorldOriginAxes;
+            Flags.Locomotion || Flags.WorldOriginAxes;
     };
     world::DebugDrawParams Next{};
     if (AnyOn(Shown)) {
@@ -236,6 +220,8 @@ void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDraw
         Next.PhysicsColliders = true;
         Next.HumanoidSkeleton = true;
     }
+    Next.PlayerStarts = Shown.PlayerStarts;
+    Next.Cameras = Shown.Cameras;
     SetDebugDraw(Commands, Next);
 }
 

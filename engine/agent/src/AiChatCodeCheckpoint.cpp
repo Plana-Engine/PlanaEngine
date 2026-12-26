@@ -246,6 +246,20 @@ struct GitStatus {
 
 }  // namespace
 
+namespace {
+
+// An undo reads the kept copies of the files that the reply changed; the others only take disk space.
+void DeleteUnneededCopies(const AiChatCodeCheckpoint& Checkpoint) {
+    for (usize Index = 0; Index < Checkpoint.DirtyBefore.size(); ++Index) {
+        if (!std::ranges::contains(Checkpoint.Changed, Checkpoint.DirtyBefore[Index].Path, &AiChatChangedFile::Path)) {
+            std::error_code FileError;
+            std::filesystem::remove(SavedCopyPath(Checkpoint, Index), FileError);
+        }
+    }
+}
+
+}  // namespace
+
 bool IsRebuildFile(std::string_view RepositoryRelativePath) {
     const std::filesystem::path Path = platform::Utf8ToPath(RepositoryRelativePath);
     const std::string FileName = Path.filename().string();
@@ -303,7 +317,11 @@ core::Result<void> KeepPersonsFile(AiChatCodeCheckpoint& Checkpoint, std::string
     if (Error || Relative.empty() || *Relative.begin() == "..") {
         return {};  // not in the repository, so no undo touches it
     }
-    return KeepAsBefore(Checkpoint, platform::PathToUtf8(Relative));
+    const std::string Path = platform::PathToUtf8(Relative);
+    std::erase_if(Checkpoint.Changed, [&Path](const AiChatChangedFile& File) {
+        return File.Path == Path;
+    });
+    return KeepAsBefore(Checkpoint, Path);
 }
 
 core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) {
@@ -314,6 +332,7 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
     }
     Checkpoint.HeadMoved = *Head != Checkpoint.HeadBefore;
     if (Checkpoint.HeadMoved) {
+        Checkpoint.Finished = true;
         return {};
     }
     const core::Result<GitStatus> After = ReadStatus(Checkpoint.RepositoryRoot);
@@ -352,6 +371,9 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
         }
         Checkpoint.Changed.push_back(std::move(Changed));
     }
+    DeleteUnneededCopies(Checkpoint);
+    Checkpoint.IgnoredBefore.clear();
+    Checkpoint.Finished = true;
     return {};
 }
 
@@ -442,6 +464,12 @@ std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Dir
         Checkpoint.StorageDirectory = Entry.StringOr("storage_directory");
         Checkpoint.HeadBefore = Entry.StringOr("head_before");
         Checkpoint.HeadMoved = Entry["head_moved"].AsBool().value_or(false);
+        Checkpoint.Finished = Entry["finished"].AsBool().value_or(true);
+        for (const core::Json& Path : Entry["ignored_before"].Elements()) {
+            if (const std::string* const Ignored = Path.AsString(); Ignored != nullptr) {
+                Checkpoint.IgnoredBefore.insert(*Ignored);
+            }
+        }
         for (const core::Json& File : Entry["dirty_before"].Elements()) {
             Checkpoint.DirtyBefore.push_back(
                 AiChatCodeCheckpoint::DirtyFile{
@@ -486,6 +514,9 @@ core::Result<void> WriteAiChatCodeCheckpoints(
             {"storage_directory", Checkpoint.StorageDirectory},
             {"head_before", Checkpoint.HeadBefore},
             {"head_moved", Checkpoint.HeadMoved},
+            {"finished", Checkpoint.Finished},
+            {"ignored_before",
+             std::vector<std::string>(Checkpoint.IgnoredBefore.begin(), Checkpoint.IgnoredBefore.end())},
             {"dirty_before", std::move(Dirty)},
             {"changed", std::move(Changed)},
         });

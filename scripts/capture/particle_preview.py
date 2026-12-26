@@ -2,7 +2,7 @@
 """Renders .particle.json effects into a short preview video and a still sheet, on a fixed stage and camera.
 
     python scripts/capture/particle_preview.py scratch/fx/fire_a.particle.json --name fire
-    python scripts/capture/particle_preview.py engine://particles/showcase/campfire.particle.json --stage day
+    python scripts/capture/particle_preview.py engine://particles/campfire.particle.json --stage day
     python scripts/capture/particle_preview.py fire_a.particle.json fire_b.particle.json fire_c.particle.json --name
     fire_pick
     python scripts/capture/particle_preview.py fire_a.particle.json --reference reference/fire.mp4 --name fire_vs_ref
@@ -20,7 +20,7 @@ plays once and the clip loops until --seconds is filled. --once / --looping over
 
 One effect is made and changed in the engine, not here: scene_load opens it by itself, particle_patch changes it while
 it plays, render_record shows it over time. This script puts candidates, or a candidate and a reference, side by side:
-1. Copy the closest content/particles/showcase/*.particle.json to scratch/fx/ for each candidate. Drafts never go to
+1. Copy the closest content/particles/*.particle.json to scratch/fx/ for each candidate. Drafts never go to
    content/. particle_inspect with include_schema lists every value and its range.
 2. Preview them, look at sheet.jpg, change one or two things, preview again. If it does not fit the picture, change the
    camera (--distance, --target-height), not the effect.

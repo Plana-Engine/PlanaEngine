@@ -103,14 +103,14 @@
       }
     },
     {
-      "name": "Evening",
+      "name": "Sky",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/evening.prefab.json"
+          "path": "game://prefabs/weather_showcase/sky.prefab.json"
         },
         "Transform": {
           "rotation": [
-            -15,
+            -13,
             68,
             0
           ]

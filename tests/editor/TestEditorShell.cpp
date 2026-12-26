@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -46,6 +47,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/PostProcessVolume.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
@@ -152,6 +154,18 @@ struct ShellTestEditor {
     void Click(core::Vec2 At) {
         Pointer(At, true, true);
         Pointer(At, false, true);
+    }
+
+    void CtrlClick(core::Vec2 At) {
+        for (const bool Down : {true, false}) {
+            platform::InputFrame Frame{};
+            Frame.PointerPosition = At;
+            Frame.SetKeyDown(platform::KeyCode::LeftControl, true);
+            Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
+            Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
+            Engine.GetPlatform().InjectInput(Frame);
+            REQUIRE(Engine.StepFrames(1) == 1);
+        }
     }
 
     void Press(platform::KeyCode Key, std::initializer_list<platform::KeyCode> Held = {}) {
@@ -392,6 +406,14 @@ TEST_CASE(
     CHECK(NowSec() == Catch::Approx(PlayedSec).margin(1.0e-6));
     CHECK(Test.Engine.GetRewindTimeline().LengthSec == PlayedSec);
     CHECK(Test.Engine.IsSimulationPaused());
+
+    // F9 inside the recorded play goes one tick on, and keeps what comes after.
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_to_start")));
+    SettleRewind();
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F9);
+    SettleRewind();
+    CHECK(NowSec() == Catch::Approx(TickSec).margin(1.0e-6));
+    CHECK(Test.Engine.GetRewindTimeline().LengthSec == PlayedSec);
 }
 
 TEST_CASE("plana::editor Timeline tab plays and scrubs a cutscene before play", "[editor][shell][sequence]") {
@@ -495,6 +517,64 @@ TEST_CASE("plana::editor shell menus open on click and close on a click elsewher
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     Test.Click(ShellTestEditor::Center(Scene));
     CHECK(Test.Node("menu_file_popup").SizePixels == Popup.SizePixels);
+}
+
+TEST_CASE("plana::editor Escape closes an open menu before the window under it", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.OpenProjectSettings();
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
+    REQUIRE(Test.Session.FindShellNode("menu_file_popup").has_value());
+    const world::EntityId Selected = Test.Session.GetSelectedEntity();
+
+    // Not a shortcut while the menu is open.
+    Test.Press(platform::KeyCode::Delete);
+    CHECK(Test.Session.GetSelectedEntity() == Selected);
+
+    Test.Press(platform::KeyCode::Escape);
+    CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
+    CHECK(Test.Session.IsProjectSettingsOpen());
+    Test.Press(platform::KeyCode::Escape);
+    CHECK_FALSE(Test.Session.IsProjectSettingsOpen());
+}
+
+TEST_CASE("plana::editor a click in a window does not reach the 3D view behind it", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const world::EntityId Selected = Test.Session.GetSelectedEntity();
+    REQUIRE(Selected.IsValid());
+    using enum platform::KeyCode;
+    const std::array<std::pair<std::string_view, std::function<void()>>, 3> Windows = {{
+        {"project_settings_window",
+         [&Test] {
+             Test.OpenProjectSettings();
+         }},
+        {"preferences_window",
+         [&Test] {
+             Test.Press(Comma, {LeftControl});
+         }},
+        {"help_window", [&Test] {
+             Test.Press(F1);
+         }},
+    }};
+    for (const auto& [Window, Open] : Windows) {
+        INFO(Window);
+        Open();
+        const ui::UiNodeRect Rect = Test.Node(Window);
+        for (const f32 Along : {0.02f, 0.35f, 0.5f, 0.98f}) {
+            Test.Click(Rect.MinPixels + (Rect.SizePixels * core::Vec2{Along, 0.995f}));
+        }
+        CHECK(Test.Session.GetSelectedEntity() == Selected);
+        CHECK_FALSE(Test.Session.IsViewportFocused());
+    }
 }
 
 TEST_CASE("plana::editor Create menu spawns an entity and the toolbar undoes and redoes it", "[editor][shell]") {
@@ -786,9 +866,8 @@ TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][
     CHECK(Test.Session.GetSelectedEntity() == Entities[1]);
 
     Test.Click(SecondRow);
-    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+    CHECK(Test.Session.GetSelectedEntity() == Entities[1]);
 
-    Test.Click(SecondRow);
     platform::InputFrame ShiftClick{};
     ShiftClick.PointerPosition = Rows.MinPixels + core::Vec2{40.0f, 11.0f};
     ShiftClick.SetKeyDown(platform::KeyCode::LeftShift, true);
@@ -891,7 +970,7 @@ TEST_CASE("plana::editor Outliner lists children under their parent and shows a 
     // One far down the list scrolls into view, to the bottom row.
     Test.Session.SelectEntity(Last);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(Rows.MinPixels + core::Vec2{60.0f, Rows.SizePixels.y - 11.0f});
+    Test.CtrlClick(Rows.MinPixels + core::Vec2{60.0f, Rows.SizePixels.y - 11.0f});
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 }
 
@@ -941,6 +1020,29 @@ TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "
     Test.Click(ShellTestEditor::Center(Test.Node("output_log_clear")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("log_line").has_value());
+}
+
+TEST_CASE("plana::editor Output Log shows a picked line in full", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_output_log")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("output_log_clear")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("output_log_detail").has_value());
+
+    PLANA_LOG_WARN("a long line\nof three\nlines");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("log_line")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Node("output_log_detail_text").SizePixels.y > 2.0f * Test.Node("log_line").SizePixels.y);
+    Test.Click(ShellTestEditor::Center(Test.Node("log_line")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("output_log_detail").has_value());
 }
 
 TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", "[editor][shell]") {
@@ -1000,6 +1102,112 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     Test.Click(VisibleOption + core::Vec2{0.0f, 22.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(World.Get<world::VisibilityComponent>(Probe).Value == world::Visibility::Visible);
+}
+
+TEST_CASE("plana::editor Details edits every selected entity as one undo step", "[editor][shell][undo]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    const auto Spawn = [&Test](std::string_view Name, f64 X) {
+        const core::Json Params{
+            {"name", Name},
+            {"components", core::Json{{"Transform", core::Json{{"position", core::Json{X, X, X}}}}}}
+        };
+        const core::Result<core::Json> Spawned =
+            Test.Commands.Invoke("entity_spawn", Params, agent::EditSource::Human());
+        REQUIRE(Spawned.has_value());
+        return Test.Engine.GetWorld().FindEntityByName(Name);
+    };
+    const world::EntityId First = Spawn("edit_a", 1.0);
+    const world::EntityId Second = Spawn("edit_b", 2.0);
+    const world::World& World = Test.Engine.GetWorld();
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    // The Outliner search leaves the two rows, 22 px tall.
+    Test.Click(ShellTestEditor::Center(Test.Node("outliner_search")));
+    Test.Engine.GetPlatform().InjectTextInput("edit_");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const core::Vec2 Rows = Test.Node("outliner_rows").MinPixels;
+    Test.Click(Rows + core::Vec2{40.0f, 11.0f});
+    Test.CtrlClick(Rows + core::Vec2{40.0f, 33.0f});
+    REQUIRE(Test.Session.GetSelectedEntities().size() == 2u);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // Transform comes first: a header, then the position, whose X, Y and Z share the right 56% of the row.
+    const ui::UiNodeRect Details = Test.Node("inspector_rows");
+    const usize StepsBefore = Test.Commands.GetUndoStack().GetSteps().size();
+    Test.Click(Details.MinPixels + core::Vec2{Details.SizePixels.x * 0.55f, 24.0f + 12.0f});
+    test::EraseText(Test.Engine.GetPlatform(), "1.000000");
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Engine.GetPlatform().InjectTextInput("7");
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Engine.GetPlatform().InjectTextEditKey(platform::KeyCode::Tab);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto PositionOf = [&World](world::EntityId Entity) {
+        const core::WorldPosition64& At = World.Get<world::TransformComponent>(Entity).Position;
+        return std::array{At.X, At.Y, At.Z};
+    };
+    CHECK(PositionOf(First) == std::array{7.0, 1.0, 1.0});
+    CHECK(PositionOf(Second) == std::array{7.0, 2.0, 2.0});
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == StepsBefore + 1u);
+
+    // Tab left the caret in Y; a click that selects nothing still gives the value to both.
+    Test.Engine.GetPlatform().InjectTextInput("5");
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("deselect")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(PositionOf(First) == std::array{7.0, 5.0, 1.0});
+    CHECK(PositionOf(Second) == std::array{7.0, 5.0, 2.0});
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+
+    for (const std::array Expected : {std::array{7.0, 2.0, 2.0}, std::array{2.0, 2.0, 2.0}}) {
+        REQUIRE(Test.Commands.Invoke("edit_undo", core::Json::MakeObject(), agent::EditSource::Human()).has_value());
+        CHECK(PositionOf(Second) == Expected);
+    }
+    CHECK(PositionOf(First) == std::array{1.0, 1.0, 1.0});
+}
+
+TEST_CASE("plana::editor an optional field's tick sets it on every selected entity", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const auto Spawn = [&World](std::string_view Name, std::optional<f32> Saturation) {
+        const world::EntityId Volume = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Volume);
+        World.AddOrReplace<render_extract::PostProcessVolumeComponent>(Volume).ColorGrading.Saturation = Saturation;
+        return Volume;
+    };
+    const world::EntityId First = Spawn("volume_a", 0.5f);
+    const world::EntityId Second = Spawn("volume_b", std::nullopt);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("outliner_search")));
+    Test.Engine.GetPlatform().InjectTextInput("volume_");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const core::Vec2 Rows = Test.Node("outliner_rows").MinPixels;
+    Test.Click(Rows + core::Vec2{40.0f, 11.0f});
+    Test.CtrlClick(Rows + core::Vec2{40.0f, 33.0f});
+    REQUIRE(Test.Session.GetSelectedEntities().size() == 2u);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("saturation");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // The component header, the ColorGrading group, then the field: its tick starts the label.
+    const core::Vec2 Tick = Test.Node("inspector_rows").MinPixels + core::Vec2{33.0f, (24.0f * 2.0f) + 12.0f};
+    const auto SaturationOf = [&World](world::EntityId Volume) {
+        return World.Get<render_extract::PostProcessVolumeComponent>(Volume).ColorGrading.Saturation;
+    };
+    Test.Click(Tick);
+    CHECK(SaturationOf(First) == 0.5f);
+    CHECK(SaturationOf(Second) == 1.0f);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(Tick);
+    CHECK_FALSE(SaturationOf(First).has_value());
+    CHECK_FALSE(SaturationOf(Second).has_value());
 }
 
 TEST_CASE("plana::editor Details lists only the fields a save keeps", "[editor][shell]") {
@@ -1288,6 +1496,13 @@ TEST_CASE("plana::editor input key lists read and write as words", "[editor]") {
     CHECK(Patch == core::Json{{"xbox", core::Json::MakeArray({core::Json{{"key", "F1"}}, core::Json{{"key", "F3"}}})}});
 }
 
+TEST_CASE("plana::editor a number typed for one axis leaves the others alone", "[editor]") {
+    const core::Json Before{1.0, 2.0, 3.0};
+    CHECK(
+        editor::KeepOtherNumbers(Before, core::Json{1.0, 5.0, 3.0}) == core::Json::MakeArray({nullptr, 5.0, nullptr})
+    );
+}
+
 TEST_CASE("plana::editor input key edits replace one device's keys", "[editor]") {
     using platform::InputDeviceKind;
     const core::Json Jump = core::Json::MakeArray({"Space", "GamepadSouth", "KeyJ"});
@@ -1376,6 +1591,12 @@ TEST_CASE("plana::editor Project Settings picks a color inside its window", "[ed
     Test.Click(Square.MinPixels + core::Vec2{4.0f, 4.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Probe.Tint != Start);
+    // A click that closes a menu is not one on the color under it.
+    const core::Vec3 Picked = Probe.Tint;
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
+    Test.Click(Square.MinPixels + (Square.SizePixels * 0.8f));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Probe.Tint == Picked);
     render::ImageRgba8 Image{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
     test::SaveTestImage("editor_project_settings_color", Image);
@@ -1426,6 +1647,54 @@ TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns i
     Test.Pointer(View, false, true);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Engine.GetWorld().GetAliveEntitiesSorted().size() > Before);
+}
+
+TEST_CASE("plana::editor a prefab dropped on a surface without a collider lands on it", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    Test.Session.BringContentBrowserToFront();
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("content_engine")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    world::World& World = Test.Engine.GetWorld();
+    const render::CameraData Camera = Test.Engine.TryGetRenderer()->GetRenderCamera();
+    const world::EntityId Block = World.Spawn("block");
+    World.AddOrReplace<world::TransformComponent>(
+        Block,
+        world::TransformComponent{
+            .Position = Camera.WorldOrigin.Translated(core::DVec3{glm::normalize(Camera.Forward)} * 5.0),
+            .Scale = core::Vec3{2.0f, 2.0f, 2.0f},
+        }
+    );
+    World.AddOrReplace<world::MeshComponent>(
+        Block,
+        world::MeshComponent{.MeshAssetPath = core::MeshPath(core::PathText{asset::BuiltinBoxMeshPath})}
+    );
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const std::vector<world::EntityId> Before = World.GetAliveEntitiesSorted();
+    const core::Vec2 Tile = ShellTestEditor::Center(Test.Node("tile"));
+    const core::Vec2 View = ShellTestEditor::Center(Test.Node("viewport_image"));
+    Test.Pointer(Tile, true, true);
+    Test.Pointer(Tile + core::Vec2{20.0f, 0.0f}, true, false);
+    Test.Pointer(View, true, false);
+    Test.Pointer(View, false, true);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const std::vector<world::EntityId> After = World.GetAliveEntitiesSorted();
+    const auto Dropped = std::ranges::find_if(After, [&](world::EntityId Entity) {
+        return !std::ranges::contains(Before, Entity) && !World.Has<world::ChildOfComponent>(Entity);
+    });
+    REQUIRE(Dropped != After.end());
+    const core::WorldPosition64 At = World.Get<world::GlobalTransformComponent>(*Dropped).Position;
+    const core::DVec3 FromMiddle = glm::abs(At.OffsetFrom(World.Get<world::TransformComponent>(Block).Position));
+    CHECK(std::max({FromMiddle.x, FromMiddle.y, FromMiddle.z}) == Catch::Approx(1.0).margin(0.001));
+    // Short enough to read whole in Details and in the scene file.
+    CHECK(core::ToCompactJsonText(core::Json(At.X)).size() <= 9u);
 }
 
 TEST_CASE("plana::editor Load Scene dialog picks a scene by its tile or path", "[editor][shell]") {

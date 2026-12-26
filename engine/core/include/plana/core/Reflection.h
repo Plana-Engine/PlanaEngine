@@ -58,6 +58,8 @@ enum class FieldFlags : u32 {
 enum class FieldFilter : u8 {
     All,
     Saved,
+    // What a content file holds: Saved without the view options.
+    InFile,
     Editable,
 };
 

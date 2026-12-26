@@ -518,6 +518,10 @@ struct TextInputRuntimeComponent {
     u32 CaretByte = 0;
     u32 AnchorByte = 0;
     std::string Composition;
+    // The person changed the text since editing began.
+    bool Typed = false;
+    // Editing began with a click, not with the menu's focus.
+    bool ByPointer = false;
     f64 CaretMovedSec = 0.0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -638,6 +642,8 @@ struct UiBindComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// An item with a "key" field keeps its row, and what is typed or dragged in it, when items are added or removed before
+// it. Only a virtual list places its rows itself, so only there keys may move.
 struct UiListComponent {
     UiBindSource From;
     std::string Template;
@@ -673,6 +679,8 @@ struct UiListRuntimeComponent {
     std::vector<world::EntityRef> Items;
     std::vector<u32> ItemIndexes;
     std::vector<u32> TemplateIndexes;
+    // Each row's item key, or its index in the array.
+    std::vector<std::string> Keys;
     u32 ItemCount = 0;
     f32 RowHeightPixels = 0.0f;
 

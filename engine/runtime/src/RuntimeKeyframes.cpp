@@ -75,7 +75,7 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     if (core::Result<void> Restored = Self->ActiveWorld.RestoreSnapshot(Saved.World); !Restored) {
         return Restored;
     }
-    Self->Sounds.ReleaseScene(Self->Audio);
+    Self->Sounds.Release(Self->Audio);
     Self->WeatherPlayer.Release(Self->Audio);
     Self->Sequences.Release(Self->Audio);
     if (core::Result<void> Restored = RestoreUiScreens(Saved.UiScreens); !Restored) {

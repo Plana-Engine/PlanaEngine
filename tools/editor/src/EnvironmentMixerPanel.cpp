@@ -62,6 +62,7 @@ void EnvironmentMixerPanel::Update(std::string_view Search, const FieldSections&
     Rows = FieldRows{};
     AddLookRows(Sections);
     Rows.KeepMatching(Search);
+    Rows.WriteKeys();
     DrawValuePreviews("env_mixer", Rows, Editor.Shell);
     Editor.Shell.GetResource<EditorEnvironmentMixerResource>().Rows = std::move(Rows.Items);
 }

@@ -185,6 +185,13 @@ void Runtime::BeginInputRecording() {
     }
 }
 
+void Runtime::Impl::NoteUnrepeatedChange(std::string_view What) {
+    std::vector<UnrepeatedChange>& Changes = Recording.Recorded.UnrepeatedChanges;
+    if (Changes.size() < MaxUnrepeatedChanges) {
+        Changes.push_back({.SimTick = Stats.SimTicksExecuted, .What = std::string(What)});
+    }
+}
+
 void Runtime::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
@@ -215,21 +222,16 @@ void Runtime::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDelta
         return;
     }
     PlayRecording& Recorded = Recording.Recorded;
-    const auto NoteUnrepeatedChange = [&](std::string_view What) {
-        if (Recorded.UnrepeatedChanges.size() < MaxUnrepeatedChanges) {
-            Recorded.UnrepeatedChanges.push_back({.SimTick = Self->Stats.SimTicksExecuted, .What = std::string(What)});
-        }
-    };
     if (Recording.SceneEditRecordCount != Self->SceneEdits.GetRecordCount()) {
         Recording.SceneEditRecordCount = Self->SceneEdits.GetRecordCount();
-        NoteUnrepeatedChange("scene_edit");
+        Self->NoteUnrepeatedChange("scene_edit");
     }
     if (Recording.HotReloadEvents != Self->Stats.HotReloadEventsApplied) {
         Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
-        NoteUnrepeatedChange("hot_reload");
+        Self->NoteUnrepeatedChange("hot_reload");
     }
     if (PlayerInputSubmitted) {
-        NoteUnrepeatedChange("player_input");
+        Self->NoteUnrepeatedChange("player_input");
     }
     if (Recorded.Ticks.Append(Inputs.Slots[0], SimDeltaSec)) {
         Recorded.OtherPlayerTicks.Append(Inputs, SimDeltaSec);
@@ -380,6 +382,7 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         Self->LocalPlayers = KeptLocalPlayers;
         return core::Fail(std::move(Loaded).error().WithContext("replay file: start_scene with start_instance_edits"));
     }
+    Self->Sounds.Release(Self->Audio);
     SetLocalPlayers(Start.LocalPlayers);
     Self->LoadedSave = Start.Save;
     for (const world::GameResourceSetter& Set : *KeptResources) {
@@ -546,6 +549,9 @@ void Runtime::FinishReplayIfDone() {
         }
         Recording.KeyframeEverySec = Self->Rewind.KeyframeEverySec;
         RestoreLiveTuning(std::exchange(Replay.LiveTuning, core::Json::MakeObject()));
+        if (const core::Result<void> Put = PutLaterEditsIntoWorld(Replay.Recorded->Start); !Put) {
+            PLANA_LOG_WARN("The rewound world lacks the edits made since the play began: {}", Put.error().Message);
+        }
         Replay.Result = core::Json{{"end_tick", Self->Stats.SimTicksExecuted}};
         PLANA_LOG_INFO("Rewound to {:.2f} s of game time", Replay.Recorded->Ticks.GetSimTimeSec(Replay.EndTick));
         return;
@@ -564,6 +570,22 @@ void Runtime::FinishReplayIfDone() {
         Outcome = "not compared";
     }
     PLANA_LOG_INFO("Replay finished at tick {}: state {}", Self->Stats.SimTicksExecuted, Outcome);
+}
+
+core::Result<void> Runtime::PutLaterEditsIntoWorld(const RecordedStart& Start) {
+    const core::Result<world::EditedScene> Now = Self->ReadEditedScene(Self->SceneEdits);
+    if (!Now) {
+        return core::Fail(Now.error());
+    }
+    if (Now->Scene == Start.Scene && Now->InstanceEdits.ToJson() == Start.InstanceEdits.ToJson()) {
+        return {};
+    }
+    // Replaying from the start does not make these edits.
+    Self->NoteUnrepeatedChange("scene_edit");
+    return Self->ApplySceneDifference(
+        {.Scene = Start.Scene, .InstanceEdits = Start.InstanceEdits, .Skipped = {}},
+        *Now
+    );
 }
 
 core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
@@ -613,8 +635,10 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         Rewinding.NextRepeatedChange = From.RepeatedChanges;
     } else {
         world::SceneEditSet KeptEdits = Self->SceneEdits;
+        std::string KeptSceneText = Self->LastLoadedSceneText;
         core::Result<core::Json> Restored = RestoreRecordedStart(*Recorded);
         Self->SceneEdits = std::move(KeptEdits);
+        Self->LastLoadedSceneText = std::move(KeptSceneText);
         if (!Restored) {
             Self->Rewind = {};
             RestoreLiveTuning(Rewinding.LiveTuning);
