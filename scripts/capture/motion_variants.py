@@ -4,6 +4,7 @@
     python scripts/capture/motion_variants.py measure scratch/variants/a           # the fast loop: numbers and sheets
     python scripts/capture/motion_variants.py compare scratch/variants/a old new   # blind sheet of two variants
     python scripts/capture/motion_variants.py verdict scratch/variants/a top --why "..."
+    python scripts/capture/motion_variants.py clips scratch/variants/a old SYN_Turn1 SYN_Stop2   # effect of new clips
     python scripts/capture/motion_variants.py run scratch/variants/a --batch A     # measure, record movies, page
     python scripts/capture/motion_variants.py page scratch/variants/a --batch A    # page only, from old results
 
@@ -14,6 +15,9 @@ A batch folder holds up to 10 <id>.variant.json files (format: tests/support/Mot
   the moves no recording covers.
 - `compare` draws two variants of the folder without their names. Give only that image to a judge that did not make
   the change, then record its answer with `verdict`, which tells whose it was.
+- `clips` plays a variant with all the named clips, without any, and without each one in turn, on every start, stop,
+  turn and speed change (motion_clip_effect.py). motion_clips.py finds and prepares clips for the moves that
+  `measure` lists as uncovered.
 - Every measured variant and verdict goes to history.jsonl beside the batch folders; `measure` says when a variant was
   already measured there.
 - `run` also records the review movies (TestMotionReviewMovies.cpp), encodes them to MP4 (encode_movie.py) and builds
@@ -389,8 +393,9 @@ def engine_environment(variants_folder, results):
     return dict(os.environ, PLANA_MOTION_VARIANTS_DIR=os.path.abspath(variants_folder), PLANA_MOTION_RESULT_DIR=results)
 
 
-def play_each_variant(folder, tests_exe, test_name):
-    """Runs test_name once per variant, each in its own process, as many at a time as half the CPU cores."""
+def play_each_variant(folder, variants, tests_exe, test_name):
+    """Runs test_name once per listed variant of the folder, each in its own process, as many at a time as half the CPU
+    cores."""
     results = os.path.abspath(os.path.join(folder, "results"))
     os.makedirs(results, exist_ok=True)
 
@@ -400,7 +405,7 @@ def play_each_variant(folder, tests_exe, test_name):
             run_tests(tests_exe, test_name, engine_environment(alone, results))
 
     with concurrent.futures.ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
-        list(pool.map(run_one, variant_ids(folder)))
+        list(pool.map(run_one, variants))
 
 
 def history_path(folder):
@@ -478,8 +483,32 @@ def judge_batch(folder, tests_exe):
 
 
 def measure_batch(folder, tests_exe):
-    play_each_variant(folder, tests_exe, MEASURE_TEST)
+    play_each_variant(folder, variant_ids(folder), tests_exe, MEASURE_TEST)
     judge_batch(folder, tests_exe)
+
+
+def measure_clips(folder, variant_id, clips, tests_exe):
+    """Measures what each clip adds to a variant of the folder, in <folder>/clips; prints the result."""
+    import motion_clip_effect
+    import motion_clips
+    import motion_judge
+    import motion_trace
+
+    variant = motion_judge.read_json(os.path.join(folder, variant_id + VARIANT_SUFFIX))
+    variants = motion_clip_effect.variants_of(variant | {"flat_only": True}, clips)
+    takes = motion_trace.load_takes()
+    reference, limits = motion_trace.HumanReference(takes), motion_clips.FaultLimits(takes)
+    motion_clip_effect.add_clips(reference, clips)
+    folder = os.path.join(folder, "clips")
+    os.makedirs(folder, exist_ok=True)
+    for name, changed in variants.items():
+        motion_judge.write_json(os.path.join(folder, name + VARIANT_SUFFIX), changed | {"title": name})
+    play_each_variant(folder, variants, tests_exe, MEASURE_TEST)
+    traces = {name: os.path.join(folder, "results", f"{name}.trace.json") for name in variants}
+    faults = {name: motion_clip_effect.fault_shares(limits, trace) for name, trace in traces.items()}
+    shares = {name: motion_clip_effect.unlike_human_pct(reference, trace) for name, trace in traces.items()}
+    played = motion_clip_effect.played_sec(traces[motion_clip_effect.EVERY_CLIP])
+    print("\n".join(motion_clip_effect.report(clips, shares, faults, played)))
 
 
 def compare_variants(folder, first, second):
@@ -513,7 +542,7 @@ def run_batch(folder, tests_exe, ffmpeg):
     """Measures, judges and records every variant of the folder, then encodes the movies."""
     measure_batch(folder, tests_exe)
     results = os.path.join(folder, "results")
-    play_each_variant(folder, tests_exe, MOVIE_TEST)
+    play_each_variant(folder, variant_ids(folder), tests_exe, MOVIE_TEST)
     for variant_id in variant_ids(folder):
         movie = os.path.join(results, f"{variant_id}.movie")
         subprocess.run(
@@ -559,6 +588,9 @@ def main(argv=None):
         return sub
 
     command("measure", "numbers, sheets and what to fix next", engine=True)
+    clips_parser = command("clips", "what each clip added to the mannequin changes", engine=True)
+    clips_parser.add_argument("variant", help="id of the folder's variant that gets the clips")
+    clips_parser.add_argument("clips", nargs="+", help="clip names, without anim_ and Mirror")
     compare_parser = command("compare", "blind sheet of two measured variants")
     compare_parser.add_argument("first")
     compare_parser.add_argument("second")
@@ -573,6 +605,8 @@ def main(argv=None):
     try:
         if args.command == "measure":
             measure_batch(args.folder, args.tests)
+        elif args.command == "clips":
+            measure_clips(args.folder, args.variant, args.clips, args.tests)
         elif args.command == "compare":
             print(
                 f"give only this image to a judge that did not make the change: "

@@ -37,8 +37,9 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     const asset::MaterialBinaryDescription& Description,
     bool WaitIfLoading
 ) {
-    const auto Resolve = [&](const std::string& Path, u32 Fallback) {
-        return ResolveTextureBindless(Assets, Path, Fallback, WaitIfLoading);
+    using enum asset::MaterialTextureSlot;
+    const auto Resolve = [&](asset::MaterialTextureSlot Slot, u32 Fallback) {
+        return ResolveTextureBindless(Assets, CpuMaterial.TexturePaths[Slot], Fallback, WaitIfLoading);
     };
     const auto ToVec4 = [](const std::array<f32, 4>& Source) {
         return core::Vec4{Source[0], Source[1], Source[2], Source[3]};
@@ -47,21 +48,19 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     constexpr f32 MinRoughness = 0.045f;
 
     GpuMaterialData Gpu{};
-    Gpu.AlbedoBindlessIndex = Resolve(CpuMaterial.AlbedoTexturePath, White.BindlessIndex);
-    Gpu.NormalBindlessIndex = Resolve(CpuMaterial.NormalTexturePath, FlatNormal.BindlessIndex);
-    Gpu.OrmBindlessIndex = Resolve(CpuMaterial.OrmTexturePath, NeutralOrm.BindlessIndex);
+    Gpu.AlbedoBindlessIndex = Resolve(Albedo, White.BindlessIndex);
+    Gpu.NormalBindlessIndex = Resolve(Normal, FlatNormal.BindlessIndex);
+    Gpu.OrmBindlessIndex = Resolve(Orm, NeutralOrm.BindlessIndex);
     // Without a texture the emissive factor stands alone; while a texture loads the material does not glow.
-    Gpu.EmissiveBindlessIndex = Resolve(
-        CpuMaterial.EmissiveTexturePath,
-        CpuMaterial.EmissiveTexturePath.empty() ? White.BindlessIndex : Black.BindlessIndex
-    );
-    Gpu.CustomBindlessIndex = Resolve(CpuMaterial.CustomTexturePath, White.BindlessIndex);
-    Gpu.RampBindlessIndex = Resolve(CpuMaterial.RampTexturePath, NoTexture);
-    Gpu.FaceSdfBindlessIndex = Resolve(CpuMaterial.FaceSdfTexturePath, NoTexture);
-    Gpu.MatCapBindlessIndex = Resolve(CpuMaterial.MatCapTexturePath, NoTexture);
-    Gpu.DetailNormalBindlessIndex = Resolve(CpuMaterial.DetailNormalTexturePath, NoTexture);
-    Gpu.ToonControlBindlessIndex = Resolve(CpuMaterial.ToonControlTexturePath, NoTexture);
-    Gpu.CustomMaskBindlessIndex = Resolve(CpuMaterial.CustomMaskTexturePath, NoTexture);
+    Gpu.EmissiveBindlessIndex =
+        Resolve(Emissive, CpuMaterial.TexturePaths[Emissive].empty() ? White.BindlessIndex : Black.BindlessIndex);
+    Gpu.CustomBindlessIndex = Resolve(Custom, White.BindlessIndex);
+    Gpu.RampBindlessIndex = Resolve(Ramp, NoTexture);
+    Gpu.FaceSdfBindlessIndex = Resolve(FaceSdf, NoTexture);
+    Gpu.MatCapBindlessIndex = Resolve(MatCap, NoTexture);
+    Gpu.DetailNormalBindlessIndex = Resolve(DetailNormal, NoTexture);
+    Gpu.ToonControlBindlessIndex = Resolve(ToonControl, NoTexture);
+    Gpu.CustomMaskBindlessIndex = Resolve(CustomMask, NoTexture);
 
     Gpu.BaseColorFactor = ToVec4(Description.BaseColorFactor);
     Gpu.EmissiveNitsAndNormalScale = core::Vec4{

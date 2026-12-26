@@ -26,6 +26,7 @@ CONTROLLER = {
     "walk_speed_mps": 1.25,
     "sprint_speed_mps": 4.0,
     "ground_acceleration_mps2": 3.0,
+    "ground_full_speed_sec": 0.0,
     "ground_deceleration_mps2": 3.0,
     "turn_speed_deg_per_sec": 270.0,
     "ground_turn_friction_per_sec": 3.0,

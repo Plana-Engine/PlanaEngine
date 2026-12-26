@@ -12,8 +12,14 @@ How the source is read:
 - The source rest pose is turned into a T-pose the same way the builder calibrates the mannequin (arms along +-X,
   legs along -Y, feet along the mannequin's foot direction; spine and neck segments along the mannequin's bind
   torso), so A-pose and T-pose rigs both work.
+- Standing pose: an entry with "standing_file" (a BVH of the same skeleton) takes the first frame of that file as the
+  rest pose (rigs whose own rest pose is bent: ACCAD).
 - Torso lean: an entry with "match_torso_lean": true swings the torso each frame so the mannequin's pelvis-to-head
   line leans as the source's does (rigs whose spine joints sit where the mannequin's do not: O3DE).
+- Straight neck: an entry with "straight_neck": true keeps the mannequin's own neck and head pose for the source's rest
+  pose (rigs whose neck joints stand upright above each other in a standing actor: CMU). Turned onto the mannequin's
+  forward-leaning neck like the other segments, their neck bends back by that lean and the head looks up. A take whose
+  neck comes out bent back stops the conversion until its entry says true or false.
 - Arm smoothing: an entry with "smooth_arms_hz" low-passes the arm and head rotations at that cutoff (takes whose arms
   flick between swings: O3DE); pelvis, spine and legs are untouched.
 - The character is turned to face +Z with its left side on +X (glTF's convention; the cooker turns every model to the
@@ -33,6 +39,7 @@ Only the standard library is used.
 from __future__ import annotations
 
 import argparse
+import bisect
 import dataclasses
 import gzip
 import itertools
@@ -47,6 +54,9 @@ Quat = list[float]  # [x, y, z, w]
 Vector = list[float]
 
 STANDING_HIPS_NORMALIZED = 0.94
+# Walking and running takes converted right come out below 0 (the neck a little ahead of the chest) or, for a sprinter
+# leaning far forward, up to 20 with "straight_neck": true; CMU takes without it come out at 20 to 48.
+MAX_NECK_BENT_BACK_DEG = 12.0
 
 # VRM humanoid parent of each bone the builder animates.
 HUMANOID_PARENT = {
@@ -600,7 +610,7 @@ def read_glb_take(path: pathlib.Path, animation_name: str, target_fps: float) ->
     take = Take()
     take.fps = target_fps
     take.parents = parents
-    take.names = [node.get("name", f"node{joint}") for joint, node in zip(joints, nodes, strict=True)]
+    take.names = [asf_joint_name(node.get("name", f"node{joint}")) for joint, node in zip(joints, nodes, strict=True)]
     take.rest_translation = [list(node.get("translation", [0.0, 0.0, 0.0])) for node in nodes]
     take.rest_rotation = [q_normalize(list(node.get("rotation", [0.0, 0.0, 0.0, 1.0]))) for node in nodes]
     animations = {animation.get("name", "?"): animation for animation in reversed(document.get("animations", []))}
@@ -878,7 +888,12 @@ def facing_basis(rest_positions: list[Vector], mapping: dict[str, int]) -> Quat:
 
 
 def calibrate_t_pose(
-    mapping: dict[str, int], positions: list[Vector], rotations: list[Quat], mannequin: Mannequin
+    mapping: dict[str, int],
+    positions: list[Vector],
+    rotations: list[Quat],
+    mannequin: Mannequin,
+    *,
+    straight_neck: bool = False,
 ) -> dict[str, Quat]:
     """World rotations of the source's rest pose with every limb and torso segment turned onto the mannequin's."""
     t_pose = {bone: rotations[joint] for bone, joint in mapping.items()}
@@ -906,6 +921,9 @@ def calibrate_t_pose(
         [bone for bone in TORSO_BONES if bone in mapping],
         lambda parent, child: torso_direction(mannequin, parent, child),
     )
+    if straight_neck:
+        for bone in ("neck", "head"):
+            t_pose[bone] = rotations[mapping[bone]]
     for side in ("left", "right"):
         for bone in (f"{side}Foot", f"{side}Toes"):
             if bone in t_pose:
@@ -913,7 +931,83 @@ def calibrate_t_pose(
     return t_pose
 
 
-def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> HumanoidMotion:
+def posed_foot(hips: Vector, deltas: dict[str, Quat], mannequin: Mannequin, side: str) -> tuple[Vector, Vector]:
+    """Ankle position and ankle-to-ball vector of the mannequin posed by world rotation deltas."""
+    upper, lower, foot = (f"{side}{part}" for part in ("UpperLeg", "LowerLeg", "Foot"))
+    thigh_m, shin_m = mannequin.leg_lengths[side]
+    ankle = v_add(hips, q_rotate(deltas["hips"], mannequin.hip_offset[side]))
+    ankle = v_add(ankle, v_scale(q_rotate(deltas[upper], mannequin.segment_direction[(upper, lower)]), thigh_m))
+    ankle = v_add(ankle, v_scale(q_rotate(deltas[lower], mannequin.segment_direction[(lower, foot)]), shin_m))
+    bind_foot = q_rotate(mannequin.foot_correction[side], mannequin.segment_direction[(foot, f"{side}Toes")])
+    return ankle, v_scale(q_rotate(deltas[foot], bind_foot), mannequin.foot_length[side])
+
+
+def interpolate_contacts(contacts: list[tuple[int, float]], frame: int, fallback: float) -> float:
+    """Height at a frame between the contacts around it."""
+    after = bisect.bisect_left(contacts, (frame, -math.inf))
+    if not contacts:
+        return fallback
+    if after == 0 or after == len(contacts):
+        return contacts[min(after, len(contacts) - 1)][1]
+    (first, low), (last, high) = contacts[after - 1], contacts[after]
+    return low + (high - low) * (frame - first) / (last - first)
+
+
+def stand_on_ground(motion: HumanoidMotion, mannequin: Mannequin) -> None:
+    """Levels the feet and puts the soles on y = 0. Measured on the posed mannequin: its hips, legs and feet have other
+    proportions than the source's, whose foot joints may also sit at another height above the sole."""
+
+    def slope(foot: Vector) -> float:
+        return math.atan2(foot[1], math.hypot(foot[0], foot[2]))
+
+    few = max(3, len(motion.hips) // 20)
+    resting_speed_mps = 0.6
+    sole_heights = [math.inf] * len(motion.hips)
+    for side in ("left", "right"):
+        feet = [
+            posed_foot(hips, deltas, mannequin, side) for hips, deltas in zip(motion.hips, motion.deltas, strict=True)
+        ]
+        moved_m = [v_length(v_sub(b[0], a[0])) for a, b in itertools.pairwise(feet)]
+        # A sole lies flat on the ground while its ankle rests, which it does not in a take that never stands.
+        resting = sorted(range(len(moved_m)), key=moved_m.__getitem__)[:few]
+        rests = moved_m[resting[-1]] * motion.fps < resting_speed_mps
+        ball_height_m = mannequin.ball_height_m[side]
+        level = math.asin((ball_height_m - mannequin.ankle_height_m) / mannequin.foot_length[side])
+        flat = sorted(slope(feet[frame][1]) for frame in resting)[len(resting) // 2] if rests else level
+        correction = q_axis_angle([1.0, 0.0, 0.0], flat - level)
+        for frame, (hips, deltas) in enumerate(zip(motion.hips, motion.deltas, strict=True)):
+            for bone in (f"{side}Foot", f"{side}Toes"):
+                if bone in deltas:
+                    deltas[bone] = q_normalize(q_multiply(deltas[bone], correction))
+            ankle, foot = posed_foot(hips, deltas, mannequin, side)
+            sole_heights[frame] = min(
+                sole_heights[frame], ankle[1] - mannequin.ankle_height_m, ankle[1] + foot[1] - ball_height_m
+            )
+    # The lowest soles stand on the ground; the very lowest twentieth may be noise.
+    ground = sorted(sole_heights)[len(sole_heights) // 20]
+    near_ground_m, smooth_sec = 0.07, 0.1
+    contacts: dict[int, float] = {}
+    for side in ("left", "right"):
+        feet = [
+            posed_foot(hips, deltas, mannequin, side) for hips, deltas in zip(motion.hips, motion.deltas, strict=True)
+        ]
+        balls = [v_add(*foot) for foot in feet]
+        for frame, ((ankle, _), ball) in enumerate(zip(feet, balls, strict=True)):
+            before, after = max(0, frame - 1), min(len(feet) - 1, frame + 1)
+            sole = min(ankle[1] - mannequin.ankle_height_m, ball[1] - mannequin.ball_height_m[side])
+            speed = v_length(v_sub(balls[after], balls[before])) * motion.fps / max(1, after - before)
+            if speed < resting_speed_mps and sole < ground + near_ground_m:
+                contacts[frame] = min(contacts.get(frame, math.inf), sole)
+    lowered = [interpolate_contacts(sorted(contacts.items()), frame, ground) for frame in range(len(motion.hips))]
+    reach = round(smooth_sec * motion.fps)
+    for frame, hips in enumerate(motion.hips):
+        window = lowered[max(0, frame - reach) : frame + reach + 1]
+        hips[1] -= sum(window) / len(window)
+
+
+def retarget(
+    take: Take, mannequin: Mannequin, *, match_lean: bool = False, straight_neck: bool = False
+) -> HumanoidMotion:
     rest_positions, rest_rotations = take.world(take.rest_translation, take.rest_rotation)
     mapping = map_humanoid(take, rest_positions)
     head_joint = mapping.get("head", mapping["upperChest"])
@@ -922,7 +1016,7 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
     basis = facing_basis(rest_positions, mapping)
     rest_positions = [q_rotate(basis, position) for position in rest_positions]
     rest_rotations = [q_normalize(q_multiply(basis, rotation)) for rotation in rest_rotations]
-    t_pose = calibrate_t_pose(mapping, rest_positions, rest_rotations, mannequin)
+    t_pose = calibrate_t_pose(mapping, rest_positions, rest_rotations, mannequin, straight_neck=straight_neck)
 
     hips_height = rest_positions[mapping["hips"]][1]
     source_leg = 0.5 * (
@@ -932,7 +1026,6 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
 
     motion = HumanoidMotion()
     motion.fps = take.fps
-    ankle_heights: list[float] = []
     for translations, rotations in zip(take.frame_translation, take.frame_rotation, strict=True):
         positions, world = take.world(translations, rotations)
         deltas = {
@@ -942,18 +1035,26 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
         if match_lean and all(bone in mapping for bone in TORSO_BONES):
             source_chord = q_rotate(basis, v_sub(positions[mapping["head"]], positions[mapping["hips"]]))
             match_torso_lean(deltas, source_chord, mannequin)
-        hips, left_foot, right_foot = (
-            v_scale(q_rotate(basis, positions[mapping[bone]]), scale) for bone in ("hips", "leftFoot", "rightFoot")
-        )
+        hips, left_foot = (v_scale(q_rotate(basis, positions[mapping[bone]]), scale) for bone in ("hips", "leftFoot"))
         motion.deltas.append(deltas)
         motion.hips.append(hips)
         motion.left_foot.append(left_foot)
-        ankle_heights.append(min(left_foot[1], right_foot[1]))
-    # The lowest ankles stand on the ground; the very lowest twentieth may be noise.
-    planted = sorted(ankle_heights)[len(ankle_heights) // 20]
-    for hips in motion.hips:
-        hips[1] += mannequin.ankle_height_m - planted
+    stand_on_ground(motion, mannequin)
     return motion
+
+
+def neck_bent_back_deg(motion: HumanoidMotion) -> float:
+    """How far the neck tips back against the chest, averaged over the take."""
+
+    def looks_up_rad(rotation: Quat) -> float:
+        return math.asin(max(-1.0, min(1.0, q_rotate(rotation, [0.0, 0.0, 1.0])[1])))
+
+    bends = [
+        looks_up_rad(deltas["neck"]) - looks_up_rad(deltas["upperChest"])
+        for deltas in motion.deltas
+        if "neck" in deltas and "upperChest" in deltas
+    ]
+    return math.degrees(sum(bends) / len(bends)) if bends else 0.0
 
 
 def local_deltas(deltas: dict[str, Quat]) -> dict[str, Quat]:
@@ -1491,7 +1592,10 @@ def mirror_clip(clip: dict) -> dict:
 def load_take(entry: dict, base_directory: pathlib.Path, fps: float) -> Take:
     path = base_directory / entry["file"]
     if path.suffix.lower() == ".bvh":
-        return read_bvh(path, fps)
+        take = read_bvh(path, fps)
+        if "standing_file" in entry:
+            take.rest_rotation = read_bvh(base_directory / entry["standing_file"], fps).frame_rotation[0]
+        return take
     if path.suffix.lower() == ".amc":
         return read_asf_amc(base_directory / entry["skeleton"], path, entry["source_fps"], fps)
     return read_glb_take(path, entry["animation"], fps)
@@ -1525,7 +1629,19 @@ def main() -> None:
             mapping = map_humanoid(take, rest_positions)
             print(entry["name"], {k: take.names[v] for k, v in mapping.items()})
             continue
-        motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
+        motion = retarget(
+            take,
+            mannequin,
+            match_lean=entry.get("match_torso_lean", False),
+            straight_neck=entry.get("straight_neck", False),
+        )
+        bent_back_deg = neck_bent_back_deg(motion)
+        if "straight_neck" not in entry and bent_back_deg > MAX_NECK_BENT_BACK_DEG:
+            raise SystemExit(
+                f"{entry['name']}: the neck is bent back {bent_back_deg:.0f} deg against the chest on average. "
+                'Look at the clip with "straight_neck": true in its entry and keep it if the head is level then; '
+                "set false if the actor really holds the head like that."
+            )
         if "smooth_arms_hz" in entry:
             smooth_arms_and_head(motion, entry["smooth_arms_hz"])
         clip = build_clip(motion, entry, mannequin)

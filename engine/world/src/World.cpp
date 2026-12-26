@@ -37,6 +37,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<BoneSocketComponent>();
     RegisterComponent<BoneSocketRuntimeComponent>();
+    RegisterComponent<FollowLagComponent>();
+    RegisterComponent<FollowLagRuntimeComponent>();
     RegisterComponent<MeshComponent>();
     RegisterComponent<MaterialOverrideComponent>();
     RegisterComponent<VisibilityComponent>();

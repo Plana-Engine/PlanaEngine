@@ -1,75 +1,55 @@
 {
-  "comment": "Sources of the standard mannequin's clips (scripts/content/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database. O3DE MotionMatching Gem sample animations (Apache-2.0 OR MIT, redistributed under the same choice; both texts are in content/models/mpfb2_human/LICENSE.O3DE-MIT.txt and LICENSE.O3DE-Apache-2.0.txt): download the FBX takes from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations into o3de_mm/ and convert them to o3de_mm/bvh/ with scripts/content/convert_o3de_fbx_to_bvh.py (Blender). MM_O3DE_* clips are whole takes for the motion matching database. CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, funded by NSF EIA-0196217; free to use, attribution requested): put each subject's ASF skeleton and AMC takes in cmu/<subject>/ (cmu/09/09.asf, cmu/09/09_01.amc). Takes that are read as BVH (the cgspeed conversion by Bruce Hahne, mirrored at github.com/una-dinosauria/cmu-mocap, data/<subject>/<take>.bvh) go in cmu_bvh/<subject>/. MM_CMU_Run* clips are one running cycle of a take, repeated for repeat_sec as one travelling take. MM_100STYLE_Neutral_* clips are whole 100STYLE Neutral takes (100STYLE/Neutral) for the motion matching database. Jump*_Takeoff/_Air/_Land are the three phases of one CMU jump: the takeoff is the 0.13 s push-off and 0.1 s after leaving the ground, the air clip runs from leaving the ground to touchdown, the landing from touchdown for 0.6 s.",
+  "comment": "Sources of the standard mannequin's clips (scripts/content/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database. O3DE MotionMatching Gem sample animations (Apache-2.0 OR MIT, redistributed under the same choice; both texts are in content/models/mpfb2_human/LICENSE.O3DE-MIT.txt and LICENSE.O3DE-Apache-2.0.txt): download the FBX takes from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations into o3de_mm/ and convert them to o3de_mm/bvh/ with scripts/content/convert_o3de_fbx_to_bvh.py (Blender). MM_O3DE_* clips are whole takes for the motion matching database. CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, funded by NSF EIA-0196217; free to use, attribution requested): put each subject's ASF skeleton and AMC takes in cmu/<subject>/ (cmu/09/09.asf, cmu/09/09_01.amc). Takes that are read as BVH (the cgspeed conversion by Bruce Hahne, mirrored at github.com/una-dinosauria/cmu-mocap, data/<subject>/<take>.bvh) go in cmu_bvh/<subject>/. MM_100STYLE_Neutral_* clips are whole 100STYLE Neutral takes (100STYLE/Neutral) for the motion matching database. Jump*_Takeoff/_Air/_Land are the three phases of one CMU jump: the takeoff is the 0.13 s push-off and 0.1 s after leaving the ground, the air clip runs from leaving the ground to touchdown, the landing from touchdown for 0.6 s.",
   "clips": [
     {
+      "name": "Idle",
       "file": "100style/Neutral/Neutral_ID.bvh",
       "fps": 30,
       "license": "CC BY 4.0",
       "max_loop_sec": 12.0,
       "max_turn_deg": 8.0,
       "min_loop_sec": 7.0,
-      "name": "Idle",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID",
-      "window_sec": [
-        10.917,
-        25.917
-      ]
+      "window_sec": [10.917, 25.917]
     },
     {
+      "name": "WalkBack",
       "file": "100style/Neutral/Neutral_BW.bvh",
       "fps": 60,
       "license": "CC BY 4.0",
-      "name": "WalkBack",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW",
-      "travel": [
-        0.0,
-        -1.0
-      ],
-      "window_sec": [
-        6.333,
-        137.25
-      ]
+      "travel": [0.0, -1.0],
+      "window_sec": [6.333, 137.25]
     },
     {
-      "file": "100style/Neutral/Neutral_SW.bvh",
-      "fps": 60,
-      "license": "CC BY 4.0",
       "name": "StrafeLeft",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
-      "travel": [
-        1.0,
-        0.0
-      ],
-      "window_sec": [
-        5.9,
-        95.5
-      ]
-    },
-    {
       "file": "100style/Neutral/Neutral_SW.bvh",
       "fps": 60,
       "license": "CC BY 4.0",
-      "name": "StrafeRight",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
-      "travel": [
-        -1.0,
-        0.0
-      ],
-      "window_sec": [
-        5.9,
-        95.5
-      ]
+      "travel": [1.0, 0.0],
+      "window_sec": [5.9, 95.5]
     },
     {
+      "name": "StrafeRight",
+      "file": "100style/Neutral/Neutral_SW.bvh",
+      "fps": 60,
+      "license": "CC BY 4.0",
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
+      "travel": [-1.0, 0.0],
+      "window_sec": [5.9, 95.5]
+    },
+    {
+      "name": "SitDriving",
       "animation": "Driving_Loop",
       "file": "ual/UAL1_Standard.glb",
       "find_loop": false,
       "fps": 30,
       "license": "CC0 1.0",
-      "name": "SitDriving",
       "source_label": "Quaternius Universal Animation Library (Standard), animation Driving_Loop"
     },
     {
+      "name": "MM_BR",
       "file": "100style/Neutral/Neutral_BR.bvh",
       "find_loop": false,
       "fps": 30,
@@ -77,14 +57,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_BR",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR",
-      "window_sec": [
-        5.633,
-        35.633
-      ]
+      "window_sec": [5.633, 35.633]
     },
     {
+      "name": "MM_BW",
       "file": "100style/Neutral/Neutral_BW.bvh",
       "find_loop": false,
       "fps": 30,
@@ -92,14 +69,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_BW",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW",
-      "window_sec": [
-        6.333,
-        36.333
-      ]
+      "window_sec": [6.333, 36.333]
     },
     {
+      "name": "MM_FR",
       "file": "100style/Neutral/Neutral_FR.bvh",
       "find_loop": false,
       "fps": 30,
@@ -107,14 +81,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_FR",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR",
-      "window_sec": [
-        5.95,
-        35.95
-      ]
+      "window_sec": [5.95, 35.95]
     },
     {
+      "name": "MM_FW",
       "file": "100style/Neutral/Neutral_FW.bvh",
       "find_loop": false,
       "fps": 30,
@@ -122,14 +93,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_FW",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FW",
-      "window_sec": [
-        5.45,
-        35.45
-      ]
+      "window_sec": [5.45, 35.45]
     },
     {
+      "name": "MM_ID",
       "file": "100style/Neutral/Neutral_ID.bvh",
       "find_loop": false,
       "fps": 30,
@@ -137,14 +105,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_ID",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID",
-      "window_sec": [
-        10.917,
-        25.917
-      ]
+      "window_sec": [10.917, 25.917]
     },
     {
+      "name": "MM_SR",
       "file": "100style/Neutral/Neutral_SR.bvh",
       "find_loop": false,
       "fps": 30,
@@ -152,14 +117,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_SR",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SR",
-      "window_sec": [
-        5.667,
-        35.667
-      ]
+      "window_sec": [5.667, 35.667]
     },
     {
+      "name": "MM_SW",
       "file": "100style/Neutral/Neutral_SW.bvh",
       "find_loop": false,
       "fps": 30,
@@ -167,14 +129,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_SW",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
-      "window_sec": [
-        5.9,
-        35.9
-      ]
+      "window_sec": [5.9, 35.9]
     },
     {
+      "name": "MM_TR1",
       "file": "100style/Neutral/Neutral_TR1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -182,29 +141,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "MM_TR1",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take TR1",
-      "window_sec": [
-        5.067,
-        65.067
-      ]
+      "window_sec": [5.067, 65.067]
     },
     {
-      "file": "100style/Rushed/Rushed_FW.bvh",
-      "find_loop": false,
-      "fps": 60,
-      "in_place": false,
-      "license": "CC BY 4.0",
-      "loop": false,
-      "mirror": true,
       "name": "TurnAroundA",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FW",
-      "window_sec": [
-        13.55,
-        14.85
-      ]
-    },
-    {
       "file": "100style/Rushed/Rushed_FW.bvh",
       "find_loop": false,
       "fps": 60,
@@ -212,14 +153,23 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "TurnAroundB",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FW",
-      "window_sec": [
-        34.9,
-        36.3
-      ]
+      "window_sec": [13.55, 14.85]
     },
     {
+      "name": "TurnAroundB",
+      "file": "100style/Rushed/Rushed_FW.bvh",
+      "find_loop": false,
+      "fps": 60,
+      "in_place": false,
+      "license": "CC BY 4.0",
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FW",
+      "window_sec": [34.9, 36.3]
+    },
+    {
+      "name": "TurnAroundRunA",
       "file": "100style/Rushed/Rushed_FR.bvh",
       "find_loop": false,
       "fps": 60,
@@ -227,14 +177,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "TurnAroundRunA",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FR",
-      "window_sec": [
-        6.65,
-        7.95
-      ]
+      "window_sec": [6.65, 7.95]
     },
     {
+      "name": "TurnAroundRunB",
       "file": "100style/Angry/Angry_FR.bvh",
       "find_loop": false,
       "fps": 60,
@@ -242,14 +189,11 @@
       "license": "CC BY 4.0",
       "loop": false,
       "mirror": true,
-      "name": "TurnAroundRunB",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Angry style, take FR",
-      "window_sec": [
-        7.35,
-        8.6
-      ]
+      "window_sec": [7.35, 8.6]
     },
     {
+      "name": "MM_O3DE_Acceleration1",
       "file": "o3de_mm/bvh/Acceleration1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -258,10 +202,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_Acceleration1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Acceleration1"
     },
     {
+      "name": "MM_O3DE_Circles1",
       "file": "o3de_mm/bvh/Circles1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -270,10 +214,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_Circles1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Circles1"
     },
     {
+      "name": "MM_O3DE_FreeRoaming1",
       "file": "o3de_mm/bvh/FreeRoaming1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -282,10 +226,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_FreeRoaming1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming1"
     },
     {
+      "name": "MM_O3DE_FreeRoaming2",
       "file": "o3de_mm/bvh/FreeRoaming2.bvh",
       "find_loop": false,
       "fps": 30,
@@ -294,10 +238,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_FreeRoaming2",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2"
     },
     {
+      "name": "MM_O3DE_Jog1",
       "file": "o3de_mm/bvh/Jog1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -306,10 +250,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_Jog1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Jog1"
     },
     {
+      "name": "MM_O3DE_JogPivotTurn1",
       "file": "o3de_mm/bvh/JogPivotTurn1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -318,10 +262,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_JogPivotTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take JogPivotTurn1"
     },
     {
+      "name": "MM_O3DE_MixedLocomotion1",
       "file": "o3de_mm/bvh/MixedLocomotion1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -330,10 +274,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_MixedLocomotion1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take MixedLocomotion1"
     },
     {
+      "name": "MM_O3DE_Run1",
       "file": "o3de_mm/bvh/Run1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -342,10 +286,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_Run1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Run1"
     },
     {
+      "name": "MM_O3DE_RunPivotTurn1",
       "file": "o3de_mm/bvh/RunPivotTurn1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -354,10 +298,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_RunPivotTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take RunPivotTurn1"
     },
     {
+      "name": "MM_O3DE_Snake1",
       "file": "o3de_mm/bvh/Snake1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -366,10 +310,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_Snake1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Snake1"
     },
     {
+      "name": "MM_O3DE_TurnOnSpot1",
       "file": "o3de_mm/bvh/TurnOnSpot1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -378,10 +322,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_TurnOnSpot1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1"
     },
     {
+      "name": "MM_O3DE_Walk1",
       "file": "o3de_mm/bvh/Walk1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -390,10 +334,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_Walk1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk1"
     },
     {
+      "name": "MM_O3DE_Walk2",
       "file": "o3de_mm/bvh/Walk2.bvh",
       "find_loop": false,
       "fps": 30,
@@ -402,10 +346,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_Walk2",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk2"
     },
     {
+      "name": "MM_O3DE_WalkPivotTurn1",
       "file": "o3de_mm/bvh/WalkPivotTurn1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -414,10 +358,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_WalkPivotTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkPivotTurn1"
     },
     {
+      "name": "MM_O3DE_WalkStopTurn1",
       "file": "o3de_mm/bvh/WalkStopTurn1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -426,10 +370,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_WalkStopTurn1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurn1"
     },
     {
+      "name": "MM_O3DE_WalkStopTurnPivot1",
       "file": "o3de_mm/bvh/WalkStopTurnPivot1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -438,10 +382,10 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_WalkStopTurnPivot1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurnPivot1"
     },
     {
+      "name": "MM_O3DE_WalkTurns1",
       "file": "o3de_mm/bvh/WalkTurns1.bvh",
       "find_loop": false,
       "fps": 30,
@@ -450,419 +394,115 @@
       "loop": false,
       "match_torso_lean": true,
       "mirror": true,
-      "name": "MM_O3DE_WalkTurns1",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkTurns1"
-    },
-    {
-      "file": "cmu/16/16_45.amc",
-      "skeleton": "cmu/16/16.asf",
-      "source_fps": 120,
-      "fps": 30,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_45",
-      "name": "MM_CMU_Run16_45",
-      "loop": true,
-      "min_loop_sec": 0.5,
-      "max_loop_sec": 1.0,
-      "max_turn_deg": 15.0,
-      "match_torso_lean": true,
-      "repeat_sec": 5.0,
-      "mirror": true
-    },
-    {
-      "file": "cmu/16/16_46.amc",
-      "skeleton": "cmu/16/16.asf",
-      "source_fps": 120,
-      "fps": 30,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_46",
-      "name": "MM_CMU_Run16_46",
-      "loop": true,
-      "min_loop_sec": 0.5,
-      "max_loop_sec": 1.0,
-      "max_turn_deg": 15.0,
-      "match_torso_lean": true,
-      "repeat_sec": 5.0,
-      "mirror": true
-    },
-    {
-      "file": "cmu/08/08_01.amc",
-      "skeleton": "cmu/08/08.asf",
-      "source_fps": 120,
-      "fps": 30,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 8, take 08_01",
-      "name": "MM_CMU_Walk08_01",
-      "loop": true,
-      "min_loop_sec": 0.8,
-      "max_loop_sec": 1.4,
-      "max_turn_deg": 30.0,
-      "match_torso_lean": true,
-      "repeat_sec": 5.0,
-      "mirror": true
-    },
-    {
-      "file": "cmu/08/08_02.amc",
-      "skeleton": "cmu/08/08.asf",
-      "source_fps": 120,
-      "fps": 30,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 8, take 08_02",
-      "name": "MM_CMU_Walk08_02",
-      "loop": true,
-      "min_loop_sec": 0.8,
-      "max_loop_sec": 1.4,
-      "max_turn_deg": 30.0,
-      "match_torso_lean": true,
-      "repeat_sec": 5.0,
-      "mirror": true
-    },
-    {
-      "file": "cmu/08/08_03.amc",
-      "skeleton": "cmu/08/08.asf",
-      "source_fps": 120,
-      "fps": 30,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 8, take 08_03",
-      "name": "MM_CMU_Walk08_03",
-      "loop": true,
-      "min_loop_sec": 0.8,
-      "max_loop_sec": 1.4,
-      "max_turn_deg": 30.0,
-      "match_torso_lean": true,
-      "repeat_sec": 5.0,
-      "mirror": true
-    },
-    {
-      "file": "cmu/08/08_06.amc",
-      "skeleton": "cmu/08/08.asf",
-      "source_fps": 120,
-      "fps": 30,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 8, take 08_06",
-      "name": "MM_CMU_Walk08_06",
-      "loop": true,
-      "min_loop_sec": 0.8,
-      "max_loop_sec": 1.4,
-      "max_turn_deg": 30.0,
-      "match_torso_lean": true,
-      "repeat_sec": 5.0,
-      "mirror": true
-    },
-    {
-      "file": "cmu/08/08_09.amc",
-      "skeleton": "cmu/08/08.asf",
-      "source_fps": 120,
-      "fps": 30,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 8, take 08_09",
-      "name": "MM_CMU_Walk08_09",
-      "loop": true,
-      "min_loop_sec": 0.8,
-      "max_loop_sec": 1.4,
-      "max_turn_deg": 30.0,
-      "match_torso_lean": true,
-      "repeat_sec": 5.0,
-      "mirror": true
     },
     {
       "name": "MM_100STYLE_Neutral_BR",
       "file": "100style/Neutral/Neutral_BR.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        5.633,
-        91.35
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR"
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR",
+      "window_sec": [5.633, 91.35]
     },
     {
       "name": "MM_100STYLE_Neutral_BW",
       "file": "100style/Neutral/Neutral_BW.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        6.333,
-        137.25
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW"
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW",
+      "window_sec": [6.333, 137.25]
     },
     {
       "name": "MM_100STYLE_Neutral_FR",
       "file": "100style/Neutral/Neutral_FR.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        5.95,
-        70.45
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR"
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR",
+      "window_sec": [5.95, 70.45]
     },
     {
       "name": "MM_100STYLE_Neutral_FW",
       "file": "100style/Neutral/Neutral_FW.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        5.45,
-        124.083
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FW"
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FW",
+      "window_sec": [5.45, 124.083]
     },
     {
       "name": "MM_100STYLE_Neutral_ID",
       "file": "100style/Neutral/Neutral_ID.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        10.917,
-        25.917
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID"
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID",
+      "window_sec": [10.917, 25.917]
     },
     {
       "name": "MM_100STYLE_Neutral_SR",
       "file": "100style/Neutral/Neutral_SR.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        5.667,
-        51.1
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SR"
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SR",
+      "window_sec": [5.667, 51.1]
     },
     {
       "name": "MM_100STYLE_Neutral_SW",
       "file": "100style/Neutral/Neutral_SW.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        5.9,
-        95.5
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW"
+      "loop": false,
+      "mirror": true,
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
+      "window_sec": [5.9, 95.5]
     },
     {
       "name": "MM_100STYLE_Neutral_TR1",
       "file": "100style/Neutral/Neutral_TR1.bvh",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": false,
-      "mirror": true,
-      "window_sec": [
-        5.067,
-        112.917
-      ],
       "license": "CC BY 4.0",
-      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take TR1"
-    },
-    {
-      "file": "cmu/13/13_41.amc",
-      "skeleton": "cmu/13/13.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 13, take 13_41",
-      "fps": 30,
       "loop": false,
-      "find_loop": false,
-      "in_place": true,
       "mirror": true,
-      "name": "JumpCMU13_41_Takeoff",
-      "window_sec": [
-        1.34,
-        1.57
-      ],
-      "hold_hips_height_from_sec": 0.134
+      "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take TR1",
+      "window_sec": [5.067, 112.917]
     },
     {
-      "file": "cmu/13/13_41.amc",
-      "skeleton": "cmu/13/13.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 13, take 13_41",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpCMU13_41_Air",
-      "window_sec": [
-        1.47,
-        2.1
-      ],
-      "hips_height_line": true
-    },
-    {
-      "file": "cmu/13/13_41.amc",
-      "skeleton": "cmu/13/13.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 13, take 13_41",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpCMU13_41_Land",
-      "window_sec": [
-        2.04,
-        2.67
-      ]
-    },
-    {
-      "file": "cmu/127/127_25.amc",
-      "skeleton": "cmu/127/127.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpLeapCMU12725_Takeoff",
-      "window_sec": [
-        0.37,
-        0.6
-      ],
-      "hold_hips_height_from_sec": 0.134
-    },
-    {
-      "file": "cmu/127/127_25.amc",
-      "skeleton": "cmu/127/127.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpLeapCMU12725_Air",
-      "window_sec": [
-        0.5,
-        1.03
-      ],
-      "hips_height_line": true
-    },
-    {
-      "file": "cmu/127/127_25.amc",
-      "skeleton": "cmu/127/127.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpLeapCMU12725_Land",
-      "window_sec": [
-        1.11,
-        1.53
-      ]
-    },
-    {
-      "file": "cmu/127/127_27.amc",
-      "skeleton": "cmu/127/127.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpLeapCMU12727_Takeoff",
-      "window_sec": [
-        0.44,
-        0.67
-      ],
-      "hold_hips_height_from_sec": 0.134
-    },
-    {
-      "file": "cmu/127/127_27.amc",
-      "skeleton": "cmu/127/127.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpLeapCMU12727_Air",
-      "window_sec": [
-        0.57,
-        0.93
-      ],
-      "hips_height_line": true
-    },
-    {
-      "file": "cmu/127/127_27.amc",
-      "skeleton": "cmu/127/127.asf",
-      "source_fps": 120,
-      "match_torso_lean": true,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
-      "fps": 30,
-      "loop": false,
-      "find_loop": false,
-      "in_place": true,
-      "mirror": true,
-      "name": "JumpLeapCMU12727_Land",
-      "window_sec": [
-        1.01,
-        1.43
-      ]
-    },
-    {
+      "name": "GetUpFaceDownCMU140_01",
       "file": "cmu_bvh/140/140_01.bvh",
-      "source_fps": 120,
-      "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 140, take 140_01 (BVH conversion by Bruce Hahne, cgspeed)",
-      "fps": 30,
-      "loop": false,
       "find_loop": false,
+      "fps": 30,
       "in_place": true,
-      "name": "GetUpFaceDownCMU140_01"
+      "license": "free to use, attribution requested",
+      "loop": false,
+      "source_fps": 120,
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 140, take 140_01 (BVH conversion by Bruce Hahne, cgspeed)",
+      "straight_neck": false
     }
   ]
 }

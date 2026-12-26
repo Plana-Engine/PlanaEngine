@@ -4,6 +4,8 @@ Bodies are drawn from the recorded bones, not rendered: a sheet takes under a se
 the body is orange, the right side blue; a foot on the ground has a dark sole.
 """
 
+import types
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -144,6 +146,12 @@ def scenario_row(scenario, first, end, distance, title, width=1500, poses=12, he
         if scenario.animation[tick] != scenario.animation[tick - 1]:
             draw.line([(left(tick), height - 26), (left(tick), height)], fill=INK, width=1)
     return image
+
+
+def clip_row(bones, hz, title):
+    """A whole clip as one row of poses."""
+    clip = types.SimpleNamespace(bones=bones, capsule_m=bones["Hips"], hz=hz, action_tick=0)
+    return scenario_row(clip, 0, len(clip.capsule_m), None, title)
 
 
 def moment_row(scenario, tick, distance, human, title, width=1500, height=330):

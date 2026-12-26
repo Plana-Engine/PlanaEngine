@@ -18,6 +18,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/AssetPath.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
@@ -30,29 +31,20 @@ inline constexpr std::string_view MaterialFileSuffix = ".material.json";
 inline constexpr u32 MaterialInstanceSchemaVersion = 1u;
 inline constexpr usize MaxParentDepth = 16u;
 
-inline constexpr std::array<std::string_view, 15> MaterialInstanceOwnKeys = {
+inline constexpr std::array<std::string_view, 4> MaterialInstanceOwnKeys = {
     "schema_version",
     "parent",
     "custom_shader",
-    "albedo_texture",
-    "normal_texture",
-    "orm_texture",
-    "emissive_texture",
-    "custom_texture",
-    "custom_mask_texture",
-    "ramp_texture",
-    "face_sdf_texture",
-    "matcap_texture",
-    "detail_normal_texture",
-    "toon_control_texture",
     "source_name",
 };
 
-[[nodiscard]] bool IsKnownMaterialInstanceKey(std::string_view Key) noexcept {
-    if (asset::IsMaterialRuleField(Key)) {
-        return true;
-    }
-    return std::ranges::find(MaterialInstanceOwnKeys, Key) != MaterialInstanceOwnKeys.end();
+[[nodiscard]] std::string TextureKeyOf(asset::MaterialTextureSlot Slot) {
+    return std::format("{}_texture", asset::GetMaterialTextureSlotName(Slot));
+}
+
+[[nodiscard]] bool IsKnownMaterialInstanceKey(std::string_view Key) {
+    return asset::IsMaterialRuleField(Key) || std::ranges::contains(MaterialInstanceOwnKeys, Key) ||
+        std::ranges::contains(core::EnumValues<asset::MaterialTextureSlot>, Key, TextureKeyOf);
 }
 
 [[nodiscard]] core::Result<core::Json> ParseJsonFile(const std::filesystem::path& FilePath) {
@@ -141,17 +133,9 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     Reader.Read("source_name", InOutMaterial.SourceName);
     ReadCustomShaderField(Reader, InOutMaterial.CustomShaderPath);
 
-    ReadTexturePathField(Reader, "albedo_texture", InOutMaterial.AlbedoTexturePath);
-    ReadTexturePathField(Reader, "normal_texture", InOutMaterial.NormalTexturePath);
-    ReadTexturePathField(Reader, "orm_texture", InOutMaterial.OrmTexturePath);
-    ReadTexturePathField(Reader, "emissive_texture", InOutMaterial.EmissiveTexturePath);
-    ReadTexturePathField(Reader, "custom_texture", InOutMaterial.CustomTexturePath);
-    ReadTexturePathField(Reader, "custom_mask_texture", InOutMaterial.CustomMaskTexturePath);
-    ReadTexturePathField(Reader, "ramp_texture", InOutMaterial.RampTexturePath);
-    ReadTexturePathField(Reader, "face_sdf_texture", InOutMaterial.FaceSdfTexturePath);
-    ReadTexturePathField(Reader, "matcap_texture", InOutMaterial.MatCapTexturePath);
-    ReadTexturePathField(Reader, "detail_normal_texture", InOutMaterial.DetailNormalTexturePath);
-    ReadTexturePathField(Reader, "toon_control_texture", InOutMaterial.ToonControlTexturePath);
+    for (const asset::MaterialTextureSlot Slot : core::EnumValues<asset::MaterialTextureSlot>) {
+        ReadTexturePathField(Reader, TextureKeyOf(Slot), InOutMaterial.TexturePaths[Slot]);
+    }
 
     if (core::Result<void> Status = Reader.Finish(); !Status) {
         return Status;
