@@ -261,7 +261,59 @@ bool UndoStep::IsEmpty() const noexcept {
 }
 
 bool UndoStep::IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept {
-    return SceneGeneration == TargetRuntime.GetSceneGeneration();
+    return SceneEditsBefore.GetOpening() == TargetRuntime.GetSceneEdits().GetOpening();
+}
+
+bool UndoStep::WaitsForStop(const runtime::Runtime& TargetRuntime) const noexcept {
+    const world::SceneEditSet* const Left = TargetRuntime.TryGetEditsOfLeftScene();
+    return Left != nullptr && ChangesScene() && SceneEditsBefore.GetOpening() == Left->GetOpening();
+}
+
+bool UndoStep::CanGoBackByEdits(const runtime::Runtime& TargetRuntime) const noexcept {
+    return !Entities.empty() && SceneGeneration != TargetRuntime.GetSceneGeneration() &&
+        SceneEditsBefore.GetFileRevision() == TargetRuntime.GetSceneEdits().GetFileRevision();
+}
+
+void UndoStep::GoBackByEdits(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
+    if (const core::Result<void> Changed = TargetRuntime.ChangeSceneEditsTo(SceneEditsBefore); !Changed) {
+        Result.Problems.push_back(std::format("The scene: {}", Changed.error().Message));
+        return;
+    }
+    const world::World& World = TargetRuntime.GetWorld();
+    for (const EntityBefore& Before : Entities) {
+        if (!Before.Existed) {
+            ++Result.EntitiesRemoved;
+        } else if (World.IsAlive(World.FindEntityByUuid(Before.Id))) {
+            ++Result.EntitiesRestored;
+        } else {
+            Result.Problems.push_back(
+                std::format("Entity {} is gone (the game removed it), so its changes stay undone", Before.Id.ToString())
+            );
+        }
+    }
+}
+
+bool UndoStep::SharesTargetWith(const UndoStep& Other) const {
+    const auto SharesKey = [](const auto& Mine, const auto& Others) {
+        return std::ranges::any_of(Mine, [&Others](const auto& Entry) {
+            return Others.contains(Entry.first);
+        });
+    };
+    return SharesKey(TuningFieldsBefore, Other.TuningFieldsBefore) ||
+        SharesKey(LookFieldsBefore, Other.LookFieldsBefore) ||
+        SharesKey(ParticleEffectEdits, Other.ParticleEffectEdits) ||
+        SharesKey(PrefabFileEdits, Other.PrefabFileEdits) ||
+        std::ranges::any_of(Entities, [&Other](const EntityBefore& Mine) {
+               return std::ranges::contains(Other.Entities, Mine.Id, &EntityBefore::Id);
+           });
+}
+
+world::SceneEditSet UndoStep::WithoutThisStep(world::SceneEditSet Before) const {
+    for (const EntityBefore& Entity : Entities) {
+        const world::SceneEditSet::EntityEdits* const Mine = SceneEditsBefore.FindEntityEdits(Entity.Id);
+        Before.SetEntityEdits(Entity.Id, Mine != nullptr ? *Mine : world::SceneEditSet::EntityEdits{});
+    }
+    return Before;
 }
 
 bool UndoStep::Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const {
@@ -707,11 +759,15 @@ void UndoStep::RestorePrefabFiles(
     }
 }
 
-UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
+UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, bool Newest) const {
     UndoStep Inverse = MakeInverse(TargetRuntime);
     RestorePrefabFiles(TargetRuntime, true, Inverse, Result);
-    RestoreEntities(TargetRuntime, Result);
-    RecordRestoredAsSceneEdits(TargetRuntime);
+    if (Newest && CanGoBackByEdits(TargetRuntime)) {
+        GoBackByEdits(TargetRuntime, Result);
+    } else {
+        RestoreEntities(TargetRuntime, Result);
+        RecordRestoredAsSceneEdits(TargetRuntime);
+    }
     RestorePrefabFiles(TargetRuntime, false, Inverse, Result);
     for (const auto& [Domain, Fields] : TuningFieldsBefore) {
         if (const core::Result<core::Json> Restored = TargetRuntime.PatchTuning(Domain, Fields); !Restored) {
@@ -767,17 +823,46 @@ UndoStep* UndoStack::TryGetOpenStep(const EditSource& Source) {
                                                                                                : nullptr;
 }
 
+bool UndoStack::IsStillRecordedByOther(const UndoStep& Step, const EditSource& Source) const {
+    return Step.GetSource() != Source && std::ranges::contains(OpenGroups, Step.GetGroup(), &OpenGroup::Id);
+}
+
+void UndoStack::MoveOpenStepToTop(u64 Group, const runtime::Runtime& SourceRuntime) {
+    const auto Mine = std::ranges::find(Steps, Group, &UndoStep::GetGroup);
+    if (Mine == Steps.end()) {
+        return;
+    }
+    const world::SceneEditSet& Now = SourceRuntime.GetSceneEdits();
+    const auto Later = std::ranges::subrange(std::next(Mine), Steps.end());
+    const bool Separate = std::ranges::all_of(Later, [&](const UndoStep& Step) {
+        return Step.GetSource().GetKind() == EditSource::Kind::Agent && !Step.SharesTargetWith(*Mine) &&
+            Step.SceneGeneration == Mine->SceneGeneration;
+    });
+    if (!Separate || Mine->SceneGeneration != SourceRuntime.GetSceneGeneration() ||
+        Mine->SceneEditsBefore.GetFileRevision() != Now.GetFileRevision()) {
+        return;
+    }
+    for (UndoStep& Step : Later) {
+        Step.SceneEditsBefore = Mine->WithoutThisStep(std::move(Step.SceneEditsBefore));
+    }
+    Mine->SceneEditsBefore = Mine->WithoutThisStep(Now);
+    std::rotate(Mine, std::next(Mine), Steps.end());
+}
+
 UndoStep& UndoStack::RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime) {
     Undone.clear();
+    const auto Recording = std::ranges::find(OpenGroups, Source, &OpenGroup::Source);
+    if (Source.GetKind() == EditSource::Kind::Human && Recording != OpenGroups.end()) {
+        MoveOpenStepToTop(Recording->Id, SourceRuntime);
+    }
     if (UndoStep* const Open = TryGetOpenStep(Source); Open != nullptr && Open->IsOfCurrentScene(SourceRuntime)) {
         return *Open;
     }
-    const auto Group = std::ranges::find(OpenGroups, Source, &OpenGroup::Source);
-    PLANA_ASSERT(Group != OpenGroups.end(), "An edit is recorded only inside its source's open group");
+    PLANA_ASSERT(Recording != OpenGroups.end(), "An edit is recorded only inside its source's open group");
     if (Steps.size() == MaxSteps) {
         Steps.erase(Steps.begin());
     }
-    return Steps.emplace_back(Source, Group->Id, SourceRuntime);
+    return Steps.emplace_back(Source, Recording->Id, SourceRuntime);
 }
 
 bool UndoStack::HasStepOf(u64 Group) const {
@@ -818,7 +903,7 @@ UndoResult UndoStack::Revert(usize Index, runtime::Runtime& TargetRuntime, const
         );
         return Result;
     }
-    UndoStep Inverse = Steps[Index].Restore(TargetRuntime, Result);
+    UndoStep Inverse = Steps[Index].Restore(TargetRuntime, Result, false);
     const auto Open = std::ranges::find(OpenGroups, By, &OpenGroup::Source);
     Inverse.Source = By;
     Inverse.Group = Open != OpenGroups.end() ? Open->Id : ++LastGroup;
@@ -838,6 +923,11 @@ UndoResult UndoStack::RestoreNewest(
     if (From.empty()) {
         return {};
     }
+    if (From.back().WaitsForStop(TargetRuntime)) {
+        UndoResult Waits;
+        Waits.Problems.emplace_back("The game is in another scene now; stop playing, then undo this edit");
+        return Waits;
+    }
     UndoStep Step = std::move(From.back());
     From.pop_back();
     UndoResult Result;
@@ -848,7 +938,7 @@ UndoResult UndoStack::RestoreNewest(
         Step.ForgetScene();
         for (std::vector<UndoStep>* const Others : {&From, &To}) {
             for (UndoStep& Other : *Others) {
-                if (!Other.IsOfCurrentScene(TargetRuntime)) {
+                if (!Other.IsOfCurrentScene(TargetRuntime) && !Other.WaitsForStop(TargetRuntime)) {
                     Other.ForgetScene();
                 }
             }
@@ -858,7 +948,7 @@ UndoResult UndoStack::RestoreNewest(
         }
     }
     if (!Step.IsEmpty()) {
-        To.push_back(Step.Restore(TargetRuntime, Result));
+        To.push_back(Step.Restore(TargetRuntime, Result, true));
         world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
         if (!Step.SceneEditsBefore.empty() && Step.FileRevision == SceneEdits.GetFileRevision()) {
             SceneEdits.GoBackTo(Step.SceneEditsBefore);

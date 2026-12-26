@@ -10,6 +10,9 @@
 
 #include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/platform/FileUtility.h"
 
@@ -95,6 +98,45 @@ void AddSourcesReading(
     }
 }
 
+// The sources as they were when what is beside this file was cooked, so changes made while nothing ran are found.
+constexpr std::string_view StampFile = "cooked/source_stamps.json";
+
+[[nodiscard]] std::optional<FileStamps> LoadStamps(const std::filesystem::path& Root) {
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Root / StampFile);
+    const core::Result<core::Json> Parsed = Bytes ? core::Json::Parse(core::AsText(*Bytes)) : core::Fail(Bytes.error());
+    if (!Parsed || !Parsed->IsObject()) {
+        return std::nullopt;
+    }
+    FileStamps Stamps;
+    for (const auto& [Path, Stamp] : Parsed->Members()) {
+        const core::Json* const Time = Stamp.Find("time");
+        const core::Json* const Size = Stamp.Find("size");
+        if (Time != nullptr && Size != nullptr) {
+            const std::filesystem::file_time_type::duration Since(Time->AsI64().value_or(0));
+            Stamps[Path] = {
+                .WriteTime = std::filesystem::file_time_type(Since),
+                .SizeBytes = Size->AsU64().value_or(0u),
+            };
+        }
+    }
+    return Stamps;
+}
+
+void SaveStamps(const std::filesystem::path& Root, const FileStamps& Stamps) {
+    core::Json Files = core::Json::MakeObject();
+    for (const auto& [Path, Stamp] : Stamps) {
+        Files[Path] = core::Json{
+            {"time", static_cast<i64>(Stamp.WriteTime.time_since_epoch().count())},
+            {"size", Stamp.SizeBytes},
+        };
+    }
+    if (const core::Result<void> Written =
+            platform::WriteFileAtomic(Root / StampFile, core::TextBytes(core::ToCompactJsonText(Files)));
+        !Written) {
+        PLANA_LOG_WARN("Changes made while nothing runs will not be cooked: {}", Written.error().Message);
+    }
+}
+
 }  // namespace
 
 struct AssetRecooker::SourceScan {
@@ -102,6 +144,7 @@ struct AssetRecooker::SourceScan {
     IsCookedFunction IsCooked;
     FileStamps Cooked;
     FileStamps LastSeen;
+    bool StampsChanged = false;
     std::set<std::string> ChangedSources;
 
     void Run() {
@@ -118,6 +161,7 @@ struct AssetRecooker::SourceScan {
                 continue;
             }
             Cooked[File] = Stamp;
+            StampsChanged = true;
             AddSourcesReading(IsCooked, Root, Now, File, ChangedSources);
         }
         LastSeen = std::move(Now);
@@ -137,12 +181,15 @@ AssetRecooker::AssetRecooker(
     , Scan(std::make_shared<SourceScan>()) {
     Scan->Root = ContentDirectory;
     Scan->IsCooked = IsCooked;
-    Scan->Cooked = ReadFileStamps(ContentDirectory);
+    std::optional<FileStamps> Known = LoadStamps(ContentDirectory);
+    Scan->StampsChanged = !Known.has_value();
+    Scan->Cooked = Known.has_value() ? *std::move(Known) : ReadFileStamps(ContentDirectory);
 }
 
 std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
     if (ScanJob.IsComplete()) {
         Waiting.merge(std::exchange(Scan->ChangedSources, {}));
+        KeepStamps();
         if (ScanTimer.ElapsedMs() >= ScanIntervalMs) {
             ScanTimer.Reset();
             ScanJob = Jobs.Dispatch([Shared = Scan] {
@@ -151,6 +198,20 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
         }
     }
     return Cooking.has_value() ? FinishCook() : StartNextCook();
+}
+
+void AssetRecooker::KeepStamps() {
+    std::error_code Error;
+    if (!Scan->StampsChanged || !Waiting.empty() || Cooking.has_value() ||
+        !std::filesystem::is_directory(ContentDirectory / "cooked", Error)) {
+        return;
+    }
+    Scan->StampsChanged = false;
+    FileStamps Stamps = Scan->Cooked;
+    for (const std::string& Source : FailedSources) {
+        Stamps.erase(Source);
+    }
+    SaveStamps(ContentDirectory, Stamps);
 }
 
 std::optional<AssetRecooker::Outcome> AssetRecooker::FinishCook() {
@@ -163,8 +224,10 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::FinishCook() {
     }
     Cooking.reset();
     if (!*Report) {
+        FailedSources.insert(CookingSource);
         return Outcome{.Source = CookingSource, .Cooked = core::Fail(std::move(*Report).error())};
     }
+    FailedSources.erase(CookingSource);
     ++CookedCount;
     return Outcome{.Source = CookingSource, .Cooked = {}};
 }
@@ -182,6 +245,7 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::StartNextCook() {
     core::Result<CookProcess> Started =
         CookProcess::Start(Source, ContentDirectory / "cooked", ContentRoot + CookingSource);
     if (!Started) {
+        FailedSources.insert(CookingSource);
         return Outcome{.Source = CookingSource, .Cooked = core::Fail(std::move(Started).error())};
     }
     Cooking.emplace(std::move(*Started));

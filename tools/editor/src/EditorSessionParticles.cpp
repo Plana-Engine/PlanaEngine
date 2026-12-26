@@ -100,7 +100,7 @@ void EditorSession::ImplState::PatchEffect(core::Json Patch) {
 void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
     switch (Row.Button) {
         case FieldButton::Save:
-            SaveSceneAndModifiedTuning();
+            SaveAll();
             return;
         case FieldButton::Reset:
             Editor.RunAsPerson("particle_reset", {{"path", Effect.Path}});

@@ -45,6 +45,12 @@ enum class FrameStart : u8 {
     Skipped,
 };
 
+enum class FramePurpose : u8 {
+    ForWindow,
+    // Read back or built upon, whether or not a window shows it.
+    Unseen,
+};
+
 class Device {
 public:
     static constexpr u32 InvalidBindlessIndex = 0xFFFFFFFFu;
@@ -154,7 +160,11 @@ public:
     // for it: a resource it uses may be destroyed right after, and a CPU readback of its result needs WaitIdle.
     [[nodiscard]] bool RecordBeforeFrame(const std::function<void(CommandList&)>& RecordFunction);
 
-    [[nodiscard]] core::Result<FrameStart> BeginFrame(CommandList& OutCommand);
+    // Skipped while the window is minimized, unless the frame is Unseen: such a frame does not reach the window then.
+    [[nodiscard]] core::Result<FrameStart> BeginFrame(
+        CommandList& OutCommand,
+        FramePurpose Purpose = FramePurpose::ForWindow
+    );
     [[nodiscard]] core::Result<void> EndFrame(CommandList& Command);
     void CancelFrame() noexcept;
     [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;

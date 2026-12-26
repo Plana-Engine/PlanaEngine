@@ -30,12 +30,17 @@ public:
         core::Json Header = core::Json::MakeObject();
         std::map<std::string, core::Json> ChangedFields;
         std::set<std::string> RemovedComponents;
+        // The GetRecordCount of the last edit of "name", of a component ("Light") and of its field ("Light.color").
+        std::map<std::string, u64, std::less<>> RecordedAt;
         // Set on a spawned entity that goes into the prefab of the instance above it, under this uuid.
         core::Uuid PrefabLocalUuid{};
 
         [[nodiscard]] bool IsEmpty() const noexcept {
             return !Spawned && !Destroyed && Header.IsEmpty() && ChangedFields.empty() && RemovedComponents.empty();
         }
+        // Adds the edits another instance has of the same prefab entity. The newer one wins where both set a value;
+        // gives how many values lost to another one.
+        usize MergeNewer(const EntityEdits& Other);
     };
 
     void RecordSpawn(const World& SourceWorld, EntityId Entity, const core::Uuid& PrefabLocalUuid = {});
@@ -45,6 +50,8 @@ public:
         std::string_view Component,
         std::span<const std::string> Fields
     );
+    // Writes other values, by component and field, for fields already recorded.
+    void ReplaceRecordedFields(const core::Uuid& EntityUuid, const core::Json& Components);
     void RecordName(const World& SourceWorld, EntityId Entity);
     void RecordComponentRemoved(const World& SourceWorld, EntityId Entity, std::string_view Component);
     // Called while the entity is still alive.
@@ -72,6 +79,14 @@ public:
     }
     [[nodiscard]] u64 GetRecordCount() const noexcept {
         return RecordCount;
+    }
+    // Which opening of a scene the edits belong to: the same one while Play, a rewind or a restart loads that scene
+    // again. Zero for edits of no open scene.
+    [[nodiscard]] u64 GetOpening() const noexcept {
+        return Opening;
+    }
+    void SetOpening(u64 SceneOpening) noexcept {
+        Opening = SceneOpening;
     }
 
     [[nodiscard]] const std::map<core::Uuid, EntityEdits>& GetEntityEdits() const noexcept {
@@ -102,6 +117,7 @@ private:
     std::map<core::Uuid, EntityEdits> Entities;
     u64 RecordCount = 0;
     u64 FileRevision = 0;
+    u64 Opening = 0;
 };
 
 }  // namespace plana::world

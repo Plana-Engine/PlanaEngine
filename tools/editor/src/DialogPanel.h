@@ -53,9 +53,10 @@ struct EditorDialogResource {
     bool ConfirmDisabled = false;
     // The third button, such as Don't Save.
     bool ShowDiscard = false;
-    // String key of its label.
+    // String keys of its label and the cancel button's.
     std::string Discard = "editor.dialog.discard";
     bool ShowCancel = true;
+    std::string Cancel = "editor.dialog.cancel";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -75,7 +76,9 @@ enum class EditorDialog : u8 {
     PickJoint,
     SearchCommands,
     Unsaved,
-    UndoReply
+    UndoReply,
+    NewChat,
+    PickAgent
 };
 
 // What a choice shows in the tile dialog; its label is the file's path.
@@ -115,7 +118,8 @@ public:
     }
     [[nodiscard]] bool IsSearch() const noexcept {
         return Kind == EditorDialog::AddComponent || Kind == EditorDialog::PickEntity ||
-            Kind == EditorDialog::PickJoint || Kind == EditorDialog::SearchCommands || ShowsTiles();
+            Kind == EditorDialog::PickJoint || Kind == EditorDialog::SearchCommands ||
+            Kind == EditorDialog::PickAgent || ShowsTiles();
     }
     // A search dialog whose choices are files with pictures.
     [[nodiscard]] bool ShowsTiles() const noexcept {

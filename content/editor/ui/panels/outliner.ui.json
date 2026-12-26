@@ -5,6 +5,9 @@
     {
       "name": "page_outliner",
       "components": {
+        "DropTarget": {
+          "action": "editor.attach_entity"
+        },
         "Node": {
           "flex_direction": "Column",
           "flex_grow_factor": 1,

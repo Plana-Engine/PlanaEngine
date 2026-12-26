@@ -113,6 +113,8 @@ enum class UiEditKey : u8 {
     Paste,
     Submit,
     Cancel,
+    // Goes on in the next text field, or in the one before with Extend.
+    NextField,
 };
 
 struct UiEditPress {
@@ -154,6 +156,7 @@ struct InputFocus {
 // What UiRequestedAction::Input says when a text field asks.
 inline constexpr f32 TextInputTyped = 0.0f;
 inline constexpr f32 TextInputSubmitted = 1.0f;
+// The field lost the focus after its text was changed.
 inline constexpr f32 TextInputLeft = 2.0f;
 
 struct UiRequestedAction {
@@ -363,7 +366,7 @@ public:
 
     void SetTexture(core::StringId Name, UiImageInfo Texture);
     void SetDrawing(core::StringId Name, UiDrawing Drawing);
-    [[nodiscard]] bool EditText(std::string_view EntityName, std::string Text);
+    [[nodiscard]] bool EditText(std::string_view EntityName, std::optional<std::string> Text);
     [[nodiscard]] std::optional<UiNodeRect> FindNodeRect(std::string_view EntityName) const;
 
     [[nodiscard]] UiGlyphAtlasInfo GetGlyphAtlas() const noexcept;
