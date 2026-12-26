@@ -152,10 +152,11 @@ jobs:
             # A game starts with its own packs only, as for somebody who chose nothing else.
             $chosen = @($manifest.packs | Where-Object name -in $product.packs)
             foreach ($pack in $chosen) { Install-Pack $pack }
-            & "$engine/$($product.executable)" --scene $product.default_scene --frames 2
-            if ($LASTEXITCODE) {
-              Write-Output "::error::$($product.name) does not start from the release"
-              exit $LASTEXITCODE
+            & "$engine/$($product.executable)" --scene $product.default_scene --frames 2 2>&1 | Tee-Object -Variable log
+            # A missing prefab or scene file is only logged.
+            if ($LASTEXITCODE -or $log -match "\[ERROR\]") {
+              Write-Output "::error::$($product.name) does not run from the release"
+              exit 1
             }
             foreach ($file in $chosen.files) { Remove-Item -LiteralPath (Join-Path $engine $file.path) }
           }
