@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <format>
-#include <limits>
 #include <string>
 #include <utility>
 
@@ -467,9 +466,9 @@ std::optional<Json> ValueEditor::ReadEdit(const ui::UiRequestedAction& Action) {
         Color.Brightness = static_cast<f32>(*Number);
         std::optional<Json> Changed = ChangeColor(Color);
         if (Picked.Brightness != Color.Brightness) {
-            const f64 Highest = Row->Field->Maximum.value_or(std::numeric_limits<f64>::max());
-            Notice = *Number > Highest ? ValueNotice{.Key = "editor.value.at_most", .High = Highest}
-                                       : ValueNotice{.Key = "editor.value.at_least", .Low = 1.0};
+            const f64 Kept = Picked.Brightness;
+            Notice = *Number > Kept ? ValueNotice{.Key = "editor.value.at_most", .High = Kept}
+                                    : ValueNotice{.Key = "editor.value.at_least", .Low = Kept};
         }
         return Changed;
     }
