@@ -1,0 +1,46 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "campfire",
+  "entities": [
+    {
+      "name": "Yard",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/yard.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "Campfire",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "engine://prefabs/campfire/campfire.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "NightLights",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/campfire_night.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "NightView",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/night_view.prefab.json"
+        },
+        "Transform": {
+          "position": [0.9, 1.15, 4.2],
+          "rotation": [-5.32, 12.095, 0.0]
+        }
+      }
+    }
+  ]
+}

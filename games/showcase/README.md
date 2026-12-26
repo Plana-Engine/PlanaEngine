@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI와 재질이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI, 재질, 연기, 폭발, 모닥불, 마법이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -11,6 +11,7 @@
 1. 씬을 `games/showcase/content/scenes/<이름>.scene.json`에 만듭니다.
    이름은 `ui`처럼 짧게 짓습니다.
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
+   한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
 2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
 3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
 4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
@@ -83,10 +84,46 @@
 - 그래프에는 서 있는 상태와 `HeroGreeting.state_name`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
 
+## Smoke
+
+드럼통에서 피어오르는 연기를 낮과 밤에 보여 줍니다.
+연기는 `content/particles/smoke_column.particle.json`이고, `six_way_light`로 해와 불빛과 조명을 받습니다.
+마당(`yard.prefab.json`)과 하늘, 조명, 카메라는 프리팹으로 나뉘어 있어, 다른 입자 효과는 씬에 프리팹 하나를 더해 보여 줍니다.
+
+## Explosion
+
+폭발 하나를 낮과 밤에 되풀이해 보여 줍니다.
+게임에는 엔진 프리팹 `engine://prefabs/effects/explosion.prefab.json`을 폭발할 자리에 만들면 되고, 한 번 터진 뒤 그을린 자국이 남습니다.
+`repeating_explosion.prefab.json`은 그 프리팹을 되풀이하게만 바꾼 variant입니다.
+불빛은 이펙트 안의 `Light` 이미터가 내므로 조명을 따로 놓지 않습니다.
+밤 씬은 불꽃의 색이 하얗게 날아가지 않게 연기 레벨보다 노출이 어둡습니다(`explosion_night_view.prefab.json`).
+
+## Campfire
+
+엔진 프리팹 `engine://prefabs/campfire/campfire.prefab.json`을 밤 마당에 놓은 레벨입니다.
+
+## Magic Showcase
+
+폐허가 된 성당에서 마법사가 비전 화살을 쏘고 석상이 부서지는 약 12초의 장면입니다.
+끝나면 씬을 다시 열어 처음부터 되풀이하고, `Esc`(또는 패드 Start)로 나갑니다.
+
+| 볼 것 | 파일 (`games/showcase/content/`) |
+| --- | --- |
+| 네 겹이 서로 거꾸로 도는 마법진 (`Dissolve.aligned`, `render.facing = Effect`) | `prefabs/magic_showcase/cast.prefab.json` |
+| 빛을 끌어모으는 소용돌이 (`Vortex`, `SpawnRing`) | `particles/magic_showcase/cast.particle.json` |
+| 날아가는 화살과 끊기지 않는 꼬리 | `prefabs/magic_showcase/bolt.prefab.json` |
+| 시간차로 이어지는 폭발, 먼지, 바닥에 남는 문양 (`spawn.delay_sec`) | `prefabs/magic_showcase/blast.prefab.json` |
+| 물리로 날아가는 석상 조각과 바닥 돌판 | `prefabs/magic_showcase/statue/`, `floor/`의 `BreakAway` |
+
+`SpellCaster` 하나에 시전, 화살, 폭발 프리팹과 표적을 넣으면 다른 씬에서도 같은 마법을 씁니다.
+화면 공간 반사는 그래픽 설정을 따르며 기본값은 꺼짐입니다.
+
 ## 구성
 
 - `QuitAction`이 `showcase.quit`을 받아 게임을 끝냅니다.
+- `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.
+- `magic_showcase/`에서 `SpellCast`가 마법 한 번을, `TimedEffects`가 빛과 조각의 시간차 동작을, `FilmShots`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`games/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.

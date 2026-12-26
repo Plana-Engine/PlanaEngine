@@ -136,11 +136,6 @@ private:
     f64 core::WorldPosition64::* Axis = &core::WorldPosition64::X;
 };
 
-// Bodies of a crowd neither hide a target nor muffle a sound.
-u32 WallLayers(const physics::PhysicsWorld& Physics) {
-    return ~Physics.LayerMask({physics::CharacterPhysicsLayer});
-}
-
 bool IsClear(
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& From,
@@ -154,7 +149,7 @@ bool IsClear(
         .Origin = From,
         .Direction = Direction,
         .MaxDistance = Distance,
-        .Filter = {.LayerMask = WallLayers(Physics), .IgnoreEntities = Ignore},
+        .Filter = {.LayerMask = Physics.WallLayerMask(), .IgnoreEntities = Ignore},
     });
     return !Hit.Hit;
 }
@@ -169,7 +164,12 @@ u32 CountWalls(
     const std::array Ignore{Listener, Source};
     std::vector<world::EntityId> Walls;
     for (const physics::RaycastHit& Hit : Physics.RaycastAll(
-             physics::RaycastQuery::Between(From, To, 0.0, {.LayerMask = WallLayers(Physics), .IgnoreEntities = Ignore})
+             physics::RaycastQuery::Between(
+                 From,
+                 To,
+                 0.0,
+                 {.LayerMask = Physics.WallLayerMask(), .IgnoreEntities = Ignore}
+             )
          )) {
         const bool StandsInside = Hit.Fraction <= 0.0f;
         if (!StandsInside && !std::ranges::contains(Walls, Hit.Entity)) {

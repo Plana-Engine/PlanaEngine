@@ -215,6 +215,9 @@ CompiledPhysicsLayers CompiledPhysicsLayers::Compile(const PhysicsLayersTuningPa
         if (!IndexA.has_value()) {
             continue;
         }
+        if (LayerParams.IsWall) {
+            Out.WallMask |= (1u << *IndexA);
+        }
         for (const core::StringId Partner : LayerParams.CollidesWith) {
             const std::optional<u8> IndexB = Out.FindIndex(Partner);
             if (!IndexB.has_value()) {
