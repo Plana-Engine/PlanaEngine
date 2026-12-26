@@ -1,6 +1,7 @@
 module PbrLit;
 
 import PbrCommon;
+import MeshPlacement;
 import SeaShore;
 import SurfaceMaterial;
 
@@ -13,6 +14,7 @@ static const uint PassFlagApplyFog = 16u;
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuMeshCopy> MeshCopyBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuDeformedVertex> DeformedVertexBuffers[];
@@ -40,6 +42,7 @@ uint ActiveVisualizationMode(GpuSceneGlobals Globals) {
 
 #include "LocalLighting.slang"
 #include "Decals.slang"
+#include "WeatherSurface.slang"
 #include "ReflectionProbes.slang"
 #include "ProbeGi.slang"
 #include "ToonShading.slang"
@@ -76,12 +79,21 @@ public struct PbrFragmentOutput {
     public float2 Velocity : SV_Target1;
 };
 
-PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint InstanceIndex, bool OutlinePass) {
+PbrVertexOutput EvaluatePbrVertex(
+    PbrVertexInput Input, uint VertexId, uint InstanceIndex, uint CopyIndex, bool OutlinePass
+) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
 
     GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
+    MeshRoot Root = RootOf(Instance);
+    if (Instance.FirstCopy != 0xFFFFFFFFu) {
+        Root = PlaceCopy(Instance, MeshCopyBuffers[NonUniformResourceIndex(Globals.MeshCopyBufferBindless)]
+                                                  [Instance.FirstCopy + CopyIndex]);
+    }
+    GpuMaterialData Material =
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
     float3 PreviousLocalPosition = Input.Position;
     float3 OutlineLocalN = Input.Normal;
@@ -105,8 +117,18 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
     float HandednessSign = Input.Tangent.w * ModelDirections.MirrorSign;
 
+    if (MovesInWind(Material)) {
+        CameraRelativePosition.xyz = BendInWind(
+            CameraRelativePosition.xyz, Root.Position, N, Material,
+            HoldPlantInWind(Globals, CurrentWind(Globals), Root.Position));
+        PreviousCameraRelativePosition.xyz = BendInWind(
+            PreviousCameraRelativePosition.xyz, Root.PreviousPosition, N, Material,
+            HoldPlantInWind(Globals, PreviousWind(Globals), Root.Position));
+    }
+
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
-    float2 Uv1 = Input.Uv0;
+    float2 Uv1 = 0.0;
+    bool HasUv1 = false;
     if ((Instance.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
         uint LocalVertexIndex = VertexId;
         GpuExtraVertex Extra =
@@ -117,14 +139,13 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         }
         if ((Instance.Flags & InstanceFlagUv1) != 0u) {
             Uv1 = Extra.Uv1;
+            HasUv1 = true;
         }
         if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
             OutlineLocalN = DecodeOctahedralNormal(Extra.CustomFlags);
         }
     }
 
-    GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
     float OutlineDepthBias = 0.0;
     if (OutlinePass) {
         float3 RawOutlineN = ModelDirections.TransformNormal(OutlineLocalN);
@@ -166,7 +187,8 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     Out.WorldNormal = N;
     Out.WorldTangent = float4(T, HandednessSign);
     Out.Uv0 = SurfaceUv(Globals, Material, Input.Uv0, CameraRelativePosition.xyz, N) * Instance.UvScale;
-    Out.Uv1 = SurfaceUv(Globals, Material, Uv1, CameraRelativePosition.xyz, N) * Instance.UvScale;
+    // A mesh's second set is a layout or data of its own, so the size of the material's tiles leaves it alone.
+    Out.Uv1 = HasUv1 ? Uv1 : Out.Uv0;
     Out.VertexColor = VColor * Instance.TintColor;
     Out.CurrentUnjitteredClip = mul(Globals.UnjitteredViewProj, CameraRelativePosition);
     Out.PreviousUnjitteredClip = mul(Globals.PreviousUnjitteredViewProj, PreviousCameraRelativePosition);
@@ -241,9 +263,8 @@ PbrVertexOutput VertexMain(PbrVertexInput Input,
                            uint VertexId : SV_VertexID,
                            uint InstanceId : SV_InstanceID,
                            uint BaseInstance : SV_StartInstanceLocation) {
-    uint InstanceIndex =
-        (Push.UseExplicitInstance != 0u) ? Push.ExplicitInstanceIndex : (BaseInstance + InstanceId);
-    return EvaluatePbrVertex(Input, VertexId, InstanceIndex, false);
+    uint InstanceIndex = (Push.UseExplicitInstance != 0u) ? Push.ExplicitInstanceIndex : BaseInstance;
+    return EvaluatePbrVertex(Input, VertexId, InstanceIndex, InstanceId, false);
 }
 
 [shader("vertex")]
@@ -251,9 +272,8 @@ PbrVertexOutput OutlineVertexMain(PbrVertexInput Input,
                                   uint VertexId : SV_VertexID,
                                   uint InstanceId : SV_InstanceID,
                                   uint BaseInstance : SV_StartInstanceLocation) {
-    uint InstanceIndex =
-        (Push.UseExplicitInstance != 0u) ? Push.ExplicitInstanceIndex : (BaseInstance + InstanceId);
-    return EvaluatePbrVertex(Input, VertexId, InstanceIndex, true);
+    uint InstanceIndex = (Push.UseExplicitInstance != 0u) ? Push.ExplicitInstanceIndex : BaseInstance;
+    return EvaluatePbrVertex(Input, VertexId, InstanceIndex, InstanceId, true);
 }
 
 GiLight LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
@@ -317,6 +337,8 @@ float4 SampleScreenReflection(GpuSceneGlobals Globals, float4 FragmentPosition) 
 
 // Glass: how much light the surface reflects. Opacity thins the body colour, not the reflection on the surface.
 static bool ShadesGlass = false;
+// Rain leaves drops on glass, but not on other see-through surfaces, such as a river.
+static bool HoldsDrops = false;
 static float3 GlassSpecularWeight = float3(0.0, 0.0, 0.0);
 
 static const float MaxProbeRelight = 2.0;
@@ -422,9 +444,25 @@ float EvaluateSunVisibility(GpuSceneGlobals Globals, float2 FragmentCoordinate, 
     if (Globals.SunVisibilityBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
         return EvaluateDirectionalShadow(Globals, CameraRelativePosition, GeomNormal, LightDirection);
     }
-    return BindlessTextures[NonUniformResourceIndex(Globals.SunVisibilityBindless)]
-        .Load(int3(int2(FragmentCoordinate), 0))
-        .r;
+    const float Traced = BindlessTextures[NonUniformResourceIndex(Globals.SunVisibilityBindless)]
+                             .Load(int3(int2(FragmentCoordinate), 0))
+                             .r;
+    if (Globals.RaysMissCasters == 0u || Traced <= 0.0) {
+        return Traced;
+    }
+    return min(Traced, EvaluateDirectionalShadow(Globals, CameraRelativePosition, GeomNormal, LightDirection));
+}
+
+// Sunlight on the far side of a leaf that comes out here.
+float3 EvaluateLeafSunlight(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomN, PbrSurface Surface,
+                            float Translucency, float3 L, float3 SunRadiance) {
+    const float LightOnFarSide = saturate(-dot(Surface.N, L));
+    if (Translucency <= 0.0 || LightOnFarSide <= 0.0) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    const float3 TowardSun = dot(GeomN, L) < 0.0 ? -GeomN : GeomN;
+    const float Visibility = EvaluateDirectionalShadow(Globals, CameraRelativePosition, TowardSun, L);
+    return Surface.DiffuseAlbedo / Pi * (Translucency * LightOnFarSide * Visibility) * SunRadiance;
 }
 
 struct SurfaceFrame {
@@ -683,6 +721,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     EvaluationInput.DielectricF0 = Material.DielectricSpecular.rgb;
     EvaluationInput.TimeSec = Globals.PatternOriginAndTime.w;
     EvaluationInput.Material = Material;
+    EvaluationInput.MaterialBufferBindless = Globals.MaterialBufferBindless;
 
     SurfaceEvaluationOutput EvaluationOutput = SurfaceShader.EvaluateSurface(EvaluationInput);
     Surface.BaseColor = EvaluationOutput.BaseColor;
@@ -694,8 +733,8 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     TransparentReactive = saturate(EvaluationOutput.Reactive);
     Surface.DielectricF0 = saturate(EvaluationOutput.DielectricF0);
 
-    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u &&
-        Surface.BaseColor.a < Material.GetAlphaCutoff()) {
+    if (IsCutOut(Material, BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)], Surface.AlbedoUv,
+                 Surface.BaseColor.a)) {
         discard;
     }
     return Surface;
@@ -726,11 +765,13 @@ float SinceWetBySeaSec(GpuSceneGlobals Globals, float3 CameraRelativePosition) {
     return UnderWaves ? Water.SinceWetSec : 1000.0;
 }
 
+// Decals, then the weather on top of them.
 SurfaceDecals ApplyDecals(
     inout MaterialSurface Surface,
     PbrVertexOutput Input,
     GpuSceneGlobals Globals,
     GpuMaterialData Material,
+    bool KeepsSnow,
     float3 PositionDx,
     float3 PositionDy
 ) {
@@ -748,23 +789,59 @@ SurfaceDecals ApplyDecals(
         Surface.BaseColor.rgb *= Wet.Darkening;
         Decals.WetDarkening = Wet.Darkening;
     }
-    if (Globals.DecalCount == 0u) {
-        return Decals;
+    if (Globals.DecalCount > 0u) {
+        Decals.Blend = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Surface.Frame.GeomN,
+                                      PositionDx, PositionDy, SeesThrough);
+        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Decals.Blend.Color, Decals.Blend.Coverage);
+        Surface.Roughness = lerp(Surface.Roughness, Decals.Blend.Roughness, Decals.Blend.RoughnessWeight);
     }
-    Decals.Blend = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Surface.Frame.GeomN,
-                                  PositionDx, PositionDy, SeesThrough);
-    Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Decals.Blend.Color, Decals.Blend.Coverage);
-    Surface.Roughness = lerp(Surface.Roughness, Decals.Blend.Roughness, Decals.Blend.RoughnessWeight);
+    WeatheredSurface Weathered;
+    Weathered.Snow = 0.0;
+    float Soaked = 1.0;
+    if (max(Globals.GroundWetness, Globals.SnowCover) > 0.0 && !SeesThrough) {
+        const float PixelM = max(length(PositionDx), length(PositionDy));
+        Weathered = EvaluateWeatheredSurface(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N,
+                                             PixelM, KeepsSnow);
+        if (Weathered.Wetness > Decals.Blend.Wetness) {
+            Decals.Blend.Wetness = Weathered.Wetness;
+            Decals.Blend.WaterNormal = Weathered.WaterNormal;
+            Soaked = Weathered.Soaked;
+        }
+    }
+    if (HoldsDrops && KeepsSnow && Globals.GroundWetness > 0.0) {
+        const float PixelM = max(length(PositionDx), length(PositionDy));
+        const DropsOnGlass Drops = EvaluateDropsOnGlass(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN,
+                                                        Surface.N, PixelM);
+        Surface.N = Drops.N;
+        Surface.Roughness = lerp(Surface.Roughness, 0.08, Drops.Coverage);
+        Surface.BaseColor = lerp(Surface.BaseColor, Drops.Lens, Drops.Coverage);
+    }
     if (Decals.Blend.Wetness > 0.0) {
         const WetSurface Wet = WetTheSurface(Surface.N, Decals.Blend.WaterNormal, Surface.Roughness,
                                              Surface.Metallic, Decals.Blend.Wetness);
         Surface.N = Wet.N;
         Surface.Roughness = Wet.Roughness;
         Surface.BaseColor.rgb *= Wet.Darkening;
-        Decals.WetDarkening *= Wet.Darkening;
+        Decals.WetDarkening *= pow(Wet.Darkening, Soaked);
         Decals.WaterCoverage = Wet.WaterCoverage;
     }
+    if (Weathered.Snow > 0.0) {
+        const float Snow = Weathered.Snow;
+        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, SnowColor, Snow);
+        Surface.Roughness = lerp(Surface.Roughness, SnowRoughness, Snow);
+        Surface.Metallic *= 1.0 - Snow;
+        Surface.Ao = lerp(Surface.Ao, 1.0, Snow);
+        Surface.N = normalize(lerp(Surface.N, Weathered.SnowNormal, Snow));
+        Decals.WaterCoverage *= 1.0 - Snow;
+        Decals.WetDarkening = lerp(Decals.WetDarkening, 1.0, Snow);
+        Decals.Blend.Color = lerp(Decals.Blend.Color, SnowColor, Snow);
+        Decals.Blend.Coverage = lerp(Decals.Blend.Coverage, 1.0, Snow);
+    }
     return Decals;
+}
+
+bool KeepsSnow(GpuInstanceData Instance) {
+    return (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u;
 }
 
 // ReadsScreenLight: the surface is the one in the depth and normal prepass, so the light that passes gathered for that
@@ -787,7 +864,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     MaterialSurface Evaluated =
         EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
     float3 SurfaceBaseColor = Evaluated.BaseColor.rgb;
-    const SurfaceDecals AppliedDecals = ApplyDecals(Evaluated, Input, Globals, Material, PositionDx, PositionDy);
+    const SurfaceDecals AppliedDecals =
+        ApplyDecals(Evaluated, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
     const DecalBlend Decals = AppliedDecals.Blend;
     const float WetDarkening = AppliedDecals.WetDarkening;
     const float WaterCoverage = AppliedDecals.WaterCoverage;
@@ -903,6 +981,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
                       ScreenOcclusion.y
                 : 0.0;
         float3 DirectLighting = EvaluatePbrDirectLight(Surface, L, SunRadiance * Shadow);
+        DirectLighting += EvaluateLeafSunlight(Globals, Input.CameraRelativePosition, GeomN, Surface,
+                                               Material.Translucency, L, SunRadiance);
 
         float3 FAmbient = FresnelSchlickRoughness(NdotV, F0, Roughness);
 
@@ -913,7 +993,10 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         const GiLight Gi = ReadsScreenLight ? LoadGiLookup(Globals, Input.Position.xy)
                                             : SampleGiLight(Globals, Input.CameraRelativePosition, N, R, V,
                                                             length(Input.CameraRelativePosition));
-        const float3 DiffuseIrradiance = Gi.InVolume ? Gi.Irradiance : Irradiance;
+        float3 DiffuseIrradiance = Gi.InVolume ? Gi.Irradiance : Irradiance;
+        if (Material.Translucency > 0.0 && !Gi.InVolume) {
+            DiffuseIrradiance += SampleBlendedIrradiance(Globals, Probes, -N) * Material.Translucency;
+        }
         const float ProbeRelight = RelightProbeReflection(Gi, SampleBlendedIrradiance(Globals, Probes, R));
         float3 PrefilteredSpecular =
             SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * PrefilteredCubeMaxLod,
@@ -1094,6 +1177,7 @@ PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFac
 
 [shader("fragment")]
 PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    HoldsDrops = true;
     return EvaluatePbrTransparentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
@@ -1113,7 +1197,8 @@ void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontF
             BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                 .SampleBias(AlbedoUv, Globals.MaterialMipBias).a *
             Material.BaseColorFactor.a * Input.VertexColor.a;
-        if (Alpha < Material.GetAlphaCutoff()) {
+        if (IsCutOut(Material, BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)], AlbedoUv,
+                     Alpha)) {
             discard;
         }
     }
@@ -1140,7 +1225,7 @@ float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
     if (Material.GetClearcoatFactor() > 0.0) {
         return float4(Surface.Frame.GeomN, Material.GetClearcoatRoughness());
     }
-    ApplyDecals(Surface, Input, Globals, Material, PositionDx, PositionDy);
+    ApplyDecals(Surface, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
     return float4(Surface.N, Surface.Roughness);
 }
 
@@ -1195,7 +1280,8 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
         BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
             .SampleBias(Input.Uv0, Globals.MaterialMipBias);
     float4 BaseColor = AlbedoSample * Material.BaseColorFactor * float4(Input.VertexColor.rgb, 1.0);
-    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.GetAlphaCutoff()) {
+    if (IsCutOut(Material, BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)], Input.Uv0,
+                 BaseColor.a)) {
         discard;
     }
     if (Material.ToonControlBindlessIndex != 0xFFFFFFFFu) {

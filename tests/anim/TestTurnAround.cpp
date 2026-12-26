@@ -97,8 +97,6 @@ struct MannequinDriver {
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
             core::AnimationGraphPath(test::BlendSpaceGraph);
-        World.AddOrReplace<anim::FootLockComponent>(Entity);
-        World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
     }
 
     const anim::AnimatorRuntimeComponent& Step(f32 GoalSpeedZMps) {
@@ -172,6 +170,20 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Standard animation skeleton: a character whose animation graph is missing can turn back",
+    "[anim][turnaround][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence Quiet;
+    MannequinDriver Driver;
+    Driver.World.Get<anim::AnimationGraphPlayerComponent>(Driver.Entity).Graph =
+        core::AnimationGraphPath("engine://animation_graphs/missing.animgraph.json");
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
+        Driver.Step(4.0f);
+    }
+    CHECK_FALSE(Driver.Step(-4.0f).TurnAround.Active);
+}
+
+TEST_CASE(
     "Standard animation skeleton: a turn-around ends when input changes or its clips go away",
     "[anim][turnaround][mannequin]"
 ) {
@@ -198,7 +210,6 @@ TEST_CASE(
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
 
     MannequinDriver Crouched;
-    Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity);
     Crouched.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Crouched.Entity).Crouching =
         true;
     for (i32 Tick = 0; Tick < 60; ++Tick) {

@@ -214,7 +214,7 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     }
     Run.PoseOutput.UsesClipContacts = Run.TurnAround.Active;
     Run.PoseOutput.PoseJumpCount = Run.MotionMatching.JumpCount + Run.MotionMatching.SourceSwitchCount;
-    Run.PoseOutput.CapturedTurnLean = Run.MotionMatching.Active;
+    Run.PoseOutput.PlaysRecordedGait = Run.MotionMatching.Active;
 }
 
 namespace {
@@ -319,7 +319,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     }
     UpdateGroundedSource(Item, PlaybackDeltaSec);
     UpdateTurnAround(Item, PlaybackDeltaSec);
-    if (PlaybackDeltaSec > 0.0f && !Run.PendingInertialization) {
+    if (PlaybackDeltaSec > 0.0f && !Run.PendingInertialization && !LandClipStartsToFade(Item)) {
         Run.PreviousLocalPoses = TransitionSourcePose(Run, *Item.MeshRun);
     }
     Item.AnimatedPose = Run.ActiveState != LocomotionAnimationState::Ragdoll;
@@ -519,6 +519,7 @@ void RunAdjustStage(EvaluationWorkItem& Item) {
     }
     ApplyLocomotionAdjustments(Item);
     ApplyLookAtAndHandIk(Item);
+    ComputeSkinningMatrices(*Item.Skeleton, Item.MeshRun->ModelSpaceMatrices, Item.MeshRun->SkinningMatrices);
     Item.MatricesCurrent = true;
 }
 
@@ -592,6 +593,22 @@ core::StringId GraphStateKey(LocomotionAnimationState State, core::StringId Cust
     return PostureKeys[static_cast<usize>(State)];
 }
 
+namespace {
+
+void MeasureLeg(const asset::SkeletonAssetData& Skeleton, CachedHumanoidJoints& Out) {
+    const std::optional<f32> LegLengthM = MeasureLegLength(Skeleton, Out.LeftThigh, Out.LeftCalf, Out.LeftFoot);
+    if (!LegLengthM) {
+        return;
+    }
+    Out.LegLengthM = *LegLengthM;
+    Out.AnkleHeightM = BindModelPosition(Skeleton, static_cast<usize>(Out.LeftFoot)).y;
+    if (IsValidJointIndex(Out.LeftToes, Skeleton.Joints.size())) {
+        Out.BallHeightM = BindModelPosition(Skeleton, static_cast<usize>(Out.LeftToes)).y;
+    }
+}
+
+}  // namespace
+
 void CacheHumanoidJointIndices(
     const asset::SkeletonAssetData& Skeleton,
     const asset::HumanoidAvatarData* Avatar,
@@ -663,6 +680,7 @@ void CacheHumanoidJointIndices(
     if (Out.RightFoot < 0) {
         Out.RightFoot = Skeleton.FindJointIndexByName("RightFoot");
     }
+    MeasureLeg(Skeleton, Out);
 }
 
 }  // namespace plana::anim

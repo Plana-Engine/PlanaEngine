@@ -20,6 +20,8 @@ endif()
 add_library(plana_cooker_lib STATIC
     src/AssetFollower.cpp
     src/AudioCooker.cpp
+    src/BodyShapes.cpp
+    src/CapsuleFit.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
     src/FbxAnimations.cpp
@@ -41,6 +43,7 @@ add_library(plana_cooker_lib STATIC
     src/LevelFiles.cpp
     src/MaterialCooker.cpp
     src/MeshCooker.cpp
+    src/ParallelFor.cpp
     src/SeaShoreCooker.cpp
     src/SpringBoneCooker.cpp
     src/StbImageUsage.cpp
@@ -50,6 +53,7 @@ add_library(plana_cooker_lib STATIC
     src/UsedEngineAssets.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
+    src/TerrainCooker.cpp
     src/WaterFlowCooker.cpp
     src/WaterFlowSimulation.cpp
     src/WaterSurface.cpp
@@ -73,6 +77,7 @@ target_link_libraries(plana_cooker_lib
         fastgltf::fastgltf
         meshoptimizer::meshoptimizer
         ufbx::ufbx
+        bc7enc::bc7enc
         miniaudio_backend
         stb_vorbis_backend
         Opus::opus

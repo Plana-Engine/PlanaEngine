@@ -3,6 +3,7 @@
 #include <array>
 
 #include "plana/world/Particles.h"
+#include "plana/world/Replication.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
 
@@ -31,16 +32,28 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
             "Placement relative to the ChildOf parent, or world placement without one: 64-bit position "
             "(WorldPosition64), orientation and scale. The world pose is GlobalTransform"
         )
-            .Field("Position", &TransformComponent::Position)
+            .Field(
+                "Position",
+                &TransformComponent::Position,
+                core::Replicated{.DecidedBy = core::FieldDecider::Owner, .Precision = 0.001}
+            )
             .Describe("[x, y, z] in meters (float64), in the parent's space when the entity has a ChildOf parent")
-            .Field("Rotation", &TransformComponent::Rotation)
+            .Field(
+                "Rotation",
+                &TransformComponent::Rotation,
+                core::Replicated{.DecidedBy = core::FieldDecider::Owner, .Precision = 0.0002}
+            )
             .Describe(
                 "Degrees [pitch, yaw, roll] (applied yaw, then pitch, then roll), relative to the ChildOf parent when "
                 "it has one"
             )
-            .Field("Scale", &TransformComponent::Scale)
+            .Field("Scale", &TransformComponent::Scale, core::Replicated{.Precision = 0.001})
             .Describe("Non-uniform scale [x, y, z], multiplied by the ChildOf parent's when it has one")
-            .Field("TeleportSerial", &TransformComponent::TeleportSerial)
+            .Field(
+                "TeleportSerial",
+                &TransformComponent::TeleportSerial,
+                core::Replicated{.DecidedBy = core::FieldDecider::Owner}
+            )
             .Transient()
             .Describe("Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once")
             .Build();
@@ -52,7 +65,7 @@ const core::TypeDescriptor& ChildOfComponent::DescribeType() {
         core::TypeBuilder<ChildOfComponent>(
             "The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it"
         )
-            .Field("Parent", &ChildOfComponent::Parent)
+            .Field("Parent", &ChildOfComponent::Parent, core::Replicated{})
             .Describe("Parent entity UUID")
             .Build();
     return Description;
@@ -64,7 +77,7 @@ const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
             "Hangs this child on a bone socket (or joint) of its ChildOf parent; its Transform is the offset from it"
         )
             .Requires<ChildOfComponent, TransformComponent>()
-            .Field("SocketName", &BoneSocketComponent::SocketName)
+            .Field("SocketName", &BoneSocketComponent::SocketName, core::Replicated{})
             .Describe(
                 "Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name"
             )
@@ -116,6 +129,19 @@ const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
             .Field("OffsetM", &BoneSocketRuntimeComponent::OffsetM)
             .Field("Rotation", &BoneSocketRuntimeComponent::Rotation)
             .Field("Scale", &BoneSocketRuntimeComponent::Scale)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ReplicatedComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ReplicatedComponent>(
+            "In a multiplayer game every machine has this entity and sees its replicated fields. Put it on a prefab's "
+            "root, and on a child that changes by itself"
+        )
+            .Field("OwnerPeer", &ReplicatedComponent::OwnerPeer)
+            .ReadOnlyNotSaved()
+            .Describe("Number of the machine that steers it, 0 for the host")
             .Build();
     return Description;
 }
@@ -218,7 +244,7 @@ const core::TypeDescriptor& VisibilityComponent::DescribeType() {
         core::TypeBuilder<VisibilityComponent>(
             "Whether the entity is drawn: Inherited from its parent (without this component), Visible or Hidden"
         )
-            .Field("Value", &VisibilityComponent::Value)
+            .Field("Value", &VisibilityComponent::Value, core::Replicated{})
             .Describe(
                 "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting "
                 "children"
@@ -266,6 +292,17 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
             .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
             .SliderRange(-180.0, 180.0)
+            .Field("WindSpeedMps", &EnvironmentComponent::WindSpeedMps)
+            .Describe(
+                "Moves plants whose material has wind_bend or wind_flutter_m: a breeze ~ 3, a storm ~ 20, 0 = still"
+            )
+            .AtLeast(0.0)
+            .Field("WindYawDeg", &EnvironmentComponent::WindYawDeg)
+            .Describe("Where the wind blows to, turned about +Y (positive = left); 0 = toward -Z")
+            .SliderRange(-180.0, 180.0)
+            .Field("WindGustStrength", &EnvironmentComponent::WindGustStrength)
+            .Describe("How much gusts change the speed, as a share of it: 0 = steady")
+            .Range(0.0, 1.0)
             .Build();
     return Description;
 }

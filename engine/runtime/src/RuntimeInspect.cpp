@@ -20,25 +20,9 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr std::array<std::string_view, 18> EngineStateNames = {
-    "runtime",
-    "world",
-    "render",
-    "rhi",
-    "platform",
-    "jobs",
-    "vfs",
-    "watcher",
-    "asset",
-    "hot_reload",
-    "physics",
-    "anim",
-    "input",
-    "camera_rig",
-    "game",
-    "audio",
-    "systems",
-    "ui",
+constexpr std::array<std::string_view, 19> EngineStateNames = {
+    "runtime", "world", "render", "rhi",        "platform", "jobs",        "vfs",   "watcher", "asset", "hot_reload",
+    "physics", "anim",  "input",  "camera_rig", "game",     "multiplayer", "audio", "systems", "ui",
 };
 
 }  // namespace
@@ -60,6 +44,12 @@ core::Json Runtime::Impl::InspectSelf() const {
         {"play_started", PlayStart.Started},
         {"game_paused", Owner.IsGamePaused()},
         {"play_speed", PlaySpeed},
+        {"scene_loading",
+         {
+             {"stage", core::EnumName(SceneLoading.Stage)},
+             {"assets", SceneLoading.Assets.GetCount()},
+             {"loaded_assets", SceneLoading.Assets.GetLoadedCount()},
+         }},
         {"rewind",
          {
              {"length_sec", Owner.GetRewindTimeline().LengthSec},
@@ -120,6 +110,7 @@ core::Json Runtime::Impl::InspectGame() const {
 core::Json Runtime::Impl::InspectAudio() const {
     core::Json State = Audio.Inspect();
     State["sound_voices"] = Sounds.Inspect();
+    State["weather"] = WeatherPlayer.Inspect();
     if (const auto* Clock = ActiveWorld.TryGetResource<world::AudioClock>()) {
         State["clock"] = {
             {"frames", Clock->Frames},
@@ -181,6 +172,9 @@ std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) con
     }
     if (Name == "game") {
         return Self->InspectGame();
+    }
+    if (Name == "multiplayer") {
+        return Self->InspectMultiplayer();
     }
     if (Name == "ui") {
         return Self->Ui != nullptr ? Self->Ui->Inspect()
@@ -453,6 +447,7 @@ core::Json Runtime::Inspect() const {
     Json["world"] = Self->ActiveWorld.Inspect();
     Json["systems"] = Self->Systems.Inspect();
     Json["game_module"] = InspectOne("game");
+    Json["multiplayer"] = InspectOne("multiplayer");
 
     if (Self->RendererLayer != nullptr) {
         Json["renderer"] = Self->RendererLayer->Inspect();

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "plana/core/AsciiText.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -79,6 +80,15 @@ void AddSourcesReading(
 ) {
     if (IsCooked(Changed)) {
         OutSources.insert(Changed);
+    }
+    for (const std::string_view Suffix : {core::TerrainHeightsSuffix, core::TerrainLayersSuffix}) {
+        if (Changed.ends_with(Suffix)) {
+            const std::string Terrain =
+                Changed.substr(0, Changed.size() - Suffix.size()) + std::string(core::TerrainFileSuffix);
+            if (Files.contains(Terrain)) {
+                OutSources.insert(Terrain);
+            }
+        }
     }
     for (const auto& [File, Stamp] : Files) {
         if (!File.ends_with(MaterialSuffix) && IsCooked(File)) {

@@ -41,6 +41,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/water/Water.h"
+#include "plana/weather/Weather.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
@@ -75,6 +76,7 @@ core::Result<void> Runtime::Impl::RegisterGameAndSystems(
     TargetWorld.SetService(Extractor);
     AddModule(world::AddWorldSystems(TargetSystems));
     AddModule(AddAudioSystems(TargetSystems, TargetWorld, Audio, Sounds));
+    AddModule(AddWeatherSounds(TargetSystems, TargetWorld, WeatherPlayer));
     AddModule(AddSequenceSystems(TargetSystems, TargetWorld, Sequences));
     AddModule(physics::AddPhysicsSystems(TargetSystems, TargetWorld, Physics));
     AddModule(gameplay::AddFollowLagSystems(TargetSystems));
@@ -89,6 +91,8 @@ core::Result<void> Runtime::Impl::RegisterGameAndSystems(
     AddModule(navigation::AddNavigationSystems(TargetSystems));
     AddModule(water::AddWaterSystems(TargetSystems, TargetWorld, Water));
     AddModule(water::AddWaterContactSystems(TargetSystems, TargetWorld));
+    AddModule(water::AddWaterSpraySystems(TargetSystems, TargetWorld));
+    AddModule(weather::AddWeatherSystems(TargetSystems));
     AddModule(ai::AddPerceptionSystems(TargetSystems));
     AddModule(ai::AddBehaviorSystems(TargetSystems, TargetWorld, Behaviors));
     AddModule(anim::AddAnimationSystems(TargetSystems, TargetWorld, Animation));

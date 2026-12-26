@@ -53,7 +53,13 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item) {
     }
     const core::GroundMoveLimits& Limits = Item.Input->LocalMoveLimits;
     if (Settings.PredictFromIntent && Limits.AccelerationMps2 > 0.0f) {
-        return PredictGroundTrajectory(Velocity, Intent, Item.Input->AskedSpeedMps, Limits);
+        return PredictGroundTrajectory(
+            Velocity,
+            Intent,
+            Item.Input->LocalFacingYawRad,
+            Item.Input->AskedSpeedMps,
+            Limits
+        );
     }
     MotionTrajectoryQuery Query = PredictMotionTrajectory(
         Velocity,
@@ -286,10 +292,13 @@ void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectory
 }
 
 [[nodiscard]] MotionGoal FindMotionGoal(const LocomotionInputRuntimeComponent& Input) {
-    if (glm::length(Input.LocalMoveInput) <= 0.1f) {
-        return {};
+    const bool Moves = glm::length(Input.LocalMoveInput) > 0.1f;
+    const f32 TravelRad = Moves ? core::YawOfXz(Input.LocalMoveInput) : 0.0f;
+    const f32 SpeedMps = Moves ? Input.AskedSpeedMps : 0.0f;
+    if (Input.LocalFacingYawRad.has_value()) {
+        return {.TurnRad = Input.LocalFacingYawRad->Value, .TravelRad = TravelRad, .SpeedMps = SpeedMps};
     }
-    return {.TurnRad = core::YawOfXz(Input.LocalMoveInput), .SpeedMps = Input.AskedSpeedMps};
+    return {.TurnRad = TravelRad, .SpeedMps = SpeedMps};
 }
 
 // The turn to add so that the clip faces the goal at the time it gets there.
@@ -320,12 +329,23 @@ void MoveCapsuleWithClip(
     const MotionGoal Goal = FindMotionGoal(*Item.Input);
     core::Vec2 TravelM = ClipTravelShown(From, To, 0.0f, Variant.StrideScale());
     f32 TurnRad = core::WrapSignedRad(To.YawRad - From.YawRad);
+    if (Goal.SpeedMps <= 0.0f && Goal.TravelRad.has_value()) {
+        // A body that stands turns only while its clip steps round.
+        const f32 MaxExtraRad = Item.MotionSettings->StandingSteerRatio * std::abs(TurnRad);
+        TurnRad += std::clamp(SteerTowardGoal(Item, Goal, To.YawRad, PlaybackDeltaSec), -MaxExtraRad, MaxExtraRad);
+    }
     if (Goal.SpeedMps > 0.0f) {
         TurnRad += SteerTowardGoal(Item, Goal, To.YawRad, PlaybackDeltaSec);
         const f32 MaxChange = Item.MotionSettings->MaxSpeedChangeRatio;
         const f32 SpeedRatio = glm::length(TravelM) / (Goal.SpeedMps * PlaybackDeltaSec);
         if (SpeedRatio > 1.0f - 2.0f * MaxChange) {
             TravelM *= std::clamp(1.0f / SpeedRatio, 1.0f - MaxChange, 1.0f + MaxChange);
+        }
+        if (Goal.TravelRad.has_value()) {
+            const f32 OffRad = core::WrapSignedRad(*Goal.TravelRad - core::YawOfXz(TravelM));
+            if (std::abs(OffRad) < glm::radians(Item.MotionSettings->Arrival.MaxTurnErrorDeg)) {
+                TravelM = core::YawForwardXz(*Goal.TravelRad) * glm::length(TravelM);
+            }
         }
     }
     // The capsule takes over the speed of a new clip as gradually as the body takes over its pose.
@@ -442,6 +462,7 @@ std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& 
     const core::Vec3 TravelM = core::Vec3{VelocityMps.x, 0.0f, VelocityMps.y} * DeltaSec;
     return MotionShownPose{
         .HipsModel = Now[0],
+        .FacingYawRad = Item.Input->LocalFacingYawRad.has_value() ? std::optional{0.0f} : std::nullopt,
         .LeftFootM = core::Vec3{Now[1][3]},
         .RightFootM = core::Vec3{Now[2][3]},
         .PreviousHipsM = core::Vec3{Previous[0][3]} - TravelM,
@@ -514,21 +535,36 @@ MotionGaitQuery DescribeWantedGait(
         );
         Gait.ExcludedSources = ExcludedSources;
     }
+    if (!Settings.AimClips.empty() && !Goal.TravelRad.has_value()) {
+        ExcludedSources.resize(Settings.Clips.size());
+        for (usize Source = 0; Source < ExcludedSources.size(); ++Source) {
+            ExcludedSources[Source] |= Settings.AimClips[Source];
+        }
+        Gait.ExcludedSources = ExcludedSources;
+    }
     return Gait;
 }
 
 [[nodiscard]] MotionWorldGoal ToWorldGoal(const EvaluationWorkItem& Item, const MotionGoal& Goal) {
+    const f32 EntityYawRad = core::YawOf(Item.EntityWorldRotation * core::Axis::Forward);
     return {
-        .YawRad = core::YawOf(Item.EntityWorldRotation * core::Axis::Forward) + Goal.TurnRad,
+        .YawRad = EntityYawRad + Goal.TurnRad,
+        .TravelYawRad = Goal.TravelRad.has_value() ? std::optional{EntityYawRad + *Goal.TravelRad} : std::nullopt,
         .SpeedMps = Goal.SpeedMps,
     };
 }
 
 bool StartsStopsOrTurns(const MotionWorldGoal& From, const MotionWorldGoal& To, f32 TurnRad) {
-    if (From.SpeedMps <= 0.0f || To.SpeedMps <= 0.0f) {
-        return (From.SpeedMps > 0.0f) != (To.SpeedMps > 0.0f);
+    const bool Aims = From.TravelYawRad.has_value() && To.TravelYawRad.has_value();
+    const bool Moves = From.SpeedMps > 0.0f;
+    if (Moves != (To.SpeedMps > 0.0f) || From.TravelYawRad.has_value() != To.TravelYawRad.has_value()) {
+        return true;
     }
-    return std::abs(core::WrapSignedRad(From.YawRad - To.YawRad)) >= TurnRad;
+    if (!Moves && !Aims) {
+        return false;
+    }
+    return std::abs(core::WrapSignedRad(From.YawRad - To.YawRad)) >= TurnRad ||
+        (Moves && Aims && std::abs(core::WrapSignedRad(*From.TravelYawRad - *To.TravelYawRad)) >= TurnRad);
 }
 
 // The playing clip was chosen for the goal that the player still asks for.
@@ -665,7 +701,24 @@ i64 SearchBetterMotionFrame(
     return Playing.Frame;
 }
 
+const ResolvedClipRef& PlayingLandClip(const EvaluationWorkItem& Item) {
+    const i32 Moving = Item.Carried->LandingMovingClip;
+    return Moving >= 0 && std::cmp_less(Moving, Item.MovingLandClips.size())
+        ? Item.MovingLandClips[static_cast<usize>(Moving)]
+        : Item.LandClip;
+}
+
 }  // namespace
+
+bool LandClipStartsToFade(const EvaluationWorkItem& Item) {
+    const f32 LandingTimeSec = Item.Carried->LandingTimeSec;
+    const ResolvedClipRef& Clip = PlayingLandClip(Item);
+    if (LandingTimeSec < 0.0f || !Clip.Clip) {
+        return false;
+    }
+    const f32 FadeStartSec = Clip.Clip->DurationSec - Item.LandingSettings->LandBlendOutSec;
+    return LandingTimeSec >= FadeStartSec && LandingTimeSec - Item.PlaybackDeltaSec < FadeStartSec;
+}
 
 void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
@@ -679,7 +732,9 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (Settings.Weights.PastTrajectoryWeight > 0.0f) {
         ReadMotionRootHistory(Motion.History, Trajectory);
     }
-    const PlayingMotion Playing = AdvanceMotionClip(Motion, *Item.MotionDatabasePtr, Item.PlaybackDeltaSec);
+    const PlayingMotion Playing = LandClipStartsToFade(Item)
+        ? PlayingMotion{}
+        : AdvanceMotionClip(Motion, *Item.MotionDatabasePtr, Item.PlaybackDeltaSec);
     const std::optional<MotionCommitment>& Chosen = Motion.Commitment;
     const MotionGoal Goal = FindMotionGoal(*Item.Input);
     const bool OnTheWay = Playing.HasClip && KeepsMotionGoal(Item, Goal) && Chosen.has_value() &&
@@ -892,12 +947,12 @@ bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) no
 void BlendAirPose(EvaluationWorkItem& Item) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
-    if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity) {
+    if (!Item.AirStateClip.Clip || !Motion.HasLastEntity) {
         return;
     }
     const f32 VerticalSpeedMps = Item.EffectiveDeltaSec > 0.0f
-        ? static_cast<f32>(Item.PositionOnGround.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec
-        : Motion.PreviousVelocityMps.y;
+        ? static_cast<f32>(Item.PositionOnGround.OffsetFrom(Motion.LastEntityWorld).y) / Item.EffectiveDeltaSec
+        : Motion.LastVelocityMps.y;
     const AirPoseSample Air = SampleAirPose(
         Run.StateLocalTimeSec - Item.StateSettings->AirStartSec,
         Item.StateSettings->AirBlendSec,
@@ -921,10 +976,7 @@ void BlendAirPose(EvaluationWorkItem& Item) {
 
 void BlendLandPose(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    const ResolvedClipRef& Clip =
-        Run.LandingMovingClip >= 0 && std::cmp_less(Run.LandingMovingClip, Item.MovingLandClips.size())
-        ? Item.MovingLandClips[static_cast<usize>(Run.LandingMovingClip)]
-        : Item.LandClip;
+    const ResolvedClipRef& Clip = PlayingLandClip(Item);
     const std::optional<f32> Weight = Clip.Clip && Run.ActiveState == LocomotionAnimationState::Grounded
         ? LandPoseWeight(Run.LandingTimeSec, Clip.Clip->DurationSec, Item.LandingSettings->LandBlendOutSec)
         : std::nullopt;
@@ -934,6 +986,9 @@ void BlendLandPose(EvaluationWorkItem& Item) {
         return;
     }
     Item.State->LastLandingClipPath = Clip.Clip->LogicalPath;
+    if (*Weight > 0.5f) {
+        Run.PoseOutput.ClipContacts = {};
+    }
     AnimationWorkerScratch& Scratch = WorkerScratch();
     SampleResolvedClip(*Item.Skeleton, Clip, Run.LandingTimeSec, false, Scratch.PoseA, Scratch, nullptr);
     BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, *Weight, Item.MeshRun->LocalPoses);
@@ -941,8 +996,7 @@ void BlendLandPose(EvaluationWorkItem& Item) {
 
 f32 StateStartSec(const EvaluationWorkItem& Item) {
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
-    const bool Falling =
-        Motion.HasPreviousEntity && Item.PositionOnGround.OffsetFrom(Motion.PreviousEntityWorld).y < -1e-3f;
+    const bool Falling = Motion.HasLastEntity && Item.PositionOnGround.OffsetFrom(Motion.LastEntityWorld).y < -1e-3f;
     return Falling ? Item.StateSettings->FallStartSec : 0.0f;
 }
 
@@ -1145,7 +1199,7 @@ namespace {
 bool CanTurnAround(const EvaluationWorkItem& Item) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
-    const bool PlaysGroundedGraph = Item.GraphPlayer != nullptr && Item.MotionDatabasePtr == nullptr &&
+    const bool PlaysGroundedGraph = Item.Graph != nullptr && Item.MotionDatabasePtr == nullptr &&
         Run.ActiveState == LocomotionAnimationState::Grounded && !Run.PendingInertialization;
     const bool HasClip = std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
     const bool HasFeet = Joints.Hips >= 0 && Joints.LeftFoot >= 0 && Joints.RightFoot >= 0;
@@ -1171,9 +1225,8 @@ bool IsTurnAroundOver(const EvaluationWorkItem& Item) {
 bool WantsTurnAround(const EvaluationWorkItem& Item) {
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const LocomotionInputRuntimeComponent& Input = *Item.Input;
-    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Input.Crouching;
     const bool MovesAgainstIntent = glm::dot(Input.LocalMoveVelocityXzMps, Input.LocalMoveInput) < 0.0f;
-    return !Crouching && HasMoveIntent(Item) && MovesAgainstIntent &&
+    return !Input.Crouching && HasMoveIntent(Item) && MovesAgainstIntent &&
         Input.LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(RemainingTurnRad(Input.LocalMoveInput)) >= glm::radians(Settings.MinAngleDeg.Value);
 }

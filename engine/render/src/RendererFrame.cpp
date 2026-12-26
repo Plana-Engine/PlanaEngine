@@ -61,6 +61,7 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
 
     LastStats.InstancesSubmitted = F.PbrInstanceCount;
     LastStats.TrianglesSubmitted = F.TotalPbrTriangles;
+    LastStats.MeshCopies = F.MeshCopiesDrawn;
     LastStats.ShadowCascadesRendered = F.ActiveCascadeCount;
     LastStats.UploadedAssetBytes = AssetCache.GetLastFrameUploadedBytes();
     LastStats.ToonInstances = F.ToonInstanceCount;
@@ -74,6 +75,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddWaterRipplePasses(F);
     AddCullPasses(F);
     AddShadowPasses(F);
+    AddSkyCoverPass(F);
     AddRayScenePass();
     AddProbeGiPasses(F);
     AddReflectionProbeCapturePasses(F);
@@ -99,6 +101,7 @@ void Renderer::ImplState::AddImagePasses(FrameState& F) {
     AddVolumetricFogPasses(F);
     AddFogAndAirPass(F);
     AddTransparentAndParticlePasses(F);
+    AddPrecipitationPasses(F);
     AddTaaPass(F);
     AddDepthOfFieldPass(F);
     AddMotionBlurPass(F);

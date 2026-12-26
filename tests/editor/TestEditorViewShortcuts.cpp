@@ -39,11 +39,11 @@ struct ViewTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    ViewTestEditor() {
+    explicit ViewTestEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Disabled) {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-view-keys-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = Graphics;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.CaptureDirectory = Captures.Path.string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
@@ -88,9 +88,7 @@ TEST_CASE("plana::editor keys pick how the view is drawn, without an undo step",
     using platform::KeyCode;
     using render::VisualizationMode;
     ViewTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor view key test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.GetMode() == VisualizationMode::Lit);
     constexpr std::array Keys = {
         std::pair{KeyCode::Digit2, VisualizationMode::Wireframe},
@@ -123,9 +121,7 @@ TEST_CASE(
 ) {
     using platform::KeyCode;
     ViewTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor view key test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"physics_colliders", true}}));
     REQUIRE(Test.GetDebugDraw().Cameras);
     REQUIRE_FALSE(Test.GetDebugDraw().HumanoidSkeleton);
@@ -145,9 +141,7 @@ TEST_CASE(
 TEST_CASE("plana::editor keys change the play speed step by step and stop at the ends", "[editor][shell]") {
     using platform::KeyCode;
     ViewTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor view key test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Engine.GetPlaySpeed() == 1.0);
     const auto PressToTheEnd = [&Test](KeyCode Key) {
         for (f64 Before = 0.0; Before != Test.Engine.GetPlaySpeed();) {
@@ -167,7 +161,7 @@ TEST_CASE("plana::editor keys change the play speed step by step and stop at the
 
 TEST_CASE("plana::editor keys capture the view and record it", "[editor][shell]") {
     using platform::KeyCode;
-    ViewTestEditor Test;
+    ViewTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor view key test");
     }

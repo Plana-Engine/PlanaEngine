@@ -106,8 +106,14 @@ void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const cor
 void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
     const core::Degrees FovY = Self->ViewerCamera.FovY.value_or(Self->GameCameraFovY());
     const f32 HalfFovY = 0.5f * core::ToRadians(FovY).Value;
-    const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfFovY);
+    const render::Renderer* const View = Self->RendererLayer.get();
+    const f32 Aspect = View != nullptr && View->GetViewportHeight() > 0u
+        ? static_cast<f32>(View->GetViewportWidth()) / static_cast<f32>(View->GetViewportHeight())
+        : 1.0f;
+    const f32 HalfNarrow = std::min(HalfFovY, std::atan(std::tan(HalfFovY) * Aspect));
+    const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfNarrow);
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    Viewer.ReachM = 2.0f * (DistanceM + RadiusM);
     Viewer.Pose.Position = Center.Translated(-Viewer.Pose.GetForward() * DistanceM);
     Viewer.Placed = true;
     ++Viewer.CutSerial;
@@ -148,7 +154,7 @@ void Runtime::Impl::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 
     const FreeCameraInput Wanted = ReadFreeCameraInput(
         ActiveWorld.GetTuning<platform::InputBindingsParams>(),
         Input,
-        /*MovesOnlyWhileLooking=*/Viewer.Enabled
+        /*MovesOnlyWhileLooking=*/Viewer.Enabled || SimulationPaused
     );
     if (Wanted.IsIdle()) {
         return;

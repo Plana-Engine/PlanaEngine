@@ -45,6 +45,7 @@ Gameplay gameplay.interaction
     <- gameplay.interaction_candidates (After in gameplay.interaction)
 Gameplay gameplay.interaction_candidates
     <- world.sync_camera_transforms (reads GlobalTransform)
+Gameplay weather.update
 Gameplay world.sync_camera_transforms
     <- gameplay.camera_rig (reads Transform, FollowLagRuntime)
 Animation anim.adjust
@@ -67,9 +68,13 @@ Animation audio.footsteps
 Animation audio.play_sounds
     <- audio.footsteps (takes SoundPlayRequest)
     <- world.sync_animated_transforms (reads GlobalTransform)
+Animation audio.weather_sounds
+    <- audio.play_sounds (After in audio.weather_sounds)
 Animation render_extract.particles_step
-    <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
+    <- water.raise_spray (reads WaterSpray)
 Animation water.find_contacts
+    <- world.sync_animated_transforms (reads GlobalTransform)
+Animation water.raise_spray
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation world.sync_animated_transforms
     <- anim.finish (Before in anim.finish)
@@ -79,6 +84,8 @@ StateTransition gameplay.apply_state_enter
 StateTransition gameplay.apply_state_exit
     <- gameplay.despawn_on_exit (Before in gameplay.despawn_on_exit)
 StateTransition gameplay.despawn_on_exit
+    <- gameplay.state_transition (reads GameState)
+StateTransition gameplay.state_screens
     <- gameplay.state_transition (reads GameState)
 StateTransition gameplay.state_transition
 StateTransition render_extract.graphics_settings

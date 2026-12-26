@@ -72,6 +72,11 @@ struct CachedGpuMesh {
 
 [[nodiscard]] std::vector<u32> ReverseTriangles(std::span<const u32> Indices);
 
+struct CachedMeshCopies {
+    std::shared_ptr<const RenderMeshCopies> Source;
+    ArenaRange Range;
+};
+
 // Points a slice of the range From at the same place in the range To.
 void MoveIndices(GpuSubmeshDrawSlice& Slice, ArenaRange From, ArenaRange To) noexcept;
 
@@ -85,18 +90,6 @@ struct PendingArenaFree {
 template <typename EntryType>
 using EntriesByPath = std::unordered_map<std::string, EntryType, core::TransparentStringHash, std::equal_to<>>;
 
-// Loads the asset of a cache entry on its first use, and again after it was unloaded.
-template <typename LeaseType, typename LoadFunction>
-void EnsureLoading(asset::AssetManager& Assets, LeaseType& Lease, bool WaitIfLoading, LoadFunction Load) {
-    const asset::AssetLoadState State =
-        Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
-    if (State == asset::AssetLoadState::Unloaded) {
-        Lease = Load();
-    } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {
-        Assets.Wait(Lease.Get());
-    }
-}
-
 struct GpuAssetCache::ImplState {
     static constexpr u32 MaxMaterials = 2048;
     static constexpr u32 SolidMaterialIndex = 0;
@@ -109,6 +102,7 @@ struct GpuAssetCache::ImplState {
     usize MaxUploadBytesPerFrame = 0;
     usize FrameUploadedBytes = 0;
     usize LastFrameUploadedBytes = 0;
+    bool AssetsLeft = false;  // of those resolved since BeginFrameUploads: still loading, or over the upload budget
     u64 TotalUploadedBytes = 0;
     u64 ContentRevision = 0;
     bool Initialized = false;
@@ -151,6 +145,15 @@ struct GpuAssetCache::ImplState {
         .LimitToStorageRange = true,
         .DebugName = "GlobalMorphDeltaArena",
     }};
+    GpuArena MeshCopyArena{ArenaDescription{
+        .InitialCapacity = 1024,
+        .MinSpareAfterGrowth = 32768,
+        .ElementBytes = sizeof(GpuMeshCopy),
+        .Usage = StorageArenaUsage,
+        .LimitToStorageRange = true,
+        .DebugName = "GlobalMeshCopyArena",
+    }};
+    std::vector<CachedMeshCopies> MeshCopies;
     std::vector<PendingArenaFree> PendingArenaFrees;
     ArenaRange DeformedVertices;
     // Changes when a vertex or index range is given back, because another mesh may get it next.
@@ -186,13 +189,31 @@ struct GpuAssetCache::ImplState {
     [[nodiscard]] bool UploadProceduralGeometry();
 
     void RetireArenaRange(GpuArena& Arena, ArenaRange Range);
+    void RetireUnheldMeshCopies();
     void FreeRetiredArenaRanges();
     void RetireMeshRanges(const CachedGpuMesh& Mesh);
     void RetireMaterial(const CachedGpuMaterial& Material);
 
+    // Loads the asset of a cache entry on its first use, and again after it was unloaded.
+    template <typename LeaseType, typename LoadFunction>
+    void EnsureLoading(asset::AssetManager& Assets, LeaseType& Lease, bool WaitIfLoading, LoadFunction Load) {
+        const auto GetState = [&] {
+            return Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
+        };
+        if (GetState() == asset::AssetLoadState::Unloaded) {
+            Lease = Load();
+        } else if (WaitIfLoading && GetState() == asset::AssetLoadState::Loading) {
+            Assets.Wait(Lease.Get());
+        }
+        AssetsLeft = AssetsLeft || GetState() == asset::AssetLoadState::Loading;
+    }
+
     // A frame may always upload one asset, however large. ForceImmediate ignores the budget.
-    [[nodiscard]] bool CanAffordUpload(usize Bytes, bool ForceImmediate) const noexcept {
-        return ForceImmediate || FrameUploadedBytes == 0 || FrameUploadedBytes + Bytes <= MaxUploadBytesPerFrame;
+    [[nodiscard]] bool CanAffordUpload(usize Bytes, bool ForceImmediate) noexcept {
+        const bool Affordable =
+            ForceImmediate || FrameUploadedBytes == 0 || FrameUploadedBytes + Bytes <= MaxUploadBytesPerFrame;
+        AssetsLeft = AssetsLeft || !Affordable;
+        return Affordable;
     }
     void CountUpload(usize Bytes) noexcept {
         FrameUploadedBytes += Bytes;

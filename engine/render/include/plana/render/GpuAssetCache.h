@@ -74,6 +74,8 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     void BeginFrameUploads();
+    // True when an asset resolved since BeginFrameUploads is still loading or over the frame's upload budget.
+    [[nodiscard]] bool HasAssetsLeft() const noexcept;
 
     void SetMaterialSampler(rhi::SamplerHandle MaterialSampler);
 
@@ -85,7 +87,7 @@ public:
     // Puts triangles in the index buffer for good and returns the place of the first index.
     [[nodiscard]] std::optional<u32> UploadIndices(std::span<const u32> Indices);
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
-    [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
+    u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaMask(u32 MaterialIndex) const noexcept;
@@ -103,6 +105,9 @@ public:
         bool WaitIfLoading
     );
 
+    // Where the copies start in the mesh copy buffer; uploads them on their first use. Empty when they do not fit.
+    [[nodiscard]] std::optional<u32> ResolveMeshCopies(const std::shared_ptr<const RenderMeshCopies>& Copies);
+
     void SyncMaterialBuffer();
 
     void MarkAllUnused();
@@ -114,6 +119,7 @@ public:
     [[nodiscard]] GraphBuffer& GetSkinVertexBuffer() noexcept;
     [[nodiscard]] GraphBuffer& GetMorphDeltaBuffer() noexcept;
     [[nodiscard]] GraphBuffer& GetMaterialBuffer() noexcept;
+    [[nodiscard]] GraphBuffer& GetMeshCopyBuffer() noexcept;
     // Reserves room in the vertex buffer for this frame's deformed vertices and returns its first vertex. The room is
     // shared by all callers and moves when it grows. Empty when the vertex buffer cannot grow.
     [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);

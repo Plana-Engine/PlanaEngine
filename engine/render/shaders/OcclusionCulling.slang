@@ -115,7 +115,7 @@ void EmitDraw(GpuOcclusionCullParams Params, GpuInstanceData Instance, uint Inst
     InterlockedAdd(UintBuffers[NonUniformResourceIndex(Push.CountBufferBindless)][CountIndex], 1u, Slot);
     GpuIndirectDrawCommand Command;
     Command.IndexCount = Instance.IndexCount;
-    Command.InstanceCount = 1u;
+    Command.InstanceCount = Instance.CopyCount;
     Command.FirstIndex = Instance.FirstIndex;
     Command.VertexOffset = Instance.BaseVertex;
     Command.FirstInstance = InstanceIndex;

@@ -134,6 +134,46 @@ void GpuAssetCache::ImplState::RetireMeshRanges(const CachedGpuMesh& Mesh) {
     FreeRetiredArenaRanges();
 }
 
+void GpuAssetCache::ImplState::RetireUnheldMeshCopies() {
+    std::erase_if(MeshCopies, [&](const CachedMeshCopies& Cached) {
+        if (Cached.Source.use_count() > 1) {
+            return false;
+        }
+        RetireArenaRange(MeshCopyArena, Cached.Range);
+        return true;
+    });
+}
+
+std::optional<u32> GpuAssetCache::ResolveMeshCopies(const std::shared_ptr<const RenderMeshCopies>& Copies) {
+    if (!IsInitialized() || Copies->Copies.empty()) {
+        return std::nullopt;
+    }
+    if (const auto Found = std::ranges::find(Impl->MeshCopies, Copies, &CachedMeshCopies::Source);
+        Found != Impl->MeshCopies.end()) {
+        return Found->Range.Offset;
+    }
+    std::vector<GpuMeshCopy> Packed;
+    Packed.reserve(Copies->Copies.size());
+    for (const RenderMeshCopy& Copy : Copies->Copies) {
+        const core::Quat Rotation = Copy.Rotation.w < 0.0f ? -Copy.Rotation : Copy.Rotation;
+        Packed.push_back(
+            GpuMeshCopy{
+                .PositionAndScale = core::Vec4{Copy.Position, Copy.Scale},
+                .RotationAndVisibleM = core::Vec4{Rotation.x, Rotation.y, Rotation.z, Copy.VisibleDistanceM},
+            }
+        );
+    }
+    const std::span<const std::byte> Bytes = std::as_bytes(std::span(Packed));
+    CachedMeshCopies Uploaded{.Source = Copies};
+    if (!Impl->MeshCopyArena.Upload(*Impl->Device, Bytes, Uploaded.Range)) {
+        PLANA_LOG_ERROR("No room for {} mesh copies on the GPU", Packed.size());
+        return std::nullopt;
+    }
+    Impl->CountUpload(Bytes.size());
+    Impl->MeshCopies.push_back(Uploaded);
+    return Uploaded.Range.Offset;
+}
+
 std::span<const std::string> GpuAssetCache::FindMeshMorphTargetNames(core::StringId MeshLogicalPath) const noexcept {
     const CachedGpuMesh* Mesh = FindUploadedMesh(Impl->MeshesByPath, MeshLogicalPath);
     return Mesh != nullptr ? std::span<const std::string>(Mesh->MorphTargetNames) : std::span<const std::string>{};
@@ -238,7 +278,7 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
 
     PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveCookedMesh");
     MeshEntry.LastUseMark = Impl->UseMark;
-    EnsureLoading(Assets, MeshEntry.CpuLease, WaitIfLoading, [&] {
+    Impl->EnsureLoading(Assets, MeshEntry.CpuLease, WaitIfLoading, [&] {
         return WaitIfLoading ? Assets.LoadMeshSync(MeshLogicalPath.GetText())
                              : Assets.LoadMeshAsync(MeshLogicalPath.GetText());
     });

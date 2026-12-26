@@ -274,7 +274,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     static const float FaintestParticle = 0.02;
     const bool HasParticle = Reactive > FaintestParticle;
     float LineMemory = 0.0;
-    if (MovesTogether(Pixel, Velocity)) {
+    const bool AmongOtherMotion = !MovesTogether(Pixel, Velocity);
+    if (!AmongOtherMotion) {
         const float Remembered = BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
                                      .SampleLevel(PreviousUv, 0.0)
                                      .a;
@@ -294,7 +295,10 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     // A single frame hits only parts of a wire, so it needs more frames than a surface to look unbroken.
     static const float ThinSurfaceCurrentWeight = 0.03;
     const float StillWeight = IsThinSurface(NearestSurface) ? ThinSurfaceCurrentWeight : max(Push.BlendFactor, 0.05);
-    float Alpha = min(StillWeight + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.5);
+    // Leaves that pass in front of each other leave a trail, because a colorful surrounding hides that it is outdated.
+    static const float OtherMotionCurrentWeight = 0.2;
+    const float SurfaceWeight = AmongOtherMotion ? max(StillWeight, OtherMotionCurrentWeight) : StillWeight;
+    float Alpha = min(SurfaceWeight + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
     Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
     float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);

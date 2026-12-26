@@ -54,33 +54,40 @@ bool Renderer::ImplState::EnsureRaySceneTopLevel(u32 InstanceCount) {
     return true;
 }
 
-rhi::AccelerationStructureHandle Renderer::ImplState::FindOrBuildRayMesh(
-    const std::vector<RayMeshSlice>& Slices,
-    bool Deformed
-) {
-    if (const auto Found = RayScene.Meshes.find(Slices); Found != RayScene.Meshes.end()) {
-        Found->second.LastUsedFrame = RenderedFrames;
-        if (Deformed && Found->second.BottomLevel.IsValid()) {
-            RayScene.Builds.push_back({.BottomLevel = Found->second.BottomLevel, .Refit = true});
+rhi::AccelerationStructureHandle Renderer::ImplState::FindOrBuildRayMesh(std::span<const GpuInstanceData> Submeshes) {
+    const bool Deformed = IsDeformed(Submeshes.front());
+    std::vector<u32> FirstVertices;
+    FirstVertices.reserve(Submeshes.size());
+    for (const GpuInstanceData& Submesh : Submeshes) {
+        if (Submesh.BaseVertex < 0 || std::cmp_greater_equal(Submesh.BaseVertex, AssetCache.GetVertexCapacity())) {
+            return {};
         }
-        return Found->second.BottomLevel;
+        FirstVertices.push_back(static_cast<u32>(Submesh.BaseVertex));
     }
-    const u32 VertexCapacity = AssetCache.GetVertexCapacity();
+    const std::vector<RayMeshSlice> Slices = MakeRaySlices(Submeshes);
+    RayMeshSet& Set = RayScene.Meshes[Slices];
+    const usize Place = Deformed ? Set.TakenByCharacters++ : 0u;
+    if (Place < Set.Meshes.size()) {
+        RayMesh& Found = Set.Meshes[Place];
+        Found.LastUsedFrame = RenderedFrames;
+        if (Deformed && Found.BottomLevel.IsValid()) {
+            RhiDevice.MoveBottomLevelVertices(Found.BottomLevel, FirstVertices);
+            RayScene.Builds.push_back({.BottomLevel = Found.BottomLevel, .Refit = true});
+        }
+        return Found.BottomLevel;
+    }
     rhi::BottomLevelDescription Description{
         .VertexBuffer = AssetCache.GetVertexBuffer().GetHandle(),
+        .VertexBufferCount = AssetCache.GetVertexCapacity(),
         .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
         .IndexBuffer = AssetCache.GetIndexBuffer().GetHandle(),
         .AllowRefit = Deformed,
         .DebugName = "RaySceneMesh",
     };
-    for (const RayMeshSlice& Slice : Slices) {
-        if (Slice.BaseVertex < 0 || std::cmp_greater_equal(Slice.BaseVertex, VertexCapacity)) {
-            return {};
-        }
+    for (const auto& [Slice, FirstVertex] : std::views::zip(Slices, FirstVertices)) {
         Description.Geometries.push_back(
             rhi::BottomLevelGeometry{
-                .VertexOffsetBytes = static_cast<u64>(Slice.BaseVertex) * sizeof(asset::PbrStaticVertex),
-                .VertexCount = VertexCapacity - static_cast<u32>(Slice.BaseVertex),
+                .FirstVertex = FirstVertex,
                 .IndexOffsetBytes = static_cast<u64>(Slice.FirstIndex) * sizeof(u32),
                 .IndexCount = Slice.IndexCount,
                 .Opaque = !Slice.AlphaMask,
@@ -88,7 +95,7 @@ rhi::AccelerationStructureHandle Renderer::ImplState::FindOrBuildRayMesh(
         );
     }
     const rhi::AccelerationStructureHandle BottomLevel = RhiDevice.CreateBottomLevelAccelerationStructure(Description);
-    RayScene.Meshes.emplace(Slices, RayMesh{.BottomLevel = BottomLevel, .LastUsedFrame = RenderedFrames});
+    Set.Meshes.push_back(RayMesh{.BottomLevel = BottomLevel, .LastUsedFrame = RenderedFrames});
     if (BottomLevel.IsValid()) {
         RayScene.Builds.push_back({.BottomLevel = BottomLevel});
     }
@@ -96,12 +103,17 @@ rhi::AccelerationStructureHandle Renderer::ImplState::FindOrBuildRayMesh(
 }
 
 void Renderer::ImplState::ReleaseRayMeshes(u64 LastUsedBefore) {
-    std::erase_if(RayScene.Meshes, [&](const auto& Entry) {
-        if (Entry.second.LastUsedFrame >= LastUsedBefore) {
-            return false;
-        }
-        RhiDevice.DestroyAccelerationStructure(Entry.second.BottomLevel);
-        return true;
+    for (RayMeshSet& Set : RayScene.Meshes | std::views::values) {
+        std::erase_if(Set.Meshes, [&](const RayMesh& Mesh) {
+            if (Mesh.LastUsedFrame >= LastUsedBefore) {
+                return false;
+            }
+            RhiDevice.DestroyAccelerationStructure(Mesh.BottomLevel);
+            return true;
+        });
+    }
+    std::erase_if(RayScene.Meshes, [](const auto& Entry) {
+        return Entry.second.Meshes.empty();
     });
 }
 
@@ -113,8 +125,8 @@ std::vector<RayMeshSlice> Renderer::ImplState::MakeRaySlices(std::span<const Gpu
             RayMeshSlice{
                 .FirstIndex = Submesh.FirstIndex,
                 .IndexCount = Submesh.IndexCount,
-                .BaseVertex = Submesh.BaseVertex,
                 .AlphaMask = AssetCache.IsMaterialAlphaMask(Submesh.MaterialIndex),
+                .Deformed = IsDeformed(Submesh),
             }
         );
     }
@@ -128,7 +140,7 @@ void Renderer::ImplState::AppendRayParticles(const FrameState& F) {
             continue;
         }
         const auto OneParticle = std::span(F.CpuInstances).subspan(Range.First, Range.PerParticle);
-        const rhi::AccelerationStructureHandle BottomLevel = FindOrBuildRayMesh(MakeRaySlices(OneParticle), false);
+        const rhi::AccelerationStructureHandle BottomLevel = FindOrBuildRayMesh(OneParticle);
         for (u32 Particle = 0; Particle < Range.Particles; ++Particle) {
             RayScene.Instances.push_back(
                 rhi::AccelerationStructureInstance{
@@ -156,12 +168,15 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
         RayScene.GeometryRevision = AssetCache.GetGeometryRevision();
     }
     ReleaseRayMeshes(RenderedFrames - std::min<u64>(RenderedFrames, UnusedFramesBeforeRelease));
+    for (RayMeshSet& Set : RayScene.Meshes | std::views::values) {
+        Set.TakenByCharacters = 0u;
+    }
     RayScene.Builds.clear();
     RayScene.Instances.clear();
     const auto IsHit = [&](const GpuInstanceData& Instance) {
         // Only reflection and shadow rays hit characters, so probe rays alone need no structure for them.
         return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
-            (!IsDeformed(Instance) || F.RaysHitCharacters);
+            Instance.FirstCopy == 0xFFFFFFFFu && (!IsDeformed(Instance) || F.RaysHitCharacters);
     };
     // The submeshes of a character move together, so they share one structure: hits add the geometry index.
     const auto SharesStructure = [&](const GpuInstanceData& Left, const GpuInstanceData& Right) {
@@ -185,8 +200,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
 
 void Renderer::ImplState::AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance) {
     const GpuInstanceData& Instance = Submeshes.front();
-    const rhi::AccelerationStructureHandle BottomLevel =
-        FindOrBuildRayMesh(MakeRaySlices(Submeshes), IsDeformed(Instance));
+    const rhi::AccelerationStructureHandle BottomLevel = FindOrBuildRayMesh(Submeshes);
     if (BottomLevel.IsValid()) {
         RayScene.Instances.push_back(
             rhi::AccelerationStructureInstance{

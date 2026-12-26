@@ -20,6 +20,8 @@ struct GizmoPose {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    // What a drag multiplied the scale by.
+    core::Vec3 Growth{1.0f, 1.0f, 1.0f};
 };
 
 // The steps a drag moves in; 0 moves freely.
@@ -63,12 +65,9 @@ public:
     void EndDrag() noexcept;
     [[nodiscard]] std::optional<GizmoHandle> GetDraggedHandle() const noexcept;
     // The pose for the pointer's place now, always from the pose the drag began with, so rounding never adds up.
-    // Nothing where the pointer points at no place along the handle, such as above the horizon.
-    [[nodiscard]] std::optional<GizmoPose> DragTo(
-        const ViewportView& View,
-        core::Vec2 Pointer,
-        const GizmoSnap& Snap
-    ) const;
+    // Nothing until the pointer left the spot it pressed, so a click changes nothing, and nothing where the pointer
+    // points at no place along the handle, such as above the horizon.
+    [[nodiscard]] std::optional<GizmoPose> DragTo(const ViewportView& View, core::Vec2 Pointer, const GizmoSnap& Snap);
 
 private:
     struct Drag {
@@ -78,6 +77,7 @@ private:
         core::Vec2 StartPointer{0.0f, 0.0f};
         // The way on screen that turns or grows the entity, one unit long.
         core::Vec2 ScreenDirection{1.0f, 0.0f};
+        bool Moved = false;
     };
     std::optional<Drag> Dragged;
 };

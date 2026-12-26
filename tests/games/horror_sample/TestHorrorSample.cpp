@@ -1263,17 +1263,10 @@ TEST_CASE(
     CHECK(FirstDifference(First, RecordChaser(1)) == -1);
 }
 
-TEST_CASE(
-    "Horror Sample: each state has its own screen; keys and memos read from the string table",
-    "[horror_sample]"
-) {
+TEST_CASE("Horror Sample: keys and memos read from the string table", "[horror_sample]") {
     using namespace plana;
     using namespace plana::games::horror_sample;
 
-    CHECK(ScreenOf(HorrorState::Title) == core::UiScreenPath("game://ui/title.ui.json"));
-    CHECK(ScreenOf(HorrorState::Playing) == core::UiScreenPath("game://ui/hud.ui.json"));
-    CHECK(ScreenOf(HorrorState::Caught) == core::UiScreenPath("game://ui/caught.ui.json"));
-    CHECK(ScreenOf(HorrorState::Escaped) == core::UiScreenPath("game://ui/escaped.ui.json"));
     CHECK(KeyTextKey("office_key"_id) == "item.office_key");
     CHECK(MemoTextKey("kitchen_note"_id) == "memo.kitchen_note");
 }

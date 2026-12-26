@@ -62,11 +62,20 @@
           "style": "editor_field"
         },
         "TextInput": {
+          "clear_on_cancel": true,
           "max_characters": 256,
           "style": "editor_field"
         },
         "UiAction": {
           "name": "editor.outliner_search"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorOutliner.search",
+              "to": "TextInput.text"
+            }
+          ]
         }
       }
     },

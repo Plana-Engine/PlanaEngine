@@ -54,11 +54,12 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
 }  // namespace
 
 bool IsCookedGameFile(std::string_view ContentPath) {
-    if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
+    if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/") ||
+        ContentPath.ends_with(core::TerrainHeightsSuffix) || ContentPath.ends_with(core::TerrainLayersSuffix)) {
         return false;
     }
     if (ContentPath.ends_with(MaterialSuffix) || ContentPath.ends_with(core::WaterFlowFileSuffix) ||
-        ContentPath.ends_with(core::SeaShoreFileSuffix)) {
+        ContentPath.ends_with(core::SeaShoreFileSuffix) || ContentPath.ends_with(core::TerrainFileSuffix)) {
         return true;
     }
     const std::string Extension = LowerExtension(ContentPath);

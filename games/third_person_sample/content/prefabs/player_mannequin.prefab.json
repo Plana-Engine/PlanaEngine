@@ -8,6 +8,7 @@
       "components": {
         "CharacterMoveInput": {},
         "FallRespawn": {},
+        "Replicated": {},
         "Transform": {},
         "AnimationGraphPlayer": {
           "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
@@ -23,43 +24,12 @@
           "jump_velocity_mps": 4.8,
           "walk_speed_mps": 1.6
         },
-        "CrouchPose": {
-          "half_life_sec": 0.07,
-          "hips_back_m": 0.08,
-          "hips_drop_m": 0.24
-        },
-        "FootLock": {
-          "ball_contact_height_m": 0.05,
-          "contact_height_m": 0.13,
-          "contact_speed_mps": 0.9,
-          "release_half_life_sec": 0.06,
-          "swing_clearance_m": 0.06,
-          "unlock_distance_m": 0.16
-        },
-        "FootPlacement": {
-          "max_pelvis_drop_m": 0.4,
-          "pelvis_interp_per_sec": 22.0,
-          "ray_down_margin_m": 0.65,
-          "ray_up_margin_m": 0.52,
-          "sole_height_m": 0.06
-        },
-        "LocomotionLean": {
-          "body_fraction": 0.5,
-          "lean_deg_per_mps2": 1.6,
-          "lean_half_life_sec": 0.12,
-          "spine_fraction": 0.6,
-          "uphill_fraction": 0.35
-        },
         "Mesh": {
           "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
         },
         "SkinnedMesh": {
           "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
           "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
-        },
-        "StrideWarping": {
-          "min_speed_mps": 0.3,
-          "min_stride_ratio": 0.7
         }
       }
     }

@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
@@ -74,6 +75,7 @@ using TextureLease = AssetLease<TextureAssetHandle>;
 using MaterialLease = AssetLease<MaterialAssetHandle>;
 using SkeletonLease = AssetLease<SkeletonAssetHandle>;
 using AnimationLease = AssetLease<AnimationAssetHandle>;
+using TerrainLease = AssetLease<TerrainAssetHandle>;
 
 class AssetManager {
 public:
@@ -110,6 +112,8 @@ public:
     );
 
     [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
+    // Unknown when no asset manifest lists the key.
+    [[nodiscard]] AssetKind GetCookedKind(std::string_view AssetKey) const;
     [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;
 
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
@@ -139,6 +143,11 @@ public:
     [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view AssetKey);
     AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
     [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
+
+    [[nodiscard]] TerrainLease LoadTerrainAsync(std::string_view AssetKey);
+    [[nodiscard]] TerrainLease LoadTerrainSync(std::string_view AssetKey);
+    TerrainLease RegisterMemoryTerrain(std::string_view LogicalKey, TerrainAssetData Data);
+    [[nodiscard]] TerrainAssetPtr GetTerrain(TerrainAssetHandle Handle) const;
 
     template <typename HandleType>
     [[nodiscard]] AssetLoadState GetState(HandleType Handle) const;

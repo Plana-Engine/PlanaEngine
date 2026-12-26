@@ -178,7 +178,8 @@ void AiChatUndo::AddReply(Reply Ended) {
         DeleteCopies(*Ended.Code);
         Ended.Code.reset();
     }
-    if (HasWorldEdits(Ended) || Ended.Code.has_value()) {
+    LastReplyChangedNothing = !HasWorldEdits(Ended) && !Ended.Code.has_value();
+    if (!LastReplyChangedNothing) {
         Replies.push_back(std::move(Ended));
     }
     if (Replies.size() > MaxReplies) {
@@ -213,7 +214,7 @@ void AiChatUndo::Save() {
 }
 
 bool AiChatUndo::HasWorldEdits(const Reply& Of) const {
-    return Commands.GetUndoStack().HasStepOf(Of.Group);
+    return !Of.WorldReverted && Commands.GetUndoStack().HasStepOf(Of.Group);
 }
 
 const AiChatUndo::Reply* AiChatUndo::TryGetNext() const {
@@ -224,8 +225,7 @@ const AiChatUndo::Reply* AiChatUndo::TryGetNext() const {
 }
 
 bool AiChatUndo::IsUnderNewerEdit(const Reply& Of) const {
-    const agent::UndoStep* const Newest = Commands.GetUndoStack().TryGetNextUndo();
-    return HasWorldEdits(Of) && Newest != nullptr && Newest->GetGroup() != Of.Group;
+    return HasWorldEdits(Of) && Commands.GetUndoStack().HasLaterEditOver(Of.Group);
 }
 
 bool AiChatUndo::CanUndo() const {
@@ -289,11 +289,48 @@ std::string AiChatUndo::Describe() const {
                                   : Shell.Translate("editor.chat.undo_files", {{"count", Next->Code->Changed.size()}})
         );
     }
-    std::string Text = Shell.Translate("editor.chat.undo_last");
+    std::string Text = Shell.Translate(LastReplyChangedNothing ? "editor.chat.undo_earlier" : "editor.chat.undo_last");
     for (std::size_t Index = 0; Index < Parts.size(); ++Index) {
         Text += (Index == 0u ? " " : ", ") + Parts[Index];
     }
     return Text;
+}
+
+void AiChatUndo::TakeBackWorldEdits(Reply& Of, std::vector<std::string>& Done, std::vector<std::string>& Problems) {
+    const std::vector<agent::UndoStep>& Steps = Commands.GetUndoStack().GetSteps();
+    const auto Run = [&](std::string_view Command, const core::Json& Params) {
+        const core::Result<core::Json> Step = Commands.Invoke(Command, Params, agent::EditSource::Human());
+        if (!Step) {
+            Problems.push_back(Step.error().Message);
+            return false;
+        }
+        Done.push_back(Step->StringOr("summary"));
+        for (const core::Json& Problem : (*Step)["problems"].Elements()) {
+            Problems.push_back(*Problem.AsString());
+        }
+        return true;
+    };
+    while (!Steps.empty() && Steps.back().GetGroup() == Of.Group) {
+        const usize Listed = Steps.size();
+        // It stays while the game is in another scene.
+        if (!Run("edit_undo", core::Json::MakeObject()) || Steps.size() == Listed) {
+            return;
+        }
+    }
+    // A revert is recorded as a step of its own, which drops the oldest one once the history is full.
+    for (usize Index = Steps.size(); Index-- > 0u;) {
+        const usize Listed = Steps.size();
+        if (Steps[Index].GetGroup() != Of.Group) {
+            continue;
+        }
+        if (!Run("edit_revert", {{"step", Index}})) {
+            return;
+        }
+        Of.WorldReverted = true;
+        if (Steps.size() == Listed && Index > 0u) {
+            --Index;
+        }
+    }
 }
 
 UndoneAiChatReply AiChatUndo::Undo() {
@@ -306,21 +343,7 @@ UndoneAiChatReply AiChatUndo::Undo() {
     }
     Reply& Next = *Found;
     std::vector<std::string> Done;
-    while (HasWorldEdits(Next) && !IsUnderNewerEdit(Next)) {
-        const core::Result<core::Json> Step =
-            Commands.Invoke("edit_undo", core::Json::MakeObject(), agent::EditSource::Human());
-        if (!Step) {
-            Undone.Problems.push_back(Step.error().Message);
-            break;
-        }
-        Done.push_back(Step->StringOr("summary"));
-        for (const core::Json& Problem : (*Step)["problems"].Elements()) {
-            Undone.Problems.push_back(*Problem.AsString());
-        }
-    }
-    if (HasWorldEdits(Next)) {
-        Undone.Problems.push_back(Shell.Translate("editor.chat.undo_blocked"));
-    }
+    TakeBackWorldEdits(Next, Done, Undone.Problems);
     if (Next.Code.has_value()) {
         const agent::AiChatCodeUndoResult Files = agent::UndoAiChatCodeCheckpoint(*Next.Code);
         for (const std::string& Path : Files.Restored) {

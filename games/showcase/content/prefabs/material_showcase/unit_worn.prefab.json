@@ -34,13 +34,32 @@
       }
     },
     {
+      "name": "Plaster",
+      "components": {
+        "ChildOf": {
+          "parent": "Unit"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/plaster_worn.material.json",
+          "shader_params": [0, 0, 0, 111.0],
+          "uv_scale": [0.865, 0.865]
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/material_showcase/unit_plaster_worn/unit_plaster_worn.glb"
+        },
+        "Transform": {
+          "rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
       "name": "Concrete",
       "components": {
         "ChildOf": {
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/paving.material.json",
+          "material_asset_path": "game://materials/material_showcase/paving_worn.material.json",
           "shader_params": [0, 0, 0, 111.0]
         },
         "Mesh": {
@@ -58,8 +77,9 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/metal_green.material.json",
-          "shader_params": [0, 0, 0, 111.0]
+          "material_asset_path": "game://materials/material_showcase/metal_worn.material.json",
+          "shader_params": [0, 0, 0, 111.0],
+          "uv_scale": [0.54, 0.54]
         },
         "Mesh": {
           "mesh_asset_path": "game://models/material_showcase/unit_metal/unit_metal.glb"
@@ -76,8 +96,9 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/steel.material.json",
-          "shader_params": [0, 0, 0, 111.0]
+          "material_asset_path": "game://materials/material_showcase/metal_worn.material.json",
+          "shader_params": [0, 0, 0, 111.0],
+          "uv_scale": [0.74, 0.74]
         },
         "Mesh": {
           "mesh_asset_path": "game://models/material_showcase/unit_steel/unit_steel.glb"
@@ -112,8 +133,9 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/zinc.material.json",
-          "shader_params": [0, 0, 0, 111.0]
+          "material_asset_path": "game://materials/material_showcase/metal_worn.material.json",
+          "shader_params": [0, 0, 0, 111.0],
+          "uv_scale": [0.4, 0.4]
         },
         "Mesh": {
           "mesh_asset_path": "game://models/material_showcase/unit_zinc/unit_zinc.glb"

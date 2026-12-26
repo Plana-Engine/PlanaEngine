@@ -102,6 +102,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"CullFilterShadedCasters", interop::CullFilterShadedCasters},
         {"CullFilterAlphaMask", interop::CullFilterAlphaMask},
         {"CullFilterWithoutAlphaMask", interop::CullFilterWithoutAlphaMask},
+        {"CullFilterStopsRain", interop::CullFilterStopsRain},
         {"MainViewDoubleSidedBit", interop::MainViewDoubleSidedBit},
         {"MainViewToonBit", interop::MainViewToonBit},
         {"MainViewAlphaMaskBit", interop::MainViewAlphaMaskBit},

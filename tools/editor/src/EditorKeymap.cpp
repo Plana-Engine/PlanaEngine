@@ -48,6 +48,19 @@ KeyChange EditorKeymap::SetChord(usize Row, KeyChord Chord) {
     return Change;
 }
 
+KeyChange EditorKeymap::ResetChord(usize Row) {
+    const KeyChord Given = Chords[Row];
+    KeyChange Change = SetChord(Row, EditorShortcuts[Row].Chord);
+    if (Change.Refused.empty() && Given.IsBound() && !FindRow(Given).has_value()) {
+        const auto Owner = std::ranges::find(EditorShortcuts, Given, &EditorShortcut::Chord);
+        if (Owner != EditorShortcuts.end()) {
+            KeyChord& Lost = Chords[static_cast<usize>(Owner - EditorShortcuts.begin())];
+            Lost = Lost.IsBound() ? Lost : Given;
+        }
+    }
+    return Change;
+}
+
 std::string EditorKeymap::LabelFor(ShortcutCommand Command) const {
     for (usize Row = 0; Row < Chords.size(); ++Row) {
         if (EditorShortcuts[Row].Command == Command && Chords[Row].IsBound()) {

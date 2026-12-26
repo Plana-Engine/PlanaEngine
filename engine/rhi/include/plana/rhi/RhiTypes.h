@@ -315,8 +315,7 @@ struct GraphicsPipelineDescription {
 };
 
 struct BottomLevelGeometry {
-    u64 VertexOffsetBytes = 0;
-    u32 VertexCount = 0;
+    u32 FirstVertex = 0;
     u64 IndexOffsetBytes = 0;
     u32 IndexCount = 0;
     // A ray stops at opaque triangles by itself; for the others the shader decides at each one it meets.
@@ -325,6 +324,7 @@ struct BottomLevelGeometry {
 
 struct BottomLevelDescription {
     BufferHandle VertexBuffer{};
+    u32 VertexBufferCount = 0;
     u32 VertexStrideBytes = 0;
     BufferHandle IndexBuffer{};
     std::vector<BottomLevelGeometry> Geometries;

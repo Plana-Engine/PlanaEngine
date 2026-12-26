@@ -78,8 +78,9 @@ inline constexpr u32 CullFilterWithoutToon = 128u;
 inline constexpr u32 CullFilterWithoutLightSources = 256u;
 inline constexpr u32 CullFilterDepthOnlyCasters = 512u;
 inline constexpr u32 CullFilterShadedCasters = 1024u;
-inline constexpr u32 CullFilterAlphaMask = 2048u;
-inline constexpr u32 CullFilterWithoutAlphaMask = 4096u;
+inline constexpr u32 CullFilterStopsRain = 2048u;
+inline constexpr u32 CullFilterAlphaMask = 4096u;
+inline constexpr u32 CullFilterWithoutAlphaMask = 8192u;
 
 inline constexpr u32 IndirectViewShadowCascade0 = 0u;
 inline constexpr u32 ShadowCascadeViewCount = 4u;
@@ -97,7 +98,9 @@ inline constexpr u32 ProbeFaceViewCount = 6u;
 inline constexpr u32 IndirectViewMainLate0 = IndirectViewProbeFace0 + ProbeFaceViewCount;
 inline constexpr u32 IndirectViewShadedCascade0 = IndirectViewMainLate0 + MainViewCount;
 inline constexpr u32 IndirectViewShadedLocalShadow0 = IndirectViewShadedCascade0 + ShadowCascadeViewCount;
-inline constexpr u32 IndirectViewCount = IndirectViewShadedLocalShadow0 + LocalShadowViewCount;
+inline constexpr u32 IndirectViewSkyCover = IndirectViewShadedLocalShadow0 + LocalShadowViewCount;
+inline constexpr u32 IndirectViewShadedSkyCover = IndirectViewSkyCover + 1u;
+inline constexpr u32 IndirectViewCount = IndirectViewShadedSkyCover + 1u;
 
 inline constexpr u32 GiRayGroupSize = 32u;
 inline constexpr u32 GiMaxRaysPerProbe = 256u;

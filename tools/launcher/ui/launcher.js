@@ -36,6 +36,7 @@ const PICTURED = [
   "showcase_smoke",
   "showcase_ui",
   "showcase_water",
+  "showcase_weather",
   "template_3d",
   "third_person_sample",
 ];

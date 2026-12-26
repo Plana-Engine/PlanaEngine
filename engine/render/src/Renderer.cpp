@@ -104,6 +104,29 @@ void Renderer::SetRenderScene(RenderScene Scene) {
     Impl->ActiveScene = std::move(Scene);
 }
 
+void Renderer::ClearRenderScene() {
+    RenderScene& Active = Impl->ActiveScene;
+    Active = RenderScene{
+        .Camera = Active.Camera,
+        .CameraCutKey = Active.CameraCutKey,
+        .SunDirection = Active.SunDirection,
+        .Environment = std::move(Active.Environment),
+        .CameraExposure = Active.CameraExposure,
+        .PostProcess = std::move(Active.PostProcess),
+        .Toon = Active.Toon,
+    };
+}
+
+bool Renderer::PrepareSceneAssets(const RenderScene& Scene) {
+    PLANA_PROFILE_SCOPE("Renderer::PrepareSceneAssets");
+    if (!IsInitialized() || Impl->Assets == nullptr) {
+        return true;
+    }
+    Impl->AssetCache.BeginFrameUploads();
+    Impl->ResolveSceneAssets(Scene);
+    return !Impl->AssetCache.HasAssetsLeft();
+}
+
 const CameraData& Renderer::GetRenderCamera() const noexcept {
     return Impl->ActiveScene.Camera;
 }
@@ -486,6 +509,7 @@ core::Json Renderer::Inspect() const {
              {"last_diagnostics", Impl->LastShaderReloadDiagnostics},
              {"shader_recipes", Impl->PipelineRecipes.GetShaderRecipes().size()},
              {"pipeline_recipes", Impl->PipelineRecipes.GetPipelineRecipes().size()},
+             {"custom_surface_shaders", Impl->CustomSurfacePipelines[0].size()},
          }},
         {"last_frame_stats",
          {
@@ -494,6 +518,7 @@ core::Json Renderer::Inspect() const {
              {"indirect_draw_max_count", Impl->LastStats.IndirectDrawMaxCount},
              {"shadow_cascades_rendered", Impl->LastStats.ShadowCascadesRendered},
              {"triangles_submitted", Impl->LastStats.TrianglesSubmitted},
+             {"mesh_copies", Impl->LastStats.MeshCopies},
              {"debug_lines_submitted", Impl->LastStats.DebugLinesSubmitted},
              {"overlay_draw_calls", Impl->LastStats.OverlayDrawCalls},
              {"uploaded_asset_bytes", Impl->LastStats.UploadedAssetBytes},

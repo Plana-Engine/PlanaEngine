@@ -35,15 +35,20 @@ struct KeyChord {
 [[nodiscard]] std::optional<KeyChord> FindPressedChord(const platform::InputFrame& Input);
 // A key that types text or moves something by itself: no Ctrl or Alt, and not a function key.
 [[nodiscard]] bool IsPlainChord(KeyChord Chord);
+[[nodiscard]] bool IsModifierKey(platform::KeyCode Key) noexcept;
 // A chord that a text field with the focus uses itself; it has something to take back once it holds text.
-[[nodiscard]] bool IsTextFieldChord(KeyChord Chord, bool HoldsText);
+[[nodiscard]] bool IsTextFieldChord(KeyChord Chord, bool HoldsText, bool HasUndoneTyping);
 // True on the frame the chord is pressed. Exact modifiers: F5 does not fire while Ctrl is held.
 [[nodiscard]] bool WasChordPressed(const platform::InputFrame& Input, KeyChord Chord);
 [[nodiscard]] bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord);
 
+// A key no shortcut can end with, such as Caps Lock or a gamepad button; not a modifier or a mouse button.
+[[nodiscard]] bool WasUnusableKeyPressed(const platform::InputFrame& Input);
+
 // A held chord fires again like a held key in a text box: after a short wait, then several times a second.
 struct ChordRepeat {
     f64 HeldSec = 0.0;
+    KeyChord Pressed;
 
     [[nodiscard]] bool Fires(const platform::InputFrame& Input, KeyChord Chord, f64 DeltaSec);
 };
@@ -64,6 +69,10 @@ enum class ShortcutCommand : u8 {
     Redo,
     DuplicateSelected,
     DeleteSelected,
+    SelectAll,
+    CopySelected,
+    CutSelected,
+    PasteCopied,
     PlaySlower,
     PlayFaster,
     NewAiChat,
@@ -113,12 +122,11 @@ struct EditorShortcut {
 // lists it. Add an Editor key here, never as a bare key check. While a text box has the focus its own keys
 // (IsTextFieldChord) stay with it. Only rows marked InDialog work while a dialog is open, and only rows marked
 // WhileGameHasInput while the game plays with the input: every other key, function keys included, is then the game's.
-inline constexpr std::array<EditorShortcut, 38> EditorShortcuts = {{
+inline constexpr std::array<EditorShortcut, 43> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowHelp,
      .Name = "show_help",
      .Group = ShortcutGroup::General,
      .Chord = {.Key = platform::KeyCode::F1},
-     .InDialog = true,
      .Action = "editor.shortcut.show_help"},
     {.Command = ShortcutCommand::SearchCommands,
      .Name = "search_commands",
@@ -247,6 +255,32 @@ inline constexpr std::array<EditorShortcut, 38> EditorShortcuts = {{
      .Chord = {.Key = platform::KeyCode::KeyY, .Ctrl = true},
      .Repeat = true,
      .Action = "editor.shortcut.redo"},
+    {.Command = ShortcutCommand::Redo,
+     .Name = "redo_second",
+     .Group = ShortcutGroup::Edit,
+     .Chord = {.Key = platform::KeyCode::KeyZ, .Ctrl = true, .Shift = true},
+     .Repeat = true,
+     .Action = "editor.shortcut.redo_second"},
+    {.Command = ShortcutCommand::SelectAll,
+     .Name = "select_all",
+     .Group = ShortcutGroup::Edit,
+     .Chord = {.Key = platform::KeyCode::KeyA, .Ctrl = true},
+     .Action = "editor.shortcut.select_all"},
+    {.Command = ShortcutCommand::CopySelected,
+     .Name = "copy_selected",
+     .Group = ShortcutGroup::Edit,
+     .Chord = {.Key = platform::KeyCode::KeyC, .Ctrl = true},
+     .Action = "editor.shortcut.copy_selected"},
+    {.Command = ShortcutCommand::CutSelected,
+     .Name = "cut_selected",
+     .Group = ShortcutGroup::Edit,
+     .Chord = {.Key = platform::KeyCode::KeyX, .Ctrl = true},
+     .Action = "editor.shortcut.cut_selected"},
+    {.Command = ShortcutCommand::PasteCopied,
+     .Name = "paste_copied",
+     .Group = ShortcutGroup::Edit,
+     .Chord = {.Key = platform::KeyCode::KeyV, .Ctrl = true},
+     .Action = "editor.shortcut.paste_copied"},
     {.Command = ShortcutCommand::DuplicateSelected,
      .Name = "duplicate_selected",
      .Group = ShortcutGroup::Edit,

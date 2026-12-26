@@ -219,6 +219,16 @@ struct WaterRippleState {
     u64 LastTick = 0;
 };
 
+struct WeatherState {
+    GraphTexture SkyCover;
+    bool SkyCoverDrawn = false;
+    bool DrawsSkyCover = false;
+    u64 SkyCoverFrame = 0;
+    core::WorldPosition64 SkyCoverCenter{};
+    core::Vec3 SkyCoverFall = -core::Axis::Up;
+    core::Mat4 SkyCoverViewProj{1.0f};
+};
+
 struct SeaState {
     std::optional<u32> GridFirstIndex;
     // Slope along x and z, foam, and the mean square of the slopes; mips keep all of them right in the distance.
@@ -438,8 +448,8 @@ struct VolumetricFogState {
 struct RayMeshSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    i32 BaseVertex = 0;
     bool AlphaMask = false;
+    bool Deformed = false;
 
     auto operator<=>(const RayMeshSlice&) const = default;
 };
@@ -464,6 +474,8 @@ struct ProbeGiLightInputs {
     f32 CameraExposure = 0.0f;
     f32 CameraExposureEv100 = 0.0f;
     RenderEnvironmentSettings Environment{};
+    f32 LightningIlluminance = 0.0f;
+    core::Vec3 LightningDirection{0.0f};
     RenderGiSettings Gi{};
     RenderAdvancedSettings Advanced{};
     std::vector<RenderObject> Objects;
@@ -508,10 +520,17 @@ struct RayMesh {
     u64 LastUsedFrame = 0;
 };
 
+// All instances of a mesh share its first structure. Characters differ in their poses, so each takes the next one, no
+// matter which of them had it in the last frame: a character that comes or goes makes no other build its own again.
+struct RayMeshSet {
+    std::vector<RayMesh> Meshes;
+    usize TakenByCharacters = 0;
+};
+
 // The meshes rays can hit. Probe GI and reflections trace it, and it is built when either of them runs.
 struct RaySceneState {
     bool Active = false;
-    std::map<std::vector<RayMeshSlice>, RayMesh> Meshes;
+    std::map<std::vector<RayMeshSlice>, RayMeshSet> Meshes;
     std::vector<rhi::BottomLevelBuild> Builds;
     u64 GeometryRevision = 0;
     rhi::AccelerationStructureHandle TopLevel{};
@@ -563,6 +582,11 @@ struct UiLayerDraws {
     u32 IndexCount = 0;
 };
 
+struct WindState {
+    core::Vec2 TravelM{0.0f, 0.0f};
+    f32 TimeSec = 0.0f;
+};
+
 struct CameraHistoryState {
     core::WorldPosition64 PreviousCameraOrigin{0.0, 1.6, 3.6};
     core::Mat4 PreviousUnjitteredViewProj{1.0f};
@@ -593,6 +617,8 @@ struct FrameState {
     core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
+    u32 MeshCopiesDrawn{0};
+    bool CopiesCastShadows{false};
     std::array<bool, interop::MainViewCount> MainViewHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};

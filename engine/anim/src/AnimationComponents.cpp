@@ -99,65 +99,10 @@ const core::TypeDescriptor& AnimationGraphPlayerComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<FootPlacementComponent>("Physics-raycast foot placement IK with pelvis height compensation")
-            .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &FootPlacementComponent::Enabled)
-            .Describe("Probe the ground and apply foot placement / pelvis compensation")
-            .Field("RayUpMarginM", &FootPlacementComponent::RayUpMarginM)
-            .Describe("Raycast start height above the character root (meters)")
-            .AtLeast(0.1)
-            .Field("RayDownMarginM", &FootPlacementComponent::RayDownMarginM)
-            .Describe("Downward raycast reach below character root (meters)")
-            .AtLeast(0.1)
-            .Field("SoleHeightM", &FootPlacementComponent::SoleHeightM)
-            .Describe("Vertical ankle-to-sole thickness (meters)")
-            .AtLeast(0.0)
-            .Field("MaxPelvisDropM", &FootPlacementComponent::MaxPelvisDropM)
-            .Describe("Maximum downward pelvis compensation (meters)")
-            .AtLeast(0.0)
-            .Field("MaxPelvisRaiseM", &FootPlacementComponent::MaxPelvisRaiseM)
-            .Describe("Maximum upward pelvis compensation clamp (meters)")
-            .AtLeast(0.0)
-            .Field("PelvisInterpPerSec", &FootPlacementComponent::PelvisInterpPerSec)
-            .Describe("Exponential smoothing rate for pelvis height offset")
-            .AtLeast(1.0)
-            .Field("MaxSpeedMps", &FootPlacementComponent::MaxSpeedMps)
-            .Describe("Planar speed cutoff above which foot placement blends out (m/s)")
-            .AtLeast(0.5)
-            .Field("BlendOutPerSec", &FootPlacementComponent::BlendOutPerSec)
-            .Describe("Blend-out rate when airborne or above max speed (1/s)")
-            .AtLeast(0.5)
-            .Field("GroundHalfLifeSec", &FootPlacementComponent::GroundHalfLifeSec)
-            .Describe("A foot eases onto a ground that stepped (a stair edge) with this half-life")
-            .AtLeast(0.001)
-            .Field("SlopeHalfLifeSec", &FootPlacementComponent::SlopeHalfLifeSec)
-            .Describe("A foot follows ground that rises or falls smoothly (a slope) with this half-life")
-            .AtLeast(0.001)
-            .Field("MaxSlopeProbeSpeedMps", &FootPlacementComponent::MaxSlopeProbeSpeedMps)
-            .Describe("Probed ground that moves up or down faster than this is a step, not a slope")
-            .AtLeast(0.0)
-            .Field("StraightLegRatio", &FootPlacementComponent::StraightLegRatio)
-            .Describe("The hips sink until a leg reaching its ground uses at most this share of its length")
-            .Range(0.5, 1.0)
-            .Field("PelvisDropMarginM", &FootPlacementComponent::PelvisDropMarginM)
-            .Describe("Room below MaxPelvisDropM the smoothed hips may pass through")
-            .AtLeast(0.0)
-            .Field("PelvisHalfLifeSec", &FootPlacementComponent::PelvisHalfLifeSec)
-            .Describe("Half-life of the spring the hips follow uneven ground with")
-            .AtLeast(0.001)
-            .Field("PelvisRiseHalfLifeSec", &FootPlacementComponent::PelvisRiseHalfLifeSec)
-            .Describe("The hips rise back between the steps down a slope with this half-life")
-            .AtLeast(0.001)
-            .Build();
-    return Description;
-}
-
 const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<FootPlacementRuntimeComponent>(
-            "Foot IK ground targets the runtime foot probe solved (runtime only)"
+            "The ground under the feet of a character that an animation graph moves"
         )
             .Field("Active", &FootPlacementRuntimeComponent::Active)
             .Describe("foot IK targets are valid this tick")
@@ -165,10 +110,10 @@ const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
             .Describe("2-bone foot IK blend weight [0..1]")
             .Field("PelvisHeightOffsetM", &FootPlacementRuntimeComponent::PelvisHeightOffsetM)
             .Describe("vertical pelvis offset in meters for stair/slope foot reach")
-            .Field("LeftFootTargetModelM", &FootPlacementRuntimeComponent::LeftFootTargetModelM)
-            .Describe("left foot IK target in character model space")
-            .Field("RightFootTargetModelM", &FootPlacementRuntimeComponent::RightFootTargetModelM)
-            .Describe("right foot IK target in character model space")
+            .Field("LeftFootGroundModelM", &FootPlacementRuntimeComponent::LeftFootGroundModelM)
+            .Describe("ground under the left foot in character model space")
+            .Field("RightFootGroundModelM", &FootPlacementRuntimeComponent::RightFootGroundModelM)
+            .Describe("ground under the right foot in character model space")
             .Field("LeftFootModelNormal", &FootPlacementRuntimeComponent::LeftFootModelNormal)
             .Describe("raycast left foot ground normal in model space")
             .Field("RightFootModelNormal", &FootPlacementRuntimeComponent::RightFootModelNormal)
@@ -194,6 +139,8 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("Local move input")
             .Field("AskedSpeedMps", &LocomotionInputRuntimeComponent::AskedSpeedMps)
             .Describe("Speed that the move input asks for")
+            .Field("LocalFacingYawRad", &LocomotionInputRuntimeComponent::LocalFacingYawRad)
+            .Describe("Turn left to the asked facing; empty when the mover faces its move")
             .Field("Crouching", &LocomotionInputRuntimeComponent::Crouching)
             .Describe("The mover crouches")
             .Build();
@@ -325,6 +272,7 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("RagdollDriven", &AnimatorRuntimeComponent::RagdollDriven)
             .Field("TeleportSerial", &AnimatorRuntimeComponent::TeleportSerial)
             .Field("PendingInertialization", &AnimatorRuntimeComponent::PendingInertialization)
+            .Field("OnlySeenSmall", &AnimatorRuntimeComponent::OnlySeenSmall)
             .Field("AccumulatedThrottleSec", &AnimatorRuntimeComponent::AccumulatedThrottleSec)
             .Build();
     return Description;

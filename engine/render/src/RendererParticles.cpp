@@ -584,6 +584,7 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             ParticleSimulatePushConstants Push = UseParticleStepBuffers(F, Builder);
             Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
             ReadShadowMaps(F, Builder);
+            ReadSkyCover(Builder);
             Push.DrawBufferBindless = Builder.WriteBuffer(State.DrawBuffer);
             Push.SortKeyBufferBindless = Builder.WriteBuffer(State.SortKeyBuffer);
             if (State.FrameHasRibbons) {

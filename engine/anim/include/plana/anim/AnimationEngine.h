@@ -52,6 +52,8 @@ struct AnimationViewer {
 struct AnimationPrepareOptions {
     f32 DeltaSec = 0.0f;
     std::optional<AnimationViewer> Viewer;
+    // Swings hair and cloth on top of the wind of SpringBoneTuningParams.
+    core::Vec3 WeatherWindMps{0.0f, 0.0f, 0.0f};
     bool WaitForAssets = false;
 };
 
@@ -102,14 +104,8 @@ using AnimationStageWorld = world::SystemWorld<
         AnimatorComponent,
         AnimationClipPlayerComponent,
         AnimationGraphPlayerComponent,
-        FootPlacementComponent,
         FootPlacementRuntimeComponent,
         LocomotionInputRuntimeComponent,
-        FootLockComponent,
-        LocomotionLeanComponent,
-        StrideWarpingComponent,
-        LandingAbsorptionComponent,
-        CrouchPoseComponent,
         LookAtIkComponent,
         HandIkComponent,
         ExpressionComponent,
@@ -128,14 +124,8 @@ using AnimationPrepareWorld = world::SystemWorld<
         AnimatorComponent,
         AnimationClipPlayerComponent,
         AnimationGraphPlayerComponent,
-        FootPlacementComponent,
         FootPlacementRuntimeComponent,
         LocomotionInputRuntimeComponent,
-        FootLockComponent,
-        LocomotionLeanComponent,
-        StrideWarpingComponent,
-        LandingAbsorptionComponent,
-        CrouchPoseComponent,
         LookAtIkComponent,
         HandIkComponent,
         ExpressionComponent,
@@ -162,14 +152,8 @@ using AnimationFinishWorld = world::SystemWorld<
         AnimatorComponent,
         AnimationClipPlayerComponent,
         AnimationGraphPlayerComponent,
-        FootPlacementComponent,
         FootPlacementRuntimeComponent,
         LocomotionInputRuntimeComponent,
-        FootLockComponent,
-        LocomotionLeanComponent,
-        StrideWarpingComponent,
-        LandingAbsorptionComponent,
-        CrouchPoseComponent,
         LookAtIkComponent,
         HandIkComponent,
         ExpressionComponent,

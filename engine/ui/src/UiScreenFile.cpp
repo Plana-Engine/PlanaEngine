@@ -10,8 +10,10 @@
 #include <utility>
 #include <vector>
 
+#include "UiText.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/UnknownName.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/world/Components.h"
@@ -729,6 +731,76 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
         }
         if (core::Result<void> Checked = CheckSliderRange(FieldsOf<SliderComponent>(Entity)); !Checked) {
             return Checked;
+        }
+    }
+    return {};
+}
+
+namespace {
+
+// What fills the {arguments} of an entity's text, or nothing when a binding picks the key while the game runs.
+std::optional<std::set<std::string>> FindGivenArgs(const core::Json& Entity) {
+    std::set<std::string> Given;
+    for (const auto& [Name, Value] : FieldsOf<TextComponent>(Entity)["args"].Members()) {
+        Given.insert(std::string(Name));
+    }
+    for (const core::Json& Value : FieldsOf<UiBindComponent>(Entity)["bindings"].Elements()) {
+        const core::Result<UiBinding> Binding = core::FieldCodec<UiBinding>::FromJson(Value);
+        if (Binding && Binding->To == UiBindTarget::TextKey) {
+            return std::nullopt;
+        }
+        if (Binding && Binding->To == UiBindTarget::TextArg) {
+            Given.insert(Binding->ArgName);
+        }
+    }
+    return Given;
+}
+
+core::Result<void> CheckText(const core::Json& Entity, const UiStrings& Strings) {
+    const std::string Key = TextOf(FieldsOf<TextComponent>(Entity)["key"]);
+    const std::optional<std::set<std::string>> Given = FindGivenArgs(Entity);
+    if (Key.empty() || !Given.has_value()) {
+        return {};
+    }
+    const auto Found = Strings.find(core::StringId::FromText(Key));
+    if (Found == Strings.end()) {
+        return Refuse(std::format("text key '{}' has no string in the default language", Key));
+    }
+    const std::set<std::string_view> Wanted = FindTextArgs(Found->second);
+    for (const std::string& Name : *Given) {
+        if (!Wanted.contains(Name)) {
+            const std::vector<std::string_view> Known(Wanted.begin(), Wanted.end());
+            return Refuse(
+                std::format(
+                    "{} of text '{}' (\"{}\")",
+                    core::DescribeUnknownName("argument", Name, Known),
+                    Key,
+                    Found->second
+                )
+            );
+        }
+    }
+    for (const std::string_view Name : Wanted) {
+        if (!Given->contains(std::string(Name))) {
+            return Refuse(
+                std::format(
+                    "nothing fills {{{}}} of text '{}' (\"{}\"): neither args nor UiBind",
+                    Name,
+                    Key,
+                    Found->second
+                )
+            );
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+core::Result<void> CheckScreenTexts(const core::Json& Screen, const UiStrings& Strings) {
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        if (core::Result<void> Checked = CheckText(Entity, Strings); !Checked) {
+            return core::Fail(std::move(Checked).error().WithContext(std::format("'{}'", NameOf(Entity))));
         }
     }
     return {};

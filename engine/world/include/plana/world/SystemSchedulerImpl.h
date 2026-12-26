@@ -671,13 +671,14 @@ core::Result<void> BasicSystemScheduler<StageType>::RunStage(StageType Stage, Co
     const auto* const Time = (Context.TargetWorld != nullptr)
         ? std::as_const(*Context.TargetWorld).template TryGetResource<FixedTime>()
         : nullptr;
+    const bool OnHost = Context.TargetWorld == nullptr || Context.TargetWorld->IsHost();
     const u64 LogTick = (Time != nullptr) ? Time->Tick : 0;
 
     Context.Stage = Stage;
     core::Timer SystemTimer;
     for (const usize Index : StageOrder[static_cast<usize>(Stage)]) {
         SystemEntry& Entry = Systems[Index];
-        if (!Entry.Enabled ||
+        if (!Entry.Enabled || (Entry.Description.Machines == RunsOn::HostOnly && !OnHost) ||
             (Time != nullptr && IsFixedTickStage(Stage) && detail::StopsNow(Entry.Description.InPause, *Time))) {
             continue;
         }
@@ -754,6 +755,7 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
                 {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
                 {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
                 {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
+                {"runs_on", core::EnumName(Entry.Description.Machines)},
                 {"run_count", Entry.Timing.RunCount},
             };
             if (IsFixedTickStage(Stage)) {
