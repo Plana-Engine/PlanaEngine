@@ -234,6 +234,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     const std::filesystem::path& FilePath,
     usize Depth,
     std::set<std::string, std::less<>>& ActiveChain,
+    std::vector<std::string>& OutParentFiles,
     asset::MaterialAssetData& InOutMaterial
 ) {
     if (Depth > MaxParentDepth) {
@@ -270,8 +271,9 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
         if (!ParentPath) {
             return core::Fail(ParentPath.error().WithContext(PathToUtf8(FilePath)));
         }
+        OutParentFiles.push_back(PathToUtf8(*ParentPath));
         if (core::Result<void> ParentLoaded =
-                LoadMaterialHierarchy(*ParentPath, Depth + 1u, ActiveChain, InOutMaterial);
+                LoadMaterialHierarchy(*ParentPath, Depth + 1u, ActiveChain, OutParentFiles, InOutMaterial);
             !ParentLoaded) {
             return ParentLoaded;
         }
@@ -321,7 +323,8 @@ core::Result<MaterialCookSummary> CookMaterialFile(
     Material.SourceName = Stem;
 
     std::set<std::string, std::less<>> ActiveChain;
-    if (core::Result<void> Loaded = LoadMaterialHierarchy(InPath, 0u, ActiveChain, Material); !Loaded) {
+    std::vector<std::string> ParentFiles;
+    if (core::Result<void> Loaded = LoadMaterialHierarchy(InPath, 0u, ActiveChain, ParentFiles, Material); !Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
 
@@ -347,6 +350,7 @@ core::Result<MaterialCookSummary> CookMaterialFile(
         .CookedRelativePath = Written->CookedRelativePath,
         .ManifestPath = Written->ManifestPath,
         .CustomShaderPath = Material.CustomShaderPath,
+        .ParentFiles = std::move(ParentFiles),
         .SkippedUpToDate = Written->SkippedUpToDate,
     };
 }

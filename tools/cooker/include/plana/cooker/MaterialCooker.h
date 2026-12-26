@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -20,6 +21,7 @@ struct MaterialCookSummary {
     std::string CookedRelativePath;
     std::string ManifestPath;
     std::string CustomShaderPath;
+    std::vector<std::string> ParentFiles;
     bool SkippedUpToDate = false;
 };
 

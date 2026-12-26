@@ -28,6 +28,22 @@ VrmExtractedMetadata ReadVrmMetadataOrWarn(const core::Json& RawGltfJson) {
     return std::move(Meta).value();
 }
 
+[[nodiscard]] std::vector<std::string> ListBuffersAndImages(
+    const core::Json& RawGltfJson,
+    const std::filesystem::path& ModelDirectory
+) {
+    std::vector<std::string> Files;
+    for (const std::string_view List : {std::string_view("buffers"), std::string_view("images")}) {
+        for (const core::Json& Item : RawGltfJson[List].Elements()) {
+            const std::string Uri = Item.StringOr("uri");
+            if (!Uri.empty() && !Uri.starts_with("data:")) {
+                Files.push_back(PathToUtf8(ModelDirectory / fastgltf::URI(std::string_view(Uri)).fspath()));
+            }
+        }
+    }
+    return Files;
+}
+
 }  // namespace
 
 GltfCookJob::GltfCookJob(
@@ -286,6 +302,7 @@ core::Result<GltfCookSummary> CookGltfFile(
     if (!RawGltfJson) {
         return core::Fail(RawGltfJson.error().WithContext("glTF JSON"));
     }
+    Summary.CompanionFiles = ListBuffersAndImages(*RawGltfJson, BaseDirectory);
 
     GltfCookJob Job(Gltf, std::move(RawGltfJson).value(), GltfPath, BaseDirectory, OutputDirectory, Options, Summary);
     if (core::Result<void> Cooked = Job.Run(); !Cooked) {
