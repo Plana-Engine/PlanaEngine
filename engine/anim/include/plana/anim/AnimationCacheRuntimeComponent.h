@@ -86,6 +86,11 @@ struct CachedHumanoidJoints {
     i32 RightUpperArm = -1;
     i32 RightLowerArm = -1;
     i32 RightHand = -1;
+
+    // Of the bind pose, in model space.
+    f32 LegLengthM = 0.0f;
+    f32 AnkleHeightM = 0.0f;
+    f32 BallHeightM = 0.0f;
 };
 
 // What the animation looked up or worked out for one entity, kept from tick to tick.

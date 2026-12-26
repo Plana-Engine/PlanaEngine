@@ -220,7 +220,7 @@ TEST_CASE(
     for (plana::i32 WallTick = 0; WallTick < 90; ++WallTick) {
         Step(1, 1.0f);
         const auto* Placement = World.TryGet<anim::FootPlacementRuntimeComponent>(Player);
-        HighestFootM = std::max({HighestFootM, Placement->LeftFootTargetModelM.y, Placement->RightFootTargetModelM.y});
+        HighestFootM = std::max({HighestFootM, Placement->LeftFootGroundModelM.y, Placement->RightFootGroundModelM.y});
     }
     CHECK(HighestFootM < 0.1f);
     CHECK(World.Get<anim::LocomotionInputRuntimeComponent>(Player).LocomotionSpeedMps < 0.05f);

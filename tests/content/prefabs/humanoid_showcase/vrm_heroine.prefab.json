@@ -20,12 +20,6 @@
           "blink_interval_sec": 3.8,
           "relaxed_weight": 0.25
         },
-        "FootPlacement": {
-          "max_pelvis_drop_m": 0.38,
-          "ray_down_margin_m": 0.55,
-          "ray_up_margin_m": 0.48,
-          "sole_height_m": 0.045
-        },
         "HandIk": {
           "weight": 0.0
         },
