@@ -591,7 +591,7 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.Gi = Gi;
     Settings.Advanced = Advanced;
     Settings.ToneCurve = ToneCurve;
-    Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
+    Settings.VisualizationMode = VisualizationMode;
 }
 
 namespace {

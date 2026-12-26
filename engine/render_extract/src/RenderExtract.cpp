@@ -29,7 +29,6 @@
 #include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
-#include "plana/render/ShaderInterop.h"
 #include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
@@ -469,6 +468,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         }
     );
     ExtractRectLights(Context, Exposure);
+}
+
+void ExtractDecals(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     Scene.DecalSettings.MaxDecals = static_cast<u32>(std::clamp(Context.RenderParams.MaxDecals, 0, 4096));
     EachVisible<world::DecalComponent>(
         Context,
@@ -502,6 +505,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+}
+
+void ExtractReflectionProbes(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     EachVisible<world::ReflectionProbeComponent>(
         Context,
         [&](world::EntityId Entity,
@@ -522,6 +529,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+}
+
+void ExtractGiVolumes(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     EachVisible<world::GiVolumeComponent>(
         Context,
         [&](world::EntityId Entity,
@@ -1597,9 +1608,7 @@ void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessCom
 }
 
 void ExtractWeather(RenderExtractContext& Context) {
-    static_assert(
-        static_cast<u32>(weather::WeatherRuntimeComponent::TravelPeriodM) == render::interop::WorldPatternPeriodM
-    );
+    static_assert(static_cast<u32>(weather::WeatherRuntimeComponent::TravelPeriodM) == render::WorldPatternPeriodM);
     const world::EntityId Entity = Context.ActiveWorld.Find<weather::WeatherRuntimeComponent>();
     if (!Entity.IsValid()) {
         return;
@@ -1611,8 +1620,7 @@ void ExtractWeather(RenderExtractContext& Context) {
     // The picture shows a moment between the last two ticks.
     const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
     static_assert(
-        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % render::interop::CloudPatternPeriodM ==
-        0u
+        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % (render::CloudTileKm * 1000u) == 0u
     );
     constexpr f32 LightningLuxAtOneKm = 9000.0f;
     const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
@@ -1866,6 +1874,9 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     Scene.CameraExposure = Exposure;
     ExtractLights(Context, Exposure);
+    ExtractDecals(Context);
+    ExtractReflectionProbes(Context);
+    ExtractGiVolumes(Context);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
     ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
