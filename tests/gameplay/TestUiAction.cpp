@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
-#include "TestRecordedWarnings.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
@@ -95,7 +95,7 @@ TEST_CASE("A UiActionRequest with a name the game did not register warns with th
     MenuGameModule Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-ui-action-typo"), &Module));
-    test::RecordedWarnings Warnings(core::LogCategory::Gameplay);
+    test::RecordedLog Warnings(core::LogCategory::Gameplay);
 
     Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "menu.resume"_id});
     REQUIRE(Engine.StepFrames(2) == 2);

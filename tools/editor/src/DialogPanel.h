@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <string>
@@ -11,6 +12,7 @@
 #include "ShellPanel.h"
 #include "ThumbnailCache.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/rhi/Device.h"
@@ -105,6 +107,13 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.dialog_confirm"_id,
+        "editor.dialog_cancel"_id,
+        "editor.dialog_discard"_id,
+        "editor.dialog_field"_id,
+        "editor.dialog_choice"_id,
+    };
 
     // The tiles' pictures, between the Editor's start and its shutdown.
     void StartPictures(rhi::SamplerHandle Sampler, std::string ExecutablePath);

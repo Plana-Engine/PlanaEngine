@@ -71,12 +71,12 @@ TEST_CASE("An entity on screen is saved after its file entry went away", "[agent
 TEST_CASE("A tuning file changed outside keeps the unsaved values of its tuning", "[agent][outside_change]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_tuning_change");
-    const std::filesystem::path File = Content.Path / "tuning" / "animation.json";
+    const std::filesystem::path File = Content.Path / "tuning" / "spring_bone.json";
     std::filesystem::create_directories(File.parent_path());
-    const auto WriteTuningFile = [&File](f64 QuarterRateDistance) {
+    const auto WriteTuningFile = [&File](f64 MaxTailSpeed) {
         std::ofstream(File) << core::ToCanonicalJsonText({
             {"schema_version", 1},
-            {"values", {{"lod_quarter_rate_distance_m", QuarterRateDistance}}},
+            {"values", {{"max_tail_speed_mps", MaxTailSpeed}}},
         });
     };
     WriteTuningFile(100.0);
@@ -86,12 +86,12 @@ TEST_CASE("A tuning file changed outside keeps the unsaved values of its tuning"
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     agent::EditorCommandRegistry Commands(Engine);
-    const core::Json Patch{{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
+    const core::Json Patch{{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
     REQUIRE(Commands.Invoke("tuning_patch", Patch, agent::EditSource::Human()));
 
     WriteTuningFile(120.0);
     Engine.PollHotReload();
-    const core::Json Live = Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
-    CHECK(test::ValueOf(Live["lod_half_rate_distance_m"].AsF64()) == 77.0);
+    const core::Json Live = Engine.GetWorld().TuningToJson("spring_bone", core::FieldFilter::Saved);
+    CHECK(test::ValueOf(Live["reference_rate_hz"].AsF64()) == 77.0);
     Engine.Shutdown();
 }

@@ -400,20 +400,19 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
         return 1.0;
     }
 
-    float Shadow = SampleShadowCascadePcf(Globals, CascadeIndex, CameraRelativePosition, GeomNormal, LightDirection,
-                                          ReceiverCharacter);
-
-    float SplitEnd = Globals.CascadeEndDistances[CascadeIndex];
-    float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeEndDistances[CascadeIndex - 1u];
-    float BlendBand = max((SplitEnd - SplitStart) * 0.12, 0.25);
-    if (CascadeIndex + 1u < Globals.CascadeCount && (SplitEnd - ViewDistance) < BlendBand) {
-        float NextShadow =
-            SampleShadowCascadePcf(Globals, CascadeIndex + 1u, CameraRelativePosition, GeomNormal, LightDirection,
-                                   ReceiverCharacter);
-        float T = saturate((SplitEnd - ViewDistance) / BlendBand);
-        Shadow = lerp(NextShadow, Shadow, T);
+    const float SplitEnd = Globals.CascadeEndDistances[CascadeIndex];
+    const float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeEndDistances[CascadeIndex - 1u];
+    const float BlendBand = max((SplitEnd - SplitStart) * 0.12, 0.25);
+    const float OwnShare =
+        (CascadeIndex + 1u < Globals.CascadeCount) ? saturate((SplitEnd - ViewDistance) / BlendBand) : 1.0;
+    // One loop, not two calls: the shadow filter is a large part of what a lit shader takes to compile.
+    const uint LastCascade = (OwnShare < 1.0) ? CascadeIndex + 1u : CascadeIndex;
+    float Shadow = 0.0;
+    for (uint Cascade = CascadeIndex; Cascade <= LastCascade; ++Cascade) {
+        Shadow += SampleShadowCascadePcf(Globals, Cascade, CameraRelativePosition, GeomNormal, LightDirection,
+                                         ReceiverCharacter) *
+                  ((Cascade == CascadeIndex) ? OwnShare : 1.0 - OwnShare);
     }
-
     return Shadow;
 }
 
