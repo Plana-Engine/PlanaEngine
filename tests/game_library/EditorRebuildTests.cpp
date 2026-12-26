@@ -416,7 +416,7 @@ public:
         REQUIRE(fs::exists(File));
         const core::Json Next = ReadJson(File);
         fs::remove(File);
-        CHECK(platform::WaitForProcessExit(Next["process"].AsU32().value_or(0), std::chrono::minutes(1)));
+        CHECK(platform::WaitForProcessExit(test::ValueOf(Next["process"].AsU32()), std::chrono::minutes(1)));
         CHECK(fs::equivalent(platform::Utf8ToPath(Next.StringOr("executable")), OwnExecutable()));
         return Next;
     }
