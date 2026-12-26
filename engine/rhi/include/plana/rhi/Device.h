@@ -1,11 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -26,6 +28,8 @@ struct DeviceConfig {
     bool EnableVSync = true;
     bool PreferSoftwareAdapter = false;
     platform::Platform* TargetPlatform = nullptr;
+    // Keeps what the driver compiled, so that the next start does not compile it again. Empty keeps nothing.
+    std::filesystem::path PipelineCacheFile;
 };
 
 [[nodiscard]] constexpr u32 GetSwapchainImageCount(
@@ -43,6 +47,12 @@ enum class FrameStart : u8 {
     Recording,
     // The window has no picture to draw into now (minimized or changing size). The next frame tries again.
     Skipped,
+};
+
+// In the order of the descriptions; the handle of a pipeline that could not be made is not valid.
+struct PipelineHandles {
+    std::vector<GraphicsPipelineHandle> Graphics;
+    std::vector<ComputePipelineHandle> Compute;
 };
 
 enum class FramePurpose : u8 {
@@ -120,10 +130,12 @@ public:
     );
     void DestroyShader(ShaderHandle Handle);
 
-    [[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDescription& Description);
+    // Makes them on all cores at once: the driver compiles the shaders of each one, which takes long.
+    [[nodiscard]] PipelineHandles CreatePipelines(
+        std::span<const GraphicsPipelineDescription> Graphics,
+        std::span<const ComputePipelineDescription> Compute
+    );
     void DestroyGraphicsPipeline(GraphicsPipelineHandle Handle);
-
-    [[nodiscard]] ComputePipelineHandle CreateComputePipeline(const ComputePipelineDescription& Description);
     void DestroyComputePipeline(ComputePipelineHandle Handle);
 
     [[nodiscard]] u32 RegisterBindlessTexture(TextureHandle Texture, SamplerHandle Sampler);

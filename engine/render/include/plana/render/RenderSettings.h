@@ -53,6 +53,16 @@ enum class VisualizationMode : u32 {
     ScreenReflections = interop::VisualizationModeScreenReflections,
 };
 
+// What the colors of the sky and the sunlight are multiplied by, for a painted look. 1 leaves them as in nature.
+struct RenderSkyColorFactors {
+    core::Vec3 ZenithFactor{1.0f};
+    core::Vec3 HorizonFactor{1.0f};
+    core::Vec3 TowardSunFactor{1.0f};
+    core::Vec3 SunlightFactor{1.0f};
+
+    [[nodiscard]] bool operator==(const RenderSkyColorFactors&) const = default;
+};
+
 struct RenderWind {
     core::Vec2 VelocityMps{0.0f, 0.0f};  // along x and z
     f32 Gustiness = 0.0f;  // how much gusts add to the speed and take from it, as a share of it
@@ -62,6 +72,7 @@ struct RenderWind {
 struct RenderSkyAtmosphereSettings {
     f32 HazeScale = 1.0f;
     f32 GroundHeightM = 0.0f;
+    RenderSkyColorFactors Colors{};
 
     [[nodiscard]] bool operator==(const RenderSkyAtmosphereSettings&) const = default;
 };
@@ -91,12 +102,17 @@ struct RenderEnvironmentSettings {
 
     [[nodiscard]] bool operator==(const RenderEnvironmentSettings&) const = default;
 
+    // How far the sky has closed to an even grey. A computed sky draws its clouds one by one until they close.
+    [[nodiscard]] f32 GetClosedCloudShare() const noexcept {
+        return SkyAtmosphere ? glm::smoothstep(0.75f, 1.0f, CloudCover) : CloudCover;
+    }
+
     [[nodiscard]] f32 GetSunIntensityBelowClouds() const noexcept {
-        return SunIntensity * (1.0f - CloudCover);
+        return SunIntensity * (1.0f - GetClosedCloudShare());
     }
     // The share of a clear day's light that is left on level ground.
     [[nodiscard]] f32 GetDaylightBelowClouds() const noexcept {
-        return glm::mix(1.0f, CloudTransmittance, CloudCover);
+        return glm::mix(1.0f, CloudTransmittance, GetClosedCloudShare());
     }
 };
 
@@ -108,6 +124,9 @@ struct RenderWeatherSettings {
     core::Vec3 RainTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 SnowTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 AirTravelM{0.0f, 0.0f, 0.0f};
+    // The clouds', over a longer period. Not in RenderEnvironmentSettings: drifting clouds are no new light to wait
+    // for.
+    core::Vec3 CloudTravelM{0.0f, 0.0f, 0.0f};
     core::Vec3 RainVelocityMps{0.0f, -8.0f, 0.0f};
     core::Vec3 SnowVelocityMps{0.0f, -1.2f, 0.0f};
     core::Vec3 WindVelocityMps{0.0f, 0.0f, 0.0f};
