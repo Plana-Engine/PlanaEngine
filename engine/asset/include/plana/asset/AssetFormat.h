@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 8u;
+inline constexpr u32 AssetSchemaVersion = 7u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -53,9 +53,6 @@ inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
 inline constexpr u32 ChunkSkeletonJoints = MakeFourCC('S', 'K', 'J', 'T');
 inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
 inline constexpr u32 ChunkSkeletonMmdRig = MakeFourCC('S', 'K', 'M', 'R');
-inline constexpr u32 ChunkClothVertices = MakeFourCC('C', 'L', 'V', 'T');
-inline constexpr u32 ChunkClothIndices = MakeFourCC('C', 'L', 'I', 'X');
-inline constexpr u32 ChunkClothUnderlay = MakeFourCC('C', 'L', 'U', 'L');
 inline constexpr u32 ChunkAnimationHeader = MakeFourCC('A', 'N', 'H', 'D');
 inline constexpr u32 ChunkAnimationChannels = MakeFourCC('A', 'N', 'C', 'H');
 inline constexpr u32 ChunkAnimationTimes = MakeFourCC('A', 'N', 'T', 'M');
@@ -192,25 +189,6 @@ struct SkinnedVertexBinary {
     std::array<u16, 4> WeightsUnorm16{65535u, 0u, 0u, 0u};
 };
 static_assert(sizeof(SkinnedVertexBinary) == 16, "SkinnedVertexBinary must be 16 bytes");
-
-// A particle of the simulated cloth, in the skeleton's bind pose. The skin is where the bones hold it.
-struct ClothVertexBinary {
-    std::array<f32, 3> PositionM{0.0f, 0.0f, 0.0f};
-    // The way along the cloth to where it is sewn on. 0 for a vertex that only follows the bones.
-    f32 HangingLengthM = 0.0f;
-    SkinnedVertexBinary Skin{};
-};
-static_assert(sizeof(ClothVertexBinary) == 32, "ClothVertexBinary must be 32 bytes");
-
-// A point on the clothes or the skin under the cloth, in the skeleton's bind pose. The cloth stays outside it.
-struct ClothUnderlayBinary {
-    std::array<f32, 3> PositionM{0.0f, 0.0f, 0.0f};
-    f32 GapM = 0.0f;
-    std::array<f32, 3> Normal{0.0f, 1.0f, 0.0f};
-    f32 Padding0 = 0.0f;
-    SkinnedVertexBinary Skin{};
-};
-static_assert(sizeof(ClothUnderlayBinary) == 48, "ClothUnderlayBinary must be 48 bytes");
 
 struct MorphTargetBinaryDescription {
     u32 NameOffset = 0;

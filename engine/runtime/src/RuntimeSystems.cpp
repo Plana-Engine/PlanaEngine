@@ -16,7 +16,6 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
-#include "plana/cloth/Cloth.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -97,7 +96,6 @@ core::Result<void> Runtime::Impl::RegisterGameAndSystems(
     AddModule(ai::AddPerceptionSystems(TargetSystems));
     AddModule(ai::AddBehaviorSystems(TargetSystems, TargetWorld, Behaviors));
     AddModule(anim::AddAnimationSystems(TargetSystems, TargetWorld, Animation));
-    AddModule(cloth::AddClothSystems(TargetSystems, TargetWorld, Cloths));
     AddModule(gameplay::AddCharacterSystems(TargetSystems));
     AddModule(AddInterpolationSystems(TargetSystems));
     AddModule(render_extract::AddRenderExtractSystems(TargetSystems));

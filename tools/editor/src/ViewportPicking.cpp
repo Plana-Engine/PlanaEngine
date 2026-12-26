@@ -31,7 +31,8 @@ constexpr f32 Missed = std::numeric_limits<f32>::max();
 
 enum class HitSides : u8 { Front, Both };
 
-// The counterclockwise side is the front one on screen, so a mirrored object shows its other side.
+// Moller-Trumbore. The determinant is positive where the ray meets the counterclockwise side. That side is the front
+// one on screen, so a mirrored object shows its other side.
 f32 FindTriangleHit(
     const LocalRay& Ray,
     const core::Vec3& A,
@@ -39,9 +40,20 @@ f32 FindTriangleHit(
     const core::Vec3& C,
     HitSides Sides
 ) noexcept {
-    const core::TrianglePlaneHit Hit = core::CrossTriangle(Ray.Origin, Ray.Direction, A, B, C);
-    const bool IsSeen = Sides == HitSides::Both || (Hit.Determinant < 0.0f) == Ray.Mirrored;
-    return IsSeen && Hit.IsInside() && Hit.Along > 0.0f ? Hit.Along : Missed;
+    const core::Vec3 Edge1 = B - A;
+    const core::Vec3 Edge2 = C - A;
+    const core::Vec3 P = glm::cross(Ray.Direction, Edge2);
+    const f32 Determinant = glm::dot(Edge1, P);
+    if (Determinant == 0.0f || (Sides == HitSides::Front && (Determinant < 0.0f) != Ray.Mirrored)) {
+        return Missed;
+    }
+    const core::Vec3 FromA = Ray.Origin - A;
+    const f32 U = glm::dot(FromA, P) / Determinant;
+    const core::Vec3 Q = glm::cross(FromA, Edge1);
+    const f32 V = glm::dot(Ray.Direction, Q) / Determinant;
+    const f32 Distance = glm::dot(Edge2, Q) / Determinant;
+    const bool Inside = U >= 0.0f && V >= 0.0f && U + V <= 1.0f;
+    return Inside && Distance > 0.0f ? Distance : Missed;
 }
 
 f32 FindNearestHit(

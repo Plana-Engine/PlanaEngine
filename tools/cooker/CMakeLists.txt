@@ -22,8 +22,6 @@ add_library(plana_cooker_lib STATIC
     src/AudioCooker.cpp
     src/BodyShapes.cpp
     src/CapsuleFit.cpp
-    src/ClothCooker.cpp
-    src/ClothSplit.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
     src/FbxAnimations.cpp
@@ -36,6 +34,7 @@ add_library(plana_cooker_lib STATIC
     src/SkeletonJointOrder.cpp
     src/CookerApp.cpp
     src/GltfAnimationCooker.cpp
+    src/GltfBufferData.cpp
     src/GltfCooker.cpp
     src/GltfMaterialCooker.cpp
     src/GltfMeshCooker.cpp

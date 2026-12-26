@@ -7,7 +7,6 @@
 #include <string_view>
 #include <tuple>
 
-#include "JoltGlobalTypes.h"
 #include "PhysicsWorldInternal.h"
 #include "PhysicsWriteKey.h"
 #include "plana/core/Assert.h"
@@ -23,8 +22,6 @@ namespace {
 
 std::mutex GlobalJoltInitializeMutex;
 u32 GlobalJoltRefCount = 0;
-
-}  // namespace
 
 void AcquireJoltGlobalTypes() {
     std::scoped_lock Lock(GlobalJoltInitializeMutex);
@@ -48,6 +45,8 @@ void ReleaseJoltGlobalTypes() noexcept {
         JPH::Factory::sInstance = nullptr;
     }
 }
+
+}  // namespace
 
 void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record) {
     JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();

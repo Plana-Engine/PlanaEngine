@@ -19,6 +19,7 @@ add_library(plana_runtime STATIC
     src/RuntimeContentCheck.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
+    src/PlacementCheck.cpp
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
@@ -60,7 +61,6 @@ target_link_libraries(plana_runtime
         plana::asset
         plana::physics
         plana::anim
-        plana::cloth
         plana::particles
         plana::ui
         plana::video

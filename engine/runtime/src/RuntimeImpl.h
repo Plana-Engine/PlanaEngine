@@ -25,7 +25,6 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
-#include "plana/cloth/Cloth.h"
 #include "plana/core/FramePacer.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
@@ -273,7 +272,6 @@ struct Runtime::Impl {
     WeatherSounds WeatherPlayer{Vfs};
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
-    cloth::ClothSolvers Cloths;
     PendingSceneLoad SceneLoad;
     SceneLoadingState SceneLoading{.Assets = SceneAssets(Vfs, Assets)};
     PendingSaveGame SaveGame;

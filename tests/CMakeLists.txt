@@ -68,7 +68,6 @@ function(plana_configure_test_sources TARGET)
             plana::particles
             plana::physics
             plana::anim
-            plana::cloth
             plana::audio
             plana::video
             plana::ui

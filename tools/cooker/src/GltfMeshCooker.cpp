@@ -501,11 +501,10 @@ struct MeshCookWork {
     }
 };
 
-core::Result<void> GltfCookJob::ReadMeshes() {
+core::Result<void> GltfCookJob::CookMeshes() {
     CookedMeshes.resize(Gltf.meshes.size());
-    RawMeshes.resize(Gltf.meshes.size());
     for (usize MeshIndex = 0; MeshIndex < Gltf.meshes.size(); ++MeshIndex) {
-        if (core::Result<void> Step = ReadMesh(MeshIndex); !Step) {
+        if (core::Result<void> Step = CookMesh(MeshIndex); !Step) {
             return Step;
         }
     }
@@ -526,7 +525,7 @@ void GltfCookJob::NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawM
     }
 }
 
-core::Result<void> GltfCookJob::ReadMesh(usize MeshIndex) {
+core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     const fastgltf::Mesh& SourceMesh = Gltf.meshes[MeshIndex];
     MeshCookWork Work;
     RawMeshCookInput& Mesh = Work.Mesh;
@@ -559,36 +558,34 @@ core::Result<void> GltfCookJob::ReadMesh(usize MeshIndex) {
     }
     Mesh.MorphDeltas = PackMorphDeltas(Work.PrimitiveMorphs, Work.MorphTargetCount, Mesh.Vertices.size());
 
-    CookedMeshes[MeshIndex].LogicalPath = CookedMeshKey(Prefix, MeshIndex);
-    RawMeshes[MeshIndex] = std::move(Mesh);
-    return {};
-}
-
-core::Result<void> GltfCookJob::SaveMeshes() {
-    for (usize MeshIndex = 0; MeshIndex < RawMeshes.size(); ++MeshIndex) {
-        const std::string& LogicalMesh = CookedMeshes[MeshIndex].LogicalPath;
-        if (LogicalMesh.empty()) {
-            continue;
-        }
-        const RawMeshCookInput Mesh = std::move(RawMeshes[MeshIndex]);
-        const core::Result<CookedMesh> Cooked =
-            CookMeshData(Mesh, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
-        if (!Cooked) {
-            return core::Fail(Cooked.error());
-        }
-        if (core::Result<void> Saved =
-                SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, Cooked->ContentHash, Cooked->ContainerBytes);
-            !Saved) {
-            return Saved;
-        }
-        ++Summary.MeshesCooked;
+    const std::string LogicalMesh = CookedMeshKey(Prefix, MeshIndex);
+    const core::Result<CookedMesh> Cooked = CookMeshData(Mesh, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
+    if (!Cooked) {
+        return core::Fail(Cooked.error());
     }
+    if (core::Result<void> Saved =
+            SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, Cooked->ContentHash, Cooked->ContainerBytes);
+        !Saved) {
+        return Saved;
+    }
+    ++Summary.MeshesCooked;
+    CookedMeshes[MeshIndex].LogicalPath = LogicalMesh;
     return {};
 }
 
 core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
     std::string Path;
-    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterials.size()) {
+    if (Primitive.materialIndex.has_value()) {
+        if (*Primitive.materialIndex >= Gltf.materials.size()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "a mesh names material {}, but the file has {}",
+                    *Primitive.materialIndex,
+                    Gltf.materials.size()
+                )
+            );
+        }
         const CookedGltfMaterial& Material = CookedMaterials[*Primitive.materialIndex];
         Path = Material.LogicalPath;
         Work.UsesToonMaterial |= Material.IsToon;
@@ -720,6 +717,12 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
     fastgltf::iterateAccessorWithIndex<u32>(Gltf, *Accessors->Indices, [&](u32 Value, std::size_t Index) {
         Indices[Index] = Value;
     });
+    if (const u32 Last = std::ranges::max(Indices); Last >= VertexCount) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("Mesh index out of vertex bounds: a triangle names vertex {} of {}", Last, VertexCount)
+        );
+    }
     std::vector<asset::PbrStaticVertex> Vertices = ReadVertices(Gltf, Primitive, VertexCount, Indices);
     if (TurnedToEngineForward) {
         const auto Turn = [](auto& Xyz) noexcept {
