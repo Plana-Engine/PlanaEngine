@@ -63,7 +63,7 @@
           "parent": "Campfire"
         },
         "ParticleEffect": {
-          "effect_path": "engine://particles/showcase/campfire.particle.json"
+          "effect_path": "engine://particles/campfire.particle.json"
         },
         "Transform": {
           "position": [0, 0.06, 0],

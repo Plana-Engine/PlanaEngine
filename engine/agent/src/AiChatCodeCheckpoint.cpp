@@ -6,11 +6,8 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
-#include <optional>
 #include <set>
-#include <sstream>
-#include <thread>
+#include <stop_token>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
@@ -34,49 +31,29 @@ constexpr std::chrono::seconds GitTimeout{30};
         return core::Fail(core::ErrorCode::NotFound, "git is not on PATH");
     }
     Arguments.insert(Arguments.begin(), {"-c", "core.quotepath=off"});
-    platform::ChildProcess Process;
-    if (core::Result<void> Started = Process.Start(
-            platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
-            RepositoryRoot
-        );
-        !Started) {
-        return core::Fail(std::move(Started).error());
-    }
-    std::vector<std::string> OutLines;
-    std::vector<std::string> ErrorLines;
+    std::stop_source Overdue;
     const auto Deadline = std::chrono::steady_clock::now() + GitTimeout;
-    std::optional<i32> ExitCode;
-    while (true) {
-        for (std::string& Line : Process.TakeOutputLines()) {
-            OutLines.push_back(std::move(Line));
+    core::Result<platform::FinishedProcess> Finished = platform::RunProcess(
+        platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
+        RepositoryRoot,
+        Overdue.get_token(),
+        [&] {
+            if (std::chrono::steady_clock::now() > Deadline) {
+                Overdue.request_stop();
+            }
         }
-        for (std::string& Line : Process.TakeErrorLines()) {
-            ErrorLines.push_back(std::move(Line));
-        }
-        ExitCode = Process.GetExitCode();
-        if (ExitCode.has_value()) {
-            break;
-        }
-        if (std::chrono::steady_clock::now() > Deadline) {
-            Process.Terminate();
-            return core::Fail(core::ErrorCode::Cancelled, "git did not finish in time");
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    );
+    if (!Finished) {
+        return core::Fail(std::move(Finished).error().WithContext(std::format("git {}", Arguments[2])));
     }
-    for (std::string& Line : Process.TakeOutputLines()) {
-        OutLines.push_back(std::move(Line));
-    }
-    if (*ExitCode != 0) {
+    if (Finished->ExitCode != 0) {
         std::string Message = std::format("git {} failed", Arguments[2]);
-        for (const std::string& Line : Process.TakeErrorLines()) {
-            ErrorLines.push_back(Line);
-        }
-        if (!ErrorLines.empty()) {
-            Message += ": " + ErrorLines.front();
+        if (!Finished->ErrorLines.empty()) {
+            Message += ": " + Finished->ErrorLines.front();
         }
         return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
     }
-    return OutLines;
+    return std::move(Finished->OutputLines);
 }
 
 [[nodiscard]] std::string UnquoteGitPath(std::string_view Text) {
@@ -246,6 +223,20 @@ struct GitStatus {
 
 }  // namespace
 
+namespace {
+
+// An undo reads the kept copies of the files that the reply changed; the others only take disk space.
+void DeleteUnneededCopies(const AiChatCodeCheckpoint& Checkpoint) {
+    for (usize Index = 0; Index < Checkpoint.DirtyBefore.size(); ++Index) {
+        if (!std::ranges::contains(Checkpoint.Changed, Checkpoint.DirtyBefore[Index].Path, &AiChatChangedFile::Path)) {
+            std::error_code FileError;
+            std::filesystem::remove(SavedCopyPath(Checkpoint, Index), FileError);
+        }
+    }
+}
+
+}  // namespace
+
 bool IsRebuildFile(std::string_view RepositoryRelativePath) {
     const std::filesystem::path Path = platform::Utf8ToPath(RepositoryRelativePath);
     const std::string FileName = Path.filename().string();
@@ -303,7 +294,11 @@ core::Result<void> KeepPersonsFile(AiChatCodeCheckpoint& Checkpoint, std::string
     if (Error || Relative.empty() || *Relative.begin() == "..") {
         return {};  // not in the repository, so no undo touches it
     }
-    return KeepAsBefore(Checkpoint, platform::PathToUtf8(Relative));
+    const std::string Path = platform::PathToUtf8(Relative);
+    std::erase_if(Checkpoint.Changed, [&Path](const AiChatChangedFile& File) {
+        return File.Path == Path;
+    });
+    return KeepAsBefore(Checkpoint, Path);
 }
 
 core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) {
@@ -314,6 +309,7 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
     }
     Checkpoint.HeadMoved = *Head != Checkpoint.HeadBefore;
     if (Checkpoint.HeadMoved) {
+        Checkpoint.Finished = true;
         return {};
     }
     const core::Result<GitStatus> After = ReadStatus(Checkpoint.RepositoryRoot);
@@ -352,6 +348,9 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
         }
         Checkpoint.Changed.push_back(std::move(Changed));
     }
+    DeleteUnneededCopies(Checkpoint);
+    Checkpoint.IgnoredBefore.clear();
+    Checkpoint.Finished = true;
     return {};
 }
 
@@ -423,13 +422,9 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
 
 std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Directory) {
     std::vector<AiChatCodeCheckpoint> Checkpoints;
-    std::ifstream Stream(platform::Utf8ToPath(Directory) / "checkpoints.json");
-    if (!Stream.is_open()) {
-        return Checkpoints;
-    }
-    std::stringstream Text;
-    Text << Stream.rdbuf();
-    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    const std::string Text =
+        platform::ReadFileText(platform::Utf8ToPath(Directory) / "checkpoints.json").value_or(std::string());
+    const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
     if (!Root.IsObject() || !Root.Contains("checkpoints") || !Root["checkpoints"].IsArray()) {
         return Checkpoints;
     }
@@ -442,6 +437,12 @@ std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Dir
         Checkpoint.StorageDirectory = Entry.StringOr("storage_directory");
         Checkpoint.HeadBefore = Entry.StringOr("head_before");
         Checkpoint.HeadMoved = Entry["head_moved"].AsBool().value_or(false);
+        Checkpoint.Finished = Entry["finished"].AsBool().value_or(true);
+        for (const core::Json& Path : Entry["ignored_before"].Elements()) {
+            if (const std::string* const Ignored = Path.AsString(); Ignored != nullptr) {
+                Checkpoint.IgnoredBefore.insert(*Ignored);
+            }
+        }
         for (const core::Json& File : Entry["dirty_before"].Elements()) {
             Checkpoint.DirtyBefore.push_back(
                 AiChatCodeCheckpoint::DirtyFile{
@@ -486,6 +487,9 @@ core::Result<void> WriteAiChatCodeCheckpoints(
             {"storage_directory", Checkpoint.StorageDirectory},
             {"head_before", Checkpoint.HeadBefore},
             {"head_moved", Checkpoint.HeadMoved},
+            {"finished", Checkpoint.Finished},
+            {"ignored_before",
+             std::vector<std::string>(Checkpoint.IgnoredBefore.begin(), Checkpoint.IgnoredBefore.end())},
             {"dirty_before", std::move(Dirty)},
             {"changed", std::move(Changed)},
         });

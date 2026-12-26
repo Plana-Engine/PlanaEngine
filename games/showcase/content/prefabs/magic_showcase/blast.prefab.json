@@ -1,0 +1,680 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "blast",
+  "entities": [
+    {
+      "name": "BlastSpell",
+      "components": {
+        "Transform": {},
+        "Expire": {
+          "remaining_sec": 20.0
+        }
+      }
+    },
+    {
+      "name": "Up",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "Transform": {
+          "rotation": [8.115247342947976, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Burst",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/blast.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0, -1.0, -0.4],
+          "rotation": [50, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/ground.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0, -4.960000000000001, -1.5],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Embers",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "SpawnAfter": {
+          "delay_sec": 0.8,
+          "prefab": "game://prefabs/magic_showcase/embers.prefab.json"
+        },
+        "Transform": {
+          "position": [0, -1.2, -17],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Flash",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.18
+        },
+        "LightPulse": {
+          "delay_sec": 0.0,
+          "fall_sec": 0.1,
+          "hold_sec": 0.05,
+          "peak_lm": 260000.0,
+          "rise_sec": 0.02
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [0.55, 0.72, 1],
+          "intensity_lm": 0.0,
+          "range_m": 70,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [0, 0.2, -1.6]
+        }
+      }
+    },
+    {
+      "name": "Afterglow",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.12
+        },
+        "LightPulse": {
+          "delay_sec": 0.2,
+          "fall_sec": 2.4,
+          "hold_sec": 0.3,
+          "peak_lm": 60000.0,
+          "rise_sec": 0.1
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.42, 0.6, 1],
+          "intensity_lm": 0.0,
+          "range_m": 28,
+          "volumetric_scale": 0.02
+        },
+        "Transform": {
+          "position": [-1.5, 2.5, -8.0]
+        }
+      }
+    },
+    {
+      "name": "Residue",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/residue.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0, -5.000000000000001, -1.5],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "ResidueLight",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.1
+        },
+        "LightPulse": {
+          "delay_sec": 2.3,
+          "fall_sec": 2.4,
+          "hold_sec": 2.4,
+          "peak_lm": 11000,
+          "rise_sec": 1.2
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.36, 0.58, 1],
+          "intensity_lm": 0.0,
+          "range_m": 15,
+          "volumetric_scale": 0.1
+        },
+        "Transform": {
+          "position": [-1.2, -1.8, -5.2]
+        }
+      }
+    },
+    {
+      "name": "Cone",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/blast_cone.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0, -0.2, 2.3],
+          "rotation": [-3, 180, 0]
+        }
+      }
+    },
+    {
+      "name": "Contact",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.0
+        },
+        "LightPulse": {
+          "delay_sec": 0.2,
+          "fall_sec": 0.6,
+          "hold_sec": 0.16,
+          "peak_lm": 300000.0,
+          "rise_sec": 0.02
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.36, 0.58, 1],
+          "intensity_lm": 0.0,
+          "range_m": 45,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [6.5, 4.6, -3.0]
+        }
+      }
+    },
+    {
+      "name": "Fill",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.0
+        },
+        "LightPulse": {
+          "delay_sec": 0.2,
+          "fall_sec": 1.3,
+          "hold_sec": 0.5,
+          "peak_lm": 60000.0,
+          "rise_sec": 0.04
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.5, 0.68, 1],
+          "intensity_lm": 0.0,
+          "range_m": 45,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [-5.0, 0.6, 15.0]
+        }
+      }
+    },
+    {
+      "name": "Core",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/blast_core.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [-0.7, -0.9, 2.5],
+          "rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
+      "name": "Stump",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/stump.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0, -3.4, 1.6],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Scorch",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/scorch.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0, -5.0120000000000005, 1.2],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Heart",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.22
+        },
+        "LightPulse": {
+          "delay_sec": 0.22,
+          "fall_sec": 0.5,
+          "hold_sec": 0.3,
+          "peak_lm": 105000.0,
+          "rise_sec": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.22, 0.44, 1.0],
+          "intensity_lm": 0.0,
+          "range_m": 17,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [0.2, -0.6, 1.4]
+        }
+      }
+    },
+    {
+      "name": "Bounce",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0
+        },
+        "LightPulse": {
+          "delay_sec": 0.25,
+          "fall_sec": 1.2,
+          "hold_sec": 0.7,
+          "peak_lm": 13000.0,
+          "rise_sec": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.55, 0.66, 0.95],
+          "intensity_lm": 0.0,
+          "range_m": 30,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [-3.5, -3.0, 18.0]
+        }
+      }
+    },
+    {
+      "name": "CraterLater",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "SpawnAfter": {
+          "delay_sec": 0.23,
+          "prefab": "game://prefabs/magic_showcase/crater.prefab.json"
+        },
+        "Transform": {
+          "position": [0, -5.0200000000000005, 1.2]
+        }
+      }
+    },
+    {
+      "name": "ExitLight",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0
+        },
+        "LightPulse": {
+          "delay_sec": 0.0,
+          "fall_sec": 0.05,
+          "hold_sec": 0.045,
+          "peak_lm": 110000.0,
+          "rise_sec": 0.01
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.55, 0.74, 1],
+          "intensity_lm": 0.0,
+          "range_m": 30,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [1.6, 0.8, 8.0]
+        }
+      }
+    },
+    {
+      "name": "HeatLight",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.1
+        },
+        "LightPulse": {
+          "delay_sec": 1.2,
+          "fall_sec": 3.4,
+          "hold_sec": 2.6,
+          "peak_lm": 4800,
+          "rise_sec": 1.0
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [1.0, 0.4, 0.11],
+          "intensity_lm": 0.0,
+          "range_m": 9,
+          "volumetric_scale": 0.05
+        },
+        "Transform": {
+          "position": [2.6, -4.35, 2.8]
+        }
+      }
+    },
+    {
+      "name": "DustKey",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0
+        },
+        "LightPulse": {
+          "delay_sec": 0.93,
+          "fall_sec": 1.7,
+          "hold_sec": 0.5,
+          "peak_lm": 70000.0,
+          "rise_sec": 0.14
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.66, 0.76, 0.95],
+          "intensity_lm": 0.0,
+          "range_m": 22,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [4.8, 6.2, 4.6]
+        }
+      }
+    },
+    {
+      "name": "HeatLightB",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.1
+        },
+        "LightPulse": {
+          "delay_sec": 1.2,
+          "fall_sec": 3.4,
+          "hold_sec": 2.6,
+          "peak_lm": 3900,
+          "rise_sec": 1.0
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [1.0, 0.4, 0.11],
+          "intensity_lm": 0.0,
+          "range_m": 9,
+          "volumetric_scale": 0.05
+        },
+        "Transform": {
+          "position": [-2.9, -4.35, 2.0]
+        }
+      }
+    },
+    {
+      "name": "HeatLightC",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.1
+        },
+        "LightPulse": {
+          "delay_sec": 1.2,
+          "fall_sec": 3.4,
+          "hold_sec": 2.6,
+          "peak_lm": 3900,
+          "rise_sec": 1.0
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [1.0, 0.4, 0.11],
+          "intensity_lm": 0.0,
+          "range_m": 9,
+          "volumetric_scale": 0.05
+        },
+        "Transform": {
+          "position": [0.6, -4.3, -3.4]
+        }
+      }
+    },
+    {
+      "name": "HeartFlash",
+      "components": {
+        "ChildOf": {
+          "parent": "BlastSpell"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.22
+        },
+        "LightPulse": {
+          "delay_sec": 0.2,
+          "fall_sec": 0.09,
+          "hold_sec": 0.07,
+          "peak_lm": 240000.0,
+          "rise_sec": 0.02
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.62, 0.78, 1.0],
+          "intensity_lm": 0.0,
+          "range_m": 22,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [0.2, -0.6, 1.4]
+        }
+      }
+    },
+    {
+      "name": "FloorGlow0",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.18
+        },
+        "LightPulse": {
+          "delay_sec": 0.32,
+          "fall_sec": 0.5,
+          "hold_sec": 0.35,
+          "peak_lm": 3500,
+          "rise_sec": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.52, 0.74, 1],
+          "intensity_lm": 0.0,
+          "range_m": 5.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [2.6, -4.95, 4.2]
+        }
+      }
+    },
+    {
+      "name": "FloorGlow1",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.18
+        },
+        "LightPulse": {
+          "delay_sec": 0.32,
+          "fall_sec": 0.5,
+          "hold_sec": 0.35,
+          "peak_lm": 3500,
+          "rise_sec": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.52, 0.74, 1],
+          "intensity_lm": 0.0,
+          "range_m": 5.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [-2.6, -4.95, 4.2]
+        }
+      }
+    },
+    {
+      "name": "FloorGlow2",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.18
+        },
+        "LightPulse": {
+          "delay_sec": 0.32,
+          "fall_sec": 0.5,
+          "hold_sec": 0.35,
+          "peak_lm": 4500,
+          "rise_sec": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.52, 0.74, 1],
+          "intensity_lm": 0.0,
+          "range_m": 5.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [0, -4.95, 5.6]
+        }
+      }
+    },
+    {
+      "name": "LastLight",
+      "components": {
+        "ChildOf": {
+          "parent": "Up"
+        },
+        "LightFlicker": {
+          "speed_hz": 10.0,
+          "sway_m": 0.03,
+          "swing_ratio": 0.5
+        },
+        "LightPulse": {
+          "delay_sec": 4.25,
+          "fall_sec": 0.5,
+          "hold_sec": 0.28,
+          "peak_lm": 5500,
+          "rise_sec": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [0.4, 0.64, 1],
+          "intensity_lm": 0.0,
+          "range_m": 12,
+          "volumetric_scale": 0.03
+        },
+        "Transform": {
+          "position": [-1.0, -3.0, 1.8]
+        }
+      }
+    }
+  ]
+}

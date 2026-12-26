@@ -19,7 +19,7 @@ constexpr usize CrashStackBytes = 65'536;
 #if defined(_WIN32)
 
 ThreadCrashStack::ThreadCrashStack() {
-    ULONG GuaranteedBytes = static_cast<ULONG>(CrashStackBytes);
+    auto GuaranteedBytes = static_cast<ULONG>(CrashStackBytes);
     SetThreadStackGuarantee(&GuaranteedBytes);
 }
 

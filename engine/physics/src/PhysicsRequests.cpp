@@ -10,6 +10,25 @@ const core::TypeDescriptor& CharacterJumpRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& CharacterLaunchRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<CharacterLaunchRequest>(
+            "Throws a character off the ground or through the air (jump pad, stomp bounce, knockback). The last one in "
+            "a tick wins; a ragdoll, an externally controlled and a disabled character ignore it"
+        )
+            .Field("Target", &CharacterLaunchRequest::Target)
+            .Describe("Entity with a CharacterController")
+            .Field("VelocityMps", &CharacterLaunchRequest::VelocityMps)
+            .Describe(
+                "World velocity the character gets; its old velocity is gone. Root motion does not move it until it "
+                "lands; without an upward part it stays on the ground, where braking or root motion stops the push"
+            )
+            .Field("KeepHorizontal", &CharacterLaunchRequest::KeepHorizontal)
+            .Describe("Adds the character's own horizontal velocity, so a runner keeps running through a jump pad")
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& CharacterRootMotionRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterRootMotionRequest>("Moves a character by animation root motion this step")
@@ -75,9 +94,13 @@ const core::TypeDescriptor& BodyBuoyancyRequest::DescribeType() {
             .Field("Target", &BodyBuoyancyRequest::Target)
             .Describe("Body entity")
             .Field("WaterSurface", &BodyBuoyancyRequest::WaterSurface)
-            .Describe("A point of the level water surface; the body is in the water below it")
+            .Describe("A point of the water surface; the body is in the water below it")
+            .Field("WaterNormal", &BodyBuoyancyRequest::WaterNormal)
+            .Describe("World-space direction out of the water at that point")
             .Field("WaterVelocityMps", &BodyBuoyancyRequest::WaterVelocityMps)
             .Describe("World-space velocity of the water")
+            .Field("WaterHasWaves", &BodyBuoyancyRequest::WaterHasWaves)
+            .Describe("The surface goes up and down, so a body in it never comes to rest")
             .Build();
     return Descriptor;
 }

@@ -1,5 +1,6 @@
 #include "Shortcuts.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -130,6 +131,34 @@ bool IsPlainChord(KeyChord Chord) {
     return !Chord.Ctrl && !Chord.Alt && !FunctionKey && Chord.Key != platform::KeyCode::Pause;
 }
 
+bool IsTextFieldChord(KeyChord Chord, bool HoldsText) {
+    using platform::KeyCode;
+    if (IsPlainChord(Chord)) {
+        return true;
+    }
+    if (!Chord.Ctrl || Chord.Alt) {
+        return false;
+    }
+    if (Chord.Key == KeyCode::KeyY || Chord.Key == KeyCode::KeyZ) {
+        return HoldsText;
+    }
+    constexpr std::array EditingKeys = {
+        KeyCode::KeyA,
+        KeyCode::KeyC,
+        KeyCode::KeyV,
+        KeyCode::KeyX,
+        KeyCode::Left,
+        KeyCode::Right,
+        KeyCode::Up,
+        KeyCode::Down,
+        KeyCode::Home,
+        KeyCode::End,
+        KeyCode::Backspace,
+        KeyCode::Delete,
+    };
+    return std::ranges::contains(EditingKeys, Chord.Key);
+}
+
 bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord) {
     return Input.IsKeyDown(Chord.Key) && ModifiersMatch(Input, Chord);
 }
@@ -164,7 +193,7 @@ std::string_view ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Ch
     if (Chord == KeyChord{.Key = platform::KeyCode::Escape}) {
         return "editor.preferences.key_escape";
     }
-    if (Shortcut.InTextInput && IsPlainChord(Chord)) {
+    if (Shortcut.InDialog && IsPlainChord(Chord)) {
         return "editor.preferences.key_typing";
     }
     if (Shortcut.WhileGameHasInput && !Chord.Ctrl && !Chord.Shift && !Chord.Alt) {

@@ -5,9 +5,10 @@
 #include <string_view>
 #include <vector>
 
+#include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Json.h"
 #include "plana/core/StringId.h"
 #include "plana/platform/FileSystem.h"
@@ -20,32 +21,28 @@ using plana::core::Json;
 
 TEST_CASE("Tuning stores load only their file format and patch only fields", "[world][tuning]") {
     SECTION("world tuning resources") {
-        using plana::anim::AnimationTuningParams;
+        using plana::anim::SpringBoneTuningParams;
         plana::world::World Target;
-        Target.RegisterTuning<AnimationTuningParams>();
-        constexpr std::string_view Name = AnimationTuningParams::TuningName;
+        Target.RegisterTuning<SpringBoneTuningParams>();
+        constexpr std::string_view Name = SpringBoneTuningParams::TuningName;
         const plana::world::TuningSlot* Domain = Target.FindTuning(Name);
         REQUIRE(Domain != nullptr);
-        const auto Distance = [&Target]() {
-            return Target.GetTuning<AnimationTuningParams>().LodHalfRateDistanceM;
+        const auto ReferenceRate = [&Target]() {
+            return Target.GetTuning<SpringBoneTuningParams>().ReferenceRateHz;
         };
 
         REQUIRE(
             plana::world::ReplaceTuningFromFileJson(
                 Target,
                 Name,
-                Json{{"schema_version", 1}, {"values", {{"lod_half_rate_distance_m", 10.0}}}}
+                Json{{"schema_version", 1}, {"values", {{"reference_rate_hz", 10.0}}}}
             )
         );
-        CHECK(Distance() == Approx(10.0f));
+        CHECK(ReferenceRate() == Approx(10.0f));
         CHECK_FALSE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json::MakeArray()));
         CHECK_FALSE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 2}}));
         CHECK_FALSE(
-            plana::world::ReplaceTuningFromFileJson(
-                Target,
-                Name,
-                Json{{"values", {{"lod_half_rate_distance_m", 10.0}}}}
-            )
+            plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"values", {{"reference_rate_hz", 10.0}}}})
         );
         const plana::core::Result<void> Custom = plana::world::ReplaceTuningFromFileJson(
             Target,
@@ -55,44 +52,56 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE_FALSE(Custom);
         CHECK(Custom.error().Message.find("custom") != std::string::npos);
         CHECK_FALSE(Target.PatchTuning(Name, Json::MakeArray()));
-        CHECK_FALSE(Target.PatchTuning(Name, Json{{"values", {{"lod_half_rate_distance_m", 12.0}}}}));
-        CHECK(Distance() == Approx(10.0f));
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 20.0}}));
-        CHECK(Distance() == Approx(20.0f));
+        CHECK_FALSE(Target.PatchTuning(Name, Json{{"values", {{"reference_rate_hz", 12.0}}}}));
+        CHECK(ReferenceRate() == Approx(10.0f));
+        REQUIRE(Target.PatchTuning(Name, Json{{"reference_rate_hz", 20.0}}));
+        CHECK(ReferenceRate() == Approx(20.0f));
 
-        plana::u64 Revision = Target.GetTuningRevision<AnimationTuningParams>();
-        CHECK_FALSE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 0.5}}));
-        CHECK(Target.GetTuningRevision<AnimationTuningParams>() == Revision);
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 30.0}}));
-        CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
-        Revision = Target.GetTuningRevision<AnimationTuningParams>();
+        plana::u64 Revision = Target.GetTuningRevision<SpringBoneTuningParams>();
+        CHECK_FALSE(Target.PatchTuning(Name, Json{{"reference_rate_hz", 0.5}}));
+        CHECK(Target.GetTuningRevision<SpringBoneTuningParams>() == Revision);
+        REQUIRE(Target.PatchTuning(Name, Json{{"reference_rate_hz", 30.0}}));
+        CHECK(Target.GetTuningRevision<SpringBoneTuningParams>() > Revision);
+        Revision = Target.GetTuningRevision<SpringBoneTuningParams>();
         REQUIRE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 1}}));
-        CHECK(Distance() == Approx(28.0f));
-        CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 50.0}}));
-        Revision = Target.GetTuningRevision<AnimationTuningParams>();
+        CHECK(ReferenceRate() == Approx(60.0f));
+        CHECK(Target.GetTuningRevision<SpringBoneTuningParams>() > Revision);
+        REQUIRE(Target.PatchTuning(Name, Json{{"reference_rate_hz", 50.0}}));
+        Revision = Target.GetTuningRevision<SpringBoneTuningParams>();
         REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
-        CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
-        CHECK(Distance() == Approx(28.0f));
+        CHECK(Target.GetTuningRevision<SpringBoneTuningParams>() > Revision);
+        CHECK(ReferenceRate() == Approx(60.0f));
+
+        const auto CheckFile = [Domain](plana::f64 RateHz) {
+            return plana::world::CheckTuningFileJson(
+                *Domain,
+                Json{{"schema_version", 1}, {"values", {{"reference_rate_hz", RateHz}}}}
+            );
+        };
+        CHECK(CheckFile(10.0));
+        CHECK(
+            plana::test::FailureMessage(CheckFile(60.0)) ==
+            "'reference_rate_hz' repeats its default; a tuning file holds only changed values"
+        );
 
         const plana::test::ScopedTemporaryDirectory Folder("tuning_files");
         plana::platform::VirtualFileSystem Vfs;
         Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 55.0}}));
-        REQUIRE(plana::world::SaveTuningFile(Target, Name, Vfs, "engine://tuning/animation.json"));
-        const std::string SavedText = plana::test::ValueOf(Vfs.ReadText("engine://tuning/animation.json"));
-        CHECK(plana::test::ValueOf(Json::Parse(SavedText))["values"] == Json{{"lod_half_rate_distance_m", 55.0}});
+        REQUIRE(Target.PatchTuning(Name, Json{{"reference_rate_hz", 55.0}}));
+        REQUIRE(plana::world::SaveTuningFile(Target, Name, Vfs, "engine://tuning/spring_bone.json"));
+        const std::string SavedText = plana::test::ValueOf(Vfs.ReadText("engine://tuning/spring_bone.json"));
+        CHECK(plana::test::ValueOf(Json::Parse(SavedText))["values"] == Json{{"reference_rate_hz", 55.0}});
         REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
-        REQUIRE(plana::world::LoadTuningFile(Target, Name, Vfs, "engine://tuning/animation.json"));
-        CHECK(Distance() == Approx(55.0f));
-        const plana::core::Result<void> Unmounted = plana::world::SaveTuningFile(Target, Name, Vfs, "animation.json");
+        REQUIRE(plana::world::LoadTuningFile(Target, Name, Vfs, "engine://tuning/spring_bone.json"));
+        CHECK(ReferenceRate() == Approx(55.0f));
+        const plana::core::Result<void> Unmounted = plana::world::SaveTuningFile(Target, Name, Vfs, "spring_bone.json");
         REQUIRE_FALSE(Unmounted);
         CHECK(Unmounted.error().Code == plana::core::ErrorCode::Refused);
 
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 60.0}}));
+        REQUIRE(Target.PatchTuning(Name, Json{{"reference_rate_hz", 70.0}}));
         Target.Clear();
-        Target.RegisterTuning<AnimationTuningParams>();
-        CHECK(Distance() == Approx(60.0f));
+        Target.RegisterTuning<SpringBoneTuningParams>();
+        CHECK(ReferenceRate() == Approx(70.0f));
         CHECK(Target.GetTunings().size() == 1u);
     }
 

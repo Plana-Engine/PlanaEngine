@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <set>
 #include <string>
 #include <string_view>
@@ -7,6 +8,7 @@
 
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/InputFrame.h"
@@ -26,7 +28,12 @@ struct EditorEntityItem {
     world::EntityRef Target;
     std::string Name;
     std::string Text;
+    std::string TextStyle = "editor_body";
     std::string Style = "row";
+    // What a drag of the row carries: the entity's uuid.
+    std::string Dragged;
+    // False for a row that a search lists only because a match is under it.
+    bool Matches = true;
     std::string Indent = "0px";
     bool HasChildren = false;
     std::string Arrow = "editor.icon.closed";
@@ -53,11 +60,15 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.toggle_children"_id,
+        "editor.outliner_search"_id,
+    };
 
     void Update();
     void Update(const OpenParticleEffect& Effect);
-    // The search field and the rows' arrows; false for other actions.
-    [[nodiscard]] bool RunAction(const ui::UiRequestedAction& Action);
+    // The search field and the rows' arrows.
+    void RunAction(const ui::UiRequestedAction& Action);
     [[nodiscard]] const EditorEntityItem* FindRow(const ui::UiRequestedAction& Action) const;
     // The keys held say whether the row is selected alone or added to the selection.
     void SelectRow(usize Row, const platform::InputFrame& Keys);

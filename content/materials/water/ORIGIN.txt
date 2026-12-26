@@ -1,0 +1,4 @@
+foam_pattern.png: made for this engine by code, no outside source. Red: web of foam, green: its light and shade,
+blue: noise, alpha: light that ripples gather on the bottom, worked out by sending an even grid of rays through them;
+the root of a ninth of it, where 1 is as bright as without ripples.
+ripple_slopes.png: made the same way. Red and green: how much small ripples climb along x and z, blue: their height.

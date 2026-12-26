@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
@@ -22,7 +23,9 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/runtime/MaterialOverrides.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -93,8 +96,8 @@ struct YardRun {
     void MovePost(f64 X) {
         Run("entity_patch", {{"uuid", PostUuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}});
     }
-    void SetLodDistance(f64 Meters) {
-        Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", Meters}}}});
+    void SetReferenceRate(f64 Hz) {
+        Run("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", Hz}}}});
     }
     void Keep() {
         Now += agent::UnsavedEditsFile::WriteInterval;
@@ -105,9 +108,9 @@ struct YardRun {
         const world::World& World = Engine.GetWorld();
         return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
     }
-    [[nodiscard]] core::Json GetLodDistance() const {
-        const core::Json Tuning = Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
-        return Tuning["lod_half_rate_distance_m"];
+    [[nodiscard]] core::Json GetReferenceRate() const {
+        const core::Json Tuning = Engine.GetWorld().TuningToJson("spring_bone", core::FieldFilter::Saved);
+        return Tuning["reference_rate_hz"];
     }
 };
 
@@ -137,7 +140,7 @@ TEST_CASE("Unsaved particle effect edits of a crashed run come back, still unsav
     REQUIRE(Next.Kept.GetLeftover().has_value());
     Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Next.Engine.FindOpenParticleEffect() == FirePath);
-    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.ReadParticleEffect(FirePath));
+    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.GetParticleEffectEdits().Read(FirePath));
     CHECK(Effect.Unsaved);
     CHECK(test::ValueOf(Effect.Root["emitters"][0u]["spawn"]["rate_per_sec"].AsF64()) == 90.0);
 }
@@ -149,7 +152,7 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
         YardRun Crashed(Yard);
         Crashed.MovePost(3.0);
         Crashed.Run("entity_spawn", {{"name", "Fence"}});
-        Crashed.SetLodDistance(77.0);
+        Crashed.SetReferenceRate(77.0);
         Crashed.Keep();
         Edits = Crashed.Engine.GetSceneEdits().ToJson();
     }
@@ -166,16 +169,16 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
     CHECK(Restored["scene_path"] == YardPath);
     CHECK(Restored["edited_entities"] == 2);
     CHECK(Restored["skipped_edit_entities"].IsEmpty());
-    CHECK(Restored["tunings"] == core::Json::MakeArray({"animation"}));
+    CHECK(Restored["tunings"] == core::Json::MakeArray({"spring_bone"}));
     CHECK(Restored["problems"].IsEmpty());
     CHECK(Next.GetPostX() == 3.0);
-    CHECK(Next.GetLodDistance() == 77.0);
+    CHECK(Next.GetReferenceRate() == 77.0);
     CHECK(Next.Engine.GetSceneEdits().ToJson() == Edits);
 
     // A second crash loses nothing either.
     Next.Keep();
     CHECK(Yard.ReadKept()["scene_edits"] == Edits);
-    CHECK(Yard.ReadKept()["tunings"].Contains("animation"));
+    CHECK(Yard.ReadKept()["tunings"].Contains("spring_bone"));
     CHECK_FALSE(
         Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
     );
@@ -272,6 +275,78 @@ TEST_CASE("Leftover edits can be discarded, and wait when their scene cannot ope
         Next.Keep();
         CHECK(Yard.ReadKept()["scene_path"] == YardPath);
     }
+}
+
+TEST_CASE("Leftover edits can be put off until the next start", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    {
+        YardRun Crashed(Yard);
+        Crashed.MovePost(3.0);
+        Crashed.Keep();
+    }
+    {
+        YardRun Next(Yard);
+        Next.Run("scene_recover", {{"put_off", true}});
+        CHECK_FALSE(Next.Kept.GetLeftover().has_value());
+        CHECK(Next.GetPostX() == 0.0);
+        // This run's own edits are kept as ever, and its own crash takes nothing from the ones put off.
+        Next.MovePost(4.0);
+        Next.Keep();
+        CHECK(std::filesystem::exists(Yard.KeptFile));
+    }
+    YardRun Third(Yard);
+    Third.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Third.GetPostX() == 4.0);
+    CHECK_FALSE(Third.Kept.GetLeftover().has_value());
+    Third.Run("scene_save", {{"path", YardPath}});
+    Third.Kept.Close();
+
+    YardRun Fourth(Yard);
+    REQUIRE(Fourth.Kept.GetLeftover().has_value());
+    Fourth.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Fourth.GetPostX() == 3.0);
+    Fourth.Kept.Close();
+    CHECK_FALSE(YardRun(Yard).Kept.GetLeftover().has_value());
+}
+
+TEST_CASE("The leftover edits of other Editors are offered one after another", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    const std::filesystem::path Second = Yard.Root.Path / "second.json";
+    const std::filesystem::path Third = Yard.Root.Path / "third.json";
+    for (const auto& [File, X] : {std::pair{Second, 5.0}, std::pair{Third, 6.0}}) {
+        YardRun Crashed(Yard);
+        Crashed.Kept.Open(File);
+        Crashed.MovePost(X);
+        Crashed.Keep();
+    }
+    const std::filesystem::path Lock = Yard.Root.Path / "second.lock";
+    YardRun Run(Yard);
+    REQUIRE_FALSE(Run.Kept.GetLeftover().has_value());
+    std::vector<platform::ExclusiveFileLock> Marks;
+    core::Result<platform::ExclusiveFileLock> Mark = platform::ExclusiveFileLock::TryAcquire(Lock);
+    REQUIRE(Mark.has_value());
+    Marks.push_back(*std::move(Mark));
+    Run.Kept.OfferAlso({Second, Third}, std::move(Marks));
+    REQUIRE(Run.Kept.GetLeftover().has_value());
+    CHECK_FALSE(platform::ExclusiveFileLock::TryAcquire(Lock).has_value());
+
+    SECTION("restoring one leaves the next for another start") {
+        const core::Json Restored = Run.Run("scene_recover", core::Json::MakeObject());
+        CHECK(Restored["others_waiting"] == 1u);
+        CHECK(Run.GetPostX() == 5.0);
+        CHECK_FALSE(std::filesystem::exists(Second));
+        CHECK(std::filesystem::exists(Yard.KeptFile));
+        CHECK(std::filesystem::exists(Third));
+    }
+    SECTION("putting off or discarding one asks about the next") {
+        Run.Run("scene_recover", {{"put_off", true}});
+        CHECK(test::ValueOf(Run.Kept.GetLeftover()).File == Third);
+        Run.Run("scene_recover", {{"discard", true}});
+        CHECK(std::filesystem::exists(Second));
+        CHECK_FALSE(std::filesystem::exists(Third));
+    }
+    CHECK_FALSE(Run.Kept.GetLeftover().has_value());
+    CHECK(platform::ExclusiveFileLock::TryAcquire(Lock).has_value());
 }
 
 TEST_CASE("Edits of the scene Play began in are kept while the game is in another scene", "[agent][unsaved_edits]") {

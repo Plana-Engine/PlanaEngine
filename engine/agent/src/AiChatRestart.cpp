@@ -4,8 +4,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -25,13 +23,7 @@ constexpr std::size_t MaxLogTailLines = 60;
 constexpr std::size_t MaxLogTailCharacters = 6000;
 
 [[nodiscard]] std::optional<core::Json> ReadJsonFile(const std::filesystem::path& Path) {
-    std::ifstream Stream(Path, std::ios::binary);
-    if (!Stream.is_open()) {
-        return std::nullopt;
-    }
-    std::stringstream Text;
-    Text << Stream.rdbuf();
-    core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    core::Json Root = core::Json::Parse(platform::ReadFileText(Path).value_or(std::string())).value_or(core::Json());
     if (!Root.IsObject()) {
         return std::nullopt;
     }
@@ -39,11 +31,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
 }
 
 [[nodiscard]] std::string ReadLogTail(const std::filesystem::path& Path) {
-    std::ifstream Stream(Path, std::ios::binary);
-    if (!Stream.is_open()) {
-        return {};
-    }
-    const std::string Data((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
+    const std::string Data = platform::ReadFileText(Path).value_or(std::string());
     std::size_t Start = Data.size();
     std::size_t Lines = 0;
     while (Start > 0 && Lines <= MaxLogTailLines && Data.size() - Start < MaxLogTailCharacters) {
@@ -167,6 +155,10 @@ std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
         .EngineChanged = std::filesystem::last_write_time(RunningExecutable, Error) != RunningExecutableTime,
         .LogTail = ReadLogTail(LogPath),
     };
+}
+
+void AiChatRebuild::Cancel() {
+    Build.Terminate();
 }
 
 std::string BuildAiChatBuildFailedMessage(const AiChatRebuildResult& Build) {

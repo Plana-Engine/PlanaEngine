@@ -1,12 +1,12 @@
 #include "plana/anim/AnimationEngine.h"
 
+#include <limits>
 #include <map>
 #include <set>
 #include <utility>
 
 #include "AnimationEvaluation.h"
 #include "AnimationWriteKey.h"
-#include "plana/anim/AnimationTuning.h"
 #include "plana/core/EnumNames.h"
 
 namespace plana::anim {
@@ -44,13 +44,21 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
     return Out;
 }
 
+[[nodiscard]] bool HasState(
+    const AnimationGraph* Graph,
+    const AnimationGraphPlayerComponent* GraphPlayer,
+    core::StringId StateName
+) {
+    return Graph == nullptr || StateName.IsEmpty() || Graph->StateClips.contains(StateName) ||
+        GraphPlayer->OverrideClipPath.IsSet();
+}
+
 [[nodiscard]] bool CanPlayAction(
     const AnimationGraph* Graph,
     const AnimationGraphPlayerComponent* GraphPlayer,
     core::StringId StateName
 ) {
-    if (Graph == nullptr || StateName.IsEmpty() || Graph->StateClips.contains(StateName) ||
-        GraphPlayer->OverrideClipPath.IsSet()) {
+    if (HasState(Graph, GraphPlayer, StateName)) {
         return true;
     }
     PLANA_LOG_WARN(
@@ -65,9 +73,13 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
     return UpperBodyAction.GetText().contains('/');
 }
 
+[[nodiscard]] bool HasUpperBodyLayer(const AnimationGraph* Graph, core::StringId ActionName) {
+    return ActionName.IsEmpty() || IsClipPath(ActionName) ||
+        (Graph != nullptr && Graph->UpperBodyLayers.contains(ActionName));
+}
+
 [[nodiscard]] bool CanPlayUpperBodyAction(const AnimationGraph* Graph, core::StringId ActionName) {
-    if (ActionName.IsEmpty() || IsClipPath(ActionName) ||
-        (Graph != nullptr && Graph->UpperBodyLayers.contains(ActionName))) {
+    if (HasUpperBodyLayer(Graph, ActionName)) {
         return true;
     }
     PLANA_LOG_WARN(
@@ -76,6 +88,32 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
         ActionName.GetText()
     );
     return false;
+}
+
+void WarnUnknownGraphNames(
+    const AnimatorComponent* Animator,
+    const AnimationGraphPlayerComponent* GraphPlayer,
+    const AnimationGraph* Graph,
+    std::set<std::string>& ReportedNames
+) {
+    const std::string_view GraphPath = GraphPlayer != nullptr ? GraphPlayer->Graph.GetPath() : std::string_view();
+    const auto WarnOnce = [&](std::string_view Field, core::StringId Name, std::string_view Wanted) {
+        if (ReportedNames.insert(std::format("{} {} {}", GraphPath, Field, Name.GetText())).second) {
+            PLANA_LOG_WARN(
+                "{} '{}' plays nothing: animation graph '{}' has no {}",
+                Field,
+                Name.GetText(),
+                GraphPath,
+                Wanted
+            );
+        }
+    };
+    if (GraphPlayer != nullptr && !HasState(Graph, GraphPlayer, GraphPlayer->CustomStateName)) {
+        WarnOnce("AnimationGraphPlayer custom_state_name", GraphPlayer->CustomStateName, "such state");
+    }
+    if (Animator != nullptr && !HasUpperBodyLayer(Graph, Animator->UpperBodyAction)) {
+        WarnOnce("Animator upper_body_action", Animator->UpperBodyAction, "such upper body layer");
+    }
 }
 
 bool ApplyTickRequests(
@@ -230,18 +268,31 @@ void BindPoseSettings(const WorldType& TargetWorld, EvaluationWorkItem& Item) {
     return Differ ? world::EntityId{} : Leader;
 }
 
+[[nodiscard]] f32 MeasureSkeletonSize(const asset::SkeletonAssetData& Skeleton) {
+    std::vector<core::Mat4> BindMatrices;
+    asset::ComputeSkeletonBindModelMatrices(Skeleton, BindMatrices);
+    core::Vec3 Min{std::numeric_limits<f32>::max()};
+    core::Vec3 Max{std::numeric_limits<f32>::lowest()};
+    for (const core::Mat4& Bind : BindMatrices) {
+        Min = glm::min(Min, core::Vec3{Bind[3]});
+        Max = glm::max(Max, core::Vec3{Bind[3]});
+    }
+    const core::Vec3 Size = Max - Min;
+    return std::max({Size.x, Size.y, Size.z});
+}
+
 }  // namespace
 
 // What the stages of one tick hand on to each other. Prepare starts it anew.
 struct TickWork {
     f32 DeltaSec = 0.0f;
     AnimationWorldState State;
-    core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-    AnimationLodThrottleParams Throttle{};
+    std::optional<AnimationViewer> Viewer;
     SpringBoneTuningParams SpringTuning{};
     u64 SpringTuningRevision = 0;
     std::vector<EvaluationWorkItem> Items;
     std::vector<world::EntityId> RequiredPoseEntities;
+    std::vector<world::EntityId> SocketHosts;
     u32 StagesRun = 0;
     StepStats Step;
 
@@ -256,7 +307,7 @@ struct AnimationEngine::ImplState {
     mutable AnimationGraphLibrary Graphs;
     mutable std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
     mutable std::vector<std::shared_ptr<ResolvedGraphClips>> GraphClips;
-    mutable std::set<std::string> ReportedSockets;
+    mutable std::set<std::string> ReportedNames;
     mutable TickWork Tick;
 
     [[nodiscard]] static const asset::HumanoidAvatarPtr& ResolveSourceAvatar(
@@ -516,6 +567,7 @@ struct AnimationEngine::ImplState {
 
     void CollectRequiredPoseEntities(AnimationPrepareWorld TargetWorld) const {
         Tick.RequiredPoseEntities.clear();
+        Tick.SocketHosts.clear();
         TargetWorld.Each<LeaderPoseComponent>([&](world::EntityId Entity, const LeaderPoseComponent& Follower) {
             if (!world::IsShown(TargetWorld, Entity) || !Follower.Leader.IsSet()) {
                 return;
@@ -535,10 +587,12 @@ struct AnimationEngine::ImplState {
                 const world::EntityId HostEntity = TargetWorld.Resolve(ChildOf.Parent);
                 if (HostEntity.IsValid() && HostEntity != AttachEntity) {
                     Tick.RequiredPoseEntities.push_back(HostEntity);
+                    Tick.SocketHosts.push_back(HostEntity);
                 }
             }
         );
         std::ranges::sort(Tick.RequiredPoseEntities);
+        std::ranges::sort(Tick.SocketHosts);
     }
 
     bool PrepareSpringRig(
@@ -581,22 +635,28 @@ struct AnimationEngine::ImplState {
         return SpringActive;
     }
 
-    // The number of ticks between two evaluations of an entity this far from the viewer.
-    [[nodiscard]] u32 ThrottleStride(const core::WorldPosition64& Position) const {
-        const f64 DistanceM = std::sqrt(Position.DistanceSquaredTo(Tick.ViewerPosition));
-        if (DistanceM >= static_cast<f64>(Tick.Throttle.QuarterRateDistanceM)) {
-            return 4u;
+    [[nodiscard]] bool LooksSmall(const world::TransformComponent& Transform, f32 SkeletonSizeM) const {
+        // 40 pixels of a 1080-pixel view: a running pose held for one tick is then about 2 pixels off.
+        constexpr f32 SmallViewFraction = 40.0f / 1080.0f;
+        if (!Tick.Viewer) {
+            return false;
         }
-        return DistanceM >= static_cast<f64>(Tick.Throttle.HalfRateDistanceM) ? 2u : 1u;
+        const f32 DistanceM = static_cast<f32>(std::sqrt(Transform.Position.DistanceSquaredTo(Tick.Viewer->Position)));
+        const f32 ViewHeightM = Tick.Viewer->ViewHeightM + (DistanceM * Tick.Viewer->ViewHeightPerM);
+        const core::Vec3 Scale = glm::abs(Transform.Scale);
+        return SkeletonSizeM * std::max({Scale.x, Scale.y, Scale.z}) <= SmallViewFraction * ViewHeightM;
     }
 
+    // Only a pose that is just looked at may wait: root motion, actions and what hangs on a bone feed the game.
     [[nodiscard]] bool CanThrottle(
+        world::EntityId Entity,
         const AnimatorRuntimeComponent& Run,
         const SkinnedMeshRuntimeComponent& MeshRun,
         const AnimatorComponent* Animator,
         const AnimationGraph* Graph
     ) const {
-        if (!Tick.Throttle.Enabled || MeshRun.ModelSpaceMatrices.empty() || Run.RagdollDriven) {
+        if (MeshRun.ModelSpaceMatrices.empty() || Run.RagdollDriven || !Run.UpperBodyActionName.IsEmpty() ||
+            std::ranges::binary_search(Tick.SocketHosts, Entity)) {
             return false;
         }
         if (Animator == nullptr) {
@@ -613,7 +673,6 @@ struct AnimationEngine::ImplState {
     [[nodiscard]] std::optional<f32> TakeEvaluationTime(
         world::EntityId Entity,
         AnimatorRuntimeComponent& Run,
-        const world::TransformComponent* Transform,
         bool Throttles,
         f32 DeltaSec
     ) const {
@@ -621,8 +680,7 @@ struct AnimationEngine::ImplState {
             return DeltaSec;
         }
         Run.AccumulatedThrottleSec += DeltaSec;
-        if (Throttles && Transform != nullptr &&
-            (static_cast<u64>(Entity.Index) + Tick.State.StepsExecuted) % ThrottleStride(Transform->Position) != 0u) {
+        if (Throttles && (static_cast<u64>(Entity.Index) + Tick.State.StepsExecuted) % 2u != 0u) {
             return std::nullopt;
         }
         return std::exchange(Run.AccumulatedThrottleSec, 0.0f);
@@ -734,6 +792,7 @@ struct AnimationEngine::ImplState {
         if (Item.GraphPlayer != nullptr) {
             Item.Graph = Graphs.GetOrLoad(Item.GraphPlayer->Graph.GetPath());
         }
+        WarnUnknownGraphNames(Item.Animator, Item.GraphPlayer, Item.Graph.get(), ReportedNames);
         auto* const SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(Entity);
         Item.ExternalDrive = ApplyTickRequests(
             Requests,
@@ -769,8 +828,9 @@ struct AnimationEngine::ImplState {
         const bool SpringActive = PrepareSpringRig(SpringComponent, State.Skeleton, State, SpringRun);
 
         const auto* const Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
-        const bool Throttles = CanThrottle(*Run, *Item.MeshRun, Item.Animator, Item.Graph.get());
-        const std::optional<f32> EvaluationSec = TakeEvaluationTime(Entity, *Run, Transform, Throttles, Tick.DeltaSec);
+        const bool Throttles = Transform != nullptr && LooksSmall(*Transform, State.SkeletonSizeM) &&
+            CanThrottle(Entity, *Run, *Item.MeshRun, Item.Animator, Item.Graph.get());
+        const std::optional<f32> EvaluationSec = TakeEvaluationTime(Entity, *Run, Throttles, Tick.DeltaSec);
         if (!EvaluationSec) {
             ++Tick.Step.ThrottledEntities;
             return;
@@ -815,6 +875,7 @@ struct AnimationEngine::ImplState {
         }
         if (State.Skeleton != Skeleton) {
             State.Skeleton = Skeleton;
+            State.SkeletonSizeM = MeasureSkeletonSize(*Skeleton);
             State.Avatar.reset();
         }
         const std::string& AvatarPath =
@@ -926,7 +987,7 @@ namespace {
     std::span<const core::Mat4> HostModelMatrices,
     asset::AssetManager& Assets,
     core::StringId SocketName,
-    std::set<std::string>& ReportedSockets
+    std::set<std::string>& ReportedNames
 ) {
     if (HostState == nullptr || HostModelMatrices.empty() || SocketName.IsEmpty()) {
         return {};
@@ -947,7 +1008,7 @@ namespace {
         if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease.Get())) {
             JointIndex = HostSkeleton->FindJointIndexByName(SocketName.GetText());
             if (JointIndex < 0 &&
-                ReportedSockets.insert(std::format("{} {}", HostSkeleton->LogicalPath, SocketName.GetText())).second) {
+                ReportedNames.insert(std::format("{} {}", HostSkeleton->LogicalPath, SocketName.GetText())).second) {
                 PLANA_LOG_WARN(
                     "BoneSocket stays at its parent's origin: skeleton '{}' has no socket or joint '{}'",
                     HostSkeleton->LogicalPath,
@@ -971,7 +1032,6 @@ namespace {
 }  // namespace
 
 void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
-    TargetWorld.RegisterTuning<AnimationTuningParams>();
     TargetWorld.RegisterComponent<SkinnedMeshComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
     TargetWorld.RegisterComponent<AnimationClipPlayerComponent>();
@@ -1071,10 +1131,14 @@ void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetW
             }
         }
     };
-    if (Impl->Tick.Items.size() >= 2u && Jobs.IsInitialized()) {
-        Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Impl->Tick.Items.size()), 1u, RunRange));
+    const auto ItemCount = static_cast<u32>(Impl->Tick.Items.size());
+    if (ItemCount >= 2u && Jobs.IsInitialized()) {
+        // Enough jobs to even out characters of different cost; a job each would cost a crowd more than it evens out.
+        constexpr u32 JobsPerThread = 8;
+        const u32 JobCount = (Jobs.GetWorkerCount() + 1u) * JobsPerThread;
+        Jobs.Wait(Jobs.ParallelFor(ItemCount, ((ItemCount - 1u) / JobCount) + 1u, RunRange));
     } else {
-        RunRange(0u, static_cast<u32>(Impl->Tick.Items.size()));
+        RunRange(0u, ItemCount);
     }
     Impl->Tick.StagesRun |= StageBit(Stage);
 }
@@ -1097,8 +1161,7 @@ void AnimationEngine::Prepare(
     Items.clear();
     Impl->Tick = TickWork{
         .DeltaSec = Options.DeltaSec,
-        .ViewerPosition = Options.ViewerPosition,
-        .Throttle = Options.Throttle,
+        .Viewer = Options.Viewer,
         .SpringTuning = TargetWorld.GetResource<SpringBoneTuningParams>(),
         .SpringTuningRevision = TargetWorld.GetTuningRevision<SpringBoneTuningParams>(),
         .Items = std::move(Items),
@@ -1163,7 +1226,7 @@ void AnimationEngine::Finish(
                   FindModelSpaceMatrices(TargetWorld, HostEntity),
                   Assets,
                   Socket.SocketName,
-                  Impl->ReportedSockets
+                  Impl->ReportedNames
               )
             : world::BoneSocketRuntimeComponent{};
         TargetWorld.Set(AttachEntity, Placed);
@@ -1370,6 +1433,7 @@ core::Json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
         {"past_trajectory_position", Breakdown.PastTrajectoryPosition},
         {"past_trajectory_direction", Breakdown.PastTrajectoryDirection},
         {"gait_mismatch", Breakdown.GaitMismatch},
+        {"clip_choice", Breakdown.ClipChoice},
     };
 }
 
@@ -1398,10 +1462,14 @@ core::Json MotionMatchingToJson(const AnimatorRuntimeComponent& Run, const Motio
 
 core::Json BlendSpaceToJson(const AnimationCacheRuntimeComponent& State) {
     core::Json BlendArray = core::Json::MakeArray();
-    const usize BlendCount = std::min(State.LastBlendWeights2D.size(), State.LastBlendClips2D.size());
+    if (!State.GraphClips) {
+        return BlendArray;
+    }
+    const std::vector<BlendSpaceSample2D>& Samples = State.GraphClips->Graph->LocomotionSamples2D;
+    const usize BlendCount = std::min(State.LastBlendWeights2D.size(), Samples.size());
     for (usize Index = 0; Index < BlendCount; ++Index) {
         BlendArray.PushBack({
-            {"clip", State.LastBlendClips2D[Index]},
+            {"clip", Samples[Index].ClipPath.GetPath()},
             {"weight", State.LastBlendWeights2D[Index]},
         });
     }

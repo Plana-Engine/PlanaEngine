@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Rewrite old scene, prefab and input binding files to the current format, after saving a backup.
+"""Rewrite old scene, prefab and input binding files to the current format, after saving a backup, and rename old
+.cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
 
 CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
 scripts/dev/smoke_scenes.ps1 (which scripts/dev/build.ps1 runs after every build) calls this on each local scene that no
@@ -7,7 +8,7 @@ longer loads. This is the only scene migrator: a change that renames or removes 
 format in another way, adds its step here in the same commit. A step is deleted once every committed file has passed it
 and no uncommitted old file is left.
 
-    python scripts/content/migrate_scenes.py content/local/scenes
+    python scripts/content/migrate_scenes.py content/local
     python scripts/content/migrate_scenes.py path/to/file.scene.json
 """
 
@@ -26,6 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
 from format_json import to_canonical_text  # noqa: E402
 
 INPUT_BINDINGS_NAME = "input_bindings.json"
+SIDECAR_SUFFIX = ".cook.json"
+SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".tga", ".hdr")
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
@@ -134,6 +137,22 @@ def contents_of(path: Path) -> list[tuple[Path, str]]:
     return found
 
 
+def name_sidecar_after_its_file(sidecar: Path) -> Path | None:
+    """The new path of a .cook.json that left out the extension of the model or image it describes."""
+    described = sidecar.name.removesuffix(SIDECAR_SUFFIX)
+    if (sidecar.parent / described).exists():
+        return None
+    files = [
+        file for file in sidecar.parent.iterdir() if file.stem == described and file.suffix.lower() in SIDECAR_SOURCES
+    ]
+    if len(files) != 1:
+        raise ValueError(f"it describes one of {sorted(file.name for file in files)}; name it <file>{SIDECAR_SUFFIX}")
+    renamed = sidecar.with_name(files[0].name + SIDECAR_SUFFIX)
+    if renamed.exists():
+        raise ValueError(f"{renamed.name} is there already")
+    return sidecar.rename(renamed)
+
+
 STEPS = [
     check_schema_version,
     rename_fields,
@@ -167,6 +186,12 @@ def main(argv: list[str]) -> int:
     changed = 0
     for arg in argv:
         root = Path(arg)
+        for sidecar in sorted(root.rglob(f"*{SIDECAR_SUFFIX}")):
+            try:
+                if renamed := name_sidecar_after_its_file(sidecar):
+                    print(f"renamed {sidecar} to {renamed.name}")
+            except (OSError, ValueError) as error:
+                print(f"skipped {sidecar}: {error}", file=sys.stderr)
         patterns = ("*.scene.json", "*.prefab.json", INPUT_BINDINGS_NAME)
         files = sorted(path for pattern in patterns for path in root.rglob(pattern)) if root.is_dir() else [root]
         for path in files:

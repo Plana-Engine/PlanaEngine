@@ -140,6 +140,16 @@ public:
         return *RunningSource;
     }
 
+    // Runs one frame for a command that waits for the game; Quit when it must end instead.
+    [[nodiscard]] core::Result<runtime::FrameEnd> StepFrame();
+    // The person ends the running command before its next frame.
+    void StopRunningCommand() noexcept {
+        StopAsked = true;
+    }
+    [[nodiscard]] bool IsStopAsked() const noexcept {
+        return StopAsked;
+    }
+
     // The files on disk the person's commands wrote since the last call.
     [[nodiscard]] std::set<std::string> TakeFilesWrittenByPerson() noexcept {
         return std::exchange(PersonsFiles, {});
@@ -151,6 +161,10 @@ public:
     // Only for a command's handler: refuses an agent's command whose Step would lose unsaved work.
     [[nodiscard]] core::Result<void> CheckNoWorkLost(WorkLostBy Step) const;
 
+    // Every edit is a command, so nothing was edited while this stays the same.
+    [[nodiscard]] u64 GetCommandsRun() const noexcept {
+        return CommandsRun;
+    }
     [[nodiscard]] UndoStack& GetUndoStack() noexcept {
         return Undo;
     }
@@ -188,6 +202,7 @@ public:
 private:
     runtime::Runtime& TargetRuntime;
     const EditSource* RunningSource = nullptr;
+    bool StopAsked = false;
     UndoStack Undo;
     UnsavedEditsFile UnsavedEdits;
     u64 CommandsRun = 0;

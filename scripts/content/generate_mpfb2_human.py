@@ -215,11 +215,23 @@ def clip_attributions(data_clips: dict) -> str:
     lines = ["", "Animation clips from motion capture (retargeted by scripts/content/retarget_humanoid_clips.py):"]
     for name, clip in data_clips.items():
         lines.append(f"- {name}: {clip['source']} ({clip['license']})")
-    if any(clip["license"] == "Apache-2.0 OR MIT" for clip in data_clips.values()):
+    if any("Apache-2.0 OR MIT" in clip["license"] for clip in data_clips.values()):
         lines += [
             "",
             "The O3DE clips come from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations",
             "under Apache-2.0 OR MIT, at your choice: see LICENSE.O3DE-Apache-2.0.txt and LICENSE.O3DE-MIT.txt.",
+        ]
+    if any(" + " in clip["source"] for clip in data_clips.values()):
+        lines += [
+            "",
+            "A clip with several sources joins parts of those takes: planted feet are held in place over a join",
+            "with leg IK, and turns, starts and stops may play faster than they were recorded.",
+        ]
+    if any("ACCAD" in clip["source"] for clip in data_clips.values()):
+        lines += [
+            "",
+            "The ACCAD clips come from the Open Motion Project by ACCAD/The Ohio State University",
+            "(https://accad.osu.edu/research/motion-lab/mocap-system-and-data), CC BY 3.0.",
         ]
     if any("mocap.cs.cmu.edu" in clip["source"] for clip in data_clips.values()):
         lines += [

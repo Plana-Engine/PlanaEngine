@@ -11,12 +11,13 @@
 #include <vector>
 
 #include "EditorShell.h"
+#include "ViewportPicking.h"
+#include "ViewportView.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Json.h"
 #include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
-#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/Renderer.h"
@@ -34,6 +35,7 @@ const core::TypeDescriptor& EditorContentItem::DescribeType() {
             .Field("Mark", &EditorContentItem::Mark)
             .Field("Kind", &EditorContentItem::Kind)
             .Field("KindStyle", &EditorContentItem::KindStyle)
+            .Field("LabelStyle", &EditorContentItem::LabelStyle)
             .Build();
     return Descriptor;
 }
@@ -50,22 +52,16 @@ const core::TypeDescriptor& EditorContentResource::DescribeType() {
 }
 
 ShellPanel ContentBrowserPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.content_engine"_id,
-        "editor.content_tile"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/content_browser.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorContentResource>,
-        .Actions = Actions,
     };
 }
 
 namespace {
 
 constexpr f64 MissDistanceM = 10.0;
-constexpr f64 DropRayLengthM = 500.0;
 constexpr std::string_view ThumbnailStageScene = "engine://editor/scenes/prefab_thumbnail.scene.json";
 constexpr ThumbnailSize PictureSize{.WidthPixels = 128, .HeightPixels = 128};
 constexpr f64 LongestThumbnailWaitSec = 2.0;
@@ -164,11 +160,10 @@ std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetR
     const render::CameraData& Camera = TargetRenderer->GetRenderCamera();
     const render::ViewRay Ray = Camera.ComputeViewRay(NdcX, NdcY);
     const core::WorldPosition64 Origin = Camera.WorldOrigin.Translated(Ray.OriginOffset);
-    const physics::RaycastHit Hit = TargetRuntime.GetPhysicsWorld().RaycastClosest(
-        physics::RaycastQuery{.Origin = Origin, .Direction = Ray.Direction, .MaxDistance = DropRayLengthM}
-    );
-    const f64 Distance = Hit.Hit ? Hit.Distance : MissDistanceM;
-    return Origin.Translated(core::DVec3{Ray.Direction} * Distance);
+    const std::optional<SurfaceHit> Hit =
+        FindSurfaceAlongRay(TargetRuntime, {.Origin = Origin, .Direction = Ray.Direction});
+    const f64 Distance = Hit.has_value() ? static_cast<f64>(Hit->DistanceM) : MissDistanceM;
+    return RoundForSaving(Origin.Translated(core::DVec3{Ray.Direction} * Distance));
 }
 
 ContentBrowserPanel::ContentBrowserPanel(
@@ -241,6 +236,7 @@ core::Result<void> ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
     Thumbnails.Update(Files);
     ShowingContents = Shown;
     if (!Shown) {
+        ForgetPick();
         return Loaded;
     }
     auto& State = Shell.GetResource<EditorContentResource>();
@@ -258,6 +254,9 @@ core::Result<void> ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
         if (IsParticleEffect(Path)) {
             Tile.Kind = "editor.asset.particle";
             Tile.KindStyle = "editor_asset_particle";
+        }
+        if (Path == Picked) {
+            Tile.LabelStyle = "editor_selected";
         }
         ShownThumbnail Picture = Thumbnails.Show(Path, Shell);
         Tile.Texture = std::move(Picture.Texture);
@@ -278,6 +277,7 @@ void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
 
 void ContentBrowserPanel::ClickTile(usize Index) {
     const std::string& Path = Files[Index];
+    Picked = Path;
     if (TileClicks.Click(Path, NowSec)) {
         OpenFileWindow(Path);
     }

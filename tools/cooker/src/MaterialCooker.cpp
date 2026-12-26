@@ -18,6 +18,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/AssetPath.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
@@ -30,28 +31,20 @@ inline constexpr std::string_view MaterialFileSuffix = ".material.json";
 inline constexpr u32 MaterialInstanceSchemaVersion = 1u;
 inline constexpr usize MaxParentDepth = 16u;
 
-inline constexpr std::array<std::string_view, 14> MaterialInstanceOwnKeys = {
+inline constexpr std::array<std::string_view, 4> MaterialInstanceOwnKeys = {
     "schema_version",
     "parent",
     "custom_shader",
-    "albedo_texture",
-    "normal_texture",
-    "orm_texture",
-    "emissive_texture",
-    "custom_texture",
-    "ramp_texture",
-    "face_sdf_texture",
-    "matcap_texture",
-    "detail_normal_texture",
-    "toon_control_texture",
     "source_name",
 };
 
-[[nodiscard]] bool IsKnownMaterialInstanceKey(std::string_view Key) noexcept {
-    if (asset::IsMaterialRuleField(Key)) {
-        return true;
-    }
-    return std::ranges::find(MaterialInstanceOwnKeys, Key) != MaterialInstanceOwnKeys.end();
+[[nodiscard]] std::string TextureKeyOf(asset::MaterialTextureSlot Slot) {
+    return std::format("{}_texture", asset::GetMaterialTextureSlotName(Slot));
+}
+
+[[nodiscard]] bool IsKnownMaterialInstanceKey(std::string_view Key) {
+    return asset::IsMaterialRuleField(Key) || std::ranges::contains(MaterialInstanceOwnKeys, Key) ||
+        std::ranges::contains(core::EnumValues<asset::MaterialTextureSlot>, Key, TextureKeyOf);
 }
 
 [[nodiscard]] core::Result<core::Json> ParseJsonFile(const std::filesystem::path& FilePath) {
@@ -140,16 +133,9 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     Reader.Read("source_name", InOutMaterial.SourceName);
     ReadCustomShaderField(Reader, InOutMaterial.CustomShaderPath);
 
-    ReadTexturePathField(Reader, "albedo_texture", InOutMaterial.AlbedoTexturePath);
-    ReadTexturePathField(Reader, "normal_texture", InOutMaterial.NormalTexturePath);
-    ReadTexturePathField(Reader, "orm_texture", InOutMaterial.OrmTexturePath);
-    ReadTexturePathField(Reader, "emissive_texture", InOutMaterial.EmissiveTexturePath);
-    ReadTexturePathField(Reader, "custom_texture", InOutMaterial.CustomTexturePath);
-    ReadTexturePathField(Reader, "ramp_texture", InOutMaterial.RampTexturePath);
-    ReadTexturePathField(Reader, "face_sdf_texture", InOutMaterial.FaceSdfTexturePath);
-    ReadTexturePathField(Reader, "matcap_texture", InOutMaterial.MatCapTexturePath);
-    ReadTexturePathField(Reader, "detail_normal_texture", InOutMaterial.DetailNormalTexturePath);
-    ReadTexturePathField(Reader, "toon_control_texture", InOutMaterial.ToonControlTexturePath);
+    for (const asset::MaterialTextureSlot Slot : core::EnumValues<asset::MaterialTextureSlot>) {
+        ReadTexturePathField(Reader, TextureKeyOf(Slot), InOutMaterial.TexturePaths[Slot]);
+    }
 
     if (core::Result<void> Status = Reader.Finish(); !Status) {
         return Status;
@@ -234,6 +220,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     const std::filesystem::path& FilePath,
     usize Depth,
     std::set<std::string, std::less<>>& ActiveChain,
+    std::vector<std::string>& OutParentFiles,
     asset::MaterialAssetData& InOutMaterial
 ) {
     if (Depth > MaxParentDepth) {
@@ -270,8 +257,9 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
         if (!ParentPath) {
             return core::Fail(ParentPath.error().WithContext(PathToUtf8(FilePath)));
         }
+        OutParentFiles.push_back(PathToUtf8(*ParentPath));
         if (core::Result<void> ParentLoaded =
-                LoadMaterialHierarchy(*ParentPath, Depth + 1u, ActiveChain, InOutMaterial);
+                LoadMaterialHierarchy(*ParentPath, Depth + 1u, ActiveChain, OutParentFiles, InOutMaterial);
             !ParentLoaded) {
             return ParentLoaded;
         }
@@ -321,7 +309,8 @@ core::Result<MaterialCookSummary> CookMaterialFile(
     Material.SourceName = Stem;
 
     std::set<std::string, std::less<>> ActiveChain;
-    if (core::Result<void> Loaded = LoadMaterialHierarchy(InPath, 0u, ActiveChain, Material); !Loaded) {
+    std::vector<std::string> ParentFiles;
+    if (core::Result<void> Loaded = LoadMaterialHierarchy(InPath, 0u, ActiveChain, ParentFiles, Material); !Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
 
@@ -347,6 +336,7 @@ core::Result<MaterialCookSummary> CookMaterialFile(
         .CookedRelativePath = Written->CookedRelativePath,
         .ManifestPath = Written->ManifestPath,
         .CustomShaderPath = Material.CustomShaderPath,
+        .ParentFiles = std::move(ParentFiles),
         .SkippedUpToDate = Written->SkippedUpToDate,
     };
 }

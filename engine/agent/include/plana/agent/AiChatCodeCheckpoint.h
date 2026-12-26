@@ -36,6 +36,8 @@ struct AiChatCodeCheckpoint {
     // A folder ends in '/' and stands for all it holds.
     std::set<std::string> IgnoredBefore;
     std::vector<AiChatChangedFile> Changed;
+    // FinishAiChatCodeCheckpoint has compared the files with the ones before the reply.
+    bool Finished = false;
 };
 
 struct AiChatCodeUndoResult {
@@ -52,7 +54,7 @@ struct AiChatCodeUndoResult {
     std::string_view StorageDirectory
 );
 
-// The person wrote this file while the AI replied: what it holds now is theirs, so an undo goes back to that.
+// The person wrote this file since the reply began: what it holds now is theirs, so an undo goes back to that.
 [[nodiscard]] core::Result<void> KeepPersonsFile(AiChatCodeCheckpoint& Checkpoint, std::string_view PhysicalPath);
 
 [[nodiscard]] core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint);

@@ -10,6 +10,8 @@
 #include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
+#include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestValueOf.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -23,6 +25,7 @@
 #include "plana/core/ScopeExit.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/Time.h"
@@ -510,8 +513,19 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     }
     CHECK(ThighDiff > 0.05f);
 
+    {
+        const test::ScopedConsoleSilence ConsoleSilence;
+        test::RecordedLog Warnings(core::LogCategory::Animation);
+        GraphPlayer.CustomStateName = "RunOverride"_id;
+        World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = "aim_rifel"_id;
+        test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
+        test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
+        CHECK(Warnings.Count("custom_state_name 'RunOverride'", test::BlendSpaceGraph) == 1);
+        CHECK(Warnings.Count("upper_body_action 'aim_rifel'", test::BlendSpaceGraph) == 1);
+        World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = {};
+    }
+
     GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
-    GraphPlayer.CustomStateName = "RunOverride"_id;
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
@@ -650,6 +664,81 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }
 
+TEST_CASE("A leg passing through straight does not flip its thigh", "[anim][ik]") {
+    using namespace plana;
+    asset::SkeletonAssetData Leg;
+    for (i32 Joint = 0; Joint < 3; ++Joint) {
+        auto& Added = Leg.Joints.emplace_back();
+        Added.ParentIndex = Joint - 1;
+        Added.BindTranslation = core::Vec3{0.0f, Joint == 0 ? 1.0f : -0.45f, 0.0f};
+    }
+    core::Quat Previous{1.0f, 0.0f, 0.0f, 0.0f};
+    for (i32 Step = -20; Step <= 20; ++Step) {
+        // The animated knee goes from bent a little sideways, through straight, to the other side.
+        const f32 KneeRad = 0.005f * static_cast<f32>(Step);
+        std::vector<anim::JointLocalTransform> Pose(3);
+        for (usize Joint = 0; Joint < Pose.size(); ++Joint) {
+            Pose[Joint].Translation = Leg.Joints[Joint].BindTranslation;
+        }
+        Pose[0].Rotation = glm::angleAxis(-KneeRad * 0.5f, core::Axis::Forward);
+        Pose[1].Rotation = glm::angleAxis(KneeRad, core::Axis::Forward);
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        anim::ComputeModelAndSkinningMatrices(Leg, Pose, Model, Skinning);
+        const anim::TwoBoneIkTarget Target{
+            .Enabled = true,
+            .RootJointIndex = 0,
+            .MidJointIndex = 1,
+            .EndJointIndex = 2,
+            .TargetModelPosition = core::Vec3{0.0f, 0.101f, 0.0f},
+            .PoleVectorModelDirection = core::Axis::Forward,
+            .Weight = 1.0f,
+        };
+        anim::SolveTwoBoneIk(Leg, Pose, Model, Skinning, Target);
+        CHECK(glm::length(core::Vec3{Model[2][3]} - Target.TargetModelPosition) < 2.0e-3f);
+        if (Step > -20) {
+            INFO("knee " << KneeRad << " rad");
+            CHECK(std::abs(glm::dot(Previous, Pose[0].Rotation)) > std::cos(glm::radians(10.0f)));
+        }
+        Previous = Pose[0].Rotation;
+    }
+}
+
+TEST_CASE("Moving the foot of a turned out leg leaves its knee turned out", "[anim][ik]") {
+    using namespace plana;
+    asset::SkeletonAssetData Leg;
+    for (i32 Joint = 0; Joint < 3; ++Joint) {
+        auto& Added = Leg.Joints.emplace_back();
+        Added.ParentIndex = Joint - 1;
+        Added.BindTranslation = core::Vec3{0.0f, Joint == 0 ? 1.0f : -0.45f, 0.0f};
+    }
+    const core::Quat TurnedOut = glm::angleAxis(glm::radians(-40.0f), core::Axis::Up);
+    for (const f32 KneeRad : {0.0f, 0.05f, 0.6f}) {
+        std::vector<anim::JointLocalTransform> Pose(3);
+        for (usize Joint = 0; Joint < Pose.size(); ++Joint) {
+            Pose[Joint].Translation = Leg.Joints[Joint].BindTranslation;
+        }
+        Pose[0].Rotation = TurnedOut * glm::angleAxis(KneeRad * 0.5f, core::Axis::Right);
+        Pose[1].Rotation = glm::angleAxis(-KneeRad, core::Axis::Right);
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        anim::ComputeModelAndSkinningMatrices(Leg, Pose, Model, Skinning);
+        const anim::TwoBoneIkTarget Target{
+            .Enabled = true,
+            .RootJointIndex = 0,
+            .MidJointIndex = 1,
+            .EndJointIndex = 2,
+            .TargetModelPosition = core::Vec3{0.0f, 0.25f, 0.0f},
+            .KeepsPosedBend = true,
+        };
+        anim::SolveTwoBoneIk(Leg, Pose, Model, Skinning, Target);
+        INFO("knee " << KneeRad << " rad");
+        CHECK(glm::length(core::Vec3{Model[2][3]} - Target.TargetModelPosition) < 2.0e-3f);
+        const core::Vec3 Knee{Model[1][3].x, 0.0f, Model[1][3].z};
+        CHECK(glm::dot(glm::normalize(Knee), TurnedOut * core::Axis::Forward) > 0.999f);
+    }
+}
+
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
 TEST_CASE("Reading an input action or axis no context defines fails an assert", "[platform][input][guardrails]") {
     std::vector<std::string> Messages;
@@ -731,7 +820,10 @@ TEST_CASE("Captured-rate linear keys are sampled on a curve; dense and sparse ke
     }
 }
 
-TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the stage before it", "[anim][lod]") {
+TEST_CASE(
+    "Animators that look small are posed every second tick; a stage waits for the stage before it",
+    "[anim][lod]"
+) {
     using namespace plana;
 
     plana::core::JobSystem Jobs;
@@ -741,13 +833,17 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    SECTION("distance throttling") {
+    SECTION("small on screen") {
         world::World World;
         anim::AnimationEngine Animation;
         Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
-        for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
-            const world::EntityId Npc = World.Spawn("ThrottledNpc");
+        const world::EntityId Camera = World.Spawn("Camera");
+        World.AddOrReplace<world::TransformComponent>(Camera);
+        World.AddOrReplace<world::CameraComponent>(Camera);
+        World.AddOrReplace<world::ProjectionComponent>(Camera);
+        const auto SpawnNpc = [&World](f64 DistanceM) {
+            const world::EntityId Npc = World.Spawn("Npc");
             World.AddOrReplace<world::TransformComponent>(
                 Npc,
                 world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, DistanceM}}
@@ -758,16 +854,24 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
             World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc).Graph =
                 core::AnimationGraphPath(test::BlendSpaceGraph);
-        }
+            return Npc;
+        };
+        SpawnNpc(30.0);
+        const world::EntityId Small = SpawnNpc(60.0);
+        world::UpdateActiveCamera(World);
+        World.SyncTransforms();
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
 
-        u32 ThrottledSum = 0;
-        for (i32 Tick = 0; Tick < 4; ++Tick) {
-            test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-            ThrottledSum += Animation.Inspect(World)["last_throttled_entities"].AsU32().value_or(99u);
-        }
-        CHECK(ThrottledSum == 5u);
+        const auto CountHeldIn4Ticks = [&] {
+            u32 Held = 0;
+            for (i32 Tick = 0; Tick < 4; ++Tick) {
+                test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+                Held += Animation.Inspect(World)["last_throttled_entities"].AsU32().value_or(99u);
+            }
+            return Held;
+        };
+        CHECK(CountHeldIn4Ticks() == 2u);
         CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
 
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
@@ -780,6 +884,23 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         CHECK(Animation.Inspect(World)["steps_executed"] == 0ULL);
         REQUIRE(World.RestoreSnapshot(*AfterFiveSteps));
         CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+
+        const auto SetProjection = [&World, Camera](const world::ProjectionComponent& Projection) {
+            World.AddOrReplace<world::ProjectionComponent>(Camera, Projection);
+        };
+        SetProjection({.FovYDeg = core::Degrees{20.0f}});
+        CHECK(CountHeldIn4Ticks() == 0u);
+        SetProjection({.Kind = world::ProjectionKind::Orthographic, .OrthographicHeightM = 100.0f});
+        CHECK(CountHeldIn4Ticks() == 4u);
+        SetProjection({.Kind = world::ProjectionKind::Orthographic, .OrthographicHeightM = 10.0f});
+        CHECK(CountHeldIn4Ticks() == 0u);
+        SetProjection({});
+        CHECK(CountHeldIn4Ticks() == 2u);
+
+        const world::EntityId Held = World.Spawn("Held");
+        World.AddOrReplace<world::ChildOfComponent>(Held, world::ChildOfComponent{.Parent = World.MakeRef(Small)});
+        World.AddOrReplace<world::BoneSocketComponent>(Held).SocketName = "RightHand"_id;
+        CHECK(CountHeldIn4Ticks() == 0u);
     }
 
     SECTION("stage order") {

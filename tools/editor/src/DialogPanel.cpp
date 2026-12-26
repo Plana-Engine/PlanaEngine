@@ -41,6 +41,7 @@ const core::TypeDescriptor& EditorDialogResource::DescribeType() {
             .Field("ShowDiscard", &EditorDialogResource::ShowDiscard)
             .Field("Discard", &EditorDialogResource::Discard)
             .Field("ShowCancel", &EditorDialogResource::ShowCancel)
+            .Field("Cancel", &EditorDialogResource::Cancel)
             .Build();
     return Descriptor;
 }
@@ -60,18 +61,10 @@ constexpr ThumbnailSize PictureSize{.WidthPixels = 416, .HeightPixels = 234};
 }  // namespace
 
 ShellPanel DialogPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.dialog_confirm"_id,
-        "editor.dialog_cancel"_id,
-        "editor.dialog_discard"_id,
-        "editor.dialog_field"_id,
-        "editor.dialog_choice"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/dialog.ui.json",
         .Parent = "root",
         .RegisterResource = &RegisterPanelResource<EditorDialogResource>,
-        .Actions = Actions,
     };
 }
 

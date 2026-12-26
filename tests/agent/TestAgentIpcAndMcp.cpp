@@ -30,7 +30,7 @@
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/agent/McpServerBridge.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -471,8 +471,8 @@ void TuneAnimationAndRender(plana::agent::McpServerBridge& Mcp) {
         100,
         "tuning_patch",
         {
-            {"domain", "animation"},
-            {"patch", {{"lod_half_rate_distance_m", 28.0}}},
+            {"domain", "spring_bone"},
+            {"patch", {{"reference_rate_hz", 28.0}}},
         }
     );
     REQUIRE(TuneAnimation["isError"] == false);
@@ -845,7 +845,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"params", {{"include_resources", true}, {"schemas", {"SequencePlayer"}}, {"limit", 0}}},
     });
     REQUIRE(WorldValues.Contains("result"));
-    CHECK(WorldValues["result"]["resources"].Contains("animation"));
+    CHECK(WorldValues["result"]["resources"].Contains("spring_bone"));
     CHECK(WorldValues["result"]["schemas"].Contains("SequencePlayer"));
 
     const auto SpawnResponse = Dispatcher.ExecuteRequest({
@@ -1742,7 +1742,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         Invoke("engine_state", {{"subsystem", "world"}});
         Invoke("perf_inspect", plana::core::Json::MakeObject());
         Invoke("world_query", {{"include_resources", true}, {"limit", 0}});
-        Invoke("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 28.0}}}});
+        Invoke("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 28.0}}}});
         Invoke("debug_draw", {{"axes", {{"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}}}});
         Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
@@ -2015,10 +2015,10 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         };
         const plana::world::EntityId Post = Find("Post");
         const plana::world::EntityId Mover = Find("Mover");
-        const auto LodDistance = [&LiveWorld]() {
-            return LiveWorld.GetTuning<plana::anim::AnimationTuningParams>().LodHalfRateDistanceM;
+        const auto ReferenceRate = [&LiveWorld]() {
+            return LiveWorld.GetTuning<plana::anim::SpringBoneTuningParams>().ReferenceRateHz;
         };
-        const plana::f32 LodDistanceBefore = LodDistance();
+        const plana::f32 ReferenceRateBefore = ReferenceRate();
 
         plana::u64 Turn = Undo.BeginGroup(Session);
         Invoke(
@@ -2034,7 +2034,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         Invoke("entity_spawn", {{"name", "Extra"}});
         Invoke(
             "tuning_patch",
-            {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", LodDistanceBefore + 5.0}}}}
+            {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", ReferenceRateBefore + 5.0}}}}
         );
         Invoke("sim_step", {{"frames", 30}});
         Undo.EndGroup(Session);
@@ -2050,12 +2050,12 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Undone.Problems.empty());
         CHECK(Undone.EntitiesRestored == 1u);
         CHECK(Undone.EntitiesRemoved == 1u);
-        CHECK(Undone.TuningDomainsRestored == std::vector<std::string>{"animation"});
+        CHECK(Undone.TuningDomainsRestored == std::vector<std::string>{"spring_bone"});
         CHECK(PositionOf(Post).X == 0.0);
         CHECK(PositionOf(Post).Z == 5.0);
         CHECK_FALSE(LiveWorld.Has<plana::world::TagComponent>(Post));
         CHECK_FALSE(Find("Extra").IsValid());
-        CHECK(LodDistance() == LodDistanceBefore);
+        CHECK(ReferenceRate() == ReferenceRateBefore);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
         CHECK(PositionOf(Mover).X == MoverXAfterTurn);  // simulation progress stays
         CHECK(Undo.GetSteps().empty());

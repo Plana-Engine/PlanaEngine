@@ -4,10 +4,12 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::runtime {
 class Runtime;
@@ -25,6 +27,7 @@ public:
     static constexpr std::chrono::milliseconds WriteInterval{1000};
 
     struct Leftover {
+        std::filesystem::path File;
         std::string ScenePath;
         core::Json SceneEdits;
         core::Json Tunings;
@@ -34,8 +37,14 @@ public:
         [[nodiscard]] usize CountEntities() const;
     };
 
+    [[nodiscard]] static core::Result<Leftover> Read(const std::filesystem::path& File);
+    // InFile, where there is one, and those put off from it.
+    [[nodiscard]] static std::vector<std::filesystem::path> ListKept(const std::filesystem::path& InFile);
+
     // Keeps the edits in InFile from now on. Without it (headless runs) nothing is kept.
     void Open(std::filesystem::path InFile);
+    // Offers these too, one after another. Marks: what keeps other Editors off them until they are answered.
+    void OfferAlso(std::vector<std::filesystem::path> Files, std::vector<platform::ExclusiveFileLock> Marks);
     // The normal end of a run. Leftovers nobody answered for stay for the next one.
     void Close();
     // The end of a run that failed or starts again: writes the edits as they are now and leaves the file for the next
@@ -53,9 +62,12 @@ public:
     [[nodiscard]] const std::optional<Leftover>& GetLeftover() const noexcept {
         return Found;
     }
-    // Opens the leftovers' scene with its edits, still unsaved. A failure keeps the leftovers.
+    // Opens the leftovers' scene with its edits, still unsaved. A failure keeps the leftovers. Others wait for the next
+    // run, which has room for another scene.
     [[nodiscard]] core::Result<core::Json> RestoreLeftover(runtime::Runtime& TargetRuntime);
     void DiscardLeftover();
+    // Goes on without an answer: the next run offers them again.
+    void PutOffLeftover();
 
 private:
     struct Snapshot {
@@ -68,9 +80,12 @@ private:
 
     [[nodiscard]] core::Result<void> WriteUnsaved(const runtime::Runtime& SourceRuntime);
     [[nodiscard]] core::Result<void> Write(const std::string& Text);
+    void OfferNext();
 
     std::filesystem::path File;
     std::optional<Leftover> Found;
+    std::vector<std::filesystem::path> Others;
+    std::vector<platform::ExclusiveFileLock> OtherMarks;
     std::optional<Snapshot> Seen;
     bool Changed = false;
     TimePoint NextWrite;

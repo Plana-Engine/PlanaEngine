@@ -1,0 +1,33 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "slab_00",
+  "entities": [
+    {
+      "name": "Slab0",
+      "components": {
+        "Transform": {},
+        "BreakAway": {
+          "delay_sec": 5.79,
+          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
+        },
+        "Collider": {
+          "enabled": false,
+          "mesh_asset_path": "game://models/floor_slabs/floor_slabs.glb/mesh_0",
+          "override_friction": 0.8,
+          "override_restitution": 0.05,
+          "shape": "ConvexHull"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/floor_slabs/floor_slabs.glb/mesh_0"
+        },
+        "RigidBody": {
+          "enabled": false,
+          "initial_angular_velocity_rad_per_sec": [-1.92, 0.59, -2.96],
+          "initial_linear_velocity_mps": [1.46, 3.08, -0.95],
+          "mass_kg": 492.5
+        }
+      }
+    }
+  ]
+}

@@ -283,7 +283,6 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
         }
     }
 
-    REQUIRE(Engine.PatchTuning("animation", core::Json{{"enable_lod_throttling", true}}));
     REQUIRE(Engine.PatchTuning("render", core::Json{{"force_mesh_lod", -1}}));
 
     REQUIRE(Engine.StepFrames(6) == 6ULL);

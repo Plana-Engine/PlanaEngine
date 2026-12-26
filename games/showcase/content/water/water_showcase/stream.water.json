@@ -1,0 +1,11 @@
+{
+  "cell_size_m": 0.1,
+  "terrain": "game://models/water_showcase/stream_terrain.glb",
+  "sources": [
+    {
+      "flow_cubic_m_per_sec": 0.15,
+      "position_xz_m": [0.0, 0.2],
+      "radius_m": 0.6
+    }
+  ]
+}

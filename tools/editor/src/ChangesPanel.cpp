@@ -1,7 +1,6 @@
 #include "ChangesPanel.h"
 
 #include <array>
-#include <format>
 #include <optional>
 #include <utility>
 
@@ -9,9 +8,12 @@
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/agent/UnsavedWork.h"
 #include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/TuningFile.h"
+#include "plana/world/World.h"
 
 namespace plana::editor {
 
@@ -27,17 +29,10 @@ const core::TypeDescriptor& EditorChangesResource::DescribeType() {
 }
 
 ShellPanel ChangesPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.changes_pick"_id,
-        "editor.changes_save"_id,
-        "editor.changes_discard"_id,
-        "editor.changes_discard_all"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/changes.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorChangesResource>,
-        .Actions = Actions,
     };
 }
 
@@ -68,32 +63,50 @@ namespace {
 
 }  // namespace
 
-void ChangesPanel::Update(bool Shown) {
-    auto& State = Editor.Shell.GetResource<EditorChangesResource>();
+ChangesPanel::Snapshot ChangesPanel::TakeSnapshot() const {
     const runtime::Runtime& TargetRuntime = *Editor.RuntimePtr;
     const world::SceneEditSet& Edits = TargetRuntime.GetSceneEdits();
-    State.Tab = Edits.IsEmpty() ? Editor.Translate("editor.panel.changes")
-                                : Editor.Translate("editor.changes.tab", {{"count", Edits.GetEntityCount()}});
-    State.None = Edits.IsEmpty();
-    const Snapshot Now{
+    return {
         .SceneGeneration = TargetRuntime.GetSceneGeneration(),
         .RecordCount = Edits.GetRecordCount(),
         .FileRevision = Edits.GetFileRevision(),
-        .Entities = Edits.GetEntityCount(),
-        .UndoSteps = Editor.Commands->GetUndoStack().GetSteps().size(),
+        .CommandsRun = Editor.Commands->GetCommandsRun(),
         .Language = std::string(Editor.Shell.GetLanguage()),
     };
-    if (!Shown || ShownFor == Now) {
+}
+
+void ChangesPanel::Update(bool Shown) {
+    auto& State = Editor.Shell.GetResource<EditorChangesResource>();
+    if (const Snapshot Now = TakeSnapshot(); CountedFor != Now) {
+        CountedFor = Now;
+        Work = agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting);
+        const usize Count = std::as_const(*Editor.RuntimePtr).GetSceneEdits().GetEntityCount() + Work.Tunings.size() +
+            Work.Materials.size() + Work.ParticleEffects.size();
+        State.None = Count == 0u;
+        State.Tab = State.None ? Editor.Translate("editor.panel.changes")
+                               : Editor.Translate("editor.changes.tab", {{"count", Count}});
+    }
+    if (!Shown || ShownFor == CountedFor) {
         return;
     }
-    ShownFor = Now;
     Rows.clear();
     State.Rows.clear();
+    if (const core::Result<void> Listed = ListEntities(State); !Listed) {
+        State.Note = Listed.error().Message;
+    } else {
+        ListOthers(State);
+        State.Note = Editor.Translate(Rows.empty() ? "editor.changes.all_saved" : "editor.changes.not_saved");
+    }
+    // Asking for the list was a command too.
+    CountedFor = TakeSnapshot();
+    ShownFor = CountedFor;
+}
+
+core::Result<void> ChangesPanel::ListEntities(EditorChangesResource& State) {
     const core::Result<core::Json> Listed =
         Editor.Commands->Invoke("scene_changes", core::Json::MakeObject(), agent::EditSource::Human());
     if (!Listed) {
-        State.Note = Listed.error().Message;
-        return;
+        return core::Fail(Listed.error());
     }
     for (const core::Json& Entity : (*Listed)["entities"].Elements()) {
         Row Added{
@@ -114,55 +127,142 @@ void ChangesPanel::Update(bool Shown) {
         );
         Rows.push_back(std::move(Added));
     }
-    State.Note = Editor.Translate(Rows.empty() ? "editor.changes.all_saved" : "editor.changes.not_saved");
+    return {};
+}
+
+void ChangesPanel::ListOthers(EditorChangesResource& State) {
+    const auto Add = [&](RowKind Kind, const std::string& Name, std::string What) {
+        State.Rows.push_back(EditorReportItem{.Label = Name, .Value = std::move(What), .Style = "editor_body"});
+        Rows.push_back(Row{.Kind = Kind, .Name = Name});
+    };
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    for (const std::string& Name : Work.Tunings) {
+        std::string Fields;
+        const core::Json Unsaved = world::FindUnsavedTuningFields(World, *World.FindTuning(Name));
+        for (const auto& [Field, Value] : Unsaved.Members()) {
+            Fields += (Fields.empty() ? "" : ", ") + Field;
+        }
+        Add(RowKind::Tuning, Name, Editor.Translate("editor.changes.setting", {{"fields", Fields}}));
+    }
+    for (const std::string& Path : Work.Materials) {
+        Add(RowKind::Material, Path, Editor.Translate("editor.changes.material"));
+    }
+    for (const std::string& Path : Work.ParticleEffects) {
+        Add(RowKind::ParticleEffect, Path, Editor.Translate("editor.changes.particle_effect"));
+    }
 }
 
 std::optional<core::Uuid> ChangesPanel::FindEntity(const ui::UiRequestedAction& Action) const {
-    return Action.Item.has_value() && *Action.Item < Rows.size() ? std::optional(Rows[*Action.Item].Entity)
-                                                                 : std::nullopt;
+    const bool OfEntity =
+        Action.Item.has_value() && *Action.Item < Rows.size() && Rows[*Action.Item].Kind == RowKind::Entity;
+    return OfEntity ? std::optional(Rows[*Action.Item].Entity) : std::nullopt;
 }
 
-bool ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
-    const bool Save = Action.Action == "editor.changes_save"_id;
-    const bool Discard = Action.Action == "editor.changes_discard"_id;
-    const bool DiscardAll = Action.Action == "editor.changes_discard_all"_id;
-    if (!Save && !Discard && !DiscardAll) {
-        return false;
+core::Result<usize> ChangesPanel::SaveRow(const Row& Picked) {
+    core::Result<core::Json> Saved{core::Json{}};
+    switch (Picked.Kind) {
+        case RowKind::Entity:
+            Saved = Editor.InvokeAsPerson("scene_save", {{"uuids", core::Json::MakeArray({Picked.Entity.ToString()})}});
+            break;
+        case RowKind::Tuning:
+            Saved = Editor.InvokeAsPerson("tuning_save", {{"domain", Picked.Name}});
+            break;
+        case RowKind::Material:
+            Saved = Editor.InvokeAsPerson("material_save", {{"path", Picked.Name}});
+            break;
+        case RowKind::ParticleEffect:
+            Saved = Editor.InvokeAsPerson("particle_save", {{"path", Picked.Name}});
+            break;
     }
-    core::Json Uuids = core::Json::MakeArray();
-    std::string Name;
-    if (DiscardAll) {
-        for (const auto& [Id, Edits] : std::as_const(*Editor.RuntimePtr).GetSceneEdits().GetEntityEdits()) {
-            Uuids.PushBack(Id.ToString());
+    if (!Saved) {
+        return core::Fail(std::move(Saved).error());
+    }
+    return Picked.Kind == RowKind::Entity ? static_cast<usize>((*Saved)["edited_entities"].AsU64().value_or(0u)) : 0u;
+}
+
+core::Result<usize> ChangesPanel::DiscardRow(const Row& Picked) {
+    core::Result<core::Json> Discarded{core::Json{}};
+    switch (Picked.Kind) {
+        case RowKind::Entity:
+            Discarded =
+                Editor.InvokeAsPerson("scene_discard", {{"uuids", core::Json::MakeArray({Picked.Entity.ToString()})}});
+            break;
+        case RowKind::Tuning: {
+            const core::Json Saved = Editor.RuntimePtr->GetWorld().FindTuning(Picked.Name)->Saved;
+            Discarded = Editor.InvokeAsPerson("tuning_patch", {{"domain", Picked.Name}, {"patch", Saved}});
+            break;
         }
-        Name = Editor.Translate("editor.changes.every_change");
-    } else if (Action.Item.has_value() && *Action.Item < Rows.size()) {
-        Uuids.PushBack(Rows[*Action.Item].Entity.ToString());
-        Name = Rows[*Action.Item].Name;
+        case RowKind::Material: {
+            const core::Json Saved = Editor.RuntimePtr->GetSavedMaterialLook(Picked.Name);
+            Discarded = Saved.IsNull()
+                ? Editor.InvokeAsPerson("material_reset", {{"path", Picked.Name}})
+                : Editor.InvokeAsPerson("material_patch", {{"path", Picked.Name}, {"fields", Saved}});
+            break;
+        }
+        case RowKind::ParticleEffect:
+            Discarded = Editor.InvokeAsPerson("particle_reset", {{"path", Picked.Name}});
+            break;
     }
-    if (Uuids.IsEmpty()) {
-        return true;
+    if (!Discarded) {
+        return core::Fail(std::move(Discarded).error());
     }
-    const usize Asked = Uuids.Size();
-    const core::Result<core::Json> Done = Editor.Commands->Invoke(
-        Save ? "scene_save" : "scene_discard",
-        core::Json{{"uuids", std::move(Uuids)}},
-        agent::EditSource::Human()
-    );
-    if (!Done) {
+    return Picked.Kind == RowKind::Entity ? (*Discarded)["discarded_uuids"].Size() : 0u;
+}
+
+void ChangesPanel::DiscardAll() {
+    core::Json Uuids = core::Json::MakeArray();
+    for (const auto& [Id, Edits] : std::as_const(*Editor.RuntimePtr).GetSceneEdits().GetEntityEdits()) {
+        Uuids.PushBack(Id.ToString());
+    }
+    // One undo step brings them all back.
+    agent::UndoStack& Undo = Editor.Commands->GetUndoStack();
+    Undo.BeginGroup(agent::EditSource::Human());
+    core::Result<void> Done;
+    if (!Uuids.IsEmpty()) {
+        if (core::Result<core::Json> Entities = Editor.InvokeAsPerson("scene_discard", {{"uuids", std::move(Uuids)}});
+            !Entities) {
+            Done = core::Fail(std::move(Entities).error());
+        }
+    }
+    const agent::UnsavedWork Others = agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting);
+    const auto DiscardEach = [&](RowKind Kind, const std::vector<std::string>& Names) {
+        for (const std::string& Name : Names) {
+            if (core::Result<usize> Dropped = DiscardRow({.Kind = Kind, .Name = Name}); !Dropped && Done) {
+                Done = core::Fail(std::move(Dropped).error());
+            }
+        }
+    };
+    DiscardEach(RowKind::Tuning, Others.Tunings);
+    DiscardEach(RowKind::Material, Others.Materials);
+    DiscardEach(RowKind::ParticleEffect, Others.ParticleEffects);
+    Undo.EndGroup(agent::EditSource::Human());
+    Editor.StatusBanner = Done
+        ? Editor.Translate("editor.changes.discarded", {{"name", Editor.Translate("editor.changes.every_change")}})
+        : Editor.Translate("editor.changes.discard_failed", {{"reason", Done.error().Message}});
+}
+
+void ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
+    if (Action.Action == "editor.changes_discard_all"_id) {
+        DiscardAll();
+        return;
+    }
+    const bool Save = Action.Action == "editor.changes_save"_id;
+    if (!Action.Item.has_value() || *Action.Item >= Rows.size()) {
+        return;
+    }
+    const Row Picked = Rows[*Action.Item];
+    const core::Result<usize> Changed = Save ? SaveRow(Picked) : DiscardRow(Picked);
+    if (!Changed) {
         Editor.StatusBanner = Editor.Translate(
             Save ? "editor.status.save_failed" : "editor.changes.discard_failed",
-            {{"reason", Done.error().Message}}
+            {{"reason", Changed.error().Message}}
         );
-        return true;
+        return;
     }
-    const usize Changed =
-        Save ? static_cast<usize>((*Done)["edited_entities"].AsU64().value_or(0u)) : (*Done)["discarded_uuids"].Size();
-    if (Changed > Asked) {
-        Name = Editor.Translate("editor.changes.and_more", {{"name", Name}, {"count", Changed - Asked}});
-    }
+    const std::string Name = *Changed > 1u
+        ? Editor.Translate("editor.changes.and_more", {{"name", Picked.Name}, {"count", *Changed - 1u}})
+        : Picked.Name;
     Editor.StatusBanner = Editor.Translate(Save ? "editor.status.saved" : "editor.changes.discarded", {{"name", Name}});
-    return true;
 }
 
 }  // namespace plana::editor

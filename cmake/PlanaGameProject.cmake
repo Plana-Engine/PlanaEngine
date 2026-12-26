@@ -162,7 +162,7 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CONTENT_DIR}"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,water.json,wav,mp3,flac,mp4,mov,webm,mkv"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,water.json,shore.json,wav,mp3,flac,mp4,mov,webm,mkv"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the content of game project '${NAME}'"
         VERBATIM
@@ -275,8 +275,9 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
 endfunction()
 
 # Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances (.material.json),
-# rivers (.water.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and videos (.mp4/.mov/.webm/.mkv; cooking them needs
-# ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is the file's own path, game://<path in content/>.
+# rivers (.water.json), sea shores (.shore.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and videos
+# (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is the
+# file's own path, game://<path in content/>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
@@ -301,11 +302,12 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
-    file(GLOB_RECURSE _rivers_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}" "${CONTENT_DIR}/*.water.json")
-    list(FILTER _rivers_rel EXCLUDE REGEX "^(local|cooked)/")
-    # A model's or an image's <file>.cook.json is read by its cook, so a change to it alone must cook again.
+    file(GLOB_RECURSE _waters_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
+        "${CONTENT_DIR}/*.water.json"
+        "${CONTENT_DIR}/*.shore.json")
+    list(FILTER _waters_rel EXCLUDE REGEX "^(local|cooked)/")
+    # plana_cook_asset looks whether a source has a <file>.cook.json, so a new one must configure again.
     file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
-    list(FILTER _sidecars EXCLUDE REGEX "/content/(local|cooked)/")
     # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.
     set(_videos_rel "${_sources_rel}")
     list(FILTER _videos_rel INCLUDE REGEX "\\.(mp4|mov|webm|mkv)$")
@@ -324,20 +326,14 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         set(_cooked_dir "${CONTENT_DIR}/cooked")
         set(_stamp_dir "${_cooked_dir}/stamps")
     endif()
-    # Only the files say which images, sidecars and buffers a model reads and which parents a material has, so each
-    # model and material depends on all of them.
-    file(GLOB_RECURSE _buffers CONFIGURE_DEPENDS "${CONTENT_DIR}/*.bin" "${CONTENT_DIR}/*.avatar.json")
-    list(FILTER _buffers EXCLUDE REGEX "/content/(local|cooked)/")
-    set(_referenced_rel "${_sources_rel}")
-    list(FILTER _referenced_rel INCLUDE REGEX "\\.(png|jpg|jpeg|tga|material\\.json)$")
-    list(TRANSFORM _referenced_rel PREPEND "${CONTENT_DIR}/" OUTPUT_VARIABLE _referenced)
     set(_stamps "")
     foreach(_rel IN LISTS _sources_rel)
         set(_reads "")
-        if(_rel MATCHES "\\.material\\.json$")
-            set(_reads ${_referenced})
-        elseif(_rel MATCHES "\\.(gltf|glb|vrm|fbx)$")
-            set(_reads ${_referenced} ${_sidecars} ${_buffers})
+        # An .fbx finds its images by name in its folder and below, so a new image there may be one of them.
+        if(_rel MATCHES "\\.fbx$")
+            get_filename_component(_folder "${CONTENT_DIR}/${_rel}" DIRECTORY)
+            file(GLOB_RECURSE _reads CONFIGURE_DEPENDS
+                "${_folder}/*.png" "${_folder}/*.jpg" "${_folder}/*.jpeg" "${_folder}/*.tga")
         endif()
         plana_cook_asset(_stamps
             SOURCE "${CONTENT_DIR}/${_rel}"
@@ -347,15 +343,15 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
             DEPENDS ${_reads}
         )
     endforeach()
-    # A river is simulated over a cooked model, and only its file says which.
-    set(_before_rivers ${_stamps})
-    foreach(_rel IN LISTS _rivers_rel)
+    # Rivers and shores are baked over a cooked model, and only their files say which.
+    set(_before_waters ${_stamps})
+    foreach(_rel IN LISTS _waters_rel)
         plana_cook_asset(_stamps
             SOURCE "${CONTENT_DIR}/${_rel}"
             KEY "game://${_rel}"
             COOKED_DIR "${_cooked_dir}"
             STAMP_DIR "${_stamp_dir}"
-            DEPENDS ${_before_rivers}
+            DEPENDS ${_before_waters}
         )
     endforeach()
     # A stamp without a source is from a removed or renamed one. Its assets are still in the manifest, which does not say
@@ -366,18 +362,24 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         file(REMOVE_RECURSE "${_stamp_dir}")
         file(REMOVE "${_cooked_dir}/asset_manifest.json")
     endif()
-    set(_staged_stamp "${CMAKE_CURRENT_BINARY_DIR}/cooked_staged.stamp")
-    add_custom_command(
-        OUTPUT "${_staged_stamp}"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
-            "${_cooked_dir}"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked"
-        COMMAND "${CMAKE_COMMAND}" -E touch "${_staged_stamp}"
-        DEPENDS ${_stamps}
-        COMMENT "Staging the cooked images, models, sounds and videos of game project '${NAME}'"
-        VERBATIM
-    )
-    add_custom_target(plana_cook_${NAME}_content DEPENDS "${_staged_stamp}")
+    set(_staged_cooked_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked")
+    if(PLANA_SHIPPING)
+        # plana_cooker --package reads <bin>/games/<name>/content/cooked.
+        set(_staged_stamp "${CMAKE_CURRENT_BINARY_DIR}/cooked_staged.stamp")
+        add_custom_command(
+            OUTPUT "${_staged_stamp}"
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_cooked_dir}" "${_staged_cooked_dir}"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${_staged_stamp}"
+            DEPENDS ${_stamps}
+            COMMENT "Staging the cooked images, models, sounds and videos of game project '${NAME}'"
+            VERBATIM
+        )
+        list(APPEND _stamps "${_staged_stamp}")
+    else()
+        # Development runs read the checkout's; a copy here would only stand in for assets deleted there.
+        file(REMOVE_RECURSE "${_staged_cooked_dir}")
+    endif()
+    add_custom_target(plana_cook_${NAME}_content DEPENDS ${_stamps})
     add_dependencies(plana_cook_${NAME}_content plana_cooker_stamp)
     add_dependencies(${MODULE_TARGET} plana_cook_${NAME}_content)
 endfunction()

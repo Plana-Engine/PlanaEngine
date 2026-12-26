@@ -1,0 +1,71 @@
+{
+  "schema_version": 5,
+  "screen": "editor_chat_choice",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "padding_bottom": "2px",
+          "padding_left": "16px",
+          "padding_top": "2px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "choice",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_right": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.chat_choice"
+        }
+      }
+    },
+    {
+      "name": "choice_text",
+      "components": {
+        "ChildOf": {
+          "parent": "choice"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.title",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

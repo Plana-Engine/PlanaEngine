@@ -54,18 +54,11 @@ core::Result<core::Json> HandleTuningPatch(WorldEditor& Editor, const TuningPatc
 }
 
 core::Result<core::Json> HandleTuningSave(EditorCommandRegistry& Commands, const TuningSaveParams& Params) {
-    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
-    const world::TuningSlot* const Slot = TargetRuntime.GetWorld().FindTuning(Params.Domain);
-    if (Slot == nullptr) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("no tuning domain '{}'", Params.Domain));
+    core::Result<std::string> Path = Commands.GetRuntime().SaveTuning(Params.Domain);
+    if (!Path) {
+        return core::Fail(std::move(Path).error());
     }
-    const std::string Path = world::TuningFilePath(*Slot);
-    if (core::Result<void> Saved =
-            world::SaveTuningFile(TargetRuntime.GetWorld(), Slot->Name, TargetRuntime.GetVfs(), Path);
-        !Saved) {
-        return core::Fail(std::move(Saved).error());
-    }
-    return core::Json{{"domain", Params.Domain}, {"path", Path}};
+    return core::Json{{"domain", Params.Domain}, {"path", *std::move(Path)}};
 }
 
 }  // namespace

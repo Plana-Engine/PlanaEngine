@@ -305,6 +305,14 @@ GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(
     return Slice;
 }
 
+std::optional<u32> GpuAssetCache::UploadIndices(std::span<const u32> Indices) {
+    ArenaRange Range;
+    if (!IsInitialized() || !Impl->IndexArena.Upload(*Impl->Device, std::as_bytes(Indices), Range)) {
+        return std::nullopt;
+    }
+    return Range.Offset;
+}
+
 void GpuAssetCache::MarkAllUnused() {
     if (IsInitialized()) {
         ++Impl->UseMark;
@@ -346,18 +354,8 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
         const CachedGpuMaterial& Material = Entry.second;
         if (IsKept(Entry.first, Material.LastUseMark)) {
             if (Material.Source != nullptr) {
-                for (const std::string* Path :
-                     {&Material.Source->AlbedoTexturePath,
-                      &Material.Source->NormalTexturePath,
-                      &Material.Source->OrmTexturePath,
-                      &Material.Source->EmissiveTexturePath,
-                      &Material.Source->CustomTexturePath,
-                      &Material.Source->RampTexturePath,
-                      &Material.Source->FaceSdfTexturePath,
-                      &Material.Source->MatCapTexturePath,
-                      &Material.Source->DetailNormalTexturePath,
-                      &Material.Source->ToonControlTexturePath}) {
-                    Keep(Impl->TexturesByPath, *Path);
+                for (const std::string& Path : Material.Source->TexturePaths.BySlot) {
+                    Keep(Impl->TexturesByPath, Path);
                 }
             }
             return false;
@@ -407,6 +405,10 @@ u32 GpuAssetCache::GetVertexCapacity() const noexcept {
 
 u64 GpuAssetCache::GetGeometryRevision() const noexcept {
     return Impl->VertexArena.GetRevision() + Impl->IndexArena.GetRevision();
+}
+
+u64 GpuAssetCache::GetContentRevision() const noexcept {
+    return Impl->ContentRevision;
 }
 
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {

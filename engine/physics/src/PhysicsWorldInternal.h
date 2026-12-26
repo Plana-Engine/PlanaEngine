@@ -115,6 +115,8 @@ struct CompiledPhysicsLayers {
     PhysicsLayerMap<u8> IndexByName{};
     std::array<u32, MaxPhysicsLayers> CollisionMasks{};
     u32 DefaultSensorDetectMask = 0;
+    // The default layer is wall and floor whatever the project's table says.
+    u32 WallMask = 1u << DefaultIndex;
 
     [[nodiscard]] static CompiledPhysicsLayers Compile(const PhysicsLayersTuningParams& Tuning);
 
@@ -308,13 +310,14 @@ struct TrackedBodyRecord {
     u8 LayerIndex = CompiledPhysicsLayers::DefaultIndex;
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
-    asset::MeshLease ShapeMesh{};
+    std::vector<asset::MeshLease> ShapeMeshes;
     ColliderComponent LastCollider{};
     AppliedBodySettings LastSettings{};
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
     bool KinematicMoving = false;
+    u64 StepsWhenAdded = 0;
 
     [[nodiscard]] BodyMotionKind MotionKind() const noexcept {
         return LastSettings.Body.MotionKind;
@@ -363,7 +366,7 @@ public:
 
 struct TrackedCharacterRecord {
     world::EntityId Entity{};
-    CharacterControllerComponent ActiveTuning{};
+    CharacterControllerComponent AppliedController{};
 
     JPH::Ref<JPH::CharacterVirtual> Character;
     JPH::RefConst<JPH::Shape> StandingShape;
@@ -379,7 +382,7 @@ struct TrackedCharacterRecord {
 struct TrackedRagdollRecord {
     world::EntityId Entity{};
     u32 GroupId = 1u;
-    RagdollComponent ActiveTuning{};
+    RagdollComponent AppliedRagdoll{};
     core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
     JPH::Ref<JPH::Ragdoll> RagdollInstance;
     std::array<RagdollLimbPose, RagdollLimbCount> LimbPoses{};
@@ -497,10 +500,12 @@ using CharacterStepWorld = world::SystemWorld<
         world::TransformComponent,
         CharacterControllerComponent,
         CharacterMoveInputComponent,
-        CharacterExternalControlComponent>,
-    world::Writes<CharacterControllerRuntimeComponent, RagdollRuntimeComponent>,
+        CharacterExternalControlComponent,
+        RagdollRuntimeComponent>,
+    world::Writes<CharacterControllerRuntimeComponent>,
     world::Sends<>,
-    world::Takes<CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+    world::
+        Takes<CharacterJumpRequest, CharacterLaunchRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 void StepCharacters(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,

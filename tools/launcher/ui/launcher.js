@@ -26,7 +26,19 @@ const FAILURES = {
 };
 
 // The programs with a picture (<name>.webp) and an icon (<name>_icon.webp) of their own; others show the Editor's.
-const PICTURED = ["editor", "first_person_sample", "showcase_material", "showcase_ui", "template_3d", "third_person_sample"];
+const PICTURED = [
+  "editor",
+  "first_person_sample",
+  "showcase_campfire",
+  "showcase_explosion",
+  "showcase_magic",
+  "showcase_material",
+  "showcase_smoke",
+  "showcase_ui",
+  "showcase_water",
+  "template_3d",
+  "third_person_sample",
+];
 
 const QUESTIONS = {
   remove: {

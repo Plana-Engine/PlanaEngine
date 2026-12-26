@@ -38,6 +38,7 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         ThirdPersonCameraRuntimeComponent,
         FirstPersonCameraComponent,
         FirstPersonCameraRuntimeComponent,
+        world::FollowLagRuntimeComponent,
         CameraShakeComponent,
         CameraShakeRuntimeComponent,
         PlayerComponent>,
@@ -74,8 +75,12 @@ template <typename RigComponent>
     if (PivotTick == nullptr) {
         return std::nullopt;
     }
-    const core::DVec3 PivotMovedM =
+    core::DVec3 PivotMovedM =
         world::BlendBetweenTicks(World, Time, PivotEntity, *PivotTick).Position.OffsetFrom(PivotTick->Position);
+    if (const auto* Lag = World.TryGet<world::FollowLagRuntimeComponent>(Camera)) {
+        PivotMovedM +=
+            core::DVec3{Lag->PreviousBehindM - Lag->BehindM} * (1.0 - std::max(Time.InterpolationAlpha, 0.0));
+    }
     const RigLook TickLook{.YawDeg = Run->OrbitYawDeg, .PitchDeg = Run->OrbitPitchDeg};
     const RigLook Look = TurnedBy(TickLook, PendingLookOf(World, *Rig), *Rig);
     const std::array Ignored{FindFollowedEntity(World, *Rig), PivotEntity};

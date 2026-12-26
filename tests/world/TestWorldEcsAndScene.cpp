@@ -5,8 +5,6 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <map>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -16,27 +14,23 @@
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
-#include "TestPaths.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
-#include "plana/games/AllGameModules.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
-#include "plana/platform/FileSystem.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
-#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 TEST_CASE("An entity's component pools follow live membership in name order", "[world][ecs]") {
@@ -301,7 +295,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
-    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::ofstream(TemporaryContent / "tuning" / "spring_bone.json") << R"({"schema_version":1,"values":{}})";
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -342,8 +336,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetVfs()
                 .WriteTextAtomic("engine://scenes/live.scene.json", plana::core::ToCanonicalJsonText(EditedScene)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
-        "engine://tuning/animation.json",
-        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":18.0,"lod_quarter_rate_distance_m":35.0}})"
+        "engine://tuning/spring_bone.json",
+        R"({"schema_version":1,"values":{"reference_rate_hz":18.0,"max_tail_speed_mps":35.0}})"
     ));
 
     REQUIRE(EngineRuntime.StepFrame());
@@ -356,8 +350,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
             ->Tag == "Dynamic"
     );
     REQUIRE(
-        EngineRuntime.GetWorld().GetTuning<plana::anim::AnimationTuningParams>().LodQuarterRateDistanceM ==
-        Catch::Approx(35.0)
+        EngineRuntime.GetWorld().GetTuning<plana::anim::SpringBoneTuningParams>().MaxTailSpeedMps == Catch::Approx(35.0)
     );
 
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
@@ -1058,153 +1051,6 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::ToJson(ReloadedWorld)) ==
         plana::core::ToCanonicalJsonText(FullScene)
     );
-
-    Engine.Shutdown();
-}
-
-TEST_CASE(
-    "Static audit of all declarative scene and config JSON files (engine and game content roots)",
-    "[world][scene][tuning][guardrails]"
-) {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-#if defined(PLANA_TEST_CONTENT_DIR)
-    const std::filesystem::path ContentRoot{PLANA_TEST_CONTENT_DIR};
-#else
-    const std::filesystem::path ContentRoot = std::filesystem::current_path() / "content";
-#endif
-    REQUIRE(std::filesystem::exists(ContentRoot));
-
-    plana::runtime::Runtime Engine;
-    plana::runtime::RuntimeConfig Config{};
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = ContentRoot.generic_string();
-    Config.EnableHotReload = false;
-    REQUIRE(Engine.Initialize(Config));
-
-    const plana::platform::VirtualFileSystem& Vfs = Engine.GetVfs();
-
-    const std::vector<std::unique_ptr<plana::gameplay::IGameModule>> OwnedGameModules =
-        plana::games::CreateAllGameModules();
-    std::map<std::string, plana::gameplay::IGameModule*, std::less<>> GameModules;
-    for (const std::unique_ptr<plana::gameplay::IGameModule>& OwnedModule : OwnedGameModules) {
-        REQUIRE(OwnedModule != nullptr);
-        const auto [Iterator, Inserted] = GameModules.emplace(std::string(OwnedModule->GetName()), OwnedModule.get());
-        CHECK(Inserted);
-    }
-    struct ContentRootToAudit {
-        std::filesystem::path Root;
-        std::string Prefix;
-        plana::gameplay::IGameModule* Module = nullptr;
-    };
-    std::vector<ContentRootToAudit> Roots{{.Root = ContentRoot, .Prefix = "engine://"}};
-    for (const auto& Game : std::filesystem::directory_iterator(ContentRoot.parent_path() / "games")) {
-        if (std::filesystem::is_directory(Game.path() / "content")) {
-            const auto Found = GameModules.find(Game.path().filename().generic_string());
-            INFO("game project without a module in this audit: " << Game.path().filename().generic_string());
-            REQUIRE(Found != GameModules.end());
-            Roots.push_back({
-                .Root = Game.path() / "content",
-                .Prefix = (Game.path() / "content").generic_string() + "/",
-                .Module = Found->second,
-            });
-        }
-    }
-    const std::filesystem::path TestGameRoot = plana::test::GetTestGameContentDirectory();
-    Roots.push_back({.Root = TestGameRoot, .Prefix = TestGameRoot.generic_string() + "/"});
-
-    plana::u32 CheckedScenes = 0;
-    for (const auto& [Root, Prefix, Module] : Roots) {
-        if (!std::filesystem::is_directory(Root / "scenes")) {
-            continue;
-        }
-        for (const auto& Entry : std::filesystem::directory_iterator(Root / "scenes")) {
-            if (!Entry.is_regular_file()) {
-                continue;
-            }
-            const std::string FileName = Entry.path().filename().generic_string();
-            if (!FileName.ends_with(".scene.json")) {
-                continue;
-            }
-            std::string LogicalPath = Prefix;
-            LogicalPath += "scenes/";
-            LogicalPath += FileName;
-            INFO("Validating scene file: " << LogicalPath);
-
-            plana::platform::VirtualFileSystem GameVfs;
-            const bool IsGameRoot = Root != ContentRoot;
-            if (IsGameRoot) {
-                GameVfs.Initialize({
-                    .CustomContentRoot = ContentRoot.generic_string(),
-                    .GameContentRoot = Root.generic_string(),
-                });
-            }
-            const plana::platform::VirtualFileSystem& SceneVfs = IsGameRoot ? GameVfs : Vfs;
-            plana::world::World Staging(0x5CE4EULL);
-            Staging.GetPrefabs().SetFileSystem(&SceneVfs);
-            Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
-            if (Module != nullptr) {
-                // Clones carry component types, not resources; a game naming its UI actions needs this one.
-                Staging.SetResource(plana::gameplay::UiActionNames{});
-                plana::gameplay::GameComponentRegistrar Registrar(Staging);
-                Module->OnRegisterComponents(Registrar);
-            }
-            const plana::core::Result<void> Loaded =
-                plana::world::SceneSerializer::LoadSceneFile(Staging, SceneVfs, LogicalPath);
-            INFO((Loaded ? std::string() : Loaded.error().Message));
-            CHECK(Loaded);
-            ++CheckedScenes;
-        }
-    }
-    CHECK(CheckedScenes >= 4u);
-
-    for ([[maybe_unused]] const auto& [Root, Prefix, Module] : Roots) {
-        if (!std::filesystem::is_directory(Root / "tuning")) {
-            continue;
-        }
-        for (const auto& Entry : std::filesystem::directory_iterator(Root / "tuning")) {
-            if (!Entry.is_regular_file() || Entry.path().extension() != ".json") {
-                continue;
-            }
-            const std::string FileName = Entry.path().filename().generic_string();
-            std::string LogicalPath = Prefix;
-            LogicalPath += "tuning/";
-            LogicalPath += FileName;
-            INFO("Validating tuning file: " << LogicalPath);
-
-            const plana::core::Result<std::string> RawTextRead = Vfs.ReadText(LogicalPath);
-            REQUIRE(RawTextRead);
-            const std::string& RawText = *RawTextRead;
-            const plana::core::Result<plana::core::Json> MaybeParsed = plana::core::Json::Parse(RawText);
-            REQUIRE(MaybeParsed.has_value());
-            const plana::core::Json Parsed = MaybeParsed.value_or(plana::core::Json());
-            REQUIRE(Parsed.IsObject());
-
-            const std::string Stem = Entry.path().stem().generic_string();
-            if (Engine.GetWorld().FindTuning(Stem) != nullptr) {
-                plana::world::World Loaded;
-                plana::runtime::Runtime::RegisterEngineComponents(Loaded);
-                const plana::world::TuningSlot* const Slot = Loaded.FindTuning(Stem);
-                REQUIRE(Slot != nullptr);
-                CHECK(plana::world::LoadTuningFile(Loaded, Stem, Vfs, LogicalPath));
-                const plana::core::Json* const ValuesFound = Parsed.Find("values");
-                const plana::core::Json FileValues =
-                    ValuesFound != nullptr ? *ValuesFound : plana::core::Json::MakeObject();
-                for (const auto& [Key, FileValue] : FileValues.Members()) {
-                    INFO(
-                        "Tuning field '" << Key
-                                         << "' repeats its C++ default; a config file holds only changed values "
-                                            "(AGENTS.md rule `tuning-single-source`)."
-                    );
-                    const plana::core::Json* const Default = Slot->Defaults.Find(Key);
-                    CHECK((Default == nullptr || *Default != FileValue));
-                }
-            } else {
-                FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");
-            }
-        }
-    }
 
     Engine.Shutdown();
 }

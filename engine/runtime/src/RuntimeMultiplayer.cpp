@@ -117,23 +117,23 @@ void WarnAboutUnsharedCharacters(const world::World& TargetWorld, std::set<core:
 
 }  // namespace
 
-net::NetSessionConfig Runtime::MakeNetSessionConfig(u32 MaxPlayers) const {
+net::NetSessionConfig Runtime::Impl::MakeNetSessionConfig(u32 MaxPlayers) const {
     return net::NetSessionConfig{
-        .GameName = Self->GameModule != nullptr ? std::string(Self->GameModule->GetName()) : std::string{},
-        .TickHz = Self->Config.Project.FixedTickHz,
+        .GameName = GameModule != nullptr ? std::string(GameModule->GetName()) : std::string{},
+        .TickHz = Config.Project.FixedTickHz,
         .MaxPlayers = MaxPlayers,
     };
 }
 
-std::vector<core::PersonId> Runtime::ListPeopleHere() const {
-    return {Self->LocalPersons.begin(), Self->LocalPersons.begin() + Self->LocalPlayers};
+std::vector<core::PersonId> Runtime::Impl::ListPeopleHere() const {
+    return {LocalPersons.begin(), LocalPersons.begin() + LocalPlayers};
 }
 
-core::Result<void> Runtime::CheckMultiplayerCanStart() const {
-    if (Self->Replay.IsRunning()) {
+core::Result<void> Runtime::Impl::CheckMultiplayerCanStart() const {
+    if (Replay.IsRunning()) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it first");
     }
-    if (Self->Multiplayer.Session != nullptr) {
+    if (Multiplayer.Session != nullptr) {
         return core::Fail(core::ErrorCode::Refused, "already in a multiplayer game; leave it first");
     }
     return {};
@@ -155,15 +155,15 @@ core::Result<u16> Runtime::HostGame(u16 Port, std::optional<u32> MaxPlayers) {
 }
 
 core::Result<void> Runtime::HostGameOver(std::unique_ptr<net::INetTransport> Transport, u32 MaxPlayers) {
-    if (core::Result<void> Free = CheckMultiplayerCanStart(); !Free) {
+    if (core::Result<void> Free = Self->CheckMultiplayerCanStart(); !Free) {
         return Free;
     }
     Self->Multiplayer.Session =
-        net::NetSession::Host(std::move(Transport), MakeNetSessionConfig(MaxPlayers), ListPeopleHere());
+        net::NetSession::Host(std::move(Transport), Self->MakeNetSessionConfig(MaxPlayers), Self->ListPeopleHere());
     if (const std::string Scene = GetLoadedScenePath(); !Scene.empty()) {
         Self->Multiplayer.Session->EnterScene(Self->ActiveWorld, Scene);
     }
-    PublishMultiplayerState({});
+    Self->PublishMultiplayerState({});
     return {};
 }
 
@@ -184,19 +184,19 @@ core::Result<void> Runtime::JoinGame(std::string_view Address) {
 }
 
 core::Result<void> Runtime::JoinGameOver(std::unique_ptr<net::INetTransport> Transport, const net::NetAddress& Host) {
-    if (core::Result<void> Free = CheckMultiplayerCanStart(); !Free) {
+    if (core::Result<void> Free = Self->CheckMultiplayerCanStart(); !Free) {
         return Free;
     }
     Self->Multiplayer.Session =
-        net::NetSession::Join(std::move(Transport), Host, MakeNetSessionConfig(0u), ListPeopleHere());
-    PublishMultiplayerState({});
+        net::NetSession::Join(std::move(Transport), Host, Self->MakeNetSessionConfig(0u), Self->ListPeopleHere());
+    Self->PublishMultiplayerState({});
     return {};
 }
 
 void Runtime::LeaveGame() {
     if (Self->Multiplayer.Session != nullptr) {
         Self->Multiplayer.Session->Close(net::NetCloseReason::Left);
-        EndMultiplayer();
+        Self->EndMultiplayer();
     }
 }
 
@@ -205,10 +205,10 @@ bool Runtime::IsInMultiplayerGame() const noexcept {
 }
 
 // What was shared goes on as a game of this machine alone.
-void Runtime::EndMultiplayer() {
-    const net::NetCloseReason Reason = Self->Multiplayer.Session->GetCloseReason();
-    Self->Multiplayer = {};
-    world::World& Active = Self->ActiveWorld;
+void Runtime::Impl::EndMultiplayer() {
+    const net::NetCloseReason Reason = Multiplayer.Session->GetCloseReason();
+    Multiplayer = {};
+    world::World& Active = ActiveWorld;
     Active.SetLocalPeer(world::HostPeer);
     Active.Each<world::ReplicatedComponent>([](world::EntityId, world::ReplicatedComponent& Shared) {
         Shared.OwnerPeer = world::HostPeer;
@@ -217,15 +217,15 @@ void Runtime::EndMultiplayer() {
     for (const core::PersonId& Person : ListPeopleHere()) {
         OnlyHere.push_back({.Person = Person, .Peer = world::HostPeer});
     }
-    SyncPlayers(Active, OnlyHere, Self->LocalPersons);
+    SyncPlayers(Active, OnlyHere, LocalPersons);
     PublishMultiplayerState(core::StringId::FromText(core::EnumName(Reason)));
     PLANA_LOG_INFO("The multiplayer game ended: {}", core::EnumName(Reason));
 }
 
-void Runtime::PublishMultiplayerState(core::StringId EndReason) {
+void Runtime::Impl::PublishMultiplayerState(core::StringId EndReason) {
     using enum gameplay::MultiplayerState;
     gameplay::MultiplayerResource Shown{.EndReason = EndReason};
-    if (const auto* const Session = Self->Multiplayer.Session.get(); Session != nullptr) {
+    if (const auto* const Session = Multiplayer.Session.get(); Session != nullptr) {
         switch (Session->GetState()) {
             case net::NetSessionState::Connecting:
                 Shown.State = Connecting;
@@ -240,16 +240,16 @@ void Runtime::PublishMultiplayerState(core::StringId EndReason) {
                 break;
         }
     }
-    Self->ActiveWorld.SetResource(Shown);
+    ActiveWorld.SetResource(Shown);
 }
 
-void Runtime::ReceiveMultiplayer(f64 FrameDeltaSec) {
-    Impl::MultiplayerGame& Game = Self->Multiplayer;
+void Runtime::Impl::ReceiveMultiplayer(f64 FrameDeltaSec) {
+    MultiplayerGame& Game = Multiplayer;
     if (Game.Session == nullptr) {
         return;
     }
     Game.ClockSec += FrameDeltaSec;
-    Game.Session->Receive(Self->ActiveWorld, Game.ClockSec);
+    Game.Session->Receive(ActiveWorld, Game.ClockSec);
     if (Game.Session->GetState() == net::NetSessionState::Closed) {
         EndMultiplayer();
         return;
@@ -260,93 +260,93 @@ void Runtime::ReceiveMultiplayer(f64 FrameDeltaSec) {
             RefuseHostScene();
             return;
         }
-        Self->ActiveWorld.SetLocalPeer(Game.Session->GetLocalPeer());
+        ActiveWorld.SetLocalPeer(Game.Session->GetLocalPeer());
         Game.SceneOnTheWay = true;
-        Self->SceneLoad.Request = gameplay::SceneLoadRequest{.Path = core::ScenePath(core::PathText{*Scene})};
+        SceneLoad.Request = gameplay::SceneLoadRequest{.Path = core::ScenePath(core::PathText{*Scene})};
     }
     PublishMultiplayerState({});
 }
 
-void Runtime::SendMultiplayer() {
-    if (Self->Multiplayer.Session != nullptr) {
-        Self->Multiplayer.Session->Send(Self->Multiplayer.ClockSec);
+void Runtime::Impl::SendMultiplayer() {
+    if (Multiplayer.Session != nullptr) {
+        Multiplayer.Session->Send(Multiplayer.ClockSec);
     }
 }
 
-void Runtime::BeginMultiplayerTick() {
-    Impl::MultiplayerGame& Game = Self->Multiplayer;
+void Runtime::Impl::BeginMultiplayerTick() {
+    MultiplayerGame& Game = Multiplayer;
     if (Game.Session == nullptr || Game.Session->GetState() != net::NetSessionState::Playing) {
         return;
     }
     if (Game.Session->IsHost()) {
         Game.Session->SetPeopleHere(ListPeopleHere());
     }
-    Game.Session->BeginTick(Self->ActiveWorld);
-    SyncPlayers(Self->ActiveWorld, Game.Session->GetPlayers(), Self->LocalPersons);
+    Game.Session->BeginTick(ActiveWorld);
+    SyncPlayers(ActiveWorld, Game.Session->GetPlayers(), LocalPersons);
 }
 
-void Runtime::EndMultiplayerTick() {
-    Impl::MultiplayerGame& Game = Self->Multiplayer;
+void Runtime::Impl::EndMultiplayerTick() {
+    MultiplayerGame& Game = Multiplayer;
     if (Game.Session == nullptr || Game.Session->GetState() != net::NetSessionState::Playing) {
         return;
     }
     if (Game.Session->IsHost()) {
-        GiveControlledToPlayers(Self->ActiveWorld, Game.Session->GetPlayers(), Game.SteeredByPlayers);
+        GiveControlledToPlayers(ActiveWorld, Game.Session->GetPlayers(), Game.SteeredByPlayers);
         if (Game.Session->GetPlayers().size() > 1u) {
-            WarnAboutUnsharedCharacters(Self->ActiveWorld, Game.WarnedNotReplicated);
+            WarnAboutUnsharedCharacters(ActiveWorld, Game.WarnedNotReplicated);
         }
     }
-    Game.Session->EndTick(Self->ActiveWorld);
+    Game.Session->EndTick(ActiveWorld);
 }
 
-void Runtime::EnterMultiplayerScene(std::string_view LogicalPath) {
-    Impl::MultiplayerGame& Game = Self->Multiplayer;
+void Runtime::Impl::EnterMultiplayerScene(std::string_view LogicalPath) {
+    MultiplayerGame& Game = Multiplayer;
     if (Game.Session == nullptr) {
         return;
     }
     if (Game.Session->IsHost() || std::exchange(Game.SceneOnTheWay, false)) {
         Game.SteeredByPlayers.clear();
-        Game.Session->EnterScene(Self->ActiveWorld, std::string(LogicalPath));
+        Game.Session->EnterScene(ActiveWorld, std::string(LogicalPath));
     } else if (Game.Session->GetState() == net::NetSessionState::Playing) {
         PLANA_LOG_WARN("Another scene than the host's was opened, so this machine leaves the multiplayer game");
-        LeaveGame();
+        Owner.LeaveGame();
     }
 }
 
-void Runtime::RefuseHostScene() {
-    Self->Multiplayer.Session->Close(net::NetCloseReason::DifferentVersion);
+void Runtime::Impl::RefuseHostScene() {
+    Multiplayer.Session->Close(net::NetCloseReason::DifferentVersion);
     EndMultiplayer();
 }
 
-void Runtime::TakeMultiplayerRequests() {
-    world::World& Source = Self->ActiveWorld;
+void Runtime::Impl::TakeMultiplayerRequests() {
+    world::World& Source = ActiveWorld;
     const auto Leave = Source.TakeLastRequest<gameplay::LeaveGameRequest>();
     const auto Host = Source.TakeLastRequest<gameplay::HostGameRequest>();
     const auto Join = Source.TakeLastRequest<gameplay::JoinGameRequest>();
-    if (Self->Replay.IsRunning()) {
+    if (Replay.IsRunning()) {
         return;
     }
     if (Leave) {
-        LeaveGame();
+        Owner.LeaveGame();
     }
     if (Host) {
         const core::Result<u16> Hosted = Host->Port <= std::numeric_limits<u16>::max()
-            ? HostGame(static_cast<u16>(Host->Port), Host->MaxPlayers)
+            ? Owner.HostGame(static_cast<u16>(Host->Port), Host->MaxPlayers)
             : core::Fail(core::ErrorCode::InvalidData, std::format("there is no UDP port {}", Host->Port));
         if (!Hosted) {
             PLANA_LOG_ERROR("HostGameRequest failed: {}", Hosted.error().Message);
         }
     }
     if (Join) {
-        if (const core::Result<void> Joined = JoinGame(Join->Address); !Joined) {
+        if (const core::Result<void> Joined = Owner.JoinGame(Join->Address); !Joined) {
             PLANA_LOG_ERROR("JoinGameRequest failed: {}", Joined.error().Message);
         }
     }
 }
 
 // The host's decision: what a rule that runs on every machine asks for here is dropped.
-void Runtime::DropRequestsOnlyTheHostMayMake() {
-    world::World& Source = Self->ActiveWorld;
+void Runtime::Impl::DropRequestsOnlyTheHostMayMake() {
+    world::World& Source = ActiveWorld;
     if (Source.IsHost()) {
         return;
     }

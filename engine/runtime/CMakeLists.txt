@@ -24,7 +24,7 @@ add_library(plana_runtime STATIC
     src/RuntimeKeyframes.cpp
     src/RuntimeMultiplayer.cpp
     src/RuntimeSequencePreview.cpp
-    src/RuntimeParticles.cpp
+    src/ParticleEffectEdits.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp
