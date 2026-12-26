@@ -310,13 +310,10 @@ void MeasureHanging(const std::vector<i32>& StrandOfJoint, Point& InOut) {
     return Skin;
 }
 
-struct Binding {
-    f32 DistanceM = std::numeric_limits<f32>::max();
-    asset::SkinnedVertexBinary Skin{};
-};
+}  // namespace
 
-[[nodiscard]] Binding BindToNearest(const asset::ClothAssetData& Cloth, const core::Vec3& PlaceM, u32 FirstJoint) {
-    Binding Nearest;
+ClothBinding BindToCloth(const asset::ClothAssetData& Cloth, const core::Vec3& PlaceM, u32 FirstClothJoint) {
+    ClothBinding Nearest{.DistanceM = std::numeric_limits<f32>::max()};
     for (usize First = 0; First < Cloth.Indices.size(); First += 3) {
         const Triangle Corners{Cloth.Indices[First], Cloth.Indices[First + 1], Cloth.Indices[First + 2]};
         const core::Vec3 A = ToVec3(Cloth.Vertices[Corners[0]].PositionM);
@@ -326,12 +323,16 @@ struct Binding {
         const f32 DistanceM = glm::distance(PlaceM, A * Weights.x + B * Weights.y + C * Weights.z);
         if (DistanceM < Nearest.DistanceM) {
             Nearest.DistanceM = DistanceM;
-            Nearest.Skin =
-                BindToTriangle({FirstJoint + Corners[0], FirstJoint + Corners[1], FirstJoint + Corners[2]}, Weights);
+            Nearest.Skin = BindToTriangle(
+                {FirstClothJoint + Corners[0], FirstClothJoint + Corners[1], FirstClothJoint + Corners[2]},
+                Weights
+            );
         }
     }
     return Nearest;
 }
+
+namespace {
 
 [[nodiscard]] asset::ClothAssetData BuildCloth(
     const Surface& Joined,
@@ -409,7 +410,7 @@ asset::ClothAssetData CookCloth(
         if (Joined.Points[At].HangingShare <= TouchedShare) {
             continue;
         }
-        const Binding Nearest = BindToNearest(Cloth, Joined.Points[At].PositionM, FirstJoint);
+        const ClothBinding Nearest = BindToCloth(Cloth, Joined.Points[At].PositionM, FirstJoint);
         if (ClothPieces.contains(PieceOfPoint[At]) || Nearest.DistanceM < TrimDistanceM) {
             SkinOfPoint[At] = Nearest.Skin;
         }

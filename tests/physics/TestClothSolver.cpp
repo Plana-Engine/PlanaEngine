@@ -44,11 +44,14 @@ struct Worn {
         return core::Vec3{Matrices[Vertex] * core::Vec4{Bind[0], Bind[1], Bind[2], 1.0f}};
     }
 
-    [[nodiscard]] core::Vec3 MiddleOfHemM() const {
+    // The middle of the part of the hem that is on this side of the body.
+    [[nodiscard]] core::Vec3 HemM(const core::Vec3& Side) const {
         core::Vec3 SumM{0.0f};
         f32 Count = 0.0f;
         for (usize Vertex = 0; Vertex < Matrices.size(); ++Vertex) {
-            if (Skeleton->Cloth.Vertices[Vertex].PositionM[1] < test::Skirt::HemM + 0.01f) {
+            const std::array<f32, 3>& Bind = Skeleton->Cloth.Vertices[Vertex].PositionM;
+            const f32 Out = glm::dot(core::Vec3{Bind[0], 0.0f, Bind[2]}, Side);
+            if (Bind[1] < test::Skirt::HemM + 0.01f && Out > test::Skirt::RadiusM * 0.5f) {
                 SumM += PlaceM(Vertex);
                 Count += 1.0f;
             }
@@ -76,19 +79,25 @@ TEST_CASE("Cloth keeps its shape without a force and hangs below what it is sewn
             CHECK(Cloth.PlaceM(Vertex).y == Catch::Approx(test::Skirt::TopM).margin(1e-4));
         }
     }
-    CHECK(Cloth.MiddleOfHemM().y == Catch::Approx(test::Skirt::HemM).margin(0.03));
+    CHECK(Cloth.HemM(core::Axis::Right).y == Catch::Approx(test::Skirt::HemM).margin(0.03));
 }
 
-TEST_CASE("Cloth trails behind a body that moves off and flies with the wind", "[physics][cloth]") {
+TEST_CASE(
+    "Cloth trails behind a body that moves off and flies with the wind, but not into the body",
+    "[physics][cloth]"
+) {
     Worn Cloth;
     const physics::ClothSolver Solver(Cloth.Skeleton, {});
     Cloth.Step(Solver, {}, 30);
+    const f32 BehindM = Cloth.HemM(-core::Axis::Right).x;
+    const f32 AheadM = Cloth.HemM(core::Axis::Right).x;
     Cloth.Step(Solver, {.EntityMoveM = core::Vec3{0.05f, 0.0f, 0.0f}}, 20);
-    CHECK(Cloth.MiddleOfHemM().x < -0.02f);
+    CHECK(Cloth.HemM(-core::Axis::Right).x < BehindM - 0.003f);
+    CHECK(Cloth.HemM(core::Axis::Right).x > AheadM - 0.02f);
 
     Worn InWind;
-    InWind.Step(Solver, {.WindMps = core::Vec3{0.0f, 0.0f, 4.0f}}, 60);
-    CHECK(InWind.MiddleOfHemM().z > 0.02f);
+    InWind.Step(Solver, {.WindMps = core::Vec3{4.0f, 0.0f, 0.0f}}, 60);
+    CHECK(InWind.HemM(core::Axis::Right).x > AheadM + 0.008f);
 }
 
 TEST_CASE("A leg pushes the cloth out of its way", "[physics][cloth]") {

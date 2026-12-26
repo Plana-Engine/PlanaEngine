@@ -23,6 +23,7 @@ add_library(plana_cooker_lib STATIC
     src/BodyShapes.cpp
     src/CapsuleFit.cpp
     src/ClothCooker.cpp
+    src/ClothSplit.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
     src/FbxAnimations.cpp
