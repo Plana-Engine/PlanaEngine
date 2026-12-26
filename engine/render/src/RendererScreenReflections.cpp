@@ -111,7 +111,7 @@ void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F) {
             Builder.WriteOverDepth(*F.ReflectionDepth);
             Builder.WriteOverColor(Targets.PrepassNormalRoughness);
             PbrPushConstants Push = ReadPbrGeometry(F, Builder);
-            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            Push.PassFlags = PassFlagNoSceneDepth;
             return Push;
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {

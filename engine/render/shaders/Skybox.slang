@@ -91,7 +91,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     if (Push.ShowsSunDisc != 0u && Globals.SkyTableBindless != 0xFFFFFFFFu) {
         Out.Color.rgb += SunDisc(Globals, RayDirection) * (CloudOpening * (1.0 - Globals.CloudSunlightAndCover.w));
     }
-    if (VisualizationModeHidesSky(Globals.VisualizationMode)) {
+    if (VisualizationModeHidesSky(Globals.ViewMode)) {
         Out.Color = float4(0.0, 0.0, 0.0, 1.0);
     }
     Out.Velocity = Velocity;

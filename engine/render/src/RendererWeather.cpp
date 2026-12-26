@@ -176,20 +176,8 @@ void Renderer::ImplState::AddSkyCoverPass(const FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
             PassCommand.SetSceneViewport(SkyCoverTexels, SkyCoverTexels);
-            DrawIndirectBucket(
-                PassCommand,
-                F,
-                Pipelines.CsmShadowDepthOnlyPipeline,
-                Push,
-                interop::IndirectBucketSkyCover
-            );
-            DrawIndirectBucket(
-                PassCommand,
-                F,
-                Pipelines.CsmShadowPipeline,
-                Push,
-                interop::IndirectBucketFragmentSkyCover
-            );
+            DrawIndirectBucket(PassCommand, F, Pipelines.CsmShadowDepthOnlyPipeline, Push, IndirectBucketSkyCover);
+            DrawIndirectBucket(PassCommand, F, Pipelines.CsmShadowPipeline, Push, IndirectBucketFragmentSkyCover);
         }
     );
 }

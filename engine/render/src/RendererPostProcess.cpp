@@ -316,7 +316,7 @@ void Renderer::ImplState::AddBloomChainPasses(
             if (AddSource != nullptr) {
                 Push.AddTextureBindless = Builder.ReadTexture(*AddSource);
             }
-            if (Push.Mode == 0u) {
+            if (Push.Step == BloomStep::Prefilter) {
                 Push.ExposureBufferBindless = Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
             }
             Builder.WriteOverColor(Target);
@@ -325,7 +325,7 @@ void Renderer::ImplState::AddBloomChainPasses(
     };
 
     BloomPushConstants Prefilter{};
-    Prefilter.Mode = 0u;
+    Prefilter.Step = BloomStep::Prefilter;
     Prefilter.SourceTexelSize = F.InverseViewSize;
     Prefilter.Threshold = Run.Threshold;
     Prefilter.SoftKnee = Run.SoftKnee;
@@ -333,7 +333,7 @@ void Renderer::ImplState::AddBloomChainPasses(
 
     for (u32 Level = 1; Level < Frame.LevelsUsed; ++Level) {
         BloomPushConstants Down{};
-        Down.Mode = 1u;
+        Down.Step = BloomStep::Downsample;
         Down.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Chain.MipSize[Level - 1u];
         AddChainPass(
             Prefix + "DownsamplePass_" + std::to_string(Level),
@@ -350,7 +350,7 @@ void Renderer::ImplState::AddBloomChainPasses(
         const u32 Level = Frame.LevelsUsed - 1u - Step;
         const bool SourceIsDeepestDown = (Step == 1u);
         BloomPushConstants Up{};
-        Up.Mode = 2u;
+        Up.Step = BloomStep::Upsample;
         Up.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Chain.MipSize[Level + 1u];
         Up.Scatter = Run.Scatter;
         AddChainPass(

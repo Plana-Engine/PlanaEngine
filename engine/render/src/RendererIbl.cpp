@@ -6,14 +6,6 @@ namespace plana::render {
 
 namespace {
 
-// Matches the Mode of IblBake.slang.
-enum class IblBakeMode : u32 {
-    Sky,
-    Irradiance,
-    Prefilter,
-    BrdfLut,
-};
-
 SkyCubeSizes GradientSkyCubes(u32 Resolution) {
     const u32 SkyDimension = std::clamp(Resolution, 64u, 1024u);
     return {
@@ -182,7 +174,7 @@ IblBakePushConstants MakeSkyLightPush(
     const IblBakeInputs& Inputs
 ) {
     IblBakePushConstants Push{};
-    Push.Mode = static_cast<u32>(Mode);
+    Push.Mode = Mode;
     Push.SourceCubeBindless = Cubes.Sky.BindlessIndex;
     Push.SampleCount = Inputs.SampleCount;
     Push.PanoramaCubeDimension = Inputs.HasSkyTexture() ? Inputs.CubeSizes.SkyDimension : 0u;
@@ -343,7 +335,6 @@ GpuClouds Renderer::ImplState::MakeClouds(
     }
     const RenderSkyAtmosphereSettings& Atmosphere = *Environment.SkyAtmosphere;
     const core::WorldPosition64& Camera = ActiveScene.Camera.WorldOrigin;
-    static_assert(CloudTileKm * 1000u == interop::CloudPatternPeriodM);
     // The pattern moves with the wind, so the camera moves against it.
     const auto PlaceInPattern = [](f64 CameraM, f32 TravelM) {
         const f64 Tiles = (CameraM - static_cast<f64>(TravelM)) * 0.001 / static_cast<f64>(CloudTileKm);
@@ -430,7 +421,7 @@ void Renderer::ImplState::BakeSkyTables(
 
 void Renderer::ImplState::BakeSkyCube(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs) {
     IblBakePushConstants Push{};
-    Push.Mode = static_cast<u32>(IblBakeMode::Sky);
+    Push.Mode = IblBakeMode::Sky;
     Push.SunDirectionAndRoughness = core::Vec4{Inputs.DirectionToSun, 0.0f};
     Push.SunLit = Inputs.SunLit ? 1u : 0u;
     Push.ZenithColor = core::Vec4{Inputs.SkyZenithColor, 1.0f};
@@ -497,7 +488,7 @@ void Renderer::ImplState::BakePrefilteredMip(
 
 void Renderer::ImplState::BakeBrdfLut(rhi::CommandList& Command) {
     IblBakePushConstants Push{};
-    Push.Mode = static_cast<u32>(IblBakeMode::BrdfLut);
+    Push.Mode = IblBakeMode::BrdfLut;
     Push.SampleCount = 128;
     const rhi::TextureHandle Lut = Ibl.BrdfLut.Texture;
     Command.TextureTransition(Lut, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);

@@ -362,7 +362,7 @@ TEST_CASE("A deformed character moves on the screen from its previous pose", "[r
     const core::WorldPosition64 Center{0.0, 0.0, 0.0};
     const auto MakeScene = [] {
         render::RenderScene Scene = ColumnStage::MakeScene();
-        Scene.PostProcess.VisualizationMode = static_cast<u32>(render::VisualizationMode::MotionVectors);
+        Scene.PostProcess.VisualizationMode = render::VisualizationMode::MotionVectors;
         return Scene;
     };
     render::RenderScene Moving = MakeScene();

@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "RendererGpuTypes.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
@@ -21,7 +22,6 @@
 #include "plana/render/ProbeGiPlan.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
-#include "plana/render/ShaderInterop.h"
 #include "plana/rhi/Device.h"
 
 using namespace plana;
@@ -173,7 +173,7 @@ TEST_CASE("GI volume layout puts a probe in the middle of each cell of about the
     CHECK(Thin.ProbeSpacingM.x == Catch::Approx(0.1f));
     CHECK(Thin.ProbeCounts[1] == 2u);
     CHECK(Thin.ProbeSpacingM.y == Catch::Approx(render::MinGiCellSizeM));
-    CHECK(Thin.ProbeCounts[2] == render::interop::GiMaxProbesPerAxis);
+    CHECK(Thin.ProbeCounts[2] == render::GiMaxProbesPerAxis);
 }
 
 TEST_CASE("GI volumes are used smallest first within the volume and probe budgets", "[render][gi]") {
@@ -189,8 +189,8 @@ TEST_CASE("GI volumes are used smallest first within the volume and probe budget
     const std::vector<u32> WithHuge = render::SelectGiVolumes(Volumes);
     CHECK(WithHuge == std::vector<u32>{2u, 4u, 3u, 1u});
 
-    std::vector<render::RenderGiVolume> Many(render::interop::GiMaxVolumes + 3u, MakeVolume(9u, core::Vec3{1.0f}));
-    CHECK(render::SelectGiVolumes(Many).size() == render::interop::GiMaxVolumes);
+    std::vector<render::RenderGiVolume> Many(render::GiMaxVolumes + 3u, MakeVolume(9u, core::Vec3{1.0f}));
+    CHECK(render::SelectGiVolumes(Many).size() == render::GiMaxVolumes);
 }
 
 TEST_CASE("GI rays per probe round to whole trace groups within the limit", "[render][gi]") {
@@ -198,7 +198,7 @@ TEST_CASE("GI rays per probe round to whole trace groups within the limit", "[re
     CHECK(render::RoundGiRaysPerProbe(128u) == 128u);
     CHECK(render::RoundGiRaysPerProbe(143u) == 128u);
     CHECK(render::RoundGiRaysPerProbe(144u) == 160u);
-    CHECK(render::RoundGiRaysPerProbe(5000u) == render::interop::GiMaxRaysPerProbe);
+    CHECK(render::RoundGiRaysPerProbe(5000u) == render::GiMaxRaysPerProbe);
 }
 
 TEST_CASE("GI probe updates walk round every probe and wrap", "[render][gi]") {
@@ -709,7 +709,7 @@ TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[r
     };
     const double Default = CeilingWithRays(128u);
     const double Fewest = CeilingWithRays(32u);
-    const double Most = CeilingWithRays(render::interop::GiMaxRaysPerProbe);
+    const double Most = CeilingWithRays(render::GiMaxRaysPerProbe);
     INFO("ceiling luma with 32 rays=" << Fewest << ", 128=" << Default << ", 256=" << Most);
     CHECK(Default > 0.05);
     CHECK(std::abs(Fewest - Default) < Default * 0.15);

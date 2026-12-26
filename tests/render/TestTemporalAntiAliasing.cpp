@@ -4,13 +4,13 @@
 #include <cmath>
 #include <vector>
 
+#include "RendererGpuTypes.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "plana/core/Math.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
-#include "plana/render/ShaderInterop.h"
 
 using namespace plana;
 
@@ -36,7 +36,7 @@ constexpr f32 VerticalFovRadians = 1.0f;
     Scene.Camera.AspectRatio = static_cast<f32>(ImageWidth) / static_cast<f32>(ImageHeight);
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
     Scene.PostProcess.AutoExposureEnabled = false;
-    Scene.PostProcess.VisualizationMode = static_cast<u32>(render::VisualizationMode::BaseColor);
+    Scene.PostProcess.VisualizationMode = render::VisualizationMode::BaseColor;
 
     render::RenderObject Wall{};
     Wall.MeshKind = render::RenderMeshKind::Box;
@@ -109,8 +109,7 @@ struct StripeView {
     render::RenderObject& Wall = Scene.Objects[0];
     Wall.UseBindlessChecker = true;
     Wall.TintColor = core::Vec4{1.0f};
-    Wall.UvScale =
-        core::Vec2{Wall.Scale.x / (SquarePixels * PixelSizeOnWallM() * render::interop::CheckerSquaresPerUv)};
+    Wall.UvScale = core::Vec2{Wall.Scale.x / (SquarePixels * PixelSizeOnWallM() * render::CheckerSquaresPerUv)};
     for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
         TargetRenderer.SetRenderScene(Scene);
         REQUIRE(TargetRenderer.RenderFrame(true));

@@ -45,7 +45,7 @@ bool Renderer::ImplState::EnsureInstanceAndIndirectCapacity(usize NeededInstance
             !FrameBuffers.IndirectBuffers[Slot].Create(
                 RhiDevice,
                 rhi::BufferDescription{
-                    .SizeBytes = NewCap * interop::IndirectBucketCount * sizeof(rhi::DrawIndexedIndirectCommand),
+                    .SizeBytes = NewCap * IndirectBucketCount * sizeof(rhi::DrawIndexedIndirectCommand),
                     .Usage =
                         rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::ShaderDeviceAddress,
                     .Memory = rhi::MemoryUsage::GpuOnly,

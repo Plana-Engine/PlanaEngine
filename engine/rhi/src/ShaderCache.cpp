@@ -75,19 +75,19 @@ u64 HashText(std::string_view Text) noexcept {
 
 std::filesystem::path EntryPath(
     const std::filesystem::path& Directory,
-    const ShaderCompileOptions& Request,
+    const ShaderCompileOptions& Options,
     std::string_view SlangBuildTag
 ) {
     std::string Key = std::format(
         "{}\n{}\n{}\n{}\n{}\n{}\n",
         SlangBuildTag,
-        Request.ModuleName,
-        Request.SourcePath,
-        Request.EntryPoint,
-        core::EnumName(Request.Stage),
-        Request.SourcePath.empty() ? std::to_string(HashText(Request.SourceCode)) : std::string{}
+        Options.ModuleName,
+        Options.SourcePath,
+        Options.EntryPoint,
+        core::EnumName(Options.Stage),
+        Options.SourcePath.empty() ? std::to_string(HashText(Options.SourceCode)) : std::string{}
     );
-    for (const std::string& SearchPath : Request.SearchPaths) {
+    for (const std::string& SearchPath : Options.SearchPaths) {
         Key += SearchPath;
         Key += '\n';
     }

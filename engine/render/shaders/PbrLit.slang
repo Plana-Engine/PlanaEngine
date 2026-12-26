@@ -5,12 +5,6 @@ import MeshPlacement;
 import SeaShore;
 import SurfaceMaterial;
 
-static const uint PassFlagSeeThrough = 1u;
-static const uint PassFlagNoSceneDepth = 2u;
-static const uint PassFlagNoScreenSpaceTextures = 4u;
-static const uint PassFlagWireframe = 8u;
-static const uint PassFlagApplyFog = 16u;
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
@@ -36,8 +30,8 @@ static const uint PassFlagApplyFog = 16u;
 [vk::constant_id(0)]
 const bool HasDebugViews = false;
 
-uint ActiveVisualizationMode(GpuSceneGlobals Globals) {
-    return HasDebugViews ? Globals.VisualizationMode : VisualizationModeLit;
+VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
+    return HasDebugViews ? Globals.ViewMode : VisualizationMode::Lit;
 }
 
 #include "LocalLighting.slang"
@@ -882,14 +876,14 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     float Roughness = Evaluated.Roughness;
     float Ao = Evaluated.Ao;
 
-    const uint Mode = ActiveVisualizationMode(Globals);
-    bool NeutralMaterial = Mode == VisualizationModeLightingOnly || Mode == VisualizationModeDetailLighting;
+    const VisualizationMode Mode = ActiveVisualizationMode(Globals);
+    bool NeutralMaterial = Mode == VisualizationMode::LightingOnly || Mode == VisualizationMode::DetailLighting;
     float3 MaterialBaseColor = BaseColor.rgb;
     if (NeutralMaterial) {
         BaseColor.rgb = float3(0.5, 0.5, 0.5);
         Metallic = 0.0;
         Emissive = float3(0.0, 0.0, 0.0);
-        if (Mode == VisualizationModeLightingOnly) {
+        if (Mode == VisualizationMode::LightingOnly) {
             N = GeomN;
         }
     }
@@ -1066,19 +1060,19 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     }
 
     float VisualizationShape = 0.35 + 0.65 * saturate(dot(N, V));
-    if (Mode == VisualizationModeWorldNormal) {
+    if (Mode == VisualizationMode::WorldNormal) {
         FinalHdr = N * 0.5 + 0.5;
-    } else if (Mode == VisualizationModeOrmMaterial) {
+    } else if (Mode == VisualizationMode::OrmMaterial) {
         FinalHdr = float3(Ao, Roughness, Metallic);
-    } else if (Mode == VisualizationModeScreenOcclusion) {
+    } else if (Mode == VisualizationMode::ScreenOcclusion) {
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
-    } else if (Mode == VisualizationModeToonRamp || Mode == VisualizationModeToonShadow ||
-               Mode == VisualizationModeToonFaceSdf) {
+    } else if (Mode == VisualizationMode::ToonRamp || Mode == VisualizationMode::ToonShadow ||
+               Mode == VisualizationMode::ToonFaceSdf) {
         FinalHdr = ToonDebugColor;
-    } else if (Mode == VisualizationModePartRole) {
+    } else if (Mode == VisualizationMode::PartRole) {
         FinalHdr =
             (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Material.PartRole) : float3(0.05, 0.05, 0.05);
-    } else if (Mode == VisualizationModeCsmCascades) {
+    } else if (Mode == VisualizationMode::CsmCascades) {
         float ViewDistance = length(Input.CameraRelativePosition);
         if (ViewDistance < Globals.CascadeEndDistances.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);
@@ -1089,32 +1083,32 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         } else {
             FinalHdr *= float3(1.2, 1.1, 0.5);
         }
-    } else if (Mode == VisualizationModeUnlit) {
+    } else if (Mode == VisualizationMode::Unlit) {
         FinalHdr = MaterialBaseColor + Emissive;
-    } else if (Mode == VisualizationModeBaseColor) {
+    } else if (Mode == VisualizationMode::BaseColor) {
         FinalHdr = MaterialBaseColor;
-    } else if (Mode == VisualizationModeRoughness) {
+    } else if (Mode == VisualizationMode::Roughness) {
         FinalHdr = float3(Roughness, Roughness, Roughness);
-    } else if (Mode == VisualizationModeMetallic) {
+    } else if (Mode == VisualizationMode::Metallic) {
         FinalHdr = float3(Metallic, Metallic, Metallic);
-    } else if (Mode == VisualizationModeShadingModel) {
+    } else if (Mode == VisualizationMode::ShadingModel) {
         FinalHdr = ShadingModelVisualizationColor(ShadingModel) * VisualizationShape;
-    } else if (Mode == VisualizationModeWireframe) {
+    } else if (Mode == VisualizationMode::Wireframe) {
         FinalHdr = ((Push.PassFlags & PassFlagWireframe) != 0u) ? float3(0.3, 0.9, 1.0)
                                                                  : float3(0.06, 0.06, 0.07) * VisualizationShape;
-    } else if (Mode == VisualizationModeMeshLod) {
+    } else if (Mode == VisualizationMode::MeshLod) {
         uint Lod = (Instance.Flags >> InstanceLodLevelShift) & InstanceLodLevelMask;
         FinalHdr = MeshLodVisualizationColor(Lod) * VisualizationShape;
-    } else if (Mode == VisualizationModeSceneDepth) {
+    } else if (Mode == VisualizationMode::SceneDepth) {
         float ViewDistance = length(Input.CameraRelativePosition);
         float Near = 1.0 - saturate(log2(1.0 + ViewDistance) / log2(1001.0));
         FinalHdr = float3(Near, Near, Near);
-    } else if (Mode == VisualizationModeMotionVectors) {
+    } else if (Mode == VisualizationMode::MotionVectors) {
         float2 VelocityPixels = (Velocity.x > 1.5) ? float2(0.0, 0.0) : Velocity * Globals.ViewportSizeAndInverse.xy;
         FinalHdr = MotionVisualizationColor(VelocityPixels);
-    } else if (Mode == VisualizationModeScreenReflections) {
+    } else if (Mode == VisualizationMode::ScreenReflections) {
         FinalHdr = ScreenReflection.rgb * ScreenReflection.a;
-    } else if (Mode == VisualizationModeLightComplexity) {
+    } else if (Mode == VisualizationMode::LightComplexity) {
         uint LightCount = 0u;
         if (Globals.LocalLightCount > 0u) {
             LightCount = LoadLocalLightCluster(Globals, Input.Position.xy, Input.CameraRelativePosition).y;

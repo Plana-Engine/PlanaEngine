@@ -627,7 +627,7 @@ struct FrameState {
     u32 TotalPbrTriangles{0};
     u32 MeshCopiesDrawn{0};
     bool CopiesCastShadows{false};
-    std::array<bool, interop::MainBucketCount> MainBucketHasInstances{};
+    std::array<bool, MainBucketCount> MainBucketHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
     std::vector<GpuDeformJob> DeformJobs{};

@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "../../../shaders/RenderModes.slang"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
-#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -26,31 +26,6 @@ enum class AntiAliasingMode : u8 {
     None = 0,
     Fxaa = 1,
     Taa = 2,
-};
-
-enum class VisualizationMode : u32 {
-    Lit = interop::VisualizationModeLit,
-    WorldNormal = interop::VisualizationModeWorldNormal,
-    OrmMaterial = interop::VisualizationModeOrmMaterial,
-    CsmCascades = interop::VisualizationModeCsmCascades,
-    ScreenOcclusion = interop::VisualizationModeScreenOcclusion,
-    ToonRamp = interop::VisualizationModeToonRamp,
-    ToonShadow = interop::VisualizationModeToonShadow,
-    ToonFaceSdf = interop::VisualizationModeToonFaceSdf,
-    PartRole = interop::VisualizationModePartRole,
-    Unlit = interop::VisualizationModeUnlit,
-    BaseColor = interop::VisualizationModeBaseColor,
-    LightingOnly = interop::VisualizationModeLightingOnly,
-    DetailLighting = interop::VisualizationModeDetailLighting,
-    Roughness = interop::VisualizationModeRoughness,
-    Metallic = interop::VisualizationModeMetallic,
-    ShadingModel = interop::VisualizationModeShadingModel,
-    Wireframe = interop::VisualizationModeWireframe,
-    MeshLod = interop::VisualizationModeMeshLod,
-    SceneDepth = interop::VisualizationModeSceneDepth,
-    MotionVectors = interop::VisualizationModeMotionVectors,
-    LightComplexity = interop::VisualizationModeLightComplexity,
-    ScreenReflections = interop::VisualizationModeScreenReflections,
 };
 
 // What the colors of the sky and the sunlight are multiplied by, for a painted look. 1 leaves them as in nature.
@@ -314,7 +289,7 @@ struct RenderPostProcessSettings {
     bool RayTracedShadows = true;
     u32 TextureMaxAnisotropy = 8;
     u32 ReflectionProbeResolution = 128;
-    u32 VisualizationMode = interop::VisualizationModeLit;
+    render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
     RenderDepthOfFieldSettings DepthOfField{};
     RenderMotionBlurSettings MotionBlur{};
     RenderBloomSettings Bloom{};
@@ -434,11 +409,6 @@ struct RenderLocalLightSettings {
 
 struct RenderDecalSettings {
     u32 MaxDecals = 256;
-};
-
-enum class SpotBeamMethod : u8 {
-    Raymarch = 0,
-    Analytic = 1,
 };
 
 struct RenderVolumetricSettings {

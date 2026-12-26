@@ -47,7 +47,7 @@ private:
 
 [[nodiscard]] std::filesystem::path EntryPath(
     const std::filesystem::path& Directory,
-    const ShaderCompileOptions& Request,
+    const ShaderCompileOptions& Options,
     std::string_view SlangBuildTag
 );
 

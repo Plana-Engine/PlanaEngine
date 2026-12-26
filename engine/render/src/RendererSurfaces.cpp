@@ -49,7 +49,7 @@ rhi::GraphicsPipelineDescription CustomNormalRoughnessDescription(rhi::Format De
 }  // namespace
 
 const RendererPipelines& Renderer::ImplState::SelectSurfacePipelines() {
-    if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeLit) {
+    if (ActiveScene.PostProcess.VisualizationMode == VisualizationMode::Lit) {
         return Pipelines;
     }
     if (!DebugViewPipelinesReady) {
@@ -68,7 +68,7 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
     if (ShaderPath.empty()) {
         return nullptr;
     }
-    const bool HasDebugViews = ActiveScene.PostProcess.VisualizationMode != interop::VisualizationModeLit;
+    const bool HasDebugViews = ActiveScene.PostProcess.VisualizationMode != VisualizationMode::Lit;
     auto& Variants = CustomSurfacePipelines[HasDebugViews ? 1u : 0u];
     auto Found = Variants.find(ShaderPath);
     if (Found == Variants.end()) {
@@ -341,18 +341,18 @@ void Renderer::ImplState::DrawOpaqueViews(
     const FrameState& F,
     const PbrPushConstants& Push
 ) {
-    const std::array<rhi::GraphicsPipelineHandle, interop::MainBucketCount> MainBucketPipelines{
+    const std::array<rhi::GraphicsPipelineHandle, MainBucketCount> MainBucketPipelines{
         F.SurfacePipelines->PbrWithoutToonSingleSidedPipeline,
         F.SurfacePipelines->PbrWithoutToonDoubleSidedPipeline,
         F.SurfacePipelines->PbrSingleSidedPipeline,
         F.SurfacePipelines->PbrDoubleSidedPipeline,
     };
     const auto ForEachMainBucket = [&F](const auto& Draw) {
-        for (u32 MainBucket = 0; MainBucket < interop::MainBucketCount; ++MainBucket) {
+        for (u32 MainBucket = 0; MainBucket < MainBucketCount; ++MainBucket) {
             if (F.MainBucketHasInstances[MainBucket]) {
-                Draw(MainBucket, interop::IndirectBucketMain0 + MainBucket);
+                Draw(MainBucket, IndirectBucketMain0 + MainBucket);
                 if (F.RunOcclusionCulling) {
-                    Draw(MainBucket, interop::IndirectBucketMainLate0 + MainBucket);
+                    Draw(MainBucket, IndirectBucketMainLate0 + MainBucket);
                 }
             }
         }
@@ -360,10 +360,10 @@ void Renderer::ImplState::DrawOpaqueViews(
     ForEachMainBucket([&](u32 MainBucket, u32 BucketIndex) {
         DrawIndirectBucket(PassCommand, F, MainBucketPipelines[MainBucket], Push, BucketIndex);
     });
-    if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
+    if (ActiveScene.PostProcess.VisualizationMode == VisualizationMode::Wireframe &&
         F.SurfacePipelines->PbrWireframePipeline.IsValid()) {
         PbrPushConstants WireframePush = Push;
-        WireframePush.PassFlags = interop::PassFlagWireframe;
+        WireframePush.PassFlags = PassFlagWireframe;
         ForEachMainBucket([&](u32, u32 BucketIndex) {
             DrawIndirectBucket(PassCommand, F, F.SurfacePipelines->PbrWireframePipeline, WireframePush, BucketIndex);
         });
@@ -385,13 +385,7 @@ void Renderer::ImplState::AddCharacterOutlinePass(FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
-            DrawIndirectBucket(
-                PassCommand,
-                F,
-                Pipelines.CharacterOutlinePipeline,
-                Push,
-                interop::IndirectBucketOutline
-            );
+            DrawIndirectBucket(PassCommand, F, Pipelines.CharacterOutlinePipeline, Push, IndirectBucketOutline);
         }
     );
 }
@@ -415,8 +409,7 @@ void Renderer::ImplState::AddToonSeeThroughPass(FrameState& F) {
             }
             ReadShadowMaps(F, Builder);
             PbrPushConstants Push = ReadPbrGeometry(F, Builder);
-            Push.PassFlags =
-                interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth | interop::PassFlagNoScreenSpaceTextures;
+            Push.PassFlags = PassFlagSeeThrough | PassFlagNoSceneDepth | PassFlagNoScreenSpaceTextures;
             return Push;
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
@@ -563,7 +556,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, std::vector<E
                 Builder.ReadBuffer(VolumetricFog.FogIntegrated);
             }
             PbrPushConstants Push = ReadPbrGeometry(F, Builder);
-            Push.PassFlags = interop::PassFlagNoScreenSpaceTextures | interop::PassFlagApplyFog;
+            Push.PassFlags = PassFlagNoScreenSpaceTextures | PassFlagApplyFog;
             return Push;
         },
         [this, &F, Draws = std::move(Draws)](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {

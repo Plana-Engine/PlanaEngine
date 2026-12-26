@@ -5,7 +5,7 @@ namespace plana::render {
 namespace {
 
 [[nodiscard]] core::Vec3 WrapToWorldPatternPeriod(const core::WorldPosition64& Position) noexcept {
-    constexpr auto Period = static_cast<f64>(interop::WorldPatternPeriodM);
+    constexpr auto Period = static_cast<f64>(WorldPatternPeriodM);
     const auto Wrap = [](f64 Value) {
         return static_cast<f32>(Value - (std::round(Value / Period) * Period));
     };
@@ -136,7 +136,7 @@ void Renderer::ImplState::BlowWind(GpuSceneGlobals& Globals) {
     const WindState Previous = Wind;
     // Added up from frame to frame, so that a change of the wind does not move the gusts that are under way.
     const auto Carry = [&](f32 TravelM, f32 VelocityMps) {
-        constexpr auto PeriodM = static_cast<f32>(interop::WorldPatternPeriodM);
+        constexpr auto PeriodM = static_cast<f32>(WorldPatternPeriodM);
         return std::remainder(TravelM + VelocityMps * (Blowing.TimeSec - Previous.TimeSec), PeriodM);
     };
     Wind.TravelM = {
@@ -188,7 +188,7 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
     Globals.SunShadowFilterScale = Advanced.SunShadowFilterScale;
     Globals.LocalShadowFilterScale = Advanced.LocalShadowFilterScale;
     Globals.GiSurfaceBiasFraction = Advanced.GiSurfaceBiasFraction;
-    Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
+    Globals.ViewMode = ActiveScene.PostProcess.VisualizationMode;
 }
 
 void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals) {
