@@ -474,6 +474,14 @@
         },
         "TextLayout": {
           "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.cancel",
+              "to": "Text.key"
+            }
+          ]
         }
       }
     }

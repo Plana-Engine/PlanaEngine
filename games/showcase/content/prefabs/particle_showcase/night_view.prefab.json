@@ -1,0 +1,28 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "night_view",
+  "entities": [
+    {
+      "name": "NightView",
+      "components": {
+        "Camera": {},
+        "FreeFlyCamera": {},
+        "Transform": {},
+        "Exposure": {
+          "ev100": 3.4
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.06
+        },
+        "Projection": {
+          "far_plane_m": 400.0,
+          "fov_y_deg": 42.0,
+          "near_plane_m": 0.05
+        }
+      }
+    }
+  ]
+}

@@ -233,6 +233,26 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
     }
 }
 
+TEST_CASE("Leaving a text input that was not typed in asks for nothing", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    // The game changes the value meanwhile; the old one on screen must not go back to it.
+    Test.Game.TryGetResource<ProfileResource>()->Name = "Mina";
+    Test.Click(Test.Center("ok"));
+    CHECK_FALSE(Test.State().Editing);
+    CHECK(Test.Actions.empty());
+    CHECK(Test.Text() == "Mina");
+}
+
+TEST_CASE("Ending the editing a click began gives up the focus in a menu too", "[ui][text_input]") {
+    NameWorld Test;
+    Test.Click(Test.Center("name"));
+    Test.Type("Mina");
+    Test.Press(ui::UiEditKey::Submit);
+    CHECK_FALSE(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused).IsValid());
+    CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Test.NameField()).Style != "text_input_hovered"_id);
+}
+
 TEST_CASE("EditText focuses a text input, sets its text and starts editing at the end", "[ui][text_input]") {
     NameWorld Test;
     REQUIRE(Test.Ui.EditText("name", "Mina"));
@@ -387,11 +407,11 @@ TEST_CASE("Edit keys move the caret, select, delete, copy and paste by character
             .ClipboardText = "x\ny",
         }
     );
-    CHECK(Test.Text() == "글 xy");
+    CHECK(Test.Text() == "글 x y");
 
     Test.Press(ui::UiEditKey::SelectAll);
     const ui::UiInputUse Cut = Test.Press(ui::UiEditKey::Cut);
-    CHECK(Cut.CopiedText == std::optional<std::string>("글 xy"));
+    CHECK(Cut.CopiedText == std::optional<std::string>("글 x y"));
     CHECK(Test.Text().empty());
     CHECK(Test.Shown() == "profile.name_placeholder");
 }
@@ -454,4 +474,63 @@ TEST_CASE("A broken text input is refused when its screen loads", "[ui][text_inp
     ));
     CHECK(Refused(Edited(R"("ScrollPosition": {},)", "")));
     CHECK(Refused(Edited(R"("Node": {"flex_shrink_factor": 0},)", R"("Node": {},)")));
+}
+
+TEST_CASE("Tab goes on in the next text field beside it and Shift+Tab back", "[ui][text_input]") {
+    constexpr std::string_view Path = "game://ui/size.ui.json";
+    core::Json Screen = Parse(R"({"schema_version": 5, "screen": "size", "entities": [
+        {"name": "row", "components": {
+          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "60px"}}}]})");
+    for (const std::string_view Name : {"x", "y", "z", "elsewhere"}) {
+        core::Json Field = Parse(NameScreen)["entities"][0u];
+        Field["name"] = Name;
+        core::Json& Components = Field["components"];
+        Components["Node"] = core::Json{{"width", "100px"}, {"height", "60px"}, {"overflow_x", "Scroll"}};
+        Components.Erase("UiBind");
+        if (Name == "elsewhere") {
+            Components["Node"]["margin_top"] = "200px";
+        } else {
+            Components["ChildOf"] = core::Json{{"parent", "row"}};
+        }
+        Screen["entities"].PushBack(std::move(Field));
+        core::Json Value = Parse(NameScreen)["entities"][1u];
+        Value["name"] = std::string(Name) + "_value";
+        Value["components"]["ChildOf"] = core::Json{{"parent", Name}};
+        Screen["entities"].PushBack(std::move(Value));
+    }
+    NameWorld Test;
+    Test.Ui.ClearScreens();
+    REQUIRE(Test.Ui.LoadScreen(Path, Screen));
+    Test.Update();
+    const auto TextOf = [&Test](std::string_view Name) {
+        return Test.Ui.GetWorld().Get<ui::TextInputComponent>(Test.Ui.GetWorld().FindEntityByName(Name)).Text;
+    };
+    const auto IsEdited = [&Test](std::string_view Name) {
+        return Test.Ui.GetWorld().Get<ui::TextInputRuntimeComponent>(Test.Ui.GetWorld().FindEntityByName(Name)).Editing;
+    };
+    REQUIRE(Test.Ui.EditText("y", "old"));
+    Test.Update();
+    Test.Click(Test.Center("x"));
+    // Typed in the frame Tab comes in, as on a slow frame.
+    const ui::UiInputUse Tabbed =
+        Test.Input({.TypedText = "1", .EditPresses = {ui::UiEditPress{.Key = ui::UiEditKey::NextField}}});
+    CHECK(Tabbed.TextEditing);
+    CHECK(Test.Actions.back().Text == "1");
+    CHECK(Test.Actions.back().Input == ui::TextInputLeft);
+    CHECK_FALSE(IsEdited("x"));
+    CHECK(IsEdited("y"));
+
+    Test.Type("2");
+    CHECK(TextOf("x") == "1");
+    CHECK(TextOf("y") == "2");
+    Test.Press(ui::UiEditKey::NextField, /*Extend=*/true);
+    CHECK(IsEdited("x"));
+    Test.Press(ui::UiEditKey::NextField);
+    Test.Press(ui::UiEditKey::NextField);
+    Test.Type("3");
+    CHECK(TextOf("z") == "3");
+
+    CHECK_FALSE(Test.Press(ui::UiEditKey::NextField).TextEditing);
+    CHECK_FALSE(IsEdited("elsewhere"));
+    CHECK(Test.Actions.back().Text == "3");
 }

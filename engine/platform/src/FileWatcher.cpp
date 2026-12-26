@@ -5,6 +5,7 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <utility>
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
@@ -21,7 +22,11 @@ struct WatchedFile {
     FileStamp LastStamp;
     u64 LastContentHash = 0;
     u64 Revision = 0;
+    u32 MissingPolls = 0;
 };
+
+// Many programs save by replacing the file, so for a moment there is none.
+constexpr u32 PollsUntilRemoved = 3;
 
 [[nodiscard]] u64 HashContent(std::span<const u8> Content) {
     return core::HashString64(core::AsText(Content));
@@ -87,7 +92,21 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
     std::vector<WatchedFileEvent> Events;
     for (WatchedFile& File : Impl->Files) {
         const std::optional<FileStamp> Stamp = ReadFileStamp(File.PhysicalPath);
-        if (!Stamp || (*Stamp == File.LastStamp && !ForceContentRead)) {
+        if (!Stamp) {
+            File.MissingPolls = std::min(File.MissingPolls + 1u, PollsUntilRemoved + 1u);
+            if (File.MissingPolls == PollsUntilRemoved) {
+                Events.push_back(
+                    WatchedFileEvent{
+                        .LogicalPath = File.LogicalPath,
+                        .PhysicalPath = PathToUtf8(File.PhysicalPath),
+                        .Removed = true,
+                    }
+                );
+            }
+            continue;
+        }
+        const bool IsBack = std::exchange(File.MissingPolls, 0u) >= PollsUntilRemoved;
+        if (*Stamp == File.LastStamp && !ForceContentRead && !IsBack) {
             continue;
         }
         const bool WriterHasOnlyTruncatedIt = Stamp->SizeBytes == 0 && File.LastStamp.SizeBytes > 0;
@@ -102,7 +121,7 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
 
         const u64 NewHash = HashContent(*Content);
         File.LastStamp = *Stamp;
-        if (NewHash == File.LastContentHash) {
+        if (NewHash == File.LastContentHash && !IsBack) {
             continue;
         }
 

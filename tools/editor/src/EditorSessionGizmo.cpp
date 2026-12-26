@@ -17,13 +17,6 @@ namespace plana::editor {
 
 namespace {
 
-// Finer than a drag can aim, and keeps saved numbers short.
-template <typename FloatType>
-FloatType RoundForSaving(FloatType Value) noexcept {
-    constexpr auto PerUnit = static_cast<FloatType>(10000);
-    return std::round(Value * PerUnit) / PerUnit;
-}
-
 core::Json ToJsonArray(const core::Vec3& Value) {
     return core::Json{RoundForSaving(Value.x), RoundForSaving(Value.y), RoundForSaving(Value.z)};
 }
@@ -75,13 +68,13 @@ std::optional<ViewportView> EditorSession::ImplState::FindViewportView() const {
 }
 
 std::span<const world::EntityId> EditorSession::ImplState::ListMarkedEntities() const {
-    return IsSequenceCameraUsed() ? std::span<const world::EntityId>{} : Editor.Selection.GetAll();
+    return IsSequenceCameraUsed() || GameHasInput() ? std::span<const world::EntityId>{} : Editor.Selection.GetAll();
 }
 
 std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
     const world::World& World = Editor.RuntimePtr->GetWorld();
-    if (Immersive || MenuOpen || Dialog.IsOpen() || EntityLinks.IsWaitingForClick() ||
-        CurrentPlayState() == EditorPlayState::Playing || IsSequenceCameraUsed() ||
+    if (Immersive || MenuOpen || Dialog.IsOpen() || Editor.OpenWindow != EditorWindow::None ||
+        EntityLinks.IsWaitingForClick() || CurrentPlayState() == EditorPlayState::Playing || IsSequenceCameraUsed() ||
         !World.IsAlive(Editor.Selection.GetActive())) {
         return std::nullopt;
     }
@@ -139,11 +132,13 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         return;
     }
     const SelectionChange Change = ReadSelectionChange(Input);
+    // Ctrl and Shift pick whole instances until a part of one is picked.
+    const world::EntityId Active = Editor.Selection.GetActive();
+    const bool PicksParts = Change == SelectionChange::Replace || !World.Has<world::PrefabComponent>(Active);
+    const world::EntityId Clicked = ChooseClicked(World, Hit, PicksParts ? Active : world::EntityId{});
     if (Change == SelectionChange::Replace) {
-        Editor.Selection.Set(ChooseClicked(World, Hit, Editor.Selection.GetActive()));
-    } else if (
-        const world::EntityId Clicked = ChooseClicked(World, Hit, world::EntityId{}); Change == SelectionChange::Toggle
-    ) {
+        Editor.Selection.Set(Clicked);
+    } else if (Change == SelectionChange::Toggle) {
         Editor.Selection.Toggle(Clicked);
     } else if (Clicked.IsValid()) {
         Editor.Selection.Add(Clicked);
@@ -220,9 +215,8 @@ void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
                 continue;
             }
             const core::WorldPosition64 Position =
-                Start.Position.Translated(glm::inverse(glm::dmat3{Dragged.ParentSpace}) * MovedM);
-            Changed["position"] =
-                core::Json{RoundForSaving(Position.X), RoundForSaving(Position.Y), RoundForSaving(Position.Z)};
+                RoundForSaving(Start.Position.Translated(glm::inverse(glm::dmat3{Dragged.ParentSpace}) * MovedM));
+            Changed["position"] = core::Json{Position.X, Position.Y, Position.Z};
         }
         if (Changed == Dragged.Sent) {
             continue;
