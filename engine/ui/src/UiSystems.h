@@ -289,6 +289,9 @@ struct UiPointer {
 
     std::optional<core::Vec2> LastPixels;
     bool Moved = false;
+    core::Vec2 MovedPixels{0.0f, 0.0f};
+    // Where the held slider's thumb was taken, from its middle.
+    f32 ThumbOffsetPixels = 0.0f;
 };
 
 // Where each entity of the open screens stands in its screen file.

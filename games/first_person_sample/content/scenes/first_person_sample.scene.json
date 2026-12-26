@@ -81,6 +81,39 @@
           "path": "game://prefabs/first_person_sample/player_start.prefab.json"
         }
       }
+    },
+    {
+      "name": "PlayerStart2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/first_person_sample/player_start.prefab.json"
+        },
+        "Transform": {
+          "position": [1.5, 0.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "PlayerStart3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/first_person_sample/player_start.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.5, 0.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "PlayerStart4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/first_person_sample/player_start.prefab.json"
+        },
+        "Transform": {
+          "position": [3.0, 0.0, 0.0]
+        }
+      }
     }
   ]
 }

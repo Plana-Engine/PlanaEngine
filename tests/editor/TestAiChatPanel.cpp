@@ -22,6 +22,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/agent/AiChatRestart.h"
 #include "plana/agent/EditSource.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -159,12 +160,7 @@ struct ChatEditor {
 
 TEST_CASE("The result of a restart does not take the keyboard to the AI Chat", "[editor][ai_chat]") {
     ChatEditor Editor;
-    std::ofstream(Editor.StateDirectory / "restart_plan.json") << core::ToCompactJsonText({
-        {"result_path", platform::PathToUtf8(Editor.StateDirectory / "restart_result.json")},
-        {"log_path", platform::PathToUtf8(Editor.StateDirectory / "rebuild.log")},
-    });
-    std::ofstream(Editor.StateDirectory / "restart_result.json")
-        << core::ToCompactJsonText({{"build_exit_code", 0}, {"engine_stopped", false}});
+    REQUIRE(agent::WriteAiChatRestart(Editor.StateDirectory / "restart.json", {}));
     Editor.Open(true);
     Editor.StepUntil([&] {
         return Editor.Reached("The rebuild succeeded");
@@ -348,5 +344,48 @@ TEST_CASE("A reply cut off by a crash can still be undone in the next run", "[ed
     CHECK(Undo.Undo().Problems.empty());
     CHECK(Read() == "mine");
     CHECK_FALSE(Undo.CanUndo());
+}
+
+TEST_CASE("Undoing a reply keeps what the person edited during and after it", "[editor][ai_chat][undo]") {
+    test::PrefabYard Yard;
+    REQUIRE(Yard.Open());
+    editor::EditorShell Shell;
+    editor::AiChatUndo Undo(Yard.GetCommands(), Shell, {}, {});
+    const auto MoveAsChat = [&Yard](const char* Uuid, f64 X) {
+        const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}};
+        const agent::EditSource Chat = agent::EditSource::Agent(std::string(editor::AiChatSessionId));
+        REQUIRE(Yard.GetCommands().Invoke("entity_patch", Params, Chat));
+    };
+    const auto PlaceOf = [&Yard](const char* Uuid) {
+        return Yard.GetWorld().Get<world::TransformComponent>(Yard.Find(Uuid)).Position.X;
+    };
+    const auto* const Post = test::PrefabYard::PostUuid;
+    const auto* const FirstLamp = test::PrefabYard::FirstLampUuid;
+    const auto* const SecondLamp = test::PrefabYard::SecondLampUuid;
+
+    REQUIRE(Undo.PrepareReply());
+    Undo.BeginReply();
+    MoveAsChat(Post, 7.0);
+    Yard.MoveTo(SecondLamp, 40.0);
+    MoveAsChat(FirstLamp, 20.0);
+    Undo.EndReply();
+    Yard.MoveTo(SecondLamp, 41.0);
+
+    REQUIRE(Undo.CanUndo());
+    CHECK(Undo.Undo().Problems.empty());
+    CHECK(PlaceOf(Post) == 0.0);
+    CHECK(PlaceOf(FirstLamp) == 2.0);
+    CHECK(PlaceOf(SecondLamp) == 41.0);
+    CHECK_FALSE(Undo.CanUndo());
+
+    // What the person moved on after the AI is not thrown away with the reply.
+    REQUIRE(Undo.PrepareReply());
+    Undo.BeginReply();
+    MoveAsChat(Post, 7.0);
+    Undo.EndReply();
+    Yard.MoveTo(Post, 8.0);
+    CHECK_FALSE(Undo.CanUndo());
+    Yard.Do("edit_undo");
+    CHECK(Undo.CanUndo());
 }
 #endif

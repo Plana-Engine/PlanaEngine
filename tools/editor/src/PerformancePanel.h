@@ -9,6 +9,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/runtime/FrameHistory.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::editor {
@@ -50,7 +51,8 @@ public:
     static constexpr usize MaxBarCount = 120;
 
     // Rewrites the page's graph bars (at most what GraphWidthPixels fits, or MaxBarCount before layout) and rows.
-    void Update(f32 GraphWidthPixels);
+    // The bars stay in place while one is Pressed.
+    void Update(f32 GraphWidthPixels, bool Pressed);
     // A clicked bar picks its frame; the page's button shows the slowest frame again.
     void RunAction(const ui::UiRequestedAction& Action);
 
@@ -58,6 +60,8 @@ private:
     EditorContext& Editor;
     // FrameSample::FrameIndex of the frame picked in the graph; 0 shows the slowest recent frame.
     u64 PickedFrame = 0;
+    // The frames when that one was picked; the graph stands still on them.
+    runtime::FrameHistory PickedFrom;
     // The frame each bar of the graph shows, as last written.
     std::vector<u64> BarFrames;
 };

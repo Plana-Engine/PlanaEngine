@@ -219,6 +219,16 @@ struct WaterRippleState {
     u64 LastTick = 0;
 };
 
+struct WeatherState {
+    GraphTexture SkyCover;
+    bool SkyCoverDrawn = false;
+    bool DrawsSkyCover = false;
+    u64 SkyCoverFrame = 0;
+    core::WorldPosition64 SkyCoverCenter{};
+    core::Vec3 SkyCoverFall = -core::Axis::Up;
+    core::Mat4 SkyCoverViewProj{1.0f};
+};
+
 struct SeaState {
     std::optional<u32> GridFirstIndex;
     // Slope along x and z, foam, and the mean square of the slopes; mips keep all of them right in the distance.
@@ -361,7 +371,6 @@ struct ShadowState {
 
 struct FrameBufferState {
     FrameRingBuffer Globals{"SceneGlobals"};
-    FrameRingBuffer BonePalette{"BonePalette"};
     FrameRingBuffer ActiveMorphs{"ActiveMorphs"};
     FrameRingBuffer ToneCurve{"ToneCurve"};
     std::array<GraphBuffer, FrameRingSlots> InstanceBuffers{};
@@ -464,6 +473,8 @@ struct ProbeGiLightInputs {
     f32 CameraExposure = 0.0f;
     f32 CameraExposureEv100 = 0.0f;
     RenderEnvironmentSettings Environment{};
+    f32 LightningIlluminance = 0.0f;
+    core::Vec3 LightningDirection{0.0f};
     RenderGiSettings Gi{};
     RenderAdvancedSettings Advanced{};
     std::vector<RenderObject> Objects;
@@ -526,7 +537,20 @@ struct RaySceneState {
     std::vector<rhi::AccelerationStructureInstance> Instances;
 };
 
+// The bones of one tick on the GPU.
+struct TickPaletteBuffer {
+    std::shared_ptr<const BonePaletteList> Palettes;
+    GraphBuffer Matrices;
+    // The CPU writes into the memory the GPU reads, so nothing new is written while a frame may still read it.
+    std::optional<u32> ReadByRingSlot;  // the last frame that read them, until it is finished
+};
+
 struct DeformState {
+    // A frame blends between two ticks, and so did the frame before it.
+    static constexpr usize PalettesPerFrame = 4;
+    std::array<TickPaletteBuffer, PalettesPerFrame * FrameRingSlots> TickPalettes;
+    GraphBuffer BonePalette;  // blended: the current poses, then the previous ones
+    FrameRingBuffer Jobs{"DeformJobs"};
     GraphBuffer DeformedVertexBuffer;
 };
 
@@ -570,6 +594,11 @@ struct UiLayerDraws {
     u32 IndexCount = 0;
 };
 
+struct WindState {
+    core::Vec2 TravelM{0.0f, 0.0f};
+    f32 TimeSec = 0.0f;
+};
+
 struct CameraHistoryState {
     core::WorldPosition64 PreviousCameraOrigin{0.0, 1.6, 3.6};
     core::Mat4 PreviousUnjitteredViewProj{1.0f};
@@ -577,17 +606,6 @@ struct CameraHistoryState {
     u64 LastCameraCutKey = 0;
     u64 TemporalSequenceStart = 0;
     u64 CameraCuts = 0;
-};
-
-// The bones of one character that is drawn this frame, and where they go in the bone buffer.
-struct DrawnBonePalette {
-    std::span<const core::Mat4> Current;
-    std::span<const core::Mat4> Previous;  // empty when the last frame did not draw this pose
-    u32 Offset = 0;
-
-    [[nodiscard]] u32 PreviousOffset() const noexcept {
-        return Previous.empty() ? Offset : Offset + static_cast<u32>(Current.size());
-    }
 };
 
 struct FrameState {
@@ -600,14 +618,14 @@ struct FrameState {
     core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
+    u32 MeshCopiesDrawn{0};
+    bool CopiesCastShadows{false};
     std::array<bool, interop::MainViewCount> MainViewHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
-    std::vector<DeformPushConstants> DeformJobs{};
+    std::vector<GpuDeformJob> DeformJobs{};
     u32 DeformedVertexCount = 0;
     bool RaysHitCharacters = false;
-    std::vector<DrawnBonePalette> BonePalettes{};
-    u32 BoneMatrixCount = 0;
     std::vector<ExplicitDraw> TransparentDraws{};
     std::vector<ExplicitDraw> CustomOpaqueDraws{};
     std::vector<TransparentRun> TransparentRuns{};

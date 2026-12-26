@@ -21,6 +21,7 @@
 #include "plana/cooker/LevelFiles.h"
 #include "plana/cooker/MaterialCooker.h"
 #include "plana/cooker/SeaShoreCooker.h"
+#include "plana/cooker/TerrainCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
@@ -34,7 +35,7 @@ namespace plana::cooker {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion & River Asset Cooker:\n"
+           "Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion, River & Terrain Asset Cooker:\n"
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm/.fbx file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
@@ -45,6 +46,7 @@ std::string GetCookerUsageText() {
            "                             or one .material.json material instance (cooked to a Material .passet)\n"
            "                             or one .water.json river (its flow is simulated over a cooked terrain model)\n"
            "                             or one .shore.json beach (when waves get to it, over a cooked terrain model)\n"
+           "                             or one .terrain.json with its .terrain.heights.png and .terrain.layers.png\n"
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
@@ -389,6 +391,42 @@ i32 RunMaterialCook(
     return 0;
 }
 
+i32 RunTerrainCook(
+    const CookerCliOptions& Options,
+    const std::filesystem::path& InPath,
+    const CookWarnings& Warnings,
+    std::vector<std::string>& OutSourceFiles
+) {
+    const core::Result<TerrainCookSummary> Cooked =
+        CookTerrainFile(PathToUtf8(InPath), Options.OutputCookedDirectory, Options.LogicalPrefix, Options.ForceRecook);
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    OutSourceFiles = Cooked->CompanionFiles;
+    if (Options.PrintJson) {
+        core::Json Report{
+            {"ok", true},
+            {"terrain_key", Cooked->LogicalKey},
+            {"cooked_path", Cooked->CookedRelativePath},
+            {"skipped_up_to_date", Cooked->SkippedUpToDate},
+            {"manifest_path", Cooked->ManifestPath},
+            {"sample_count_x", Cooked->SampleCountX},
+            {"sample_count_z", Cooked->SampleCountZ},
+        };
+        PrintReport(std::move(Report), Warnings);
+    } else {
+        PLANA_LOG_INFO(
+            "Cooked terrain '{}' -> {} ({} x {} heights)",
+            Cooked->LogicalKey,
+            Cooked->CookedRelativePath,
+            Cooked->SampleCountX,
+            Cooked->SampleCountZ
+        );
+    }
+    return 0;
+}
+
 i32 RunSeaShoreCook(
     const CookerCliOptions& Options,
     const std::filesystem::path& InPath,
@@ -661,6 +699,9 @@ i32 RunFileCook(
     }
     if (IsMaterialInstanceFileName(PathToUtf8(File.filename()))) {
         return RunMaterialCook(Options, File, Warnings, OutSourceFiles);
+    }
+    if (IsTerrainFileName(PathToUtf8(File.filename()))) {
+        return RunTerrainCook(Options, File, Warnings, OutSourceFiles);
     }
     if (IsWaterFlowFileName(PathToUtf8(File.filename()))) {
         return RunWaterFlowCook(Options, File, Warnings);

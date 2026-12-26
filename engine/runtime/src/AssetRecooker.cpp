@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "plana/core/AsciiText.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -20,12 +21,15 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr f64 ScanIntervalMs = 500.0;
 constexpr std::string_view MaterialSuffix = ".material.json";
 // Added to the name of a model or an image, it names the file beside it that its cook reads.
 constexpr std::string_view SidecarSuffix = ".cook.json";
 
 using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
+
+[[nodiscard]] bool IsSourceFolder(const std::filesystem::path& FolderOrFile) {
+    return FolderOrFile != "cooked" && FolderOrFile != "local";
+}
 
 [[nodiscard]] FileStamps ReadFileStamps(const std::filesystem::path& Root) {
     FileStamps Stamps;
@@ -35,7 +39,7 @@ using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
         const std::string Path = platform::PathToUtf8(Entry->path().lexically_relative(Root));
         std::error_code EntryError;
         if (Entry->is_directory(EntryError)) {
-            if (Path == "cooked" || Path == "local") {
+            if (Entry.depth() == 0 && !IsSourceFolder(Entry->path().filename())) {
                 Entry.disable_recursion_pending();
             }
         } else if (const std::optional<platform::FileStamp> Stamp = platform::ReadFileStamp(*Entry)) {
@@ -79,6 +83,15 @@ void AddSourcesReading(
 ) {
     if (IsCooked(Changed)) {
         OutSources.insert(Changed);
+    }
+    for (const std::string_view Suffix : {core::TerrainHeightsSuffix, core::TerrainLayersSuffix}) {
+        if (Changed.ends_with(Suffix)) {
+            const std::string Terrain =
+                Changed.substr(0, Changed.size() - Suffix.size()) + std::string(core::TerrainFileSuffix);
+            if (Files.contains(Terrain)) {
+                OutSources.insert(Terrain);
+            }
+        }
     }
     for (const auto& [File, Stamp] : Files) {
         if (!File.ends_with(MaterialSuffix) && IsCooked(File)) {
@@ -142,56 +155,68 @@ void SaveStamps(const std::filesystem::path& Root, const FileStamps& Stamps) {
 struct AssetRecooker::SourceScan {
     std::filesystem::path Root;
     IsCookedFunction IsCooked;
-    FileStamps Cooked;
-    FileStamps LastSeen;
+    FileStamps Known;
     bool StampsChanged = false;
+    platform::FolderChanges Changes;
     std::set<std::string> ChangedSources;
 
     void Run() {
         PLANA_PROFILE_SCOPE("AssetRecooker::Scan");
-        FileStamps Now = ReadFileStamps(Root);
-        for (const auto& [File, Stamp] : Now) {
-            const auto Known = Cooked.find(File);
-            if (Known != Cooked.end() && Known->second == Stamp) {
-                continue;
+        const platform::FolderChanges Told = std::exchange(Changes, {});
+        if (Told.AnyFile) {
+            for (const auto& [File, Stamp] : ReadFileStamps(Root)) {
+                Look(File, Stamp);
             }
-            // A file that still changes between two looks is being written.
-            const auto Before = LastSeen.find(File);
-            if (Before == LastSeen.end() || Before->second != Stamp) {
-                continue;
-            }
-            Cooked[File] = Stamp;
-            StampsChanged = true;
-            AddSourcesReading(IsCooked, Root, Now, File, ChangedSources);
         }
-        LastSeen = std::move(Now);
+        for (const std::filesystem::path& Changed : Told.Files) {
+            const std::filesystem::path File = Changed.lexically_relative(Root);
+            if (IsSourceFolder(*File.begin())) {
+                Look(platform::PathToUtf8(File), platform::ReadFileStamp(Changed));
+            }
+        }
+    }
+
+private:
+    void Look(const std::string& File, const std::optional<platform::FileStamp>& Stamp) {
+        const auto Before = Known.find(File);
+        if (!Stamp || (Before != Known.end() && Before->second == *Stamp)) {
+            return;
+        }
+        Known.insert_or_assign(File, *Stamp);
+        StampsChanged = true;
+        AddSourcesReading(IsCooked, Root, Known, File, ChangedSources);
     }
 };
 
 AssetRecooker::AssetRecooker(
-    std::filesystem::path InContentDirectory,
+    const std::filesystem::path& InContentDirectory,
     std::string_view InContentRoot,
     IsCookedFunction InIsCooked,
     core::JobSystem& InJobs
 )
-    : ContentDirectory(std::move(InContentDirectory))
+    : ContentDirectory(InContentDirectory.lexically_normal())
     , ContentRoot(InContentRoot)
     , IsCooked(std::move(InIsCooked))
     , Jobs(InJobs)
     , Scan(std::make_shared<SourceScan>()) {
+    // Watched first: a write that comes in between then still shows up as a change.
+    Folder.Watch(ContentDirectory);
     Scan->Root = ContentDirectory;
     Scan->IsCooked = IsCooked;
     std::optional<FileStamps> Known = LoadStamps(ContentDirectory);
     Scan->StampsChanged = !Known.has_value();
-    Scan->Cooked = Known.has_value() ? *std::move(Known) : ReadFileStamps(ContentDirectory);
+    Scan->Changes.AnyFile = Known.has_value();
+    Scan->Known = Known.has_value() ? *std::move(Known) : ReadFileStamps(ContentDirectory);
 }
 
 std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
     if (ScanJob.IsComplete()) {
         Waiting.merge(std::exchange(Scan->ChangedSources, {}));
         KeepStamps();
-        if (ScanTimer.ElapsedMs() >= ScanIntervalMs) {
-            ScanTimer.Reset();
+        if (Scan->Changes.IsEmpty()) {
+            Scan->Changes = Folder.TakeChanges();
+        }
+        if (!Scan->Changes.IsEmpty()) {
             ScanJob = Jobs.Dispatch([Shared = Scan] {
                 Shared->Run();
             });
@@ -207,7 +232,7 @@ void AssetRecooker::KeepStamps() {
         return;
     }
     Scan->StampsChanged = false;
-    FileStamps Stamps = Scan->Cooked;
+    FileStamps Stamps = Scan->Known;
     for (const std::string& Source : FailedSources) {
         Stamps.erase(Source);
     }

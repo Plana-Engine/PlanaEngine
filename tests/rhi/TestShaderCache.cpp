@@ -6,6 +6,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -211,4 +212,40 @@ TEST_CASE("A shader compiled from text is cached by its text", "[rhi][slang][sha
     const CompileRun Changed = CompileOnce(Cache.Path, Request);
     CHECK(Changed.Compiled == 1u);
     CHECK(Changed.Blob.Reflection.ThreadGroupSize[0] == 16u);
+}
+
+TEST_CASE("Shaders compiled together come out as when compiled alone", "[rhi][slang]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const auto MakeRequest = [](std::string Module, plana::u32 Width, std::string EntryPoint) {
+        return ShaderCompileRequest{
+            .ModuleName = std::move(Module),
+            .SourceCode = "[shader(\"compute\")] [numthreads(" + std::to_string(Width) + ", 1, 1)] void First() {}\n" +
+                "[shader(\"compute\")] [numthreads(" + std::to_string(Width + 1u) + ", 1, 1)] void Second() {}\n",
+            .EntryPoint = std::move(EntryPoint),
+            .Stage = ShaderStage::Compute,
+        };
+    };
+    // Two texts under one module name, entry points out of order and one that does not exist.
+    const std::vector<ShaderCompileRequest> Requests{
+        MakeRequest("Same", 8u, "Second"),
+        MakeRequest("Same", 16u, "First"),
+        MakeRequest("Other", 32u, "First"),
+        MakeRequest("Same", 8u, "Missing"),
+        MakeRequest("Same", 8u, "First"),
+        MakeRequest("Same", 16u, "Second"),
+    };
+
+    ShaderCompiler Compiler;
+    REQUIRE(Compiler.Initialize({}));
+    const std::vector<CompiledShaderBlob> Together = Compiler.Compile(Requests);
+    REQUIRE(Together.size() == Requests.size());
+    for (plana::usize Index = 0; Index < Requests.size(); ++Index) {
+        CAPTURE(Index);
+        const CompiledShaderBlob Alone = Compiler.Compile(Requests[Index]);
+        CHECK(Together[Index].Success == (Requests[Index].EntryPoint != "Missing"));
+        CHECK(Together[Index].Success == Alone.Success);
+        CHECK(Together[Index].SpirvWords == Alone.SpirvWords);
+        CHECK(Together[Index].Reflection == Alone.Reflection);
+    }
+    CHECK(Compiler.Compile(std::vector<ShaderCompileRequest>{}).empty());
 }

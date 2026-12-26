@@ -128,7 +128,11 @@ std::vector<PipelineRecipe> OverlayPipelineRecipes() {
         return rhi::GraphicsPipelineDescription{
             .VertexShader = S.SelectionMaskVs,
             .FragmentShader = S.SelectionMaskFs,
-            .VertexAttributes = ShadowVertexAttributes(),
+            .VertexAttributes =
+                {
+                    {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
+                    {.Location = 1, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 40},
+                },
             .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
             .ColorAttachmentFormats = {rhi::Format::R8Unorm},
             .DepthTestEnable = false,

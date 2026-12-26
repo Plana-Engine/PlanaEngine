@@ -312,7 +312,8 @@ constexpr std::string_view ExitCodeHelp =
     runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
     std::span<const std::string> RpcCommands,
-    [[maybe_unused]] runtime::GameLibrary* Library
+    [[maybe_unused]] runtime::GameLibrary* Library,
+    [[maybe_unused]] bool StoppedRestartedProcess
 ) {
     agent::EditorCommandRegistry Commands(EngineRuntime);
     if (Options.CheckContent) {
@@ -333,10 +334,10 @@ constexpr std::string_view ExitCodeHelp =
     if (Options.LaunchEditor) {
         const u16 AgentPort = AgentServer != nullptr ? AgentServer->GetBoundPort() : u16{0};
         Editor = std::make_unique<editor::EditorSession>();
-        if (!Editor->Initialize(
-                Commands,
-                MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort)
-            )) {
+        editor::EditorConfig Config =
+            MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort);
+        Config.StoppedRestartedProcess = StoppedRestartedProcess;
+        if (!Editor->Initialize(Commands, Config)) {
             return ExitCode::RuntimeFailed;
         }
     }
@@ -381,6 +382,18 @@ constexpr std::string_view ExitCodeHelp =
         PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcess);
     }
 
+    bool StoppedRestartedProcess = false;
+    if (Options.RestartedProcess.has_value() &&
+        !platform::WaitForProcessExit(*Options.RestartedProcess, std::chrono::seconds(60))) {
+        StoppedRestartedProcess = platform::StopProcess(*Options.RestartedProcess);
+        if (!StoppedRestartedProcess) {
+            PLANA_LOG_WARN(
+                "The restarted process {} has not ended; its agent port may be taken",
+                *Options.RestartedProcess
+            );
+        }
+    }
+
     runtime::Runtime EngineRuntime;
     if (!launch::StartRuntime(EngineRuntime, Options, GameModule, Project)) {
         return ExitCode::RuntimeFailed;
@@ -390,7 +403,7 @@ constexpr std::string_view ExitCodeHelp =
         editor::TakeOver(*Options.ReplacedProcess);
     }
 #endif
-    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library);
+    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library, StoppedRestartedProcess);
     EngineRuntime.Shutdown();
     return Exit;
 }

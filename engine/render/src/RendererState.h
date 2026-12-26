@@ -27,6 +27,7 @@ struct Renderer::ImplState {
     u64 ShaderReloadsApplied = 0;
     bool LastShaderReloadOk = true;
     std::string LastShaderReloadDiagnostics;
+    u32 LastShaderReloadPipelinesMade = 0;
     GpuAssetCache AssetCache;
     RenderGraph Graph;
 
@@ -52,6 +53,9 @@ struct Renderer::ImplState {
     ParticleGpuState Particles{};
 
     WaterRippleState Ripples{};
+    WindState Wind{};
+
+    WeatherState Weather{};
 
     SeaState Sea{};
 
@@ -144,12 +148,15 @@ struct Renderer::ImplState {
     const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
     [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
         std::string_view ShaderPath,
-        bool HasDebugViews
+        bool HasDebugViews,
+        std::span<const LoadedShader> Loaded
     );
+    // Returns why shaders could not be reloaded; their previous pipelines go on drawing.
+    [[nodiscard]] std::string ReloadCustomSurfacePipelines();
+    void DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set);
     [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle GlassNormalRoughnessPipelineOf(const ExplicitDraw& Draw);
-    void DestroySurfaceVariants();
 
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
@@ -268,12 +275,15 @@ struct Renderer::ImplState {
     [[nodiscard]] bool ClearStatsBuffer(GraphBuffer& Buffer, usize WordCount, const char* Name);
 
     struct PreparedObject;
+    struct DrawnCopies;
     void AppendObjectInstances(FrameState& F, usize ObjectIndex);
+    void AppendObjectSlices(FrameState& F, PreparedObject& Prepared, std::span<const GpuSubmeshDrawSlice> Slices);
     void AppendSliceInstance(
         FrameState& F,
         PreparedObject& Prepared,
         const GpuSubmeshDrawSlice& Slice,
-        usize SliceIndex
+        usize SliceIndex,
+        const DrawnCopies& Drawn
     );
     void AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const;
     [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
@@ -288,13 +298,22 @@ struct Renderer::ImplState {
         FrameState& F,
         const GpuSubmeshDrawSlice& Slice,
         u32 Lod,
-        const std::optional<DrawnBonePalette>& Bones,
+        const RenderObject* Posed,  // null when only morph targets move the mesh
         const ActiveMorphRange& Morphs
     ) const;
-    [[nodiscard]] DrawnBonePalette UseBonePalette(FrameState& F, const RenderObject& Object) const;
     [[nodiscard]] bool IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const;
+    [[nodiscard]] bool EnsureRoomToGrow(
+        GraphBuffer& Buffer,
+        usize SizeBytes,
+        const char* Name,
+        rhi::MemoryUsage Memory = rhi::MemoryUsage::GpuOnly
+    );
     [[nodiscard]] bool PlaceDeformedVertices(FrameState& F);
-    void AddDeformPass(FrameState& F);
+    [[nodiscard]] bool UploadDeformJobs(FrameState& F);
+    [[nodiscard]] bool UploadPoses(const RenderPoses& Poses, u32 RingSlot);
+    [[nodiscard]] GraphBuffer& GetTickPalette(const std::shared_ptr<const BonePaletteList>& Palettes);
+    void AddBlendPosesPass(const RenderPoses& Poses, u32 OutputBase);
+    void AddDeformPass(const FrameState& F);
     [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
         FrameState& F,
         const RenderObject& Object,
@@ -308,7 +327,6 @@ struct Renderer::ImplState {
     [[nodiscard]] bool CreateAutoExposureBuffers();
     [[nodiscard]] bool EnsureCasterMap(CasterMap& Map, u32 Resolution);
     [[nodiscard]] bool NeedsLocalCasterMap() const;
-    [[nodiscard]] core::Result<void> LoadShadersAndPipelines();
 
     void ResizeSwapchainTargetsIfNeeded();
     void ResizeViewportTargetsIfNeeded();
@@ -322,10 +340,10 @@ struct Renderer::ImplState {
     void ChooseDepthPasses(FrameState& F) const;
     [[nodiscard]] bool UploadDebugLines(FrameState& F);
     [[nodiscard]] bool UploadUiDrawLists(FrameState& F);
-    [[nodiscard]] bool UploadInstances(const FrameState& F);
-    [[nodiscard]] bool UploadBonePalettes(const FrameState& F);
+    [[nodiscard]] bool UploadInstances(FrameState& F);
     [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
     void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
+    void BlowWind(GpuSceneGlobals& Globals);
     void FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
     void FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals);
     void FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
@@ -448,6 +466,17 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadSeaShore(const RenderSea& Drawn);
     [[nodiscard]] GpuSeaShore MakeSeaShore(const RenderSea& Drawn, const RenderObject& Water) const;
     void AddSeaMeshPass(const FrameState& F);
+    [[nodiscard]] bool PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PrepareSkyCover(const FrameState& F, GpuSceneGlobals& Globals);
+    void AddSkyCoverPass(const FrameState& F);
+    void AddPrecipitationPasses(FrameState& F);
+    void AddPrecipitationPass(
+        FrameState& F,
+        const char* PassName,
+        const PrecipitationPushConstants& Settings,
+        u32 DropCount
+    );
+    void ReadSkyCover(RenderGraph::PassBuilder& Builder);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);

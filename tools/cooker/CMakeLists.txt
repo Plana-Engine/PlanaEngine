@@ -20,6 +20,8 @@ endif()
 add_library(plana_cooker_lib STATIC
     src/AssetFollower.cpp
     src/AudioCooker.cpp
+    src/BodyShapes.cpp
+    src/CapsuleFit.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
     src/FbxAnimations.cpp
@@ -51,6 +53,7 @@ add_library(plana_cooker_lib STATIC
     src/UsedEngineAssets.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
+    src/TerrainCooker.cpp
     src/WaterFlowCooker.cpp
     src/WaterFlowSimulation.cpp
     src/WaterSurface.cpp
@@ -86,6 +89,7 @@ add_executable(plana_cooker
 )
 
 plana_add_windows_exe_resources(plana_cooker)
+plana_link_while_running(plana_cooker)
 
 set_target_properties(plana_cooker PROPERTIES
     OUTPUT_NAME "plana_cooker"

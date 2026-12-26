@@ -170,6 +170,20 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Standard animation skeleton: a character whose animation graph is missing can turn back",
+    "[anim][turnaround][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence Quiet;
+    MannequinDriver Driver;
+    Driver.World.Get<anim::AnimationGraphPlayerComponent>(Driver.Entity).Graph =
+        core::AnimationGraphPath("engine://animation_graphs/missing.animgraph.json");
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
+        Driver.Step(4.0f);
+    }
+    CHECK_FALSE(Driver.Step(-4.0f).TurnAround.Active);
+}
+
+TEST_CASE(
     "Standard animation skeleton: a turn-around ends when input changes or its clips go away",
     "[anim][turnaround][mannequin]"
 ) {

@@ -18,12 +18,47 @@ namespace plana::agent {
 
 namespace {
 
+[[nodiscard]] std::string_view DescribeEditor(const UndoStep& Step) {
+    return Step.GetSource().GetKind() == EditSource::Kind::Agent ? "agent" : "person";
+}
+
+[[nodiscard]] core::Json DescribeChanges(const UndoStep& Step, runtime::Runtime& TargetRuntime) {
+    core::Json Changes = core::Json::MakeArray();
+    for (const UndoChange& Change : Step.ListChanges(TargetRuntime)) {
+        Changes.PushBack(
+            core::Json{{"target", Change.Target}, {"what", Change.What}, {"before", Change.Before}, {"now", Change.Now}}
+        );
+    }
+    return Changes;
+}
+
 [[nodiscard]] core::Json DescribeUndo(const UndoResult& Result) {
     core::Json Problems = core::Json::MakeArray();
     for (const std::string& Problem : Result.Problems) {
         Problems.PushBack(Problem);
     }
-    return core::Json{{"summary", Result.Describe()}, {"problems", std::move(Problems)}};
+    core::Json Revived = core::Json::MakeArray();
+    for (const core::Uuid& Id : Result.Revived) {
+        Revived.PushBack(Id.ToString());
+    }
+    return core::Json{
+        {"summary", Result.Describe()},
+        {"problems", std::move(Problems)},
+        {"revived_uuids", std::move(Revived)}
+    };
+}
+
+[[nodiscard]] core::Json TakeBackNewest(
+    EditorCommandRegistry& Commands,
+    const UndoStep& Next,
+    UndoResult (UndoStack::*TakeBack)(runtime::Runtime&)
+) {
+    core::Json By(DescribeEditor(Next));
+    core::Json Changes = DescribeChanges(Next, Commands.GetRuntime());
+    core::Json Answer = DescribeUndo((Commands.GetUndoStack().*TakeBack)(Commands.GetRuntime()));
+    Answer["by"] = std::move(By);
+    Answer["changes"] = std::move(Changes);
+    return Answer;
 }
 
 core::Result<void> CheckMayTakeBack(
@@ -32,6 +67,12 @@ core::Result<void> CheckMayTakeBack(
     std::string_view Action
 ) {
     const EditSource& Source = Commands.GetRunningSource();
+    if (Next == nullptr && Action == "redo" && Commands.GetUndoStack().HasAgentDroppedRedo()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "there is nothing to redo any more: the AI made a new edit after the undo"
+        );
+    }
     if (Next == nullptr) {
         return core::Fail(core::ErrorCode::Refused, std::format("there is nothing to {}", Action));
     }
@@ -85,19 +126,19 @@ struct EditRevertParams {
 };
 
 core::Result<core::Json> HandleEditUndo(EditorCommandRegistry& Commands, const EditUndoParams&) {
-    if (core::Result<void> Allowed = CheckMayTakeBack(Commands, Commands.GetUndoStack().TryGetNextUndo(), "undo");
-        !Allowed) {
+    const UndoStep* const Next = Commands.GetUndoStack().TryGetNextUndo();
+    if (core::Result<void> Allowed = CheckMayTakeBack(Commands, Next, "undo"); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
-    return DescribeUndo(Commands.GetUndoStack().Undo(Commands.GetRuntime()));
+    return TakeBackNewest(Commands, *Next, &UndoStack::Undo);
 }
 
 core::Result<core::Json> HandleEditRedo(EditorCommandRegistry& Commands, const EditRedoParams&) {
-    if (core::Result<void> Allowed = CheckMayTakeBack(Commands, Commands.GetUndoStack().TryGetNextRedo(), "redo");
-        !Allowed) {
+    const UndoStep* const Next = Commands.GetUndoStack().TryGetNextRedo();
+    if (core::Result<void> Allowed = CheckMayTakeBack(Commands, Next, "redo"); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
-    return DescribeUndo(Commands.GetUndoStack().Redo(Commands.GetRuntime()));
+    return TakeBackNewest(Commands, *Next, &UndoStack::Redo);
 }
 
 core::Result<core::Json> HandleEditHistory(EditorCommandRegistry& Commands, const EditHistoryParams&) {
@@ -106,18 +147,11 @@ core::Result<core::Json> HandleEditHistory(EditorCommandRegistry& Commands, cons
     for (usize Index = Steps.size(); Index-- > 0u;) {
         const UndoStep& Step = Steps[Index];
         const bool ByAgent = Step.GetSource().GetKind() == EditSource::Kind::Agent;
-        core::Json Changes = core::Json::MakeArray();
-        for (const UndoChange& Change : Step.ListChanges(Commands.GetRuntime())) {
-            Changes.PushBack(
-                core::Json{
-                    {"target", Change.Target},
-                    {"what", Change.What},
-                    {"before", Change.Before},
-                    {"now", Change.Now}
-                }
-            );
-        }
-        core::Json Entry{{"step", Index}, {"by", ByAgent ? "agent" : "person"}, {"changes", std::move(Changes)}};
+        core::Json Entry{
+            {"step", Index},
+            {"by", DescribeEditor(Step)},
+            {"changes", DescribeChanges(Step, Commands.GetRuntime())}
+        };
         if (ByAgent) {
             Entry["session"] = Step.GetSource().GetSessionId();
         }
@@ -139,7 +173,7 @@ core::Result<core::Json> HandleEditRevert(EditorCommandRegistry& Commands, const
         Steps[Params.Step].GetSource() != Commands.GetRunningSource()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            "that step is not yours; only the person can revert it (Undo History in the Editor)"
+            "that step is not yours; only the person can take it back (Ctrl+Z in the Editor, newest first)"
         );
     }
     return DescribeUndo(Undo.Revert(Params.Step, Commands.GetRuntime(), Commands.GetRunningSource()));

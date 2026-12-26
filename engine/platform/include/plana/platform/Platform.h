@@ -124,7 +124,7 @@ public:
     void InjectOpenedFile(std::string_view Path);
     [[nodiscard]] bool ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions);
     [[nodiscard]] std::string GetClipboardText() const;
-    void SetClipboardText(const std::string& Text) noexcept;
+    void SetClipboardText(const std::string& Text);
 
     [[nodiscard]] core::Json Inspect() const;
 

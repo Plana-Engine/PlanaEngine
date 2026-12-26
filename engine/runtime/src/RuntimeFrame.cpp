@@ -248,8 +248,7 @@ void Runtime::Impl::UpdateInputPrompts(const platform::InputFrame& Input) {
 
 void Runtime::Impl::PollHotReloadIfDue() {
     PLANA_PROFILE_SCOPE("Stage::Input");
-    const u32 PollIntervalMs =
-        Config.HotReloadPollIntervalMs.value_or((Config.Mode == RuntimeMode::Headless) ? 0u : 100u);
+    const u32 PollIntervalMs = Config.HotReloadPollIntervalMs.value_or(0u);
     if (!FullReloadRequested && PollIntervalMs != 0u &&
         HotReloadPollTimer.ElapsedMs() < static_cast<f64>(PollIntervalMs)) {
         return;
@@ -281,7 +280,7 @@ void Runtime::Impl::LatchViewerFrameInput(
     const platform::InputFrame& Devices,
     const FrameClock& Clock
 ) {
-    UpdateMouseLock(Input);
+    UpdateFlightMouseLock(Devices);
     UpdateActiveCamera();
     if (!Clock.Deterministic && FreeCameraEnabled) {
         ApplyFreeCameraInput(Devices, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));

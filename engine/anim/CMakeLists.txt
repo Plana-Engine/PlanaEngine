@@ -4,6 +4,7 @@ add_library(plana_anim STATIC
     src/AnimationGraph.cpp
     src/AnimationEngine.cpp
     src/AnimationSystems.cpp
+    src/ArmClearance.cpp
     src/ClipChannels.cpp
     src/HumanoidRetargeter.cpp
     src/FootPlacement.cpp
@@ -33,6 +34,7 @@ target_link_libraries(plana_anim
         plana::core
         plana::platform
         plana::asset
+        plana::weather
         plana::world
     PRIVATE
         plana::compiler_options

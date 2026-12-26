@@ -198,6 +198,17 @@ private:
     const EditorShell& Shell;
 };
 
+[[nodiscard]] std::string PickKeyNames(std::string_view Text, bool Known) {
+    std::string Picked;
+    const core::Json Names = ReadKeyListText(Text);
+    for (const core::Json& Name : Names.Elements()) {
+        if (core::EnumFromName<platform::KeyCode>(*Name.AsString()).has_value() == Known) {
+            Picked += (Picked.empty() ? "" : ", ") + *Name.AsString();
+        }
+    }
+    return Picked;
+}
+
 }  // namespace
 
 std::string KeyText(platform::KeyCode Key) {
@@ -249,6 +260,14 @@ core::Json ReadKeyListText(std::string_view Text) {
         Names.PushBack(std::move(Name));
     }
     return Names;
+}
+
+std::string ListUnknownKeys(std::string_view Text) {
+    return PickKeyNames(Text, false);
+}
+
+std::string KeepKnownKeys(std::string_view Text) {
+    return PickKeyNames(Text, true);
 }
 
 core::Json ReplaceDeviceKeys(const core::Json& Current, platform::InputDeviceKind Device, std::string_view Text) {

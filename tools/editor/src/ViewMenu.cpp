@@ -196,9 +196,9 @@ std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
     };
 }
 
-void ShowDefaultEditorGuides(runtime::Runtime& Engine) {
+void ShowEditorGuides(runtime::Runtime& Engine, bool PlayerStarts, bool Cameras) {
     const core::Result<core::Json> Patched =
-        Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}, {"cameras", true}});
+        Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", PlayerStarts}, {"cameras", Cameras}});
     if (!Patched) {
         PLANA_LOG_ERROR("Editor guides not shown: {}", Patched.error().Message);
     }

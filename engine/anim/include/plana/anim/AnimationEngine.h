@@ -52,6 +52,8 @@ struct AnimationViewer {
 struct AnimationPrepareOptions {
     f32 DeltaSec = 0.0f;
     std::optional<AnimationViewer> Viewer;
+    // Swings hair and cloth on top of the wind of SpringBoneTuningParams.
+    core::Vec3 WeatherWindMps{0.0f, 0.0f, 0.0f};
     bool WaitForAssets = false;
 };
 

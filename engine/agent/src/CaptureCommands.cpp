@@ -19,7 +19,6 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/AsciiText.h"
-#include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -29,6 +28,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/BuildInfo.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
@@ -823,7 +823,7 @@ core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, c
         return core::Fail(std::move(Applied).error());
     }
 
-    const core::BuildInfo Build = core::GetBuildInfo();
+    const platform::BuildInfo Build = platform::GetBuildInfo();
     const core::Json& CapturedBuild = Metadata["build"];
     core::Json Response = std::move(Applied).value();
     Response["scene"] = ScenePath;

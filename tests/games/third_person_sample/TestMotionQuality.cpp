@@ -32,6 +32,8 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/platform/Process.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_VARIANT_DIR)
@@ -1066,6 +1068,39 @@ TEST_CASE(
     const f64 OffCapsuleM = glm::length(glm::dvec2{Hips.X - Capsule.X, Hips.Z - Capsule.Z});
     INFO("hips " << OffCapsuleM << " m from the capsule seen from above");
     CHECK(OffCapsuleM < 0.15);
+}
+
+TEST_CASE(
+    "Third Person Sample: a motion matching player that aims runs any way with its aim clips and keeps facing the aim",
+    "[game_project][third_person_sample][anim][motion_quality][slow]"
+) {
+    ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Initialized);
+    const test::MotionVariant Variant = ReadCommittedVariant("motion_matching_o3de_follow");
+    if (std::string VariantError; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, VariantError)) {
+        FAIL(VariantError);
+    }
+    StartScenario(Session, glm::dvec3{LaneXM, 0.05, LaneStartZM - 12.0}, 0.0f);
+    const auto MoveInput = [&]() -> physics::CharacterMoveInputComponent& {
+        return Session.Engine.GetWorld().Get<physics::CharacterMoveInputComponent>(Session.Player);
+    };
+    MoveInput().FacingYawRad = core::Radians{0.0f};
+    std::map<std::string, std::string> Names;
+    for (const core::Vec2& Stick : {StickRight, -StickRight, StickBack, StickForward}) {
+        CAPTURE(Stick.x, Stick.y);
+        Session.StepWithStick(60, Stick, true);
+        const core::WorldPosition64 From = Session.PlayerTransform().Position;
+        Session.StepWithStick(30, Stick, true);
+        const core::WorldPosition64 To = Session.PlayerTransform().Position;
+        const core::Vec2 TravelM{static_cast<f32>(To.X - From.X), static_cast<f32>(From.Z - To.Z)};
+        CHECK(glm::dot(TravelM, Stick) / 0.5f > 2.0f);
+        CHECK(glm::dot(TravelM, Stick) > 0.95f * glm::length(TravelM));
+        CHECK(std::abs(glm::degrees(core::YawOf(Session.PlayerTransform().GetForward()))) < 15.0f);
+        CHECK((Stick == StickForward || DescribeAnimation(Session, Names).contains("_Aim")));
+    }
+    MoveInput().FacingYawRad.reset();
+    Session.StepWithStick(120, StickRight, true);
+    CHECK_FALSE(DescribeAnimation(Session, Names).contains("_Aim"));
 }
 
 TEST_CASE(

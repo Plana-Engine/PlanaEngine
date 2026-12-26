@@ -429,10 +429,7 @@ core::Result<void> Runtime::Impl::ReplaceWorldFromSceneJson(
     }
 
     ResetAfterWorldReplacement();
-    if (ViewerCamera.ScenePath != LogicalPath) {
-        ViewerCamera.Placed = false;
-        ViewerCamera.ScenePath = std::string(LogicalPath);
-    }
+    MoveViewerCameraTo(LogicalPath);
     if (WatchedSceneLogicalPath != LogicalPath) {
         StopWatchingScene();
     }
@@ -1232,6 +1229,16 @@ core::Result<void> Runtime::SaveScene(
     if (IsParticleEffectFile(Self->WatchedSceneLogicalPath)) {
         return Self->ParticleEdits.Save(Self->WatchedSceneLogicalPath, LogicalOrPhysicalPath);
     }
+    // Before anything is written: the prefab files of changed instances go first.
+    if (IsPrefabFile(LogicalOrPhysicalPath) != IsPrefabFile(Self->WatchedSceneLogicalPath)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "a scene is saved as .scene.json and a prefab as .prefab.json, so '{}' has the wrong name",
+                LogicalOrPhysicalPath
+            )
+        );
+    }
     if (const auto Problem = Self->FileProblems.find(Self->WatchedSceneLogicalPath);
         Problem != Self->FileProblems.end() && Self->IsLoadedSceneFile(LogicalOrPhysicalPath) &&
         Self->Vfs.Exists(LogicalOrPhysicalPath)) {
@@ -1469,8 +1476,28 @@ core::Result<void> Runtime::ChangeSceneEditsTo(const world::SceneEditSet& Edits)
     if (core::Result<void> Changed = Self->ApplySceneDifference(*Now, *Next); !Changed) {
         return Changed;
     }
-    Self->SceneEdits.GoBackTo(Edits);
+    Self->SceneEdits = Edits;
     return {};
+}
+
+void Runtime::Impl::LeaveViewerCameraPlace() {
+    if (ViewerCamera.Placed && !ViewerCameraScene.empty()) {
+        ViewerCameraPlaces.insert_or_assign(ViewerCameraScene, ViewerCamera.Pose);
+    }
+}
+
+void Runtime::Impl::MoveViewerCameraTo(std::string_view ScenePath) {
+    if (ViewerCameraScene == ScenePath) {
+        return;
+    }
+    LeaveViewerCameraPlace();
+    ViewerCameraScene = std::string(ScenePath);
+    const auto Known = ViewerCameraPlaces.find(ScenePath);
+    ViewerCamera.Placed = Known != ViewerCameraPlaces.end();
+    if (ViewerCamera.Placed) {
+        ViewerCamera.Pose = Known->second;
+        ++ViewerCamera.CutSerial;
+    }
 }
 
 const world::SceneEditSet* Runtime::TryGetEditsOfLeftScene() const noexcept {
@@ -1481,8 +1508,8 @@ void Runtime::ContinueSceneIn(std::string_view LogicalPath, std::span<const core
     if (Self->PlayStart.Started && Self->PlayStart.ScenePath == Self->WatchedSceneLogicalPath) {
         Self->PlayStart.ScenePath = std::string(LogicalPath);
     }
-    if (Self->ViewerCamera.ScenePath == Self->WatchedSceneLogicalPath) {
-        Self->ViewerCamera.ScenePath = std::string(LogicalPath);
+    if (Self->ViewerCameraScene == Self->WatchedSceneLogicalPath) {
+        Self->ViewerCameraScene = std::string(LogicalPath);
     }
     Self->StopWatchingScene();
     Self->WatchedSceneLogicalPath = std::string(LogicalPath);
@@ -1530,6 +1557,8 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;
     Self->PlayStart = {};
+    Self->LeaveViewerCameraPlace();
+    Self->ViewerCameraScene.clear();
 }
 
 void Runtime::Impl::ResetRuntimeSession() {
@@ -1582,6 +1611,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
+    WeatherPlayer.Release(Audio);
     Sequences.Release(Audio);
     // What was drawn before is no pose to blend from; the count of view cuts goes on.
     ActiveWorld.SetResource(
@@ -1628,6 +1658,14 @@ u32 Runtime::PollShaderHotReload() {
     if (Self->ShaderWatcher.GetWatchedCount() == 0u || !Self->RendererLayer) {
         return 0;
     }
+    for (const std::string& Path : Self->RendererLayer->ListCustomSurfaceShaders()) {
+        if (Self->ShaderWatcher.IsWatching(Path)) {
+            continue;
+        }
+        if (const std::string Physical = Self->Vfs.LooseFilePath(Path); !Physical.empty()) {
+            WatchForHotReload(Self->ShaderWatcher, Path, Physical);
+        }
+    }
     const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->ShaderWatcher.PollChanges(ForceHash);
     if (Events.empty()) {
@@ -1635,8 +1673,8 @@ u32 Runtime::PollShaderHotReload() {
     }
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
     // A reload compiles every shader, so its result replaces the last one.
-    std::erase_if(Self->FileProblems, [](const auto& Failure) {
-        return Failure.first.starts_with(ShaderPathPrefix);
+    std::erase_if(Self->FileProblems, [](const auto& Problem) {
+        return Problem.first.ends_with(".slang");
     });
     if (!Result.Success) {
         Self->ReportReload(
@@ -1821,6 +1859,7 @@ std::vector<HotReloadLibrary> Runtime::Impl::ListHotReloadLibraries() {
                 if (core::Result<void> Reloaded = RefreshCachedPrefab(Path, Root); !Reloaded) {
                     return Reloaded;
                 }
+                SceneEdits.NoteFilesWritten();
                 world::SceneEditSet Unsaved = SceneEdits;
                 return ReapplyInstanceEdits(world::TakeInstanceEdits(ActiveWorld, Vfs, Unsaved));
             },
@@ -1865,6 +1904,9 @@ core::Result<void> Runtime::Impl::ReloadLoadedScene(std::string FileText) {
     if (core::Result<void> Reloaded = Reload(); !Reloaded) {
         LastLoadedSceneText = std::move(PreviousText);
         return Reloaded;
+    }
+    if (LastLoadedSceneText != PreviousText) {
+        SceneEdits.NoteFilesWritten();
     }
     CheckSceneGameModuleRequirement();
     return {};
