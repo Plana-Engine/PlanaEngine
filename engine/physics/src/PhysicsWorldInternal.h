@@ -308,13 +308,14 @@ struct TrackedBodyRecord {
     u8 LayerIndex = CompiledPhysicsLayers::DefaultIndex;
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
-    asset::MeshLease ShapeMesh{};
+    std::vector<asset::MeshLease> ShapeMeshes;
     ColliderComponent LastCollider{};
     AppliedBodySettings LastSettings{};
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
     bool KinematicMoving = false;
+    u64 StepsWhenAdded = 0;
 
     [[nodiscard]] BodyMotionKind MotionKind() const noexcept {
         return LastSettings.Body.MotionKind;

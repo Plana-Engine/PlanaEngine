@@ -2,6 +2,7 @@
 
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -44,16 +45,34 @@ struct PrefabInstanceInfo {
     usize LiveInstanceCount = 0;
 };
 
+struct EntityCopies {
+    // One for each root, in the same order.
+    std::vector<EntityId> Roots;
+    std::vector<EntityId> All;
+};
+
 [[nodiscard]] std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, EntityId Entity);
 
 [[nodiscard]] bool IsPrefabInstanceMember(const World& Source, EntityId Entity);
 
-[[nodiscard]] core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root);
+// A prefab file holds its parts, their parents and their links; an edit of a part it could not hold is refused.
+[[nodiscard]] core::Result<void> CheckPartStaysInInstance(
+    const World& Source,
+    EntityId Part,
+    const core::Json& Components,
+    std::span<const std::string> RemovedComponents
+);
+[[nodiscard]] core::Result<void> CheckPartsCanGo(const World& Source, std::span<const EntityId> Removed);
+
+// Copies each root with its children. A link to anything copied leads to its copy.
+[[nodiscard]] core::Result<EntityCopies> DuplicateEntities(World& Target, std::span<const EntityId> Roots);
 
 struct PrefabPatchBack {
     core::PrefabPath Prefab;
     core::Json NewFile;  // as it is written
     usize InstanceCount = 0;
+    // Values that instances set differently: the newest of each is in NewFile, these are not.
+    usize OverruledCount = 0;
 };
 
 [[nodiscard]] core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(

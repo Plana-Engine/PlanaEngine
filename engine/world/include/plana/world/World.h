@@ -169,6 +169,8 @@ public:
     [[nodiscard]] bool IsSpawnedAtRuntime(EntityId Entity) const noexcept;
     void Despawn(EntityId Entity);
     [[nodiscard]] std::vector<EntityId> CollectWithDescendants(EntityId Entity) const;
+    // The alive entities given, and everything under any of them once.
+    [[nodiscard]] std::vector<EntityId> CollectWithDescendants(std::span<const EntityId> Entities) const;
     void Clear();
 
     [[nodiscard]] bool IsAlive(EntityId Entity) const noexcept;
@@ -538,6 +540,7 @@ public:
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
     void NoteTuningIsAsInFile(std::string_view Name);
+    void NoteTuningFileError(std::string_view Name, std::string Error);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
     [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
@@ -728,7 +731,7 @@ private:
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
                 .Defaults = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
-                .Saved = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
+                .Saved = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::InFile),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },

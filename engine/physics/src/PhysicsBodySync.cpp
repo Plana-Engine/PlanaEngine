@@ -61,17 +61,37 @@ constexpr f32 MaxHalfSizeM = 1.0e6f;
 }
 
 struct ColliderMeshGeometry {
-    asset::MeshLease Lease;
+    std::vector<asset::MeshLease> Leases;
     std::vector<core::Vec3> Positions;
     std::vector<u32> Indices;
 };
 
 struct ColliderShape {
     JPH::RefConst<JPH::Shape> Shape;
-    asset::MeshLease Mesh;
+    std::vector<asset::MeshLease> Meshes;
 };
 
-// Without positions when the mesh could not be loaded.
+void AddMeshGeometry(
+    JoltSimulationState& Sim,
+    const std::string& MeshAssetPath,
+    const core::Mat4& ToModel,
+    ColliderMeshGeometry& OutGeometry
+) {
+    asset::MeshLease Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
+    if (const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Lease.Get()); MeshData != nullptr) {
+        const u32 FirstVertex = static_cast<u32>(OutGeometry.Positions.size());
+        for (const asset::PbrStaticVertex& Vertex : MeshData->Vertices) {
+            const core::Vec3 Position{Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]};
+            OutGeometry.Positions.emplace_back(ToModel * core::Vec4(Position, 1.0f));
+        }
+        for (const u32 Index : MeshData->Indices) {
+            OutGeometry.Indices.push_back(FirstVertex + Index);
+        }
+    }
+    OutGeometry.Leases.push_back(std::move(Lease));
+}
+
+// The path names a mesh or a whole model, like Mesh.mesh_asset_path. Without positions when it could not be loaded.
 [[nodiscard]] ColliderMeshGeometry LoadColliderMeshGeometry(
     JoltSimulationState& Sim,
     const std::string& MeshAssetPath
@@ -92,13 +112,15 @@ struct ColliderShape {
     if (Sim.Assets == nullptr) {
         return Geometry;
     }
-    Geometry.Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
-    if (const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Geometry.Lease.Get()); MeshData != nullptr) {
-        Geometry.Positions.reserve(MeshData->Vertices.size());
-        for (const asset::PbrStaticVertex& Vertex : MeshData->Vertices) {
-            Geometry.Positions.emplace_back(Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]);
+    const asset::CookedModelEntry* const Model = Sim.Assets->FindModelPrefab(MeshAssetPath);
+    if (Model == nullptr || Model->Nodes.empty()) {
+        AddMeshGeometry(Sim, MeshAssetPath, core::Mat4{1.0f}, Geometry);
+        return Geometry;
+    }
+    for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
+        if (!Node.MeshLogicalPath.empty()) {
+            AddMeshGeometry(Sim, Node.MeshLogicalPath, Node.LocalToModel, Geometry);
         }
-        Geometry.Indices = MeshData->Indices;
     }
     return Geometry;
 }
@@ -163,7 +185,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     ColliderMeshGeometry Geometry = LoadColliderMeshGeometry(Sim, MeshPath);
     if (Geometry.Positions.empty()) {
         WarnColliderOnce(Sim, MeshPath, "could not be loaded; using a box collider");
-        return ColliderShape{.Mesh = std::move(Geometry.Lease)};
+        return ColliderShape{.Meshes = std::move(Geometry.Leases)};
     }
     const bool WantsTriangleMesh = Collider.Shape == ColliderShapeKind::StaticTriangleMesh;
     if (WantsTriangleMesh && MotionKind != BodyMotionKind::Static) {
@@ -184,9 +206,9 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
                 Result.GetError().c_str()
             )
         );
-        return ColliderShape{.Mesh = std::move(Geometry.Lease)};
+        return ColliderShape{.Meshes = std::move(Geometry.Leases)};
     }
-    return ColliderShape{.Shape = Result.Get(), .Mesh = std::move(Geometry.Lease)};
+    return ColliderShape{.Shape = Result.Get(), .Meshes = std::move(Geometry.Leases)};
 }
 
 // The settings passed in are clamped to sizes that Jolt accepts, so a refusal is a defect of this file.
@@ -437,6 +459,19 @@ void DestroyStandaloneBody(JoltSimulationState& Sim, world::EntityId Entity) {
     Sim.BodiesByEntity.erase(Found);
 }
 
+// A body that has not moved yet has no velocity of its own to go on with.
+[[nodiscard]] bool WaitsForFirstStep(const JoltSimulationState& Sim, const TrackedBodyRecord& Record) {
+    return Record.StepsWhenAdded == Sim.Carried.StepsExecuted;
+}
+
+// Before the body is destroyed; made again, it starts with its initial velocity if it never moved.
+void KeepVelocityIfMoved(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld, world::EntityId Entity) {
+    if (auto* const BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
+        BodyRun != nullptr && WaitsForFirstStep(Sim, Sim.BodiesByEntity.at(Entity))) {
+        BodyRun->HadBody = false;
+    }
+}
+
 struct WantedBody {
     AppliedBodySettings Settings;
     core::StringId Layer;
@@ -526,12 +561,13 @@ struct WantedBody {
             .LayerIndex = Wanted.LayerIndex,
             .IsSensor = Wanted.IsSensor,
             .Owner = BodyOwnerKind::StandaloneCollider,
-            .ShapeMesh = std::move(Built.Mesh),
+            .ShapeMeshes = std::move(Built.Meshes),
             .LastCollider = Collider,
             .LastSettings = Wanted.Settings,
             .LastPosition = Transform.Position,
             .LastRotation = SafeNormalizeQuat(Transform.Rotation),
             .LastScale = Transform.Scale,
+            .StepsWhenAdded = Sim.Carried.StepsExecuted,
         }
     );
     return true;
@@ -611,6 +647,7 @@ void DestroyStaleStandaloneBodies(JoltSimulationState& Sim, PhysicsSourceWorld T
         }
     }
     for (const world::EntityId Entity : Stale) {
+        KeepVelocityIfMoved(Sim, TargetWorld, Entity);
         DestroyStandaloneBody(Sim, Entity);
     }
 }
@@ -635,6 +672,16 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
             JoltBody.GetMotionProperties()->SetAngularDamping(Applied.Body.AngularDampingPerSec);
             JoltBody.SetAllowSleeping(Applied.Body.AllowSleeping);
         }
+    }
+    const RigidBodyComponent& Last = Record.LastSettings.Body;
+    if (Record.MotionKind() == BodyMotionKind::Dynamic && WaitsForFirstStep(Sim, Record) &&
+        (Last.InitialLinearVelocityMps != Applied.Body.InitialLinearVelocityMps ||
+         Last.InitialAngularVelocityRadPerSec != Applied.Body.InitialAngularVelocityRadPerSec)) {
+        BodyInterface.SetLinearAndAngularVelocity(
+            Record.BodyId,
+            ToJoltVec3(Applied.Body.InitialLinearVelocityMps),
+            ToJoltVec3(Applied.Body.InitialAngularVelocityRadPerSec)
+        );
     }
     // A body that fell asleep under the old rules may have to move under the new ones, such as an axis set free.
     if (Record.LastSettings.Body != Applied.Body || Record.LastSettings.Locked != Applied.Locked) {
@@ -679,8 +726,9 @@ void UpdateStandaloneBody(
     const AppliedBodySettings& Settings,
     f32 FixedDeltaSec
 ) {
-    const bool MeshSwapped =
-        Record.ShapeMesh.HoldsSlot() && Sim.Assets->GetState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
+    const bool MeshSwapped = std::ranges::any_of(Record.ShapeMeshes, [&Sim](const asset::MeshLease& Mesh) {
+        return Mesh.HoldsSlot() && Sim.Assets->GetState(Mesh.Get()) == asset::AssetLoadState::Unloaded;
+    });
     const bool ShapeChanged =
         MeshSwapped || Record.LastScale != Transform.Scale || ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
     if (ShapeChanged) {
@@ -688,7 +736,7 @@ void UpdateStandaloneBody(
         WakeBodiesTouching(Sim, Record.BodyId);
         Sim.JoltSystem.GetBodyInterface().SetShape(Record.BodyId, Built.Shape, false, JPH::EActivation::Activate);
         WakeBodiesTouching(Sim, Record.BodyId);
-        Record.ShapeMesh = std::move(Built.Mesh);
+        Record.ShapeMeshes = std::move(Built.Meshes);
         Record.LastCollider = Collider;
         Record.LastScale = Transform.Scale;
     }
@@ -721,6 +769,7 @@ void UpdateStandaloneBody(
     if (Record != nullptr &&
         (Record->MotionKind() != Wanted.Settings.Body.MotionKind || Record->IsSensor != Wanted.IsSensor ||
          Record->Layer != Wanted.Layer || Record->LayerIndex != Wanted.LayerIndex)) {
+        KeepVelocityIfMoved(Sim, TargetWorld, Entity);
         DestroyStandaloneBody(Sim, Entity);
         Record = nullptr;
     }
