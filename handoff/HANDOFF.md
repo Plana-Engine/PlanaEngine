@@ -746,3 +746,6 @@ Gap 2 (reflection noise) closed: no gain.
 09:57 KST: full suites Windows 1957/1958, Linux 1962/1963 on `a65f36c31`, goldens fine; the one failure (Env. Mixer rows moved by one) is fixed in the next commit. New main merged in.
 C:\PlanaEngine updated on the owner's yes (a8cbaa77c, all local models cooked, 5/5 scenes without warnings). #1182 renamed sidecars to `<model file>.cook.json`: old names are ignored silently.
 Page source: `skypage/index.html`, still needs fresh pictures.
+10:35 KST: owner saw the page (artifact 6VUYf5gwBxuujVgKD8UCj5). PR branch `claude/physical-sky` (d4724e073) = sky without clouds; clouds stay on local `claude/sky-atmosphere` (74cccfef6)
+until `CloudCover` of the weather work is in main. PR text: tools/pr_sky_ko.md. Push only after the owner's own word has arrived and both suites are green.
+Frame cost: `perftable.py`. Alley day 2.75 ms, night 4.17, empty 0.35. The depth prepass is bound by pixels (0.47 ms at 1080p, 0.03 at 160x90), the cascades by geometry. Next: measure the prepass.
