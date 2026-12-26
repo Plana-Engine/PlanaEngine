@@ -17,6 +17,7 @@
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
@@ -143,18 +144,15 @@ asset::MaterialPartRole InferMaterialPartRole(std::string_view MaterialName) {
 core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Material, const core::Uuid& SourceHash) {
     CookedMaterial Result{};
 
+    core::Json Textures = core::Json::MakeObject();
+    for (const asset::MaterialTextureSlot Slot : core::EnumValues<asset::MaterialTextureSlot>) {
+        if (const std::string& Path = Material.TexturePaths[Slot]; !Path.empty()) {
+            Textures[asset::GetMaterialTextureSlotName(Slot)] = Path;
+        }
+    }
     core::Json MetaJson{
         {"source_name", Material.SourceName},
-        {"albedo_path", Material.AlbedoTexturePath},
-        {"normal_path", Material.NormalTexturePath},
-        {"orm_path", Material.OrmTexturePath},
-        {"emissive_path", Material.EmissiveTexturePath},
-        {"custom_path", Material.CustomTexturePath},
-        {"ramp_path", Material.RampTexturePath},
-        {"face_sdf_path", Material.FaceSdfTexturePath},
-        {"matcap_path", Material.MatCapTexturePath},
-        {"detail_normal_path", Material.DetailNormalTexturePath},
-        {"toon_control_path", Material.ToonControlTexturePath},
+        {"textures", std::move(Textures)},
     };
     if (!Material.CustomShaderPath.empty()) {
         MetaJson["custom_shader_path"] = Material.CustomShaderPath;
@@ -181,11 +179,6 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
     Result.ContentHash = Container->ContentHash;
 
     return Result;
-}
-
-void MaterialTextureSlot::Set(const std::pair<std::string, core::Uuid>& Cooked) {
-    LogicalPath = Cooked.first;
-    Hash = {Cooked.second.High, Cooked.second.Low};
 }
 
 namespace {
@@ -228,7 +221,7 @@ core::Result<const DecodedImageRgba*> GltfCookJob::DecodeGltfTextureImage(usize 
     return &DecodedImages.emplace(ImageIndex, std::move(Decoded).value()).first->second;
 }
 
-core::Result<core::Uuid> GltfCookJob::CookAndSaveTexture(
+core::Result<void> GltfCookJob::CookAndSaveTexture(
     const DecodedImageRgba& Image,
     TextureSemantic Semantic,
     const std::string& LogicalPath,
@@ -250,14 +243,14 @@ core::Result<core::Uuid> GltfCookJob::CookAndSaveTexture(
         return core::Fail(std::move(Saved).error());
     }
     ++Summary.TexturesCooked;
-    return Cooked->ContentHash;
+    return {};
 }
 
 core::Result<void> GltfCookJob::CookGltfTexture(
     usize GltfTextureIndex,
     TextureSemantic Semantic,
     std::string_view RoleSuffix,
-    MaterialTextureSlot OutSlot
+    std::string& OutLogicalPath
 ) {
     const auto Key = std::make_pair(GltfTextureIndex, static_cast<u8>(Semantic));
     auto Cooked = CookedTextureCache.find(Key);
@@ -270,14 +263,13 @@ core::Result<void> GltfCookJob::CookGltfTexture(
             return {};
         }
         const std::string LogicalPath = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
-        const core::Result<core::Uuid> Hash =
-            CookAndSaveTexture(**Image, Semantic, LogicalPath, Options.GenerateMipmaps);
-        if (!Hash) {
-            return core::Fail(Hash.error().WithContext(std::format("{} texture", RoleSuffix)));
+        const core::Result<void> Saved = CookAndSaveTexture(**Image, Semantic, LogicalPath, Options.GenerateMipmaps);
+        if (!Saved) {
+            return core::Fail(Saved.error().WithContext(std::format("{} texture", RoleSuffix)));
         }
-        Cooked = CookedTextureCache.emplace(Key, std::make_pair(LogicalPath, *Hash)).first;
+        Cooked = CookedTextureCache.emplace(Key, LogicalPath).first;
     }
-    OutSlot.Set(Cooked->second);
+    OutLogicalPath = Cooked->second;
     return {};
 }
 
@@ -307,7 +299,7 @@ core::Result<void> GltfCookJob::CookSidecarTexture(
     const std::string& RelativeFile,
     TextureSemantic Semantic,
     bool AllowMipmaps,
-    MaterialTextureSlot OutSlot
+    std::string& OutLogicalPath
 ) {
     const auto Key = std::make_pair(RelativeFile, static_cast<u8>(Semantic));
     auto Cooked = CookedSidecarTextureCache.find(Key);
@@ -331,14 +323,14 @@ core::Result<void> GltfCookJob::CookSidecarTexture(
             static_cast<u32>(core::Uuid::FromName(RelativeFile).High >> 32u),
             static_cast<u32>(Semantic)
         );
-        const core::Result<core::Uuid> Hash =
+        const core::Result<void> Saved =
             CookAndSaveTexture(*Image, Semantic, LogicalPath, Options.GenerateMipmaps && AllowMipmaps);
-        if (!Hash) {
-            return core::Fail(Hash.error().WithContext(std::format("sidecar texture '{}'", RelativeFile)));
+        if (!Saved) {
+            return core::Fail(Saved.error().WithContext(std::format("sidecar texture '{}'", RelativeFile)));
         }
-        Cooked = CookedSidecarTextureCache.emplace(Key, std::make_pair(LogicalPath, *Hash)).first;
+        Cooked = CookedSidecarTextureCache.emplace(Key, LogicalPath).first;
     }
-    OutSlot.Set(Cooked->second);
+    OutLogicalPath = Cooked->second;
     return {};
 }
 
@@ -364,42 +356,17 @@ core::Result<void> GltfCookJob::ApplySidecarMaterialOverrides(
             return core::Fail(std::move(Patched).error().WithContext("sidecar rule"));
         }
         MaterialData.Description = *Patched;
-        asset::MaterialBinaryDescription& Description = MaterialData.Description;
-        struct RuleTexture {
-            const std::string& File;
-            TextureSemantic Semantic;
-            bool AllowMipmaps;
-            MaterialTextureSlot Slot;
-        };
-        const std::array<RuleTexture, 5> Textures{{
-            {.File = Rule.FaceSdf,
-             .Semantic = TextureSemantic::LinearData,
-             .AllowMipmaps = false,
-             .Slot = {.LogicalPath = MaterialData.FaceSdfTexturePath, .Hash = Description.FaceSdfTextureHash}},
-            {.File = Rule.Ramp,
-             .Semantic = TextureSemantic::BaseColorSrgb,
-             .AllowMipmaps = false,
-             .Slot = {.LogicalPath = MaterialData.RampTexturePath, .Hash = Description.RampTextureHash}},
-            {.File = Rule.MatCap,
-             .Semantic = TextureSemantic::BaseColorSrgb,
-             .AllowMipmaps = false,
-             .Slot = {.LogicalPath = MaterialData.MatCapTexturePath, .Hash = Description.MatCapTextureHash}},
-            {.File = Rule.DetailNormal,
-             .Semantic = TextureSemantic::NormalMapLinear,
-             .AllowMipmaps = true,
-             .Slot =
-                 {.LogicalPath = MaterialData.DetailNormalTexturePath, .Hash = Description.DetailNormalTextureHash}},
-            {.File = Rule.ToonControl,
-             .Semantic = TextureSemantic::LinearData,
-             .AllowMipmaps = true,
-             .Slot = {.LogicalPath = MaterialData.ToonControlTexturePath, .Hash = Description.ToonControlTextureHash}},
-        }};
-        for (const RuleTexture& Texture : Textures) {
-            if (Texture.File.empty()) {
+        for (const SidecarTexture& Texture : SidecarTextures) {
+            const auto File = Rule.TextureFiles.find(Texture.Slot);
+            if (File == Rule.TextureFiles.end()) {
                 continue;
             }
-            if (core::Result<void> Cooked =
-                    CookSidecarTexture(Texture.File, Texture.Semantic, Texture.AllowMipmaps, Texture.Slot);
+            if (core::Result<void> Cooked = CookSidecarTexture(
+                    File->second,
+                    Texture.Semantic,
+                    Texture.AllowMipmaps,
+                    MaterialData.TexturePaths[Texture.Slot]
+                );
                 !Cooked) {
                 return Cooked;
             }
@@ -513,7 +480,7 @@ core::Result<void> GltfCookJob::ApplyVrmMaterialHint(
                     static_cast<usize>(Hint.ShadeMultiplyTextureIndex),
                     TextureSemantic::BaseColorSrgb,
                     "shade",
-                    {.LogicalPath = MaterialData.CustomTexturePath, .Hash = Material.CustomTextureHash}
+                    MaterialData.TexturePaths[asset::MaterialTextureSlot::Custom]
                 );
                 !Cooked) {
                 return Cooked;
@@ -551,17 +518,16 @@ core::Result<void> GltfCookJob::CookOrmTexture(
         return {};
     }
     const std::string LogicalPath = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);
-    const core::Result<core::Uuid> Hash = CookAndSaveTexture(
+    const core::Result<void> Saved = CookAndSaveTexture(
         CombineOrmImages(*OcclusionImage, *MetallicRoughnessImage),
         TextureSemantic::LinearData,
         LogicalPath,
         Options.GenerateMipmaps
     );
-    if (!Hash) {
-        return core::Fail(Hash.error().WithContext("occlusion, roughness and metallic texture"));
+    if (!Saved) {
+        return core::Fail(Saved.error().WithContext("occlusion, roughness and metallic texture"));
     }
-    MaterialTextureSlot{.LogicalPath = MaterialData.OrmTexturePath, .Hash = MaterialData.Description.OrmTextureHash}
-        .Set({LogicalPath, *Hash});
+    MaterialData.TexturePaths[asset::MaterialTextureSlot::Orm] = LogicalPath;
     return {};
 }
 
@@ -612,7 +578,7 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
                 BaseColor->textureIndex,
                 TextureSemantic::BaseColorSrgb,
                 "albedo",
-                {.LogicalPath = MaterialData.AlbedoTexturePath, .Hash = MaterialData.Description.AlbedoTextureHash}
+                MaterialData.TexturePaths[asset::MaterialTextureSlot::Albedo]
             );
             !Cooked) {
             return Cooked;
@@ -623,7 +589,7 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
                 Normal->textureIndex,
                 TextureSemantic::NormalMapLinear,
                 "normal",
-                {.LogicalPath = MaterialData.NormalTexturePath, .Hash = MaterialData.Description.NormalTextureHash}
+                MaterialData.TexturePaths[asset::MaterialTextureSlot::Normal]
             );
             !Cooked) {
             return Cooked;
@@ -634,7 +600,7 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
                 Emissive->textureIndex,
                 TextureSemantic::EmissiveSrgb,
                 "emissive",
-                {.LogicalPath = MaterialData.EmissiveTexturePath, .Hash = MaterialData.Description.EmissiveTextureHash}
+                MaterialData.TexturePaths[asset::MaterialTextureSlot::Emissive]
             );
             !Cooked) {
             return Cooked;
