@@ -122,8 +122,7 @@ private:
     }
 
     [[nodiscard]] bool IsMissing(const std::string& Path) const {
-        if ((!Path.starts_with("engine://") && !Path.starts_with("game://")) ||
-            Path == asset::BuiltinGridMaterialPath) {
+        if ((!Path.starts_with("engine://") && !Path.starts_with("game://")) || asset::IsBuiltinAssetPath(Path)) {
             return false;
         }
         const platform::VirtualFileSystem& Vfs = Editor.RuntimePtr->GetVfs();

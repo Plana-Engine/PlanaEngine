@@ -111,8 +111,7 @@ struct GameFile {
     }
     // Local-only content is on some computers only; packaging refuses it.
     return Engine.Assets().Contains(Name) || (Engine.HasFile(Name) && !IsLoadedOnlyCooked(Name)) ||
-        asset::IsBuiltinPrimitiveMeshPath(Name) || std::ranges::contains(asset::BuiltinMaterialPaths, Name) ||
-        Name.starts_with(EngineLocalRoot) || Engine.Models().Contains(Name);
+        asset::IsBuiltinAssetPath(Name) || Name.starts_with(EngineLocalRoot) || Engine.Models().Contains(Name);
 }
 
 [[nodiscard]] core::Result<void> CheckNames(const ContentFolder& Engine, std::span<const GameFile> Files) {

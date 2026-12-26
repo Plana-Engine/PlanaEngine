@@ -197,6 +197,9 @@ void AiChatUndo::DeleteCopies(const agent::AiChatCodeCheckpoint& Checkpoint) con
 }
 
 void AiChatUndo::Save() {
+    if (RepositoryRoot.empty()) {
+        return;
+    }
     std::vector<agent::AiChatCodeCheckpoint> Checkpoints;
     for (const Reply& Ended : Replies) {
         if (Ended.Code.has_value()) {
