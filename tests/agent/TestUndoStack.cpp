@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <map>
 #include <string>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestAllocationCount.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "TestRuntimeConfig.h"
@@ -738,4 +740,25 @@ TEST_CASE("Taking back an older spawn tells about the newer children that go wit
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
     CHECK_FALSE(Yard.Capture()["entities"].Contains(SignUuid));
     CHECK(Yard.Capture()["entities"].Contains(LampUuid));
+}
+
+TEST_CASE("An edit costs the same however many unsaved edits there are", "[agent][undo]") {
+#if PLANA_TEST_COUNTS_ALLOCATIONS
+    YardEditor Editor;
+    const auto CountMoveAllocations = [&Editor](double X) {
+        const u64 Before = test::GetAllocationCount();
+        Editor.Move(PostUuid, X, Editor.Person);
+        return test::GetAllocationCount() - Before;
+    };
+    Editor.Move(PostUuid, 1.0, Editor.Person);
+    const u64 First = CountMoveAllocations(2.0);
+    for (u32 Index = 0; Index < 300; ++Index) {
+        Editor.Run("entity_spawn", {{"name", std::format("Crate{}", Index)}}, Editor.Chat);
+    }
+    const u64 Last = CountMoveAllocations(3.0);
+    CAPTURE(First, Last);
+    CHECK(Last < First + 300);
+#else
+    SKIP("Allocations are not counted in sanitizer and MSVC debug builds");
+#endif
 }

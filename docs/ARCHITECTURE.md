@@ -300,7 +300,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   일시정지는 게임 상태 옆의 별도 enum(`RegisterPauseState`)이고 게임 상태 안에서만 있습니다(Bevy의 `SubStates`와 같음): 멈춰도 게임은 그 상태에 그대로 있어 멈춤과 재개에는 일시정지의 `OnEnter`·`OnExit`만 돌고, 게임 상태가 바뀌면 일시정지도 끝납니다.
   한 틱에 둘 다 바뀌면 일시정지에서 먼저 나오고 게임 상태에 먼저 들어가며, 이 순서는 엔진이 정합니다.
   `GameStateChangeRequest`는 같은 상태로 가도 나갔다 다시 들어갑니다(다시 하기).
-  세이브를 불러오거나 `NextState`를 적어 씬을 부를 때도 같은 길이라 `OnEnter`가 돕니다: 화면을 다시 열어야 하기 때문입니다.
+  세이브를 불러오거나 `NextState`를 적어 씬을 부를 때도 같은 길이라 `OnEnter`가 돕니다.
+  상태나 일시정지의 화면은 `RegisterStateScreen(상태, 화면)` 한 줄로 정하고 엔진이 여닫습니다.
+  `OpenScreenRequest`·`CloseScreenRequest`는 상태와 상관없이 일어난 일로 여닫는 화면에만 쓰고, `OnEnter`·`OnExit`에서 보내면 컴파일되지 않습니다.
   새 게임에만 할 일은 새 게임을 시작하는 동작에 두거나, `OnEnter`에서 `SaveSlotResultMessage`로 불러온 게임인지 봅니다.
   멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지)은 따로 걸립니다.
   멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 일시정지에 딸린 시스템(메뉴)만 돕니다.
