@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>wgpu 시험 장면</title>
+<meta name="claude:search" content="A live 3D test scene drawn with wgpu (WebGPU) in the browser: a ruined nave with a covered car, barrels and thousands of bricks. It shows frame rate, CPU time and GPU time, and the viewer drags to look around.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#101317;color:#eef1f4;font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+#stage{position:relative;width:100%;height:min(72vh,56.25vw);min-height:300px;background:#1b2026}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#wait{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:18px;white-space:pre-line}
+main{padding:16px;max-width:900px;margin:auto}
+h1{font-size:24px;line-height:1.2;margin:0 0 12px}
+#numbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+#numbers div{border-top:2px solid #f0a35b;padding-top:6px}
+#numbers b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+#numbers span{font-size:14px;color:#b6bec8}
+fieldset{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px}
+legend{padding:0 0 6px;font-size:14px;color:#b6bec8}
+button{font:inherit;min-height:44px;padding:0 16px;border:1px solid #59636f;background:#1b2026;color:inherit;border-radius:6px}
+button[aria-pressed=true]{background:#f0a35b;color:#16120d;border-color:#f0a35b}
+button:focus-visible{outline:3px solid #fff}
+#about{font-size:13px;color:#b6bec8;overflow-wrap:anywhere}
+@media(max-width:600px){#numbers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body>
+<div id="stage"><canvas id="view"></canvas><div id="wait" role="status">불러오는 중…</div></div>
+<main>
+<h1>wgpu 시험 장면: 브라우저에서 바로 그리는 중</h1>
+<div id="numbers">
+<div><b id="fps">–</b><span>초당 프레임 (화면 주사율이 상한)</span></div>
+<div><b id="cpu">–</b><span>CPU, 한 프레임 기록 (ms)</span></div>
+<div><b id="gpu">–</b><span>GPU, 한 프레임 (ms)</span></div>
+<div><b id="count">–</b><span>그리는 물체</span></div>
+</div>
+<fieldset><legend>드로우 방식</legend>
+<button id="mode-gpu" aria-pressed="true">GPU가 골라 그리기</button>
+<button id="mode-cpu" aria-pressed="false">CPU가 하나씩 그리기</button></fieldset>
+<fieldset><legend>해상도</legend>
+<button id="size-half" aria-pressed="false">절반</button>
+<button id="size-one" aria-pressed="true">보통</button>
+<button id="size-full" aria-pressed="false">화면 그대로</button></fieldset>
+<p>화면을 끌면 둘러봅니다.</p>
+<p id="about"></p>
+</main>
+<script type="module">
+import init, { Trial } from './trial.js';
+const $ = id => document.getElementById(id);
+const canvas = $('view'), wait = $('wait');
+let trial = null, turn = 0, rise = 0, scale = 1, bytes = null, loading = false;
+const say = text => { wait.textContent = text; wait.hidden = !text; wait.style.display = text ? '' : 'none'; };
+async function get(url, label) {
+  const answer = await fetch(url);
+  if (!answer.ok) throw new Error(url + ' ' + answer.status);
+  const reader = answer.body.getReader(), parts = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); size += value.length;
+    say(`${label} ${(size / 1048576).toFixed(1)} MB 받음`);
+  }
+  const all = new Uint8Array(size); let at = 0;
+  for (const part of parts) { all.set(part, at); at += part.length; }
+  return all;
+}
+async function start(direct) {
+  if (loading) return;
+  loading = true;
+  say('장면을 GPU에 올리는 중…');
+  await new Promise(done => setTimeout(done, 50));
+  try {
+    const fresh = canvas.cloneNode(); // a canvas keeps its first device
+    document.querySelector('canvas').replaceWith(fresh);
+    listen(fresh);
+    [fresh.width, fresh.height] = pixelsOf(fresh);
+    const old = trial; trial = null; old?.free();
+    trial = await Trial.create(fresh, bytes, 1e6, direct);
+    const problem = trial.error();
+    if (problem) throw new Error(problem);
+    $('count').textContent = trial.instances().toLocaleString('ko');
+    $('about').textContent = trial.about();
+    say('');
+  } catch (e) { say('이 브라우저에서 실행하지 못했습니다.\n' + (e.message ?? e)); }
+  loading = false;
+}
+function pixelsOf(c) {
+  const box = c.getBoundingClientRect(), k = scale === 2 ? devicePixelRatio : scale;
+  return [Math.max(16, Math.round(box.width * k)), Math.max(16, Math.round(box.height * k))];
+}
+function listen(c) {
+  let last = null;
+  c.addEventListener('pointerdown', e => { last = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', e => {
+    if (!last) return;
+    turn += (e.clientX - last[0]) * 0.004;
+    rise = Math.max(-1.1, Math.min(1.1, rise + (e.clientY - last[1]) * 0.004));
+    last = [e.clientX, e.clientY];
+  });
+  for (const x of ['pointerup', 'pointercancel']) c.addEventListener(x, () => { last = null; });
+}
+let frames = 0, spent = 0, since = performance.now();
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!trial) return;
+  const c = document.querySelector('canvas'), [w, h] = pixelsOf(c);
+  const before = performance.now();
+  trial.draw(still ? 0 : now / 40000 % 1, turn, rise, w, h);
+  spent += performance.now() - before; frames++;
+  if (now - since > 1000) {
+    $('fps').textContent = (frames * 1000 / (now - since)).toFixed(0);
+    $('cpu').textContent = (spent / frames).toFixed(2);
+    const gpu = trial.gpu_ms();
+    $('gpu').textContent = Number.isNaN(gpu) ? '못 잼' : gpu.toFixed(1);
+    self.trialNumbers = { fps: frames * 1000 / (now - since), cpu: spent / frames, gpu, w, h };
+    frames = 0; spent = 0; since = now;
+  }
+}
+const pick = (ids, id) => ids.forEach(i => $(i).setAttribute('aria-pressed', i === id));
+const modes = ['mode-gpu', 'mode-cpu'], sizes = ['size-half', 'size-one', 'size-full'];
+modes.forEach(id => $(id).addEventListener('click', () => { pick(modes, id); start(id === 'mode-cpu'); }));
+sizes.forEach((id, i) => $(id).addEventListener('click', () => { pick(sizes, id); scale = [0.5, 1, 2][i]; }));
+if (!navigator.gpu) say('이 브라우저에는 WebGPU가 없습니다.\nChrome이나 Edge, 또는 iOS 26 이상의 Safari에서 열어 주세요.');
+else {
+  try {
+    const wasm = await get('./trial.wasm', '프로그램');
+    await init({ module_or_path: wasm });
+    bytes = await get('./scene_web.bin', '장면');
+    requestAnimationFrame(tick);
+    await start(false);
+  } catch (e) { say('불러오지 못했습니다.\n' + (e.message ?? e)); }
+}
+</script></body></html>

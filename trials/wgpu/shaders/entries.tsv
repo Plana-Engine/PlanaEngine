@@ -1,0 +1,10 @@
+0	./Trial.slang	CullCameraMain	Compute	CullCameraMain
+0	./Trial.slang	CullLightMain	Compute	CullLightMain
+0	./Trial.slang	ShadowVertex	Vertex	ShadowVertex
+0	./Trial.slang	DepthVertex	Vertex	DepthVertex
+0	./Trial.slang	SurfaceVertex	Vertex	SurfaceVertex
+0	./Trial.slang	SurfaceFragment	Fragment	SurfaceFragment
+0	./Trial.slang	ScreenVertex	Vertex	ScreenVertex
+0	./Trial.slang	SkyFragment	Fragment	SkyFragment
+0	./Trial.slang	OcclusionFragment	Fragment	OcclusionFragment
+0	./Trial.slang	OutputFragment	Fragment	OutputFragment

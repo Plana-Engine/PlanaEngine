@@ -1,0 +1,722 @@
+//! The trial renderer on wgpu. `Kind::Portable` uses only what a browser has; `Kind::Native` uses the engine's way:
+//! SPIR-V as it is, bindless textures and a draw count written by the GPU.
+use crate::scene::{DrawCommand, Frame, SHADOW_SIZE, Scene};
+use wgpu::util::DeviceExt;
+use wgpu::*;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    Portable,
+    Native,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mode {
+    /// The GPU culls and writes the draws.
+    Indirect,
+    /// The CPU records one draw per instance in every pass, without culling.
+    Direct,
+}
+
+pub const NATIVE_FEATURES: Features = Features::TEXTURE_BINDING_ARRAY
+    .union(Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING)
+    .union(Features::MULTI_DRAW_INDIRECT_COUNT)
+    .union(Features::PASSTHROUGH_SHADERS);
+
+struct View {
+    cull: ComputePipeline,
+    cull_set: BindGroup,
+    draw_set: BindGroup,
+    draws: Buffer,
+    counts: Buffer,
+}
+
+pub struct Renderer {
+    pub device: Device,
+    pub queue: Queue,
+    kind: Kind,
+    mode: Mode,
+    pub can_draw_indirect: bool,
+    frame: Buffer,
+    vertices: Buffer,
+    indices: Buffer,
+    template: Buffer,
+    zero: Buffer,
+    camera: View,
+    light: View,
+    all_set: BindGroup,
+    shadow_pipeline: RenderPipeline,
+    depth_pipeline: RenderPipeline,
+    surface_pipeline: RenderPipeline,
+    sky_pipeline: RenderPipeline,
+    occlusion_pipeline: RenderPipeline,
+    output_pipeline: RenderPipeline,
+    shadow: TextureView,
+    targets: Targets,
+    target_layouts: [BindGroupLayout; 3],
+    shadow_sampler: Sampler,
+    empty: BindGroup,
+    bindless: Option<BindGroup>,
+    direct: Vec<DrawCommand>,
+    mesh_count: u32,
+    timing: Option<Timing>,
+    /// Off while the browser still reads the last times.
+    pub times_wanted: bool,
+}
+
+struct Targets {
+    width: u32,
+    height: u32,
+    depth: TextureView,
+    occlusion: TextureView,
+    hdr: TextureView,
+    occlusion_set: BindGroup,
+    surface_set: BindGroup,
+    output_set: BindGroup,
+}
+
+struct Timing {
+    queries: QuerySet,
+    resolve: Buffer,
+    readback: Vec<Buffer>,
+    next: usize,
+}
+
+fn target(device: &Device, label: &str, width: u32, height: u32, format: TextureFormat) -> TextureView {
+    device
+        .create_texture(&TextureDescriptor {
+            label: Some(label),
+            size: Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+        .create_view(&Default::default())
+}
+
+fn upload(queue: &Queue, texture: &Texture, layer: u32, mips: &[Vec<u8>], texel: u32) {
+    for (level, bytes) in mips.iter().enumerate() {
+        let size = texture.size().mip_level_size(level as u32, TextureDimension::D2);
+        queue.write_texture(
+            TexelCopyTextureInfo {
+                texture,
+                mip_level: level as u32,
+                origin: Origin3d { x: 0, y: 0, z: layer },
+                aspect: TextureAspect::All,
+            },
+            bytes,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.width * texel), rows_per_image: None },
+            Extent3d { depth_or_array_layers: 1, ..size },
+        );
+    }
+}
+
+fn entry(binding: u32, visibility: ShaderStages, ty: BindingType) -> BindGroupLayoutEntry {
+    BindGroupLayoutEntry { binding, visibility, ty, count: None }
+}
+fn buffer(ty: BufferBindingType) -> BindingType {
+    BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None }
+}
+fn texture(sample_type: TextureSampleType, view_dimension: TextureViewDimension) -> BindingType {
+    BindingType::Texture { sample_type, view_dimension, multisampled: false }
+}
+
+macro_rules! shader {
+    ($device:expr, $kind:expr, $checks:expr, $name:literal) => {
+        match $kind {
+            Kind::Portable => {
+                let description = ShaderModuleDescriptor {
+                    label: Some($name),
+                    source: ShaderSource::Wgsl(include_str!(concat!("../shaders/portable/", $name, ".wgsl")).into()),
+                };
+                // SAFETY: only this trial's own shaders, which stay inside their buffers.
+                unsafe { $device.create_shader_module_trusted(description, $checks) }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Kind::Native => {
+                let words = util::make_spirv_raw(include_bytes!(concat!("../shaders/bindless/", $name, ".spv")));
+                // SAFETY: the words come from Slang and match the layouts below.
+                unsafe {
+                    $device.create_shader_module_passthrough(ShaderModuleDescriptorPassthrough {
+                        label: Some($name),
+                        entry_points: vec![PassthroughShaderEntryPoint {
+                            name: $name.into(),
+                            workgroup_size: (64, 1, 1),
+                        }]
+                        .into(),
+                        spirv: Some(words),
+                        ..Default::default()
+                    })
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            Kind::Native => unreachable!(),
+        }
+    };
+}
+
+impl Renderer {
+    pub fn new(
+        device: Device,
+        queue: Queue,
+        kind: Kind,
+        mode: Mode,
+        scene: &Scene,
+        size: (u32, u32),
+        output: TextureFormat,
+        checks: ShaderRuntimeChecks,
+    ) -> Renderer {
+        let make = |label: &str, contents: &[u8], usage| {
+            device.create_buffer_init(&util::BufferInitDescriptor { label: Some(label), contents, usage })
+        };
+        let empty_buffer = |label: &str, size: usize, usage| {
+            device.create_buffer(&BufferDescriptor { label: Some(label), size: size as u64, usage, mapped_at_creation: false })
+        };
+        let frame = empty_buffer("frame", size_of::<Frame>(), BufferUsages::UNIFORM | BufferUsages::COPY_DST);
+        let vertices = make("vertices", &scene.vertices, BufferUsages::VERTEX);
+        let indices = make("indices", &scene.indices, BufferUsages::INDEX);
+        let instances = make("instances", bytemuck::cast_slice(&scene.instances), BufferUsages::STORAGE);
+        let meshes = make("meshes", bytemuck::cast_slice(&scene.meshes), BufferUsages::STORAGE);
+        let template = make("template", bytemuck::cast_slice(&scene.instanced_commands()), BufferUsages::COPY_SRC);
+        let zero = make("zero", &[0u8; 4], BufferUsages::COPY_SRC);
+
+        // Textures
+        let layers = scene.images.len() as u32 / 3;
+        let mips = scene.image_size.ilog2() + 1;
+        let array = |label: &str, count: u32, format| {
+            device.create_texture(&TextureDescriptor {
+                label: Some(label),
+                size: Extent3d { width: scene.image_size, height: scene.image_size, depth_or_array_layers: count },
+                mip_level_count: mips,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                format,
+                usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+                view_formats: &[],
+            texture_binding_view_dimension: None,
+            })
+        };
+        let format_of = |k: usize| if k == 0 { TextureFormat::Rgba8UnormSrgb } else { TextureFormat::Rgba8Unorm };
+        let texture_views: Vec<TextureView> = if kind == Kind::Native {
+            let one = |(i, image): (usize, &Vec<Vec<u8>>)| {
+                let t = array("surface", 1, format_of(i % 3));
+                upload(&queue, &t, 0, image, 4);
+                t.create_view(&Default::default())
+            };
+            scene.images.iter().enumerate().map(one).collect()
+        } else {
+            let kinds = (0..3).map(|k| {
+                let t = array("surfaces", layers, format_of(k));
+                (0..layers).for_each(|l| upload(&queue, &t, l, &scene.images[l as usize * 3 + k], 4));
+                t.create_view(&TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..Default::default() })
+            });
+            kinds.collect()
+        };
+        let environment = device.create_texture(&TextureDescriptor {
+            label: Some("environment"),
+            size: Extent3d { width: scene.env[0], height: scene.env[1], depth_or_array_layers: 1 },
+            mip_level_count: scene.env[2],
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba16Float,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        upload(&queue, &environment, 0, &scene.env_mips, 8);
+        let environment = environment.create_view(&Default::default());
+        let linear = SamplerDescriptor {
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            mipmap_filter: MipmapFilterMode::Linear,
+            ..Default::default()
+        };
+        let surface_sampler = device.create_sampler(&SamplerDescriptor {
+            address_mode_u: AddressMode::Repeat,
+            address_mode_v: AddressMode::Repeat,
+            anisotropy_clamp: scene.anisotropy,
+            ..linear.clone()
+        });
+        let clamp_sampler = device.create_sampler(&SamplerDescriptor { address_mode_u: AddressMode::Repeat, ..linear.clone() });
+        let shadow_sampler =
+            device.create_sampler(&SamplerDescriptor { compare: Some(CompareFunction::LessEqual), ..linear.clone() });
+
+        // Culling
+        let cull_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("cull"),
+            entries: &[
+                entry(0, ShaderStages::COMPUTE, buffer(BufferBindingType::Uniform)),
+                entry(1, ShaderStages::COMPUTE, buffer(BufferBindingType::Storage { read_only: true })),
+                entry(2, ShaderStages::COMPUTE, buffer(BufferBindingType::Storage { read_only: true })),
+                entry(3, ShaderStages::COMPUTE, buffer(BufferBindingType::Storage { read_only: false })),
+                entry(4, ShaderStages::COMPUTE, buffer(BufferBindingType::Storage { read_only: false })),
+            ],
+        });
+        let both = ShaderStages::VERTEX_FRAGMENT;
+        let float = TextureSampleType::Float { filterable: true };
+        let depth_type = TextureSampleType::Depth;
+        let unfiltered = TextureSampleType::Float { filterable: false };
+        let mut draw_entries = vec![
+            entry(0, both, buffer(BufferBindingType::Uniform)),
+            entry(1, ShaderStages::VERTEX, buffer(BufferBindingType::Storage { read_only: true })),
+            entry(2, ShaderStages::VERTEX, buffer(BufferBindingType::Storage { read_only: true })),
+            entry(3, ShaderStages::FRAGMENT, BindingType::Sampler(SamplerBindingType::Filtering)),
+            entry(4, ShaderStages::FRAGMENT, BindingType::Sampler(SamplerBindingType::Filtering)),
+            entry(5, ShaderStages::FRAGMENT, texture(float, TextureViewDimension::D2)),
+        ];
+        if kind == Kind::Portable {
+            draw_entries.extend((6..9).map(|b| entry(b, ShaderStages::FRAGMENT, texture(float, TextureViewDimension::D2Array))));
+        }
+        let draw_layout = device
+            .create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("draw"), entries: &draw_entries });
+        let count = scene.instances.len();
+        let identity = make("identity", bytemuck::cast_slice(&(0..count as u32).collect::<Vec<_>>()), BufferUsages::STORAGE);
+        let views: Vec<&TextureView> = texture_views.iter().collect();
+        let draw_set = |visible: &Buffer| {
+            let mut entries = vec![
+                BindGroupEntry { binding: 0, resource: frame.as_entire_binding() },
+                BindGroupEntry { binding: 1, resource: instances.as_entire_binding() },
+                BindGroupEntry { binding: 2, resource: visible.as_entire_binding() },
+                BindGroupEntry { binding: 3, resource: BindingResource::Sampler(&surface_sampler) },
+                BindGroupEntry { binding: 4, resource: BindingResource::Sampler(&clamp_sampler) },
+                BindGroupEntry { binding: 5, resource: BindingResource::TextureView(&environment) },
+            ];
+            if kind == Kind::Portable {
+                entries.extend((0..3).map(|k| BindGroupEntry { binding: 6 + k as u32, resource: BindingResource::TextureView(views[k]) }));
+            }
+            device.create_bind_group(&BindGroupDescriptor { label: Some("draw"), layout: &draw_layout, entries: &entries })
+        };
+        let layout_of = |sets: &[Option<&BindGroupLayout>]| {
+            device.create_pipeline_layout(&PipelineLayoutDescriptor { label: None, bind_group_layouts: sets, immediate_size: 0 })
+        };
+        let cull_pipeline_layout = layout_of(&[Some(&cull_layout)]);
+        let view = |module: &ShaderModule, name: &str| {
+            let commands = if kind == Kind::Native { count } else { scene.meshes.len() } * size_of::<DrawCommand>();
+            let draws = empty_buffer(
+                "draws",
+                commands,
+                BufferUsages::STORAGE | BufferUsages::INDIRECT | BufferUsages::COPY_DST,
+            );
+            let (counts, out) = if kind == Kind::Native {
+                let usage = BufferUsages::STORAGE | BufferUsages::INDIRECT | BufferUsages::COPY_DST;
+                (empty_buffer("count", 4, usage), draws.clone())
+            } else {
+                (draws.clone(), empty_buffer("visible", count * 4, BufferUsages::STORAGE))
+            };
+            View {
+                cull: device.create_compute_pipeline(&ComputePipelineDescriptor {
+                    label: Some(name),
+                    layout: Some(&cull_pipeline_layout),
+                    module,
+                    entry_point: Some(name),
+                    compilation_options: Default::default(),
+                    cache: None,
+                }),
+                cull_set: device.create_bind_group(&BindGroupDescriptor {
+                    label: Some(name),
+                    layout: &cull_layout,
+                    entries: &[
+                        BindGroupEntry { binding: 0, resource: frame.as_entire_binding() },
+                        BindGroupEntry { binding: 1, resource: instances.as_entire_binding() },
+                        BindGroupEntry { binding: 2, resource: meshes.as_entire_binding() },
+                        BindGroupEntry { binding: 3, resource: out.as_entire_binding() },
+                        BindGroupEntry { binding: 4, resource: counts.as_entire_binding() },
+                    ],
+                }),
+                draw_set: draw_set(if kind == Kind::Native { &identity } else { &out }),
+                draws,
+                counts,
+            }
+        };
+        let camera = view(&shader!(device, kind, checks, "CullCameraMain"), "CullCameraMain");
+        let light = view(&shader!(device, kind, checks, "CullLightMain"), "CullLightMain");
+        let all_set = draw_set(&identity);
+
+        // Drawing
+        let one = |label: &str, entries: &[BindGroupLayoutEntry]| {
+            device.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some(label), entries })
+        };
+        let surface_inputs = one(
+            "surface inputs",
+            &[
+                entry(0, ShaderStages::FRAGMENT, texture(depth_type, TextureViewDimension::D2)),
+                entry(1, ShaderStages::FRAGMENT, BindingType::Sampler(SamplerBindingType::Comparison)),
+                entry(2, ShaderStages::FRAGMENT, texture(float, TextureViewDimension::D2)),
+            ],
+        );
+        let depth_input = one("depth input", &[entry(0, ShaderStages::FRAGMENT, texture(unfiltered, TextureViewDimension::D2))]);
+        let hdr_input = one("hdr input", &[entry(0, ShaderStages::FRAGMENT, texture(float, TextureViewDimension::D2))]);
+        let nothing = one("nothing", &[]);
+        let empty = device.create_bind_group(&BindGroupDescriptor { label: None, layout: &nothing, entries: &[] });
+        let geometry_layout = layout_of(&[Some(&draw_layout), Some(&nothing)]);
+        let bindless = (kind == Kind::Native).then(|| {
+            let layout = one(
+                "bindless",
+                &[BindGroupLayoutEntry {
+                    count: std::num::NonZeroU32::new(views.len() as u32),
+                    ..entry(0, ShaderStages::FRAGMENT, texture(float, TextureViewDimension::D2))
+                }],
+            );
+            let set = device.create_bind_group(&BindGroupDescriptor {
+                label: Some("bindless"),
+                layout: &layout,
+                entries: &[BindGroupEntry { binding: 0, resource: BindingResource::TextureViewArray(&views) }],
+            });
+            (layout, set)
+        });
+        let mut surface_sets = vec![Some(&draw_layout), Some(&surface_inputs)];
+        surface_sets.extend(bindless.iter().map(|b| Some(&b.0)));
+        let surface_layout = layout_of(&surface_sets);
+        let depth_layout = layout_of(&[Some(&draw_layout), Some(&depth_input)]);
+        let hdr_layout = layout_of(&[Some(&draw_layout), Some(&hdr_input)]);
+
+        let position = [VertexAttribute { format: VertexFormat::Float32x3, offset: 0, shader_location: 0 }];
+        let full = [
+            position[0],
+            VertexAttribute { format: VertexFormat::Float32x3, offset: 12, shader_location: 1 },
+            VertexAttribute { format: VertexFormat::Float32x2, offset: 40, shader_location: 2 },
+        ];
+        let pipeline = |name: &str,
+                        layout: &PipelineLayout,
+                        vertex: (&ShaderModule, &str),
+                        fragment: Option<(&ShaderModule, &str, TextureFormat)>,
+                        attributes: Option<&[VertexAttribute]>,
+                        depth: Option<(CompareFunction, bool, bool)>| {
+            let buffers = attributes
+                .map(|attributes| [Some(VertexBufferLayout { array_stride: 48, step_mode: VertexStepMode::Vertex, attributes })]);
+            device.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(name),
+                layout: Some(layout),
+                vertex: VertexState {
+                    module: vertex.0,
+                    entry_point: Some(vertex.1),
+                    compilation_options: Default::default(),
+                    buffers: buffers.as_ref().map_or(&[], |b| &b[..]),
+                },
+                primitive: PrimitiveState {
+                    cull_mode: attributes.map(|_| Face::Back),
+                    ..Default::default()
+                },
+                depth_stencil: depth.map(|(compare, write, bias)| DepthStencilState {
+                    format: TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(write),
+                    depth_compare: Some(compare),
+                    stencil: Default::default(),
+                    bias: if bias {
+                        DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 }
+                    } else {
+                        Default::default()
+                    },
+                }),
+                multisample: Default::default(),
+                fragment: fragment.as_ref().map(|f| FragmentState {
+                    module: f.0,
+                    entry_point: Some(f.1),
+                    compilation_options: Default::default(),
+                    targets: Box::leak(Box::new([Some(ColorTargetState::from(f.2))])),
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let hdr_format = TextureFormat::Rgba16Float;
+        let screen = shader!(device, kind, checks, "ScreenVertex");
+        let screen = (&screen, "ScreenVertex");
+        let shadow_pipeline = pipeline(
+            "shadow",
+            &geometry_layout,
+            (&shader!(device, kind, checks, "ShadowVertex"), "ShadowVertex"),
+            None,
+            Some(&position),
+            Some((CompareFunction::LessEqual, true, true)),
+        );
+        let depth_pipeline = pipeline(
+            "depth",
+            &geometry_layout,
+            (&shader!(device, kind, checks, "DepthVertex"), "DepthVertex"),
+            None,
+            Some(&position),
+            Some((CompareFunction::GreaterEqual, true, false)),
+        );
+        let surface_pipeline = pipeline(
+            "surface",
+            &surface_layout,
+            (&shader!(device, kind, checks, "SurfaceVertex"), "SurfaceVertex"),
+            Some((&shader!(device, kind, checks, "SurfaceFragment"), "SurfaceFragment", hdr_format)),
+            Some(&full),
+            Some((CompareFunction::GreaterEqual, false, false)),
+        );
+        let sky_pipeline = pipeline(
+            "sky",
+            &surface_layout,
+            screen,
+            Some((&shader!(device, kind, checks, "SkyFragment"), "SkyFragment", hdr_format)),
+            None,
+            Some((CompareFunction::GreaterEqual, false, false)),
+        );
+        let occlusion_pipeline = pipeline(
+            "occlusion",
+            &depth_layout,
+            screen,
+            Some((&shader!(device, kind, checks, "OcclusionFragment"), "OcclusionFragment", TextureFormat::R8Unorm)),
+            None,
+            None,
+        );
+        let output_pipeline = pipeline(
+            "output",
+            &hdr_layout,
+            screen,
+            Some((&shader!(device, kind, checks, "OutputFragment"), "OutputFragment", output)),
+            None,
+            None,
+        );
+
+        let shadow = target(&device, "shadow", SHADOW_SIZE, SHADOW_SIZE, TextureFormat::Depth32Float);
+        let target_layouts = [surface_inputs, depth_input, hdr_input];
+        let targets = Self::make_targets(&device, &target_layouts, &shadow, &shadow_sampler, size);
+        let direct = scene
+            .instances
+            .iter()
+            .enumerate()
+            .map(|(i, instance)| {
+                let mesh = &scene.meshes[instance.mesh as usize];
+                DrawCommand {
+                    index_count: mesh.index_count,
+                    instance_count: 1,
+                    first_index: mesh.first_index,
+                    base_vertex: mesh.base_vertex,
+                    first_instance: i as u32,
+                }
+            })
+            .collect();
+        let timing = device.features().contains(Features::TIMESTAMP_QUERY).then(|| Timing {
+            queries: device.create_query_set(&QuerySetDescriptor { label: None, ty: QueryType::Timestamp, count: 2 }),
+            resolve: empty_buffer("resolve", 16, BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC),
+            readback: (0..4).map(|_| empty_buffer("times", 16, BufferUsages::COPY_DST | BufferUsages::MAP_READ)).collect(),
+            next: 0,
+        });
+        Renderer {
+            can_draw_indirect: device.features().contains(Features::INDIRECT_FIRST_INSTANCE),
+            kind,
+            mode,
+            frame,
+            vertices,
+            indices,
+            template,
+            zero,
+            camera,
+            light,
+            all_set,
+            shadow_pipeline,
+            depth_pipeline,
+            surface_pipeline,
+            sky_pipeline,
+            occlusion_pipeline,
+            output_pipeline,
+            shadow,
+            targets,
+            target_layouts,
+            shadow_sampler,
+            empty,
+            bindless: bindless.map(|b| b.1),
+            direct,
+            mesh_count: scene.meshes.len() as u32,
+            timing,
+            times_wanted: true,
+            device,
+            queue,
+        }
+    }
+
+    fn make_targets(
+        device: &Device,
+        layouts: &[BindGroupLayout; 3],
+        shadow: &TextureView,
+        shadow_sampler: &Sampler,
+        (width, height): (u32, u32),
+    ) -> Targets {
+        let depth = target(device, "depth", width, height, TextureFormat::Depth32Float);
+        let occlusion = target(device, "occlusion", width, height, TextureFormat::R8Unorm);
+        let hdr = target(device, "hdr", width, height, TextureFormat::Rgba16Float);
+        let one = |layout, view| {
+            device.create_bind_group(&BindGroupDescriptor {
+                label: None,
+                layout,
+                entries: &[BindGroupEntry { binding: 0, resource: BindingResource::TextureView(view) }],
+            })
+        };
+        Targets {
+            occlusion_set: one(&layouts[1], &depth),
+            output_set: one(&layouts[2], &hdr),
+            surface_set: device.create_bind_group(&BindGroupDescriptor {
+                label: None,
+                layout: &layouts[0],
+                entries: &[
+                    BindGroupEntry { binding: 0, resource: BindingResource::TextureView(shadow) },
+                    BindGroupEntry { binding: 1, resource: BindingResource::Sampler(shadow_sampler) },
+                    BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&occlusion) },
+                ],
+            }),
+            width,
+            height,
+            depth,
+            occlusion,
+            hdr,
+        }
+    }
+
+    pub fn resize(&mut self, size: (u32, u32)) {
+        if size != (self.targets.width, self.targets.height) {
+            self.targets = Self::make_targets(&self.device, &self.target_layouts, &self.shadow, &self.shadow_sampler, size);
+        }
+    }
+
+    fn draw(&self, pass: &mut RenderPass, view: &View) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
+        if self.mode == Mode::Direct || !self.can_draw_indirect {
+            pass.set_bind_group(0, &self.all_set, &[]);
+            for d in &self.direct {
+                pass.draw_indexed(
+                    d.first_index..d.first_index + d.index_count,
+                    d.base_vertex,
+                    d.first_instance..d.first_instance + 1,
+                );
+            }
+            return;
+        }
+        pass.set_bind_group(0, &view.draw_set, &[]);
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.kind == Kind::Native {
+            pass.multi_draw_indexed_indirect_count(&view.draws, 0, &view.counts, 0, self.direct.len() as u32);
+            return;
+        }
+        for mesh in 0..self.mesh_count as u64 {
+            pass.draw_indexed_indirect(&view.draws, mesh * size_of::<DrawCommand>() as u64);
+        }
+    }
+
+    /// Records and submits one frame. The returned buffer, if any, will hold the GPU's start and end time.
+    pub fn render(&mut self, frame: &Frame, output: &TextureView) -> (Option<SubmissionIndex>, Option<Buffer>) {
+        self.queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(frame));
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let set = self.timing.as_ref().filter(|_| self.times_wanted).map(|t| &t.queries);
+        let culls = self.mode == Mode::Indirect && self.can_draw_indirect;
+        if culls {
+            for view in [&self.light, &self.camera] {
+                if self.kind == Kind::Native {
+                    encoder.copy_buffer_to_buffer(&self.zero, 0, &view.counts, 0, 4);
+                } else {
+                    encoder.copy_buffer_to_buffer(&self.template, 0, &view.draws, 0, self.template.size());
+                }
+            }
+            let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
+                label: Some("cull"),
+                timestamp_writes: set.map(|query_set| ComputePassTimestampWrites {
+                    query_set,
+                    beginning_of_pass_write_index: Some(0),
+                    end_of_pass_write_index: None,
+                }),
+            });
+            for view in [&self.light, &self.camera] {
+                pass.set_pipeline(&view.cull);
+                pass.set_bind_group(0, &view.cull_set, &[]);
+                pass.dispatch_workgroups((self.direct.len() as u32).div_ceil(64), 1, 1);
+            }
+        }
+        let depth_attachment = |view, clear: Option<f32>| {
+            Some(RenderPassDepthStencilAttachment {
+                view,
+                depth_ops: clear.map(|c| Operations { load: LoadOp::Clear(c), store: StoreOp::Store }),
+                stencil_ops: None,
+            })
+        };
+        let color = |view| {
+            Some(RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Operations { load: LoadOp::Clear(Color::BLACK), store: StoreOp::Store },
+            })
+        };
+        {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("shadow"),
+                depth_stencil_attachment: depth_attachment(&self.shadow, Some(1.0)),
+                timestamp_writes: set.filter(|_| !culls).map(|query_set| RenderPassTimestampWrites {
+                    query_set,
+                    beginning_of_pass_write_index: Some(0),
+                    end_of_pass_write_index: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.shadow_pipeline);
+            pass.set_bind_group(1, &self.empty, &[]);
+            self.draw(&mut pass, &self.light);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("depth"),
+                depth_stencil_attachment: depth_attachment(&self.targets.depth, Some(0.0)),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.depth_pipeline);
+            pass.set_bind_group(1, &self.empty, &[]);
+            self.draw(&mut pass, &self.camera);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("occlusion"),
+                color_attachments: &[color(&self.targets.occlusion)],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.occlusion_pipeline);
+            pass.set_bind_group(0, &self.all_set, &[]);
+            pass.set_bind_group(1, &self.targets.occlusion_set, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("surface"),
+                color_attachments: &[color(&self.targets.hdr)],
+                depth_stencil_attachment: depth_attachment(&self.targets.depth, None),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.surface_pipeline);
+            pass.set_bind_group(1, &self.targets.surface_set, &[]);
+            if let Some(set) = &self.bindless {
+                pass.set_bind_group(2, set, &[]);
+            }
+            self.draw(&mut pass, &self.camera);
+            pass.set_pipeline(&self.sky_pipeline);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("output"),
+                color_attachments: &[color(output)],
+                timestamp_writes: set.map(|query_set| RenderPassTimestampWrites {
+                    query_set,
+                    beginning_of_pass_write_index: None,
+                    end_of_pass_write_index: Some(1),
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.output_pipeline);
+            pass.set_bind_group(0, &self.all_set, &[]);
+            pass.set_bind_group(1, &self.targets.output_set, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        let times = self.timing.as_mut().filter(|_| self.times_wanted).map(|t| {
+            encoder.resolve_query_set(&t.queries, 0..2, &t.resolve, 0);
+            let to = t.readback[t.next].clone();
+            t.next = (t.next + 1) % t.readback.len();
+            encoder.copy_buffer_to_buffer(&t.resolve, 0, &to, 0, 16);
+            to
+        });
+        (self.queue.submit([encoder.finish()]), times)
+    }
+}

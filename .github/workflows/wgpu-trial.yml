@@ -1,0 +1,72 @@
+# The wgpu trial (trials/wgpu), on this branch only: draws the trial scene on macOS and Windows runners, natively and in
+# their browsers, and hands the engine's shaders, translated by Slang, to Apple's Metal compiler.
+name: wgpu trial
+on:
+  push:
+    branches: ["claude/project-thread-99j8f9"]
+permissions:
+  contents: read
+concurrency:
+  group: wgpu-trial
+  cancel-in-progress: true
+jobs:
+  draw:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, api: wgpu-metal, browsers: "safari chrome" }
+          - { os: windows-latest, api: wgpu-dx12, browsers: "chrome edge" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: trials/wgpu
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install numpy pillow selenium
+      - run: |
+          mkdir -p out web
+          python tools/bake_scene.py ../.. scene.bin layout.json
+          python tools/bake_scene.py ../.. web/scene_web.bin layout.json 512
+      - run: rustup update stable --no-self-update && rustup target add wasm32-unknown-unknown
+      - run: cargo build --release
+      - name: Draw natively
+        run: |
+          for mode in indirect direct; do for checks in "" --unchecked; do
+            ./target/release/trial ${{ matrix.api }} portable $mode $checks --frames 240 --size 1280x720 \
+              --picture out/${{ matrix.api }}-$mode$checks.png 2>&1 | tee -a out/results.txt || true
+          done; done
+      - name: Metal compiler on the engine's shaders
+        if: runner.os == 'macOS'
+        run: |
+          mkdir engine_metal && tar -C engine_metal -xzf survey/engine_shaders_metal.tar.gz
+          xcrun --sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          ls engine_metal/*.metal | xargs -P 4 -I{} sh -c \
+            'xcrun --sdk macosx metal -std=metal3.1 -w -c "{}" -o /dev/null 2> "{}.err" && echo ok "{}" || echo FAIL "{}"' \
+            | sort > out/metal_compiler.txt
+          cut -d" " -f1 out/metal_compiler.txt | uniq -c
+          grep -h "error:" engine_metal/*.err | tee out/metal_errors.txt | head -40
+      - name: Build for iOS
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-ios && cargo build --release --bin trial --target aarch64-apple-ios
+      - name: Draw in browsers
+        if: always()
+        run: |
+          version=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | tail -1 | cut -d'"' -f2)
+          case $RUNNER_OS in macOS) host=aarch64-apple-darwin ;; *) host=x86_64-pc-windows-msvc ;; esac
+          name=wasm-bindgen-$version-$host
+          curl -sSfL https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz | tar xz
+          cargo build --release --lib --target wasm32-unknown-unknown
+          ./$name/wasm-bindgen --target web --no-typescript --out-dir web --out-name trial \
+            target/wasm32-unknown-unknown/release/trial.wasm
+          mv web/trial_bg.wasm web/trial.wasm && cp web_index.html web/index.html
+          python tools/web_check.py web out ${{ matrix.browsers }} 2>&1 | tee out/web.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "out-${{ matrix.os }}", path: trials/wgpu/out }

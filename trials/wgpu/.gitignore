@@ -1,0 +1,4 @@
+target/
+scene*.bin
+/web/
+/out/
