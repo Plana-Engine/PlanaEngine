@@ -5,11 +5,11 @@ This folder never goes into a pull request.
 Written on the PC (RTX 5080) before it is turned off.
 All work sits in local commits that are not in main; the commit that holds this branch as a parent keeps them alive.
 
-## State of 2026-12-26 12:05 KST (newest)
+## State of 2026-12-26 13:05 KST (newest)
 
 - #1218 (`claude/physical-sky`, 30cbffee0) is open with squash auto-merge. Windows suite passed on 78dc58e8a, Linux on 233bb8539.
-- `claude/sky-clouds` on top of it: high clouds, horizon towers, `SkyColors`. Never built. The towers need
-  `content/skies/cloud_towers.png` from `scripts/content/generate_cloud_towers.py`. No scene can set CloudCover before the
+- `claude/sky-clouds` on top of it: high clouds, horizon towers, `SkyColors`. The texture is made and committed as
+  `content/skies/cloud_towers.png` (script beside it). Trial branch: tmp-sky-weather, weather link = 1c8700ee9. No scene can set CloudCover before the
   weather is in main; pictures come from a local trial branch with the weather branch merged, never pushed.
   Next: build, tests, before/after pictures for the owner, then a pull request.
 - `claude/depth-first`: parked, never built or measured. After the clouds.
