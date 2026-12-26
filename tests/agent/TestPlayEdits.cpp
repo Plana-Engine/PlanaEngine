@@ -11,6 +11,7 @@
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/Player.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -88,10 +89,9 @@ TEST_CASE("No prefab is made of what a running game changed", "[agent][prefab][p
 TEST_CASE("A new empty scene has its player in the first play", "[agent][play_stop]") {
     PrefabYard Yard;
     REQUIRE(Yard.Open());
-    const std::string Player = core::Uuid::FromName("plana://player_slot/0").ToString();
     Yard.Do("scene_clear");
     Yard.Play();
-    CHECK(Yard.HasEntity(Player));
+    CHECK(Yard.GetWorld().Find<gameplay::PlayerComponent>().IsValid());
 }
 
 TEST_CASE("Two equal cameras choose the same one in every play", "[agent][play_stop]") {

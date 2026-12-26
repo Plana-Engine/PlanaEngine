@@ -219,7 +219,7 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     CHECK(World.GetAliveEntitiesSorted().size() == AliveBefore + 1u);
     CHECK(Copy != Probe);
     REQUIRE(World.IsAlive(Copy));
-    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe");
+    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe 2");
 
     // F2 opens the rename dialog with the name in its field, ready to type.
     Test.Press(platform::KeyCode::F2);
@@ -229,12 +229,12 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     const ui::UiNodeRect Rename = Test.Node("dialog_confirm");
     Test.Click(Rename.MinPixels + (Rename.SizePixels * 0.5f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe_b");
+    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe 2_b");
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     Test.Press(platform::KeyCode::F2);
     Test.Press(platform::KeyCode::Enter);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 2u);
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
 
     u32 AdvancedFrames = 0;  // frames whose tick moved time on: a paused simulation's ticks do not
     Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
@@ -533,26 +533,26 @@ TEST_CASE("plana::editor Changes saves and discards one entity's unsaved change"
     REQUIRE(Yard.Test.Started);
     Yard.Open();
     Yard.ClickNode("tab_changes");
-    // The rows come in uuid order: the Post, then the Lamp.
+    // The rows come by name: the Lamp, then the Post.
     Yard.ClickNode("changes_save");
-    CHECK_FALSE(Yard.IsUnsaved(YardPostUuid));
-    CHECK(Yard.IsUnsaved(YardLampUuid));
+    CHECK_FALSE(Yard.IsUnsaved(YardLampUuid));
+    CHECK(Yard.IsUnsaved(YardPostUuid));
     Yard.ClickNode("changes_pick");
     const auto* const Name =
         std::as_const(Yard.Test.Engine.GetWorld()).TryGet<world::NameComponent>(Yard.Test.Session.GetSelectedEntity());
     REQUIRE(Name != nullptr);
-    CHECK(Name->Name == "Lamp");
+    CHECK(Name->Name == "Post");
     Yard.ClickNode("changes_discard");
-    CHECK(Yard.GetX(YardLampUuid) == 0.0);
+    CHECK(Yard.GetX(YardPostUuid) == 0.0);
     CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
     CHECK_FALSE(Yard.Test.Session.FindShellNode("changes_save").has_value());
 
     Yard.Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
-    CHECK(Yard.GetX(YardLampUuid) == 1.0);
+    CHECK(Yard.GetX(YardPostUuid) == 1.0);
     Yard.ClickNode("changes_discard_all");
     CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
-    CHECK(Yard.GetX(YardPostUuid) == 1.0);
+    CHECK(Yard.GetX(YardLampUuid) == 1.0);
 }
 
 TEST_CASE("plana::editor asks about unsaved changes before it closes or opens another scene", "[editor][shell]") {

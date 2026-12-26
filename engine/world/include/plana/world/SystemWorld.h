@@ -147,6 +147,17 @@ public:
     [[nodiscard]] const std::string& GetSceneName() const noexcept {
         return Target->GetSceneName();
     }
+    [[nodiscard]] u32 GetLocalPeer() const noexcept {
+        return Target->GetLocalPeer();
+    }
+    // Whether this machine decides the rules of the game: always, except on a machine that joined another's game.
+    [[nodiscard]] bool IsHost() const noexcept {
+        return Target->IsHost();
+    }
+    // Another machine moves it; here it only follows. Needs no Reads: it changes only between ticks.
+    [[nodiscard]] bool IsSteeredElsewhere(EntityId Entity) const noexcept {
+        return Target->IsSteeredElsewhere(Entity);
+    }
     [[nodiscard]] DeclaredCommands<WriteTypes...> GetCommands() const noexcept {
         return DeclaredCommands<WriteTypes...>(Target->GetCommands());
     }
@@ -338,6 +349,7 @@ struct BasicSystemPlacement {
     std::vector<std::string> Before{};
     WriteScope WritesOnly{};
     WhilePaused InPause = WhilePaused::Stops;
+    RunsOn Machines = RunsOn::EveryMachine;
 };
 using SystemPlacement = BasicSystemPlacement<SystemStage>;
 
@@ -358,6 +370,7 @@ template <SchedulerStage StageType = SystemStage, typename ViewType, typename...
         .Takes = ViewType::TakeAccess(),
         .WritesOnly = Placement.WritesOnly,
         .InPause = Placement.InPause,
+        .Machines = Placement.Machines,
         .Run = [Run, Keys...](BasicSystemContext<StageType>& Context) {
             ViewType View(*Context.TargetWorld, Keys...);
             Run(View);

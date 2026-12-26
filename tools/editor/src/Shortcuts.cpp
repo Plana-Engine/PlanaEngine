@@ -50,9 +50,8 @@ std::string_view KeyLabel(platform::KeyCode Key) {
 // Keyboard keys a chord can end with: modifiers only go before it, and the mouse and gamepad are not shortcuts.
 bool IsShortcutKey(platform::KeyCode Key) {
     using platform::KeyCode;
-    const bool Modifier = Key >= KeyCode::LeftShift && Key <= KeyCode::RightAlt;
     const bool Pointer = Key >= KeyCode::MouseLeft && Key <= KeyCode::GamepadDpadRight;
-    return !Modifier && !Pointer && Key != KeyCode::CapsLock && Key != KeyCode::Count;
+    return !IsModifierKey(Key) && !Pointer && Key != KeyCode::CapsLock && Key != KeyCode::Count;
 }
 
 struct HeldModifiers {
@@ -77,6 +76,10 @@ bool ModifiersMatch(const platform::InputFrame& Input, KeyChord Chord) {
 }
 
 }  // namespace
+
+bool IsModifierKey(platform::KeyCode Key) noexcept {
+    return Key >= platform::KeyCode::LeftShift && Key <= platform::KeyCode::RightAlt;
+}
 
 std::string KeyChordLabel(KeyChord Chord) {
     std::string Label;
@@ -131,7 +134,7 @@ bool IsPlainChord(KeyChord Chord) {
     return !Chord.Ctrl && !Chord.Alt && !FunctionKey && Chord.Key != platform::KeyCode::Pause;
 }
 
-bool IsTextFieldChord(KeyChord Chord, bool HoldsText) {
+bool IsTextFieldChord(KeyChord Chord, bool HoldsText, bool HasUndoneTyping) {
     using platform::KeyCode;
     if (IsPlainChord(Chord)) {
         return true;
@@ -140,7 +143,7 @@ bool IsTextFieldChord(KeyChord Chord, bool HoldsText) {
         return false;
     }
     if (Chord.Key == KeyCode::KeyY || Chord.Key == KeyCode::KeyZ) {
-        return HoldsText;
+        return HoldsText || (HasUndoneTyping && (Chord.Key == KeyCode::KeyY || Chord.Shift));
     }
     constexpr std::array EditingKeys = {
         KeyCode::KeyA,
@@ -167,15 +170,26 @@ bool WasChordPressed(const platform::InputFrame& Input, KeyChord Chord) {
     return Input.WasKeyPressed(Chord.Key) && ModifiersMatch(Input, Chord);
 }
 
+bool WasUnusableKeyPressed(const platform::InputFrame& Input) {
+    using platform::KeyCode;
+    return Input.WasKeyPressed(KeyCode::CapsLock) ||
+        std::ranges::any_of(core::EnumValues<KeyCode>, [&Input](KeyCode Key) {
+               return Key >= KeyCode::GamepadSouth && Key <= KeyCode::GamepadDpadRight && Input.WasKeyPressed(Key);
+           });
+}
+
 bool ChordRepeat::Fires(const platform::InputFrame& Input, KeyChord Chord, f64 DeltaSec) {
     constexpr f64 DelaySec = 0.275;
     constexpr f64 IntervalSec = 0.05;
     if (WasChordPressed(Input, Chord)) {
         HeldSec = 0.0;
+        Pressed = Chord;
         return true;
     }
-    if (!IsChordHeld(Input, Chord)) {
+    // A chord that got this meaning while it was already down does not repeat.
+    if (!IsChordHeld(Input, Chord) || Pressed != Chord) {
         HeldSec = 0.0;
+        Pressed = KeyChord{};
         return false;
     }
     const auto Repeats = [](f64 Sec) {

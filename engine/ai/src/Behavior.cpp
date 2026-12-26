@@ -241,6 +241,9 @@ void RunBehaviors(RunBehaviorsWorld& World) {
                 return;
             }
             const world::EntityId Body = World.Resolve(Controller.Controlled);
+            if (World.IsSteeredElsewhere(Entity) || World.IsSteeredElsewhere(Body)) {
+                return;
+            }
             const Senses EntitySenses{
                 .Perception = World.TryGet<PerceptionRuntimeComponent>(Body),
                 .Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body),

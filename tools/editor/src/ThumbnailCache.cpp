@@ -25,6 +25,8 @@ namespace plana::editor {
 namespace {
 
 constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
+// A render that hangs must not keep the pictures after it from being made.
+constexpr f64 LongestRenderMs = 180'000.0;
 
 // How the saved pictures of a file start, whatever the file held.
 [[nodiscard]] std::string PicturePrefix(std::string_view Name) {
@@ -90,6 +92,7 @@ void ThumbnailCache::SetSource(ThumbnailSource Source) {
         Entry.State = PictureState::Failed;
     } else if (ImagePath != Entry.ImagePath) {
         Entry.State = PictureState::New;
+        Entry.Rendered = false;
     }
     Entry.ImagePath = ImagePath;
     Entry.Source = std::move(Source);
@@ -103,6 +106,15 @@ void ThumbnailCache::KeepOnly(std::span<const std::string> Names) {
         }
         return Forgotten;
     });
+}
+
+void ThumbnailCache::RetryFailed() {
+    for (auto& [Name, Entry] : Pictures) {
+        if (Entry.State == PictureState::Failed && !Entry.ImagePath.empty()) {
+            Entry.State = PictureState::New;
+            Entry.Rendered = false;
+        }
+    }
 }
 
 void ThumbnailCache::Update(std::span<const std::string> Wanted) {
@@ -127,7 +139,8 @@ bool ThumbnailCache::FinishRender() {
         return true;
     }
     const std::optional<i32> ExitCode = RenderProcess->GetExitCode();
-    if (!ExitCode.has_value()) {
+    const bool Hangs = !ExitCode.has_value() && RenderTimer.ElapsedMs() > LongestRenderMs;
+    if (!ExitCode.has_value() && !Hangs) {
         return false;
     }
     const std::vector<std::string> ErrorLines = RenderProcess->TakeErrorLines();
@@ -138,7 +151,7 @@ bool ThumbnailCache::FinishRender() {
         return true;
     }
     std::error_code Error;
-    if (*ExitCode == 0 && std::filesystem::exists(platform::Utf8ToPath(RenderingImagePath), Error)) {
+    if (ExitCode == 0 && std::filesystem::exists(platform::Utf8ToPath(RenderingImagePath), Error)) {
         for (const std::filesystem::path& Older :
              ListOlderPictures(platform::Utf8ToPath(RenderingImagePath), RenderingName)) {
             std::filesystem::remove(Older, Error);
@@ -148,9 +161,9 @@ bool ThumbnailCache::FinishRender() {
     }
     Found->second.State = PictureState::Failed;
     PLANA_LOG_WARN(
-        "Thumbnail of '{}' was not rendered (exit code {}): {}",
+        "Thumbnail of '{}' was not rendered ({}): {}",
         RenderingName,
-        *ExitCode,
+        Hangs ? std::string("it took too long") : std::format("exit code {}", *ExitCode),
         ErrorLines.empty() ? std::string("no error output") : ErrorLines.back()
     );
     return true;
@@ -160,7 +173,10 @@ void ThumbnailCache::LoadSaved(Picture& Entry) {
     const std::filesystem::path ImagePath = platform::Utf8ToPath(Entry.ImagePath);
     std::error_code Error;
     if (std::filesystem::exists(ImagePath, Error)) {
-        Entry.State = Upload(Entry, Entry.ImagePath) ? PictureState::Ready : PictureState::Failed;
+        const bool Shown = Upload(Entry, Entry.ImagePath);
+        // One left half written by an Editor that was stopped is made again.
+        const bool Again = !Shown && !Entry.Rendered && std::filesystem::remove(ImagePath, Error);
+        Entry.State = Shown ? PictureState::Ready : Again ? PictureState::Missing : PictureState::Failed;
         return;
     }
     Entry.State = PictureState::Missing;
@@ -217,6 +233,8 @@ void ThumbnailCache::StartRender(Picture& Entry) {
     }
     RenderProcess->CloseInput();
     Entry.State = PictureState::Rendering;
+    Entry.Rendered = true;
+    RenderTimer.Reset();
     RenderingName = Source.Name;
     RenderingImagePath = Entry.ImagePath;
 }
@@ -280,7 +298,11 @@ ShownThumbnail ThumbnailCache::Show(const std::string& Name, EditorShell& Shell)
     }
     const Picture& Entry = Found->second;
     if (Entry.BindlessIndex == rhi::Device::InvalidBindlessIndex) {
-        return {.Mark = Entry.State == PictureState::Rendering ? "..." : "?"};
+        return {
+            .Mark = Entry.State == PictureState::Rendering ? "..."
+                : Entry.State == PictureState::Failed      ? "!"
+                                                           : "?"
+        };
     }
     ShownThumbnail Shown{.Texture = std::format("thumbnail:{}", Name)};
     Shell.SetTexture(

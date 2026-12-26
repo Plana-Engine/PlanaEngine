@@ -480,7 +480,7 @@ TEST_CASE("A released foot speeds up into the swing instead of jumping to its sp
 
 TEST_CASE("A wide stance left by a stop closes one step at a time", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
-    const anim::FootLockParams Settings{};
+    const anim::FootLockParams Settings{.SettleStepDistanceM = 0.05f};
     anim::LocomotionAdjustmentState State;
     State.HasLastVelocity = true;
     std::vector<core::Mat4> Model;
@@ -506,7 +506,7 @@ TEST_CASE("A wide stance left by a stop closes one step at a time", "[anim][foot
 
 TEST_CASE("A settling step starts and lands without a jolt", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
-    const anim::FootLockParams Settings{};
+    const anim::FootLockParams Settings{.SettleStepDistanceM = 0.05f};
     anim::LocomotionAdjustmentState State;
     State.HasLastVelocity = true;
     std::vector<core::Mat4> Model;

@@ -424,7 +424,11 @@ TEST_CASE("Each level of a game lists the files that nothing else uses", "[cooke
         Content / "scenes" / "ui.scene.json",
         R"({"a": "game://prefabs/hero.prefab.json", "b": "game://models/rock/rock.glb"})"
     );
-    WriteTestFile(Content / "scenes" / "toon.scene.json", R"({"b": "game://models/rock/rock.glb"})");
+    WriteTestFile(
+        Content / "scenes" / "toon.scene.json",
+        R"({"b": "game://models/rock/rock.glb", "night": "game://scenes/toon/night.scene.json"})"
+    );
+    WriteTestFile(Content / "scenes" / "toon" / "night.scene.json", "{}");
     WriteTestFile(Content / "prefabs" / "hero.prefab.json", R"({"model": "game://models/hero/hero.glb"})");
     WriteTestFile(Content / "models" / "hero" / "hero.glb", "");
     WriteTestFile(Content / "models" / "hero" / "LICENSE.txt", "");
@@ -443,7 +447,8 @@ TEST_CASE("Each level of a game lists the files that nothing else uses", "[cooke
     CHECK(
         *Levels ==
         plana::cooker::LevelFiles{
-            {"toon", {"cooked/asset4.passet", "scenes/toon.scene.json", "ui/icons/sword.png"}},
+            {"toon",
+             {"cooked/asset4.passet", "scenes/toon.scene.json", "scenes/toon/night.scene.json", "ui/icons/sword.png"}},
             {"ui",
              {"cooked/asset0.passet",
               "cooked/asset1.passet",

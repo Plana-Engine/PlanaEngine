@@ -11,12 +11,10 @@ AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 ## 다운로드
 
-**[Windows용 인스톨러 받기 (PlanaEngineSetup.exe)](https://github.com/Plana-Engine/PlanaEngine/releases/latest/download/PlanaEngineSetup.exe)**
+**[Windows용 인스톨러 받기](https://github.com/Plana-Engine/PlanaEngine/releases/latest/download/PlanaEngineSetup.exe)**
 
 실행하면 에디터와 런처가 설치됩니다.
-런처에서 샘플 게임과 쇼케이스를 골라 받고, 새 버전으로 업데이트합니다.
-아직 코드 서명이 없어 Windows가 경고하면 `추가 정보` > `실행`을 누릅니다.
-인스톨러를 만드는 방법은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) 4.1에 있습니다.
+샘플 게임과 업데이트는 런처에서 받습니다.
 
 ## 요구사항
 

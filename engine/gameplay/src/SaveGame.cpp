@@ -273,21 +273,43 @@ void SplitEngineState(const core::Json& Components, const world::World& Target, 
 
 [[nodiscard]] core::Result<void> ReadSavedPlayers(const core::Json& PlayersJson, SaveGameContents& Contents) {
     std::set<u32> Slots;
+    std::set<core::PersonId> Persons;
     for (usize Index = 0; Index < PlayersJson.Size(); ++Index) {
         const std::string Path = std::format("save.players[{}]", Index);
         SaveGameContents::Player Player;
+        std::string PersonText;
         std::string ControlledText;
         core::JsonObjectReader Reader(*PlayersJson.Element(Index), Path);
-        Reader.ReadRequired("slot", Player.Slot);
+        Reader.Read("person", PersonText);
+        Reader.Read("slot", Player.Slot);
         Reader.ReadRequired("controlled", ControlledText);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return Read;
         }
-        if (Player.Slot >= MaxPlayerSlots || !Slots.insert(Player.Slot).second) {
+        if (PersonText.empty() && !Player.Slot) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("{}: needs a person or a slot", Path));
+        }
+        if (Player.Slot && (*Player.Slot >= MaxPlayerSlots || !Slots.insert(*Player.Slot).second)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("{}.slot: {} is not a free slot below {}", Path, Player.Slot, MaxPlayerSlots)
+                std::format("{}.slot: {} is not a free slot below {}", Path, *Player.Slot, MaxPlayerSlots)
             );
+        }
+        if (!PersonText.empty()) {
+            const std::optional<core::PersonId> Person = core::PersonId::Parse(PersonText);
+            if (!Person) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("{}.person: '{}' is not a person's Uuid", Path, PersonText)
+                );
+            }
+            if (!Persons.insert(*Person).second) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("{}.person: {} is saved twice", Path, PersonText)
+                );
+            }
+            Player.Person = *Person;
         }
         core::Result<core::Uuid> Controlled = ReadUuid(Path + ".controlled", ControlledText);
         if (!Controlled) {
@@ -346,7 +368,14 @@ void SplitEngineState(const core::Json& Components, const world::World& Target, 
     Source.Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
         const world::EntityId Controlled = Source.Resolve(Player.Controlled);
         if (Controlled.IsValid() && SavedSet.contains(Controlled)) {
-            Players.PushBack(core::Json{{"slot", Player.Slot}, {"controlled", Source.GetUuid(Controlled).ToString()}});
+            core::Json Entry{{"controlled", Source.GetUuid(Controlled).ToString()}};
+            if (Player.Person.IsValid()) {
+                Entry["person"] = Player.Person.ToString();
+            }
+            if (Player.Slot) {
+                Entry["slot"] = *Player.Slot;
+            }
+            Players.PushBack(std::move(Entry));
         }
     });
     if (!Entities.IsEmpty()) {

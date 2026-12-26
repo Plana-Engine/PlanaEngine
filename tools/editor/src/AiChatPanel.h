@@ -100,6 +100,8 @@ struct AiChatContextInfo {
 
 struct ClaimedAiChatDirectory {
     std::filesystem::path Directory;
+    // The first Editor's directory: the agents that a person added and the one they picked count in every window.
+    std::filesystem::path Shared;
     // Held while the Editor runs; empty only when no lock file could be made there.
     std::optional<platform::ExclusiveFileLock> Lock;
 };
@@ -124,7 +126,6 @@ class AiChatPanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
     static constexpr std::array Actions = {
-        "editor.chat_mode"_id,
         "editor.chat_button"_id,
         "editor.chat_log"_id,
         "editor.chat_input"_id,
@@ -173,8 +174,25 @@ public:
         return Undo;
     }
     void UndoLastReply();
+    // Goes to the agent with the person's next message.
+    void TellAgent(const std::string& Text);
+    // For the next run of the Editor.
+    void KeepPendingNotice() const;
+    // A message was sent or a question came, which the conversation scrolls down to.
+    [[nodiscard]] bool TakeScrollToEnd() noexcept {
+        return std::exchange(ScrollsToEnd, false);
+    }
     void Shutdown();
     [[nodiscard]] std::vector<AiChatAgentChoice> ListAgents();
+    // A reply, a build or an agent's download goes on.
+    [[nodiscard]] bool IsBusy() const noexcept {
+        return IsRebuildPending() || Chat.IsBusy();
+    }
+    [[nodiscard]] const agent::AiChatSession& GetSession() const noexcept {
+        return Chat;
+    }
+    // Kept for new chats and the next start.
+    void PickMode(const std::string& ModeId);
     // A new chat would end a conversation, a reply or a build.
     [[nodiscard]] bool HasConversation() const;
     // With another agent when AgentIndex, one of ListAgents, is given.
@@ -182,6 +200,8 @@ public:
 
 private:
     void LoadAgents();
+    void SelectAgent(std::size_t AgentIndex);
+    void SaveChat() const;
     // Starts the selected agent; asks which one the person wants when its program is not on this PC.
     void StartChat();
     [[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindProgram(
@@ -231,7 +251,6 @@ private:
     void LoadRestartedGame(agent::AiChatRestart& Restart);
     void SendRestart(const AiChatContextInfo& Info);
     void SendEngineNotice(const AiChatContextInfo& Info);
-    void TellAgent(const std::string& Text);
     void SendReloadNotice(const AiChatContextInfo& Info);
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);
     void UpdateReplies();
@@ -240,12 +259,14 @@ private:
     EditorShell& Shell;
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
+    std::filesystem::path SharedDirectory;
     std::optional<platform::ExclusiveFileLock> StateLock;
     u16 AgentPort = 0;
     bool AutoConnect = false;
     bool AutoConnectDone = false;
     u64 SessionClaimId = 0;
     bool HoldsSessionClaim = false;
+    bool ScrollsToEnd = false;
     std::shared_ptr<agent::AiAgentInstaller> Installer;
     // Chat entries: the open question which agent to use, and the progress of the wanted download.
     std::optional<std::size_t> AgentQuestion;
@@ -259,6 +280,7 @@ private:
     std::size_t SelectedAgent = 0;
     bool AgentsLoaded = false;
     std::string SavedSessionId;
+    std::string PickedModeId;
     bool ContinueSavedChat = false;
     bool FocusInput = false;
     runtime::GameLibrary* Library = nullptr;

@@ -474,6 +474,28 @@ void CloseOwner(FocusWorld& World, InputTargets& Targets, world::EntityId Owner)
     }
 }
 
+// The pointer crosses the rows beside an open submenu on its way into it.
+bool HeadsForSubmenu(FocusWorld& World, const InputTargets& Targets, usize SubmenuAt) {
+    const UiPointer& Pointer = World.GetResource<UiPointer>();
+    if (SubmenuAt >= Targets.OpenPopupChain.size() || !Pointer.LastPixels.has_value()) {
+        return false;
+    }
+    const world::EntityId Submenu = Targets.OpenPopupChain[SubmenuAt];
+    bool Heads = false;
+    World.Each<PopupComponent, world::ChildOfComponent, NodeRuntimeComponent>([&](world::EntityId,
+                                                                                  const PopupComponent&,
+                                                                                  const world::ChildOfComponent& Parent,
+                                                                                  const NodeRuntimeComponent& Placed) {
+        if (World.Resolve(Parent.Parent) != Submenu) {
+            return;
+        }
+        const f32 Side = Pointer.LastPixels->x < Placed.PositionPixels.x ? 1.0f : -1.0f;
+        const f32 Toward = Pointer.MovedPixels.x * Side;
+        Heads = Toward > 0.0f && std::abs(Pointer.MovedPixels.y) <= 2.0f * Toward;
+    });
+    return Heads;
+}
+
 void FollowPointerThroughMenus(FocusWorld& World, InputTargets& Targets, world::EntityId Pointed) {
     if (Targets.OpenPopupChain.empty() || !Pointed.IsValid() ||
         !World.Has<MenuComponent>(Targets.OpenPopupChain.front())) {
@@ -481,6 +503,10 @@ void FollowPointerThroughMenus(FocusWorld& World, InputTargets& Targets, world::
     }
     const world::EntityId Holder = FindPopupOwner(World, Pointed);
     const auto Inside = std::ranges::find(Targets.OpenPopupChain, Holder);
+    if (Inside != Targets.OpenPopupChain.end() &&
+        HeadsForSubmenu(World, Targets, static_cast<usize>(Inside - Targets.OpenPopupChain.begin()) + 1u)) {
+        return;
+    }
     if (World.Has<MenuComponent>(Pointed) && !IsOpen(World, Pointed)) {
         if (Inside != Targets.OpenPopupChain.end() ||
             ParentOf(World, Pointed) == ParentOf(World, Targets.OpenPopupChain.front())) {
@@ -595,6 +621,18 @@ f32 SliderValueAt(FocusWorld& World, world::EntityId Entity, const SliderCompone
         ? std::clamp((PointerX - Track.TravelStart.x) / Track.TravelPixels, 0.0f, 1.0f)
         : 0.0f;
     return Slider.Min + (Fraction * (Slider.Max - Slider.Min));
+}
+
+// Taken by its thumb, a slider moves only with the pointer; elsewhere the thumb jumps to it.
+f32 FindThumbOffset(FocusWorld& World, world::EntityId Entity, const SliderComponent& Slider, f32 PointerX) {
+    const UiSliderStyle* Style = World.GetResource<UiStyles>().FindSlider(Slider.Style);
+    const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+    if (Style == nullptr || Placed == nullptr) {
+        return 0.0f;
+    }
+    const SliderTrack Track = PlaceSliderTrack(*Placed, *Style, World.GetResource<UiScale>().Factor);
+    const f32 Offset = PointerX - (Track.TravelStart.x + (Slider.Fraction() * Track.TravelPixels));
+    return std::abs(Offset) <= 0.5f * Track.ThumbSize.x ? Offset : 0.0f;
 }
 
 bool StepSlider(FocusWorld& World, world::EntityId Entity, const UiInput& Input, UiInputUse& Use) {
@@ -732,6 +770,26 @@ usize ParentAxis(FocusWorld& World, world::EntityId Entity) {
     return Row ? 0u : 1u;
 }
 
+// How much the node on the other side of the splitter can still give away.
+f32 FindRoomBeside(FocusWorld& World, world::EntityId Splitter, world::EntityId Target, usize Axis) {
+    constexpr f32 SmallestNeighborPixels = 160.0f;
+    const f32 Own = Along(World.Get<NodeRuntimeComponent>(Splitter).PositionPixels, Axis);
+    const bool TargetIsBefore = Along(World.Get<NodeRuntimeComponent>(Target).PositionPixels, Axis) < Own;
+    const world::EntityId Parent = ParentOf(World, Splitter);
+    f32 NearestPixels = std::numeric_limits<f32>::max();
+    f32 Room = std::numeric_limits<f32>::max();
+    World.Each<NodeRuntimeComponent>([&](world::EntityId Entity, const NodeRuntimeComponent& Placed) {
+        const f32 Away = Along(Placed.PositionPixels, Axis) - Own;
+        if (Entity == Splitter || !Placed.Shown || (Away > 0.0f) != TargetIsBefore || std::abs(Away) >= NearestPixels ||
+            ParentOf(World, Entity) != Parent) {
+            return;
+        }
+        NearestPixels = std::abs(Away);
+        Room = std::max((Along(Placed.SizePixels, Axis) / PixelsPerUnit(World)) - SmallestNeighborPixels, 0.0f);
+    });
+    return Room;
+}
+
 void StartSplitterDrag(FocusWorld& World, world::EntityId Splitter, core::Vec2 PointerPixels) {
     const world::EntityId Target = World.Resolve(World.Get<SplitterComponent>(Splitter).Target);
     const auto* Placed = World.TryGet<NodeRuntimeComponent>(Target);
@@ -747,6 +805,7 @@ void StartSplitterDrag(FocusWorld& World, world::EntityId Splitter, core::Vec2 P
         .StartSizePixels = Along(Placed->SizePixels, Axis) / PixelsPerUnit(World),
         .Direction = Along(Placed->PositionPixels, Axis) < Along(Own->PositionPixels, Axis) ? 1.0f : -1.0f,
     };
+    Drag->LargestPixels = Drag->StartSizePixels + FindRoomBeside(World, Splitter, Target, Axis);
 }
 
 void FollowSplitterDrag(FocusWorld& World, world::EntityId Splitter, core::Vec2 PointerPixels) {
@@ -759,11 +818,13 @@ void FollowSplitterDrag(FocusWorld& World, world::EntityId Splitter, core::Vec2 
     const usize Axis = ParentAxis(World, Splitter);
     const f32 Moved = (Along(PointerPixels, Axis) - Drag.StartPointerPixels) / PixelsPerUnit(World);
     UiLength& Size = Axis == 0u ? Target->Width : Target->Height;
-    Size = UiLength::Px(std::max(Drag.StartSizePixels + (Drag.Direction * Moved), Limits.MinPixels));
+    const f32 Asked = std::min(Drag.StartSizePixels + (Drag.Direction * Moved), Drag.LargestPixels);
+    Size = UiLength::Px(std::max(Asked, Limits.MinPixels));
 }
 
 void StartHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, UiInputUse& Use) {
-    if (World.Has<SliderComponent>(Held)) {
+    if (const auto* Slider = World.TryGet<SliderComponent>(Held); Slider != nullptr) {
+        World.GetResource<UiPointer>().ThumbOffsetPixels = FindThumbOffset(World, Held, *Slider, Input.PointerPixels.x);
         PlayClick(World, Held, Use);
     }
     if (World.Has<SplitterComponent>(Held)) {
@@ -777,7 +838,8 @@ void StartHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, Ui
 
 void FollowHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, UiInputUse& Use) {
     if (const auto* Slider = World.TryGet<SliderComponent>(Held); Slider != nullptr) {
-        SetSliderValue(World, Held, SliderValueAt(World, Held, *Slider, Input.PointerPixels.x), Use);
+        const f32 ThumbX = Input.PointerPixels.x - World.GetResource<UiPointer>().ThumbOffsetPixels;
+        SetSliderValue(World, Held, SliderValueAt(World, Held, *Slider, ThumbX), Use);
     }
     if (World.Has<SplitterComponent>(Held) && World.Has<SplitterRuntimeComponent>(Held)) {
         FollowSplitterDrag(World, Held, Input.PointerPixels);
@@ -835,8 +897,9 @@ bool EndHold(
 
 void ClearFocusWhenPointerMoves(FocusWorld& World, const UiInput& Input, InputFocus& Focus) {
     UiPointer& Pointer = World.GetResource<UiPointer>();
-    const bool Moved =
-        Input.PointerPresent && Pointer.LastPixels.has_value() && *Pointer.LastPixels != Input.PointerPixels;
+    const core::Vec2 FromPixels = Pointer.LastPixels.value_or(Input.PointerPixels);
+    const bool Moved = Input.PointerPresent && FromPixels != Input.PointerPixels;
+    Pointer.MovedPixels = Moved ? Input.PointerPixels - FromPixels : core::Vec2{0.0f, 0.0f};
     Pointer.LastPixels = Input.PointerPresent ? std::optional(Input.PointerPixels) : std::nullopt;
     Pointer.Moved = Moved;
     if (Moved && !IsEditing(World, World.Resolve(Focus.Focused))) {

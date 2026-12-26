@@ -21,6 +21,7 @@
     "models_directory": "models/material_showcase",
     "occluders": ["unit_metal"],
     "output": "materials/material_showcase/front_aging.png",
+    "wearers": ["unit_plaster_worn"],
     "width": 1024,
     "charts": [
       {
@@ -43,9 +44,14 @@
       "unit_brick_end": "mineral",
       "unit_concrete": "mineral",
       "unit_iron": "iron",
+      "unit_plaster": "plaster",
       "unit_steel": "steel",
       "unit_wood": "wood",
       "unit_zinc": "steel"
+    },
+    "piece_tones": {
+      "unit_concrete": 0.3,
+      "unit_wood": 0.5
     }
   }
 }

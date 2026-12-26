@@ -53,6 +53,18 @@ class NewGameTest(unittest.TestCase):
         self.assertIn("Input a_race.spawn_player", systems)
         self.assertFalse([line for line in lines if "template_3d" in line])
 
+    def test_a_display_name_with_quotes_stays_readable_json(self):
+        display_name = 'The "Last" C:\\new Game'
+        target = new_game.create_game(self.games, self.orders, "space_race", display_name)
+        project = json.loads((target / "plana_project.json").read_text(encoding="utf-8"))
+        self.assertEqual(project["display_name"], display_name)
+
+    def test_refuses_a_name_the_build_cannot_take(self):
+        for name in ("render", "editor", "class", "con"):
+            with self.assertRaises(ValueError):
+                new_game.create_game(self.games, self.orders, name, name)
+            self.assertFalse((self.games / name).exists())
+
     def test_refuses_a_bad_or_taken_name(self):
         for name in ("SpaceRace", "space-race", "2d_game", "template_3d"):
             with self.assertRaises(ValueError):

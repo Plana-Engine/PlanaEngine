@@ -108,6 +108,24 @@
         "text": "editor_bright"
       }
     },
+    "editor_item_selected": {
+      "disabled": {
+        "panel": "row",
+        "text": "editor_disabled"
+      },
+      "hovered": {
+        "panel": "editor_primary_hover",
+        "text": "editor_bright"
+      },
+      "normal": {
+        "panel": "row",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_primary_hover",
+        "text": "editor_bright"
+      }
+    },
     "editor_menu": {
       "disabled": {
         "panel": "row",

@@ -70,6 +70,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<GiVolumeComponent>();
     RegisterComponent<PrefabComponent>();
     RegisterComponent<RuntimeSpawnedComponent>();
+    RegisterComponent<ReplicatedComponent>();
     RegisterRequest<SequencePlayRequest>();
     RegisterRequest<SoundPlayRequest>();
     RegisterRequest<ParticleBurstRequest>();
@@ -78,6 +79,11 @@ World::World(u64 InDeterministicSeed)
 }
 
 World::~World() noexcept = default;
+
+bool World::IsSteeredElsewhere(EntityId Entity) const noexcept {
+    const auto* const Shared = TryGet<ReplicatedComponent>(Entity);
+    return Shared != nullptr && Shared->OwnerPeer != LocalPeer;
+}
 
 void World::SetDeterministicSeed(u64 InSeed) noexcept {
     DeterministicSeed = InSeed;
@@ -101,7 +107,7 @@ bool World::IsSpawnedAtRuntime(EntityId Entity) const noexcept {
 }
 
 core::Uuid World::TakeSeededUuid() {
-    const u64 Seed = DeterministicSeed ^ (static_cast<u64>(UuidNamespace) * 0x9E3779B97F4A7C15ULL);
+    const u64 Seed = DeterministicSeed ^ (static_cast<u64>(LocalPeer) * 0x9E3779B97F4A7C15ULL);
     core::Uuid AssignedUuid{};
     do {
         ++NextUuidCounter;
@@ -578,6 +584,21 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
     return BestMatch;
 }
 
+std::string World::MakeUniqueName(std::string_view Wanted) const {
+    if (!FindEntityByName(Wanted).IsValid()) {
+        return std::string(Wanted);
+    }
+    const usize BeforeNumber = Wanted.find_last_not_of("0123456789");
+    const bool Numbered = BeforeNumber != std::string_view::npos && BeforeNumber + 1u < Wanted.size() &&
+        BeforeNumber > 0u && Wanted[BeforeNumber] == ' ';
+    const std::string_view Base = Numbered ? Wanted.substr(0, BeforeNumber) : Wanted;
+    std::string Name;
+    for (u32 Number = 2; Name.empty() || FindEntityByName(Name).IsValid(); ++Number) {
+        Name = std::format("{} {}", Base, Number);
+    }
+    return Name;
+}
+
 std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     std::vector<EntityId> Result;
     Result.reserve(AliveCount);
@@ -624,20 +645,32 @@ void World::ApplyCommands() {
     }
 }
 
+core::Result<void> World::SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn, u32 OwnerPeer) {
+    if (core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
+        return Spawned;
+    }
+    const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
+    std::vector<core::Uuid> Members = ListPrefabInstanceMembers(*this, Root);
+    Members.push_back(Spawn.RootUuid);
+    for (const core::Uuid& Member : Members) {
+        const EntityId Entity = FindEntityByUuid(Member);
+        if (!Entity.IsValid()) {
+            continue;
+        }
+        AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
+        if (auto* const Shared = TryGetMutable<ReplicatedComponent>(Entity)) {
+            Shared->OwnerPeer = OwnerPeer;
+        }
+    }
+    return {};
+}
+
 void World::SpawnPendingPrefabs() {
     // A root setter may queue further spawns.
     while (!PendingCommands.PendingPrefabSpawns.empty()) {
         for (const PendingPrefabSpawn& Spawn : std::exchange(PendingCommands.PendingPrefabSpawns, {})) {
-            if (const core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
+            if (const core::Result<void> Spawned = SpawnPrefabAtRuntime(Spawn, LocalPeer); !Spawned) {
                 PLANA_LOG_ERROR("Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
-                continue;
-            }
-            const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
-            AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
-            for (const core::Uuid& Member : ListPrefabInstanceMembers(*this, Root)) {
-                if (const EntityId MemberEntity = FindEntityByUuid(Member); MemberEntity.IsValid()) {
-                    AddOrReplaceComponent<RuntimeSpawnedComponent>(MemberEntity);
-                }
             }
         }
     }
@@ -990,6 +1023,42 @@ core::Result<void> World::RemoveEntityComponentsByName(
     return {};
 }
 
+bool World::EditFromPeer(
+    const net::NetWriteKey&,
+    EntityId Entity,
+    const IComponentPool& Pool,
+    const std::function<bool(void*)>& Edit
+) {
+    const std::optional<usize> Index = FindPoolIndex(Pool.GetTypeDescriptor().Name);
+    if (!Index || !IsAlive(Entity) || (Pool.HasWriteOwner() && !Pool.Contains(Entity))) {
+        return false;
+    }
+    if (!Pools[*Index]->EditRaw(Entity, Edit)) {
+        return false;
+    }
+    MatchRuntimeFollowers(*Index, Entity);
+    if (Pool.GetCppType() == typeid(TransformComponent)) {
+        MatchGlobalTransform(Entity);
+    }
+    return true;
+}
+
+void World::RemoveFromPeer(const net::NetWriteKey&, EntityId Entity, const IComponentPool& Pool) {
+    const std::optional<usize> Index = FindPoolIndex(Pool.GetTypeDescriptor().Name);
+    if (!Index || !IsAlive(Entity)) {
+        return;
+    }
+    Pools[*Index]->Remove(Entity);
+    MatchRuntimeFollowers(*Index, Entity);
+    if (Pool.GetCppType() == typeid(TransformComponent)) {
+        MatchGlobalTransform(Entity);
+    }
+}
+
+core::Result<void> World::SpawnFromPeer(const net::NetWriteKey&, const PendingPrefabSpawn& Spawn, u32 OwnerPeer) {
+    return SpawnPrefabAtRuntime(Spawn, OwnerPeer);
+}
+
 void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
     const bool HasInput = Pools[InputPool]->Contains(Entity);
     for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
@@ -1258,7 +1327,7 @@ core::Json World::Inspect() const {
         {"scene_name", SceneName},
         {"required_game_module", RequiredGameModule},
         {"deterministic_seed", DeterministicSeed},
-        {"uuid_namespace", UuidNamespace},
+        {"local_peer", LocalPeer},
         {"uuid_counter", NextUuidCounter},
         {"alive_entities", AliveCount},
         {"allocated_entity_slots", Slots.size()},

@@ -15,7 +15,7 @@
       "ground_deceleration_mps2": 3.0,
       "ground_full_speed_sec": 0.93,
       "ground_turn_friction_per_sec": 0,
-      "jump_takeoff_delay_sec": 0.2,
+      "jump_takeoff_delay_sec": 0.2667,
       "jump_velocity_mps": 4.8,
       "sprint_speed_mps": 3.7,
       "turn_speed_deg_per_sec": 110,

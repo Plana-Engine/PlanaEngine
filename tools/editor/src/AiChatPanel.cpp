@@ -152,6 +152,7 @@ constexpr std::string_view InputField = "chat_input";
 struct SavedChat {
     std::string AgentId;
     std::string SessionId;
+    std::string ModeId;
 };
 
 [[nodiscard]] SavedChat ReadSavedChat(const std::filesystem::path& StateDirectory) {
@@ -164,14 +165,19 @@ struct SavedChat {
         PLANA_LOG_WARN("The last AI chat cannot be continued, session.json is damaged: {}", Root.error().Message);
         return {};
     }
-    return SavedChat{.AgentId = Root->StringOr("agent"), .SessionId = Root->StringOr("session_id")};
+    return SavedChat{
+        .AgentId = Root->StringOr("agent"),
+        .SessionId = Root->StringOr("session_id"),
+        .ModeId = Root->StringOr("mode")
+    };
 }
 
 void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat& Chat) {
     std::error_code Error;
     std::filesystem::create_directories(StateDirectory, Error);
-    const std::string Text =
-        core::ToCanonicalJsonText(core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
+    const std::string Text = core::ToCanonicalJsonText(
+        core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}, {"mode", Chat.ModeId}}
+    );
     if (const core::Result<void> Done =
             platform::WriteFileAtomic(StateDirectory / "session.json", std::vector<u8>(Text.begin(), Text.end()));
         !Done) {
@@ -264,13 +270,13 @@ ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Pr
     for (const std::filesystem::path& Directory : Directories) {
         core::Result<platform::ExclusiveFileLock> Lock = MarkAiChatStateDirectory(Directory);
         if (Lock) {
-            ClaimedAiChatDirectory Claimed{.Directory = Directory, .Lock = std::nullopt};
+            ClaimedAiChatDirectory Claimed{.Directory = Directory, .Shared = Preferred, .Lock = std::nullopt};
             Claimed.Lock.emplace(std::move(*Lock));
             return Claimed;
         }
         if (Lock.error().Code != core::ErrorCode::Refused) {
             PLANA_LOG_WARN("AI chat state is not locked: {}", Lock.error().Message);
-            return {.Directory = Preferred, .Lock = std::nullopt};
+            return {.Directory = Preferred, .Shared = Preferred, .Lock = std::nullopt};
         }
     }
     PLANA_LOG_WARN(
@@ -278,7 +284,7 @@ ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Pr
         Directories.size(),
         platform::PathToUtf8(Preferred)
     );
-    return {.Directory = Preferred, .Lock = std::nullopt};
+    return {.Directory = Preferred, .Shared = Preferred, .Lock = std::nullopt};
 }
 
 AiChatPanel::AiChatPanel(
@@ -296,6 +302,7 @@ AiChatPanel::AiChatPanel(
     , Shell(InShell)
     , RuntimePtr(&InCommands.GetRuntime())
     , StateDirectory(std::move(ChatState.Directory))
+    , SharedDirectory(std::move(ChatState.Shared))
     , StateLock(std::move(ChatState.Lock))
     , AgentPort(RestartAgentPort)
     , AutoConnect(ConnectAtStart)
@@ -358,17 +365,21 @@ void AiChatPanel::LoadAgents() {
     }
     AgentsLoaded = true;
     core::Result<std::vector<agent::AiChatAgentConfig>> Loaded =
-        agent::LoadAiChatAgents((StateDirectory / "agents.json").string());
+        agent::LoadAiChatAgents((SharedDirectory / "agents.json").string());
     if (Loaded) {
         Agents = *std::move(Loaded);
     } else {
         Chat.AddNote(agent::AiChatEntryKind::Error, Loaded.error().Message);
         Agents = agent::GetBuiltinAiChatAgents();
     }
-    const SavedChat Saved = ReadSavedChat(StateDirectory);
+    SavedChat Saved = ReadSavedChat(StateDirectory);
+    if (Saved.AgentId.empty()) {
+        Saved.AgentId = ReadSavedChat(SharedDirectory).AgentId;
+    }
     const auto Found = std::ranges::find(Agents, Saved.AgentId, &agent::AiChatAgentConfig::Id);
     SelectedAgent = (Found != Agents.end()) ? static_cast<std::size_t>(Found - Agents.begin()) : 0u;
     SavedSessionId = (ContinueSavedChat && Found != Agents.end()) ? Saved.SessionId : std::string();
+    PickedModeId = Found != Agents.end() ? Saved.ModeId : std::string();
 }
 
 void AiChatPanel::StartChat() {
@@ -410,6 +421,7 @@ void AiChatPanel::StartChat() {
     Config.WorkingDirectory = platform::PathToUtf8(RepositoryRoot.empty() ? GetExecutableDirectory() : RepositoryRoot);
     Config.McpServers = {agent::MakeEngineMcpServer(IpcServer->GetBoundPort(), IpcServer->GetAuthToken())};
     Config.ResumeSessionId = SavedSessionId;
+    Config.PickedModeId = PickedModeId;
     Config.Instructions = std::string(ChatInstructions);
     if (RepositoryRoot.empty()) {
         Config.Instructions += InstalledEngineInstructions;
@@ -546,9 +558,7 @@ void AiChatPanel::AnswerEntry(std::size_t EntryIndex, const agent::AiChatChoice&
     if (Chosen == Agents.end()) {
         return;
     }
-    SelectedAgent = static_cast<std::size_t>(Chosen - Agents.begin());
-    SavedSessionId.clear();
-    WriteSavedChat(StateDirectory, {.AgentId = Chosen->Id, .SessionId = {}});
+    SelectAgent(static_cast<std::size_t>(Chosen - Agents.begin()));
     ConnectOrDownload();
 }
 
@@ -568,6 +578,7 @@ bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Type
         return false;
     }
     Chat.Send(Text, MakeContextHeader(Info));
+    ScrollsToEnd = true;
     ReloadNotice.OnPersonMessage();
     return true;
 }
@@ -630,6 +641,21 @@ void AiChatPanel::UndoLastReply() {
     }
 }
 
+void AiChatPanel::KeepPendingNotice() const {
+    if (PendingNotice.empty()) {
+        return;
+    }
+    std::error_code FileError;
+    std::filesystem::create_directories(GetUndoDirectory(StateDirectory), FileError);
+    if (const core::Result<void> Kept = platform::WriteFileAtomic(
+            GetPendingNoticePath(StateDirectory),
+            std::vector<u8>(PendingNotice.begin(), PendingNotice.end())
+        );
+        !Kept) {
+        PLANA_LOG_WARN("The AI is not told after the restart what the person did: {}", Kept.error().Message);
+    }
+}
+
 void AiChatPanel::TellAgent(const std::string& Text) {
     PendingNotice += PendingNotice.empty() ? Text : "\n" + Text;
 }
@@ -649,7 +675,7 @@ std::vector<AiChatAgentChoice> AiChatPanel::ListAgents() {
 }
 
 bool AiChatPanel::HasConversation() const {
-    return IsRebuildPending() || Chat.IsBusy() || Undo.CanUndo() ||
+    return IsBusy() || Undo.CanUndo() ||
         std::ranges::contains(Chat.GetEntries(), agent::AiChatEntryKind::User, &agent::AiChatEntry::Kind);
 }
 
@@ -662,11 +688,7 @@ void AiChatPanel::StartNewChat(std::optional<std::size_t> AgentIndex) {
     Chat.ClearEntries();
     Undo.Forget();
     PendingNotice.clear();
-    SavedSessionId.clear();
-    SelectedAgent = AgentIndex.value_or(SelectedAgent);
-    if (!Agents.empty()) {
-        WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
-    }
+    SelectAgent(AgentIndex.value_or(SelectedAgent));
     OpenDetails.clear();
     OpenTurns.clear();
     ShownEntriesRevision.reset();
@@ -679,13 +701,37 @@ void AiChatPanel::SaveSessionIdIfChanged() {
     // A chat that ended may have been another agent's.
     if (Chat.IsRunning() && Current != SavedSessionId && !Agents.empty()) {
         SavedSessionId = Current;
-        WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = SavedSessionId});
+        SaveChat();
     }
 }
 
 void AiChatPanel::RequestRebuild(agent::RebuildRestartOptions Options, std::string_view Note) {
     RestartRequested = Options;
     Chat.AddNote(agent::AiChatEntryKind::Status, Shell.Translate(Note));
+}
+
+void AiChatPanel::SaveChat() const {
+    if (!Agents.empty()) {
+        WriteSavedChat(
+            StateDirectory,
+            {.AgentId = Agents[SelectedAgent].Id, .SessionId = SavedSessionId, .ModeId = PickedModeId}
+        );
+    }
+}
+
+void AiChatPanel::SelectAgent(std::size_t AgentIndex) {
+    if (AgentIndex != SelectedAgent) {
+        PickedModeId.clear();  // modes are each agent's own
+    }
+    SelectedAgent = AgentIndex;
+    SavedSessionId.clear();
+    SaveChat();
+}
+
+void AiChatPanel::PickMode(const std::string& ModeId) {
+    PickedModeId = ModeId;
+    Chat.SetMode(ModeId);
+    SaveChat();
 }
 
 void AiChatPanel::UpdateRebuildRestart() {
@@ -846,11 +892,7 @@ void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options, f64 BuildS
         );
         return;
     }
-    if (!PendingNotice.empty()) {
-        std::error_code FileError;
-        std::filesystem::create_directories(GetUndoDirectory(StateDirectory), FileError);
-        std::ofstream(GetPendingNoticePath(StateDirectory), std::ios::binary | std::ios::trunc) << PendingNotice;
-    }
+    KeepPendingNotice();
     PLANA_LOG_INFO("AI chat: quitting to restart '{}'", NextEngine.ExecutablePath);
     Chat.Stop();
     Commands.KeepUnsavedEditsForNextRun();
@@ -1075,10 +1117,11 @@ void AiChatPanel::UpdateToolbar(EditorChatResource& State) {
         State.StatusStyle = "editor_question";
         State.ButtonTip = "editor.chat.stop_sign_in_tip";
     } else if (Chat.IsWaitingForPermission()) {
+        ScrollsToEnd = ScrollsToEnd || State.Status != "editor.chat.waiting";
         State.Status = "editor.chat.waiting";
         State.StatusStyle = "editor_question";
     } else if (IsRebuildPending() && !Chat.IsAnswering()) {
-        State.Status = "editor.chat.build_runs";
+        State.Status = Chat.HasHeldTurn() ? "editor.chat.build_message_waits" : "editor.chat.build_runs";
         State.StatusStyle = "editor_muted";
         State.ButtonTip = "editor.chat.stop_build_tip";
     } else if (Chat.IsBusy()) {
@@ -1134,6 +1177,9 @@ void AiChatPanel::ConnectIfWanted() {
 
 void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info) {
     Chat.Poll();
+    for (const std::string& Unsent : Chat.TakeUnsentPersonMessages()) {
+        Shell.AddFieldLine(InputField, Unsent);
+    }
     SaveSessionIdIfChanged();
     SendRestart(Info);
     SendEngineNotice(Info);
@@ -1155,15 +1201,7 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info) {
 }
 
 void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info) {
-    if (Action.Action == "editor.chat_mode"_id) {
-        const std::vector<agent::AiChatMode>& Modes = Chat.GetModes();
-        const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
-        if (!Modes.empty()) {
-            const auto Next =
-                (Current == Modes.end() || std::next(Current) == Modes.end()) ? Modes.begin() : std::next(Current);
-            Chat.SetMode(Next->Id);
-        }
-    } else if (Action.Action == "editor.chat_button"_id) {
+    if (Action.Action == "editor.chat_button"_id) {
         const bool StopsReply = Chat.IsAnswering() || (Chat.IsBusy() && !IsRebuildPending());
         if (IsDownloading()) {
             StopDownload();
@@ -1178,9 +1216,12 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
         } else {
             ConnectOrDownload();
         }
+    } else if (Action.Action == "editor.chat_log"_id) {
+        Shell.SelectPage("page_output_log");
     } else if (Action.Action == "editor.chat_input"_id && Action.Input == ui::TextInputSubmitted) {
-        // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
-        Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);
+        if (!SendInput(Info, Action.Text)) {
+            Shell.EditText(InputField, Action.Text);
+        }
     } else if (Action.Item.has_value() && *Action.Item < ShownRows.size()) {
         const ChatRow Row = ShownRows[*Action.Item];
         if (Action.Action == "editor.chat_toggle"_id && Row.Kind != ChatRowKind::Omitted) {

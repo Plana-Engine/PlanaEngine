@@ -159,6 +159,8 @@ public:
         std::string_view DebugName = {}
     );
     void DestroyAccelerationStructure(AccelerationStructureHandle Handle);
+    // The next build or refit reads the vertices there: one place for each geometry of the structure.
+    void MoveBottomLevelVertices(AccelerationStructureHandle BottomLevel, std::span<const u32> FirstVertices);
     // The instances this frame builds the structure from, as a storage buffer: 16 words each, the first 12 a row-major
     // 3x4 transform. A compute shader may write those transforms before the build.
     [[nodiscard]] u32 GetBindlessInstances(AccelerationStructureHandle TopLevel) const;
