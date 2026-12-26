@@ -52,7 +52,7 @@ TEST_CASE(
     f64 HighestY = 0.0;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         platform::InputFrame WalkFrame{};
-        WalkFrame.MoveAxis = core::Vec2{0.0f, 1.0f};
+        WalkFrame.InjectedMove = core::Vec2{0.0f, 1.0f};
         Engine.GetPlatform().InjectInput(WalkFrame);
         REQUIRE(Engine.StepFrame());
         HighestY = std::max(HighestY, WorldRef.Get<world::TransformComponent>(Player).Position.Y);

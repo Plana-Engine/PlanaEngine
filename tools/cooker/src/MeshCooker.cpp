@@ -225,7 +225,7 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
         const auto& Fallback = MeshIn.Vertices[VIndex].Normal;
         const core::Vec3 Smoothed = (glm::dot(Sum, Sum) > 1e-20) ? core::Vec3{glm::normalize(Sum)}
                                                                  : core::Vec3{Fallback[0], Fallback[1], Fallback[2]};
-        MeshIn.ExtraVertices[VIndex].CustomFlags = EncodeOctahedralNormal(Smoothed);
+        MeshIn.ExtraVertices[VIndex].OutlineNormalOctahedral = EncodeOctahedralNormal(Smoothed);
     }
     MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
 }

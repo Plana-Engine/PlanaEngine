@@ -89,6 +89,7 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
         (Description.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
     Gpu.PartRole = static_cast<u32>(Description.PartRole);
     Gpu.CustomParams = ToVec4(Description.CustomParams);
+    Gpu.ShadingShift = Description.ShadingShift;
     Gpu.ToonParams = ToVec4(Description.ToonParams);
     Gpu.ToonFlags = Description.ToonFlags;
     Gpu.ShadeColorFactor = ToVec4(Description.ShadeColorFactor);

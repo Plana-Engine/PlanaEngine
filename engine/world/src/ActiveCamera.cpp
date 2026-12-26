@@ -13,7 +13,7 @@ namespace plana::world {
 namespace {
 
 template <typename SourceType>
-[[nodiscard]] ActiveCameraChoice ChooseActiveCamera(const SourceType& Source) {
+[[nodiscard]] ActiveCameraChoice HighestOrderCamera(const SourceType& Source) {
     ActiveCameraChoice Choice{};
     i32 BestOrder = 0;
     Source.template Each<TransformComponent, CameraComponent>(
@@ -38,7 +38,7 @@ template <typename SourceType>
 
 template <typename SourceType>
 [[nodiscard]] EntityId PickActiveCamera(const SourceType& Source, EntityId Previous) {
-    const ActiveCameraChoice Choice = ChooseActiveCamera(Source);
+    const ActiveCameraChoice Choice = HighestOrderCamera(Source);
     if (Choice.Ambiguous && Choice.Entity != Previous) {
         const auto* Name = Source.template TryGet<NameComponent>(Choice.Entity);
         PLANA_LOG_WARN(
@@ -52,8 +52,8 @@ template <typename SourceType>
 
 }  // namespace
 
-ActiveCameraChoice SelectActiveCamera(const World& TargetWorld) {
-    return ChooseActiveCamera(TargetWorld);
+ActiveCameraChoice ChooseActiveCamera(const World& TargetWorld) {
+    return HighestOrderCamera(TargetWorld);
 }
 
 EntityId UpdateActiveCamera(World& TargetWorld) {
@@ -62,7 +62,7 @@ EntityId UpdateActiveCamera(World& TargetWorld) {
     return Chosen;
 }
 
-void SelectActiveCameraSystem(ActiveCameraWorld& TargetWorld) {
+void UpdateActiveCameraSystem(ActiveCameraWorld& TargetWorld) {
     ActiveCamera& Active = TargetWorld.GetResource<ActiveCamera>();
     Active.Entity = PickActiveCamera(TargetWorld, Active.Entity);
 }

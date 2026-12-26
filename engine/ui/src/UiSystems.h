@@ -40,7 +40,11 @@ template <typename WorldType>
 
 // The entity itself or its nearest ancestor that matches.
 template <typename WorldType, typename MatchesFunction>
-[[nodiscard]] world::EntityId FindUp(WorldType& World, world::EntityId Entity, const MatchesFunction& Matches) {
+[[nodiscard]] world::EntityId FindSelfOrAncestor(
+    WorldType& World,
+    world::EntityId Entity,
+    const MatchesFunction& Matches
+) {
     while (Entity.IsValid() && !Matches(Entity)) {
         Entity = ParentOf(World, Entity);
     }
@@ -49,7 +53,7 @@ template <typename WorldType, typename MatchesFunction>
 
 template <typename WorldType>
 [[nodiscard]] std::optional<UiListRow> FindListRow(WorldType& World, world::EntityId Entity) {
-    const world::EntityId Child = FindUp(World, Entity, [&World](world::EntityId At) {
+    const world::EntityId Child = FindSelfOrAncestor(World, Entity, [&World](world::EntityId At) {
         const world::EntityId Parent = ParentOf(World, At);
         return Parent.IsValid() && World.template Has<UiListRuntimeComponent>(Parent);
     });
@@ -58,16 +62,16 @@ template <typename WorldType>
     }
     const world::EntityId List = ParentOf(World, Child);
     const auto& Rows = World.template Get<UiListRuntimeComponent>(List);
-    const auto Row = std::ranges::find(Rows.Items, Child, [&World](const world::EntityRef& Item) {
+    const auto Row = std::ranges::find(Rows.RowEntities, Child, [&World](const world::EntityRef& Item) {
         return World.Resolve(Item);
     });
-    if (Row == Rows.Items.end()) {
+    if (Row == Rows.RowEntities.end()) {
         return std::nullopt;
     }
     const auto* Name = World.template TryGet<world::NameComponent>(List);
     return UiListRow{
         .List = Name != nullptr ? core::StringId::FromText(Name->Name) : core::StringId{},
-        .Item = Rows.ItemIndexes[static_cast<usize>(Row - Rows.Items.begin())],
+        .Item = Rows.RowItemIndexes[static_cast<usize>(Row - Rows.RowEntities.begin())],
     };
 }
 
@@ -88,7 +92,7 @@ template <typename WorldType>
 }
 
 template <typename WorldType>
-[[nodiscard]] f32 PixelsPerUnit(const WorldType& World) {
+[[nodiscard]] f32 PixelsPerReferencePixel(const WorldType& World) {
     return std::max(World.template GetResource<UiScale>().Factor, 0.001f);
 }
 
@@ -103,7 +107,7 @@ void ScrollBy(WorldType& World, world::EntityId Entity, f32 Pixels) {
     if (Scroll == nullptr || Placed == nullptr) {
         return;
     }
-    const f32 Reach = Placed->ScrollReachPixels().y / PixelsPerUnit(World);
+    const f32 Reach = Placed->ScrollReachPixels().y / PixelsPerReferencePixel(World);
     Scroll->OffsetPixels.y = std::clamp(Scroll->OffsetPixels.y + Pixels, 0.0f, Reach);
 }
 
@@ -130,7 +134,7 @@ void ScrollIntoView(WorldType& World, world::EntityId Entity) {
         const auto* Style = World.template TryGet<NodeComponent>(At);
         const auto* View = World.template TryGet<NodeRuntimeComponent>(At);
         if (Style != nullptr && View != nullptr && Scrolls(*Style) && World.template Has<ScrollPositionComponent>(At)) {
-            ScrollBy(World, At, PixelsToShow(*Item, *View) / PixelsPerUnit(World));
+            ScrollBy(World, At, PixelsToShow(*Item, *View) / PixelsPerReferencePixel(World));
             return;
         }
     }
@@ -184,7 +188,7 @@ public:
         return Images.size();
     }
 
-    void ForgetSwapped(u64 InImageRevision) {
+    void ClearIfRevisionChanged(u64 InImageRevision) {
         if (ImageRevision != InImageRevision) {
             ImageRevision = InImageRevision;
             Images.clear();
@@ -205,7 +209,7 @@ public:
     explicit UiVideoService(UiVideoPlayer InPlay)
         : Play(std::move(InPlay)) {}
 
-    [[nodiscard]] std::optional<UiVideoFrame> Show(const UiVideoShow& Shown) {
+    [[nodiscard]] std::optional<UiVideoFrame> Show(const UiVideoPlayOptions& Shown) {
         return Play ? Play(Shown) : std::nullopt;
     }
 
@@ -252,7 +256,7 @@ struct UiBindingFrame {
 // The list item the entity shows: its row's, or the preview item of a template opened alone.
 template <typename WorldType>
 [[nodiscard]] const core::Json* FindItem(WorldType& World, const UiBindingFrame& Frame, world::EntityId Entity) {
-    const world::EntityId Row = FindUp(World, Entity, [&Frame](world::EntityId At) {
+    const world::EntityId Row = FindSelfOrAncestor(World, Entity, [&Frame](world::EntityId At) {
         return Frame.Rows.contains(At.Pack64());
     });
     return Row.IsValid() ? Frame.Rows.at(Row.Pack64()) : Frame.PreviewItem;

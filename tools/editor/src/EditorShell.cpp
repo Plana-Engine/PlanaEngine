@@ -246,8 +246,12 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine, std::vector
     }
     Ui.SetGameWorld(&Self->State);
     Ui.SetActionNames(std::move(ActionNames));
-    if (core::Result<void> Styles = Ui.LoadStyles(); !Styles) {
-        return core::Fail(std::move(Styles).error().WithContext("Editor shell styles"));
+    const core::Result<std::string> WrongStyles = Ui.LoadStyles();
+    if (!WrongStyles) {
+        return core::Fail(WrongStyles.error().WithContext("Editor shell styles"));
+    }
+    if (!WrongStyles->empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "Editor shell styles: " + *WrongStyles);
     }
     if (core::Result<void> Language = Ui.SetLanguage(Languages.front().first); !Language) {
         return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
@@ -317,7 +321,7 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     if (Self->TextEditing) {
         runtime::TakeUiTextInput(Window, Frame);
     }
-    const ui::UiInputUse Used = Self->Ui->HandleInput(Frame);
+    const ui::UiInputResult Used = Self->Ui->HandleInput(Frame);
     if (Used.TextEditing || Self->TextEditing) {
         const core::Vec2 ToWindow = 1.0f / glm::max(Self->PixelsPerPoint, 0.001f);
         Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
@@ -378,7 +382,7 @@ std::vector<ui::UiRequestedAction> EditorShell::FinishTyping() {
         return {};
     }
     Self->Ui->GetWorld().TryGetResource<ui::InputFocus>()->Focused = {};
-    const ui::UiInputUse Used =
+    const ui::UiInputResult Used =
         Self->Ui->HandleInput({.PointerPresent = Self->PointerPresent, .PointerPixels = Self->PointerPixels});
     Self->TextEditing = Used.TextEditing;
     Self->Engine->GetPlatform().SetTextInput(runtime::MakeTextInputRequest(Used, core::Vec2{1.0f}));

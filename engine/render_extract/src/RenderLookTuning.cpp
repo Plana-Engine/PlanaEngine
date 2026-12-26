@@ -48,8 +48,6 @@ template <usize Count>
 
 struct CubeLut {
     u32 Size = 0;
-    core::Vec3 DomainMin{0.0f, 0.0f, 0.0f};
-    core::Vec3 DomainMax{1.0f, 1.0f, 1.0f};
     // Red runs fastest, then green, then blue.
     std::vector<core::Vec3> Colors;
 };
@@ -87,7 +85,12 @@ struct CubeLut {
         if (!Bound) {
             return core::Fail(Bound.error());
         }
-        (Keyword == "DOMAIN_MIN" ? Out.DomainMin : Out.DomainMax) = *Bound;
+        if (*Bound != (Keyword == "DOMAIN_MIN" ? core::Vec3{0.0f, 0.0f, 0.0f} : core::Vec3{1.0f, 1.0f, 1.0f})) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "the .cube LUT must take colors from 0 to 1 (DOMAIN_MIN 0 0 0, DOMAIN_MAX 1 1 1)"
+            );
+        }
     }
     return {};
 }
@@ -112,10 +115,6 @@ struct CubeLut {
             core::ErrorCode::InvalidData,
             std::format(".cube LUT has {} rows, expected {}", Lut.Colors.size(), Expected)
         );
-    }
-    const core::Vec3 Range = Lut.DomainMax - Lut.DomainMin;
-    if (!(Range.x > 1e-6f) || !(Range.y > 1e-6f) || !(Range.z > 1e-6f)) {
-        return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
     }
     return Lut;
 }
@@ -582,7 +581,7 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AntiAliasing = AntiAliasing;
     Settings.TaaReactiveCurrentWeight = TaaReactiveCurrentWeight;
     Settings.AutoExposureEnabled = AutoExposureEnabled;
-    Settings.AdaptationSpeed = ExposureAdaptationPerSec;
+    Settings.ExposureAdaptationPerSec = ExposureAdaptationPerSec;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
     Settings.RayTracedShadows = RayTracedShadows;
@@ -1222,8 +1221,7 @@ core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
         for (usize Blue = 0; Blue < Size; ++Blue) {
             for (usize Red = 0; Red < Size; ++Red) {
                 const core::Vec3& Color = Lut->Colors[((Blue * Size) + Green) * Size + Red];
-                const core::Vec3 Normalized = (Color - Lut->DomainMin) / (Lut->DomainMax - Lut->DomainMin);
-                for (const f32 Channel : {Normalized.x, Normalized.y, Normalized.z, 1.0f}) {
+                for (const f32 Channel : {Color.x, Color.y, Color.z, 1.0f}) {
                     Strip.StripRgba8.push_back(static_cast<u8>(std::lround(std::clamp(Channel, 0.0f, 1.0f) * 255.0f)));
                 }
             }

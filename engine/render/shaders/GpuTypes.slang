@@ -181,6 +181,10 @@ struct GpuMaterialData {
         InvalidBindlessIndex,
         InvalidBindlessIndex,
     };
+    f32 ShadingShift = 0.0f;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 };
 
 struct LinePushConstants {
@@ -255,7 +259,7 @@ struct GpuSceneGlobals {
         Mat4(1.0f),
     };
     Vec4 CascadeEndDistances = {12.0f, 28.0f, 55.0f, 85.0f};
-    Vec4 SunDirectionAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
+    Vec4 DirectionToSunAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
     Vec4 SunColorAndIblIntensity = {1.0f, 0.96f, 0.90f, 1.0f};
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
     Vec4 SkyZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
@@ -337,7 +341,7 @@ struct GpuSceneGlobals {
     u32 GiIrradianceBindless = InvalidBindlessIndex;
     u32 GiDistanceBindless = InvalidBindlessIndex;
     u32 GiProbeStateBindless = InvalidBindlessIndex;
-    f32 GiSurfaceBias = 0.3f;
+    f32 GiSurfaceBiasFraction = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
     u32 ExposureBufferBindless = InvalidBindlessIndex;
     Array<u32, 4> CascadeCasterMapBindless = {
@@ -370,15 +374,15 @@ struct GpuSceneGlobals {
     u32 FirstRectLight = 0;
     // How much of the glow of a mesh shows when a light already shines from that mesh.
     f32 LightSourceShare = 1.0f;
-    // Images of the visible surfaces: the light of the probes, and how much of the panels' light arrives.
+    // Images of the visible surfaces: the light of the probes, and how much of the rect lights' light arrives.
     u32 GiLookupBindless = InvalidBindlessIndex;
-    u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    u32 RectLightDiffuseBindless = InvalidBindlessIndex;
     // The light of the whole sky from the camera, or none without an atmosphere.
     u32 SkyTableBindless = InvalidBindlessIndex;
     u32 AirTableBindless = InvalidBindlessIndex;
     f32 CameraRadiusKm = GroundRadiusKm;
     GpuClouds Clouds;
-    u32 PanelSpecularBindless = InvalidBindlessIndex;
+    u32 RectLightSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
     u32 ReflectionDepthBindless = InvalidBindlessIndex;
@@ -679,7 +683,7 @@ struct ExposurePushConstants {
     f32 InverseLogLumRange = 1.0f / 14.0f;
     f32 LogLumRange = 14.0f;
     f32 DeltaSec = 1.0f / 60.0f;
-    f32 AdaptationSpeed = 3.0f;
+    f32 ExposureAdaptationPerSec = 3.0f;
     f32 TargetExposureScale = 1.0f;
     u32 AutoExposureEnabled = 1;
     f32 ManualExposureLinear = 1.0f;
@@ -890,7 +894,7 @@ struct TaaPushConstants {
     u32 DepthBindless = 0;
     u32 HistoryFrames = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    f32 BlendFactor = 0.10f;
+    f32 CurrentWeight = 0.10f;
     u32 ReactiveBindless = InvalidBindlessIndex;
     f32 ReactiveCurrentWeight = 0.75f;
     f32 MotionCurrentWeight = 0.25f;
@@ -1026,7 +1030,7 @@ struct SunVisibilityPushConstants {
     u32 Orthographic = 0;
 };
 
-struct PanelVisibilityPushConstants {
+struct RectLightVisibilityPushConstants {
     u32 GlobalsBindless = 0;
     u32 DepthBindless = 0;
     u32 NormalRoughnessBindless = InvalidBindlessIndex;

@@ -132,7 +132,7 @@ TEST_CASE("Auto exposure with a max of 0 EV keeps a dark room dark", "[render][p
 
     render::RenderScene Dark = MakeCubeScene();
     Dark.Environment.SunIntensity = 0.05f;
-    Dark.Environment.IblIntensity = 0.05f;
+    Dark.Environment.SkyIntensity = 0.05f;
     Dark.PostProcess.AutoExposureEnabled = true;
     Dark.PostProcess.ForceInstantExposure = true;
 
@@ -175,7 +175,7 @@ TEST_CASE("Auto exposure makes up only its share of the gap to middle grey", "[r
 
     render::RenderScene Dark = MakeCubeScene();
     Dark.Environment.SunIntensity = 0.05f;
-    Dark.Environment.IblIntensity = 0.05f;
+    Dark.Environment.SkyIntensity = 0.05f;
     Dark.PostProcess.AutoExposureEnabled = true;
     Dark.PostProcess.ForceInstantExposure = true;
 
@@ -230,7 +230,7 @@ TEST_CASE("Local exposure brings dark areas up and leaves a fixed exposure alone
     const auto LumaAt = [&](bool AutoExposure, f32 ShadowContrastScale) {
         render::RenderScene Scene = MakeCubeScene();
         Scene.Environment.SunIntensity = 0.05f;
-        Scene.Environment.IblIntensity = 0.05f;
+        Scene.Environment.SkyIntensity = 0.05f;
         Scene.PostProcess.AutoExposureEnabled = AutoExposure;
         Scene.PostProcess.ForceInstantExposure = true;
         Scene.PostProcess.Advanced.ExposureCompensatedFraction = 0.0f;

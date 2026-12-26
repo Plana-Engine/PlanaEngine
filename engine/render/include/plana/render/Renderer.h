@@ -168,6 +168,7 @@ public:
         CaptureSource Source = CaptureSource::Window
     );
 
+    // False unless the last frame was drawn with CaptureFrame.
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
     [[nodiscard]] u32 GetTargetWidth() const noexcept;

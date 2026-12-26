@@ -28,7 +28,7 @@ using namespace plana;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-material-override-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/character_closeup.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();

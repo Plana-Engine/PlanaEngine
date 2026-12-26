@@ -84,7 +84,6 @@ TEST_CASE(
     WriteCameraScene(Engine.GetVfs(), "engine://scenes/first.scene.json", 2.0);
     WriteCameraScene(Engine.GetVfs(), "engine://scenes/second.scene.json", 7.0);
     REQUIRE(Engine.LoadScene("engine://scenes/first.scene.json"));
-    Engine.SetFreeCameraEnabled(true);
     Engine.SetViewerCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
 
@@ -179,7 +178,6 @@ TEST_CASE("The mouse zooms, pans, orbits and changes the speed of the viewer cam
     const auto Position = [&Engine] {
         return Engine.GetViewerCameraInfo().Position;
     };
-    Engine.SetFreeCameraEnabled(true);
     Engine.SetViewerCameraEnabled(true);
 
     Place();
@@ -235,7 +233,6 @@ TEST_CASE("A FreeFlyCamera's own speed sets how far the free-fly keys move it", 
     REQUIRE(Engine.Initialize(Config));
     WriteCameraScene(Engine.GetVfs(), "engine://scenes/camera.scene.json", 2.0);
     REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
-    Engine.SetFreeCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
 
     const world::EntityId Camera = world::ActiveCameraOf(std::as_const(Engine.GetWorld()));

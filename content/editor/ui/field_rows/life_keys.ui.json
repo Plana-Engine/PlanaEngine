@@ -53,6 +53,7 @@
     {
       "name": "label",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -66,9 +67,6 @@
           "overflow_x": "Clip",
           "padding_left": "18px",
           "width": "44%"
-        },
-        "Panel": {
-          "style": "row"
         }
       }
     },
@@ -108,11 +106,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -151,6 +146,7 @@
     {
       "name": "preview",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_field"
         },
@@ -168,9 +164,6 @@
           "margin_left": "2px",
           "padding_left": "6px",
           "padding_right": "6px"
-        },
-        "Panel": {
-          "style": "editor_field"
         },
         "UiAction": {
           "name": "editor.field_open"

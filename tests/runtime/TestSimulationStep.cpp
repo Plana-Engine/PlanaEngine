@@ -369,7 +369,7 @@ TEST_CASE("Agent sim_step says why its frame failed", "[runtime][sim_step][agent
         );
         agent::EditorCommandRegistry Commands(Engine);
         const core::Result<core::Json> Stepped =
-            Commands.Invoke("sim_step", core::Json{{"frames", 1}}, agent::EditSource::Human());
+            Commands.Invoke("sim_step", core::Json{{"frames", 1}}, agent::EditSource::Person());
         REQUIRE_FALSE(Stepped);
         INFO(Stepped.error().Message);
         CHECK(Stepped.error().Message.contains("test.after_itself"));

@@ -30,7 +30,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         return false;
     }
     F.SurfacePipelines = &SelectSurfacePipelines();
-    RefreshSkyLight(F.SafeSun);
+    RefreshSkyLight(F.DirectionToSun);
     UpdateToonRampAtlas(F.ToonConfig);
     EnsureToonMatCap();
     UpdateColorLut(ActiveScene.PostProcess.ColorGrading);
@@ -50,7 +50,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
 
     ChooseDepthPasses(F);
     const u32 CasterMapResolution = F.ToonInstanceCount > 0u ? Shadows.ShadowMapResolution : 0u;
-    for (CasterMap& Map : Shadows.CascadeCasterMaps) {
+    for (CasterCharacterMap& Map : Shadows.CascadeCasterMaps) {
         if (!EnsureCasterMap(Map, CasterMapResolution)) {
             return false;
         }
@@ -80,7 +80,7 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
     F.RunSunVisibility = HasInstances && WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
-    F.RunPanelVisibility = HasInstances && WantsTracedPanelShadows();
+    F.RunRectLightVisibility = HasInstances && WantsTracedRectLightShadows();
 
     F.RunSceneBehindCopy = std::ranges::any_of(F.TransparentDraws, [](const ExplicitDraw& Draw) {
         return !Draw.CustomShaderPath.empty();
@@ -154,8 +154,8 @@ void Renderer::ImplState::BlowWind(GpuSceneGlobals& Globals) {
 void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
-    Globals.SunDirectionAndIntensity = core::Vec4{F.SafeSun, Environment.GetSunIntensityBelowClouds()};
-    Globals.SunColorAndIblIntensity = core::Vec4{Environment.SunColor, Environment.IblIntensity};
+    Globals.DirectionToSunAndIntensity = core::Vec4{F.DirectionToSun, Environment.GetSunIntensityBelowClouds()};
+    Globals.SunColorAndIblIntensity = core::Vec4{Environment.SunColor, Environment.SkyIntensity};
     Globals.SkyHorizonColor = core::Vec4{Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{Environment.SkyZenithColor, 1.0f};
     Globals.GroundAlbedoColor = core::Vec4{Environment.GroundColor, 1.0f};
@@ -169,7 +169,7 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
         Globals.CameraRadiusKm = *Ibl.TablesRadiusKm;
         Globals.SunColorAndIblIntensity.w /= SkyTableLight;
         if (Ibl.BakedFrom && Ibl.CloudNoise.IsValid()) {
-            Globals.Clouds = MakeClouds(Environment, F.SafeSun, Ibl.BakedFrom->Clouds.TowersBindless);
+            Globals.Clouds = MakeClouds(Environment, F.DirectionToSun, Ibl.BakedFrom->Clouds.TowersBindless);
         }
         if (IsAirVisible(F.Camera)) {
             Globals.AirTableBindless = Ibl.AirTable.BindlessIndex;
@@ -187,7 +187,7 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
     Globals.SunShadowTexel = 1.0f / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
     Globals.SunShadowFilterScale = Advanced.SunShadowFilterScale;
     Globals.LocalShadowFilterScale = Advanced.LocalShadowFilterScale;
-    Globals.GiSurfaceBias = Advanced.GiSurfaceBiasFraction;
+    Globals.GiSurfaceBiasFraction = Advanced.GiSurfaceBiasFraction;
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
 }
 
@@ -225,9 +225,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     if (F.RunGiLookup) {
         Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
     }
-    if (F.RunPanelVisibility) {
-        Globals.PanelDiffuseBindless = Targets.PanelVisibility[0].GetIndexForGpuTable();
-        Globals.PanelSpecularBindless = Targets.PanelVisibility[1].GetIndexForGpuTable();
+    if (F.RunRectLightVisibility) {
+        Globals.RectLightDiffuseBindless = Targets.RectLightVisibility[0].GetIndexForGpuTable();
+        Globals.RectLightSpecularBindless = Targets.RectLightVisibility[1].GetIndexForGpuTable();
     }
     if (F.RunScreenReflections) {
         Globals.ScreenReflectionBindless =
@@ -343,7 +343,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
 bool Renderer::ImplState::PrepareFrameGpuData(FrameState& F) {
     ComputeCascadedShadowMatrices(
         F.Camera,
-        F.SafeSun,
+        F.DirectionToSun,
         ActiveScene.Environment,
         Shadows.ShadowMapResolution,
         F.ActiveCascadeCount,
@@ -380,7 +380,7 @@ bool Renderer::ImplState::PrepareFrameGpuData(FrameState& F) {
     F.RunGiLookup = F.PbrInstanceCount > 0u && ProbeGi.Active;
     // Captures draw the scene with the globals made so far: all lighting comes before them, the textures of the main
     // view after them.
-    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
+    PrepareReflectionProbes(F.Camera, F.RingSlot, F.DirectionToSun, Globals);
     FillScreenTextureGlobals(F, Globals);
     const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
     F.RunOcclusionCulling =
@@ -403,13 +403,13 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
         Builder.ReadBuffer(Deform.DeformedVertexBuffer);
     }
     Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
-    for (CasterMap& Map : Shadows.CascadeCasterMaps) {
+    for (CasterCharacterMap& Map : Shadows.CascadeCasterMaps) {
         if (Map.Texture.IsValid()) {
             Builder.ReadTexture(Map.Texture);
         }
     }
-    if (Shadows.LocalCasterMap.Texture.IsValid()) {
-        Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
+    if (Shadows.LocalCasterCharacterMap.Texture.IsValid()) {
+        Builder.ReadTexture(Shadows.LocalCasterCharacterMap.Texture);
     }
     ReadProbeGi(Builder);
     ReadSkyCover(Builder);

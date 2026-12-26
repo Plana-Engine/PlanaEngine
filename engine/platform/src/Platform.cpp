@@ -375,7 +375,7 @@ struct Platform::ImplState {
     const PlatformConfig Config;
     bool Initialized = false;
     bool QuitRequested = false;
-    bool CloseAsks = false;
+    bool ConfirmOnClose = false;
     bool CloseRequested = false;
     bool ScreenshotKeyPressed = false;
     bool MouseLocked = false;
@@ -387,7 +387,7 @@ struct Platform::ImplState {
     KeySet GamepadKeysDown;
     KeySet PreviousKeysDown;
     std::optional<core::Vec2> PointerPosition;
-    u32 LocalPlayers = 1;
+    u32 LocalPlayerCount = 1;
 
     InjectedInput Devices;
     InjectedInput Game;
@@ -404,8 +404,8 @@ struct Platform::ImplState {
     std::string OpenDialogFilterName;
     std::string OpenDialogExtensions;
 
-    void CloseWindow() noexcept {
-        if (CloseAsks) {
+    void RequestClose() noexcept {
+        if (ConfirmOnClose) {
             CloseRequested = true;
         } else {
             QuitRequested = true;
@@ -420,7 +420,7 @@ struct Platform::ImplState {
     [[nodiscard]] std::optional<InputFrame> TakeInjectedFrame(u64 Tick, f32 DeltaSec) {
         std::optional<InputFrame> Queued = Devices.Take(Tick, DeltaSec, PreviousKeysDown);
         if (Queued.has_value() && Queued->QuitRequested) {
-            CloseWindow();
+            RequestClose();
             Queued->QuitRequested = QuitRequested;
         }
         return Queued;
@@ -502,7 +502,7 @@ struct Platform::ImplState {
         }
         Gamepads.clear();
         Seats = {};
-        Seats.SetPlayers(LocalPlayers);
+        Seats.SetPlayers(LocalPlayerCount);
         ActiveGamepad = nullptr;
     }
 
@@ -688,7 +688,7 @@ struct Platform::ImplState {
                 ReleaseGamepad(*Gamepad);
             }
             const std::optional<u32> Player = Seats.FindPlayer(SDL_GetGamepadID(Gamepad->Handle));
-            if (LocalPlayers > 1u && Player.has_value()) {
+            if (LocalPlayerCount > 1u && Player.has_value()) {
                 Frame.PlayerGamepads[*Player] = Gamepad->Frame;
             }
         }
@@ -859,7 +859,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
             switch (Event.type) {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                    Impl->CloseWindow();
+                    Impl->RequestClose();
                     break;
 
                 case SDL_EVENT_WINDOW_MINIMIZED:
@@ -994,8 +994,8 @@ InputFrame Platform::TakeGameInput(const InputFrame& Devices) {
     return Own;
 }
 
-void Platform::SetLocalPlayers(u32 Count) {
-    Impl->LocalPlayers = Count;
+void Platform::SetLocalPlayerCount(u32 Count) {
+    Impl->LocalPlayerCount = Count;
 #if !defined(PLANA_HEADLESS_ONLY)
     Impl->Seats.SetPlayers(Count);
 #endif
@@ -1275,8 +1275,8 @@ void Platform::SetFullScreenKeyEnabled(bool Enabled) noexcept {
     Impl->FullScreenKeyEnabled = Enabled;
 }
 
-void Platform::SetCloseAsks(bool Asks) noexcept {
-    Impl->CloseAsks = Asks;
+void Platform::SetConfirmOnClose(bool Asks) noexcept {
+    Impl->ConfirmOnClose = Asks;
 }
 
 bool Platform::TakeCloseRequest() noexcept {

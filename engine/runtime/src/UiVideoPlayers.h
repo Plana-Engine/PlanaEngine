@@ -34,7 +34,7 @@ public:
     UiVideoPlayers(const UiVideoPlayers&) = delete;
     UiVideoPlayers& operator=(const UiVideoPlayers&) = delete;
 
-    [[nodiscard]] std::optional<ui::UiVideoFrame> Show(const ui::UiVideoShow& Shown);
+    [[nodiscard]] std::optional<ui::UiVideoFrame> Show(const ui::UiVideoPlayOptions& Shown);
 
     std::vector<core::StringId> EndFrame();
 
@@ -44,7 +44,7 @@ private:
     struct Player;
 
     [[nodiscard]] core::Result<void> Start(Player& Playing, bool Loop);
-    [[nodiscard]] u64 AdvanceClock(Player& Playing, const ui::UiVideoShow& Shown);
+    [[nodiscard]] u64 AdvanceClock(Player& Playing, const ui::UiVideoPlayOptions& Shown);
     [[nodiscard]] core::Result<void> ShowPictureAt(Player& Playing, u64 TimeMicroseconds);
     void Stop(Player& Stopped);
 

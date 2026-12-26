@@ -374,16 +374,16 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     REQUIRE(Engine.StepFrames(3) == 3u);
     REQUIRE(CurrentState() == "Playing"_id);
     REQUIRE(KeysFound() == ExpectedKeys);
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
 
     LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 9;
     LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Title));
     REQUIRE(Engine.StepFrame());
     for (i32 Pass = 0; Pass < 2; ++Pass) {
-        const core::Result<core::Json> Again = Pass == 0 ? *Recording : Engine.BuildInputRecording();
+        const core::Result<core::Json> Again = Pass == 0 ? *Recording : Engine.BuildReplay();
         REQUIRE(Again);
-        REQUIRE(Engine.StartReplay(*Again, -1.0));
+        REQUIRE(Engine.StartReplay(*Again));
         for (u32 Frame = 0; Frame < 100 && Engine.IsReplayActive(); ++Frame) {
             REQUIRE(Engine.StepFrame());
         }

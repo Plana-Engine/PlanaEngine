@@ -404,8 +404,8 @@ TEST_CASE(
     REQUIRE(CharacterRunOf().UsingCrouchShape);
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
     StepTicks(1);
-    CHECK(CharacterRunOf().JumpBufferTimerSec > 0.0f);
-    CHECK(CharacterRunOf().CoyoteTimerSec > 0.0f);
+    CHECK(CharacterRunOf().JumpBufferRemainingSec > 0.0f);
+    CHECK(CharacterRunOf().CoyoteRemainingSec > 0.0f);
     CHECK(CharacterRunOf().VelocityMps.y < 1.0f);
 
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
@@ -416,7 +416,7 @@ TEST_CASE(
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
     CHECK(CharacterRunOf().VelocityMps.y > 2.0f);
-    CHECK(CharacterRunOf().JumpBufferTimerSec == 0.0f);
+    CHECK(CharacterRunOf().JumpBufferRemainingSec == 0.0f);
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -687,11 +687,11 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
         }
         StepTick();
         INFO("tick " << Tick);
-        CHECK(CharacterRunOf().JumpTakeoffTimerSec > 0.0f);
+        CHECK(CharacterRunOf().JumpTakeoffRemainingSec > 0.0f);
         CHECK(CharacterRunOf().VelocityMps.y < 0.5f);
     }
     StepTick();
-    CHECK(CharacterRunOf().JumpTakeoffTimerSec == 0.0f);
+    CHECK(CharacterRunOf().JumpTakeoffRemainingSec == 0.0f);
     CHECK(CharacterRunOf().VelocityMps.y > 2.0f);
 
     Physics.Shutdown();
@@ -737,10 +737,10 @@ TEST_CASE("A jump asked for before external control does not go off when the con
 
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
     StepTicks(2);
-    REQUIRE(CharacterRunOf().JumpTakeoffTimerSec > 0.0f);
+    REQUIRE(CharacterRunOf().JumpTakeoffRemainingSec > 0.0f);
     SimWorld.AddOrReplace<physics::CharacterExternalControlComponent>(Walker);
     StepTicks(1);
-    CHECK(CharacterRunOf().JumpTakeoffTimerSec == 0.0f);
+    CHECK(CharacterRunOf().JumpTakeoffRemainingSec == 0.0f);
     SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker);
     for (i32 Tick = 0; Tick < 30; ++Tick) {
         StepTicks(1);
@@ -1026,7 +1026,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         Edited.Position = plana::core::WorldPosition64{6.0, 5.0, 0.0};
         SimWorld.Set(Ball, Edited);
     }
-    physics::FollowEditedTransform(SimWorld, Ball);
+    physics::TeleportToEditedTransform(SimWorld, Ball);
     StepTicks(1);
     CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.X == Catch::Approx(6.0).margin(1e-3));
 

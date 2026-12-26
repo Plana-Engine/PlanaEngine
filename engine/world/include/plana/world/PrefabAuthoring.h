@@ -80,7 +80,7 @@ void RecordDestroyedWith(SceneEditSet& Edits, const World& Source, EntityId Enti
 // Copies each root with its children. A link to anything copied leads to its copy.
 [[nodiscard]] core::Result<EntityCopies> DuplicateEntities(World& Target, std::span<const EntityId> Roots);
 
-struct PrefabPatchBack {
+struct PrefabFileChange {
     core::PrefabPath Prefab;
     core::Json NewFile;  // as it is written
     usize InstanceCount = 0;
@@ -88,7 +88,7 @@ struct PrefabPatchBack {
     usize OverruledCount = 0;
 };
 
-[[nodiscard]] core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
+[[nodiscard]] core::Result<std::vector<PrefabFileChange>> TakePrefabFileChanges(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
     SceneEditSet& Edits

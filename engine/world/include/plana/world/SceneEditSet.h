@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -20,14 +21,18 @@ class World;
 // Not valid for an entry without a parent.
 [[nodiscard]] core::Uuid ReadParentUuid(const core::Json& FileEntry);
 
+enum class EntityEditKind : u8 { Changed, Spawned, Destroyed };
+
 class SceneEditSet {
 public:
     struct EntityEdits {
-        bool Spawned = false;
-        bool Destroyed = false;
+        EntityEditKind Kind = EntityEditKind::Changed;
+        // Set on a spawned entity that takes the uuid of one the file holds.
         bool ReplacesFileEntry = false;
-        // The whole file entry of a spawned entity; of any other, only its name once that changed.
-        core::Json Header = core::Json::MakeObject();
+        // The whole file entry of a spawned entity.
+        core::Json SpawnedEntry = core::Json::MakeObject();
+        // The new name of a changed entity, once it was renamed; the last one of a destroyed entity.
+        std::optional<std::string> Name;
         std::map<std::string, core::Json> ChangedFields;
         std::set<std::string> RemovedComponents;
         // The GetRecordCount of the last edit of "name", of a component ("Light") and of its field ("Light.color").
@@ -36,8 +41,11 @@ public:
         core::Uuid PrefabLocalUuid{};
 
         [[nodiscard]] bool IsEmpty() const noexcept {
-            return !Spawned && !Destroyed && Header.IsEmpty() && ChangedFields.empty() && RemovedComponents.empty();
+            return Kind == EntityEditKind::Changed && !Name.has_value() && ChangedFields.empty() &&
+                RemovedComponents.empty();
         }
+        [[nodiscard]] std::optional<std::string> FindName() const;
+        void SetName(std::string NewName);
         // Adds the edits another instance has of the same prefab entity. The newer one wins where both set a value;
         // gives how many values lost to another one.
         usize MergeNewer(const EntityEdits& Other);
@@ -57,7 +65,7 @@ public:
     // Called while the entity is still alive.
     void RecordDestroyed(const World& SourceWorld, EntityId Entity);
     void RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name);
-    void RecordDiscarded(const core::Uuid& EntityUuid);
+    void DiscardEntityEdits(const core::Uuid& EntityUuid);
     // Drops what the entity's edits set to the value Saved, the scene as its file has it, holds already.
     void ForgetUnchanged(const World& Saved, const core::Uuid& EntityUuid);
 
@@ -99,7 +107,7 @@ public:
 
     // Picked and the edits a file saved with only those would miss: the new entities they point to, and the edits of
     // what the file still keeps under an entity they delete.
-    [[nodiscard]] std::vector<core::Uuid> ListSavedWith(
+    [[nodiscard]] std::vector<core::Uuid> CollectWithSaveDependencies(
         const core::Json& SceneRoot,
         std::span<const core::Uuid> Picked
     ) const;

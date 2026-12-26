@@ -298,12 +298,12 @@ void EditorSession::ImplState::ListUnsaved(EditorDialogResource& State) const {
         }
         for (const auto& [Id, Recorded] : Edits | std::views::take(ShownEntities)) {
             const auto* const Name = World.TryGet<world::NameComponent>(World.FindEntityByUuid(Id));
-            std::string Label = Name != nullptr ? Name->Name : Recorded.Header.StringOr("name");
+            std::string Label = Name != nullptr ? Name->Name : Recorded.FindName().value_or("");
             Label = Label.empty() ? Id.ToString() : std::move(Label);
             Line(Editor.Translate(
-                Recorded.Spawned         ? "editor.dialog.unsaved_new"
-                    : Recorded.Destroyed ? "editor.dialog.unsaved_deleted"
-                                         : "editor.dialog.unsaved_changed",
+                Recorded.Kind == world::EntityEditKind::Spawned         ? "editor.dialog.unsaved_new"
+                    : Recorded.Kind == world::EntityEditKind::Destroyed ? "editor.dialog.unsaved_deleted"
+                                                                        : "editor.dialog.unsaved_changed",
                 {{"name", Label}}
             ));
         }

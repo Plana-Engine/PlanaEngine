@@ -212,7 +212,7 @@ void DrawContact(world::DebugDrawBuffer& OutDebug, const CollisionMessage& Conta
     OutDebug.AddWireSphere(Contact.ContactPoint, 0.06f, core::Vec4{1.0f, 0.15f, 0.15f, 1.0f}, 8, false, 1);
     OutDebug.AddLine(
         Contact.ContactPoint,
-        Contact.ContactPoint.Translated(Contact.WorldNormal * 0.35f),
+        Contact.ContactPoint.Translated(Contact.AToBNormal * 0.35f),
         core::Vec4{1.0f, 0.90f, 0.15f, 1.0f},
         false,
         1

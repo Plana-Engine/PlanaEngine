@@ -184,7 +184,7 @@ std::optional<core::WorldPosition64> EditorSession::ImplState::FindPlace(f32 Ndc
 void EditorSession::ImplState::CreateEntity(const CreateKind& Kind) {
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const world::EntityId Used = !Kind.UsedOnce ? world::EntityId{}
-        : Kind.Place == CreatePlace::AtView     ? world::SelectActiveCamera(World).Entity
+        : Kind.Place == CreatePlace::AtView     ? world::ChooseActiveCamera(World).Entity
                                                 : FindEntityWith(World, Kind.Component);
     if (Used.IsValid() && Kind.Component == world::EnvironmentComponent::DescribeType().Name) {
         Editor.Selection.Set(Used);

@@ -245,7 +245,7 @@ core::Result<void> ParticleEffectEdits::Save(std::string_view Path, std::string_
     Effect.FileText = std::move(Text);
     Effect.FileRoot = Effect.Root;
     if (Uses.Config.EnableHotReload) {
-        WatchForHotReload(Uses.Watcher, Path, Uses.Vfs.LooseFilePath(Path));
+        WatchForHotReload(Uses.Watcher, Uses.Vfs, Path);
     }
     return {};
 }

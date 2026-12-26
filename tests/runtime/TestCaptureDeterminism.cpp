@@ -38,7 +38,7 @@ constexpr u64 CaptureEvery = 7;
         } else if (Index == 45u) {
             Frame.SetKeyDown(platform::KeyCode::KeyE, true);
         } else if (Index >= 65u) {
-            Frame.RightTrigger = 1.0f;
+            Frame.InjectedRightTrigger = 1.0f;
             Frame.SetKeyDown(platform::KeyCode::KeyW, true);
         }
     }

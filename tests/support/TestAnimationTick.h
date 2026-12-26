@@ -29,7 +29,13 @@ inline void RunAnimationTick(
     world::SystemScheduler Systems;
     REQUIRE(world::AddWorldSystems(Systems));
     REQUIRE(anim::AddAnimationSystems(Systems, World, Animation));
-    World.SetResource(world::FixedTime{.DeltaSec = DeltaSec, .Deterministic = true});
+    World.SetResource(
+        world::FixedTime{
+            .DeltaSec = DeltaSec,
+            .Deterministic = true,
+            .Pause = DeltaSec > 0.0f ? world::TimePause::None : world::TimePause::ByTools
+        }
+    );
     world::SystemContext Context{.TargetWorld = &World, .Stage = world::SystemStage::Animation};
     REQUIRE(Systems.RunStage(world::SystemStage::Animation, Context));
 }

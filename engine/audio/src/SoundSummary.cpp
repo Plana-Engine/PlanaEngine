@@ -29,7 +29,7 @@ struct StereoEnergy {
     [[nodiscard]] f64 GetTotal() const {
         return Left + Right;
     }
-    [[nodiscard]] f64 GetLoudnessDb(usize Frames) const {
+    [[nodiscard]] f64 GetRmsDb(usize Frames) const {
         return Frames > 0u ? ToDecibels(std::sqrt(GetTotal() / (2.0 * static_cast<f64>(Frames)))) : FloorDb;
     }
     [[nodiscard]] f64 GetBalance() const {
@@ -79,7 +79,7 @@ void MeasureBands(std::span<const f32> StereoSamples, u32 SampleRate, SoundSumma
 }  // namespace
 
 SoundSummary SummarizeSound(std::span<const f32> StereoSamples, u32 SampleRate) {
-    SoundSummary Summary{.PeakDb = FloorDb, .LoudnessDb = FloorDb};
+    SoundSummary Summary{.PeakDb = FloorDb, .RmsDb = FloorDb};
     const usize Frames = StereoSamples.size() / 2u;
     if (Frames == 0u || SampleRate == 0u) {
         return Summary;
@@ -99,18 +99,18 @@ SoundSummary SummarizeSound(std::span<const f32> StereoSamples, u32 SampleRate) 
         }
         All.Left += Step.Left;
         All.Right += Step.Right;
-        const f64 LoudnessDb = Step.GetLoudnessDb(End - Start);
-        if (LoudnessDb <= SilenceDb) {
+        const f64 RmsDb = Step.GetRmsDb(End - Start);
+        if (RmsDb <= SilenceDb) {
             Summary.SilentSec += static_cast<f64>(End - Start) / SampleRate;
         }
         Summary.Levels.push_back({
             .StartSec = static_cast<f64>(Start) / SampleRate,
-            .LoudnessDb = LoudnessDb,
+            .RmsDb = RmsDb,
             .Balance = Step.GetBalance(),
         });
     }
     Summary.PeakDb = ToDecibels(Peak);
-    Summary.LoudnessDb = All.GetLoudnessDb(Frames);
+    Summary.RmsDb = All.GetRmsDb(Frames);
     Summary.Balance = All.GetBalance();
     MeasureBands(StereoSamples, SampleRate, Summary);
     return Summary;
@@ -124,13 +124,13 @@ core::Json SoundSummary::ToJson() const {
     for (const SoundLevel& Level : Levels) {
         LevelsJson.PushBack({
             {"start_sec", Level.StartSec},
-            {"loudness_db", Rounded(Level.LoudnessDb, 10.0)},
+            {"rms_db", Rounded(Level.RmsDb, 10.0)},
             {"balance", Rounded(Level.Balance, 100.0)},
         });
     }
     return core::Json{
         {"peak_db", Rounded(PeakDb, 10.0)},
-        {"loudness_db", Rounded(LoudnessDb, 10.0)},
+        {"rms_db", Rounded(RmsDb, 10.0)},
         {"balance", Rounded(Balance, 100.0)},
         {"clipped_samples", ClippedSamples},
         {"silent_sec", Rounded(SilentSec, 100.0)},

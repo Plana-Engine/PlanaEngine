@@ -158,7 +158,7 @@ void Renderer::ImplState::AppendRayParticles(const FrameState& F) {
 bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Active = false;
     if (!RhiDevice.GetProperties().SupportsRayQuery ||
-        (!F.RunScreenReflections && !F.RunSunVisibility && !F.RunPanelVisibility && !WantsProbeGi())) {
+        (!F.RunScreenReflections && !F.RunSunVisibility && !F.RunRectLightVisibility && !WantsProbeGi())) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");

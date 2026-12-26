@@ -186,7 +186,7 @@ bool Renderer::ImplState::EnsureShadowMapArray(u32 DesiredResolution) {
     return Created;
 }
 
-bool Renderer::ImplState::EnsureCasterMap(CasterMap& Map, u32 Resolution) {
+bool Renderer::ImplState::EnsureCasterMap(CasterCharacterMap& Map, u32 Resolution) {
     if (Map.Resolution == Resolution) {
         return true;
     }
@@ -222,17 +222,18 @@ bool Renderer::ImplState::NeedsLocalCasterMap() const {
 // only where nothing solid is nearer to the light.
 void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     for (u32 Cascade = 0; Cascade < F.ActiveCascadeCount; ++Cascade) {
-        GraphTexture& CasterMap = Shadows.CascadeCasterMaps[Cascade].Texture;
-        const rhi::GraphicsPipelineHandle DepthOnly =
-            CasterMap.IsValid() ? Pipelines.CsmShadowWithCasterDepthOnlyPipeline : Pipelines.CsmShadowDepthOnlyPipeline;
+        GraphTexture& CasterCharacterMap = Shadows.CascadeCasterMaps[Cascade].Texture;
+        const rhi::GraphicsPipelineHandle DepthOnly = CasterCharacterMap.IsValid()
+            ? Pipelines.CsmShadowWithCasterDepthOnlyPipeline
+            : Pipelines.CsmShadowDepthOnlyPipeline;
         const rhi::GraphicsPipelineHandle Shaded =
-            CasterMap.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
+            CasterCharacterMap.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
         Graph.AddPass(
             "CsmShadowPass_" + std::to_string(Cascade),
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteClearedDepthSubresource(Shadows.ShadowArray, 0, Cascade);
-                if (CasterMap.IsValid()) {
-                    Builder.WriteClearedColor(CasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                if (CasterCharacterMap.IsValid()) {
+                    Builder.WriteClearedColor(CasterCharacterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
                 ReadIndirectDraws(F, Builder);
                 ShadowPushConstants Push = ReadShadowGeometry(F, Builder);
@@ -241,8 +242,8 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
             },
             [this, &F, DepthOnly, Shaded, Cascade](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
                 PassCommand.SetSceneViewport(Shadows.ShadowMapResolution, Shadows.ShadowMapResolution);
-                DrawIndirectView(PassCommand, F, DepthOnly, Push, interop::IndirectViewShadowCascade0 + Cascade);
-                DrawIndirectView(PassCommand, F, Shaded, Push, interop::IndirectViewShadedCascade0 + Cascade);
+                DrawIndirectBucket(PassCommand, F, DepthOnly, Push, interop::IndirectBucketShadowCascade0 + Cascade);
+                DrawIndirectBucket(PassCommand, F, Shaded, Push, interop::IndirectBucketFragmentCascade0 + Cascade);
             }
         );
     }
@@ -252,17 +253,18 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     }
     F.LocalShadowAtlas = &Shadows.LocalShadowAtlas;
     LastStats.LocalShadowTiles = static_cast<u32>(Shadows.LocalShadowViews.size());
-    GraphTexture& CasterMap = Shadows.LocalCasterMap.Texture;
-    const rhi::GraphicsPipelineHandle DepthOnly =
-        CasterMap.IsValid() ? Pipelines.LocalShadowWithCasterDepthOnlyPipeline : Pipelines.LocalShadowDepthOnlyPipeline;
+    GraphTexture& CasterCharacterMap = Shadows.LocalCasterCharacterMap.Texture;
+    const rhi::GraphicsPipelineHandle DepthOnly = CasterCharacterMap.IsValid()
+        ? Pipelines.LocalShadowWithCasterDepthOnlyPipeline
+        : Pipelines.LocalShadowDepthOnlyPipeline;
     const rhi::GraphicsPipelineHandle Shaded =
-        CasterMap.IsValid() ? Pipelines.LocalShadowWithCasterPipeline : Pipelines.LocalShadowPipeline;
+        CasterCharacterMap.IsValid() ? Pipelines.LocalShadowWithCasterPipeline : Pipelines.LocalShadowPipeline;
     Graph.AddPass(
         "LocalShadowAtlasPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedDepthSubresource(Shadows.LocalShadowAtlas, 0, 0);
-            if (CasterMap.IsValid()) {
-                Builder.WriteClearedColor(CasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            if (CasterCharacterMap.IsValid()) {
+                Builder.WriteClearedColor(CasterCharacterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             }
             ReadIndirectDraws(F, Builder);
             return ReadShadowGeometry(F, Builder);
@@ -274,11 +276,11 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     PassCommand
                         .SetSceneViewportRect(static_cast<i32>(View.X), static_cast<i32>(View.Y), View.Size, View.Size);
                     Push.LightViewProj = View.ViewProj;
-                    DrawIndirectView(PassCommand, F, Pipeline, Push, FirstView + Tile);
+                    DrawIndirectBucket(PassCommand, F, Pipeline, Push, FirstView + Tile);
                 }
             };
-            DrawTiles(DepthOnly, interop::IndirectViewLocalShadow0);
-            DrawTiles(Shaded, interop::IndirectViewShadedLocalShadow0);
+            DrawTiles(DepthOnly, interop::IndirectBucketLocalShadow0);
+            DrawTiles(Shaded, interop::IndirectBucketFragmentLocalShadow0);
         }
     );
 }

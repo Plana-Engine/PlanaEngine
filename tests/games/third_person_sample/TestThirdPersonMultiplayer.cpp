@@ -71,7 +71,7 @@ TEST_CASE("Third Person Sample: two people walk and push crates in one level", "
         return Guest.PlaceOf(Ben).X > CrateBefore.X - 0.2;
     }));
     const auto& SeenWalk = Host.World().Get<physics::CharacterControllerRuntimeComponent>(Host.CharacterOf(Ben));
-    CHECK(SeenWalk.HorizontalSpeedMps > 1.0f);
+    CHECK(SeenWalk.SpeedOverGroundMps > 1.0f);
     const auto& SeenInput = Host.World().Get<anim::LocomotionInputRuntimeComponent>(Host.CharacterOf(Ben));
     CHECK(SeenInput.LocomotionSpeedMps > 1.0f);
     CHECK(SeenInput.OnGround);

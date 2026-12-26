@@ -328,6 +328,7 @@
     {
       "name": "again",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "poster_button"
         },
@@ -342,9 +343,6 @@
           "position_type": "Absolute",
           "top": "900px",
           "width": "290px"
-        },
-        "Panel": {
-          "style": "black_soft"
         },
         "UiAction": {
           "name": "ui_showcase.report_again"
@@ -372,6 +370,7 @@
     {
       "name": "go_on",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "poster_button_yellow"
         },
@@ -386,9 +385,6 @@
           "position_type": "Absolute",
           "top": "900px",
           "width": "290px"
-        },
-        "Panel": {
-          "style": "yellow"
         },
         "UiAction": {
           "name": "ui_showcase.next_page"

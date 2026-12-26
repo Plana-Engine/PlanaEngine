@@ -50,9 +50,9 @@ void Runtime::Impl::CaptureKeyframeIfDue() {
         std::make_shared<const Keyframe>(Keyframe{
             .Tick = Recording.Recorded.Ticks.GetTickCount(),
             .SimTimeSec = Recording.SimTimeSec,
-            .SimTicksExecuted = Stats.SimTicksExecuted,
-            .LocalPlayers = LocalPlayers,
-            .RepeatedChanges = Recording.Recorded.RepeatedChanges.size(),
+            .SimTick = SimTick,
+            .LocalPlayerCount = LocalPlayerCount,
+            .ReplayedChangeCount = Recording.Recorded.ReplayedChanges.size(),
             .World = *std::move(World),
             .UiScreens = Ui->GetOpenScreens(),
             .ParticlesGoneAtSec = Recording.SimTimeSec + ParticleLifetimeSec,
@@ -84,8 +84,8 @@ core::Result<void> Runtime::Impl::RestoreKeyframe(usize Index) {
     Latch.Reset();
     Stepper.Reset();
     Pacer.Reset();
-    Stats.SimTicksExecuted = Saved.SimTicksExecuted;
-    SetLocalPlayers(Saved.LocalPlayers);
+    SimTick = Saved.SimTick;
+    SetLocalPlayerCount(Saved.LocalPlayerCount);
     if (auto* const Effects = ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         Particles.DropDrawnParticles(*Effects);
     }
@@ -116,15 +116,14 @@ std::optional<usize> Runtime::Impl::RestoreKeyframeBefore(u64 EndTick) {
     PlayRecording UntilKeyframe = *Rewind.Recorded;
     UntilKeyframe.Ticks.KeepFirst(From.Tick);
     UntilKeyframe.OtherPlayerTicks.KeepFirst(From.Tick);
-    UntilKeyframe.RepeatedChanges.resize(From.RepeatedChanges);
-    std::erase_if(UntilKeyframe.UnrepeatedChanges, [&From](const UnrepeatedChange& Change) {
-        return Change.SimTick >= From.SimTicksExecuted;
+    UntilKeyframe.ReplayedChanges.resize(From.ReplayedChangeCount);
+    std::erase_if(UntilKeyframe.UnreplayableChanges, [&From](const UnreplayableChange& Change) {
+        return Change.SimTick >= From.SimTick;
     });
     Recording = InputRecordingState{
         .StartPending = false,
         .Recorded = std::move(UntilKeyframe),
         .SceneEditRecordCount = SceneEdits.GetRecordCount(),
-        .HotReloadEvents = Stats.HotReloadEventsApplied,
         .SimTimeSec = From.SimTimeSec,
         .Keyframes = Rewind.Keyframes,
         .KeyframeEverySec = Rewind.KeyframeEverySec,

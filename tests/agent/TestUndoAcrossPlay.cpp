@@ -155,11 +155,11 @@ TEST_CASE("A drag stays one undo step while an AI edits something else", "[agent
     Yard Game;
     OpenToPlay(Game);
     agent::UndoStack& Undo = Game.GetCommands().GetUndoStack();
-    Undo.BeginGroup(agent::EditSource::Human());
+    Undo.BeginGroup(agent::EditSource::Person());
     Game.MoveTo(Yard::PostUuid, 1.0);
     Game.MoveAsAgent(Yard::FirstLampUuid, 20.0);
     Game.MoveTo(Yard::PostUuid, 2.0);
-    Undo.EndGroup(agent::EditSource::Human());
+    Undo.EndGroup(agent::EditSource::Person());
     REQUIRE(Undo.GetSteps().size() == 2u);
 
     Game.Undo();

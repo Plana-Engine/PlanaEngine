@@ -320,13 +320,7 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Field("Padding.Right", &NodeComponent::Padding, &UiEdges::Right)
             .Field("Padding.Top", &NodeComponent::Padding, &UiEdges::Top)
             .Field("Padding.Bottom", &NodeComponent::Padding, &UiEdges::Bottom)
-            .Field("Border.LeftPixels", &NodeComponent::Border, &UiBorder::LeftPixels)
-            .AtLeast(0.0)
-            .Field("Border.RightPixels", &NodeComponent::Border, &UiBorder::RightPixels)
-            .AtLeast(0.0)
-            .Field("Border.TopPixels", &NodeComponent::Border, &UiBorder::TopPixels)
-            .AtLeast(0.0)
-            .Field("Border.BottomPixels", &NodeComponent::Border, &UiBorder::BottomPixels)
+            .Field("BorderPixels", &NodeComponent::BorderPixels)
             .AtLeast(0.0)
             .Field("RowGap", &NodeComponent::RowGap)
             .Field("ColumnGap", &NodeComponent::ColumnGap)
@@ -447,15 +441,15 @@ const core::TypeDescriptor& TreeToggleComponent::DescribeType() {
 const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiListRuntimeComponent>("The rows a UiList made")
-            .Field("ItemIndexes", &UiListRuntimeComponent::ItemIndexes)
+            .Field("RowItemIndexes", &UiListRuntimeComponent::RowItemIndexes)
             .Describe("The array item each row shows")
             .Field("TemplateIndexes", &UiListRuntimeComponent::TemplateIndexes)
             .Describe("The file each row copies: 0 for Template, n for ItemTemplates[n - 1]")
             .Field("Keys", &UiListRuntimeComponent::Keys)
             .Describe("What each row is kept by: its item's key, or the item's index")
-            .Field("ItemCount", &UiListRuntimeComponent::ItemCount)
+            .Field("ShownItemCount", &UiListRuntimeComponent::ShownItemCount)
             .Describe("Rows the list has: every array item, for a UiTree those whose ancestors are expanded")
-            .Field("RowHeightPixels", &UiListRuntimeComponent::RowHeightPixels)
+            .Field("RowHeightReferencePixels", &UiListRuntimeComponent::RowHeightReferencePixels)
             .Describe("A virtual list's row height in reference pixels; 0 when every item has a row")
             .Build();
     return Description;
@@ -476,7 +470,7 @@ namespace {
 }  // namespace
 
 NodeArea NodeRuntimeComponent::InsideBorder() const noexcept {
-    return Shrink({.MinPixels = PositionPixels, .SizePixels = SizePixels}, BorderPixels);
+    return Shrink({.MinPixels = PositionPixels, .SizePixels = SizePixels}, core::Vec4{BorderPixels});
 }
 
 NodeArea NodeRuntimeComponent::InsidePadding() const noexcept {
@@ -525,7 +519,7 @@ const core::TypeDescriptor& PanelComponent::DescribeType() {
         core::TypeBuilder<PanelComponent>("Fill and border color of a Node, from a panel style")
             .Requires<NodeComponent>()
             .Field("Style", &PanelComponent::Style)
-            .Describe("Panel style name (ui style files)")
+            .Describe("Panel style name (ui style files); a Button's style names its panels instead")
             .Build();
     return Description;
 }
@@ -867,8 +861,8 @@ const core::TypeDescriptor& SplitterRuntimeComponent::DescribeType() {
         core::TypeBuilder<SplitterRuntimeComponent>("A Splitter's drag in progress")
             .Field("Dragging", &SplitterRuntimeComponent::Dragging)
             .Field("StartPointerPixels", &SplitterRuntimeComponent::StartPointerPixels)
-            .Field("StartSizePixels", &SplitterRuntimeComponent::StartSizePixels)
-            .Field("LargestPixels", &SplitterRuntimeComponent::LargestPixels)
+            .Field("StartSizeReferencePixels", &SplitterRuntimeComponent::StartSizeReferencePixels)
+            .Field("LargestReferencePixels", &SplitterRuntimeComponent::LargestReferencePixels)
             .Field("Direction", &SplitterRuntimeComponent::Direction)
             .Build();
     return Description;

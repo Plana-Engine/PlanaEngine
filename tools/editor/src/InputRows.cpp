@@ -63,7 +63,7 @@ public:
 
     void AddContext(core::StringId Name, const platform::InputContextBindings& Context) {
         const std::string Text(Name.GetText());
-        const bool EngineOwn = Name == platform::FreeCameraInputContext || Name == platform::UiInputContext;
+        const bool EngineOwn = Name == platform::FreeFlyCameraInputContext || Name == platform::UiInputContext;
         if (!Rows.AddGroup(
                 GroupName(Text),
                 Shell.Translate("editor.input.context", {{"name", Text}}),
@@ -338,7 +338,7 @@ void AddInputBindingRows(
     std::vector<core::StringId> Names = Bindings.ListContextNames();
     // The game's own contexts first, then the engine's free camera and UI keys.
     std::ranges::stable_partition(Names, [](core::StringId Name) {
-        return Name != platform::FreeCameraInputContext && Name != platform::UiInputContext;
+        return Name != platform::FreeFlyCameraInputContext && Name != platform::UiInputContext;
     });
     for (const core::StringId Name : Names) {
         Adder.AddContext(Name, Bindings.Contexts.at(Name));

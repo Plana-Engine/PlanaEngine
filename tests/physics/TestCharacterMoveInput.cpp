@@ -50,7 +50,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
         }
     };
     const auto SpeedOf = [&] {
-        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).HorizontalSpeedMps;
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).SpeedOverGroundMps;
     };
 
     StepTicks(60);
@@ -240,7 +240,7 @@ TEST_CASE(
         StepTick();
     }
     REQUIRE(SimWorld.Get<world::TransformComponent>(Walker).Position.DistanceTo(Before) < 0.01);
-    CHECK(RunOf().HorizontalSpeedMps < 0.1f);
+    CHECK(RunOf().SpeedOverGroundMps < 0.1f);
     CHECK(glm::length(core::Vec2{RunOf().VelocityMps.x, RunOf().VelocityMps.z}) < 0.1f);
 
     Physics.Shutdown();

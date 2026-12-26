@@ -26,6 +26,7 @@
     {
       "name": "button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -39,9 +40,6 @@
           "justify_content": "FlexStart",
           "overflow_x": "Clip",
           "padding_left": "8px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.project_category"

@@ -28,6 +28,7 @@
     {
       "name": "button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -40,9 +41,6 @@
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "justify_content": "FlexStart"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.dialog_choice"

@@ -32,7 +32,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-render-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
@@ -201,7 +201,7 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-crowd-lod";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.Window.Width = 1920;

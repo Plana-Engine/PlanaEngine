@@ -25,6 +25,7 @@
     {
       "name": "button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -39,9 +40,6 @@
           "overflow_x": "Clip",
           "padding_left": "6px",
           "padding_right": "12px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.dialog_choice"

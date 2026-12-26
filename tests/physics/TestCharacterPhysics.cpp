@@ -50,9 +50,9 @@ constexpr std::string_view ShowcaseScene = "game://scenes/humanoid_showcase.scen
                 Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index >= 120u && Index < 300u) {
-            Frame.MoveAxis = core::Vec2{0.2f, 1.0f};
+            Frame.InjectedMove = core::Vec2{0.2f, 1.0f};
         } else if (Index >= 795u && Index < 940u) {
-            Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
+            Frame.InjectedMove = core::Vec2{0.35f, 1.0f};
             Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
         } else if (Index >= 940u) {
             Frame.SetKeyDown(platform::KeyCode::LeftControl, true);
@@ -147,7 +147,7 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
         if (CharacterA != nullptr && CharacterB != nullptr) {
             CHECK(CharacterA->State == CharacterB->State);
             CHECK(CharacterA->VelocityMps == CharacterB->VelocityMps);
-            CHECK(CharacterA->HorizontalSpeedMps == CharacterB->HorizontalSpeedMps);
+            CHECK(CharacterA->SpeedOverGroundMps == CharacterB->SpeedOverGroundMps);
         }
     }
 
@@ -164,7 +164,7 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
     using namespace plana;
 
     runtime::RuntimeConfig Config = MakeHeadlessConfig("plana-physics-debug-draw", ShowcaseScene);
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.Window.Width = 320;
     Config.Window.Height = 240;

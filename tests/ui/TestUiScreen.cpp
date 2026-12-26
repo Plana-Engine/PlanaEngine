@@ -117,6 +117,8 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
         R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "BackgroundColor": {}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Panel": {"style": "x"}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Text": {"key": "a"}}}]})",
+        R"({"schema_version": 5, "screen": "a", "entities": [
+            {"name": "a", "components": {"Node": {}, "Button": {"style": "button"}, "Panel": {"style": "panel"}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}}}]})",
         R"({"schema_version": 5, "screen": "a", "entities": [
             {"name": "twin", "components": {"Node": {}}},

@@ -10,7 +10,7 @@ static const uint CullFilterToon = 64u;
 static const uint CullFilterWithoutToon = 128u;
 static const uint CullFilterWithoutLightSources = 256u;
 static const uint CullFilterDepthOnlyCasters = 512u;
-static const uint CullFilterShadedCasters = 1024u;
+static const uint CullFilterFragmentCasters = 1024u;
 static const uint CullFilterStopsRain = 2048u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
@@ -92,11 +92,13 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterDepthOnlyCasters) != 0u && (Instance.Flags & InstanceFlagShadedCaster) != 0u) {
+    if ((Push.FilterFlags & CullFilterDepthOnlyCasters) != 0u &&
+        (Instance.Flags & InstanceFlagCasterNeedsFragment) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterShadedCasters) != 0u && (Instance.Flags & InstanceFlagShadedCaster) == 0u) {
+    if ((Push.FilterFlags & CullFilterFragmentCasters) != 0u &&
+        (Instance.Flags & InstanceFlagCasterNeedsFragment) == 0u) {
         return;
     }
 

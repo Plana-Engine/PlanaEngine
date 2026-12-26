@@ -53,6 +53,7 @@
     {
       "name": "label",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -66,9 +67,6 @@
           "overflow_x": "Clip",
           "padding_left": "18px",
           "width": "44%"
-        },
-        "Panel": {
-          "style": "row"
         }
       }
     },
@@ -116,6 +114,7 @@
     {
       "name": "reset",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_icon_tool"
         },
@@ -132,9 +131,6 @@
           "right": "2px",
           "top": "1px",
           "width": "22px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.field_reset"
@@ -173,11 +169,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",
@@ -218,11 +211,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -261,6 +251,7 @@
     {
       "name": "value",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_field"
         },
@@ -272,11 +263,8 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [3, 3, 3, 3],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "flex_basis": "0px",
           "flex_direction": "Row",
           "flex_grow_factor": 1,
@@ -285,9 +273,6 @@
           "margin_left": "4px",
           "padding_left": "6px",
           "padding_right": "6px"
-        },
-        "Panel": {
-          "style": "editor_field"
         },
         "UiAction": {
           "name": "editor.field_pick"
@@ -365,6 +350,7 @@
     {
       "name": "pick",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_icon_tool"
         },
@@ -379,9 +365,6 @@
           "justify_content": "Center",
           "margin_left": "2px",
           "width": "22px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.field_pick_in_viewport"
@@ -420,11 +403,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",

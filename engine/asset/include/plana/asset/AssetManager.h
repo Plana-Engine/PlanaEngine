@@ -111,7 +111,9 @@ public:
         const std::function<void(ChunkReadResult&&)>& CompletionCallback
     );
 
-    [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
+    [[nodiscard]] std::optional<std::string> FindCookedPath(std::string_view AssetKey) const;
+    // Several keys may name one cooked file.
+    [[nodiscard]] bool IsSameAsset(std::string_view AssetKey, std::string_view OtherKey) const;
     // Unknown when no asset manifest lists the key.
     [[nodiscard]] AssetKind GetCookedKind(std::string_view AssetKey) const;
     [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;

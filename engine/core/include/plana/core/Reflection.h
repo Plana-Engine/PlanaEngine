@@ -310,6 +310,15 @@ template <typename ValueType>
     }
 }
 
+template <typename ValueType>
+[[nodiscard]] Result<ValueType> FieldValueFromJson(const Json& Value, FieldFilter Filter) {
+    if constexpr (requires { FieldCodec<ValueType>::FromJson(Value, Filter); }) {
+        return FieldCodec<ValueType>::FromJson(Value, Filter);
+    } else {
+        return FieldCodec<ValueType>::FromJson(Value);
+    }
+}
+
 template <typename ElementType>
 struct FieldCodec<std::vector<ElementType>> {
     static constexpr FieldKind Kind = FieldKind::Array;
@@ -333,7 +342,10 @@ struct FieldCodec<std::vector<ElementType>> {
         return Elements;
     }
 
-    [[nodiscard]] static Result<std::vector<ElementType>> FromJson(const Json& Value) {
+    [[nodiscard]] static Result<std::vector<ElementType>> FromJson(
+        const Json& Value,
+        FieldFilter Filter = FieldFilter::All
+    ) {
         if (!Value.IsArray()) {
             return Fail(ErrorCode::InvalidData, "expected an array");
         }
@@ -341,7 +353,7 @@ struct FieldCodec<std::vector<ElementType>> {
         std::vector<ElementType> Parsed;
         Parsed.reserve(Elements.size());
         for (usize Index = 0; Index < Elements.size(); ++Index) {
-            Result<ElementType> Element = FieldCodec<ElementType>::FromJson(Elements[Index]);
+            Result<ElementType> Element = FieldValueFromJson<ElementType>(Elements[Index], Filter);
             if (!Element) {
                 return Fail(std::move(Element).error().WithContext(std::format("element {}", Index)));
             }
@@ -384,8 +396,8 @@ struct FieldCodec<ValueType> {
     static constexpr FieldKind Kind = FieldKind::Object;
 
     [[nodiscard]] static Json ToJson(const ValueType& Value, FieldFilter Filter);
-    [[nodiscard]] static Result<ValueType> FromJson(const Json& Value);
-    [[nodiscard]] static Result<void> MergeInto(ValueType& Target, const Json& Value);
+    [[nodiscard]] static Result<ValueType> FromJson(const Json& Value, FieldFilter Filter = FieldFilter::All);
+    [[nodiscard]] static Result<void> MergeInto(ValueType& Target, const Json& Value, FieldFilter Filter);
     [[nodiscard]] static Json Schema();
 };
 
@@ -403,7 +415,7 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
         return Object;
     }
 
-    [[nodiscard]] static Result<MapType> FromJson(const Json& Value) {
+    [[nodiscard]] static Result<MapType> FromJson(const Json& Value, FieldFilter Filter = FieldFilter::All) {
         if (!Value.IsObject()) {
             return Fail(ErrorCode::InvalidData, "expected an object keyed by name");
         }
@@ -412,7 +424,7 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
             if (Name.empty()) {
                 return Fail(ErrorCode::InvalidData, "a name cannot be empty");
             }
-            Result<ValueType> Entry = FieldCodec<ValueType>::FromJson(EntryJson);
+            Result<ValueType> Entry = FieldValueFromJson<ValueType>(EntryJson, Filter);
             if (!Entry) {
                 return Fail(std::move(Entry).error().WithContext(std::format("'{}'", Name)));
             }
@@ -421,8 +433,8 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
         return std::move(Parsed);
     }
 
-    [[nodiscard]] static Result<void> MergeInto(MapType& Target, const Json& Value) {
-        Result<MapType> Parsed = FromJson(Value);
+    [[nodiscard]] static Result<void> MergeInto(MapType& Target, const Json& Value, FieldFilter Filter) {
+        Result<MapType> Parsed = FromJson(Value, Filter);
         if (!Parsed) {
             return Fail(std::move(Parsed).error());
         }
@@ -446,11 +458,14 @@ struct FieldCodec<std::optional<ValueType>> {
         return Value.has_value() ? FieldValueToJson(*Value, Filter) : Json{};
     }
 
-    [[nodiscard]] static Result<std::optional<ValueType>> FromJson(const Json& Value) {
+    [[nodiscard]] static Result<std::optional<ValueType>> FromJson(
+        const Json& Value,
+        FieldFilter Filter = FieldFilter::All
+    ) {
         if (Value.IsNull()) {
             return std::optional<ValueType>{};
         }
-        Result<ValueType> Parsed = FieldCodec<ValueType>::FromJson(Value);
+        Result<ValueType> Parsed = FieldValueFromJson<ValueType>(Value, Filter);
         if (!Parsed) {
             return Fail(std::move(Parsed).error());
         }
@@ -509,11 +524,15 @@ struct FieldDescriptor {
     std::function<usize(const void*)> GetArraySize;
     std::function<Json(const void*, usize, FieldFilter)> ReadArrayElementJson;
     // These two store the value without checking AllowedStrings, Minimum or Maximum. Call WriteJson() instead.
-    std::function<Result<void>(void*, const Json&)> AssignJson;
-    std::function<Result<void>(void*, const Json&)> MergeJson;
+    std::function<Result<void>(void*, const Json&, FieldFilter)> AssignJson;
+    std::function<Result<void>(void*, const Json&, FieldFilter)> MergeJson;
     std::optional<FieldReplication> Replication;
 
-    [[nodiscard]] Result<void> WriteJson(void* Instance, const Json& Value) const;
+    [[nodiscard]] Result<void> WriteJson(
+        void* Instance,
+        const Json& Value,
+        FieldFilter Filter = FieldFilter::All
+    ) const;
 
     [[nodiscard]] bool PassesFilter(FieldFilter Filter) const noexcept;
 
@@ -536,7 +555,7 @@ public:
     bool SavedInGame = false;
     bool RootOnly = false;
     // Says how the entity came to be, so no edit adds, changes or removes it.
-    bool SetWhenMade = false;
+    bool FixedAtSpawn = false;
     std::vector<std::string> RequiredComponents;
     std::vector<std::string> ConflictingComponents;
     std::vector<FieldDescriptor> Fields;
@@ -555,8 +574,8 @@ public:
 };
 
 template <typename MemberType>
-[[nodiscard]] Result<void> WriteFieldJson(MemberType& Target, const Json& Value) {
-    Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
+[[nodiscard]] Result<void> WriteFieldJson(MemberType& Target, const Json& Value, FieldFilter Filter) {
+    Result<MemberType> Parsed = FieldValueFromJson<MemberType>(Value, Filter);
     if (!Parsed) {
         return Fail(Parsed.error());
     }
@@ -601,8 +620,8 @@ public:
         return *this;
     }
 
-    TypeBuilder& MarkSetWhenMade() {
-        Descriptor.SetWhenMade = true;
+    TypeBuilder& MarkFixedAtSpawn() {
+        Descriptor.FixedAtSpawn = true;
         return *this;
     }
 
@@ -805,14 +824,14 @@ private:
                 );
             };
         }
-        NewField.AssignJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
-            return WriteFieldJson(Access(*static_cast<ClassType*>(RawInstance)), Value);
+        NewField.AssignJson = [Access](void* RawInstance, const Json& Value, FieldFilter Filter) -> Result<void> {
+            return WriteFieldJson(Access(*static_cast<ClassType*>(RawInstance)), Value, Filter);
         };
-        if constexpr (requires(MemberType& Target, const Json& Value) {
-                          FieldCodec<MemberType>::MergeInto(Target, Value);
+        if constexpr (requires(MemberType& Target, const Json& Value, FieldFilter Filter) {
+                          FieldCodec<MemberType>::MergeInto(Target, Value, Filter);
                       }) {
-            NewField.MergeJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
-                return FieldCodec<MemberType>::MergeInto(Access(*static_cast<ClassType*>(RawInstance)), Value);
+            NewField.MergeJson = [Access](void* RawInstance, const Json& Value, FieldFilter Filter) -> Result<void> {
+                return FieldCodec<MemberType>::MergeInto(Access(*static_cast<ClassType*>(RawInstance)), Value, Filter);
             };
         }
         Descriptor.Fields.push_back(std::move(NewField));
@@ -876,9 +895,9 @@ Json FieldCodec<ValueType>::ToJson(const ValueType& Value, FieldFilter Filter) {
 }
 
 template <ReflectedType ValueType>
-Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
+Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value, FieldFilter Filter) {
     ValueType Parsed{};
-    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value, FieldFilter::All); !Written) {
+    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value, Filter); !Written) {
         return Fail(std::move(Written).error());
     }
     if (Result<void> Present = ValueType::DescribeType().CheckRequiredFields(Value); !Present) {
@@ -888,9 +907,9 @@ Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
 }
 
 template <ReflectedType ValueType>
-Result<void> FieldCodec<ValueType>::MergeInto(ValueType& Target, const Json& Value) {
+Result<void> FieldCodec<ValueType>::MergeInto(ValueType& Target, const Json& Value, FieldFilter Filter) {
     ValueType Merged = Target;
-    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Merged, Value, FieldFilter::All); !Written) {
+    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Merged, Value, Filter); !Written) {
         return Fail(std::move(Written).error());
     }
     Target = std::move(Merged);

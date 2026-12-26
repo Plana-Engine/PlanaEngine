@@ -64,7 +64,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-shader-hot-reload";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.Window.Width = 160;
     Config.Window.Height = 120;
     Config.DeterministicClock = true;

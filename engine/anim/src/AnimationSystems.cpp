@@ -90,7 +90,7 @@ void Prepare(PrepareSystemWorld& World) {
                                                 : core::Vec3{0.0f},
             .WaitForAssets = Time.Deterministic,
             .TimeHasMoved = Time.HasTimeMoved(),
-            .HeldByTools = Time.IsPausedByTools() && !Time.PreviewsSequence,
+            .HeldByTools = Time.Pause == world::TimePause::ByTools,
         }
     );
 }

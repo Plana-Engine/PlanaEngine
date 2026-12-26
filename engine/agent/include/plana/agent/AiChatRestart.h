@@ -62,7 +62,7 @@ private:
     std::string_view Value
 );
 
-[[nodiscard]] std::vector<std::string> RebuildTargetsForExecutable(std::string_view ExecutableStem);
+[[nodiscard]] std::vector<std::string> ListRebuildTargets(std::string_view ExecutableStem);
 
 [[nodiscard]] std::string FindBuildDirectory(std::string_view Start);
 

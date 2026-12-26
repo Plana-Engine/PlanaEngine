@@ -66,7 +66,8 @@ float4 AirInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float ViewDep
     const float3 Ray = WorldRayAt(Globals, PixelPosition);
     const float DistancePerDepth = length(Ray);
     float4 Air = SampleAirTable(Globals.AirTableBindless, Globals.CameraRadiusKm, Ray / DistancePerDepth,
-                                normalize(Globals.SunDirectionAndIntensity.xyz), ViewDepth * DistancePerDepth * 0.001);
+                                normalize(Globals.DirectionToSunAndIntensity.xyz),
+                                ViewDepth * DistancePerDepth * 0.001);
     const float ThroughClouds = lerp(1.0, Globals.CloudTransmittance, Globals.CloudSunlightAndCover.w);
     Air.rgb *= Globals.SunColorAndIblIntensity.w * ThroughClouds;
     return Air;

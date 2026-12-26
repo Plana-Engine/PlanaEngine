@@ -109,7 +109,7 @@ void ChangesPanel::Update(bool Shown) {
 
 core::Result<void> ChangesPanel::ListEntities(EditorChangesResource& State) {
     const core::Result<core::Json> Listed =
-        Editor.Commands->Invoke("scene_changes", core::Json::MakeObject(), agent::EditSource::Human());
+        Editor.Commands->Invoke("scene_changes", core::Json::MakeObject(), agent::EditSource::Person());
     if (!Listed) {
         return core::Fail(Listed.error());
     }
@@ -233,7 +233,7 @@ void ChangesPanel::DiscardAll() {
     }
     // One undo step brings them all back.
     agent::UndoStack& Undo = Editor.Commands->GetUndoStack();
-    Undo.BeginGroup(agent::EditSource::Human());
+    Undo.BeginGroup(agent::EditSource::Person());
     core::Result<void> Done;
     if (!Uuids.IsEmpty()) {
         if (core::Result<core::Json> Entities = Editor.InvokeAsPerson("scene_discard", {{"uuids", std::move(Uuids)}});
@@ -252,7 +252,7 @@ void ChangesPanel::DiscardAll() {
     DiscardEach(RowKind::Tuning, Others.Tunings);
     DiscardEach(RowKind::Material, Others.Materials);
     DiscardEach(RowKind::ParticleEffect, Others.ParticleEffects);
-    Editor.Commands->EndUndoGroup(agent::EditSource::Human());
+    Editor.Commands->EndUndoGroup(agent::EditSource::Person());
     if (Done) {
         Editor.ShowStatus(
             Editor.Translate("editor.changes.discarded", {{"name", Editor.Translate("editor.changes.every_change")}})

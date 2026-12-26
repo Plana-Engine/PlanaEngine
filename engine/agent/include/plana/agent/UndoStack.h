@@ -58,30 +58,39 @@ struct UndoChange {
     std::string Now;
 };
 
+// The folders a write of the file would have to make, the deepest first.
+[[nodiscard]] std::vector<std::filesystem::path> ListMissingFolders(const std::filesystem::path& File);
+
 class UndoStep {
 public:
     UndoStep(EditSource InSource, u64 InGroup, const runtime::Runtime& SourceRuntime);
 
-    void BeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id);
-    void BeforeComponentFields(
+    void RecordBeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id);
+    void RecordBeforeComponentFields(
         const runtime::Runtime& SourceRuntime,
         world::EntityId Entity,
         std::string_view Component,
         std::span<const std::string> Fields
     );
-    void BeforeComponentRemoved(
+    void RecordBeforeComponentRemoved(
         const runtime::Runtime& SourceRuntime,
         world::EntityId Entity,
         std::string_view Component
     );
-    void BeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
-    void BeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
-    void BeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime);
-    void AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
-    void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
-    void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
-    void BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
-    void AfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
+    void RecordBeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
+    void RecordBeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
+    void RecordBeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime);
+    void RecordAfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
+    void RecordAfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
+    void RecordAfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
+    void RecordBeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
+    // A file that did not exist before.
+    void RecordNewPrefabFile(
+        const platform::VirtualFileSystem& Vfs,
+        const std::string& LogicalPath,
+        std::vector<std::filesystem::path> NewFolders
+    );
+    void RecordAfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
 
     [[nodiscard]] const EditSource& GetSource() const noexcept {
         return Source;
@@ -117,18 +126,21 @@ public:
 private:
     friend class UndoStack;
 
+    // What this step did.
+    enum class ChangeKind : u8 { Edited, Added, Removed };
+
     struct ComponentBefore {
-        bool Existed = false;
+        ChangeKind Kind = ChangeKind::Added;
         core::Json Fields = core::Json::MakeObject();
         // What the scene kept in the fields that play had moved on from it.
         core::Json SceneFields = core::Json::MakeObject();
-        core::Json Removed;
+        core::Json Whole;  // only of a removed one
     };
     struct EntityBefore {
         core::Uuid Id{};
-        bool Existed = true;
+        ChangeKind Kind = ChangeKind::Edited;
         std::optional<std::string> Name;
-        core::Json Destroyed;
+        core::Json Whole;  // only of a removed one
         // Entities come back in this order, which is the one the Outliner shows.
         u32 DestroyedSlot = 0;
         // Of a part of a prefab instance: its uuid in the prefab file.
@@ -227,7 +239,7 @@ public:
     [[nodiscard]] bool IsStillRecordedByOther(const UndoStep& Step, const EditSource& Source) const;
     [[nodiscard]] bool IsHeldByOther(std::string_view Edited, const EditSource& Source) const;
 
-    [[nodiscard]] UndoStep& RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime);
+    [[nodiscard]] UndoStep& OpenStep(const EditSource& Source, const runtime::Runtime& SourceRuntime);
     [[nodiscard]] UndoStep* TryGetOpenStep(const EditSource& Source);
 
     [[nodiscard]] const std::vector<UndoStep>& GetSteps() const noexcept {

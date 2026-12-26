@@ -113,9 +113,9 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
     std::vector<f64> TickOnlyBoxX;
     u64 FramesWithoutTick = 0;
     for (u64 Frame = 0; Frame < MeasuredFrames; ++Frame) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrame());
-        if (Engine.GetStats().SimTicksExecuted == TicksBefore) {
+        if (Engine.GetSimTick() == TicksBefore) {
             ++FramesWithoutTick;
         }
         const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
@@ -212,9 +212,9 @@ TEST_CASE("Poses are made once per tick, however many frames show them", "[runti
     );
     const auto CheckOncePerTick = [&] {
         const u64 AnimatedBefore = TimesAnimated;
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrames(48) == 48);
-        const u64 Ticks = Engine.GetStats().SimTicksExecuted - TicksBefore;
+        const u64 Ticks = Engine.GetSimTick() - TicksBefore;
         CHECK(Ticks < 24u);
         CHECK(TimesAnimated - AnimatedBefore == Ticks);
     };
@@ -352,12 +352,12 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     f32 PendingX = 0.0f;
     u64 FramesWithoutTick = 0;
     for (u64 Frame = 0; Frame < 24u; ++Frame) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         platform::InputFrame Input{};
         Input.LookDelta = MouseStep;
         Engine.GetPlatform().InjectInput(Input);
         REQUIRE(Engine.StepFrame());
-        const bool Ticked = Engine.GetStats().SimTicksExecuted != TicksBefore;
+        const bool Ticked = Engine.GetSimTick() != TicksBefore;
         PendingX = Ticked ? 0.0f : PendingX + MouseStep.x;
         FramesWithoutTick += Ticked ? 0u : 1u;
         INFO("frame " << Frame << (Ticked ? " (tick)" : " (no tick)"));
@@ -388,7 +388,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
         Engine.GetPlatform().InjectInput(Input);
         REQUIRE(Engine.StepFrame());
         const core::Vec3 Forward = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true}).Camera.Forward;
-        DrawnYawRad.push_back(core::YawOf(Forward));
+        DrawnYawRad.push_back(core::YawRadOf(Forward));
     }
     for (usize Index = 1; Index < DrawnYawRad.size(); ++Index) {
         INFO("frame " << Index);
@@ -400,9 +400,8 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
 TEST_CASE("Injected look input turns the player camera whoever holds the mouse", "[runtime][input]") {
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-injected-look");
     runtime::Runtime Engine;
-    SECTION("headless, with the free camera off") {
+    SECTION("headless, where nothing locks the mouse") {
         REQUIRE(Engine.Initialize(Config));
-        Engine.SetFreeCameraEnabled(false);
     }
 #if !defined(PLANA_HEADLESS_ONLY)
     SECTION("in a window that has not locked the mouse") {
@@ -423,8 +422,8 @@ TEST_CASE("Injected look input turns the player camera whoever holds the mouse",
         gameplay::PlayerComponent{.Slot = 0u, .Controlled = World.MakeRef(Player)};
 
     const auto StepUntilTicks = [&Engine](u64 Ticks) {
-        const u64 Goal = Engine.GetStats().SimTicksExecuted + Ticks;
-        while (Engine.GetStats().SimTicksExecuted < Goal) {
+        const u64 Goal = Engine.GetSimTick() + Ticks;
+        while (Engine.GetSimTick() < Goal) {
             REQUIRE(Engine.StepFrame());
         }
     };
@@ -505,12 +504,12 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     f32 PendingX = 0.0f;
     u64 FramesWithoutTick = 0;
     for (u64 Frame = 0; Frame < 24u; ++Frame) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         platform::InputFrame Input{};
         Input.LookDelta = MouseStep;
         Engine.GetPlatform().InjectInput(Input);
         REQUIRE(Engine.StepFrame());
-        const bool Ticked = Engine.GetStats().SimTicksExecuted != TicksBefore;
+        const bool Ticked = Engine.GetSimTick() != TicksBefore;
         PendingX = Ticked ? 0.0f : PendingX + MouseStep.x;
         FramesWithoutTick += Ticked ? 0u : 1u;
         INFO("frame " << Frame << (Ticked ? " (tick)" : " (no tick)"));
@@ -543,11 +542,11 @@ TEST_CASE("Bones are copied for the renderer once a tick, not once a frame", "[r
     u32 TickFrames = 0;
     u32 FramesBetween = 0;
     for (u32 Frame = 0; Frame < 12u; ++Frame) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrame());
         render::RenderScene Drawn =
             Engine.BuildWorldRenderScene({.WaitForAssets = true, .InterpolateBetweenTicks = true});
-        if (Engine.GetStats().SimTicksExecuted == TicksBefore) {
+        if (Engine.GetSimTick() == TicksBefore) {
             ++FramesBetween;
             CHECK(Drawn.Poses.From == Before.Poses.From);
             CHECK(Drawn.Poses.To == Before.Poses.To);
@@ -577,9 +576,9 @@ TEST_CASE(
     const world::World& World = Engine.GetWorld();
 
     for (u64 Guard = 0; Guard < 4u; ++Guard) {
-        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrame());
-        if (Engine.GetStats().SimTicksExecuted == TicksBefore) {
+        if (Engine.GetSimTick() == TicksBefore) {
             break;
         }
     }
@@ -657,7 +656,6 @@ TEST_CASE(
     Config.DeterministicFrameDeltaSec = FrameSec;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    Engine.SetFreeCameraEnabled(true);
     const MovingScene Moving = SpawnMovingScene(Engine);
     Engine.GetWorld().AddOrReplace<world::FreeFlyCameraComponent>(Moving.Camera);
     const test::ScopedTestSystem MoveHook(
@@ -756,7 +754,7 @@ TEST_CASE(
     };
 
     REQUIRE(Engine.StepFrames(72) == 72);
-    REQUIRE(Engine.GetStats().SimTicksExecuted < 40u);
+    REQUIRE(Engine.GetSimTick() < 40u);
     CHECK(WalkedM() == Catch::Approx(0.5).margin(0.06));
 
     Engine.SetSimulationPaused(true);

@@ -86,7 +86,7 @@ void EditorSession::ImplState::UpdateViewportHint() {
         State.ViewportHint = "editor.viewport.pick_entity";
     } else if (
         Play == EditorPlayState::Playing &&
-        world::SelectActiveCamera(Editor.RuntimePtr->GetWorld()).Entity == world::EntityId{}
+        world::ChooseActiveCamera(Editor.RuntimePtr->GetWorld()).Entity == world::EntityId{}
     ) {
         State.ViewportHint = "editor.viewport.no_camera";
     } else if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {

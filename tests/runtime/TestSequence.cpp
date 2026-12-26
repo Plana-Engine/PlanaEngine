@@ -478,9 +478,9 @@ TEST_CASE(
 
     REQUIRE(Engine.StepFrames(91) == 91ULL);
     CHECK(RunOf(Engine).TimeSec == 1.5f);
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
-    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StartReplay(*Recording));
     REQUIRE(Engine.StepFrames(91) == 91ULL);
     CHECK(RunOf(Engine).TimeSec == 1.5f);
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);

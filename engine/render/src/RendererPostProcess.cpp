@@ -57,7 +57,7 @@ void Renderer::ImplState::AddTaaPass(FrameState& F) {
             Push.DepthBindless = Builder.ReadTexture(*F.ViewportDepth);
             Push.HistoryFrames = HistoryFrames;
             Push.InverseResolution = F.InverseViewSize;
-            Push.BlendFactor = F.PostConfig.Advanced.TaaCurrentWeight;
+            Push.CurrentWeight = F.PostConfig.Advanced.TaaCurrentWeight;
             Push.MotionCurrentWeight = F.PostConfig.Advanced.TaaMotionCurrentWeight;
             Push.HistoryClampScale = F.PostConfig.Advanced.TaaHistoryClampScale;
             Push.ReactiveBindless = F.ParticleReactive != nullptr ? Builder.ReadTexture(*F.ParticleReactive)
@@ -226,7 +226,7 @@ void Renderer::ImplState::AddExposurePasses(FrameState& F) {
             Push.Width = F.ViewW;
             Push.Height = F.ViewH;
             Push.DeltaSec = FrameDeltaSec;
-            Push.AdaptationSpeed = F.PostConfig.AdaptationSpeed;
+            Push.ExposureAdaptationPerSec = F.PostConfig.ExposureAdaptationPerSec;
             Push.TargetExposureScale = std::exp2(F.PostConfig.ExposureCompensationEv);
             Push.AutoExposureEnabled = F.PostConfig.AutoExposureEnabled ? 1u : 0u;
             Push.ManualExposureLinear = std::exp2(F.PostConfig.ExposureCompensationEv);

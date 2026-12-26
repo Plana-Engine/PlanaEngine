@@ -20,6 +20,7 @@
     {
       "name": "timeline_to_start",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -35,9 +36,6 @@
           "position_type": "Absolute",
           "top": "2px",
           "width": "30px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.timeline_to_start"
@@ -77,11 +75,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "padding_bottom": "4px",
           "padding_left": "8px",
@@ -114,6 +109,7 @@
     {
       "name": "timeline_step_back",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -129,9 +125,6 @@
           "position_type": "Absolute",
           "top": "2px",
           "width": "30px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.timeline_step_back"
@@ -171,11 +164,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "padding_bottom": "4px",
           "padding_left": "8px",
@@ -216,6 +206,7 @@
     {
       "name": "timeline_play",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -231,9 +222,6 @@
           "position_type": "Absolute",
           "top": "2px",
           "width": "30px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.timeline_play"
@@ -281,11 +269,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "padding_bottom": "4px",
           "padding_left": "8px",
@@ -318,6 +303,7 @@
     {
       "name": "timeline_step_forward",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -333,9 +319,6 @@
           "position_type": "Absolute",
           "top": "2px",
           "width": "30px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.timeline_step_forward"
@@ -375,11 +358,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "padding_bottom": "4px",
           "padding_left": "8px",
@@ -420,6 +400,7 @@
     {
       "name": "timeline_to_end",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -435,9 +416,6 @@
           "position_type": "Absolute",
           "top": "2px",
           "width": "30px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.timeline_to_end"
@@ -477,11 +455,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "padding_bottom": "4px",
           "padding_left": "8px",
@@ -514,6 +489,7 @@
     {
       "name": "timeline_camera",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -529,9 +505,6 @@
           "right": "6px",
           "top": "2px",
           "width": "30px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.timeline_camera"
@@ -609,11 +582,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",
@@ -740,6 +710,7 @@
     {
       "name": "timeline_scrub",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -750,9 +721,6 @@
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
           "height": "22px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "Slider": {
           "max": 1,
@@ -836,6 +804,7 @@
     {
       "name": "timeline_scroll",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -848,9 +817,6 @@
           "left": "206px",
           "position_type": "Absolute",
           "right": "6px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "Slider": {
           "max": 1,

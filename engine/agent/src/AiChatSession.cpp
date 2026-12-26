@@ -449,7 +449,7 @@ struct AiChatSession::ImplState {
                 .Choices = {},
                 .Answered = false,
                 .AnswerName = {},
-                .StepOfTurn = 0
+                .FoldedIntoTurn = 0
             }
         );
         ++EntriesRevision;
@@ -516,7 +516,7 @@ struct AiChatSession::ImplState {
             const bool Step = Kind == AiChatEntryKind::ToolCall || Kind == AiChatEntryKind::ToolResult ||
                 (Kind == AiChatEntryKind::Assistant && Index != Answer);
             if (Step) {
-                Entries[Index].StepOfTurn = Turn;
+                Entries[Index].FoldedIntoTurn = Turn;
                 LastFoldedTurn = Turn;
             }
         }

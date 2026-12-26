@@ -564,12 +564,21 @@ core::JobHandle AssetManager::ReadChunkAsync(
     return Handle;
 }
 
-std::string AssetManager::ResolveCookedPath(std::string_view AssetKey) const {
+std::optional<std::string> AssetManager::FindCookedPath(std::string_view AssetKey) const {
     if (!IsInitialized()) {
-        return {};
+        return std::nullopt;
     }
     std::shared_lock Lock(Impl->TableMutex);
-    return Impl->ResolveCookedUnlocked(AssetKey);
+    const auto Found = Impl->CookedAssets.find(std::string(CheckAssetKey(AssetKey)));
+    return Found != Impl->CookedAssets.end() ? std::optional(Found->second.CookedPath) : std::nullopt;
+}
+
+bool AssetManager::IsSameAsset(std::string_view AssetKey, std::string_view OtherKey) const {
+    if (!IsInitialized()) {
+        return AssetKey == OtherKey;
+    }
+    std::shared_lock Lock(Impl->TableMutex);
+    return Impl->ResolveCookedUnlocked(AssetKey) == Impl->ResolveCookedUnlocked(OtherKey);
 }
 
 AssetKind AssetManager::GetCookedKind(std::string_view AssetKey) const {

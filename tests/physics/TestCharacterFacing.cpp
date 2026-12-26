@@ -76,7 +76,7 @@ struct WalkerOnFloor {
     }
 
     [[nodiscard]] f32 YawRad() const {
-        return core::YawOf(World.Get<world::TransformComponent>(Walker).GetForward());
+        return core::YawRadOf(World.Get<world::TransformComponent>(Walker).GetForward());
     }
 };
 
@@ -124,7 +124,7 @@ TEST_CASE("A standing character turns to the asked yaw at its turn speed", "[phy
     CHECK(glm::degrees(Scene.YawRad()) == Catch::Approx(30.0f).margin(0.5f));
     Scene.Step(120);
     CHECK(Scene.YawRad() == Catch::Approx(HalfPi).margin(0.02f));
-    CHECK(Scene.Run().HorizontalSpeedMps < 0.01f);
+    CHECK(Scene.Run().SpeedOverGroundMps < 0.01f);
 }
 
 TEST_CASE("The facing response quickens only a character that is asked to face somewhere", "[physics][character]") {
@@ -139,7 +139,7 @@ TEST_CASE("The facing response quickens only a character that is asked to face s
         Scene.MoveInput().MoveInput = core::Vec2{0.0f, 1.0f};
         Scene.MoveInput().MoveSpeedMps = 3.0f;
         Scene.Step(15);
-        return Scene.Run().HorizontalSpeedMps;
+        return Scene.Run().SpeedOverGroundMps;
     };
     const f32 Normal = SpeedAfter(false, 1.0f);
     CHECK(SpeedAfter(false, 2.0f) == Catch::Approx(Normal));

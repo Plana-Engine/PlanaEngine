@@ -91,9 +91,9 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
         );
     }
 
-    BuildBoxClusters(LightClusters.ClusterGrid, ClusterViewOf(Camera), Decals.CpuBoxes, Decals.ClusterScratch);
+    BuildBoxClusters(LightClusters.ClusterGrid, ClusterViewOf(Camera), Decals.CpuBoxes, Decals.ClusterResult);
     if (!Decals.DecalRing.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(Decals.CpuDecals))) ||
-        !Decals.Clusters.Upload(RhiDevice, RingSlot, Decals.ClusterScratch)) {
+        !Decals.Clusters.Upload(RhiDevice, RingSlot, Decals.ClusterResult)) {
         return false;
     }
     Globals.DecalBufferBindless = Decals.DecalRing.GetBindlessIndex(RingSlot);

@@ -58,6 +58,7 @@
     {
       "name": "open_prefab",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -73,9 +74,6 @@
           "margin_left": "6px",
           "padding_left": "8px",
           "padding_right": "8px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.open_prefab"
@@ -113,6 +111,7 @@
     {
       "name": "add_component",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_primary_tool"
         },
@@ -128,9 +127,6 @@
           "margin_left": "6px",
           "padding_left": "8px",
           "padding_right": "8px"
-        },
-        "Panel": {
-          "style": "editor_primary"
         },
         "UiAction": {
           "name": "editor.add_component"
@@ -176,11 +172,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "max_width": "420px",
           "padding_bottom": "4px",
           "padding_left": "8px",

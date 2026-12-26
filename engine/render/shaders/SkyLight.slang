@@ -84,7 +84,7 @@ float3 DarkenByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
     const ClosedClouds Clouds = EvaluateClosedClouds(Globals);
     float3 Above = Clouds.LevelIrradiance * (0.85 + 0.75 * pow(1.0 - saturate(Direction.y), 4.0));
     // The sun behind the clouds: a wide glow in its own colour, lowest where the sky meets the land.
-    const float TowardSun = saturate(dot(Direction, normalize(Globals.SunDirectionAndIntensity.xyz)) * 0.5 + 0.5);
+    const float TowardSun = saturate(dot(Direction, normalize(Globals.DirectionToSunAndIntensity.xyz)) * 0.5 + 0.5);
     Above *= 0.9 + 0.5 * pow(TowardSun, 6.0);
     Above += Globals.CloudSunlightAndCover.rgb * (Clouds.Dimming * 0.6 * pow(TowardSun, 12.0));
     if (Globals.LightningDirectionAndLight.w > 0.0) {
@@ -123,8 +123,8 @@ float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod)
 
 // For a ray that gathers light: a soft look, with the glare of the sun cut.
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
-    const float IblIntensity = Globals.SunColorAndIblIntensity.w;
-    float3 Clear = Globals.SkyHorizonColor.rgb * (0.5 * IblIntensity);
+    const float SkyIntensity = Globals.SunColorAndIblIntensity.w;
+    float3 Clear = Globals.SkyHorizonColor.rgb * (0.5 * SkyIntensity);
     if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
         uint Width;
         uint Height;
@@ -132,7 +132,7 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
         const float SkyLod = log2(float(Width) / 32.0);
         const float3 Sky =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
-        Clear = min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * IblIntensity;
+        Clear = min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * SkyIntensity;
     }
     return DarkenByClouds(Globals, Clear, Direction);
 }

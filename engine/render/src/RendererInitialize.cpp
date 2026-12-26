@@ -67,9 +67,9 @@ bool Renderer::ImplState::CreateDrawCountBuffers() {
         return DrawCounts.Create(
             RhiDevice,
             rhi::BufferDescription{
-                .SizeBytes = interop::IndirectViewCount * sizeof(u32),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::StagingDestination |
-                    rhi::BufferUsage::ShaderDeviceAddress,
+                .SizeBytes = interop::IndirectBucketCount * sizeof(u32),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect |
+                    rhi::BufferUsage::TransferDestination | rhi::BufferUsage::ShaderDeviceAddress,
                 .Memory = rhi::MemoryUsage::GpuOnly,
                 .DebugName = "PbrIndirectDrawCounts",
             }

@@ -126,7 +126,7 @@ net::NetSessionConfig Runtime::Impl::MakeNetSessionConfig(u32 MaxPlayers) const 
 }
 
 std::vector<core::PersonId> Runtime::Impl::ListPeopleHere() const {
-    return {LocalPersons.begin(), LocalPersons.begin() + LocalPlayers};
+    return {LocalPersons.begin(), LocalPersons.begin() + LocalPlayerCount};
 }
 
 core::Result<void> Runtime::Impl::CheckMultiplayerCanStart() const {

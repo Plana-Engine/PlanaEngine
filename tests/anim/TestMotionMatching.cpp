@@ -209,8 +209,8 @@ TEST_CASE("Motion trajectory prediction follows the velocity spring and the turn
         anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 2.0f, 0.3f);
     CHECK(Turn.Directions[0].x < 0.0f);
     CHECK(Turn.Directions[2].x < Turn.Directions[0].x);
-    const f32 FirstTurn = core::YawOfXz(Turn.Directions[0]);
-    const f32 LastTurn = core::YawOfXz(Turn.Directions[2]);
+    const f32 FirstTurn = core::YawRadOfXz(Turn.Directions[0]);
+    const f32 LastTurn = core::YawRadOfXz(Turn.Directions[2]);
     CHECK(FirstTurn > 0.0f);
     CHECK(LastTurn - FirstTurn < FirstTurn * 2.0f);
 }
@@ -435,7 +435,7 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
     anim::MotionTrajectoryQuery Curve;
     anim::ReadMotionRootHistory(Turning, Curve);
     const f32 BackSec = anim::MotionTrajectoryPastTimesSec.back();
-    CHECK(core::YawOfXz(Curve.PastDirections.back()) == Approx(-BackSec).margin(0.01f));
+    CHECK(core::YawRadOfXz(Curve.PastDirections.back()) == Approx(-BackSec).margin(0.01f));
     CHECK(Curve.PastPositionsM.back().x < -0.1f);
     CHECK(glm::length(Curve.PastPositionsM.back()) == Approx(2.0f * std::sin(BackSec * 0.5f)).margin(0.01f));
 
@@ -1111,7 +1111,7 @@ MatchedWalk RunMatchedWalk(
         const core::Vec3 ChestForward = core::Mat3(Model[static_cast<usize>(UpperChest)]) * core::Axis::Forward;
         Result.MaxTorsoTwistRad = std::max(
             Result.MaxTorsoTwistRad,
-            std::abs(core::WrapSignedRad(core::YawOf(ChestForward) - core::YawOf(HipsForward)))
+            std::abs(core::WrapSignedRad(core::YawRadOf(ChestForward) - core::YawRadOf(HipsForward)))
         );
         const i32 LeftFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::LeftFoot);
         const i32 RightFoot = Avatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);

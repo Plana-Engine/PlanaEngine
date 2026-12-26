@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 8u;
+inline constexpr u32 AssetSchemaVersion = 9u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -180,7 +180,7 @@ static_assert(sizeof(PbrStaticVertex) == 48, "PbrStaticVertex must be 48 bytes")
 struct ExtraMeshVertex {
     u32 Color0Rgba8 = 0xFFFFFFFFu;
     std::array<f32, 2> Uv1{0.0f, 0.0f};
-    u32 CustomFlags = 0;
+    u32 OutlineNormalOctahedral = 0;
 };
 static_assert(sizeof(ExtraMeshVertex) == 16, "ExtraMeshVertex must be 16 bytes");
 
@@ -304,6 +304,7 @@ struct MaterialBinaryDescription {
     u8 DoubleSided = 0;
     MaterialPartRole PartRole = MaterialPartRole::None;
     std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    f32 ShadingShift = 0.0f;
     u32 ToonFlags = MaterialToonFlags::None;
     std::array<f32, 4> ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
     std::array<f32, 4> ShadeColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
@@ -320,7 +321,7 @@ struct MaterialBinaryDescription {
     f32 WindFlutterM = 0.0f;
     f32 Translucency = 0.0f;
 };
-static_assert(sizeof(MaterialBinaryDescription) == 172, "MaterialBinaryDescription must be 172 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 176, "MaterialBinaryDescription must be 176 bytes");
 
 inline constexpr u32 MaxSkeletonJoints = 4096;
 

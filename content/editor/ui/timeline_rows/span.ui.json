@@ -6,7 +6,7 @@
       "name": "span",
       "components": {
         "Node": {
-          "border_right_pixels": 1,
+          "border_pixels": 1,
           "height": "16px",
           "left": "0%",
           "min_width": "2px",

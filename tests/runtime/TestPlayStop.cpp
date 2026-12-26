@@ -25,7 +25,7 @@ void PlayFrames(runtime::Runtime& Engine, u64 Count) {
         Frame.Tick = Index;
         Frame.DeltaSec = 1.0f / 60.0f;
         Frame.SetKeyDown(platform::KeyCode::KeyW, true);
-        Frame.MoveAxis = core::Vec2{0.3f, 0.0f};
+        Frame.InjectedMove = core::Vec2{0.3f, 0.0f};
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrames(1) == 1u);
     }
@@ -233,7 +233,7 @@ TEST_CASE("Unsaved edits outlive the scenes the game loads while playing", "[run
     CHECK(Stopped["stopped"] == true);
     CHECK(Stopped["discarded_edited_entities"] == 0);
     CHECK(Engine.GetLoadedScenePath() == StartScene);
-    CHECK(Engine.GetStats().SimTicksExecuted == 2u);
+    CHECK(Engine.GetSimTick() == 2u);
     CHECK(CrateTint(Engine) == EditedTint);
     CHECK(Engine.GetSceneEdits().ToJson() == Edits);
 }

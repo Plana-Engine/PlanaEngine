@@ -141,6 +141,43 @@ TEST_CASE("A camera rig follows its start values until play begins", "[gameplay]
     CHECK(EditAndRead(-90.0f, 6.0f).OrbitYawDeg.Value == 90.0f);
 }
 
+TEST_CASE("A camera follows a child entity where it is in the world", "[gameplay][camera]") {
+    using namespace plana;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-child-target")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Body = World.Spawn("Body");
+    World.AddOrReplace<world::TransformComponent>(
+        Body,
+        world::TransformComponent{.Position = core::WorldPosition64{30.0, 0.0, -20.0}}
+    );
+    const world::EntityId Head = World.Spawn("Head");
+    World.AddOrReplace<world::TransformComponent>(
+        Head,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.5, 0.0}}
+    );
+    World.AddOrReplace<world::ChildOfComponent>(Head, world::ChildOfComponent{.Parent = World.MakeRef(Body)});
+    const world::EntityId Camera = World.Spawn("HeadCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    auto& Rig = World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera);
+    Rig.Target = World.MakeRef(Head);
+    Rig.EyeOffsetM = core::Vec3{0.0f, 0.0f, 0.0f};
+    const auto CheckCameraAt = [&World, Camera](f64 X) {
+        const core::WorldPosition64 At = World.Get<world::TransformComponent>(Camera).Position;
+        CHECK(At.X == Catch::Approx(X));
+        CHECK(At.Y == Catch::Approx(1.5));
+        CHECK(At.Z == Catch::Approx(-20.0));
+    };
+
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CheckCameraAt(30.0);
+    World.Set(Body, world::TransformComponent{.Position = core::WorldPosition64{34.0, 0.0, -20.0}});
+    REQUIRE(Engine.StepFrame());
+    CheckCameraAt(34.0);
+}
+
 TEST_CASE("Look input turns a camera rig only on ticks that move", "[gameplay][camera]") {
     using namespace plana;
 

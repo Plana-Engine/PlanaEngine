@@ -142,7 +142,7 @@ PbrVertexOutput EvaluatePbrVertex(
             HasUv1 = true;
         }
         if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
-            OutlineLocalN = DecodeOctahedralNormal(Extra.CustomFlags);
+            OutlineLocalN = DecodeOctahedralNormal(Extra.OutlineNormalOctahedral);
         }
     }
 
@@ -289,15 +289,15 @@ GiLight LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
     return Light;
 }
 
-// Without rays every panel takes its shadow from its shadow map.
-Optional<TracedPanelShadow> LoadPanelShadow(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
-    if (Globals.PanelDiffuseBindless == 0xFFFFFFFFu) {
+// Without rays every rect light takes its shadow from its shadow map.
+Optional<TracedRectLightShadow> LoadRectLightShadow(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
+    if (Globals.RectLightDiffuseBindless == 0xFFFFFFFFu) {
         return none;
     }
     const int3 At = int3(int2(FragmentCoordinate), 0);
-    TracedPanelShadow Shadow;
-    Shadow.Diffuse = BindlessTextures[NonUniformResourceIndex(Globals.PanelDiffuseBindless)].Load(At).rgb;
-    Shadow.Specular = BindlessTextures[NonUniformResourceIndex(Globals.PanelSpecularBindless)].Load(At).rgb;
+    TracedRectLightShadow Shadow;
+    Shadow.Diffuse = BindlessTextures[NonUniformResourceIndex(Globals.RectLightDiffuseBindless)].Load(At).rgb;
+    Shadow.Specular = BindlessTextures[NonUniformResourceIndex(Globals.RectLightSpecularBindless)].Load(At).rgb;
     return Shadow;
 }
 
@@ -528,8 +528,8 @@ struct ToonKeyLight {
 
 ToonKeyLight EvaluateToonKeyLight(GpuSceneGlobals Globals, float3 P, float3 GeomN, uint Character) {
     ToonKeyLight Key;
-    Key.L = normalize(Globals.SunDirectionAndIntensity.xyz);
-    Key.Radiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    Key.L = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    Key.Radiance = Globals.SunColorAndIblIntensity.rgb * Globals.DirectionToSunAndIntensity.w;
     Key.LightIndex = NoLocalLight;
     if (Globals.LocalLightCount == 0u || Globals.ToonKeyLightIndex >= Globals.LocalLightCount) {
         Key.CastShadow = EvaluateDirectionalShadow(Globals, P, GeomN, Key.L, Character);
@@ -896,8 +896,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
 
     uint ShadingModel = ResolveShadingModel(Instance, Material);
 
-    float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
-    float SunIntensity = Globals.SunDirectionAndIntensity.w;
+    float3 L = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    float SunIntensity = Globals.DirectionToSunAndIntensity.w;
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunIntensity;
 
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
@@ -1044,13 +1044,13 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
-            Optional<TracedPanelShadow> PanelShadow = none;
+            Optional<TracedRectLightShadow> RectLightShadow = none;
             if (ReadsScreenLight) {
-                PanelShadow = LoadPanelShadow(Globals, Input.Position.xy);
+                RectLightShadow = LoadRectLightShadow(Globals, Input.Position.xy);
             }
             FinalHdr +=
                 EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface,
-                                       ScreenReflection.a, PanelShadow);
+                                       ScreenReflection.a, RectLightShadow);
         }
     }
 

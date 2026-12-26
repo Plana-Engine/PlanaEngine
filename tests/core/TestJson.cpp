@@ -149,7 +149,7 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(Parsed->Members().begin()->first == "a");
     CHECK(Parsed->Find("b")->Element(0)->GetKind() == Json::Kind::Unsigned);
     CHECK(Parsed->Find("b")->Element(1)->GetKind() == Json::Kind::Integer);
-    CHECK(Parsed->Find("b")->Element(2)->GetKind() == Json::Kind::Number);
+    CHECK(Parsed->Find("b")->Element(2)->GetKind() == Json::Kind::Float);
     CHECK(Parsed->Find("b")->Element(3)->IsNull());
     CHECK(Parsed->Find("b")->Element(4)->IsBool());
     CHECK(Parsed->Find("b")->Element(5)->IsString());

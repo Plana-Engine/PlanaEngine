@@ -5,14 +5,12 @@
     {
       "name": "poster_gear_row",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "poster_row"
         },
         "Node": {
           "flex_direction": "Column"
-        },
-        "Panel": {
-          "style": "invisible"
         },
         "UiAction": {
           "name": "ui_showcase.select_item"

@@ -63,10 +63,6 @@ const Json* JsonObjectReader::Take(std::string_view Key) {
     return Object.Find(Key);
 }
 
-const Json* JsonObjectReader::Find(std::string_view Key) {
-    return Take(Key);
-}
-
 void JsonObjectReader::Skip(std::string_view Key) {
     ReadKeys.emplace_back(Key);
 }

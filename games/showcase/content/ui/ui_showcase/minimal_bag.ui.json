@@ -75,11 +75,8 @@
           "parent": "ring_place"
         },
         "Node": {
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
+          "border_pixels": 2,
           "border_radius_pixels": [125, 125, 125, 125],
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
           "height": "250px",
           "left": "-125px",
           "position_type": "Absolute",

@@ -303,8 +303,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (F.RunSunVisibility) {
                 Builder.ReadTexture(Targets.SunVisibility);
             }
-            if (F.RunPanelVisibility) {
-                for (GraphTexture& Filtered : Targets.PanelVisibility) {
+            if (F.RunRectLightVisibility) {
+                for (GraphTexture& Filtered : Targets.RectLightVisibility) {
                     Builder.ReadTexture(Filtered);
                 }
             }
@@ -341,31 +341,31 @@ void Renderer::ImplState::DrawOpaqueViews(
     const FrameState& F,
     const PbrPushConstants& Push
 ) {
-    const std::array<rhi::GraphicsPipelineHandle, interop::MainViewCount> MainViewPipelines{
+    const std::array<rhi::GraphicsPipelineHandle, interop::MainBucketCount> MainBucketPipelines{
         F.SurfacePipelines->PbrWithoutToonSingleSidedPipeline,
         F.SurfacePipelines->PbrWithoutToonDoubleSidedPipeline,
         F.SurfacePipelines->PbrSingleSidedPipeline,
         F.SurfacePipelines->PbrDoubleSidedPipeline,
     };
-    const auto ForEachMainView = [&F](const auto& Draw) {
-        for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
-            if (F.MainViewHasInstances[MainView]) {
-                Draw(MainView, interop::IndirectViewMain0 + MainView);
+    const auto ForEachMainBucket = [&F](const auto& Draw) {
+        for (u32 MainBucket = 0; MainBucket < interop::MainBucketCount; ++MainBucket) {
+            if (F.MainBucketHasInstances[MainBucket]) {
+                Draw(MainBucket, interop::IndirectBucketMain0 + MainBucket);
                 if (F.RunOcclusionCulling) {
-                    Draw(MainView, interop::IndirectViewMainLate0 + MainView);
+                    Draw(MainBucket, interop::IndirectBucketMainLate0 + MainBucket);
                 }
             }
         }
     };
-    ForEachMainView([&](u32 MainView, u32 ViewSlot) {
-        DrawIndirectView(PassCommand, F, MainViewPipelines[MainView], Push, ViewSlot);
+    ForEachMainBucket([&](u32 MainBucket, u32 BucketIndex) {
+        DrawIndirectBucket(PassCommand, F, MainBucketPipelines[MainBucket], Push, BucketIndex);
     });
     if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
         F.SurfacePipelines->PbrWireframePipeline.IsValid()) {
         PbrPushConstants WireframePush = Push;
         WireframePush.PassFlags = interop::PassFlagWireframe;
-        ForEachMainView([&](u32, u32 ViewSlot) {
-            DrawIndirectView(PassCommand, F, F.SurfacePipelines->PbrWireframePipeline, WireframePush, ViewSlot);
+        ForEachMainBucket([&](u32, u32 BucketIndex) {
+            DrawIndirectBucket(PassCommand, F, F.SurfacePipelines->PbrWireframePipeline, WireframePush, BucketIndex);
         });
     }
 }
@@ -385,7 +385,13 @@ void Renderer::ImplState::AddCharacterOutlinePass(FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
-            DrawIndirectView(PassCommand, F, Pipelines.CharacterOutlinePipeline, Push, interop::IndirectViewOutline);
+            DrawIndirectBucket(
+                PassCommand,
+                F,
+                Pipelines.CharacterOutlinePipeline,
+                Push,
+                interop::IndirectBucketOutline
+            );
         }
     );
 }
