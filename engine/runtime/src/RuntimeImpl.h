@@ -20,6 +20,7 @@
 #include "SceneAssets.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
+#include "WeatherSounds.h"
 #include "plana/ai/Behavior.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -166,6 +167,7 @@ struct Runtime::Impl {
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
+    // Saved, and not yet seen in the cooked material.
     std::map<std::string, core::Json, std::less<>> SavedMaterialLooks;
     std::string WatchedSceneLogicalPath;
     std::vector<std::string> WatchedUiScreenPaths;
@@ -177,6 +179,13 @@ struct Runtime::Impl {
     std::string LastLoadedSceneText;
     core::Json LoadedSave;
     world::SceneEditSet SceneEdits;
+    // Read when first asked for; gone when the scene file or a prefab may have changed.
+    struct SavedScene {
+        u64 Opening = 0;
+        u64 FileRevision = 0;
+        std::unique_ptr<world::World> Entities;
+    };
+    std::optional<SavedScene> SavedSceneRead;
     u64 SceneGeneration = 0;
 
     std::unique_ptr<render::Renderer> RendererLayer;
@@ -224,9 +233,15 @@ struct Runtime::Impl {
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
     render_extract::ViewerCameraState ViewerCamera;
+    std::string ViewerCameraScene;
+    std::map<std::string, world::TransformComponent, std::less<>> ViewerCameraPlaces;  // by scene path
+    void LeaveViewerCameraPlace();
+    void MoveViewerCameraTo(std::string_view ScenePath);
     bool SimulationInputSuppressed = false;
+    bool MouseLockedWithoutClick = false;
     bool SimulationPaused = false;
     bool FullReloadRequested = false;
+    std::optional<u32> FullReloadCount;
     u32 PendingSimulationSteps = 0;
     f64 PlaySpeed = 1.0;
     bool InRenderSync = false;
@@ -250,9 +265,11 @@ struct Runtime::Impl {
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
+    bool HadWindowFocus = true;
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
+    WeatherSounds WeatherPlayer{Vfs};
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
@@ -354,7 +371,8 @@ struct Runtime::Impl {
         std::optional<f64> SeekSec;  // until a tick takes it
     };
     std::optional<SequencePreviewState> Preview;
-    [[nodiscard]] core::Degrees GameCameraFovY() const;
+    // Of the game camera, for pictures of the game taken from another place.
+    [[nodiscard]] world::ProjectionComponent FindGameLens() const;
     bool Initialized = false;
 
     struct SceneFileForEdits {
@@ -438,6 +456,8 @@ struct Runtime::Impl {
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();
     void WatchAssetSources();
+    // Shows the cooked materials again whose cooked look is now what was saved.
+    void DropCookedMaterialLooks();
     void UpdateAssetRecook();
     [[nodiscard]] core::Result<void> ReloadLoadedScene(std::string FileText);
     [[nodiscard]] bool ReloadChangedFile(const std::string& Path, const std::string& Text);
@@ -571,6 +591,8 @@ struct Runtime::Impl {
     [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
     [[nodiscard]] core::Result<void> RunFrameStages(const FrameContext& Context, StageTimes& Stages);
     void RecordFrameImage();
+    // Success when the device runs already or this run has none.
+    [[nodiscard]] core::Result<void> StartAudioDevice();
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
     [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
 
@@ -588,6 +610,7 @@ struct Runtime::Impl {
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     void UpdateMouseLock(platform::InputFrame& Input);
+    void UpdateFlightMouseLock(const platform::InputFrame& Devices);
     [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
     // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
     [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;

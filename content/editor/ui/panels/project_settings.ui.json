@@ -54,6 +54,18 @@
         },
         "Panel": {
           "style": "editor_popup"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.window_left",
+              "to": "Node.left"
+            },
+            {
+              "from": "EditorShell.window_top",
+              "to": "Node.top"
+            }
+          ]
         }
       }
     },
@@ -118,6 +130,7 @@
           "style": "editor_field"
         },
         "TextInput": {
+          "clear_on_cancel": true,
           "max_characters": 256,
           "style": "editor_field"
         },

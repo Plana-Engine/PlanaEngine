@@ -271,6 +271,64 @@ TEST_CASE("A reflection probe captures the same room under an orthographic camer
     TargetRenderer.Shutdown();
 }
 
+TEST_CASE("A reflection probe sees the shadow of a lamp that the camera does not look at", "[render][probes]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe lamp shadow test");
+    }
+
+    const auto DrawRoom = [&TargetRenderer](const core::Vec3& Forward, u32 RecaptureSerial) {
+        render::RenderScene Scene = MakeClosedRoom(true);
+        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, -1.0};
+        Scene.Camera.Forward = Forward;
+        Scene.ReflectionProbes.front().RecaptureSerial = RecaptureSerial;
+        render::RenderLocalLight InRoom{};
+        InRoom.Type = render::RenderLocalLightType::Point;
+        InRoom.WorldPosition = core::WorldPosition64{0.0, 2.5, -1.5};
+        InRoom.Intensity = 2.0f;
+        InRoom.RangeM = 10.0f;
+        Scene.LocalLights.push_back(InRoom);
+        render::RenderLocalLight BehindTheWall{};
+        BehindTheWall.Type = render::RenderLocalLightType::Point;
+        BehindTheWall.WorldPosition = core::WorldPosition64{0.0, 1.5, 4.5};
+        BehindTheWall.Intensity = 200.0f;
+        BehindTheWall.RangeM = 5.0f;
+        BehindTheWall.CastShadows = true;
+        Scene.LocalLights.push_back(BehindTheWall);
+        TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < 10u; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+    };
+    const auto ReadImage = [&TargetRenderer] {
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        return Image;
+    };
+    const core::Vec3 AwayFromLamp = core::Axis::Forward;
+    const core::Vec3 TowardLamp = -core::Axis::Forward;
+    DrawRoom(TowardLamp, 0u);
+    DrawRoom(AwayFromLamp, 0u);
+    const render::ImageRgba8 CapturedFacingLamp = ReadImage();
+    DrawRoom(AwayFromLamp, 1u);
+    const render::ImageRgba8 CapturedFacingAway = ReadImage();
+    const double Difference = plana::test::MeanAbsoluteDifference(CapturedFacingLamp, CapturedFacingAway);
+    INFO("mean difference " << Difference * 255.0 << " of 255");
+    CHECK(MeanLuminance(CapturedFacingLamp) > 1.0);
+    CHECK(Difference * 255.0 < 0.05);
+
+    TargetRenderer.Shutdown();
+}
+
 TEST_CASE("Probe resolution, texture anisotropy and cascade split change between frames", "[render][probes]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

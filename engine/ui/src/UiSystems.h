@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -289,6 +290,9 @@ struct UiPointer {
 
     std::optional<core::Vec2> LastPixels;
     bool Moved = false;
+    core::Vec2 MovedPixels{0.0f, 0.0f};
+    // Where the held slider's thumb was taken, from its middle; for an endless slider, where it was pressed.
+    f32 ThumbOffsetPixels = 0.0f;
 };
 
 // Where each entity of the open screens stands in its screen file.
@@ -343,8 +347,9 @@ struct ScrollBarPlace {
     f32 Scale
 );
 
-[[nodiscard]] f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte);
-[[nodiscard]] u32 NearestCaretByte(const std::vector<UiCaretStop>& Stops, f32 XPixels);
+// The last stop at or before Byte.
+[[nodiscard]] UiCaretStop FindCaretStop(std::span<const UiCaretStop> Stops, u32 Byte);
+[[nodiscard]] u32 NearestCaretByte(std::span<const UiCaretStop> Stops, f32 XPixels, u32 Line);
 
 [[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddTextInputSystems(UiScheduler& Systems);

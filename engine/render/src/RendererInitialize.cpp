@@ -89,11 +89,4 @@ bool Renderer::ImplState::CreateAutoExposureBuffers() {
         AutoExposure.ExposureStateBuffer.Upload(RhiDevice, InitialExposure.data(), sizeof(InitialExposure));
 }
 
-core::Result<void> Renderer::ImplState::LoadShadersAndPipelines() {
-    if (core::Result<void> Loaded = PipelineRecipes.LoadShaders(RhiDevice, ShaderFiles, Shaders); !Loaded) {
-        return core::Fail(std::move(Loaded).error().WithContext("shaders"));
-    }
-    return PipelineRecipes.CreatePipelines(RhiDevice, Shaders, Pipelines);
-}
-
 }  // namespace plana::render

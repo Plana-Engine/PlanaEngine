@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,11 +33,15 @@ struct TurnAroundDescription {
 struct TurnAroundState {
     bool Active = false;
     i32 ClipIndex = -1;
-    f32 StartTimeSec = 0.0f;
+    f32 ClipStartSec = 0.0f;
     f32 ElapsedSec = 0.0f;
     f32 StartYawRad = 0.0f;
     f32 TurnYawRad = 0.0f;
-    bool OwnsTransition = false;
+    std::optional<f32> SinceEndSec;
+
+    [[nodiscard]] bool StartedLastTransition() const noexcept {
+        return Active || SinceEndSec.has_value();
+    }
 };
 
 struct FootPoseFeature {

@@ -10,10 +10,12 @@
 #include "DoubleClick.h"
 #include "PanelRows.h"
 #include "ShellPanel.h"
+#include "Shortcuts.h"
 #include "ThumbnailCache.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/rhi/Device.h"
 
@@ -72,6 +74,7 @@ enum class EditorDialog : u8 {
     Import,
     MakePrefab,
     MakePrefabVariant,
+    NewParticleEffect,
     Recover,
     AddComponent,
     PickEntity,
@@ -80,7 +83,8 @@ enum class EditorDialog : u8 {
     Unsaved,
     UndoReply,
     NewChat,
-    PickAgent
+    PickAgent,
+    PickChatMode
 };
 
 // What a choice shows in the tile dialog; its label is the file's path.
@@ -128,7 +132,7 @@ public:
     [[nodiscard]] bool IsSearch() const noexcept {
         return Kind == EditorDialog::AddComponent || Kind == EditorDialog::PickEntity ||
             Kind == EditorDialog::PickJoint || Kind == EditorDialog::SearchCommands ||
-            Kind == EditorDialog::PickAgent || ShowsTiles();
+            Kind == EditorDialog::PickAgent || Kind == EditorDialog::PickChatMode || ShowsTiles();
     }
     // A search dialog whose choices are files with pictures.
     [[nodiscard]] bool ShowsTiles() const noexcept {
@@ -138,9 +142,11 @@ public:
     void EditText();
     void SetChoices(std::vector<DialogChoice> All);
     // Shows the rows of a search dialog that match its field.
+    // Finds the choices that match Text.
+    void Search();
     void UpdateChoices(EditorDialogResource& State);
     // The arrow keys in a search dialog; Left and Right move over tiles while no text needs them.
-    void MovePick(const platform::InputFrame& Input);
+    void MovePick(const platform::InputFrame& Input, f64 DeltaSec);
     void PickFirst() noexcept {
         Picked = 0;
         RevealPicked = true;
@@ -156,12 +162,22 @@ public:
     void ClickChoice(usize Row);
 
     EditorDialog Kind = EditorDialog::None;
+    [[nodiscard]] bool AsksForPath() const noexcept {
+        return Kind == EditorDialog::SavePath || Kind == EditorDialog::MakePrefab ||
+            Kind == EditorDialog::MakePrefabVariant || Kind == EditorDialog::NewParticleEffect ||
+            (Kind == EditorDialog::LoadScene && !HasMatches());
+    }
+
+    // The entity a dialog is about, as it was when the dialog opened.
+    core::Uuid Target;
     // What the text field holds.
     std::string Text;
     // Why the confirmed step failed; the dialog stays open to fix the path or cancel.
     std::string Error;
     // The existing file the person was asked about replacing; confirming the same path again replaces it.
     std::string ReplaceAskedFor;
+    // Of a save under another name: files the open scene uses too, which it changes all the same.
+    std::string SharedPrefabs;
 
 private:
     // Where a match's tile lies: its row among the shown ones, headings included, and pixels from the list's top.
@@ -182,6 +198,8 @@ private:
     usize Picked = 0;
     // The picked one is scrolled into view once the list is laid out.
     bool RevealPicked = false;
+    ChordRepeat UpKey;
+    ChordRepeat DownKey;
     std::unique_ptr<ThumbnailCache> Pictures;
     std::vector<TilePlace> TilePlaces;
     DoubleClick TileClicks;

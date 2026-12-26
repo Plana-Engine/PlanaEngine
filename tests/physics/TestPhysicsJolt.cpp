@@ -1410,3 +1410,47 @@ TEST_CASE("A physics world steps with the largest contact limit a game can ask f
     Physics.Shutdown();
     Jobs.Shutdown();
 }
+
+TEST_CASE("A velocity request changes only the velocity it names", "[physics]") {
+    using namespace plana;
+
+    const test::ScopedConsoleSilence Quiet;
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World World;
+    physics::PhysicsWorld::RegisterComponents(World);
+    physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs, nullptr, {.Gravity = core::Vec3{0.0f}});
+    const world::EntityId Ball = World.Spawn("Ball");
+    World.AddOrReplace<world::TransformComponent>(Ball);
+    World.AddOrReplace<physics::ColliderComponent>(Ball);
+    World.AddOrReplace<physics::RigidBodyComponent>(Ball).MotionKind = physics::BodyMotionKind::Dynamic;
+    const auto Step = [&] {
+        test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
+        test::StepPhysics(Physics, World, 1.0 / 60.0);
+        test::SyncPhysicsToWorld(Physics, World);
+    };
+    Step();
+    const auto Send = [&](physics::SetBodyVelocityRequest Request) {
+        Request.Target = World.MakeRef(Ball);
+        World.SendRequest(Request);
+    };
+    const auto& Run = World.Get<physics::RigidBodyRuntimeComponent>(Ball);
+
+    Send({.AngularVelocityRadPerSec = core::Vec3{0.0f, 8.0f, 0.0f}});
+    Step();
+    REQUIRE(Run.AngularVelocityRadPerSec.y > 7.0f);
+    Send({.LinearVelocityMps = core::Vec3{3.0f, 0.0f, 0.0f}});
+    Step();
+    CHECK(Run.LinearVelocityMps.x > 2.5f);
+    CHECK(Run.AngularVelocityRadPerSec.y > 7.0f);
+
+    Send({.LinearVelocityMps = core::Vec3{0.0f, 0.0f, 5.0f}});
+    Send({.AngularVelocityRadPerSec = core::Vec3{0.0f}});
+    Step();
+    CHECK(Run.LinearVelocityMps.z > 4.5f);
+    CHECK(Run.AngularVelocityRadPerSec.y == 0.0f);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}

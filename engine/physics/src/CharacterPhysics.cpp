@@ -23,14 +23,19 @@
 
 namespace plana::physics {
 
-core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character) {
+core::GroundMoveLimits GroundMoveLimitsOf(
+    const CharacterControllerComponent& Character,
+    const CharacterMoveInputComponent& MoveInput
+) {
+    const f32 Response = MoveInput.FacingYawRad.has_value() ? Character.FacingResponseScale : 1.0f;
     return core::GroundMoveLimits{
-        .AccelerationMps2 = Character.GroundAccelerationMps2,
-        .FullSpeedSec = Character.GroundFullSpeedSec,
-        .DecelerationMps2 = Character.GroundDecelerationMps2,
+        .AccelerationMps2 = Character.GroundAccelerationMps2 * Response,
+        .FullSpeedSec = Character.GroundFullSpeedSec / Response,
+        .DecelerationMps2 = Character.GroundDecelerationMps2 * Response,
         .TurnRateRadPerSec = glm::radians(Character.TurnSpeedDegPerSec),
         .TurnFrictionPerSec = Character.GroundTurnFrictionPerSec,
-        .FaceBeforeAccelerating = Character.FaceBeforeAccelerating,
+        // A character asked to face elsewhere never faces its move, so waiting for that would hold it in place.
+        .FaceBeforeAccelerating = Character.FaceBeforeAccelerating && !MoveInput.FacingYawRad.has_value(),
     };
 }
 
@@ -106,6 +111,9 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(0.5)
             .Field("FaceBeforeAccelerating", &CharacterControllerComponent::FaceBeforeAccelerating)
+            .Field("FacingResponseScale", &CharacterControllerComponent::FacingResponseScale)
+            .Range(0.1, 10.0)
+            .Step(0.1)
             .Field("JumpVelocityMps", &CharacterControllerComponent::JumpVelocityMps)
             .AtLeast(0.0)
             .Step(0.05)
@@ -157,6 +165,8 @@ const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
             .Transient()
             .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, OwnerDecides)
             .Transient()
+            .Field("FacingYawRad", &CharacterMoveInputComponent::FacingYawRad)
+            .Transient()
             .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps)
             .Transient()
             .AtLeast(0.0)
@@ -196,7 +206,7 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
             .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, OwnerDecides)
             .Field("IsLaunched", &CharacterControllerRuntimeComponent::IsLaunched)
             .Describe("Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it")
-            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps)
+            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps, OwnerDecides)
             .Build();
     return Descriptor;
 }
@@ -621,19 +631,6 @@ void EndRecoveryWithRagdoll(
     }
 }
 
-// Others still bump into a character that another machine steers.
-void FollowRemoteCharacter(
-    CharacterStepWorld& TargetWorld,
-    JoltSimulationState& Sim,
-    TrackedCharacterRecord& Record,
-    const CharacterControllerRuntimeComponent& CharacterRun
-) {
-    Record.AppliedCrouchShape = CharacterRun.UsingCrouchShape;
-    SyncCharacterPresence(Sim, Record, ControllerMovesEntity(TargetWorld, Record.Entity, CharacterRun));
-    SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
-    Record.Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
-}
-
 struct CharacterMoveDirection {
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
     f32 ClampedMagnitude = 0.0f;
@@ -722,6 +719,7 @@ void TurnByRootMotion(TrackedCharacterRecord& Record, f32 YawDeltaRad) {
 [[nodiscard]] core::Vec3 AccelerateRelativeHorizontal(
     const PhysicsWorld::ImplState& State,
     const CharacterControllerComponent& Controller,
+    const CharacterMoveInputComponent& MoveIntent,
     const core::Quat& Rotation,
     const core::Vec3& RelativeHorizontal,
     const core::Vec3& DesiredHorizontalVelocity,
@@ -735,7 +733,7 @@ void TurnByRootMotion(TrackedCharacterRecord& Record, f32 YawDeltaRad) {
     };
     if (GroundSurface.has_value()) {
         const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(*GroundSurface).TractionScale, 0.15f, 1.5f);
-        Limits = GroundMoveLimitsOf(Controller);
+        Limits = GroundMoveLimitsOf(Controller, MoveIntent);
         Limits.AccelerationMps2 *= SurfaceTraction;
         Limits.DecelerationMps2 *= SurfaceTraction;
         Limits.FullSpeedSec /= std::max(SurfaceTraction, 1e-3f);
@@ -752,15 +750,30 @@ void TurnByRootMotion(TrackedCharacterRecord& Record, f32 YawDeltaRad) {
     return core::Vec3{Planar.x, 0.0f, Planar.y};
 }
 
-void TurnTowardMove(
+// The direction the character turns toward this tick, or nothing when it keeps its facing.
+[[nodiscard]] std::optional<core::Vec3> FindWantedFacing(
+    const CharacterMoveInputComponent& MoveIntent,
+    const CharacterMoveDirection& Move,
+    bool IsRecoveringRagdoll
+) {
+    if (IsRecoveringRagdoll) {
+        return std::nullopt;
+    }
+    if (MoveIntent.FacingYawRad.has_value()) {
+        return core::YawForward(MoveIntent.FacingYawRad->Value);
+    }
+    return Move.ClampedMagnitude > 0.05f ? std::optional{Move.Direction} : std::nullopt;
+}
+
+void TurnToward(
     TrackedCharacterRecord& Record,
     const CharacterControllerComponent& Controller,
-    const core::Vec3& MoveDirection,
+    const core::Vec3& WantedFacing,
     std::optional<f32> AnimationTurnRad,
     f32 DeltaSec
 ) {
     const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
-    const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
+    const core::Vec3 LocalTarget = glm::inverse(Rotation) * WantedFacing;
     const f32 RemainingRad = core::YawOf(LocalTarget);
     const f32 OwnStepRad = core::FacingTurnStepRad(RemainingRad, glm::radians(Controller.TurnSpeedDegPerSec), DeltaSec);
     const f32 StepRad = AnimationTurnRad.has_value() ? FacingStepFollowingAnimation(
@@ -869,8 +882,8 @@ void StoreCharacterStepResults(
 [[nodiscard]] core::Vec3 FindHorizontalVelocity(
     const PhysicsWorld::ImplState& State,
     const TrackedCharacterRecord& Record,
+    const CharacterMoveInputComponent& MoveIntent,
     const CharacterMoveDirection& Move,
-    f32 TargetSpeedMps,
     const std::optional<core::Vec3>& RootMotionM,
     std::optional<f32> AnimationTurnRad,
     std::optional<SurfaceType> Ground,
@@ -881,15 +894,16 @@ void StoreCharacterStepResults(
         return core::Vec3{RootMotionM->x / DeltaSec, 0.0f, RootMotionM->z / DeltaSec};
     }
     const CharacterControllerComponent& Controller = Record.AppliedController;
-    const core::Vec3 Direction = AnimationTurnRad.has_value()
+    const core::Vec3 Direction = AnimationTurnRad.has_value() && !MoveIntent.FacingYawRad.has_value()
         ? MoveDirectionFollowingFacing(Move.Direction, Record.LastRotation, Controller.TurnFollowsAnimationBlend)
         : Move.Direction;
     return AccelerateRelativeHorizontal(
         State,
         Controller,
+        MoveIntent,
         Record.LastRotation,
         core::Vec3{CurrentVelocityMps.x, 0.0f, CurrentVelocityMps.z},
-        Direction * (TargetSpeedMps * Move.ClampedMagnitude),
+        Direction * (std::max(0.0f, MoveIntent.MoveSpeedMps) * Move.ClampedMagnitude),
         Ground,
         Move.ClampedMagnitude,
         DeltaSec
@@ -947,6 +961,43 @@ void SlideThroughWorld(
         JPH::ShapeFilter{},
         *Sim.TempAllocator
     );
+}
+
+// Others still bump into a character that another machine steers. What it presses against there gives way here, where
+// this machine decides how things move.
+void FollowRemoteCharacter(
+    const PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    CharacterStepWorld& TargetWorld,
+    TrackedCharacterRecord& Record,
+    const CharacterControllerRuntimeComponent& CharacterRun,
+    const MaskedObjectLayerFilter& ObjectFilter,
+    f32 DeltaSec
+) {
+    constexpr f32 MinPressingSpeedMps = 0.1f;
+    Record.AppliedCrouchShape = CharacterRun.UsingCrouchShape;
+    const bool IsMoved = ControllerMovesEntity(TargetWorld, Record.Entity, CharacterRun);
+    SyncCharacterPresence(Sim, Record, IsMoved);
+    SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
+    if (IsMoved && TargetWorld.IsHost() && glm::length(CharacterRun.BlockedVelocityMps) > MinPressingSpeedMps) {
+        const QueryBodyExclusionFilter BodyFilter(
+            Sim.Synced,
+            PhysicsQueryFilter{.IgnoreSensors = true},
+            Record.Character->GetInnerBodyID()
+        );
+        SlideThroughWorld(
+            Sim,
+            Record,
+            CharacterRun.VelocityMps + CharacterRun.BlockedVelocityMps,
+            State.Config.Gravity * Record.AppliedController.GravityScale,
+            false,
+            ObjectFilter,
+            BodyFilter,
+            DeltaSec
+        );
+        SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
+    }
+    Record.Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
 }
 
 void MoveCharacter(
@@ -1011,8 +1062,8 @@ void MoveCharacter(
     const core::Vec3 Horizontal = FindHorizontalVelocity(
         State,
         Record,
+        MoveIntent,
         Move,
-        std::max(0.0f, MoveIntent.MoveSpeedMps),
         HasRootMotion && !CharacterRun.IsLaunched ? std::optional(RootMotion->second.WorldDeltaM) : std::nullopt,
         AnimationTurnRad,
         Ground,
@@ -1042,8 +1093,9 @@ void MoveCharacter(
 
     const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());
     SlideThroughWorld(Sim, Record, VelocityMps, GravityMps2, LeavesGround, ObjectFilter, BodyFilter, DeltaSec);
-    if (Move.ClampedMagnitude > 0.05f && !HasRootMotion) {
-        TurnTowardMove(Record, Controller, Move.Direction, AnimationTurnRad, DeltaSec);
+    const std::optional<core::Vec3> WantedFacing = FindWantedFacing(MoveIntent, Move, IsRecoveringRagdoll);
+    if (WantedFacing.has_value() && !HasRootMotion) {
+        TurnToward(Record, Controller, *WantedFacing, AnimationTurnRad, DeltaSec);
     }
     Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
     StopRiseAtCeiling(Record, StartPosition, DeltaSec);
@@ -1088,7 +1140,7 @@ void StepCharacters(
         }
 
         if (TargetWorld.IsSteeredElsewhere(Record.Entity)) {
-            FollowRemoteCharacter(TargetWorld, Sim, Record, *CharacterRun);
+            FollowRemoteCharacter(State, Sim, TargetWorld, Record, *CharacterRun, ObjectFilter, DeltaSec);
             continue;
         }
         if (CharacterRun->State == CharacterMovementState::Ragdoll) {

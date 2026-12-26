@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Timer.h"
 #include "plana/core/Types.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/rhi/Device.h"
@@ -46,7 +47,8 @@ struct ThumbnailSize {
     u32 HeightPixels = 0;
 };
 
-// What a tile shows: the shell texture's name, or the mark until there is one ("?", "...").
+// What a tile shows: the shell texture's name, or the mark until there is one: "?" waits, "..." is being rendered,
+// "!" could not be.
 struct ShownThumbnail {
     std::string Texture;
     std::string Mark;
@@ -70,8 +72,11 @@ public:
     void SetSource(ThumbnailSource Source);
     // Forgets every other file.
     void KeepOnly(std::span<const std::string> Names);
-    // Loads the saved pictures of the files named Wanted and renders the first one that has none; one at a time.
-    void Update(std::span<const std::string> Wanted);
+    // Renders again what could not be rendered, for a person who removed the cause.
+    void RetryFailed();
+    // Loads the saved pictures of the files named Wanted and, when it may, renders the first one that has none; one at
+    // a time.
+    void Update(std::span<const std::string> Wanted, bool MayRender = true);
     [[nodiscard]] ShownThumbnail Show(const std::string& Name, EditorShell& Shell) const;
     [[nodiscard]] std::optional<u64> FindContentHash(const std::string& Name) const;
     [[nodiscard]] usize CountReady() const noexcept;
@@ -85,6 +90,7 @@ private:
     struct Picture {
         ThumbnailSource Source;
         PictureState State = PictureState::New;
+        bool Rendered = false;
         std::string ImagePath;
         rhi::TextureHandle Texture{};
         u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
@@ -103,6 +109,7 @@ private:
     ThumbnailSize Size;
     std::map<std::string, Picture, std::less<>> Pictures;
     std::unique_ptr<platform::ChildProcess> RenderProcess;
+    core::Timer RenderTimer;
     std::string RenderingName;
     std::string RenderingImagePath;
 };

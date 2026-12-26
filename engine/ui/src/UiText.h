@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,6 +41,8 @@ struct UiTextLine {
     u32 First = 0;
     u32 End = 0;
     f32 WidthEm = 0.0f;
+    // The text goes on after a line end, not where this line was wrapped.
+    bool EndsParagraph = false;
 };
 
 [[nodiscard]] std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm, UiLineBreak Mode);
@@ -114,6 +117,9 @@ private:
     struct Impl;
     std::unique_ptr<Impl> Self;
 };
+
+// The names of the {arguments} a string has.
+[[nodiscard]] std::set<std::string_view> FindTextArgs(std::string_view Pattern);
 
 [[nodiscard]] std::string LocalizedText(
     core::StringId Key,

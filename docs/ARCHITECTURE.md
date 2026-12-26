@@ -44,6 +44,8 @@ flowchart TD
         Physics["physics"]
         Anim["anim"]
         Water["water"]
+        Landscape["landscape"]
+        Weather["weather"]
         Net["net"]
     end
     subgraph Presentation
@@ -68,11 +70,13 @@ flowchart TD
     Cooker --> Asset
     Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video & Net
-    Gameplay --> AI & Anim & Water
-    RenderExtract --> Render & Water & Anim & Particles
+    Gameplay --> AI & Anim & Water & Weather
+    RenderExtract --> Render & Water & Landscape & Weather & Anim & Particles
     AI --> Navigation --> Physics
-    Water --> Physics
+    Water & Landscape --> Physics
     Physics & Anim --> World & Asset
+    Anim --> Weather
+    Weather --> World
     UI & Net --> World
     Audio & Video --> Asset
     Render --> Asset & RHI
@@ -99,7 +103,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::particles` | `.particle.json`, GPU simulation | `core`, `platform` |
 | `plana::world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
 | `plana::physics` | Jolt, character controller, ragdoll | `core`, `platform`, `asset`, `world` |
-| `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world` |
+| `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
 | `plana::audio` | miniaudio offline mixing | `core`, `platform`, `asset` |
 | `plana::video` | AV1 reading and decoding | `core`, `asset` |
 | `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
@@ -107,9 +111,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
 | `plana::water` | Rivers, still water and the sea: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
-| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water` |
-| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
-| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
+| `plana::landscape` | Look of terrain, and the grass and flowers on it | `core`, `world`, `physics` |
+| `plana::weather` | The scene's weather: its blend from one kind to another, wet and snowy ground, lightning | `core`, `world` |
+| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water`, `weather` |
+| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water`, `landscape`, `weather` |
+| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `landscape`, `weather`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `audio`, `world`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
@@ -155,6 +161,14 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   이때 방향광의 조도는 대기 밖의 값이고, 땅에 닿는 빛의 양과 색은 해의 높이로 정해집니다.
   하늘이 바뀌면 IBL을 일곱 프레임에 나눠 다시 만들고 완성된 뒤에 바꿔 끼웁니다.
   첫 프레임, 카메라 컷, 해가 한 번에 크게 옮겨진 때만 한 번에 만듭니다.
+  그림 같은 색은 `SkyColors`가 해의 높이마다 정한 배수로 냅니다.
+  구름은 높은 층 하나와 지평선의 구름 기둥 그림 한 장이고, 실행 중에 해와 하늘빛으로 칠합니다.
+  최적화를 위해 볼륨 구름은 넣지 않습니다.
+- **날씨는 씬에 하나**: 엔티티의 `Weather`가 종류를 고르면 구름, 햇빛, 안개, 비와 눈, 바람, 소리, 젖거나 덮인 땅이 저절로 따라오고, 씬이나 재질에 따로 켤 것은 없습니다.
+  종류마다의 양은 튜닝 `"weather"`에 있고, 게임은 바꿀 값만 적습니다.
+  땅의 물과 눈은 `WeatherRuntimeComponent`에 쌓이므로 저장, 되감기, 리플레이가 이어집니다.
+  떨어지는 비와 눈은 상태 없이 카메라 둘레에 그리고, 떨어지는 방향으로 본 깊이 맵 하나로 지붕 아래를 가립니다.
+  하늘을 읽는 셰이더는 모두 `SkyLight.slang`을 거쳐 구름이 한 번만 적용됩니다.
 - **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
 - **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://tuning/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`·`SkyAtmosphere`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
@@ -194,6 +208,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   파일·소리 출력·화면처럼 다음 틱의 결과를 바꾸지 않는 서비스만 타입에 `OutsideSimulation`을 적어 예외가 됩니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
   `.ReadOnlyNotSaved()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
+  엔진 모듈만 쓰는 런타임 컴포넌트는 세이브에 들어가지 않습니다.
+  플레이 진행이라 돌아와야 하면(`KinematicMover`의 원래 자세와 하던 움직임) `MarkSavedInGame()`으로 등록합니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르거나 동시에 켤 수 있는 기능이면 나누고, 여럿 중 하나는 enum 필드입니다.
   골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `CastShadows`).
@@ -291,7 +307,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   일시정지는 게임 상태 옆의 별도 enum(`RegisterPauseState`)이고 게임 상태 안에서만 있습니다(Bevy의 `SubStates`와 같음): 멈춰도 게임은 그 상태에 그대로 있어 멈춤과 재개에는 일시정지의 `OnEnter`·`OnExit`만 돌고, 게임 상태가 바뀌면 일시정지도 끝납니다.
   한 틱에 둘 다 바뀌면 일시정지에서 먼저 나오고 게임 상태에 먼저 들어가며, 이 순서는 엔진이 정합니다.
   `GameStateChangeRequest`는 같은 상태로 가도 나갔다 다시 들어갑니다(다시 하기).
-  세이브를 불러오거나 `NextState`를 적어 씬을 부를 때도 같은 길이라 `OnEnter`가 돕니다: 화면을 다시 열어야 하기 때문입니다.
+  세이브를 불러오거나 `NextState`를 적어 씬을 부를 때도 같은 길이라 `OnEnter`가 돕니다.
+  상태나 일시정지의 화면은 `RegisterStateScreen(상태, 화면)` 한 줄로 정하고 엔진이 여닫습니다.
+  `OpenScreenRequest`·`CloseScreenRequest`는 상태와 상관없이 일어난 일로 여닫는 화면에만 쓰고, `OnEnter`·`OnExit`에서 보내면 컴파일되지 않습니다.
   새 게임에만 할 일은 새 게임을 시작하는 동작에 두거나, `OnEnter`에서 `SaveSlotResultMessage`로 불러온 게임인지 봅니다.
   멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지)은 따로 걸립니다.
   멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 일시정지에 딸린 시스템(메뉴)만 돕니다.
@@ -350,6 +368,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   - **무엇이 복제되나**: `Replicated` 컴포넌트가 있는 엔티티의, 리플렉션에 `core::Replicated`로 표시한 필드입니다.
     표시에는 누가 정하는지(`Host`, 또는 그 엔티티를 조종하는 PC인 `Owner`)와 보낼 정밀도를 적습니다.
     위치는 틱 번호와 함께 보내 받는 쪽이 조금 늦게 이어 그리고, 물리 바디와 캐릭터는 그 위치를 따라가기만 합니다.
+    호스트가 정하는 물체를 다른 PC의 캐릭터가 밀면, 호스트가 그 캐릭터의 막힌 속도(`BlockedVelocityMps`)로 대신 밉니다.
+    그 밖에 다른 PC가 호스트의 물체에 하는 일은 캐릭터의 `Owner` 필드로 알리고 호스트의 시스템이 합니다(예: 1인칭 샘플의 발사).
   - **시스템은 어디서 도나**: 모든 PC에서 돕니다.
     호스트만 정할 일(적 생성, 점수, 피해)은 등록할 때 `RunsOn::HostOnly`로 밝히고, 엔티티를 움직이는 시스템은 `World::IsSteeredElsewhere`인 것을 건너뜁니다.
     클라이언트가 보낸 씬 이동·저장·불러오기·인원 요청은 버립니다.
@@ -372,6 +392,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
   응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `components`·`schemas`, `engine_state`의 부분 이름).
+- **배치 알림** (`placement_problems`): 에이전트가 `entity_spawn`·`prefab_spawn`·`entity_patch`로 무언가를 놓거나 옮기면, 떠 있는 높이와 겹친 상대, 빠져나올 최단 이동을 같은 응답에 싣습니다.
+  일부러 띄우거나 묻는 것도 많으므로 막거나 옮기지 않고 알리기만 합니다.
+  사람은 화면에서 보므로 재지 않습니다.
 - **되돌리기**: 사람과 에이전트의 편집이 `agent::UndoStack` 하나에 시간순으로 쌓이고 명령 하나가 한 칸입니다(드래그와 AI 답변 하나는 묶음).
   편집 명령(`EditorCommandKind::Edit`)은 월드 대신 `WorldEditor`만 받고, 드래그 중인지 확인하기, 되돌리기 기록, 변경 세트, 전역 좌표 갱신은 `WorldEditor`가 합니다.
   에이전트는 자기 편집만 되돌립니다.
@@ -445,6 +468,15 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.
   Editor만 쓰는 콘텐츠는 `content/editor/`에 두고, 게임 패키지에는 넣지 않습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
+- **지형**: 높이 그림 한 장(`<이름>.terrain.json`과 16비트 회색 `.terrain.heights.png`, 땅 재질을 섞는 `.terrain.layers.png`)을 쿠커가 구우면 `Terrain` 모양의 콜라이더가 그 지형이 되고, 같은 엔티티의 `landscape::TerrainComponent`가 그 콜라이더를 그립니다.
+  그래서 보이는 땅은 언제나 막힌 땅입니다.
+  그리는 삼각형, 충돌, `asset::SampleTerrain`이 답하는 높이가 모두 같은 데이터의 같은 삼각형입니다.
+  64칸씩 타일로 나눠 타일마다 LOD를 고르고, 틈은 타일 가장자리에서 아래로 늘어뜨린 면이 가립니다.
+  실행 중에 데이터를 바꾸면(`AssetManager::RegisterMemoryTerrain`) 달라진 타일만 다시 만듭니다.
+  땅 재질은 네 겹까지이고, `TerrainSurface.slang`이 재질 색의 알파(높이)로 경계를 섞으며 가파른 곳은 옆에서 입힙니다.
+- **풀과 꽃**: 부딪힐 일이 없는 풀·꽃·자갈은 `GroundCoverComponent`가 넓이·간격·시드로 심고, 부딪히거나 자리를 골라 놓는 것(나무, 바위)은 언제나 엔티티입니다.
+  위치 목록을 받지 않으므로 물건 하나를 놓는 두 번째 방법이 되지 않습니다.
+  둘레에 지형이 있으면 그 위에 서고, 경사와 땅 재질마다 얼마나 자랄지 정합니다.
 - **소품 모델 만들기** (`scripts/content/make_model.py`): 모델 하나가 파이썬 레시피 하나이고, AI가 레시피를 쓰고 고쳐 가며 다듬습니다.
   스크립트가 Blender를 창 없이 돌려 점 약 200만 개짜리 형태를 조각하고, 그 표면을 게임용 메시의 텍스처로 구워 `.glb` 하나로 씁니다.
   결과 `.glb`를 커밋하므로 빌드, CI, 게임에는 Blender가 필요 없고, 켜 둔 엔진은 바뀐 `.glb`를 스스로 다시 쿠킹해 바꿔 끼웁니다.
@@ -521,6 +553,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
+| 지형 굽기 | 게임 콘텐츠의 `<이름>.terrain.json`은 게임 빌드가 구움. 손으로는 `plana_cooker --input <이름>.terrain.json --output <쿠킹 폴더> --prefix game://<이름>.terrain.json` |
 | 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |

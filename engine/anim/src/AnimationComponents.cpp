@@ -56,8 +56,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             )
             .Field("UpperBodyWeight", &AnimatorComponent::UpperBodyWeight)
             .Describe("Upper-body layer blend weight [0..1]")
-            .Field("EnableRootMotion", &AnimatorComponent::EnableRootMotion)
-            .Describe("Extract horizontal root displacement from clip")
             .Field("Playing", &AnimatorComponent::Playing)
             .Describe("Advance animation time on fixed ticks")
             .Build();
@@ -72,6 +70,8 @@ const core::TypeDescriptor& AnimationClipPlayerComponent::DescribeType() {
             .Describe("Clip the Animator plays")
             .Field("Looping", &AnimationClipPlayerComponent::Looping)
             .Describe("Wrap clip playback at duration boundary")
+            .Field("ExtractRootMotion", &AnimationClipPlayerComponent::ExtractRootMotion)
+            .Describe("The clip moves and turns the entity (graph players: extract_root_motion of the state)")
             .Build();
     return Description;
 }
@@ -139,6 +139,8 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("Local move input")
             .Field("AskedSpeedMps", &LocomotionInputRuntimeComponent::AskedSpeedMps)
             .Describe("Speed that the move input asks for")
+            .Field("LocalFacingYawRad", &LocomotionInputRuntimeComponent::LocalFacingYawRad)
+            .Describe("Turn left to the asked facing; empty when the mover faces its move")
             .Field("Crouching", &LocomotionInputRuntimeComponent::Crouching)
             .Describe("The mover crouches")
             .Build();

@@ -15,6 +15,13 @@
 
 namespace plana::navigation {
 
+namespace {
+
+// Corners stand off the walls by the agent's radius, so turning this early keeps it off them.
+constexpr f32 CornerReachedM = 0.3f;
+
+}  // namespace
+
 const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationSurfaceComponent>(
@@ -340,7 +347,8 @@ void Steer(
         NewCorner = true;
     }
     while (Agent.NextCorner < Agent.Corners.size() &&
-           glm::length(GroundOffset(Position, Agent.Corners[Agent.NextCorner])) <= Settings.ArriveDistanceM) {
+           glm::length(GroundOffset(Position, Agent.Corners[Agent.NextCorner])) <=
+               (Agent.NextCorner + 1u == Agent.Corners.size() ? Settings.ArriveDistanceM : CornerReachedM)) {
         ++Agent.NextCorner;
         NewCorner = true;
     }
@@ -411,6 +419,11 @@ void FollowPaths(FollowPathsWorld& World) {
                     Agent.Corners.clear();
                     Halt(MoveInput);
                 }
+            }
+            if (Agent.Status == NavigationAgentStatus::Unreachable &&
+                Agent.PlannedMeshVersion != Navigation.GetMeshVersion()) {
+                Agent.Status = NavigationAgentStatus::Moving;
+                Agent.ReplannedWhenStuck = false;
             }
             if (Agent.Status != NavigationAgentStatus::Moving) {
                 return;

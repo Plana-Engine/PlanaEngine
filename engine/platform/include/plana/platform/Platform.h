@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -37,6 +38,17 @@ struct WindowDescription {
     WindowSafeArea HeadlessSafeArea{};
 };
 
+// Where a window lies on the desktop while it is not maximized, in the desktop's coordinates.
+struct WindowPlacement {
+    i32 X = 0;
+    i32 Y = 0;
+    i32 Width = 0;
+    i32 Height = 0;
+    bool Maximized = false;
+
+    bool operator==(const WindowPlacement&) const = default;
+};
+
 struct TextInputRequest {
     bool On = false;
     core::Vec2 AreaMinPixels{0.0f, 0.0f};
@@ -49,6 +61,10 @@ struct PlatformConfig {
     PlatformMode Mode = PlatformMode::Headless;
     WindowDescription Window{};
 };
+
+// The letter that the person's keyboard layout has on a key; any other key as it is. Shortcuts go by the letter, and a
+// game's keys by their place.
+[[nodiscard]] KeyCode ReadKeyLabel(KeyCode Place) noexcept;
 
 class Platform {
 public:
@@ -99,10 +115,21 @@ public:
     void UnlockMouse() noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
     [[nodiscard]] bool HasWindowFocus() const noexcept;
+    // In front of the other windows, also from the task bar.
+    void RaiseWindow() noexcept;
+    // Asks for attention in the taskbar until the window gets the focus.
+    void FlashWindow() noexcept;
     // Family of the gamepad used last (Xbox when none is connected or SDL cannot tell).
     [[nodiscard]] GamepadFamily GetGamepadFamily() const noexcept;
 
     void SetWindowTitle(const std::string& Title) noexcept;
+    // Nothing without a window, or while it is minimized or full screen.
+    [[nodiscard]] std::optional<WindowPlacement> GetWindowPlacement() const noexcept;
+    // A window that would lie outside every display opens on the main one, and one too large for its display shrinks.
+    void SetWindowPlacement(const WindowPlacement& Placement) noexcept;
+    void SetSmallestWindowSize(u32 Width, u32 Height) noexcept;
+    // How much larger the desktop shows text and buttons than at 100 %.
+    [[nodiscard]] f32 GetDisplayScale() const noexcept;
     void SetWindowFullScreen(bool FullScreen) noexcept;
     [[nodiscard]] bool IsWindowFullScreen() const noexcept;
     void SetFullScreenKeyEnabled(bool Enabled) noexcept;
@@ -118,13 +145,18 @@ public:
 
     [[nodiscard]] TextInputFrame TakeTextInput();
     void InjectTextInput(std::string_view Typed);
-    void InjectTextEditKey(KeyCode Key);
+    void InjectTextEditKey(KeyCode Key, bool Shift = false);
     void SetTextInput(const TextInputRequest& Request) noexcept;
+    // Dropped on the window or given at the start.
     [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
+    // From the dialog of ShowOpenFileDialog.
+    [[nodiscard]] std::vector<std::string> TakePickedFiles();
     void InjectOpenedFile(std::string_view Path);
+    // False without a window; a dialog that does not open shows later in TakeOpenFileDialogError.
     [[nodiscard]] bool ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions);
+    [[nodiscard]] std::optional<std::string> TakeOpenFileDialogError();
     [[nodiscard]] std::string GetClipboardText() const;
-    void SetClipboardText(const std::string& Text) noexcept;
+    void SetClipboardText(const std::string& Text);
 
     [[nodiscard]] core::Json Inspect() const;
 

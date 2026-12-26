@@ -61,7 +61,15 @@
           "style": "row"
         },
         "UiAction": {
-          "name": "editor.create_menu"
+          "name": "editor.menu_row"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.disabled",
+              "to": "Button.disabled"
+            }
+          ]
         }
       }
     },

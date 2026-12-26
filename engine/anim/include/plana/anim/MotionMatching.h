@@ -39,6 +39,8 @@ struct MotionFeatureWeights {
 
 struct MotionFeatureJoints {
     i32 Hips = -1;
+    i32 LeftUpperArm = -1;
+    i32 RightUpperArm = -1;
     i32 LeftFoot = -1;
     i32 RightFoot = -1;
 };
@@ -58,7 +60,7 @@ struct MotionDatabaseClip {
     MotionPlaybackVariant Variant{};
 };
 
-enum class MotionPhase : u8 {
+enum class MotionActivity : u8 {
     Moving,
     Idle,
     Starting,
@@ -76,7 +78,7 @@ struct MotionDatabaseFrame {
     f32 EndSpeedMps = 0.0f;
     // Clip time left after this frame, up to the last frame in the database.
     f32 RemainingSec = 0.0f;
-    MotionPhase Phase = MotionPhase::Moving;
+    MotionActivity Phase = MotionActivity::Moving;
 };
 
 struct MotionRoot {
@@ -86,7 +88,7 @@ struct MotionRoot {
 
 struct MotionDatabase {
     f32 SampleRateHz = 30.0f;
-    std::vector<std::string> ClipPaths;
+    std::vector<std::string> SourceClipPaths;
     std::vector<MotionDatabaseClip> Clips;
     std::vector<MotionDatabaseFrame> Frames;
     std::vector<f32> Features;
@@ -104,14 +106,16 @@ struct MotionDatabase {
 };
 
 using MotionClipSampler =
-    std::function<void(u32 ClipIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
+    std::function<void(u32 SourceIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
 
-struct MotionPhaseRules {
+struct MotionActivityRules {
     f32 StandingSpeedMps = 0.2f;
     f32 WindowSec = 0.8f;
     f32 StartingSpeedRatio = 0.6f;
 };
 
+// AimClips holds one flag for each clip, or nothing. The root of an aim clip faces where the shoulders do, and
+// aim clips do not change how the features of the others are scaled.
 [[nodiscard]] MotionDatabase BuildMotionDatabase(
     const asset::SkeletonAssetData& Skeleton,
     const MotionFeatureJoints& Joints,
@@ -120,7 +124,8 @@ struct MotionPhaseRules {
     std::span<const MotionPlaybackVariant> Variants,
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
-    const MotionPhaseRules& PhaseRules,
+    const MotionActivityRules& ActivityRules,
+    std::span<const u8> AimClips = {},
     f32 SampleRateHz = 30.0f
 );
 
@@ -166,12 +171,15 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
 [[nodiscard]] MotionTrajectoryQuery PredictGroundTrajectory(
     core::Vec2 Velocity,
     core::Vec2 Intent,
+    std::optional<core::Radians> FacingYawRad,
     f32 GoalSpeedMps,
     const core::GroundMoveLimits& Limits
 );
 
 struct MotionShownPose {
     core::Mat4 HipsModel{1.0f};
+    // Empty: the hips tell where the body faces.
+    std::optional<f32> FacingYawRad;
     core::Vec3 LeftFootM{0.0f};
     core::Vec3 RightFootM{0.0f};
     core::Vec3 PreviousHipsM{0.0f};
@@ -191,6 +199,8 @@ void BuildMotionQuery(
 // Where the player asks to go, seen from the character. No speed asks to stand.
 struct MotionGoal {
     f32 TurnRad = 0.0f;
+    // The character goes this way while it faces TurnRad. Empty: it faces its way.
+    std::optional<f32> TravelRad;
     f32 SpeedMps = 0.0f;
 };
 
@@ -209,6 +219,8 @@ struct MotionArrivalRules {
 struct MotionArrival {
     f32 AfterSec = 0.0f;
     f32 TurnLeftRad = 0.0f;
+    // How far the clip's way is off the asked one, once the character faces as asked.
+    f32 TravelLeftRad = 0.0f;
 };
 
 // When the clip moves as the goal asks; nothing when it never does.
@@ -226,7 +238,7 @@ struct MotionGaitQuery {
     f32 RunSpeedMps = 0.0f;
     bool FlightAlsoRuns = false;
     f32 MinRemainingSec = 0.0f;
-    std::optional<MotionPhase> Phase;
+    std::optional<MotionActivity> Phase;
     f32 PhaseMismatchCost = 0.0f;
     std::span<const u8> ExcludedSources;
     std::optional<MotionGoal> Goal;
@@ -235,21 +247,21 @@ struct MotionGaitQuery {
     std::span<const f32> SourceCosts;
 };
 
-[[nodiscard]] std::optional<MotionPhase> WantedMotionPhase(
+[[nodiscard]] std::optional<MotionActivity> WantedMotionActivity(
     const MotionTrajectoryQuery& Trajectory,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 ) noexcept;
 
-[[nodiscard]] bool HasNoGaitChangeAhead(
+[[nodiscard]] bool PredictsSteadyGait(
     const MotionTrajectoryQuery& Trajectory,
     f32 MaxTurnRad,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 ) noexcept;
 
-[[nodiscard]] std::vector<MotionPhase> LabelMotionPhases(
+[[nodiscard]] std::vector<MotionActivity> LabelMotionActivities(
     std::span<const MotionRoot> Roots,
     f32 SampleRateHz,
-    const MotionPhaseRules& Rules
+    const MotionActivityRules& Rules
 );
 
 struct MotionSearchResult {
@@ -312,6 +324,7 @@ struct LocomotionTrajectoryState {
 
 struct MotionWorldGoal {
     f32 YawRad = 0.0f;
+    std::optional<f32> TravelYawRad;
     f32 SpeedMps = 0.0f;
 };
 
@@ -347,7 +360,7 @@ struct MotionMatchingState {
     MotionRootHistory History;
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;
-    bool SteadyGaitBlend = false;
+    bool PlaysBlendSpace = false;
     f32 SteadyGaitSec = 0.0f;
     u32 SourceSwitchCount = 0;
     MotionCostBreakdown CurrentBreakdown{};

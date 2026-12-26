@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "CookerFiles.h"
+#include "GltfBufferData.h"
 #include "GltfCookJob.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/cooker/CookSidecar.h"
@@ -27,20 +28,6 @@ namespace plana::cooker {
 
 namespace {
 
-// The bytes of a glTF data source that is in memory; empty for one that is not.
-[[nodiscard]] std::span<const std::byte> LoadedBytes(const fastgltf::DataSource& Source) {
-    return std::visit(
-        [](const auto& Data) -> std::span<const std::byte> {
-            if constexpr (requires { Data.bytes.data(); }) {
-                return {reinterpret_cast<const std::byte*>(Data.bytes.data()), Data.bytes.size()};
-            } else {
-                return {};
-            }
-        },
-        Source
-    );
-}
-
 [[nodiscard]] core::Result<std::vector<u8>> CopyImageBytes(std::span<const std::byte> Bytes) {
     if (Bytes.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "it holds no data");
@@ -48,21 +35,6 @@ namespace {
     std::vector<u8> Copied(Bytes.size());
     std::memcpy(Copied.data(), Bytes.data(), Bytes.size());
     return Copied;
-}
-
-[[nodiscard]] core::Result<std::vector<u8>> ReadBufferView(const fastgltf::Asset& Gltf, usize ViewIndex) {
-    if (ViewIndex >= Gltf.bufferViews.size() || Gltf.bufferViews[ViewIndex].bufferIndex >= Gltf.buffers.size()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("buffer view {} does not exist", ViewIndex));
-    }
-    const fastgltf::BufferView& View = Gltf.bufferViews[ViewIndex];
-    const std::span<const std::byte> Buffer = LoadedBytes(Gltf.buffers[View.bufferIndex].data);
-    if (View.byteOffset > Buffer.size() || View.byteLength > Buffer.size() - View.byteOffset) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("buffer view {} reaches past the end of its buffer", ViewIndex)
-        );
-    }
-    return CopyImageBytes(Buffer.subspan(View.byteOffset, View.byteLength));
 }
 
 // Only files in or below the model's folder are read.
@@ -93,7 +65,8 @@ namespace {
     }
     const fastgltf::DataSource& Source = Gltf.images[ImageIndex].data;
     if (const auto* const View = std::get_if<fastgltf::sources::BufferView>(&Source)) {
-        return ReadBufferView(Gltf, View->bufferViewIndex);
+        const core::Result<std::span<const std::byte>> Bytes = FindViewBytes(Gltf, View->bufferViewIndex);
+        return Bytes ? CopyImageBytes(*Bytes) : core::Fail(Bytes.error());
     }
     if (const auto* const Uri = std::get_if<fastgltf::sources::URI>(&Source)) {
         return ReadImageFile(ModelDirectory, Uri->uri->fspath());

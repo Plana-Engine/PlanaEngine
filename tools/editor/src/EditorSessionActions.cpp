@@ -131,6 +131,9 @@ void EditorSession::ImplState::RegisterActions() {
     Handle("editor.chat_agent"_id, [this](const Action&) {
         OpenDialog(EditorDialog::PickAgent);
     });
+    Handle("editor.chat_mode"_id, [this](const Action&) {
+        OpenDialog(EditorDialog::PickChatMode);
+    });
     Handle("editor.chat_new"_id, [this](const Action&) {
         AskForNewChat(std::nullopt);
     });
@@ -143,35 +146,34 @@ void EditorSession::ImplState::RegisterActions() {
         }
     });
     Handle(ChangesPanel::Actions, [this](const Action& Asked) {
+        if (Asked.Action == "editor.changes_save"_id && Editor.RuntimePtr->GetLoadedScenePath().empty() &&
+            UnsavedChanges.FindEntity(Asked).has_value()) {
+            OpenDialog(EditorDialog::SavePath);
+            return;
+        }
         UnsavedChanges.RunAction(Asked);
     });
     Handle("editor.changes_pick"_id, [this](const Action& Asked) {
         if (const std::optional<core::Uuid> Entity = UnsavedChanges.FindEntity(Asked)) {
-            Editor.Selection.Set(Editor.RuntimePtr->GetWorld().FindEntityByUuid(*Entity));
+            const world::World& World = Editor.RuntimePtr->GetWorld();
+            if (const world::EntityId Picked = World.FindEntityByUuid(*Entity); World.IsAlive(Picked)) {
+                Editor.Selection.Set(Picked);
+            } else {
+                Editor.ShowStatus(Editor.Translate("editor.changes.is_deleted"));
+            }
         }
     });
 }
 
 void EditorSession::ImplState::RegisterMenuActions() {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, static_cast<usize>(ShellMenu::Count)> Menus = {{
-        {"editor.file_menu"_id, ShellMenu::File},
-        {"editor.edit_menu"_id, ShellMenu::Edit},
-        {"editor.create_menu"_id, ShellMenu::Create},
-        {"editor.view_menu"_id, ShellMenu::View},
-        {"editor.visualization"_id, ShellMenu::Visualization},
-        {"editor.show"_id, ShellMenu::Show},
-        {"editor.window_menu"_id, ShellMenu::Window},
-        {"editor.help_menu"_id, ShellMenu::Help},
-        {"editor.play_options_menu"_id, ShellMenu::PlayOptions},
-        {"editor.snap_menu"_id, ShellMenu::Snap},
-    }};
-    for (const auto& [Name, Menu] : Menus) {
-        Handle(Name, [&Rows = ShellMenus[static_cast<usize>(Menu)]](const ui::UiRequestedAction& Asked) {
-            if (Asked.Item.has_value() && *Asked.Item < Rows.size()) {
-                Rows[*Asked.Item].Run();
-            }
-        });
-    }
+    Handle("editor.menu_row"_id, [this](const ui::UiRequestedAction& Asked) {
+        const auto Menu = std::ranges::find(Menus, Asked.List, &ShellMenu::List);
+        if (Menu != Menus.end() && Asked.Item.has_value() && *Asked.Item < Menu->Rows.size()) {
+            // The row may write the menus anew.
+            const std::function<void()> Run = Menu->Rows[*Asked.Item].Run;
+            Run();
+        }
+    });
 }
 
 // The rows of the Outliner are emitters while a particle effect is open.
@@ -181,8 +183,7 @@ void EditorSession::ImplState::RegisterOutlinerActions() {
         Outliner.RunAction(Asked);
     });
     Handle("editor.deselect"_id, [this](const Action&) {
-        Editor.Selection.Clear();
-        Outliner.SelectFirstEntity(false);
+        SelectNone();
     });
     Handle("editor.attach_entity"_id, [this](const Action& Asked) {
         const EditorEntityItem* const Parent = Outliner.FindRow(Asked);
@@ -196,7 +197,7 @@ void EditorSession::ImplState::RegisterOutlinerActions() {
         if (Effect.IsOpen()) {
             ToggleEmitter(Row->Name);
         } else {
-            Outliner.ToggleVisibility(*Row);
+            Outliner.ToggleVisibility(Editor.RuntimePtr->GetWorld().Resolve(Row->Target));
         }
     });
     Handle("editor.select_entity"_id, [this](const Action& Asked) {
@@ -207,9 +208,8 @@ void EditorSession::ImplState::RegisterOutlinerActions() {
         if (Effect.IsOpen()) {
             Effect.SelectedEmitter = Row->Name == Effect.SelectedEmitter ? std::string() : Row->Name;
         } else {
-            Outliner.SelectRow(*Asked.Item, FrameKeys);
+            Outliner.SelectRow(*Asked.Item, PressKeys);
         }
-        Outliner.SelectFirstEntity(false);
     });
 }
 

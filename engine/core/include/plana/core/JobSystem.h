@@ -65,25 +65,20 @@ public:
     JobHandle Dispatch(std::function<void()> Job);
     JobHandle DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex)> JobBody);
 
-    JobHandle ParallelForRange(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFunction);
+    JobHandle DispatchRanges(u32 ItemCount, u32 GrainSize, std::function<void(u32 Begin, u32 End)> RangeFunction);
 
     template <typename Function>
         requires std::invocable<Function, u32, u32>
-    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Function&& RangeFunction) {
-        return ParallelForRange(
-            ItemCount,
-            GrainSize,
-            std::function<void(u32, u32)>(std::forward<Function>(RangeFunction))
-        );
+    void ParallelFor(u32 ItemCount, u32 GrainSize, Function&& RangeFunction) {
+        Wait(DispatchRanges(ItemCount, GrainSize, std::ref(RangeFunction)));
     }
 
     template <typename Function>
         requires(std::invocable<Function, u32> && !std::invocable<Function, u32, u32>)
-    JobHandle ParallelFor(u32 ItemCount, u32 GrainSize, Function&& ItemFunction) {
-        auto SharedFunction = std::make_shared<std::decay_t<Function>>(std::forward<Function>(ItemFunction));
-        return ParallelForRange(ItemCount, GrainSize, [SharedFunction](u32 Begin, u32 End) {
+    void ParallelFor(u32 ItemCount, u32 GrainSize, Function&& ItemFunction) {
+        ParallelFor(ItemCount, GrainSize, [&ItemFunction](u32 Begin, u32 End) {
             for (u32 Index = Begin; Index < End; ++Index) {
-                (*SharedFunction)(Index);
+                ItemFunction(Index);
             }
         });
     }

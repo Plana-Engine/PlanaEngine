@@ -41,18 +41,10 @@ struct AgedUnitItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct UnitViewItem {
-    std::string NameKey;
-    bool Current = false;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 struct AgedUnitsResource {
     static constexpr std::string_view ResourceName = "AgedUnits";
 
     u32 Unit = 0;
-    u32 View = 0;
     bool ShowsRow = true;
     bool ShowsUnit = false;
     u32 Changes = 0;
@@ -62,7 +54,6 @@ struct AgedUnitsResource {
     f32 Dirt = 0.0f;
     f32 Wear = 0.0f;
     std::vector<AgedUnitItem> Units;
-    std::vector<UnitViewItem> Views;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

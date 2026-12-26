@@ -7,20 +7,89 @@
 #include <utility>
 #include <vector>
 
+#include "ContentKind.h"
 #include "EditorSessionState.h"
+#include "EntityRows.h"
 #include "GitCheckout.h"
 #include "ViewMenu.h"
 #include "plana/agent/SceneRecorder.h"
-#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/InputActionMap.h"
 
 namespace plana::editor {
 
+auto EditorSession::ImplState::ListMenus() -> std::vector<ShellMenu> {
+    using Shown = EditorShellResource;
+    return {
+        {.List = "file_rows"_id,
+         .Name = "editor.menu.file",
+         .Shown = &Shown::FileMenu,
+         .ListRows = &ImplState::ListFileRows},
+        {.List = "edit_rows"_id,
+         .Name = "editor.menu.edit",
+         .Shown = &Shown::EditMenu,
+         .ListRows = &ImplState::ListEditRows},
+        {.List = "create_rows"_id,
+         .Name = "editor.menu.create",
+         .Shown = &Shown::CreateMenu,
+         .ListRows = &ImplState::ListCreateRows},
+        {.List = "view_rows"_id,
+         .Name = "editor.menu.view",
+         .Shown = &Shown::ViewMenu,
+         .ListRows = &ImplState::ListViewRows},
+        {.List = "visualization_rows"_id,
+         .Name = "editor.menu.visualization",
+         .Shown = &Shown::VisualizationMenu,
+         .ListRows = &ImplState::ListVisualizationRows},
+        {.List = "show_rows"_id,
+         .Name = "editor.menu.show",
+         .Shown = &Shown::ShowMenu,
+         .ListRows = &ImplState::ListShowRows},
+        {.List = "window_rows"_id,
+         .Name = "editor.menu.window",
+         .Shown = &Shown::WindowMenu,
+         .ListRows = &ImplState::ListWindowRows},
+        {.List = "help_rows"_id,
+         .Name = "editor.menu.help",
+         .Shown = &Shown::HelpMenu,
+         .ListRows = &ImplState::ListHelpRows},
+        {.List = "play_options_rows"_id,
+         .Name = "editor.menu.play",
+         .Shown = &Shown::PlayOptionsMenu,
+         .ListRows = &ImplState::ListPlayOptionsRows},
+        {.List = "snap_rows"_id,
+         .Name = "editor.menu.snap",
+         .Shown = &Shown::SnapMenu,
+         .ListRows = &ImplState::ListSnapRows},
+        {.List = "selected_rows"_id, .Shown = &Shown::SelectedMenu, .ListRows = &ImplState::ListSelectedRows},
+        {.List = "content_rows"_id, .Shown = &Shown::ContentMenu, .ListRows = &ImplState::ListContentRows},
+    };
+}
+
+std::vector<ShellMenuRow> EditorSession::ImplState::ListHelpRows() {
+    return {
+        CommandRow("editor.item.engine_help", ShortcutCommand::ShowHelp),
+        CommandRow("editor.item.search_commands", ShortcutCommand::SearchCommands),
+    };
+}
+
+std::vector<ShellMenuRow> EditorSession::ImplState::ListVisualizationRows() {
+    return editor::ListVisualizationRows(*Editor.Commands, Editor.Preferences.Keys);
+}
+
+std::vector<ShellMenuRow> EditorSession::ImplState::ListShowRows() {
+    return editor::ListShowRows(*Editor.Commands);
+}
+
 ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart) {
     return ShellMenuRow{
         .Item =
-            EditorMenuItem{.Label = Label, .Keys = Editor.Preferences.Keys.LabelFor(Command), .GroupStart = GroupStart},
+            EditorMenuItem{
+                .Label = Label,
+                .Keys = Editor.Preferences.Keys.LabelFor(Command),
+                .Disabled = !CanRunCommand(Command),
+                .GroupStart = GroupStart,
+            },
         .Run = [this, Command] {
             RunCommand(Command);
         },
@@ -28,7 +97,7 @@ ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCom
 }
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
-    return {
+    std::vector<ShellMenuRow> Rows{
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.load_scene"},
             .Run =
@@ -45,9 +114,9 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                             return;
                         }
                         PauseIfEditorStart();
-                        Editor.StatusBanner = Editor.Translate("editor.status.new_scene");
+                        Editor.ShowStatus(Editor.Translate("editor.status.new_scene"));
                         Editor.Selection.Clear();
-                        Outliner.SelectFirstEntity(true);
+                        Outliner.ShowNewScene();
                     });
                 },
         },
@@ -68,6 +137,31 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
         },
         CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
     };
+    bool First = true;
+    for (const std::string& Scene : ListRecentScenes()) {
+        Rows.push_back(
+            ShellMenuRow{
+                .Item =
+                    EditorMenuItem{
+                        .Label = "editor.item.recent_scene",
+                        .Text = DescribeFileName(Scene),
+                        .GroupStart = std::exchange(First, false),
+                    },
+                .Run = [this, Scene] {
+                    PickScene(Scene);
+                },
+            }
+        );
+    }
+    Rows.push_back(
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.exit", .GroupStart = true},
+            .Run = [this] {
+                AskToQuit();
+            },
+        }
+    );
+    return Rows;
 }
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {
@@ -88,128 +182,118 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {
     };
 }
 
-std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
+std::vector<ShellMenuRow> EditorSession::ImplState::ListSelectedRows() {
     return {
-        CommandRow("editor.item.undo", ShortcutCommand::Undo),
-        CommandRow("editor.item.redo", ShortcutCommand::Redo),
-        CommandRow("editor.item.rename", ShortcutCommand::RenameSelected, true),
+        CommandRow("editor.item.rename", ShortcutCommand::RenameSelected),
+        CommandRow("editor.item.cut", ShortcutCommand::CutSelected),
+        CommandRow("editor.item.copy", ShortcutCommand::CopySelected),
+        CommandRow("editor.item.paste", ShortcutCommand::PasteCopied),
         CommandRow("editor.item.duplicate", ShortcutCommand::DuplicateSelected),
         CommandRow("editor.item.delete", ShortcutCommand::DeleteSelected),
+        CommandRow("editor.item.focus_selected", ShortcutCommand::FocusSelection),
+        CommandRow("editor.item.snap_to_floor", ShortcutCommand::SnapToFloor),
+        CommandRow("editor.item.hide_selected", ShortcutCommand::ToggleHidden),
         ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.deselect", .GroupStart = true},
-            .Run =
-                [this] {
-                    Editor.Selection.Clear();
-                    Outliner.SelectFirstEntity(false);
+            .Item =
+                EditorMenuItem{
+                    .Label = "editor.item.add_component",
+                    .Disabled = !HasSelected() && !Effect.IsOpen(),
+                    .GroupStart = true,
                 },
-        },
-        ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.add_component", .GroupStart = true},
             .Run =
                 [this] {
                     OpenForSelected(EditorDialog::AddComponent);
                 },
         },
         ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.make_prefab"},
+            .Item =
+                EditorMenuItem{
+                    .Label = "editor.item.make_prefab",
+                    .Disabled = !HasSelected() || Editor.RuntimePtr->FindOpenPrefabRoot().IsValid(),
+                },
             .Run =
                 [this] {
                     OpenForSelected(EditorDialog::MakePrefab);
                 },
         },
         ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.make_prefab_variant"},
-            .Run =
-                [this] {
-                    OpenVariantDialog();
-                },
+            .Item = EditorMenuItem{.Label = "editor.item.unpack_prefab", .Disabled = !FindUnpackable().IsValid()},
+            .Run = [this] {
+                UnpackSelected();
+            },
         },
-        CommandRow("editor.item.preferences", ShortcutCommand::OpenPreferences, true),
-        CommandRow("editor.panel.project_settings", ShortcutCommand::OpenProjectSettings),
     };
 }
 
-std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
-    struct CreateKind {
-        const char* Icon;
-        const char* Label;
-        std::string_view Name;
-        std::string_view Primitive{};
-        std::string_view Component{};
-        bool GroupStart = false;
+std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
+    std::vector<ShellMenuRow> Rows{
+        CommandRow("editor.item.undo", ShortcutCommand::Undo),
+        CommandRow("editor.item.redo", ShortcutCommand::Redo),
     };
-    // Primitives come with their mesh and collider; lights and the camera start with their defaults.
-    static constexpr std::array<CreateKind, 13> Kinds = {{
-        {.Icon = "editor.icon.entity", .Label = "editor.item.empty_entity", .Name = "Entity"},
-        {.Icon = "editor.icon.entity_mesh",
-         .Label = "editor.item.cube",
-         .Name = "Cube",
-         .Primitive = asset::BuiltinBoxMeshPath,
-         .GroupStart = true},
-        {.Icon = "editor.icon.sphere",
-         .Label = "editor.item.sphere",
-         .Name = "Sphere",
-         .Primitive = asset::BuiltinSphereMeshPath},
-        {.Icon = "editor.icon.cylinder",
-         .Label = "editor.item.cylinder",
-         .Name = "Cylinder",
-         .Primitive = asset::BuiltinCylinderMeshPath},
-        {.Icon = "editor.icon.cone",
-         .Label = "editor.item.cone",
-         .Name = "Cone",
-         .Primitive = asset::BuiltinConeMeshPath},
-        {.Icon = "editor.icon.capsule",
-         .Label = "editor.item.capsule",
-         .Name = "Capsule",
-         .Primitive = asset::BuiltinCapsuleMeshPath},
-        {.Icon = "editor.icon.plane",
-         .Label = "editor.item.plane",
-         .Name = "Plane",
-         .Primitive = asset::BuiltinPlaneMeshPath},
-        {.Icon = "editor.icon.ramp",
-         .Label = "editor.item.ramp",
-         .Name = "Ramp",
-         .Primitive = asset::BuiltinRampMeshPath},
-        {.Icon = "editor.icon.entity_light",
-         .Label = "editor.item.point_light",
-         .Name = "Point Light",
-         .Component = "PointLight",
-         .GroupStart = true},
-        {.Icon = "editor.icon.spot_light",
-         .Label = "editor.item.spot_light",
-         .Name = "Spot Light",
-         .Component = "SpotLight"},
-        {.Icon = "editor.icon.entity_light",
-         .Label = "editor.item.rect_light",
-         .Name = "Rect Light",
-         .Component = "RectLight"},
-        {.Icon = "editor.icon.entity_sun",
-         .Label = "editor.item.directional_light",
-         .Name = "Directional Light",
-         .Component = "DirectionalLight"},
-        {.Icon = "editor.icon.entity_camera",
-         .Label = "editor.item.camera",
-         .Name = "Camera",
-         .Component = "Camera",
-         .GroupStart = true},
-    }};
-    std::vector<ShellMenuRow> Rows;
-    Rows.reserve(Kinds.size());
-    for (const CreateKind& Kind : Kinds) {
-        Rows.push_back(
+    std::vector<ShellMenuRow> OfSelected = ListSelectedRows();
+    OfSelected.front().Item.GroupStart = true;
+    std::ranges::move(OfSelected, std::back_inserter(Rows));
+    std::ranges::move(
+        std::vector<ShellMenuRow>{
             ShellMenuRow{
-                .Item = EditorMenuItem{.Icon = Kind.Icon, .Label = Kind.Label, .GroupStart = Kind.GroupStart},
-                .Run = [this, Kind] {
-                    core::Json Components = core::Json::MakeObject();
-                    if (!Kind.Component.empty()) {
-                        Components[Kind.Component] = core::Json::MakeObject();
-                    }
-                    CreateEntity(Kind.Name, Kind.Primitive, std::move(Components));
-                },
-            }
-        );
-    }
+                .Item =
+                    EditorMenuItem{
+                        .Label = "editor.item.make_prefab_variant",
+                        .Disabled = FindVariantBase().empty(),
+                    },
+                .Run =
+                    [this] {
+                        OpenVariantDialog();
+                    },
+            },
+            CommandRow("editor.item.select_all", ShortcutCommand::SelectAll, true),
+            ShellMenuRow{
+                .Item =
+                    EditorMenuItem{
+                        .Label = "editor.item.deselect",
+                        .Disabled = !HasSelected() && Effect.SelectedEmitter.empty(),
+                    },
+                .Run =
+                    [this] {
+                        SelectNone();
+                    },
+            },
+            CommandRow("editor.item.preferences", ShortcutCommand::OpenPreferences, true),
+            CommandRow("editor.panel.project_settings", ShortcutCommand::OpenProjectSettings),
+        },
+        std::back_inserter(Rows)
+    );
     return Rows;
+}
+
+std::vector<ShellMenuRow> EditorSession::ImplState::ListContentRows() {
+    const std::string Picked = ContentBrowser != nullptr ? ContentBrowser->GetPicked() : std::string();
+    const ContentKind* const Kind = FindContentKind(Picked);
+    return {
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.open_file", .Disabled = Kind == nullptr || !Kind->Opens},
+            .Run =
+                [this, Picked] {
+                    ContentBrowser->OpenFile(Picked);
+                },
+        },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.place_file", .Disabled = Kind == nullptr || !Kind->Places},
+            .Run =
+                [this, Picked] {
+                    PlaceFile(Picked, FindPlace(0.0f, 0.0f));
+                },
+        },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.copy_path", .Disabled = Kind == nullptr},
+            .Run =
+                [this, Picked] {
+                    Editor.RuntimePtr->GetPlatform().SetClipboardText(Picked);
+                    Editor.ShowStatus(Editor.Translate("editor.status.path_copied", {{"path", Picked}}));
+                },
+        },
+        NewParticleEffectRow(),
+    };
 }
 
 std::vector<DialogChoice> EditorSession::ImplState::ListAgentChoices() {
@@ -232,6 +316,22 @@ std::vector<DialogChoice> EditorSession::ImplState::ListAgentChoices() {
     return Choices;
 }
 
+std::vector<DialogChoice> EditorSession::ImplState::ListChatModeChoices() {
+    const agent::AiChatSession& Session = ChatPanel->GetSession();
+    std::vector<DialogChoice> Choices;
+    for (const agent::AiChatMode& Mode : Session.GetModes()) {
+        Choices.push_back({
+            .Label = Mode.Name,
+            .Detail =
+                Mode.Id == Session.GetCurrentModeId() ? Editor.Translate("editor.chat.agent_selected") : std::string(),
+            .Run = [this, Id = Mode.Id] {
+                ChatPanel->PickMode(Id);
+            },
+        });
+    }
+    return Choices;
+}
+
 void EditorSession::ImplState::AskForNewChat(std::optional<usize> Agent) {
     NewChatAgent = Agent;
     if (ChatPanel->HasConversation()) {
@@ -244,6 +344,33 @@ void EditorSession::ImplState::AskForNewChat(std::optional<usize> Agent) {
 std::vector<ShellMenuRow> EditorSession::ImplState::ListViewRows() {
     return {
         CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive, true),
+        CommandRow("editor.item.view_perspective", ShortcutCommand::ViewPerspective, true),
+        CommandRow("editor.item.view_top", ShortcutCommand::ViewTop),
+        CommandRow("editor.item.view_front", ShortcutCommand::ViewFront),
+        CommandRow("editor.item.view_side", ShortcutCommand::ViewSide),
+        ShellMenuRow{
+            .Item =
+                EditorMenuItem{
+                    .Label = "editor.item.view_from_selected",
+                    .Disabled = !HasSelected() || !IsViewerCameraUsed(),
+                    .GroupStart = true,
+                },
+            .Run =
+                [this] {
+                    ViewFromSelected();
+                },
+        },
+        ShellMenuRow{
+            .Item =
+                EditorMenuItem{
+                    .Label = "editor.item.move_to_view",
+                    .Disabled = !HasSelected() || !IsViewerCameraUsed(),
+                },
+            .Run =
+                [this] {
+                    MoveSelectedToView();
+                },
+        },
         CommandRow("editor.item.capture_viewport", ShortcutCommand::CaptureViewport, true),
         CommandRow(
             IsRecording() ? "editor.item.stop_recording" : "editor.item.record_viewport",
@@ -270,67 +397,53 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListWindowRows() {
 }
 
 std::vector<DialogChoice> EditorSession::ImplState::ListCommandChoices() {
-    static constexpr std::array<std::pair<ShellMenu, std::string_view>, static_cast<usize>(ShellMenu::Count)> Names = {{
-        {ShellMenu::File, "editor.menu.file"},
-        {ShellMenu::Edit, "editor.menu.edit"},
-        {ShellMenu::Create, "editor.menu.create"},
-        {ShellMenu::View, "editor.menu.view"},
-        {ShellMenu::Visualization, "editor.menu.visualization"},
-        {ShellMenu::Show, "editor.menu.show"},
-        {ShellMenu::Window, "editor.menu.window"},
-        {ShellMenu::Help, "editor.menu.help"},
-        {ShellMenu::PlayOptions, "editor.menu.play"},
-        {ShellMenu::Snap, "editor.menu.snap"},
-    }};
     UpdateMenus(Editor.Shell.GetResource());
     std::vector<DialogChoice> Choices;
-    for (const auto& [Menu, Name] : Names) {
-        for (const ShellMenuRow& Row : ShellMenus[static_cast<usize>(Menu)]) {
+    for (const ShellMenu& Menu : Menus) {
+        for (const ShellMenuRow& Row : Menu.Rows) {
+            if (std::string_view(Menu.Name).empty() || Row.Item.Disabled || !Row.Run) {
+                continue;
+            }
             Choices.push_back(
                 DialogChoice{
-                    .Label = std::format("{}: {}", Editor.Translate(Name), Editor.Shell.DescribeMenuItem(Row.Item)),
+                    .Label =
+                        std::format("{}: {}", Editor.Translate(Menu.Name), Editor.Shell.DescribeMenuItem(Row.Item)),
                     .Detail = Row.Item.Keys,
                     .Run = Row.Run,
                 }
             );
         }
     }
+    // What only a toolbar button or a key does; a menu row shows its command's key.
+    for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
+        const EditorShortcut& Shortcut = EditorShortcuts[Row];
+        const std::string Keys = KeyChordLabel(Editor.Preferences.Keys.GetChord(Row));
+        if (Keys.empty() || Shortcut.InDialog || !CanRunCommand(Shortcut.Command) ||
+            std::ranges::contains(Choices, Keys, &DialogChoice::Detail)) {
+            continue;
+        }
+        Choices.push_back(
+            DialogChoice{
+                .Label = Editor.Translate(Shortcut.Action),
+                .Detail = Keys,
+                .Run = [this, Command = Shortcut.Command] {
+                    RunCommand(Command);
+                },
+            }
+        );
+    }
     return Choices;
 }
 
 void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
-    ShellMenus[static_cast<usize>(ShellMenu::File)] = ListFileRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Edit)] = ListEditRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Create)] = ListCreateRows();
-    ShellMenus[static_cast<usize>(ShellMenu::View)] = ListViewRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Visualization)] =
-        ListVisualizationRows(*Editor.Commands, Editor.Preferences.Keys);
-    ShellMenus[static_cast<usize>(ShellMenu::Show)] = ListShowRows(*Editor.Commands);
-    ShellMenus[static_cast<usize>(ShellMenu::Window)] = ListWindowRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Help)] = {
-        CommandRow("editor.item.engine_help", ShortcutCommand::ShowHelp),
-        CommandRow("editor.item.search_commands", ShortcutCommand::SearchCommands),
-    };
-    ShellMenus[static_cast<usize>(ShellMenu::PlayOptions)] = ListPlayOptionsRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Snap)] = ListSnapRows();
-
-    const auto Items = [this](ShellMenu Menu) {
-        std::vector<EditorMenuItem> Out;
-        for (const ShellMenuRow& Row : ShellMenus[static_cast<usize>(Menu)]) {
-            Out.push_back(Row.Item);
+    for (ShellMenu& Menu : Menus) {
+        Menu.Rows = (this->*Menu.ListRows)();
+        std::vector<EditorMenuItem>& Shown = State.*Menu.Shown;
+        Shown.clear();
+        for (const ShellMenuRow& Row : Menu.Rows) {
+            Shown.push_back(Row.Item);
         }
-        return Out;
-    };
-    State.FileMenu = Items(ShellMenu::File);
-    State.EditMenu = Items(ShellMenu::Edit);
-    State.CreateMenu = Items(ShellMenu::Create);
-    State.ViewMenu = Items(ShellMenu::View);
-    State.VisualizationMenu = Items(ShellMenu::Visualization);
-    State.ShowMenu = Items(ShellMenu::Show);
-    State.WindowMenu = Items(ShellMenu::Window);
-    State.HelpMenu = Items(ShellMenu::Help);
-    State.PlayOptionsMenu = Items(ShellMenu::PlayOptions);
-    State.SnapMenu = Items(ShellMenu::Snap);
+    }
 }
 
 void EditorSession::ImplState::UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec) {
@@ -348,6 +461,23 @@ void EditorSession::ImplState::UpdateGitStatus(EditorShellResource& State, f64 F
     State.GitIconStyle = Checkout ? "editor_icon_play" : "editor_icon_muted";
 }
 
+void EditorSession::ImplState::ShowDragged(EditorShellResource& State) const {
+    const std::optional<std::string>& Dragged = Editor.Shell.GetDragged();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    State.DraggedShown = Dragged.has_value() && Pointer.has_value();
+    if (!State.DraggedShown) {
+        return;
+    }
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    const std::optional<core::Uuid> Id = core::Uuid::Parse(*Dragged);
+    const world::EntityId Entity = Id.has_value() ? World.FindEntityByUuid(*Id) : world::EntityId{};
+    State.Dragged = World.IsAlive(Entity) ? EntityLabel(World, Entity) : DescribeFileName(*Dragged);
+    constexpr core::Vec2 BesidePointer{14.0f, 10.0f};
+    const core::Vec2 Place = (*Pointer / Editor.Shell.GetScale()) + BesidePointer;
+    State.DraggedLeft = std::format("{:.0f}px", Place.x);
+    State.DraggedTop = std::format("{:.0f}px", Place.y);
+}
+
 void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     EditorShellResource& State = Editor.Shell.GetResource();
     MenuOpen = Editor.Shell.IsMenuOpen();
@@ -356,7 +486,10 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     if (MenuOpen) {
         UpdateMenus(State);
     }
-    if (ReadOpenEffect()) {
+    ShowDragged(State);
+    MoveOpenWindow();
+    ReadOpenEffect();
+    if (Effect.IsOpen()) {
         Outliner.Update(Effect);
         UpdateEffectRows();
     } else {
@@ -384,7 +517,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         const f32 GraphWidthPixels = Graph.has_value() ? Graph->SizePixels.x
             : Region.has_value()                       ? std::max(0.0f, Region->SizePixels.x - PagePaddingPixels)
                                                        : 0.0f;
-        Performance.Update(GraphWidthPixels);
+        Performance.Update(GraphWidthPixels, PointerDown && Editor.Shell.IsPointerOn("frame_graph"));
     }
     UpdateViewportHint();
     UpdateGitStatus(State, FrameDeltaSec);
@@ -403,6 +536,11 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
 
     const EditorPlayState Play = CurrentPlayState();
     const bool Running = Play == EditorPlayState::Playing;
+    const bool Begins = Running && std::exchange(ShownPlay, Play) != Play;
+    ShownPlay = Play;
+    if (Begins && !PersonPlays && ChatPanel != nullptr && ChatPanel->GetSession().IsAnswering()) {
+        Editor.ShowStatus(Editor.Translate("editor.status.ai_plays"));
+    }
     State.PlayIcon = Running ? "editor.icon.pause" : "editor.icon.play";
     State.PlayTip = Running ? "editor.tip.pause" : "editor.tip.play";
     State.PlayKeys = Editor.DescribeKey(ShortcutCommand::TogglePause);
@@ -418,8 +556,8 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     State.RecordIcon = Recording ? "editor.icon.record_stop" : "editor.icon.record";
     State.RecordIconStyle = Recording ? "editor_icon_recording" : "editor_icon";
     State.RecordTip = Recording ? "editor.tip.record_stop" : "editor.tip.record";
-    State.UndoDisabled = Editor.Commands->GetUndoStack().TryGetNextUndo() == nullptr;
-    State.RedoDisabled = Editor.Commands->GetUndoStack().TryGetNextRedo() == nullptr;
+    State.UndoDisabled = !CanRunCommand(ShortcutCommand::Undo);
+    State.RedoDisabled = !CanRunCommand(ShortcutCommand::Redo);
     State.StopDisabled = !CanStop();
     switch (Play) {
         case EditorPlayState::Editing:
@@ -439,7 +577,8 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     const usize FileProblems = Editor.RuntimePtr->GetFileProblems().size();
     State.FileProblemsShown = FileProblems > 0u;
     State.FileProblems = Editor.Translate("editor.status.file_problems", {{"count", FileProblems}});
-    State.Status = Editor.StatusBanner;
+    State.Status = Editor.GetStatus();
+    State.StatusStyle = Editor.IsStatusError() ? "editor_error" : "editor_muted";
     const auto AddStatus = [&State](std::string_view Part) {
         State.Status += State.Status.empty() ? "" : "  |  ";
         State.Status += Part;

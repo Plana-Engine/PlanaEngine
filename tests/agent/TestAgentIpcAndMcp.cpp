@@ -1722,9 +1722,11 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
                 "entity_spawn",
                 "prefab_spawn",
                 "prefab_create",
+                "prefab_unpack",
                 "prefab_create_variant",
                 "entity_patch",
                 "entity_duplicate",
+                "entity_paste",
                 "entity_despawn",
                 "scene_discard"
             }
@@ -2050,7 +2052,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Undone.Problems.empty());
         CHECK(Undone.EntitiesRestored == 1u);
         CHECK(Undone.EntitiesRemoved == 1u);
-        CHECK(Undone.TuningDomainsRestored == std::vector<std::string>{"spring_bone"});
+        CHECK(Undone.TuningFieldsRestored == std::vector<std::string>{"spring_bone.reference_rate_hz"});
         CHECK(PositionOf(Post).X == 0.0);
         CHECK(PositionOf(Post).Z == 5.0);
         CHECK_FALSE(LiveWorld.Has<plana::world::TagComponent>(Post));

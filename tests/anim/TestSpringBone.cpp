@@ -1269,7 +1269,7 @@ TEST_CASE("SpringBone locked rigid chains only move for colliders", "[anim][spri
     }
     SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 1u);
-    CHECK(Harness.Rig.SimJoints[0].Locked);
+    CHECK(Harness.Rig.SimJoints[0].TurnsAsRod);
     CHECK(Harness.Rig.SimJoints[0].TailPathCount == 3u);
     for (i32 Tick = 0; Tick < 20; ++Tick) {
         Harness.Tick();
@@ -1321,7 +1321,7 @@ TEST_CASE("SpringBone locked rods collide along their length and carry their col
     SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 2u);
     const anim::SpringBoneSimJoint& Rod = Harness.Rig.SimJoints[0];
-    REQUIRE(Rod.Locked);
+    REQUIRE(Rod.TurnsAsRod);
     REQUIRE(Rod.DrivenColliderCount == 1u);
     CHECK(Harness.Rig.DrivenColliders[Rod.DrivenColliderBegin] == 1u);
     CHECK(Rod.ColliderRefCount == 1u);

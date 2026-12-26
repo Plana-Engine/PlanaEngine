@@ -58,6 +58,8 @@ public:
     void RecordDestroyed(const World& SourceWorld, EntityId Entity);
     void RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name);
     void RecordDiscarded(const core::Uuid& EntityUuid);
+    // Drops what the entity's edits set to the value Saved, the scene as its file has it, holds already.
+    void ForgetUnchanged(const World& Saved, const core::Uuid& EntityUuid);
 
     [[nodiscard]] bool IsEmpty() const noexcept {
         return Entities.empty();
@@ -69,11 +71,8 @@ public:
         Entities.clear();
         NoteFilesWritten();
     }
-    // The edits of Earlier, taken back as one more change: the counts keep going up.
-    void GoBackTo(const SceneEditSet& Earlier) {
-        Entities = Earlier.Entities;
-        ++RecordCount;
-    }
+    // Gives each entity its earlier edits (empty ones for none) as one more change: the counts keep going up.
+    void GoBackTo(const std::map<core::Uuid, EntityEdits>& Earlier);
     void NoteFilesWritten() noexcept {
         ++FileRevision;
     }

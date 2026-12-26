@@ -162,7 +162,7 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CONTENT_DIR}"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,water.json,shore.json,wav,mp3,flac,mp4,mov,webm,mkv"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,water.json,shore.json,terrain.json,wav,mp3,flac,mp4,mov,webm,mkv"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the content of game project '${NAME}'"
         VERBATIM
@@ -275,9 +275,9 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
 endfunction()
 
 # Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances (.material.json),
-# rivers (.water.json), sea shores (.shore.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and videos
-# (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is the
-# file's own path, game://<path in content/>.
+# terrains (.terrain.json), rivers (.water.json), sea shores (.shore.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and
+# videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is
+# the file's own path, game://<path in content/>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
@@ -285,11 +285,13 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         "${CONTENT_DIR}/*.jpeg"
         "${CONTENT_DIR}/*.tga"
         "${CONTENT_DIR}/*.hdr"
+        "${CONTENT_DIR}/*.ies"
         "${CONTENT_DIR}/*.gltf"
         "${CONTENT_DIR}/*.glb"
         "${CONTENT_DIR}/*.vrm"
         "${CONTENT_DIR}/*.fbx"
         "${CONTENT_DIR}/*.material.json"
+        "${CONTENT_DIR}/*.terrain.json"
         "${CONTENT_DIR}/*.wav"
         "${CONTENT_DIR}/*.mp3"
         "${CONTENT_DIR}/*.flac"
@@ -298,6 +300,8 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         "${CONTENT_DIR}/*.webm"
         "${CONTENT_DIR}/*.mkv")
     list(FILTER _sources_rel EXCLUDE REGEX "^(local|cooked)/")
+    # These hold numbers for a .terrain.json, not colors.
+    list(FILTER _sources_rel EXCLUDE REGEX "\\.terrain\\.(heights|layers)\\.png$")
     if(NOT _sources_rel OR NOT TARGET plana_cooker)
         return()
     endif()
@@ -334,6 +338,10 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
             get_filename_component(_folder "${CONTENT_DIR}/${_rel}" DIRECTORY)
             file(GLOB_RECURSE _reads CONFIGURE_DEPENDS
                 "${_folder}/*.png" "${_folder}/*.jpg" "${_folder}/*.jpeg" "${_folder}/*.tga")
+        elseif(_rel MATCHES "\\.terrain\\.json$")
+            # The layers may be drawn after the first cook.
+            string(REGEX REPLACE "json$" "layers.png" _layers_rel "${_rel}")
+            file(GLOB _reads CONFIGURE_DEPENDS "${CONTENT_DIR}/${_layers_rel}")
         endif()
         plana_cook_asset(_stamps
             SOURCE "${CONTENT_DIR}/${_rel}"
@@ -501,6 +509,7 @@ function(plana_add_game_project)
     else()
         plana_record_build(${_executable} ${_executable})
     endif()
+    plana_link_while_running(${_executable})
 
     set(_content_dir "")
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")

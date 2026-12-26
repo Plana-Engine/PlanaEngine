@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -15,6 +16,7 @@
 #include "ContentBrowser.h"
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
+#include "EditorLayout.h"
 #include "EnvironmentMixerPanel.h"
 #include "HelpPanel.h"
 #include "OutlinerPanel.h"
@@ -45,6 +47,7 @@ const core::TypeDescriptor& EditorMenuItem::DescribeType() {
                                                        .Field("Text", &EditorMenuItem::Text)
                                                        .Field("Keys", &EditorMenuItem::Keys)
                                                        .Field("Checked", &EditorMenuItem::Checked)
+                                                       .Field("Disabled", &EditorMenuItem::Disabled)
                                                        .Field("GroupStart", &EditorMenuItem::GroupStart)
                                                        .Build();
     return Descriptor;
@@ -63,6 +66,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("HelpMenu", &EditorShellResource::HelpMenu)
             .Field("PlayOptionsMenu", &EditorShellResource::PlayOptionsMenu)
             .Field("SnapMenu", &EditorShellResource::SnapMenu)
+            .Field("SelectedMenu", &EditorShellResource::SelectedMenu)
+            .Field("ContentMenu", &EditorShellResource::ContentMenu)
             .Field("SaveKeys", &EditorShellResource::SaveKeys)
             .Field("UndoKeys", &EditorShellResource::UndoKeys)
             .Field("RedoKeys", &EditorShellResource::RedoKeys)
@@ -92,6 +97,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
+            .Field("StatusStyle", &EditorShellResource::StatusStyle)
             .Field("GitStatus", &EditorShellResource::GitStatus)
             .Field("GitCheckout", &EditorShellResource::GitCheckout)
             .Field("GitStatusStyle", &EditorShellResource::GitStatusStyle)
@@ -101,10 +107,17 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ViewportFrame", &EditorShellResource::ViewportFrame)
             .Field("HelpKeys", &EditorShellResource::HelpKeys)
             .Field("ReleaseKeys", &EditorShellResource::ReleaseKeys)
+            .Field("PauseKeys", &EditorShellResource::PauseKeys)
+            .Field("WindowLeft", &EditorShellResource::WindowLeft)
+            .Field("WindowTop", &EditorShellResource::WindowTop)
             .Field("ImmersiveKeys", &EditorShellResource::ImmersiveKeys)
             .Field("Immersive", &EditorShellResource::Immersive)
             .Field("BottomPanelShown", &EditorShellResource::BottomPanelShown)
             .Field("StatusButtonsShown", &EditorShellResource::StatusButtonsShown)
+            .Field("Dragged", &EditorShellResource::Dragged)
+            .Field("DraggedLeft", &EditorShellResource::DraggedLeft)
+            .Field("DraggedTop", &EditorShellResource::DraggedTop)
+            .Field("DraggedShown", &EditorShellResource::DraggedShown)
             .Field("FileProblems", &EditorShellResource::FileProblems)
             .Field("FileProblemsShown", &EditorShellResource::FileProblemsShown)
             .Build();
@@ -161,6 +174,21 @@ core::Result<core::Json> ReadShellScreen(const platform::VirtualFileSystem& Vfs)
     return Shell;
 }
 
+// Each panel a splitter resizes: its name and the length it changes.
+void EachSplitPanel(world::World& Shell, const std::function<void(const std::string&, ui::UiLength&)>& Visit) {
+    Shell.Each<ui::SplitterComponent, world::ChildOfComponent>(
+        [&](world::EntityId, const ui::SplitterComponent& Splitter, const world::ChildOfComponent& Child) {
+            const world::EntityId Panel = Shell.Resolve(Splitter.Target);
+            const auto* const Name = Shell.TryGet<world::NameComponent>(Panel);
+            const auto* const Row = Shell.TryGet<ui::NodeComponent>(Shell.Resolve(Child.Parent));
+            auto* const Node = Shell.TryGet<ui::NodeComponent>(Panel);
+            if (Name != nullptr && Row != nullptr && Node != nullptr) {
+                Visit(Name->Name, Row->FlexDirection == ui::UiFlexDirection::Row ? Node->Width : Node->Height);
+            }
+        }
+    );
+}
+
 }  // namespace
 
 struct EditorShell::Impl {
@@ -173,7 +201,19 @@ struct EditorShell::Impl {
     bool PointerPresent = false;
     core::Vec2 PixelsPerPoint{1.0f, 1.0f};
     bool TextEditing = false;
+    std::optional<std::string> Dragged;
     core::UiDrawList Empty;
+
+    // The component of the field being typed in.
+    template <typename ComponentType>
+    [[nodiscard]] const ComponentType* FindTyped() const {
+        if (Ui == nullptr || !TextEditing) {
+            return nullptr;
+        }
+        const world::World& Shell = Ui->GetWorld();
+        const world::EntityId Focused = Shell.Resolve(Shell.TryGetResource<ui::InputFocus>()->Focused);
+        return Focused.IsValid() ? Shell.TryGet<ComponentType>(Focused) : nullptr;
+    }
 };
 
 EditorShell::EditorShell()
@@ -255,6 +295,12 @@ void EditorShell::ReadPointer(const platform::InputFrame& Input) {
     Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * Self->PixelsPerPoint;
 }
 
+void EditorShell::LeavePointer() {
+    if (Self->Ui != nullptr) {
+        Self->Ui->HandleInput({});
+    }
+}
+
 std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::InputFrame& Input) {
     if (Self->Ui == nullptr) {
         return {};
@@ -277,10 +323,21 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
         Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
     }
     Self->TextEditing = Used.TextEditing;
+    Self->Dragged = Used.Dragged;
     if (Used.CopiedText.has_value()) {
         Window.SetClipboardText(*Used.CopiedText);
     }
     return Used.Actions;
+}
+
+const std::optional<std::string>& EditorShell::GetDragged() const noexcept {
+    return Self->Dragged;
+}
+
+f32 EditorShell::GetScale() const {
+    const auto* const Scale =
+        Self->Ui != nullptr ? std::as_const(Self->Ui->GetWorld()).TryGetResource<ui::UiScale>() : nullptr;
+    return Scale != nullptr ? Scale->Factor : 1.0f;
 }
 
 bool EditorShell::IsHeld(std::string_view Name) const {
@@ -297,14 +354,13 @@ bool EditorShell::IsEditingText() const noexcept {
 }
 
 bool EditorShell::HoldsText() const {
-    if (Self->Ui == nullptr || !Self->TextEditing) {
-        return false;
-    }
-    const world::World& Shell = Self->Ui->GetWorld();
-    const auto* const Focus = Shell.TryGetResource<ui::InputFocus>();
-    const auto* const Field =
-        Focus != nullptr ? Shell.TryGet<ui::TextInputComponent>(Shell.Resolve(Focus->Focused)) : nullptr;
+    const auto* const Field = Self->FindTyped<ui::TextInputComponent>();
     return Field != nullptr && !Field->Text.empty();
+}
+
+bool EditorShell::HasUndoneTyping() const {
+    const auto* const State = Self->FindTyped<ui::TextInputRuntimeComponent>();
+    return State != nullptr && !State->RedoStates.empty();
 }
 
 bool EditorShell::IsPointerOn(std::string_view Name) const {
@@ -335,10 +391,11 @@ void EditorShell::Update(f64 DeltaSec) {
     }
     ui::UiWorld& Ui = *Self->Ui;
     const core::Vec2 DisplayPixels = Self->Engine->GetDisplaySizePixels();
-    // One shell pixel is one display pixel at every window size.
+    // The shell is as large as the desktop's other programs at every window size.
     if (auto* Scale = Ui.GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
         Scale->ReferenceWidthPixels = std::max(DisplayPixels.x, 1.0f);
         Scale->ReferenceHeightPixels = std::max(DisplayPixels.y, 1.0f);
+        Scale->UserScale = Self->Engine->GetPlatform().GetDisplayScale();
     }
     if (!Ui.Update(
             ui::UiFrameOptions{
@@ -381,6 +438,27 @@ void EditorShell::EditText(std::string_view Name, std::optional<std::string> Tex
     if (Self->Ui != nullptr && !Self->Ui->EditText(Name, std::move(Text))) {
         PLANA_LOG_WARN("The Editor has no text field named '{}'", Name);
     }
+}
+
+namespace {
+
+[[nodiscard]] ui::TextInputComponent* FindField(ui::UiWorld* Ui, std::string_view Name) {
+    world::World* const Shell = Ui != nullptr ? &Ui->GetWorld() : nullptr;
+    const world::EntityId Field = Shell != nullptr ? Shell->FindEntityByName(Name) : world::EntityId{};
+    return Field.IsValid() ? Shell->TryGet<ui::TextInputComponent>(Field) : nullptr;
+}
+
+}  // namespace
+
+void EditorShell::AddFieldLine(std::string_view Name, std::string_view Line) {
+    if (ui::TextInputComponent* const Input = FindField(Self->Ui.get(), Name)) {
+        Input->Text += (Input->Text.empty() ? "" : "\n") + std::string(Line);
+    }
+}
+
+std::string EditorShell::GetFieldText(std::string_view Name) const {
+    const ui::TextInputComponent* const Input = FindField(Self->Ui.get(), Name);
+    return Input != nullptr ? Input->Text : std::string();
 }
 
 namespace {
@@ -514,6 +592,54 @@ void EditorShell::SelectPage(std::string_view Page) {
     if (Region == Shell.FindEntityByName(BottomPanelTabs)) {
         GetResource().BottomPanelShown = true;
     }
+}
+
+void EditorShell::SaveLayout(EditorLayout& Layout) const {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    Layout.PanelSizes.clear();
+    EachSplitPanel(Shell, [&Layout](const std::string& Name, const ui::UiLength& Size) {
+        if (Size.Kind == ui::UiLength::Unit::Px) {
+            Layout.PanelSizes.emplace(Name, Size.Value);
+        }
+    });
+    Layout.SelectedTabs.clear();
+    Shell.Each<ui::TabsComponent, world::NameComponent>(
+        [&Layout](world::EntityId, const ui::TabsComponent& Tabs, const world::NameComponent& Name) {
+            Layout.SelectedTabs.emplace(Name.Name, Tabs.Selected.GetText());
+        }
+    );
+    Layout.BottomPanelShown = Self->State.TryGetResource<EditorShellResource>()->BottomPanelShown;
+}
+
+void EditorShell::RestoreLayout(const EditorLayout& Layout) {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    EachSplitPanel(Shell, [&Layout](const std::string& Name, ui::UiLength& Size) {
+        if (const auto Kept = Layout.PanelSizes.find(Name); Kept != Layout.PanelSizes.end()) {
+            Size = ui::UiLength::Px(Kept->second);
+        }
+    });
+    // By the pages there are, so a tab that is gone leaves the starting one selected.
+    Shell.Each<ui::TabPageComponent, world::ChildOfComponent>(
+        [&](world::EntityId, const ui::TabPageComponent& Page, const world::ChildOfComponent& Child) {
+            const world::EntityId Region = Shell.Resolve(Child.Parent);
+            const auto* const Name = Shell.TryGet<world::NameComponent>(Region);
+            auto* const Tabs = Shell.TryGet<ui::TabsComponent>(Region);
+            if (Name == nullptr || Tabs == nullptr) {
+                return;
+            }
+            const auto Kept = Layout.SelectedTabs.find(Name->Name);
+            if (Kept != Layout.SelectedTabs.end() && Kept->second == Page.Name.GetText()) {
+                Tabs->Selected = Page.Name;
+            }
+        }
+    );
+    GetResource().BottomPanelShown = Layout.BottomPanelShown;
 }
 
 bool EditorShell::IsMenuOpen() const noexcept {

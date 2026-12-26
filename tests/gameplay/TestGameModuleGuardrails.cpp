@@ -85,7 +85,7 @@ TEST_CASE(
 
         void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
             Systems.Add(
-                world::SystemPlacement{
+                {
                     .Name = "custom_input_module.player_character_input",
                     .Stage = world::SystemStage::Input,
                 },
@@ -400,3 +400,12 @@ TEST_CASE("A game without jump, sprint and crouch actions still walks its charac
     CHECK(Move.MoveInput.y == 1.0f);
     CHECK_FALSE(Move.Crouch);
 }
+
+template <typename PlacementType>
+concept ChoosesPause = requires(PlacementType Placement) { Placement.InPause; };
+template <typename PlacementType>
+concept NarrowsWrites = requires(PlacementType Placement) { Placement.WritesOnly; };
+
+// A game system runs in a pause when it is added in that pause's state, and only there.
+static_assert(ChoosesPause<plana::world::SystemPlacement> && !ChoosesPause<plana::gameplay::GameSystemPlacement>);
+static_assert(NarrowsWrites<plana::world::SystemPlacement> && !NarrowsWrites<plana::gameplay::GameSystemPlacement>);

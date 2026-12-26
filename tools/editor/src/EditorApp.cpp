@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -149,6 +150,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
 
     KeepSelectionOfReloadedScene();
     Editor.Selection.ForgetDead(Editor.RuntimePtr->GetWorld());
+    Editor.ReportReturnedEdit();
     const bool HasFocus = Editor.RuntimePtr->GetPlatform().HasWindowFocus();
     if (const bool HadFocus = std::exchange(HadWindowFocus, HasFocus); HasFocus && !HadFocus) {
         PreferencesWindow.Read();
@@ -156,19 +158,34 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     AskAboutLeftoverEdits();
     UpdateHandoff();
     UpdateImports();
+    if (const std::optional<u32> Reloaded = Editor.RuntimePtr->TakeFullReloadCount()) {
+        const usize Problems = Editor.RuntimePtr->GetFileProblems().size();
+        Editor.ShowStatus(Editor.Translate(
+            Problems == 0u ? "editor.status.reloaded" : "editor.status.reloaded_problems",
+            {{"count", *Reloaded}, {"problems", Problems}}
+        ));
+    }
     if (Editor.RuntimePtr->GetPlatform().TakeCloseRequest()) {
-        AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
-            Editor.RuntimePtr->GetPlatform().RequestQuit();
-        });
+        AskToQuit();
     }
     RunActions(std::exchange(PendingShellActions, {}));
     if (!PointerDown) {
         EndPointerDrag();
         PointerDragCancelled = false;
         Timeline.EndDrag();
+        const u64 Edits = Editor.RuntimePtr->GetSceneEdits().GetRecordCount();
+        render::Renderer* const Renderer = Editor.RuntimePtr->TryGetRenderer();
+        if (std::exchange(EditsInReflections, Edits) != Edits && Renderer != nullptr) {
+            Renderer->RecaptureReflectionProbes();
+        }
     }
     UpdateRecording();
     UpdateShellState(FrameContext.FrameDeltaSec);
+    NextLayoutCheckInSec -= FrameContext.FrameDeltaSec;
+    if (NextLayoutCheckInSec <= 0.0) {
+        NextLayoutCheckInSec = 1.0;
+        RememberLayout();
+    }
     const bool BottomShown = Editor.Shell.GetResource().BottomPanelShown;
     const core::StringId BottomTab = Editor.Shell.GetSelectedTab("tools");
     if (BottomShown && BottomTab == "output_log"_id) {
@@ -187,9 +204,11 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
         const EditorShortcut& Shortcut = EditorShortcuts[Row];
         const KeyChord Chord = Editor.Preferences.Keys.GetChord(Row);
-        const bool Typed = Typing && IsTextFieldChord(Chord, Editor.Shell.HoldsText());
-        const bool Allowed = !Capturing && !Typed && !MenuTakesKeys && (!Dialog.IsOpen() || Shortcut.InDialog) &&
-            (!GamePlaysWithInput || Shortcut.WhileGameHasInput) && !(Flying && IsPlainChord(Chord));
+        const bool Typed = Typing && IsTextFieldChord(Chord, Editor.Shell.HoldsText(), Editor.Shell.HasUndoneTyping());
+        const bool Behind = Editor.OpenWindow != EditorWindow::None && ActsOnScene(Shortcut.Command);
+        const bool Allowed = !Capturing && !Typed && !Behind && !MenuTakesKeys &&
+            (!Dialog.IsOpen() || Shortcut.InDialog) && (!GamePlaysWithInput || Shortcut.WhileGameHasInput) &&
+            !(Flying && IsPlainChord(Chord));
         const bool Fired = Shortcut.Repeat ? ShortcutRepeats[Row].Fires(Keys, Chord, FrameContext.FrameDeltaSec)
                                            : WasChordPressed(Keys, Chord);
         if (Allowed && Fired && !IsForPickedFile(Shortcut.Command)) {
@@ -209,7 +228,8 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     Editor.Shell.GetResource().Immersive = Immersive;
     // The conversation and the Output Log follow new rows while they are scrolled to their end.
     const bool ChatRowToggled = ChatPanel != nullptr && ChatPanel->TakeRowToggled();
-    const bool ChatAtEnd = !ChatRowToggled && Editor.Shell.IsScrolledToEnd("chat_rows");
+    const bool ChatJumps = ChatPanel != nullptr && ChatPanel->TakeScrollToEnd();
+    const bool ChatAtEnd = ChatJumps || (!ChatRowToggled && Editor.Shell.IsScrolledToEnd("chat_rows"));
     const bool LogAtEnd = Editor.Shell.IsScrolledToEnd("output_log_rows");
     Editor.Shell.Update(FrameContext.FrameDeltaSec);
     if (ChatAtEnd) {
@@ -226,7 +246,41 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         Renderer->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
     }
     ++BuiltFrames;
-    Editor.Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
+    KeepUnsavedEdits(std::chrono::steady_clock::now());
+    RestInBackground();
+}
+
+void EditorSession::ImplState::RestInBackground() {
+    constexpr std::chrono::seconds ActiveTime{10};
+    constexpr std::chrono::milliseconds Rest{50};
+    const auto Now = std::chrono::steady_clock::now();
+    const u64 CommandsRun = Editor.Commands->GetCommandsRun();
+    const bool AiWorks = ChatPanel != nullptr && ChatPanel->IsBusy();
+    if (HadWindowFocus || CurrentPlayState() == EditorPlayState::Playing || AiWorks || IsRecording() ||
+        std::exchange(CommandsRunWhenActive, CommandsRun) != CommandsRun) {
+        ActiveAt = Now;
+    }
+    if (Now - ActiveAt > ActiveTime) {
+        std::this_thread::sleep_for(Rest);
+    }
+}
+
+// A window that opened another file keeps that one's edits under its own name, so they come back with it.
+void EditorSession::ImplState::KeepUnsavedEdits(std::chrono::steady_clock::time_point Now) {
+    agent::UnsavedEditsFile& UnsavedEdits = Editor.Commands->GetUnsavedEditsFile();
+    if (UnsavedEditsDirectory.has_value()) {
+        std::filesystem::path OwnFile =
+            GetUnsavedEditsPath(*UnsavedEditsDirectory, GetUnsavedEditsGame(), *Editor.RuntimePtr);
+        if (!UnsavedEdits.GetFile().empty() && OwnFile != UnsavedEdits.GetFile()) {
+            UnsavedEdits.Close();
+            UnsavedEdits.Open(std::move(OwnFile));
+        }
+    }
+    Editor.Commands->KeepUnsavedEdits(Now);
+}
+
+std::string_view EditorSession::ImplState::GetUnsavedEditsGame() const {
+    return GetActiveGameName().empty() ? std::string_view("engine") : std::string_view(GetActiveGameName());
 }
 
 AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
@@ -259,24 +313,30 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     }
     // Before the ticks, so an edit that makes one crash is already kept.
     const auto Now = std::chrono::steady_clock::now();
-    Editor.Commands->KeepUnsavedEdits(Now);
+    KeepUnsavedEdits(Now);
     Relaunch.Update(Editor.RuntimePtr->GetLoadedScenePath(), Now);
     // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
     // and shortcuts run with the frame's UI (OnBeforeRender).
     MenuTakesKeys = Editor.Shell.IsMenuOpen();
     if (MenuTakesKeys) {
         // The shell closes the menu or picks its row.
+    } else if (
+        PointerDragging &&
+        (Frame.Input.WasKeyPressed(platform::KeyCode::Escape) ||
+         Frame.Input.WasKeyPressed(platform::KeyCode::MouseRight))
+    ) {
+        TakeBackEdit("edit_undo", "editor.item.undo");
     } else if (Dialog.IsOpen()) {
         // Escape cancels the dialog and Enter confirms it, unless Enter ends typing in its field (which asks for
         // the field's action itself).
-        if (Frame.Input.WasKeyPressed(platform::KeyCode::Escape)) {
+        if (WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_cancel"_id});
         } else if (
             WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Enter}) && !Editor.Shell.IsEditingText()
         ) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
         }
-        Dialog.MovePick(Frame.Input);
+        Dialog.MovePick(Frame.Input, Frame.FrameDeltaSec);
     } else if (EntityLinks.IsWaitingForClick() && Frame.Input.WasKeyPressed(platform::KeyCode::Escape)) {
         EntityLinks.StopWaiting();
     } else if (
@@ -285,6 +345,11 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
     ) {
         PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.window_close"_id});
+    } else if (
+        Editor.OpenWindow == EditorWindow::None && !GameHasInput() && !Editor.Shell.IsEditingText() && !Immersive &&
+        WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
+    ) {
+        PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.deselect"_id});
     }
     Editor.Shell.ReadPointer(Frame.Input);
     if (!Immersive) {
@@ -292,6 +357,18 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
     }
     PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
+    if (Frame.Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+        PressKeys.KeysDown = Frame.Input.KeysDown;
+        PressedOnKeys = Editor.Shell.IsPointerOn("value_keys");
+        PressedOnOutliner = Editor.Shell.IsPointerOn("page_outliner");
+    }
+    if (Frame.Input.WasKeyPressed(platform::KeyCode::MouseRight)) {
+        PressKeys.KeysDown = Frame.Input.KeysDown;
+    }
+    if (PressedOnOutliner && !Effect.IsOpen() && !MenuTakesKeys && !Dialog.IsOpen() && !GameHasInput() &&
+        Editor.OpenWindow == EditorWindow::None && !Editor.Shell.IsEditingText()) {
+        Outliner.WalkRows(Frame.Input, Frame.FrameDeltaSec);
+    }
     if (Frame.Input.WasKeyPressed(platform::KeyCode::MouseLeft) && !Editor.Shell.IsPointerOn("page_content_browser")) {
         ContentBrowser->ForgetPick();
     }
@@ -313,6 +390,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     }
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || Dialog.IsOpen() || EditorChordHeld;
     Editor.RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
+    Editor.RuntimePtr->SetMouseLockedWithoutClick(GameHasInput());
     Editor.RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
     Editor.RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
     MarkUndrawnEntities(Editor.RuntimePtr->GetWorld(), ListMarkedEntities(), Editor.RuntimePtr->FindOpenPrefabRoot());
@@ -349,8 +427,9 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->Editor.RuntimePtr = &TargetRuntime;
     TargetRuntime.GetPlatform().SetCloseAsks(true);
     Impl->PauseIfEditorStart();
-    ShowDefaultEditorGuides(TargetRuntime);
+    ShowEditorGuides(TargetRuntime, true, true);
     Impl->PreferencesWindow.Start(platform::Utf8ToPath(Config.PreferencesFile), Config.OsLanguages);
+    Impl->RestoreLayout();
 
     const std::filesystem::path PreferredChatDirectory = Config.AiChatStateDirectory.empty()
         ? GetDefaultAiChatStateDirectory()
@@ -374,23 +453,23 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.AiAgents,
         Config.GameLibrary,
         Config.CrashedProcess,
+        Config.StoppedRestartedProcess,
         Impl->Editor.Shell
     );
     // After the chat, which goes on in the scene the Editor restarted in.
     if (Config.KeepUnsavedEdits) {
         agent::UnsavedEditsFile& UnsavedEdits = Commands.GetUnsavedEditsFile();
-        const std::string_view Game =
-            Impl->GetActiveGameName().empty() ? std::string_view("engine") : Impl->GetActiveGameName();
+        const std::string_view Game = Impl->GetUnsavedEditsGame();
         const std::filesystem::path OwnFile = GetUnsavedEditsPath(ChatDirectory, Game, TargetRuntime);
         UnsavedEdits.Open(OwnFile);
+        Impl->UnsavedEditsDirectory = ChatDirectory;
         if (Impl->ChatPanel->WentOnAfterRestart()) {
             UnsavedEdits.TakeLeftoverAsLive();
         } else if (!Config.CrashedProcess.has_value() && !TargetRuntime.IsPreviewStageShown()) {
             // After a crash the other Editors start again by themselves, each with its own edits.
             OfferEditsOfOtherEditors(UnsavedEdits, PreferredChatDirectory, OwnFile);
             if (const std::string Paths = ListWaitingWindowEdits(ChatDirectory, Game, TargetRuntime); !Paths.empty()) {
-                Impl->Editor.StatusBanner =
-                    Impl->Editor.Translate("editor.status.window_edits_wait", {{"paths", Paths}});
+                Impl->Editor.ShowStatus(Impl->Editor.Translate("editor.status.window_edits_wait", {{"paths", Paths}}));
                 PLANA_LOG_WARN("Unsaved edits of a window that crashed wait in {}", Paths);
             }
         }
@@ -413,7 +492,11 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Commands,
         Impl->Editor.Shell,
         Impl->UiLinearSampler,
-        Config.EditorExecutablePath
+        Config.EditorExecutablePath,
+        Impl->Layout.EngineContentShown,
+        [this](const std::string& Path) {
+            Impl->PickScene(Path);
+        }
     );
     Impl->Dialog.StartPictures(Impl->UiLinearSampler, Config.EditorExecutablePath);
 
@@ -448,6 +531,7 @@ void EditorSession::Shutdown() {
 
     Impl->Relaunch.Stop();
     Impl->EndPointerDrag();
+    Impl->RememberLayout();
     Impl->Editor.Commands->SetPersonPresent(false);
     Impl->Editor.Commands->GetUnsavedEditsFile().Close();
     if (Impl->ChatPanel != nullptr) {
@@ -559,6 +643,21 @@ bool EditorSession::IsViewportFocused() const noexcept {
     return Impl && Impl->ViewportFocused;
 }
 
+std::string EditorSession::GetStatusText() const {
+    return Impl ? Impl->Editor.Shell.GetResource().Status : std::string();
+}
+
+void EditorSession::ShowOutcome(const core::Result<std::string>& Outcome) {
+    if (!Impl || !Impl->Initialized) {
+        return;
+    }
+    if (Outcome) {
+        Impl->Editor.ShowStatus(*Outcome);
+    } else {
+        Impl->Editor.ShowError(Outcome.error().Message);
+    }
+}
+
 std::optional<ui::UiNodeRect> EditorSession::FindShellNode(std::string_view Name) const {
     return Impl ? Impl->Editor.Shell.FindNode(Name) : std::nullopt;
 }
@@ -610,6 +709,10 @@ void EditorSession::BringContentBrowserToFront() noexcept {
 
 bool EditorSession::IsContentBrowserShown() const noexcept {
     return Impl && Impl->ContentBrowser != nullptr && Impl->ContentBrowser->IsShowingContents();
+}
+
+bool EditorSession::HasListedContentFiles() const noexcept {
+    return Impl && Impl->ContentBrowser != nullptr && Impl->ContentBrowser->HasListedFiles();
 }
 
 bool EditorSession::IsAiChatConnected() const noexcept {

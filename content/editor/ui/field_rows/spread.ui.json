@@ -167,6 +167,7 @@
           "style": "row"
         },
         "Slider": {
+          "endless": true,
           "max": 1,
           "min": 0,
           "style": "editor_slider"
@@ -215,6 +216,7 @@
         },
         "TextInput": {
           "max_characters": 4096,
+          "select_on_click": true,
           "style": "editor_field"
         },
         "UiAction": {
@@ -278,6 +280,7 @@
         },
         "TextInput": {
           "max_characters": 4096,
+          "select_on_click": true,
           "style": "editor_field"
         },
         "UiAction": {

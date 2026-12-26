@@ -35,19 +35,6 @@ void Renderer::ImplState::SetUpFrameView(FrameState& F) {
     F.CameraPlanes = ExtractFrustumPlanesZo(F.UnjitteredViewProj);
     F.PreviousCameraOrigin =
         CameraHistory.HasPreviousCamera ? CameraHistory.PreviousCameraOrigin : F.Camera.WorldOrigin;
-}
-
-void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
-    LastStats = RenderFrameStats{};
-    LastStats.LocalLights = LightClusters.LastClusterStats.LightCount;
-    LastStats.LightClustersNonEmpty = LightClusters.LastClusterStats.NonEmptyClusters;
-    LastStats.MaxLightsPerCluster = LightClusters.LastClusterStats.MaxLightsPerCluster;
-    LastStats.AverageLightsPerCluster = LightClusters.LastClusterStats.AverageLightsPerNonEmptyCluster;
-    Graph.Reset();
-
-    F.ViewportColor = ViewportCompositionMode ? &Targets.ViewportColor : &Targets.SceneColor;
-    F.ViewportDepth = ViewportCompositionMode ? &Targets.ViewportDepth : &Targets.SceneDepth;
-    F.ResolvedHdr = &Targets.HdrSceneColor;
 
     F.PostConfig = ActiveScene.PostProcess;
     F.RawVisualizationMode = IsRawVisualizationMode(F.PostConfig.VisualizationMode);
@@ -58,9 +45,23 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
         F.PostConfig.ColorGrading.Enabled = false;
         F.PostConfig.ToneMapper = ToneMapOperator::Neutral;
     }
+}
+
+void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
+    LastStats = RenderFrameStats{};
+    LastStats.LocalLights = LightClusters.LastClusterStats.LightCount;
+    LastStats.LightClustersNonEmpty = LightClusters.LastClusterStats.NonEmptyClusters;
+    LastStats.MaxLightsPerCluster = LightClusters.LastClusterStats.MaxLightsPerCluster;
+    LastStats.AverageLightsPerCluster = LightClusters.LastClusterStats.AverageLightsPerNonEmptyCluster;
+    Graph.Reset();
+
+    F.ViewportColor = ViewportCompositionMode ? &Targets.ViewportColor : &Targets.WindowColor;
+    F.ViewportDepth = ViewportCompositionMode ? &Targets.ViewportDepth : &Targets.WindowDepth;
+    F.ResolvedHdr = &Targets.HdrSceneColor;
 
     LastStats.InstancesSubmitted = F.PbrInstanceCount;
     LastStats.TrianglesSubmitted = F.TotalPbrTriangles;
+    LastStats.MeshCopies = F.MeshCopiesDrawn;
     LastStats.ShadowCascadesRendered = F.ActiveCascadeCount;
     LastStats.UploadedAssetBytes = AssetCache.GetLastFrameUploadedBytes();
     LastStats.ToonInstances = F.ToonInstanceCount;
@@ -74,6 +75,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddWaterRipplePasses(F);
     AddCullPasses(F);
     AddShadowPasses(F);
+    AddSkyCoverPass(F);
     AddRayScenePass();
     AddProbeGiPasses(F);
     AddReflectionProbeCapturePasses(F);
@@ -99,6 +101,7 @@ void Renderer::ImplState::AddImagePasses(FrameState& F) {
     AddVolumetricFogPasses(F);
     AddFogAndAirPass(F);
     AddTransparentAndParticlePasses(F);
+    AddPrecipitationPasses(F);
     AddTaaPass(F);
     AddDepthOfFieldPass(F);
     AddMotionBlurPass(F);
@@ -118,7 +121,7 @@ void Renderer::ImplState::AddImagePasses(FrameState& F) {
 
 void Renderer::ImplState::AddOutputPasses(const FrameState& F) {
     if (F.DoCapture) {
-        GraphTexture* const Captured = F.CaptureViewport ? &Targets.ViewportColor : &Targets.SceneColor;
+        GraphTexture* const Captured = F.CaptureViewport ? &Targets.ViewportColor : &Targets.WindowColor;
         Graph.AddPass(
             "OffscreenReadbackPass",
             [&](RenderGraph::PassBuilder& Builder) {
@@ -135,11 +138,11 @@ void Renderer::ImplState::AddOutputPasses(const FrameState& F) {
         Graph.AddPass(
             "SwapchainPresentBlitPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(Targets.SceneColor, rhi::ResourceState::TransferSource);
+                Builder.ReadTexture(Targets.WindowColor, rhi::ResourceState::TransferSource);
                 Builder.MarkSideEffect();
             },
             [this](rhi::CommandList& PassCommand) {
-                PassCommand.BlitToSwapchain(Targets.SceneColor.GetHandle());
+                PassCommand.BlitToSwapchain(Targets.WindowColor.GetHandle());
             }
         );
     }
@@ -148,7 +151,7 @@ void Renderer::ImplState::AddOutputPasses(const FrameState& F) {
         Graph.AddPass(
             "KeepSceneColorPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(Targets.SceneColor);
+                Builder.ReadTexture(Targets.WindowColor);
                 Builder.MarkSideEffect();
             },
             [](rhi::CommandList&) {}

@@ -50,11 +50,11 @@ TEST_CASE(
     CHECK_FALSE(LeaderRun->ShowsLeaderPose);
     CHECK(FollowerRun->ShowsLeaderPose);
     CHECK(LeaderRun->Avatar != nullptr);
-    REQUIRE_FALSE(LeaderRun->SkinningMatrices.empty());
+    REQUIRE_FALSE(LeaderRun->SkinningMatrices.Get().empty());
     CHECK(anim::FindPoseOwner(World, Follower) == Leader);
-    CHECK(anim::FindSkinningPalette(World, Follower).data() == LeaderRun->SkinningMatrices.data());
+    CHECK(anim::FindSkinningPalette(World, Follower).data() == LeaderRun->SkinningMatrices.Get().data());
     CHECK(anim::FindEntityAvatar(World, Follower) == LeaderRun->Avatar.get());
-    CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == LeaderRun->SkinningMatrices.size());
+    CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == LeaderRun->SkinningMatrices.Get().size());
     CHECK(Animation.Inspect(World)["tracked_entities"] == 3ULL);
 
     World.AddOrReplace<anim::LeaderPoseComponent>(Extra).Leader = World.MakeRef(Follower);

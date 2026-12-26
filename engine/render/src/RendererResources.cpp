@@ -71,7 +71,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     DestroyScreenReflectionTargets();
     DestroyBloomChain(Targets.BloomChain);
     DestroyBloomChain(Targets.DiffusionChain);
-    Targets.TaaHistoryValid = false;
+    Targets.TaaHistoryFrames = 0;
     CameraHistory.HasPreviousCamera = false;
 
     bool AllCreated = Targets.ViewportColor.Create(
@@ -99,8 +99,8 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
     Create(Targets.TracedSunVisibility, rhi::Format::RG8Unorm, NearestClampSampler, "TracedSunVisibilityTarget");
     Create(Targets.SunVisibility, rhi::Format::R8Unorm, NearestClampSampler, "SunVisibilityTarget");
-    for (GraphTexture& Traced : Targets.TracedPanelVisibility) {
-        Create(Traced, rhi::Format::RGBA8Unorm, NearestClampSampler, "TracedPanelVisibilityTarget");
+    for (GraphTexture& Traced : Targets.TracedPanelBlocked) {
+        Create(Traced, rhi::Format::RGBA8Unorm, NearestClampSampler, "TracedPanelBlockedTarget");
     }
     for (GraphTexture& Filtered : Targets.PanelVisibility) {
         Create(Filtered, rhi::Format::RGBA8Unorm, NearestClampSampler, "PanelVisibilityTarget");
@@ -133,17 +133,17 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
     if (NewWidth == 0 || NewHeight == 0) {
         return false;
     }
-    if (Targets.SceneColor.IsValid() && TargetWidth == NewWidth && TargetHeight == NewHeight) {
+    if (Targets.WindowColor.IsValid() && TargetWidth == NewWidth && TargetHeight == NewHeight) {
         return true;
     }
 
     RhiDevice.WaitIdle();
-    const bool SceneColorCreated = Targets.SceneColor.Create(
+    const bool WindowColorCreated = Targets.WindowColor.Create(
         RhiDevice,
         CopyableColorTargetDescription(NewWidth, NewHeight, "SceneColorTarget"),
         LinearClampSampler
     );
-    const bool SceneDepthCreated = Targets.SceneDepth.Create(
+    const bool WindowDepthCreated = Targets.WindowDepth.Create(
         RhiDevice,
         ScreenTargetDescription(NewWidth, NewHeight, rhi::Format::D32Float, "SceneDepthTarget"),
         NearestClampSampler
@@ -171,7 +171,7 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
         return false;
     }
 
-    return SceneColorCreated && SceneDepthCreated && ReadbackCreated;
+    return WindowColorCreated && WindowDepthCreated && ReadbackCreated;
 }
 
 bool Renderer::ImplState::EnsureStorageBuffer(

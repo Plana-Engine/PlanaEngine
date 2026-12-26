@@ -34,7 +34,7 @@ void RemapEntityLinks(
     core::Json& Value,
     const World& Source,
     const std::map<std::string, std::string, std::less<>>& Renamed,
-    std::string& OutOutside
+    core::Uuid& OutOutside
 ) {
     if (Value.IsArray()) {
         for (core::Json& Child : Value.Elements()) {
@@ -57,9 +57,15 @@ void RemapEntityLinks(
     }
     if (const auto Found = Renamed.find(*Text); Found != Renamed.end()) {
         Value = Found->second;
-    } else if (OutOutside.empty() && Source.FindEntityByUuid(*Id).IsValid()) {
-        OutOutside = *Text;
+    } else if (!OutOutside.IsValid() && Source.FindEntityByUuid(*Id).IsValid()) {
+        OutOutside = *Id;
     }
+}
+
+// The name a person sees, or the uuid of an entity without one.
+[[nodiscard]] std::string LabelOf(const World& Source, const core::Uuid& Id) {
+    const auto* const Name = Source.TryGet<NameComponent>(Source.FindEntityByUuid(Id));
+    return std::format("'{}'", Name != nullptr && !Name->Name.empty() ? Name->Name : Id.ToString());
 }
 
 std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
@@ -316,8 +322,9 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 std::format(
-                    "entity {} belongs to a prefab instance; prefabs cannot hold other prefabs yet",
-                    Id.ToString()
+                    "{} belongs to a prefab instance, and a prefab cannot hold another one yet: unpack the instance "
+                    "first (prefab_unpack)",
+                    LabelOf(Source, Id)
                 )
             );
         }
@@ -332,19 +339,20 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
                                                 : core::Json::MakeObject();
         if (Entity == Root) {
             Kept.Erase("ChildOf");
-            if (Kept.Contains("Transform")) {
-                Kept["Transform"] = core::Json::MakeObject();
+            // A new instance has the size and direction this one was given; each stands where it is put.
+            if (core::Json* const Transform = Kept.Find("Transform")) {
+                Transform->Erase("position");
             }
         }
-        std::string Outside;
+        core::Uuid Outside;
         RemapEntityLinks(Kept, Source, Renamed, Outside);
-        if (!Outside.empty()) {
+        if (Outside.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "entity {} refers to entity {} outside the selection; a prefab can only link inside itself",
-                    Source.GetUuid(Entity).ToString(),
-                    Outside
+                    "{} refers to {} outside the selection; a prefab can only link inside itself",
+                    LabelOf(Source, Source.GetUuid(Entity)),
+                    LabelOf(Source, Outside)
                 )
             );
         }
@@ -364,6 +372,7 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
     if (!Source.GetRequiredGameModule().empty()) {
         Prefab["required_game_module"] = Source.GetRequiredGameModule();
     }
+    SceneSerializer::DropDefaultFields(Source, Prefab);
     return Prefab;
 }
 
@@ -429,6 +438,15 @@ std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, Enti
     return Info;
 }
 
+void RecordDestroyedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed) {
+    const std::optional<PrefabInstanceInfo> Instance = FindPrefabInstanceOf(Source, Entity);
+    if (Instance.has_value() && Instance->Root != Entity && std::ranges::contains(Removed, Instance->Root)) {
+        Edits.RecordDiscarded(Source.GetUuid(Entity));
+    } else {
+        Edits.RecordDestroyed(Source, Entity);
+    }
+}
+
 bool IsPrefabInstanceMember(const World& Source, EntityId Entity) {
     const std::optional<PrefabInstanceInfo> Instance = FindPrefabInstanceOf(Source, Entity);
     return Instance.has_value() && Instance->Root != Entity;
@@ -475,8 +493,8 @@ core::Result<void> CheckPartStaysInInstance(
     return core::Fail(
         core::ErrorCode::Refused,
         std::format(
-            "entity {} is a part of an instance of '{}', which every instance shares: {}",
-            Source.GetUuid(Part).ToString(),
+            "{} is a part of an instance of '{}', which every instance shares: {}",
+            LabelOf(Source, Source.GetUuid(Part)),
             Instance->Prefab.GetPath(),
             Problem
         )
@@ -512,9 +530,9 @@ core::Result<void> CheckPartsCanGo(const World& Source, std::span<const EntityId
                 return core::Fail(
                     core::ErrorCode::Refused,
                     std::format(
-                        "entity {} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
+                        "{} is a part of an instance of '{}', and {} of its part '{}' still names it; clear "
                         "that first",
-                        PartText,
+                        LabelOf(Source, Source.GetUuid(Part)),
                         Instance->Prefab.GetPath(),
                         Link,
                         Whole.StringOr("name")
@@ -526,61 +544,110 @@ core::Result<void> CheckPartsCanGo(const World& Source, std::span<const EntityId
     return {};
 }
 
-core::Result<EntityCopies> DuplicateEntities(World& Target, std::span<const EntityId> Roots) {
-    std::vector<EntityId> Originals;
+core::Result<core::Json> CopyEntities(const World& Source, std::span<const EntityId> Roots) {
+    std::unordered_set<u64> Listed;
+    core::Json Entities = core::Json::MakeArray();
     for (const EntityId Root : Roots) {
-        if (IsPrefabInstanceMember(Target, Root)) {
+        if (IsPrefabInstanceMember(Source, Root)) {
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 "this entity is a part of a prefab instance; duplicate the instance's root, or add the part to the "
                 "prefab"
             );
         }
-        std::ranges::copy(Target.CollectWithDescendants(Root), std::back_inserter(Originals));
-    }
-    std::unordered_set<u64> Listed;
-    if (!std::ranges::all_of(Originals, [&Listed](EntityId Original) {
-            return Listed.insert(Original.Pack64()).second;
-        })) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "an entity to duplicate is under another one of them, which copies it already"
-        );
-    }
-    std::map<std::string, std::string, std::less<>> Renamed;
-    for (const EntityId Original : Originals) {
-        const core::Uuid Id = Target.GetUuid(Original);
-        const core::Uuid CopyId = core::Uuid::NewRandom();
-        const bool Added = Renamed.try_emplace(Id.ToString(), CopyId.ToString()).second;
-        const auto* const Prefab = std::as_const(Target).TryGet<PrefabComponent>(Original);
-        const std::shared_ptr<const PrefabTemplate> Template =
-            Added && Prefab != nullptr ? Target.GetPrefabs().Find(Prefab->Path) : nullptr;
-        if (Template == nullptr) {
-            continue;
-        }
-        for (const PrefabEntity& Entity : Template->Entities | std::views::drop(1)) {
-            Renamed.emplace(
-                MakePrefabInstanceUuid(Id, *Template, Entity.LocalUuid).ToString(),
-                MakePrefabInstanceUuid(CopyId, *Template, Entity.LocalUuid).ToString()
+        for (const EntityId Original : Source.CollectWithDescendants(Root)) {
+            if (!Listed.insert(Original.Pack64()).second) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    "an entity to duplicate is under another one of them, which copies it already"
+                );
+            }
+            core::Json Whole = Source.SerializeEntity(Original, core::FieldFilter::Saved);
+            const core::Json* const Components = Whole.Find("components");
+            Entities.PushBack(
+                core::Json{
+                    {"uuid", Source.GetUuid(Original).ToString()},
+                    {"name", Whole.StringOr("name")},
+                    {"root", Original == Root},
+                    {"components", Components != nullptr ? *Components : core::Json::MakeObject()},
+                }
             );
         }
     }
+    return core::Json{{"entities", std::move(Entities)}};
+}
+
+core::Result<EntityCopies> PasteEntities(World& Target, const core::Json& Copied, EntityId ParentOfOrphans) {
+    std::map<std::string, std::string, std::less<>> Renamed;
+    std::set<core::Uuid> Listed;
+    for (const core::Json& Entity : Copied["entities"].Elements()) {
+        const std::string Text = Entity.StringOr("uuid");
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Text);
+        if (!Id.has_value() || !Entity["components"].IsObject()) {
+            return core::Fail(core::ErrorCode::InvalidData, "a copied entity has no uuid or no components");
+        }
+        if (!Listed.insert(*Id).second) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("the entity '{}' is copied twice", Text));
+        }
+        const core::Uuid CopyId = core::Uuid::NewRandom();
+        const auto [Place, Added] = Renamed.try_emplace(Id->ToString(), CopyId.ToString());
+        // The copy may write its UUIDs in upper case, and its links in the same way.
+        const std::string NewText = Place->second;
+        Renamed.try_emplace(Text, NewText);
+        const std::string Prefab = Entity["components"]["Prefab"].StringOr("path");
+        const std::shared_ptr<const PrefabTemplate> Template =
+            Added && !Prefab.empty() ? Target.GetPrefabs().Find(core::PrefabPath(core::PathText(Prefab))) : nullptr;
+        if (Template == nullptr) {
+            continue;
+        }
+        for (const PrefabEntity& Part : Template->Entities | std::views::drop(1)) {
+            Renamed.emplace(
+                MakePrefabInstanceUuid(*Id, *Template, Part.LocalUuid).ToString(),
+                MakePrefabInstanceUuid(CopyId, *Template, Part.LocalUuid).ToString()
+            );
+        }
+    }
+    if (Renamed.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "there are no entities to paste");
+    }
+    std::unordered_set<std::string> NewUuids;
+    for (const auto& [Original, Copy] : Renamed) {
+        NewUuids.insert(Copy);
+    }
 
     EntityCopies Copies;
-    for (const EntityId Original : Originals) {
-        const core::Json Whole = Target.SerializeEntity(Original, core::FieldFilter::Saved);
-        const core::Json* const Found = Whole.Find("components");
-        core::Json Components = Found != nullptr ? *Found : core::Json::MakeObject();
+    for (const core::Json& Entity : Copied["entities"].Elements()) {
+        core::Json Components = Entity["components"];
         // In this order: a link inside the copy leads to the copy, also when the game spawned the original.
         RenameStrings(Components, Renamed);
         SceneSerializer::ClearRuntimeLinks(Target, Components);
-        const std::string& CopyText = Renamed.at(Target.GetUuid(Original).ToString());
+        // Copied from another scene, or deleted since.
+        bool ParentIsGone = false;
+        ForEachEntityLink(Target, Components, [&](std::string_view Component, std::string_view, core::Json& Slot) {
+            const std::string* const Text = Slot.AsString();
+            const core::Uuid Linked = Text != nullptr ? core::Uuid::Parse(*Text).value_or(core::Uuid{}) : core::Uuid{};
+            if (Linked.IsValid() && !NewUuids.contains(Linked.ToString()) &&
+                !Target.IsAlive(Target.FindEntityByUuid(Linked))) {
+                Slot = core::Uuid{}.ToString();
+                ParentIsGone = ParentIsGone || Component == "ChildOf";
+            }
+        });
+        const bool IsRoot = Entity["root"].AsBool().value_or(false);
+        if (ParentIsGone) {
+            Components.Erase("ChildOf");
+        }
+        if (IsRoot && !Components.Contains("ChildOf") && Target.IsAlive(ParentOfOrphans)) {
+            Components["ChildOf"] = core::Json{{"parent", Target.GetUuid(ParentOfOrphans).ToString()}};
+        }
+        const std::string& CopyText = Renamed.at(Entity.StringOr("uuid"));
         const std::optional<core::Uuid> CopyId = core::Uuid::Parse(CopyText);
         if (!CopyId.has_value()) {
             return core::Fail(core::ErrorCode::Internal, std::format("'{}' is not a uuid", CopyText));
         }
-        Copies.All.push_back(Target.SpawnWithUuid(Whole.StringOr("name"), *CopyId));
-        if (std::ranges::contains(Roots, Original)) {
+        // The parts under a root go by the root's name, so only the root needs one of its own.
+        const std::string Name = Entity.StringOr("name");
+        Copies.All.push_back(Target.SpawnWithUuid(IsRoot ? Target.MakeUniqueName(Name) : Name, *CopyId));
+        if (IsRoot) {
             Copies.Roots.push_back(Copies.All.back());
         }
         if (core::Result<void> Applied =
@@ -594,6 +661,14 @@ core::Result<EntityCopies> DuplicateEntities(World& Target, std::span<const Enti
     }
     Target.SyncTransforms();
     return Copies;
+}
+
+core::Result<EntityCopies> DuplicateEntities(World& Target, std::span<const EntityId> Roots) {
+    const core::Result<core::Json> Copied = CopyEntities(Target, Roots);
+    if (!Copied) {
+        return core::Fail(Copied.error());
+    }
+    return PasteEntities(Target, *Copied, EntityId{});
 }
 
 core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(

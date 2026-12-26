@@ -36,16 +36,6 @@ bool IsLanguageCode(std::string_view Code) {
     });
 }
 
-std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language) {
-    if (Purpose == UiPurpose::Editor) {
-        return {std::format("{}{}.json", EditorStringTableFolder, Language)};
-    }
-    return {
-        std::format("engine://localization/engine_{}.json", Language),
-        std::format("game://localization/{}.json", Language)
-    };
-}
-
 core::Result<UiStrings> LoadLanguageStrings(
     const UiFileReader& ReadFile,
     UiPurpose Purpose,
@@ -314,6 +304,39 @@ core::Result<void> UiWorld::CheckScreen(std::string_view Path, const core::Json&
     if (core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen); !Read) {
         return core::Fail(std::move(Read).error());
     }
+    // A string table that does not load is a problem of its own file.
+    const core::Result<UiStrings> Strings = LoadLanguageStrings(Self->ReadFile, Self->Purpose, Self->DefaultLanguage);
+    return Strings ? CheckScreenTexts(Screen, *Strings) : core::Result<void>{};
+}
+
+core::Result<void> UiWorld::CheckStringTable(std::string_view Path, const core::Json& Table) const {
+    const core::Result<UiStringTable> Read = UiStringTable::FromJson(Table);
+    if (!Read) {
+        return core::Fail(Read.error());
+    }
+    const bool OfEditor = Path.starts_with(EditorStringTableFolder);
+    const core::Result<UiStrings> Defaults = LoadLanguageStrings(
+        Self->ReadFile,
+        OfEditor ? UiPurpose::Editor : UiPurpose::Runtime,
+        OfEditor ? EngineContentLanguage : std::string_view(Self->DefaultLanguage)
+    );
+    if (!Defaults) {
+        return {};
+    }
+    for (const auto& [Key, String] : Read->Strings) {
+        const auto Default = Defaults->find(Key);
+        if (Default != Defaults->end() && FindTextArgs(String) != FindTextArgs(Default->second)) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    R"('{}' ("{}") has other {{arguments}} than the default language's string ("{}"))",
+                    Key.GetText(),
+                    String,
+                    Default->second
+                )
+            );
+        }
+    }
     return {};
 }
 
@@ -525,6 +548,21 @@ UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options) {
     return UiStartLanguage{.Language = std::string(Options.DefaultLanguage), .Source = UiLanguageSource::Default};
 }
 
+std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language) {
+    if (Purpose == UiPurpose::Editor) {
+        return {std::format("{}{}.json", EditorStringTableFolder, Language)};
+    }
+    return {
+        std::format("engine://localization/engine_{}.json", Language),
+        std::format("game://localization/{}.json", Language)
+    };
+}
+
+core::Result<void> UiWorld::ReloadLanguage() {
+    const auto* const Locale = Self->Entities.TryGetResource<UiLocale>();
+    return SetLanguage(Locale != nullptr ? std::string(Locale->Language) : std::string());
+}
+
 core::Result<void> UiWorld::SetLanguage(std::string_view Language) {
     auto* Locale = Self->Entities.TryGetResource<UiLocale>();
     auto* Table = Self->Entities.TryGetResource<UiStringTable>();
@@ -602,6 +640,9 @@ bool UiWorld::EditText(std::string_view EntityName, std::optional<std::string> T
     }
     if (Text.has_value()) {
         Input->Text = *std::move(Text);
+        State->UndoStates.clear();
+        State->RedoStates.clear();
+        State->InTypingRun = false;
     }
     State->Editing = true;
     State->CaretByte = static_cast<u32>(Input->Text.size());

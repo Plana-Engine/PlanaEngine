@@ -63,7 +63,7 @@ struct SpringBoneSimJoint {
     f32 DragForce = 0.5f;
     f32 MaxAngleRad = 0.0f;
     f32 PullTowardPose = 0.0f;
-    bool Locked = false;
+    bool TurnsAsRod = false;
     u32 ColliderRefBegin = 0;
     u32 ColliderRefCount = 0;
     u32 ColliderAllowanceBegin = 0;
@@ -160,6 +160,9 @@ struct SpringBoneStepInput {
     f32 DragScale = 1.0f;
     f32 AnchorInertiaScale = 1.0f;
 };
+
+// Turns a wind in the world into the force that swings hair and cloth, and adds it to Wind.
+void AddWeatherWind(SpringBoneWindParams& Wind, const core::Vec3& VelocityMps) noexcept;
 
 [[nodiscard]] core::Vec3 EvaluateSpringBoneWind(
     const SpringBoneWindParams& Wind,

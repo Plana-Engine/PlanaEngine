@@ -67,6 +67,7 @@ struct ColliderComponent {
     f32 OverrideFriction = -1.0f;
     f32 OverrideRestitution = -1.0f;
     core::MeshPath MeshAssetPath;
+    core::TerrainPath TerrainAssetPath;
     bool Enabled = true;
 
     bool operator==(const ColliderComponent&) const = default;

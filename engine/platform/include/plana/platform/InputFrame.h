@@ -208,18 +208,31 @@ struct GamepadFrame {
     }
 };
 
-struct TextEditKeyPress {
+// A key that edits text, or without one the text typed.
+struct TextEdit {
     KeyCode Key = KeyCode::Count;
     bool Shift = false;
     bool Control = false;
     bool Alt = false;
+    std::string Typed;
 };
 
 struct TextInputFrame {
-    std::string Typed;
     std::string Composition;
-    std::vector<TextEditKeyPress> Presses;
+    // In the order they came.
+    std::vector<TextEdit> Edits;
+
+    void Type(std::string_view Typed) {
+        if (Edits.empty() || Edits.back().Key != KeyCode::Count) {
+            Edits.emplace_back();
+        }
+        Edits.back().Typed += Typed;
+    }
 };
+
+[[nodiscard]] constexpr bool IsModifierKey(KeyCode Key) noexcept {
+    return Key >= KeyCode::LeftShift && Key <= KeyCode::RightAlt;
+}
 
 struct InputFrame {
     u64 Tick = 0;
@@ -245,6 +258,9 @@ struct InputFrame {
     KeySet KeysDown;
     KeySet KeysPressed;
     KeySet KeysReleased;
+    // What was down when the last key of this frame that is no modifier was pressed: a quick Ctrl+S goes down and up
+    // within one slow frame.
+    std::optional<KeySet> KeysDownAtPress;
 
     // Each local player's own gamepad, while more than one person plays (Platform::SetLocalPlayers). Everything above
     // is what all devices do together: menus and a single player take any of them.

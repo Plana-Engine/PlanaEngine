@@ -26,9 +26,16 @@ struct FixedTime {
     // The simulation is paused, and DeltaSec and Speed are those of the cutscene that plays as a preview: only what a
     // cutscene moves (its clock, sound and animation) follows them.
     bool PreviewsSequence = false;
+    // The game has run in this scene, or a tool held it only later.
+    bool SceneStarted = false;
 
     [[nodiscard]] bool IsPaused() const noexcept {
         return PreviewsSequence || !(DeltaSec > 0.0f);
+    }
+
+    // Until time first moves, a system shows the authored start values and goes on reading them: a person still edits.
+    [[nodiscard]] bool HasTimeMoved() const noexcept {
+        return SceneStarted || DeltaSec > 0.0f;
     }
 
     [[nodiscard]] bool IsPausedByTools() const noexcept {

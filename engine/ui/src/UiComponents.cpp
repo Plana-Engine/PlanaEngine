@@ -89,15 +89,17 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 26> NamedTargets = {{
+constexpr std::array<BindTargetName, 28> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
+    {.Target = ui::UiBindTarget::ButtonStyle, .Name = "Button.style"},
     {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.image"},
     {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
     {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.position"},
     {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.checked"},
     {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
+    {.Target = ui::UiBindTarget::SliderEndless, .Name = "Slider.endless"},
     {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.selected"},
     {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
     {.Target = ui::UiBindTarget::NodeLeft, .Name = "Node.left"},
@@ -372,7 +374,7 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
 
 const core::TypeDescriptor& TextInputComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextInputComponent>("A Button a person types one line of text into")
+        core::TypeBuilder<TextInputComponent>("A Button a person types text into")
             .Requires<ButtonComponent, ScrollPositionComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
             .Field("Text", &TextInputComponent::Text)
@@ -381,6 +383,16 @@ const core::TypeDescriptor& TextInputComponent::DescribeType() {
             .Describe("Most characters Text takes")
             .Field("Style", &TextInputComponent::Style)
             .Describe("A text input style name (caret and selection)")
+            .Field("ClearOnCancel", &TextInputComponent::ClearOnCancel)
+            .Describe("Cancel (Escape) also empties it, as a search field does")
+            .Field("SelectOnClick", &TextInputComponent::SelectOnClick)
+            .Describe("The first click selects all of the text, so typing replaces it, as in a number field")
+            .Field("ClearOnSubmit", &TextInputComponent::ClearOnSubmit)
+            .Describe("Submitting (Enter) empties it and typing goes on, as in a chat")
+            .Field("MultiLine", &TextInputComponent::MultiLine)
+            .Describe("Shift+Enter starts a new line; its Text child wraps when its TextLayout does")
+            .Field("ReadOnly", &TextInputComponent::ReadOnly)
+            .Describe("Its text can be selected and copied, but not changed")
             .Build();
     return Description;
 }
@@ -680,6 +692,7 @@ const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<InteractionRuntimeComponent>("Where the pointer is on a Button")
             .Field("Value", &InteractionRuntimeComponent::Value)
+            .Field("PointedSec", &InteractionRuntimeComponent::PointedSec)
             .Build();
     return Description;
 }
@@ -710,6 +723,9 @@ f32 SliderComponent::Clamp(f32 Asked) const noexcept {
     if (!(Max > Min) || !std::isfinite(Asked)) {
         return Min;
     }
+    if (Endless) {
+        return Asked;
+    }
     f32 Clamped = std::clamp(Asked, Min, Max);
     if (Step > 0.0f) {
         Clamped = std::min(Min + (std::round((Clamped - Min) / Step) * Step), Max);
@@ -734,6 +750,10 @@ const core::TypeDescriptor& SliderComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("Value", &SliderComponent::Value)
             .Describe("Bind it to the game's value")
+            .Field("Endless", &SliderComponent::Endless)
+            .Describe(
+                "A drag goes on past both ends: bind Value to the middle and use how far the action's number is from it"
+            )
             .Field("Style", &SliderComponent::Style)
             .Describe("A slider style name")
             .Build();
@@ -771,6 +791,8 @@ const core::TypeDescriptor& MenuComponent::DescribeType() {
         core::TypeBuilder<MenuComponent>("A Button that opens a list of Buttons, each with its own action")
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
+            .Field("AtPointer", &MenuComponent::AtPointer)
+            .Describe("Opens at the pointer on a right click on a list row under its parent Node")
             .Build();
     return Description;
 }
@@ -786,9 +808,12 @@ const core::TypeDescriptor& MenuRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& TooltipComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TooltipComponent>(
-            "Shown while the pointer is on its parent Button, moved to stay inside the display"
+            "Shown while the pointer rests on its parent Button, moved to stay inside the display"
         )
             .Requires<NodeComponent, GlobalZIndexComponent>()
+            .Field("DelaySec", &TooltipComponent::DelaySec)
+            .Describe("How long the pointer rests there first")
+            .AtLeast(0.0)
             .Build();
     return Description;
 }
@@ -843,6 +868,7 @@ const core::TypeDescriptor& SplitterRuntimeComponent::DescribeType() {
             .Field("Dragging", &SplitterRuntimeComponent::Dragging)
             .Field("StartPointerPixels", &SplitterRuntimeComponent::StartPointerPixels)
             .Field("StartSizePixels", &SplitterRuntimeComponent::StartSizePixels)
+            .Field("LargestPixels", &SplitterRuntimeComponent::LargestPixels)
             .Field("Direction", &SplitterRuntimeComponent::Direction)
             .Build();
     return Description;

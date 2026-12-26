@@ -1,4 +1,4 @@
-bc7enc encodes and decodes BC7 texture blocks:
+bc7enc encodes and decodes BC5 and BC7 texture blocks:
 
     find_package(bc7enc CONFIG REQUIRED)
     target_link_libraries(main PRIVATE bc7enc::bc7enc)

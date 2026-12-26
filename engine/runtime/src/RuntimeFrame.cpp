@@ -191,6 +191,12 @@ std::optional<FrameContext> Runtime::Impl::BeginFrame(const FrameClock& Clock, S
         return std::nullopt;
     }
 
+    // A person who plugs headphones in comes back to the window after that.
+    const bool HasFocus = PlatformLayer.HasWindowFocus();
+    if (const bool HadFocus = std::exchange(HadWindowFocus, HasFocus);
+        HasFocus && !HadFocus && !Audio.IsDeviceRunning() && StartAudioDevice().has_value()) {
+        PLANA_LOG_INFO("Audio output: {}", Audio.IsDeviceRunning() ? "started" : "off");
+    }
     if (Config.Mode == RuntimeMode::Window &&
         (PlatformLayer.GetWindowWidth() == 0 || PlatformLayer.GetWindowHeight() == 0)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
@@ -248,13 +254,19 @@ void Runtime::Impl::UpdateInputPrompts(const platform::InputFrame& Input) {
 
 void Runtime::Impl::PollHotReloadIfDue() {
     PLANA_PROFILE_SCOPE("Stage::Input");
-    const u32 PollIntervalMs =
-        Config.HotReloadPollIntervalMs.value_or((Config.Mode == RuntimeMode::Headless) ? 0u : 100u);
+    const u32 PollIntervalMs = Config.HotReloadPollIntervalMs.value_or(0u);
     if (!FullReloadRequested && PollIntervalMs != 0u &&
         HotReloadPollTimer.ElapsedMs() < static_cast<f64>(PollIntervalMs)) {
         return;
     }
     HotReloadPollTimer.Reset();
+    if (FullReloadRequested) {
+        for (const std::unique_ptr<AssetRecooker>& Recooker : {std::cref(GameRecooker), std::cref(EngineRecooker)}) {
+            if (Recooker != nullptr) {
+                Recooker->RetryFailed();
+            }
+        }
+    }
     UpdateAssetRecook();
     const u32 Reloaded = Owner.PollHotReload() + Owner.PollShaderHotReload();
     if (!FullReloadRequested) {
@@ -269,6 +281,7 @@ void Runtime::Impl::PollHotReloadIfDue() {
             PLANA_LOG_WARN("Reload all kept the old asset manifest: {}", Manifest.error().Message);
         }
     }
+    FullReloadCount = Reloaded;
     PLANA_LOG_INFO(
         "Reload all: {} changed file(s) reloaded, {} asset manifest(s) reloaded",
         Reloaded,
@@ -281,7 +294,7 @@ void Runtime::Impl::LatchViewerFrameInput(
     const platform::InputFrame& Devices,
     const FrameClock& Clock
 ) {
-    UpdateMouseLock(Input);
+    UpdateFlightMouseLock(Devices);
     UpdateActiveCamera();
     if (!Clock.Deterministic && FreeCameraEnabled) {
         ApplyFreeCameraInput(Devices, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
@@ -593,6 +606,7 @@ void Runtime::Impl::PublishTickResources(
             .Deterministic = Clock.Deterministic || IsSceneLoading(),
             .PausedByGame = Time.PausedByGame,
             .PreviewsSequence = PreviewPlays,
+            .SceneStarted = SceneStarted,
         }
     );
 }

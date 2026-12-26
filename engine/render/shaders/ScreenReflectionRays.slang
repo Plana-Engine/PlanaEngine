@@ -25,11 +25,8 @@ float3 SampleReflectedSky(GpuSceneGlobals Globals, ReflectionRay Reflection, flo
     if (Globals.PrefilteredCubeBindless == 0xFFFFFFFFu) {
         return SampleSkyRadiance(Globals, RayDirection);
     }
-    const float3 Mirror = normalize(CameraRelativeFromViewPosition(Globals, Reflection.MirrorDirection));
-    return BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)]
-               .SampleLevel(Mirror, Reflection.Roughness * PrefilteredCubeMaxLod)
-               .rgb *
-           Globals.SunColorAndIblIntensity.w;
+    const float3 Mirror = normalize(CameraRelativeFromScreenView(Globals, Reflection.MirrorDirection));
+    return SampleSkyReflection(Globals, Mirror, Reflection.Roughness * PrefilteredCubeMaxLod);
 }
 
 // A hit counts as visible when the depth of the picture there differs from its own by less than this share of it.
@@ -38,7 +35,7 @@ static const float VisibleHitDepthShare = 0.02;
 // The colour of a hit that the camera sees too, with an alpha of 0 for one it does not see.
 // Nor does it see a hit behind glass: that pixel shows the glass, which may be the bright pane of a lamp.
 float4 SampleVisibleHit(GpuSceneGlobals Globals, float3 HitView, float3 RayDirection) {
-    const float2 Uv = UvFromViewPosition(HitView);
+    const float2 Uv = UvFromScreenView(HitView);
     if (HitView.z <= Push.NearPlane || any(Uv <= float2(0.0, 0.0)) || any(Uv >= float2(1.0, 1.0)) ||
         abs(DepthBehindScene(Uv, HitView.z)) > HitView.z * VisibleHitDepthShare || IsGlassAt(Uv)) {
         return float4(0.0, 0.0, 0.0, 0.0);
@@ -48,8 +45,8 @@ float4 SampleVisibleHit(GpuSceneGlobals Globals, float3 HitView, float3 RayDirec
 
 ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Reflection) {
     RayDesc Ray;
-    Ray.Origin = CameraRelativeFromViewPosition(Globals, Reflection.Start);
-    Ray.Direction = normalize(CameraRelativeFromViewPosition(Globals, Reflection.Direction));
+    Ray.Origin = CameraRelativeFromScreenView(Globals, Reflection.Start);
+    Ray.Direction = normalize(CameraRelativeFromScreenView(Globals, Reflection.Direction));
     Ray.TMin = 0.0;
     Ray.TMax = GiMissDistance;
     RayQuery<RAY_FLAG_NONE> Query;
@@ -66,15 +63,15 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     const uint SourceOfLight =
         InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex].SourceOfLight;
     const bool IsLightSource = SourceOfLight < Globals.LocalLightCount;
-    const float3 HitView = ViewFromWorldDirection(Globals, Ray.Origin + Ray.Direction * Out.HitDistance);
+    const float3 HitView = ScreenViewFromWorldDirection(Globals, Ray.Origin + Ray.Direction * Out.HitDistance);
     // The last frame shows the whole glow of a light's mesh, not the share the light leaves over.
     Out.Color = IsLightSource ? float4(0.0, 0.0, 0.0, 0.0) : SampleVisibleHit(Globals, HitView, Reflection.Direction);
     // Lighting a hit takes a shadow ray per light, so only hits that the camera does not see are lit.
     if (Out.Color.a < 1.0) {
         float SourceShare = 1.0;
         if (IsLightSource) {
-            const float3 N = CameraRelativeFromViewPosition(Globals, Reflection.Normal);
-            const float3 Mirror = CameraRelativeFromViewPosition(Globals, Reflection.MirrorDirection);
+            const float3 N = CameraRelativeFromScreenView(Globals, Reflection.Normal);
+            const float3 Mirror = CameraRelativeFromScreenView(Globals, Reflection.MirrorDirection);
             SourceShare = TracedHighlightShare(LoadLocalLight(Globals, SourceOfLight), Ray.Origin, N, Mirror,
                                                Reflection.Roughness);
         }

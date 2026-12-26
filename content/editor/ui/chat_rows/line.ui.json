@@ -17,20 +17,45 @@
     {
       "name": "text",
       "components": {
-        "Node": {},
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
         "ChildOf": {
           "parent": "row"
         },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+        "Node": {
+          "flex_direction": "Column",
+          "overflow_x": "Clip"
+        },
+        "TextInput": {
+          "max_characters": 65536,
+          "multi_line": true,
+          "read_only": true,
+          "style": "editor_field"
         },
         "UiBind": {
           "bindings": [
             {
               "from": "item.text",
-              "to": "Text.args.text"
-            },
+              "to": "TextInput.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "text_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "text"
+        },
+        "Text": {
+          "style": "editor_body"
+        },
+        "UiBind": {
+          "bindings": [
             {
               "from": "item.style",
               "to": "Text.style"

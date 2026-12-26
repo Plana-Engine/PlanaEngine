@@ -20,9 +20,14 @@ constexpr f32 CenterPixels = 10.0f;
 constexpr f32 LinePixels = 3.0f;
 constexpr f32 TipPixels = 12.0f;
 // An axis pointing at the camera, or a plane seen from its edge, cannot be dragged.
+constexpr f32 DragStartPixels = 3.0f;
 constexpr f32 ShortestAxisPixels = 12.0f;
 constexpr f32 EdgeOnPlane = 0.15f;
+// Seen flatter than this, a ring turns by how far the pointer goes along it.
+constexpr f32 FlattestRing = 0.25f;
 constexpr f32 SmallestScale = 0.01f;
+// Near the horizon a pixel is hundreds of meters, so a drag ends at this many times the camera's distance.
+constexpr f64 FarthestDrag = 10.0;
 constexpr usize RingPoints = 65;
 
 // 0xAABBGGRR.
@@ -258,6 +263,12 @@ std::optional<core::DVec3> FindOnPlane(
     return Distance > 0.0 ? std::optional(From + (Direction * Distance)) : std::nullopt;
 }
 
+// The angle from From to To around Axis, in the turn nearest to Previous.
+f64 FindTurn(const core::DVec3& From, const core::DVec3& To, const core::DVec3& Axis, f64 Previous) noexcept {
+    const f64 Angle = std::atan2(glm::dot(glm::cross(From, To), Axis), glm::dot(From, To));
+    return Angle + (std::round((Previous - Angle) / glm::two_pi<f64>()) * glm::two_pi<f64>());
+}
+
 // Triangles with edges that fade over a pixel.
 void DrawAxis(ShapePainter& Painter, core::Vec2 Center, core::Vec2 Tip, GizmoMode Mode, u32 Color) {
     const core::Vec2 Along = UnitOr(Tip - Center, {1.0f, 0.0f});
@@ -326,43 +337,30 @@ void TransformGizmo::Draw(
     if (!Shape.has_value()) {
         return;
     }
-    core::UiDrawCommand Command{
-        .FirstIndex = static_cast<u32>(Out.Indices.size()),
-        .VertexOffset = static_cast<i32>(Out.Vertices.size()),
-        .Scissor = {
-            .X = static_cast<i32>(View.MinPixels.x),
-            .Y = static_cast<i32>(View.MinPixels.y),
-            .Width = static_cast<u32>(View.SizePixels.x),
-            .Height = static_cast<u32>(View.SizePixels.y),
-        },
-    };
-    ShapePainter Painter(Out.Vertices, Out.Indices);
-    for (usize Axis = 0; Axis < 3; ++Axis) {
-        if (const auto& Plane = Shape->Planes[Axis]; Plane.has_value()) {
-            const u32 Color = Lit == PlaneHandles[Axis] ? LitColor : AxisColors[Axis];
-            Painter.AddConvex(*Plane, Color & PlaneAlpha);
-        }
-    }
-    for (usize Axis = 0; Axis < 3; ++Axis) {
-        const u32 Color = Lit == AxisHandles[Axis] ? LitColor : AxisColors[Axis];
-        const std::vector<GizmoShape::RingPoint>& Ring = Shape->Rings[Axis];
-        for (usize Index = 1; Index < Ring.size(); ++Index) {
-            if (Ring[Index].JoinsPrevious) {
-                Painter.AddLine(Ring[Index - 1].Pixels, Ring[Index].Pixels, LinePixels, Color);
+    PaintOnView(Out, View, [&Shape, &Settings, Lit](ShapePainter& Painter) {
+        for (usize Axis = 0; Axis < 3; ++Axis) {
+            if (const auto& Plane = Shape->Planes[Axis]; Plane.has_value()) {
+                const u32 Color = Lit == PlaneHandles[Axis] ? LitColor : AxisColors[Axis];
+                Painter.AddConvex(*Plane, Color & PlaneAlpha);
             }
         }
-        if (const std::optional<core::Vec2>& Tip = Shape->AxisTips[Axis]; Tip.has_value()) {
-            DrawAxis(Painter, Shape->Center, *Tip, Settings.Mode, Color);
+        for (usize Axis = 0; Axis < 3; ++Axis) {
+            const u32 Color = Lit == AxisHandles[Axis] ? LitColor : AxisColors[Axis];
+            const std::vector<GizmoShape::RingPoint>& Ring = Shape->Rings[Axis];
+            for (usize Index = 1; Index < Ring.size(); ++Index) {
+                if (Ring[Index].JoinsPrevious) {
+                    Painter.AddLine(Ring[Index - 1].Pixels, Ring[Index].Pixels, LinePixels, Color);
+                }
+            }
+            if (const std::optional<core::Vec2>& Tip = Shape->AxisTips[Axis]; Tip.has_value()) {
+                DrawAxis(Painter, Shape->Center, *Tip, Settings.Mode, Color);
+            }
         }
-    }
-    if (Settings.Mode != GizmoMode::Rotate) {
-        const u32 Color = Lit == GizmoHandle::Center ? LitColor : CenterColor;
-        Painter.AddSquare(Shape->Center, CenterPixels * 0.5f, Color);
-    }
-    Command.IndexCount = static_cast<u32>(Out.Indices.size()) - Command.FirstIndex;
-    if (Command.IndexCount > 0u) {
-        Out.Commands.push_back(Command);
-    }
+        if (Settings.Mode != GizmoMode::Rotate) {
+            const u32 Color = Lit == GizmoHandle::Center ? LitColor : CenterColor;
+            Painter.AddSquare(Shape->Center, CenterPixels * 0.5f, Color);
+        }
+    });
 }
 
 void TransformGizmo::BeginDrag(
@@ -384,9 +382,13 @@ void TransformGizmo::BeginDrag(
         const core::Vec2 Tip = Shape->AxisTips[Axis->Index].value_or(Shape->Center);
         Dragged->ScreenDirection = UnitOr(Tip - Shape->Center, {1.0f, 0.0f});
     } else {
+        const core::Vec3 Normal = AxesOf(Pose, Settings)[Axis->Index];
+        if (std::abs(glm::dot(Normal, DirectionTo(View, Pose.Position))) >= FlattestRing) {
+            Dragged->Grabbed = FindOnPlane(View.RayThrough(Pointer), Pose.Position, Normal);
+        }
         const RingGrab Grab = FindNearestOnRing(Shape->Rings[Axis->Index], Pointer);
         const f32 RadiusM = View.MetersPerPixelAt(Pose.Position) * AxisPixels;
-        const core::Vec3 Tangent = glm::cross(AxesOf(Pose, Settings)[Axis->Index], Grab.Outward);
+        const core::Vec3 Tangent = glm::cross(Normal, Grab.Outward);
         const core::WorldPosition64 Grabbed = Pose.Position.Translated(Grab.Outward * RadiusM);
         const std::optional<core::Vec2> From = View.ToPixels(Grabbed);
         const std::optional<core::Vec2> To = View.ToPixels(Grabbed.Translated(Tangent * (RadiusM * 0.1f)));
@@ -404,17 +406,18 @@ std::optional<GizmoHandle> TransformGizmo::GetDraggedHandle() const noexcept {
     return Dragged.has_value() ? std::optional(Dragged->Handle) : std::nullopt;
 }
 
-std::optional<GizmoPose> TransformGizmo::DragTo(
-    const ViewportView& View,
-    core::Vec2 Pointer,
-    const GizmoSnap& Snap
-) const {
+std::optional<GizmoPose> TransformGizmo::DragTo(const ViewportView& View, core::Vec2 Pointer, const GizmoSnap& Snap) {
     if (!Dragged.has_value()) {
+        return std::nullopt;
+    }
+    Dragged->Moved = Dragged->Moved || glm::distance(Pointer, Dragged->StartPointer) >= DragStartPixels;
+    if (!Dragged->Moved) {
         return std::nullopt;
     }
     GizmoPose Pose = Dragged->Start;
     const std::optional<HandleAxis> Handle = AxisOf(Dragged->Handle);
     const Axes Directions = AxesOf(Pose, Dragged->Settings);
+    const f64 FarthestM = FarthestDrag * std::max(glm::length(Pose.Position.OffsetFrom(View.Camera.WorldOrigin)), 1.0);
     const f32 Amount = glm::dot(Pointer - Dragged->StartPointer, Dragged->ScreenDirection) / AxisPixels;
     switch (Dragged->Settings.Mode) {
         case GizmoMode::Move: {
@@ -427,7 +430,8 @@ std::optional<GizmoPose> TransformGizmo::DragTo(
                 if (!Start.has_value() || !Now.has_value()) {
                     return std::nullopt;
                 }
-                Pose.Position = Pose.Position.Translated(core::DVec3{Axis} * SnapTo(*Now - *Start, Snap.MoveM));
+                const f64 MovedM = std::clamp(*Now - *Start, -FarthestM, FarthestM);
+                Pose.Position = Pose.Position.Translated(core::DVec3{Axis} * SnapTo(MovedM, Snap.MoveM));
                 return Pose;
             }
             const core::Vec3 Normal =
@@ -437,9 +441,13 @@ std::optional<GizmoPose> TransformGizmo::DragTo(
             if (!Start.has_value() || !Now.has_value()) {
                 return std::nullopt;
             }
+            core::DVec3 MovedM = *Now - *Start;
+            if (const f64 LengthM = glm::length(MovedM); LengthM > FarthestM) {
+                MovedM *= FarthestM / LengthM;
+            }
             for (const core::Vec3& Axis : Directions) {
                 const core::DVec3 Along{Axis};
-                Pose.Position = Pose.Position.Translated(Along * SnapTo(glm::dot(*Now - *Start, Along), Snap.MoveM));
+                Pose.Position = Pose.Position.Translated(Along * SnapTo(glm::dot(MovedM, Along), Snap.MoveM));
             }
             return Pose;
         }
@@ -447,17 +455,28 @@ std::optional<GizmoPose> TransformGizmo::DragTo(
             if (!Handle.has_value()) {
                 return std::nullopt;
             }
-            const f32 Angle = SnapTo(Amount, core::ToRadians(Snap.Rotate).Value);
-            Pose.Rotation = glm::normalize(glm::angleAxis(Angle, Directions[Handle->Index]) * Pose.Rotation);
+            const core::Vec3 Axis = Directions[Handle->Index];
+            if (Dragged->Grabbed.has_value()) {
+                const std::optional<core::DVec3> Now = FindOnPlane(View.RayThrough(Pointer), Pose.Position, Axis);
+                if (!Now.has_value()) {
+                    return std::nullopt;
+                }
+                Dragged->TurnedRad = FindTurn(*Dragged->Grabbed, *Now, core::DVec3{Axis}, Dragged->TurnedRad);
+            } else {
+                Dragged->TurnedRad = Amount;
+            }
+            const auto Angle = static_cast<f32>(SnapTo(Dragged->TurnedRad, core::ToRadians(Snap.Rotate).Value));
+            Pose.Rotation = glm::normalize(glm::angleAxis(Angle, Axis) * Pose.Rotation);
             return Pose;
         }
         case GizmoMode::Scale: {
             const f32 Factor = std::max({SnapTo(1.0f + Amount, Snap.Scale), Snap.Scale, SmallestScale});
             if (Handle.has_value()) {
-                Pose.Scale[static_cast<i32>(Handle->Index)] *= Factor;
+                Pose.Growth[static_cast<i32>(Handle->Index)] = Factor;
             } else {
-                Pose.Scale *= Factor;
+                Pose.Growth = core::Vec3{Factor};
             }
+            Pose.Scale *= Pose.Growth;
             return Pose;
         }
     }

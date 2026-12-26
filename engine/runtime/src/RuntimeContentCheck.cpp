@@ -72,22 +72,16 @@ template <typename FormatTraits>
     return core::Fail(core::ErrorCode::NotFound, core::DescribeUnknownName("tuning file", Path, Known));
 }
 
-[[nodiscard]] core::Result<void> CheckStringTable(const core::Json& Root) {
-    if (core::Result<ui::UiStringTable> Table = ui::UiStringTable::FromJson(Root); !Table) {
-        return core::Fail(std::move(Table).error());
-    }
-    return {};
-}
-
 // plana_cooker reads or writes the cooker's files and stops the build at a wrong one. The Editor alone knows the types
 // its screens bind, and playtest_run's tools exist only in the agent library.
 [[nodiscard]] bool IsReadElsewhere(std::string_view Path) {
-    constexpr std::array<std::string_view, 6> Suffixes = {
+    constexpr std::array<std::string_view, 7> Suffixes = {
         ".material.json",
         ".cook.json",
         ".avatar.json",
         core::WaterFlowFileSuffix,
         core::SeaShoreFileSuffix,
+        core::TerrainFileSuffix,
         core::PlaytestFileSuffix,
     };
     return Path.contains("://cooked/") || Path.starts_with(core::EditorUiPathPrefix) ||
@@ -185,9 +179,7 @@ private:
     [[nodiscard]] bool Exists(const std::string& Path) const {
         const std::string Cooked = Assets.ResolveCookedPath(Path);
         return Files.contains(Path) || (Cooked != Path && Vfs.Exists(Cooked)) ||
-            Assets.FindCookedModel(Path) != nullptr ||
-            std::ranges::contains(asset::BuiltinPrimitiveMeshPaths, std::string_view(Path)) ||
-            std::ranges::contains(asset::BuiltinMaterialPaths, std::string_view(Path));
+            Assets.FindCookedModel(Path) != nullptr || asset::IsBuiltinAssetPath(Path);
     }
 
     void CollectMissing(const core::Json& Value, std::set<std::string>& OutMissing) const {
@@ -279,7 +271,7 @@ ContentCheck Runtime::CheckContent() const {
         } else if (Path.contains("://tuning/")) {
             Checked = CheckTuning(Active, Path, *Json);
         } else if (IsStringTable) {
-            Checked = CheckStringTable(*Json);
+            Checked = Self->Ui->CheckStringTable(Path, *Json);
         } else if (!std::ranges::contains(ui::UiStyleFiles, std::string_view(Path))) {
             Checked = core::Fail(
                 core::ErrorCode::NotFound,

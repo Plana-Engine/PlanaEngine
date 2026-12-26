@@ -52,7 +52,13 @@ struct AnimationViewer {
 struct AnimationPrepareOptions {
     f32 DeltaSec = 0.0f;
     std::optional<AnimationViewer> Viewer;
+    // Swings hair and cloth on top of the wind of SpringBoneTuningParams.
+    core::Vec3 WeatherWindMps{0.0f, 0.0f, 0.0f};
     bool WaitForAssets = false;
+    // False while a person still edits a scene that has not run: every clock stays at its start.
+    bool TimeHasMoved = true;
+    // A person looks at one moment: a new state or clip shows at once, as no time passes to blend in.
+    bool HeldByTools = false;
 };
 
 // What the animation of the whole World carries to the next tick.

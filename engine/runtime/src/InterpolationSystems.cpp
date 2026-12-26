@@ -28,8 +28,8 @@ using TickStartPoseWorld = world::SystemWorld<
 void RecordTickStartPoses(TickStartPoseWorld& World) {
     const u64 Tick = World.GetResource<world::FixedTime>().Tick;
     struct PoseCopy {
-        const std::vector<core::Mat4>* From = nullptr;
-        std::vector<core::Mat4>* To = nullptr;
+        const world::SkinningPalette* From = nullptr;
+        world::SkinningPalette* To = nullptr;
     };
     std::vector<PoseCopy> Poses;
     World.Each<world::PreviousGlobalTransformRuntimeComponent>(
@@ -48,20 +48,20 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
             Previous.Tick = Tick;
             Previous.Shown = world::IsShown(World, Entity);
             const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
-            if (Shown != nullptr && !Shown->ShowsLeaderPose) {
+            if (Shown == nullptr || Shown->ShowsLeaderPose) {
+                Previous.SkinningMatrices = {};
+            } else if (Previous.SkinningMatrices.GetRevision() != Shown->SkinningMatrices.GetRevision()) {
                 Poses.push_back({.From = &Shown->SkinningMatrices, .To = &Previous.SkinningMatrices});
-            } else {
-                Previous.SkinningMatrices.clear();
             }
         }
     );
     constexpr u32 PosesPerJob = 64;
     core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
-    Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
+    Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
         for (u32 Pose = Begin; Pose < End; ++Pose) {
             *Poses[Pose].To = *Poses[Pose].From;
         }
-    }));
+    });
 }
 
 }  // namespace

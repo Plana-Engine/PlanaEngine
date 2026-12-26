@@ -55,7 +55,10 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
                 core::Replicated{.DecidedBy = core::FieldDecider::Owner}
             )
             .Transient()
-            .Describe("Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once")
+            .Describe(
+                "Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once, and a "
+                "kinematic body is put there instead of pushing what lies between"
+            )
             .Build();
     return Description;
 }
@@ -292,6 +295,17 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
             .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
             .SliderRange(-180.0, 180.0)
+            .Field("WindSpeedMps", &EnvironmentComponent::WindSpeedMps)
+            .Describe(
+                "Moves plants whose material has wind_bend or wind_flutter_m: a breeze ~ 3, a storm ~ 20, 0 = still"
+            )
+            .AtLeast(0.0)
+            .Field("WindYawDeg", &EnvironmentComponent::WindYawDeg)
+            .Describe("Where the wind blows to, turned about +Y (positive = left); 0 = toward -Z")
+            .SliderRange(-180.0, 180.0)
+            .Field("WindGustStrength", &EnvironmentComponent::WindGustStrength)
+            .Describe("How much gusts change the speed, as a share of it: 0 = steady")
+            .Range(0.0, 1.0)
             .Build();
     return Description;
 }
@@ -382,6 +396,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field("ApertureFStop", &DepthOfFieldComponent::ApertureFStop)
             .Describe("Lens aperture f-number (smaller = shallower depth of field)")
             .Range(0.5, 64.0)
+            .SliderRange(0.5, 22.0)
             .Step(0.1)
             .Field("SensorHeightMm", &DepthOfFieldComponent::SensorHeightMm)
             .Describe("Sensor height in millimeters (24 = full frame)")
@@ -833,6 +848,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
         core::TypeBuilder<SequencePlayerRuntimeComponent>(
             "Play state, time, length and load state runtime.sequences computed (runtime only)"
         )
+            .Field("Sequence", &SequencePlayerRuntimeComponent::Sequence)
             .Field("Playing", &SequencePlayerRuntimeComponent::Playing)
             .Field("Started", &SequencePlayerRuntimeComponent::Started)
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)

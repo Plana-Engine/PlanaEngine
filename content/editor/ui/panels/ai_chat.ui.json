@@ -496,6 +496,10 @@
               "to": "Text.key"
             },
             {
+              "from": "EditorChat.status_text",
+              "to": "Text.args.text"
+            },
+            {
               "from": "EditorChat.status_style",
               "to": "Text.style"
             }
@@ -757,24 +761,30 @@
           "parent": "page_ai_chat"
         },
         "Node": {
-          "align_items": "Center",
           "border_bottom_pixels": 1,
           "border_left_pixels": 1,
           "border_radius_pixels": [3, 3, 3, 3],
           "border_right_pixels": 1,
           "border_top_pixels": 1,
+          "flex_direction": "Column",
           "flex_shrink_factor": 0,
-          "height": "28px",
           "margin_top": "4px",
-          "overflow_x": "Scroll",
+          "max_height": "120px",
+          "min_height": "28px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll",
+          "padding_bottom": "4px",
           "padding_left": "6px",
-          "padding_right": "6px"
+          "padding_right": "6px",
+          "padding_top": "4px"
         },
         "Panel": {
           "style": "editor_field"
         },
         "TextInput": {
-          "max_characters": 4096,
+          "clear_on_submit": true,
+          "max_characters": 16384,
+          "multi_line": true,
           "style": "editor_field"
         },
         "UiAction": {
@@ -793,9 +803,6 @@
         },
         "Text": {
           "key": "editor.chat.input_hint"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
         }
       }
     }

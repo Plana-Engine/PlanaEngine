@@ -178,6 +178,24 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
     return Descriptor;
 }
 
+void AddWeatherWind(SpringBoneWindParams& Wind, const core::Vec3& VelocityMps) noexcept {
+    const f32 SpeedMps = glm::length(VelocityMps);
+    if (SpeedMps <= 0.0f) {
+        return;
+    }
+    constexpr f32 ForcePerMps = 0.03f;
+    constexpr f32 GustShare = 0.8f;
+    const f32 DirectionLength = glm::length(Wind.Direction);
+    const core::Vec3 Steady =
+        DirectionLength > 0.0f ? Wind.Direction * (Wind.Strength / DirectionLength) : core::Vec3{0.0f};
+    const core::Vec3 Sum = Steady + (VelocityMps * ForcePerMps);
+    Wind.Strength = glm::length(Sum);
+    if (Wind.Strength > 0.0f) {
+        Wind.Direction = Sum / Wind.Strength;
+    }
+    Wind.GustStrength += SpeedMps * ForcePerMps * GustShare;
+}
+
 core::Vec3 EvaluateSpringBoneWind(
     const SpringBoneWindParams& Wind,
     f64 SimTimeSec,
@@ -293,7 +311,7 @@ struct SpringStepTiming {
     return RelativeRotation;
 }
 
-void FollowEntityMotion(
+void ApplyEntityInertia(
     const SpringBoneTuningParams& Tuning,
     const SpringBoneStepInput& Input,
     f32 SimulatedSec,
@@ -750,7 +768,7 @@ private:
         const core::Vec3& Head = Substep.Head;
         const core::Vec3& StepRestDirection = Substep.RestDirection;
         core::Vec3 Next = Head + StepRestDirection * Length;
-        if (Joint.Locked) {
+        if (Joint.TurnsAsRod) {
             const core::Vec3 Toward = Next - Current;
             const f32 TowardLength = glm::length(Toward);
             if (TowardLength > MaxInertia) {
@@ -782,7 +800,7 @@ private:
         core::Vec3& Next
     ) noexcept {
         const auto LimitSwing = [&](f32 MaxAngleRad) {
-            if (Params.HasAngleLimit && !Joint.Locked &&
+            if (Params.HasAngleLimit && !Joint.TurnsAsRod &&
                 ClampSwingAngle(
                     Substep.Head,
                     Length,
@@ -910,7 +928,7 @@ void StepSpringBones(
     }
     const SpringStepTiming Timing = ComputeSpringStepTiming(Tuning, Input);
     if (Sim.SimInitialized && Timing.StepCount > 0u) {
-        FollowEntityMotion(Tuning, Input, Timing.SimulatedSec, 1.0f / SafeEntityScale(Input), Sim);
+        ApplyEntityInertia(Tuning, Input, Timing.SimulatedSec, 1.0f / SafeEntityScale(Input), Sim);
     }
     const bool CommitState = Timing.StepCount > 0u;
     if (CommitState) {

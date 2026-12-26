@@ -42,11 +42,20 @@ namespace {
 asset::SkeletonAssetData MakeWalkerSkeleton() {
     asset::SkeletonAssetData Skeleton;
     Skeleton.LogicalPath = "test/walker";
-    Skeleton.Joints.resize(4);
+    Skeleton.Joints.resize(7);
     Skeleton.Joints[0].Name = "Root";
     Skeleton.Joints[1].Name = "Hips";
     Skeleton.Joints[1].ParentIndex = 0;
     Skeleton.Joints[1].BindTranslation = core::Vec3{0.0f, 0.9f, 0.0f};
+    Skeleton.Joints[4].Name = "Chest";
+    Skeleton.Joints[4].ParentIndex = 1;
+    Skeleton.Joints[4].BindTranslation = core::Vec3{0.0f, 0.3f, 0.0f};
+    Skeleton.Joints[5].Name = "LeftUpperArm";
+    Skeleton.Joints[5].ParentIndex = 4;
+    Skeleton.Joints[5].BindTranslation = core::Vec3{-0.2f, 0.1f, 0.0f};
+    Skeleton.Joints[6].Name = "RightUpperArm";
+    Skeleton.Joints[6].ParentIndex = 4;
+    Skeleton.Joints[6].BindTranslation = core::Vec3{0.2f, 0.1f, 0.0f};
     Skeleton.Joints[2].Name = "LeftFoot";
     Skeleton.Joints[2].ParentIndex = 1;
     Skeleton.Joints[2].BindTranslation = core::Vec3{-0.1f, -0.8f, 0.0f};
@@ -61,6 +70,7 @@ struct WalkerClip {
     f32 TurnRateRadPerSec = 0.0f;
     f32 SwayM = 0.0f;
     bool Hops = false;
+    f32 ChestTurnRad = 0.0f;
 };
 
 void SampleWalker(
@@ -82,6 +92,7 @@ void SampleWalker(
     Position.x -= Clip.SwayM * std::sin(2.0f * std::numbers::pi_v<f32> * 1.6f * TimeSec);
     OutPose[1].Translation = Position;
     OutPose[1].Rotation = glm::angleAxis(Yaw, core::Vec3{0.0f, 1.0f, 0.0f});
+    OutPose[4].Rotation = glm::angleAxis(Clip.ChestTurnRad, core::Vec3{0.0f, 1.0f, 0.0f});
     const f32 Swing = 0.25f * std::sin(2.0f * std::numbers::pi_v<f32> * TimeSec * (0.8f + Clip.SpeedMps * 0.4f));
     OutPose[2].Translation.z -= Swing;
     OutPose[3].Translation.z += Swing;
@@ -95,7 +106,8 @@ void SampleWalker(
 anim::MotionDatabase BuildWalkerDatabase(
     const asset::SkeletonAssetData& Skeleton,
     const std::vector<WalkerClip>& Clips,
-    const std::vector<anim::MotionPlaybackVariant>& Variants = {}
+    const std::vector<anim::MotionPlaybackVariant>& Variants = {},
+    const std::vector<u8>& AimClips = {}
 ) {
     std::vector<std::string> Paths;
     std::vector<f32> Durations;
@@ -109,13 +121,14 @@ anim::MotionDatabase BuildWalkerDatabase(
         };
     return anim::BuildMotionDatabase(
         Skeleton,
-        anim::MotionFeatureJoints{.Hips = 1, .LeftFoot = 2, .RightFoot = 3},
+        anim::MotionFeatureJoints{.Hips = 1, .LeftUpperArm = 5, .RightUpperArm = 6, .LeftFoot = 2, .RightFoot = 3},
         Paths,
         Durations,
         Variants,
         Sampler,
         anim::MotionFeatureWeights{},
-        anim::MotionPhaseRules{}
+        anim::MotionActivityRules{},
+        AimClips
     );
 }
 
@@ -208,32 +221,32 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
         return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
     };
     CHECK(
-        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+        anim::PredictsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionActivityRules{})
     );
     CHECK(
-        anim::HasNoGaitChangeAhead(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+        anim::PredictsSteadyGait(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionActivityRules{})
     );
-    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(anim::PredictsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionActivityRules{}));
     CHECK_FALSE(
-        anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
-    );
-    CHECK_FALSE(
-        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+        anim::PredictsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionActivityRules{})
     );
     CHECK_FALSE(
-        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{})
+        anim::PredictsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionActivityRules{})
     );
     CHECK_FALSE(
-        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+        anim::PredictsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionActivityRules{})
+    );
+    CHECK_FALSE(
+        anim::PredictsSteadyGait(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionActivityRules{})
     );
     CHECK(
-        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+        anim::PredictsSteadyGait(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionActivityRules{})
     );
     CHECK(
-        anim::HasNoGaitChangeAhead(
+        anim::PredictsSteadyGait(
             Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f),
             glm::radians(60.0f),
-            anim::MotionPhaseRules{}
+            anim::MotionActivityRules{}
         )
     );
 }
@@ -315,6 +328,29 @@ TEST_CASE("Motion search prefers a clip that gets to the asked heading and speed
     CHECK(BestClip({.Goal = TurnLeft, .Arrival = Rules}) == 1u);
     const std::array<f32, 2> StraightCostsMore{1000.0f, 0.0f};
     CHECK(BestClip({.SourceCosts = StraightCostsMore}) == 1u);
+}
+
+TEST_CASE("An aim clip faces where its shoulders do and may go another way", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const f32 SixtyDeg = glm::radians(60.0f);
+    const WalkerClip Straight{.SpeedMps = 1.0f};
+    const WalkerClip ToTheLeft{.SpeedMps = 1.0f, .ChestTurnRad = -SixtyDeg};
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {Straight, ToTheLeft}, {}, {0, 1});
+    CHECK(anim::SampleMotionRoot(Database, 1, 1.0f).YawRad == Approx(-SixtyDeg).margin(0.01f));
+
+    const anim::MotionArrivalRules Rules{.MissCost = 1000.0f};
+    const anim::MotionGoal Ahead{.TravelRad = 0.0f, .SpeedMps = 1.0f};
+    const anim::MotionGoal Left{.TravelRad = glm::radians(70.0f), .SpeedMps = 1.0f};
+    CHECK(anim::FindMotionArrival(Database, 0, 0.0f, Ahead, Rules).has_value());
+    CHECK_FALSE(anim::FindMotionArrival(Database, 0, 0.0f, Left, Rules).has_value());
+    CHECK_FALSE(anim::FindMotionArrival(Database, 1, 0.0f, Ahead, Rules).has_value());
+    const anim::MotionArrival Arrival = test::ValueOf(anim::FindMotionArrival(Database, 1, 0.0f, Left, Rules));
+    CHECK(Arrival.TurnLeftRad == Approx(0.0f).margin(0.01f));
+    CHECK(glm::degrees(Arrival.TravelLeftRad) == Approx(10.0f).margin(1.0f));
+
+    const anim::MotionDatabase WithoutAim = BuildWalkerDatabase(Skeleton, {Straight});
+    CHECK(WithoutAim.Scale == Database.Scale);
+    CHECK(WithoutAim.Offset == Database.Offset);
 }
 
 TEST_CASE("A clip that turns too little costs what the capsule must steer", "[anim][motionmatching]") {
@@ -788,6 +824,11 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     CHECK_FALSE(Patched(R"({"min_remaining_sec": -0.1})"));
     CHECK_FALSE(Patched(R"({"turn_clips": ["a/anim_Z"]})"));
     CHECK_FALSE(Patched(R"({"turn_clip_min_deg": -10})"));
+    const core::Result<anim::AnimationGraph> Aiming = Patched(R"({"aim_clips": ["a/anim_Y"]})");
+    REQUIRE(Aiming);
+    CHECK(Aiming->MotionMatching.AimClips == std::vector<u8>{0, 1});
+    CHECK_FALSE(Patched(R"({"aim_clips": ["a/anim_Z"]})"));
+    CHECK_FALSE(Patched(R"({"aim_clips": ["a/anim_X", "a/anim_Y"]})"));
 }
 
 TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[anim][motionmatching]") {
@@ -1026,7 +1067,7 @@ MatchedWalk RunMatchedWalk(
             Result.LeftFootsteps += Event.EventName == "FootstepLeft"_id ? 1u : 0u;
             Result.RightFootsteps += Event.EventName == "FootstepRight"_id ? 1u : 0u;
         }
-        if (World.Get<anim::AnimatorRuntimeComponent>(Entity).MotionMatching.SteadyGaitBlend) {
+        if (World.Get<anim::AnimatorRuntimeComponent>(Entity).MotionMatching.PlaysBlendSpace) {
             Result.StartBlendTicks += TimeSec < 0.25f ? 1 : 0;
             Result.StraightBlendTicks += (TimeSec > 2.0f && TimeSec < 3.0f) ? 1 : 0;
             Result.StopBlendTicks += (TimeSec > 6.6f && TimeSec < 7.3f) ? 1 : 0;
@@ -1465,12 +1506,12 @@ TEST_CASE("Ground path prediction follows the mover's own rules", "[anim][motion
         .FaceBeforeAccelerating = true,
     };
     const anim::MotionTrajectoryQuery Turn =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, -1.25f}, core::Vec2{-1.0f, 0.0f}, 1.25f, Limits);
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, -1.25f}, core::Vec2{-1.0f, 0.0f}, std::nullopt, 1.25f, Limits);
     CHECK(Turn.PositionsM[0].y < -0.25f);
     CHECK(Turn.PositionsM[2].x < -0.6f);
     CHECK(Turn.Directions[2].x < -0.95f);
     const anim::MotionTrajectoryQuery Pivot =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 1.0f}, 1.25f, Limits);
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 1.0f}, std::nullopt, 1.25f, Limits);
     CHECK(glm::length(Pivot.PositionsM[0]) < 0.05f);
     CHECK(Pivot.Directions[0].y > -0.6f);
     CHECK(Pivot.PositionsM[2].y > 0.05f);
@@ -1487,32 +1528,35 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
         }
         Roots.push_back(anim::MotionRoot{.PositionM = core::Vec3{0.0f, 0.0f, -Z}});
     }
-    const std::vector<anim::MotionPhase> Phases = anim::LabelMotionPhases(Roots, RateHz, anim::MotionPhaseRules{});
+    const std::vector<anim::MotionActivity> Phases =
+        anim::LabelMotionActivities(Roots, RateHz, anim::MotionActivityRules{});
     REQUIRE(Phases.size() == Roots.size());
     const auto At = [&](f32 TimeSec) {
         return Phases[static_cast<usize>(std::lround(TimeSec * RateHz))];
     };
-    CHECK(At(0.5f) == anim::MotionPhase::Idle);
-    CHECK(At(1.3f) == anim::MotionPhase::Starting);
-    CHECK(At(2.0f) == anim::MotionPhase::Moving);
-    CHECK(At(2.7f) == anim::MotionPhase::Stopping);
-    CHECK(At(3.5f) == anim::MotionPhase::Idle);
-    CHECK(anim::LabelMotionPhases(std::span<const anim::MotionRoot>{}, RateHz, anim::MotionPhaseRules{}).empty());
+    CHECK(At(0.5f) == anim::MotionActivity::Idle);
+    CHECK(At(1.3f) == anim::MotionActivity::Starting);
+    CHECK(At(2.0f) == anim::MotionActivity::Moving);
+    CHECK(At(2.7f) == anim::MotionActivity::Stopping);
+    CHECK(At(3.5f) == anim::MotionActivity::Idle);
+    CHECK(
+        anim::LabelMotionActivities(std::span<const anim::MotionRoot>{}, RateHz, anim::MotionActivityRules{}).empty()
+    );
 
     const auto Wanted = [](core::Vec2 Current, core::Vec2 Desired) {
-        return anim::WantedMotionPhase(
+        return anim::WantedMotionActivity(
             anim::PredictMotionTrajectory(Current, Desired, 0.25f, 0.0f, 0.3f),
-            anim::MotionPhaseRules{}
+            anim::MotionActivityRules{}
         );
     };
-    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Idle);
-    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.5f}) == anim::MotionPhase::Starting);
-    CHECK(Wanted(core::Vec2{0.0f, -1.5f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Stopping);
+    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 0.0f}) == anim::MotionActivity::Idle);
+    CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.5f}) == anim::MotionActivity::Starting);
+    CHECK(Wanted(core::Vec2{0.0f, -1.5f}, core::Vec2{0.0f, 0.0f}) == anim::MotionActivity::Stopping);
     CHECK_FALSE(Wanted(core::Vec2{0.0f, -1.5f}, core::Vec2{0.0f, -1.5f}).has_value());
 
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 1.0f}});
-    CHECK(Database.Frames[20].Phase == anim::MotionPhase::Moving);
+    CHECK(Database.Frames[20].Phase == anim::MotionActivity::Moving);
     std::array<f32, anim::MotionFeatureCount> Query{};
     anim::BuildMotionQuery(
         Database,
@@ -1526,13 +1570,13 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
         Database,
         Query,
         20,
-        anim::MotionGaitQuery{.Phase = anim::MotionPhase::Idle, .PhaseMismatchCost = 7.0f}
+        anim::MotionGaitQuery{.Phase = anim::MotionActivity::Idle, .PhaseMismatchCost = 7.0f}
     );
     const f32 Matched = anim::MotionFrameCost(
         Database,
         Query,
         20,
-        anim::MotionGaitQuery{.Phase = anim::MotionPhase::Moving, .PhaseMismatchCost = 7.0f}
+        anim::MotionGaitQuery{.Phase = anim::MotionActivity::Moving, .PhaseMismatchCost = 7.0f}
     );
     CHECK(Mismatched == Approx(Plain + 7.0f));
     CHECK(Matched == Approx(Plain));

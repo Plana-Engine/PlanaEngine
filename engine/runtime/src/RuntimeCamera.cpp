@@ -19,6 +19,29 @@ constexpr f32 ZoomStepM = 1.0f;
 constexpr f32 SpeedPerWheelStep = 1.2f;
 constexpr f32 SpeedRange = 10.0f;
 constexpr f32 PanSecPerPixel = 0.00125f;
+constexpr f32 FocusFromAbovePitchDeg = -15.0f;
+
+// What a view along an axis shows does not depend on how far away it stands.
+constexpr f32 AxisViewDistanceM = 50.0f;
+constexpr f32 AxisZoomPerWheelStep = 1.15f;
+constexpr f32 SmallestAxisViewM = 0.1f;
+constexpr f32 LargestAxisViewM = 2000.0f;
+
+// How much of the world a perspective view shows from top to bottom that far away.
+[[nodiscard]] f32 FindViewHeight(const world::ProjectionComponent& Lens, f32 DistanceM) noexcept {
+    return 2.0f * DistanceM * std::tan(0.5f * core::ToRadians(Lens.FovYDeg).Value);
+}
+
+// Stands where the perspective view shows the middle as large as the view along an axis did.
+void EndAxisView(render_extract::ViewerCameraState& Viewer) noexcept {
+    if (Viewer.Lens.Kind == world::ProjectionKind::Perspective) {
+        return;
+    }
+    const f32 DistanceM = Viewer.Lens.OrthographicHeightM / FindViewHeight(Viewer.Lens, 1.0f);
+    Viewer.Lens.Kind = world::ProjectionKind::Perspective;
+    Viewer.Pose.Position = Viewer.Pose.Position.Translated(Viewer.Pose.GetForward() * (AxisViewDistanceM - DistanceM));
+    ++Viewer.CutSerial;
+}
 
 struct FreeCameraInput {
     core::Vec2 Move{0.0f, 0.0f};
@@ -89,31 +112,76 @@ world::EntityId Runtime::Impl::UpdateActiveCamera() {
     return world::UpdateActiveCamera(ActiveWorld);
 }
 
-core::Degrees Runtime::Impl::GameCameraFovY() const {
+world::ProjectionComponent Runtime::Impl::FindGameLens() const {
     const world::World& World = ActiveWorld;
     const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));
-    return Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+    world::ProjectionComponent Lens = Projection != nullptr ? *Projection : world::ProjectionComponent{};
+    Lens.Kind = world::ProjectionKind::Perspective;
+    return Lens;
 }
 
 void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept {
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
     Viewer.Pose.Position = Position;
     Viewer.Pose.Rotation = Rotation;
+    Viewer.Lens = {};
     Viewer.Placed = true;
     ++Viewer.CutSerial;
 }
 
 void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
-    const core::Degrees FovY = Self->ViewerCamera.FovY.value_or(Self->GameCameraFovY());
-    const f32 HalfFovY = 0.5f * core::ToRadians(FovY).Value;
-    const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfFovY);
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    const f32 HalfFovY = 0.5f * core::ToRadians(Viewer.Lens.FovYDeg).Value;
+    const render::Renderer* const View = Self->RendererLayer.get();
+    const f32 Aspect = View != nullptr && View->GetViewportHeight() > 0u
+        ? static_cast<f32>(View->GetViewportWidth()) / static_cast<f32>(View->GetViewportHeight())
+        : 1.0f;
+    const f32 HalfNarrow = std::min(HalfFovY, std::atan(std::tan(HalfFovY) * Aspect));
+    const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfNarrow);
+    Viewer.Placed = true;
+    ++Viewer.CutSerial;
+    if (Viewer.Lens.Kind == world::ProjectionKind::Orthographic) {
+        Viewer.Lens.OrthographicHeightM = 2.0f * std::max(RadiusM, MinFocusRadiusM) / std::min(Aspect, 1.0f);
+        Viewer.Pose.Position = Center.Translated(-Viewer.Pose.GetForward() * AxisViewDistanceM);
+        return;
+    }
+    Viewer.Lens.FarPlaneM = std::max(world::ProjectionComponent{}.FarPlaneM, 2.0f * (DistanceM + RadiusM));
+    if (Viewer.Pose.GetForward().y > 0.0f && Viewer.Pose.Position.Y > Center.Y) {
+        // Backing off along a view that looks up would go through the floor the thing stands on.
+        const core::Vec3 Euler = core::PitchYawRollDegOf(Viewer.Pose.Rotation);
+        Viewer.Pose.Rotation = core::QuatFromPitchYawRollDeg({FocusFromAbovePitchDeg, Euler.y, 0.0f});
+    }
     Viewer.Pose.Position = Center.Translated(-Viewer.Pose.GetForward() * DistanceM);
+}
+
+void Runtime::ViewAlong(const core::Vec3& Direction, const core::WorldPosition64& Pivot) noexcept {
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    if (Viewer.Lens.Kind == world::ProjectionKind::Perspective) {
+        const auto DistanceM = static_cast<f32>(std::max(Viewer.Pose.Position.DistanceTo(Pivot), 1.0));
+        Viewer.Lens.OrthographicHeightM = FindViewHeight(Viewer.Lens, DistanceM);
+        Viewer.Lens.Kind = world::ProjectionKind::Orthographic;
+    }
+    const core::Vec3 Up = std::abs(Direction.y) > 0.5f ? core::Axis::Forward : core::Axis::Up;
+    Viewer.Pose.Rotation = glm::quatLookAtRH(Direction, Up);
+    Viewer.Pose.Position = Pivot.Translated(-Direction * AxisViewDistanceM);
     Viewer.Placed = true;
     ++Viewer.CutSerial;
 }
 
+void Runtime::ViewInPerspective() noexcept {
+    EndAxisView(Self->ViewerCamera);
+}
+
 void Runtime::ZoomViewerCamera(f32 WheelSteps) noexcept {
+    world::ProjectionComponent& Lens = Self->ViewerCamera.Lens;
+    if (Lens.Kind == world::ProjectionKind::Orthographic) {
+        Lens.OrthographicHeightM = std::clamp(
+            Lens.OrthographicHeightM * std::pow(AxisZoomPerWheelStep, -WheelSteps),
+            SmallestAxisViewM,
+            LargestAxisViewM
+        );
+        return;
+    }
     world::TransformComponent& Pose = Self->ViewerCamera.Pose;
     Pose.Position = Pose.Position.Translated(Pose.GetForward() * (WheelSteps * ZoomStepM));
 }
@@ -130,12 +198,22 @@ void Runtime::ScaleViewerCameraSpeed(f32 WheelSteps) noexcept {
 
 void Runtime::PanViewerCamera(core::Vec2 MousePixels) noexcept {
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
-    const core::Vec3 Direction = Viewer.Pose.GetRight() * MousePixels.x - core::Axis::Up * MousePixels.y;
-    Viewer.Pose.Position = Viewer.Pose.Position.Translated(Direction * (Viewer.Controls.MoveSpeedMps * PanSecPerPixel));
+    const bool OnAxis = Viewer.Lens.Kind == world::ProjectionKind::Orthographic;
+    const core::Vec3 Up = OnAxis ? Viewer.Pose.GetUp() : core::Axis::Up;
+    const render::Renderer* const View = Self->RendererLayer.get();
+    const f32 HeightPixels = View != nullptr ? static_cast<f32>(std::max(View->GetViewportHeight(), 1u)) : 1.0f;
+    const f32 MetersPerPixel =
+        OnAxis ? Viewer.Lens.OrthographicHeightM / HeightPixels : Viewer.Controls.MoveSpeedMps * PanSecPerPixel;
+    const core::Vec3 Direction = Viewer.Pose.GetRight() * MousePixels.x - Up * MousePixels.y;
+    Viewer.Pose.Position = Viewer.Pose.Position.Translated(Direction * MetersPerPixel);
 }
 
 void Runtime::OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 MousePixels) noexcept {
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    if (MousePixels == core::Vec2{0.0f, 0.0f}) {
+        return;
+    }
+    EndAxisView(Viewer);
     const core::Quat Turned = TurnFreeCamera(Viewer.Pose, MousePixels * Viewer.Controls.LookTurnPerPixelRad);
     const glm::dquat Turn{Turned * glm::inverse(Viewer.Pose.Rotation)};
     Viewer.Pose.Position = Pivot.Translated(Turn * Viewer.Pose.Position.OffsetFrom(Pivot));
@@ -148,13 +226,16 @@ void Runtime::Impl::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 
     const FreeCameraInput Wanted = ReadFreeCameraInput(
         ActiveWorld.GetTuning<platform::InputBindingsParams>(),
         Input,
-        /*MovesOnlyWhileLooking=*/Viewer.Enabled
+        /*MovesOnlyWhileLooking=*/Viewer.Enabled || SimulationPaused
     );
     if (Wanted.IsIdle()) {
         return;
     }
     if (Viewer.Enabled) {
         if (Viewer.Placed) {
+            if (Wanted.LookPixels != core::Vec2{0.0f, 0.0f}) {
+                EndAxisView(Viewer);
+            }
             MoveFreeCamera(Viewer.Pose, Viewer.Controls, Wanted, DeltaSec);
         }
         return;

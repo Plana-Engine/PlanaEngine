@@ -210,6 +210,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<TextComponent, &TextComponent::Style>(&IsText);
         case UiBindTarget::PanelStyle:
             return FieldRule<PanelComponent, &PanelComponent::Style>(&IsText);
+        case UiBindTarget::ButtonStyle:
+            return FieldRule<ButtonComponent, &ButtonComponent::Style>(&IsText);
         case UiBindTarget::Image:
             return FieldRule<ImageNodeComponent, &ImageNodeComponent::Image>(&IsText);
         case UiBindTarget::Visibility:
@@ -224,6 +226,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<CheckboxComponent, &CheckboxComponent::Checked>(&IsBool);
         case UiBindTarget::SliderValue:
             return Rule<SliderComponent, &SetSlider>(&IsNumber);
+        case UiBindTarget::SliderEndless:
+            return FieldRule<SliderComponent, &SliderComponent::Endless>(&IsBool);
         case UiBindTarget::DropdownSelected:
             return Rule<DropdownComponent, &SetDropdown>(&IsWholeNumber);
         case UiBindTarget::TextInputText:

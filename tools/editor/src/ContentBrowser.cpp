@@ -2,22 +2,30 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "ContentKind.h"
 #include "EditorShell.h"
+#include "FieldRows.h"
 #include "ViewportPicking.h"
 #include "ViewportView.h"
+#include "plana/agent/AssetImport.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
+#include "plana/editor/SceneHandoff.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/Renderer.h"
@@ -28,12 +36,12 @@ namespace plana::editor {
 
 const core::TypeDescriptor& EditorContentItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorContentItem>("One prefab tile of the Content Browser")
+        core::TypeBuilder<EditorContentItem>("One file of the Content Browser")
             .Field("Path", &EditorContentItem::Path)
             .Field("Label", &EditorContentItem::Label)
             .Field("Texture", &EditorContentItem::Texture)
-            .Field("Mark", &EditorContentItem::Mark)
             .Field("Kind", &EditorContentItem::Kind)
+            .Field("Icon", &EditorContentItem::Icon)
             .Field("KindStyle", &EditorContentItem::KindStyle)
             .Field("LabelStyle", &EditorContentItem::LabelStyle)
             .Build();
@@ -44,6 +52,7 @@ const core::TypeDescriptor& EditorContentResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorContentResource>("What the Content Browser page shows")
             .Field("Tiles", &EditorContentResource::Tiles)
+            .Field("Search", &EditorContentResource::Search)
             .Field("Note", &EditorContentResource::Note)
             .Field("Status", &EditorContentResource::Status)
             .Field("ShowEngine", &EditorContentResource::ShowEngine)
@@ -61,7 +70,11 @@ ShellPanel ContentBrowserPanel::DescribePanel() {
 
 namespace {
 
+// Where nothing is drawn: the ground (Y 0), when the view looks at it from no farther than this, or in front of the
+// view.
+constexpr f64 FarthestGroundM = 100.0;
 constexpr f64 MissDistanceM = 10.0;
+constexpr f64 LevelViewSlope = 0.1;
 constexpr std::string_view ThumbnailStageScene = "engine://editor/scenes/prefab_thumbnail.scene.json";
 constexpr ThumbnailSize PictureSize{.WidthPixels = 128, .HeightPixels = 128};
 constexpr f64 LongestThumbnailWaitSec = 2.0;
@@ -71,15 +84,54 @@ constexpr f64 ScanIntervalSec = 0.5;
     return Path.ends_with(core::ParticleEffectFileSuffix);
 }
 
-// What a file's thumbnail was made from; nothing when the file cannot be read.
-[[nodiscard]] std::optional<u64> HashFile(runtime::Runtime& Engine, const std::string& Path) {
-    if (IsParticleEffect(Path)) {
-        const core::Result<std::string> Text = Engine.GetVfs().ReadText(Path);
-        return Text ? std::optional(core::HashString64(*Text)) : std::nullopt;
+// Adds the files that Value names, and those that the materials among them name.
+void AddNamedFiles(const platform::VirtualFileSystem& Vfs, const core::Json& Value, std::set<std::string>& OutFiles) {
+    if (const std::string* const Text = Value.AsString()) {
+        if (FindContentKind(*Text) == nullptr || !Text->contains("://") || !OutFiles.insert(*Text).second ||
+            !Text->ends_with(".material.json")) {
+            return;
+        }
+        if (const core::Result<core::Json> Material = Vfs.ReadJson(*Text)) {
+            AddNamedFiles(Vfs, *Material, OutFiles);
+        }
+        return;
     }
-    world::World& World = Engine.GetWorld();
-    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(core::PathText{Path}));
-    return Template ? std::optional((*Template)->ContentHash) : std::nullopt;
+    for (const core::Json& Element : Value.Elements()) {
+        AddNamedFiles(Vfs, Element, OutFiles);
+    }
+    for (const auto& [Key, Member] : Value.Members()) {
+        AddNamedFiles(Vfs, Member, OutFiles);
+    }
+}
+
+// Of what a file's thumbnail shows: the file, and the models, materials and images it names. Nothing when the file
+// cannot be read.
+[[nodiscard]] std::optional<u64> HashPicture(runtime::Runtime& Engine, const std::string& Path) {
+    const platform::VirtualFileSystem& Vfs = Engine.GetVfs();
+    const core::Result<std::string> Text = Vfs.ReadText(Path);
+    if (!Text) {
+        return std::nullopt;
+    }
+    u64 Hash = core::HashString64(*Text);
+    if (!IsParticleEffect(Path)) {
+        world::World& World = Engine.GetWorld();
+        const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(core::PathText{Path}));
+        if (!Template) {
+            return std::nullopt;
+        }
+        Hash = (*Template)->ContentHash;
+    }
+    std::set<std::string> Named;
+    AddNamedFiles(Vfs, core::Json::Parse(*Text).value_or(core::Json()), Named);
+    for (const std::string& File : Named) {
+        const std::filesystem::path Loose = platform::Utf8ToPath(Vfs.MountedLooseFilePath(File));
+        if (const std::optional<platform::FileStamp> Stamp = platform::ReadFileStamp(Loose)) {
+            Hash = core::HashString64(
+                std::format("{:016x} {} {}", Hash, Stamp->WriteTime.time_since_epoch().count(), Stamp->SizeBytes)
+            );
+        }
+    }
+    return Hash;
 }
 
 // Half the life of the emitter whose particles end first, so every emitter of the effect shows.
@@ -107,7 +159,7 @@ constexpr f64 ScanIntervalSec = 0.5;
     const bool Effect = IsParticleEffect(Path);
     return {
         .Name = Path,
-        .ContentHash = HashFile(Engine, Path),
+        .ContentHash = HashPicture(Engine, Path),
         .Scene = Effect ? Path : std::string(ThumbnailStageScene),
         .Command = Effect ? "render_record" : "prefab_thumbnail",
         .Params = Effect ? core::Json{{"duration_sec", FindThumbnailTimeSec(Engine.GetVfs(), Path)}, {"stills", 1}}
@@ -134,23 +186,41 @@ struct ContentBrowserPanel::FileScan {
     void Run() {
         PLANA_PROFILE_SCOPE("ContentBrowser::Scan");
         Found.clear();
-        for (const core::PrefabPath& Prefab : world::ListPrefabPaths(Vfs)) {
-            Add(Prefab.GetPath());
-        }
-        for (const std::string_view Folder : {"game://particles", "engine://particles"}) {
-            for (const std::string& Effect : Vfs.ListFiles(Folder, core::ParticleEffectFileSuffix, true)) {
-                Add(Effect);
+        for (const std::string_view Root : {"game://", "engine://"}) {
+            if (Root == "engine://" && !WithEngineContent) {
+                continue;
+            }
+            for (const std::string& Path : Vfs.ListFiles(Root, "", true)) {
+                const std::string_view Below = std::string_view(Path).substr(Root.size());
+                if (FindContentKind(Path) != nullptr && !Below.starts_with("cooked/") &&
+                    !Below.starts_with("editor/")) {
+                    const std::filesystem::path Loose = platform::Utf8ToPath(Vfs.MountedLooseFilePath(Path));
+                    Found.push_back(
+                        {.Path = Path, .Stamp = platform::ReadFileStamp(Loose).value_or(platform::FileStamp{})}
+                    );
+                }
             }
         }
     }
+};
 
-    void Add(const std::string& Path) {
-        if (WithEngineContent || !Path.starts_with("engine://")) {
-            const std::filesystem::path Loose = platform::Utf8ToPath(Vfs.MountedLooseFilePath(Path));
-            Found.push_back({.Path = Path, .Stamp = platform::ReadFileStamp(Loose).value_or(platform::FileStamp{})});
+namespace {
+
+[[nodiscard]] core::WorldPosition64 FindGroundPoint(const core::WorldPosition64& Origin, const core::DVec3& Direction) {
+    if (Direction.y * Origin.Y < 0.0) {
+        if (const f64 DistanceM = -Origin.Y / Direction.y; DistanceM <= FarthestGroundM) {
+            return Origin.Translated(Direction * DistanceM);
         }
     }
-};
+    core::WorldPosition64 Ahead = Origin.Translated(Direction * MissDistanceM);
+    // A view that is nearly level would hold it at eye height, where a flat plane is only a line.
+    if (std::abs(Direction.y) < LevelViewSlope && std::abs(Ahead.Y) < MissDistanceM) {
+        Ahead.Y = 0.0;
+    }
+    return Ahead;
+}
+
+}  // namespace
 
 std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetRuntime, f32 NdcX, f32 NdcY) {
     const render::Renderer* const TargetRenderer = TargetRuntime.TryGetRenderer();
@@ -162,21 +232,28 @@ std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetR
     const core::WorldPosition64 Origin = Camera.WorldOrigin.Translated(Ray.OriginOffset);
     const std::optional<SurfaceHit> Hit =
         FindSurfaceAlongRay(TargetRuntime, {.Origin = Origin, .Direction = Ray.Direction});
-    const f64 Distance = Hit.has_value() ? static_cast<f64>(Hit->DistanceM) : MissDistanceM;
-    return RoundForSaving(Origin.Translated(core::DVec3{Ray.Direction} * Distance));
+    const core::DVec3 Direction{Ray.Direction};
+    return RoundForSaving(
+        Hit.has_value() ? Origin.Translated(Direction * static_cast<f64>(Hit->DistanceM))
+                        : FindGroundPoint(Origin, Direction)
+    );
 }
 
 ContentBrowserPanel::ContentBrowserPanel(
     agent::EditorCommandRegistry& InCommands,
     EditorShell& InShell,
     rhi::SamplerHandle InThumbnailSampler,
-    std::string ExecutablePath
+    std::string ExecutablePath,
+    bool InShowEngineContent,
+    std::function<void(const std::string&)> InOpenScene
 )
     : Commands(InCommands)
     , Shell(InShell)
     , RuntimePtr(&InCommands.GetRuntime())
     , Thumbnails(InCommands.GetRuntime(), InThumbnailSampler, std::move(ExecutablePath), PictureSize)
-    , Scan(std::make_shared<FileScan>(InCommands.GetRuntime().GetVfs())) {}
+    , OpenScene(std::move(InOpenScene))
+    , Scan(std::make_shared<FileScan>(InCommands.GetRuntime().GetVfs()))
+    , ShowEngineContent(InShowEngineContent) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
     RuntimePtr->GetJobSystem().Wait(ScanJob);
@@ -189,6 +266,7 @@ void ContentBrowserPanel::UpdateFiles(bool Shown) {
     if (ScanJob.IsValid()) {
         ScanJob = {};
         ShowFoundFiles();
+        ListedEngineContent = Scan->WithEngineContent;
     }
     const bool First = NextScanSec == 0.0;
     if ((Shown || First) && NowSec >= NextScanSec) {
@@ -207,7 +285,7 @@ void ContentBrowserPanel::ShowFoundFiles() {
     Files.clear();
     for (const FileScan::File& File : Scan->Found) {
         Files.push_back(File.Path);
-        if (!std::ranges::contains(Scan->Known, File)) {
+        if (FindContentKind(File.Path)->HasPicture && !std::ranges::contains(Scan->Known, File)) {
             Thumbnails.SetSource(DescribeThumbnail(*RuntimePtr, File.Path));
         }
     }
@@ -215,13 +293,21 @@ void ContentBrowserPanel::ShowFoundFiles() {
     Scan->Known = std::exchange(Scan->Found, {});
 }
 
-// Hot reload takes a changed prefab, or one whose base changed, some time after the write.
-void ContentBrowserPanel::TakeReloadedPrefabs() {
+// Hot reload takes a changed prefab, or one whose base changed, some time after the write; a changed model or image is
+// cooked first.
+void ContentBrowserPanel::TakeReloadedContent() {
+    const u64 ManifestRevision = RuntimePtr->GetAssetManager().GetManifestRevision();
+    const bool Recooked = std::exchange(SeenManifestRevision, ManifestRevision) != ManifestRevision;
     const world::PrefabLibrary& Library = RuntimePtr->GetWorld().GetPrefabs();
     for (const std::string& Path : Files) {
+        if (!FindContentKind(Path)->HasPicture) {
+            continue;
+        }
         const std::shared_ptr<const world::PrefabTemplate> Template =
             IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(core::PathText{Path}));
-        if (Template != nullptr && Thumbnails.FindContentHash(Path) != Template->ContentHash) {
+        const bool Reloaded = Template != nullptr && SeenTemplates[Path].lock() != Template;
+        SeenTemplates[Path] = Template;
+        if (Reloaded || Recooked) {
             Thumbnails.SetSource(DescribeThumbnail(*RuntimePtr, Path));
         }
     }
@@ -229,11 +315,11 @@ void ContentBrowserPanel::TakeReloadedPrefabs() {
 
 core::Result<void> ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
     NowSec += FrameDeltaSec;
-    core::Result<void> Loaded = Windows.ShowLoadedFile(*RuntimePtr);
+    core::Result<void> Loaded = Windows.Update(*RuntimePtr, NowSec);
     UpdateFiles(Shown);
-    TakeReloadedPrefabs();
-    // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
-    Thumbnails.Update(Files);
+    TakeReloadedContent();
+    ListMatches();
+    Thumbnails.Update(Listed, Shown && RuntimePtr->IsSimulationPaused());
     ShowingContents = Shown;
     if (!Shown) {
         ForgetPick();
@@ -242,43 +328,83 @@ core::Result<void> ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
     auto& State = Shell.GetResource<EditorContentResource>();
     State.Tiles.clear();
     State.ShowEngine = ShowEngineContent;
+    State.Search = Search;
     State.Status = StatusLine;
-    if (!Files.empty()) {
+    if (!Listed.empty()) {
         State.Note = "editor.field.empty";
+    } else if (!Files.empty()) {
+        State.Note = "editor.content.no_match";
     } else {
-        State.Note = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
+        State.Note = ShowEngineContent ? "editor.content.no_files" : "editor.content.no_game_files";
     }
-    State.Tiles.reserve(Files.size());
-    for (const std::string& Path : Files) {
-        EditorContentItem Tile{.Path = Path, .Label = DescribeFileName(Path)};
-        if (IsParticleEffect(Path)) {
-            Tile.Kind = "editor.asset.particle";
-            Tile.KindStyle = "editor_asset_particle";
+    std::map<std::string, usize> SameName;
+    for (const std::string& Path : Listed) {
+        ++SameName[DescribeFileName(Path)];
+    }
+    State.Tiles.reserve(Listed.size());
+    for (const std::string& Path : Listed) {
+        const ContentKind& Kind = *FindContentKind(Path);
+        std::string Label = DescribeFileName(Path);
+        if (SameName[Label] > 1u) {
+            const std::string_view Folder = std::string_view(Path).substr(0, Path.rfind('/'));
+            Label = std::format("{} ({})", Label, Folder.substr(Folder.rfind('/') + 1u));
         }
-        if (Path == Picked) {
-            Tile.LabelStyle = "editor_selected";
-        }
-        ShownThumbnail Picture = Thumbnails.Show(Path, Shell);
-        Tile.Texture = std::move(Picture.Texture);
-        Tile.Mark = std::move(Picture.Mark);
-        State.Tiles.push_back(std::move(Tile));
+        State.Tiles.push_back(
+            EditorContentItem{
+                .Path = Path,
+                .Label = std::move(Label),
+                .Texture = Kind.HasPicture ? Thumbnails.Show(Path, Shell).Texture : std::string(),
+                .Kind = Kind.Label,
+                .Icon = Kind.Icon,
+                .KindStyle = Kind.Style,
+                .LabelStyle = Path == Picked ? "editor_selected" : "editor_card",
+            }
+        );
     }
     return Loaded;
+}
+
+void ContentBrowserPanel::ListMatches() {
+    Listed.clear();
+    for (const std::string& Path : Files) {
+        const std::string Shown = std::format("{} {}", Path, Shell.Translate(FindContentKind(Path)->Label));
+        if (MatchesSearch(Shown, Search)) {
+            Listed.push_back(Path);
+        }
+    }
 }
 
 void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.content_engine"_id) {
         ShowEngineContent = Action.Input != 0.0f;
         NextScanSec = NowSec;
-    } else if (Action.Action == "editor.content_tile"_id && Action.Item.has_value() && *Action.Item < Files.size()) {
+    } else if (Action.Action == "editor.content_search"_id) {
+        Search = Action.Text;
+    } else if (Action.Action == "editor.content_tile"_id && Action.Item.has_value() && *Action.Item < Listed.size()) {
         ClickTile(*Action.Item);
     }
 }
 
 void ContentBrowserPanel::ClickTile(usize Index) {
-    const std::string& Path = Files[Index];
+    const std::string Path = Listed[Index];
     Picked = Path;
-    if (TileClicks.Click(Path, NowSec)) {
+    if (!TileClicks.Click(Path, NowSec)) {
+        return;
+    }
+    if (FindContentKind(Path)->Opens) {
+        OpenFile(Path);
+    } else {
+        StatusLine = Shell.Translate(
+            FindContentKind(Path)->Places ? "editor.content.drag_model" : "editor.content.drag_to_field",
+            {{"name", DescribeFileName(Path)}}
+        );
+    }
+}
+
+void ContentBrowserPanel::OpenFile(const std::string& Path) {
+    if (Path.ends_with(SceneFileSuffix)) {
+        OpenScene(Path);
+    } else {
         OpenFileWindow(Path);
     }
 }
@@ -293,30 +419,45 @@ bool ContentBrowserPanel::IsShowingContents() const noexcept {
     return ShowingContents;
 }
 
-void ContentBrowserPanel::SpawnAtViewportPoint(const std::string& Path, f32 NdcX, f32 NdcY) {
-    const std::optional<core::WorldPosition64> Found = FindViewportPoint(*RuntimePtr, NdcX, NdcY);
-    if (!Found.has_value()) {
-        return;
-    }
-    const core::WorldPosition64& Point = *Found;
+core::Json ContentBrowserPanel::DescribeSpawn(const std::string& Path, const core::WorldPosition64& Point) const {
     const core::Json Position{Point.X, Point.Y, Point.Z};
-    const bool Effect = IsParticleEffect(Path);
-    // An effect's particles start toward its forward, which points up here.
-    const core::Json Params = Effect
-        ? core::
-              Json{{"name", DescribeFileName(Path)}, {"components", {{"Transform", {{"position", Position}, {"rotation", {90.0, 0.0, 0.0}}}}, {"ParticleEffect", {{"effect_path", Path}}}}}}
-        : core::Json{{"prefab", Path}, {"position", Position}};
-    if (const core::Result<core::Json> Spawned =
-            Commands.Invoke(Effect ? "entity_spawn" : "prefab_spawn", Params, agent::EditSource::Human());
-        !Spawned) {
+    if (Path.ends_with(core::PrefabFileSuffix)) {
+        return core::Json{{"prefab", Path}, {"position", Position}};
+    }
+    core::Json Components = core::Json::MakeObject();
+    if (IsParticleEffect(Path)) {
+        // Its particles start toward its forward, which points up here.
+        Components["Transform"] = core::Json{{"position", Position}, {"rotation", {90.0, 0.0, 0.0}}};
+        Components["ParticleEffect"] = core::Json{{"effect_path", Path}};
+    } else {
+        const asset::CookedModelEntry* const Model = RuntimePtr->GetAssetManager().FindCookedModel(Path);
+        Components = agent::MakeModelComponents(Path, Model != nullptr ? *Model : asset::CookedModelEntry{});
+        Components["Transform"] = core::Json{{"position", Position}};
+    }
+    return core::Json{{"name", DescribeFileName(Path)}, {"components", std::move(Components)}};
+}
+
+std::optional<core::Uuid> ContentBrowserPanel::SpawnAt(const std::string& Path, const core::WorldPosition64& Point) {
+    const ContentKind* const Kind = FindContentKind(Path);
+    if (Kind == nullptr || !Kind->Places) {
+        StatusLine = Shell.Translate("editor.content.drag_to_field", {{"name", DescribeFileName(Path)}});
+        return std::nullopt;
+    }
+    const core::Result<core::Json> Spawned = Commands.Invoke(
+        Path.ends_with(core::PrefabFileSuffix) ? "prefab_spawn" : "entity_spawn",
+        DescribeSpawn(Path, Point),
+        agent::EditSource::Human()
+    );
+    if (!Spawned) {
         StatusLine = Shell.Translate("editor.content.spawn_failed", {{"reason", Spawned.error().Message}});
-        return;
+        return std::nullopt;
     }
     StatusLine = Shell.Translate(
         "editor.content.spawned",
         {{"name", DescribeFileName(Path)},
          {"position", std::format("({:.2f}, {:.2f}, {:.2f})", Point.X, Point.Y, Point.Z)}}
     );
+    return core::Uuid::Parse(Spawned->StringOr("uuid"));
 }
 
 }  // namespace plana::editor

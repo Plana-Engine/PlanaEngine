@@ -128,6 +128,19 @@ struct PrefabCreateParams {
     }
 };
 
+struct PrefabUnpackParams {
+    std::string Uuid;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabUnpackParams>()
+                                                           .Field("Uuid", &PrefabUnpackParams::Uuid)
+                                                           .Required()
+                                                           .Describe("The top entity of the instance")
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
 struct PrefabCreateVariantParams {
     std::string Base;
     std::string Path;
@@ -177,6 +190,23 @@ struct EntityDuplicateParams {
     }
 };
 
+struct EntityPasteParams {
+    core::Json Copied;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityPasteParams>()
+                                                           .Field("Copied", &EntityPasteParams::Copied)
+                                                           .Required()
+                                                           .Describe(
+                                                               "{\"entities\": [{\"uuid\", \"name\", \"root\", "
+                                                               "\"components\"}]}, the text that Copy (Ctrl+C) in the "
+                                                               "Editor puts on the clipboard"
+                                                           )
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
 struct EntityPatchParams {
     std::string Uuid;
     std::optional<std::string> SetName;
@@ -205,6 +235,13 @@ struct EntityPatchParams {
         return Descriptor;
     }
 };
+
+void AddPlacementProblems(const WorldEditor& Editor, world::EntityId Entity, core::Json& Response) {
+    const std::vector<std::string> Problems = Editor.DescribePlacementProblems(Entity);
+    if (!Problems.empty()) {
+        Response["placement_problems"] = Problems;
+    }
+}
 
 core::Result<core::Json> HandlePrefabSpawn(WorldEditor& Editor, const PrefabSpawnParams& Params) {
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(core::PathText{Params.Prefab})};
@@ -243,6 +280,7 @@ core::Result<core::Json> HandlePrefabSpawn(WorldEditor& Editor, const PrefabSpaw
     core::Json Response = DescribeEntity(WorldRef, *Root);
     Response["prefab"] = Spawn.Prefab.GetPath();
     Response["entity_uuids"] = std::move(EntityUuids);
+    AddPlacementProblems(Editor, *Root, Response);
     return Response;
 }
 
@@ -355,6 +393,18 @@ core::Result<core::Json> HandlePrefabCreate(WorldEditor& Editor, const PrefabCre
     };
 }
 
+core::Result<core::Json> HandlePrefabUnpack(WorldEditor& Editor, const PrefabUnpackParams& Params) {
+    const world::World& WorldRef = Editor.GetWorld();
+    const world::EntityId Root = WorldRef.FindEntityByUuid(core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{}));
+    if (!WorldRef.IsAlive(Root)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid '{}'", Params.Uuid));
+    }
+    if (core::Result<void> Unpacked = Editor.UnpackPrefab(Root); !Unpacked) {
+        return core::Fail(std::move(Unpacked).error());
+    }
+    return core::Json{{"uuid", Params.Uuid}, {"unpacked", true}};
+}
+
 core::Result<core::Json> HandlePrefabCreateVariant(WorldEditor& Editor, const PrefabCreateVariantParams& Params) {
     for (const std::string& Path : {Params.Base, Params.Path}) {
         if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path); !Checked) {
@@ -434,7 +484,9 @@ core::Result<core::Json> HandleEntitySpawn(WorldEditor& Editor, const EntitySpaw
         Id.ToString(),
         Editor.GetWorld().GetAliveEntityCount()
     );
-    return DescribeEntity(Editor.GetWorld(), *Created);
+    core::Json Response = DescribeEntity(Editor.GetWorld(), *Created);
+    AddPlacementProblems(Editor, *Created, Response);
+    return Response;
 }
 
 core::Result<core::Json> HandleEntityPatch(WorldEditor& Editor, const EntityPatchParams& Params) {
@@ -465,6 +517,26 @@ core::Result<core::Json> HandleEntityPatch(WorldEditor& Editor, const EntityPatc
             {"live_instances", Instance->LiveInstanceCount},
         };
     }
+    if (Changes.MovesEntity()) {
+        AddPlacementProblems(Editor, *Resolved, Response);
+    }
+    return Response;
+}
+
+core::Result<core::Json> DescribeCopies(const world::World& WorldRef, const core::Result<world::EntityCopies>& Copies) {
+    if (!Copies) {
+        return core::Fail(Copies.error());
+    }
+    const auto ListUuids = [&WorldRef](std::span<const world::EntityId> Entities) {
+        core::Json Uuids = core::Json::MakeArray();
+        for (const world::EntityId Entity : Entities) {
+            Uuids.PushBack(WorldRef.GetUuid(Entity).ToString());
+        }
+        return Uuids;
+    };
+    core::Json Response = DescribeEntity(WorldRef, Copies->Roots.front());
+    Response["entity_uuids"] = ListUuids(Copies->All);
+    Response["root_uuids"] = ListUuids(Copies->Roots);
     return Response;
 }
 
@@ -480,21 +552,11 @@ core::Result<core::Json> HandleEntityDuplicate(WorldEditor& Editor, const Entity
         }
         Roots.push_back(*Resolved);
     }
-    const core::Result<world::EntityCopies> Copies = Editor.Duplicate(Roots);
-    if (!Copies) {
-        return core::Fail(Copies.error());
-    }
-    const auto ListUuids = [&WorldRef](std::span<const world::EntityId> Entities) {
-        core::Json Uuids = core::Json::MakeArray();
-        for (const world::EntityId Entity : Entities) {
-            Uuids.PushBack(WorldRef.GetUuid(Entity).ToString());
-        }
-        return Uuids;
-    };
-    core::Json Response = DescribeEntity(WorldRef, Copies->Roots.front());
-    Response["entity_uuids"] = ListUuids(Copies->All);
-    Response["root_uuids"] = ListUuids(Copies->Roots);
-    return Response;
+    return DescribeCopies(WorldRef, Editor.Duplicate(Roots));
+}
+
+core::Result<core::Json> HandleEntityPaste(WorldEditor& Editor, const EntityPasteParams& Params) {
+    return DescribeCopies(Editor.GetWorld(), Editor.Paste(Params.Copied));
 }
 
 core::Result<core::Json> HandleEntityDespawn(WorldEditor& Editor, const EntityTargetParams& Params) {
@@ -548,7 +610,9 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "world_query schemas [\"PointLight\"]). Axes: "
             "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
             "+X. look_at turns local -Z toward the point. To place it relative to another entity, get "
-            "the world position and rotation from entity_local_to_world",
+            "the world position and rotation from entity_local_to_world. placement_problems in the result, here and "
+            "from prefab_spawn and entity_patch, says what it floats above or overlaps; leave it when that is meant "
+            "(a bird, a rock in the ground)",
             WithPropertySchema(EntitySpawnParams::DescribeType(), "components", ComponentsMapSchema)
         ),
         MakeCommand<EditorCommandKind::Edit, &HandlePrefabSpawn>(
@@ -569,6 +633,11 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "instance, or links to entities outside the selection, are refused. Writes the file right away; the "
             "scene records the instance "
             "root for scene_save"
+        ),
+        MakeCommand<EditorCommandKind::Edit, &HandlePrefabUnpack>(
+            "prefab_unpack",
+            "Turn a prefab instance into plain entities of the scene: they keep their values and uuids, and later "
+            "changes of the prefab no longer reach them"
         ),
         MakeCommand<EditorCommandKind::Edit, &HandlePrefabCreateVariant>(
             "prefab_create_variant",
@@ -601,6 +670,12 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "between them point to the copies, and a copied prefab instance stays an instance. Entities that link to "
             "each other are copied in one call (with_uuids). Returns the "
             "copy's root, with every new uuid in entity_uuids"
+        ),
+        MakeCommand<EditorCommandKind::Edit, &HandleEntityPaste>(
+            "entity_paste",
+            "Make new entities of ones that were copied in the Editor before, here or in another scene; links that "
+            "lead "
+            "to nothing here are cleared. For a copy inside the open scene use entity_duplicate"
         ),
         MakeCommand<EditorCommandKind::Edit, &HandleEntityDespawn>(
             "entity_despawn",

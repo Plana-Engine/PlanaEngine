@@ -576,6 +576,7 @@ std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm,
         const u32 End = Paragraph + 1 < Text.ParagraphStarts.size() ? Text.ParagraphStarts[Paragraph + 1]
                                                                     : static_cast<u32>(Text.Glyphs.size());
         BreakParagraph(Text.Glyphs, Text.ParagraphStarts[Paragraph], End, MaxWidthEm, Mode, Lines);
+        Lines.back().EndsParagraph = true;
     }
     return Lines;
 }
@@ -598,6 +599,10 @@ const std::string* FindKeyString(
     const UiLocale& Locale,
     UiTextService& Service
 ) {
+    if (Key.IsEmpty()) {
+        static const std::string Nothing;
+        return &Nothing;
+    }
     if (const auto Found = Table.Strings.find(Key); Found != Table.Strings.end()) {
         return &Found->second;
     }
@@ -622,24 +627,30 @@ const std::string* FindKeyString(
     return nullptr;
 }
 
-void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::string& Out) {
-    usize Offset = 0;
-    while (Offset < Pattern.size()) {
-        const usize Open = Pattern.find('{', Offset);
+// Calls OnArg(text before it, its name) for each {argument} and returns the text after the last one.
+template <typename OnArgFunction>
+std::string_view ReadPattern(std::string_view Pattern, OnArgFunction OnArg) {
+    while (true) {
+        const usize Open = Pattern.find('{');
         const usize Close = Open == std::string_view::npos ? Open : Pattern.find('}', Open);
         if (Close == std::string_view::npos) {
-            Out.append(Pattern.substr(Offset));
-            return;
+            return Pattern;
         }
-        Out.append(Pattern.substr(Offset, Open - Offset));
-        const std::string_view Name = Pattern.substr(Open + 1, Close - Open - 1);
+        OnArg(Pattern.substr(0, Open), Pattern.substr(Open + 1, Close - Open - 1));
+        Pattern.remove_prefix(Close + 1);
+    }
+}
+
+void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::string& Out) {
+    const std::string_view Rest = ReadPattern(Pattern, [&](std::string_view Before, std::string_view Name) {
+        Out.append(Before);
         if (const core::Json* Value = Args.Find(Name); Value != nullptr) {
             Out.append(UiTextArgs::FormatValue(*Value));
         } else {
-            Out.append(Pattern.substr(Open, Close - Open + 1));
+            Out.append("{").append(Name).append("}");
         }
-        Offset = Close + 1;
-    }
+    });
+    Out.append(Rest);
 }
 
 void PseudoLocalize(std::string& Text) {
@@ -667,6 +678,14 @@ std::string TypedText(TextResolveWorld& World, world::EntityId Entity) {
 }
 
 }  // namespace
+
+std::set<std::string_view> FindTextArgs(std::string_view Pattern) {
+    std::set<std::string_view> Names;
+    ReadPattern(Pattern, [&Names](std::string_view, std::string_view Name) {
+        Names.insert(Name);
+    });
+    return Names;
+}
 
 std::string LocalizedText(
     core::StringId Key,
@@ -745,7 +764,7 @@ bool PlaceGlyphs(
         (LineHeight - (Item.Shaped.AscenderEm + Item.Shaped.DescenderEm) * Em) * 0.5f + Item.Shaped.AscenderEm * Em;
     bool AllFit = true;
     f32 WidestPixels = 0.0f;
-    f32 PenX = 0.0f;
+    usize LineEndByte = 0;
     Out.Glyphs.clear();
     Out.CaretStops.clear();
     for (u32 LineIndex = 0; LineIndex < Lines.size(); ++LineIndex) {
@@ -753,7 +772,7 @@ bool PlaceGlyphs(
         const f32 LineWidth = Line.WidthEm * Em;
         const f32 Baseline = FirstBaseline + static_cast<f32>(LineIndex) * LineHeight;
         WidestPixels = std::max(WidestPixels, LineWidth);
-        PenX = LineStartX(Placed.Justify, Placed.WidthPixels, LineWidth);
+        f32 PenX = LineStartX(Placed.Justify, Placed.WidthPixels, LineWidth);
         for (u32 Index = Line.First; Index < Line.End; ++Index) {
             const UiShapedGlyph& Glyph = Item.Shaped.Glyphs[Index];
             if (Glyph.ClusterStart) {
@@ -780,15 +799,13 @@ bool PlaceGlyphs(
             }
             PenX += Glyph.AdvanceEm * Em;
         }
-    }
-    if (!Lines.empty()) {
-        Out.CaretStops.push_back(
-            UiCaretStop{
-                .Byte = static_cast<u32>(Item.String.size()),
-                .XPixels = PenX,
-                .Line = static_cast<u32>(Lines.size() - 1),
-            }
-        );
+        if (Line.EndsParagraph) {
+            LineEndByte = std::min(Item.String.find('\n', LineEndByte), Item.String.size());
+            Out.CaretStops.push_back(
+                UiCaretStop{.Byte = static_cast<u32>(LineEndByte), .XPixels = PenX, .Line = LineIndex}
+            );
+            ++LineEndByte;
+        }
     }
     Out.SizePixels = core::Vec2{WidestPixels, static_cast<f32>(Lines.size()) * LineHeight};
     Out.LineCount = static_cast<u32>(Lines.size());

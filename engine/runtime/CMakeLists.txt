@@ -19,6 +19,7 @@ add_library(plana_runtime STATIC
     src/RuntimeContentCheck.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
+    src/PlacementCheck.cpp
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
@@ -37,6 +38,7 @@ add_library(plana_runtime STATIC
     src/RuntimeTuning.cpp
     src/RuntimeUi.cpp
     src/UiVideoPlayers.cpp
+    src/WeatherSounds.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
 plana_optimize_in_debug(plana_runtime)
@@ -66,5 +68,7 @@ target_link_libraries(plana_runtime
         plana::navigation
         plana::ai
         plana::water
+        plana::landscape
+        plana::weather
         plana::net
 )

@@ -25,6 +25,10 @@ class EditorShell;
 // The key names in a comma-separated text, as JSON for a key list. A word that is no key stays as typed, so the
 // tuning refuses it and says why.
 [[nodiscard]] core::Json ReadKeyListText(std::string_view Text);
+// The words of a typed key list that are no key.
+[[nodiscard]] std::string ListUnknownKeys(std::string_view Text);
+// The typed key list without them.
+[[nodiscard]] std::string KeepKnownKeys(std::string_view Text);
 
 // The key list Current with the keys of one device replaced by the typed ones. The JSON keeps one list: a key's name
 // already says its device, so a gamepad button typed in the keyboard field shows in the gamepad field.
@@ -35,6 +39,13 @@ class EditorShell;
 );
 
 // AddingKeyTo is the path of the row that waits for a key press.
+// What else in the same input context the key Name works, as "jump, move/forward"; Path: the key list it was given to.
+[[nodiscard]] std::string ListKeyUses(
+    const core::Json& Bindings,
+    const std::vector<std::string>& Path,
+    const core::Json& Name
+);
+
 void AddInputBindingRows(
     FieldRows& Rows,
     const platform::InputBindingsParams& Bindings,

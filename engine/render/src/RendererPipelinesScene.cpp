@@ -11,6 +11,14 @@ namespace plana::render::pipeline_recipes {
 std::vector<ShaderRecipe> SceneShaderRecipes() {
     return {
         Stage(
+            "BlendPoses",
+            "BlendPoses.slang",
+            "ComputeMain",
+            ShaderStage::Compute,
+            "BlendPosesCS",
+            &Shaders::BlendPosesCs
+        ),
+        Stage(
             "DeformMesh",
             "DeformMesh.slang",
             "ComputeMain",
@@ -126,6 +134,14 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
             &Shaders::SkyCubeFs
         ),
         Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "CloudNoiseMain",
+            ShaderStage::Fragment,
+            "CloudNoiseFS",
+            &Shaders::CloudNoiseFs
+        ),
+        Stage(
             "ReflectionProbeCapture",
             "ReflectionProbeCapture.slang",
             "VertexMain",
@@ -233,6 +249,13 @@ void AddShadowPipelines(std::vector<PipelineRecipe>& Out) {
 std::vector<PipelineRecipe> ScenePipelineRecipes() {
     std::vector<PipelineRecipe> Out;
 
+    Out.push_back(Compute("BlendPosesPipeline", &Pipes::BlendPosesPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.BlendPosesCs,
+            .PushConstantBytes = sizeof(BlendPosesPushConstants),
+            .DebugName = "BlendPosesPipeline",
+        };
+    }));
     Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
             .ComputeShader = S.DeformMeshCs,
@@ -319,8 +342,17 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             S.SkyTablesVs,
             S.SkyCubeFs,
             rhi::Format::RGBA16Float,
-            sizeof(SkyAtmospherePushConstants),
+            sizeof(SkyCubePushConstants),
             "SkyCubePipeline"
+        );
+    }));
+    Out.push_back(Graphics("CloudNoisePipeline", &Pipes::CloudNoisePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.CloudNoiseFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "CloudNoisePipeline"
         );
     }));
     Out.push_back(Graphics("IblBrdfLutPipeline", &Pipes::IblBrdfLutPipeline, [](const Shaders& S) {

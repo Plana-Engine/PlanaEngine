@@ -111,7 +111,7 @@ private:
 // A knee closer than this to the hip-ankle line points nowhere: the pole vector decides instead of the pose.
 constexpr f32 StraightKneeOffsetM = 0.03f;
 
-[[nodiscard]] core::Vec3 FindBendAxis(
+[[nodiscard]] core::Vec3 ComputeBendAxis(
     const core::Vec3& UpperBone,
     const core::Vec3& LowerBone,
     const core::Vec3& Pole,
@@ -125,7 +125,7 @@ constexpr f32 StraightKneeOffsetM = 0.03f;
 }
 
 // Turns the middle joint about the line to the target until it lies on the pole vector's side.
-[[nodiscard]] core::Quat FindPoleTwist(
+[[nodiscard]] core::Quat ComputePoleTwist(
     const core::Vec3& UpperBone,
     const core::Vec3& Pole,
     const core::Vec3& UnitTarget
@@ -177,7 +177,7 @@ void ReachKeepingBend(SkeletonPoseEdit& Pose, const TwoBoneIkTarget& Target, f32
     if (TiltRad <= 1e-4f || glm::dot(TiltAxis, TiltAxis) <= 1e-8f) {
         return NoTilt;
     }
-    return glm::angleAxis(std::min(TiltRad, std::clamp(MaxTiltRad, 0.0f, 1.25f)), glm::normalize(TiltAxis));
+    return glm::angleAxis(std::min(TiltRad, MaxTiltRad), glm::normalize(TiltAxis));
 }
 
 void RotateEndJoint(
@@ -186,14 +186,11 @@ void RotateEndJoint(
     usize EndIndex,
     const core::Quat& AnimatedRotation
 ) {
-    if (Target.OverrideEndModelRotation && Target.EndRotationWeight > 1e-4f) {
-        Pose.BlendLocalRotation(
-            EndIndex,
-            Pose.ToLocalRotation(EndIndex, Target.TargetEndModelRotation),
-            std::clamp(Target.Weight * Target.EndRotationWeight, 0.0f, 1.0f)
-        );
-    } else if (Target.AlignEndNormal) {
-        const core::Quat Tilt = TiltTowardNormal(Target.TargetEndModelNormal, Target.MaxEndTiltRad);
+    constexpr f32 MaxTiltRad = 0.610865f;
+    if (Target.EndModelRotation.has_value()) {
+        Pose.BlendLocalRotation(EndIndex, Pose.ToLocalRotation(EndIndex, *Target.EndModelRotation), Target.Weight);
+    } else if (Target.EndModelNormal.has_value()) {
+        const core::Quat Tilt = TiltTowardNormal(*Target.EndModelNormal, MaxTiltRad);
         Pose.BlendLocalRotation(
             EndIndex,
             Pose.ToLocalRotation(EndIndex, glm::normalize(Tilt * AnimatedRotation)),
@@ -210,7 +207,7 @@ struct LookAtAim {
     f32 Weight = 0.0f;
 };
 
-[[nodiscard]] LookAtAim FindLookAtAim(const LookAtIkTarget& Target, const core::Vec3& Direction) {
+[[nodiscard]] LookAtAim ComputeLookAtAim(const LookAtIkTarget& Target, const core::Vec3& Direction) {
     const f32 YawRad = core::YawOf(Direction);
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
     const f32 PitchRad = std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
@@ -323,7 +320,7 @@ void SolveTwoBoneIk(
         RotateEndJoint(Pose, Target, EndIndex, AnimatedEndRotation);
         return;
     }
-    const core::Vec3 BendAxis = FindBendAxis(Mid - Root, End - Mid, Target.PoleVectorModelDirection, ToTarget);
+    const core::Vec3 BendAxis = ComputeBendAxis(Mid - Root, End - Mid, Target.PoleVectorModelDirection, ToTarget);
     const core::Vec3 LocalBendAxis = glm::inverse(Pose.ModelRotation(MidIndex)) * BendAxis;
     Pose.BlendLocalRotation(
         MidIndex,
@@ -332,7 +329,7 @@ void SolveTwoBoneIk(
     );
 
     const core::Quat Swing = SafeRotationBetweenVectors(Pose.ModelPosition(EndIndex) - Root, ToTarget);
-    const core::Quat PoleTwist = FindPoleTwist(
+    const core::Quat PoleTwist = ComputePoleTwist(
         Swing * (Pose.ModelPosition(MidIndex) - Root),
         Target.PoleVectorModelDirection,
         ToTarget / TargetDistance
@@ -362,7 +359,7 @@ void SolveLookAtIk(
     if (Distance <= 0.05f) {
         return;
     }
-    const LookAtAim Aim = FindLookAtAim(Target, ToTarget / Distance);
+    const LookAtAim Aim = ComputeLookAtAim(Target, ToTarget / Distance);
     if (Aim.Weight <= 1e-4f) {
         return;
     }

@@ -7,6 +7,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -48,7 +49,11 @@ struct EditorFieldItem {
     // An optional field's row has a tick that sets the field or leaves it unset.
     bool IsOptional = false;
     bool IsSet = false;
+    // The row has a button that puts back the value it started from.
+    bool CanReset = false;
     f32 Fraction = 0.0f;
+    // No limits: the slider scales the number by how far it is dragged from its middle.
+    bool Endless = false;
     // The name of the drawing that shows a color or keys; a click on it opens the value editor.
     std::string Drawing;
     std::vector<std::string> Options;
@@ -126,6 +131,8 @@ struct FieldSections {
 
 // The component, tuning or material a section shows. Section names it in FieldSections, Label is the header's text,
 // Owner the component or tuning name or the material path an edit goes to, and Entity the component's entity.
+class TypedAngles;
+
 struct FieldSection {
     std::string Section;
     std::string Label;
@@ -136,6 +143,7 @@ struct FieldSection {
     std::vector<std::string> Path;
     // The header has a button that takes the component off the entity.
     bool Removable = false;
+    const TypedAngles* Angles = nullptr;
 };
 
 // What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
@@ -153,6 +161,8 @@ struct FieldRowSource {
     core::Json Current;
     // The field is optional and unset: Current is the value it starts from, and only the row's tick sets it.
     bool Unset = false;
+    // The value the field starts from, while it holds another one.
+    std::optional<core::Json> StartValue;
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
 
@@ -166,24 +176,33 @@ struct FieldRowSource {
     [[nodiscard]] bool IsSameField(const FieldRowSource& Other) const noexcept;
 };
 
+// The angles a person typed into rotations. A rotation alone reads back as other angles that mean the same (100, 0, 0
+// as 80, 180, 180), so these are shown for as long as the rotation is still theirs.
+class TypedAngles {
+public:
+    void Remember(const FieldRowSource& Row, const core::Json& Typed);
+    void Show(FieldRowSource& Row) const;
+    // Names the field across frames, whose rows are made anew.
+    [[nodiscard]] static std::string KeyOf(const FieldRowSource& Row);
+
+private:
+    std::map<std::string, core::Json, std::less<>> Angles;
+};
+
 // The actions of the row files.
 inline constexpr std::array FieldRowActions = {
-    "editor.field_header"_id,
-    "editor.field_text"_id,
-    "editor.field_bool"_id,
-    "editor.field_set"_id,
-    "editor.field_slider"_id,
-    "editor.field_x"_id,
-    "editor.field_y"_id,
-    "editor.field_z"_id,
-    "editor.field_w"_id,
-    "editor.field_enum"_id,
-    "editor.field_button"_id,
-    "editor.field_remove"_id,
-    "editor.field_open"_id,
-    "editor.field_key_add"_id,
-    "editor.field_pick"_id,
-    "editor.field_pick_in_viewport"_id,
+    "editor.field_drop"_id,   "editor.field_header"_id,
+    "editor.field_text"_id,   "editor.field_bool"_id,
+    "editor.field_set"_id,    "editor.field_slider"_id,
+    "editor.field_drag"_id,   "editor.field_drag_x"_id,
+    "editor.field_drag_y"_id, "editor.field_drag_z"_id,
+    "editor.field_drag_w"_id, "editor.field_x"_id,
+    "editor.field_y"_id,      "editor.field_z"_id,
+    "editor.field_w"_id,      "editor.field_enum"_id,
+    "editor.field_button"_id, "editor.field_remove"_id,
+    "editor.field_open"_id,   "editor.field_key_add"_id,
+    "editor.field_pick"_id,   "editor.field_pick_in_viewport"_id,
+    "editor.field_reset"_id,
 };
 
 struct FieldRows {
@@ -223,6 +242,8 @@ struct FieldRows {
     void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
     void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
 
+    // Lets the rows from First on go back to StartValues, the JSON of their owner before anyone changed it.
+    void OfferReset(usize First, const core::Json& StartValues);
     // Keeps the rows that match Search (MatchesSearch): a section or group whose name matches keeps all its rows, any
     // other keeps its matching rows and its header only if one is left. An empty Search keeps everything.
     void KeepMatching(std::string_view Search);
@@ -236,6 +257,8 @@ struct FieldRows {
 [[nodiscard]] bool IsShownField(const core::FieldDescriptor& Field);
 
 // A row file of engine://editor/ui/field_rows/, for EditorFieldItem::Template.
+// The height of the row files (engine://editor/ui/field_rows/).
+inline constexpr f32 FieldRowPixels = 24.0f;
 [[nodiscard]] std::string FieldRowFile(std::string_view Kind);
 
 // Three digits are finer than a pointer can aim, and keep saved numbers short.
@@ -258,6 +281,8 @@ struct NameAndUnit {
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.
 [[nodiscard]] bool MatchesSearch(std::string_view Text, std::string_view Search);
 
+// The value at a row's place in its owner's JSON; null when there is none.
+[[nodiscard]] core::Json ReadAtPath(const core::Json& Values, const std::vector<std::string>& Path);
 // The tuning_patch fields that set the value at Path to Value; Live is the tuning's JSON now.
 [[nodiscard]] core::Json MakeTuningPatch(
     const core::Json& Live,
@@ -267,10 +292,29 @@ struct NameAndUnit {
 
 // The box of one number of a vector.
 [[nodiscard]] bool IsAxisAction(core::StringId Action) noexcept;
+
+// A number's name, or the bar before one number of a vector, dragged sideways.
+[[nodiscard]] bool IsNumberDrag(core::StringId Action) noexcept;
+
+// The field's value after a drag that began at Start; nothing for a field that is no number.
+[[nodiscard]] std::optional<core::Json> ReadNumberDrag(
+    const core::FieldDescriptor& Field,
+    const core::Json& Start,
+    const ui::UiRequestedAction& Action
+);
 // After with null for every number it shares with Before, which entity_patch reads as "as it is".
 [[nodiscard]] core::Json KeepOtherNumbers(const core::Json& Before, core::Json After);
-// The field's new value that Action asks for, or nothing: a text field applies its text when editing ends, and text
+// Why a typed value was not taken as it stands; Low, High and Names are the {low}, {high} and {names} of the text
+// of Key.
+struct ValueNotice {
+    std::string_view Key;
+    f64 Low = 0.0;
+    f64 High = 0.0;
+    std::string Names;
+};
+[[nodiscard]] ValueNotice CheckTypedValue(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
+// The field's new value that Asked wants, or nothing: a text field applies its text when editing ends, and text
 // that is not a value of the field's kind is ignored.
-[[nodiscard]] std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
+[[nodiscard]] std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Asked);
 
 }  // namespace plana::editor

@@ -168,6 +168,34 @@ TEST_CASE("A slider takes the value under the pointer, follows a drag and stays 
     CHECK(Test.Volume() == 100.0f);
 }
 
+TEST_CASE("A slider taken by its thumb keeps its value until the pointer moves", "[ui][widgets]") {
+    SettingsWorld Test;
+    REQUIRE(Test.Volume() == 50.0f);
+    // Beside the middle of the thumb, where a click on the track would give the next step.
+    const f32 Grip = TravelStartX + (TravelPixels * 0.5f) + 9.0f;
+    CHECK(Test.Pointer({Grip, SliderY}, true, true, false).Actions.empty());
+    CHECK(Test.Volume() == 50.0f);
+    CHECK(Test.Pointer({Grip + (TravelPixels * 0.035f), SliderY}, false, true, false).Actions.empty());
+    Test.Pointer({Grip + (TravelPixels * 0.3f), SliderY}, false, true, false);
+    CHECK(Test.Volume() == 80.0f);
+}
+
+TEST_CASE("An endless slider goes on past its ends and starts from its middle", "[ui][widgets]") {
+    SettingsWorld Test;
+    const world::EntityId Volume = Test.Ui.GetWorld().FindEntityByName("volume");
+    Test.Ui.GetWorld().Get<ui::SliderComponent>(Volume).Endless = true;
+    // A press anywhere is the middle, and 200 pixels are the whole length.
+    CHECK(Test.Pointer({TravelStartX, SliderY}, true, true, false).Actions.empty());
+    CHECK(
+        Test.Pointer({TravelStartX + 40.0f, SliderY}, false, true, false).Actions ==
+        Actions{{"settings.volume"_id, 70.0f}}
+    );
+    CHECK(
+        Test.Pointer({TravelStartX + 400.0f, SliderY}, false, true, false).Actions ==
+        Actions{{"settings.volume"_id, 250.0f}}
+    );
+}
+
 TEST_CASE("Left and right step a focused slider; up and down still move the focus", "[ui][widgets][focus]") {
     SettingsWorld Test;
 

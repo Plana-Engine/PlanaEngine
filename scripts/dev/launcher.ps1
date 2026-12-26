@@ -17,8 +17,9 @@ $BuildScript = Join-Path $PSScriptRoot "build.ps1"
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
 $ContentDir = Join-Path $RepoRoot "content"
 $LogDir = Join-Path $RepoRoot "scratch\logs"
-$EngineOutLog = Join-Path $LogDir "engine_live.log"
-$EngineErrLog = Join-Path $LogDir "engine_live_err.log"
+$KeptEngineLogs = 20
+$EngineOutLog = ""
+$EngineErrLog = ""
 $FailedScenesLog = Join-Path $LogDir "local_scenes_failed.txt"
 
 if (-not ("PlanaConsoleTui" -as [type])) {
@@ -106,7 +107,21 @@ public static class PlanaConsoleTui {
     public static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hWnd);
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    public static bool BringToFront(IntPtr hWnd) {
+        const int SW_RESTORE = 9;
+        if (IsIconic(hWnd)) {
+            ShowWindow(hWnd, SW_RESTORE);
+        }
+        return SetForegroundWindow(hWnd);
+    }
 
     private static bool LeftButtonDown = false;
 
@@ -306,12 +321,15 @@ function Test-EngineAlive {
     return $false
 }
 
+# Every run keeps its own log, so the run that went wrong can still be read after the next start.
 function Initialize-LogSessionFiles {
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-    try {
-        [System.IO.File]::WriteAllText($EngineOutLog, "", (New-Object System.Text.UTF8Encoding($false)))
-        [System.IO.File]::WriteAllText($EngineErrLog, "", (New-Object System.Text.UTF8Encoding($false)))
-    } catch {}
+    $RunName = "engine_{0}_{1}" -f (Get-Date -Format "yyyyMMdd_HHmmss"), $PID
+    $Script:EngineOutLog = Join-Path $LogDir "$RunName.log"
+    $Script:EngineErrLog = Join-Path $LogDir "${RunName}_err.log"
+    Get-ChildItem -File -Path $LogDir -Filter "engine_*.log" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -Skip ($KeptEngineLogs * 2) |
+        Remove-Item -ErrorAction SilentlyContinue
 }
 
 function Test-ItemEnabled {
@@ -690,7 +708,6 @@ function Invoke-BuildScript {
     param([string]$Preset, [string[]]$Targets = @())
     $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $BuildScript, "-Preset", $Preset)
     if ($Targets.Count -gt 0) { $BuildArgs += @("-Targets", ($Targets -join ",")) }
-    Set-RunningExecutablesAside -BinDirectory (Join-Path $RepoRoot "build\$Preset\bin")
     # No -Wait: Windows PowerShell's -Wait also waits for every descendant, and build servers (mspdbsrv, sccache)
     # outlive the build. Reading Handle first keeps ExitCode available after the process ends.
     $Proc = Start-Process -FilePath "powershell.exe" `
@@ -747,6 +764,14 @@ function Ensure-ProjectBuilt {
     param($Project, [string]$Preset = "windows-debug")
     return Invoke-BuildIfStale -Exe (Get-ProjectExe -Project $Project -Preset $Preset) -Preset $Preset -What $Project.Executable `
         -Targets (Get-WindowTargets -Project $Project)
+}
+
+# One key works one line of a menu: 1 to 9, then A to Z; the lines after those are for the arrows and the mouse.
+function Get-MenuLineKey {
+    param([int]$Number)
+    if ($Number -le 9) { return "$Number" }
+    if ($Number -le 35) { return [string][char]([int][char]"A" + $Number - 10) }
+    return ""
 }
 
 function Start-EngineWindow {
@@ -875,7 +900,7 @@ function Invoke-ScenePicker {
         }
         $SubItems += @{
             Id = $SceneId
-            Key = "$Idx"
+            Key = Get-MenuLineKey -Number $Idx
             Label = $Label
             Color = "White"
             Enabled = $true
@@ -892,7 +917,7 @@ function Invoke-ScenePicker {
             $SceneProjects[$SceneId] = $Project
             $SubItems += @{
                 Id = $SceneId
-                Key = "$Idx"
+                Key = Get-MenuLineKey -Number $Idx
                 Label = ("{0}  ({1})" -f ($RelPath -replace "\.scene\.json$", ""), $Project.DisplayName)
                 Color = "White"
                 Enabled = $true
@@ -1059,21 +1084,38 @@ function Get-MainMenuItems {
         @{ Id = "1"; Key = "1"; Label = "씬 열기"; Color = "Green"; Enabled = $true },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Color = "White"; Enabled = $true },
-        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Color = "White"; Enabled = $true },
+        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 테스트"; Color = "White"; Enabled = $true },
         @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "6"; Label = "실행기 종료 (열린 에디터는 그대로 둠)"; Color = "White"; Enabled = $true }
     )
 }
 
-if ($Action -eq "editor") {
-    # run_plana.bat with no arguments: build when the sources are newer, then open the Editor and close this window.
-    $EditorExe = Get-PlanaExe -Preset "windows-debug"
-    $Running = @(Get-SceneEditors -Exe $EditorExe)
-    if ($Running.Count -gt 0 -and -not (Test-ExeStale -Exe $EditorExe -RepoRoot $RepoRoot)) {
-        $null = [PlanaConsoleTui]::SetForegroundWindow($Running[0].MainWindowHandle)
+# Two launchers must not build into one folder or open one scene twice. Windows frees it when this launcher ends.
+function Wait-ForOtherLauncher {
+    $Script:LauncherLock = New-Object System.Threading.Mutex($false, ("PlanaLauncher_" + ($RepoRoot -replace '[\\/:]', '_').ToLowerInvariant()))
+    try {
+        if ($Script:LauncherLock.WaitOne(0)) { return }
+        Write-Host "다른 실행기가 빌드하거나 에디터를 여는 중입니다. 끝나기를 기다립니다..." -ForegroundColor Yellow
+        $null = $Script:LauncherLock.WaitOne()
+    } catch [System.Threading.AbandonedMutexException] {
+        # The other launcher was closed halfway; the lock is this one's now.
+    }
+}
+
+function Exit-WhenEditorIsOpen {
+    param([string]$Exe)
+    $Running = @(Get-SceneEditors -Exe $Exe)
+    if ($Running.Count -gt 0 -and -not (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) {
+        $null = [PlanaConsoleTui]::BringToFront($Running[0].MainWindowHandle)
         Write-Host "에디터가 이미 열려 있어 그 창을 앞으로 가져왔습니다." -ForegroundColor Green
         exit 0
     }
+}
+
+if ($Action -eq "editor") {
+    # run_plana.bat with no arguments: build when the sources are newer, then open the Editor and close this window.
+    Wait-ForOtherLauncher
+    Exit-WhenEditorIsOpen -Exe (Get-PlanaExe -Preset "windows-debug")
     Start-EngineWindow
     exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }
@@ -1085,6 +1127,8 @@ if ($Action -like "game:*") {
         Write-Host ("알 수 없는 프로젝트 '{0}'. 등록된 프로젝트: {1}" -f $ProjectName, ((Get-GameProjects | ForEach-Object { $_.Name }) -join ", "))
         exit 2
     }
+    Wait-ForOtherLauncher
+    Exit-WhenEditorIsOpen -Exe (Get-ProjectExe -Project $Project -Preset "windows-debug")
     Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
     exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }

@@ -344,6 +344,18 @@ TEST_CASE("A settled image waits for the light again only when the light changed
     };
     CheckWaits("a dimmed lamp", Dimmed);
 
+    render::RenderScene Flashing = Scene;
+    Flashing.Weather.LightningIlluminance = 0.5f;
+    CheckWaits("a flash of lightning", Flashing);
+
+    render::RenderScene Cloudy = Scene;
+    Cloudy.Environment.SkyAtmosphere = render::RenderSkyAtmosphereSettings{};
+    Cloudy.Environment.CloudCover = 0.5f;
+    CheckWaits("clouds that come up", Cloudy);
+    DrawSettled(Cloudy);
+    Cloudy.Weather.CloudTravelM = {30.0f, 0.0f, -20.0f};
+    CHECK(Settle(Cloudy).Frames < WaitsForLight / 2u);
+
     render::RenderScene WithBox = Scene;
     WithBox.Objects.push_back(MakeBox({-2.0f, 1.0f, 2.0f}, {0.6f, 2.0f, 0.6f}));
     CheckWaits("a new object", WithBox);

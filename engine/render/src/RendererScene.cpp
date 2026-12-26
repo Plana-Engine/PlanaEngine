@@ -79,18 +79,15 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
-    F.RunScreenReflections = HasInstances && WantsScreenReflections();
     F.RunSunVisibility = HasInstances && WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
     F.RunPanelVisibility = HasInstances && WantsTracedPanelShadows();
-    F.RunGiLookup = HasInstances && WantsProbeGi() && RhiDevice.GetProperties().SupportsRayQuery;
-    F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
     F.RunSceneBehindCopy = std::ranges::any_of(F.TransparentDraws, [](const ExplicitDraw& Draw) {
         return !Draw.CustomShaderPath.empty();
     });
 }
 
-bool Renderer::ImplState::UploadInstances(const FrameState& F) {
+bool Renderer::ImplState::UploadInstances(FrameState& F) {
     if (!F.CpuInstances.empty() &&
         !FrameBuffers.InstanceBuffers[F.RingSlot]
              .Upload(RhiDevice, F.CpuInstances.data(), F.CpuInstances.size() * sizeof(GpuInstanceData))) {
@@ -98,22 +95,7 @@ bool Renderer::ImplState::UploadInstances(const FrameState& F) {
         return false;
     }
     return FrameBuffers.ActiveMorphs.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(F.CpuActiveMorphs))) &&
-        UploadBonePalettes(F);
-}
-
-bool Renderer::ImplState::UploadBonePalettes(const FrameState& F) {
-    const usize SizeBytes = F.BoneMatrixCount * sizeof(core::Mat4);
-    auto* const Matrices =
-        static_cast<core::Mat4*>(FrameBuffers.BonePalette.BeginWrites(RhiDevice, F.RingSlot, SizeBytes));
-    if (Matrices == nullptr) {
-        return false;
-    }
-    for (const DrawnBonePalette& Palette : F.BonePalettes) {
-        std::ranges::copy(Palette.Current, Matrices + Palette.Offset);
-        std::ranges::copy(Palette.Previous, Matrices + Palette.PreviousOffset());
-    }
-    FrameBuffers.BonePalette.FinishWrites(RhiDevice, F.RingSlot);
-    return true;
+        UploadDeformJobs(F);
 }
 
 core::Mat4 Renderer::ImplState::MakeJitteredViewProj(FrameState& F) const {
@@ -149,10 +131,30 @@ void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Glob
     Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
 }
 
+void Renderer::ImplState::BlowWind(GpuSceneGlobals& Globals) {
+    const RenderWind& Blowing = ActiveScene.Wind;
+    const WindState Previous = Wind;
+    // Added up from frame to frame, so that a change of the wind does not move the gusts that are under way.
+    const auto Carry = [&](f32 TravelM, f32 VelocityMps) {
+        constexpr auto PeriodM = static_cast<f32>(interop::WorldPatternPeriodM);
+        return std::remainder(TravelM + VelocityMps * (Blowing.TimeSec - Previous.TimeSec), PeriodM);
+    };
+    Wind.TravelM = {
+        Carry(Previous.TravelM.x, Blowing.VelocityMps.x),
+        Carry(Previous.TravelM.y, Blowing.VelocityMps.y),
+    };
+    Wind.TimeSec = Blowing.TimeSec;
+    const WindState& Before = CameraHistory.HasPreviousCamera ? Previous : Wind;
+    Globals.WindVelocityMps = Blowing.VelocityMps;
+    Globals.WindGustStrength = Blowing.Gustiness;
+    Globals.WindSec = {Wind.TimeSec, Before.TimeSec};
+    Globals.WindTravelM = core::Vec4{Wind.TravelM, Before.TravelM};
+}
+
 void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
-    Globals.SunDirectionAndIntensity = core::Vec4{F.SafeSun, Environment.SunIntensity};
+    Globals.SunDirectionAndIntensity = core::Vec4{F.SafeSun, Environment.GetSunIntensityBelowClouds()};
     Globals.SunColorAndIblIntensity = core::Vec4{Environment.SunColor, Environment.IblIntensity};
     Globals.SkyHorizonColor = core::Vec4{Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{Environment.SkyZenithColor, 1.0f};
@@ -166,6 +168,9 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
         Globals.SkyTableBindless = Ibl.SkyTable.BindlessIndex;
         Globals.CameraRadiusKm = *Ibl.TablesRadiusKm;
         Globals.SunColorAndIblIntensity.w /= SkyTableLight;
+        if (Ibl.BakedFrom && Ibl.CloudNoise.IsValid()) {
+            Globals.Clouds = MakeClouds(Environment, F.SafeSun, Ibl.BakedFrom->Clouds.TowersBindless);
+        }
         if (IsAirVisible(F.Camera)) {
             Globals.AirTableBindless = Ibl.AirTable.BindlessIndex;
         }
@@ -192,6 +197,8 @@ void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGloba
     Globals.IndexBufferBindless = AssetCache.GetIndexBuffer().GetIndexForGpuTable();
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBuffer().GetIndexForGpuTable();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBuffer().GetIndexForGpuTable();
+    Globals.MeshCopyBufferBindless = AssetCache.GetMeshCopyBuffer().GetIndexForGpuTable();
+    Globals.RaysMissCasters = F.CopiesCastShadows ? 1u : 0u;
     Globals.InstanceBufferBindless = FrameBuffers.InstanceBuffers[F.RingSlot].GetIndexForGpuTable();
     Globals.DeformedVertexBufferBindless = Deform.DeformedVertexBuffer.GetIndexForGpuTable();
 }
@@ -333,7 +340,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     Globals.ToonScreenAoStrength = Toon.ScreenAoStrength;
 }
 
-bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
+bool Renderer::ImplState::PrepareFrameGpuData(FrameState& F) {
     ComputeCascadedShadowMatrices(
         F.Camera,
         F.SafeSun,
@@ -345,21 +352,22 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     );
     Shadows.LastCascadeSplits = F.CascadeSplits;
     // The trace reads the previous frame's image.
-    F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
-        EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
+    F.RunScreenReflections = F.PbrInstanceCount > 0u && WantsScreenReflections() && Targets.TaaHistoryFrames > 0 &&
+        CameraHistory.HasPreviousCamera && EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
     if (F.RunScreenReflections && !F.TransparentDraws.empty()) {
         F.ReflectionDepth = &Targets.ReflectionDepth;
     }
 
     GpuSceneGlobals Globals{};
     FillCameraGlobals(F, Globals);
+    BlowWind(Globals);
     FillEnvironmentGlobals(F, Globals);
     FillGeometryGlobals(F, Globals);
     FillToonGlobals(F, Globals);
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(F.Camera, F.RingSlot, Globals) || !PrepareDecals(F.Camera, F.RingSlot, Globals) ||
         !PrepareVolumetrics(F.Camera, F.RingSlot, F.ViewW, F.ViewH) || !PrepareParticles(F.Camera, F.RingSlot) ||
-        !PrepareWaterRipples(F, Globals) || !PrepareSea(F, Globals)) {
+        !PrepareWaterRipples(F, Globals) || !PrepareSea(F, Globals) || !PrepareWeather(F, Globals)) {
         return false;
     }
     HideIdleParticleMeshInstances(F);
@@ -369,13 +377,15 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
-    F.RunGiLookup = F.RunGiLookup && ProbeGi.Active;
+    F.RunGiLookup = F.PbrInstanceCount > 0u && ProbeGi.Active;
     // Captures draw the scene with the globals made so far: all lighting comes before them, the textures of the main
     // view after them.
     PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     FillScreenTextureGlobals(F, Globals);
-    F.RunOcclusionCulling = F.RunOcclusionCulling && PrepareOcclusionCulling(F);
-    const RenderToneCurveSettings& ToneCurve = ActiveScene.PostProcess.ToneCurve;
+    const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
+    F.RunOcclusionCulling =
+        F.PbrInstanceCount > 0u && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled && PrepareOcclusionCulling(F);
+    const RenderToneCurveSettings& ToneCurve = Post.ToneCurve;
     return FrameBuffers.ToneCurve.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&ToneCurve, 1u))) &&
         FrameBuffers.Globals.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&Globals, 1u)));
 }
@@ -388,6 +398,7 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
     Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
     Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
     Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    Builder.ReadBuffer(AssetCache.GetMeshCopyBuffer());
     if (F.DeformedVertexCount > 0u) {
         Builder.ReadBuffer(Deform.DeformedVertexBuffer);
     }
@@ -401,6 +412,7 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
         Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
     }
     ReadProbeGi(Builder);
+    ReadSkyCover(Builder);
     if (Ripples.LifeLeftSec > 0.0f) {
         Builder.ReadTexture(Ripples.Heights[Ripples.Newest]);
     }
@@ -412,8 +424,10 @@ ShadowPushConstants Renderer::ImplState::ReadShadowGeometry(const FrameState& F,
     Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
     ShadowPushConstants Push{};
     Push.InstanceBufferBindless = Builder.ReadBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
-    Push.MaterialBufferBindless = Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
-    Push.ExtraVertexBufferBindless = Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    Push.GlobalsBufferBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
+    Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    Builder.ReadBuffer(AssetCache.GetMeshCopyBuffer());
     return Push;
 }
 

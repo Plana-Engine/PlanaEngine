@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <map>
 #include <string>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestAllocationCount.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "TestRuntimeConfig.h"
@@ -22,6 +24,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/Player.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -238,6 +241,42 @@ TEST_CASE("An edit the person makes during an AI reply stays between the reply's
     CHECK(Yard.GetX(LampUuid) == 5.0);
 }
 
+TEST_CASE("Undo and redo answer with whose edit it was, what changed and what came back", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat);
+    const core::Json Undone = Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Undone["by"] == "agent");
+    CHECK_FALSE(Undone["changes"].IsEmpty());
+    CHECK(Undone["revived_uuids"].Size() == 2u);
+
+    const core::Json Redone = Yard.Run("edit_redo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Redone["revived_uuids"].IsEmpty());
+
+    Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    Yard.Move(PostUuid, 4.0, Yard.Chat);
+    CHECK(Yard.RefusalOf("edit_redo", core::Json::MakeObject(), Yard.Person).contains("the AI made a new edit"));
+}
+
+TEST_CASE("A patch that changes nothing makes no undo step and no blank name is taken", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Run("entity_patch", {{"uuid", PostUuid}, {"set_name", " Post "}}, Yard.Person);
+    CHECK(Yard.Undo.GetSteps().empty());
+    CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
+    CHECK(Yard.RefusalOf("entity_patch", {{"uuid", PostUuid}, {"set_name", "  "}}, Yard.Person).contains("blank"));
+}
+
+TEST_CASE("An entity of the scene does not go under one that the game made", "[agent][undo]") {
+    YardEditor Yard;
+    const world::World& World = Yard.Engine.GetWorld();
+    const world::EntityId Player = World.Find<gameplay::PlayerComponent>();
+    REQUIRE(World.IsSpawnedAtRuntime(Player));
+    const core::Json Attach{
+        {"uuid", PostUuid},
+        {"components", {{"ChildOf", {{"parent", World.GetUuid(Player).ToString()}}}}},
+    };
+    CHECK(Yard.RefusalOf("entity_patch", Attach, Yard.Person).contains("the game made that parent"));
+}
+
 TEST_CASE("Undoing every kind of edit and redoing it gives the same world both ways", "[agent][undo]") {
     YardEditor Yard;
     std::vector<core::Json> States{Yard.Capture()};
@@ -278,20 +317,21 @@ TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[ag
     CHECK(UndoSummary() == "1 spawned entities removed");
     const core::Json Tuning{{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
     Yard.Run("tuning_patch", Tuning, Yard.Person);
-    CHECK(UndoSummary() == "tuning 'spring_bone' restored");
+    CHECK(UndoSummary() == "tuning 'spring_bone.reference_rate_hz' restored");
 
     // One step of several kinds lists them all.
     Yard.Undo.BeginGroup(Yard.Person);
     Yard.Run("tuning_patch", Tuning, Yard.Person);
     Yard.Run("prefab_create", {{"uuid", LampUuid}, {"path", "game://prefabs/lamp.prefab.json"}}, Yard.Person);
     Yard.Undo.EndGroup(Yard.Person);
-    CHECK(UndoSummary() == "1 entities put back; tuning 'spring_bone' restored; 1 prefab files restored");
+    CHECK(
+        UndoSummary() == "1 entities put back; tuning 'spring_bone.reference_rate_hz' restored; 1 prefab files restored"
+    );
 }
 
 TEST_CASE("An AI cannot edit an entity while the person drags one of its values", "[agent][undo]") {
     YardEditor Yard;
-    const core::Uuid Lamp = test::ValueOf(core::Uuid::Parse(LampUuid));
-    Yard.Undo.BeginGroup(Yard.Person, {Lamp});
+    Yard.Undo.BeginGroup(Yard.Person, {std::string(LampUuid), "spring_bone"});
     Yard.Move(LampUuid, 1.0, Yard.Person);
     Yard.Move(LampUuid, 2.0, Yard.Person);
 
@@ -299,6 +339,8 @@ TEST_CASE("An AI cannot edit an entity while the person drags one of its values"
     CHECK(Yard.RefusalOf("entity_patch", Patch, Yard.Chat).contains("dragging"));
     CHECK(Yard.RefusalOf("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat).contains("dragging"));
     CHECK(Yard.RefusalOf("prefab_create", {{"uuid", PostUuid}, {"path", "game://prefabs/a.prefab.json"}}, Yard.Chat)
+              .contains("dragging"));
+    CHECK(Yard.RefusalOf("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"enabled", false}}}}, Yard.Chat)
               .contains("dragging"));
     CHECK(Yard.RefusalOf("edit_undo", core::Json::MakeObject(), Yard.Chat).contains("not yours"));
     REQUIRE(Yard.Undo.GetSteps().size() == 1u);  // the drag; a refused command leaves no step
@@ -495,7 +537,10 @@ TEST_CASE("scene_changes lists each unsaved change and who made it", "[agent][un
     CHECK(ByName.at("Pole")["state"] == "changed");
     CHECK(
         ByName.at("Pole")["changes"] ==
-        core::Json{{{"what", "name"}, {"by", "agent"}}, {{"what", "Transform.position"}, {"by", "person"}}}
+        core::Json{
+            {{"what", "name"}, {"by", "agent"}},
+            {{"what", "Transform.position"}, {"by", "person"}, {"in_file", "[0.0,0.0,0.0]"}, {"now", "[1.0,0.0,0.0]"}}
+        }
     );
     CHECK(ByName.at("Lamp")["state"] == "deleted");
     CHECK(ByName.at("Lamp")["changes"][0]["by"] == "person");
@@ -701,4 +746,25 @@ TEST_CASE("Taking back an older spawn tells about the newer children that go wit
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
     CHECK_FALSE(Yard.Capture()["entities"].Contains(SignUuid));
     CHECK(Yard.Capture()["entities"].Contains(LampUuid));
+}
+
+TEST_CASE("An edit costs the same however many unsaved edits there are", "[agent][undo]") {
+#if PLANA_TEST_COUNTS_ALLOCATIONS
+    YardEditor Editor;
+    const auto CountMoveAllocations = [&Editor](double X) {
+        const u64 Before = test::GetAllocationCount();
+        Editor.Move(PostUuid, X, Editor.Person);
+        return test::GetAllocationCount() - Before;
+    };
+    Editor.Move(PostUuid, 1.0, Editor.Person);
+    const u64 First = CountMoveAllocations(2.0);
+    for (u32 Index = 0; Index < 300; ++Index) {
+        Editor.Run("entity_spawn", {{"name", std::format("Crate{}", Index)}}, Editor.Chat);
+    }
+    const u64 Last = CountMoveAllocations(3.0);
+    CAPTURE(First, Last);
+    CHECK(Last < First + 300);
+#else
+    SKIP("Allocations are not counted in sanitizer and MSVC debug builds");
+#endif
 }

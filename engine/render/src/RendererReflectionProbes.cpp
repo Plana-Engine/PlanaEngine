@@ -93,7 +93,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 20> Values{
+    const std::array Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
@@ -101,6 +101,9 @@ void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3&
         Environment.SunColor.y * Environment.SunIntensity,
         Environment.SunColor.z * Environment.SunIntensity,
         Environment.IblIntensity,
+        // In steps, or every frame of a change in the weather would start the captures over.
+        std::round(Environment.CloudCover * 8.0f),
+        std::round(Environment.CloudTransmittance * 16.0f),
         Environment.SkyZenithColor.x,
         Environment.SkyZenithColor.y,
         Environment.SkyZenithColor.z,
@@ -161,7 +164,8 @@ void Renderer::ImplState::PrepareReflectionProbes(
     UpdateReflectionProbeContentRevision(SafeSun);
     const std::vector<u32> Order = OrderReflectionProbes(SceneProbes);
     const std::vector<u32> SlotOfOrder = AssignReflectionProbeSlots(SceneProbes, Order, Probes.SlotEntityIds);
-    CaptureMostOutdatedProbe(Camera, RingSlot, Order, SlotOfOrder, Globals);
+    CaptureChosenProbe(Camera, RingSlot, Globals);
+    ChooseMostOutdatedProbe(Order, SlotOfOrder);
     const f32 Ev100 = ActiveScene.PostProcess.CameraExposureEv100;
     for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
         const RenderReflectionProbe& Probe = SceneProbes[Order[OrderIndex]];
@@ -189,51 +193,67 @@ void Renderer::ImplState::PrepareReflectionProbes(
     Globals.ReflectionProbeCount = static_cast<u32>(Probes.CpuProbes.size());
 }
 
-// At most one probe is captured in a frame: of those whose light is out of date, the one that has waited longest.
-void Renderer::ImplState::CaptureMostOutdatedProbe(
-    const CameraData& Camera,
-    u32 RingSlot,
-    std::span<const u32> Order,
-    std::span<const u32> SlotOfOrder,
-    const GpuSceneGlobals& Globals
-) {
-    if (Probes.QuietFrames < ProbeQuietFramesBeforeCapture &&
-        Probes.FramesSinceCapture < ProbeMaxFramesBetweenCaptures) {
-        ++Probes.FramesSinceCapture;
+const RenderReflectionProbe* Renderer::ImplState::FindProbeToCapture() const {
+    if (!Probes.EntityIdToCapture) {
+        return nullptr;
+    }
+    const auto Found =
+        std::ranges::find(ActiveScene.ReflectionProbes, *Probes.EntityIdToCapture, &RenderReflectionProbe::EntityId);
+    return Found == ActiveScene.ReflectionProbes.end() ? nullptr : &*Found;
+}
+
+void Renderer::ImplState::CaptureChosenProbe(const CameraData& Camera, u32 RingSlot, const GpuSceneGlobals& Globals) {
+    const RenderReflectionProbe* const Probe = FindProbeToCapture();
+    Probes.EntityIdToCapture.reset();
+    if (Probe == nullptr) {
         return;
     }
-    const RenderReflectionProbe* Chosen = nullptr;
-    u32 ChosenSlot = 0;
-    u32 OldestCapture = std::numeric_limits<u32>::max();
-    for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
-        const RenderReflectionProbe& Probe = ActiveScene.ReflectionProbes[Order[OrderIndex]];
-        ReflectionProbeSlot& Slot = Probes.Slots[SlotOfOrder[OrderIndex]];
-        const bool Captured = Slot.CapturedEntityId == Probe.EntityId;
-        const u32 CapturedAt = Captured ? Slot.CapturedAt : 0u;
-        const bool OutOfDate =
-            !Captured || Slot.CapturedKey != ComputeReflectionProbeCaptureKey(Probe, Probes.ContentRevision);
-        if (OutOfDate && CapturedAt < OldestCapture && EnsureReflectionProbeSlotTextures(Slot)) {
-            Chosen = &Probe;
-            ChosenSlot = SlotOfOrder[OrderIndex];
-            OldestCapture = CapturedAt;
-        }
-    }
-    if (Chosen == nullptr) {
-        Probes.FramesSinceCapture = std::min(Probes.FramesSinceCapture + 1u, ProbeMaxFramesBetweenCaptures);
+    const auto SlotEntityId = std::ranges::find(Probes.SlotEntityIds, Probe->EntityId);
+    if (SlotEntityId == Probes.SlotEntityIds.end()) {
         return;
     }
-    PlanReflectionProbeCapture(Camera, ChosenSlot, Chosen->WorldPosition.ToCameraRelative(Camera.WorldOrigin));
+    const auto SlotIndex = static_cast<u32>(SlotEntityId - Probes.SlotEntityIds.begin());
+    ReflectionProbeSlot& Slot = Probes.Slots[SlotIndex];
+    if (!EnsureReflectionProbeSlotTextures(Slot)) {
+        return;
+    }
+    PlanReflectionProbeCapture(Camera, SlotIndex, Probe->WorldPosition.ToCameraRelative(Camera.WorldOrigin));
     Probes.Capture.Active = UploadReflectionProbeFaceGlobals(RingSlot, Globals);
     if (!Probes.Capture.Active) {
         return;
     }
     Probes.FramesSinceCapture = 0;
     ++Probes.CapturesDone;
-    ReflectionProbeSlot& Slot = Probes.Slots[ChosenSlot];
-    Slot.CapturedKey = ComputeReflectionProbeCaptureKey(*Chosen, Probes.ContentRevision);
-    Slot.CapturedEntityId = Chosen->EntityId;
+    Slot.CapturedKey = ComputeReflectionProbeCaptureKey(*Probe, Probes.ContentRevision);
+    Slot.CapturedEntityId = Probe->EntityId;
     Slot.CapturedAt = Probes.CapturesDone;
     Slot.CapturedEv100 = ActiveScene.PostProcess.CameraExposureEv100;
+}
+
+// At most one probe is captured in a frame: of those whose light is out of date, the one that has waited longest. It is
+// chosen a frame ahead, as the shadows of the lamps around it come before everything else of its frame.
+void Renderer::ImplState::ChooseMostOutdatedProbe(std::span<const u32> Order, std::span<const u32> SlotOfOrder) {
+    if (Probes.QuietFrames < ProbeQuietFramesBeforeCapture &&
+        Probes.FramesSinceCapture < ProbeMaxFramesBetweenCaptures) {
+        ++Probes.FramesSinceCapture;
+        return;
+    }
+    u32 OldestCapture = std::numeric_limits<u32>::max();
+    for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
+        const RenderReflectionProbe& Probe = ActiveScene.ReflectionProbes[Order[OrderIndex]];
+        const ReflectionProbeSlot& Slot = Probes.Slots[SlotOfOrder[OrderIndex]];
+        const bool Captured = Slot.CapturedEntityId == Probe.EntityId;
+        const u32 CapturedAt = Captured ? Slot.CapturedAt : 0u;
+        const bool OutOfDate =
+            !Captured || Slot.CapturedKey != ComputeReflectionProbeCaptureKey(Probe, Probes.ContentRevision);
+        if (OutOfDate && CapturedAt < OldestCapture) {
+            Probes.EntityIdToCapture = Probe.EntityId;
+            OldestCapture = CapturedAt;
+        }
+    }
+    if (!Probes.EntityIdToCapture) {
+        Probes.FramesSinceCapture = std::min(Probes.FramesSinceCapture + 1u, ProbeMaxFramesBetweenCaptures);
+    }
 }
 
 void Renderer::ImplState::PlanReflectionProbeCapture(
@@ -258,8 +278,16 @@ void Renderer::ImplState::PlanReflectionProbeCapture(
 bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals) {
     const ReflectionProbeCapturePlan& Capture = Probes.Capture;
     const f32 Dimension = static_cast<f32>(Probes.Resolution);
+    u32 LocalLightBuffer = MainGlobals.LocalLightBufferBindless;
+    if (!Probes.CpuLocalLights.empty()) {
+        if (!Probes.LocalLightRing.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(Probes.CpuLocalLights)))) {
+            return false;
+        }
+        LocalLightBuffer = Probes.LocalLightRing.GetBindlessIndex(RingSlot);
+    }
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
         GpuSceneGlobals FaceGlobals = MainGlobals;
+        FaceGlobals.LocalLightBufferBindless = LocalLightBuffer;
         FaceGlobals.CameraRelativeViewProj = Capture.FaceViewProj[Face];
         FaceGlobals.UnjitteredViewProj = Capture.FaceViewProj[Face];
         FaceGlobals.PreviousUnjitteredViewProj = Capture.FaceViewProj[Face];

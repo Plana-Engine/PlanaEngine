@@ -4,14 +4,17 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestPhysicsSync.h"
+#include "TestTerrain.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/asset/Terrain.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/PathText.h"
 #include "plana/core/StringId.h"
@@ -368,6 +371,7 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
         plana::asset::PbrStaticVertex{.Position = {-1.0f, 1.0f, 0.0f}},
     };
     Quad.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
+    Quad.Submeshes = {{.VertexCount = 4u, .Lods = {{{.IndexCount = 6u}}}}};
     const plana::asset::MeshLease QuadLease =
         Harness.Assets.RegisterMemoryMesh("engine://test/physics_collider_quad", std::move(Quad));
     REQUIRE(QuadLease.HoldsSlot());
@@ -401,6 +405,99 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     const std::vector<plana::physics::RaycastHit> AllFromBehind = Harness.Physics.RaycastAll(FromBehind);
     REQUIRE(AllFromBehind.size() == 1u);
     CHECK(AllFromBehind[0].Entity == Wall);
+}
+
+TEST_CASE("A triangle mesh collider has the finest level of every submesh", "[physics][asset]") {
+    PhysicsTestHarness Harness;
+
+    plana::asset::MeshAssetData PitAndPlate{};
+    const auto AddVertex = [&](plana::f32 X, plana::f32 Y, plana::f32 Z) {
+        PitAndPlate.Vertices.push_back(plana::asset::PbrStaticVertex{.Position = {X, Y, Z}});
+    };
+    AddVertex(-1.0f, 0.0f, -1.0f);
+    AddVertex(-1.0f, 0.0f, 1.0f);
+    AddVertex(1.0f, 0.0f, 1.0f);
+    AddVertex(1.0f, 0.0f, -1.0f);
+    AddVertex(0.0f, -1.0f, 0.0f);
+    AddVertex(4.0f, 0.0f, -1.0f);
+    AddVertex(4.0f, 0.0f, 1.0f);
+    AddVertex(6.0f, 0.0f, 1.0f);
+    AddVertex(6.0f, 0.0f, -1.0f);
+    // The pit, its coarse level that is flat, and the plate, which counts its vertices from its own first one.
+    PitAndPlate.Indices = {0u, 1u, 4u, 1u, 2u, 4u, 2u, 3u, 4u, 3u, 0u, 4u,
+                           0u, 1u, 2u, 0u, 2u, 3u, 0u, 1u, 2u, 0u, 2u, 3u};
+    PitAndPlate.Submeshes = {
+        {
+            .VertexCount = 5u,
+            .LodCount = 2u,
+            .Lods = {{{.FirstIndex = 0u, .IndexCount = 12u}, {.FirstIndex = 12u, .IndexCount = 6u}}},
+        },
+        {.BaseVertex = 5u, .VertexCount = 4u, .Lods = {{{.FirstIndex = 18u, .IndexCount = 6u}}}},
+    };
+    const plana::asset::MeshLease Lease =
+        Harness.Assets.RegisterMemoryMesh("engine://test/pit_and_plate", std::move(PitAndPlate));
+    REQUIRE(Lease.HoldsSlot());
+
+    const plana::world::EntityId Ground = Harness.World.Spawn("Ground");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Ground);
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Ground);
+    Collider.Shape = plana::physics::ColliderShapeKind::StaticTriangleMesh;
+    Collider.MeshAssetPath = plana::core::MeshPath{"engine://test/pit_and_plate"};
+    Harness.StepTicks(1);
+
+    const auto DropAt = [&](plana::f64 X) {
+        return Harness.Physics.RaycastClosest({
+            .Origin = {X, 5.0, 0.1},
+            .Direction = -plana::core::Axis::Up,
+            .MaxDistance = 10.0,
+        });
+    };
+    const plana::physics::RaycastHit Pit = DropAt(0.0);
+    REQUIRE(Pit.Hit);
+    CHECK(Pit.Position.Y == Catch::Approx(-0.9).margin(0.01));
+    const plana::physics::RaycastHit Plate = DropAt(5.0);
+    REQUIRE(Plate.Hit);
+    CHECK(Plate.Position.Y == Catch::Approx(0.0).margin(0.01));
+}
+
+TEST_CASE("A terrain collides where it is sampled, after an edit as well", "[physics][terrain]") {
+    PhysicsTestHarness Harness;
+    plana::asset::TerrainAssetData Terrain = plana::test::MakeHills();
+    plana::asset::TerrainLease Lease = Harness.Assets.RegisterMemoryTerrain("game://test/hills.terrain.json", Terrain);
+    const plana::world::EntityId Ground = Harness.World.Spawn("Ground");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Ground,
+        plana::world::TransformComponent{.Position = {100.0, 5.0, 0.0}}
+    );
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Ground);
+    Collider.Shape = plana::physics::ColliderShapeKind::Terrain;
+    Collider.TerrainAssetPath = plana::core::TerrainPath{"game://test/hills.terrain.json"};
+
+    const auto HitBelow = [&](plana::core::Vec2 PositionXzM) {
+        return Harness.Physics.RaycastClosest({
+            .Origin = {100.0 + PositionXzM.x, 55.0, PositionXzM.y},
+            .Direction = {0.0f, -1.0f, 0.0f},
+            .MaxDistance = 100.0f,
+        });
+    };
+    const auto CheckSurface = [&] {
+        for (const plana::core::Vec2 Place :
+             {plana::core::Vec2{0.3f, 0.8f}, {0.8f, 0.3f}, {-31.6f, 63.4f}, {17.25f, -41.5f}, {-8.1f, 12.9f}}) {
+            const std::optional<plana::asset::TerrainSample> Expected = plana::asset::SampleTerrain(Terrain, Place);
+            REQUIRE(Expected);
+            const plana::physics::RaycastHit Hit = HitBelow(Place);
+            REQUIRE(Hit.Hit);
+            CHECK(50.0f - Hit.Distance == Catch::Approx(Expected->HeightM).margin(0.002));
+        }
+    };
+    Harness.StepTicks(1);
+    CheckSurface();
+    CHECK_FALSE(HitBelow({40.0f, 0.0f}).Hit);
+
+    std::ranges::reverse(Terrain.Heights);
+    Lease = Harness.Assets.RegisterMemoryTerrain("game://test/hills.terrain.json", Terrain);
+    Harness.StepTicks(1);
+    CheckSurface();
 }
 
 namespace {
