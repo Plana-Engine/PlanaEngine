@@ -53,16 +53,16 @@ struct WeatherTuningParams {
 
     WeatherConditions Clear{};
     WeatherConditions Cloudy{.CloudCoverRatio = 0.55f, .CloudTransmittanceRatio = 0.5f, .WindSpeedMps = 1.0f};
-    WeatherConditions Overcast{.CloudCoverRatio = 1.0f, .CloudTransmittanceRatio = 0.38f, .WindSpeedMps = 1.0f};
+    WeatherConditions Overcast{.CloudCoverRatio = 1.0f, .CloudTransmittanceRatio = 0.5f, .WindSpeedMps = 1.0f};
     WeatherConditions Fog{
         .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.5f,
+        .CloudTransmittanceRatio = 0.75f,
         .CloudColor = {0.70f, 1.00f, 1.50f},
         .FogDensityPerM = 0.032f
     };
     WeatherConditions Rain{
         .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.3f,
+        .CloudTransmittanceRatio = 0.4f,
         .CloudColor = {0.60f, 1.00f, 1.65f},
         .RainPerHourMm = 8.0f,
         .FogDensityPerM = 0.0015f,
@@ -70,7 +70,7 @@ struct WeatherTuningParams {
     };
     WeatherConditions Storm{
         .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.14f,
+        .CloudTransmittanceRatio = 0.17f,
         .CloudColor = {0.50f, 0.96f, 1.85f},
         .RainPerHourMm = 40.0f,
         .FogDensityPerM = 0.007f,
@@ -79,7 +79,7 @@ struct WeatherTuningParams {
     };
     WeatherConditions Snow{
         .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.5f,
+        .CloudTransmittanceRatio = 0.72f,
         .CloudColor = {0.82f, 1.00f, 1.32f},
         .SnowPerHourMm = 2.0f,
         .FogDensityPerM = 0.005f,
@@ -87,7 +87,7 @@ struct WeatherTuningParams {
     };
     WeatherConditions Blizzard{
         .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.4f,
+        .CloudTransmittanceRatio = 0.55f,
         .CloudColor = {0.80f, 1.00f, 1.36f},
         .SnowPerHourMm = 8.0f,
         .FogDensityPerM = 0.03f,
