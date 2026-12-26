@@ -44,6 +44,12 @@ core::Json Runtime::Impl::InspectSelf() const {
         {"play_started", PlayStart.Started},
         {"game_paused", Owner.IsGamePaused()},
         {"play_speed", PlaySpeed},
+        {"scene_loading",
+         {
+             {"stage", core::EnumName(SceneLoading.Stage)},
+             {"assets", SceneLoading.Assets.GetCount()},
+             {"loaded_assets", SceneLoading.Assets.GetLoadedCount()},
+         }},
         {"rewind",
          {
              {"length_sec", Owner.GetRewindTimeline().LengthSec},

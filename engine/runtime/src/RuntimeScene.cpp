@@ -1594,8 +1594,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     Pacer.Reset();
     Recording.StartPending = true;
     SceneStarted = false;
-    ReleaseAssetsAfterNextFrame = true;
-    SceneAwaitsTick = true;
+    SceneLoading.StartOver();
 }
 
 void Runtime::Impl::WatchShaderSources() {
