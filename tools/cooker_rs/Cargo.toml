@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+memchr = "2"
 
 [build-dependencies]
 cc = "1"

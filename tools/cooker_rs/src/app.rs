@@ -7,7 +7,9 @@ use crate::format::VideoHeader;
 use crate::files::{self, CookedFile, MODEL_EXTENSIONS, path_text};
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::json::Json;
-use crate::{audio, bail, fbx, json_object, log, material, sea_shore, texture, video, vmd, water_flow};
+use crate::packager::{self, GamePackageRequest};
+use crate::used_assets::{self, GameFolders};
+use crate::{audio, bail, fbx, json_object, level_files, log, material, sea_shore, texture, video, vmd, water_flow};
 use crate::vmd::VmdCookOptions;
 
 pub const USAGE: &str = include_str!("usage.txt");
@@ -458,10 +460,55 @@ fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>,
     cooked.map_err(|error| cook_failure(file, &error))
 }
 
+fn package(options: &Options) -> Result<()> {
+    let packaged = packager::package_game(&GamePackageRequest {
+        bin_directory: Path::new(&options.input),
+        game_name: &options.package_game,
+        game_source_directory: Path::new(&options.game_source),
+        output_directory: Path::new(&options.output),
+    })?;
+    log::info(&format!(
+        "Packaged '{}' into {} ({} files in {})",
+        options.package_game,
+        options.output,
+        packaged.packed_file_count,
+        path_text(&packaged.pak_path)
+    ));
+    Ok(())
+}
+
+fn check_names(options: &Options) -> Result<()> {
+    let content = Path::new(&options.input);
+    if options.checked_game.is_empty() {
+        return used_assets::check_engine_code(content, Path::new(&options.checked_engine));
+    }
+    let game = Path::new(&options.checked_game);
+    used_assets::check_engine_names(&GameFolders {
+        engine_content: content.to_owned(),
+        game_content: game.join("content"),
+        game_source: game.to_owned(),
+    })
+}
+
 fn run_options(options: &Options) -> std::result::Result<(), String> {
     let input = Path::new(&options.input);
     if !input.exists() {
         return Err(format!("Error: Input path not found: {}", path_text(input)));
+    }
+    if !options.checked_game.is_empty() || !options.checked_engine.is_empty() {
+        return check_names(options).map_err(|error| format!("Error: {error}"));
+    }
+    if options.list_level_files {
+        let levels = level_files::find_level_files(input).map_err(|error| format!("Error: {error}"))?;
+        let mut report = Json::object();
+        for (level, files) in levels {
+            report.set(&level, files);
+        }
+        print!("{}", report.to_canonical_text());
+        return Ok(());
+    }
+    if !options.package_game.is_empty() {
+        return package(options).map_err(|error| format!("Error packaging '{}': {error}", options.package_game));
     }
     let read_files = if input.is_dir() {
         let sources = find_model_sources(input, &options.prefix).map_err(|error| format!("Error: {error}"))?;
