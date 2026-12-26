@@ -223,6 +223,13 @@ struct EntityPatchParams {
     }
 };
 
+void AddPlacementProblems(const WorldEditor& Editor, world::EntityId Entity, core::Json& Response) {
+    const std::vector<std::string> Problems = Editor.DescribePlacementProblems(Entity);
+    if (!Problems.empty()) {
+        Response["placement_problems"] = Problems;
+    }
+}
+
 core::Result<core::Json> HandlePrefabSpawn(WorldEditor& Editor, const PrefabSpawnParams& Params) {
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(core::PathText{Params.Prefab})};
     Spawn.RootUuid =
@@ -260,6 +267,7 @@ core::Result<core::Json> HandlePrefabSpawn(WorldEditor& Editor, const PrefabSpaw
     core::Json Response = DescribeEntity(WorldRef, *Root);
     Response["prefab"] = Spawn.Prefab.GetPath();
     Response["entity_uuids"] = std::move(EntityUuids);
+    AddPlacementProblems(Editor, *Root, Response);
     return Response;
 }
 
@@ -451,7 +459,9 @@ core::Result<core::Json> HandleEntitySpawn(WorldEditor& Editor, const EntitySpaw
         Id.ToString(),
         Editor.GetWorld().GetAliveEntityCount()
     );
-    return DescribeEntity(Editor.GetWorld(), *Created);
+    core::Json Response = DescribeEntity(Editor.GetWorld(), *Created);
+    AddPlacementProblems(Editor, *Created, Response);
+    return Response;
 }
 
 core::Result<core::Json> HandleEntityPatch(WorldEditor& Editor, const EntityPatchParams& Params) {
@@ -481,6 +491,9 @@ core::Result<core::Json> HandleEntityPatch(WorldEditor& Editor, const EntityPatc
             {"prefab", Instance->Prefab.GetPath()},
             {"live_instances", Instance->LiveInstanceCount},
         };
+    }
+    if (Changes.MovesEntity()) {
+        AddPlacementProblems(Editor, *Resolved, Response);
     }
     return Response;
 }
@@ -572,7 +585,9 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "world_query schemas [\"PointLight\"]). Axes: "
             "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
             "+X. look_at turns local -Z toward the point. To place it relative to another entity, get "
-            "the world position and rotation from entity_local_to_world",
+            "the world position and rotation from entity_local_to_world. placement_problems in the result, here and "
+            "from prefab_spawn and entity_patch, says what it floats above or overlaps; leave it when that is meant "
+            "(a bird, a rock in the ground)",
             WithPropertySchema(EntitySpawnParams::DescribeType(), "components", ComponentsMapSchema)
         ),
         MakeCommand<EditorCommandKind::Edit, &HandlePrefabSpawn>(

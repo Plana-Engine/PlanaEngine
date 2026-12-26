@@ -412,6 +412,11 @@ void FollowPaths(FollowPathsWorld& World) {
                     Halt(MoveInput);
                 }
             }
+            if (Agent.Status == NavigationAgentStatus::Unreachable &&
+                Agent.PlannedMeshVersion != Navigation.GetMeshVersion()) {
+                Agent.Status = NavigationAgentStatus::Moving;
+                Agent.ReplannedWhenStuck = false;
+            }
             if (Agent.Status != NavigationAgentStatus::Moving) {
                 return;
             }
