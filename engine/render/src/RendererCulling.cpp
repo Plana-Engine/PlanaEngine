@@ -362,11 +362,11 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
 }
 
 ScreenOcclusionPushConstants Renderer::ImplState::MakeScreenOcclusionSettings(const FrameState& F) const {
-    const RenderAmbientOcclusionSettings& AoConfig = ActiveScene.PostProcess.AmbientOcclusion;
+    const RenderAmbientOcclusionSettings& AoSettings = ActiveScene.PostProcess.AmbientOcclusion;
     const f32 ContactLengthM = ActiveScene.Environment.ContactShadowLengthM;
     ScreenOcclusionPushConstants Shared{};
     Shared.Flags =
-        (AoConfig.Enabled ? ScreenOcclusionFlagAo : 0u) | (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
+        (AoSettings.Enabled ? ScreenOcclusionFlagAo : 0u) | (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
     Shared.NoiseFrame = (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
         ? static_cast<u32>(TemporalFrame() % 64ULL)
         : 0u;
@@ -379,11 +379,11 @@ ScreenOcclusionPushConstants Renderer::ImplState::MakeScreenOcclusionSettings(co
     Shared.HalfOffsetX = View.HalfOffset.x;
     Shared.HalfOffsetY = View.HalfOffset.y;
     Shared.Orthographic = F.Camera.Orthographic ? 1u : 0u;
-    Shared.AoRadiusM = AoConfig.RadiusM;
-    Shared.AoFalloffRange = AoConfig.FalloffRangeFraction;
-    Shared.AoPower = AoConfig.PowerExponent;
-    Shared.AoSliceCount = std::clamp(AoConfig.SliceCount, 1u, 4u);
-    Shared.AoStepsPerSlice = std::clamp(AoConfig.StepsPerSlice, 1u, 8u);
+    Shared.AoRadiusM = AoSettings.RadiusM;
+    Shared.AoFalloffRange = AoSettings.FalloffRangeFraction;
+    Shared.AoPower = AoSettings.PowerExponent;
+    Shared.AoSliceCount = std::clamp(AoSettings.SliceCount, 1u, 4u);
+    Shared.AoStepsPerSlice = std::clamp(AoSettings.StepsPerSlice, 1u, 8u);
     Shared.ContactLengthM = ContactLengthM;
     const core::Vec3 SunView = core::Vec3{F.Camera.ComputeCameraRelativeView() * core::Vec4{F.DirectionToSun, 0.0f}};
     Shared.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};

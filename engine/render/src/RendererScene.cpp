@@ -31,7 +31,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     }
     F.SurfacePipelines = &SelectSurfacePipelines();
     RefreshSkyLight(F.DirectionToSun);
-    UpdateToonRampAtlas(F.ToonConfig);
+    UpdateToonRampAtlas(F.ToonSettings);
     EnsureToonMatCap();
     UpdateColorLut(ActiveScene.PostProcess.ColorGrading);
     if (ActiveScene.PostProcess.ToneMapper == ToneMapOperator::TonyMcMapface) {
@@ -70,7 +70,7 @@ bool Renderer::ImplState::WantsScreenReflections() const {
 
 void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
-    const ToonShadingParams& Toon = F.ToonConfig.Shading;
+    const ToonShadingParams& Toon = F.ToonSettings.Shading;
     const bool HasInstances = F.PbrInstanceCount > 0u;
     const bool HasToonHair = F.HairStencilInstanceCount > 0u;
 
@@ -243,8 +243,8 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
 }
 
 void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
-    const ToonShadingParams& Toon = F.ToonConfig.Shading;
-    const f32 PixelScale = F.ViewSize.y / std::max(1.0f, F.ToonConfig.OutlineReferenceHeightPixels);
+    const ToonShadingParams& Toon = F.ToonSettings.Shading;
+    const f32 PixelScale = F.ViewSize.y / std::max(1.0f, F.ToonSettings.OutlineReferenceHeightPixels);
     Globals.ToonLightParams = core::Vec4{
         Toon.DirectLightScale,
         Toon.AmbientScale,

@@ -656,7 +656,7 @@ struct FrameState {
     bool RunGiLookup{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;
-    RenderToonSettings ToonConfig{};
+    RenderToonSettings ToonSettings{};
     u32 RingSlot{0};
     u32 ViewW{0};
     u32 ViewH{0};
@@ -677,7 +677,7 @@ struct FrameState {
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     GraphTexture* ResolvedHdr = nullptr;
-    RenderPostProcessSettings PostConfig{};
+    RenderPostProcessSettings PostSettings{};
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
 

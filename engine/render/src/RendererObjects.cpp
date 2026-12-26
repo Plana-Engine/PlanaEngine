@@ -560,7 +560,7 @@ void Renderer::ImplState::AppendSliceInstance(
 ) {
     const RenderObject& Object = Prepared.Object;
     const ObjectFrame& Frame = Prepared.Frame;
-    const ToonShadingParams& ToonShading = F.ToonConfig.Shading;
+    const ToonShadingParams& ToonShading = F.ToonSettings.Shading;
     const f32 WorldScale = Drawn.Group != nullptr
         ? Frame.MaxScale * Drawn.Group->MaxScale * LargestScale(Frame.CopyLocalModel)
         : Frame.MaxScale;
