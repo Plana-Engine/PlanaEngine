@@ -7,32 +7,12 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/games/third_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
-#include "plana/physics/PhysicsComponents.h"
-#include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 namespace plana::games::third_person_sample {
 
 namespace {
-
-using CourseGoalWorld = gameplay::GameWorld<
-    world::Reads<world::FixedTime, CourseGoalComponent, physics::SensorEnteredMessage>,
-    world::Writes<CourseRunnerComponent>>;
-
-void RecordFinishedRunners(CourseGoalWorld& World) {
-    for (const physics::SensorEnteredMessage& Entered : World.ReadMessages<physics::SensorEnteredMessage>()) {
-        const world::EntityId GoalEntity = World.Resolve(Entered.Sensor);
-        auto* Runner = World.TryGet<CourseRunnerComponent>(Entered.Other);
-        const auto* Goal = World.TryGet<CourseGoalComponent>(GoalEntity);
-        if (Runner == nullptr || Goal == nullptr || !Runner->Enabled || !Goal->Enabled || Runner->Finished) {
-            continue;
-        }
-        Runner->Finished = true;
-        Runner->FinishedSimTick = World.GetResource<world::FixedTime>().Tick;
-        Runner->FinishedGoal = World.MakeRef(GoalEntity);
-    }
-}
 
 using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
@@ -76,7 +56,7 @@ void RespawnFallenPlayers(FallRespawnWorld& World) {
 const core::TypeDescriptor& FallRespawnComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<FallRespawnComponent>(
-            "Third-person sample: a player's character below MinHeightM (off the course) starts again at a "
+            "Third-person sample: a player's character below MinHeightM (off the level) starts again at a "
             "PlayerStart."
         )
             .Field("MinHeightM", &FallRespawnComponent::MinHeightM)
@@ -93,36 +73,7 @@ const core::TypeDescriptor& FallRespawnPendingComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& CourseGoalComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CourseGoalComponent>(
-            "Third-person sample course goal: the entity's trigger Collider is the area a runner must enter."
-        )
-            .Requires<physics::SensorComponent>()
-            .Field("Enabled", &CourseGoalComponent::Enabled)
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CourseRunnerComponent>(
-            "Third-person sample course runner: a character that keeps its own course result (finished, when, where)."
-        )
-            .Field("Enabled", &CourseRunnerComponent::Enabled)
-            .Field("Finished", &CourseRunnerComponent::Finished)
-            .ReadOnlyNotSaved()
-            .Field("FinishedSimTick", &CourseRunnerComponent::FinishedSimTick)
-            .ReadOnlyNotSaved()
-            .Field("FinishedGoal", &CourseRunnerComponent::FinishedGoal)
-            .ReadOnlyNotSaved()
-            .Build();
-    return Descriptor;
-}
-
 void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
-    Components.RegisterComponent<CourseGoalComponent>();
-    Components.RegisterComponent<CourseRunnerComponent>();
     Components.RegisterComponent<FallRespawnComponent>();
     Components.RegisterComponent<FallRespawnPendingComponent>();
 }
@@ -141,11 +92,6 @@ void ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     Systems.Add(
         {.Name = "third_person_sample.apply_player_character_input", .Stage = world::SystemStage::Input},
         gameplay::ApplyPlayerCharacterInput
-    );
-
-    Systems.Add(
-        {.Name = "third_person_sample.record_finished_runners", .Stage = world::SystemStage::Gameplay},
-        RecordFinishedRunners
     );
 }
 
