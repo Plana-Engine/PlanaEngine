@@ -907,9 +907,14 @@ TEST_CASE("A wall with a custom surface shader hides what stands behind it", "[r
     constexpr u32 HiddenBoxCount = 20u;
     for (u32 Index = 0; Index < HiddenBoxCount; ++Index) {
         const world::EntityId Box = World.Spawn("HiddenBox");
-        World.AddOrReplace<world::TransformComponent>(Box).Position =
-            core::WorldPosition64{-2.0 + 1.0 * (Index % 5u), 0.5 + 0.5 * (Index / 5u), -6.0};
-        World.AddOrReplace<world::MeshComponent>(Box).MeshAssetPath = core::MeshPath{"engine://primitives/box"};
+        World.AddOrReplace<world::TransformComponent>(
+            Box,
+            world::TransformComponent{.Position = core::WorldPosition64{0.2 * Index - 2.0, 1.0, -6.0}}
+        );
+        World.AddOrReplace<world::MeshComponent>(
+            Box,
+            world::MeshComponent{.MeshAssetPath = core::MeshPath{"engine://primitives/box"}}
+        );
     }
     CHECK(CountCulled() >= CulledBefore + HiddenBoxCount);
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
