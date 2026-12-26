@@ -189,6 +189,35 @@ core::Result<void> UpdateManifest(
     return {};
 }
 
+core::Result<void> WriteCookStamp(const std::filesystem::path& Stamp, std::span<const std::string> SourceFiles) {
+    const auto AppendEscaped = [](std::string& Out, std::string_view Path) {
+        for (const char Character : Path) {
+            if (Character == ' ' || Character == '#') {
+                Out += '\\';
+            } else if (Character == '$') {
+                Out += '$';
+            }
+            Out += Character;
+        }
+    };
+    std::string Rule;
+    AppendEscaped(Rule, PathToUtf8(Stamp));
+    Rule += ":";
+    for (const std::string& SourceFile : SourceFiles) {
+        Rule += " \\\n  ";
+        AppendEscaped(Rule, SourceFile);
+    }
+    Rule += "\n";
+    std::error_code Ec;
+    std::filesystem::create_directories(Stamp.parent_path(), Ec);
+    std::filesystem::path RuleFile = Stamp;
+    RuleFile += ".d";
+    if (core::Result<void> Written = WriteFileAtomic(RuleFile, core::TextBytes(Rule)); !Written) {
+        return Written;
+    }
+    return WriteFileAtomic(Stamp, {});
+}
+
 core::Result<CookedFile> WriteCookedAsset(
     const std::filesystem::path& OutputDirectory,
     std::string_view LogicalKey,

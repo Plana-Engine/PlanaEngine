@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""Simulates a billowing puff of smoke and bakes it into a flipbook for a particle's "six_way_light" (self-made, no
-outside source). Writes three PNGs to content/particles/textures/, 64 frames in an 8 x 8 grid each:
+"""Simulates a puff of smoke and bakes it into a flipbook for a particle's "six_way_light" (self-made, no outside
+source). Writes three PNGs to content/particles/textures/, 64 frames in an 8 x 8 grid each:
 
-- smoke_billow_8x8_positive.png: light from the right, above and the viewer in red, green, blue; opacity in alpha.
-- smoke_billow_8x8_negative.png: light from the left, below and behind in red, green, blue.
-- smoke_billow_8x8_motion.png: how far the smoke moves by the next frame, for the flipbook's "motion_texture".
+- <kind>_positive.png: light from the right, above and the viewer in red, green, blue; opacity in alpha.
+- <kind>_negative.png: light from the left, below and behind in red, green, blue.
+- <kind>_motion.png: how far the smoke moves by the next frame, for the flipbook's "motion_texture".
 
 Colors are sRGB, as in every particle texture. A light value of 1 is what a white surface facing the light would send
 back, and smoke lit evenly from all sides comes out as bright as its surroundings.
 
 Run from the repository root (about 8 minutes on 4 cores):
     pip install numpy scipy numba pillow
-    python scripts/content/generate_smoke_textures.py
+    python scripts/content/generate_smoke_textures.py --kind smoke_blast_8x8
 --cells 96 gives a quick, softer draft; --name writes another set beside this one, for example with another --seed.
 """
 
 import argparse
 import math
 import os
+from dataclasses import dataclass
 
 import numpy as np
 import scipy.fft
@@ -32,27 +33,92 @@ GRID_SIDE = 8
 FRAMES = GRID_SIDE * GRID_SIDE
 FRAME_PIXELS = 256
 STEPS_PER_FRAME = 4
-# Lengths are in widths of the simulated box, which is one frame of the flipbook.
-LENGTH_SEC = 4.0
-START_RADIUS = 0.16
-LUMPINESS = 0.16
-BUOYANCY = 0.35
-COOLING_PER_SEC = 0.45
-STIR_SPEED = 0.2
-STIR_FORCE = 0.45
-VORTICITY_BOOST = 0.28
 VELOCITY_LOSS_PER_SEC = 0.25
-DENSITY_LOSS_PER_SEC = 0.1
-THIN_SMOKE_LOSS_PER_SEC = 0.1
 
-EXTINCTION = 80.0
-# Opacity is stored for thinner smoke than the light sees, or most of a puff would be fully opaque and look flat.
-OPACITY_EXTINCTION_SHARE = 0.25
-SCATTER_FORWARD = 0.45
-# Light that has scattered many times reaches deeper: (share, extinction left, spread in 1/128 of the box).
-MANY_TIMES_SCATTERED = ((0.24, 0.45, 1.0), (0.08, 0.13, 3.0))
-# Light from the viewer's side comes from a wide cone. Baked as one straight ray it lights every fold alike.
-VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
+
+@dataclass(frozen=True)
+class Smoke:
+    """One kind of smoke. Lengths are in widths of the simulated box, which is one frame of the flipbook."""
+
+    seed: int
+    cells: int  # Along each side of the simulated box.
+    length_sec: float
+    start_radius: float
+    lumpiness: float
+    buoyancy: float
+    cooling_per_sec: float
+    stir_speed: float
+    stir_force: float
+    # How many swells fit across the box, fewest and most: of the first motion, and of the stirring after it.
+    start_swells: tuple[float, float]
+    start_falloff: float  # Closer to 0 gives the small swells more of the first motion.
+    stir_swells: tuple[float, float]
+    vorticity_boost: float
+    density_loss_per_sec: float
+    thin_smoke_loss_per_sec: float
+    extinction: float
+    # Opacity is stored for thinner smoke than the light sees, or most of a puff would be fully opaque and look flat.
+    opacity_extinction_share: float
+    scatter_forward: float
+    # Light that has scattered many times reaches deeper: (share, extinction left, spread in 1/128 of the box).
+    many_times_scattered: tuple[tuple[float, float, float], ...]
+    # Light from the viewer's side can come from a cone this wide. Baked as one straight ray it lights every fold alike.
+    viewer_light_tilt_deg: float
+    # Thins the rim and draws the folds stronger, for smoke of many puffs over each other, which average them away.
+    made_for_overlap: bool
+
+
+KINDS = {
+    # A soft puff of rising smoke.
+    "smoke_billow_8x8": Smoke(
+        seed=11,
+        cells=160,
+        length_sec=4.0,
+        start_radius=0.16,
+        lumpiness=0.16,
+        buoyancy=0.35,
+        cooling_per_sec=0.45,
+        stir_speed=0.2,
+        stir_force=0.45,
+        start_swells=(2, 16),
+        start_falloff=-1.75,
+        stir_swells=(2, 7),
+        vorticity_boost=0.28,
+        density_loss_per_sec=0.1,
+        thin_smoke_loss_per_sec=0.1,
+        extinction=80.0,
+        opacity_extinction_share=0.25,
+        scatter_forward=0.45,
+        many_times_scattered=((0.24, 0.45, 1.0), (0.08, 0.13, 3.0)),
+        viewer_light_tilt_deg=50.0,
+        made_for_overlap=True,
+    ),
+    # Dense, curling smoke torn up by an explosion.
+    "smoke_blast_8x8": Smoke(
+        seed=21,
+        cells=160,
+        length_sec=2.1,
+        start_radius=0.17,
+        lumpiness=0.27,
+        buoyancy=0.38,
+        cooling_per_sec=0.8,
+        stir_speed=0.25,
+        stir_force=1.5,
+        start_swells=(2.5, 24),
+        start_falloff=-1.3,
+        stir_swells=(5, 22),
+        vorticity_boost=2.0,
+        density_loss_per_sec=0.05,
+        thin_smoke_loss_per_sec=0.05,
+        extinction=170.0,
+        opacity_extinction_share=0.4,
+        scatter_forward=0.35,
+        many_times_scattered=((0.34, 0.45, 1.0), (0.14, 0.13, 3.0)),
+        viewer_light_tilt_deg=0.0,
+        made_for_overlap=False,
+    ),
+}
+
 # Without this blur the fine curls of many puffs add up to grain, and old smoke, which has mixed with air, to wool.
 FRESH_SMOKE_BLUR_PIXELS = 0.5
 OLD_SMOKE_BLUR_PIXELS = 0.8
@@ -191,23 +257,23 @@ class Box:
         return [self.backward(part) for part in (u, v, w)], np.stack([self.backward(part) for part in curl])
 
 
-def simulate(cells, seed):
+def simulate(smoke, cells, seed):
     """Yields (density, sideways velocity, upward velocity) for every frame."""
     box = Box(cells, seed)
     right, up, depth = box.place
     radius = np.sqrt(right**2 + up**2 + depth**2)
-    surface = START_RADIUS * (1.0 + LUMPINESS * box.noise(2, 5, -1.0) + 0.12 * box.noise(5, 16, -1.3))
+    surface = smoke.start_radius * (1.0 + smoke.lumpiness * box.noise(2, 5, -1.0) + 0.12 * box.noise(5, 16, -1.3))
     density = np.clip((surface - radius) / 0.03, 0.0, 1.0).astype(np.float32)
     density *= np.clip(0.85 + 0.35 * box.noise(6, 40, -1.2), 0.2, 1.6)
     heat = density.copy()
     calm_outside = np.exp(-((radius / 0.24) ** 4))
-    velocity = [STIR_SPEED * box.noise(2, 16, -1.75) * calm_outside for _ in range(3)]
+    velocity = [smoke.stir_speed * box.noise(*smoke.start_swells, smoke.start_falloff) * calm_outside for _ in range(3)]
     velocity, curl = box.make_incompressible(velocity)
-    stir, _ = box.make_incompressible([box.noise(2, 7, -1.0) for _ in range(3)])
+    stir, _ = box.make_incompressible([box.noise(*smoke.stir_swells, -1.0) for _ in range(3)])
     farthest = np.maximum(np.maximum(np.abs(right), np.abs(up)), np.abs(depth))
     inside = np.clip((0.485 - farthest) / 0.05, 0.0, 1.0).astype(np.float32)
 
-    step = LENGTH_SEC / (FRAMES * STEPS_PER_FRAME)
+    step = smoke.length_sec / (FRAMES * STEPS_PER_FRAME)
     for frame in range(FRAMES):
         yield density, velocity[0], velocity[1]
         for substep in range(STEPS_PER_FRAME):
@@ -218,16 +284,18 @@ def simulate(cells, seed):
             path = trace_paths(*velocity, np.float32(step * cells))
             density, heat = advect(density, path), advect(heat, path)
             velocity = [advect(part, path) for part in velocity]
-            velocity[1] += np.float32(step * BUOYANCY) * heat
-            heat *= inside * np.float32(math.exp(-COOLING_PER_SEC * step))
-            density *= inside * np.float32(math.exp(-DENSITY_LOSS_PER_SEC * step))
-            density = np.maximum(density - np.float32(THIN_SMOKE_LOSS_PER_SEC * step) * np.exp(-6.0 * density), 0.0)
-            game_time = (frame + substep / STEPS_PER_FRAME) * LENGTH_SEC / FRAMES
-            force = np.float32(STIR_FORCE * step * math.exp(-0.5 * game_time)) * np.minimum(density * 3.0, 1.0)
+            velocity[1] += np.float32(step * smoke.buoyancy) * heat
+            heat *= inside * np.float32(math.exp(-smoke.cooling_per_sec * step))
+            density *= inside * np.float32(math.exp(-smoke.density_loss_per_sec * step))
+            density = np.maximum(
+                density - np.float32(smoke.thin_smoke_loss_per_sec * step) * np.exp(-6.0 * density), 0.0
+            )
+            game_time = (frame + substep / STEPS_PER_FRAME) * smoke.length_sec / FRAMES
+            force = np.float32(smoke.stir_force * step * math.exp(-0.5 * game_time)) * np.minimum(density * 3.0, 1.0)
             for part, push in zip(velocity, stir, strict=True):
                 part += force * push
                 part *= np.float32(math.exp(-VELOCITY_LOSS_PER_SEC * step))
-            boost_vorticity(*velocity, curl, density, np.float32(VORTICITY_BOOST * step))
+            boost_vorticity(*velocity, curl, density, np.float32(smoke.vorticity_boost * step))
             velocity, curl = box.make_incompressible(velocity)
 
 
@@ -236,10 +304,10 @@ def forward_phase(cosine, forward):
     return (1 - forward**2) / (1 + forward**2 - 2 * forward * cosine) ** 1.5
 
 
-def bake_frame(density, velocity_right, velocity_up):
+def bake_frame(smoke, density, velocity_right, velocity_up):
     """[row, column, channel]: light from right, up, viewer, left, down, behind; opacity; motion right and down."""
     cells = density.shape[0]
-    extinction = np.maximum(density - 0.004, 0.0) * (EXTINCTION / cells)
+    extinction = np.maximum(density - 0.004, 0.0) * (smoke.extinction / cells)
 
     def depth_from(axis, high_side):
         along = np.flip(extinction, axis) if high_side else extinction
@@ -249,8 +317,9 @@ def bake_frame(density, velocity_right, velocity_up):
     def depth_from_tilted_viewer(up, right):
         depth = np.empty_like(extinction)
         passed = np.zeros_like(extinction[0])
-        way = (up * VIEWER_LIGHT_TILT, right * VIEWER_LIGHT_TILT)
-        longer = math.hypot(1.0, VIEWER_LIGHT_TILT)
+        tilt = math.tan(math.radians(smoke.viewer_light_tilt_deg))
+        way = (up * tilt, right * tilt)
+        longer = math.hypot(1.0, tilt)
         for layer in range(cells - 1, -1, -1):
             depth[layer] = passed + 0.5 * longer * extinction[layer]
             passed = shift(passed + longer * extinction[layer], way, order=1)
@@ -269,19 +338,19 @@ def bake_frame(density, velocity_right, velocity_up):
         (1, False, 0),
         (0, False, 1),
     ):
-        if (axis, high_side) == (0, True):
+        if (axis, high_side) == (0, True) and smoke.viewer_light_tilt_deg > 0.0:
             depths = [depth_from_tilted_viewer(*way) for way in ((1, 0), (-1, 0), (0, 1), (0, -1))]
         else:
             depths = [depth_from(axis, high_side)]
         light = 0.0
         for depth in depths:
-            light += 0.25 * forward_phase(cosine, SCATTER_FORWARD) * np.exp(-depth)
-            for share, left, spread in MANY_TIMES_SCATTERED:
+            light += 0.25 * forward_phase(cosine, smoke.scatter_forward) * np.exp(-depth)
+            for share, left, spread in smoke.many_times_scattered:
                 light += share * thick * gaussian_filter(np.exp(-left * depth), spread * cells / 128)
         light /= len(depths)
         channels.append((seen * light).sum(0) / seen_total)
-    channels.append(1.0 - np.exp(-OPACITY_EXTINCTION_SHARE * extinction.sum(0)))
-    frame_sec = LENGTH_SEC / FRAMES
+    channels.append(1.0 - np.exp(-smoke.opacity_extinction_share * extinction.sum(0)))
+    frame_sec = smoke.length_sec / FRAMES
     channels.append((seen * velocity_right).sum(0) / seen_total * frame_sec)
     channels.append(-(seen * velocity_up).sum(0) / seen_total * frame_sec)
     image = np.stack(channels, -1)[::-1]
@@ -372,20 +441,24 @@ def save_sheet(frames, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cells", type=int, default=160, help="cells along each side of the simulated box")
-    parser.add_argument("--seed", type=int, default=11, help="another seed is another puff")
-    parser.add_argument("--name", default="smoke_billow_8x8", help="start of the file names")
+    parser.add_argument("--kind", choices=KINDS, default="smoke_billow_8x8", help="which smoke to bake")
+    parser.add_argument("--cells", type=int, help="cells along each side of the simulated box")
+    parser.add_argument("--seed", type=int, help="another seed is another puff")
+    parser.add_argument("--name", help="start of the file names; the kind if left out")
     parser.add_argument("--output", default=OUTPUT_DIRECTORY, help="folder to write to")
     args = parser.parse_args()
+    smoke = KINDS[args.kind]
 
     frames = []
-    for state in simulate(args.cells, args.seed):
-        puff = fade_stray_smoke(bake_frame(*state))
-        puff = bring_out_curls(soften_with_age(puff, len(frames) / (FRAMES - 1)))
-        frames.append(deepen_shading(thin_the_rim(puff)))
+    for state in simulate(smoke, args.cells or smoke.cells, smoke.seed if args.seed is None else args.seed):
+        puff = bake_frame(smoke, *state)
+        if smoke.made_for_overlap:
+            puff = bring_out_curls(soften_with_age(fade_stray_smoke(puff), len(frames) / (FRAMES - 1)))
+            puff = deepen_shading(thin_the_rim(puff))
+        frames.append(puff)
         print(f"frame {len(frames)} of {FRAMES}", flush=True)
     frames = np.stack(frames)
-    start = os.path.join(args.output, args.name)
+    start = os.path.join(args.output, args.name or args.kind)
     save_sheet(np.concatenate([to_srgb(frames[..., :3]), frames[..., 6:7]], -1), f"{start}_positive.png")
     save_sheet(to_srgb(frames[..., 3:6]), f"{start}_negative.png")
     motion = 0.5 + frames[:, ::2, ::2, 7:] / (2 * MOTION_RANGE)

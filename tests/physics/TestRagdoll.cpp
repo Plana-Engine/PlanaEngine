@@ -304,6 +304,52 @@ TEST_CASE("Ragdoll joints swing loosely, and a tuning change reaches a falling r
     CHECK(MeasureLargestBendDeg(true) < 25.0f);
 }
 
+TEST_CASE("A character stands on its own in the tick its ragdoll ends getting up", "[physics][ragdoll]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-ragdoll-get-up";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    runtime::Runtime Engine;
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    world::World& W = Engine.GetWorld();
+    const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+
+    const auto StartGettingUp = [&] {
+        W.SendRequest(physics::RagdollActivateRequest{.Target = W.MakeRef(Hero)});
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        W.SendRequest(physics::RagdollRecoverRequest{.Target = W.MakeRef(Hero)});
+        REQUIRE(Engine.StepFrame());
+        REQUIRE(RagdollRunOf(W, Hero).IsRecovering());
+        REQUIRE(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::RecoveringFromRagdoll);
+    };
+
+    StartGettingUp();
+    u32 RecoveringTicks = 0;
+    while (RagdollRunOf(W, Hero).IsRecovering() && RecoveringTicks < 600) {
+        REQUIRE(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::RecoveringFromRagdoll);
+        REQUIRE(Engine.StepFrame());
+        ++RecoveringTicks;
+    }
+    const f32 GetUpDurationSec = W.Get<physics::RagdollComponent>(Hero).GetUpDurationSec;
+    CHECK(static_cast<f32>(RecoveringTicks) / 60.0f == Catch::Approx(GetUpDurationSec).margin(1.5f / 60.0f));
+    CHECK(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::Grounded);
+
+    StartGettingUp();
+    W.Remove<physics::RagdollComponent>(Hero);
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(CharacterRunOf(W, Hero).State == physics::CharacterMovementState::Grounded);
+    Engine.Shutdown();
+}
+
 TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up recovery", "[physics][ragdoll]") {
     using namespace plana;
 
@@ -387,7 +433,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{
             .Target = WorldRef.MakeRef(Hero),
-            .ImpulseNs = core::Vec3{0.0f, 400.0f, -1000.0f}
+            .ImpulseNs = core::Vec3{0.0f, 200.0f, -600.0f}
         }
     );
 
@@ -427,6 +473,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     CHECK(Physics.FindRagdollLimbPoses(Hero).empty());
 
     // A body lying under a table stays on the floor.
+    HeroRagdoll->AutoRecoverWhenSettled = false;
     const core::WorldPosition64 FloorPosition = WorldRef.Get<world::TransformComponent>(Hero).Position;
     WorldRef.SendRequest(physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero)});
     REQUIRE(Engine.StepFrames(60) == 60ULL);
@@ -437,6 +484,15 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     test::SyncPhysicsFromWorld(Physics, WorldRef, 0.0);
     test::SyncPhysicsToWorld(Physics, WorldRef);
     CHECK(RagdollRunOf(WorldRef, Hero).SettledTimerSec == SettledSec);
+    WorldRef.SendRequest(
+        physics::CharacterLaunchRequest{
+            .Target = WorldRef.MakeRef(Hero),
+            .VelocityMps = core::Vec3{0.0f, 8.0f, 0.0f},
+        }
+    );
+    REQUIRE(Engine.StepFrames(5) == 5ULL);
+    CHECK(Physics.FindRagdollLimbPoses(Hero).front().WorldPosition.Y < LyingPosition.Y + 0.05);
+    CHECK(CharacterRunOf(WorldRef, Hero).State == physics::CharacterMovementState::Ragdoll);
     const world::EntityId Table = WorldRef.Spawn("Table");
     WorldRef.AddOrReplace<world::TransformComponent>(
         Table,

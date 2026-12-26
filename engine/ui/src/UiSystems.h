@@ -86,6 +86,55 @@ template <typename WorldType>
     return Asked;
 }
 
+template <typename WorldType>
+[[nodiscard]] f32 PixelsPerUnit(const WorldType& World) {
+    return std::max(World.template GetResource<UiScale>().Factor, 0.001f);
+}
+
+[[nodiscard]] inline bool Scrolls(const NodeComponent& Style) {
+    return Style.OverflowY == UiOverflow::Scroll;
+}
+
+template <typename WorldType>
+void ScrollBy(WorldType& World, world::EntityId Entity, f32 Pixels) {
+    auto* Scroll = World.template TryGet<ScrollPositionComponent>(Entity);
+    const auto* Placed = World.template TryGet<NodeRuntimeComponent>(Entity);
+    if (Scroll == nullptr || Placed == nullptr) {
+        return;
+    }
+    const f32 Reach = Placed->ScrollReachPixels().y / PixelsPerUnit(World);
+    Scroll->OffsetPixels.y = std::clamp(Scroll->OffsetPixels.y + Pixels, 0.0f, Reach);
+}
+
+[[nodiscard]] inline f32 PixelsToShow(const NodeRuntimeComponent& Item, const NodeRuntimeComponent& View) {
+    const NodeArea Shown = View.InsideBorder();
+    const f32 ViewTop = Shown.MinPixels.y;
+    const f32 ViewBottom = Shown.MaxPixels().y;
+    const f32 ItemTop = Item.PositionPixels.y;
+    const f32 ItemBottom = ItemTop + Item.SizePixels.y;
+    if (ItemTop < ViewTop || Item.SizePixels.y > Shown.SizePixels.y) {
+        return ItemTop - ViewTop;
+    }
+    return std::max(ItemBottom - ViewBottom, 0.0f);
+}
+
+// Scrolls the nearest scrolling node above Entity until Entity shows.
+template <typename WorldType>
+void ScrollIntoView(WorldType& World, world::EntityId Entity) {
+    const auto* Item = World.template TryGet<NodeRuntimeComponent>(Entity);
+    if (Item == nullptr) {
+        return;
+    }
+    for (world::EntityId At = ParentOf(World, Entity); At.IsValid(); At = ParentOf(World, At)) {
+        const auto* Style = World.template TryGet<NodeComponent>(At);
+        const auto* View = World.template TryGet<NodeRuntimeComponent>(At);
+        if (Style != nullptr && View != nullptr && Scrolls(*Style) && World.template Has<ScrollPositionComponent>(At)) {
+            ScrollBy(World, At, PixelsToShow(*Item, *View) / PixelsPerUnit(World));
+            return;
+        }
+    }
+}
+
 class UiLayoutService {
 public:
     static constexpr std::string_view ServiceName = "UiLayout";
@@ -239,6 +288,7 @@ struct UiPointer {
     static constexpr std::string_view ResourceName = "UiPointer";
 
     std::optional<core::Vec2> LastPixels;
+    bool Moved = false;
 };
 
 // Where each entity of the open screens stands in its screen file.

@@ -110,6 +110,9 @@ struct EditorShellResource {
     std::string GitCheckout;
     std::string GitStatusStyle = "editor_muted";
     std::string GitIconStyle = "editor_icon_muted";
+    // How many files are broken or gone, until they load.
+    std::string FileProblems;
+    bool FileProblemsShown = false;
     // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
     // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
     std::string ViewportHint = "editor.viewport.viewer";
@@ -146,9 +149,16 @@ public:
     }
 
     // Takes the pointer of this frame, and the typed text while one of its fields is edited; returns the actions asked.
+    // Before HandleInput, also in a frame that skips it.
+    void ReadPointer(const platform::InputFrame& Input);
     [[nodiscard]] std::vector<ui::UiRequestedAction> HandleInput(const platform::InputFrame& Input);
+    // The left button went down on the node named Name and is still down.
+    [[nodiscard]] bool IsHeld(std::string_view Name) const;
     // True while one of the shell's text fields is edited: keys are typing, not shortcuts.
     [[nodiscard]] bool IsEditingText() const noexcept;
+    // Whether the text field with the focus has any text.
+    [[nodiscard]] bool HoldsText() const;
+    [[nodiscard]] bool IsPointerOn(std::string_view Name) const;
     // Leaves the field being typed in, as a click elsewhere does, and gives what it asks for.
     [[nodiscard]] std::vector<ui::UiRequestedAction> FinishTyping();
     // Lays out and draws the shell over a display of Width x Height pixels.
@@ -158,8 +168,9 @@ public:
     void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
     // The shapes the shell's DrawingNodes named Name show.
     void SetDrawing(core::StringId Name, ui::UiDrawing Drawing);
-    // Focuses the text field named Name, sets its text and starts editing it with the caret at the end.
-    void EditText(std::string_view Name, std::string Text);
+    // Focuses the text field named Name, sets its text (without Text it keeps what it holds) and starts editing it with
+    // the caret at the end.
+    void EditText(std::string_view Name, std::optional<std::string> Text);
     // True when the scrolling node named Name shows its end (or has nothing to scroll), as last laid out.
     [[nodiscard]] bool IsScrolledToEnd(std::string_view Name) const;
     // Makes the node named Name a child of Parent; the order of children is that of the screen file.
@@ -199,6 +210,7 @@ public:
     // Runs the shell's own layout actions (the bottom panel's Hide and the status bar's panel buttons); false for an
     // action EditorSession handles.
     [[nodiscard]] bool RunLayoutAction(const ui::UiRequestedAction& Action);
+    // A menu or a drop-down list is open: the arrow keys, Enter and Escape are its.
     [[nodiscard]] bool IsMenuOpen() const noexcept;
 
 private:

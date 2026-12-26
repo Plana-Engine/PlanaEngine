@@ -13,6 +13,7 @@ struct CookerCliOptions {
     std::string InputPath;
     std::string OutputCookedDirectory;
     std::string LogicalPrefix;
+    std::string StampPath;
     std::string ModelPath;
     std::string ModelPrefix;
     std::string PackageGame;

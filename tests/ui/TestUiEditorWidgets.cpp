@@ -208,6 +208,15 @@ struct EditorScreenWorld {
         return Use;
     }
 
+    // Keys pressed while the pointer rests at At.
+    ui::UiInputUse Keys(core::Vec2 At, ui::UiInput Pressed) {
+        Pressed.PointerPresent = true;
+        Pressed.PointerPixels = At;
+        ui::UiInputUse Use = Ui.HandleInput(Pressed);
+        Update();
+        return Use;
+    }
+
     bool Open(std::string_view Menu) {
         return Ui.GetWorld().Get<ui::MenuRuntimeComponent>(Find(Menu)).Open;
     }
@@ -312,6 +321,33 @@ TEST_CASE("A submenu opens when pointed at and closes when another item is", "[u
     CHECK(Test.Click(OnOpenA).Actions == Actions{{.Action = "editor.open_a"_id}});
     CHECK_FALSE(Test.Open("scene_menu"));
     CHECK_FALSE(Test.Open("recent"));
+}
+
+TEST_CASE("Keys pick a row of an open menu and Cancel closes it, on a screen that is no menu", "[ui][menu][focus]") {
+    EditorScreenWorld Test;
+    CHECK_FALSE(Test.Keys(OnSceneMenu, {.CancelPressed = true}).NavigationUsed);
+    Test.Click(OnSceneMenu);
+
+    SECTION("Cancel closes the innermost menu, also under a resting pointer") {
+        Test.Point(OnRecent);
+        REQUIRE(Test.Open("recent"));
+        CHECK(Test.Keys(OnRecent, {.CancelPressed = true}).NavigationUsed);
+        CHECK_FALSE(Test.Open("recent"));
+        CHECK(Test.Open("scene_menu"));
+        Test.Keys(OnRecent, {});
+        CHECK_FALSE(Test.Open("recent"));
+        Test.Keys(OnRecent, {.CancelPressed = true});
+        CHECK_FALSE(Test.Open("scene_menu"));
+        CHECK(Test.Click(OnNothing).Actions.empty());
+    }
+
+    SECTION("the arrows start at the first row and Confirm runs one") {
+        Test.Keys(OnSceneMenu, {.DownPressed = true});
+        CHECK(Test.Keys(OnSceneMenu, {.ConfirmPressed = true}).Actions == Actions{{.Action = "editor.save"_id}});
+        CHECK_FALSE(Test.Open("scene_menu"));
+        CHECK(Test.Keys(OnSceneMenu, {.ConfirmPressed = true}).Actions.empty());
+        CHECK_FALSE(Test.Open("scene_menu"));
+    }
 }
 
 TEST_CASE("A tooltip shows only while the pointer is on its button", "[ui][tooltip]") {
@@ -462,6 +498,19 @@ TEST_CASE("A dragged node follows the pointer and goes back when it is let go", 
     CHECK(Test.Release({1300.0f, 300.0f}).Actions.empty());
     Test.Update();
     CHECK(DrawnAt() == Home);
+}
+
+TEST_CASE("A held button or drag that the pointer never lets go of ends without a click or a drop", "[ui][drag]") {
+    EditorScreenWorld Test;
+    Test.Press({1250.0f, 120.0f});
+    Test.Point({1300.0f, 700.0f}, true);
+    // As when the window loses the focus: the button is up, but nobody released it.
+    CHECK(Test.Point({1300.0f, 700.0f}, false).Actions.empty());
+    CHECK(Test.Release({1300.0f, 700.0f}).Actions.empty());
+
+    Test.Press({1250.0f, 120.0f});
+    CHECK(Test.Point({1250.0f, 120.0f}, false).Actions.empty());
+    CHECK(Test.Release({1250.0f, 120.0f}).Actions.empty());
 }
 
 TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitter][drag]") {

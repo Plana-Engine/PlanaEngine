@@ -339,15 +339,18 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
 
 void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
-    bool FoundSun = false;
+    std::optional<core::Uuid> Sun;
     EachVisible<world::DirectionalLightComponent>(
         Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& LightTransform,
             const world::DirectionalLightComponent& Light) {
-            if (FoundSun) {
+            // Entity ids change when a scene is loaded again; uuids do not.
+            const core::Uuid Id = Context.ActiveWorld.GetUuid(Entity);
+            if (Sun.has_value() && *Sun < Id) {
                 return;
             }
+            Sun = Id;
             const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Entity);
             const core::Quat Rotation =
                 (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
@@ -359,7 +362,6 @@ void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
             Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
             Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
             Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-            FoundSun = true;
         }
     );
 }
@@ -743,6 +745,111 @@ void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts
             );
         }
     }
+}
+
+[[nodiscard]] render::RenderSeaPoint BlendSeaPoints(const water::SeaPoint& A, const water::SeaPoint& B, f32 Alpha) {
+    return {
+        .OffsetM = glm::mix(A.OffsetM, B.OffsetM, Alpha),
+        .VelocityMps = glm::mix(A.VelocityMps, B.VelocityMps, Alpha),
+        .Slope = glm::mix(A.Slope, B.Slope, Alpha),
+        .Foam = std::lerp(A.Foam, B.Foam, Alpha),
+    };
+}
+
+[[nodiscard]] render::RenderSea MakeRenderSea(
+    const RenderExtractContext& Context,
+    const water::SeaComponent& Sea,
+    const water::SeaRuntimeComponent& Moving
+) {
+    static_assert(render::RenderSeaPatch::Cells == water::SeaWavePatch::Cells);
+    static_assert(render::RenderSeaPatchCount == water::SeaSurface::PatchCount);
+    const water::SeaSurface& Surface = *Moving.Surface;
+    const bool Between = Moving.TickBefore != nullptr && Context.Time.InterpolationAlpha < 1.0;
+    const f64 Alpha = Between ? std::max(Context.Time.InterpolationAlpha, 0.0) : 1.0;
+    const water::SeaSurface& From = Between ? *Moving.TickBefore : Surface;
+    render::RenderSea Out{
+        .TimeSec = (static_cast<f64>(Context.Scene.SimTick) - 1.0 + Alpha) * static_cast<f64>(Context.Scene.DeltaSec),
+        .HalfExtentsXzM = Sea.HalfExtentsXzM,
+    };
+    for (usize Patch = 0; Patch < Out.Patches.size(); ++Patch) {
+        const std::vector<water::SeaPoint>& Before = From.Patches[Patch].Points;
+        const std::vector<water::SeaPoint>& Now = Surface.Patches[Patch].Points;
+        Out.Patches[Patch].SizeM = Surface.Patches[Patch].SizeM;
+        Out.Patches[Patch].Points.resize(Now.size());
+        for (usize Index = 0; Index < Now.size(); ++Index) {
+            Out.Patches[Patch].Points[Index] = BlendSeaPoints(Before[Index], Now[Index], static_cast<f32>(Alpha));
+        }
+    }
+    return Out;
+}
+
+void ExtractRiverBanks(RenderExtractContext& Context) {
+    EachVisible<water::RiverRuntimeComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const water::RiverRuntimeComponent& River) {
+            if (River.Banks == nullptr) {
+                return;
+            }
+            const asset::RiverBanks& Banks = *River.Banks;
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const core::Vec3 CenterM = 0.5f * (Banks.MinM + Banks.MaxM) * Transform.Scale;
+            const core::Vec3 HalfSizeM = 0.5f * glm::abs((Banks.MaxM - Banks.MinM) * Transform.Scale);
+            constexpr f32 DampRatio = 0.4f;
+            Context.Scene.Decals.push_back(
+                render::RenderDecal{
+                    .WorldPosition = Transform.Position.Translated(Transform.Rotation * CenterM),
+                    .Right = Transform.GetRight(),
+                    .Up = Transform.GetForward(),
+                    .Forward = -Transform.GetUp(),
+                    .HalfExtentsM = {HalfSizeM.x, HalfSizeM.z, HalfSizeM.y},
+                    .Opacity = 0.0f,
+                    .WetnessRatio = DampRatio,
+                    .Banks = River.Banks,
+                }
+            );
+        }
+    );
+}
+
+// One sea is drawn: the first that is visible.
+void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
+    EachVisible<water::SeaComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const water::SeaComponent& Sea) {
+            const water::SeaRuntimeComponent& Moving = Context.ActiveWorld.Get<water::SeaRuntimeComponent>(Entity);
+            if (Context.Scene.Sea || Moving.Surface == nullptr || !Sea.Material.IsSet()) {
+                return;
+            }
+            Context.Scene.Sea = MakeRenderSea(Context, Sea, Moving);
+            const auto* const Shore = Context.ActiveWorld.TryGet<water::SeaShoreRuntimeComponent>(Moving.Beach);
+            const auto* const ShorePlace = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Moving.Beach);
+            if (Shore != nullptr && Shore->Map != nullptr && ShorePlace != nullptr) {
+                Context.Scene.Sea->Shore = render::RenderSeaShore{
+                    .Map = Shore->Map,
+                    .WorldPosition = ShorePlace->Position,
+                    .Rotation = ShorePlace->Rotation,
+                    .WaveHeightM = Moving.ShoreWaves.HeightM,
+                    .WavePeriodSec = Moving.ShoreWaves.PeriodSec,
+                };
+            }
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            render::RenderObject Object{};
+            Object.EntityId = Entity.Pack64();
+            Object.IsSea = true;
+            Object.WorldPosition = Transform.Position;
+            Object.Rotation = Transform.Rotation;
+            Object.Scale = Transform.Scale;
+            Object.MaterialOverridePath = core::StringId::FromText(Sea.Material.GetPath());
+            Object.WaitForAssetLoad = Context.WaitForAssets;
+            Object.CastShadows = false;
+            Motion.TrackObject(Object, 0u);
+            Context.Scene.Objects.push_back(Object);
+        }
+    );
 }
 
 void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
@@ -1619,6 +1726,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Scene.Objects.reserve(Motion.PreviousObjectCount());
 
     ExtractRigidMeshes(Context, Motion);
+    ExtractRiverBanks(Context);
+    ExtractSea(Context, Motion);
     ExtractSkinnedMeshes(Context, Motion, SceneToon);
     ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled);
 

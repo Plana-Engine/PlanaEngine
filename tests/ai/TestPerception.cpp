@@ -12,6 +12,8 @@
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
+using plana::operator""_id;
+
 namespace {
 
 using namespace plana;
@@ -197,6 +199,52 @@ TEST_CASE("A crowd hides nobody, and a noise made inside a wall is behind no wal
     TestNoise = {.Source = World.MakeRef(Maker), .Position = {0.0, 1.6, 4.0}, .RangeM = 10.0f};
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.6f));
+    TestNoise = {.RangeM = 0.0f};
+    Engine.Shutdown();
+}
+
+TEST_CASE("Only layers marked as walls hide a target and muffle a noise", "[ai][perception][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-perception-layers")));
+    world::World& World = Engine.GetWorld();
+    REQUIRE(World.PatchTuning(
+        "physics_layers",
+        core::Json{
+            {"layers",
+             {{"fence", {{"collides_with", {"default"}}, {"is_wall", true}}},
+              {"smoke", {{"collides_with", {"default"}}}}}},
+        }
+    ));
+    const world::EntityId Observer = SpawnObserver(World);
+    const world::EntityId Target = SpawnTarget(World, "Target", {0.0, 0.0, -8.0});
+    SpawnWall(World, -4.0);
+    const world::EntityId Obstacle = World.Find<physics::ColliderComponent>();
+    const world::EntityId Maker = World.Spawn("NoiseMaker");
+    World.AddOrReplace<world::TransformComponent>(Maker);
+    const test::ScopedTestSystem Noises(
+        Engine,
+        world::MakeSystem({.Name = "test.noise", .Stage = world::SystemStage::PrePhysics}, &SendTestNoise)
+    );
+    TestNoise = {.Source = World.MakeRef(Maker), .Position = {0.0, 1.6, -5.0}, .RangeM = 10.0f};
+    const auto PutObstacleOn = [&](core::StringId Layer) {
+        World.Get<physics::ColliderComponent>(Obstacle).Layer = Layer;
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+    };
+
+    for (const core::StringId Wall : {physics::DefaultPhysicsLayer, "fence"_id}) {
+        CAPTURE(Wall.GetText());
+        PutObstacleOn(Wall);
+        CHECK_FALSE(World.Resolve(Perception(World, Observer).Seen).IsValid());
+        CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.25f));
+    }
+    for (const core::StringId SeeThrough :
+         {physics::DebrisPhysicsLayer, physics::RagdollPhysicsLayer, physics::HitboxPhysicsLayer, "smoke"_id}) {
+        CAPTURE(SeeThrough.GetText());
+        PutObstacleOn(SeeThrough);
+        CHECK(World.Resolve(Perception(World, Observer).Seen) == Target);
+        CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.5f));
+    }
     TestNoise = {.RangeM = 0.0f};
     Engine.Shutdown();
 }

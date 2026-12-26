@@ -665,23 +665,24 @@ function Test-LoopbackPortListening {
     return [bool]($Listeners | Where-Object { $_.Port -eq $Port })
 }
 
-function Stop-RunningEngine {
-    if (-not (Test-EngineAlive)) {
-        return
+# Asks a window to close and waits while it asks the person about unsaved changes. False when it stays open.
+function Close-EngineWindow {
+    param([System.Diagnostics.Process]$Proc)
+    $CanGiveUp = Test-InteractiveConsole
+    $null = $Proc.CloseMainWindow()
+    $Told = $false
+    while (-not $Proc.WaitForExit(200)) {
+        if (-not $Told) {
+            $Told = $true
+            Write-Host ("[대기] 열려 있는 {0} 창(PID: {1})을 닫는 중입니다. 저장 여부를 물으면 그 창에서 답해 주세요." -f $Proc.ProcessName, $Proc.Id) -ForegroundColor Yellow
+            if ($CanGiveUp) { Write-Host "       그 창을 그대로 두려면 여기서 아무 키나 누르세요." -ForegroundColor DarkGray }
+        }
+        if ($CanGiveUp -and [Console]::KeyAvailable) {
+            $null = [Console]::ReadKey($true)
+            return $false
+        }
     }
-
-    $null = $Script:EngineProcess.CloseMainWindow()
-
-    if (-not $Script:EngineProcess.WaitForExit(2500)) {
-        Stop-Process -Id $Script:EngineProcess.Id -Force -ErrorAction SilentlyContinue
-        $null = $Script:EngineProcess.WaitForExit(1000)
-    }
-
-    Write-Host ("[종료] 실행 중이던 엔진 창(PID: {0})을 정리했습니다." -f $Script:EngineProcess.Id) -ForegroundColor DarkYellow
-    $Script:EngineProcess = $null
-    $Script:EnginePort = 0
-    $Script:EngineSceneLabel = ""
-    $Script:EngineSceneRaw = ""
+    return $true
 }
 
 function Invoke-BuildScript {
@@ -689,6 +690,7 @@ function Invoke-BuildScript {
     param([string]$Preset, [string[]]$Targets = @())
     $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $BuildScript, "-Preset", $Preset)
     if ($Targets.Count -gt 0) { $BuildArgs += @("-Targets", ($Targets -join ",")) }
+    Set-RunningExecutablesAside -BinDirectory (Join-Path $RepoRoot "build\$Preset\bin")
     # No -Wait: Windows PowerShell's -Wait also waits for every descendant, and build servers (mspdbsrv, sccache)
     # outlive the build. Reading Handle first keeps ExitCode available after the process ends.
     $Proc = Start-Process -FilePath "powershell.exe" `
@@ -698,27 +700,21 @@ function Invoke-BuildScript {
     return $Proc.ExitCode
 }
 
-# Engine and game windows started from build\<Preset>\bin, by this launcher or an earlier run: a rebuild cannot
-# relink an exe that is still running.
-function Get-BuiltEngineProcesses {
-    param([string]$Preset = "windows-debug")
-    $BinDir = (Join-Path $RepoRoot "build\$Preset\bin") + "\"
-    return @(Get-Process -Name "plana*" -ErrorAction SilentlyContinue | Where-Object {
-        $null -ne $_.Path -and $_.Path.StartsWith($BinDir, [System.StringComparison]::OrdinalIgnoreCase)
+# The Editors that run $Exe and show a scene, whoever started them.
+function Get-SceneEditors {
+    param([string]$Exe)
+    return @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | Where-Object {
+        $_.Path -ieq $Exe -and $_.MainWindowHandle -ne [IntPtr]::Zero -and -not (Test-FileWindowCommandLine `
+            (Get-CimInstance Win32_Process -Filter "ProcessId = $($_.Id)" -ErrorAction SilentlyContinue).CommandLine)
     })
 }
 
-function Stop-BuiltEngineProcesses {
-    param([string]$Preset = "windows-debug")
-    if (Test-EngineAlive) { Stop-RunningEngine }
-    foreach ($Proc in (Get-BuiltEngineProcesses -Preset $Preset)) {
-        $null = $Proc.CloseMainWindow()
-        if (-not $Proc.WaitForExit(2500)) {
-            Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue
-            $null = $Proc.WaitForExit(1000)
-        }
-        Write-Host ("[종료] 빌드하려고 열려 있던 {0} 창(PID: {1})을 닫았습니다." -f $Proc.ProcessName, $Proc.Id) -ForegroundColor DarkYellow
-    }
+# A failed build leaves the executable of the last one, which the person may open instead when no window shows it yet.
+function Confirm-PreviousBuild {
+    param([string]$Exe)
+    if (-not (Test-Path $Exe) -or -not (Test-InteractiveConsole) -or @(Get-SceneEditors -Exe $Exe).Count -gt 0) { return $false }
+    Write-Host "지난번에 빌드한 실행 파일로 열까요? 바뀐 코드는 들어 있지 않습니다. [Y: 열기 / 다른 키: 그만두기]" -ForegroundColor Yellow
+    return [Console]::ReadKey($true).Key -eq [ConsoleKey]::Y
 }
 
 # The CMake targets of the window to open: the engine, and the game when one is given.
@@ -732,16 +728,13 @@ function Invoke-BuildIfStale {
     if (-not (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) { return $true }
     if (Test-Path $Exe) {
         Write-Host "`n[빌드] '$What' 실행 파일이 소스보다 오래되어 증분 빌드를 시작합니다..." -ForegroundColor Yellow
-        Stop-BuiltEngineProcesses -Preset $Preset
     } else {
         Write-Host "`n[빌드] '$What' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
     }
     $Code = Invoke-BuildScript -Preset $Preset -Targets $Targets
-    if ($Code -ne 0 -or -not (Test-Path $Exe)) {
-        Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
-        return $false
-    }
-    return $true
+    if ($Code -eq 0 -and (Test-Path $Exe)) { return $true }
+    Write-Host "[오류] 빌드에 실패했습니다. 열려 있던 창은 그대로 있습니다." -ForegroundColor Red
+    return Confirm-PreviousBuild -Exe $Exe
 }
 
 function Ensure-EngineBuilt {
@@ -760,16 +753,15 @@ function Start-EngineWindow {
     param(
         [string]$SceneArg = "engine://scenes/default_sandbox.scene.json",
         [switch]$RebuildFirst,
-        $Project = $null,
-        # The window outlives this launcher (and the console run_plana.bat opened): its own hidden console.
-        [switch]$Detached
+        $Project = $null
     )
 
+    $Exe = if ($null -ne $Project) { Get-ProjectExe -Project $Project -Preset "windows-debug" } else { Get-PlanaExe -Preset "windows-debug" }
+    $Outdated = if (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot) { @(Get-SceneEditors -Exe $Exe) } else { @() }
     if ($RebuildFirst) {
-        Stop-RunningEngine
         Write-Host "`n[빌드] windows-debug 증분 빌드 중..." -ForegroundColor Cyan
         if ((Invoke-BuildScript -Preset "windows-debug" -Targets (Get-WindowTargets -Project $Project)) -ne 0) {
-            Write-Host "[오류] 빌드 실패로 실행을 중단합니다." -ForegroundColor Red
+            Write-Host "[오류] 빌드에 실패했습니다. 열려 있던 창은 그대로 있습니다." -ForegroundColor Red
             Wait-ForContinue
             return
         }
@@ -779,13 +771,18 @@ function Start-EngineWindow {
             Wait-ForContinue
             return
         }
-        if (Test-EngineAlive) {
-            Stop-RunningEngine
+    }
+    # The new window takes the place of this launcher's one and of those that run the code from before the build.
+    if (Test-EngineAlive) { $Outdated += @($Script:EngineProcess | Where-Object { $Outdated.Id -notcontains $_.Id }) }
+    foreach ($Proc in $Outdated) {
+        if (-not (Close-EngineWindow -Proc $Proc)) {
+            Write-Host "열려 있던 창을 그대로 두고, 새 창은 열지 않았습니다." -ForegroundColor Yellow
+            Wait-ForContinue
+            return
         }
     }
 
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-    $Exe = if ($null -ne $Project) { Get-ProjectExe -Project $Project -Preset "windows-debug" } else { Get-PlanaExe -Preset "windows-debug" }
     $PortToUse = Find-FreeLoopbackPort -PreferredPort 19777
 
     $SceneLabel = [System.IO.Path]::GetFileName($SceneArg)
@@ -804,13 +801,13 @@ function Start-EngineWindow {
         "--maximized"
     )
 
-    $ConsoleArgs = if ($Detached) { @{ WindowStyle = "Hidden" } } else { @{ NoNewWindow = $true } }
+    # A hidden console of its own: the window outlives this launcher and the console it runs in.
     $Proc = Start-Process -FilePath $Exe `
         -ArgumentList (ConvertTo-QuotedArguments $ArgList) `
         -WorkingDirectory $RepoRoot `
         -RedirectStandardOutput $EngineOutLog `
         -RedirectStandardError $EngineErrLog `
-        -PassThru @ConsoleArgs
+        -WindowStyle Hidden -PassThru
     # Without this, Windows PowerShell 5.1 leaves ExitCode empty after the process ends.
     $null = $Proc.Handle
 
@@ -925,7 +922,6 @@ function Invoke-AllTests {
     }
     $TestsExe = Get-TestsExe -Preset "windows-debug"
     if (Test-ExeStale -Exe $TestsExe -RepoRoot $RepoRoot -SourceFolders ($EngineSourceFolders + "tests")) {
-        Stop-RunningEngine
         $null = Invoke-BuildScript -Preset "windows-debug"
         Wait-ForContinue
         return
@@ -953,7 +949,6 @@ function Invoke-FullBuildMenu {
     }
 
     Clear-Host
-    Stop-RunningEngine
     $null = Invoke-BuildScript -Preset $Choice
     Wait-ForContinue
 }
@@ -1066,22 +1061,20 @@ function Get-MainMenuItems {
         @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Color = "White"; Enabled = $true },
         @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 코드 검사"; Color = "White"; Enabled = $true },
         @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Color = "White"; Enabled = $true },
-        @{ Id = "Q"; Key = "6"; Label = "실행기 종료"; Color = "White"; Enabled = $true }
+        @{ Id = "Q"; Key = "6"; Label = "실행기 종료 (열린 에디터는 그대로 둠)"; Color = "White"; Enabled = $true }
     )
 }
 
 if ($Action -eq "editor") {
     # run_plana.bat with no arguments: build when the sources are newer, then open the Editor and close this window.
     $EditorExe = Get-PlanaExe -Preset "windows-debug"
-    $Running = @(Get-BuiltEngineProcesses -Preset "windows-debug" | Where-Object {
-        $_.Path -ieq $EditorExe -and $_.MainWindowHandle -ne [IntPtr]::Zero
-    })
+    $Running = @(Get-SceneEditors -Exe $EditorExe)
     if ($Running.Count -gt 0 -and -not (Test-ExeStale -Exe $EditorExe -RepoRoot $RepoRoot)) {
         $null = [PlanaConsoleTui]::SetForegroundWindow($Running[0].MainWindowHandle)
         Write-Host "에디터가 이미 열려 있어 그 창을 앞으로 가져왔습니다." -ForegroundColor Green
         exit 0
     }
-    Start-EngineWindow -Detached
+    Start-EngineWindow
     exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }
 
@@ -1092,7 +1085,7 @@ if ($Action -like "game:*") {
         Write-Host ("알 수 없는 프로젝트 '{0}'. 등록된 프로젝트: {1}" -f $ProjectName, ((Get-GameProjects | ForEach-Object { $_.Name }) -join ", "))
         exit 2
     }
-    Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project -Detached
+    Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
     exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }
 
@@ -1118,51 +1111,46 @@ Start-BuildCleanupWarning
 
 $CurrentSelectionIdx = 0
 
-try {
-    while ($true) {
-        $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader $RenderMainHeader -GetItems ${function:Get-MainMenuItems} -RenderFooter $RenderSandboxControls -DefaultIndex $CurrentSelectionIdx
+while ($true) {
+    $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader $RenderMainHeader -GetItems ${function:Get-MainMenuItems} -RenderFooter $RenderSandboxControls -DefaultIndex $CurrentSelectionIdx
 
-        $LatestItems = Get-MainMenuItems
-        for ($m = 0; $m -lt $LatestItems.Count; $m++) {
-            if ($LatestItems[$m].Id -eq $Choice) {
-                $CurrentSelectionIdx = $m
-                break
-            }
-        }
-
-        switch ($Choice) {
-            "1" {
-                Invoke-ScenePicker
-                Clear-Host
-            }
-            "2" {
-                Clear-Host
-                if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
-                    Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst
-                } else {
-                    Start-EngineWindow -SceneArg $Script:LastSceneArg -Project $Script:LastSceneProject -RebuildFirst
-                }
-                Clear-Host
-            }
-            "3" {
-                Invoke-AllTests
-                Clear-Host
-            }
-            "4" {
-                Invoke-FullBuildMenu
-                Clear-Host
-            }
-            "5" {
-                Invoke-BuildCleanupMenu
-                Clear-Host
-            }
-            { $_ -eq "Q" -or $_ -eq "__CANCEL__" } {
-                Clear-Host
-                Stop-RunningEngine
-                exit 0
-            }
+    $LatestItems = Get-MainMenuItems
+    for ($m = 0; $m -lt $LatestItems.Count; $m++) {
+        if ($LatestItems[$m].Id -eq $Choice) {
+            $CurrentSelectionIdx = $m
+            break
         }
     }
-} finally {
-    Stop-RunningEngine
+
+    switch ($Choice) {
+        "1" {
+            Invoke-ScenePicker
+            Clear-Host
+        }
+        "2" {
+            Clear-Host
+            if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
+                Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst
+            } else {
+                Start-EngineWindow -SceneArg $Script:LastSceneArg -Project $Script:LastSceneProject -RebuildFirst
+            }
+            Clear-Host
+        }
+        "3" {
+            Invoke-AllTests
+            Clear-Host
+        }
+        "4" {
+            Invoke-FullBuildMenu
+            Clear-Host
+        }
+        "5" {
+            Invoke-BuildCleanupMenu
+            Clear-Host
+        }
+        { $_ -eq "Q" -or $_ -eq "__CANCEL__" } {
+            Clear-Host
+            exit 0
+        }
+    }
 }

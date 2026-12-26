@@ -66,7 +66,7 @@ template <typename WorldView>
         .End = From.Translated(MoveM),
         .Radius = Rig.ProbeSphereRadiusM,
         .Filter = {
-            .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
+            .LayerMask = Physics.WallLayerMask(),
             .MotionMask = physics::StaticAndKinematicMotionMask,
             .IgnoreEntities = Ignored
         },

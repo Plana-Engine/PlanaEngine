@@ -109,12 +109,15 @@ struct SceneDiscardParams {
 
 struct SceneRecoverParams {
     bool Discard = false;
+    bool PutOff = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
             core::TypeBuilder<SceneRecoverParams>()
                 .Field("Discard", &SceneRecoverParams::Discard)
                 .Describe("Delete the kept edits instead; only when the person asks")
+                .Field("PutOff", &SceneRecoverParams::PutOff)
+                .Describe("Keep them for the next start instead and go on without them")
                 .Build();
         return Descriptor;
     }
@@ -285,7 +288,13 @@ core::Result<core::Json> HandleSceneSave(EditorCommandRegistry& Commands, const 
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {
-        PrefabsJson.PushBack(core::Json{{"path", Patch.Prefab.GetPath()}, {"live_instances", Patch.InstanceCount}});
+        PrefabsJson.PushBack(
+            core::Json{
+                {"path", Patch.Prefab.GetPath()},
+                {"live_instances", Patch.InstanceCount},
+                {"overruled_values", Patch.OverruledCount},
+            }
+        );
     }
     return core::Json{
         {"saved", true},
@@ -343,11 +352,18 @@ core::Result<core::Json> HandleSceneDiscard(WorldEditor& Editor, const SceneDisc
 
 core::Result<core::Json> HandleSceneRecover(EditorCommandRegistry& Commands, const SceneRecoverParams& Params) {
     UnsavedEditsFile& UnsavedEdits = Commands.GetUnsavedEditsFile();
-    if (!Params.Discard) {
+    if (!Params.Discard && !Params.PutOff) {
         return UnsavedEdits.RestoreLeftover(Commands.GetRuntime());
+    }
+    if (Params.Discard && Params.PutOff) {
+        return core::Fail(core::ErrorCode::InvalidData, "discard and put_off exclude each other");
     }
     if (!UnsavedEdits.GetLeftover().has_value()) {
         return core::Fail(core::ErrorCode::Refused, "no unsaved edits of a crashed run are waiting");
+    }
+    if (Params.PutOff) {
+        UnsavedEdits.PutOffLeftover();
+        return core::Json{{"put_off", true}};
     }
     UnsavedEdits.DiscardLeftover();
     return core::Json{{"discarded", true}};

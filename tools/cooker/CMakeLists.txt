@@ -41,8 +41,10 @@ add_library(plana_cooker_lib STATIC
     src/LevelFiles.cpp
     src/MaterialCooker.cpp
     src/MeshCooker.cpp
+    src/SeaShoreCooker.cpp
     src/SpringBoneCooker.cpp
     src/StbImageUsage.cpp
+    src/TerrainGrid.cpp
     src/TextureBlockEncoder.cpp
     src/TextureCooker.cpp
     src/UsedEngineAssets.cpp
@@ -135,11 +137,12 @@ macro(_plana_cook_engine_asset SOURCE)
         KEY "engine://${SOURCE}"
         COOKED_DIR "${_plana_cooked_dir}"
         STAMP_DIR "${_plana_stamp_dir}"
-        DEPENDS ${ARGN}
     )
     list(APPEND _plana_cooked_files "  \"${SOURCE}\"")
 endmacro()
 
+# plana_cook_asset looks whether a source has a <file>.cook.json, so a new one must configure again.
+file(GLOB_RECURSE _plana_sidecars CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/*.cook.json")
 foreach(_plana_model IN ITEMS
     pbr_test_kit/pbr_test_kit.gltf
     mpfb2_human/mpfb2_human.glb
@@ -148,28 +151,26 @@ foreach(_plana_model IN ITEMS
     toon_test_kit/toon_test_kit.gltf
     lookdev_kit/lookdev_kit.gltf
     pbr_material_kit/pbr_material_kit.gltf
-    particle_showcase_glass/particle_showcase_glass.gltf
+    explosion_debris/explosion_debris.gltf
     campfire/campfire.gltf
 )
-    get_filename_component(_plana_model_name "${_plana_model}" NAME_WE)
-    file(GLOB_RECURSE _plana_model_files CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
-        "${CMAKE_SOURCE_DIR}/content/models/${_plana_model_name}/*")
-    _plana_cook_engine_asset("models/${_plana_model}" ${_plana_model_files})
+    _plana_cook_engine_asset("models/${_plana_model}")
 endforeach()
 
 # A packaged game has no Editor content.
 if(NOT PLANA_SHIPPING)
-    file(GLOB _plana_editor_camera_files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/editor/models/editor_camera/*")
-    _plana_cook_engine_asset("editor/models/editor_camera/editor_camera.gltf" ${_plana_editor_camera_files})
+    _plana_cook_engine_asset("editor/models/editor_camera/editor_camera.gltf")
     file(GLOB _plana_editor_images CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
         "${CMAKE_SOURCE_DIR}/content/editor/ui/images/*.png")
 endif()
 
-# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py), IES
-# light profiles, HDR panoramas and the Editor's images.
+# Decals, particle textures, materials and their images, light cookies, input prompt icons
+# (scripts/content/generate_input_prompt_icons.py), IES light profiles, HDR panoramas and the Editor's images.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
+    "${CMAKE_SOURCE_DIR}/content/materials/*/*.png"
+    "${CMAKE_SOURCE_DIR}/content/materials/*/*.material.json"
     "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png"
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"

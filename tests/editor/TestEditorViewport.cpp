@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
+#include <array>
 #include <cmath>
 #include <initializer_list>
 #include <optional>
@@ -215,6 +216,44 @@ TEST_CASE("plana::editor a link field picks its entity from a list or with a cli
     CHECK(Target() == Left);
 }
 
+TEST_CASE("plana::editor a picked link goes to every selected entity as one undo step", "[editor][viewport][links]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    world::World& World = Test.Engine.GetWorld();
+    const std::array Edited = {Test.SpawnBox("left_box", -0.4), Test.SpawnBox("right_box", 0.4)};
+    const world::EntityId Target = World.Spawn("the_target");
+    for (const world::EntityId Entity : Edited) {
+        World.AddOrReplace<world::RectLightComponent>(Entity, world::RectLightComponent{});
+    }
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    for (const world::EntityId Entity : Edited) {
+        Test.Click(Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Entity).Position), Entity != Edited[0]);
+    }
+    REQUIRE(Test.Session.GetSelectedEntities().size() == Edited.size());
+
+    Test.Click(Test.Middle("details_search"));
+    Test.Engine.GetPlatform().InjectTextInput("source mesh");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Rows = Test.Session.FindShellNode("inspector_rows").value_or(ui::UiNodeRect{});
+    Test.Click(Rows.MinPixels + core::Vec2{Rows.SizePixels.x - 80.0f, 24.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Engine.GetPlatform().InjectTextInput("the_target");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Test.Middle("dialog_confirm"));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    for (const world::EntityId Entity : Edited) {
+        CHECK(World.Resolve(World.Get<world::RectLightComponent>(Entity).SourceMesh) == Target);
+    }
+
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    for (const world::EntityId Entity : Edited) {
+        CHECK_FALSE(World.Get<world::RectLightComponent>(Entity).SourceMesh.IsSet());
+    }
+}
+
 TEST_CASE("plana::editor a link's row shows the entity's name, and marks one that is gone", "[editor][links]") {
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
@@ -241,6 +280,41 @@ TEST_CASE("plana::editor a link's row shows the entity's name, and marks one tha
     World.Despawn(Hero);
     CHECK(ShowRow(Link).ValueStyle == "editor_error");
     Engine.Shutdown();
+}
+
+TEST_CASE("plana::editor a click passes through the side of a surface that is not drawn", "[editor][viewport]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Box = Test.SpawnBox("box", 0.0);
+    const core::Vec3 Forward = glm::normalize(Test.View().Camera.Forward);
+    const world::EntityId Wall = World.Spawn("wall");
+    World.AddOrReplace<world::MeshComponent>(
+        Wall,
+        world::MeshComponent{.MeshAssetPath = core::MeshPath("engine://primitives/plane")}
+    );
+    const auto FaceWall = [&](const core::Vec3& Front, const core::Vec3& Scale) {
+        World.AddOrReplace<world::TransformComponent>(
+            Wall,
+            world::TransformComponent{
+                .Position = Test.View().Camera.WorldOrigin.Translated(core::DVec3{Forward}),
+                .Rotation = core::Quat(core::Axis::Up, Front),
+                .Scale = Scale,
+            }
+        );
+        Test.Session.SelectEntity({});
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        Test.Click(Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Box).Position));
+        return Test.Session.GetSelectedEntity();
+    };
+    constexpr core::Vec3 Plain{1.0f, 1.0f, 1.0f};
+    constexpr core::Vec3 Mirrored{-1.0f, 1.0f, 1.0f};
+    CHECK(FaceWall(-Forward, Plain) == Wall);
+    CHECK(FaceWall(Forward, Plain) == Box);
+    CHECK(FaceWall(-Forward, Mirrored) == Box);
+    CHECK(FaceWall(Forward, Mirrored) == Wall);
 }
 
 TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into", "[editor][viewport][undo]") {
@@ -294,6 +368,48 @@ TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into"
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(World.Get<world::GlobalTransformComponent>(Box).Position.Y == Approx(Start.Y).margin(1e-6));
+}
+
+TEST_CASE("plana::editor undo in the middle of a gizmo drag takes the drag back", "[editor][viewport][undo]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Box = Test.SpawnBox("box", 0.0);
+    const core::Json Rename{{"uuid", World.GetUuid(Box).ToString()}, {"set_name", "crate"}};
+    REQUIRE(Test.Commands.Invoke("entity_patch", Rename, agent::EditSource::Human()));
+    Test.Session.SelectEntity(Box);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const core::WorldPosition64 Start = World.Get<world::TransformComponent>(Box).Position;
+    const core::Vec2 Center = Test.PixelsOf(Start);
+    const core::Vec2 Aside = Center + core::Vec2{40.0f, -40.0f};
+    const auto PressUndo = [&] {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = Aside;
+        Frame.SetKeyDown(platform::KeyCode::MouseLeft, true);
+        Frame.SetKeyDown(platform::KeyCode::LeftControl, true);
+        Frame.RecordKeyEvent(platform::KeyCode::KeyZ, true);
+        Test.Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+
+    bool Moves = false;
+    SECTION("before it moved anything") {}
+    SECTION("after it moved the box") {
+        Moves = true;
+    }
+    Test.Pointer(Center, true, true);
+    if (Moves) {
+        Test.Pointer(Aside, true, false);
+        REQUIRE(World.Get<world::TransformComponent>(Box).Position != Start);
+    }
+    PressUndo();
+    Test.Pointer(Aside + core::Vec2{40.0f, 0.0f}, true, false);
+    Test.Pointer(Aside + core::Vec2{40.0f, 0.0f}, false, true);
+    CHECK(World.Get<world::TransformComponent>(Box).Position == Start);
+    CHECK(World.Get<world::NameComponent>(Box).Name == "crate");
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
 }
 
 TEST_CASE("plana::editor gizmo keys and toolbar buttons change what a drag does", "[editor][viewport]") {

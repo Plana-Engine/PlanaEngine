@@ -25,6 +25,10 @@ template <typename SourceType>
                 Choice = ActiveCameraChoice{.Entity = Entity, .Ambiguous = false};
                 BestOrder = Camera.Order;
             } else if (Camera.Order == BestOrder) {
+                // Entity ids change when a scene is loaded again; uuids do not.
+                if (Source.GetUuid(Entity) < Source.GetUuid(Choice.Entity)) {
+                    Choice.Entity = Entity;
+                }
                 Choice.Ambiguous = true;
             }
         }
@@ -38,7 +42,7 @@ template <typename SourceType>
     if (Choice.Ambiguous && Choice.Entity != Previous) {
         const auto* Name = Source.template TryGet<NameComponent>(Choice.Entity);
         PLANA_LOG_WARN(
-            "Several active cameras share the highest Order; using '{}' (the lowest entity id). Give the others "
+            "Several active cameras share the highest Order; using '{}' (the lowest uuid). Give the others "
             "IsActive false or a lower Order",
             Name != nullptr ? Name->Name : std::string("<unnamed>")
         );
