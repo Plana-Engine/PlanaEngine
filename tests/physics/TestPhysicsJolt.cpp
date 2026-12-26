@@ -3,6 +3,7 @@
 #include <cmath>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
@@ -1028,6 +1029,30 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     physics::FollowEditedTransform(SimWorld, Ball);
     StepTicks(1);
     CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.X == Catch::Approx(6.0).margin(1e-3));
+
+    std::vector<std::string> Warnings;
+    const u64 Sink = plana::core::Logger::AddSink([&](const plana::core::LogRecord& Record) {
+        if (Record.Level == plana::core::LogLevel::Warn) {
+            Warnings.emplace_back(Record.Message);
+        }
+    });
+    const auto Push = [&](world::EntityId Body) {
+        SimWorld.SendRequest(
+            physics::BodyImpulseRequest{
+                .Target = SimWorld.MakeRef(Body),
+                .ImpulseNs = plana::core::Vec3{100.0f, 0.0f, 0.0f}
+            }
+        );
+        StepTicks(1);
+    };
+    Push(Ball);
+    CHECK(BallRun->LinearVelocityMps.x > 1.0f);
+    CHECK(Warnings.empty());
+    Push(Walker);
+    CHECK(Warnings.size() == 1u);
+    Push(Platform);
+    CHECK(Warnings.size() == 2u);
+    plana::core::Logger::RemoveSink(Sink);
 
     Physics.Shutdown();
     Jobs.Shutdown();

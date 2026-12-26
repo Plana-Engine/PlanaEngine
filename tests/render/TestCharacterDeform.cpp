@@ -532,6 +532,47 @@ TEST_CASE("Characters are deformed only when they or their shadows can be seen",
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("A small character's ragdoll is drawn as far as its limbs reach", "[render][skinning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping ragdoll bounds test");
+    }
+    const auto IsDrawn = [&Stage](f32 ReachM) {
+        render::RenderScene Scene = ColumnStage::MakeScene();
+        Scene.Environment.SunIntensity = 0.0f;
+        ColumnStage::AddDeformed(Scene, Scene.Camera.WorldOrigin.Translated(core::Vec3{0.0f, 0.0f, 5.0f}), Pose{});
+        Scene.Objects.back().Scale = core::Vec3{0.5f};
+        Scene.Objects.back().BoundsRadiusOverride = ReachM;
+        Stage.DrawFrames(Scene, 1);
+        return Stage.TargetRenderer.GetLastFrameStats().DeformedVertices > 0u;
+    };
+    CHECK_FALSE(IsDrawn(2.0f));
+    CHECK(IsDrawn(4.0f));
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("An object that was behind the camera a frame ago is not sharpened", "[render][taa]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const auto DrawArriving = [](f32 SharpenStrength) {
+        ColumnStage Stage;
+        if (!Stage.Initialize()) {
+            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping arriving object test");
+        }
+        render::RenderScene Scene = ColumnStage::MakeScene();
+        Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
+        Scene.PostProcess.Advanced.TaaMotionSharpenStrength = SharpenStrength;
+        Stage.DrawFrames(Scene, 2);
+        Stage.AddExpected(Scene, core::WorldPosition64{0.0, 0.0, 0.0}, Pose{});
+        Scene.Objects.back().HasPreviousTransform = true;
+        Scene.Objects.back().PreviousWorldPosition = Scene.Camera.WorldOrigin.Translated(core::Vec3{0.0f, 0.0f, 5.0f});
+        const render::ImageRgba8 Image = Stage.Draw(Scene, 1);
+        Stage.ShutdownCleanly();
+        return Image;
+    };
+    CHECK(DifferentShare(DrawArriving(1.0f), DrawArriving(0.0f)) == 0.0);
+}
+
 TEST_CASE("A character is deformed by the vertices of the level of detail it is drawn in", "[render][skinning]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ColumnStage Stage;

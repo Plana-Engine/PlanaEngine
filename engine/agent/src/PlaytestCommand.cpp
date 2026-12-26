@@ -428,7 +428,7 @@ private:
         if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", Scene}}); !Loaded) {
             return core::Fail(std::move(Loaded).error());
         }
-        return ReloadScene.empty() ? core::Result<void>{} : ReturnToInitialGameState();
+        return ReturnToInitialGameState();
     }
 
     // A scene load keeps the game state the last run ended in.
