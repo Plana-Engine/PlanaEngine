@@ -81,18 +81,6 @@ core::Result<void> SkipUnusedCookedFiles(
     return {};
 }
 
-core::Result<std::set<std::string>> ListCookedPaths(const fs::path& Content) {
-    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(Content / "cooked"));
-    if (!Manifest) {
-        return core::Fail(Manifest.error());
-    }
-    std::set<std::string> Paths;
-    for (const auto& [Key, Asset] : (*Manifest)["assets"].Members()) {
-        Paths.insert(CookedPathOf(Asset));
-    }
-    return Paths;
-}
-
 bool IsLicenseFile(const fs::path& File) {
     return ToLowerAscii(PathToUtf8(File.filename())).starts_with("license");
 }
@@ -221,9 +209,9 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageOptions& Options) 
     if (!EngineAssets) {
         return core::Fail(EngineAssets.error());
     }
-    const core::Result<std::set<std::string>> GameAssets = ListCookedPaths(GameContent);
-    if (!GameAssets) {
-        return core::Fail(GameAssets.error());
+    const core::Result<core::Json> GameManifest = LoadManifest(ManifestPathIn(GameContent / "cooked"));
+    if (!GameManifest) {
+        return core::Fail(GameManifest.error());
     }
 
     platform::PakSource EngineSource{
@@ -241,7 +229,8 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageOptions& Options) 
         return core::Fail(std::move(Skipped).error());
     }
     if (fs::is_directory(GameContent / "cooked", Ec)) {
-        if (core::Result<void> Skipped = SkipUnusedCookedFiles(GameSource, GameContent, *GameAssets); !Skipped) {
+        if (core::Result<void> Skipped = SkipUnusedCookedFiles(GameSource, GameContent, ListCookedPaths(*GameManifest));
+            !Skipped) {
             return core::Fail(std::move(Skipped).error());
         }
     }
