@@ -67,6 +67,7 @@ const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
             .Field("ProgressFromM", &NavigationAgentRuntimeComponent::ProgressFromM)
             .Field("SinceProgressSec", &NavigationAgentRuntimeComponent::SinceProgressSec)
             .Field("ReplannedWhenStuck", &NavigationAgentRuntimeComponent::ReplannedWhenStuck)
+            .Field("CheckedSize", &NavigationAgentRuntimeComponent::CheckedSize)
             .Build();
     return Descriptor;
 }
@@ -232,6 +233,7 @@ using FollowPathsWorld = world::SystemWorld<
         NavigationSurfaceComponent,
         NavigationAgentComponent,
         world::GlobalTransformComponent,
+        physics::CharacterControllerComponent,
         physics::CharacterControllerRuntimeComponent,
         NavigationState>,
     world::Writes<NavigationAgentRuntimeComponent, physics::CharacterMoveInputComponent>,
@@ -276,6 +278,27 @@ world::EntityId FindAgent(FollowPathsWorld& World, const RequestType& Request, s
         return {};
     }
     return Agent;
+}
+
+void WarnIfTooLarge(const FollowPathsWorld& World, world::EntityId Entity) {
+    const auto* const Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
+    if (Character == nullptr) {
+        return;
+    }
+    constexpr f32 RoundingM = 0.01f;
+    const NavigationMeshConfig Walker;
+    const f32 HeightM = 2.0f * (Character->StandingCapsuleHalfHeightM + Character->CapsuleRadiusM);
+    if (Character->CapsuleRadiusM > Walker.AgentRadiusM + RoundingM || HeightM > Walker.AgentHeightM + RoundingM) {
+        PLANA_LOG_WARN(
+            "NavigationAgent {} (radius {:.2f} m, height {:.2f} m) is larger than what the navigation mesh is made for "
+            "({:.2f} m, {:.2f} m) and can get stuck in narrow places",
+            World.GetUuid(Entity).ToString(),
+            Character->CapsuleRadiusM,
+            HeightM,
+            Walker.AgentRadiusM,
+            Walker.AgentHeightM
+        );
+    }
 }
 
 void Halt(physics::CharacterMoveInputComponent* MoveInput) {
@@ -411,6 +434,9 @@ void FollowPaths(FollowPathsWorld& World) {
                     Agent.Corners.clear();
                     Agent.PlannedMeshVersion.reset();
                     Agent.ReplannedWhenStuck = false;
+                    if (!std::exchange(Agent.CheckedSize, true)) {
+                        WarnIfTooLarge(World, Entity);
+                    }
                 }
             }
             for (const world::EntityId Target : Stops) {

@@ -193,6 +193,7 @@ struct ParticleGpuState {
     u32 FrameMaxCapacity = 0;
     u32 FrameSlotCount = 0;
     u32 FrameSortCount = 0;
+    bool ReportedNoRoom = false;
     bool FrameHasRibbons = false;
     bool FrameHasMeshes = false;
     bool FrameHasRefraction = false;

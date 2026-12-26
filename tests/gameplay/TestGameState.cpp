@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
@@ -706,4 +707,23 @@ TEST_CASE("Pause states need a game state and names of their own", "[gameplay][g
     REQUIRE(State != nullptr);
     CHECK(State->PauseStates == std::vector<core::StringId>{"Menu"_id});
     CHECK_FALSE(State->IsPaused());
+}
+
+TEST_CASE("A DespawnOnExit that names no state of the game says so", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    FlowGameModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-despawn-on-exit-test"), &Module));
+    world::World& World = Engine.GetWorld();
+    World.AddOrReplace<gameplay::GameStartComponent>(World.Spawn("GameStart"));
+    const world::EntityId Misspelled = World.Spawn("Misspelled");
+    World.AddOrReplace<gameplay::DespawnOnExitComponent>(Misspelled).State = "Meun"_id;
+    const world::EntityId Later = World.Spawn("Later");
+    World.AddOrReplace<gameplay::DespawnOnExitComponent>(Later).State = "Playing"_id;
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    test::RecordedLog Log(core::LogCategory::Gameplay, core::LogLevel::Error);
+    World.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    CHECK(Log.Count(World.GetUuid(Misspelled).ToString(), "'Meun'") == 1);
+    CHECK(Log.Count("DespawnOnExit", "") == 1);
 }

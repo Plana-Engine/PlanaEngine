@@ -21,6 +21,7 @@
 #include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
+#include "TestRecordedLog.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
@@ -2978,4 +2979,32 @@ TEST_CASE(
     test::SaveTestImage("particles_light_without", Dark);
     test::SaveTestImage("particles_light_with", Lit);
     CHECK(test::MeanAbsoluteDifference(Dark, Lit) > 1e-3);
+}
+
+TEST_CASE("Particles: too many particles are reported once, not on every frame", "[render][particles]") {
+    const test::ScopedConsoleSilence Quiet;
+    render::Renderer Target;
+    render::RendererConfig Config{};
+    Config.Width = 64;
+    Config.Height = 64;
+    Config.EnableSwapchain = false;
+    if (!Target.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("no GPU");
+    }
+    render::RenderScene Scene{};
+    for (u32 Index = 0; Index < 65u; ++Index) {
+        render::RenderParticleEmitter Emitter{};
+        Emitter.Key = Index + 1u;
+        Emitter.EffectKey = Index + 1u;
+        Emitter.MaxParticles = 65536u;
+        Scene.ParticleEmitters.push_back(Emitter);
+    }
+    Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = 1.0f / 60.0f}};
+    Scene.ParticleFrame = 1u;
+    Target.SetRenderScene(Scene);
+    test::RecordedLog Log(core::LogCategory::Render);
+    for (i32 Frame = 0; Frame < 5; ++Frame) {
+        REQUIRE(Target.RenderFrame());
+    }
+    CHECK(Log.Count("Particles need", "none drawn") == 1);
 }

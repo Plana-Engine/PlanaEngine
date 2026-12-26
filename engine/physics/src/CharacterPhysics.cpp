@@ -1157,6 +1157,9 @@ void StepCharacters(
             CharacterRun->State = CharacterMovementState::Grounded;
             SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Clear);
         }
+        if (const auto* const Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+            WarnIfMovedByOthers(Sim, Record.Entity, *Transform, Record.LastPosition, Record.LastRotation);
+        }
         MoveCharacter(
             State,
             Sim,

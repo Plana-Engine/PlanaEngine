@@ -128,9 +128,19 @@ void ClaimSlot(InteractionWorld& World, const InteractionClaimSlotRequest& Reque
     const world::EntityId Interactor = World.Resolve(Request.Interactor);
     const auto* Interactable = World.TryGet<InteractableComponent>(Request.Target);
     auto* Runtime = World.TryGet<InteractableRuntimeComponent>(Request.Target);
-    if (!World.Has<InteractorComponent>(Interactor) || Interactable == nullptr || !Interactable->Enabled ||
-        Runtime == nullptr) {
-        PLANA_LOG_DEBUG("InteractionClaimSlotRequest refused: it needs an Interactor and an enabled Interactable");
+    const bool HasSlot = Interactable != nullptr &&
+        (Request.Slot.IsEmpty() ||
+         std::ranges::contains(Interactable->Slots, Request.Slot, &InteractionSlotItem::Slot));
+    if (!World.Has<InteractorComponent>(Interactor) || !HasSlot) {
+        PLANA_LOG_WARN(
+            "InteractionClaimSlotRequest dropped: '{}' needs an Interactor, and '{}' an Interactable with slot '{}'",
+            Request.Interactor.Id.ToString(),
+            Request.Target.Id.ToString(),
+            Request.Slot.GetText()
+        );
+        return;
+    }
+    if (!Interactable->Enabled || Runtime == nullptr) {
         return;
     }
     const auto IsHeld = [&](const InteractionSlotStateItem& Slot) {

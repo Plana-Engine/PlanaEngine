@@ -11,6 +11,7 @@
 
 #include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestTerrainModel.h"
@@ -18,6 +19,7 @@
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
+#include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/water/Water.h"
 #include "plana/world/Components.h"
@@ -234,4 +236,20 @@ TEST_CASE("A box on the sea and the foam around it are the same after a rewind",
     REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
     CHECK(Engine.ComputeSimulationStateHash() == Hash);
     CHECK(FoamNow() == Foam);
+}
+
+TEST_CASE("A second sea is not drawn and is reported once", "[water][render_extract]") {
+    WaterGame Game;
+    world::World& World = Game.Engine.GetWorld();
+    for (const f64 X : {0.0, 5000.0}) {
+        const world::EntityId Sea = World.Spawn(X == 0.0 ? "NearSea" : "FarSea");
+        World.AddOrReplace<world::TransformComponent>(Sea, world::TransformComponent{.Position = {X, 0.0, 0.0}});
+        World.AddOrReplace<water::SeaComponent>(Sea).Material = core::MaterialPath("engine://materials/checker");
+    }
+    test::RecordedLog Log(core::LogCategory::Render, core::LogLevel::Error);
+    for (i32 Frame = 0; Frame < 5; ++Frame) {
+        REQUIRE(Game.Engine.StepFrame());
+        CHECK(Game.Engine.BuildWorldRenderScene().Sea.has_value());
+    }
+    CHECK(Log.Count("Sea '", "one sea") == 1);
 }

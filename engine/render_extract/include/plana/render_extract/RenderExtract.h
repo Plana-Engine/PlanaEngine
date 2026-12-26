@@ -132,8 +132,7 @@ public:
 
     render::MotionHistoryCache MotionHistory;
     RenderLookLutCache LookLutCache;
-    std::unordered_set<std::string> ReportedUnskinnedModels;
-    std::unordered_set<u64> ReportedLightSources;
+    std::unordered_set<std::string> ReportedProblems;
     std::unordered_map<std::string, asset::MeshLease> LightSourceMeshes;
     std::unordered_map<u64, DrawnTerrain> Terrains;
     std::unordered_map<u64, DrawnGroundCover> GroundCovers;

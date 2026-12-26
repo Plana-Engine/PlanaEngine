@@ -13,6 +13,8 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestPhysicsSync.h"
+#include "TestRecordedLog.h"
+#include "TestRuntimeConfig.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -753,4 +755,16 @@ TEST_CASE("One limb that tips over late does not keep a lying ragdoll from settl
         Ragdoll.Enabled = true;
     }
     Engine.Shutdown();
+}
+
+TEST_CASE("A ragdoll request for an entity without a Ragdoll says why nothing falls", "[physics][ragdoll]") {
+    const plana::test::ScopedConsoleSilence Quiet;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(plana::test::MakeHeadlessConfig("plana-ragdoll-missing-test")));
+    plana::world::World& World = Engine.GetWorld();
+    const plana::world::EntityId Enemy = World.Spawn("Enemy");
+    plana::test::RecordedLog Log(plana::core::LogCategory::Gameplay);
+    World.SendRequest(plana::physics::RagdollActivateRequest{.Target = World.MakeRef(Enemy)});
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    CHECK(Log.Count(World.GetUuid(Enemy).ToString(), "no enabled Ragdoll") == 1);
 }

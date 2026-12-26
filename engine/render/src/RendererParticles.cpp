@@ -184,7 +184,9 @@ bool Renderer::ImplState::LayOutParticleSlots() {
         Required += Capacity;
     }
     if (Required > ParticleMaxSlotCapacity) {
-        PLANA_LOG_WARN("Particles need {} slots (most {}): none drawn", Required, ParticleMaxSlotCapacity);
+        if (!std::exchange(State.ReportedNoRoom, true)) {
+            PLANA_LOG_WARN("Particles need {} slots (most {}): none drawn", Required, ParticleMaxSlotCapacity);
+        }
         return false;
     }
     std::erase_if(State.Ranges, [&](const auto& Entry) {
@@ -205,12 +207,15 @@ bool Renderer::ImplState::LayOutParticleSlots() {
         }
         const std::optional<ArenaRange> Slots = State.StateArena.Allocate(RhiDevice, Capacities.at(Emitter.Key));
         if (!Slots.has_value()) {
-            PLANA_LOG_WARN("No GPU memory for {} particle slots: none drawn", Capacities.at(Emitter.Key));
+            if (!std::exchange(State.ReportedNoRoom, true)) {
+                PLANA_LOG_WARN("No GPU memory for {} particle slots: none drawn", Capacities.at(Emitter.Key));
+            }
             return false;
         }
         State.Ranges.emplace(Emitter.Key, ParticleSlotRange{.Slots = *Slots, .Anchor = Emitter.Origin});
         State.PendingClears.push_back(*Slots);
     }
+    State.ReportedNoRoom = false;
     return true;
 }
 
