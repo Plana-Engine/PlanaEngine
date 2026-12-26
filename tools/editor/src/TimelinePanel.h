@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -7,6 +8,7 @@
 
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -99,10 +101,20 @@ struct TimelineRequest {
 class TimelinePanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.timeline_scrub"_id,
+        "editor.timeline_scroll"_id,
+        "editor.timeline_to_start"_id,
+        "editor.timeline_step_back"_id,
+        "editor.timeline_play"_id,
+        "editor.timeline_step_forward"_id,
+        "editor.timeline_to_end"_id,
+        "editor.timeline_camera"_id,
+    };
 
     // Writes the page's playhead, time, ruler, tracks and sideways scroll bar.
     void Update(const TimelineView& View, EditorTimelineResource& State);
-    // The editor.timeline_* actions; nothing for any other action, or while the ruler is dragged (TakeSeek).
+    // Nothing while the ruler is dragged (TakeSeek) or for the scroll bar.
     [[nodiscard]] std::optional<TimelineRequest> RunAction(const ui::UiRequestedAction& Action);
     // While the ruler is dragged, a seek to where it is now, once the source is no longer Busy with the last one: the
     // scene follows the pointer as fast as the source can move.

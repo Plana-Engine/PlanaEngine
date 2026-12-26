@@ -46,21 +46,10 @@ const core::TypeDescriptor& EditorTimelineResource::DescribeType() {
 }
 
 ShellPanel TimelinePanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.timeline_scrub"_id,
-        "editor.timeline_scroll"_id,
-        "editor.timeline_to_start"_id,
-        "editor.timeline_step_back"_id,
-        "editor.timeline_play"_id,
-        "editor.timeline_step_forward"_id,
-        "editor.timeline_to_end"_id,
-        "editor.timeline_camera"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/timeline.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorTimelineResource>,
-        .Actions = Actions,
     };
 }
 

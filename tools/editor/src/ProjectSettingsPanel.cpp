@@ -53,16 +53,10 @@ constexpr std::array<EngineTuning, 7> EngineTunings = {{
 }  // namespace
 
 ShellPanel ProjectSettingsPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.project_category"_id,
-        "editor.project_search"_id,
-        "editor.window_close"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/project_settings.ui.json",
         .Parent = "root",
         .RegisterResource = &RegisterPanelResource<EditorProjectSettingsResource>,
-        .Actions = Actions,
     };
 }
 
