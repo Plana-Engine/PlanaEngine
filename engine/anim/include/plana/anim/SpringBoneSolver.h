@@ -161,6 +161,9 @@ struct SpringBoneStepInput {
     f32 AnchorInertiaScale = 1.0f;
 };
 
+// Turns a wind in the world into the force that swings hair and cloth, and adds it to Wind.
+void AddWeatherWind(SpringBoneWindParams& Wind, const core::Vec3& VelocityMps) noexcept;
+
 [[nodiscard]] core::Vec3 EvaluateSpringBoneWind(
     const SpringBoneWindParams& Wind,
     f64 SimTimeSec,

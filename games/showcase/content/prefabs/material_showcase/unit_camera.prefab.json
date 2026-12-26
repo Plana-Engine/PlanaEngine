@@ -29,7 +29,7 @@
           "fov_y_deg": 37.0,
           "near_plane_m": 0.05
         },
-        "UnitCamera": {
+        "ViewCamera": {
           "screen": "game://ui/material_showcase/material_showcase.ui.json",
           "views": [
             {

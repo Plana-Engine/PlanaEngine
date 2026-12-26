@@ -20,6 +20,8 @@ static const uint FogFlagXyJitter = 1u << 2u;
 
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
+#include "SkyLight.slang"
+#include "WeatherSurface.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -32,6 +34,30 @@ GpuFogParams LoadFogParams() {
 float FogDensityAt(GpuFogParams Fog, float3 P) {
     float HeightTerm = Fog.HeightFog.x * exp(min(-(P.y - Fog.HeightFog.y) * Fog.HeightFog.z, 16.0));
     return max(Fog.AlbedoAndDensity.w + HeightTerm, 0.0);
+}
+
+float WeatherDensityAt(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P) {
+    const float Density = Fog.WeatherAlbedoAndDensity.w;
+    if (Density <= 0.0) {
+        return 0.0;
+    }
+    const float3 Wrapped = P + Globals.PatternOriginAndTime.xyz - Fog.WeatherTravelM.xyz;
+    const float2 Across = Wrapped.xz + Wrapped.y * float2(0.35, 0.6);
+    const float Billows = GroundNoise(Across, 16.0, 20u) * 0.6 + GroundNoise(Across + Wrapped.y, 4.0, 21u) * 0.4;
+    return Density * lerp(1.0, 2.0 * Billows, Fog.WeatherTravelM.w) * SampleSkyOpenness(Globals, P, 0.8);
+}
+
+// The froxels end at some distance. Behind it the weather goes on evenly, up to its ceiling.
+float4 FadeIntoDistantWeather(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float NearM,
+                              float FarM, float4 Volume) {
+    const float Density = Fog.WeatherAlbedoAndDensity.w;
+    if (Density <= 0.0) {
+        return Volume;
+    }
+    const float CeilingM = Fog.WeatherCeilingM / max(RayDirection.y, 1e-3);
+    const float Transmittance = exp(-Density * max(min(FarM, CeilingM) - NearM, 0.0));
+    const float3 Glow = AverageSkyLight(Globals) * Fog.WeatherAlbedoAndDensity.rgb;
+    return float4(Volume.rgb + Glow * ((1.0 - Transmittance) * Volume.a), Volume.a * Transmittance);
 }
 
 float PhaseHenyeyGreenstein(float CosTheta, float G) {
@@ -97,10 +123,7 @@ float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
     if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
         return Fog.AmbientAndJitter.rgb;
     }
-    const uint Cube = NonUniformResourceIndex(Globals.IrradianceCubeBindless);
-    const float3 FromAbove = BindlessCubemaps[Cube].SampleLevel(float3(0.0, 1.0, 0.0), 0.0).rgb;
-    const float3 FromBelow = BindlessCubemaps[Cube].SampleLevel(float3(0.0, -1.0, 0.0), 0.0).rgb;
-    return 0.5 * (FromAbove + FromBelow) * Globals.SunColorAndIblIntensity.w;
+    return AverageSkyLight(Globals);
 }
 
 [shader("compute")]
@@ -154,6 +177,11 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     }
 
     float4 Current = float4(Lighting * Fog.AlbedoAndDensity.rgb * Density, Density);
+    const float WeatherDensity = WeatherDensityAt(Globals, Fog, P);
+    if (WeatherDensity > 0.0) {
+        const float3 WeatherLight = Lighting - SkyLightInFog(Globals, Fog) + AverageSkyLight(Globals);
+        Current += float4(WeatherLight * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * WeatherDensity;
+    }
     if (!all(isfinite(Current))) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
     }
@@ -457,7 +485,14 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
 float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float SurfaceDepth) {
     const GpuFogParams Fog = LoadFogParams();
     const float ViewDepth = min(SurfaceDepth, Fog.DepthParams.y);
-    const float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
+    float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
+    if (SurfaceDepth > ViewDepth) {
+        float3 Direction;
+        float VolumeEndM;
+        PixelRay(Globals, Fog, PixelPosition, ViewDepth, Direction, VolumeEndM);
+        Volume = FadeIntoDistantWeather(Globals, Fog, Direction, VolumeEndM, VolumeEndM * (SurfaceDepth / ViewDepth),
+                                        Volume);
+    }
     float3 Scatter = max(Volume.rgb, float3(0.0, 0.0, 0.0));
     if (Fog.BeamCount > 0u && Globals.LocalLightCount > 0u) {
         float3 RayDirection;

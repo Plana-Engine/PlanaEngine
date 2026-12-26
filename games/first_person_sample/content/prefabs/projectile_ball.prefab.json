@@ -7,6 +7,7 @@
       "name": "ProjectileBall",
       "components": {
         "Projectile": {},
+        "Replicated": {},
         "Transform": {},
         "Collider": {
           "shape": "Sphere"

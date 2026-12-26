@@ -1,27 +1,10 @@
 // Lights the surface a ray hits: probe rays and reflection rays share it. The including file sets SceneRayMask to the
 // meshes its rays can hit.
 #include "SceneRays.slang"
-
-float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
-    float IblIntensity = Globals.SunColorAndIblIntensity.w;
-    if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
-        uint Width;
-        uint Height;
-        BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].GetDimensions(Width, Height);
-        float SkyLod = log2(float(Width) / 32.0);
-        float3 Sky =
-            BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
-        return min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * IblIntensity;
-    }
-    return Globals.SkyHorizonColor.rgb * (0.5 * IblIntensity);
-}
+#include "SkyLight.slang"
 
 float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float SeenDistance) {
-    float3 Ibl = Globals.SkyHorizonColor.rgb * 0.5;
-    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-        Ibl = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(N, 0.0).rgb;
-    }
-    return BlendGiIrradiance(Globals, P, N, V, SeenDistance, Ibl * Globals.SunColorAndIblIntensity.w);
+    return BlendGiIrradiance(Globals, P, N, V, SeenDistance, SampleSkyIrradiance(Globals, N));
 }
 
 float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {

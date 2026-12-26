@@ -1,3 +1,6 @@
+// A probe holds the light that was around it when it was captured.
+#include "SkyLight.slang"
+
 struct ProbeBlend {
     uint ProbeIndices[2];
     float ProbeWeights[2];
@@ -33,15 +36,6 @@ GpuReflectionProbe LoadReflectionProbe(GpuSceneGlobals Globals, uint ProbeIndex)
     return ReflectionProbeBuffers[NonUniformResourceIndex(Globals.ReflectionProbeBufferBindless)][ProbeIndex];
 }
 
-// The sky maps hold the sky at an intensity of one; a probe holds the light that was around it when it was captured.
-float3 SampleSkyIrradiance(GpuSceneGlobals Globals, float3 Direction) {
-    if (Globals.IrradianceCubeBindless == 0xFFFFFFFFu) {
-        return Globals.SkyHorizonColor.rgb * (0.5 * Globals.SunColorAndIblIntensity.w);
-    }
-    return BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(Direction, 0.0).rgb *
-           Globals.SunColorAndIblIntensity.w;
-}
-
 float3 SampleBlendedIrradiance(GpuSceneGlobals Globals, ProbeBlend Blend, float3 Direction) {
     float3 Result = (Blend.SkyWeight > 0.0) ? SampleSkyIrradiance(Globals, Direction) * Blend.SkyWeight
                                             : float3(0.0, 0.0, 0.0);
@@ -73,8 +67,7 @@ float3 SampleBlendedSpecular(GpuSceneGlobals Globals, ProbeBlend Blend, float3 P
     if (Blend.SkyWeight > 0.0) {
         float3 Sky = SkyFallback;
         if (Globals.PrefilteredCubeBindless != 0xFFFFFFFFu) {
-            Sky = BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)].SampleLevel(R, Lod).rgb *
-                  Globals.SunColorAndIblIntensity.w;
+            Sky = SampleSkyReflection(Globals, R, Lod);
         }
         Result += Sky * Blend.SkyWeight;
     }
