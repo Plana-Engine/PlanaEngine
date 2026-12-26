@@ -1,0 +1,480 @@
+//! Runs the same operations as a program of the C++ engine and writes what came out, one line per operation:
+//! `compare types <module> <out>` and `compare run <module> <game content> <operations> <out> <engine content>`.
+
+mod game_components;
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs::File;
+use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
+
+use plana_ecs::asset_path::PrefabPath;
+use plana_ecs::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
+use plana_ecs::entity::EntityId;
+use plana_ecs::error::{Error, ErrorCode, Result};
+use plana_ecs::files::{ContentFolders, Files};
+use plana_ecs::json::Json;
+use plana_ecs::math::{Vec3, WorldPosition};
+use plana_ecs::prefab::authoring::{self, PatchBack};
+use plana_ecs::prefab::variant::{check_variants, make_prefab_file, read_whole_prefab};
+use plana_ecs::prefab::{PendingSpawn, PrefabTemplate, SpawnOptions};
+use plana_ecs::reflect::{FieldFilter, FieldInfo, Reflect, TypeInfo};
+use plana_ecs::scene::{self, edits::SceneEditSet};
+use plana_ecs::uuid::Uuid;
+use plana_ecs::world::{Snapshot, World};
+use plana_ecs::{json_object, log};
+
+struct Driver {
+    files: Rc<dyn Files>,
+    world: World,
+    snapshots: HashMap<String, Snapshot>,
+    edits: SceneEditSet,
+    kept: SceneEditSet,
+    clip: Json,
+}
+
+fn fail(error: Error) -> Json {
+    let code = match error.code {
+        ErrorCode::NotFound => "NotFound",
+        ErrorCode::InvalidData => "InvalidData",
+        ErrorCode::Unsupported => "Unsupported",
+        ErrorCode::IoFailed => "IoFailed",
+        ErrorCode::Refused => "Refused",
+        ErrorCode::Internal => "Internal",
+    };
+    json_object! { "code": code, "error": error.message }
+}
+fn done(result: Result<()>) -> Json {
+    value(result.map(|()| "ok"))
+}
+fn value(result: Result<impl Into<Json>>) -> Json {
+    result.map_or_else(fail, Into::into)
+}
+fn filter(op: &Json) -> FieldFilter {
+    match op.str_or("filter", "") {
+        "Saved" => FieldFilter::Saved,
+        "Editable" => FieldFilter::Editable,
+        "InFile" => FieldFilter::InFile,
+        _ => FieldFilter::All,
+    }
+}
+fn texts(list: &Json) -> Vec<String> {
+    list.elements().iter().filter_map(Json::as_str).map(str::to_owned).collect()
+}
+fn path(op: &Json) -> PrefabPath {
+    PrefabPath::new(op.str_or("path", ""))
+}
+fn uuids(list: impl IntoIterator<Item = Uuid>) -> Json {
+    Json::Array(list.into_iter().map(|uuid| Json::from(uuid.to_string())).collect())
+}
+fn list(uuid: Option<Uuid>) -> String {
+    uuid.unwrap_or_default().to_string()
+}
+fn patched<T: Reflect>(fields: &Json) -> T {
+    let mut value = T::default();
+    let _ = value.patch(fields, FieldFilter::All);
+    value
+}
+
+impl Driver {
+    fn new(module: &str, files: Rc<dyn Files>) -> Self {
+        let mut world = World::new(1);
+        game_components::register(&mut world, module);
+        world.prefabs.files = Some(files.clone());
+        Self {
+            files,
+            world,
+            snapshots: HashMap::new(),
+            edits: SceneEditSet::default(),
+            kept: SceneEditSet::default(),
+            clip: Json::Null,
+        }
+    }
+
+    fn at(&self, number: &Json) -> EntityId {
+        let all = self.world.entities().all();
+        number.as_usize().filter(|_| !all.is_empty()).map_or_else(EntityId::default, |number| all[number % all.len()])
+    }
+    fn alive(&self, number: &Json) -> Option<EntityId> {
+        Some(self.at(number)).filter(|&entity| self.world.entities().is_alive(entity))
+    }
+    fn many(&self, numbers: &Json) -> Vec<EntityId> {
+        numbers.elements().iter().map(|number| self.at(number)).collect()
+    }
+    fn uuid(&self, entity: EntityId) -> Uuid {
+        self.world.entities().uuid(entity).unwrap_or_default()
+    }
+    fn uuids(&self, entities: &[EntityId]) -> Json {
+        uuids(entities.iter().map(|&entity| self.uuid(entity)))
+    }
+
+    /// Puts the UUID of the entity in place of every "@number".
+    fn fill(&self, json: &mut Json) {
+        match json {
+            Json::Object(members) => members.values_mut().for_each(|member| self.fill(member)),
+            Json::Array(elements) => elements.iter_mut().for_each(|element| self.fill(element)),
+            _ => {
+                let number = json.as_str().and_then(|text| text.strip_prefix('@')).filter(|number| !number.is_empty());
+                if let Some(number) = number.map(|number| number.parse::<u32>().unwrap_or(0)) {
+                    *json = self.uuid(self.at(&Json::from(number))).to_string().into();
+                }
+            }
+        }
+    }
+
+    fn dump(&self, filter: FieldFilter) -> Json {
+        let entry = |entity: EntityId| {
+            let pools: Vec<_> = self.world.pools_of(entity).iter().map(|pool| pool.info().name).collect();
+            json_object! {
+                "index": entity.index, "generation": entity.generation,
+                "data": self.world.entity_to_json(entity, filter), "pools": pools,
+            }
+        };
+        Json::Array(self.world.entities().all().into_iter().map(entry).collect())
+    }
+
+    fn spawn_options(&self, op: &Json) -> SpawnOptions {
+        let mut options = SpawnOptions::at(WorldPosition::new(op.get("x").as_f64().unwrap_or(0.0), 0.0, 0.0));
+        options.name = op.str_or("name", "").to_owned();
+        options.scale = op.get("scale").as_f32().map(Vec3::splat);
+        if op.contains("parent") {
+            options.parent = self.world.entities().make_ref(self.at(op.get("parent")));
+        }
+        options
+    }
+
+    fn run(&mut self, mut op: Json) -> Json {
+        self.fill(&mut op);
+        let entity = self.at(op.get("e"));
+        let files = self.files.clone();
+        let world = &mut self.world;
+        let ok = Json::from("ok");
+        match op.str_or("op", "") {
+            "spawn" => {
+                let made = world.spawn(op.str_or("name", ""));
+                self.uuid(made).to_string().into()
+            }
+            "spawn_uuid" => {
+                let uuid = Uuid::parse(op.str_or("uuid", "")).unwrap_or_default();
+                world.spawn_with_uuid(op.str_or("name", ""), uuid).is_some().into()
+            }
+            "despawn" => {
+                if world.entities().is_alive(entity) {
+                    world.despawn(entity);
+                }
+                ok
+            }
+            "patch" => done(world.patch_components_json(entity, op.get("components"), filter(&op))),
+            "check" => done(world.check_components_json(Some(entity), op.get("components"), filter(&op))),
+            "remove" => done(world.remove_components_by_name(entity, &texts(op.get("names")))),
+            "restore_engine" => done(world.restore_engine_state_json(entity, op.get("components"))),
+            "sync" => {
+                world.sync_transforms();
+                ok
+            }
+            "clear" => {
+                world.clear();
+                ok
+            }
+            "cmd_despawn" => {
+                world.commands().despawn(entity);
+                ok
+            }
+            "cmd_insert" => {
+                let (commands, fields) = (world.commands(), op.get("value"));
+                match op.str_or("type", "") {
+                    "Transform" => commands.insert(entity, patched::<Transform>(fields)),
+                    "ChildOf" => commands.insert(entity, patched::<ChildOf>(fields)),
+                    "Camera" => commands.insert(entity, patched::<Camera>(fields)),
+                    "Projection" => commands.insert(entity, patched::<Projection>(fields)),
+                    "Visibility" => commands.insert(entity, patched::<Visibility>(fields)),
+                    "DepthOfField" => commands.insert(entity, patched::<DepthOfField>(fields)),
+                    _ => {}
+                }
+                ok
+            }
+            "cmd_remove" => {
+                let commands = world.commands();
+                match op.str_or("type", "") {
+                    "Transform" => commands.remove::<Transform, _>(entity),
+                    "ChildOf" => commands.remove::<ChildOf, _>(entity),
+                    "Camera" => commands.remove::<Camera, _>(entity),
+                    "Projection" => commands.remove::<Projection, _>(entity),
+                    "Visibility" => commands.remove::<Visibility, _>(entity),
+                    "DepthOfField" => commands.remove::<DepthOfField, _>(entity),
+                    _ => {}
+                }
+                ok
+            }
+            "cmd_spawn" => {
+                let options = self.spawn_options(&op);
+                self.world.commands().spawn_prefab(&path(&op), options).id.to_string().into()
+            }
+            "spawn_now" => {
+                let options = self.spawn_options(&op);
+                let root = Uuid::from_name(op.str_or("root", ""));
+                done(self.world.spawn_prefab_now(PendingSpawn { prefab: path(&op), root, options }))
+            }
+            "apply" => {
+                world.apply_commands();
+                ok
+            }
+            "load_scene" => done(scene::load_scene(world, op.get("scene"))),
+            "load_scene_with_edits" => {
+                let kept = &self.kept;
+                let after = |world: &mut World| authoring::apply_instance_edits(world, kept);
+                done(scene::load_scene_with(world, op.get("scene"), &after))
+            }
+            "load_scene_file" => done(scene::load_scene_file(world, &*files, op.str_or("path", ""))),
+            "hot_reload" => done(scene::hot_reload_scene(world, op.get("scene"), op.find("previous"))),
+            "scene" => scene::scene_to_json(world),
+            "file_form" => {
+                let mut document = op.get("scene").clone();
+                scene::to_file_form(world, &mut document, op.str_or("prefix", ""));
+                document
+            }
+            "resolve_names" => {
+                let mut document = op.get("scene").clone();
+                value(scene::resolve_file_names(world, &mut document, op.str_or("prefix", "")).map(|()| document))
+            }
+            "dump" => self.dump(filter(&op)),
+            "inspect" => world.inspect(),
+            "snapshot" => {
+                let slot = op.str_or("slot", "").to_owned();
+                value(world.capture_snapshot().map(|snapshot| {
+                    self.snapshots.insert(slot, snapshot);
+                    ok
+                }))
+            }
+            "restore" => match self.snapshots.get(op.str_or("slot", "")) {
+                Some(snapshot) => done(world.restore_snapshot(snapshot)),
+                None => "none".into(),
+            },
+            "write_file" => {
+                let text = op.find("text").and_then(Json::as_str).map(str::to_owned);
+                let text = text.unwrap_or_else(|| op.get("json").to_canonical_text());
+                done(files.write(op.str_or("path", ""), &text))
+            }
+            "prefab_reload" => done(world.reload_prefab(&path(&op), op.get("json")).map(|_| ())),
+            "read_prefab" => value(PrefabTemplate::read_file(world, &*files, &path(&op)).map(|template| {
+                let entities: Vec<_> = template.entities.iter().map(|entity| json_object! {
+                    "uuid": entity.uuid.to_string(), "parent": list(entity.parent), "name": &entity.name,
+                    "components": entity.components.clone(),
+                }).collect();
+                let bases: Vec<_> = template.bases.iter().map(|base| base.as_str().to_owned()).collect();
+                json_object! { "entities": entities, "bases": bases, "module": &template.required_game_module }
+            })),
+            "make_prefab_file" => {
+                let make = || -> Result<Json> {
+                    let file = files.read_json(op.str_or("path", ""))?;
+                    let whole = read_whole_prefab(world, &*files, &path(&op), &file)?;
+                    let made = make_prefab_file(world, &*files, &path(&op), whole.clone())?;
+                    Ok(json_object! { "whole": whole, "file": made })
+                };
+                value(make())
+            }
+            "check_variants" => done(check_variants(world, &*files, &path(&op), op.get("json"))),
+            "members" => uuids(world.prefab_instance_members(entity)),
+            "descendants" => {
+                let roots = self.many(op.get("roots"));
+                self.uuids(&self.world.with_descendants(&roots))
+            }
+            "unique_name" => world.make_unique_name(op.str_or("name", "")).into(),
+            "check_parent" => {
+                done(world.check_parent(entity, Uuid::parse(op.str_or("parent", "")).unwrap_or_default()))
+            }
+            "rules" => world.find_all_rule_errors().into(),
+            "recheck" => world.recheck_rules().into(),
+            "rule_errors" => {
+                world.find_rule_errors(Some(entity), op.get("components"), &texts(op.get("names"))).into()
+            }
+            "build_prefab" => value(authoring::build_prefab_from_entities(world, entity)),
+            "copy" => value(authoring::copy_entities(&self.world, &self.many(op.get("roots"))).inspect(|copied| {
+                self.clip = copied.clone();
+            })),
+            "set_clip" => {
+                self.clip = op.get("clip").clone();
+                ok
+            }
+            name @ ("paste" | "duplicate") => {
+                let made = if name == "paste" {
+                    let parent = self.alive(op.get("e"));
+                    authoring::paste_entities(&mut self.world, &self.clip, parent)
+                } else {
+                    let roots = self.many(op.get("roots"));
+                    authoring::duplicate_entities(&mut self.world, &roots)
+                };
+                value(made.map(|made| json_object! { "roots": self.uuids(&made.roots), "all": self.uuids(&made.all) }))
+            }
+            "instance_of" => authoring::find_instance_of(world, entity).map_or(Json::Null, |found| json_object! {
+                "root": self.uuid(found.root).to_string(), "prefab": found.prefab.as_str(),
+                "local": list(found.local_uuid), "count": found.live_instance_count,
+            }),
+            "part_stays" => done(authoring::check_part_stays_in_instance(
+                world, entity, op.get("components"), &texts(op.get("names")),
+            )),
+            "parts_can_go" => done(authoring::check_parts_can_go(&self.world, &self.many(op.get("roots")))),
+            "moved_links" => {
+                let pair = |pair: &Json| (self.uuid(self.at(pair.at(0))), self.uuid(self.at(pair.at(1))));
+                let moved: BTreeMap<_, _> = op.get("moved").elements().iter().map(pair).collect();
+                let entry = |(entity, components)| {
+                    json_object! { "e": self.uuid(entity).to_string(), "components": components }
+                };
+                Json::Array(authoring::find_moved_links(&self.world, &moved).into_iter().map(entry).collect())
+            }
+            "rec_spawn" => {
+                if world.entities().is_alive(entity) {
+                    self.edits.record_spawn(world, entity, None);
+                }
+                ok
+            }
+            "rec_fields" => {
+                if world.entities().is_alive(entity) {
+                    let names = texts(op.get("names"));
+                    let names: Vec<_> = names.iter().map(String::as_str).collect();
+                    self.edits.record_fields(world, entity, op.str_or("component", ""), &names);
+                }
+                ok
+            }
+            "rec_name" => {
+                if world.entities().is_alive(entity) {
+                    self.edits.record_name(world, entity);
+                }
+                ok
+            }
+            "rec_removed" => {
+                if world.entities().is_alive(entity) {
+                    self.edits.record_component_removed(world, entity, op.str_or("component", ""));
+                }
+                ok
+            }
+            "rec_destroyed" => {
+                if world.entities().is_alive(entity) {
+                    let gone = world.with_descendants(&[entity]);
+                    authoring::record_destroyed_with(&mut self.edits, world, entity, &gone);
+                    world.despawn(entity);
+                }
+                ok
+            }
+            "edits" => self.edits.to_json(),
+            "edits_inspect" => self.edits.inspect(),
+            "edits_from" => done(SceneEditSet::from_json(op.get("json")).map(|edits| self.edits = edits)),
+            "edits_apply" => {
+                let mut document = op.find("scene").cloned().unwrap_or_else(|| scene::scene_to_json(world));
+                let skipped = self.edits.apply_to(&mut document);
+                json_object! { "scene": document, "skipped": uuids(skipped) }
+            }
+            "edits_put" => {
+                let put = authoring::put_edits_into_scene(world, &*files, op.get("scene").clone(), self.edits.clone());
+                self.kept = put.instance_edits;
+                json_object! { "scene": put.scene, "skipped": uuids(put.skipped), "instance": self.kept.to_json() }
+            }
+            "take_instance" => {
+                self.kept = authoring::take_instance_edits(world, &*files, &mut self.edits);
+                json_object! { "taken": self.kept.to_json(), "left": self.edits.to_json() }
+            }
+            "apply_instance" => done(authoring::apply_instance_edits(world, &self.kept)),
+            "patch_backs" => {
+                let taken = authoring::take_patch_backs(world, &*files, &mut self.edits);
+                let entry = |back: PatchBack| json_object! {
+                    "prefab": back.prefab.as_str(), "file": back.new_file, "count": back.instance_count,
+                    "overruled": back.overruled_count,
+                };
+                value(taken.map(|backs| json_object! {
+                    "files": Json::Array(backs.into_iter().map(entry).collect()), "left": self.edits.to_json(),
+                }))
+            }
+            "request" => done(world.send_request_json(op.str_or("type", ""), op.get("fields"))),
+            "waiting" => world.waiting_requests_to_json(),
+            "end_tick" => Json::Array(
+                world.end_request_tick().into_iter().map(|(name, count)| json_object! { "type": name, "count": count })
+                    .collect(),
+            ),
+            _ => "unknown op".into(),
+        }
+    }
+}
+
+fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Json {
+    let flags = [
+        field.flags.transient, field.flags.read_only, field.flags.required, field.flags.linear_color,
+        field.flags.advanced, field.flags.view_option,
+    ];
+    let bits: u32 = flags.iter().enumerate().map(|(bit, &set)| u32::from(set) << bit).sum();
+    let mut json = json_object! {
+        "key": field.key, "description": field.description, "kind": format!("{:?}", field.kind),
+        "element_kind": format!("{:?}", field.element_kind), "flags": bits,
+        "enum": Json::Array(field.enum_names.iter().map(|&name| name.into()).collect()), "step": field.step,
+        "allowed": Json::Array(field.allowed_strings.iter().map(|&text| text.into()).collect()),
+        "min": field.minimum.map_or(Json::Null, Json::from), "max": field.maximum.map_or(Json::Null, Json::from),
+        "slider_min": field.slider.map_or(Json::Null, |slider| slider.0.into()),
+        "slider_max": field.slider.map_or(Json::Null, |slider| slider.1.into()),
+        "when_set": field.value_when_set.clone().unwrap_or(Json::Null), "schema": field.json_schema(),
+    };
+    if let Some(element) = (field.element_type)() {
+        json.set("element_type", element.name);
+        let described = type_to_json(element, elements);
+        elements.insert(element.name.to_owned(), described);
+    }
+    json
+}
+fn type_to_json(info: &TypeInfo, elements: &mut BTreeMap<String, Json>) -> Json {
+    let names = |names: &[&'static str]| Json::Array(names.iter().map(|&name| name.into()).collect());
+    json_object! {
+        "name": info.name, "description": info.description, "runtime_only": info.runtime_only,
+        "root_only": info.root_only, "set_when_made": info.set_when_made,
+        "requires": names(info.required_components), "conflicts": names(info.conflicting_components),
+        "fields": Json::Array(info.fields.iter().map(|field| field_to_json(field, elements)).collect()),
+    }
+}
+fn write_types(module: &str, out: &str) {
+    let mut world = World::new(1);
+    game_components::register(&mut world, module);
+    let mut elements = BTreeMap::new();
+    let mut types = Json::array();
+    for info in world.component_types() {
+        let mut json = type_to_json(info, &mut elements);
+        if let Some(pool) = world.pool_by_name(info.name) {
+            json.set("default", pool.default_json());
+        }
+        types.push(json);
+    }
+    let text = json_object! { "types": types, "elements": Json::Object(elements) }.to_canonical_text();
+    std::fs::write(out, text).expect("the file can be written");
+}
+
+fn main() {
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
+    let (module, game, operations, out, engine) = match arguments[..] {
+        ["types", module, out] => return write_types(module, out),
+        ["run", module, game, operations, out, engine] => (module, game, operations, out, engine),
+        _ => panic!("see the top of this file for the arguments"),
+    };
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut out = BufWriter::new(File::create(out).expect("the output can be written"));
+    let lines = BufReader::new(File::open(operations).expect("the operations can be read")).lines();
+    for (case, line) in lines.enumerate() {
+        let folders = ContentFolders::default().with("game://", game).with("engine://", engine);
+        Uuid::repeat_random();
+        let mut driver = Driver::new(module, Rc::new(folders));
+        let operations = Json::parse(line.expect("the line is text").as_bytes()).expect("the line is JSON");
+        for (number, op) in operations.elements().iter().enumerate() {
+            let (result, _) = log::capture(|| catch_unwind(AssertUnwindSafe(|| driver.run(op.clone()))));
+            let text = match &result {
+                Ok(json) => json.to_compact_text(),
+                Err(panic) => {
+                    let text = panic.downcast_ref::<String>().map(String::as_str);
+                    let text = text.or(panic.downcast_ref::<&str>().copied()).unwrap_or("?");
+                    format!("PANIC {}", text.replace('\n', " "))
+                }
+            };
+            writeln!(out, "{case} {number} {text}").expect("the output can be written");
+            if result.is_err() {
+                break;
+            }
+        }
+    }
+}
+

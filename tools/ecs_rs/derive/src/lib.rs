@@ -113,6 +113,10 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 let step = &meta.require_name_value()?.value;
                 info.extend(quote!(info.step = #step;));
             }
+            "when_set" => {
+                let value = &meta.require_name_value()?.value;
+                info.extend(quote!(info.value_when_set = Some(crate_::reflect::FieldValue::to_json(&(#value), crate_::reflect::FieldFilter::Saved));));
+            }
             "one_of" => {
                 let list = &meta.require_list()?.tokens;
                 info.extend(quote!(info.allowed_strings = &[#list];));
