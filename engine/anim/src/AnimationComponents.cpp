@@ -123,8 +123,6 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
             .Field("PelvisInterpPerSec", &FootPlacementComponent::PelvisInterpPerSec)
             .Describe("Exponential smoothing rate for pelvis height offset")
             .AtLeast(1.0)
-            .Field("KneeSwivelAngleDeg", &FootPlacementComponent::KneeSwivelAngleDeg)
-            .Describe("Outward knee pole-vector swivel bias (degrees)")
             .Field("MaxSpeedMps", &FootPlacementComponent::MaxSpeedMps)
             .Describe("Planar speed cutoff above which foot placement blends out (m/s)")
             .AtLeast(0.5)
@@ -194,6 +192,8 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("Local ground velocity: x right, y = local z (forward is -y)")
             .Field("LocalMoveInput", &LocomotionInputRuntimeComponent::LocalMoveInput)
             .Describe("Local move input")
+            .Field("AskedSpeedMps", &LocomotionInputRuntimeComponent::AskedSpeedMps)
+            .Describe("Speed that the move input asks for")
             .Field("Crouching", &LocomotionInputRuntimeComponent::Crouching)
             .Describe("The mover crouches")
             .Build();

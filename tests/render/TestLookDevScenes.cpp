@@ -214,7 +214,7 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
     REQUIRE(WetTile != nullptr);
     CHECK(WetTile->SourceName == "Pbr_WetTile");
     CHECK(WetTile->Description.ClearcoatFactor == 1.0f);
-    CHECK_FALSE(WetTile->DetailNormalTexturePath.empty());
+    CHECK_FALSE(WetTile->TexturePaths[asset::MaterialTextureSlot::DetailNormal].empty());
 
     constexpr std::array<std::string_view, 4> MaterialShots =
         {"Shot_Wide", "Shot_Floor", "Shot_Metals", "Shot_Specials"};

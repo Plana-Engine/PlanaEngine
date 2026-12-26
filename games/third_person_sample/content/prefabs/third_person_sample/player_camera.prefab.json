@@ -8,6 +8,7 @@
       "components": {
         "Camera": {},
         "Exposure": {},
+        "FollowLag": {},
         "Transform": {},
         "PostProcess": {
           "exposure_compensation_ev": 1.0

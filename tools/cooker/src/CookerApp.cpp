@@ -18,6 +18,7 @@
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/LevelFiles.h"
 #include "plana/cooker/MaterialCooker.h"
 #include "plana/cooker/SeaShoreCooker.h"
 #include "plana/cooker/TextureCooker.h"
@@ -67,6 +68,9 @@ std::string GetCookerUsageText() {
            "  --check-engine <DIR>       The same for the C++ in engine/\n"
            "  --list-textures            .fbx only: print the image files it needs beside it as JSON, and cook "
            "nothing\n"
+           "  --list-level-files         Print as JSON the content files that each scene of games/<GAME>, the --input, "
+           "has "
+           "for itself\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }
@@ -98,7 +102,7 @@ struct SwitchArgument {
     bool Value = true;
 };
 
-constexpr std::array<SwitchArgument, 8> SwitchArguments{{
+constexpr std::array<SwitchArgument, 9> SwitchArguments{{
     {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
@@ -106,6 +110,7 @@ constexpr std::array<SwitchArgument, 8> SwitchArguments{{
     {.Name = "--force", .Target = &CookerCliOptions::ForceRecook},
     {.Name = "--compress-textures", .Target = &CookerCliOptions::CompressTextures},
     {.Name = "--list-textures", .Target = &CookerCliOptions::ListTextures},
+    {.Name = "--list-level-files", .Target = &CookerCliOptions::ListLevelFiles},
     {.Name = "--json", .Target = &CookerCliOptions::PrintJson},
 }};
 
@@ -501,6 +506,20 @@ i32 RunNameCheck(const CookerCliOptions& Options) {
     return 0;
 }
 
+i32 RunLevelFileList(const CookerCliOptions& Options) {
+    const core::Result<LevelFiles> Levels = FindLevelFiles(Utf8ToPath(Options.InputPath));
+    if (!Levels) {
+        std::cerr << "Error: " << Levels.error().Message << "\n";
+        return 1;
+    }
+    core::Json Report = core::Json::MakeObject();
+    for (const auto& [Level, Files] : *Levels) {
+        Report[Level] = Files;
+    }
+    std::cout << core::ToCanonicalJsonText(Report);
+    return 0;
+}
+
 struct GltfSource {
     std::filesystem::path File;
     std::string LogicalPrefix;
@@ -665,6 +684,9 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     }
     if (!Options.CheckedGame.empty() || !Options.CheckedEngine.empty()) {
         return RunNameCheck(Options);
+    }
+    if (Options.ListLevelFiles) {
+        return RunLevelFileList(Options);
     }
     if (!Options.PackageGame.empty()) {
         return RunPackage(Options);

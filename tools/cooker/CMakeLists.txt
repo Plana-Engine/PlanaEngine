@@ -18,6 +18,7 @@ else()
 endif()
 
 add_library(plana_cooker_lib STATIC
+    src/AssetFollower.cpp
     src/AudioCooker.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
@@ -37,6 +38,7 @@ add_library(plana_cooker_lib STATIC
     src/GltfSkinCooker.cpp
     src/HumanoidAutoMapper.cpp
     src/IesProfile.cpp
+    src/LevelFiles.cpp
     src/MaterialCooker.cpp
     src/MeshCooker.cpp
     src/SeaShoreCooker.cpp

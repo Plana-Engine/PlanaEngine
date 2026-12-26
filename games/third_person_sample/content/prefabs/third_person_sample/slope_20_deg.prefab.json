@@ -19,9 +19,6 @@
         },
         "Mesh": {
           "mesh_asset_path": "engine://primitives/ramp"
-        },
-        "Tag": {
-          "tag": "Course"
         }
       }
     }
