@@ -30,43 +30,6 @@ namespace plana::editor {
 
 namespace {
 
-[[nodiscard]] std::optional<agent::AssetImportKind> FindImportKind(const std::string& SourcePath) {
-    return agent::FindAssetImportKind(platform::PathToUtf8(platform::Utf8ToPath(SourcePath).extension()));
-}
-
-// A bare name goes into the folder of the file's kind.
-[[nodiscard]] std::string CompleteImportTarget(std::string_view Typed, const std::string& SourcePath) {
-    std::string Target(core::TrimAscii(Typed));
-    const std::optional<agent::AssetImportKind> Kind = FindImportKind(SourcePath);
-    if (Target.contains("://") || !Kind.has_value()) {
-        return Target;
-    }
-    const std::string Default = agent::MakeDefaultImportTarget(SourcePath, *Kind);
-    return Target.contains('/') ? std::format("game://{}", Target)
-                                : std::format("{}{}", Default.substr(0, Default.rfind('/') + 1u), Target);
-}
-
-// The usual target, with a number when files of that name are there: a name without Latin letters gives "imported".
-[[nodiscard]] std::string MakeFreeImportTarget(
-    const platform::VirtualFileSystem& Vfs,
-    const std::string& SourcePath,
-    agent::AssetImportKind Kind
-) {
-    const std::string Wanted = agent::MakeDefaultImportTarget(SourcePath, Kind);
-    const std::filesystem::path Folder = platform::Utf8ToPath(Vfs.ResolveMountedWritePath(Wanted)).parent_path();
-    std::set<std::string> Taken;
-    std::error_code Error;
-    for (const std::filesystem::directory_entry& File : std::filesystem::directory_iterator(Folder, Error)) {
-        const std::string Name = platform::PathToUtf8(File.path().filename());
-        Taken.insert(Name.substr(0, Name.find('.')));
-    }
-    std::string Free = Wanted;
-    for (u32 Number = 2; Taken.contains(Free.substr(Free.rfind('/') + 1u)); ++Number) {
-        Free = std::format("{}_{}", Wanted, Number);
-    }
-    return Free;
-}
-
 // The entity's name as a file name: lower case, with '_' for everything but letters and digits.
 [[nodiscard]] std::string MakeFileName(std::string_view Name) {
     std::string File = core::ToLowerAscii(Name);
@@ -113,12 +76,7 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
         Dialog.Text = Name != nullptr ? Name->Name : std::string();
         Dialog.EditText();
     } else if (Kind == EditorDialog::Import) {
-        const std::optional<agent::AssetImportKind> ImportKind = FindImportKind(ImportQueue.front());
-        Dialog.Text = ImportKind.has_value()
-            ? MakeFreeImportTarget(Editor.RuntimePtr->GetVfs(), ImportQueue.front(), *ImportKind)
-            : std::string();
-        ImportConfirmed = false;
-        Dialog.EditText();
+        Imports.AskAboutFront();
     } else if (Kind == EditorDialog::MakePrefab) {
         const auto* const Name =
             std::as_const(Editor.RuntimePtr->GetWorld()).TryGet<world::NameComponent>(Editor.Selection.GetActive());
@@ -404,7 +362,7 @@ bool EditorSession::ImplState::OpenDroppedFile(std::string File) {
     if (const std::filesystem::path Folder = platform::Utf8ToPath(File); std::filesystem::is_directory(Folder, Error)) {
         std::vector<std::string> Inside;
         for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Folder, Error)) {
-            if (std::string Path = platform::PathToUtf8(Entry.path()); FindImportKind(Path).has_value()) {
+            if (std::string Path = platform::PathToUtf8(Entry.path()); FileImports::FindKind(Path).has_value()) {
                 Inside.push_back(std::move(Path));
             }
         }
@@ -412,7 +370,7 @@ bool EditorSession::ImplState::OpenDroppedFile(std::string File) {
             Editor.ShowError(Editor.Translate("editor.status.nothing_to_import", {{"path", File}}));
         }
         std::ranges::sort(Inside);
-        ImportQueue.insert(std::next(ImportQueue.begin()), Inside.begin(), Inside.end());
+        Imports.Add(std::move(Inside));
         return true;
     }
     const std::string Path = FindContentPath(Editor.RuntimePtr->GetVfs(), File);
@@ -431,43 +389,20 @@ bool EditorSession::ImplState::OpenDroppedFile(std::string File) {
     return false;
 }
 
-bool EditorSession::ImplState::CanImportFront() const {
-    return FindImportKind(ImportQueue.front()).has_value() &&
-        !Editor.RuntimePtr->GetVfs().ResolveMountedWritePath("game://models").empty();
-}
-
 void EditorSession::ImplState::UpdateImports() {
-    for (std::string& File : Editor.RuntimePtr->GetPlatform().TakeOpenedFiles()) {
-        ImportQueue.push_back(std::move(File));
+    platform::Platform& Window = Editor.RuntimePtr->GetPlatform();
+    Imports.Add(Window.TakeOpenedFiles());
+    if (const std::optional<std::string> Failed = Window.TakeOpenFileDialogError()) {
+        Editor.ShowError(Editor.Translate("editor.status.file_dialog_failed", {{"reason", *Failed}}));
     }
-    if (Dialog.Kind == EditorDialog::Import && ImportConfirmed && !ImportQueue.empty()) {
-        // The dialog said "Importing" last frame; the cook runs now, while the Editor waits.
-        ImportConfirmed = false;
-        const std::string Source = ImportQueue.front();
-        const core::Result<core::Json> Imported = Editor.Commands->Invoke(
-            "asset_import",
-            {{"source_path", Source}, {"target", Dialog.Text}},
-            agent::EditSource::Human()
-        );
-        if (!Imported) {
-            Dialog.Error = Imported.error().Message;
-            return;
-        }
-        const core::Json* const Prefab = Imported->Find("prefab");
-        const std::string* const PrefabText = Prefab != nullptr ? Prefab->AsString() : nullptr;
-        Editor.ShowStatus(
-            PrefabText != nullptr
-                ? Editor.Translate("editor.status.imported_prefab", {{"path", Dialog.Text}, {"prefab", *PrefabText}})
-                : Editor.Translate("editor.status.imported", {{"path", Dialog.Text}})
-        );
-        ImportQueue.pop_front();
-        Dialog.Kind = EditorDialog::None;
+    if (Dialog.Kind == EditorDialog::Import) {
+        Imports.Update();
     }
-    if (Dialog.IsOpen() || ImportQueue.empty()) {
+    if (Dialog.IsOpen() || Imports.IsEmpty()) {
         return;
     }
-    if (OpenDroppedFile(ImportQueue.front())) {
-        ImportQueue.pop_front();
+    if (OpenDroppedFile(Imports.GetFront())) {
+        Imports.DropFront();
     } else {
         OpenDialog(EditorDialog::Import);
     }
@@ -507,54 +442,6 @@ void EditorSession::ImplState::ShowOnlyTarget(EditorDialogResource& State) const
             State,
             Editor.Translate("editor.dialog.only_one", {{"name", DescribeDialogTarget()}, {"count", Count}}),
             "editor_question"
-        );
-    }
-}
-
-void EditorSession::ImplState::DescribeImport(EditorDialogResource& State) const {
-    const std::string& Source = ImportQueue.front();
-    State.Title = Editor.Translate("editor.dialog.import_asset");
-    AddLine(State, platform::PathToUtf8(platform::Utf8ToPath(Source).filename()));
-    const std::optional<agent::AssetImportKind> Kind = FindImportKind(Source);
-    if (!Kind.has_value()) {
-        AddLine(
-            State,
-            agent::ExplainRefusedImport(platform::PathToUtf8(platform::Utf8ToPath(Source).extension())),
-            "editor_error"
-        );
-        State.ShowConfirm = false;
-    } else if (!CanImportFront()) {
-        AddLine(State, Editor.Translate("editor.dialog.import_needs_game"), "editor_error");
-        State.ShowConfirm = false;
-    } else {
-        AddLine(
-            State,
-            Editor.Translate(
-                "editor.dialog.import_to",
-                {{"kind", agent::AssetImportKindName(*Kind)}, {"path", "game://<folder>/<name>"}}
-            )
-        );
-        State.ShowField = true;
-        if (*Kind == agent::AssetImportKind::Model) {
-            AddLine(
-                State,
-                Editor.Translate("editor.dialog.import_prefab_note", {{"folder", "game://prefabs/"}}),
-                "editor_muted"
-            );
-        }
-        if (ImportConfirmed) {
-            AddLine(State, Editor.Translate("editor.dialog.importing"), "editor_question");
-        } else if (!Dialog.Error.empty()) {
-            AddLine(State, Dialog.Error, "editor_error");
-        }
-        State.Confirm = Editor.Translate("editor.dialog.import");
-        State.ConfirmDisabled = Dialog.Text.empty() || ImportConfirmed;
-    }
-    if (ImportQueue.size() > 1u) {
-        AddLine(
-            State,
-            Editor.Translate("editor.dialog.import_more", {{"count", ImportQueue.size() - 1u}}),
-            "editor_muted"
         );
     }
 }
@@ -752,8 +639,7 @@ void EditorSession::ImplState::UpdateDialog() {
             State.ConfirmDisabled = core::TrimAscii(Dialog.Text).empty();
             break;
         case EditorDialog::Import:
-            State.Hint = "editor.dialog.import_hint";
-            DescribeImport(State);
+            Imports.Describe(State);
             break;
     }
 }
@@ -769,11 +655,8 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::None:
             break;
         case EditorDialog::Import:
-            // Stays open as "Importing" for one frame so the person sees it before the cook holds the Editor.
             Dialog.Kind = EditorDialog::Import;
-            ImportConfirmed = true;
-            Dialog.Text = CompleteImportTarget(Dialog.Text, ImportQueue.front());
-            Dialog.Error.clear();
+            Imports.Confirm();
             break;
         case EditorDialog::Handoff:
             AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
@@ -851,7 +734,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         const bool NeedsText = Dialog.Kind == EditorDialog::SavePath || Dialog.Kind == EditorDialog::Rename ||
             Dialog.Kind == EditorDialog::Import || Dialog.Kind == EditorDialog::MakePrefab ||
             Dialog.Kind == EditorDialog::MakePrefabVariant;
-        const bool CanImport = Dialog.Kind != EditorDialog::Import || (!ImportConfirmed && CanImportFront());
+        const bool CanImport = Dialog.Kind != EditorDialog::Import || Imports.CanConfirm();
         if (Dialog.IsSearch()) {
             // Enter can come in the same frame as the last letter.
             Dialog.Search();
@@ -867,11 +750,9 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         }
     };
     if (Action.Action == "editor.dialog_cancel"_id) {
-        // A confirmed import runs next frame; it cannot be cancelled any more.
-        if (Dialog.Kind == EditorDialog::Import && !ImportConfirmed) {
-            ImportQueue.pop_front();
-        }
-        if (!ImportConfirmed && (Dialog.Kind != EditorDialog::Recover || !Dialog.Error.empty())) {
+        if (Dialog.Kind == EditorDialog::Import) {
+            Imports.CancelAll();
+        } else if (Dialog.Kind != EditorDialog::Recover || !Dialog.Error.empty()) {
             Handoff.reset();
             AfterUnsaved = nullptr;
             if (std::exchange(Dialog.Kind, EditorDialog::None) == EditorDialog::Recover) {
@@ -901,6 +782,8 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::PickEntity) {
         Dialog.Kind = EditorDialog::None;
         EntityLinks.Unlink();
+    } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Import) {
+        Imports.SkipFront();
     } else if (Action.Action == "editor.dialog_confirm"_id) {
         ConfirmIfAllowed();
     }

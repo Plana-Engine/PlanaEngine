@@ -162,6 +162,10 @@ void Runtime::RequestFullReload() noexcept {
     Self->FullReloadRequested = true;
 }
 
+std::optional<u32> Runtime::TakeFullReloadCount() noexcept {
+    return std::exchange(Self->FullReloadCount, std::nullopt);
+}
+
 bool Runtime::IsSimulationPaused() const noexcept {
     return Self->SimulationPaused;
 }

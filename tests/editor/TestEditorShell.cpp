@@ -1813,20 +1813,32 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
-    Test.Engine.GetPlatform().InjectOpenedFile(Sound.string());
-    Test.Engine.GetPlatform().InjectOpenedFile(Blend.string());
+    std::ofstream(Sources.Path / "door.bin") << "with the .gltf";
+    std::ofstream(Sources.Path / "door.gltf")
+        << R"({"asset":{"version":"2.0"},"buffers":[{"uri":"door.bin","byteLength":4}]})";
+    for (const std::string Dropped : {"Door Creak.wav", "door.bin", "tree.blend", "door.gltf"}) {
+        Test.Engine.GetPlatform().InjectOpenedFile((Sources.Path / Dropped).string());
+    }
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());
     CHECK(Test.Session.FindShellNode("dialog_field").has_value());
 
-    // Import shows "Importing" for a frame, then copies the sound to the target the dialog filled in.
+    // The sound goes to the target the dialog filled in, while the Editor runs on.
     Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(std::filesystem::is_regular_file(GameRoot.Path / "audio" / "door_creak.wav"));
+    for (u32 Wait = 0; Wait < 600u && Test.Session.FindShellNode("dialog_field").has_value(); ++Wait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
 
-    // The next file is one Import does not take: the dialog says why and only Cancel closes it.
+    // The next file is one Import does not take: the dialog says why. The .bin came with the .gltf, so one is left.
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("dialog_field").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_discard")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("dialog_field").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_discard").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("dialog_cancel")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());

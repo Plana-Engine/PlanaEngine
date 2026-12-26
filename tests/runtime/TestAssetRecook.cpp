@@ -48,6 +48,8 @@ TEST_CASE("The engine knows which files of a game its build cooks", "[runtime][a
           "water/stream.water.json",
           "water/beach.shore.json",
           "audio/step.wav",
+          "skies/noon.hdr",
+          "lights/lamp.ies",
           "videos/intro.mp4"}) {
         INFO(Cooked);
         CHECK(IsCookedGameFile(Cooked));

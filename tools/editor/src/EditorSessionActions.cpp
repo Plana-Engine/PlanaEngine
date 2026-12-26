@@ -166,25 +166,14 @@ void EditorSession::ImplState::RegisterActions() {
 }
 
 void EditorSession::ImplState::RegisterMenuActions() {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, static_cast<usize>(ShellMenu::Count)> Menus = {{
-        {"editor.file_menu"_id, ShellMenu::File},
-        {"editor.edit_menu"_id, ShellMenu::Edit},
-        {"editor.create_menu"_id, ShellMenu::Create},
-        {"editor.view_menu"_id, ShellMenu::View},
-        {"editor.visualization"_id, ShellMenu::Visualization},
-        {"editor.show"_id, ShellMenu::Show},
-        {"editor.window_menu"_id, ShellMenu::Window},
-        {"editor.help_menu"_id, ShellMenu::Help},
-        {"editor.play_options_menu"_id, ShellMenu::PlayOptions},
-        {"editor.snap_menu"_id, ShellMenu::Snap},
-    }};
-    for (const auto& [Name, Menu] : Menus) {
-        Handle(Name, [&Rows = ShellMenus[static_cast<usize>(Menu)]](const ui::UiRequestedAction& Asked) {
-            if (Asked.Item.has_value() && *Asked.Item < Rows.size()) {
-                Rows[*Asked.Item].Run();
-            }
-        });
-    }
+    Handle("editor.menu_row"_id, [this](const ui::UiRequestedAction& Asked) {
+        const auto Menu = std::ranges::find(Menus, Asked.List, &ShellMenu::List);
+        if (Menu != Menus.end() && Asked.Item.has_value() && *Asked.Item < Menu->Rows.size()) {
+            // The row may write the menus anew.
+            const std::function<void()> Run = Menu->Rows[*Asked.Item].Run;
+            Run();
+        }
+    });
 }
 
 // The rows of the Outliner are emitters while a particle effect is open.

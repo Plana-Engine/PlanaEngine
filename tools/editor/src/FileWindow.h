@@ -40,16 +40,21 @@ public:
         const std::string& ExecutablePath,
         f64 NowSec
     );
+    // Fails when a window it started did not load its file, or when the file this window loaded is open in another.
+    [[nodiscard]] core::Result<void> Update(runtime::Runtime& Engine, f64 NowSec);
+
+private:
     // Names this window after the file it has loaded and marks a prefab or an effect as open, while it stays loaded.
     // One that another window has open is closed here, which the error says.
     [[nodiscard]] core::Result<void> ShowLoadedFile(runtime::Runtime& Engine);
 
-private:
     const EditorShell& Shell;
     std::string ShownPath;
     bool ShownUnsaved = false;
     std::optional<platform::ExclusiveFileLock> LoadedMark;
+    // The windows this one started that have not loaded their file yet.
     std::map<std::string, f64, std::less<>> StartedAtSec;
+    f64 NextLookSec = 0.0;
 };
 
 }  // namespace plana::editor

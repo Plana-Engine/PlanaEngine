@@ -187,13 +187,17 @@ private:
 
 // The actions of the row files.
 inline constexpr std::array FieldRowActions = {
-    "editor.field_header"_id,  "editor.field_text"_id,   "editor.field_bool"_id,
-    "editor.field_set"_id,     "editor.field_slider"_id, "editor.field_drag"_id,
-    "editor.field_drag_x"_id,  "editor.field_drag_y"_id, "editor.field_drag_z"_id,
-    "editor.field_drag_w"_id,  "editor.field_x"_id,      "editor.field_y"_id,
-    "editor.field_z"_id,       "editor.field_w"_id,      "editor.field_enum"_id,
-    "editor.field_button"_id,  "editor.field_remove"_id, "editor.field_open"_id,
-    "editor.field_key_add"_id, "editor.field_pick"_id,   "editor.field_pick_in_viewport"_id,
+    "editor.field_drop"_id,   "editor.field_header"_id,
+    "editor.field_text"_id,   "editor.field_bool"_id,
+    "editor.field_set"_id,    "editor.field_slider"_id,
+    "editor.field_drag"_id,   "editor.field_drag_x"_id,
+    "editor.field_drag_y"_id, "editor.field_drag_z"_id,
+    "editor.field_drag_w"_id, "editor.field_x"_id,
+    "editor.field_y"_id,      "editor.field_z"_id,
+    "editor.field_w"_id,      "editor.field_enum"_id,
+    "editor.field_button"_id, "editor.field_remove"_id,
+    "editor.field_open"_id,   "editor.field_key_add"_id,
+    "editor.field_pick"_id,   "editor.field_pick_in_viewport"_id,
 };
 
 struct FieldRows {

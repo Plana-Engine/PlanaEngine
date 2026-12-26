@@ -392,6 +392,9 @@ void OutlinerPanel::WalkRows(const platform::InputFrame& Input, f64 DeltaSec) {
 void OutlinerPanel::SelectRow(usize Row, const platform::InputFrame& Keys) {
     const world::EntityId Picked =
         Editor.RuntimePtr->GetWorld().Resolve(Editor.Shell.GetResource<EditorOutlinerResource>().Entities[Row].Target);
+    if (Keys.IsKeyDown(platform::KeyCode::MouseRight) && Editor.Selection.Contains(Picked)) {
+        return;  // the menu is for everything selected
+    }
     const SelectionChange Change = ReadSelectionChange(Keys);
     if (Change == SelectionChange::Toggle) {
         Editor.Selection.Toggle(Picked);

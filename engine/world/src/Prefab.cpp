@@ -681,7 +681,7 @@ std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId 
 
 std::vector<core::PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs) {
     std::vector<core::PrefabPath> Paths;
-    for (const std::string_view Folder : {"engine://prefabs", "game://prefabs"}) {
+    for (const std::string_view Folder : {"engine://prefabs", "engine://local/prefabs", "game://prefabs"}) {
         for (std::string& Path : Vfs.ListFiles(Folder, core::PrefabFileSuffix, true)) {
             Paths.emplace_back(core::PathText{Path});
         }

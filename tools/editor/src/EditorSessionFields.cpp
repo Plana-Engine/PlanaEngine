@@ -58,6 +58,23 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         PickEntityFor(*Row, Action.Action == "editor.field_pick_in_viewport"_id);
         return;
     }
+    if (Action.Action == "editor.field_drop"_id) {
+        const bool IsFile = Action.Text.contains("://");
+        const bool Taken = Row->Field != nullptr &&
+            (IsFile ? Row->Field->Kind == core::FieldKind::String && Row->Field->JsonKey.ends_with("path")
+                    : Row->Field->Kind == core::FieldKind::EntityRef);
+        if (Taken) {
+            EditField(*Row, false, [&Action](const FieldRowSource&) {
+                return core::Json(Action.Text);
+            });
+        } else {
+            Editor.ShowStatus(Editor.Translate(
+                "editor.status.drop_not_taken",
+                {{"field", Row->Field != nullptr ? Row->Field->JsonKey : Row->Owner}}
+            ));
+        }
+        return;
+    }
     ShowNotice(CheckTypedValue(*Row, Action));
     // Each entity's own value with this edit: typing X leaves every entity's Y and Z.
     const bool Drags = IsNumberDrag(Action.Action);

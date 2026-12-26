@@ -200,6 +200,10 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
     return Cooking.has_value() ? FinishCook() : StartNextCook();
 }
 
+void AssetRecooker::RetryFailed() {
+    Waiting.insert(FailedSources.begin(), FailedSources.end());
+}
+
 void AssetRecooker::KeepStamps() {
     std::error_code Error;
     if (!Scan->StampsChanged || !Waiting.empty() || Cooking.has_value() ||

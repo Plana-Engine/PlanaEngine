@@ -219,6 +219,9 @@
         "ChildOf": {
           "parent": "row"
         },
+        "DropTarget": {
+          "action": "editor.field_drop"
+        },
         "Node": {
           "align_items": "Center",
           "border_bottom_pixels": 1,

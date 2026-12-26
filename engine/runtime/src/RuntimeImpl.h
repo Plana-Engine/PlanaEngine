@@ -240,6 +240,7 @@ struct Runtime::Impl {
     bool SimulationInputSuppressed = false;
     bool SimulationPaused = false;
     bool FullReloadRequested = false;
+    std::optional<u32> FullReloadCount;
     u32 PendingSimulationSteps = 0;
     f64 PlaySpeed = 1.0;
     bool InRenderSync = false;

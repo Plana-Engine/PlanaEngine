@@ -36,7 +36,10 @@ void EditorSession::ImplState::DropFileOnViewport(const std::string& Path) {
         return;
     }
     const core::Vec2 Uv = (*Pointer - ViewportRect->MinPixels) / ViewportRect->SizePixels;
-    const std::optional<core::WorldPosition64> Place = FindPlace((Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
+    PlaceFile(Path, FindPlace((Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f)));
+}
+
+void EditorSession::ImplState::PlaceFile(const std::string& Path, const std::optional<core::WorldPosition64>& Place) {
     if (!Place.has_value()) {
         return;
     }

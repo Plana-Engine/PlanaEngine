@@ -12,7 +12,6 @@
 
 #include <array>
 #include <chrono>
-#include <deque>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -35,6 +34,7 @@
 #include "EntityLinkPicker.h"
 #include "EnvironmentMixerPanel.h"
 #include "FieldRows.h"
+#include "FileImports.h"
 #include "HelpPanel.h"
 #include "OutlinerPanel.h"
 #include "OutputLogPanel.h"
@@ -171,9 +171,17 @@ struct EditorSession::ImplState {
     std::string VariantBase;
     // The Editor started for that scene, until it has opened it; then this one closes.
     std::optional<u32> Handoff;
-    // The shell's menus; each frame's rows answer the next frame's clicks.
-    enum class ShellMenu : u8 { File, Edit, Create, View, Visualization, Show, Window, Help, PlayOptions, Snap, Count };
-    std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
+    struct ShellMenu {
+        // The list that shows its rows.
+        core::StringId List;
+        // Its name in the command search; none for a right click's menu, whose rows another menu has too.
+        const char* Name = "";
+        std::vector<EditorMenuItem> EditorShellResource::* Shown = nullptr;
+        std::vector<ShellMenuRow> (ImplState::*ListRows)() = nullptr;
+        std::vector<ShellMenuRow> Rows{};
+    };
+    // Each frame's rows answer the next frame's clicks.
+    std::vector<ShellMenu> Menus = ListMenus();
     bool MenuOpen = false;
     u64 EditsInReflections = 0;
     // A menu was open when the frame's keys came, so they are not shortcuts.
@@ -182,10 +190,6 @@ struct EditorSession::ImplState {
     using ActionHandler = std::function<void(const ui::UiRequestedAction&)>;
     // What answers each action of the shell's screens. A screen that names any other action does not load.
     std::unordered_map<core::StringId, ActionHandler, core::StringIdHasher> ActionHandlers;
-    // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
-    std::deque<std::string> ImportQueue;
-    // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
-    bool ImportConfirmed = false;
     // What the unsaved changes dialog holds back until the person saves or gives them up, and what that would lose.
     std::function<void()> AfterUnsaved;
     agent::WorkLostBy UnsavedStep = agent::WorkLostBy::Quitting;
@@ -197,6 +201,7 @@ struct EditorSession::ImplState {
     PreferencesPanel PreferencesWindow{Editor};
     HelpPanel HelpWindow{Editor};
     DialogPanel Dialog{Editor};
+    FileImports Imports{Editor, Dialog};
     EntityLinkPicker EntityLinks{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
     // Of AiChatPanel::ListAgents, for the new chat the person is asked about; none keeps the one there is.
@@ -369,8 +374,18 @@ struct EditorSession::ImplState {
 
     // Shell menus (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
+    // Every menu of the shell: a new one is one line here.
+    [[nodiscard]] static std::vector<ShellMenu> ListMenus();
     [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
+    // What can be done with the selected entities: part of the Edit menu, and the Outliner's right click.
+    [[nodiscard]] std::vector<ShellMenuRow> ListSelectedRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListContentRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListHelpRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListVisualizationRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListShowRows();
+    // The name of what is being dragged, beside the pointer.
+    void ShowDragged(EditorShellResource& State) const;
     [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
@@ -421,7 +436,6 @@ struct EditorSession::ImplState {
     // again by itself.
     void AskAboutLeftoverEdits();
     void ListLeftover(EditorDialogResource& State) const;
-    void DescribeImport(EditorDialogResource& State) const;
     void RecoverLeftoverEdits();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
@@ -429,10 +443,9 @@ struct EditorSession::ImplState {
     [[nodiscard]] bool CanLoadScene() const;
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
-    // Queues the files the window was given and opens the Import dialog for the first; runs a confirmed import.
+    // Opens the files the window was given or asks to import them, one after the other.
     void UpdateImports();
     [[nodiscard]] bool OpenDroppedFile(std::string File);
-    [[nodiscard]] bool CanImportFront() const;
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
@@ -500,6 +513,7 @@ struct EditorSession::ImplState {
     // The 3D view (EditorSessionViewport.cpp).
     // Spawns the prefab or the effect dropped on the 3D view where the pointer let go of it.
     void DropFileOnViewport(const std::string& Path);
+    void PlaceFile(const std::string& Path, const std::optional<core::WorldPosition64>& Place);
     // Sizes the 3D view to the shell's viewport node as just laid out (the whole window while immersive) and hands the
     // shell its texture.
     void PlaceViewport();

@@ -39,6 +39,9 @@ public:
     // Looks for changes from time to time and cooks one file at a time. Set when a cook just ended.
     [[nodiscard]] std::optional<Outcome> Update();
 
+    // Cooks the files again whose last cook failed: what was wrong may be outside them.
+    void RetryFailed();
+
     [[nodiscard]] core::Json Inspect() const;
 
 private:

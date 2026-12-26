@@ -386,6 +386,7 @@ struct Platform::ImplState {
 
     std::mutex OpenedFilesMutex;
     std::vector<std::string> OpenedFiles;
+    std::optional<std::string> OpenDialogError;
     std::string OpenDialogFilterName;
     std::string OpenDialogExtensions;
 
@@ -1140,6 +1141,18 @@ GamepadFamily Platform::GetGamepadFamily() const noexcept {
     return GamepadFamily::Xbox;
 }
 
+void Platform::RaiseWindow() noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow == nullptr) {
+        return;
+    }
+    if ((SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_MINIMIZED) != 0) {
+        SDL_RestoreWindow(Impl->SdlWindow);
+    }
+    SDL_RaiseWindow(Impl->SdlWindow);
+#endif
+}
+
 bool Platform::HasWindowFocus() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlWindow != nullptr) {
@@ -1356,6 +1369,11 @@ std::vector<std::string> Platform::TakeOpenedFiles() {
     return std::exchange(Impl->OpenedFiles, {});
 }
 
+std::optional<std::string> Platform::TakeOpenFileDialogError() {
+    std::scoped_lock Lock(Impl->OpenedFilesMutex);
+    return std::exchange(Impl->OpenDialogError, std::nullopt);
+}
+
 void Platform::InjectOpenedFile(std::string_view Path) {
     Impl->AddOpenedFile(Path);
 }
@@ -1371,11 +1389,12 @@ bool Platform::ShowOpenFileDialog(
     Impl->OpenDialogFilterName = FilterName;
     Impl->OpenDialogExtensions = Extensions;
     const auto OnPicked = [](void* UserData, const char* const* Files, i32) {
+        auto* const Self = static_cast<ImplState*>(UserData);
         if (Files == nullptr) {
-            PLANA_LOG_WARN("The open-file dialog failed: {}", SDL_GetError());
+            std::scoped_lock Lock(Self->OpenedFilesMutex);
+            Self->OpenDialogError = SDL_GetError();
             return;
         }
-        auto* const Self = static_cast<ImplState*>(UserData);
         for (const char* const* File = Files; *File != nullptr; ++File) {
             Self->AddOpenedFile(*File);
         }

@@ -66,6 +66,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("HelpMenu", &EditorShellResource::HelpMenu)
             .Field("PlayOptionsMenu", &EditorShellResource::PlayOptionsMenu)
             .Field("SnapMenu", &EditorShellResource::SnapMenu)
+            .Field("SelectedMenu", &EditorShellResource::SelectedMenu)
+            .Field("ContentMenu", &EditorShellResource::ContentMenu)
             .Field("SaveKeys", &EditorShellResource::SaveKeys)
             .Field("UndoKeys", &EditorShellResource::UndoKeys)
             .Field("RedoKeys", &EditorShellResource::RedoKeys)
@@ -192,6 +194,7 @@ struct EditorShell::Impl {
     bool PointerPresent = false;
     core::Vec2 PixelsPerPoint{1.0f, 1.0f};
     bool TextEditing = false;
+    std::optional<std::string> Dragged;
     core::UiDrawList Empty;
 
     // The component of the field being typed in.
@@ -313,10 +316,21 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
         Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
     }
     Self->TextEditing = Used.TextEditing;
+    Self->Dragged = Used.Dragged;
     if (Used.CopiedText.has_value()) {
         Window.SetClipboardText(*Used.CopiedText);
     }
     return Used.Actions;
+}
+
+const std::optional<std::string>& EditorShell::GetDragged() const noexcept {
+    return Self->Dragged;
+}
+
+f32 EditorShell::GetScale() const {
+    const auto* const Scale =
+        Self->Ui != nullptr ? std::as_const(Self->Ui->GetWorld()).TryGetResource<ui::UiScale>() : nullptr;
+    return Scale != nullptr ? Scale->Factor : 1.0f;
 }
 
 bool EditorShell::IsHeld(std::string_view Name) const {

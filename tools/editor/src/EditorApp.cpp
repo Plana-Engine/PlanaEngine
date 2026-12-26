@@ -157,6 +157,13 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     AskAboutLeftoverEdits();
     UpdateHandoff();
     UpdateImports();
+    if (const std::optional<u32> Reloaded = Editor.RuntimePtr->TakeFullReloadCount()) {
+        const usize Problems = Editor.RuntimePtr->GetFileProblems().size();
+        Editor.ShowStatus(Editor.Translate(
+            Problems == 0u ? "editor.status.reloaded" : "editor.status.reloaded_problems",
+            {{"count", *Reloaded}, {"problems", Problems}}
+        ));
+    }
     if (Editor.RuntimePtr->GetPlatform().TakeCloseRequest()) {
         AskToQuit();
     }
@@ -319,6 +326,9 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         PressedOnKeys = Editor.Shell.IsPointerOn("value_keys");
         PressedOnOutliner = Editor.Shell.IsPointerOn("page_outliner");
     }
+    if (Frame.Input.WasKeyPressed(platform::KeyCode::MouseRight)) {
+        PressKeys.KeysDown = Frame.Input.KeysDown;
+    }
     if (PressedOnOutliner && !Effect.IsOpen() && !MenuTakesKeys && !Dialog.IsOpen() && !GameHasInput() &&
         Editor.OpenWindow == EditorWindow::None && !Editor.Shell.IsEditingText()) {
         Outliner.WalkRows(Frame.Input, Frame.FrameDeltaSec);
@@ -445,7 +455,10 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Impl->Editor.Shell,
         Impl->UiLinearSampler,
         Config.EditorExecutablePath,
-        Impl->Layout.EngineContentShown
+        Impl->Layout.EngineContentShown,
+        [this](const std::string& Path) {
+            Impl->PickScene(Path);
+        }
     );
     Impl->Dialog.StartPictures(Impl->UiLinearSampler, Config.EditorExecutablePath);
 

@@ -255,6 +255,13 @@ void Runtime::Impl::PollHotReloadIfDue() {
         return;
     }
     HotReloadPollTimer.Reset();
+    if (FullReloadRequested) {
+        for (const std::unique_ptr<AssetRecooker>& Recooker : {std::cref(GameRecooker), std::cref(EngineRecooker)}) {
+            if (Recooker != nullptr) {
+                Recooker->RetryFailed();
+            }
+        }
+    }
     UpdateAssetRecook();
     const u32 Reloaded = Owner.PollHotReload() + Owner.PollShaderHotReload();
     if (!FullReloadRequested) {
@@ -269,6 +276,7 @@ void Runtime::Impl::PollHotReloadIfDue() {
             PLANA_LOG_WARN("Reload all kept the old asset manifest: {}", Manifest.error().Message);
         }
     }
+    FullReloadCount = Reloaded;
     PLANA_LOG_INFO(
         "Reload all: {} changed file(s) reloaded, {} asset manifest(s) reloaded",
         Reloaded,

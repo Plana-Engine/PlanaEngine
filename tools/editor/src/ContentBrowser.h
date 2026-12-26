@@ -1,10 +1,13 @@
 #pragma once
 
 #include <array>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "DoubleClick.h"
@@ -34,16 +37,17 @@ namespace plana::editor {
 
 class EditorShell;
 
-// One Content Browser tile: the prefab's path (dragged, shown as tooltip), its name, the texture name of its
-// thumbnail once rendered (UiWorld::SetTexture) and the mark shown until then ("?", "...").
+// One Content Browser tile: the file's path (dragged, shown as tooltip), its name and the texture name of its thumbnail
+// once rendered (UiWorld::SetTexture).
 struct EditorContentItem {
     std::string Path;
     std::string Label;
     std::string Texture;
-    std::string Mark;
-    // String key of what the file is and the panel style of its color strip.
-    std::string Kind = "editor.asset.prefab";
-    std::string KindStyle = "editor_asset_prefab";
+    // String keys of what the file is and of the icon shown without a thumbnail, and the panel style of its color
+    // strip.
+    std::string Kind;
+    std::string Icon;
+    std::string KindStyle;
     // The panel style behind the label, which shows the picked tile.
     std::string LabelStyle = "editor_card";
 
@@ -54,7 +58,8 @@ struct EditorContentResource {
     static constexpr std::string_view ResourceName = "EditorContent";
 
     std::vector<EditorContentItem> Tiles;
-    // String key of the line shown when no prefab is listed.
+    std::string Search;
+    // String key of the line shown when no file is listed.
     std::string Note = "editor.field.empty";
     std::string Status;
     bool ShowEngine = false;
@@ -70,13 +75,14 @@ struct EditorContentResource {
     f32 NdcY
 );
 
-// The Content Browser page: one tile per prefab and particle effect (thumbnail rendered by a child Editor process,
-// name, path as tooltip) that a person drags onto the 3D Viewport to spawn it there.
+// The Content Browser page: one tile per file of the game (ContentKind), the game's before the engine's. A person drags
+// a prefab, an effect or a model onto the 3D Viewport, and any file onto a field of Details that takes its path.
 class ContentBrowserPanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
     static constexpr std::array Actions = {
         "editor.content_engine"_id,
+        "editor.content_search"_id,
         "editor.content_tile"_id,
     };
 
@@ -85,7 +91,8 @@ public:
         EditorShell& InShell,
         rhi::SamplerHandle InThumbnailSampler,
         std::string ExecutablePath,
-        bool InShowEngineContent
+        bool InShowEngineContent,
+        std::function<void(const std::string&)> InOpenScene
     );
     ~ContentBrowserPanel();
 
@@ -93,18 +100,23 @@ public:
     ContentBrowserPanel& operator=(const ContentBrowserPanel&) = delete;
 
     // Takes added, deleted and changed files, renders missing thumbnails one at a time and writes the page's tiles into
-    // the shell; Shown: its tab is selected.
+    // the shell; Shown: its tab is selected. No thumbnail is rendered while the game plays.
     // Fails when the file this window loaded is open in another one.
     [[nodiscard]] core::Result<void> Update(bool Shown, f64 FrameDeltaSec);
-    // The page's "Show engine content" checkbox and tiles (a double click opens the file).
+    // The page's search, "Show engine content" checkbox and tiles (a double click opens the file).
     void RunAction(const ui::UiRequestedAction& Action);
-    // Opens a prefab or an effect in its own Editor window; the status says when it cannot.
+    // Opens a scene here, and a prefab or an effect in its own Editor window; the status says when it cannot.
+    void OpenFile(const std::string& Path);
     void OpenFileWindow(const std::string& Path);
     [[nodiscard]] bool IsEngineContentShown() const noexcept {
         return ShowEngineContent;
     }
     [[nodiscard]] const std::string& GetStatus() const noexcept {
         return StatusLine;
+    }
+    // The page says it until the next thing happens there.
+    void ShowStatus(std::string Text) {
+        StatusLine = std::move(Text);
     }
     [[nodiscard]] usize CountShownThumbnails() const noexcept {
         return Thumbnails.CountReady();
@@ -129,14 +141,21 @@ private:
     void ClickTile(usize Index);
     void UpdateFiles(bool Shown);
     void ShowFoundFiles();
-    void TakeReloadedPrefabs();
+    void ListMatches();
+    void TakeReloadedContent();
+    [[nodiscard]] core::Json DescribeSpawn(const std::string& Path, const core::WorldPosition64& Point) const;
 
     agent::EditorCommandRegistry& Commands;
     EditorShell& Shell;
     runtime::Runtime* RuntimePtr = nullptr;
     ThumbnailCache Thumbnails;
-    // The prefabs, then the particle effects.
     std::vector<std::string> Files;
+    // Those the search matches, in the order of the tiles.
+    std::vector<std::string> Listed;
+    std::string Search;
+    std::function<void(const std::string&)> OpenScene;
+    u64 SeenManifestRevision = 0;
+    std::map<std::string, std::weak_ptr<const world::PrefabTemplate>, std::less<>> SeenTemplates;
     std::shared_ptr<FileScan> Scan;
     core::JobHandle ScanJob;
     // On the NowSec clock.

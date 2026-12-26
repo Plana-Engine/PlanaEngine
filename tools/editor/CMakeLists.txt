@@ -5,6 +5,7 @@ add_library(plana_editor_lib STATIC
     src/ChangesPanel.cpp
     src/ColorModel.cpp
     src/ContentBrowser.cpp
+    src/ContentKind.cpp
     src/CrashRelaunch.cpp
     src/DetailsPanel.cpp
     src/DialogPanel.cpp
@@ -34,6 +35,7 @@ add_library(plana_editor_lib STATIC
     src/EnvironmentMixerPanel.cpp
     src/FieldRows.cpp
     src/FilePathText.cpp
+    src/FileImports.cpp
     src/FileWindow.cpp
     src/GitCheckout.cpp
     src/HelpPanel.cpp

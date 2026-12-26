@@ -72,6 +72,9 @@ struct EditorShellResource {
     std::vector<EditorMenuItem> HelpMenu;
     std::vector<EditorMenuItem> PlayOptionsMenu;
     std::vector<EditorMenuItem> SnapMenu;
+    // Opened by a right click on a row of the Outliner or a tile of the Content Browser.
+    std::vector<EditorMenuItem> SelectedMenu;
+    std::vector<EditorMenuItem> ContentMenu;
     // Main Toolbar: the shortcut labels in its tooltips, and Undo / Redo greyed out when there is nothing to take back.
     std::string SaveKeys;
     std::string UndoKeys;
@@ -127,6 +130,11 @@ struct EditorShellResource {
     // The bottom panel under the 3D view: its Hide button and the status bar's panel buttons take it out of the layout.
     bool BottomPanelShown = true;
     bool StatusButtonsShown = false;
+    // What is being dragged, beside the pointer.
+    std::string Dragged;
+    std::string DraggedLeft = "0px";
+    std::string DraggedTop = "0px";
+    bool DraggedShown = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -159,6 +167,10 @@ public:
     // Nothing is under the pointer any more, so no tooltip stays open.
     void LeavePointer();
     [[nodiscard]] std::vector<ui::UiRequestedAction> HandleInput(const platform::InputFrame& Input);
+    // The file path or entity uuid being dragged.
+    [[nodiscard]] const std::optional<std::string>& GetDragged() const noexcept;
+    // Window pixels of one px of the shell's screens.
+    [[nodiscard]] f32 GetScale() const;
     // The left button went down on the node named Name and is still down.
     [[nodiscard]] bool IsHeld(std::string_view Name) const;
     // True while one of the shell's text fields is edited: keys are typing, not shortcuts.

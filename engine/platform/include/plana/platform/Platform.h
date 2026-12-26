@@ -111,6 +111,8 @@ public:
     void UnlockMouse() noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
     [[nodiscard]] bool HasWindowFocus() const noexcept;
+    // In front of the other windows, also from the task bar.
+    void RaiseWindow() noexcept;
     // Family of the gamepad used last (Xbox when none is connected or SDL cannot tell).
     [[nodiscard]] GamepadFamily GetGamepadFamily() const noexcept;
 
@@ -141,7 +143,9 @@ public:
     void SetTextInput(const TextInputRequest& Request) noexcept;
     [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
     void InjectOpenedFile(std::string_view Path);
+    // False without a window; a dialog that does not open shows later in TakeOpenFileDialogError.
     [[nodiscard]] bool ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions);
+    [[nodiscard]] std::optional<std::string> TakeOpenFileDialogError();
     [[nodiscard]] std::string GetClipboardText() const;
     void SetClipboardText(const std::string& Text);
 

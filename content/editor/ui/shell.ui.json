@@ -106,7 +106,7 @@
         },
         "UiList": {
           "from": "EditorShell.file_menu",
-          "template": "engine://editor/ui/menu_rows/file.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -185,7 +185,7 @@
         },
         "UiList": {
           "from": "EditorShell.edit_menu",
-          "template": "engine://editor/ui/menu_rows/edit.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -436,7 +436,7 @@
         },
         "UiList": {
           "from": "EditorShell.visualization_menu",
-          "template": "engine://editor/ui/menu_rows/visualization.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -544,7 +544,7 @@
         },
         "UiList": {
           "from": "EditorShell.show_menu",
-          "template": "engine://editor/ui/menu_rows/show.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -559,7 +559,7 @@
         },
         "UiList": {
           "from": "EditorShell.view_menu",
-          "template": "engine://editor/ui/menu_rows/view.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -638,7 +638,7 @@
         },
         "UiList": {
           "from": "EditorShell.window_menu",
-          "template": "engine://editor/ui/menu_rows/window.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -717,7 +717,7 @@
         },
         "UiList": {
           "from": "EditorShell.help_menu",
-          "template": "engine://editor/ui/menu_rows/help.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -1827,7 +1827,7 @@
         },
         "UiList": {
           "from": "EditorShell.snap_menu",
-          "template": "engine://editor/ui/menu_rows/snap.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -2282,7 +2282,7 @@
         },
         "UiList": {
           "from": "EditorShell.play_options_menu",
-          "template": "engine://editor/ui/menu_rows/play_options.ui.json"
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
@@ -4595,6 +4595,80 @@
             {
               "from": "EditorShell.immersive_keys",
               "to": "Text.args.keys"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dragged",
+      "components": {
+        "ChildOf": {
+          "parent": "root"
+        },
+        "GlobalZIndex": {
+          "value": 200
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "max_width": "420px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.dragged_shown",
+              "to": "Visibility.value"
+            },
+            {
+              "from": "EditorShell.dragged_left",
+              "to": "Node.left"
+            },
+            {
+              "from": "EditorShell.dragged_top",
+              "to": "Node.top"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "dragged_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dragged"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.dragged",
+              "to": "Text.args.text"
             }
           ]
         }

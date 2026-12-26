@@ -409,7 +409,10 @@ public:
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();
+    // Reads every watched file again and tries the assets that did not cook once more.
     void RequestFullReload() noexcept;
+    // How many files the requested reload took in, once it ran.
+    [[nodiscard]] std::optional<u32> TakeFullReloadCount() noexcept;
     // Loads a cooked asset manifest, swapping the assets it changes, and watches it from then on.
     [[nodiscard]] core::Result<void> LoadAssetManifest(std::string_view LogicalPath);
     u32 PollShaderHotReload();
