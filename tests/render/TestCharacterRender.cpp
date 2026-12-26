@@ -488,6 +488,12 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
     CHECK(cooker::InferMaterialPartRole("F00_006_01_Tops_01_CLOTH") == MaterialPartRole::Cloth);
     CHECK(cooker::InferMaterialPartRole("belt_buckle_metal") == MaterialPartRole::Metal);
     CHECK(cooker::InferMaterialPartRole("Concrete") == MaterialPartRole::None);
+    CHECK(cooker::InferMaterialPartRole("eyebrow012") == MaterialPartRole::Brow);
+    for (const char* const Name :
+         {"Surface", "Chair", "Headlight", "Bodywork_Red", "Countertops", "brown_planks_09", "signal_flashlight"}) {
+        CAPTURE(Name);
+        CHECK(cooker::InferMaterialPartRole(Name) == MaterialPartRole::None);
+    }
 
     for (const core::Vec3& Direction :
          {core::Vec3{0.0f, 1.0f, 0.0f},
