@@ -266,10 +266,7 @@ void RestoreSavedEntity(
         Entry.Components,
         FastRestart ? core::FieldFilter::All : core::FieldFilter::Saved
     ));
-    if (!FastRestart) {
-        return;
-    }
-    if (auto* const Name = TargetWorld.TryGet<world::NameComponent>(Entity)) {
+    if (auto* const Name = TargetWorld.TryGet<world::NameComponent>(Entity); FastRestart && Name != nullptr) {
         Name->Name = Entry.Name;
     }
     LogFailure(TargetWorld.RestoreEngineStateJson(RuntimeWrite, Entity, Entry.EngineState));
