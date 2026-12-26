@@ -205,3 +205,29 @@ TEST_CASE("The light of a sky follows a moving sun and ends where a fresh start 
         Fresh.Shutdown();
     }
 }
+
+TEST_CASE("The light of a sky follows a sun that jumps in the same frame", "[render][sky]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    constexpr f32 NoonDeg = 60.0f;
+    constexpr f32 EveningDeg = 5.0f;
+    for (const bool HasAtmosphere : {false, true}) {
+        INFO("atmosphere " << HasAtmosphere);
+        runtime::Runtime Engine;
+        if (!StartEngine(Engine, "plana-sky-jumping-sun")) {
+            PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping jumping sun test");
+        }
+        const world::EntityId Sun = SpawnView(Engine, HasAtmosphere, 14.0f, NoonDeg);
+        const render::ImageRgba8 Noon = DrawFrame(Engine);
+        TurnSun(Engine, Sun, EveningDeg);
+        const render::ImageRgba8 Evening = DrawFrame(Engine);
+        Engine.Shutdown();
+
+        runtime::Runtime Fresh;
+        REQUIRE(StartEngine(Fresh, "plana-sky-evening"));
+        SpawnView(Fresh, HasAtmosphere, 14.0f, EveningDeg);
+        const render::ImageRgba8 Expected = DrawFrame(Fresh);
+        CHECK(test::MeanAbsoluteDifference(Evening, Expected) < 0.0005);
+        CHECK(test::MeanAbsoluteDifference(Noon, Expected) > 0.005);
+        Fresh.Shutdown();
+    }
+}

@@ -51,11 +51,15 @@ bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
         A.SampleCount == B.SampleCount && A.CubeSizes == B.CubeSizes;
 }
 
-// A sky that was replaced or set up anew. What moves by itself, such as the sun, is not.
+// Cosine of 10 degrees. A sun that travels a day in minutes stays below it during a refresh, a cut to another time of
+// day does not.
+constexpr f32 SunJumpCos = 0.985f;
+
+// A sky that was replaced, set up anew or put to another time of day. What moves gradually is not.
 bool IsAnotherSky(const IblBakeInputs& A, const IblBakeInputs& B) {
-    return A.SkyTextureBindless != B.SkyTextureBindless || A.SkyYawRadians != B.SkyYawRadians ||
-        A.SkyAtmosphere.has_value() != B.SkyAtmosphere.has_value() || A.SampleCount != B.SampleCount ||
-        A.CubeSizes != B.CubeSizes;
+    return glm::dot(A.SunDirection, B.SunDirection) < SunJumpCos || A.SkyTextureBindless != B.SkyTextureBindless ||
+        A.SkyYawRadians != B.SkyYawRadians || A.SkyAtmosphere.has_value() != B.SkyAtmosphere.has_value() ||
+        A.SampleCount != B.SampleCount || A.CubeSizes != B.CubeSizes;
 }
 
 rhi::TextureDescription SkyTableDescription(u32 Width, u32 Height, const char* DebugName) {
