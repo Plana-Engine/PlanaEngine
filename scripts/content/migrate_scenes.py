@@ -33,8 +33,23 @@ BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 # {component: {old JSON key: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {}
 
+REMOVED_COMPONENTS = (
+    "CrouchPose",
+    "FootLock",
+    "FootPlacement",
+    "LandingAbsorption",
+    "LocomotionLean",
+    "StrideWarping",
+)
+
 # {component: {JSON key: {old enum value: new value}}}
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {}
+
+
+def drop_removed_components(scene: dict) -> None:
+    for entity in scene.get("entities", []):
+        for component in REMOVED_COMPONENTS:
+            entity.get("components", {}).pop(component, None)
 
 
 def rename_fields(scene: dict) -> None:
@@ -136,6 +151,7 @@ def contents_of(path: Path) -> list[tuple[Path, str]]:
 
 STEPS = [
     check_schema_version,
+    drop_removed_components,
     rename_fields,
     rename_values,
 ]

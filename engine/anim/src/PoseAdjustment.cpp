@@ -3,6 +3,7 @@
 #include <span>
 
 #include "AnimationEvaluation.h"
+#include "plana/anim/FootPlacement.h"
 #include "plana/core/StringId.h"
 
 namespace plana::anim {
@@ -101,7 +102,7 @@ void HoldHipsOverRoot(EvaluationWorkItem& Item, std::optional<f32> ClipStartYawR
         return;
     }
     const core::Vec3 Current = ExtractHipsTranslationFromPose(Skeleton, static_cast<i32>(Hips), Pose);
-    const core::Vec3 Bind = ExtractHipsBindModelPosition(Skeleton, Hips);
+    const core::Vec3 Bind = BindModelPosition(Skeleton, Hips);
     const core::Vec3 ToBind{Bind.x - Current.x, 0.0f, Bind.z - Current.z};
     Pose[Hips].Translation += ModelDeltaToJointLocalDelta(Skeleton, Hips, Pose, ToBind);
 
@@ -209,6 +210,46 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
 
 namespace {
 
+constexpr f32 GroundHalfLifeSec = 0.04f;
+constexpr f32 MaxSlopeProbeSpeedMps = 3.6f;
+constexpr f32 StraightLegRatio = 0.975f;
+constexpr f32 HighestPelvisM = 0.25f;
+constexpr f32 LowestPelvisM = -(FootPlacementParams{}.MaxPelvisDropM + 0.17f);
+constexpr f32 PelvisHalfLifeSec = 0.06f;
+constexpr f32 PelvisRiseHalfLifeSec = 0.12f;
+
+// The lowest a clip brings the ankle while the foot rolls over the ball.
+f32 LowestAnkleHeightM(const EvaluationWorkItem& Item) noexcept {
+    return std::max(0.0f, Item.State->Joints.AnkleHeightM * 0.6f);
+}
+
+FootLockParams FootLockParamsOf(const CachedHumanoidJoints& Joints) noexcept {
+    constexpr f32 ContactMarginM = 0.035f;
+    return FootLockParams{
+        .BallContactHeightM = Joints.BallHeightM + ContactMarginM,
+        .ContactHeightM = Joints.AnkleHeightM + ContactMarginM,
+    };
+}
+
+// The hips sink as deep as suits the mannequin's legs, scaled to the character's.
+f32 LegScale(const CachedHumanoidJoints& Joints) noexcept {
+    constexpr f32 MannequinLegLengthM = 0.793f;
+    return Joints.LegLengthM / MannequinLegLengthM;
+}
+
+CrouchPoseParams CrouchPoseParamsOf(const CachedHumanoidJoints& Joints) noexcept {
+    CrouchPoseParams Crouch;
+    Crouch.HipsDropM *= LegScale(Joints);
+    Crouch.HipsBackM *= LegScale(Joints);
+    return Crouch;
+}
+
+LandingAbsorptionParams LandingAbsorptionParamsOf(const CachedHumanoidJoints& Joints) noexcept {
+    LandingAbsorptionParams Landing;
+    Landing.MaxDropM *= LegScale(Joints);
+    return Landing;
+}
+
 LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) noexcept {
     return LocomotionJointIndices{
         .Hips = Joints.Hips,
@@ -242,6 +283,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
         .UsesClipContacts = Item.Carried->PoseOutput.UsesClipContacts,
         .ClipContacts = Item.Carried->PoseOutput.ClipContacts,
         .PoseJumpCount = Item.Carried->PoseOutput.PoseJumpCount,
+        .PlaysRecordedGait = Item.Carried->PoseOutput.PlaysRecordedGait,
     };
 }
 
@@ -250,34 +292,20 @@ void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMp
     const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
     core::Vec3 AccelerationMps2{0.0f};
     TrackLocomotionVelocity(Frame, Run.Locomotion, OutVelocityMps, AccelerationMps2);
-    if (Item.Lean != nullptr && Item.Lean->Enabled) {
-        LocomotionLeanComponent Lean = *Item.Lean;
-        if (Run.PoseOutput.CapturedTurnLean) {
-            Lean.BodyFraction = 0.0f;
-        }
-        ApplyLocomotionLean(
-            *Item.Skeleton,
-            ToLocomotionJoints(Item.State->Joints),
-            Lean,
-            Frame,
-            OutVelocityMps,
-            AccelerationMps2,
-            Run.Locomotion,
-            Item.MeshRun->LocalPoses
-        );
-    } else {
-        Run.Locomotion.LeanRad = core::Vec2{0.0f, 0.0f};
-        Run.Locomotion.ClimbVelocityMps = core::Vec3{0.0f};
-        Run.Locomotion.LeanVelocityPerSec = core::Vec2{0.0f, 0.0f};
-    }
+    ApplyLocomotionLean(
+        *Item.Skeleton,
+        ToLocomotionJoints(Item.State->Joints),
+        LocomotionLeanParams{},
+        Frame,
+        OutVelocityMps,
+        AccelerationMps2,
+        Run.Locomotion,
+        Item.MeshRun->LocalPoses
+    );
 }
 
 void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    if (Item.StrideWarping == nullptr || !Item.StrideWarping->Enabled) {
-        Run.Locomotion.StrideRatio = 1.0f;
-        return;
-    }
     core::Vec2 ClipDirection = Run.PoseOutput.ClipDirection;
     if (ClipDirection == core::Vec2{0.0f, 0.0f}) {
         const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
@@ -287,45 +315,34 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
     ApplyStrideWarping(
         *Item.Skeleton,
         ToLocomotionJoints(Item.State->Joints),
-        *Item.StrideWarping,
+        StrideWarpingParams{},
         MakeLocomotionFrame(Item),
         VelocityMps,
         ClipDirection * Run.PoseOutput.ClipSpeedMps,
         Run.Locomotion,
         Item.MeshRun->LocalPoses,
-        Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices
+        Item.MeshRun->ModelSpaceMatrices
     );
 }
 
 bool HasFootPlacement(const EvaluationWorkItem& Item) {
-    return Item.FootComponent != nullptr && Item.FootRun != nullptr && Item.FootRun->Active &&
-        Item.FootRun->Weight > 1e-3f;
+    return Item.FootRun != nullptr && Item.FootRun->Active && Item.FootRun->Weight > 1e-3f;
 }
 
 void ApplyFootLockStep(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    if (Item.FootLock == nullptr || !Item.FootLock->Enabled) {
-        Run.Locomotion.LeftFoot = FootLockFootState{};
-        Run.Locomotion.RightFoot = FootLockFootState{};
-        return;
-    }
     LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
     if (HasFootPlacement(Item) && Run.Locomotion.HasFootGround) {
-        const f32 SoleM = std::max(0.0f, Item.FootComponent->SoleHeightM);
-        for (usize Side = 0; Side < Frame.FootFloorM.size(); ++Side) {
-            Frame.FootFloorM[Side] = Run.Locomotion.FootGroundM[Side] - SoleM;
-        }
+        Frame.FootFloorM = Run.Locomotion.FootGroundM;
     }
     ApplyFootLock(
         *Item.Skeleton,
         ToLocomotionJoints(Item.State->Joints),
-        *Item.FootLock,
+        FootLockParamsOf(Item.State->Joints),
         Frame,
         Run.Locomotion,
         Item.MeshRun->LocalPoses,
-        Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices
+        Item.MeshRun->ModelSpaceMatrices
     );
 }
 
@@ -333,7 +350,7 @@ struct FootPlacementLeg {
     i32 Thigh = -1;
     i32 Calf = -1;
     i32 Foot = -1;
-    core::Vec3 TargetModel{0.0f};
+    f32 GroundM = 0.0f;
     core::Vec3 NormalModel = core::Axis::Up;
 };
 
@@ -345,12 +362,12 @@ std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item
         {.Thigh = Joints.LeftThigh,
          .Calf = Joints.LeftCalf,
          .Foot = Joints.LeftFoot,
-         .TargetModel = {Foot.LeftFootTargetModelM.x, GroundM[0], Foot.LeftFootTargetModelM.z},
+         .GroundM = GroundM[0],
          .NormalModel = Foot.LeftFootModelNormal},
         {.Thigh = Joints.RightThigh,
          .Calf = Joints.RightCalf,
          .Foot = Joints.RightFoot,
-         .TargetModel = {Foot.RightFootTargetModelM.x, GroundM[1], Foot.RightFootTargetModelM.z},
+         .GroundM = GroundM[1],
          .NormalModel = Foot.RightFootModelNormal},
     }};
 }
@@ -361,36 +378,34 @@ void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
         State.HasFootGround = false;
         return;
     }
-    const FootPlacementComponent& Settings = *Item.FootComponent;
-    const std::array<f32, 2> TargetM{
-        Item.FootRun->LeftFootTargetModelM.y,
-        Item.FootRun->RightFootTargetModelM.y,
+    const std::array<f32, 2> ProbedM{
+        Item.FootRun->LeftFootGroundModelM.y,
+        Item.FootRun->RightFootGroundModelM.y,
     };
     const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
     const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
-    for (usize Foot = 0; Foot < TargetM.size(); ++Foot) {
+    for (usize Foot = 0; Foot < ProbedM.size(); ++Foot) {
         if (!State.HasFootGround) {
-            State.FootGroundM[Foot] = TargetM[Foot];
+            State.FootGroundM[Foot] = ProbedM[Foot];
             State.FootGroundVelocityMps[Foot] = 0.0f;
         } else if (DeltaSec > 0.0f) {
-            core::Vec3 Offset{0.0f, State.FootGroundM[Foot] - RiseM - TargetM[Foot], 0.0f};
-            const f32 ProbeStepM = TargetM[Foot] + RiseM - State.FootProbeM[Foot];
-            if (std::abs(ProbeStepM) <= Settings.MaxSlopeProbeSpeedMps * DeltaSec) {
-                Offset.y += ProbeStepM * (1.0f - std::exp2(-DeltaSec / Settings.SlopeHalfLifeSec));
+            core::Vec3 Offset{0.0f, State.FootGroundM[Foot] - RiseM - ProbedM[Foot], 0.0f};
+            const f32 ProbeStepM = ProbedM[Foot] + RiseM - State.FootProbeM[Foot];
+            if (std::abs(ProbeStepM) <= MaxSlopeProbeSpeedMps * DeltaSec) {
+                Offset.y += ProbeStepM;
             }
             core::Vec3 Velocity{0.0f, State.FootGroundVelocityMps[Foot], 0.0f};
-            DecaySpring(Offset, Velocity, Settings.GroundHalfLifeSec, DeltaSec);
-            State.FootGroundM[Foot] = TargetM[Foot] + Offset.y;
+            DecaySpring(Offset, Velocity, GroundHalfLifeSec, DeltaSec);
+            State.FootGroundM[Foot] = ProbedM[Foot] + Offset.y;
             State.FootGroundVelocityMps[Foot] = Velocity.y;
         }
-        State.FootProbeM[Foot] = TargetM[Foot];
+        State.FootProbeM[Foot] = ProbedM[Foot];
     }
     State.HasFootGround = true;
 }
 
 f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     const std::vector<core::Mat4>& Model = Item.MeshRun->ModelSpaceMatrices;
-    const f32 SoleM = std::max(0.0f, Item.FootComponent->SoleHeightM);
     const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
     const f32 SpeedMps = std::hypot(Travel.x, Travel.z);
     f32 OffsetM = 0.0f;
@@ -402,9 +417,9 @@ f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& Velocit
         const core::Vec3 Calf{Model[static_cast<usize>(Leg.Calf)][3]};
         const core::Vec3 Foot{Model[static_cast<usize>(Leg.Foot)][3]};
         const f32 LengthM = glm::distance(Thigh, Calf) + glm::distance(Calf, Foot);
-        const f32 ReachM = std::max(LengthM * Item.FootComponent->StraightLegRatio, glm::distance(Thigh, Foot));
+        const f32 ReachM = std::max(LengthM * StraightLegRatio, glm::distance(Thigh, Foot));
         const f32 PlanarM = std::hypot(Foot.x - Thigh.x, Foot.z - Thigh.z);
-        const f32 AnkleM = Leg.TargetModel.y + std::max(0.0f, Foot.y - SoleM);
+        const f32 AnkleM = Leg.GroundM + std::max(LowestAnkleHeightM(Item), Foot.y);
         const f32 HighestThighM = AnkleM + std::sqrt(std::max(0.0f, ReachM * ReachM - PlanarM * PlanarM));
         const f32 BehindM = ((Thigh.x - Foot.x) * Travel.x + (Thigh.z - Foot.z) * Travel.z) / std::max(SpeedMps, 1e-3f);
         const f32 PushesOff = glm::smoothstep(0.0f, 0.25f, BehindM) * glm::smoothstep(0.2f, 1.0f, SpeedMps);
@@ -414,18 +429,15 @@ f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& Velocit
 }
 
 f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
-    const FootPlacementComponent* Foot = Item.FootComponent;
     const FootPlacementRuntimeComponent* FootRun = Item.FootRun;
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    if (Foot == nullptr || FootRun == nullptr) {
+    if (FootRun == nullptr) {
         Run.Locomotion.PelvisOffsetM = 0.0f;
         Run.Locomotion.PelvisOffsetVelocityMps = 0.0f;
         Run.Locomotion.PelvisReachM = 0.0f;
         return 0.0f;
     }
-    const f32 LowestM = -(Foot->MaxPelvisDropM + Foot->PelvisDropMarginM);
-    const f32 HighestM = Foot->MaxPelvisRaiseM;
-    f32 OffsetM = std::clamp(FootRun->PelvisHeightOffsetM, LowestM, HighestM);
+    f32 OffsetM = std::clamp(FootRun->PelvisHeightOffsetM, LowestPelvisM, HighestPelvisM);
     if (!HasFootPlacement(Item)) {
         Run.Locomotion.PelvisOffsetM = OffsetM;
         Run.Locomotion.PelvisOffsetVelocityMps = 0.0f;
@@ -433,18 +445,13 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
         return OffsetM;
     }
     if (OffsetM < -1e-4f) {
-        ComputeModelAndSkinningMatrices(
-            *Item.Skeleton,
-            Item.MeshRun->LocalPoses,
-            Item.MeshRun->ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices
-        );
+        ComputeModelMatrices(*Item.Skeleton, Item.MeshRun->LocalPoses, Item.MeshRun->ModelSpaceMatrices);
         OffsetM = std::max(OffsetM, PelvisReachOffsetM(Item, VelocityMps));
     }
     const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
     const f32 DeltaSec = Frame.DeltaSec;
     if (DeltaSec > 0.0f) {
-        const f32 Held = std::exp2(-DeltaSec / Foot->PelvisRiseHalfLifeSec);
+        const f32 Held = std::exp2(-DeltaSec / PelvisRiseHalfLifeSec);
         OffsetM = std::min(OffsetM, std::lerp(OffsetM, Run.Locomotion.PelvisReachM, Held));
         Run.Locomotion.PelvisReachM = OffsetM;
         const bool OnSteps = Frame.Grounded && !Run.Locomotion.Airborne;
@@ -452,8 +459,8 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
             OnSteps ? VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y)) : 0.0f;
         core::Vec3 Shown{0.0f, Run.Locomotion.PelvisOffsetM - RiseM, 0.0f};
         core::Vec3 Velocity{0.0f, Run.Locomotion.PelvisOffsetVelocityMps, 0.0f};
-        DampSpring(Shown, Velocity, core::Vec3{0.0f, OffsetM, 0.0f}, Foot->PelvisHalfLifeSec, DeltaSec);
-        Run.Locomotion.PelvisOffsetM = std::clamp(Shown.y, LowestM, HighestM);
+        DampSpring(Shown, Velocity, core::Vec3{0.0f, OffsetM, 0.0f}, PelvisHalfLifeSec, DeltaSec);
+        Run.Locomotion.PelvisOffsetM = std::clamp(Shown.y, LowestPelvisM, HighestPelvisM);
         Run.Locomotion.PelvisOffsetVelocityMps = Velocity.y;
     }
     return Run.Locomotion.PelvisOffsetM;
@@ -461,27 +468,21 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
 
 void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 PelvisOffsetM) {
     SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
-    const FootPlacementComponent& Foot = *Item.FootComponent;
-    if (Leg.Thigh < 0 || Leg.Calf < 0 || Leg.Foot < 0) {
+    if (Leg.Thigh < 0 || Leg.Calf < 0 || !IsValidJointIndex(Leg.Foot, Shown.ModelSpaceMatrices.size())) {
         return;
     }
-    core::Vec3 TargetPosition = Leg.TargetModel;
-    if (std::cmp_less(Leg.Foot, Shown.ModelSpaceMatrices.size())) {
-        const core::Vec4& AnimatedFoot = Shown.ModelSpaceMatrices[static_cast<usize>(Leg.Foot)][3];
-        const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - Foot.SoleHeightM);
-        TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
-    }
+    const core::Vec4& Animated = Shown.ModelSpaceMatrices[static_cast<usize>(Leg.Foot)][3];
+    const f32 AnkleHeightM = std::max(LowestAnkleHeightM(Item), Animated.y - PelvisOffsetM);
     SolveTwoBoneIk(
         *Item.Skeleton,
         Shown.LocalPoses,
         Shown.ModelSpaceMatrices,
-        Shown.SkinningMatrices,
         TwoBoneIkTarget{
             .Enabled = true,
             .RootJointIndex = Leg.Thigh,
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
-            .TargetModelPosition = TargetPosition,
+            .TargetModelPosition = {Animated.x, Leg.GroundM + AnkleHeightM, Animated.z},
             .KeepsPosedBend = true,
             .Weight = Item.FootRun->Weight,
             .AlignEndNormal = true,
@@ -496,6 +497,12 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+
+    if (!Item.CorrectsPose) {
+        ResetLocomotionAdjustment(Run.Locomotion);
+        ComputeModelMatrices(Skeleton, Item.MeshRun->LocalPoses, Item.MeshRun->ModelSpaceMatrices);
+        return;
+    }
 
     core::Vec3 VelocityMps{0.0f};
     ApplyLocomotionLeanStep(Item, VelocityMps);
@@ -512,37 +519,26 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
         );
     }
 
-    ComputeModelAndSkinningMatrices(
+    ComputeModelMatrices(Skeleton, Item.MeshRun->LocalPoses, Item.MeshRun->ModelSpaceMatrices);
+    ApplyCrouchPose(
         Skeleton,
+        ToLocomotionJoints(State.Joints),
+        CrouchPoseParamsOf(State.Joints),
+        MakeLocomotionFrame(Item),
+        Run.Locomotion,
         Item.MeshRun->LocalPoses,
-        Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices
+        Item.MeshRun->ModelSpaceMatrices
     );
-    if (Item.Crouch != nullptr && Item.Crouch->Enabled) {
-        ApplyCrouchPose(
-            Skeleton,
-            ToLocomotionJoints(State.Joints),
-            *Item.Crouch,
-            MakeLocomotionFrame(Item),
-            Run.Locomotion,
-            Item.MeshRun->LocalPoses,
-            Item.MeshRun->ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices
-        );
-    }
-    if (Item.Landing != nullptr && Item.Landing->Enabled) {
-        ApplyLandingAbsorption(
-            Skeleton,
-            ToLocomotionJoints(State.Joints),
-            *Item.Landing,
-            MakeLocomotionFrame(Item),
-            VelocityMps,
-            Run.Locomotion,
-            Item.MeshRun->LocalPoses,
-            Item.MeshRun->ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices
-        );
-    }
+    ApplyLandingAbsorption(
+        Skeleton,
+        ToLocomotionJoints(State.Joints),
+        LandingAbsorptionParamsOf(State.Joints),
+        MakeLocomotionFrame(Item),
+        VelocityMps,
+        Run.Locomotion,
+        Item.MeshRun->LocalPoses,
+        Item.MeshRun->ModelSpaceMatrices
+    );
     if (const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item); Frame.DeltaSec > 0.0f) {
         Run.Locomotion.Airborne = !Frame.Grounded;
     }
@@ -574,7 +570,6 @@ void LookAtTarget(EvaluationWorkItem& Item, const LookAtIkComponent& LookAt) {
         *Item.Skeleton,
         Item.MeshRun->LocalPoses,
         Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
         LookAtIkTarget{
             .Enabled = true,
             .UpperChestJointIndex = Joints.UpperChest,
@@ -613,7 +608,6 @@ void ReachWithArm(
         *Item.Skeleton,
         Item.MeshRun->LocalPoses,
         Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
         TwoBoneIkTarget{
             .Enabled = true,
             .RootJointIndex = Arm.Upper,
