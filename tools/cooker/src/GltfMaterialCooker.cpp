@@ -279,6 +279,7 @@ core::Result<void> GltfCookJob::LoadCookSidecar() {
     if (!std::filesystem::exists(SidecarPath, Ec)) {
         return {};
     }
+    Summary.CompanionFiles.push_back(PathToUtf8(SidecarPath));
     const core::Result<std::string> Text = platform::ReadFileText(SidecarPath);
     if (!Text) {
         return core::Fail(Text.error());
@@ -304,7 +305,9 @@ core::Result<void> GltfCookJob::CookSidecarTexture(
     const auto Key = std::make_pair(RelativeFile, static_cast<u8>(Semantic));
     auto Cooked = CookedSidecarTextureCache.find(Key);
     if (Cooked == CookedSidecarTextureCache.end()) {
-        const core::Result<DecodedImageRgba> Image = DecodeImageFile((BaseDirectory / RelativeFile).generic_string());
+        const std::string File = (BaseDirectory / RelativeFile).generic_string();
+        Summary.CompanionFiles.push_back(File);
+        const core::Result<DecodedImageRgba> Image = DecodeImageFile(File);
         if (!Image) {
             return core::Fail(Image.error().WithContext(std::format("sidecar texture '{}'", RelativeFile)));
         }
