@@ -83,6 +83,7 @@ core::Result<void> AddInterpolationSystems(world::SystemScheduler& Systems) {
         world::MakeSystem(
             {.Name = "runtime.record_tick_start_poses",
              .Stage = world::SystemStage::Input,
+             .After = {"water.move_seas"},
              .InPause = world::WhilePaused::RunsInAnyPause},
             &RecordTickStartPoses,
             RuntimeWrite

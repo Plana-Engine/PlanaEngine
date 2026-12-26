@@ -57,7 +57,8 @@ bool IsCookedGameFile(std::string_view ContentPath) {
     if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
         return false;
     }
-    if (ContentPath.ends_with(MaterialSuffix) || ContentPath.ends_with(core::WaterFlowFileSuffix)) {
+    if (ContentPath.ends_with(MaterialSuffix) || ContentPath.ends_with(core::WaterFlowFileSuffix) ||
+        ContentPath.ends_with(core::SeaShoreFileSuffix)) {
         return true;
     }
     const std::string Extension = LowerExtension(ContentPath);

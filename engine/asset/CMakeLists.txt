@@ -10,6 +10,7 @@ add_library(plana_asset STATIC
     src/HumanoidTypes.cpp
     src/MaterialRule.cpp
     src/MmdRig.cpp
+    src/SeaShoreMap.cpp
     src/WaterFlowMap.cpp
 )
 add_library(plana::asset ALIAS plana_asset)

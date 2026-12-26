@@ -1350,10 +1350,6 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     EvaluateBlendSpace2DWeights(Item.Graph->LocomotionSamples2D, QueryVelocity, Weights);
     SmoothBlendWeights(Item.Graph->BlendWeightHalfLifeSec, PlaybackDeltaSec, Run, Weights);
     State.LastBlendWeights2D = Weights;
-    State.LastBlendClips2D.reserve(Item.Graph->LocomotionSamples2D.size());
-    for (const BlendSpaceSample2D& Sample : Item.Graph->LocomotionSamples2D) {
-        State.LastBlendClips2D.push_back(Sample.ClipPath.GetPath());
-    }
 
     const core::Vec2 ClipVelocity = BlendedClipVelocity(Item, Weights);
     Run.PoseOutput.ClipSpeedMps = glm::length(ClipVelocity);

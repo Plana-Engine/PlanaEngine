@@ -1,8 +1,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -84,15 +82,14 @@ std::filesystem::path EditorSession::ImplState::ResolveProjectRegistryPath() con
 
 core::Result<core::Json> EditorSession::ImplState::ReadProjectRegistry() const {
     const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-    std::ifstream Stream(RegistryPath, std::ios::binary);
-    if (!Stream.is_open()) {
+    const core::Result<std::string> Text = platform::ReadFileText(RegistryPath);
+    if (!Text) {
         return core::Fail(
             core::ErrorCode::NotFound,
             Editor.Translate("editor.handoff.no_registry", {{"path", RegistryPath.string()}})
         );
     }
-    const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-    return core::Json::Parse(Text);
+    return core::Json::Parse(*Text);
 }
 
 std::vector<GameProjectScene> EditorSession::ImplState::ListOtherProjectScenes() const {

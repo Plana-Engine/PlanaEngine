@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "EditorShell.h"
+#include "EntityRows.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
@@ -50,7 +51,7 @@ constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
 }  // namespace
 
 std::string DescribeFileName(std::string_view Path) {
-    std::string_view Name = Path.substr(Path.rfind('/') + 1u);
+    std::string_view Name = FileName(Path);
     for (const std::string_view Suffix : {core::PrefabFileSuffix, SceneFileSuffix, core::ParticleEffectFileSuffix}) {
         if (Name.ends_with(Suffix)) {
             Name.remove_suffix(Suffix.size());

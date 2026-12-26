@@ -1,0 +1,29 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "driftwood",
+  "entities": [
+    {
+      "name": "Driftwood",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_height_m": 0.42,
+          "override_friction": 0.05,
+          "radius_m": 0.06,
+          "shape": "Cylinder"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.62, 0.5, 0.4, 1]
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/water_showcase/log.glb/mesh_0"
+        },
+        "RigidBody": {
+          "initial_angular_velocity_rad_per_sec": [0, 0.8, 0.4],
+          "mass_kg": 5.5
+        }
+      }
+    }
+  ]
+}

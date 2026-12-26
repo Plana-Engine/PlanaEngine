@@ -70,6 +70,8 @@ struct ShortcutInfo {
 // window, with the 3D view in it. It runs engine commands through the registry the agents also use.
 class EditorSession {
 public:
+    struct ImplState;
+
     EditorSession();
     ~EditorSession();
 
@@ -114,7 +116,6 @@ public:
     [[nodiscard]] bool IsAiChatConnected() const noexcept;
 
 private:
-    struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };
 

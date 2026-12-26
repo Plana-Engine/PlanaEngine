@@ -1,0 +1,12 @@
+Rocks, plants and wood are scans from Poly Haven, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/):
+
+https://polyhaven.com/a/rock_face_01
+https://polyhaven.com/a/rock_face_02
+https://polyhaven.com/a/rock_moss_set_01
+https://polyhaven.com/a/rock_moss_set_02
+https://polyhaven.com/a/fern_02
+https://polyhaven.com/a/shrub_02 (also the leaf shadows, canopy.glb)
+https://polyhaven.com/a/dead_quiver_trunk (log.glb)
+
+Placed, merged, simplified and given vertex colors for this level. The ground, the stream bed and the water meshes are
+made for this level.

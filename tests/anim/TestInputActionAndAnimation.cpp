@@ -25,6 +25,7 @@
 #include "plana/core/ScopeExit.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/Time.h"
@@ -819,7 +820,10 @@ TEST_CASE("Captured-rate linear keys are sampled on a curve; dense and sparse ke
     }
 }
 
-TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the stage before it", "[anim][lod]") {
+TEST_CASE(
+    "Animators that look small are posed every second tick; a stage waits for the stage before it",
+    "[anim][lod]"
+) {
     using namespace plana;
 
     plana::core::JobSystem Jobs;
@@ -829,13 +833,17 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    SECTION("distance throttling") {
+    SECTION("small on screen") {
         world::World World;
         anim::AnimationEngine Animation;
         Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
-        for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
-            const world::EntityId Npc = World.Spawn("ThrottledNpc");
+        const world::EntityId Camera = World.Spawn("Camera");
+        World.AddOrReplace<world::TransformComponent>(Camera);
+        World.AddOrReplace<world::CameraComponent>(Camera);
+        World.AddOrReplace<world::ProjectionComponent>(Camera);
+        const auto SpawnNpc = [&World](f64 DistanceM) {
+            const world::EntityId Npc = World.Spawn("Npc");
             World.AddOrReplace<world::TransformComponent>(
                 Npc,
                 world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, DistanceM}}
@@ -846,16 +854,24 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
             World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc).Graph =
                 core::AnimationGraphPath(test::BlendSpaceGraph);
-        }
+            return Npc;
+        };
+        SpawnNpc(30.0);
+        const world::EntityId Small = SpawnNpc(60.0);
+        world::UpdateActiveCamera(World);
+        World.SyncTransforms();
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
 
-        u32 ThrottledSum = 0;
-        for (i32 Tick = 0; Tick < 4; ++Tick) {
-            test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-            ThrottledSum += Animation.Inspect(World)["last_throttled_entities"].AsU32().value_or(99u);
-        }
-        CHECK(ThrottledSum == 5u);
+        const auto CountHeldIn4Ticks = [&] {
+            u32 Held = 0;
+            for (i32 Tick = 0; Tick < 4; ++Tick) {
+                test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+                Held += Animation.Inspect(World)["last_throttled_entities"].AsU32().value_or(99u);
+            }
+            return Held;
+        };
+        CHECK(CountHeldIn4Ticks() == 2u);
         CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
 
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
@@ -868,6 +884,23 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         CHECK(Animation.Inspect(World)["steps_executed"] == 0ULL);
         REQUIRE(World.RestoreSnapshot(*AfterFiveSteps));
         CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+
+        const auto SetProjection = [&World, Camera](const world::ProjectionComponent& Projection) {
+            World.AddOrReplace<world::ProjectionComponent>(Camera, Projection);
+        };
+        SetProjection({.FovYDeg = core::Degrees{20.0f}});
+        CHECK(CountHeldIn4Ticks() == 0u);
+        SetProjection({.Kind = world::ProjectionKind::Orthographic, .OrthographicHeightM = 100.0f});
+        CHECK(CountHeldIn4Ticks() == 4u);
+        SetProjection({.Kind = world::ProjectionKind::Orthographic, .OrthographicHeightM = 10.0f});
+        CHECK(CountHeldIn4Ticks() == 0u);
+        SetProjection({});
+        CHECK(CountHeldIn4Ticks() == 2u);
+
+        const world::EntityId Held = World.Spawn("Held");
+        World.AddOrReplace<world::ChildOfComponent>(Held, world::ChildOfComponent{.Parent = World.MakeRef(Small)});
+        World.AddOrReplace<world::BoneSocketComponent>(Held).SocketName = "RightHand"_id;
+        CHECK(CountHeldIn4Ticks() == 0u);
     }
 
     SECTION("stage order") {
