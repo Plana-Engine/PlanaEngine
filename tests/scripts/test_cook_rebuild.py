@@ -109,7 +109,9 @@ class CookRebuild(unittest.TestCase):
         self.write("content/materials/middle.material.json", '{"parent": "base.material.json"}')
         self.write("content/materials/child.material.json", '{"parent": "middle.material.json"}')
         self.write("content/materials/other.material.json", '{"roughness": 0.25}')
-        subprocess.run(["cmake", "-G", "Ninja", "-S", self.root, "-B", self.root / "build"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(
+            ["cmake", "-G", "Ninja", "-S", self.root, "-B", self.root / "build"], check=True, stdout=subprocess.DEVNULL
+        )
         self.all_assets = self.build()
 
     def write(self, name: str, content: str | bytes) -> None:
