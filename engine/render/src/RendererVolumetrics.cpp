@@ -63,7 +63,8 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
     const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
     const RenderWeatherSettings& Air = ActiveScene.Weather;
     const f32 WeatherDensityPerM = Air.GetAirDensityPerM();
-    if ((!Fog.Enabled && WeatherDensityPerM <= 0.0f) || Camera.Orthographic || IsRawVisualizationMode(ActiveScene.PostProcess.VisualizationMode)) {
+    if ((!Fog.Enabled && WeatherDensityPerM <= 0.0f) || Camera.Orthographic ||
+        IsRawVisualizationMode(ActiveScene.PostProcess.VisualizationMode)) {
         VolumetricFog.FogHistoryValid = false;
         return true;
     }
@@ -115,8 +116,10 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         HistoryValid ? Fog.TemporalBlend : 0.0f,
         HistoryValid ? 1.0f : 0.0f,
     };
-    VolumetricFog.CpuFogParams.AmbientAndJitter =
-        core::Vec4{Fog.AmbientRadianceNits * ActiveScene.Environment.GetDaylightBelowClouds(), (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f};
+    VolumetricFog.CpuFogParams.AmbientAndJitter = core::Vec4{
+        Fog.AmbientRadianceNits * ActiveScene.Environment.GetDaylightBelowClouds(),
+        (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f
+    };
     if (WeatherDensityPerM > 0.0f) {
         const f32 DustShare = Air.DustDensityPerM / WeatherDensityPerM;
         VolumetricFog.CpuFogParams.WeatherAlbedoAndDensity =

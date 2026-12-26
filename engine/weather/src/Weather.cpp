@@ -86,37 +86,37 @@ void ChangeLightning(const UpdateWorld& World, world::EntityId Entity, WeatherRu
 void UpdateWeather(UpdateWorld& World) {
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     const WeatherTuningParams& Tuning = World.GetResource<WeatherTuningParams>();
-    World.Each<WeatherComponent, WeatherRuntimeComponent>([&](world::EntityId Entity,
-                                                              const WeatherComponent& Wanted,
-                                                              WeatherRuntimeComponent& Weather) {
-        const WeatherConditions& Target = Tuning.Of(Wanted.Kind);
-        const bool KindChanged = Weather.ChangingTo != Wanted.Kind;
-        if (!Weather.Started || (KindChanged && Time.IsPausedByTools())) {
-            Settle(Weather, Target);
-            Weather.Started = true;
-            Weather.ChangingTo = Wanted.Kind;
-            Weather.ChangeElapsedSec = Wanted.ChangeSec;
-        } else if (KindChanged) {
-            Weather.ChangedFrom = Weather.Now;
-            Weather.ChangingTo = Wanted.Kind;
-            Weather.ChangeElapsedSec = 0.0f;
-        }
-        const f32 DeltaSec = Time.DeltaSec;
-        Weather.ChangeElapsedSec = std::min(Weather.ChangeElapsedSec + DeltaSec, Wanted.ChangeSec);
-        const f32 Share = Wanted.ChangeSec > 0.0f ? Weather.ChangeElapsedSec / Wanted.ChangeSec : 1.0f;
-        Weather.Now = Blend(Weather.ChangedFrom, Target, glm::smoothstep(0.0f, 1.0f, Share));
+    World.Each<WeatherComponent, WeatherRuntimeComponent>(
+        [&](world::EntityId Entity, const WeatherComponent& Wanted, WeatherRuntimeComponent& Weather) {
+            const WeatherConditions& Target = Tuning.Of(Wanted.Kind);
+            const bool KindChanged = Weather.ChangingTo != Wanted.Kind;
+            if (!Weather.Started || (KindChanged && Time.IsPausedByTools())) {
+                Settle(Weather, Target);
+                Weather.Started = true;
+                Weather.ChangingTo = Wanted.Kind;
+                Weather.ChangeElapsedSec = Wanted.ChangeSec;
+            } else if (KindChanged) {
+                Weather.ChangedFrom = Weather.Now;
+                Weather.ChangingTo = Wanted.Kind;
+                Weather.ChangeElapsedSec = 0.0f;
+            }
+            const f32 DeltaSec = Time.DeltaSec;
+            Weather.ChangeElapsedSec = std::min(Weather.ChangeElapsedSec + DeltaSec, Wanted.ChangeSec);
+            const f32 Share = Wanted.ChangeSec > 0.0f ? Weather.ChangeElapsedSec / Wanted.ChangeSec : 1.0f;
+            Weather.Now = Blend(Weather.ChangedFrom, Target, glm::smoothstep(0.0f, 1.0f, Share));
 
-        Weather.WindVelocityMps = core::Axis::Forward * Weather.Now.WindSpeedMps;
-        Weather.RainVelocityMps = Weather.WindVelocityMps - (core::Axis::Up * RainFallSpeedMps);
-        Weather.SnowVelocityMps = Weather.WindVelocityMps - (core::Axis::Up * SnowFallSpeedMps);
-        if (DeltaSec > 0.0f) {
-            Travel(Weather.RainTravelM, Weather.RainVelocityMps, DeltaSec);
-            Travel(Weather.SnowTravelM, Weather.SnowVelocityMps, DeltaSec);
-            Travel(Weather.AirTravelM, Weather.WindVelocityMps, DeltaSec);
-            ChangeGround(Weather, Tuning, DeltaSec);
-            ChangeLightning(World, Entity, Weather, DeltaSec);
+            Weather.WindVelocityMps = core::Axis::Forward * Weather.Now.WindSpeedMps;
+            Weather.RainVelocityMps = Weather.WindVelocityMps - (core::Axis::Up * RainFallSpeedMps);
+            Weather.SnowVelocityMps = Weather.WindVelocityMps - (core::Axis::Up * SnowFallSpeedMps);
+            if (DeltaSec > 0.0f) {
+                Travel(Weather.RainTravelM, Weather.RainVelocityMps, DeltaSec);
+                Travel(Weather.SnowTravelM, Weather.SnowVelocityMps, DeltaSec);
+                Travel(Weather.AirTravelM, Weather.WindVelocityMps, DeltaSec);
+                ChangeGround(Weather, Tuning, DeltaSec);
+                ChangeLightning(World, Entity, Weather, DeltaSec);
+            }
         }
-    });
+    );
 }
 
 }  // namespace

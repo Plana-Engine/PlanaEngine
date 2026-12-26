@@ -382,6 +382,7 @@ struct FieldCodec<ValueType> {
 
     [[nodiscard]] static Json ToJson(const ValueType& Value, FieldFilter Filter);
     [[nodiscard]] static Result<ValueType> FromJson(const Json& Value);
+    [[nodiscard]] static Result<void> MergeInto(ValueType& Target, const Json& Value);
     [[nodiscard]] static Json Schema();
 };
 
@@ -657,13 +658,13 @@ public:
         return *this;
     }
 
-    // Writing a field replaces its whole value. A name map marked with this keeps the entries the written value leaves
-    // out, so a tuning file can name only what it changes from the engine's defaults.
+    // Writing a field replaces its whole value. A name map or an object marked with this keeps the entries the written
+    // value leaves out, so a tuning file can name only what it changes from the engine's defaults.
     TypeBuilder& KeepsUnnamedEntries() {
         FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
             static_cast<bool>(Last.MergeJson),
-            "{}.{}: KeepsUnnamedEntries() needs a name map field",
+            "{}.{}: KeepsUnnamedEntries() needs a name map or an object with fields",
             Descriptor.Name,
             Last.CppName
         );
@@ -829,6 +830,16 @@ Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
         return Fail(std::move(Present).error());
     }
     return std::move(Parsed);
+}
+
+template <ReflectedType ValueType>
+Result<void> FieldCodec<ValueType>::MergeInto(ValueType& Target, const Json& Value) {
+    ValueType Merged = Target;
+    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Merged, Value, FieldFilter::All); !Written) {
+        return Fail(std::move(Written).error());
+    }
+    Target = std::move(Merged);
+    return {};
 }
 
 template <ReflectedType ValueType>

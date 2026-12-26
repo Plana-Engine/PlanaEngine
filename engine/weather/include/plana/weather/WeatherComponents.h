@@ -42,6 +42,8 @@ struct WeatherConditions {
     f32 DustDensityPerM = 0.0f;
     f32 WindSpeedMps = 0.0f;
     f32 LightningsPerSec = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 [[nodiscard]] WeatherConditions Blend(const WeatherConditions& From, const WeatherConditions& To, f32 Share) noexcept;
