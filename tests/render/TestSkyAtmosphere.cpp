@@ -126,6 +126,52 @@ TEST_CASE("The air dims and reddens the light of a low sun and hides a sun below
     }
 }
 
+TEST_CASE("The colors of a painted sky blend with the height of the sun", "[render][sky]") {
+    render_extract::SkyColorsComponent Colors;
+    CHECK(Colors.AtSunHeight(core::Degrees{12.0f}) == render::RenderSkyColorFactors{});
+    Colors.HighSun.Zenith = {1.0f, 1.0f, 3.0f};
+    Colors.LowSun.Zenith = {2.0f, 1.0f, 1.0f};
+    Colors.SetSun.Zenith = {1.0f, 0.5f, 1.0f};
+    const auto ZenithAt = [&Colors](f32 ElevationDeg) {
+        return Colors.AtSunHeight(core::Degrees{ElevationDeg}).Zenith;
+    };
+    CHECK(ZenithAt(90.0f) == Colors.HighSun.Zenith);
+    CHECK(ZenithAt(3.0f) == Colors.LowSun.Zenith);
+    CHECK(ZenithAt(-40.0f) == Colors.SetSun.Zenith);
+    core::Vec3 Previous = ZenithAt(-10.0f);
+    for (f32 ElevationDeg = -9.9f; ElevationDeg < 35.0f; ElevationDeg += 0.1f) {
+        const core::Vec3 Now = ZenithAt(ElevationDeg);
+        CHECK(glm::length(Now - Previous) < 0.05f);
+        Previous = Now;
+    }
+}
+
+TEST_CASE("A painted sky keeps its natural colors at 1 and turns blue with a blue factor", "[render][sky]") {
+    runtime::Runtime Engine;
+    if (!StartEngine(Engine, "plana-sky-colors")) {
+        PLANA_TEST_GPU_UNAVAILABLE("offscreen rendering unavailable");
+    }
+    const world::EntityId Sun = SpawnView(Engine, true, 14.0f, 60.0f);
+    const render::ImageRgba8 Natural = DrawFrame(Engine);
+    const auto DrawWith = [&](const render_extract::SkyColorsComponent& Colors) {
+        Engine.GetWorld().AddOrReplace<render_extract::SkyColorsComponent>(Sun, Colors);
+        for (u32 Frame = 0; Frame < 10u; ++Frame) {
+            StepFrame(Engine);
+        }
+        return DrawFrame(Engine);
+    };
+    CHECK(test::MeanAbsoluteDifference(DrawWith({}), Natural) < 0.0005);
+    render_extract::SkyColorsComponent Blue;
+    Blue.HighSun.Zenith = {0.5f, 0.7f, 1.0f};
+    Blue.HighSun.Horizon = {0.5f, 0.7f, 1.0f};
+    const render::ImageRgba8 Painted = DrawWith(Blue);
+    const std::array<i32, 3> Before = PixelAt(Natural, Natural.Width / 2u, 8u);
+    const std::array<i32, 3> After = PixelAt(Painted, Painted.Width / 2u, 8u);
+    CHECK(After[0] < Before[0] - 10);
+    CHECK(After[2] - After[0] > Before[2] - Before[0]);
+    Engine.Shutdown();
+}
+
 TEST_CASE("A sky with an atmosphere is blue at noon, red at sunset and dark at night", "[render][sky]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;

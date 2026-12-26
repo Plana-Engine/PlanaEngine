@@ -1137,6 +1137,62 @@ const core::TypeDescriptor& SkyAtmosphereComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SkyColorsComponent::DescribeType() {
+    using Self = SkyColorsComponent;
+    using Factors = render::RenderSkyColorFactors;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
+            "Gives the sky of SkyAtmosphere a painted look: its colors are multiplied by these factors, and 1 leaves "
+            "them as in nature. HighSun holds from 30 degrees above the horizon, LowSun at 3 degrees and SetSun from "
+            "6 degrees below it; between them the factors blend. The light on the ground and on the clouds follows."
+        )
+            .Requires<SkyAtmosphereComponent>()
+            .MarkRootOnly()
+            .Field("HighSun.Zenith", &Self::HighSun, &Factors::Zenith)
+            .Range(0.0, 8.0)
+            .Field("HighSun.Horizon", &Self::HighSun, &Factors::Horizon)
+            .Range(0.0, 8.0)
+            .Field("HighSun.TowardSun", &Self::HighSun, &Factors::TowardSun)
+            .Range(0.0, 8.0)
+            .Field("HighSun.Sunlight", &Self::HighSun, &Factors::Sunlight)
+            .Range(0.0, 8.0)
+            .Field("LowSun.Zenith", &Self::LowSun, &Factors::Zenith)
+            .Range(0.0, 8.0)
+            .Field("LowSun.Horizon", &Self::LowSun, &Factors::Horizon)
+            .Range(0.0, 8.0)
+            .Field("LowSun.TowardSun", &Self::LowSun, &Factors::TowardSun)
+            .Range(0.0, 8.0)
+            .Field("LowSun.Sunlight", &Self::LowSun, &Factors::Sunlight)
+            .Range(0.0, 8.0)
+            .Field("SetSun.Zenith", &Self::SetSun, &Factors::Zenith)
+            .Range(0.0, 8.0)
+            .Field("SetSun.Horizon", &Self::SetSun, &Factors::Horizon)
+            .Range(0.0, 8.0)
+            .Field("SetSun.TowardSun", &Self::SetSun, &Factors::TowardSun)
+            .Range(0.0, 8.0)
+            .Field("SetSun.Sunlight", &Self::SetSun, &Factors::Sunlight)
+            .Range(0.0, 8.0)
+            .Build();
+    return Descriptor;
+}
+
+render::RenderSkyColorFactors SkyColorsComponent::AtSunHeight(core::Degrees Elevation) const noexcept {
+    constexpr f32 HighDeg = 30.0f;
+    constexpr f32 LowDeg = 3.0f;
+    constexpr f32 SetDeg = -6.0f;
+    const bool AboveLow = Elevation.Value > LowDeg;
+    const render::RenderSkyColorFactors& From = AboveLow ? LowSun : SetSun;
+    const render::RenderSkyColorFactors& To = AboveLow ? HighSun : LowSun;
+    const f32 Share =
+        AboveLow ? glm::smoothstep(LowDeg, HighDeg, Elevation.Value) : glm::smoothstep(SetDeg, LowDeg, Elevation.Value);
+    return {
+        .Zenith = glm::mix(From.Zenith, To.Zenith, Share),
+        .Horizon = glm::mix(From.Horizon, To.Horizon, Share),
+        .TowardSun = glm::mix(From.TowardSun, To.TowardSun, Share),
+        .Sunlight = glm::mix(From.Sunlight, To.Sunlight, Share),
+    };
+}
+
 render::RenderVolumetricSettings FogComponent::ToRenderSettings() const {
     render::RenderVolumetricSettings Settings = Fog;
     Settings.Enabled = Fog.Enabled && (Fog.DensityPerM > 0.0f || Fog.HeightDensityPerM > 0.0f);

@@ -284,6 +284,7 @@ struct IblBakeInputs {
     u32 SampleCount = 0;
     std::optional<RenderSkyAtmosphereSettings> SkyAtmosphere;
     f32 CameraRadiusKm = 0.0f;
+    GpuClouds Clouds;
     SkyCubeSizes CubeSizes{};
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
@@ -313,6 +314,8 @@ struct IblState {
     SampledTexture SkyMultiScattering;
     SampledTexture SkyTable;
     SampledTexture AirTable;
+    // Exists from the first scene with clouds on.
+    SampledTexture CloudNoise;
     // The camera's distance from the planet's center that the tables were drawn for. None without an atmosphere.
     std::optional<f32> TablesRadiusKm;
     bool BrdfLutBaked = false;

@@ -60,6 +60,17 @@ static const u32 AirTableWidth = 32u;
 static const u32 AirTableHeight = 48u;
 static const u32 AirTableSlices = 32u;
 static const f32 AirTableReachKm = 32.0f;
+// The high clouds are flat: a repeating pattern on a shell around the planet.
+static const f32 CloudHeightKm = 8.0f;
+static const f32 CloudTileKm = 36.0f;
+static const u32 CloudNoiseDimension = 512u;
+static const u32 CloudNoiseMips = 6u;
+// Clouds that stand near the horizon, drawn from one texture that goes around the camera a few times.
+static const f32 CloudTowerDistanceKm = 26.0f;
+static const f32 CloudTowerHeightKm = 9.0f;
+static const u32 CloudTowerRepeats = 2u;
+static const u32 CloudTowersWidth = 4096u;
+static const u32 CloudTowersHeight = 512u;
 
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
@@ -162,6 +173,20 @@ struct GpuInstanceData {
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct GpuClouds {
+    // The sunlight that reaches the high clouds, the feet and the tops of the towers, per unit of light above the
+    // atmosphere. The tops still glow after the sun has set for the feet.
+    Vec3 SunOnLayer = {0.0f, 0.0f, 0.0f};
+    f32 Cover = 0.0f;
+    Vec3 SunOnTowerFeet = {0.0f, 0.0f, 0.0f};
+    u32 TowersBindless = InvalidBindlessIndex;
+    Vec3 SunOnTowerTops = {0.0f, 0.0f, 0.0f};
+    u32 AirTableBindless = InvalidBindlessIndex;
+    // Where the camera is in the pattern, from 0 to 1.
+    Vec2 PatternOffset = {0.0f, 0.0f};
+    u32 NoiseBindless = InvalidBindlessIndex;
 };
 
 struct GpuSceneGlobals {
@@ -292,6 +317,7 @@ struct GpuSceneGlobals {
     u32 SkyTableBindless = InvalidBindlessIndex;
     u32 AirTableBindless = InvalidBindlessIndex;
     f32 CameraRadiusKm = GroundRadiusKm;
+    GpuClouds Clouds;
     u32 PanelSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
@@ -484,7 +510,19 @@ struct SkyAtmospherePushConstants {
     u32 MultiScatteringBindless = InvalidBindlessIndex;
     u32 SkyTableBindless = InvalidBindlessIndex;
     u32 AirTableBindless = InvalidBindlessIndex;
+    u32 NoiseOctaves = 0;
+    Vec4 ZenithFactor = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 HorizonFactor = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 TowardSunFactor = {1.0f, 1.0f, 1.0f, 0.0f};
+};
+
+struct SkyCubePushConstants {
+    Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
+    f32 CameraRadiusKm = GroundRadiusKm;
+    u32 SkyTableBindless = InvalidBindlessIndex;
     u32 FaceIndex = 0;
+    u32 Reserved0 = 0;
+    GpuClouds Clouds;
 };
 
 struct SkyboxPushConstants {

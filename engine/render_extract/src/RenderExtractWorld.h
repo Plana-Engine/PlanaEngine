@@ -46,6 +46,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::EnvironmentComponent,
         FogComponent,
         SkyAtmosphereComponent,
+        SkyColorsComponent,
         ToonComponent,
         world::PointLightComponent,
         world::SpotLightComponent,

@@ -53,9 +53,20 @@ enum class VisualizationMode : u32 {
     ScreenReflections = interop::VisualizationModeScreenReflections,
 };
 
+// What the colors of the sky and the sunlight are multiplied by, for a painted look. 1 leaves them as in nature.
+struct RenderSkyColorFactors {
+    core::Vec3 Zenith{1.0f};
+    core::Vec3 Horizon{1.0f};
+    core::Vec3 TowardSun{1.0f};
+    core::Vec3 Sunlight{1.0f};
+
+    [[nodiscard]] bool operator==(const RenderSkyColorFactors&) const = default;
+};
+
 struct RenderSkyAtmosphereSettings {
     f32 HazeScale = 1.0f;
     f32 GroundHeightM = 0.0f;
+    RenderSkyColorFactors Colors{};
 
     [[nodiscard]] bool operator==(const RenderSkyAtmosphereSettings&) const = default;
 };
@@ -71,6 +82,10 @@ struct RenderEnvironmentSettings {
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
     f32 SunIntensity = 0.0f;
     f32 IblIntensity = 1.0f;
+    // The share of the sky that clouds hide.
+    f32 CloudCover = 0.0f;
+    // How far the wind has carried the clouds toward +X and +Z.
+    core::Vec2 CloudTravelKm{0.0f, 0.0f};
     f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBiasM = 0.025f;
     u32 ShadowCascadeCount = 4;
