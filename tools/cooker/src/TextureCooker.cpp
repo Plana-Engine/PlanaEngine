@@ -10,16 +10,15 @@
 #include <fstream>
 #include <limits>
 #include <memory>
-#include <thread>
 
 #include "CookerFiles.h"
 #include "TextureBlockEncoder.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/IesProfile.h"
+#include "plana/cooker/ParallelFor.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
 #include "plana/core/SrgbTransfer.h"
-#include "plana/core/Thread.h"
 
 namespace plana::cooker {
 
@@ -134,18 +133,12 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
         }
     };
     constexpr u32 RowsPerBand = 64;
-    std::vector<std::jthread> Bands;
-    for (u32 First = RowsPerBand; First < Next.Height; First += RowsPerBand) {
-        const u32 End = std::min(First + RowsPerBand, Next.Height);
-        Bands.push_back(core::StartThread([&AverageRow, First, End] {
-            for (u32 Y = First; Y < End; ++Y) {
-                AverageRow(Y);
-            }
-        }));
-    }
-    for (u32 Y = 0; Y < std::min(RowsPerBand, Next.Height); ++Y) {
-        AverageRow(Y);
-    }
+    ParallelFor((Next.Height + RowsPerBand - 1u) / RowsPerBand, [&AverageRow, Next](usize Band) {
+        const u32 First = static_cast<u32>(Band) * RowsPerBand;
+        for (u32 Y = First; Y < std::min(First + RowsPerBand, Next.Height); ++Y) {
+            AverageRow(Y);
+        }
+    });
 }
 
 // An average of unit normals is shorter than one.
