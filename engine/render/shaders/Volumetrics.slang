@@ -22,6 +22,7 @@ static const uint FogFlagXyJitter = 1u << 2u;
 #include "PointShadows.slang"
 #include "SkyLight.slang"
 #include "WeatherSurface.slang"
+#include "ProbeGi.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -118,7 +119,7 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
-// The light of the sky that reaches the fog from all around, on average.
+// The light of the sky that reaches the fog from all around, on average, where no probes know better.
 float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
     if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
         return Fog.AmbientAndJitter.rgb;
@@ -146,7 +147,8 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
-    float3 Lighting = SkyLightInFog(Globals, Fog);
+    const GiLightInAir Air = SampleGiLightInAir(Globals, P);
+    float3 Lighting = Air.Light;
 
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
@@ -176,10 +178,11 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         }
     }
 
-    float4 Current = float4(Lighting * Fog.AlbedoAndDensity.rgb * Density, Density);
+    const float3 FogLight = Lighting + SkyLightInFog(Globals, Fog) * Air.OutsideShare;
+    float4 Current = float4(FogLight * Fog.AlbedoAndDensity.rgb * Density, Density);
     const float WeatherDensity = WeatherDensityAt(Globals, Fog, P);
     if (WeatherDensity > 0.0) {
-        const float3 WeatherLight = Lighting - SkyLightInFog(Globals, Fog) + AverageSkyLight(Globals);
+        const float3 WeatherLight = Lighting + AverageSkyLight(Globals) * Air.OutsideShare;
         Current += float4(WeatherLight * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * WeatherDensity;
     }
     if (!all(isfinite(Current))) {
