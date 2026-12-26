@@ -18,6 +18,7 @@
 
 #include "plana/core/Angle.h"
 #include "plana/core/Assert.h"
+#include "plana/core/BinaryCodec.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -464,6 +465,26 @@ struct FieldCodec<std::optional<ValueType>> {
     }
 };
 
+// Whose value of a field counts in a multiplayer game.
+enum class FieldDecider : u8 {
+    Host,
+    Owner,  // the machine that steers the entity (world::ReplicatedComponent::OwnerPeer)
+};
+
+// Marks a field that every machine of a multiplayer game sees.
+struct Replicated {
+    FieldDecider DecidedBy = FieldDecider::Host;
+    // Numbers are rounded to a multiple of it, which saves bandwidth; 0 sends them exactly.
+    f64 Precision = 0.0;
+};
+
+struct FieldReplication {
+    Replicated Rule;
+    std::function<void(const void*, BitWriter&)> Write;
+    // False leaves a broken value in the instance: read into a copy.
+    std::function<bool(void*, BitReader&)> Read;
+};
+
 struct FieldDescriptor {
     std::string JsonKey;
     std::string CppName;
@@ -490,6 +511,7 @@ struct FieldDescriptor {
     // These two store the value without checking AllowedStrings, Minimum or Maximum. Call WriteJson() instead.
     std::function<Result<void>(void*, const Json&)> AssignJson;
     std::function<Result<void>(void*, const Json&)> MergeJson;
+    std::optional<FieldReplication> Replication;
 
     [[nodiscard]] Result<void> WriteJson(void* Instance, const Json& Value) const;
 
@@ -610,6 +632,30 @@ public:
         return AddField<MemberType>(CppName, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
             return (Instance.*NestedPtr).*MemberPtr;
         });
+    }
+
+    template <typename MemberType>
+    TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr, const Replicated& Rule) {
+        Field(CppName, MemberPtr);
+        LastField().Replication = FieldReplication{
+            .Rule = Rule,
+            .Write =
+                [MemberPtr, Rule](const void* RawInstance, BitWriter& Writer) {
+                    BinaryCodec<MemberType>::Write(
+                        Writer,
+                        static_cast<const ClassType*>(RawInstance)->*MemberPtr,
+                        Rule.Precision
+                    );
+                },
+            .Read = [MemberPtr, Rule](void* RawInstance, BitReader& Reader) -> bool {
+                return BinaryCodec<MemberType>::Read(
+                    Reader,
+                    static_cast<ClassType*>(RawInstance)->*MemberPtr,
+                    Rule.Precision
+                );
+            },
+        };
+        return *this;
     }
 
     TypeBuilder& Describe(std::string_view Text) {

@@ -22,6 +22,7 @@ add_library(plana_runtime STATIC
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
+    src/RuntimeMultiplayer.cpp
     src/RuntimeSequencePreview.cpp
     src/ParticleEffectEdits.cpp
     src/RuntimeReplay.cpp
@@ -67,4 +68,5 @@ target_link_libraries(plana_runtime
         plana::ai
         plana::water
         plana::weather
+        plana::net
 )

@@ -45,6 +45,7 @@ flowchart TD
         Anim["anim"]
         Water["water"]
         Weather["weather"]
+        Net["net"]
     end
     subgraph Presentation
         Render["render"]
@@ -67,7 +68,7 @@ flowchart TD
     Launch --> Runtime
     Cooker --> Asset
     Launcher --> Platform
-    Runtime --> Gameplay & RenderExtract & UI & Audio & Video
+    Runtime --> Gameplay & RenderExtract & UI & Audio & Video & Net
     Gameplay --> AI & Anim & Water & Weather
     RenderExtract --> Render & Water & Weather & Anim & Particles
     AI --> Navigation --> Physics
@@ -75,7 +76,7 @@ flowchart TD
     Physics & Anim --> World & Asset
     Anim --> Weather
     Weather --> World
-    UI --> World
+    UI & Net --> World
     Audio & Video --> Asset
     Render --> Asset & RHI
     Particles & World & Asset & RHI --> Platform
@@ -104,6 +105,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
 | `plana::audio` | miniaudio offline mixing | `core`, `platform`, `asset` |
 | `plana::video` | AV1 reading and decoding | `core`, `asset` |
+| `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
@@ -120,7 +122,6 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::cli_lib` | Development entry point (`editor` only with `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
 
 게임(`games/*`)은 `gameplay`만, 게임 실행 파일은 여기에 `cli_lib`(출시 빌드는 `launch`)를 링크합니다.
-`net`은 아직 없는 모듈입니다(예정 Stage 7).
 
 ---
 
@@ -316,7 +317,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   멈춘 Editor와 시간을 틱으로 세는 창 없는 실행은 기다리지 않습니다.
 - **플레이어**: 씬은 플레이어가 아니라 `PlayerStart`만 담고, 게임이 `AddOnPlayerJoined` 시스템에서 프리팹으로 캐릭터를 만듭니다.
   혼자, 다시 하기, 나중 접속이 모두 이 길입니다.
-  플레이어는 `Player` 엔티티(입력 슬롯 + 조종 대상), NPC는 `AiController` 엔티티가 몸을 조종합니다.
+  플레이어는 `Player` 엔티티(사람 ID + 조종 대상), NPC는 `AiController` 엔티티가 몸을 조종합니다.
   카메라 리그는 `Target`이 비어 있으면 자기 슬롯의 캐릭터를 따라가므로 리스폰 때 다시 잇지 않습니다.
 - **상호작용** (`plana/gameplay/Interaction.h`): 엔진이 후보, 거리·가림, 점유, 지속 시간을 검증하고, 게임은 `InteractorAffordances`로 조건을 얹고 `InteractionMessage`로 결과를 받습니다.
 - **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://tuning/input_bindings.json`에 적습니다.
@@ -353,8 +354,23 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
      `EntityId`는 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.
      새 `Uuid`는 편집이면 OS 난수, 실행 중 생성이면 시드 수열, 프리팹 인스턴스 안이면 루트와 로컬 Uuid의 해시입니다.
   3. 게임플레이는 이름 있는 입력 액션만 읽어, 사람·리플레이·AI·네트워크 입력이 같은 길을 탑니다.
-- **네트워킹** (`plana::net`, 예정 Stage 7): 각 PC가 자기 캐릭터의 이동과 사격을 정하고, 나머지 월드는 호스트가 정해 상태를 복제합니다.
+- **네트워킹** (`plana::net`): 한 PC가 호스트이고, 각 PC가 자기 캐릭터를, 호스트가 나머지 월드를 정해 상태를 복제합니다.
   락스텝 대신 상태 동기화라 플랫폼 간 결정적 물리는 요구하지 않습니다.
+  - **무엇이 복제되나**: `Replicated` 컴포넌트가 있는 엔티티의, 리플렉션에 `core::Replicated`로 표시한 필드입니다.
+    표시에는 누가 정하는지(`Host`, 또는 그 엔티티를 조종하는 PC인 `Owner`)와 보낼 정밀도를 적습니다.
+    위치는 틱 번호와 함께 보내 받는 쪽이 조금 늦게 이어 그리고, 물리 바디와 캐릭터는 그 위치를 따라가기만 합니다.
+  - **시스템은 어디서 도나**: 모든 PC에서 돕니다.
+    호스트만 정할 일(적 생성, 점수, 피해)은 등록할 때 `RunsOn::HostOnly`로 밝히고, 엔티티를 움직이는 시스템은 `World::IsSteeredElsewhere`인 것을 건너뜁니다.
+    클라이언트가 보낸 씬 이동·저장·불러오기·인원 요청은 버립니다.
+  - **플레이어 ID**: `core::PersonId`는 PC의 `save://player_profile.json`에 한 번 만들어 두는 사람의 ID이고, 세이브와 재접속이 이것으로 자기 캐릭터를 찾습니다.
+    입력 슬롯은 이 PC에 앉은 사람에게만 있습니다.
+    나간 사람의 `Player`와 캐릭터는 월드에 남고, 같은 ID로 다시 들어오면 그대로 이어 조종합니다.
+    ID가 정말 그 사람 것인지는 확인하지 않습니다(예정 Stage 7, EOS).
+  - **들어오기와 레벨 이동**: 들어온 PC는 호스트의 씬을 평소 씬 이동과 같은 길로 읽고, 다 읽으면 호스트가 지금 상태를 보냅니다.
+    연결이 끝나면 월드는 그 PC 혼자의 게임으로 이어지며, 타이틀로 갈지는 게임이 `Multiplayer` 리소스를 보고 정합니다.
+  - **길**: 게임은 `HostGameRequest`·`JoinGameRequest`·`LeaveGameRequest`를, 사람은 `--host`·`--join`을 씁니다.
+    패킷을 나르는 쪽은 `INetTransport`(UDP, 테스트용 루프백)뿐이고 재전송·순서·쪼개기는 그 위에 한 번만 있습니다.
+  - 멀티플레이 중에는 되감지 않고, 그 구간의 입력 기록은 리플레이하지 않습니다.
 
 ### 3.7 `plana::agent`, `plana::editor`, 도구
 - **명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 `agent::EditorCommandRegistry`의 `EditorCommand` 하나이고, Editor는 직접, 에이전트는 JSON-RPC·MCP로 같은 명령을 부릅니다.
@@ -438,6 +454,13 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.
   Editor만 쓰는 콘텐츠는 `content/editor/`에 두고, 게임 패키지에는 넣지 않습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
+- **소품 모델 만들기** (`scripts/content/make_model.py`): 모델 하나가 파이썬 레시피 하나이고, AI가 레시피를 쓰고 고쳐 가며 다듬습니다.
+  스크립트가 Blender를 창 없이 돌려 점 약 200만 개짜리 형태를 조각하고, 그 표면을 게임용 메시의 텍스처로 구워 `.glb` 하나로 씁니다.
+  결과 `.glb`를 커밋하므로 빌드, CI, 게임에는 Blender가 필요 없고, 켜 둔 엔진은 바뀐 `.glb`를 스스로 다시 쿠킹해 바꿔 끼웁니다.
+  Editor에 모델링 화면을 두지 않는 것은 레시피가 텍스트라 AI가 고치고 비교하기 쉽기 때문입니다.
+  중간 거리에서 보는 단단한 소품과 건축에 맞고, 코앞에서 보는 물건, 캐릭터, 식물은 만들지 않습니다.
+  Blender가 GPL이라 이를 부르는 스크립트도 GPL이므로 배포본과 게임 패키지에 넣지 않습니다(만든 모델은 해당하지 않음).
+  그래서 소스 없이 설치한 Editor에서는 쓸 수 없습니다.
 - **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도·거품을 저장합니다.
   수면을 그릴 메시도 `<키>/surface`로 함께 구우며, 정점의 Uv1이 속도(m/s)이고 정점 색의 파랑이 거품입니다.
   화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
@@ -507,6 +530,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
+| 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
