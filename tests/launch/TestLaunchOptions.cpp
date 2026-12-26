@@ -327,7 +327,7 @@ TEST_CASE("Shipping builds refuse development options", "[launch]") {
     }
 }
 
-TEST_CASE("AddDefaultArgs: a bare launch opens a maximized window on the default scene", "[launch]") {
+TEST_CASE("AddDefaultArgs: a game opens a window on its default scene unless it runs on its own", "[launch]") {
     constexpr std::string_view DefaultScene = "game://scenes/first_person_sample.scene.json";
     using plana::launch::AddDefaultArgs;
     CHECK(
@@ -342,7 +342,15 @@ TEST_CASE("AddDefaultArgs: a bare launch opens a maximized window on the default
         std::vector<std::string>{"--frames", "4", "--scene", std::string(DefaultScene)}
     );
     const std::vector<std::string_view> Scene{"--scene", "engine://scenes/other.scene.json"};
-    CHECK(AddDefaultArgs(Scene, DefaultScene, true) == std::vector<std::string>(Scene.begin(), Scene.end()));
+    CHECK(
+        AddDefaultArgs(Scene, DefaultScene, true) ==
+        std::vector<std::string>{"--scene", "engine://scenes/other.scene.json", "--window", "--maximized"}
+    );
+    CHECK(AddDefaultArgs(Scene, DefaultScene, false) == std::vector<std::string>(Scene.begin(), Scene.end()));
+    const std::vector<std::string_view> Sized{"--width", "640", "--height", "360"};
+    CHECK(AddDefaultArgs(Sized, "", true) == std::vector<std::string>{"--width", "640", "--height", "360", "--window"});
+    const std::vector<std::string_view> Editor{"--editor"};
+    CHECK(AddDefaultArgs(Editor, "", true) == std::vector<std::string>{"--editor"});
     const std::vector<std::string_view> Help{"-h"};
     CHECK(AddDefaultArgs(Help, DefaultScene, true) == std::vector<std::string>{"-h"});
 

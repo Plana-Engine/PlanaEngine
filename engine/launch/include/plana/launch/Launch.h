@@ -99,6 +99,8 @@ struct LaunchFlag {
     std::string_view Help;
     LaunchFlagGroup Group = LaunchFlagGroup::WindowAndRendering;
     bool DevelopmentOnly = false;
+    // For a run on its own (a test, a capture, an agent), which opens a window only with --window or --editor.
+    bool NeedsNoWindow = false;
     core::Result<void> (*Apply)(LaunchOptions& Options, std::string_view Value) = nullptr;
 };
 
@@ -113,13 +115,13 @@ struct LaunchFlag {
 [[nodiscard]] std::vector<std::string> AddDefaultArgs(
     std::span<const std::string_view> Args,
     std::string_view DefaultScene,
-    bool BareRunOpensWindow
+    bool CanOpenWindow
 );
 [[nodiscard]] std::vector<std::string> AddDefaultArgs(
     i32 Argc,
     char** Argv,
     std::string_view DefaultScene,
-    bool BareRunOpensWindow
+    bool CanOpenWindow
 );
 
 void ApplyLogLevels(const LaunchOptions& Options);

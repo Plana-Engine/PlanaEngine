@@ -466,11 +466,11 @@ i32 RunMain(
     runtime::GameLibrary* Library
 ) {
 #if defined(PLANA_HEADLESS_ONLY)
-    constexpr bool BareRunOpensWindow = false;
+    constexpr bool CanOpenWindow = false;
 #else
-    constexpr bool BareRunOpensWindow = true;
+    constexpr bool CanOpenWindow = true;
 #endif
-    const std::vector<std::string> Args = launch::AddDefaultArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
+    const std::vector<std::string> Args = launch::AddDefaultArgs(Argc, Argv, Project.DefaultScene, CanOpenWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
     return RunCli(ArgViews, GameModule, Project, Library);
 }
