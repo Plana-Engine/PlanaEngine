@@ -10,6 +10,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "TestUiFiles.h"
 #include "plana/core/Json.h"
@@ -146,6 +147,24 @@ TEST_CASE("A key the default language lacks shows the key itself", "[ui][text][l
     CHECK(Test.Shown(Missing).String == "menu.options");
     Test.Update();
     CHECK(Test.Shown(Missing).String == "menu.options");
+}
+
+TEST_CASE("A text without a key shows nothing and is not reported as missing from the table", "[ui][text][locale]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    LocaleTestWorld Test;
+    REQUIRE(Test.Ui.SetLanguage("ko"));
+    test::RecordedLog Errors(core::LogCategory::Ui, core::LogLevel::Error);
+    const world::EntityId Empty = Test.SpawnText("");
+    Test.Update();
+    CHECK(Test.Shown(Empty).String.empty());
+    CHECK(Errors.Count("Text key", "") == 0);
+
+    Test.SpawnText("menu.options");
+    Test.Update();
+    CHECK(Errors.Count("Text key 'menu.options'", "has no string") == 1);
+    Test.Ui.SetPseudoLocalized(true);
+    Test.Update();
+    CHECK(Test.Shown(Empty).String.empty());
 }
 
 TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui][locale]") {

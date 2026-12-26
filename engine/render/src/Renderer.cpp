@@ -10,6 +10,14 @@
 
 namespace plana::render {
 
+namespace {
+
+constexpr u32 AntiAliasingJitterFrames = 8;
+// Traced shadows and reflections are smooth after these.
+constexpr u32 SmoothImageFrames = 32;
+
+}  // namespace
+
 Renderer::Renderer()
     : Impl(std::make_unique<ImplState>(RendererConfig{})) {}
 
@@ -203,10 +211,6 @@ core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource S
     return DrawFrame(Capture, Source, Capture ? rhi::FramePurpose::Unseen : rhi::FramePurpose::ForWindow);
 }
 
-core::Result<FrameDraw> Renderer::RenderSettlingFrame() {
-    return DrawFrame(Impl->Config.EnableReadback, CaptureSource::Window, rhi::FramePurpose::Unseen);
-}
-
 core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, rhi::FramePurpose Purpose) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
@@ -312,15 +316,46 @@ const RenderFrameStats& Renderer::GetLastFrameStats() const noexcept {
 }
 
 u32 Renderer::CountSettleFrames() const noexcept {
-    constexpr u32 AntiAliasingJitterFrames = 8;
-    if (!Impl->ProbeGi.Active) {
-        return AntiAliasingJitterFrames;
+    return std::max(AntiAliasingJitterFrames, Impl->CountGiFramesToSettle());
+}
+
+core::Result<void> Renderer::RenderUntilSettled() {
+    ProbeGiState& Gi = Impl->ProbeGi;
+    const auto Draw = [&](bool OnlyLight) -> core::Result<void> {
+        Impl->DrawsOnlyLight = OnlyLight;
+        const core::Result<FrameDraw> Frame =
+            DrawFrame(Impl->Config.EnableReadback, CaptureSource::Window, rhi::FramePurpose::Unseen);
+        Impl->DrawsOnlyLight = false;
+        if (!Frame) {
+            return core::Fail(Frame.error());
+        }
+        if (*Frame == FrameDraw::Skipped) {
+            Gi.ForgetSettledLight();
+        } else {
+            Impl->CountSettledGiFrame();
+        }
+        return {};
+    };
+    // The first frame draws everything, as it also moves the particles and the water.
+    if (core::Result<void> Drawn = Draw(false); !Drawn) {
+        return Drawn;
     }
-    const RenderGiSettings& Gi = Impl->ActiveScene.PostProcess.Gi;
-    return std::max(
-        AntiAliasingJitterFrames,
-        CountGiSettleFrames(Impl->ProbeGi.TotalProbes, Gi.ProbesPerFrame, Gi.HistoryWeight)
-    );
+    u32 ImageFrames = 1;
+    for (u32 Frames = 1; std::max(Frames, Gi.SettledFrames) + 1u < Impl->CountGiFramesToSettle(); ++Frames) {
+        if (core::Result<void> Drawn = Draw(true); !Drawn) {
+            return Drawn;
+        }
+        ImageFrames = 0;
+    }
+    if (ImageFrames == 0u) {
+        Impl->CutCamera();
+    }
+    for (; ImageFrames + 1u < std::min(CountSettleFrames(), SmoothImageFrames); ++ImageFrames) {
+        if (core::Result<void> Drawn = Draw(false); !Drawn) {
+            return Drawn;
+        }
+    }
+    return {};
 }
 
 rhi::Device& Renderer::GetDevice() noexcept {
@@ -359,6 +394,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
             Impl->DebugViewPipelinesReady.reset();
         }
         Result.Diagnostics = Impl->ReloadCustomSurfacePipelines();
+        Impl->ProbeGi.ForgetSettledLight();
     }
     Result.Success = Result.Diagnostics.empty();
     Impl->LastShaderReloadOk = Result.Success;
@@ -395,6 +431,7 @@ core::Json Renderer::Inspect() const {
         {"csm_split_distances_m", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
         {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
         {"ibl_baked", Impl->Ibl.BakedFrom.has_value()},
+        {"sky_light_refreshes", Impl->Ibl.FinishedRefreshes},
         {"exposure",
          {
              {"camera_ev100", Impl->ActiveScene.PostProcess.CameraExposureEv100},

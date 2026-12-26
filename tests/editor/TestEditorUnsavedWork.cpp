@@ -198,7 +198,7 @@ struct WorkEditor {
 };
 
 [[nodiscard]] core::Json MakeTuningPatch() {
-    return {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
+    return {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
 }
 
 [[nodiscard]] core::Json MakeFire() {
@@ -289,14 +289,12 @@ TEST_CASE("plana::editor Changes lists settings and materials too", "[editor][sh
     CHECK(ListUnsaved().IsEmpty());
     CHECK_FALSE(Test.Session.FindShellNode("changes_save").has_value());
 
-    Test.Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 88.0}}}});
+    Test.Run("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 88.0}}}});
     Test.MovePost(3.0);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.ClickNode("changes_discard_all");
     CHECK(ListUnsaved().IsEmpty());
-    CHECK(
-        Test.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved)["lod_half_rate_distance_m"] == 77.0
-    );
+    CHECK(Test.Engine.GetWorld().TuningToJson("spring_bone", core::FieldFilter::Saved)["reference_rate_hz"] == 77.0);
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     CHECK(Test.IsPostMoved(3.0));
     CHECK(ListUnsaved().Tunings.size() == 1u);
@@ -371,7 +369,7 @@ TEST_CASE("plana::editor F6 shows and hides colliders and leaves the Editor's gu
 }
 
 TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][shell][unsaved_edits]") {
-    const std::filesystem::path Content = test::GetContentDirectory() / "tuning" / "animation.json";
+    const std::filesystem::path Content = test::GetContentDirectory() / "tuning" / "spring_bone.json";
     WorkEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -382,7 +380,7 @@ TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][sh
     Test.Run("tuning_patch", MakeTuningPatch(), Ai());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Save();
-    CHECK(std::filesystem::exists(Test.Folder.Path / "engine" / "tuning" / "animation.json"));
+    CHECK(std::filesystem::exists(Test.Folder.Path / "engine" / "tuning" / "spring_bone.json"));
     CHECK_FALSE(std::filesystem::exists(Content));
 }
 

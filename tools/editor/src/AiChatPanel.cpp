@@ -9,7 +9,6 @@
 #include <format>
 #include <fstream>
 #include <optional>
-#include <sstream>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -19,6 +18,7 @@
 #include "plana/agent/AiAgentInstaller.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -68,22 +68,10 @@ const core::TypeDescriptor& EditorChatResource::DescribeType() {
 }
 
 ShellPanel AiChatPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.chat_agent"_id,
-        "editor.chat_mode"_id,
-        "editor.chat_button"_id,
-        "editor.chat_new"_id,
-        "editor.chat_undo"_id,
-        "editor.chat_log"_id,
-        "editor.chat_input"_id,
-        "editor.chat_toggle"_id,
-        "editor.chat_choice"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/ai_chat.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorChatResource>,
-        .Actions = Actions,
     };
 }
 
@@ -167,13 +155,11 @@ struct SavedChat {
 };
 
 [[nodiscard]] SavedChat ReadSavedChat(const std::filesystem::path& StateDirectory) {
-    std::ifstream Stream(StateDirectory / "session.json");
-    if (!Stream.is_open()) {
+    const core::Result<std::string> Text = platform::ReadFileText(StateDirectory / "session.json");
+    if (!Text) {
         return {};
     }
-    std::stringstream Text;
-    Text << Stream.rdbuf();
-    const core::Result<core::Json> Root = core::Json::Parse(Text.str());
+    const core::Result<core::Json> Root = core::Json::Parse(*Text);
     if (!Root) {
         PLANA_LOG_WARN("The last AI chat cannot be continued, session.json is damaged: {}", Root.error().Message);
         return {};
@@ -191,15 +177,6 @@ void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat
         !Done) {
         PLANA_LOG_WARN("The AI chat cannot be continued after a restart: {}", Done.error().Message);
     }
-}
-
-[[nodiscard]] std::string_view TrimSpaces(std::string_view Text) {
-    const std::size_t First = Text.find_first_not_of(" \t\r\n");
-    if (First == std::string_view::npos) {
-        return {};
-    }
-    const std::size_t Last = Text.find_last_not_of(" \t\r\n");
-    return Text.substr(First, Last - First + 1u);
 }
 
 [[nodiscard]] std::string DescribeSteps(
@@ -349,12 +326,8 @@ AiChatPanel::AiChatPanel(
         return;
     }
     Undo.ContinueSaved();
-    std::ifstream NoticeStream(GetPendingNoticePath(StateDirectory));
-    if (NoticeStream.is_open()) {
-        std::stringstream Text;
-        Text << NoticeStream.rdbuf();
-        PendingNotice = Text.str();
-        NoticeStream.close();
+    if (core::Result<std::string> Notice = platform::ReadFileText(GetPendingNoticePath(StateDirectory))) {
+        PendingNotice = *std::move(Notice);
         std::error_code Error;
         std::filesystem::remove(GetPendingNoticePath(StateDirectory), Error);
     }
@@ -587,7 +560,7 @@ bool AiChatPanel::EnsureChatRuns() {
 }
 
 bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Typed) {
-    const std::string Text(TrimSpaces(Typed));
+    const std::string Text(core::TrimAscii(Typed));
     if (Text.empty()) {
         return true;
     }

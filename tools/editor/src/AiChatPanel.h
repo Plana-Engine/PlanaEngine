@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -27,6 +28,8 @@ namespace plana::runtime {
 class GameLibrary;
 class Runtime;
 }  // namespace plana::runtime
+
+#include "plana/core/StringId.h"
 
 namespace plana::editor {
 
@@ -120,6 +123,14 @@ struct AiChatAgentChoice {
 class AiChatPanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.chat_mode"_id,
+        "editor.chat_button"_id,
+        "editor.chat_log"_id,
+        "editor.chat_input"_id,
+        "editor.chat_toggle"_id,
+        "editor.chat_choice"_id,
+    };
 
     static constexpr std::size_t MaxShownRows = 120;
 

@@ -55,11 +55,17 @@ def write_layer_noise(path):
     write_canonical(path.with_name(f"{path.name}.cook.json"), {"unrelated_channels": True})
 
 
-def pack_maps(sources, gain, is_dyed):
+def shrunk(image, texture_size):
+    if image.width <= texture_size:
+        return image
+    return image.resize((texture_size, texture_size * image.height // image.width), Image.Resampling.LANCZOS)
+
+
+def pack_maps(sources, gain, is_dyed, texture_size):
     """(media type, bytes) of the color with height, the normal and the occlusion-roughness-metallic map of a scan, from
-    its color, normal, "arm" and height files."""
+    its color, normal, "arm" and height files. No map is wider than texture_size."""
     color, normal, arm, height = sources
-    image = Image.open(color).convert("RGB")
+    image = shrunk(Image.open(color).convert("RGB"), texture_size)
     if is_dyed:
         grey = np.asarray(image.convert("L"), dtype=np.float32)
         image = Image.fromarray(np.clip(grey * (225.0 / grey.mean()), 0, 255).astype(np.uint8)).convert("RGB")
@@ -72,11 +78,17 @@ def pack_maps(sources, gain, is_dyed):
     color_height = io.BytesIO()
     image.save(color_height, "PNG", compress_level=6)
     # Occlusion and roughness change slowly, so half the resolution looks the same.
-    surface = Image.open(arm).convert("RGB")
+    surface = shrunk(Image.open(arm).convert("RGB"), texture_size)
     packed = io.BytesIO()
     surface.resize((surface.width // 2, surface.height // 2), Image.Resampling.BOX).save(packed, "JPEG", quality=95)
+    normal_data = normal.read_bytes()
+    with Image.open(normal) as full_normal:
+        if full_normal.width > texture_size:
+            smaller = io.BytesIO()
+            shrunk(full_normal.convert("RGB"), texture_size).save(smaller, "JPEG", quality=95)
+            normal_data = smaller.getvalue()
     return [
         ("image/png", color_height.getvalue()),
-        ("image/jpeg", normal.read_bytes()),
+        ("image/jpeg", normal_data),
         ("image/jpeg", packed.getvalue()),
     ]

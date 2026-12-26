@@ -41,7 +41,7 @@ core::Json Runtime::BuildCaptureMetadata() {
     world::World& WorldRef = Self->ActiveWorld;
 
     core::Json CameraJson = nullptr;
-    const world::EntityId Camera = UpdateActiveCamera();
+    const world::EntityId Camera = Self->UpdateActiveCamera();
     if (Camera.IsValid()) {
         core::Json Components = core::Json::MakeObject();
         for (const std::string_view ComponentName : CameraViewComponents) {

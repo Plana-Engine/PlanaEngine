@@ -84,6 +84,8 @@ std::string_view GetMaterialTextureSlotName(MaterialTextureSlot Slot) noexcept {
             return "emissive";
         case MaterialTextureSlot::Custom:
             return "custom";
+        case MaterialTextureSlot::CustomMask:
+            return "custom_mask";
         case MaterialTextureSlot::Ramp:
             return "ramp";
         case MaterialTextureSlot::FaceSdf:
@@ -223,6 +225,19 @@ const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks, u
         }
     }
     return nullptr;
+}
+
+std::span<const u8> FindChunkBytes(
+    std::span<const u8> ContainerBytes,
+    const AssetContainerDirectory& Directory,
+    u32 ChunkId
+) noexcept {
+    const AssetChunkEntry* const Entry = FindChunkEntry(Directory.Chunks, ChunkId);
+    if (Entry == nullptr || Entry->OffsetBytes > ContainerBytes.size() ||
+        Entry->SizeBytes > ContainerBytes.size() - Entry->OffsetBytes) {
+        return {};
+    }
+    return ContainerBytes.subspan(static_cast<usize>(Entry->OffsetBytes), static_cast<usize>(Entry->SizeBytes));
 }
 
 }  // namespace plana::asset
