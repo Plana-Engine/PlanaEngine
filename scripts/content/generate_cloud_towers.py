@@ -6,9 +6,10 @@ Writes content/skies/cloud_towers.png, a strip that wraps around the camera and 
 - blue: how open a place is to the sky, dark in the folds and at the feet,
 - alpha: how much of the light behind it the cloud stops.
 
-Every tower is a heap of round puffs, and each puff carries smaller ones on its surface, as in a cauliflower. The sun
-and the sky light it in SkyClouds.slang, so one picture serves every time of day. The colors are stored as sRGB, as in
-every color texture.
+Every tower is a heap of round puffs, and each puff carries smaller ones on its surface, as in a cauliflower. Noise
+bends the heap and frays its rim, and the facing mixes the small puffs with the large masses they sit on. The sun and
+the sky light it in SkyClouds.slang, so one picture serves every time of day. The values are stored as sRGB, as in every
+color texture.
 
 Run from the repository root (about a minute):
     pip install numpy
@@ -44,8 +45,12 @@ TOWERS = (
 LOW_BANK_CLOUDS = 26
 CHILDREN = (9, 8, 6)
 CHILD_SHRINK = (0.50, 0.46, 0.44)
-# How deep a puff has to be, in heights of the strip, to stop about two thirds of the light.
-SOFT_DEPTH = 0.012
+# Lengths below are in heights of the strip. SOFT_DEPTH of cloud stops about two thirds of the light.
+SOFT_DEPTH = 0.022
+FRAYED_DEPTH = 0.075
+BENDS = ((0.030, 3.0), (0.009, 14.0))
+# (share, blur) of the surfaces whose facings are added up, from single puffs to whole sides of a tower.
+FACING_MIX = ((0.20, 0.0025), (0.35, 0.011), (0.45, 0.045))
 
 
 def add_puffs(rng, puffs, center, radius, generation):
@@ -96,32 +101,47 @@ def pile_bank(rng, strip_width):
 
 
 def draw_puffs(puffs, width, height):
-    """The nearest surface, the way it faces, and how much cloud lies along each line of sight."""
+    """The nearest surface, and how much cloud lies along each line of sight."""
     front = np.full((height, width), -1e9, np.float32)
-    facing = np.zeros((height, width, 2), np.float32)
     depth = np.zeros((height, width), np.float32)
     for x, y, z, radius in puffs:
         reach = radius * height
         low, high = max(int(np.floor(y * height - reach)), 0), min(int(np.ceil(y * height + reach)) + 1, height)
-        left, right = int(np.floor(x * height - reach)), int(np.ceil(x * height + reach)) + 1
         if low >= high:
             continue
         rows = np.arange(low, high)
-        columns = np.arange(left, right)
+        columns = np.arange(int(np.floor(x * height - reach)), int(np.ceil(x * height + reach)) + 1)
         across = ((columns + 0.5) / height - x)[None, :] / radius
         up = ((rows + 0.5) / height - y)[:, None] / radius
         inside = 1.0 - across**2 - up**2
-        hit = inside > 0.0
         half = np.sqrt(np.maximum(inside, 0.0)) * radius
         place = np.ix_(rows, columns % width)
-        depth[place] += np.where(hit, 2.0 * half, 0.0)
-        surface = np.where(hit, z + half, -1e9)
-        nearer = surface > front[place]
-        front[place] = np.where(nearer, surface, front[place])
-        old = facing[place]
-        new = np.stack(np.broadcast_arrays(across, up), axis=-1)
-        facing[place] = np.where(nearer[..., None], new, old)
-    return front, facing, depth
+        depth[place] += 2.0 * half
+        front[place] = np.maximum(front[place], np.where(inside > 0.0, z + half, -1e9))
+    return front, depth
+
+
+def make_noise(rng, width, height, waves, roughness=1.6):
+    """Noise around 0 with a spread of about 1 that wraps sideways. waves: how many large bumps fit the height."""
+    across = np.fft.rfftfreq(width) * height
+    up = np.fft.fftfreq(2 * height)[:, None] * height
+    waves_here = np.sqrt(across**2 + up**2)
+    spectrum = np.where(waves_here >= waves, np.maximum(waves_here, 1e-6) ** -(1.0 + roughness * 0.5), 0.0)
+    phases = np.exp(2j * np.pi * rng.random(spectrum.shape))
+    field = np.fft.irfft2(spectrum * phases, s=(2 * height, width))[:height]
+    return (field / field.std()).astype(np.float32)
+
+
+def sample(image, rows, columns):
+    """The image between its pixels. It wraps sideways and repeats its last rows."""
+    height, width = image.shape
+    rows = np.clip(rows, 0.0, height - 1.001)
+    row, column = np.floor(rows).astype(np.int64), np.floor(columns).astype(np.int64)
+    down, right = rows - row, columns - column
+    left, beside = column % width, (column + 1) % width
+    above = image[row, left] * (1.0 - right) + image[row, beside] * right
+    below = image[row + 1, left] * (1.0 - right) + image[row + 1, beside] * right
+    return (above * (1.0 - down) + below * down).astype(np.float32)
 
 
 def blur(image, radius):
@@ -138,16 +158,34 @@ def blur(image, radius):
     return image.astype(np.float32)
 
 
-def openness(front, covered, height):
+def smooth_inside(image, weight, radius):
+    """A blur that takes nothing from outside the cloud."""
+    return blur(image * weight, radius) / np.maximum(blur(weight, radius), 1e-3)
+
+
+def surface_facing(surface, weight, height):
+    """The facing of the surface to the right and up, summed over FACING_MIX."""
+    facing = np.zeros((*surface.shape, 2), np.float32)
+    for share, reach in FACING_MIX:
+        smooth = smooth_inside(surface, weight, reach * height)
+        right = (np.roll(smooth, -1, 1) - np.roll(smooth, 1, 1)) * 0.5 * height
+        up = np.gradient(smooth, axis=0) * height
+        # The surface curves away at the rim, where no neighbor inside the cloud tells it to.
+        rim = blur(weight, reach * height)
+        right += (np.roll(rim, -1, 1) - np.roll(rim, 1, 1)) * 0.5 * height * reach * 2.0
+        up += np.gradient(rim, axis=0) * height * reach * 2.0
+        length = np.sqrt(right**2 + up**2 + 1.0)
+        facing += share * np.stack([-right / length, -up / length], axis=-1)
+    return np.clip(facing * 1.25, -0.98, 0.98)
+
+
+def openness(surface, weight, height):
     """Lower where the cloud around a place stands nearer to the viewer: folds are dark, heads are bright."""
-    floor = float(front[covered].min())
-    surface = np.where(covered, front, floor)
-    weight = covered.astype(np.float32)
     fold = np.zeros_like(surface)
-    for share, reach in ((0.45, 0.012), (0.35, 0.035), (0.20, 0.09)):
-        around = blur(surface * weight, reach * height) / np.maximum(blur(weight, reach * height), 1e-3)
-        fold += share * np.clip((around - surface) / (reach * 1.6), -1.0, 1.0)
-    return np.clip(0.72 - 0.55 * fold, 0.0, 1.0)
+    for share, reach in ((0.25, 0.010), (0.35, 0.035), (0.40, 0.10)):
+        around = smooth_inside(surface, weight, reach * height)
+        fold += share * np.clip((around - surface) / (reach * 1.2), -1.0, 1.0)
+    return np.clip(0.70 - 0.65 * fold, 0.0, 1.0)
 
 
 def to_srgb(linear):
@@ -160,16 +198,22 @@ def build_strip(width, height):
     puffs = pile_bank(rng, width / height)
     for foot, half_width, tower_height in TOWERS:
         puffs += pile_tower(rng, foot, half_width, tower_height)
-    front, facing, depth = draw_puffs(puffs, width, height)
-    covered = depth > 0.0
+    front, depth = draw_puffs(puffs, width, height)
+    weight = (depth > 0.0).astype(np.float32)
+    surface = np.where(depth > 0.0, front, float(front[depth > 0.0].min()))
+    rows, columns = np.meshgrid(np.arange(height), np.arange(width), indexing="ij")
+    bent_rows, bent_columns = rows.astype(np.float64), columns.astype(np.float64)
+    for strength, waves in BENDS:
+        bent_rows += make_noise(rng, width, height, waves) * strength * 0.5 * height
+        bent_columns += make_noise(rng, width, height, waves) * strength * 0.5 * height
+    surface, depth, weight = (sample(image, bent_rows, bent_columns) for image in (surface, depth, weight))
     up = ((np.arange(height) + 0.5) / height)[:, None]
-    open_sky = openness(front, covered, height) * (0.55 + 0.45 * np.clip(up / 0.35, 0.0, 1.0))
-    # A little blur takes the hard line between two puffs away; the color must not bleed in from outside the cloud.
-    weight = covered.astype(np.float32)
-    soft = np.maximum(blur(weight, 0.0025 * height), 1e-3)
-    facing = np.stack([blur(facing[..., axis] * weight, 0.0025 * height) / soft for axis in range(2)], axis=-1)
-    open_sky = blur(open_sky * weight, 0.0025 * height) / soft
+    fray = 0.5 + 0.35 * make_noise(rng, width, height, 9.0, 1.2)
+    depth = np.maximum(blur(depth, 0.0015 * height) - FRAYED_DEPTH * np.clip(fray, 0.0, 1.5), 0.0)
     opacity = 1.0 - np.exp(-depth / SOFT_DEPTH)
+    surface += 0.004 * make_noise(rng, width, height, 12.0)
+    facing = surface_facing(surface, weight, height)
+    open_sky = openness(surface, weight, height) * (0.55 + 0.45 * np.clip(up / 0.35, 0.0, 1.0))
     # The top row stays empty: from there on up the sky has no towers.
     opacity *= np.clip((1.0 - up) / 0.03 - 0.1, 0.0, 1.0)
     colors = to_srgb(np.dstack([facing * 0.5 + 0.5, open_sky]))
