@@ -30,7 +30,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         return false;
     }
     F.SurfacePipelines = &SelectSurfacePipelines();
-    BakeIblEnvironmentIfNeeded(F.SafeSun);
+    RefreshSkyLight(F.SafeSun);
     UpdateToonRampAtlas(F.ToonConfig);
     EnsureToonMatCap();
     UpdateColorLut(ActiveScene.PostProcess.ColorGrading);
@@ -157,10 +157,19 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
     Globals.SkyHorizonColor = core::Vec4{Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{Environment.SkyZenithColor, 1.0f};
     Globals.GroundAlbedoColor = core::Vec4{Environment.GroundColor, 1.0f};
-    Globals.SkyCubeBindless = Ibl.SkyCube.BindlessIndex;
-    Globals.IrradianceCubeBindless = Ibl.IrradianceCube.BindlessIndex;
-    Globals.PrefilteredCubeBindless = Ibl.PrefilteredCube.BindlessIndex;
+    const SkyCubes& Sky = Ibl.Cubes[Ibl.ShownCubes];
+    Globals.SkyCubeBindless = Sky.Sky.BindlessIndex;
+    Globals.IrradianceCubeBindless = Sky.Irradiance.BindlessIndex;
+    Globals.PrefilteredCubeBindless = Sky.Prefiltered.BindlessIndex;
     Globals.BrdfLutBindless = Ibl.BrdfLut.BindlessIndex;
+    if (Ibl.TablesRadiusKm) {
+        Globals.SkyTableBindless = Ibl.SkyTable.BindlessIndex;
+        Globals.CameraRadiusKm = *Ibl.TablesRadiusKm;
+        Globals.SunColorAndIblIntensity.w /= SkyTableLight;
+        if (IsAirVisible(F.Camera)) {
+            Globals.AirTableBindless = Ibl.AirTable.BindlessIndex;
+        }
+    }
 
     Globals.CascadeViewProj = F.CascadeMatrices;
     Globals.CascadeEndDistances = F.CascadeSplits;

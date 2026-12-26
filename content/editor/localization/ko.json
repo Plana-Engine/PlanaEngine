@@ -213,6 +213,7 @@
   "editor.env_mixer.fog": "안개",
   "editor.env_mixer.preview_only": "미리보기용, 저장되지 않음",
   "editor.env_mixer.sky": "하늘",
+  "editor.env_mixer.sky_atmosphere": "실제 대기 하늘",
   "editor.env_mixer.sun": "태양",
   "editor.env_mixer.toon": "툰 셰이딩",
   "editor.field.empty": " ",
