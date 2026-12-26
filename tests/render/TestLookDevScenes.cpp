@@ -25,10 +25,6 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] std::string LookDevScenePath(std::string_view Preset) {
-    return "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
-}
-
 [[nodiscard]] runtime::RuntimeConfig MakeLookDevConfig(std::string_view Preset, u32 Width, u32 Height) {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-lookdev-test";
@@ -36,7 +32,7 @@ using namespace plana;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = LookDevScenePath(Preset);
+    Config.InitialScenePath = "engine://scenes/lookdev_" + std::string(Preset) + ".scene.json";
     Config.Window.Width = Width;
     Config.Window.Height = Height;
     return Config;
@@ -81,41 +77,40 @@ void MakeActive(world::World& World, std::string_view Shot) {
 
 TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed", "[render][lookdev]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    // One engine for all presets: a software driver compiles every shader again for each engine.
-    runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeLookDevConfig(Presets.front(), 160, 90))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev scene test");
-    }
 
     for (const std::string_view Preset : Presets) {
-        INFO("Preset " << Preset);
-        REQUIRE(Engine.LoadScene(LookDevScenePath(Preset)));
-        REQUIRE(Engine.StepFrames(2) == 2ULL);
-        world::World& World = Engine.GetWorld();
-
-        u32 ActiveCount = 0;
-        for (const std::string_view Name : Shots) {
-            const auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
-            REQUIRE(Camera != nullptr);
-            ActiveCount += Camera->IsActive ? 1u : 0u;
-        }
-        CHECK(ActiveCount == 1u);
-        CHECK(World.FindEntityByName("LookDevKit").IsValid());
-        CHECK(World.FindEntityByName("Character").IsValid());
-
-        for (const std::string_view Shot : Shots) {
-            INFO("Shot " << Shot);
-            MakeActive(World, Shot);
-            render::ImageRgba8 Image{};
-            REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
-            const f64 Mean = MeanLuminance(Image);
-            CHECK(Mean > 0.04);
-            CHECK(Mean < 0.85);
-            if (Shot == "Shot_Medium" || Shot == "Shot_Full" || Shot == "Shot_Face") {
-                CHECK(Engine.TryGetRenderer()->GetLastFrameStats().ToonInstances > 0u);
+        DYNAMIC_SECTION("Preset " << Preset) {
+            runtime::Runtime Engine;
+            if (!Engine.Initialize(MakeLookDevConfig(Preset, 160, 90))) {
+                PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev scene test");
             }
+            REQUIRE(Engine.StepFrames(2) == 2ULL);
+            world::World& World = Engine.GetWorld();
+
+            u32 ActiveCount = 0;
+            for (const std::string_view Name : Shots) {
+                const auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
+                REQUIRE(Camera != nullptr);
+                ActiveCount += Camera->IsActive ? 1u : 0u;
+            }
+            CHECK(ActiveCount == 1u);
+            CHECK(World.FindEntityByName("LookDevKit").IsValid());
+            CHECK(World.FindEntityByName("Character").IsValid());
+
+            for (const std::string_view Shot : Shots) {
+                INFO("Shot " << Shot);
+                MakeActive(World, Shot);
+                render::ImageRgba8 Image{};
+                REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
+                const f64 Mean = MeanLuminance(Image);
+                CHECK(Mean > 0.04);
+                CHECK(Mean < 0.85);
+                if (Shot == "Shot_Medium" || Shot == "Shot_Full" || Shot == "Shot_Face") {
+                    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().ToonInstances > 0u);
+                }
+            }
+            CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         }
-        CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     }
 }
 

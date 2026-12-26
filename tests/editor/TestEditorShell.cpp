@@ -1777,7 +1777,7 @@ TEST_CASE("plana::editor Load Scene dialog shows a rendered picture of the scene
     const test::ScopedTemporaryDirectory GameRoot("plana_editor_scene_picture");
     std::filesystem::create_directories(GameRoot.Path / "scenes");
     std::filesystem::copy_file(
-        test::GetContentDirectory() / "scenes" / "default_sandbox.scene.json",
+        test::GetContentDirectory() / "scenes" / "lookdev_materials.scene.json",
         GameRoot.Path / "scenes" / "yard.scene.json"
     );
     ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());
