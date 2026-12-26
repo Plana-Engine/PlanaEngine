@@ -92,33 +92,45 @@ core::Result<void> GltfCookJob::Run() {
     return WriteModelEntryAndManifest();
 }
 
+core::Result<WrittenCook> GltfCookJob::WriteContainer(
+    const core::Uuid& ContentHash,
+    std::span<const u8> ContainerBytes
+) const {
+    const core::Result<CookedFileWrite> Write =
+        WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
+    if (!Write) {
+        return core::Fail(Write.error().WithContext("Failed writing cooked file"));
+    }
+    return WrittenCook{.ContentHash = ContentHash, .SkippedUpToDate = *Write == CookedFileWrite::SkippedUpToDate};
+}
+
+void GltfCookJob::RecordArtifact(const std::string& LogicalKey, asset::AssetKind Kind, const WrittenCook& Written) {
+    if (Written.SkippedUpToDate) {
+        ++Summary.SkippedUpToDateCount;
+    }
+    Summary.Artifacts.push_back(
+        CookedArtifactRecord{
+            .LogicalKey = LogicalKey,
+            .CookedRelativePath = "cooked/" + CookedFileName(Written.ContentHash),
+            .ContentHash = Written.ContentHash,
+            .Kind = Kind,
+            .SkippedUpToDate = Written.SkippedUpToDate,
+        }
+    );
+    CookedEntries["assets"][LogicalKey] = ManifestAssetEntry(Written.ContentHash, Kind);
+}
+
 core::Result<void> GltfCookJob::SaveCookedContainer(
     const std::string& LogicalKey,
     asset::AssetKind Kind,
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes
 ) {
-    const core::Result<CookedFileWrite> Write =
-        WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
-    if (!Write) {
-        return core::Fail(Write.error().WithContext("Failed writing cooked file"));
+    const core::Result<WrittenCook> Written = WriteContainer(ContentHash, ContainerBytes);
+    if (!Written) {
+        return core::Fail(Written.error());
     }
-    const bool Skipped = (*Write == CookedFileWrite::SkippedUpToDate);
-    if (Skipped) {
-        ++Summary.SkippedUpToDateCount;
-    }
-
-    Summary.Artifacts.push_back(
-        CookedArtifactRecord{
-            .LogicalKey = LogicalKey,
-            .CookedRelativePath = "cooked/" + CookedFileName(ContentHash),
-            .ContentHash = ContentHash,
-            .Kind = Kind,
-            .SkippedUpToDate = Skipped,
-        }
-    );
-
-    CookedEntries["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
+    RecordArtifact(LogicalKey, Kind, *Written);
     return {};
 }
 

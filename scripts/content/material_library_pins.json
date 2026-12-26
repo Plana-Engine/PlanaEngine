@@ -65,6 +65,12 @@
     "height": ["granular_concrete_disp_2k.jpg", "908782d5741fdae4bde6bc31d246efdcf91f8549269a2acbecf0280160a1159e"],
     "normal": ["granular_concrete_nor_gl_2k.jpg", "56308c513a2aaebf532a01afcc7e9c0a5a0760b76a45ca2b6706215616a1ebd4"]
   },
+  "grey_plaster_02": {
+    "arm": ["grey_plaster_02_arm_2k.jpg", "092c7e567aac0a6e092cf591a3e4773326d138a5847e82063ec4763731551298"],
+    "color": ["grey_plaster_02_diff_2k.jpg", "2094a17962b352299d8e6b01848acf2496deed0c283f96fdb373128334356d8e"],
+    "height": ["grey_plaster_02_disp_2k.jpg", "099d3073f83ae15f305d19b8affec113f078e13f0c1634c18801d793d4fee8a7"],
+    "normal": ["grey_plaster_02_nor_gl_2k.jpg", "cab8e86d685fd306868b838700ffb02e876ca8d322e6dd7deb5a93e3cdad366c"]
+  },
   "interior_tiles": {
     "arm": ["interior_tiles_arm_2k.jpg", "a0c9e96712f5184f569537b3efaf7179d15d4a6398c1fa69ededefc8227e30e1"],
     "color": ["interior_tiles_diff_2k.jpg", "57d3ce95255500e7b0fa677b99b258427a1b1676bd452e90f710eb4ac41f531f"],

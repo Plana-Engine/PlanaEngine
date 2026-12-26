@@ -1,20 +1,35 @@
 #if defined(PLANA_HAS_COOKER)
 
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
+#include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
+#include "TestTerrainModel.h"
 #include "plana/asset/SeaShoreMap.h"
+#include "plana/cooker/CookerApp.h"
 #include "plana/cooker/SeaShoreCooker.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Math.h"
+#include "plana/platform/FileUtility.h"
+#include "plana/runtime/Runtime.h"
 #include "plana/water/SeaWaves.h"
 #include "plana/water/ShoreWaves.h"
+#include "plana/water/Water.h"
 #include "plana/water/WaterComponents.h"
+#include "plana/water/WaterContactComponents.h"
+#include "plana/world/Components.h"
+#include "plana/world/SystemWorld.h"
+#include "plana/world/World.h"
 
 using namespace plana;
 
@@ -151,6 +166,75 @@ TEST_CASE("Waves run up a beach and back, one after the other", "[water][cooker]
     CHECK(static_cast<f32>(RunUps) > 0.5f * WavesInTime);
     CHECK(static_cast<f32>(RunUps) < 1.5f * WavesInTime);
     CHECK(HighestM > 0.3f);
+}
+
+TEST_CASE("Spray flies up only where waves break on the beach near the camera", "[water][cooker][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory Game("plana_wave_spray");
+    std::vector<core::Vec3> Corners = MakeBeach();
+    for (core::Vec3& Corner : Corners) {
+        Corner = {-Corner.x, Corner.y, -Corner.z};  // a cooked model faces the other way than its glTF
+    }
+    test::WriteTerrainModel(Game.Path, "beach", Corners);
+    test::WriteBytes(
+        Game.Path / "beach.shore.json",
+        R"({"terrain": "game://models/beach.gltf", "cell_size_m": 0.5, "wave_direction_xz": [0, -1],
+            "lowest_level_m": 0.0, "highest_level_m": 0.5})"
+    );
+    const std::string Cooked = platform::PathToUtf8(Game.Path / "cooked");
+    for (const auto& [File, Key] :
+         {std::pair{"beach.gltf", "game://models/beach.gltf"},
+          std::pair{"beach.shore.json", "game://water/beach.shore.json"}}) {
+        const std::string Input = platform::PathToUtf8(Game.Path / File);
+        REQUIRE(
+            cooker::RunCookerCli(
+                std::array<std::string_view, 6>{"--input", Input, "--output", Cooked, "--prefix", Key}
+            ) == 0
+        );
+    }
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-wave-spray");
+    Config.GameContentRootDirectory = platform::PathToUtf8(Game.Path);
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+
+    const world::EntityId Sea = World.Spawn("Sea");
+    World.AddOrReplace<world::TransformComponent>(Sea);
+    World.AddOrReplace<water::SeaComponent>(Sea);
+    const world::EntityId Beach = World.Spawn("Beach");
+    World.AddOrReplace<world::TransformComponent>(Beach);
+    World.AddOrReplace<water::SeaShoreComponent>(Beach).Shore = core::SeaShorePath("game://water/beach.shore.json");
+    const world::EntityId Camera = World.Spawn("Camera");
+    const core::WorldPosition64 Viewer{30.0, 2.0, 5.0};
+    World.AddOrReplace<world::TransformComponent>(Camera, world::TransformComponent{.Position = Viewer});
+    World.AddOrReplace<world::CameraComponent>(Camera);
+
+    const auto CountRaised = [&] {
+        u32 Raised = 0;
+        std::array<core::WorldPosition64, water::WaterSpray::MaxSources> Before{};
+        for (u32 Tick = 0; Tick < 600; ++Tick) {
+            Engine.StepFrames(1);
+            const auto* const Spray = World.TryGetResource<water::WaterSpray>();
+            REQUIRE(Spray != nullptr);
+            for (usize Index = 0; Index < Spray->Sources.size(); ++Index) {
+                const water::WaterSpraySource& Source = Spray->Sources[Index];
+                if (Source.LeftSec <= 0.0f || Source.Position == std::exchange(Before[Index], Source.Position)) {
+                    continue;
+                }
+                ++Raised;
+                const auto Water = water::FindWater(water::WaterWorld(World), Source.Position);
+                REQUIRE(Water);
+                CHECK(Water->Breaking > 0.0f);
+                CHECK(Source.Direction.y > 0.0f);
+                CHECK(std::hypot(Source.Position.X - Viewer.X, Source.Position.Z - Viewer.Z) < 46.0);
+            }
+        }
+        return Raised;
+    };
+    CHECK(CountRaised() == 0u);
+    World.AddOrReplace<water::WaterSprayComponent>(Sea).Effect =
+        core::ParticleEffectPath("engine://particles/wave_spray.particle.json");
+    CHECK(CountRaised() > 20u);
 }
 
 #endif

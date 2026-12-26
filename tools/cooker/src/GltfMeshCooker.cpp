@@ -13,6 +13,7 @@
 #include "CookerFiles.h"
 #include "GltfCookJob.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/ParallelFor.h"
 #include "plana/cooker/SourceConventions.h"
 #include "plana/core/Math.h"
 #include "plana/core/SrgbTransfer.h"
@@ -624,8 +625,7 @@ core::Result<void> GltfCookJob::AddEmission(
     }
     const DecodedImageRgba* Image = nullptr;
     if (Material.emissiveTexture.has_value()) {
-        const core::Result<const DecodedImageRgba*> Decoded =
-            DecodeGltfTextureImage(Material.emissiveTexture->textureIndex);
+        const core::Result<const DecodedImageRgba*> Decoded = FindDecodedImage(Material.emissiveTexture->textureIndex);
         if (!Decoded) {
             return core::Fail(Decoded.error());
         }
@@ -633,7 +633,9 @@ core::Result<void> GltfCookJob::AddEmission(
     }
     const f32 Luminance = glm::dot(Nits, LuminanceWeights);
     const f32 Sides = Material.doubleSided ? 2.0f : 1.0f;
-    for (usize First = 0; First + 2 < Indices.size(); First += 3) {
+    std::vector<EmissionSum> Triangles(Indices.size() / 3u);
+    const auto MeasureTriangle = [&](usize Triangle) {
+        const usize First = Triangle * 3u;
         const asset::PbrStaticVertex& A = Vertices[Indices[First]];
         const asset::PbrStaticVertex& B = Vertices[Indices[First + 1]];
         const asset::PbrStaticVertex& C = Vertices[Indices[First + 2]];
@@ -641,7 +643,8 @@ core::Result<void> GltfCookJob::AddEmission(
         const core::Vec3 Normal =
             glm::cross(glm::make_vec3(B.Position.data()) - Origin, glm::make_vec3(C.Position.data()) - Origin);
         const f32 AreaM2 = 0.5f * glm::length(Normal) * Sides;
-        const EmissionSum Triangle = (Image == nullptr || Image->PixelsRgba8.empty())
+        EmissionSum& Emission = Triangles[Triangle];
+        Emission = (Image == nullptr || Image->PixelsRgba8.empty())
             ? EmissionSum{.NitsM2 = Nits, .SquaredLuminanceM2 = Luminance * Luminance}
             : SampleTriangle(
                   *Image,
@@ -650,8 +653,19 @@ core::Result<void> GltfCookJob::AddEmission(
                   glm::make_vec2(B.Uv0.data()),
                   glm::make_vec2(C.Uv0.data())
               );
-        Sum.NitsM2 += Triangle.NitsM2 * AreaM2;
-        Sum.SquaredLuminanceM2 += Triangle.SquaredLuminanceM2 * AreaM2;
+        Emission.NitsM2 *= AreaM2;
+        Emission.SquaredLuminanceM2 *= AreaM2;
+    };
+    constexpr usize TrianglesPerTask = 64;
+    ParallelFor((Triangles.size() + TrianglesPerTask - 1u) / TrianglesPerTask, [&](usize Task) {
+        const usize End = std::min((Task + 1u) * TrianglesPerTask, Triangles.size());
+        for (usize Triangle = Task * TrianglesPerTask; Triangle < End; ++Triangle) {
+            MeasureTriangle(Triangle);
+        }
+    });
+    for (const EmissionSum& Triangle : Triangles) {
+        Sum.NitsM2 += Triangle.NitsM2;
+        Sum.SquaredLuminanceM2 += Triangle.SquaredLuminanceM2;
     }
     return {};
 }
@@ -670,7 +684,7 @@ core::Result<std::vector<f32>> GltfCookJob::DrawnShares(
     if (!Cutoff.has_value() || !BaseColor.has_value()) {
         return Shares;
     }
-    const core::Result<const DecodedImageRgba*> Image = DecodeGltfTextureImage(BaseColor->textureIndex);
+    const core::Result<const DecodedImageRgba*> Image = FindDecodedImage(BaseColor->textureIndex);
     if (!Image) {
         return core::Fail(Image.error());
     }

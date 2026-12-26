@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
@@ -28,23 +29,25 @@ namespace {
 void ReadManifestAssets(
     core::JsonObjectReader& Assets,
     std::string_view ManifestRoot,
-    std::unordered_map<std::string, std::string>& OutRoutes
+    std::unordered_map<std::string, CookedAssetEntry>& OutAssets
 ) {
     for (const std::string& Key : Assets.Keys()) {
-        std::string CookedPath;
+        CookedAssetEntry Asset;
         if (const core::Json* Value = Assets.Find(Key); Value != nullptr && Value->IsObject()) {
-            Assets.ReadObject(Key, [&CookedPath](core::JsonObjectReader& Entry) {
+            Assets.ReadObject(Key, [&Asset](core::JsonObjectReader& Entry) {
                 std::string ContentHash;
                 std::string Kind;
-                Entry.ReadRequired("cooked_path", CookedPath);
+                Entry.ReadRequired("cooked_path", Asset.CookedPath);
                 Entry.Read("content_hash", ContentHash);
                 Entry.Read("kind", Kind);
+                Asset.Kind = core::EnumFromName<AssetKind>(Kind).value_or(AssetKind::Unknown);
             });
         } else {
-            Assets.Read(Key, CookedPath);
+            Assets.Read(Key, Asset.CookedPath);
         }
-        if (const std::string_view AssetKey = CheckAssetKey(Key); !AssetKey.empty() && !CookedPath.empty()) {
-            OutRoutes[std::string(AssetKey)] = std::string(ManifestRoot) + CookedPath;
+        if (const std::string_view AssetKey = CheckAssetKey(Key); !AssetKey.empty() && !Asset.CookedPath.empty()) {
+            Asset.CookedPath.insert(0, ManifestRoot);
+            OutAssets[std::string(AssetKey)] = std::move(Asset);
         }
     }
 }
@@ -146,7 +149,7 @@ core::Result<AssetManifest> ReadAssetManifest(
 
     AssetManifest Manifest;
     Reader.ReadObject("assets", [&Manifest, ManifestLogicalPath](core::JsonObjectReader& Assets) {
-        ReadManifestAssets(Assets, ManifestRootOf(ManifestLogicalPath), Manifest.CookedPathByKey);
+        ReadManifestAssets(Assets, ManifestRootOf(ManifestLogicalPath), Manifest.AssetsByKey);
     });
     Reader.ReadObject("models", [&Manifest](core::JsonObjectReader& Models) {
         ReadManifestModels(Models, Manifest.ModelsByKey);

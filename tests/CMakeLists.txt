@@ -80,6 +80,7 @@ function(plana_configure_test_sources TARGET)
             plana::cli_lib
             plana::launcher_lib
             $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
+            $<$<BOOL:${PLANA_BUILD_COOKER}>:bc7enc::bc7enc>
             $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
     )
     # TestGamepad.cpp plugs SDL's virtual gamepads into the real Platform.

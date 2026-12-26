@@ -40,30 +40,28 @@ void EditorSession::ImplState::DropFileOnViewport(const std::string& Path) {
 
 void EditorSession::ImplState::PlaceViewport() {
     const std::optional<ui::UiNodeRect> Image = Editor.Shell.FindNode(Immersive ? "immersive_image" : "viewport_image");
-    render::Renderer* const TargetRenderer = Editor.RuntimePtr->TryGetRenderer();
-    if (!Image.has_value() || TargetRenderer == nullptr) {
+    if (!Image.has_value()) {
         ViewportRect.reset();
         ViewportFocused = false;
         Editor.RuntimePtr->SetGameViewArea(std::nullopt);
     } else {
         ViewportRect = Image;
-        const u32 Width = static_cast<u32>(std::max(64.0f, Image->SizePixels.x));
-        const u32 Height = static_cast<u32>(std::max(64.0f, Image->SizePixels.y));
-        TargetRenderer->SetViewportSize(Width, Height);
-        const core::Vec2 TargetPixels{
-            static_cast<f32>(TargetRenderer->GetTargetWidth()),
-            static_cast<f32>(TargetRenderer->GetTargetHeight())
-        };
+        const core::Vec2 TargetPixels = Editor.RuntimePtr->GetDisplaySizePixels();
         Editor.RuntimePtr->SetGameViewArea(
             runtime::GameViewArea{.Min = Image->MinPixels / TargetPixels, .Size = Image->SizePixels / TargetPixels}
         );
-        Editor.Shell.SetTexture(
-            "viewport"_id,
-            ui::UiImageInfo{
-                .BindlessTextureIndex = TargetRenderer->GetViewportBindlessTextureIndex(),
-                .SizePixels = Image->SizePixels,
-            }
-        );
+        if (render::Renderer* const Renderer = Editor.RuntimePtr->TryGetRenderer(); Renderer != nullptr) {
+            const u32 Width = static_cast<u32>(std::max(64.0f, Image->SizePixels.x));
+            const u32 Height = static_cast<u32>(std::max(64.0f, Image->SizePixels.y));
+            Renderer->SetViewportSize(Width, Height);
+            Editor.Shell.SetTexture(
+                "viewport"_id,
+                ui::UiImageInfo{
+                    .BindlessTextureIndex = Renderer->GetViewportBindlessTextureIndex(),
+                    .SizePixels = Image->SizePixels,
+                }
+            );
+        }
     }
 }
 

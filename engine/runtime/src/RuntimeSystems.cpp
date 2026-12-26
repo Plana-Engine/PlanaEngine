@@ -90,6 +90,7 @@ core::Result<void> Runtime::Impl::RegisterGameAndSystems(
     AddModule(navigation::AddNavigationSystems(TargetSystems));
     AddModule(water::AddWaterSystems(TargetSystems, TargetWorld, Water));
     AddModule(water::AddWaterContactSystems(TargetSystems, TargetWorld));
+    AddModule(water::AddWaterSpraySystems(TargetSystems, TargetWorld));
     AddModule(ai::AddPerceptionSystems(TargetSystems));
     AddModule(ai::AddBehaviorSystems(TargetSystems, TargetWorld, Behaviors));
     AddModule(anim::AddAnimationSystems(TargetSystems, TargetWorld, Animation));

@@ -68,6 +68,7 @@ struct WaterInfo {
     core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 Normal = core::Axis::Up;
     bool HasWaves = false;  // the surface goes up and down
+    f32 Breaking = 0.0f;  // how hard the water breaks up here, 0 to 1
 };
 
 // A system that asks for water lists these in its Reads<>.
@@ -96,5 +97,7 @@ void RegisterWaterTypes(world::World& TargetWorld);
 );
 
 [[nodiscard]] core::Result<void> AddWaterContactSystems(world::SystemScheduler& Systems, world::World& TargetWorld);
+
+[[nodiscard]] core::Result<void> AddWaterSpraySystems(world::SystemScheduler& Systems, world::World& TargetWorld);
 
 }  // namespace plana::water
