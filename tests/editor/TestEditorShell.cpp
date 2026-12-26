@@ -103,6 +103,7 @@ struct ShellTestEditor {
     bool Started = false;
 
     explicit ShellTestEditor(
+        runtime::GraphicsMode Graphics = runtime::GraphicsMode::Disabled,
         const std::string& GameContentRoot = {},
         u32 FixedTickHz = core::DefaultFixedTickHz,
         const std::string& CaptureDirectory = {}
@@ -112,7 +113,7 @@ struct ShellTestEditor {
         Config.CaptureDirectory = CaptureDirectory;
         Config.InstanceName = "plana-editor-shell-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = Graphics;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.Window.Width = 1280;
@@ -204,9 +205,7 @@ struct ShellTestEditor {
 
 TEST_CASE("plana::editor tuning rows refresh on registration, edits and session restart", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan device for the editor tuning panel");
-    }
+    REQUIRE(Test.Started);
     auto& World = Test.Engine.GetWorld();
     const editor::EditorConfig Config{.StartPaused = true};
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
@@ -234,9 +233,7 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
 
 TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
@@ -271,9 +268,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
 
 TEST_CASE("plana::editor shell play button plays and pauses, the stop button stops", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
@@ -293,10 +288,8 @@ TEST_CASE(
     "[editor][shell][rewind][slow]"
 ) {
     // Every frame draws one tick, so the fewest ticks a second play 40 s in the fewest drawn frames.
-    ShellTestEditor Test({}, runtime::MinFixedTickHz);
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    ShellTestEditor Test(runtime::GraphicsMode::Disabled, {}, runtime::MinFixedTickHz);
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("timeline_scrub").has_value());
@@ -434,7 +427,7 @@ TEST_CASE("plana::editor Timeline tab plays and scrubs a cutscene before play", 
         << R"({"schema_version": 1, "tracks": [{"name": "Camera", "type": "Camera", "keys": [
             {"time_sec": 0.0, "position": [0, 0, 0], "fov_y_deg": 20},
             {"time_sec": 2.0, "position": [2, 0, 0], "fov_y_deg": 60}]}]})";
-    ShellTestEditor Test(GameRoot.Path.generic_string());
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled, GameRoot.Path.generic_string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -498,9 +491,7 @@ TEST_CASE("plana::editor Timeline tab plays and scrubs a cutscene before play", 
 
 TEST_CASE("plana::editor shell menus open on click and close on a click elsewhere", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
@@ -520,7 +511,7 @@ TEST_CASE("plana::editor shell menus open on click and close on a click elsewher
 }
 
 TEST_CASE("plana::editor Escape closes an open menu before the window under it", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -543,7 +534,7 @@ TEST_CASE("plana::editor Escape closes an open menu before the window under it",
 }
 
 TEST_CASE("plana::editor a click in a window does not reach the 3D view behind it", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -579,9 +570,7 @@ TEST_CASE("plana::editor a click in a window does not reach the 3D view behind i
 
 TEST_CASE("plana::editor Create menu spawns an entity and the toolbar undoes and redoes it", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     world::World& World = Test.Engine.GetWorld();
@@ -611,9 +600,7 @@ TEST_CASE("plana::editor Create menu spawns an entity and the toolbar undoes and
 
 TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     world::World& World = Test.Engine.GetWorld();
@@ -656,9 +643,7 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
 
 TEST_CASE("plana::editor play options drop-down changes the play speed", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
@@ -672,7 +657,7 @@ TEST_CASE("plana::editor play options drop-down changes the play speed", "[edito
 
 TEST_CASE("plana::editor panels are in the picture an agent takes", "[editor][shell][agent]") {
     const test::ScopedTemporaryDirectory Captures("plana_editor_agent_capture");
-    ShellTestEditor Test({}, core::DefaultFixedTickHz, Captures.Path.string());
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled, {}, core::DefaultFixedTickHz, Captures.Path.string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the agent's Editor capture test");
     }
@@ -711,7 +696,7 @@ TEST_CASE("plana::editor panels are in the picture an agent takes", "[editor][sh
 
 TEST_CASE("plana::editor toolbar captures the viewport and records it until the second click", "[editor][shell]") {
     const test::ScopedTemporaryDirectory Captures("plana_editor_captures");
-    ShellTestEditor Test({}, core::DefaultFixedTickHz, Captures.Path.string());
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled, {}, core::DefaultFixedTickHz, Captures.Path.string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor capture test");
     }
@@ -757,9 +742,7 @@ TEST_CASE("plana::editor toolbar captures the viewport and records it until the 
 
 TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
@@ -791,10 +774,8 @@ TEST_CASE("plana::editor status bar follows the branch the game's content is on"
     const test::ScopedTemporaryDirectory Game("plana_editor_git");
     const std::filesystem::path Content = Game.Path / "content";
     std::filesystem::create_directories(Content);
-    ShellTestEditor Test(Content.string());
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    ShellTestEditor Test(runtime::GraphicsMode::Disabled, Content.string());
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const f32 NotConnectedWidth = Test.Node("status_git").SizePixels.x;
@@ -809,9 +790,7 @@ TEST_CASE("plana::editor status bar follows the branch the game's content is on"
 
 TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it back", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
@@ -850,9 +829,7 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
 
 TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const std::vector<world::EntityId> Entities = Test.Engine.GetWorld().GetAliveEntitiesSorted();
@@ -887,9 +864,7 @@ TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][
 
 TEST_CASE("plana::editor Outliner and Details search fields filter their rows", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId FirstLamp = World.Spawn("lamp_a");
@@ -925,9 +900,7 @@ TEST_CASE("plana::editor Outliner and Details search fields filter their rows", 
 
 TEST_CASE("plana::editor Outliner lists children under their parent and shows a new selection", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId House = World.Spawn("house");
@@ -976,9 +949,7 @@ TEST_CASE("plana::editor Outliner lists children under their parent and shows a 
 
 TEST_CASE("plana::editor Outliner eye hides an entity and shows it again", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Lamp = World.Spawn("lamp");
@@ -1002,9 +973,7 @@ TEST_CASE("plana::editor Outliner eye hides an entity and shows it again", "[edi
 
 TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click(ShellTestEditor::Center(Test.Node("tab_output_log")));
@@ -1023,7 +992,7 @@ TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "
 }
 
 TEST_CASE("plana::editor Output Log shows a picked line in full", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1047,9 +1016,7 @@ TEST_CASE("plana::editor Output Log shows a picked line in full", "[editor][shel
 
 TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan device for the hierarchy test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     auto& World = Test.Engine.GetWorld();
     const auto First = World.Spawn("first");
@@ -1069,9 +1036,7 @@ TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", 
 
 TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("inspector_probe");
@@ -1105,7 +1070,7 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
 }
 
 TEST_CASE("plana::editor Details edits every selected entity as one undo step", "[editor][shell][undo]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1169,7 +1134,7 @@ TEST_CASE("plana::editor Details edits every selected entity as one undo step", 
 }
 
 TEST_CASE("plana::editor an optional field's tick sets it on every selected entity", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1212,9 +1177,7 @@ TEST_CASE("plana::editor an optional field's tick sets it on every selected enti
 
 TEST_CASE("plana::editor Details lists only the fields a save keeps", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Box = World.Spawn("box");
@@ -1254,9 +1217,7 @@ TEST_CASE("plana::editor Details names read as words and are found with or witho
     CHECK(Shown("PerSec") == "Per|s");
 
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Sun = World.Spawn("sun");
@@ -1278,9 +1239,7 @@ TEST_CASE("plana::editor Details names read as words and are found with or witho
 
 TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the entity", "[editor][shell][undo]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("drag_probe");
@@ -1331,9 +1290,7 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
 
 TEST_CASE("plana::editor Env. Mixer edits the scene look without a selection", "[editor][shell][undo]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Sky = World.Spawn("sky");
@@ -1367,9 +1324,7 @@ TEST_CASE("plana::editor Env. Mixer edits the scene look without a selection", "
 
 TEST_CASE("plana::editor Env. Mixer adds a missing look component to the entity it belongs to", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Sky = World.Spawn("sky");
@@ -1389,7 +1344,7 @@ TEST_CASE("plana::editor Env. Mixer adds a missing look component to the entity 
 }
 
 TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1431,7 +1386,7 @@ TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[edi
 }
 
 TEST_CASE("plana::editor Project Settings lists the tunings, Env. Mixer does not", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1520,7 +1475,7 @@ TEST_CASE("plana::editor input key edits replace one device's keys", "[editor]")
 }
 
 TEST_CASE("plana::editor Project Settings adds a pressed key to an action", "[editor][shell][undo]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1568,7 +1523,7 @@ TEST_CASE("plana::editor Project Settings adds a pressed key to an action", "[ed
 }
 
 TEST_CASE("plana::editor Project Settings picks a color inside its window", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1604,9 +1559,7 @@ TEST_CASE("plana::editor Project Settings picks a color inside its window", "[ed
 
 TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(4) == 4);
     Test.Click(ShellTestEditor::Center(Test.Node("tab_profiler")));
@@ -1627,7 +1580,7 @@ TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[edit
 }
 
 TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns its prefab", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1650,7 +1603,7 @@ TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns i
 }
 
 TEST_CASE("plana::editor a prefab dropped on a surface without a collider lands on it", "[editor][shell]") {
-    ShellTestEditor Test;
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1710,10 +1663,13 @@ TEST_CASE("plana::editor Load Scene dialog picks a scene by its tile or path", "
     }
     std::ofstream(GameRoot.Path / "levels" / "unlisted.scene.json") << EmptyScene;
 
-    ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    ShellTestEditor Test(
+        runtime::GraphicsMode::Disabled,
+        GameRoot.Path.string(),
+        core::DefaultFixedTickHz,
+        (GameRoot.Path / "captures").string()
+    );
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(
         Test.Commands,
         editor::EditorConfig{.StartPaused = true, .EditorExecutablePath = PLANA_TEST_CLI_PATH}
@@ -1780,7 +1736,12 @@ TEST_CASE("plana::editor Load Scene dialog shows a rendered picture of the scene
         test::GetContentDirectory() / "scenes" / "lookdev_materials.scene.json",
         GameRoot.Path / "scenes" / "yard.scene.json"
     );
-    ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());
+    ShellTestEditor Test(
+        runtime::GraphicsMode::Enabled,
+        GameRoot.Path.string(),
+        core::DefaultFixedTickHz,
+        (GameRoot.Path / "captures").string()
+    );
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1824,10 +1785,8 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     std::filesystem::copy_file(test::GetContentDirectory() / "audio" / "blip.wav", Sound);
     const std::filesystem::path Blend = Sources.Path / "tree.blend";
     std::ofstream(Blend) << "Kaydara";
-    ShellTestEditor Test(GameRoot.Path.string());
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    ShellTestEditor Test(runtime::GraphicsMode::Disabled, GameRoot.Path.string());
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
@@ -1854,9 +1813,7 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
 
 TEST_CASE("plana::editor Engine help window shows its text and closes with its button", "[editor][shell]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
@@ -1874,9 +1831,7 @@ TEST_CASE(
     "[editor][shell][slow]"
 ) {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     REQUIRE(Test.Engine.StepFrames(580) == 580);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
@@ -1908,9 +1863,7 @@ TEST_CASE(
 
 TEST_CASE("plana::editor Details edits a material of the selected entity live and undoes it", "[editor][shell][undo]") {
     ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     Test.Engine.ClearWorldScene("empty");
     constexpr std::string_view Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     world::World& World = Test.Engine.GetWorld();
@@ -1966,7 +1919,7 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
 #if defined(PLANA_HAS_COOKER)
 TEST_CASE("plana::editor Details shows a character's humanoid bones and picks another joint", "[editor][shell]") {
     const test::ScopedTemporaryDirectory GameRoot("plana_editor_bones_game");
-    ShellTestEditor Test(GameRoot.Path.string());
+    ShellTestEditor Test(runtime::GraphicsMode::Enabled, GameRoot.Path.string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }

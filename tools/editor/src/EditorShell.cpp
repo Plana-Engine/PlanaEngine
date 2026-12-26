@@ -292,12 +292,8 @@ void EditorShell::ReadPointer(const platform::InputFrame& Input) {
     const core::Vec2 DisplayPixels = Self->Engine->GetDisplaySizePixels();
     // The pointer comes in window points; the shell lays out in the render target's pixels.
     Self->PixelsPerPoint = {
-        Window.GetWindowWidth() > 0
-            ? DisplayPixels.x / static_cast<f32>(Window.GetWindowWidth())
-            : 1.0f,
-        Window.GetWindowHeight() > 0
-            ? DisplayPixels.y / static_cast<f32>(Window.GetWindowHeight())
-            : 1.0f,
+        Window.GetWindowWidth() > 0 ? DisplayPixels.x / static_cast<f32>(Window.GetWindowWidth()) : 1.0f,
+        Window.GetWindowHeight() > 0 ? DisplayPixels.y / static_cast<f32>(Window.GetWindowHeight()) : 1.0f,
     };
     Self->PointerPresent = !Window.IsMouseLocked() && Input.PointerPosition.has_value();
     Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * Self->PixelsPerPoint;
