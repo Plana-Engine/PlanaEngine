@@ -3,6 +3,8 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <functional>
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
@@ -51,6 +53,10 @@ inline constexpr auto CustomSurfaceEntryPoints = std::to_array<std::string_view>
     );
 }
 
+// By their content paths, each in the order of CustomSurfaceEntryPoints.
+using LoadedCustomSurfaces = std::map<std::string, std::vector<core::Result<LoadedShader>>, std::less<>>;
+
+// Loads for one thread at a time, which may be another one than Inspect() is called on.
 class ShaderLoader {
 public:
     ShaderLoader();
@@ -68,8 +74,7 @@ public:
     // In the order of the recipes.
     [[nodiscard]] std::vector<core::Result<LoadedShader>> Load(std::span<const ShaderRecipe> Recipes);
 
-    // In the order of CustomSurfaceEntryPoints.
-    [[nodiscard]] std::vector<core::Result<LoadedShader>> LoadCustomSurface(std::string_view CustomShaderPath);
+    [[nodiscard]] LoadedCustomSurfaces LoadCustomSurfaces(std::span<const std::string> CustomShaderPaths);
 
     [[nodiscard]] core::Result<std::vector<u8>> ReadDataFile(std::string_view FileName) const;
 

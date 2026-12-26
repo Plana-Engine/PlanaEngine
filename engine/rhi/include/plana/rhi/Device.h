@@ -55,6 +55,26 @@ struct PipelineHandles {
     std::vector<ComputePipelineHandle> Compute;
 };
 
+// Pipelines that all cores are making, because the driver compiles the shaders of each one, which takes long. Whoever
+// drops it before it was finished drops the pipelines too; the device and the shaders have to be there until then.
+class PipelineBuild {
+public:
+    ~PipelineBuild();
+    PipelineBuild(const PipelineBuild&) = delete;
+    PipelineBuild& operator=(const PipelineBuild&) = delete;
+    PipelineBuild(PipelineBuild&&) noexcept;
+    PipelineBuild& operator=(PipelineBuild&&) noexcept;
+
+    [[nodiscard]] bool IsDone() const noexcept;
+
+private:
+    friend class Device;
+    struct ImplState;
+    explicit PipelineBuild(std::unique_ptr<ImplState> InImpl);
+
+    std::unique_ptr<ImplState> Impl;
+};
+
 enum class FramePurpose : u8 {
     ForWindow,
     // Read back or built upon, whether or not a window shows it.
@@ -130,11 +150,18 @@ public:
     );
     void DestroyShader(ShaderHandle Handle);
 
-    // Makes them on all cores at once: the driver compiles the shaders of each one, which takes long.
-    [[nodiscard]] PipelineHandles CreatePipelines(
+    [[nodiscard]] PipelineBuild StartPipelines(
         std::span<const GraphicsPipelineDescription> Graphics,
         std::span<const ComputePipelineDescription> Compute
     );
+    // Waits for those that are not done.
+    [[nodiscard]] PipelineHandles FinishPipelines(PipelineBuild Build);
+    [[nodiscard]] PipelineHandles CreatePipelines(
+        std::span<const GraphicsPipelineDescription> Graphics,
+        std::span<const ComputePipelineDescription> Compute
+    ) {
+        return FinishPipelines(StartPipelines(Graphics, Compute));
+    }
     void DestroyGraphicsPipeline(GraphicsPipelineHandle Handle);
     void DestroyComputePipeline(ComputePipelineHandle Handle);
 

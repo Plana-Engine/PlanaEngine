@@ -161,33 +161,42 @@ std::vector<core::Result<LoadedShader>> ShaderLoader::Load(std::span<const Shade
     return CompileAll(Impl->Compiler, Shaders);
 }
 
-std::vector<core::Result<LoadedShader>> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
-    const auto FailAll = [](const core::Error& Failure) {
-        return std::vector<core::Result<LoadedShader>>(CustomSurfaceEntryPoints.size(), core::Fail(Failure));
-    };
-    if (Impl->Files == nullptr) {
-        return FailAll({
-            .Code = core::ErrorCode::Refused,
-            .Message = std::format("Cannot read custom shader '{}' without a VirtualFileSystem", CustomShaderPath),
-        });
-    }
-    const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(CustomShaderPath);
-    if (!Bytes) {
-        return FailAll(Bytes.error().WithContext("Custom shader was not found or could not be read"));
-    }
-    const std::string Source = std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
+LoadedCustomSurfaces ShaderLoader::LoadCustomSurfaces(std::span<const std::string> CustomShaderPaths) {
+    LoadedCustomSurfaces Surfaces;
     std::vector<rhi::ShaderCompileOptions> Shaders;
-    Shaders.reserve(CustomSurfaceEntryPoints.size());
-    for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
-        Shaders.push_back({
-            .ModuleName = std::string(CustomShaderPath),
-            .SourceCode = Source,
-            .EntryPoint = std::string(EntryPoint),
-            .Stage = rhi::ShaderStage::Fragment,
-            .SearchPaths = {Impl->ShaderDirectory.string()},
-        });
+    for (const std::string& Path : CustomShaderPaths) {
+        const auto FailAll = [&](const core::Error& Failure) {
+            Surfaces[Path].assign(CustomSurfaceEntryPoints.size(), core::Fail(Failure));
+        };
+        if (Impl->Files == nullptr) {
+            FailAll({
+                .Code = core::ErrorCode::Refused,
+                .Message = std::format("Cannot read custom shader '{}' without a VirtualFileSystem", Path),
+            });
+            continue;
+        }
+        const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(Path);
+        if (!Bytes) {
+            FailAll(Bytes.error().WithContext("Custom shader was not found or could not be read"));
+            continue;
+        }
+        const std::string Source =
+            std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
+        for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
+            Shaders.push_back({
+                .ModuleName = Path,
+                .SourceCode = Source,
+                .EntryPoint = std::string(EntryPoint),
+                .Stage = rhi::ShaderStage::Fragment,
+                .SearchPaths = {Impl->ShaderDirectory.string()},
+            });
+        }
     }
-    return CompileAll(Impl->Compiler, Shaders);
+    std::vector<core::Result<LoadedShader>> Loaded = CompileAll(Impl->Compiler, Shaders);
+    for (usize Index = 0; Index < Loaded.size(); ++Index) {
+        Surfaces[Shaders[Index].ModuleName].push_back(std::move(Loaded[Index]));
+    }
+    return Surfaces;
 }
 
 core::Result<std::vector<u8>> ShaderLoader::ReadDataFile(std::string_view FileName) const {
@@ -256,8 +265,7 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const platform::Vir
         }
         ++Written;
     }
-    for (const std::string& Path : ListPackagedCustomShaders(Files)) {
-        const std::vector<core::Result<LoadedShader>> Shaders = Loader.LoadCustomSurface(Path);
+    for (const auto& [Path, Shaders] : Loader.LoadCustomSurfaces(ListPackagedCustomShaders(Files))) {
         for (usize Index = 0; Index < Shaders.size(); ++Index) {
             const std::string_view EntryPoint = CustomSurfaceEntryPoints[Index];
             if (core::Result<void> Stored = WriteCookedShader(
