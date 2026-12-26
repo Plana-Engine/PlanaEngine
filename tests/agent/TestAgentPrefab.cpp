@@ -542,23 +542,22 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         Undo.EndGroup(Session);
         REQUIRE(Undo.HasStepOf(Turn));
     }
-    SECTION("a link out of the instance is refused and nothing is written") {
+    SECTION("a link out of the instance is refused at once") {
         const world::EntityId Outside = WorldRef.Spawn("Beacon");
-        REQUIRE(Request(
-                    "entity_patch",
-                    {{"uuid", FirstBulb},
-                     {"components",
-                      {{"Camera", plana::core::Json::MakeObject()},
-                       {"DepthOfField", {{"focus_target", WorldRef.GetUuid(Outside).ToString()}}}}}}
-        ).Contains("result"));
-        const plana::core::Json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
+        const plana::core::Json Linked = Request(
+            "entity_patch",
+            {{"uuid", FirstBulb},
+             {"components",
+              {{"Camera", plana::core::Json::MakeObject()},
+               {"DepthOfField", {{"focus_target", WorldRef.GetUuid(Outside).ToString()}}}}}}
+        );
         Undo.EndGroup(Session);
-        REQUIRE(Undo.HasStepOf(Turn));
-        REQUIRE(Saved.Contains("error"));
-        CHECK(Saved["error"]["message"].AsString()->find("lamp.prefab.json") != std::string::npos);
-        CHECK(ReadJson(LampFile) == MakeLampPrefab());
-        CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "scenes" / "lamps.scene.json"));
-        CHECK(SecondBulbHeight() == 1.0);
+        REQUIRE(Linked.Contains("error"));
+        CHECK(Linked["error"]["message"].AsString()->find("lamp.prefab.json") != std::string::npos);
+        CHECK(Linked["error"]["message"].AsString()->find("DepthOfField.focus_target") != std::string::npos);
+        const plana::core::Json Saved = Request("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
+        CHECK(Saved.Contains("result"));
+        CHECK_FALSE(ReadJson(LampFile)["entities"][1]["components"].Contains("DepthOfField"));
     }
 
     Engine.Shutdown();

@@ -17,15 +17,15 @@ struct EditorContext;
 // Shows the linked entity's name in the rows (from First on) of entity links, or that it is gone.
 void ShowEntityLinks(const EditorContext& Editor, FieldRows& Rows, usize First);
 
-// Links a component's field to an entity the person picks, from a list (the Pick Entity dialog) or by clicking it in
-// the 3D view.
+// Links a component's field, in every entity being edited, to an entity the person picks, from a list (the Pick Entity
+// dialog) or by clicking it in the 3D view.
 class EntityLinkPicker {
 public:
     explicit EntityLinkPicker(EditorContext& InEditor)
         : Editor(InEditor) {}
 
-    // The field the next pick is for.
-    void SetField(const FieldRowSource& Row);
+    // The field the next pick is for, one row for each edited entity.
+    void SetField(const std::vector<FieldRowSource>& Rows);
     [[nodiscard]] const std::string& GetFieldLabel() const noexcept {
         return Field.Label;
     }
@@ -51,7 +51,7 @@ public:
 
 private:
     struct LinkField {
-        core::Uuid Entity;
+        std::vector<core::Uuid> Entities;
         std::string Component;
         std::string Key;
         std::string Label;

@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <format>
+#include <catch2/generators/catch_generators.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
+#include "plana/games/showcase/LevelVariants.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
 #include "plana/games/showcase/material_showcase/UnitCamera.h"
@@ -165,6 +167,22 @@ TEST_CASE("Showcase: every cooked character can stand in the toon level", "[show
         INFO(Name << " " << Scale);
         CHECK((std::string_view(Name) == "toon_2a7" ? std::abs(Scale - 1.0f) < 0.02f : Scale > 1.03f));
     }
+}
+
+TEST_CASE("Showcase: a level with a day and a night scene switches between them", "[showcase][game_project]") {
+    const std::string Level = GENERATE("smoke", "explosion");
+    CAPTURE(Level);
+    const std::string Scene = "game://scenes/" + Level + ".scene.json";
+    ShowcaseGame Game(Scene.c_str());
+    REQUIRE(Game.Shown<LevelVariantsResource>().Variants.size() == 2u);
+
+    Game.Send({.Action = "showcase.open_variant"_id, .Item = 7u});
+    CHECK(Game.Engine.GetWorld().GetSceneName() == Level);
+    Game.Send({.Action = "showcase.open_variant"_id, .Item = 1u});
+    CHECK(Game.Engine.GetWorld().GetSceneName() == Level + "_night");
+    CHECK(Game.Shown<LevelVariantsResource>().Opened);
+    Game.Send({.Action = "showcase.open_variant"_id, .Item = 0u});
+    CHECK(Game.Engine.GetWorld().GetSceneName() == Level);
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {

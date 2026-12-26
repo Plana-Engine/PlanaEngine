@@ -40,12 +40,12 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
     CHECK_FALSE(Sidecar.Materials[0].Name.has_value());
     CHECK(Sidecar.Materials[0].LookFields == core::Json{{"shading_model", "Toon"}});
     CHECK(Sidecar.Materials[1].Match == "Kit_Face_SKIN");
-    CHECK(Sidecar.Materials[1].FaceSdf == "face_sdf.png");
-    CHECK(Sidecar.Materials[1].Ramp.empty());
+    CHECK(Sidecar.Materials[1].TextureFiles.at(asset::MaterialTextureSlot::FaceSdf) == "face_sdf.png");
+    CHECK(Sidecar.Materials[1].TextureFiles.size() == 1u);
     CHECK(Sidecar.Materials[1].LookFields == core::Json{{"face_feature_map", true}, {"role", "Face"}});
     REQUIRE(Sidecar.Materials.size() >= 7u);
     CHECK(Sidecar.Materials[6].Match == "Kit_Tops_CLOTH");
-    CHECK(Sidecar.Materials[6].ToonControl == "toon_control_cloth.png");
+    CHECK(Sidecar.Materials[6].TextureFiles.at(asset::MaterialTextureSlot::ToonControl) == "toon_control_cloth.png");
     CHECK(Sidecar.Materials[6].LookFields["fabric_sheen"] == true);
 
     SECTION("name rules, PMX summaries and absent keys") {
@@ -59,8 +59,8 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         REQUIRE(Pmx.Materials.size() == 1u);
         CHECK(plana::test::ValueOf(Pmx.Materials[0].Name) == "Body");
         CHECK(Pmx.Materials[0].Match == "*");
-        CHECK(Pmx.Materials[0].Ramp == "r.png");
-        CHECK(Pmx.Materials[0].MatCap == "m.png");
+        CHECK(Pmx.Materials[0].TextureFiles.at(asset::MaterialTextureSlot::Ramp) == "r.png");
+        CHECK(Pmx.Materials[0].TextureFiles.at(asset::MaterialTextureSlot::MatCap) == "m.png");
         CHECK(Pmx.Materials[0].LookFields == core::Json{{"outline", false}});
 
         const core::Result<cooker::CookSidecar> ParsedDetail = cooker::ParseCookSidecar(
@@ -69,7 +69,7 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         REQUIRE(ParsedDetail);
         const cooker::CookSidecar& Detail = *ParsedDetail;
         REQUIRE(Detail.Materials.size() == 1u);
-        CHECK(Detail.Materials[0].DetailNormal == "tile_detail.png");
+        CHECK(Detail.Materials[0].TextureFiles.at(asset::MaterialTextureSlot::DetailNormal) == "tile_detail.png");
         CHECK(Detail.Materials[0].LookFields == core::Json{{"detail_uv_scale", 4}});
 
         const core::Result<cooker::CookSidecar> Empty = cooker::ParseCookSidecar("{}");

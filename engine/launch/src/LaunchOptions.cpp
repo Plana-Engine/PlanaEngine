@@ -178,6 +178,22 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
+        .Name = "--takes-over",
+        .ValueName = "<PID>",
+        .Help = "The Editor passes this to the one that opens another game's scene in its place: once the scene is\n"
+                "open, process <PID> closes",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            u32 Process = 0;
+            if (core::Result<void> Read = ReadNumber("--takes-over", Value, Process); !Read) {
+                return Read;
+            }
+            Options.ReplacedProcess = Process;
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--render",
         .ValueName = "",
         .Help = "Render headless frames offscreen (a window always renders)",
@@ -744,6 +760,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, const ru
     Config.ContentRootDirectory = Options.ContentRootDirectory;
     Config.GameContentRootDirectory = Options.GameContentRootDirectory;
     Config.InitialScenePath = Options.SceneFilePath;
+    Config.StartEmptyWithoutInitialScene = Options.LaunchEditor;
     Config.InitialUiScreenPath = Options.UiScreenPath;
     Config.CaptureDirectory = Options.CaptureDirectory;
     Config.SaveDirectory = Options.SaveDirectory;

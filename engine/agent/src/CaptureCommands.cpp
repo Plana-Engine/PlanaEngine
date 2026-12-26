@@ -771,7 +771,7 @@ core::Result<core::Json> HandleRenderRecord(EditorCommandRegistry& Commands, con
         return core::Fail(std::move(Started).error());
     }
     while (Commands.GetRecorder().GetPhase() == SceneRecorderPhase::Recording) {
-        core::Result<runtime::FrameEnd> Ended = Commands.GetRuntime().StepFrame();
+        core::Result<runtime::FrameEnd> Ended = Commands.StepFrame();
         if (!Ended) {
             Commands.GetRecorder().Cancel();
             return core::Fail(std::move(Ended).error().WithContext("recording"));

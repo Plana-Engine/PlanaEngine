@@ -169,6 +169,10 @@ std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
     };
 }
 
+void AiChatRebuild::Cancel() {
+    Build.Terminate();
+}
+
 std::string BuildAiChatBuildFailedMessage(const AiChatRebuildResult& Build) {
     return std::format(
         "The rebuild FAILED (exit code {}, {:.0f} s). The engine did not stop: the game goes on with the code it had. "

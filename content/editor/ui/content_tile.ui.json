@@ -148,6 +148,17 @@
           "padding_left": "6px",
           "padding_right": "4px",
           "width": "100%"
+        },
+        "Panel": {
+          "style": "editor_card"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label_style",
+              "to": "Panel.style"
+            }
+          ]
         }
       }
     },

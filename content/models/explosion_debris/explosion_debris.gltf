@@ -1,0 +1,228 @@
+{
+  "asset": {
+    "version": "2.0"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0,
+        1,
+        2
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "lump",
+      "mesh": 0
+    },
+    {
+      "name": "slab",
+      "mesh": 1
+    },
+    {
+      "name": "shard",
+      "mesh": 2
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "material": 0
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 3,
+            "NORMAL": 4,
+            "TEXCOORD_0": 5
+          },
+          "material": 0
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 6,
+            "NORMAL": 7,
+            "TEXCOORD_0": 8
+          },
+          "material": 0
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "chunk",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 1.0
+      }
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    }
+  ],
+  "images": [
+    {
+      "uri": "asphalt_break.png"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "explosion_debris.bin",
+      "byteLength": 110592
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 16128
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 16128,
+      "byteLength": 16128
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 32256,
+      "byteLength": 10752
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 43008,
+      "byteLength": 11520
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 54528,
+      "byteLength": 11520
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 66048,
+      "byteLength": 7680
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 73728,
+      "byteLength": 13824
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 87552,
+      "byteLength": 13824
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 101376,
+      "byteLength": 9216
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 1344,
+      "type": "VEC3",
+      "min": [
+        -0.49348453907649653,
+        -0.34789225772122623,
+        -0.37411433543657274
+      ],
+      "max": [
+        0.5,
+        0.34493440178710144,
+        0.39096133511650744
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 1344,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 1344,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 960,
+      "type": "VEC3",
+      "min": [
+        -0.49999999999999994,
+        -0.16896735777611205,
+        -0.41190980917101483
+      ],
+      "max": [
+        0.48847921792891447,
+        0.17293154006321945,
+        0.3856937821651684
+      ]
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 960,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 960,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 1152,
+      "type": "VEC3",
+      "min": [
+        -0.49281077238634147,
+        -0.16423977075943777,
+        -0.2583341281977725
+      ],
+      "max": [
+        0.5,
+        0.17717769171553774,
+        0.2515441444721582
+      ]
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5126,
+      "count": 1152,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 1152,
+      "type": "VEC2"
+    }
+  ]
+}

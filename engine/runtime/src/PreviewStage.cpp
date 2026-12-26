@@ -95,10 +95,12 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
     }
 }
 
-[[nodiscard]] bool PlaysOnce(const particles::ParticleEffectDescription& Effect) {
-    return std::ranges::none_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        return Emitter.Spawn.SpawnsOverTime() && Emitter.Spawn.DurationSec <= 0.0f;
-    });
+[[nodiscard]] core::ParticlePlayback ChoosePlayback(const particles::ParticleEffectDescription& Effect) {
+    const bool PlaysOnce =
+        std::ranges::none_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
+            return Emitter.Spawn.SpawnsOverTime() && Emitter.Spawn.DurationSec <= 0.0f;
+        });
+    return PlaysOnce ? core::ParticlePlayback::Repeat : core::ParticlePlayback::Continuous;
 }
 
 [[nodiscard]] bool GivesLight(const particles::ParticleEffectDescription& Effect) {
@@ -172,10 +174,7 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
         &world::ParticleEffectComponent::EffectPath,
         core::ParticleEffectPath(core::PathText{Effect.Path})
     );
-    Playing.SetRootField(
-        &world::ParticleEffectComponent::Playback,
-        PlaysOnce(Effect) ? core::ParticlePlayback::Repeat : core::ParticlePlayback::Continuous
-    );
+    Playing.SetRootField(&world::ParticleEffectComponent::Playback, ChoosePlayback(Effect));
     Commands.SpawnPrefab(
         core::PrefabPath("engine://editor/prefabs/particle_preview/effect.prefab.json"),
         std::move(Playing)
@@ -183,6 +182,14 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
 
     TargetWorld.ApplyCommands();
     TargetWorld.SyncTransforms();
+}
+
+void UpdateParticlePreview(world::World& TargetWorld, const particles::ParticleEffectDescription& Effect) {
+    TargetWorld.Each<world::ParticleEffectComponent>([&](world::EntityId, world::ParticleEffectComponent& Shown) {
+        if (Shown.EffectPath.GetPath() == Effect.Path) {
+            Shown.Playback = ChoosePlayback(Effect);
+        }
+    });
 }
 
 }  // namespace plana::runtime

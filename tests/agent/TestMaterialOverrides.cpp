@@ -339,4 +339,22 @@ TEST_CASE(
             core::Json{{"metallic", 1.0}, {"role", "Hair"}, {"roughness", 0.25}}
         );
     }
+    SECTION("a key changed in the file since the last save stays") {
+        constexpr std::string_view Paint = "engine://models/toon_test_kit/paint.material.json";
+        const std::filesystem::path Instance = KitFolder / "paint.material.json";
+        std::ofstream(Instance) << R"({"metallic": 0.5})";
+        const asset::MaterialLease Lease =
+            Engine.GetAssetManager().RegisterMemoryMaterial(Paint, asset::MaterialAssetData{});
+        REQUIRE(agent::PatchMaterial(Engine, Paint, {{"role", "Hair"}, {"roughness", 0.25}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Paint).has_value());
+        std::ofstream(Instance) << R"({"metallic": 1.0, "role": "Hair", "roughness": 0.75})";
+        REQUIRE(agent::PatchMaterial(Engine, Paint, {{"role", "Cloth"}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Paint).has_value());
+        std::ifstream File(Instance);
+        const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+        CHECK(
+            test::ValueOf(core::Json::Parse(Text)) ==
+            core::Json{{"metallic", 1.0}, {"role", "Cloth"}, {"roughness", 0.75}}
+        );
+    }
 }

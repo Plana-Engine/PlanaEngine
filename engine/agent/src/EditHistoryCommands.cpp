@@ -26,7 +26,12 @@ namespace {
     return core::Json{{"summary", Result.Describe()}, {"problems", std::move(Problems)}};
 }
 
-core::Result<void> CheckMayTakeBack(const EditSource& Source, const UndoStep* Next, std::string_view Action) {
+core::Result<void> CheckMayTakeBack(
+    const EditorCommandRegistry& Commands,
+    const UndoStep* Next,
+    std::string_view Action
+) {
+    const EditSource& Source = Commands.GetRunningSource();
     if (Next == nullptr) {
         return core::Fail(core::ErrorCode::Refused, std::format("there is nothing to {}", Action));
     }
@@ -34,6 +39,12 @@ core::Result<void> CheckMayTakeBack(const EditSource& Source, const UndoStep* Ne
         return core::Fail(
             core::ErrorCode::Refused,
             std::format("the next edit to {} is not yours; only the person can {} it (Ctrl+Z / Ctrl+Y)", Action, Action)
+        );
+    }
+    if (Commands.GetUndoStack().IsStillRecordedByOther(*Next, Source)) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("the newest edit is part of an AI answer that goes on; {} it once the answer is done", Action)
         );
     }
     return {};
@@ -74,8 +85,7 @@ struct EditRevertParams {
 };
 
 core::Result<core::Json> HandleEditUndo(EditorCommandRegistry& Commands, const EditUndoParams&) {
-    if (core::Result<void> Allowed =
-            CheckMayTakeBack(Commands.GetRunningSource(), Commands.GetUndoStack().TryGetNextUndo(), "undo");
+    if (core::Result<void> Allowed = CheckMayTakeBack(Commands, Commands.GetUndoStack().TryGetNextUndo(), "undo");
         !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
@@ -83,8 +93,7 @@ core::Result<core::Json> HandleEditUndo(EditorCommandRegistry& Commands, const E
 }
 
 core::Result<core::Json> HandleEditRedo(EditorCommandRegistry& Commands, const EditRedoParams&) {
-    if (core::Result<void> Allowed =
-            CheckMayTakeBack(Commands.GetRunningSource(), Commands.GetUndoStack().TryGetNextRedo(), "redo");
+    if (core::Result<void> Allowed = CheckMayTakeBack(Commands, Commands.GetUndoStack().TryGetNextRedo(), "redo");
         !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }

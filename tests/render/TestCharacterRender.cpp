@@ -411,7 +411,7 @@ TEST_CASE(
     CHECK(Face->Description.ShadingModel == asset::ShadingModelId::Toon);
     CHECK(Face->Description.PartRole == asset::MaterialPartRole::Face);
     CHECK((Face->Description.ToonFlags & asset::MaterialToonFlags::FaceFeatureMap) != 0u);
-    CHECK_FALSE(Face->FaceSdfTexturePath.empty());
+    CHECK_FALSE(Face->TexturePaths[asset::MaterialTextureSlot::FaceSdf].empty());
 
     const asset::MaterialAssetPtr Hair = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_2");
     REQUIRE(Hair != nullptr);
@@ -431,14 +431,14 @@ TEST_CASE(
     REQUIRE(Cloth != nullptr);
     CHECK(Cloth->Description.PartRole == asset::MaterialPartRole::Cloth);
     CHECK((Cloth->Description.ToonFlags & asset::MaterialToonFlags::FabricSheen) != 0u);
-    CHECK_FALSE(Cloth->RampTexturePath.empty());
-    CHECK_FALSE(Cloth->ToonControlTexturePath.empty());
+    CHECK_FALSE(Cloth->TexturePaths[asset::MaterialTextureSlot::Ramp].empty());
+    CHECK_FALSE(Cloth->TexturePaths[asset::MaterialTextureSlot::ToonControl].empty());
     CHECK(Cloth->Description.OutlineColor[3] == Catch::Approx(1.0f));
 
     const asset::MaterialAssetPtr Metal = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_6");
     REQUIRE(Metal != nullptr);
     CHECK(Metal->Description.PartRole == asset::MaterialPartRole::Metal);
-    CHECK_FALSE(Metal->MatCapTexturePath.empty());
+    CHECK_FALSE(Metal->TexturePaths[asset::MaterialTextureSlot::MatCap].empty());
     CHECK(Metal->Description.ToonParams[0] == Catch::Approx(0.6f));
 
     const asset::MeshLease HairMeshLease =

@@ -1,6 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
     src/AiChatPanel.cpp
+    src/AiChatUndo.cpp
     src/ChangesPanel.cpp
     src/ColorModel.cpp
     src/ContentBrowser.cpp

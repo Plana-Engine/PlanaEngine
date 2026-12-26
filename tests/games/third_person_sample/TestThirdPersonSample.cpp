@@ -10,7 +10,7 @@
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "TestValueOf.h"
-#include "ThirdPersonCourseState.h"
+#include "ThirdPersonMovementStations.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -34,18 +34,6 @@
 
 namespace {
 
-[[nodiscard]] plana::core::Json BuildForwardHopInputs(plana::i32 Ticks) {
-    plana::core::Json Inputs = plana::core::Json::MakeArray();
-    for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
-        plana::core::Json Frame = {{"move_axis", {0.0f, 1.0f}}};
-        if (Tick % 2 == 0) {
-            Frame["actions"] = {"jump"};
-        }
-        Inputs.PushBack(std::move(Frame));
-    }
-    return Inputs;
-}
-
 [[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig() {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-third-person-sample";
@@ -61,7 +49,7 @@ namespace {
 }  // namespace
 
 TEST_CASE(
-    "Third Person Sample: an agent hops up the riser course to the goal",
+    "Third Person Sample: an agent hops onto the higher jump block",
     "[third_person_sample][game_project][slow]"
 ) {
     using namespace plana;
@@ -88,18 +76,6 @@ TEST_CASE(
     const plana::core::Json Start = Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Start.Contains("result"));
     CHECK(Start["result"]["active"] == "third_person_sample");
-    const auto WorldQuery = [&Call](const plana::core::Json& Params) {
-        return Call("world_query", Params)["result"];
-    };
-    const plana::core::Json StartState = test::ReadCourseState(WorldQuery);
-    REQUIRE(StartState["runners"].Size() == 1u);
-    CHECK(StartState["runners"][0]["name"] == "PlayerMannequin");
-    CHECK(StartState["runners"][0]["player_controlled"] == true);
-    CHECK(StartState["runners"][0]["finished"] == false);
-    CHECK(StartState["runners"][0]["finished_sim_tick"].IsNull());
-    REQUIRE(StartState["goals"].Size() == 1u);
-    CHECK(StartState["goals"][0] == "CourseGoal");
-
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     const auto* PlayerPrefab = Engine.GetWorld().TryGet<world::PrefabComponent>(Player);
     REQUIRE(PlayerPrefab != nullptr);
@@ -109,71 +85,22 @@ TEST_CASE(
     const plana::core::Json Settle = Call("sim_step", {{"frames", 30}});
     REQUIRE(Settle.Contains("result"));
 
-    constexpr plana::i32 HopTicks = 900;  // 15 s at the 1.6 m/s walk
-    const plana::core::Json Hop = Call(
-        "sim_step",
-        {
-            {"frames", HopTicks},
-            {"inputs", BuildForwardHopInputs(HopTicks)},
-        }
-    );
-    REQUIRE(Hop.Contains("result"));
-    const plana::core::Json Game = test::ReadCourseState(WorldQuery);
-    INFO("game state after hopping: " << plana::core::ToCompactJsonText(Game));
-    REQUIRE(Game["runners"].Size() == 1u);
-    const plana::core::Json& Runner = Game["runners"][0];
-    CHECK(Runner["finished"] == true);
-    CHECK(Runner["finished_goal"] == "CourseGoal");
-    CHECK(Runner["finished_sim_tick"].IsInteger());
-    CHECK(test::ValueOf(Runner["position"][2].AsF64()) < -4.0);
-
-    Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
-}
-
-TEST_CASE("Third Person Sample: each runner keeps its own course result", "[third_person_sample][game_project]") {
-    using namespace plana;
-
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
-
-    games::third_person_sample::ThirdPersonSampleModule Module;
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
-    test::StepJoinTick(Engine);
-    world::World& World = Engine.GetWorld();
-
-    const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
-    REQUIRE(Player.IsValid());
-    const world::EntityId Rival = World.Spawn("RivalRunner");
-    World.AddOrReplace<world::TransformComponent>(
-        Rival,
-        world::TransformComponent{.Position = plana::core::WorldPosition64{-2.0, 0.0, 0.0}}
-    );
-    World.AddOrReplace<physics::CharacterControllerComponent>(Rival);
-    World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
-    REQUIRE(Engine.StepFrames(5) == 5);
-
-    const auto MovePlayer = [&World, Player](const plana::core::WorldPosition64& Position) {
-        World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Player), .Position = Position});
+    const auto StandsOnHigherBlock = [&World = Engine.GetWorld(), Player] {
+        return World.Get<world::TransformComponent>(Player).Position.Y > 1.1 &&
+            World.Get<physics::CharacterControllerRuntimeComponent>(Player).IsGrounded;
     };
-
-    MovePlayer(plana::core::WorldPosition64{0.0, 2.45, -12.0});
-    REQUIRE(Engine.StepFrames(5) == 5);
-
-    const auto* PlayerRunner = World.TryGet<games::third_person_sample::CourseRunnerComponent>(Player);
-    const auto* RivalRunner = World.TryGet<games::third_person_sample::CourseRunnerComponent>(Rival);
-    REQUIRE(PlayerRunner != nullptr);
-    REQUIRE(RivalRunner != nullptr);
-    CHECK(PlayerRunner->Finished);
-    CHECK(PlayerRunner->FinishedGoal.Id == World.GetUuid(World.FindEntityByName("CourseGoal")));
-    CHECK_FALSE(RivalRunner->Finished);
-
-    const u64 FinishedTick = PlayerRunner->FinishedSimTick;
-    MovePlayer(plana::core::WorldPosition64{0.0, 0.0, 0.0});
-    REQUIRE(Engine.StepFrames(5) == 5);
-    CHECK(PlayerRunner->Finished);
-    CHECK(PlayerRunner->FinishedSimTick == FinishedTick);
+    constexpr plana::i32 MaxHopTicks = 900;  // 15 s at the 1.6 m/s walk
+    for (plana::i32 Tick = 0; Tick < MaxHopTicks && !StandsOnHigherBlock(); ++Tick) {
+        plana::core::Json Input = {{"move_axis", {0.0f, 1.0f}}};
+        if (Tick % 2 == 0) {
+            Input["actions"] = {"jump"};
+        }
+        REQUIRE(
+            Call("sim_step", {{"frames", 1}, {"inputs", plana::core::Json::MakeArray({Input})}}).Contains("result")
+        );
+    }
+    CHECK(StandsOnHigherBlock());
+    CHECK(Engine.GetWorld().Get<world::TransformComponent>(Player).Position.Z < -4.0);
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -192,6 +119,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
+    test::SpawnMovementStations(Engine.GetWorld());
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& World = Engine.GetWorld();
