@@ -26,6 +26,7 @@ namespace plana::physics {
 core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character) {
     return core::GroundMoveLimits{
         .AccelerationMps2 = Character.GroundAccelerationMps2,
+        .FullSpeedSec = Character.GroundFullSpeedSec,
         .DecelerationMps2 = Character.GroundDecelerationMps2,
         .TurnRateRadPerSec = glm::radians(Character.TurnSpeedDegPerSec),
         .TurnFrictionPerSec = Character.GroundTurnFrictionPerSec,
@@ -88,6 +89,10 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("GroundAccelerationMps2", &CharacterControllerComponent::GroundAccelerationMps2)
             .AtLeast(0.0)
             .Step(0.5)
+            .Field("GroundFullSpeedSec", &CharacterControllerComponent::GroundFullSpeedSec)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Describe("Above 0: seconds to reach the asked speed, slow or fast; replaces GroundAccelerationMps2")
             .Field("GroundDecelerationMps2", &CharacterControllerComponent::GroundDecelerationMps2)
             .AtLeast(0.0)
             .Step(0.5)
@@ -723,6 +728,7 @@ void UpdateCrouchShape(
         Limits = GroundMoveLimitsOf(Tuning);
         Limits.AccelerationMps2 *= SurfaceTraction;
         Limits.DecelerationMps2 *= SurfaceTraction;
+        Limits.FullSpeedSec /= std::max(SurfaceTraction, 1e-3f);
     }
     const core::Vec3 Facing = SafeNormalizeQuat(Rotation) * core::Axis::Forward;
     const core::Vec2 Planar = core::StepGroundVelocity(
@@ -1001,7 +1007,7 @@ void MoveCharacter(
         BodyFilter,
         DeltaSec
     );
-    if (Move.ClampedMagnitude > 0.05f) {
+    if (Move.ClampedMagnitude > 0.05f && RootMotion == Requests.RootMotions.end()) {
         TurnTowardMove(Record, Tuning, Move.Direction, AnimationTurnRad, DeltaSec);
     }
     Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());

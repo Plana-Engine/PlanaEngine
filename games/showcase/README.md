@@ -13,8 +13,10 @@
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
 2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
 3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
-4. 게임 코드가 필요하면 `src/<레벨>/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
-5. 런처는 레벨마다 따로 보여 줍니다.
+4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
+5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
+   레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
+   확인은 `plana_cooker --list-level-files --input games/showcase`로 합니다.
    그 레벨의 그림 `showcase_<이름>.webp`(1920x1080)와 아이콘 `showcase_<이름>_icon.webp`(104x104)를 `tools/launcher/ui/`에 두고 `launcher.js`의 `PICTURED`에 이름을 넣습니다.
 
 ## Material Showcase

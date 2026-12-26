@@ -44,13 +44,21 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
     return Out;
 }
 
+[[nodiscard]] bool HasState(
+    const AnimationGraph* Graph,
+    const AnimationGraphPlayerComponent* GraphPlayer,
+    core::StringId StateName
+) {
+    return Graph == nullptr || StateName.IsEmpty() || Graph->StateClips.contains(StateName) ||
+        GraphPlayer->OverrideClipPath.IsSet();
+}
+
 [[nodiscard]] bool CanPlayAction(
     const AnimationGraph* Graph,
     const AnimationGraphPlayerComponent* GraphPlayer,
     core::StringId StateName
 ) {
-    if (Graph == nullptr || StateName.IsEmpty() || Graph->StateClips.contains(StateName) ||
-        GraphPlayer->OverrideClipPath.IsSet()) {
+    if (HasState(Graph, GraphPlayer, StateName)) {
         return true;
     }
     PLANA_LOG_WARN(
@@ -65,9 +73,13 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
     return UpperBodyAction.GetText().contains('/');
 }
 
+[[nodiscard]] bool HasUpperBodyLayer(const AnimationGraph* Graph, core::StringId ActionName) {
+    return ActionName.IsEmpty() || IsClipPath(ActionName) ||
+        (Graph != nullptr && Graph->UpperBodyLayers.contains(ActionName));
+}
+
 [[nodiscard]] bool CanPlayUpperBodyAction(const AnimationGraph* Graph, core::StringId ActionName) {
-    if (ActionName.IsEmpty() || IsClipPath(ActionName) ||
-        (Graph != nullptr && Graph->UpperBodyLayers.contains(ActionName))) {
+    if (HasUpperBodyLayer(Graph, ActionName)) {
         return true;
     }
     PLANA_LOG_WARN(
@@ -76,6 +88,32 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
         ActionName.GetText()
     );
     return false;
+}
+
+void WarnUnknownGraphNames(
+    const AnimatorComponent* Animator,
+    const AnimationGraphPlayerComponent* GraphPlayer,
+    const AnimationGraph* Graph,
+    std::set<std::string>& ReportedNames
+) {
+    const std::string_view GraphPath = GraphPlayer != nullptr ? GraphPlayer->Graph.GetPath() : std::string_view();
+    const auto WarnOnce = [&](std::string_view Field, core::StringId Name, std::string_view Wanted) {
+        if (ReportedNames.insert(std::format("{} {} {}", GraphPath, Field, Name.GetText())).second) {
+            PLANA_LOG_WARN(
+                "{} '{}' plays nothing: animation graph '{}' has no {}",
+                Field,
+                Name.GetText(),
+                GraphPath,
+                Wanted
+            );
+        }
+    };
+    if (GraphPlayer != nullptr && !HasState(Graph, GraphPlayer, GraphPlayer->CustomStateName)) {
+        WarnOnce("AnimationGraphPlayer custom_state_name", GraphPlayer->CustomStateName, "such state");
+    }
+    if (Animator != nullptr && !HasUpperBodyLayer(Graph, Animator->UpperBodyAction)) {
+        WarnOnce("Animator upper_body_action", Animator->UpperBodyAction, "such upper body layer");
+    }
 }
 
 bool ApplyTickRequests(
@@ -256,7 +294,7 @@ struct AnimationEngine::ImplState {
     mutable AnimationGraphLibrary Graphs;
     mutable std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
     mutable std::vector<std::shared_ptr<ResolvedGraphClips>> GraphClips;
-    mutable std::set<std::string> ReportedSockets;
+    mutable std::set<std::string> ReportedNames;
     mutable TickWork Tick;
 
     [[nodiscard]] static const asset::HumanoidAvatarPtr& ResolveSourceAvatar(
@@ -734,6 +772,7 @@ struct AnimationEngine::ImplState {
         if (Item.GraphPlayer != nullptr) {
             Item.Graph = Graphs.GetOrLoad(Item.GraphPlayer->Graph.GetPath());
         }
+        WarnUnknownGraphNames(Item.Animator, Item.GraphPlayer, Item.Graph.get(), ReportedNames);
         auto* const SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(Entity);
         Item.ExternalDrive = ApplyTickRequests(
             Requests,
@@ -926,7 +965,7 @@ namespace {
     std::span<const core::Mat4> HostModelMatrices,
     asset::AssetManager& Assets,
     core::StringId SocketName,
-    std::set<std::string>& ReportedSockets
+    std::set<std::string>& ReportedNames
 ) {
     if (HostState == nullptr || HostModelMatrices.empty() || SocketName.IsEmpty()) {
         return {};
@@ -947,7 +986,7 @@ namespace {
         if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease.Get())) {
             JointIndex = HostSkeleton->FindJointIndexByName(SocketName.GetText());
             if (JointIndex < 0 &&
-                ReportedSockets.insert(std::format("{} {}", HostSkeleton->LogicalPath, SocketName.GetText())).second) {
+                ReportedNames.insert(std::format("{} {}", HostSkeleton->LogicalPath, SocketName.GetText())).second) {
                 PLANA_LOG_WARN(
                     "BoneSocket stays at its parent's origin: skeleton '{}' has no socket or joint '{}'",
                     HostSkeleton->LogicalPath,
@@ -1164,7 +1203,7 @@ void AnimationEngine::Finish(
                   FindModelSpaceMatrices(TargetWorld, HostEntity),
                   Assets,
                   Socket.SocketName,
-                  Impl->ReportedSockets
+                  Impl->ReportedNames
               )
             : world::BoneSocketRuntimeComponent{};
         TargetWorld.Set(AttachEntity, Placed);
@@ -1371,6 +1410,7 @@ core::Json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
         {"past_trajectory_position", Breakdown.PastTrajectoryPosition},
         {"past_trajectory_direction", Breakdown.PastTrajectoryDirection},
         {"gait_mismatch", Breakdown.GaitMismatch},
+        {"clip_choice", Breakdown.ClipChoice},
     };
 }
 

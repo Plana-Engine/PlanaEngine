@@ -92,6 +92,9 @@ void ResolveGlobal(
             const auto& ParentLocal = TargetWorld.Get<TransformComponent>(Parent);
             ResolveGlobal(TargetWorld, Visits, Parent, ParentLocal, *ParentGlobal, ParentVisibility, Depth + 1u);
             Result = ComposeChild(*ParentGlobal, Local, TargetWorld.TryGet<BoneSocketRuntimeComponent>(Entity));
+            if (const auto* Lag = TargetWorld.TryGet<FollowLagRuntimeComponent>(Entity)) {
+                Result.Position = Result.Position.Translated(Lag->BehindM);
+            }
             if (Own == Visibility::Inherited) {
                 Visible = ParentVisibility.Visible;
             }

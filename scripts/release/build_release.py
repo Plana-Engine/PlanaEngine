@@ -30,7 +30,7 @@ MAX_NEWS_LINES = 8
 LAUNCHER_FILE_NAME = "PlanaEngineSetup.exe"
 UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
 GAMES_FOR_ALL = {"template_3d"}  # The start of a new game. The launcher downloads every other one when the user asks.
-GAMES_WITH_LEVELS = {"showcase"}  # Every scene of theirs is a product of its own.
+GAMES_WITH_LEVELS = {"showcase"}  # Every scene of theirs is a product with a pack of its own.
 EDITOR_PRODUCT = {
     "name": "editor",
     "display_name": "프라나 엔진 에디터",
@@ -95,9 +95,16 @@ def game_products(root: Path, game: dict) -> list[dict]:
             "display_name": f"{texts['level.' + level]} {game['display_name']}",
             "description": texts[f"level.{level}.note"],
             "default_scene": f"game://scenes/{level}.scene.json",
+            "packs": [*product["packs"], f"{game['name']}_{level}"],
         }
         for level in levels
     ]
+
+
+def list_level_files(root: Path, bin_folder: Path, game: str) -> dict[str, list[str]]:
+    """Level name -> the files, relative to the game's content folder, that no other level uses."""
+    cooker = [bin_folder / "plana_cooker.exe", "--list-level-files", "--input", root / "games" / game]
+    return json.loads(subprocess.run(cooker, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout)
 
 
 def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) -> dict[str, dict[str, Path]]:
@@ -121,7 +128,12 @@ def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) 
         packs.setdefault(program, {})[f"{game['executable']}.exe"] = bin_folder / f"{game['executable']}.exe"
         folder = f"games/{game['name']}/content"
         files = tracked_files(root, folder) + files_below(root / folder / "cooked")
-        packs[game["name"]] = {path.relative_to(root).as_posix(): path for path in files}
+        shared = {path.relative_to(root).as_posix(): path for path in files}
+        packs[game["name"]] = shared
+        if game["name"] in GAMES_WITH_LEVELS:
+            for level, names in list_level_files(root, bin_folder, game["name"]).items():
+                paths = [f"{folder}/{name}" for name in names]
+                packs[f"{game['name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
     return packs
 
 

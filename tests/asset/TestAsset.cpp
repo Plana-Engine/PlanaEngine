@@ -10,7 +10,6 @@
 #include <latch>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,6 +19,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestRecordedWarnings.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
@@ -394,40 +394,6 @@ TEST_CASE("Asset containers say why they cannot be written or read", "[asset]") 
 
 namespace {
 
-// The warnings of the Asset log category while it lives; job threads log too, hence the lock.
-class AssetWarnings final {
-public:
-    AssetWarnings() {
-        SinkId = plana::core::Logger::AddSink([this](const plana::core::LogRecord& Record) {
-            if (Record.Category == plana::core::LogCategory::Asset && Record.Level == plana::core::LogLevel::Warn) {
-                const std::scoped_lock Lock(Mutex);
-                Lines.emplace_back(Record.Message);
-            }
-        });
-    }
-    ~AssetWarnings() {
-        plana::core::Logger::RemoveSink(SinkId);
-    }
-    AssetWarnings(const AssetWarnings&) = delete;
-    AssetWarnings& operator=(const AssetWarnings&) = delete;
-
-    [[nodiscard]] bool Logged(std::string_view Key, std::string_view Reason) {
-        const std::scoped_lock Lock(Mutex);
-        return std::ranges::any_of(Lines, [&](const std::string& Line) {
-            return Line.find(Key) != std::string::npos && Line.find(Reason) != std::string::npos;
-        });
-    }
-
-private:
-    std::mutex Mutex;
-    std::vector<std::string> Lines;
-    plana::u64 SinkId = 0;
-};
-
-}  // namespace
-
-namespace {
-
 class CookedFiles {
 public:
     CookedFiles() {
@@ -487,7 +453,7 @@ TEST_CASE("A cooked file that is missing, cut off or of another kind logs why", 
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     const std::string Missing = Files.AddToManifest("missing");
     const MeshLease MissingLease = Assets.LoadMeshSync(Missing);
     CHECK_FALSE(Assets.GetMesh(MissingLease.Get()));
@@ -515,7 +481,7 @@ TEST_CASE("A broken cooked mesh logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     MeshHeaderBinaryDescription MeshHdr{};
     MeshHdr.TotalVertexCount = 3u;
     MeshHdr.TotalIndexCount = 3u;
@@ -587,7 +553,7 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     TextureHeaderBinaryDescription TextureHdr{};
     TextureHdr.Width = 2u;
     TextureHdr.Height = 2u;
@@ -621,7 +587,7 @@ TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
     SkeletonJointBinaryDescription Joint{};
     const auto WriteSkeleton = [&](const std::string& Name) {
@@ -667,7 +633,7 @@ TEST_CASE("A broken cooked animation logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     AnimationHeaderBinaryDescription AnimationHdr{
         .DurationSec = 1.0f,
         .ChannelCount = 1u,

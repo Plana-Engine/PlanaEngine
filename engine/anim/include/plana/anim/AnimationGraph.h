@@ -95,6 +95,13 @@ struct MotionMatchingDescription {
     bool GaitFlightAlsoRuns = false;
     f32 MinRemainingSec = 0.0f;
     f32 PhaseMismatchCost = 0.0f;
+    // One cost for each of Clips, or empty.
+    std::vector<f32> ClipCosts;
+    MotionArrivalRules Arrival{};
+    bool ClipMovesCapsule = false;
+    f32 SteerDegPerSec = 90.0f;
+    f32 MinSteerSec = 0.6f;
+    f32 MaxSpeedChangeRatio = 0.12f;
     std::vector<std::string> TurnClips;
     f32 TurnClipMinDeg = 90.0f;
     bool SteadyGaitBlend = false;
