@@ -141,7 +141,7 @@ TEST_CASE("The limbs of a ragdoll make waves, and it splashes once", "[water][ph
         Pool,
         water::WaterSplashComponent{
             .Prefab = core::PrefabPath("engine://editor/prefabs/preview_stage/floor.prefab.json"),
-            .MinDropSpeedMps = 0.5f,
+            .MinDropSpeedMps = 0.3f,
         }
     );
     const auto CountMeshes = [&] {

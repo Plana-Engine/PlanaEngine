@@ -892,12 +892,12 @@ bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) no
 void BlendAirPose(EvaluationWorkItem& Item) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
-    if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity) {
+    if (!Item.AirStateClip.Clip || !Motion.HasLastEntity) {
         return;
     }
     const f32 VerticalSpeedMps = Item.EffectiveDeltaSec > 0.0f
-        ? static_cast<f32>(Item.PositionOnGround.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec
-        : Motion.PreviousVelocityMps.y;
+        ? static_cast<f32>(Item.PositionOnGround.OffsetFrom(Motion.LastEntityWorld).y) / Item.EffectiveDeltaSec
+        : Motion.LastVelocityMps.y;
     const AirPoseSample Air = SampleAirPose(
         Run.StateLocalTimeSec - Item.StateSettings->AirStartSec,
         Item.StateSettings->AirBlendSec,
@@ -941,8 +941,7 @@ void BlendLandPose(EvaluationWorkItem& Item) {
 
 f32 StateStartSec(const EvaluationWorkItem& Item) {
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
-    const bool Falling =
-        Motion.HasPreviousEntity && Item.PositionOnGround.OffsetFrom(Motion.PreviousEntityWorld).y < -1e-3f;
+    const bool Falling = Motion.HasLastEntity && Item.PositionOnGround.OffsetFrom(Motion.LastEntityWorld).y < -1e-3f;
     return Falling ? Item.StateSettings->FallStartSec : 0.0f;
 }
 
@@ -1171,9 +1170,8 @@ bool IsTurnAroundOver(const EvaluationWorkItem& Item) {
 bool WantsTurnAround(const EvaluationWorkItem& Item) {
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const LocomotionInputRuntimeComponent& Input = *Item.Input;
-    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Input.Crouching;
     const bool MovesAgainstIntent = glm::dot(Input.LocalMoveVelocityXzMps, Input.LocalMoveInput) < 0.0f;
-    return !Crouching && HasMoveIntent(Item) && MovesAgainstIntent &&
+    return !Input.Crouching && HasMoveIntent(Item) && MovesAgainstIntent &&
         Input.LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(RemainingTurnRad(Input.LocalMoveInput)) >= glm::radians(Settings.MinAngleDeg.Value);
 }

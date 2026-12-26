@@ -97,8 +97,6 @@ struct MannequinDriver {
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
             core::AnimationGraphPath(test::BlendSpaceGraph);
-        World.AddOrReplace<anim::FootLockComponent>(Entity);
-        World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
     }
 
     const anim::AnimatorRuntimeComponent& Step(f32 GoalSpeedZMps) {
@@ -198,7 +196,6 @@ TEST_CASE(
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
 
     MannequinDriver Crouched;
-    Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity);
     Crouched.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Crouched.Entity).Crouching =
         true;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
