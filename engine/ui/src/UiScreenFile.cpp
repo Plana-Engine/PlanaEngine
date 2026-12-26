@@ -724,6 +724,11 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
             !Color.IsEmpty() && Styles.FindColor(Color) == nullptr) {
             return Refuse(std::format("'ImageNode' color '{}' is not a palette color", Color.GetText()));
         }
+        if (const core::StringId Bar =
+                core::StringId::FromText(TextOf(FieldsOf<ScrollPositionComponent>(Entity)["bar"]));
+            !Bar.IsEmpty() && Styles.FindScrollBar(Bar) == nullptr) {
+            return Refuse(std::format("'ScrollPosition' bar '{}' is not one of scroll_bar_styles", Bar.GetText()));
+        }
         if (core::Result<void> Checked = CheckSliderRange(FieldsOf<SliderComponent>(Entity)); !Checked) {
             return Checked;
         }

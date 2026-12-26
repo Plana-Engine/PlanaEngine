@@ -9,19 +9,27 @@ AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 - 씬과 설정은 모두 텍스트 파일입니다.
 - 같은 입력이면 항상 같은 결과가 나와 리플레이와 자동 테스트가 됩니다.
 
+## 다운로드
+
+**[Windows용 인스톨러 받기 (PlanaEngineSetup.exe)](https://github.com/Plana-Engine/PlanaEngine/releases/latest/download/PlanaEngineSetup.exe)**
+
+실행하면 에디터와 런처가 설치됩니다.
+런처에서 샘플 게임과 쇼케이스를 골라 받고, 새 버전으로 업데이트합니다.
+아직 코드 서명이 없어 Windows가 경고하면 `추가 정보` > `실행`을 누릅니다.
+인스톨러를 만드는 방법은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) 4.1에 있습니다.
+
 ## 요구사항
 
 - Windows x64 (Linux는 Headless만 검증)
 - Vulkan 1.3 GPU (레이 트레이싱 GPU면 프로브 GI, 아니면 IBL만)
+
+소스로 개발할 때는 더 필요합니다.
+
 - Visual Studio C++ x64 도구(C++23), CMake 3.25+, Ninja, vcpkg
 - Python 3 (스크립트용)
 - Vulkan SDK는 필요 없음 (vcpkg가 받음)
 
-## 설치와 실행
-
-엔진을 써 보기만 할 사람은 `PlanaEngineSetup.exe`(인스톨러)를 실행하면 됩니다.
-에디터와 샘플 게임이 설치되고, 바탕 화면의 런처가 새 버전을 받아 줍니다 (인스톨러 만들기: [ARCHITECTURE.md](docs/ARCHITECTURE.md) 4.1).
-아래는 소스로 개발할 때입니다.
+## 소스로 개발하기
 
 1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
 2. `run_plana.bat` 실행 → 소스가 바뀌었으면 빌드한 뒤 에디터가 바로 열림 (처음 빌드는 vcpkg 의존성 받느라 오래 걸림).

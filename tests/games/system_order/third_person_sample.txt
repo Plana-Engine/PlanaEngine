@@ -7,4 +7,3 @@ Input third_person_sample.despawn_fallen_characters
 Input third_person_sample.spawn_player
 PrePhysics third_person_sample.respawn_fallen_players
     <- gameplay.kinematic_mover (reads Transform)
-Gameplay third_person_sample.record_finished_runners

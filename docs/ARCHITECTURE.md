@@ -218,6 +218,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **트랜스폼 계층**: `Transform`은 부모(`ChildOf`) 기준이고, 월드 포즈 `GlobalTransform`은 저장하지 않으며 `World::SyncTransforms`만 씁니다.
   본을 따라가는 엔티티도 `ChildOf` + `BoneSocket`입니다.
   물리 바디, 캐릭터, `Animator`, 카메라 리그는 부모를 가질 수 없습니다.
+- **따라가는 지연**: 대상을 조금 늦게 따라가는 움직임은 모두 `FollowLag` 하나입니다(자식은 부모를, 3인칭·고정 각도 카메라는 대상을 따라감).
+  시스템 하나가 틱마다 뒤처진 거리를 계산하고, 자식은 `World::SyncTransforms`가, 카메라는 리그가 벽 검사 전에 더합니다.
 - **카메라**: 화면 카메라는 `world::SelectActiveCamera` 한 곳이 골라 `ActiveCamera` 리소스에 둡니다.
   전환은 활성 카메라를 바꾸는 것이고, 블렌드(`Camera.BlendInSec`)와 흔들림(`CameraShake`, 게임은 `CameraShakeRequest`만 보냄)은 그린 시점에만 적용됩니다.
   그래서 카메라의 `Transform`을 읽는 조준이나 판정은 흔들리지 않습니다.
@@ -463,6 +465,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
 | 캡처 PNG의 재현 정보 | `scripts/capture/capture_info.py` |
 | 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `plana_tests "[motion_quality]"` / `scripts/capture/motion_variants.py measure <폴더>` |
+| 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |

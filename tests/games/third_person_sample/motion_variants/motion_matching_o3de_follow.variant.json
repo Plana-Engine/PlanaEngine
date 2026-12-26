@@ -1,5 +1,5 @@
 {
-  "flat_only": true,
+  "flat_only": false,
   "player_components": {
     "AnimationGraphPlayer": {
       "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
@@ -8,14 +8,29 @@
       "transition_half_life_sec": 0.1
     },
     "CharacterController": {
+      "air_control_acceleration_mps2": 2.0,
       "face_before_accelerating": true,
-      "ground_acceleration_mps2": 5.0,
-      "ground_deceleration_mps2": 5.0,
-      "ground_turn_friction_per_sec": 3.0,
-      "jump_takeoff_delay_sec": 0.13,
-      "turn_follows_animation_blend": 1.0,
-      "turn_speed_deg_per_sec": 270.0,
+      "gravity_scale": 1.4,
+      "ground_acceleration_mps2": 2.5,
+      "ground_deceleration_mps2": 3.0,
+      "ground_full_speed_sec": 0.93,
+      "ground_turn_friction_per_sec": 0,
+      "jump_takeoff_delay_sec": 0.2,
+      "jump_velocity_mps": 4.8,
+      "sprint_speed_mps": 3.7,
+      "turn_speed_deg_per_sec": 110,
       "walk_speed_mps": 1.25
+    },
+    "FootLock": {
+      "full_swing_speed_ratio": 1.4,
+      "settle_step_distance_m": 0.12
+    },
+    "FootPlacement": {
+      "slope_half_life_sec": 0.001
+    },
+    "LandingAbsorption": {
+      "recover_half_life_sec": 0.09,
+      "running_scale": 0.7
     },
     "LocomotionLean": {
       "enabled": false
@@ -24,5 +39,5 @@
       "enabled": false
     }
   },
-  "title": "O3DE motion matching, capsule follows the animation's turn"
+  "title": "Motion matching, the clip moves the capsule"
 }
