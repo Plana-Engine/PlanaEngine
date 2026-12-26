@@ -10,6 +10,8 @@ LOWEST_MM = -400.0
 # The texture stores the wear order bent like this, because the first spots to wear matter most.
 ORDER_BEND = 0.31
 RUSTS = ("painted", "iron")
+# Bare metal has no paint to hold the rust back.
+BARE_METAL_BEND = 0.45
 
 
 def clamp01(values):
@@ -136,6 +138,9 @@ def aging_channels(chart, heights, owners, materials, metres_per_texel):
     stain = np.where(material_of == "mineral", np.maximum(stain * is_wall, split), stain)
 
     dirt = dirt_amount(canvas, heights_mm, is_wall, ground, ledge, fine, middle, broad, lanes)
+    if is_wall:
+        # Soot gets into the pores of brick and stone everywhere.
+        dirt = dirt + (material_of == "mineral") * (0.12 + 0.4 * broad * (0.4 + 0.7 * middle) + 0.1 * fine)
     if chart["handle"] is not None:
         dirt = rub_with_hands(dirt, (right_mm, up_mm), chart["handle"], fine, middle)
     return clamp01(np.stack([1.0 - (1.0 - order) ** ORDER_BEND, stain, 1.0 - np.exp(-1.25 * dirt)], axis=-1))
@@ -143,10 +148,10 @@ def aging_channels(chart, heights, owners, materials, metres_per_texel):
 
 def wear_order(canvas, owners, materials, convex, seam, ledge, ground, fine, middle, broad):
     """1 where a material fails first. Ranked for each material, so an amount of wear bares the same share of each."""
-    zones = ranked(0.6 * broad + 0.4 * middle + 0.35 * ground)
+    zones = ranked(0.55 * broad + 0.45 * middle + 0.6 * ground)
     knocked = canvas.blur(convex, 3.0)
     damp = 0.85 * ledge + 0.45 * canvas.blur(seam, 5.0) + 0.55 * ground * (0.4 + 0.6 * middle)
-    flakes = canvas.noise(2.2 * canvas.mm_per_texel, 500.0, falloff=1.4)
+    flakes = canvas.noise(2.1 * canvas.mm_per_texel, 600.0, falloff=1.15)
     order = np.zeros(canvas.shape)
     for material in {name for name in materials if name is not None}:
         members = [number for number, name in enumerate(materials) if name == material]
@@ -158,11 +163,11 @@ def wear_order(canvas, owners, materials, convex, seam, ledge, ground, fine, mid
         elif material == "mineral":
             weak = 1.4 * knocked + 0.5 * damp
         else:
-            weak = knocked + damp + 0.55 * seam
-        weak = np.minimum(weak, 1.2)
-        fails = weak * (0.1 + zones) + flakes * (0.34 + 0.5 * zones * np.minimum(weak, 1.0) + 0.3 * zones**3)
-        fails = fails + 0.12 * fine + 0.3 * zones**2
-        order[here] = ranked(fails[here])
+            weak = 0.8 * knocked + damp + 0.4 * seam
+        # Edges fail in places, not as an outline: the flakes decide where along them.
+        weak = np.minimum(weak, 1.0) * (0.25 + 0.75 * clamp01((0.6 * flakes + 0.5 * zones - 0.3) / 0.4))
+        fails = 0.75 * weak + flakes * (0.6 + 0.5 * zones) + 0.35 * zones**2 + 0.12 * fine
+        order[here] = ranked(fails[here]) ** (BARE_METAL_BEND if material in ("steel", "iron") else 1.0)
     return order
 
 
@@ -174,7 +179,8 @@ def dirt_amount(canvas, heights_mm, is_wall, ground, ledge, fine, middle, broad,
     hollow = (0.75 * corner + 0.45 * recess) * (0.2 + 1.2 * patches) * (0.6 + 0.6 * fine)
     if not is_wall:
         wall_foot = clamp01(canvas.blur(np.maximum(heights_mm, 0.0), 160.0) / 60.0)
-        return hollow + 0.7 * wall_foot * (0.3 + 0.9 * middle) + 0.55 * broad**2 * (0.4 + 0.8 * fine)
+        trodden = 0.2 + 0.32 * broad * (0.3 + 0.9 * middle) + 0.16 * fine
+        return 1.2 * hollow + 0.8 * wall_foot * (0.3 + 0.9 * middle) + trodden
     step_back = clamp01((canvas.shifted_down(heights_mm, 10.0) - heights_mm) / 6.0)
     marks = canvas.run_off(step_back * (middle > 0.35), heights_mm, 0.25 + 1.5 * lanes, 650.0, 0.22)
     marks = (1.0 - np.exp(-1.3 * marks)) * (0.15 + 1.1 * lanes**1.5)

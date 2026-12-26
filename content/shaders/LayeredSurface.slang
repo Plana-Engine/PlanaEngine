@@ -224,7 +224,7 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, 
         const float CoatGrey = Luminance(Coat);
         const float3 Chalk = lerp(Coat, float3(CoatGrey, CoatGrey, CoatGrey), 0.45) * 1.25 + 0.03;
         float3 CoatColor = lerp(Coat * lerp(0.94, 1.05, Strokes) * lerp(0.93, 1.05, Noise.Broad), Chalk * lerp(0.85, 1.15, Noise.Fine), 0.75 * Weathered);
-        CoatColor = lerp(CoatColor, CoatColor * Under / max(max(Under.r, Under.g), 1e-3), 0.7 * Stained);
+        CoatColor = lerp(CoatColor, CoatColor * Under / max(max(Under.r, Under.g), 1e-3), 0.9 * Stained);
         const float FreshRoughness = Steel ? lerp(0.24, 0.42, Noise.Broad) : Matt * lerp(0.42, 0.62, Noise.Broad);
         const float Sheen = FreshRoughness + 0.06 * Scuff + (Steel ? 0.0 : 0.3 * Matt * (Strokes - 0.5));
         const float CoatRoughness = lerp(Sheen, 0.74, Weathered) + 0.2 * Stained;
@@ -304,7 +304,7 @@ void Soil(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, floa
     float Crust = Reveal(Order, saturate(Dirt * lerp(lerp(0.25, 0.6, Up), 1.6, Sheltered)), lerp(0.5, 0.6, Up));
     if (Aging.IsBaked) {
         // Porous walls hold more of it than paint and metal.
-        const float Held = IsCoated(Input.Material.CustomParams.w) ? 2.0 : lerp(3.2, 2.1, Up);
+        const float Held = IsCoated(Input.Material.CustomParams.w) ? 2.8 : lerp(3.2, 2.1, Up);
         Film = saturate(Held * Aging.Dirt * smoothstep(0.0, 0.5, Dirt) * lerp(0.7, 1.2, Noise.Fine));
         Crust = smoothstep(0.32, 0.8, Aging.Dirt + 0.3 * (Noise.Fine - 0.5)) * smoothstep(0.1, 0.6, Dirt);
     }
