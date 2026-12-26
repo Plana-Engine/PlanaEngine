@@ -22,7 +22,7 @@ namespace {
     const plana::core::Json Before = Descriptor.ToJson(&Bindings, plana::core::FieldFilter::Saved);
     const plana::core::Result<void> Patched = Descriptor.PatchFromJson(
         &Bindings,
-        test::ValueOf(plana::core::Json::Parse(Text)),
+        plana::test::ValueOf(plana::core::Json::Parse(Text)),
         plana::core::FieldFilter::All
     );
     if (Patched) {

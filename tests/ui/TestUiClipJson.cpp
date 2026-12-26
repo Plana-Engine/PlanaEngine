@@ -37,7 +37,7 @@ TEST_CASE("A UiClip key reads its fields and writes back only the colors it name
             "fill_color": [1, 0, 0, 1], "easing": "EaseInOut"})"
     ));
     REQUIRE(Read.has_value());
-    const ui::UiClipKey Key = Read.value_or(ui::UiClipKey{});
+    const ui::UiClipKey& Key = *Read;
     CHECK(Key.TimeSec == 2.0f);
     CHECK(Key.TranslationPixels == core::Vec2{10.0f, 20.0f});
     CHECK(Key.Scale == core::Vec2{2.0f, 3.0f});
