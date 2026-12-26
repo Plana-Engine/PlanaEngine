@@ -134,6 +134,7 @@ float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace 
 
 std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
     std::vector<rhi::ShaderCompileRequest> Requests;
+    Requests.reserve(Recipes.size());
     for (const ShaderRecipe& Recipe : Recipes) {
         Requests.push_back({
             .ModuleName = std::string(Recipe.ModuleName),
@@ -157,9 +158,9 @@ std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view Custo
     if (!Bytes || Bytes->empty()) {
         return FailAll(std::format("Custom shader '{}' was not found or is empty", CustomShaderPath));
     }
-    const std::string Source =
-        std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
+    const std::string Source = std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
     std::vector<rhi::ShaderCompileRequest> Requests;
+    Requests.reserve(CustomSurfaceEntryPoints.size());
     for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
         Requests.push_back({
             .ModuleName = std::string(CustomShaderPath),

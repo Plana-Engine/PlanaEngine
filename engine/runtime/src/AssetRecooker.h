@@ -25,7 +25,7 @@ public:
     // Files as they are now count as cooked: the build cooked them. ContentRoot is what names the folder in keys,
     // engine:// or game://.
     AssetRecooker(
-        std::filesystem::path InContentDirectory,
+        const std::filesystem::path& InContentDirectory,
         std::string_view InContentRoot,
         IsCookedFunction InIsCooked,
         core::JobSystem& InJobs

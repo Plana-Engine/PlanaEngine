@@ -867,7 +867,8 @@ struct RebuildRun {
     std::filesystem::create_directories(Build);
     std::ofstream(Directory / "CMakeLists.txt") << std::format(
         "cmake_minimum_required(VERSION 3.28)\nproject(rebuild NONE)\nadd_custom_target(plana_cli)\n"
-        "add_custom_target(engine_under_build {})\n",
+        "include(\"{}/cmake/RebuildCommand.cmake\")\nadd_custom_target(engine_under_build {})\n",
+        RepositoryRoot.generic_string(),
         Command
     );
     plana::platform::ChildProcess Configure;

@@ -198,6 +198,26 @@ std::string WideToUtf8(std::wstring_view Text) {
     return Out;
 }
 
+std::string SystemTextToUtf8(std::string_view Text) {
+    const auto Length = static_cast<i32>(Text.size());
+    if (Text.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), Length, nullptr, 0) > 0) {
+        return std::string(Text);
+    }
+    // The engine's own code page (CP_ACP) is UTF-8, by its manifest.
+    DWORD SystemCodePage = CP_ACP;
+    GetLocaleInfoEx(
+        LOCALE_NAME_SYSTEM_DEFAULT,
+        LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+        reinterpret_cast<LPWSTR>(&SystemCodePage),
+        sizeof(SystemCodePage) / sizeof(wchar_t)
+    );
+    std::wstring Wide(Text.size(), L'\0');
+    Wide.resize(
+        static_cast<std::size_t>(MultiByteToWideChar(SystemCodePage, 0, Text.data(), Length, Wide.data(), Length))
+    );
+    return WideToUtf8(Wide);
+}
+
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(GetCurrentProcessId());
 }
@@ -267,6 +287,10 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
 }
 
 #else
+
+std::string SystemTextToUtf8(std::string_view Text) {
+    return std::string(Text);
+}
 
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(getpid());

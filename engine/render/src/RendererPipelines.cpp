@@ -164,9 +164,8 @@ core::Result<u32> PipelineRegistry::Update(
     RendererShaders FreshShaders = InOutShaders;
     RendererPipelines FreshPipelines = InOutPipelines;
     const core::Result<void> ShadersMade = CreateChangedShaders(Device, Supported, Loaded, FreshShaders);
-    core::Result<u32> Made = ShadersMade
-        ? CreateChangedPipelines(Device, InOutShaders, FreshShaders, FreshPipelines)
-        : core::Fail(ShadersMade.error());
+    core::Result<u32> Made = ShadersMade ? CreateChangedPipelines(Device, InOutShaders, FreshShaders, FreshPipelines)
+                                         : core::Fail(ShadersMade.error());
     if (!Made) {
         DestroyReplaced(Device, FreshPipelines, InOutPipelines);
         DestroyReplaced(Device, FreshShaders, InOutShaders);

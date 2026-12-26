@@ -73,9 +73,9 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
     auto Found = Variants.find(ShaderPath);
     if (Found == Variants.end()) {
         const std::vector<LoadedShader> Loaded = ShaderFiles.LoadCustomSurface(ShaderPath);
-        Found = Variants
-                    .emplace(std::string(ShaderPath), CreateCustomSurfacePipelines(ShaderPath, HasDebugViews, Loaded))
-                    .first;
+        Found =
+            Variants.emplace(std::string(ShaderPath), CreateCustomSurfacePipelines(ShaderPath, HasDebugViews, Loaded))
+                .first;
     }
     return Found->second.Failures.empty() ? &Found->second : nullptr;
 }
@@ -92,8 +92,9 @@ CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
     };
     const auto Create = [&](std::string_view EntryPoint, rhi::GraphicsPipelineDescription Description) {
         CustomSurfacePassPipelines Created;
-        const auto Index =
-            static_cast<usize>(std::ranges::find(CustomSurfaceEntryPoints, EntryPoint) - CustomSurfaceEntryPoints.begin());
+        const auto Index = static_cast<usize>(
+            std::ranges::find(CustomSurfaceEntryPoints, EntryPoint) - CustomSurfaceEntryPoints.begin()
+        );
         const LoadedShader& Shader = Loaded[Index];
         if (Shader.Spirv.empty()) {
             Fail(

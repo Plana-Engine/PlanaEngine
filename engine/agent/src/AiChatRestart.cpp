@@ -94,6 +94,28 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
 }
 #endif
 
+// Written by cmake/RebuildCommand.cmake.
+[[nodiscard]] core::Result<platform::ProcessLaunchRequest> ReadRebuildCommand(const std::filesystem::path& File) {
+    const core::Result<std::string> Text = platform::ReadFileText(File);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("the build folder does not say how to build it"));
+    }
+    std::istringstream Lines(*Text);
+    platform::ProcessLaunchRequest Request;
+    std::getline(Lines, Request.ExecutablePath);
+    for (std::string Argument; std::getline(Lines, Argument);) {
+        Request.Arguments.push_back(std::move(Argument));
+    }
+#if defined(_WIN32)
+    // Closing the Editor ends this build and every process it started; with its own PDB server, builds elsewhere go on.
+    Request.Arguments.insert(
+        std::ranges::find(Request.Arguments, "env") + 1,
+        std::format("_MSPDBSRV_ENDPOINT_=plana_{}", platform::GetCurrentProcessIdentifier())
+    );
+#endif
+    return Request;
+}
+
 [[nodiscard]] std::string DescribeDropped(const std::vector<std::string>& Dropped) {
     std::string Text = " (each starts at its default; set it again if it matters):";
     for (const std::string& Line : Dropped) {
@@ -120,46 +142,36 @@ core::Result<void> AiChatRebuild::Start(
     StartTime = std::chrono::steady_clock::now();
     std::error_code Error;
     std::filesystem::create_directories(LogPath.parent_path(), Error);
-    platform::ProcessLaunchRequest Request;
 #if defined(_WIN32)
     if (core::Result<void> Aside = SetRunningExecutableAside(RunningExecutable); !Aside) {
         return Aside;
     }
-    Request.ExecutablePath = platform::FindExecutableOnPath("powershell.exe");
-    Request.Arguments = {
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        platform::PathToUtf8(RepositoryRoot / "scripts" / "dev" / "build_while_running.ps1"),
-        std::string(BuildDirectory),
-        platform::PathToUtf8(LogPath),
-    };
-#else
-    Request.ExecutablePath = platform::FindExecutableOnPath("sh");
-    Request.Arguments = {
-        "-c",
-        R"(log="$1"; shift; exec cmake --build "$@" >"$log" 2>&1)",
-        "sh",
-        platform::PathToUtf8(LogPath),
-        std::string(BuildDirectory),
-        "--target",
-    };
 #endif
-    for (std::string& Target : RebuildTargetsForExecutable(platform::PathToUtf8(RunningExecutable.stem()))) {
-        Request.Arguments.push_back(std::move(Target));
+    core::Result<platform::ProcessLaunchRequest> Request =
+        ReadRebuildCommand(platform::Utf8ToPath(BuildDirectory) / "rebuild_command.txt");
+    if (!Request) {
+        return core::Fail(std::move(Request).error());
     }
-    return Build.Start(Request, platform::PathToUtf8(RepositoryRoot));
+    for (std::string& Target : RebuildTargetsForExecutable(platform::PathToUtf8(RunningExecutable.stem()))) {
+        Request->Arguments.push_back(std::move(Target));
+    }
+    Log = std::ofstream(LogPath, std::ios::binary | std::ios::trunc);
+    return Build.Start(*Request, platform::PathToUtf8(RepositoryRoot));
 }
 
 std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
-    Build.TakeOutputLines();
-    Build.TakeErrorLines();
+    // Asked first: what the build wrote before it ended is then there to be taken.
     const std::optional<i32> ExitCode = Build.GetExitCode();
+    for (const std::vector<std::string>& Lines : {Build.TakeOutputLines(), Build.TakeErrorLines()}) {
+        for (const std::string& Line : Lines) {
+            Log << platform::SystemTextToUtf8(Line) << '\n';
+        }
+    }
     if (!ExitCode.has_value()) {
         return std::nullopt;
     }
     Build.Terminate();
+    Log.close();
     std::error_code Error;
     return AiChatRebuildResult{
         .ExitCode = *ExitCode,

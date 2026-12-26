@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,6 +41,7 @@ private:
     std::filesystem::path RunningExecutable;
     std::filesystem::file_time_type RunningExecutableTime;
     std::filesystem::path LogPath;
+    std::ofstream Log;
     std::chrono::steady_clock::time_point StartTime;
 };
 
