@@ -1,0 +1,1 @@
+{"schema_version": 5, "scene_name": "perf_empty", "entities": [{"name": "Cam", "components": {"Camera": {"is_active": true}, "Exposure": {}, "Projection": {}, "Transform": {"position": [0, 1.7, 0]}}}]}
