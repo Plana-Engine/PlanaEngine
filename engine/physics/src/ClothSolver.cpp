@@ -32,6 +32,7 @@ constexpr f32 SinkStopRadiusM = 0.4f;
 constexpr f32 UnderlayGapM = 0.012f;
 constexpr f32 UnderlayReachM = 0.12f;
 constexpr f32 DeepestUnderlayM = 0.06f;
+constexpr f32 FacesUnderlay = 0.7f;
 
 [[nodiscard]] core::Vec3 BindPositionM(const asset::ClothVertexBinary& Vertex) noexcept {
     return core::Vec3{Vertex.PositionM[0], Vertex.PositionM[1], Vertex.PositionM[2]};
@@ -299,14 +300,12 @@ struct ClothSolver::ImplState {
             const f32 GapM = std::min(Under.GapM, UnderlayGapM);
             for (const u32 Face : Shape.FacesOverUnderlay[Index]) {
                 const std::span Corners = std::span(Cloth.Indices).subspan(Face * 3u, 3u);
-                const core::TrianglePlaneHit Hit = core::CrossTriangle(
-                    PlaceM,
-                    Out,
-                    InOut.PositionsM[Corners[0]],
-                    InOut.PositionsM[Corners[1]],
-                    InOut.PositionsM[Corners[2]]
-                );
-                if (!Hit.IsInside() || Hit.Along >= GapM || Hit.Along < -DeepestUnderlayM) {
+                const core::Vec3& A = InOut.PositionsM[Corners[0]];
+                const core::Vec3& B = InOut.PositionsM[Corners[1]];
+                const core::Vec3& C = InOut.PositionsM[Corners[2]];
+                const core::TrianglePlaneHit Hit = core::CrossTriangle(PlaceM, Out, A, B, C);
+                const bool IsOver = Hit.IsInside() && Hit.Along < GapM && Hit.Along > -DeepestUnderlayM;
+                if (!IsOver || glm::dot(TriangleAxes(A, B, C)[2], Out) < FacesUnderlay) {
                     continue;
                 }
                 std::array Shares{1.0f - Hit.U - Hit.V, Hit.U, Hit.V};
