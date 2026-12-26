@@ -111,6 +111,8 @@ enum class UiEditKey : u8 {
     Copy,
     Cut,
     Paste,
+    Undo,
+    Redo,
     Submit,
     Cancel,
     // Goes on in the next text field, or in the one before with Extend.
@@ -120,6 +122,8 @@ enum class UiEditKey : u8 {
 struct UiEditPress {
     UiEditKey Key = UiEditKey::Left;
     bool Extend = false;
+    // Moves or erases to the end of the word.
+    bool ByWord = false;
 
     bool operator==(const UiEditPress&) const = default;
 };
@@ -132,6 +136,7 @@ struct UiInput {
     bool PointerPressed = false;
     bool PointerDown = false;
     bool PointerReleased = false;
+    bool PointerExtends = false;
     f32 WheelSteps = 0.0f;
     bool UpPressed = false;
     bool DownPressed = false;
@@ -344,8 +349,9 @@ public:
     [[nodiscard]] core::Result<void> CloseScreen(std::string_view Path);
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
     [[nodiscard]] core::Result<void> ReloadScreen(std::string_view Path, const core::Json& Screen);
-    // Reads it as OpenScreen would and opens nothing.
+    // Reads it as OpenScreen would, also compares its texts with the default language, and opens nothing.
     [[nodiscard]] core::Result<void> CheckScreen(std::string_view Path, const core::Json& Screen) const;
+    [[nodiscard]] core::Result<void> CheckStringTable(std::string_view Path, const core::Json& Table) const;
     void ClearScreens();
     [[nodiscard]] std::vector<std::string> GetOpenScreens() const;
     [[nodiscard]] bool IsScreenOpen(std::string_view Path) const;

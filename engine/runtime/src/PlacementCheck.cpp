@@ -12,6 +12,8 @@
 
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MeshGeometry.h"
+#include "plana/asset/Terrain.h"
+#include "plana/landscape/LandscapeComponents.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/EntityBounds.h"
@@ -130,6 +132,21 @@ struct ContactInfo {
     return Axes >= 2u;
 }
 
+struct Ground {
+    world::EntityId Entity{};
+    world::GlobalTransformComponent Global;
+    asset::TerrainAssetPtr Terrain;
+
+    // Below zero under the ground. None beside the terrain.
+    [[nodiscard]] std::optional<f64> FindHeightAboveM(const core::DVec3& Point) const {
+        const core::Vec3 FromOrigin{Point - Global.Position.ToDVec3()};
+        const core::Vec3 Local = glm::inverse(Global.Rotation) * FromOrigin / Global.Scale;
+        const std::optional<asset::TerrainSample> Surface = asset::SampleTerrain(*Terrain, {Local.x, Local.z});
+        return Surface.has_value() ? std::optional(static_cast<f64>((Local.y - Surface->HeightM) * Global.Scale.y))
+                                   : std::nullopt;
+    }
+};
+
 [[nodiscard]] world::EntityId FindTop(const world::World& SourceWorld, world::EntityId Entity) {
     world::EntityId Top = Entity;
     while (const auto* const Link = SourceWorld.TryGet<world::ChildOfComponent>(Top)) {
@@ -155,7 +172,8 @@ struct ContactInfo {
     std::map<world::EntityId, Thing> Things;
     std::set<world::EntityId> Skinned;
     SourceWorld.Each<world::MeshComponent>([&](world::EntityId Entity, const world::MeshComponent& Mesh) {
-        if (!world::IsShown(SourceWorld, Entity)) {
+        const bool IsGrass = SourceWorld.TryGet<landscape::GroundCoverComponent>(Entity) != nullptr;
+        if (IsGrass || !world::IsShown(SourceWorld, Entity)) {
             return;
         }
         const world::EntityId Top = FindTop(SourceWorld, Entity);
@@ -426,6 +444,25 @@ struct WaysOut {
         SharedM3 < MaxSharedPart * SizeB.x * SizeB.y * SizeB.z;
 }
 
+[[nodiscard]] std::vector<Ground> CollectGrounds(const world::World& SourceWorld, asset::AssetManager& Assets) {
+    std::vector<Ground> Grounds;
+    SourceWorld.Each<landscape::TerrainComponent, physics::ColliderComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId Entity,
+            const landscape::TerrainComponent&,
+            const physics::ColliderComponent& Collider,
+            const world::GlobalTransformComponent& Global) {
+            if (Collider.TerrainAssetPath.GetPath().empty() || !world::IsShown(SourceWorld, Entity)) {
+                return;
+            }
+            const asset::TerrainLease Lease = Assets.LoadTerrainSync(Collider.TerrainAssetPath.GetPath());
+            if (asset::TerrainAssetPtr Terrain = Assets.GetTerrain(Lease.Get()); Terrain != nullptr) {
+                Grounds.push_back({.Entity = Entity, .Global = Global, .Terrain = std::move(Terrain)});
+            }
+        }
+    );
+    return Grounds;
+}
+
 [[nodiscard]] bool FallsByItself(const world::World& SourceWorld, world::EntityId Top) {
     const auto* const Body = SourceWorld.TryGet<physics::RigidBodyComponent>(Top);
     const bool Falls = Body != nullptr && Body->Enabled && Body->MotionKind == physics::BodyMotionKind::Dynamic &&
@@ -448,6 +485,35 @@ struct WaysOut {
     Points.erase(Repeated.begin(), Repeated.end());
     Points.resize(std::min(Points.size(), MaxLowestPoints));
     return Points;
+}
+
+// How a thing stands on a terrain. On a slope a part of it is always in the ground or above it, so it is buried only
+// when all of its foot is.
+struct StandInfo {
+    std::optional<f64> HeightM;
+    std::optional<f64> BuriedM;
+};
+
+[[nodiscard]] StandInfo MeasureStand(const Ground& Under, std::span<const Triangle> Triangles) {
+    StandInfo Stand;
+    for (const Triangle& Drawn : Triangles) {
+        for (const core::DVec3& Point : Drawn) {
+            if (const std::optional<f64> HeightM = Under.FindHeightAboveM(Point)) {
+                Stand.HeightM = std::min(Stand.HeightM.value_or(Unreachable), *HeightM);
+            }
+        }
+    }
+    const std::vector<core::DVec3> LowestPoints = FindLowestPoints(Triangles);
+    f64 HighestM = -Unreachable;
+    for (const core::DVec3& Point : LowestPoints) {
+        if (Point.y <= LowestPoints.front().y + ToleranceM) {
+            HighestM = std::max(HighestM, Under.FindHeightAboveM(Point).value_or(Unreachable));
+        }
+    }
+    if (HighestM < -ToleranceM) {
+        Stand.BuriedM = -HighestM;
+    }
+    return Stand;
 }
 
 // The smallest height of the checked thing above Other, where Other is under it.
@@ -515,7 +581,8 @@ PlacementInfo CheckPlacement(const world::World& SourceWorld, asset::AssetManage
     std::ranges::stable_sort(Info.Overlaps, std::ranges::greater{}, [](const PlacementOverlap& Overlap) {
         return glm::length(Overlap.WayOutM);
     });
-    if (TouchesSomething || FallsByItself(SourceWorld, Top)) {
+    // What stands on a floor can be in a cellar.
+    if (TouchesSomething) {
         return Info;
     }
 
@@ -523,6 +590,22 @@ PlacementInfo CheckPlacement(const world::World& SourceWorld, asset::AssetManage
     EntityBounds Under = Around;
     FloatingInfo Floating;
     bool SomethingIsLower = false;
+    for (const Ground& Drawn : CollectGrounds(SourceWorld, Assets)) {
+        const StandInfo Stand = MeasureStand(Drawn, Triangles);
+        if (Stand.BuriedM.has_value()) {
+            Info.Overlaps.push_back({.Other = Drawn.Entity, .WayOutM = {0.0, *Stand.BuriedM, 0.0}});
+        }
+        if (Stand.HeightM.has_value() && *Stand.HeightM <= ToleranceM) {
+            return Info;
+        }
+        if (Stand.HeightM.has_value() && (!Floating.Below.IsValid() || *Stand.HeightM < Floating.HeightM)) {
+            Floating = {.Below = Drawn.Entity, .HeightM = *Stand.HeightM};
+        }
+        SomethingIsLower = true;
+    }
+    if (FallsByItself(SourceWorld, Top)) {
+        return Info;
+    }
     for (const auto& [Other, Drawn] : Things) {
         if (Drawn.Bounds.Min.y >= Checked.Bounds.Min.y) {
             continue;

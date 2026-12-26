@@ -79,6 +79,17 @@ def spread_pieces(color, height, piece_px, strength):
     return Image.fromarray((spread * 255.0).astype(np.uint8)), -change.mean(axis=-1)
 
 
+def paint_over_yellow(image, paint):
+    """Gives the yellow paint of a rusty scan another color and leaves its rust: next to red, paint keeps far more green
+    than rust does. The scan's own light and dark stay in the new color."""
+    values = (np.asarray(image, dtype=np.float32) / 255.0) ** 2.2
+    is_paint = np.clip((values[..., 1] / np.maximum(values[..., 0], 1e-3) - 0.25) / 0.18, 0.0, 1.0)[..., None]
+    luminance = values @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    shade = np.clip(luminance / np.percentile(luminance[is_paint[..., 0] > 0.9], 60), 0.35, 1.5)[..., None]
+    painted = np.array(paint) * shade * is_paint + values * (1.0 - is_paint)
+    return Image.fromarray((np.clip(painted, 0.0, 1.0) ** (1.0 / 2.2) * 255.0).astype(np.uint8))
+
+
 def wrapped_blur(picture, sigma_px):
     response = [np.exp(-2.0 * (np.pi * sigma_px * np.fft.fftfreq(size)) ** 2) for size in picture.shape]
     return np.fft.irfft2(
@@ -86,7 +97,7 @@ def wrapped_blur(picture, sigma_px):
     )
 
 
-def pack_maps(sources, gain, is_dyed, texture_size, piece_spread=0.0):
+def pack_maps(sources, gain, is_dyed, texture_size, piece_spread=0.0, paint=None):
     """(media type, bytes) of the color with height, the normal and the occlusion-roughness-metallic map of a scan, from
     its color, normal, "arm" and height files. No map is wider than texture_size."""
     color, normal, arm, height = sources
@@ -100,6 +111,8 @@ def pack_maps(sources, gain, is_dyed, texture_size, piece_spread=0.0):
     image = image.point(
         [min(255, round(value * channel_gain ** (1 / 2.2))) for channel_gain in gain for value in range(256)]
     )
+    if paint is not None:
+        image = paint_over_yellow(image, paint)
     levels = np.asarray(Image.open(height).convert("L").resize(image.size), dtype=np.float32)
     low, high = np.percentile(levels, (1, 99))
     image.putalpha(Image.fromarray((np.clip((levels - low) / max(high - low, 1.0), 0, 1) * 255).astype(np.uint8)))

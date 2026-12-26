@@ -177,6 +177,23 @@ struct EntityDuplicateParams {
     }
 };
 
+struct EntityPasteParams {
+    core::Json Copied;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityPasteParams>()
+                                                           .Field("Copied", &EntityPasteParams::Copied)
+                                                           .Required()
+                                                           .Describe(
+                                                               "{\"entities\": [{\"uuid\", \"name\", \"root\", "
+                                                               "\"components\"}]}, the text that Copy (Ctrl+C) in the "
+                                                               "Editor puts on the clipboard"
+                                                           )
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
 struct EntityPatchParams {
     std::string Uuid;
     std::optional<std::string> SetName;
@@ -481,19 +498,7 @@ core::Result<core::Json> HandleEntityPatch(WorldEditor& Editor, const EntityPatc
     return Response;
 }
 
-core::Result<core::Json> HandleEntityDuplicate(WorldEditor& Editor, const EntityDuplicateParams& Params) {
-    const world::World& WorldRef = Editor.GetWorld();
-    std::vector<std::string> Asked{Params.Uuid};
-    Asked.insert(Asked.end(), Params.WithUuids.begin(), Params.WithUuids.end());
-    std::vector<world::EntityId> Roots;
-    for (const std::string& Uuid : Asked) {
-        const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Uuid);
-        if (!Resolved) {
-            return core::Fail(Resolved.error());
-        }
-        Roots.push_back(*Resolved);
-    }
-    const core::Result<world::EntityCopies> Copies = Editor.Duplicate(Roots);
+core::Result<core::Json> DescribeCopies(const world::World& WorldRef, const core::Result<world::EntityCopies>& Copies) {
     if (!Copies) {
         return core::Fail(Copies.error());
     }
@@ -508,6 +513,25 @@ core::Result<core::Json> HandleEntityDuplicate(WorldEditor& Editor, const Entity
     Response["entity_uuids"] = ListUuids(Copies->All);
     Response["root_uuids"] = ListUuids(Copies->Roots);
     return Response;
+}
+
+core::Result<core::Json> HandleEntityDuplicate(WorldEditor& Editor, const EntityDuplicateParams& Params) {
+    const world::World& WorldRef = Editor.GetWorld();
+    std::vector<std::string> Asked{Params.Uuid};
+    Asked.insert(Asked.end(), Params.WithUuids.begin(), Params.WithUuids.end());
+    std::vector<world::EntityId> Roots;
+    for (const std::string& Uuid : Asked) {
+        const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Uuid);
+        if (!Resolved) {
+            return core::Fail(Resolved.error());
+        }
+        Roots.push_back(*Resolved);
+    }
+    return DescribeCopies(WorldRef, Editor.Duplicate(Roots));
+}
+
+core::Result<core::Json> HandleEntityPaste(WorldEditor& Editor, const EntityPasteParams& Params) {
+    return DescribeCopies(Editor.GetWorld(), Editor.Paste(Params.Copied));
 }
 
 core::Result<core::Json> HandleEntityDespawn(WorldEditor& Editor, const EntityTargetParams& Params) {
@@ -616,6 +640,12 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "between them point to the copies, and a copied prefab instance stays an instance. Entities that link to "
             "each other are copied in one call (with_uuids). Returns the "
             "copy's root, with every new uuid in entity_uuids"
+        ),
+        MakeCommand<EditorCommandKind::Edit, &HandleEntityPaste>(
+            "entity_paste",
+            "Make new entities of ones that were copied in the Editor before, here or in another scene; links that "
+            "lead "
+            "to nothing here are cleared. For a copy inside the open scene use entity_duplicate"
         ),
         MakeCommand<EditorCommandKind::Edit, &HandleEntityDespawn>(
             "entity_despawn",

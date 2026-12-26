@@ -67,6 +67,25 @@ constexpr std::array WrongFiles = {
         .Text = R"({"schema_version": 5, "screen": "hud", "entities": [{"name": "A", "components": {"Txt": {}}}]})",
         .Problem = "Txt"
     },
+    WrongFile{
+        .Path = "ui/shop.ui.json",
+        .Text =
+            R"({"schema_version": 5, "screen": "shop", "entities": [{"name": "A", "components": {"Text": {"key": "shop.titel", "style": "body"}}}]})",
+        .Problem = "shop.titel"
+    },
+    WrongFile{
+        .Path = "ui/coins.ui.json",
+        .Text =
+            R"({"schema_version": 5, "screen": "coins", "entities": [{"name": "A", "components": {"Text": {"key": "shop.coins", "style": "body"}}}]})",
+        .Problem = "{count}"
+    },
+    WrongFile{
+        .Path = "ui/price.ui.json",
+        .Text =
+            R"({"schema_version": 5, "screen": "price", "entities": [{"name": "A", "components": {"Text": {"key": "shop.coins", "args": {"count": 3, "cuont": 3}, "style": "body"}}}]})",
+        .Problem = "cuont"
+    },
+    WrongFile{.Path = "localization/fr.json", .Text = R"({"shop.coins": "{cuont} pièces"})", .Problem = "shop.coins"},
     WrongFile{.Path = "ui/styles.json", .Text = R"({"txt": {}})", .Problem = "txt"},
     WrongFile{.Path = "localization/en.json", .Text = R"({"menu.play": 3})", .Problem = "menu.play"},
     WrongFile{
@@ -144,6 +163,7 @@ TEST_CASE("content_check names every wrong JSON file with its field, and keeps t
         std::filesystem::create_directories(Path.parent_path());
         std::ofstream(Path, std::ios::binary) << File.Text;
     }
+    std::ofstream(Game.Path / "localization" / "ko.json", std::ios::binary) << R"({"shop.coins": "동전 {count}개"})";
     games::template_3d::Template3dModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-content-check");
     Config.GameContentRootDirectory = Game.Path.string();

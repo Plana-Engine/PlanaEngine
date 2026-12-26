@@ -5,17 +5,48 @@
     {
       "name": "FirstPersonCharacter",
       "components": {
+        "Animator": {},
         "CharacterController": {},
         "CharacterMoveInput": {},
+        "Mesh": {},
+        "Replicated": {},
         "Transform": {},
+        "AnimationGraphPlayer": {
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        },
         "WeaponHolder": {
           "equipped": "Gun"
         }
       }
     },
     {
+      "name": "Body",
+      "components": {
+        "Transform": {},
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "FirstPersonCharacter"
+        },
+        "LeaderPose": {
+          "leader": "FirstPersonCharacter"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        }
+      }
+    },
+    {
       "name": "Gun",
       "components": {
+        "Replicated": {},
         "Transform": {},
         "ChildOf": {
           "parent": "FirstPersonCharacter"

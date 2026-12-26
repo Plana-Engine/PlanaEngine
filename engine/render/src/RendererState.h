@@ -52,6 +52,9 @@ struct Renderer::ImplState {
     ParticleGpuState Particles{};
 
     WaterRippleState Ripples{};
+    WindState Wind{};
+
+    WeatherState Weather{};
 
     SeaState Sea{};
 
@@ -268,12 +271,15 @@ struct Renderer::ImplState {
     [[nodiscard]] bool ClearStatsBuffer(GraphBuffer& Buffer, usize WordCount, const char* Name);
 
     struct PreparedObject;
+    struct DrawnCopies;
     void AppendObjectInstances(FrameState& F, usize ObjectIndex);
+    void AppendObjectSlices(FrameState& F, PreparedObject& Prepared, std::span<const GpuSubmeshDrawSlice> Slices);
     void AppendSliceInstance(
         FrameState& F,
         PreparedObject& Prepared,
         const GpuSubmeshDrawSlice& Slice,
-        usize SliceIndex
+        usize SliceIndex,
+        const DrawnCopies& Drawn
     );
     void AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const;
     [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
@@ -326,6 +332,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadBonePalettes(const FrameState& F);
     [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
     void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
+    void BlowWind(GpuSceneGlobals& Globals);
     void FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
     void FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals);
     void FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
@@ -448,6 +455,17 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadSeaShore(const RenderSea& Drawn);
     [[nodiscard]] GpuSeaShore MakeSeaShore(const RenderSea& Drawn, const RenderObject& Water) const;
     void AddSeaMeshPass(const FrameState& F);
+    [[nodiscard]] bool PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PrepareSkyCover(const FrameState& F, GpuSceneGlobals& Globals);
+    void AddSkyCoverPass(const FrameState& F);
+    void AddPrecipitationPasses(FrameState& F);
+    void AddPrecipitationPass(
+        FrameState& F,
+        const char* PassName,
+        const PrecipitationPushConstants& Settings,
+        u32 DropCount
+    );
+    void ReadSkyCover(RenderGraph::PassBuilder& Builder);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);

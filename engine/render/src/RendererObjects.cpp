@@ -6,9 +6,17 @@ namespace plana::render {
 
 namespace {
 
+f32 LargestScale(const core::Mat4& Model) {
+    const f32 ScaleX = glm::length(core::Vec3{Model[0]});
+    const f32 ScaleY = glm::length(core::Vec3{Model[1]});
+    const f32 ScaleZ = glm::length(core::Vec3{Model[2]});
+    return std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
+}
+
 struct ObjectFrame {
     core::Mat4 CameraRelativeModel{1.0f};
     core::Mat4 PreviousCameraRelativeModel{1.0f};
+    core::Mat4 CopyLocalModel{1.0f};
     core::Vec3 RootCameraRelative{0.0f};
     f32 MaxScale = 0.0f;
     MeshWinding Winding = MeshWinding::AsCooked;
@@ -22,12 +30,15 @@ ObjectFrame MakeObjectFrame(
     ObjectFrame Frame;
     Frame.CameraRelativeModel = Object.BuildCameraRelativeModelMatrix(CameraOrigin);
     Frame.PreviousCameraRelativeModel = Object.BuildPreviousCameraRelativeModelMatrix(PreviousCameraOrigin);
-    Frame.RootCameraRelative = core::Vec3{Frame.CameraRelativeModel[3]};
-    const f32 ScaleX = glm::length(core::Vec3{Frame.CameraRelativeModel[0]});
-    const f32 ScaleY = glm::length(core::Vec3{Frame.CameraRelativeModel[1]});
-    const f32 ScaleZ = glm::length(core::Vec3{Frame.CameraRelativeModel[2]});
-    Frame.MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
     const bool Mirrored = glm::determinant(core::Mat3{Frame.CameraRelativeModel}) < 0.0f;
+    if (Object.MeshCopiesIndex && Object.HasLocalMatrix) {
+        const core::Mat4 OutOfLocal = glm::inverse(Object.LocalMatrix);
+        Frame.CameraRelativeModel *= OutOfLocal;
+        Frame.PreviousCameraRelativeModel *= OutOfLocal;
+        Frame.CopyLocalModel = Object.LocalMatrix;
+    }
+    Frame.RootCameraRelative = core::Vec3{Frame.CameraRelativeModel[3]};
+    Frame.MaxScale = LargestScale(Frame.CameraRelativeModel);
     Frame.Winding = Mirrored ? MeshWinding::Reversed : MeshWinding::AsCooked;
     return Frame;
 }
@@ -37,6 +48,32 @@ struct SliceBounds {
     f32 Radius = 0.0f;
     f32 RestRadius = 0.0f;
 };
+
+// How far the wind can carry the top of a mesh that is this high.
+f32 WindReachM(const GpuMaterialData* Material, const RenderWind& Wind, f32 HeightM) {
+    if (Material == nullptr || (Material->WindBend <= 0.0f && Material->WindFlutterM <= 0.0f)) {
+        return 0.0f;
+    }
+    constexpr f32 ReferenceWindMps = 10.0f;
+    constexpr f32 SwayShare = 0.25f;
+    const f32 Push = glm::length(Wind.VelocityMps) / ReferenceWindMps * (1.0f + Wind.Gustiness + SwayShare);
+    return std::min(Push * Material->WindBend * HeightM * HeightM, HeightM) + Push * Material->WindFlutterM;
+}
+
+SliceBounds ComputeCopyGroupBounds(
+    const RenderMeshCopyGroup& Group,
+    const GpuSubmeshDrawSlice& Slice,
+    const ObjectFrame& Frame
+) {
+    const core::Vec3 MeshCenter = core::Vec3{Frame.CopyLocalModel * core::Vec4{Slice.LocalSphereCenter, 1.0f}};
+    const f32 MeshRadius = (glm::length(MeshCenter) + Slice.LocalSphereRadius * LargestScale(Frame.CopyLocalModel)) *
+        Group.MaxScale * Frame.MaxScale;
+    return SliceBounds{
+        .Center = core::Vec3{Frame.CameraRelativeModel * core::Vec4{Group.Center, 1.0f}},
+        .Radius = Group.RadiusM * Frame.MaxScale + MeshRadius,
+        .RestRadius = MeshRadius,
+    };
+}
 
 SliceBounds ComputeSliceBounds(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, const ObjectFrame& Frame) {
     const core::Vec3 RestWorldCenter =
@@ -61,7 +98,7 @@ SliceBounds ComputeSliceBounds(const RenderObject& Object, const GpuSubmeshDrawS
 u32 ChooseSliceLod(
     const RenderObject& Object,
     const GpuSubmeshDrawSlice& Slice,
-    const ObjectFrame& Frame,
+    f32 WorldScale,
     const SliceBounds& Bounds,
     const CameraData& Camera,
     f32 ViewHeightPixels
@@ -73,12 +110,12 @@ u32 ChooseSliceLod(
         PixelSizeM(Camera.ComputeViewShape(), ViewHeightPixels, MeshLodDistance(Bounds.Center, Bounds.Radius));
     return SelectMeshLod(
         std::span(Slice.Lods).first(Slice.LodCount),
-        PixelM / (std::max(0.1f, Object.LodBias) * Frame.MaxScale)
+        PixelM / (std::max(0.1f, Object.LodBias) * WorldScale)
     );
 }
 
 u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
-    u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
+    u32 InstanceFlags = Object.CastShadows ? interop::InstanceFlagCastShadow : 0u;
     InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
     InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
     if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
@@ -435,6 +472,17 @@ void Renderer::ImplState::AppendDeformJob(
     }
 }
 
+// The copies that the camera is near enough to see, which come first in the group.
+u32 CountSeenCopies(const RenderMeshCopies& Copies, const RenderMeshCopyGroup& Group, const ObjectFrame& Frame) {
+    const core::Vec3 Center = core::Vec3{Frame.CameraRelativeModel * core::Vec4{Group.Center, 1.0f}};
+    const f32 NearestM = std::max(glm::length(Center) - Group.RadiusM * Frame.MaxScale, 0.0f);
+    const auto InGroup = std::span(Copies.Copies).subspan(Group.First, Group.Count);
+    const auto FirstUnseen = std::ranges::partition_point(InGroup, [NearestM](const RenderMeshCopy& Copy) {
+        return Copy.VisibleDistanceM > NearestM;
+    });
+    return static_cast<u32>(FirstUnseen - InGroup.begin());
+}
+
 struct Renderer::ImplState::PreparedObject {
     const RenderObject& Object;
     usize ObjectIndex = 0;
@@ -442,6 +490,13 @@ struct Renderer::ImplState::PreparedObject {
     // Both are the same for all slices, and made when the first slice needs them.
     std::optional<ActiveMorphRange> Morphs;
     std::optional<u32> ShadowCharacterId;
+};
+
+// One draw: the whole object, or a group of its copies.
+struct Renderer::ImplState::DrawnCopies {
+    const RenderMeshCopyGroup* Group = nullptr;
+    u32 First = 0xFFFFFFFFu;
+    u32 Count = 1;
 };
 
 void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex) {
@@ -454,7 +509,7 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         .ShadowCharacterId = std::nullopt,
     };
     if (Object.IsSea) {
-        AppendSliceInstance(F, Prepared, MakeSeaSlice(Object), 0);
+        AppendSliceInstance(F, Prepared, MakeSeaSlice(Object), 0, {});
         return;
     }
     const MeshWinding Winding = Prepared.Frame.Winding;
@@ -466,7 +521,7 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
             Winding,
             Object.WaitForAssetLoad
         );
-        AppendSliceInstance(F, Prepared, Slice, 0);
+        AppendObjectSlices(F, Prepared, std::span(&Slice, 1u));
         return;
     }
     const std::span<const GpuSubmeshDrawSlice> Slices = AssetCache.ResolveCookedMesh(
@@ -476,8 +531,35 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         Winding,
         Object.WaitForAssetLoad
     );
-    for (usize SliceIndex = 0; SliceIndex < Slices.size(); ++SliceIndex) {
-        AppendSliceInstance(F, Prepared, Slices[SliceIndex], SliceIndex);
+    AppendObjectSlices(F, Prepared, Slices);
+}
+
+void Renderer::ImplState::AppendObjectSlices(
+    FrameState& F,
+    PreparedObject& Prepared,
+    std::span<const GpuSubmeshDrawSlice> Slices
+) {
+    const auto AppendSlices = [&](const DrawnCopies& Drawn) {
+        for (usize SliceIndex = 0; SliceIndex < Slices.size(); ++SliceIndex) {
+            AppendSliceInstance(F, Prepared, Slices[SliceIndex], SliceIndex, Drawn);
+        }
+    };
+    const RenderObject& Object = Prepared.Object;
+    if (!Object.MeshCopiesIndex) {
+        AppendSlices({});
+        return;
+    }
+    const std::shared_ptr<const RenderMeshCopies>& Copies = ActiveScene.MeshCopies[*Object.MeshCopiesIndex];
+    const std::optional<u32> FirstCopy = Slices.empty() ? std::nullopt : AssetCache.ResolveMeshCopies(Copies);
+    if (!FirstCopy) {
+        return;
+    }
+    for (const RenderMeshCopyGroup& Group : Copies->Groups) {
+        if (const u32 Seen = CountSeenCopies(*Copies, Group, Prepared.Frame); Seen > 0u) {
+            F.MeshCopiesDrawn += Seen;
+            F.CopiesCastShadows |= Object.CastShadows;
+            AppendSlices({.Group = &Group, .First = *FirstCopy + Group.First, .Count = Seen});
+        }
     }
 }
 
@@ -485,18 +567,28 @@ void Renderer::ImplState::AppendSliceInstance(
     FrameState& F,
     PreparedObject& Prepared,
     const GpuSubmeshDrawSlice& Slice,
-    usize SliceIndex
+    usize SliceIndex,
+    const DrawnCopies& Drawn
 ) {
     const RenderObject& Object = Prepared.Object;
     const ObjectFrame& Frame = Prepared.Frame;
     const ToonShadingParams& ToonShading = F.ToonConfig.Shading;
-    const SliceBounds Bounds = ComputeSliceBounds(Object, Slice, Frame);
-    const u32 Lod = ChooseSliceLod(Object, Slice, Frame, Bounds, F.Camera, F.ViewSize.y);
+    const f32 WorldScale = Drawn.Group != nullptr
+        ? Frame.MaxScale * Drawn.Group->MaxScale * LargestScale(Frame.CopyLocalModel)
+        : Frame.MaxScale;
+    const GpuMaterialData* const Material = AssetCache.FindMaterialData(Slice.MaterialIndex);
+    SliceBounds Bounds = Drawn.Group != nullptr ? ComputeCopyGroupBounds(*Drawn.Group, Slice, Frame)
+                                                : ComputeSliceBounds(Object, Slice, Frame);
+    const u32 Lod = ChooseSliceLod(Object, Slice, WorldScale, Bounds, F.Camera, F.ViewSize.y);
+    const f32 HeightM = Drawn.Group != nullptr
+        ? Bounds.RestRadius
+        : (glm::length(Slice.LocalSphereCenter) + Slice.LocalSphereRadius) * WorldScale;
+    Bounds.Radius += WindReachM(Material, ActiveScene.Wind, HeightM);
     if (Slice.Lods[Lod].IndexCount == 0u) {
         return;
     }
 
-    const SliceShading Shading = ClassifySliceShading(Object, AssetCache.FindMaterialData(Slice.MaterialIndex));
+    const SliceShading Shading = ClassifySliceShading(Object, Material);
     const std::string_view CustomShaderPath = AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex);
     u32 Flags = SliceInstanceFlags(Object, Slice, Lod) | ToonInstanceFlags(Shading, ToonShading, Slice.AlphaBlend);
     if (!Slice.AlphaBlend && !CustomShaderPath.empty()) {
@@ -523,7 +615,7 @@ void Renderer::ImplState::AppendSliceInstance(
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
     if (UseSkinning || Morphs.Count > 0u) {
         Flags |= interop::InstanceFlagDeformed;
-        if (IsSeenThisFrame(F, Instance.BoundingSphere, (Flags & interop::InstanceFlagCastShadow) != 0u)) {
+        if (IsSeenThisFrame(F, Instance.BoundingSphere, Object.CastShadows && !Slice.AlphaBlend)) {
             Instance.DeformedVertexBase = F.DeformedVertexCount;
             AppendDeformJob(
                 F,
@@ -543,12 +635,15 @@ void Renderer::ImplState::AppendSliceInstance(
         F.DeformedVertexCount += Slice.Lods[Lod].DeformedVertexCount;
     }
     Instance.Flags = Flags;
+    Instance.CopyCount = Drawn.Count;
+    Instance.FirstCopy = Drawn.First;
+    Instance.CopyLocalModel = Frame.CopyLocalModel;
     Instance.FaceForward.w = static_cast<f32>(Prepared.ShadowCharacterId.value_or(0u));
     if (Shading.IsToon) {
         SetToonFaceFrame(Instance, Object, Frame, Bounds.RestRadius, F.Camera.WorldOrigin);
     }
 
-    F.TotalPbrTriangles += Instance.IndexCount / 3u;
+    F.TotalPbrTriangles += Instance.IndexCount / 3u * Drawn.Count;
     F.ToonInstanceCount += Shading.IsToon ? 1u : 0u;
     F.OutlineInstanceCount += (Flags & interop::InstanceFlagOutline) != 0u ? 1u : 0u;
     F.HairStencilInstanceCount += (Flags & interop::InstanceFlagHairStencil) != 0u ? 1u : 0u;
@@ -574,7 +669,7 @@ void Renderer::ImplState::AppendSliceInstance(
             .CustomShaderPath = std::string(CustomShaderPath),
         }
     );
-    if (std::ranges::binary_search(SelectedEntityIds, Object.EntityId)) {
+    if (Drawn.Group == nullptr && std::ranges::binary_search(SelectedEntityIds, Object.EntityId)) {
         F.SelectedDraws.push_back(
             SelectedOutlineDrawItem{
                 .CameraRelativeModel = Instance.CameraRelativeModel,

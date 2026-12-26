@@ -20,9 +20,12 @@ constexpr f32 CenterPixels = 10.0f;
 constexpr f32 LinePixels = 3.0f;
 constexpr f32 TipPixels = 12.0f;
 // An axis pointing at the camera, or a plane seen from its edge, cannot be dragged.
+constexpr f32 DragStartPixels = 3.0f;
 constexpr f32 ShortestAxisPixels = 12.0f;
 constexpr f32 EdgeOnPlane = 0.15f;
 constexpr f32 SmallestScale = 0.01f;
+// Near the horizon a pixel is hundreds of meters, so a drag ends at this many times the camera's distance.
+constexpr f64 FarthestDrag = 10.0;
 constexpr usize RingPoints = 65;
 
 // 0xAABBGGRR.
@@ -404,17 +407,18 @@ std::optional<GizmoHandle> TransformGizmo::GetDraggedHandle() const noexcept {
     return Dragged.has_value() ? std::optional(Dragged->Handle) : std::nullopt;
 }
 
-std::optional<GizmoPose> TransformGizmo::DragTo(
-    const ViewportView& View,
-    core::Vec2 Pointer,
-    const GizmoSnap& Snap
-) const {
+std::optional<GizmoPose> TransformGizmo::DragTo(const ViewportView& View, core::Vec2 Pointer, const GizmoSnap& Snap) {
     if (!Dragged.has_value()) {
+        return std::nullopt;
+    }
+    Dragged->Moved = Dragged->Moved || glm::distance(Pointer, Dragged->StartPointer) >= DragStartPixels;
+    if (!Dragged->Moved) {
         return std::nullopt;
     }
     GizmoPose Pose = Dragged->Start;
     const std::optional<HandleAxis> Handle = AxisOf(Dragged->Handle);
     const Axes Directions = AxesOf(Pose, Dragged->Settings);
+    const f64 FarthestM = FarthestDrag * std::max(glm::length(Pose.Position.OffsetFrom(View.Camera.WorldOrigin)), 1.0);
     const f32 Amount = glm::dot(Pointer - Dragged->StartPointer, Dragged->ScreenDirection) / AxisPixels;
     switch (Dragged->Settings.Mode) {
         case GizmoMode::Move: {
@@ -427,7 +431,8 @@ std::optional<GizmoPose> TransformGizmo::DragTo(
                 if (!Start.has_value() || !Now.has_value()) {
                     return std::nullopt;
                 }
-                Pose.Position = Pose.Position.Translated(core::DVec3{Axis} * SnapTo(*Now - *Start, Snap.MoveM));
+                const f64 MovedM = std::clamp(*Now - *Start, -FarthestM, FarthestM);
+                Pose.Position = Pose.Position.Translated(core::DVec3{Axis} * SnapTo(MovedM, Snap.MoveM));
                 return Pose;
             }
             const core::Vec3 Normal =
@@ -437,9 +442,13 @@ std::optional<GizmoPose> TransformGizmo::DragTo(
             if (!Start.has_value() || !Now.has_value()) {
                 return std::nullopt;
             }
+            core::DVec3 MovedM = *Now - *Start;
+            if (const f64 LengthM = glm::length(MovedM); LengthM > FarthestM) {
+                MovedM *= FarthestM / LengthM;
+            }
             for (const core::Vec3& Axis : Directions) {
                 const core::DVec3 Along{Axis};
-                Pose.Position = Pose.Position.Translated(Along * SnapTo(glm::dot(*Now - *Start, Along), Snap.MoveM));
+                Pose.Position = Pose.Position.Translated(Along * SnapTo(glm::dot(MovedM, Along), Snap.MoveM));
             }
             return Pose;
         }
@@ -454,10 +463,11 @@ std::optional<GizmoPose> TransformGizmo::DragTo(
         case GizmoMode::Scale: {
             const f32 Factor = std::max({SnapTo(1.0f + Amount, Snap.Scale), Snap.Scale, SmallestScale});
             if (Handle.has_value()) {
-                Pose.Scale[static_cast<i32>(Handle->Index)] *= Factor;
+                Pose.Growth[static_cast<i32>(Handle->Index)] = Factor;
             } else {
-                Pose.Scale *= Factor;
+                Pose.Growth = core::Vec3{Factor};
             }
+            Pose.Scale *= Pose.Growth;
             return Pose;
         }
     }

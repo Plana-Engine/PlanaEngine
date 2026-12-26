@@ -1,8 +1,8 @@
 """Bakes where a model rusts, stains and gets dirty into one texture that LayeredSurface.slang reads.
 
 Run it again after a model changed: it looks at the shapes in the .glb files, writes the second UV set of the models
-that wear the texture and the texture itself. surface_aging_recipes.json says which models share a texture, and how
-much the boards or slabs of a model differ in color (piece_tones).
+that wear the texture and the texture itself. surface_aging_recipes.json says which models share a texture, which
+other models only wear it (wearers), and how much the boards or slabs of a model differ in color (piece_tones).
 
     python3 -B scripts/content/bake_surface_aging.py --game games/showcase
 """
@@ -37,6 +37,9 @@ def bake(recipe, content_directory):
     size = write_texture(content_directory / recipe["output"], images)
     for name in recipe["models"]:
         meshes[name].write_second_uv(chart_coordinates(meshes[name], labels[name], placed, first_row))
+    for name in recipe.get("wearers", []):
+        mesh = GlbMesh(models_directory / name / f"{name}.glb")
+        mesh.write_second_uv(chart_coordinates(mesh, component_labels(mesh), placed, first_row))
     for name, spread in recipe.get("piece_tones", {}).items():
         meshes[name].write_colors(piece_tones(labels[name], spread))
     return size

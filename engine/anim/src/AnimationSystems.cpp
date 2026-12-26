@@ -8,6 +8,7 @@
 
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationEngine.h"
+#include "plana/weather/WeatherComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
@@ -40,6 +41,7 @@ using PrepareSystemWorld = world::SystemWorld<
         world::ActiveCamera,
         world::ProjectionComponent,
         SpringBoneTuningParams,
+        weather::WeatherRuntimeComponent,
         AnimationEngine>,
     world::Writes<
         AnimatorRuntimeComponent,
@@ -77,12 +79,15 @@ void Prepare(PrepareSystemWorld& World) {
             Run.PendingRootMotion = RootMotionDelta{};
         });
     }
+    const world::EntityId Weather = World.Find<weather::WeatherRuntimeComponent>();
     World.GetResource<AnimationEngine>().Prepare(
         World,
         World.GetResource<asset::AssetManager>(),
         AnimationPrepareOptions{
             .DeltaSec = Time.DeltaSec,
             .Viewer = FindViewer(World),
+            .WeatherWindMps = Weather.IsValid() ? World.Get<weather::WeatherRuntimeComponent>(Weather).WindVelocityMps
+                                                : core::Vec3{0.0f},
             .WaitForAssets = Time.Deterministic,
         }
     );

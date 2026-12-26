@@ -95,6 +95,14 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.OutlineColor = ToVec4(Description.OutlineColor);
     Gpu.DetailUvScale = Description.DetailUvScale;
     Gpu.DetailNormalScale = Description.DetailNormalScale;
+    Gpu.WindBend = Description.WindBend;
+    Gpu.WindFlutterM = Description.WindFlutterM;
+    Gpu.Translucency = std::clamp(Description.Translucency, 0.0f, 1.0f);
+    for (usize Layer = 0; Layer < asset::MaxMaterialLayers; ++Layer) {
+        if (const std::string& Path = CpuMaterial.LayerMaterialPaths.at(Layer); !Path.empty()) {
+            Gpu.LayerMaterials.at(Layer) = ResolveMaterialIndex(Assets, Path, WaitIfLoading);
+        }
+    }
     return Gpu;
 }
 

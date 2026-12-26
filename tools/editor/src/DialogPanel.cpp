@@ -96,14 +96,23 @@ void DialogPanel::SetChoices(std::vector<DialogChoice> All) {
     EditText();
 }
 
-void DialogPanel::UpdateChoices(EditorDialogResource& State) {
+void DialogPanel::Search() {
     Matches.clear();
+    std::vector<usize> OnlyDescribed;
     for (usize Index = 0; Index < Choices.size(); ++Index) {
-        if (MatchesSearch(Choices[Index].Label, Text)) {
+        const DialogChoice& Choice = Choices[Index];
+        if (MatchesSearch(Choice.Label, Text) || MatchesSearch(SpaceWords(Choice.Label), Text)) {
             Matches.push_back(Index);
+        } else if (MatchesSearch(Choice.Detail, Text)) {
+            OnlyDescribed.push_back(Index);
         }
     }
+    Matches.insert(Matches.end(), OnlyDescribed.begin(), OnlyDescribed.end());
     Picked = std::min(Picked, Matches.empty() ? 0u : Matches.size() - 1u);
+}
+
+void DialogPanel::UpdateChoices(EditorDialogResource& State) {
+    Search();
     if (ShowsTiles()) {
         ShowTiles(State);
         UpdatePictures(State);
@@ -202,21 +211,19 @@ usize DialogPanel::FindTileInNextRow(bool Down) const {
     return Found;
 }
 
-void DialogPanel::MovePick(const platform::InputFrame& Input) {
+void DialogPanel::MovePick(const platform::InputFrame& Input, f64 DeltaSec) {
     if (!IsSearch() || Matches.empty()) {
         return;
     }
     const usize Before = Picked;
     const bool Tiles = ShowsTiles();
-    const bool Up = Input.WasKeyPressed(platform::KeyCode::Up);
-    if (Tiles && (Up || Input.WasKeyPressed(platform::KeyCode::Down))) {
+    const bool Up = UpKey.Fires(Input, KeyChord{.Key = platform::KeyCode::Up}, DeltaSec);
+    const bool Down = DownKey.Fires(Input, KeyChord{.Key = platform::KeyCode::Down}, DeltaSec);
+    if (Tiles && (Up || Down)) {
         Picked = FindTileInNextRow(!Up);
     } else if (Up || (Tiles && Text.empty() && Input.WasKeyPressed(platform::KeyCode::Left))) {
         Picked -= Picked > 0u ? 1u : 0u;
-    } else if (
-        Input.WasKeyPressed(platform::KeyCode::Down) ||
-        (Tiles && Text.empty() && Input.WasKeyPressed(platform::KeyCode::Right))
-    ) {
+    } else if (Down || (Tiles && Text.empty() && Input.WasKeyPressed(platform::KeyCode::Right))) {
         Picked = std::min(Picked + 1u, Matches.size() - 1u);
     }
     RevealPicked = RevealPicked || Picked != Before;

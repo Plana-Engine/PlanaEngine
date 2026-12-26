@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
@@ -244,6 +245,7 @@ core::Result<void> Runtime::Impl::PrepareWorld() {
     Active.SetResource(world::DrawnCamera{});
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
+    Active.SetResource(gameplay::MultiplayerResource{});
     if (core::Result<void> Registered = RegisterGameAndSystems(Active, Systems, GameModule); !Registered) {
         return Registered;
     }
@@ -256,6 +258,10 @@ core::Result<void> Runtime::Impl::PrepareWorld() {
     }
     WatchTuningFiles();
     LoadPlayerSettings();
+    const bool HasProfile = Config.Mode == RuntimeMode::Window;
+    OwnPersons =
+        ListLocalPersons(Config.Person ? *Config.Person : (HasProfile ? ReadOrMakePlayerProfile() : DefaultPerson));
+    LocalPersons = OwnPersons;
     Active.SetResource(gameplay::SaveSlotsResource{.Slots = ListSaveSlots()});
     return {};
 }
@@ -459,6 +465,7 @@ core::Result<void> Runtime::Impl::LoadInitialContent() {
 }
 
 void Runtime::Impl::TearDown(const StartedServices& Started) {
+    Multiplayer = {};
     if (Started.AssetsUp) {
         Assets.Shutdown();
     }
@@ -482,6 +489,7 @@ void Runtime::Impl::TearDown(const StartedServices& Started) {
     ActiveWorld.RemoveResource<world::AudioClock>();
     Sequences.Release(Audio);
     Sounds.Release(Audio);
+    WeatherPlayer.Release(Audio);
     if (Started.AudioUp) {
         Audio.Shutdown();
     }

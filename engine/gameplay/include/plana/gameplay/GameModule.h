@@ -22,6 +22,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/gameplay/UiAction.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/platform/InputFrame.h"
@@ -122,6 +123,7 @@ struct EventSystemPlacement {
     std::string Name{};
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
+    world::RunsOn Machines = world::RunsOn::EveryMachine;
 };
 
 class GameSystemRegistrar {
@@ -150,6 +152,7 @@ public:
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
     void AddOnEnter(StateEnum State, EventSystemPlacement Placement, void (*Run)(GameWorldType&)) {
+        CheckLeavesScreensToTheState<GameWorldType>();
         const RunCondition Condition{.When = RunWhen::OnEnter, .State = GameStateName(State)};
         AddChecked<GameWorldType>(ToStateTransition(std::move(Placement), Condition), Condition, Run);
     }
@@ -157,6 +160,7 @@ public:
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
     void AddOnExit(StateEnum State, EventSystemPlacement Placement, void (*Run)(GameWorldType&)) {
+        CheckLeavesScreensToTheState<GameWorldType>();
         const RunCondition Condition{.When = RunWhen::OnExit, .State = GameStateName(State)};
         AddChecked<GameWorldType>(ToStateTransition(std::move(Placement), Condition), Condition, Run);
     }
@@ -215,6 +219,20 @@ private:
         }
         [[nodiscard]] bool Holds(const GameStateResource& Current) const noexcept;
     };
+
+    template <typename GameWorldType>
+    static consteval void CheckLeavesScreensToTheState() {
+        static_assert(
+            !GameWorldType::template CanSend<OpenScreenRequest>,
+            "an AddOnEnter/AddOnExit system opens a UI screen; give the state its screen with "
+            "GameComponentRegistrar::RegisterStateScreen and the engine opens and closes it"
+        );
+        static_assert(
+            !GameWorldType::template CanSend<CloseScreenRequest>,
+            "an AddOnEnter/AddOnExit system closes a UI screen; give the state its screen with "
+            "GameComponentRegistrar::RegisterStateScreen and the engine opens and closes it"
+        );
+    }
 
     template <typename GameWorldType>
     void AddChecked(world::SystemPlacement Placement, RunCondition Condition, void (*Run)(GameWorldType&)) {
@@ -307,6 +325,12 @@ public:
     void RegisterPauseState() {
         const core::Result<void> Set = SetPauseStates(Target, NamesOf<PauseEnum>());
         PLANA_VERIFY(Set.has_value(), "RegisterPauseState: {}", Set.has_value() ? "" : Set.error().Message);
+    }  // Screen is open while the game is in State, a game state or a pause. Call after its enum is registered.
+    template <typename StateEnum>
+        requires std::is_enum_v<StateEnum>
+    void RegisterStateScreen(StateEnum State, core::UiScreenPath Screen) {
+        const core::Result<void> Set = SetStateScreen(Target, GameStateName(State), std::move(Screen));
+        PLANA_VERIFY(Set.has_value(), "RegisterStateScreen: {}", Set.has_value() ? "" : Set.error().Message);
     }
 
 private:

@@ -499,6 +499,15 @@ TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expres
     REQUIRE(HappyBind != nullptr);
     REQUIRE_FALSE(HappyBind->MorphBinds.empty());
     CHECK(HappyBind->MorphBinds[0].MorphTargetIndex >= 0);
+
+    // Its trousers are a wide mesh that the alpha cutout leaves only at the top of the thigh.
+    const auto Thigh = std::ranges::find(
+        VroidAvatar->BodyShapes,
+        asset::HumanoidBoneId::LeftUpperLeg,
+        &asset::BodyShapeDescription::Bone
+    );
+    REQUIRE(Thigh != VroidAvatar->BodyShapes.end());
+    CHECK(Thigh->EndRadiusM < 0.05f);
 }
 
 TEST_CASE("A cooked VRM model has skinned meshes with morphs, and toon and blended materials", "[cooker][asset][vrm]") {

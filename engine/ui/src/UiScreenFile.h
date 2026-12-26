@@ -43,5 +43,7 @@ struct ScreenRules {
     const core::Json& Screen
 );
 [[nodiscard]] core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& Styles);
+// Strings are the default language's: every key and {argument} of the screen's texts is one of theirs.
+[[nodiscard]] core::Result<void> CheckScreenTexts(const core::Json& Screen, const UiStrings& Strings);
 
 }  // namespace plana::ui

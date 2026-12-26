@@ -63,6 +63,16 @@ struct AnimationAssetHandle {
     constexpr bool operator==(const AnimationAssetHandle&) const noexcept = default;
 };
 
+struct TerrainAssetHandle {
+    u32 Index = 0;
+    u32 Generation = 0;
+
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
+    constexpr bool operator==(const TerrainAssetHandle&) const noexcept = default;
+};
+
 enum class AssetLoadState : u8 {
     Unloaded = 0,
     Loading = 1,
@@ -121,6 +131,7 @@ struct TextureAssetData {
     std::vector<TextureMipPayload> Mips;
 };
 
+inline constexpr usize MaxMaterialLayers = 4;
 // The texture of each slot; empty where the material has none.
 struct MaterialTexturePaths {
     std::array<std::string, core::EnumValues<MaterialTextureSlot>.size()> BySlot;
@@ -140,6 +151,8 @@ struct MaterialAssetData {
     MaterialBinaryDescription Description{};
     MaterialTexturePaths TexturePaths;
     std::string CustomShaderPath;
+    // Whole materials that the custom shader mixes. Only a material made at run time has them, such as a terrain's.
+    std::array<std::string, MaxMaterialLayers> LayerMaterialPaths;
 };
 
 struct SkeletonJointDescription {
@@ -216,6 +229,16 @@ struct AnimationAssetData {
     std::vector<f32> CutTimes;
 };
 
+// The heights and the layer weights of a terrain at the corners of its cells, one after another along +X, then +Z. Its
+// middle is the origin.
+struct TerrainAssetData {
+    std::string LogicalPath;
+    core::Uuid ContentHash{};
+    TerrainHeaderBinaryDescription Header{};
+    std::vector<u16> Heights;  // from Header.LowestM at 0 to Header.HighestM at 65535
+    std::vector<u32> LayerWeightsRgba8;  // red is the first layer
+};
+
 struct CookedModelNodeDescription {
     std::string Name;
     core::Mat4 LocalToModel{1.0f};
@@ -237,5 +260,6 @@ using TextureAssetPtr = std::shared_ptr<const TextureAssetData>;
 using MaterialAssetPtr = std::shared_ptr<const MaterialAssetData>;
 using SkeletonAssetPtr = std::shared_ptr<const SkeletonAssetData>;
 using AnimationAssetPtr = std::shared_ptr<const AnimationAssetData>;
+using TerrainAssetPtr = std::shared_ptr<const TerrainAssetData>;
 
 }  // namespace plana::asset

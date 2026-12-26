@@ -22,6 +22,18 @@
       }
     },
     {
+      "name": "OakBarrel",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/props/oak_barrel.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.7, 0, -0.9],
+          "rotation": [0, 25, 0]
+        }
+      }
+    },
+    {
       "name": "NightLights",
       "components": {
         "Transform": {},

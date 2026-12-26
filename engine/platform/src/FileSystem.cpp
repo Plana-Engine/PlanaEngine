@@ -348,12 +348,21 @@ struct VirtualFileSystem::ImplState {
         return RepoRoot;
     }
 
-    void HideCopiesOfSourceContentUnlocked() {
-        for (MountEntry& Copy : Mounts) {
-            Copy.CookedOnly = Copy.Priority == MountPriority::BesideExecutable && Copy.Pak == nullptr &&
-                IsContentRootAlias(Copy.Alias) && std::ranges::any_of(Mounts, [&Copy](const MountEntry& Source) {
-                                  return Source.Alias == Copy.Alias && Source.Priority == MountPriority::SourceTree;
-                              });
+    // A content folder that stands in for another hides its files. Its cooked files stay: only a build makes them.
+    void HideReplacedContentUnlocked() {
+        const auto Replaces = [](const MountEntry& Source, const MountEntry& Replaced) {
+            if (Source.Alias != Replaced.Alias) {
+                return false;
+            }
+            return Source.Priority == MountPriority::ChosenByConfig ? Replaced.Priority != MountPriority::ChosenByConfig
+                                                                    : Source.Priority == MountPriority::SourceTree &&
+                    Replaced.Priority == MountPriority::BesideExecutable && Replaced.Pak == nullptr;
+        };
+        for (MountEntry& Replaced : Mounts) {
+            Replaced.CookedOnly =
+                IsContentRootAlias(Replaced.Alias) && std::ranges::any_of(Mounts, [&](const MountEntry& Source) {
+                    return Replaces(Source, Replaced);
+                });
         }
     }
 
@@ -453,7 +462,6 @@ void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     );
     Impl->MountPackagesUnlocked();
     const std::filesystem::path RepoRoot = Impl->MountSourceFoldersUnlocked();
-    Impl->HideCopiesOfSourceContentUnlocked();
 
     if (!Config.CustomContentRoot.empty()) {
         const std::filesystem::path Custom = Utf8ToPath(Config.CustomContentRoot);
@@ -463,6 +471,7 @@ void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     if (!Config.GameContentRoot.empty()) {
         Impl->MountUnlocked("game", Config.GameContentRoot, MountPriority::ChosenByConfig, true);
     }
+    Impl->HideReplacedContentUnlocked();
     Impl->MountUnlocked("capture", PathToUtf8(Impl->FindCaptureFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
     Impl->MountUnlocked("save", PathToUtf8(Impl->FindSaveFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
     if (!RepoRoot.empty()) {

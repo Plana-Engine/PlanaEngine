@@ -219,6 +219,16 @@ struct WaterRippleState {
     u64 LastTick = 0;
 };
 
+struct WeatherState {
+    GraphTexture SkyCover;
+    bool SkyCoverDrawn = false;
+    bool DrawsSkyCover = false;
+    u64 SkyCoverFrame = 0;
+    core::WorldPosition64 SkyCoverCenter{};
+    core::Vec3 SkyCoverFall = -core::Axis::Up;
+    core::Mat4 SkyCoverViewProj{1.0f};
+};
+
 struct SeaState {
     std::optional<u32> GridFirstIndex;
     // Slope along x and z, foam, and the mean square of the slopes; mips keep all of them right in the distance.
@@ -464,6 +474,8 @@ struct ProbeGiLightInputs {
     f32 CameraExposure = 0.0f;
     f32 CameraExposureEv100 = 0.0f;
     RenderEnvironmentSettings Environment{};
+    f32 LightningIlluminance = 0.0f;
+    core::Vec3 LightningDirection{0.0f};
     RenderGiSettings Gi{};
     RenderAdvancedSettings Advanced{};
     std::vector<RenderObject> Objects;
@@ -570,6 +582,11 @@ struct UiLayerDraws {
     u32 IndexCount = 0;
 };
 
+struct WindState {
+    core::Vec2 TravelM{0.0f, 0.0f};
+    f32 TimeSec = 0.0f;
+};
+
 struct CameraHistoryState {
     core::WorldPosition64 PreviousCameraOrigin{0.0, 1.6, 3.6};
     core::Mat4 PreviousUnjitteredViewProj{1.0f};
@@ -600,6 +617,8 @@ struct FrameState {
     core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
+    u32 MeshCopiesDrawn{0};
+    bool CopiesCastShadows{false};
     std::array<bool, interop::MainViewCount> MainViewHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};

@@ -1,6 +1,7 @@
 #include "EntitySelection.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "plana/platform/InputFrame.h"
 #include "plana/world/Components.h"
@@ -25,6 +26,8 @@ void EntitySelection::Add(world::EntityId Entity) {
     std::erase(Entities, Entity);
     if (Entity.IsValid()) {
         Entities.push_back(Entity);
+        Anchor = Entity;
+        ++PickCount;
     }
 }
 
@@ -32,6 +35,12 @@ void EntitySelection::Toggle(world::EntityId Entity) {
     if (std::erase(Entities, Entity) == 0u) {
         Add(Entity);
     }
+    Anchor = Entity;
+}
+
+void EntitySelection::SetRange(std::vector<world::EntityId> Range) {
+    Entities = std::move(Range);
+    ++PickCount;
 }
 
 void EntitySelection::ForgetDead(const world::World& World) {

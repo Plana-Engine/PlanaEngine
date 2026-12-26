@@ -1,12 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "TestTerrain.h"
 #include "TestValueOf.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -202,4 +205,37 @@ TEST_CASE("Walls that meet in a corner are no overlap, two things in one place a
     CHECK(Yard.Spawn({.Name = "Side", .Position = {0.1, 1.5, 1.9}, .SizeM = {4.0, 3.0, 0.2}}).empty());
     REQUIRE(Yard.Spawn({.Name = "Crate", .Position = {-2.0, 0.5, -2.0}}).empty());
     CHECK(Yard.Spawn({.Name = "Copy", .Position = {-2.0, 0.5, -2.0}}).size() == 1u);
+}
+
+TEST_CASE("A thing on a terrain may stand on a slope, but not float or be buried", "[agent][placement][terrain]") {
+    Room Yard;
+    asset::TerrainAssetData Slope{};
+    Slope.Header = {.SampleCountX = 65u, .SampleCountZ = 65u, .CellSizeM = 1.0f, .LowestM = 0.0f, .HighestM = 32.0f};
+    for (u32 Z = 0; Z < 65u; ++Z) {
+        for (u32 X = 0; X < 65u; ++X) {
+            Slope.Heights.push_back(static_cast<u16>(X * 65535u / 64u));
+            Slope.LayerWeightsRgba8.push_back(255u);
+        }
+    }
+    const asset::TerrainLease Lease =
+        Yard.Engine.GetAssetManager().RegisterMemoryTerrain("game://test/slope.terrain.json", std::move(Slope));
+    // Its middle is 16 m high and it rises 0.5 m per meter along +X.
+    CHECK(
+        Yard.Run(
+                "entity_spawn",
+                {{"name", "Hill"},
+                 {"components",
+                  {{"Transform", {{"position", {0.0, -16.0, 0.0}}}},
+                   {"Terrain", core::Json::MakeObject()},
+                   {"Collider", {{"shape", "Terrain"}, {"terrain_asset_path", "game://test/slope.terrain.json"}}}}}}
+        ).Find("placement_problems") == nullptr
+    );
+
+    CHECK(Yard.Spawn({.Name = "Crate", .Position = {0.0, 0.5, 0.0}}).empty());
+    CHECK(Yard.Spawn({.Name = "High", .Position = {0.0, 1.05, 5.0}}) == Problems{"floats 0.30 m above 'Hill'"});
+    CHECK(
+        Yard.Spawn({.Name = "Buried", .Position = {0.0, -0.05, 10.0}}) ==
+        Problems{"overlaps 'Hill'; moving it by [0.00, 0.30, 0.00] takes it out"}
+    );
+    CHECK(Yard.Spawn({.Name = "Beside", .Position = {50.0, 40.0, 0.0}}) == Problems{"floats, with nothing below it"});
 }
