@@ -34,9 +34,15 @@ class TestTime:
     time_sec: float
 
 
-def github(path: str) -> str:
-    result = subprocess.run(["gh", "api", path], capture_output=True, encoding="utf-8", errors="replace", check=True)
-    return result.stdout
+def github(path: str, *arguments: str) -> str:
+    command = ["gh", "api", path, *arguments]
+    return subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=True).stdout
+
+
+def job_log(repository: str, job_id: int) -> str:
+    # The gh of the CI runners refuses a log with colors without this option, which older versions do not know.
+    options = ["--allow-escape-sequences"] if "GITHUB_ACTIONS" in os.environ else []
+    return github(f"repos/{repository}/actions/jobs/{job_id}/logs", *options)
 
 
 def read_times(log: str, system: str) -> list[TestTime]:
@@ -49,7 +55,7 @@ def test_times(repository: str, run_id: int) -> list[TestTime]:
     times: list[TestTime] = []
     for job in jobs:
         if TEST_JOB.match(job["name"]) and job["status"] == "completed" and job["conclusion"] != "skipped":
-            times += read_times(github(f"repos/{repository}/actions/jobs/{job['id']}/logs"), job["name"].split()[0])
+            times += read_times(job_log(repository, job["id"]), job["name"].split()[0])
     return sorted(times, key=lambda time: -time.time_sec)
 
 

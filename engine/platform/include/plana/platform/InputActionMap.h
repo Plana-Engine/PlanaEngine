@@ -129,6 +129,8 @@ struct InputBindingsParams {
     [[nodiscard]] std::vector<core::StringId> ListContextNames() const;
     // The keys of Action in ContextName, or in the first other context that has it.
     [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId ContextName, core::StringId Action) const;
+    // Fails with the actions there are when no context has Action.
+    [[nodiscard]] core::Result<void> CheckActionName(core::StringId Action) const;
 };
 
 struct InputNameCatalog {
