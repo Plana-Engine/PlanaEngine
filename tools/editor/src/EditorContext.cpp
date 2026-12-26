@@ -41,9 +41,21 @@ void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& C
     if (ComponentName == world::NameComponent::DescribeType().Name) {
         Params["set_name"] = std::move(Changed["name"]);
     } else {
+        Params["keep_world_transform"] = ComponentName == world::ChildOfComponent::DescribeType().Name;
         Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
     RunAsPerson("entity_patch", Params);
+}
+
+void EditorContext::RunAsOneStep(const std::function<void()>& Edits) {
+    agent::UndoStack& Undo = Commands->GetUndoStack();
+    if (Undo.HasOpenGroup(agent::EditSource::Human())) {
+        Edits();
+        return;
+    }
+    Undo.BeginGroup(agent::EditSource::Human());
+    Edits();
+    Undo.EndGroup(agent::EditSource::Human());
 }
 
 void EditorContext::EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value) {

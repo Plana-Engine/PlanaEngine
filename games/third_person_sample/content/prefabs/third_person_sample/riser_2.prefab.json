@@ -15,9 +15,6 @@
         },
         "Mesh": {
           "mesh_asset_path": "engine://primitives/box"
-        },
-        "Tag": {
-          "tag": "Course"
         }
       }
     }

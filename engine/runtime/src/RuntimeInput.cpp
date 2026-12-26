@@ -74,7 +74,8 @@ core::Vec2 Runtime::GameViewToWindow(core::Vec2 ViewPixels) const noexcept {
 }
 
 std::optional<core::Vec2> Runtime::FindPointerInGameView(const platform::InputFrame& Input) const noexcept {
-    if (!Input.PointerPosition.has_value() || !Self->ViewArea.has_value() || Self->PlatformLayer.IsMouseLocked()) {
+    const bool PointerHidden = Self->PlatformLayer.IsMouseLocked() && !Input.ForGame;
+    if (!Input.PointerPosition.has_value() || !Self->ViewArea.has_value() || PointerHidden) {
         return std::nullopt;
     }
     const WindowRect Rect = PlaceInWindow(*Self->ViewArea, Self->PlatformLayer);
@@ -95,7 +96,7 @@ std::optional<render::CameraData> Runtime::FindDrawnCamera() const {
 }
 
 std::optional<platform::PointerState> Runtime::FindPointer(const platform::InputFrame& Input) const {
-    if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
+    if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.ForGame)) {
         return std::nullopt;
     }
     const std::optional<core::Vec2> Pixels = FindPointerInGameView(Input);

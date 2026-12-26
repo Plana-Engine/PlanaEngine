@@ -1,0 +1,55 @@
+{
+  "schema_version": 5,
+  "screen": "variant_button",
+  "entities": [
+    {
+      "name": "variant_button",
+      "components": {
+        "Button": {
+          "style": "bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "36px",
+          "justify_content": "Center",
+          "width": "64px"
+        },
+        "Panel": {
+          "style": "bar_clear"
+        },
+        "UiAction": {
+          "name": "showcase.open_variant"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "variant_name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "variant_button"
+        },
+        "Text": {
+          "key": "variant.day"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.title_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "title_key": "variant.day"
+  }
+}

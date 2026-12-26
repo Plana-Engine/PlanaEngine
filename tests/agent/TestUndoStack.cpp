@@ -1,6 +1,7 @@
 // The one undo history of the person and the agents (agent::UndoStack behind edit_undo / edit_redo).
 
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -369,6 +370,78 @@ TEST_CASE("entity_duplicate copies a subtree and undo takes it back whole", "[ag
     Yard.Run("scene_save", core::Json::MakeObject(), Yard.Person);
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
     CHECK(World.IsAlive(World.FindEntityByUuid(LampId)));
+}
+
+TEST_CASE("Entities duplicated together link to each other's copies", "[agent][undo]") {
+    YardEditor Yard;
+    const core::Json Watcher = Yard.Run(
+        "entity_spawn",
+        {{"name", "Watcher"}, {"components", {{"Transform", core::Json::MakeObject()}}}},
+        Yard.Person
+    );
+    const std::string WatcherUuid = Watcher.StringOr("uuid");
+    Yard.Run(
+        "entity_patch",
+        {{"uuid", WatcherUuid},
+         {"components", {{"Camera", core::Json::MakeObject()}, {"DepthOfField", {{"focus_target", PostUuid}}}}}},
+        Yard.Person
+    );
+    const core::Json Before = Yard.Capture();
+    const core::Json Copied =
+        Yard.Run("entity_duplicate", {{"uuid", WatcherUuid}, {"with_uuids", {PostUuid}}}, Yard.Person);
+    REQUIRE(Copied["root_uuids"].Size() == 2u);
+    CHECK(Copied["entity_uuids"].Size() == 3u);
+    CHECK(Copied["components"]["DepthOfField"]["focus_target"]["uuid"] == Copied["root_uuids"][1]);
+    Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Yard.Capture() == Before);
+
+    CHECK(Yard.RefusalOf("entity_duplicate", {{"uuid", PostUuid}, {"with_uuids", {LampUuid}}}, Yard.Person)
+              .contains("under another"));
+}
+
+TEST_CASE("keep_world_transform leaves an entity in place under a new parent and without one", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Run(
+        "entity_patch",
+        {{"uuid", PostUuid},
+         {"components",
+          {{"Transform", {{"position", {5.0, 0.0, 0.0}}, {"rotation", {0.0, 90.0, 0.0}}, {"scale", {2, 2, 2}}}}}}},
+        Yard.Person
+    );
+    const world::World& World = Yard.Engine.GetWorld();
+    const world::EntityId Lamp = World.FindEntityByUuid(test::ValueOf(core::Uuid::Parse(LampUuid)));
+    const auto GlobalPlace = [&] {
+        return World.Get<world::GlobalTransformComponent>(Lamp);
+    };
+    const world::GlobalTransformComponent Start = GlobalPlace();
+    const auto CheckInPlace = [&] {
+        const world::GlobalTransformComponent Now = GlobalPlace();
+        CHECK(glm::length(Now.Position.OffsetFrom(Start.Position)) < 1e-4);
+        CHECK(std::abs(glm::dot(Now.Rotation, Start.Rotation)) > 0.9999f);
+        CHECK(glm::length(Now.Scale - Start.Scale) < 1e-4f);
+    };
+    Yard.Run(
+        "entity_patch",
+        {{"uuid", LampUuid}, {"remove_components", {"ChildOf"}}, {"keep_world_transform", true}},
+        Yard.Person
+    );
+    CHECK_FALSE(World.Has<world::ChildOfComponent>(Lamp));
+    CheckInPlace();
+    Yard.Run(
+        "entity_patch",
+        {{"uuid", LampUuid}, {"components", {{"ChildOf", {{"parent", PostUuid}}}}}, {"keep_world_transform", true}},
+        Yard.Person
+    );
+    CHECK(World.Has<world::ChildOfComponent>(Lamp));
+    CheckInPlace();
+}
+
+TEST_CASE("An edit cannot mark an entity as made by the game", "[agent]") {
+    YardEditor Yard;
+    const core::Json Mark{{"uuid", PostUuid}, {"components", {{"RuntimeSpawned", core::Json::MakeObject()}}}};
+    CHECK(Yard.RefusalOf("entity_patch", Mark, Yard.Person).contains("RuntimeSpawned"));
+    Yard.Move(PostUuid, 2.0, Yard.Person);
+    CHECK_FALSE(Yard.Engine.GetSceneEdits().IsEmpty());
 }
 
 TEST_CASE("sim_set_paused holds the simulation, and commands refuse unknown targets", "[agent]") {

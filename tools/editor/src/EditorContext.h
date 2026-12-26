@@ -3,6 +3,7 @@
 // What the parts of the Editor share: the engine, the shell, the selection, and the edits a person makes. A panel keeps
 // everything only it uses in its own class.
 
+#include <functional>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -54,6 +55,8 @@ struct EditorContext {
     // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
+    // Runs Edits as one undo step, or as part of the pointer drag's while one goes on.
+    void RunAsOneStep(const std::function<void()>& Edits);
     void EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value);
     void SaveTuning(std::string_view Name);
 };

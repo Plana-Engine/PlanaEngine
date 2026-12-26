@@ -106,6 +106,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("Immersive", &EditorShellResource::Immersive)
             .Field("BottomPanelShown", &EditorShellResource::BottomPanelShown)
             .Field("StatusButtonsShown", &EditorShellResource::StatusButtonsShown)
+            .Field("FileProblems", &EditorShellResource::FileProblems)
+            .Field("FileProblemsShown", &EditorShellResource::FileProblemsShown)
             .Build();
     return Descriptor;
 }
@@ -127,11 +129,12 @@ std::span<const ShellPanel> GetPanels() {
         OutlinerPanel::DescribePanel(),
         DetailsPanel::DescribePanel(),
         EnvironmentMixerPanel::DescribePanel(),
-        DialogPanel::DescribePanel(),
         PreferencesPanel::DescribePanel(),
         ProjectSettingsPanel::DescribePanel(),
         ValueEditor::DescribePanel(),
         HelpPanel::DescribePanel(),
+        // Last, so a question is over every window.
+        DialogPanel::DescribePanel(),
     };
     return Panels;
 }
@@ -212,6 +215,7 @@ struct EditorShell::Impl {
     u64 UploadedGlyphAtlasRevision = 0;
     core::Vec2 PointerPixels{0.0f, 0.0f};
     bool PointerPresent = false;
+    core::Vec2 PixelsPerPoint{1.0f, 1.0f};
     bool TextEditing = false;
     core::UiDrawList Empty;
 };
@@ -291,37 +295,41 @@ world::World& EditorShell::GetState() noexcept {
     return Self->State;
 }
 
+void EditorShell::ReadPointer(const platform::InputFrame& Input) {
+    const platform::Platform& Window = Self->Engine->GetPlatform();
+    const render::Renderer& Renderer = *Self->Engine->TryGetRenderer();
+    // The pointer comes in window points; the shell lays out in the render target's pixels.
+    Self->PixelsPerPoint = {
+        Window.GetWindowWidth() > 0
+            ? static_cast<f32>(Renderer.GetTargetWidth()) / static_cast<f32>(Window.GetWindowWidth())
+            : 1.0f,
+        Window.GetWindowHeight() > 0
+            ? static_cast<f32>(Renderer.GetTargetHeight()) / static_cast<f32>(Window.GetWindowHeight())
+            : 1.0f,
+    };
+    Self->PointerPresent = !Window.IsMouseLocked() && Input.PointerPosition.has_value();
+    Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * Self->PixelsPerPoint;
+}
+
 std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::InputFrame& Input) {
     if (Self->Ui == nullptr) {
         return {};
     }
     platform::Platform& Window = Self->Engine->GetPlatform();
-    const render::Renderer& Renderer = *Self->Engine->TryGetRenderer();
-    // The pointer comes in window points; the shell lays out in the render target's pixels.
-    const f32 ScaleX = Window.GetWindowWidth() > 0
-        ? static_cast<f32>(Renderer.GetTargetWidth()) / static_cast<f32>(Window.GetWindowWidth())
-        : 1.0f;
-    const f32 ScaleY = Window.GetWindowHeight() > 0
-        ? static_cast<f32>(Renderer.GetTargetHeight()) / static_cast<f32>(Window.GetWindowHeight())
-        : 1.0f;
     using platform::KeyCode;
-    Self->PointerPresent = !Window.IsMouseLocked() && Input.PointerPosition.has_value();
-    Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * core::Vec2{ScaleX, ScaleY};
-    const bool Pressed = Input.WasKeyPressed(KeyCode::MouseLeft);
-    ui::UiInput Frame{
-        .PointerPresent = Self->PointerPresent,
-        .PointerPixels = Self->PointerPixels,
-        .PointerPressed = Pressed,
-        .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
-        .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
-        .WheelSteps = Self->PointerPresent ? Input.ScrollDelta : 0.0f,
-    };
+    ui::UiInput Frame = runtime::MakeUiPointerInput(Input, GetPointer());
+    Frame.UpPressed = Input.WasKeyPressed(KeyCode::Up);
+    Frame.DownPressed = Input.WasKeyPressed(KeyCode::Down);
+    Frame.LeftPressed = Input.WasKeyPressed(KeyCode::Left);
+    Frame.RightPressed = Input.WasKeyPressed(KeyCode::Right);
+    Frame.ConfirmPressed = Input.WasKeyPressed(KeyCode::Enter);
+    Frame.CancelPressed = Input.WasKeyPressed(KeyCode::Escape);
     if (Self->TextEditing) {
         runtime::TakeUiTextInput(Window, Frame);
     }
     const ui::UiInputUse Used = Self->Ui->HandleInput(Frame);
     if (Used.TextEditing || Self->TextEditing) {
-        const core::Vec2 ToWindow{1.0f / std::max(ScaleX, 0.001f), 1.0f / std::max(ScaleY, 0.001f)};
+        const core::Vec2 ToWindow = 1.0f / glm::max(Self->PixelsPerPoint, 0.001f);
         Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
     }
     Self->TextEditing = Used.TextEditing;
@@ -331,8 +339,38 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     return Used.Actions;
 }
 
+bool EditorShell::IsHeld(std::string_view Name) const {
+    if (Self->Ui == nullptr) {
+        return false;
+    }
+    const world::World& Shell = Self->Ui->GetWorld();
+    const auto* const Pointer = Shell.TryGet<ui::InteractionRuntimeComponent>(Shell.FindEntityByName(Name));
+    return Pointer != nullptr && Pointer->Value == ui::UiInteraction::Pressed;
+}
+
 bool EditorShell::IsEditingText() const noexcept {
     return Self->TextEditing;
+}
+
+bool EditorShell::HoldsText() const {
+    if (Self->Ui == nullptr || !Self->TextEditing) {
+        return false;
+    }
+    const world::World& Shell = Self->Ui->GetWorld();
+    const auto* const Focus = Shell.TryGetResource<ui::InputFocus>();
+    const auto* const Field =
+        Focus != nullptr ? Shell.TryGet<ui::TextInputComponent>(Shell.Resolve(Focus->Focused)) : nullptr;
+    return Field != nullptr && !Field->Text.empty();
+}
+
+bool EditorShell::IsPointerOn(std::string_view Name) const {
+    const std::optional<ui::UiNodeRect> Node = FindNode(Name);
+    const std::optional<core::Vec2> Pointer = GetPointer();
+    if (!Node.has_value() || !Pointer.has_value()) {
+        return false;
+    }
+    const core::Vec2 Local = *Pointer - Node->MinPixels;
+    return Local.x >= 0.0f && Local.y >= 0.0f && Local.x < Node->SizePixels.x && Local.y < Node->SizePixels.y;
 }
 
 std::vector<ui::UiRequestedAction> EditorShell::FinishTyping() {
@@ -392,7 +430,7 @@ void EditorShell::SetDrawing(core::StringId Name, ui::UiDrawing Drawing) {
     }
 }
 
-void EditorShell::EditText(std::string_view Name, std::string Text) {
+void EditorShell::EditText(std::string_view Name, std::optional<std::string> Text) {
     if (Self->Ui != nullptr && !Self->Ui->EditText(Name, std::move(Text))) {
         PLANA_LOG_WARN("The Editor has no text field named '{}'", Name);
     }
@@ -563,6 +601,11 @@ bool EditorShell::IsMenuOpen() const noexcept {
     Self->Ui->GetWorld().Each<ui::MenuRuntimeComponent>([&Open](world::EntityId, const ui::MenuRuntimeComponent& Menu) {
         Open = Open || Menu.Open;
     });
+    Self->Ui->GetWorld().Each<ui::DropdownRuntimeComponent>(
+        [&Open](world::EntityId, const ui::DropdownRuntimeComponent& Dropdown) {
+            Open = Open || Dropdown.Open;
+        }
+    );
     return Open;
 }
 

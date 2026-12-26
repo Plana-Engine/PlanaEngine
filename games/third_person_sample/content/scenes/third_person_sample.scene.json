@@ -62,53 +62,6 @@
       }
     },
     {
-      "name": "Riser3",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.9, -9.0],
-          "scale": [3.0, 1.8, 2.0]
-        }
-      }
-    },
-    {
-      "name": "GoalPlatform",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 1.2, -12.0],
-          "scale": [3.0, 2.4, 4.0]
-        }
-      }
-    },
-    {
-      "name": "CourseGoal",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/course_goal.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 3.4, -12.0]
-        }
-      }
-    },
-    {
-      "name": "GoalMarker",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/goal_marker.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 2.42, -12.0],
-          "scale": [1.6, 0.04, 1.6]
-        }
-      }
-    },
-    {
       "name": "Stair1",
       "components": {
         "Prefab": {
@@ -193,103 +146,6 @@
       }
     },
     {
-      "name": "Ramp",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/ramp.prefab.json"
-        },
-        "Transform": {
-          "position": [-7.0, 0.6, -10.3485],
-          "rotation": [0.0, 180.0, 0.0],
-          "scale": [3.0, 1.2, 3.297]
-        }
-      }
-    },
-    {
-      "name": "Crate1",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/crate.prefab.json"
-        },
-        "Transform": {
-          "position": [6.0, 0.4, -3.0],
-          "scale": [0.8, 0.8, 0.8]
-        }
-      }
-    },
-    {
-      "name": "Crate2",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/crate.prefab.json"
-        },
-        "Transform": {
-          "position": [4.9, 0.4, -3.0],
-          "scale": [0.8, 0.8, 0.8]
-        }
-      }
-    },
-    {
-      "name": "Crate3",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/crate.prefab.json"
-        },
-        "Transform": {
-          "position": [5.45, 1.2, -3.0],
-          "scale": [0.8, 0.8, 0.8]
-        }
-      }
-    },
-    {
-      "name": "ArchLeftPillar",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
-        },
-        "Transform": {
-          "position": [4.4, 1.1, -9.0],
-          "scale": [0.5, 2.2, 0.5]
-        }
-      }
-    },
-    {
-      "name": "ArchRightPillar",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
-        },
-        "Transform": {
-          "position": [7.6, 1.1, -9.0],
-          "scale": [0.5, 2.2, 0.5]
-        }
-      }
-    },
-    {
-      "name": "ArchBeam",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser.prefab.json"
-        },
-        "Transform": {
-          "position": [6.0, 2.45, -9.0],
-          "scale": [3.7, 0.5, 2.0]
-        }
-      }
-    },
-    {
-      "name": "BackWall",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
-        },
-        "Transform": {
-          "position": [10.0, 1.5, -12.0],
-          "scale": [0.5, 3.0, 12.0]
-        }
-      }
-    },
-    {
       "name": "Slope10Deg",
       "components": {
         "Prefab": {
@@ -338,134 +194,38 @@
       }
     },
     {
-      "name": "Ledge30Cm",
+      "name": "Crate1",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "position": [-23.0, 0.15, -7.0],
-          "scale": [1.6, 0.3, 2.0]
+          "position": [6.0, 0.4, -3.0],
+          "scale": [0.8, 0.8, 0.8]
         }
       }
     },
     {
-      "name": "Ledge45Cm",
+      "name": "Crate2",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "position": [-25.0, 0.225, -7.0],
-          "scale": [1.6, 0.45, 2.0]
+          "position": [4.9, 0.4, -3.0],
+          "scale": [0.8, 0.8, 0.8]
         }
       }
     },
     {
-      "name": "Ledge60Cm",
+      "name": "Crate3",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/third_person_sample/ledge_60_cm.prefab.json"
+          "path": "game://prefabs/third_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "position": [-27.0, 0.3, -7.0],
-          "scale": [1.6, 0.6, 2.0]
-        }
-      }
-    },
-    {
-      "name": "Drop1MRamp",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/drop_1_m_ramp.prefab.json"
-        },
-        "Transform": {
-          "position": [-31.0, 0.5, -6.9277],
-          "scale": [2.4, 1.0, 2.1445]
-        }
-      }
-    },
-    {
-      "name": "Drop1MPlatform",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser.prefab.json"
-        },
-        "Transform": {
-          "position": [-31.0, 0.5, -9.0],
-          "scale": [2.4, 1.0, 2.0]
-        }
-      }
-    },
-    {
-      "name": "Drop2MRamp",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/drop_2_m_ramp.prefab.json"
-        },
-        "Transform": {
-          "position": [-34.0, 1.0, -5.8555],
-          "scale": [2.4, 2.0, 4.289]
-        }
-      }
-    },
-    {
-      "name": "Drop2MPlatform",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser.prefab.json"
-        },
-        "Transform": {
-          "position": [-34.0, 1.0, -9.0],
-          "scale": [2.4, 2.0, 2.0]
-        }
-      }
-    },
-    {
-      "name": "Drop3MRamp",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/drop_3_m_ramp.prefab.json"
-        },
-        "Transform": {
-          "position": [-37.0, 1.5, -4.7832],
-          "scale": [2.4, 3.0, 6.4335]
-        }
-      }
-    },
-    {
-      "name": "Drop3MPlatform",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser.prefab.json"
-        },
-        "Transform": {
-          "position": [-37.0, 1.5, -9.0],
-          "scale": [2.4, 3.0, 2.0]
-        }
-      }
-    },
-    {
-      "name": "Steep50DegSlope",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/steep_50_deg_slope.prefab.json"
-        },
-        "Transform": {
-          "position": [-25.0, 1.0, -12.8391],
-          "scale": [4.0, 2.0, 1.6782]
-        }
-      }
-    },
-    {
-      "name": "SteepSlopeBlock",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
-        },
-        "Transform": {
-          "position": [-25.0, 1.0, -14.6782],
-          "scale": [4.0, 2.0, 2.0]
+          "position": [5.45, 1.2, -3.0],
+          "scale": [0.8, 0.8, 0.8]
         }
       }
     },
