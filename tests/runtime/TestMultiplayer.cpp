@@ -1,15 +1,19 @@
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "PlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/PersonId.h"
 #include "plana/core/Reflection.h"
@@ -62,6 +66,18 @@ constexpr std::string_view FieldScene = R"({
                     "RigidBody": {"motion_kind": "Dynamic"}, "Replicated": {}}}
   ]
 })";
+
+// The field with much to load beside it.
+[[nodiscard]] std::string MakeFurnishedScene() {
+    core::Json Scene = *core::Json::Parse(FieldScene);
+    Scene["entities"].PushBack(
+        {{"name", "Props"},
+         {"components",
+          {{"Transform", {{"position", core::Json::MakeArray({0.0, 0.0, 60.0})}}},
+           {"Prefab", {{"path", "engine://prefabs/lookdev_day/props.prefab.json"}}}}}}
+    );
+    return core::ToCanonicalJsonText(Scene);
+}
 
 using SpawnWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
@@ -136,8 +152,11 @@ struct GameFolder {
         std::ofstream(Root.Path / "prefabs" / "hero.prefab.json") << HeroPrefab;
         std::ofstream(Root.Path / "scenes" / "field.scene.json") << FieldScene;
         std::ofstream(Root.Path / "scenes" / "arena.scene.json") << FieldScene;
+        std::ofstream(Root.Path / "scenes" / "yard.scene.json") << MakeFurnishedScene();
     }
 };
+
+enum class MachineClock : u8 { CountsTicks, RealTime };
 
 struct Machine {
     FieldGameModule Module;
@@ -145,12 +164,19 @@ struct Machine {
     core::PersonId Person;
     core::Vec2 Stick{0.0f, 0.0f};
 
-    Machine(const GameFolder& Game, const char* Name, const core::PersonId& InPerson, std::string_view Scene)
+    Machine(
+        const GameFolder& Game,
+        const char* Name,
+        const core::PersonId& InPerson,
+        std::string_view Scene,
+        MachineClock Clock = MachineClock::CountsTicks
+    )
         : Person(InPerson) {
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig(Name, Scene);
         Config.GameContentRootDirectory = Game.Root.Path.string();
         Config.SaveDirectory = (Game.Root.Path / Name).string();
         Config.Person = InPerson;
+        Config.DeterministicClock = Clock == MachineClock::CountsTicks;
         REQUIRE(Engine.Initialize(Config, &Module));
         REQUIRE(Engine.PatchTuning(
             "input_bindings",
@@ -178,6 +204,10 @@ struct Machine {
         const world::EntityId Hero = HeroOf(Wanted);
         REQUIRE(Hero.IsValid());
         return World().Get<world::TransformComponent>(Hero).Position;
+    }
+    [[nodiscard]] bool WaitsForAssets() const {
+        const core::Json State = test::ValueOf(Engine.InspectEngineState("runtime"));
+        return *State.Find("scene_loading")->Find("stage")->AsString() != "Shown";
     }
     [[nodiscard]] gameplay::MultiplayerResource State() const {
         return *World().TryGetResource<gameplay::MultiplayerResource>();
@@ -360,4 +390,57 @@ TEST_CASE("Everyone plays the scene the host chooses", "[runtime][multiplayer]")
     Net.Run(60u);
     CHECK(Guest.PlaceOf(Ben).X > Before + 0.5);
     CHECK(Host.State().State == gameplay::MultiplayerState::Hosting);
+}
+
+TEST_CASE("A machine that still loads the scene stays in the game and catches up", "[runtime][multiplayer][loading]") {
+    Table Net;
+    Machine Host(Net.Game, "plana-net-host", Ann, Field, MachineClock::RealTime);
+    Machine Guest(Net.Game, "plana-net-guest", Ben, {}, MachineClock::RealTime);
+    Net.Running = {&Host, &Guest};
+    Net.Host(Host);
+    Net.Join(Guest);
+    const auto Pace = [] {
+        std::this_thread::sleep_for(std::chrono::duration<f64>(1.0 / 60.0));
+    };
+    REQUIRE(Net.RunUntil([&] {
+        Pace();
+        return HasBothHeroes(Host) && HasBothHeroes(Guest);
+    }));
+
+    const gameplay::SceneLoadRequest Yard{.Path = core::ScenePath::InGame("scenes/yard.scene.json")};
+    Host.Engine.GetWorld().SendRequest(Yard);
+    u32 HeldFrames = 0;
+    REQUIRE(Net.RunUntil(
+        [&] {
+            Pace();
+            const bool InYard = Guest.Engine.GetLoadedScenePath() == Yard.Path.GetPath();
+            const bool Waits = InYard && Guest.WaitsForAssets();
+            HeldFrames += Waits ? 1u : 0u;
+            return InYard && !Waits && HasBothHeroes(Host) && HasBothHeroes(Guest);
+        },
+        3600u
+    ));
+    CHECK(HeldFrames > 1u);
+    CHECK(Guest.State().State == gameplay::MultiplayerState::Joined);
+
+    const auto Walk = [&](Machine& Who, core::Vec2 Stick) {
+        Who.Stick = Stick;
+        CHECK_FALSE(Net.RunUntil(
+            [&] {
+                Pace();
+                return Host.State().State != gameplay::MultiplayerState::Hosting ||
+                    Guest.State().State != gameplay::MultiplayerState::Joined;
+            },
+            60u
+        ));
+    };
+    Walk(Guest, {0.0f, 0.0f});
+    Walk(Guest, {1.0f, 0.0f});
+    Walk(Guest, {0.0f, 0.0f});
+    Walk(Host, {0.0f, 1.0f});
+    Walk(Host, {0.0f, 0.0f});
+    CHECK(Guest.PlaceOf(Ben).X > 4.0);
+    CHECK(Host.PlaceOf(Ben).DistanceTo(Guest.PlaceOf(Ben)) < 0.02);
+    CHECK(Host.PlaceOf(Ann).Z < -0.8);
+    CHECK(Host.PlaceOf(Ann).DistanceTo(Guest.PlaceOf(Ann)) < 0.02);
 }
