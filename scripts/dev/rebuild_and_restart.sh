@@ -13,11 +13,11 @@ value = json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]]
 print("\n".join(value) if isinstance(value, list) else value)' "${PLAN}" "$1"
 }
 
-WAIT_PID="$(plan_value wait_process_id)"
-BUILD_DIR="$(plan_value build_directory)"
-EXECUTABLE="$(plan_value executable)"
-LOG_PATH="$(plan_value log_path)"
-RESULT_PATH="$(plan_value result_path)"
+WAIT_PID="$(plan_value WaitProcessId)"
+BUILD_DIR="$(plan_value BuildDirectory)"
+EXECUTABLE="$(plan_value Executable)"
+LOG_PATH="$(plan_value LogPath)"
+RESULT_PATH="$(plan_value ResultPath)"
 
 WAIT_LINE=""
 ENGINE_STOPPED=false
@@ -51,7 +51,7 @@ if [ -n "${PLANA_REBUILD_COMMAND:-}" ]; then
     EXIT_CODE=$?
 else
     set -- --build "${BUILD_DIR}"
-    TARGETS="$(plan_value targets)"
+    TARGETS="$(plan_value Targets)"
     if [ -n "${TARGETS}" ]; then
         set -- "$@" --target
         for TARGET in ${TARGETS}; do
@@ -64,12 +64,12 @@ fi
 
 LAUNCHED_MS="$(now_ms)"
 BUILD_MS=$((LAUNCHED_MS - BUILD_START_MS))
-printf '{"build_exit_code": %d, "engine_stopped": %s, "build_sec": %d.%03d, "launched_unix_ms": %s}\n' \
+printf '{"BuildExitCode": %d, "EngineStopped": %s, "BuildSec": %d.%03d, "LaunchedUnixMs": %s}\n' \
     "${EXIT_CODE}" "${ENGINE_STOPPED}" "$((BUILD_MS / 1000))" "$((BUILD_MS % 1000))" "${LAUNCHED_MS}" >"${RESULT_PATH}"
 if [ -x "${EXECUTABLE}" ]; then
     python3 -c 'import json, os, subprocess, sys
 plan = json.load(open(sys.argv[1], encoding="utf-8"))
-subprocess.Popen([plan["executable"]] + plan["arguments"], cwd=plan["working_directory"] or None,
+subprocess.Popen([plan["Executable"]] + plan["Arguments"], cwd=plan["WorkingDirectory"] or None,
                  stdin=subprocess.DEVNULL, start_new_session=True)' "${PLAN}"
 else
     echo "Executable '${EXECUTABLE}' is missing after the build; start the engine by hand." >&2

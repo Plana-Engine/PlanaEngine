@@ -33,11 +33,11 @@ namespace {
     }
     UnsavedEditsFile::Leftover Read;
     core::JsonObjectReader Reader(*Root, "unsaved edits");
-    Reader.ReadRequired("scene_path", Read.ScenePath);
-    Reader.Read("scene_edits", Read.SceneEdits);
-    Reader.Read("tunings", Read.Tunings);
-    Reader.Read("materials", Read.Materials);
-    Reader.Read("particle_effects", Read.ParticleEffects);
+    Reader.ReadRequired("ScenePath", Read.ScenePath);
+    Reader.Read("SceneEdits", Read.SceneEdits);
+    Reader.Read("Tunings", Read.Tunings);
+    Reader.Read("Materials", Read.Materials);
+    Reader.Read("ParticleEffects", Read.ParticleEffects);
     if (core::Result<void> Done = Reader.Finish(); !Done) {
         return core::Fail(std::move(Done).error());
     }
@@ -45,7 +45,7 @@ namespace {
         !Read.ParticleEffects.IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "scene_edits, tunings, materials and particle_effects must be objects"
+            "SceneEdits, tunings, materials and ParticleEffects must be objects"
         );
     }
     return Read;
@@ -58,18 +58,18 @@ namespace {
     }
     const bool SceneChanged = !Work.Scenes.empty();
     return core::Json{
-        {"scene_path", SceneChanged ? Work.Scenes.front().Path : SourceRuntime.GetLoadedScenePath()},
-        {"scene_edits", SceneChanged ? Work.Scenes.front().Edits.ToJson() : world::SceneEditSet{}.ToJson()},
-        {"tunings", std::move(Tunings)},
-        {"materials", runtime::CaptureUnsavedMaterials(SourceRuntime)},
-        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
+        {"ScenePath", SceneChanged ? Work.Scenes.front().Path : SourceRuntime.GetLoadedScenePath()},
+        {"SceneEdits", SceneChanged ? Work.Scenes.front().Edits.ToJson() : world::SceneEditSet{}.ToJson()},
+        {"Tunings", std::move(Tunings)},
+        {"Materials", runtime::CaptureUnsavedMaterials(SourceRuntime)},
+        {"ParticleEffects", SourceRuntime.DescribeUnsavedParticleEffects()},
     };
 }
 
 }  // namespace
 
 usize UnsavedEditsFile::Leftover::CountEntities() const {
-    const core::Json* const Entities = SceneEdits.Find("entities");
+    const core::Json* const Entities = SceneEdits.Find("Entities");
     return Entities != nullptr ? Entities->Size() : 0u;
 }
 
@@ -195,13 +195,13 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
         Problems.PushBack(std::move(Problem));
     }
     core::Json Result{
-        {"scene_path", Found->ScenePath},
-        {"edited_entities", TargetRuntime.GetSceneEdits().GetEntityCount()},
-        {"skipped_edit_entities", std::move(SkippedJson)},
-        {"tunings", std::move(TuningNames)},
-        {"materials", runtime::CaptureMaterialOverrides(TargetRuntime).Size()},
-        {"particle_effects", TargetRuntime.ListUnsavedParticleEffects()},
-        {"problems", std::move(Problems)},
+        {"ScenePath", Found->ScenePath},
+        {"EditedEntities", TargetRuntime.GetSceneEdits().GetEntityCount()},
+        {"SkippedEditEntities", std::move(SkippedJson)},
+        {"Tunings", std::move(TuningNames)},
+        {"Materials", runtime::CaptureMaterialOverrides(TargetRuntime).Size()},
+        {"ParticleEffects", TargetRuntime.ListUnsavedParticleEffects()},
+        {"Problems", std::move(Problems)},
     };
     Found.reset();
     return Result;

@@ -404,7 +404,7 @@ jobs:
           python scripts/dev/package_game.py --all --output $packages
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
-          $projects = (Get-Content build/windows-shipping/bin/projects.json -Raw | ConvertFrom-Json).projects
+          $projects = (Get-Content build/windows-shipping/bin/projects.json -Raw | ConvertFrom-Json).Projects
           foreach ($project in $projects) {
             $game = [IO.Path]::GetFileNameWithoutExtension($project.executable)
             $package = Join-Path $packages $project.name
@@ -783,7 +783,7 @@ jobs:
         run: |
           python3 -B scripts/dev/package_game.py --all --output "$RUNNER_TEMP/package"
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
-          games=$(python3 -c 'import json, sys; print(*(p["executable"] for p in json.load(open(sys.argv[1]))["projects"]))' \
+          games=$(python3 -c 'import json, sys; print(*(p["Executable"] for p in json.load(open(sys.argv[1]))["Projects"]))' \
             build/headless-shipping/bin/projects.json)
           for game in $games; do
             if ldd "build/headless-shipping/bin/$game" | grep -i slang; then

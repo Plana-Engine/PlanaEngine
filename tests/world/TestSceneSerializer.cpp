@@ -21,9 +21,9 @@ constexpr const char* KeeperUuid = "8f0c2b1e-4b6d-4c3a-9e2f-0a1b2c3d4e5f";
 
 [[nodiscard]] Json MakeScene(Json Entities) {
     return Json{
-        {"schema_version", plana::world::SceneSerializer::CurrentSchemaVersion},
-        {"scene_name", "errors"},
-        {"entities", std::move(Entities)},
+        {"SchemaVersion", plana::world::SceneSerializer::CurrentSchemaVersion},
+        {"SceneName", "errors"},
+        {"Entities", std::move(Entities)},
     };
 }
 
@@ -31,7 +31,7 @@ void LoadKeeper(plana::world::World& World) {
     REQUIRE(
         plana::world::SceneSerializer::FromJson(
             World,
-            MakeScene(Json::MakeArray({Json{{"uuid", KeeperUuid}, {"name", "Keeper"}}}))
+            MakeScene(Json::MakeArray({Json{{"Uuid", KeeperUuid}, {"Name", "Keeper"}}}))
         )
     );
     REQUIRE(World.GetAliveEntityCount() == 1u);
@@ -62,61 +62,61 @@ TEST_CASE("Scene loads refuse malformed scenes and leave the world as it was", "
     CheckRefused(
         "a scene name that is no string",
         Json{
-            {"schema_version", plana::world::SceneSerializer::CurrentSchemaVersion},
-            {"scene_name", 4},
-            {"entities", Json::MakeArray()},
+            {"SchemaVersion", plana::world::SceneSerializer::CurrentSchemaVersion},
+            {"SceneName", 4},
+            {"Entities", Json::MakeArray()},
         },
-        "scene.scene_name: must be a string"
+        "scene.SceneName: must be a string"
     );
     CheckRefused(
         "no entities array",
-        Json{{"schema_version", plana::world::SceneSerializer::CurrentSchemaVersion}},
-        "scene.entities: is required"
+        Json{{"SchemaVersion", plana::world::SceneSerializer::CurrentSchemaVersion}},
+        "scene.Entities: is required"
     );
     CheckRefused(
         "an entity that is no object",
         MakeScene(Json::MakeArray({Json(3)})),
-        "scene.entities[0] must be an object"
+        "scene.Entities[0] must be an object"
     );
     CheckRefused(
         "an invalid uuid",
-        MakeScene(Json::MakeArray({Json{{"uuid", "not-a-uuid"}}})),
-        "scene.entities[0].uuid: 'not-a-uuid' is not a valid uuid"
+        MakeScene(Json::MakeArray({Json{{"Uuid", "not-a-uuid"}}})),
+        "scene.Entities[0].Uuid: 'not-a-uuid' is not a valid uuid"
     );
     CheckRefused(
         "a name that is no string",
-        MakeScene(Json::MakeArray({Json{{"name", 7}}})),
-        "scene.entities[0].name: must be a string"
+        MakeScene(Json::MakeArray({Json{{"Name", 7}}})),
+        "scene.Entities[0].Name: must be a string"
     );
     CheckRefused(
         "a misspelled key of an entity",
-        MakeScene(Json::MakeArray({Json{{"name", "Lamp"}, {"componets", Json::MakeObject()}}})),
-        "componets"
+        MakeScene(Json::MakeArray({Json{{"Name", "Lamp"}, {"Componets", Json::MakeObject()}}})),
+        "Componets"
     );
     CheckRefused(
         "a misspelled key of the scene",
         Json{
-            {"schema_version", plana::world::SceneSerializer::CurrentSchemaVersion},
-            {"scene_nam", "Yard"},
-            {"entities", Json::MakeArray()},
+            {"SchemaVersion", plana::world::SceneSerializer::CurrentSchemaVersion},
+            {"SceneNam", "Yard"},
+            {"Entities", Json::MakeArray()},
         },
-        "scene_nam"
+        "SceneNam"
     );
-    CheckRefused("the old tag key", MakeScene(Json::MakeArray({Json{{"tag", "Player"}}})), "migrate_scenes.py");
+    CheckRefused("the old tag key", MakeScene(Json::MakeArray({Json{{"Tag", "Player"}}})), "migrate_scenes.py");
     CheckRefused("an entity with no name and no uuid", MakeScene(Json::MakeArray({Json::MakeObject()})), "has no uuid");
     CheckRefused(
         "two entities sharing a name, neither with a uuid",
-        MakeScene(Json::MakeArray({Json{{"name", "Twin"}}, Json{{"name", "Twin"}}})),
+        MakeScene(Json::MakeArray({Json{{"Name", "Twin"}}, Json{{"Name", "Twin"}}})),
         "has no uuid"
     );
     CheckRefused(
         "components that are no object",
-        MakeScene(Json::MakeArray({Json{{"components", Json::MakeArray()}}})),
-        "scene.entities[0].components: must be a JSON object"
+        MakeScene(Json::MakeArray({Json{{"Components", Json::MakeArray()}}})),
+        "scene.Entities[0].Components: must be a JSON object"
     );
 
     plana::world::World World;
-    REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene(Json::MakeArray({Json{{"name", "Bare"}}}))));
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene(Json::MakeArray({Json{{"Name", "Bare"}}}))));
     CHECK(World.FindEntityByName("Bare").IsValid());
 }
 
@@ -148,10 +148,10 @@ TEST_CASE("Scene files that are missing or not JSON do not load", "[world][scene
 TEST_CASE("Scene files name entities: a uuid comes from the name and a link may be a name", "[world][scene]") {
     const Json File = MakeScene(
         Json::MakeArray({
-            Json{{"name", "Lobby"}},
-            Json{{"name", "Desk"}, {"components", {{"ChildOf", {{"parent", "Lobby"}}}}}},
-            Json{{"uuid", KeeperUuid}, {"name", "Renamed"}},
-            Json{{"name", "Chair"}, {"components", {{"ChildOf", {{"parent", "Renamed"}}}}}},
+            Json{{"Name", "Lobby"}},
+            Json{{"Name", "Desk"}, {"Components", {{"ChildOf", {{"Parent", "Lobby"}}}}}},
+            Json{{"Uuid", KeeperUuid}, {"Name", "Renamed"}},
+            Json{{"Name", "Chair"}, {"Components", {{"ChildOf", {{"Parent", "Renamed"}}}}}},
         })
     );
     plana::world::World World(0x4E41ULL);
@@ -171,31 +171,31 @@ TEST_CASE("Scene files name entities: a uuid comes from the name and a link may 
     CHECK(ChairParent->Parent.Id.ToString() == KeeperUuid);
 
     const Json Saved = plana::world::SceneSerializer::ToJson(World);
-    for (const Json& Entry : Saved["entities"].Elements()) {
-        const std::string Name = Entry.StringOr("name");
-        CHECK(Entry.Contains("uuid") == (Name == "Renamed"));  // only the renamed entity keeps its own uuid
+    for (const Json& Entry : Saved["Entities"].Elements()) {
+        const std::string Name = Entry.StringOr("Name");
+        CHECK(Entry.Contains("Uuid") == (Name == "Renamed"));  // only the renamed entity keeps its own uuid
         if (Name == "Desk") {
-            CHECK(Entry["components"]["ChildOf"]["parent"] == "Lobby");
+            CHECK(Entry["Components"]["ChildOf"]["Parent"] == "Lobby");
         }
         if (Name == "Chair") {
-            CHECK(Entry["components"]["ChildOf"]["parent"] == "Renamed");
+            CHECK(Entry["Components"]["ChildOf"]["Parent"] == "Renamed");
         }
     }
 
     Json Scoped = MakeScene(
         Json::MakeArray({
-            Json{{"name", "root"}},
-            Json{{"name", "title"}, {"components", {{"ChildOf", {{"parent", "root"}}}}}},
+            Json{{"Name", "root"}},
+            Json{{"Name", "title"}, {"Components", {{"ChildOf", {{"Parent", "root"}}}}}},
         })
     );
     REQUIRE(plana::world::SceneSerializer::ResolveFileNames(World, Scoped, "game://ui/hud.ui.json#"));
     const std::string ExpectedRoot = plana::core::Uuid::FromName("game://ui/hud.ui.json#root").ToString();
-    CHECK(Scoped["entities"][0]["uuid"] == ExpectedRoot);
-    CHECK(Scoped["entities"][1]["components"]["ChildOf"]["parent"] == ExpectedRoot);
+    CHECK(Scoped["Entities"][0]["Uuid"] == ExpectedRoot);
+    CHECK(Scoped["Entities"][1]["Components"]["ChildOf"]["Parent"] == ExpectedRoot);
     plana::world::SceneSerializer::ToFileForm(World, Scoped, "game://ui/hud.ui.json#");
-    CHECK_FALSE(Scoped["entities"][0].Contains("uuid"));
-    CHECK_FALSE(Scoped["entities"][1].Contains("uuid"));
-    CHECK(Scoped["entities"][1]["components"]["ChildOf"]["parent"] == "root");
+    CHECK_FALSE(Scoped["Entities"][0].Contains("Uuid"));
+    CHECK_FALSE(Scoped["Entities"][1].Contains("Uuid"));
+    CHECK(Scoped["Entities"][1]["Components"]["ChildOf"]["Parent"] == "root");
 }
 
 TEST_CASE(
@@ -212,15 +212,15 @@ TEST_CASE(
         return Loaded.error().Message;
     };
     CHECK_THAT(
-        Refused(Json::MakeArray({Json{{"name", "Desk"}, {"components", {{"ChildOf", {{"parent", "Lobby"}}}}}}})),
-        ContainsSubstring("'Desk': ChildOf.parent 'Lobby' is neither a uuid nor the name of an entity of this file")
+        Refused(Json::MakeArray({Json{{"Name", "Desk"}, {"Components", {{"ChildOf", {{"Parent", "Lobby"}}}}}}})),
+        ContainsSubstring("'Desk': ChildOf.Parent 'Lobby' is neither a uuid nor the name of an entity of this file")
     );
     CHECK_THAT(
         Refused(
             Json::MakeArray({
-                Json{{"name", "Lobby"}},
-                Json{{"name", "Lobby"}},
-                Json{{"name", "Desk"}, {"components", {{"ChildOf", {{"parent", "Lobby"}}}}}},
+                Json{{"Name", "Lobby"}},
+                Json{{"Name", "Lobby"}},
+                Json{{"Name", "Desk"}, {"Components", {{"ChildOf", {{"Parent", "Lobby"}}}}}},
             })
         ),
         ContainsSubstring("'Lobby' names more than one entity of this file")

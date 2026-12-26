@@ -214,7 +214,7 @@ void OutlinerPanel::Update() {
 void OutlinerPanel::Update(const OpenParticleEffect& Effect) {
     auto& State = Editor.Shell.GetResource<EditorOutlinerResource>();
     State.Entities.clear();
-    for (const core::Json& Ordered : Effect.Root["emitter_order"].Elements()) {
+    for (const core::Json& Ordered : Effect.Root["EmitterOrder"].Elements()) {
         const std::string Name = Ordered.IsString() ? *Ordered.AsString() : std::string();
         if (!MatchesSearch(Name, Search)) {
             continue;
@@ -231,7 +231,7 @@ void OutlinerPanel::Update(const OpenParticleEffect& Effect) {
     }
     State.Count = Editor.Translate(
         "editor.outliner.emitters",
-        {{"effect", FileName(Effect.Path)}, {"count", Effect.Root["emitter_order"].Size()}}
+        {{"effect", FileName(Effect.Path)}, {"count", Effect.Root["EmitterOrder"].Size()}}
     );
 }
 
@@ -321,10 +321,10 @@ void OutlinerPanel::ToggleVisibility(const EditorEntityItem& Row) {
     const bool Hidden = Visibility != nullptr && Visibility->Value == world::Visibility::Hidden;
     // Through entity_patch, the edit command agents use (AGENTS.md rule `shared-editor-commands`).
     const core::Json Params{
-        {"uuid", WorldRef.GetUuid(Entity).ToString()},
-        {"components",
+        {"Uuid", WorldRef.GetUuid(Entity).ToString()},
+        {"Components",
          core::Json{
-             {world::VisibilityComponent::DescribeType().Name, core::Json{{"value", Hidden ? "Inherited" : "Hidden"}}}
+             {world::VisibilityComponent::DescribeType().Name, core::Json{{"Value", Hidden ? "Inherited" : "Hidden"}}}
          }},
     };
     if (core::Result<core::Json> Patched = Editor.Commands->Invoke("entity_patch", Params, agent::EditSource::Human());

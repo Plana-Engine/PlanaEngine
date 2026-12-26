@@ -99,8 +99,8 @@ public:
         for (std::string& Name : Scenarios) {
             Names.PushBack(std::move(Name));
         }
-        Segment["scenarios"] = std::move(Names);
-        Segment["first_frame"] = static_cast<i64>(FirstFrame);
+        Segment["Scenarios"] = std::move(Names);
+        Segment["FirstFrame"] = static_cast<i64>(FirstFrame);
         Segments.PushBack(std::move(Segment));
         HasPrevious = false;
     }
@@ -109,15 +109,15 @@ public:
         const core::WorldPosition64& Capsule = Session.PlayerTransform().Position;
         const glm::dvec3 CapsuleM{Capsule.X, Capsule.Y, Capsule.Z};
         core::Json Sample = core::Json::MakeObject();
-        Sample["left_foot_cm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::LeftFoot);
-        Sample["right_foot_cm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::RightFoot);
-        Sample["speed_mps"] = Rounded(Session.PlayerCharacter().HorizontalSpeedMps);
-        Sample["animation"] = DescribeAnimation(Session, AnimationNames);
+        Sample["LeftFootCm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::LeftFoot);
+        Sample["RightFootCm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::RightFoot);
+        Sample["SpeedMps"] = Rounded(Session.PlayerCharacter().HorizontalSpeedMps);
+        Sample["Animation"] = DescribeAnimation(Session, AnimationNames);
         glm::dvec3 HipsOffsetM{0.0};
         if (const std::optional<core::WorldPosition64> Hips = Session.BoneWorldPosition(asset::HumanoidBoneId::Hips)) {
             HipsOffsetM = glm::dvec3{Hips->X, Hips->Y, Hips->Z} - CapsuleM;
         }
-        Sample["body_pop_cm"] = HasPrevious ? Rounded(100.0 * glm::length(HipsOffsetM - PreviousHipsOffsetM)) : 0.0;
+        Sample["BodyPopCm"] = HasPrevious ? Rounded(100.0 * glm::length(HipsOffsetM - PreviousHipsOffsetM)) : 0.0;
         PreviousHipsOffsetM = HipsOffsetM;
         HasPrevious = true;
         Frames.PushBack(std::move(Sample));
@@ -129,9 +129,9 @@ public:
 
     void Write(const std::filesystem::path& Path) const {
         core::Json Timeline = core::Json::MakeObject();
-        Timeline["frame_sec"] = 1.0 / 60.0;
-        Timeline["segments"] = Segments;
-        Timeline["frames"] = Frames;
+        Timeline["FrameSec"] = 1.0 / 60.0;
+        Timeline["Segments"] = Segments;
+        Timeline["Frames"] = Frames;
         std::ofstream File(Path, std::ios::binary | std::ios::trunc);
         REQUIRE(File);
         File << core::ToCanonicalJsonText(Timeline);
@@ -272,7 +272,7 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
     if (std::string Error; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error)) {
         FAIL(Error);
     }
-    REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"locomotion", true}}));
+    REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"Locomotion", true}}));
     Session.Step(10);
 
     std::error_code RemoveError;
@@ -295,7 +295,7 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
 
 [[nodiscard]] test::MotionVariant GraphVariant(std::string_view Id, std::string_view Graph) {
     core::Json GraphPlayer = core::Json::MakeObject();
-    GraphPlayer["graph"] = std::string(Graph);
+    GraphPlayer["Graph"] = std::string(Graph);
     core::Json Components = core::Json::MakeObject();
     Components["AnimationGraphPlayer"] = std::move(GraphPlayer);
     return {.Id = std::string(Id), .Title = std::string(Id), .PlayerComponents = std::move(Components)};

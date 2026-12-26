@@ -53,26 +53,26 @@ struct WatchListComponent {
 };
 
 [[nodiscard]] plana::core::Json MakeEntity(const char* Uuid, const char* Name, const char* ParentUuid = nullptr) {
-    plana::core::Json Components = {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}};
+    plana::core::Json Components = {{"Transform", {{"Position", {0.0, 1.0, 0.0}}}}};
     if (ParentUuid != nullptr) {
-        Components["ChildOf"] = {{"parent", ParentUuid}};
+        Components["ChildOf"] = {{"Parent", ParentUuid}};
     }
-    return {{"uuid", Uuid}, {"name", Name}, {"components", Components}};
+    return {{"Uuid", Uuid}, {"Name", Name}, {"Components", Components}};
 }
 
 [[nodiscard]] plana::core::Json MakeGunPrefab() {
     plana::core::Json Sight = MakeEntity(SightUuid, "Sight", BarrelUuid);
-    Sight["components"]["Camera"] = plana::core::Json::MakeObject();
-    Sight["components"]["DepthOfField"] = {{"focus_target", BarrelUuid}};
+    Sight["Components"]["Camera"] = plana::core::Json::MakeObject();
+    Sight["Components"]["DepthOfField"] = {{"FocusTarget", BarrelUuid}};
     return {
-        {"schema_version", 5},
-        {"entities", {Sight, MakeEntity(BarrelUuid, "Barrel", RootUuid), MakeEntity(RootUuid, "Gun")}},
+        {"SchemaVersion", 5},
+        {"Entities", {Sight, MakeEntity(BarrelUuid, "Barrel", RootUuid), MakeEntity(RootUuid, "Gun")}},
     };
 }
 
 [[nodiscard]] plana::core::Json MakeWatchingGunPrefab() {
     plana::core::Json Prefab = MakeGunPrefab();
-    Prefab["entities"][2]["components"]["WatchList"] = {{"watched", {BarrelUuid, SightUuid}}};
+    Prefab["Entities"][2]["Components"]["WatchList"] = {{"Watched", {BarrelUuid, SightUuid}}};
     return Prefab;
 }
 
@@ -113,7 +113,7 @@ TEST_CASE("Prefab: a checked prefab lists the root first and every parent before
     CHECK(Template.ContentHash != 0u);
 
     plana::core::Json Changed = MakeGunPrefab();
-    Changed["entities"][1]["name"] = "LongBarrel";
+    Changed["Entities"][1]["Name"] = "LongBarrel";
     const PrefabTemplate ChangedTemplate = ReadGun(Components.World, Changed);
     CHECK(ChangedTemplate.ContentHash != Template.ContentHash);
 }
@@ -133,71 +133,71 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
     const std::string Sight = First[2].Id.ToString();
     CHECK(Barrel != BarrelUuid);
     CHECK(Barrel == plana::world::MakePrefabInstanceUuid(FirstRoot, Template, ParseUuid(BarrelUuid)).ToString());
-    CHECK(First[1].Components["ChildOf"]["parent"] == FirstRoot.ToString());
-    CHECK(First[2].Components["ChildOf"]["parent"] == Barrel);
-    CHECK(First[2].Components["DepthOfField"]["focus_target"] == Barrel);
-    CHECK(First[2].Components["Transform"]["position"] == plana::core::Json{0.0, 1.0, 0.0});
+    CHECK(First[1].Components["ChildOf"]["Parent"] == FirstRoot.ToString());
+    CHECK(First[2].Components["ChildOf"]["Parent"] == Barrel);
+    CHECK(First[2].Components["DepthOfField"]["FocusTarget"] == Barrel);
+    CHECK(First[2].Components["Transform"]["Position"] == plana::core::Json{0.0, 1.0, 0.0});
 
     CHECK(plana::world::MakePrefabInstanceEntities(Components.World, Template, FirstRoot) == First);
     const auto Second = plana::world::MakePrefabInstanceEntities(Components.World, Template, SecondRoot);
     CHECK(Second[1].Id.ToString() != Barrel);
     CHECK(Second[2].Id.ToString() != Sight);
-    CHECK(Second[2].Components["ChildOf"]["parent"] == Second[1].Id.ToString());
+    CHECK(Second[2].Components["ChildOf"]["Parent"] == Second[1].Id.ToString());
 }
 
 TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[world][prefab]") {
     SECTION("format") {
         plana::core::Json Prefab = MakeGunPrefab();
-        Prefab["schema_version"] = 4;
-        CHECK_THAT(ReadError(Prefab), ContainsSubstring("schema_version must be 5"));
-        CHECK_THAT(ReadError({{"schema_version", 5}}), ContainsSubstring("entities"));
+        Prefab["SchemaVersion"] = 4;
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("SchemaVersion must be 5"));
+        CHECK_THAT(ReadError({{"SchemaVersion", 5}}), ContainsSubstring("Entities"));
         CHECK_THAT(
-            ReadError({{"schema_version", 5}, {"entities", plana::core::Json::MakeArray()}}),
+            ReadError({{"SchemaVersion", 5}, {"Entities", plana::core::Json::MakeArray()}}),
             ContainsSubstring("at least one entity")
         );
         Prefab = MakeGunPrefab();
-        Prefab["instances"] = plana::core::Json::MakeArray();
-        CHECK_THAT(ReadError(Prefab), ContainsSubstring("instances"));
+        Prefab["Instances"] = plana::core::Json::MakeArray();
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("Instances"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][0]["components"] = plana::core::Json::MakeArray();
+        Prefab["Entities"][0]["Components"] = plana::core::Json::MakeArray();
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("must be an object"));
     }
     SECTION("uuids") {
         plana::core::Json Prefab = MakeGunPrefab();
-        Prefab["entities"][2].Erase("uuid");
-        Prefab["entities"][2].Erase("name");  // a named entity's uuid comes from its name
-        CHECK_THAT(ReadError(Prefab), ContainsSubstring("uuid"));
+        Prefab["Entities"][2].Erase("Uuid");
+        Prefab["Entities"][2].Erase("Name");  // a named entity's uuid comes from its name
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("Uuid"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][2]["uuid"] = "not-a-uuid";
+        Prefab["Entities"][2]["Uuid"] = "not-a-uuid";
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("valid uuid"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][0]["uuid"] = BarrelUuid;
+        Prefab["Entities"][0]["Uuid"] = BarrelUuid;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("used by two entities"));
     }
     SECTION("hierarchy") {
         plana::core::Json Prefab = MakeGunPrefab();
-        Prefab["entities"][1]["components"].Erase("ChildOf");
+        Prefab["Entities"][1]["Components"].Erase("ChildOf");
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("exactly one root"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][1]["components"]["ChildOf"]["parent"] = OutsideUuid;
+        Prefab["Entities"][1]["Components"]["ChildOf"]["Parent"] = OutsideUuid;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("not an entity of this prefab"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][1]["components"]["ChildOf"]["parent"] = SightUuid;
+        Prefab["Entities"][1]["Components"]["ChildOf"]["Parent"] = SightUuid;
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("cycle"));
     }
     SECTION("components") {
         plana::core::Json Prefab = MakeGunPrefab();
-        Prefab["entities"][2]["components"]["NoSuchThing"] = plana::core::Json::MakeObject();
+        Prefab["Entities"][2]["Components"]["NoSuchThing"] = plana::core::Json::MakeObject();
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("NoSuchThing"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][2]["components"]["Prefab"] = {{"path", "game://prefabs/scope.prefab.json"}};
+        Prefab["Entities"][2]["Components"]["Prefab"] = {{"Path", "game://prefabs/scope.prefab.json"}};
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("do not nest"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][1]["components"]["RigidBody"] = plana::core::Json::MakeObject();
+        Prefab["Entities"][1]["Components"]["RigidBody"] = plana::core::Json::MakeObject();
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("only works on the prefab's root"));
         Prefab = MakeGunPrefab();
-        Prefab["entities"][0]["components"]["DepthOfField"] = {{"focus_target", OutsideUuid}};
-        CHECK_THAT(ReadError(Prefab), ContainsSubstring("DepthOfField.focus_target"));
+        Prefab["Entities"][0]["Components"]["DepthOfField"] = {{"FocusTarget", OutsideUuid}};
+        CHECK_THAT(ReadError(Prefab), ContainsSubstring("DepthOfField.FocusTarget"));
     }
 }
 
@@ -256,7 +256,7 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
         std::ofstream(Content.Path / "prefabs" / "gun.prefab.json") << plana::core::ToCompactJsonText(MakeGunPrefab());
         std::ofstream(Content.Path / "prefabs" / "broken.prefab.json") << "{ not json";
         plana::core::Json Unparented = MakeGunPrefab();
-        Unparented["entities"][1]["components"].Erase("ChildOf");
+        Unparented["Entities"][1]["Components"].Erase("ChildOf");
         std::ofstream(Content.Path / "prefabs" / "two_roots.prefab.json") << plana::core::ToCompactJsonText(Unparented);
     }
     plana::platform::VirtualFileSystem Vfs;
@@ -372,7 +372,7 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
 TEST_CASE("Prefab: a spawn keeps the root's own rotation and scale unless it gives others", "[world][prefab]") {
     PrefabContent Content;
     plana::core::Json Turned = MakeGunPrefab();
-    Turned["entities"][2]["components"]["Transform"] = {{"rotation", {0.0, 90.0, 0.0}}, {"scale", {3.0, 3.0, 3.0}}};
+    Turned["Entities"][2]["Components"]["Transform"] = {{"Rotation", {0.0, 90.0, 0.0}}, {"Scale", {3.0, 3.0, 3.0}}};
     REQUIRE(Content.Vfs.WriteTextAtomic("game://prefabs/turned.prefab.json", plana::core::ToCanonicalJsonText(Turned)));
     ComponentWorld Components;
     plana::world::World& World = Components.World;
@@ -508,7 +508,7 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
     SECTION("a parent that is not alive") {
         plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
         Spawn.Options.Parent = plana::world::EntityRef{.Id = ParseUuid(SightUuid)};
-        CHECK_THAT(SpawnError(Spawn), ContainsSubstring("parent"));
+        CHECK_THAT(SpawnError(Spawn), ContainsSubstring("Parent"));
         CHECK(World.GetAliveEntityCount() == 1u);
     }
     SECTION("a root with a root-only component") {
@@ -554,14 +554,14 @@ TEST_CASE("Prefab: each entity in a list of links follows its instance and must 
     REQUIRE(Instance.size() == 3u);
     const plana::core::Json Expected =
         plana::core::Json::MakeArray({Instance[1].Id.ToString(), Instance[2].Id.ToString()});
-    CHECK(Instance[0].Components["WatchList"]["watched"] == Expected);
+    CHECK(Instance[0].Components["WatchList"]["Watched"] == Expected);
 
     plana::core::Json Outside = MakeWatchingGunPrefab();
-    Outside["entities"][2]["components"]["WatchList"]["watched"][1] = OutsideUuid;
+    Outside["Entities"][2]["Components"]["WatchList"]["Watched"][1] = OutsideUuid;
     const plana::platform::VirtualFileSystem NoFiles;
     const plana::core::Result<PrefabTemplate> Refused =
         plana::world::ReadPrefabJson(Components.World, NoFiles, PrefabPath("game://prefabs/gun.prefab.json"), Outside);
     REQUIRE_FALSE(Refused);
-    CHECK_THAT(Refused.error().Message, ContainsSubstring("WatchList.watched[1]"));
+    CHECK_THAT(Refused.error().Message, ContainsSubstring("WatchList.Watched[1]"));
     CHECK_THAT(Refused.error().Message, ContainsSubstring("not an entity of this prefab"));
 }

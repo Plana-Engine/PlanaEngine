@@ -493,7 +493,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             )
             .Describe(
                 "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
-                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
+                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with AntiAliasing Taa; where a "
                 "ray misses, reflection probes and the sky IBL stay"
             )
             .Field("MaxDecals", &Self::MaxDecals)
@@ -1184,10 +1184,10 @@ void RenderLookLutCache::Resolve(
 
 core::Json RenderLookLutCache::Inspect() const {
     return core::Json{
-        {"lut_path", LoadedPath.GetPath()},
-        {"lut_size", LutSize},
-        {"lut_revision", LutRevision},
-        {"last_error", LastError},
+        {"LutPath", LoadedPath.GetPath()},
+        {"LutSize", LutSize},
+        {"LutRevision", LutRevision},
+        {"LastError", LastError},
     };
 }
 

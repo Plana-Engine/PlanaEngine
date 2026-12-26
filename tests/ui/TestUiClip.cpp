@@ -94,8 +94,8 @@ TEST_CASE("A UiClip moves a Node between its keys on the UI clock and holds the 
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
-                                {"time_sec": 1, "translation_pixels": [100, 0], "easing": "Linear"}]}})"
+        R"({"UiClip": {"Keys": [{"TimeSec": 0, "TranslationPixels": [0, 0]},
+                                {"TimeSec": 1, "TranslationPixels": [100, 0], "Easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{150.0f, 150.0f}));
@@ -112,9 +112,9 @@ TEST_CASE("Each UiClip key eases in from the key before it", "[ui][clip]") {
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
-                                {"time_sec": 1, "translation_pixels": [100, 0], "easing": "EaseIn"},
-                                {"time_sec": 2, "translation_pixels": [0, 0], "easing": "Linear"}]}})"
+        R"({"UiClip": {"Keys": [{"TimeSec": 0, "TranslationPixels": [0, 0]},
+                                {"TimeSec": 1, "TranslationPixels": [100, 0], "Easing": "EaseIn"},
+                                {"TimeSec": 2, "TranslationPixels": [0, 0], "Easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(0.5);
@@ -128,8 +128,8 @@ TEST_CASE("A UiClip scales, turns and fades a Node and its children", "[ui][clip
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "scale": [1, 1], "rotation": 0, "opacity": 1},
-                                {"time_sec": 1, "scale": [2, 2], "rotation": 90, "opacity": 0, "easing": "Linear"}]}})"
+        R"({"UiClip": {"Keys": [{"TimeSec": 0, "Scale": [1, 1], "Rotation": 0, "Opacity": 1},
+                                {"TimeSec": 1, "Scale": [2, 2], "Rotation": 90, "Opacity": 0, "Easing": "Linear"}]}})"
     );
     ui::NodeComponent ChildNode{};
     ChildNode.Width = ui::UiLength::Px(10.0f);
@@ -154,8 +154,8 @@ TEST_CASE("A UiClip adds to the Node's UiTransform and multiplies its UiOpacity"
     Test.Entities().AddOrReplace<ui::UiOpacityComponent>(Node, ui::UiOpacityComponent{.Value = 0.5f});
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0], "opacity": 1},
-                                {"time_sec": 1, "translation_pixels": [100, 0], "opacity": 0, "easing": "Linear"}]}})"
+        R"({"UiClip": {"Keys": [{"TimeSec": 0, "TranslationPixels": [0, 0], "Opacity": 1},
+                                {"TimeSec": 1, "TranslationPixels": [100, 0], "Opacity": 0, "Easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(0.5);
@@ -168,9 +168,9 @@ TEST_CASE("A looping UiClip starts over after its last key", "[ui][clip]") {
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"loop": true,
-                       "keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
-                                {"time_sec": 1, "translation_pixels": [100, 0], "easing": "Linear"}]}})"
+        R"({"UiClip": {"Loop": true,
+                       "Keys": [{"TimeSec": 0, "TranslationPixels": [0, 0]},
+                                {"TimeSec": 1, "TranslationPixels": [100, 0], "Easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(1.25);
@@ -184,10 +184,10 @@ TEST_CASE("A UiClip eases a Node's colors in place of its style's", "[ui][clip]"
     Test.Entities().AddOrReplace<ui::PanelComponent>(Node, ui::PanelComponent{.Style = Red});
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1], "border_color": [0, 0, 0, 1],
-                                 "text_color": [1, 1, 1, 1]},
-                                {"time_sec": 1, "fill_color": [0, 0, 1, 1], "border_color": [1, 1, 1, 1],
-                                 "text_color": [0, 0, 0, 1], "easing": "Linear"}]}})"
+        R"({"UiClip": {"Keys": [{"TimeSec": 0, "FillColor": [1, 0, 0, 1], "BorderColor": [0, 0, 0, 1],
+                                 "TextColor": [1, 1, 1, 1]},
+                                {"TimeSec": 1, "FillColor": [0, 0, 1, 1], "BorderColor": [1, 1, 1, 1],
+                                 "TextColor": [0, 0, 0, 1], "Easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(0.5);
@@ -213,9 +213,9 @@ TEST_CASE("A UiClip key that leaves a color out keeps the color of the key befor
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1]},
-                                {"time_sec": 1, "scale": [2, 2], "easing": "Linear"},
-                                {"time_sec": 2, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}})"
+        R"({"UiClip": {"Keys": [{"TimeSec": 0, "FillColor": [1, 0, 0, 1]},
+                                {"TimeSec": 1, "Scale": [2, 2], "Easing": "Linear"},
+                                {"TimeSec": 2, "FillColor": [0, 0, 1, 1], "Easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(1.0);

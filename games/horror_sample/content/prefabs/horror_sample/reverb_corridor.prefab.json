@@ -1,15 +1,15 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "reverb_corridor",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "reverb_corridor",
+  "Entities": [
     {
-      "name": "ReverbZone",
-      "components": {
+      "Name": "ReverbZone",
+      "Components": {
         "Transform": {},
         "ReverbZone": {
-          "decay_sec": 1.6,
-          "half_extents_m": [0.5, 0.5, 0.5]
+          "DecaySec": 1.6,
+          "HalfExtentsM": [0.5, 0.5, 0.5]
         }
       }
     }

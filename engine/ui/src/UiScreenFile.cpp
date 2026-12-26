@@ -21,9 +21,9 @@ namespace plana::ui {
 
 namespace {
 
-constexpr std::string_view UiPreviewItemKey = "preview_item";
-constexpr std::string_view UiInputModeKey = "input_mode";
-constexpr std::string_view UiCancelActionKey = "cancel_action";
+constexpr std::string_view UiPreviewItemKey = "PreviewItem";
+constexpr std::string_view UiInputModeKey = "InputMode";
+constexpr std::string_view UiCancelActionKey = "CancelAction";
 
 core::Result<void> Refuse(std::string Problem) {
     return core::Fail(core::ErrorCode::InvalidData, std::move(Problem));
@@ -31,12 +31,12 @@ core::Result<void> Refuse(std::string Problem) {
 
 template <typename ComponentType>
 const core::Json& FieldsOf(const core::Json& Entity) {
-    return Entity["components"][ComponentType::DescribeType().Name];
+    return Entity["Components"][ComponentType::DescribeType().Name];
 }
 
 template <typename ComponentType>
 bool Has(const core::Json& Entity) {
-    return Entity["components"].Contains(ComponentType::DescribeType().Name);
+    return Entity["Components"].Contains(ComponentType::DescribeType().Name);
 }
 
 std::string TextOf(const core::Json& Value) {
@@ -45,8 +45,8 @@ std::string TextOf(const core::Json& Value) {
 }
 
 std::string NameOf(const core::Json& Entity) {
-    const std::string Name = TextOf(Entity["name"]);
-    return Name.empty() ? TextOf(Entity["uuid"]) : Name;
+    const std::string Name = TextOf(Entity["Name"]);
+    return Name.empty() ? TextOf(Entity["Uuid"]) : Name;
 }
 
 struct StyledComponent {
@@ -67,10 +67,10 @@ StyledComponent Styled(std::string_view Kind) {
 }
 
 core::Result<void> CheckStyleName(const core::Json& Fields, const StyledComponent& Rule, const UiStyles& Styles) {
-    const std::string Name = TextOf(Fields["style"]);
+    const std::string Name = TextOf(Fields["Style"]);
     if (Name.empty()) {
         return Refuse(
-            std::format(R"('{}' names a {} style: "style": "<name>" (ui style files))", Rule.Component, Rule.Kind)
+            std::format(R"('{}' names a {} style: "Style": "<name>" (ui style files))", Rule.Component, Rule.Kind)
         );
     }
     if (!Rule.HasStyle(Styles, core::StringId::FromText(Name))) {
@@ -87,8 +87,8 @@ core::Result<void> CheckStyleName(const core::Json& Fields, const StyledComponen
 }
 
 core::Result<void> CheckSliderRange(const core::Json& Slider) {
-    const f64 Min = Slider["min"].AsF64().value_or(0.0);
-    const f64 Max = Slider["max"].AsF64().value_or(1.0);
+    const f64 Min = Slider["Min"].AsF64().value_or(0.0);
+    const f64 Max = Slider["Max"].AsF64().value_or(1.0);
     if (!(Max > Min)) {
         return Refuse(std::format("'Slider' max ({}) must be above its min ({})", Max, Min));
     }
@@ -98,8 +98,8 @@ core::Result<void> CheckSliderRange(const core::Json& Slider) {
 // The entities of one screen or template file, looked up by uuid and by parent.
 struct EntityTree {
     explicit EntityTree(const core::Json& Screen) {
-        for (const core::Json& Entity : Screen["entities"].Elements()) {
-            ByUuid.insert_or_assign(TextOf(Entity["uuid"]), &Entity);
+        for (const core::Json& Entity : Screen["Entities"].Elements()) {
+            ByUuid.insert_or_assign(TextOf(Entity["Uuid"]), &Entity);
             if (Has<world::ChildOfComponent>(Entity)) {
                 ChildrenOf[ParentUuid(Entity)].push_back(&Entity);
             }
@@ -107,7 +107,7 @@ struct EntityTree {
     }
 
     static std::string ParentUuid(const core::Json& Entity) {
-        return TextOf(FieldsOf<world::ChildOfComponent>(Entity)["parent"]);
+        return TextOf(FieldsOf<world::ChildOfComponent>(Entity)["Parent"]);
     }
 
     [[nodiscard]] const core::Json* Find(const std::string& Uuid) const {
@@ -127,7 +127,7 @@ struct EntityTree {
 
     template <typename ComponentType>
     [[nodiscard]] std::vector<const core::Json*> ChildrenWith(const core::Json& Entity) const {
-        const auto Children = ChildrenOf.find(TextOf(Entity["uuid"]));
+        const auto Children = ChildrenOf.find(TextOf(Entity["Uuid"]));
         std::vector<const core::Json*> Found;
         if (Children != ChildrenOf.end()) {
             std::ranges::copy_if(Children->second, std::back_inserter(Found), [](const core::Json* Child) {
@@ -168,7 +168,7 @@ core::Result<void> CheckSplitter(const core::Json& Entity, const EntityTree& Tre
     if (!Has<SplitterComponent>(Entity)) {
         return {};
     }
-    const core::Json* Target = Tree.Find(TextOf(FieldsOf<SplitterComponent>(Entity)["target"]));
+    const core::Json* Target = Tree.Find(TextOf(FieldsOf<SplitterComponent>(Entity)["Target"]));
     if (Target == nullptr || Target == &Entity || EntityTree::ParentUuid(*Target) != EntityTree::ParentUuid(Entity)) {
         return Refuse(
             std::format(
@@ -184,8 +184,8 @@ core::Result<void> CheckTextInput(const core::Json& Entity, const EntityTree& Tr
     if (!Has<TextInputComponent>(Entity)) {
         return {};
     }
-    if (TextOf(FieldsOf<NodeComponent>(Entity)["overflow_x"]) != "Scroll") {
-        return Refuse(R"(a 'TextInput' scrolls sideways to its caret: its Node has "overflow_x": "Scroll")");
+    if (TextOf(FieldsOf<NodeComponent>(Entity)["OverflowX"]) != "Scroll") {
+        return Refuse(R"(a 'TextInput' scrolls sideways to its caret: its Node has "OverflowX": "Scroll")");
     }
     const std::vector<const core::Json*> Texts = Tree.ChildrenWith<TextComponent>(Entity);
     if (Texts.size() != 1) {
@@ -197,12 +197,12 @@ core::Result<void> CheckTextInput(const core::Json& Entity, const EntityTree& Tr
             )
         );
     }
-    if (TextOf(FieldsOf<TextLayoutComponent>(*Texts.front())["line_break"]) != "NoWrap") {
-        return Refuse(R"(a 'TextInput''s Text is one line: "TextLayout": {"line_break": "NoWrap"})");
+    if (TextOf(FieldsOf<TextLayoutComponent>(*Texts.front())["LineBreak"]) != "NoWrap") {
+        return Refuse(R"(a 'TextInput''s Text is one line: "TextLayout": {"LineBreak": "NoWrap"})");
     }
-    if (FieldsOf<NodeComponent>(*Texts.front())["flex_shrink_factor"].AsF64() != 0.0) {
+    if (FieldsOf<NodeComponent>(*Texts.front())["FlexShrinkFactor"].AsF64() != 0.0) {
         return Refuse(
-            R"(a 'TextInput''s Text keeps its whole line wide so the field can scroll: its Node has "flex_shrink_factor": 0)"
+            R"(a 'TextInput''s Text keeps its whole line wide so the field can scroll: its Node has "FlexShrinkFactor": 0)"
         );
     }
     return {};
@@ -210,7 +210,7 @@ core::Result<void> CheckTextInput(const core::Json& Entity, const EntityTree& Tr
 
 core::Result<void> CheckWidgetTree(const core::Json& Screen) {
     const EntityTree Tree(Screen);
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
         if (core::Result<void> Checked = CheckParentChain(Entity, Tree); !Checked) {
             return Checked;
         }
@@ -235,21 +235,21 @@ core::Result<void> CheckWidgetTree(const core::Json& Screen) {
 
 core::Result<void> CheckEntityIds(const core::Json& Screen) {
     std::set<core::Uuid> Seen;
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
         if (!Entity.IsObject()) {
             return Refuse("entity entry must be a JSON object");
         }
-        if (!Entity.Contains("uuid")) {
+        if (!Entity.Contains("Uuid")) {
             return Refuse(
                 std::format(
-                    "entity '{}' has no uuid: an entity without \"uuid\" needs a name no other entity of the file has",
-                    Entity.StringOr("name")
+                    "entity '{}' has no uuid: an entity without \"Uuid\" needs a name no other entity of the file has",
+                    Entity.StringOr("Name")
                 )
             );
         }
-        const std::optional<core::Uuid> Id = core::Uuid::Parse(TextOf(Entity["uuid"]));
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(TextOf(Entity["Uuid"]));
         if (!Id.has_value() || !Id->IsValid()) {
-            return Refuse("entity 'uuid' is invalid");
+            return Refuse("entity 'Uuid' is invalid");
         }
         if (!Seen.insert(*Id).second) {
             return Refuse(std::format("duplicate entity uuid '{}'", Id->ToString()));
@@ -259,8 +259,8 @@ core::Result<void> CheckEntityIds(const core::Json& Screen) {
 }
 
 core::Result<void> ResolveEntities(const ScreenRules& Rules, core::Json& Screen, std::string_view Path) {
-    if (!Screen["entities"].IsArray()) {
-        return Refuse("a screen file needs an 'entities' array");
+    if (!Screen["Entities"].IsArray()) {
+        return Refuse("a screen file needs an 'Entities' array");
     }
     if (core::Result<void> Resolved =
             world::SceneSerializer::ResolveFileNames(Rules.UiEntities, Screen, std::format("{}#", Path));
@@ -277,16 +277,16 @@ core::Result<void> CheckContent(const ScreenRules& Rules, const core::Json& Scre
     if (!Screen.IsObject()) {
         return Refuse("a screen file is one JSON object");
     }
-    if (TextOf(Screen["screen"]).empty()) {
-        return Refuse(R"(a screen file names its screen: "screen": "pause_menu")");
+    if (TextOf(Screen["Screen"]).empty()) {
+        return Refuse(R"(a screen file names its screen: "Screen": "pause_menu")");
     }
-    for (const std::string_view SceneOnly : {"scene_name", "required_game_module"}) {
+    for (const std::string_view SceneOnly : {"SceneName", "RequiredGameModule"}) {
         if (Screen.Contains(SceneOnly)) {
             return Refuse(std::format("'{}' belongs to scenes, not screens", SceneOnly));
         }
     }
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
-        for (const auto& [Component, Fields] : Entity["components"].Members()) {
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
+        for (const auto& [Component, Fields] : Entity["Components"].Members()) {
             if (!Rules.Components.contains(Component)) {
                 return Refuse(std::format("'{}' is not a UI component: a screen holds only UI components", Component));
             }
@@ -308,15 +308,15 @@ core::Result<void> CheckActionName(const std::string& Name, std::span<const core
 }
 
 core::Result<void> CheckActions(const core::Json& Screen, std::span<const core::StringId> ActionNames) {
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
-        const std::string Pressed = TextOf(FieldsOf<UiActionComponent>(Entity)["name"]);
-        const std::string Dropped = TextOf(FieldsOf<DropTargetComponent>(Entity)["action"]);
-        const std::string Finished = TextOf(FieldsOf<VideoNodeComponent>(Entity)["finished_action"]);
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
+        const std::string Pressed = TextOf(FieldsOf<UiActionComponent>(Entity)["Name"]);
+        const std::string Dropped = TextOf(FieldsOf<DropTargetComponent>(Entity)["Action"]);
+        const std::string Finished = TextOf(FieldsOf<VideoNodeComponent>(Entity)["FinishedAction"]);
         if (Has<UiActionComponent>(Entity) && Pressed.empty()) {
-            return Refuse(R"('UiAction' names its action: "name": "memo.close")");
+            return Refuse(R"('UiAction' names its action: "Name": "memo.close")");
         }
         if (Has<DropTargetComponent>(Entity) && Dropped.empty()) {
-            return Refuse(R"('DropTarget' names its action: "action": "editor.drop")");
+            return Refuse(R"('DropTarget' names its action: "Action": "editor.drop")");
         }
         for (const std::string& Name : {Pressed, Dropped, Finished}) {
             if (Name.empty()) {
@@ -360,7 +360,7 @@ core::Result<UiListItemKind> ReadPreviewItemKind(const core::Json& Value) {
     }
     return core::Fail(
         core::ErrorCode::InvalidData,
-        "preview_item is an object, string, number or boolean, like one item of the list"
+        "PreviewItem is an object, string, number or boolean, like one item of the list"
     );
 }
 
@@ -372,7 +372,7 @@ core::Result<UiInputMode> ReadInputMode(const core::Json& Screen) {
     if (TextOf(Mode) == "menu") {
         return UiInputMode::Menu;
     }
-    return core::Fail(core::ErrorCode::InvalidData, R"(input_mode is "game" (the default) or "menu")");
+    return core::Fail(core::ErrorCode::InvalidData, R"(InputMode is "game" (the default) or "menu")");
 }
 
 core::Result<core::StringId> ReadCancelAction(
@@ -388,7 +388,7 @@ core::Result<core::StringId> ReadCancelAction(
     if (InputMode != UiInputMode::Menu || !std::ranges::binary_search(ActionNames, Action)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "cancel_action is a menu's (\"input_mode\": \"menu\") UI action the game handles "
+            "CancelAction is a menu's (\"InputMode\": \"menu\") UI action the game handles "
             "(GameComponentRegistrar::RegisterUiAction)"
         );
     }
@@ -399,7 +399,7 @@ core::Result<UiListItemKind> FindRowListItemKind(const UiBindSource& Source, con
     if (Source.Resource != UiListItemSource || Source.Field.empty() || Row.ElementKind != core::FieldKind::Object) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            R"(a list in a list template lists a field of its row's item, such as "item.options")"
+            R"(a list in a list template lists a field of its row's item, such as "item.Options")"
         );
     }
     if (Row.Type == nullptr) {
@@ -455,7 +455,7 @@ core::Result<ListSettings> ReadListSettings(
     const UiListItemKind* Row
 ) {
     const core::Json& List = FieldsOf<UiListComponent>(Entity);
-    core::Result<UiBindSource> From = core::FieldCodec<UiBindSource>::FromJson(List["from"]);
+    core::Result<UiBindSource> From = core::FieldCodec<UiBindSource>::FromJson(List["From"]);
     if (!From) {
         return core::Fail(std::move(From).error());
     }
@@ -466,33 +466,33 @@ core::Result<ListSettings> ReadListSettings(
     }
     ListSettings Settings{
         .From = *std::move(From),
-        .TemplatePaths = {TextOf(List["template"])},
+        .TemplatePaths = {TextOf(List["Template"])},
         .Item = *Item,
-        .Virtual = List["virtual"].AsBool().value_or(false),
+        .Virtual = List["Virtual"].AsBool().value_or(false),
     };
-    for (const core::Json& Other : List["item_templates"].Elements()) {
+    for (const core::Json& Other : List["ItemTemplates"].Elements()) {
         Settings.TemplatePaths.push_back(TextOf(Other));
     }
     if (Settings.TemplatePaths.front().empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "names its item file: \"template\"");
+        return core::Fail(core::ErrorCode::InvalidData, "names its item file: \"Template\"");
     }
     if (std::ranges::contains(Settings.TemplatePaths, std::string())) {
-        return core::Fail(core::ErrorCode::InvalidData, "item_templates are item file paths");
+        return core::Fail(core::ErrorCode::InvalidData, "ItemTemplates are item file paths");
     }
     if (Has<UiTreeComponent>(Entity) && !Settings.Virtual) {
-        return core::Fail(core::ErrorCode::InvalidData, R"(the list of a UiTree is virtual: "virtual": true)");
+        return core::Fail(core::ErrorCode::InvalidData, R"(the list of a UiTree is virtual: "Virtual": true)");
     }
     if (Has<UiTreeComponent>(Entity) && Item->ElementKind != core::FieldKind::Object) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "the items of a UiTree are objects with a whole-number \"depth\""
+            "the items of a UiTree are objects with a whole-number \"Depth\""
         );
     }
     if (Settings.Virtual &&
-        (TextOf(FieldsOf<NodeComponent>(Entity)["overflow_y"]) != "Scroll" || !Has<ScrollPositionComponent>(Entity))) {
+        (TextOf(FieldsOf<NodeComponent>(Entity)["OverflowY"]) != "Scroll" || !Has<ScrollPositionComponent>(Entity))) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            R"(a virtual UiList scrolls: its Node has "overflow_y": "Scroll" and it has a ScrollPosition)"
+            R"(a virtual UiList scrolls: its Node has "OverflowY": "Scroll" and it has a ScrollPosition)"
         );
     }
     return Settings;
@@ -505,12 +505,12 @@ core::Result<void> CheckTemplate(
     bool ListsAllowed
 ) {
     usize Roots = 0;
-    for (const core::Json& Entity : Template["entities"].Elements()) {
+    for (const core::Json& Entity : Template["Entities"].Elements()) {
         Roots += Has<world::ChildOfComponent>(Entity) ? 0u : 1u;
         if (!ListsAllowed && Has<UiListComponent>(Entity)) {
             return core::Fail(core::ErrorCode::Unsupported, "lists nest one level");
         }
-        if (core::Result<void> Bound = CheckEntityBindings(Entity["components"], Rules.Game, &Item); !Bound) {
+        if (core::Result<void> Bound = CheckEntityBindings(Entity["Components"], Rules.Game, &Item); !Bound) {
             return Bound;
         }
     }
@@ -558,7 +558,7 @@ core::Result<core::Json> ReadListTemplate(
     if (core::Result<void> Checked = CheckTemplate(Rules, *Template, Item, ListsAllowed); !Checked) {
         return core::Fail(std::move(Checked).error());
     }
-    for (const core::Json& Entity : (*Template)["entities"].Elements()) {
+    for (const core::Json& Entity : (*Template)["Entities"].Elements()) {
         if (!Has<UiListComponent>(Entity)) {
             continue;
         }
@@ -599,9 +599,9 @@ core::Result<UiListTemplates> ReadListTemplates(
     const std::optional<UiListItemKind>& PreviewItem
 ) {
     UiListTemplates Templates;
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
         const UiListItemKind* Item = PreviewItem.has_value() ? &*PreviewItem : nullptr;
-        core::Result<void> Read = CheckEntityBindings(Entity["components"], Rules.Game, Item);
+        core::Result<void> Read = CheckEntityBindings(Entity["Components"], Rules.Game, Item);
         if (Read && Has<UiListComponent>(Entity)) {
             Read = ReadList(Rules, Entity, Item, Templates);
         }
@@ -626,9 +626,9 @@ core::Result<core::Json> ReadScene(const ScreenRules& Rules, std::string_view Pa
         return core::Fail(std::move(Checked).error());
     }
     core::Json Scene = Screen;
-    Scene["scene_name"] = Screen["screen"];
+    Scene["SceneName"] = Screen["Screen"];
     for (const std::string_view ScreenOnly :
-         {std::string_view("screen"), UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
+         {std::string_view("Screen"), UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
         Scene.Erase(ScreenOnly);
     }
     if (core::Result<void> Resolved = ResolveEntities(Rules, Scene, Path); !Resolved) {
@@ -681,10 +681,10 @@ namespace {
 // By name and by uuid: a parent is named either way.
 std::set<std::string> FindButtons(const core::Json& Screen) {
     std::set<std::string> Buttons;
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
         if (Has<ButtonComponent>(Entity)) {
-            Buttons.insert(TextOf(Entity["name"]));
-            Buttons.insert(TextOf(Entity["uuid"]));
+            Buttons.insert(TextOf(Entity["Name"]));
+            Buttons.insert(TextOf(Entity["Uuid"]));
         }
     }
     Buttons.erase("");
@@ -703,14 +703,14 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
         Styled<TextInputComponent, &UiStyles::FindTextInput>("text input"),
     };
     const std::set<std::string> Buttons = FindButtons(Screen);
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
         for (const StyledComponent& Rule : StyledComponents) {
-            const core::Json* Fields = Entity["components"].Find(Rule.Component);
+            const core::Json* Fields = Entity["Components"].Find(Rule.Component);
             if (Fields == nullptr) {
                 continue;
             }
-            const bool InButton = Buttons.contains(TextOf(FieldsOf<world::ChildOfComponent>(Entity)["parent"]));
-            if (Rule.Component == TextComponent::DescribeType().Name && InButton && !Fields->Contains("style")) {
+            const bool InButton = Buttons.contains(TextOf(FieldsOf<world::ChildOfComponent>(Entity)["Parent"]));
+            if (Rule.Component == TextComponent::DescribeType().Name && InButton && !Fields->Contains("Style")) {
                 continue;
             }
             if (core::Result<void> Checked = CheckStyleName(*Fields, Rule, Styles); !Checked) {
@@ -718,14 +718,14 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
             }
         }
         if (const core::StringId Color =
-                core::StringId::FromText(TextOf(FieldsOf<ImageNodeComponent>(Entity)["color"]));
+                core::StringId::FromText(TextOf(FieldsOf<ImageNodeComponent>(Entity)["Color"]));
             !Color.IsEmpty() && Styles.FindColor(Color) == nullptr) {
             return Refuse(std::format("'ImageNode' color '{}' is not a palette color", Color.GetText()));
         }
         if (const core::StringId Bar =
-                core::StringId::FromText(TextOf(FieldsOf<ScrollPositionComponent>(Entity)["bar"]));
+                core::StringId::FromText(TextOf(FieldsOf<ScrollPositionComponent>(Entity)["Bar"]));
             !Bar.IsEmpty() && Styles.FindScrollBar(Bar) == nullptr) {
-            return Refuse(std::format("'ScrollPosition' bar '{}' is not one of scroll_bar_styles", Bar.GetText()));
+            return Refuse(std::format("'ScrollPosition' bar '{}' is not one of ScrollBarStyles", Bar.GetText()));
         }
         if (core::Result<void> Checked = CheckSliderRange(FieldsOf<SliderComponent>(Entity)); !Checked) {
             return Checked;

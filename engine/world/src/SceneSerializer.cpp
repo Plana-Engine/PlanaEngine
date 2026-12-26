@@ -39,14 +39,14 @@ struct SceneFile {
 };
 
 [[nodiscard]] core::Result<void> CheckSchemaVersion(const core::Json& RootJson) {
-    const core::Json* const Version = RootJson.Find("schema_version");
+    const core::Json* const Version = RootJson.Find("SchemaVersion");
     if (Version != nullptr && Version->IsInteger() && Version->AsI32() == SceneSerializer::CurrentSchemaVersion) {
         return {};
     }
     return core::Fail(
         core::ErrorCode::InvalidData,
         std::format(
-            "scene schema_version must be {} (found {}); convert an older scene with python "
+            "scene SchemaVersion must be {} (found {}); convert an older scene with python "
             "scripts/content/migrate_scenes.py",
             SceneSerializer::CurrentSchemaVersion,
             Version != nullptr ? core::ToCompactJsonText(*Version) : std::string("none")
@@ -55,16 +55,16 @@ struct SceneFile {
 }
 
 void ReadSceneEntry(core::JsonObjectReader& Entry, SceneEntry& Out) {
-    if (Entry.Has("tag")) {
-        Entry.Fail("tag", "is now the Tag component; run scripts/content/migrate_scenes.py on the scene");
+    if (Entry.Has("Tag")) {
+        Entry.Fail("Tag", "is now the Tag component; run scripts/content/migrate_scenes.py on the scene");
         return;
     }
     std::string UuidText;
-    Entry.Read("uuid", UuidText);
-    Entry.Read("name", Out.Name);
-    if (const core::Json* const Components = Entry.Find("components")) {
+    Entry.Read("Uuid", UuidText);
+    Entry.Read("Name", Out.Name);
+    if (const core::Json* const Components = Entry.Find("Components")) {
         if (!Components->IsObject()) {
-            Entry.Fail("components", "must be a JSON object");
+            Entry.Fail("Components", "must be a JSON object");
             return;
         }
         Out.Components = *Components;
@@ -73,11 +73,11 @@ void ReadSceneEntry(core::JsonObjectReader& Entry, SceneEntry& Out) {
     if (Entry.HasError() || Out.Id.IsValid()) {
         return;
     }
-    if (Entry.Has("uuid")) {
-        Entry.Fail("uuid", std::format("'{}' is not a valid uuid", UuidText));
+    if (Entry.Has("Uuid")) {
+        Entry.Fail("Uuid", std::format("'{}' is not a valid uuid", UuidText));
     } else {
         Entry.Fail(
-            "uuid",
+            "Uuid",
             std::format(
                 "is missing: entity '{}' has no uuid, so it needs a name no other entity of the file has",
                 Out.Name
@@ -97,10 +97,10 @@ void ReadSceneEntry(core::JsonObjectReader& Entry, SceneEntry& Out) {
     SceneFile File;
     i32 SchemaVersion = 0;
     core::JsonObjectReader Root(RootJson, "scene");
-    Root.Read("schema_version", SchemaVersion);
-    Root.Read("scene_name", File.SceneName);
-    Root.Read("required_game_module", File.RequiredGameModule);
-    Root.ReadRequiredArray("entities", File.Entities, ReadSceneEntry);
+    Root.Read("SchemaVersion", SchemaVersion);
+    Root.Read("SceneName", File.SceneName);
+    Root.Read("RequiredGameModule", File.RequiredGameModule);
+    Root.ReadRequiredArray("Entities", File.Entities, ReadSceneEntry);
     if (core::Result<void> Read = Root.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -329,7 +329,7 @@ void WarnAboutMissingParents(const World& Loaded) {
 
 [[nodiscard]] std::string PrefabPathOf(const core::Json& Components) {
     const core::Json* const Prefab = Components.Find("Prefab");
-    return Prefab != nullptr ? Prefab->StringOr("path") : std::string{};
+    return Prefab != nullptr ? Prefab->StringOr("Path") : std::string{};
 }
 
 }  // namespace
@@ -366,13 +366,13 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
     }
 
     core::Json Root{
-        {"schema_version", CurrentSchemaVersion},
-        {"scene_name", SourceWorld.GetSceneName()},
+        {"SchemaVersion", CurrentSchemaVersion},
+        {"SceneName", SourceWorld.GetSceneName()},
     };
     if (!SourceWorld.GetRequiredGameModule().empty()) {
-        Root["required_game_module"] = SourceWorld.GetRequiredGameModule();
+        Root["RequiredGameModule"] = SourceWorld.GetRequiredGameModule();
     }
-    Root["entities"] = std::move(EntitiesArray);
+    Root["Entities"] = std::move(EntitiesArray);
     ToFileForm(SourceWorld, Root);
     return Root;
 }
@@ -381,7 +381,7 @@ namespace {
 
 void DropDefaultFieldsOf(const World& SourceWorld, core::Json& Entities) {
     for (core::Json& Entry : Entities.Elements()) {
-        core::Json* const Components = Entry.Find("components");
+        core::Json* const Components = Entry.Find("Components");
         if (Components == nullptr || !Components->IsObject()) {
             continue;
         }
@@ -416,7 +416,7 @@ void DropDefaultFieldsOf(const World& SourceWorld, core::Json& Entities) {
 [[nodiscard]] std::unordered_map<std::string, usize> CountNames(const core::Json& Entities) {
     std::unordered_map<std::string, usize> Counts;
     for (const core::Json& Entry : Entities.Elements()) {
-        if (const std::string Name = Entry.StringOr("name"); !Name.empty()) {
+        if (const std::string Name = Entry.StringOr("Name"); !Name.empty()) {
             ++Counts[Name];
         }
     }
@@ -432,20 +432,20 @@ void DropDefaultFieldsOf(const World& SourceWorld, core::Json& Entities) {
 
 core::Json SceneSerializer::MakeSceneEntry(const World& SourceWorld, EntityId Entity) {
     core::Json Full = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
-    core::Json Components = SceneComponentsOf(SourceWorld, Entity, Full["components"]);
+    core::Json Components = SceneComponentsOf(SourceWorld, Entity, Full["Components"]);
     ClearRuntimeLinks(SourceWorld, Components);
-    Full["components"] = std::move(Components);
+    Full["Components"] = std::move(Components);
     return Full;
 }
 
 void SceneSerializer::DropDefaultFields(const World& ComponentSource, core::Json& Document) {
-    if (core::Json* const Entities = Document.Find("entities")) {
+    if (core::Json* const Entities = Document.Find("Entities")) {
         DropDefaultFieldsOf(ComponentSource, *Entities);
     }
 }
 
 void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
-    core::Json* const Entities = Document.Find("entities");
+    core::Json* const Entities = Document.Find("Entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return;
     }
@@ -454,18 +454,18 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
     const std::unordered_map<std::string, usize> NameCounts = CountNames(*Entities);
     std::unordered_map<std::string, std::string> NameOfUuid;
     for (core::Json& Entry : Entities->Elements()) {
-        const std::string Name = Entry.StringOr("name");
-        const std::string UuidText = Entry.StringOr("uuid");
+        const std::string Name = Entry.StringOr("Name");
+        const std::string UuidText = Entry.StringOr("Uuid");
         if (Name.empty() || NameCounts.at(Name) != 1 || UuidText.empty() || core::Uuid::Parse(Name).has_value()) {
             continue;
         }
         NameOfUuid.emplace(UuidText, Name);
         if (UuidText == ScopedEntityUuid(NamePrefix, Name).ToString()) {
-            Entry.Erase("uuid");
+            Entry.Erase("Uuid");
         }
     }
     for (core::Json& Entry : Entities->Elements()) {
-        core::Json* const Components = Entry.Find("components");
+        core::Json* const Components = Entry.Find("Components");
         if (Components == nullptr) {
             continue;
         }
@@ -484,7 +484,7 @@ core::Result<void> SceneSerializer::ResolveFileNames(
     core::Json& Document,
     std::string_view NamePrefix
 ) {
-    core::Json* const Entities = Document.Find("entities");
+    core::Json* const Entities = Document.Find("Entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return {};
     }
@@ -494,14 +494,14 @@ core::Result<void> SceneSerializer::ResolveFileNames(
         if (!Entry.IsObject()) {
             continue;
         }
-        const std::string Name = Entry.StringOr("name");
+        const std::string Name = Entry.StringOr("Name");
         if (Name.empty() || NameCounts.at(Name) != 1) {
             continue;
         }
-        if (!Entry.Contains("uuid")) {
-            Entry["uuid"] = ScopedEntityUuid(NamePrefix, Name).ToString();
+        if (!Entry.Contains("Uuid")) {
+            Entry["Uuid"] = ScopedEntityUuid(NamePrefix, Name).ToString();
         }
-        if (const std::string* UuidText = Entry["uuid"].AsString(); UuidText != nullptr) {
+        if (const std::string* UuidText = Entry["Uuid"].AsString(); UuidText != nullptr) {
             UuidOfName.emplace(Name, *UuidText);
         }
     }
@@ -510,11 +510,11 @@ core::Result<void> SceneSerializer::ResolveFileNames(
         if (!Entry.IsObject()) {
             continue;
         }
-        core::Json* const Components = Entry.Find("components");
+        core::Json* const Components = Entry.Find("Components");
         if (Components == nullptr) {
             continue;
         }
-        const std::string EntryName = Entry.StringOr("name");
+        const std::string EntryName = Entry.StringOr("Name");
         ForEachEntityLink(
             ComponentSource,
             *Components,
@@ -644,12 +644,12 @@ using EntriesByUuid = std::unordered_map<core::Uuid, const core::Json*, core::Uu
 
 [[nodiscard]] EntriesByUuid IndexEntriesByUuid(const core::Json& SceneJson) {
     EntriesByUuid Index;
-    const core::Json* const Entities = SceneJson.Find("entities");
+    const core::Json* const Entities = SceneJson.Find("Entities");
     if (Entities == nullptr) {
         return Index;
     }
     for (const core::Json& Entry : Entities->Elements()) {
-        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("Uuid"));
             Id.has_value() && Id->IsValid()) {
             Index[*Id] = &Entry;
         }
@@ -679,7 +679,7 @@ using EntriesByUuid = std::unordered_map<core::Uuid, const core::Json*, core::Uu
         const auto* const Live = std::as_const(Target).TryGet<PrefabComponent>(Entity);
         const std::string LivePath = Live != nullptr ? Live->Path.GetPath() : std::string{};
         const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
-        const bool ChangedInFile = PreviousEntry == nullptr || PrefabPathOf((*PreviousEntry)["components"]) != NewPath;
+        const bool ChangedInFile = PreviousEntry == nullptr || PrefabPathOf((*PreviousEntry)["Components"]) != NewPath;
         if (ChangedInFile && LivePath != NewPath) {
             for (const EntityId Member : Target.CollectWithDescendants(Entity)) {
                 Despawned.insert(Target.GetUuid(Member));
@@ -760,14 +760,14 @@ void RemoveComponentsMissingInFile(
     const SceneEntry& Entry,
     const core::Json* PreviousEntry
 ) {
-    if (PreviousEntry == nullptr || PreviousEntry->StringOr("name") != Entry.Name) {
+    if (PreviousEntry == nullptr || PreviousEntry->StringOr("Name") != Entry.Name) {
         if (Entry.Name.empty()) {
             Target.Remove<NameComponent>(Entity);
         } else {
             Target.AddOrReplace<NameComponent>(Entity).Name = Entry.Name;
         }
     }
-    const core::Json* const PreviousComponents = PreviousEntry != nullptr ? PreviousEntry->Find("components") : nullptr;
+    const core::Json* const PreviousComponents = PreviousEntry != nullptr ? PreviousEntry->Find("Components") : nullptr;
     core::Json Changed = PreviousComponents != nullptr
         ? FindChangedComponents(Target, *PreviousComponents, Entry.Components)
         : Entry.Components;

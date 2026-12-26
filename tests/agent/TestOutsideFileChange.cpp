@@ -40,7 +40,7 @@ TEST_CASE("Save As writes the whole scene when its own file can no longer be rea
     SECTION("broken") {
         std::ofstream(Game.FileOf(Yard::YardPath)) << "<<<<<<< HEAD";
     }
-    const core::Result<core::Json> Saved = Game.Try("scene_save", {{"path", RescuePath}});
+    const core::Result<core::Json> Saved = Game.Try("scene_save", {{"Path", RescuePath}});
     INFO(test::WhyFailed(Saved));
     REQUIRE(Saved.has_value());
     REQUIRE(Game.GetEngine().LoadScene(RescuePath));
@@ -53,9 +53,9 @@ TEST_CASE("An entity on screen is saved after its file entry went away", "[agent
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-outside-change");
     Config.EnableHotReload = true;
     REQUIRE(Game.Open(Config));
-    Game.Do("entity_despawn", {{"uuid", Yard::PostUuid}});
+    Game.Do("entity_despawn", {{"Uuid", Yard::PostUuid}});
     core::Json Changed = Yard::MakeYard();
-    Changed["scene_name"] = "yard, changed outside";
+    Changed["SceneName"] = "yard, changed outside";
     Game.Write(Yard::YardPath, Changed);
     REQUIRE(Game.GetEngine().PollHotReload() == 1u);
     Game.Do("scene_save");
@@ -75,8 +75,8 @@ TEST_CASE("A tuning file changed outside keeps the unsaved values of its tuning"
     std::filesystem::create_directories(File.parent_path());
     const auto WriteTuningFile = [&File](f64 QuarterRateDistance) {
         std::ofstream(File) << core::ToCanonicalJsonText({
-            {"schema_version", 1},
-            {"values", {{"lod_quarter_rate_distance_m", QuarterRateDistance}}},
+            {"SchemaVersion", 1},
+            {"Values", {{"LodQuarterRateDistanceM", QuarterRateDistance}}},
         });
     };
     WriteTuningFile(100.0);
@@ -86,12 +86,12 @@ TEST_CASE("A tuning file changed outside keeps the unsaved values of its tuning"
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     agent::EditorCommandRegistry Commands(Engine);
-    const core::Json Patch{{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
+    const core::Json Patch{{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", 77.0}}}};
     REQUIRE(Commands.Invoke("tuning_patch", Patch, agent::EditSource::Human()));
 
     WriteTuningFile(120.0);
     Engine.PollHotReload();
     const core::Json Live = Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
-    CHECK(test::ValueOf(Live["lod_half_rate_distance_m"].AsF64()) == 77.0);
+    CHECK(test::ValueOf(Live["LodHalfRateDistanceM"].AsF64()) == 77.0);
     Engine.Shutdown();
 }

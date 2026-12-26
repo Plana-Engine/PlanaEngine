@@ -141,7 +141,7 @@ TEST_CASE(
         REQUIRE(Renamed.IsValid());
         LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
         Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
-        REQUIRE(Engine.PatchTuning("animation", {{"lod_half_rate_distance_m", 77.0}}));
+        REQUIRE(Engine.PatchTuning("animation", {{"LodHalfRateDistanceM", 77.0}}));
         Engine.SetSimulationPaused(true);
         SavedTick = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.WriteFastRestart(Snapshot));
@@ -155,8 +155,8 @@ TEST_CASE(
     const core::Result<std::vector<std::string>> Dropped = Engine.LoadFastRestart(Snapshot);
     REQUIRE(Dropped);
     REQUIRE(Dropped->size() == 2u);
-    CHECK((*Dropped)[0] == "FastRestartDoor.angle_deg: no such field in this build");
-    CHECK((*Dropped)[1].starts_with("FastRestartDoor.code: "));
+    CHECK((*Dropped)[0] == "FastRestartDoor.AngleDeg: no such field in this build");
+    CHECK((*Dropped)[1].starts_with("FastRestartDoor.Code: "));
 
     const world::World& LiveWorld = Engine.GetWorld();
     const world::EntityId Door = LiveWorld.FindEntityByName("Door");
@@ -171,7 +171,7 @@ TEST_CASE(
     CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
     const core::Json Animation = LiveWorld.TuningToJson("animation", core::FieldFilter::Saved);
-    CHECK(Animation["lod_half_rate_distance_m"] == 77.0);
+    CHECK(Animation["LodHalfRateDistanceM"] == 77.0);
     Engine.Shutdown();
 }
 
@@ -221,7 +221,7 @@ TEST_CASE("Swapped game code that renames a component is in the command list at 
     agent::EditorCommandRegistry Commands(Engine);
     const auto SpawnTakes = [&Commands](std::string_view Component) {
         const agent::EditorCommand* const Spawn = Commands.FindCommand("entity_spawn");
-        return Spawn != nullptr && Spawn->InputSchema["properties"]["components"]["properties"].Contains(Component);
+        return Spawn != nullptr && Spawn->InputSchema["properties"]["Components"]["properties"].Contains(Component);
     };
     REQUIRE(SpawnTakes("FastRestartDoor"));
     const usize TypeCount = Engine.GetWorld().GetRegisteredComponents().size();

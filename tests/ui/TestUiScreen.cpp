@@ -24,20 +24,20 @@ using namespace plana;
 namespace {
 
 constexpr const char* PauseMenu = R"({
-  "schema_version": 5,
-  "screen": "pause_menu",
-  "entities": [
-    {"name": "root", "components": {
-      "Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
-    {"name": "title", "components": {
-      "Node": {"height": "120px"},
-      "Panel": {"style": "panel"},
-      "ChildOf": {"parent": "root"}}},
-    {"name": "body", "components": {
-      "Node": {"flex_grow_factor": 1.0},
-      "Panel": {"style": "button"},
-      "Visibility": {"value": "Visible"},
-      "ChildOf": {"parent": "root"}}}
+  "SchemaVersion": 5,
+  "Screen": "pause_menu",
+  "Entities": [
+    {"Name": "root", "Components": {
+      "Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column"}}},
+    {"Name": "title", "Components": {
+      "Node": {"Height": "120px"},
+      "Panel": {"Style": "panel"},
+      "ChildOf": {"Parent": "root"}}},
+    {"Name": "body", "Components": {
+      "Node": {"FlexGrowFactor": 1.0},
+      "Panel": {"Style": "button"},
+      "Visibility": {"Value": "Visible"},
+      "ChildOf": {"Parent": "root"}}}
   ]
 })";
 
@@ -109,26 +109,26 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
 
     const char* Broken = GENERATE(
         R"([1, 2])",
-        R"({"schema_version": 5, "entities": []})",
-        R"({"schema_version": 5, "screen": "a", "scene_name": "a", "entities": []})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Mesh": {}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {"colour": 1}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Panel": {"style": "panel"}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "BackgroundColor": {}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Panel": {"style": "x"}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {"Node": {}, "Text": {"key": "a"}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [{"components": {"Node": {}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [
-            {"name": "twin", "components": {"Node": {}}},
-            {"name": "twin", "components": {"Node": {}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [
-            {"name": "a", "components": {"Node": {}, "ChildOf": {"parent": "missing"}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [
-            {"name": "a", "components": {"Node": {}, "ChildOf": {"parent": "a"}}}]})",
-        R"({"schema_version": 5, "screen": "a", "entities": [
-            {"uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "components": {"Node": {}}},
-            {"uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "components": {"Node": {}}}]})",
-        R"({"schema_version": 4, "screen": "a", "entities": []})"
+        R"({"SchemaVersion": 5, "Entities": []})",
+        R"({"SchemaVersion": 5, "Screen": "a", "SceneName": "a", "Entities": []})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Name": "a", "Components": {"Node": {}, "Mesh": {}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Name": "a", "Components": {"Node": {"Colour": 1}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Name": "a", "Components": {"Panel": {"Style": "panel"}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Name": "a", "Components": {"Node": {}, "BackgroundColor": {}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Name": "a", "Components": {"Node": {}, "Panel": {"Style": "x"}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Name": "a", "Components": {"Node": {}, "Text": {"Key": "a"}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Components": {"Node": {}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [
+            {"Name": "twin", "Components": {"Node": {}}},
+            {"Name": "twin", "Components": {"Node": {}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [
+            {"Name": "a", "Components": {"Node": {}, "ChildOf": {"Parent": "missing"}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [
+            {"Name": "a", "Components": {"Node": {}, "ChildOf": {"Parent": "a"}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "a", "Entities": [
+            {"Uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "Components": {"Node": {}}},
+            {"Uuid": "6f6b0c64-0000-4000-8000-0000000000aa", "Components": {"Node": {}}}]})",
+        R"({"SchemaVersion": 4, "Screen": "a", "Entities": []})"
     );
     INFO(Broken);
     const char* Path = GENERATE("game://ui/other.ui.json", "game://ui/pause_menu.ui.json");
@@ -150,19 +150,19 @@ TEST_CASE(
     const world::EntityId Title = Test.Find(TitleName);
 
     constexpr const char* Edited = R"({
-      "schema_version": 5,
-      "screen": "pause_menu",
-      "entities": [
-        {"name": "footer", "components": {
-          "Node": {"height": "80px"},
-          "Panel": {"style": "panel"},
-          "ChildOf": {"parent": "root"}}},
-        {"name": "root", "components": {
-          "Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
-        {"name": "title", "components": {
-          "Node": {"height": "200px"},
-          "Panel": {"style": "button_pressed"},
-          "ChildOf": {"parent": "root"}}}
+      "SchemaVersion": 5,
+      "Screen": "pause_menu",
+      "Entities": [
+        {"Name": "footer", "Components": {
+          "Node": {"Height": "80px"},
+          "Panel": {"Style": "panel"},
+          "ChildOf": {"Parent": "root"}}},
+        {"Name": "root", "Components": {
+          "Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column"}}},
+        {"Name": "title", "Components": {
+          "Node": {"Height": "200px"},
+          "Panel": {"Style": "button_pressed"},
+          "ChildOf": {"Parent": "root"}}}
       ]
     })";
     REQUIRE(Test.Ui.LoadScreen("game://ui/pause_menu.ui.json", ParseScreen(Edited)));
@@ -176,7 +176,7 @@ TEST_CASE(
     CHECK(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Title).PositionPixels.y == 80.0f);
 
     constexpr const char* Other =
-        R"({"schema_version": 5, "screen": "hud", "entities": [{"name": "root", "components": {"Node": {}}}]})";
+        R"({"SchemaVersion": 5, "Screen": "hud", "Entities": [{"Name": "root", "Components": {"Node": {}}}]})";
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", ParseScreen(Other)));
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 1u);
     CHECK_FALSE(Test.Find("title").IsValid());
@@ -219,14 +219,14 @@ TEST_CASE(
     REQUIRE(Title.IsValid());
 
     std::string Red = PauseMenu;
-    Red.replace(Red.find(R"("style": "panel")"), 16, R"("style": "button_pressed")");
+    Red.replace(Red.find(R"("Style": "panel")"), 16, R"("Style": "button_pressed")");
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", Red));
     REQUIRE(Engine.StepFrame());
     CHECK(Ui.GetWorld().FindEntityByUuid(TitleId) == Title);
     CHECK(Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
 
     std::string Broken = Red;
-    Broken.replace(Broken.find(R"("Node": {"height")"), 6, R"("Mesh")");
+    Broken.replace(Broken.find(R"("Node": {"Height")"), 6, R"("Mesh")");
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", Broken));
     REQUIRE(Engine.StepFrame());
     CHECK(Ui.GetWorld().GetAliveEntityCount() == 3u);
@@ -237,14 +237,14 @@ TEST_CASE(
     };
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://ui/default_styles.json",
-        R"({"palette": {"red": [1, 0, 0, 1]}, "panel_styles": {"panel": {"background_color": "red"},
-            "button": {"background_color": "red"}, "button_pressed": {"background_color": "red"}}})"
+        R"({"Palette": {"red": [1, 0, 0, 1]}, "PanelStyles": {"panel": {"BackgroundColor": "red"},
+            "button": {"BackgroundColor": "red"}, "button_pressed": {"BackgroundColor": "red"}}})"
     ));
     REQUIRE(Engine.StepFrame());
     CHECK(PanelColor() == core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://ui/default_styles.json",
-        R"({"palette": {"blue": [0, 0, 1, 1]}, "panel_styles": {"panel": {"background_color": "blue"}}})"
+        R"({"Palette": {"blue": [0, 0, 1, 1]}, "PanelStyles": {"panel": {"BackgroundColor": "blue"}}})"
     ));
     REQUIRE(Engine.StepFrame());
     CHECK(PanelColor() == core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
@@ -270,17 +270,17 @@ TEST_CASE("Runtime and Editor UiWorlds share the same screen loader and refuse e
     ScreenTestWorld RuntimeUi;
     RuntimeUi.Ui.SetGameWorld(&Game);
     CHECK(RuntimeUi.Ui.GetPurpose() == ui::UiPurpose::Runtime);
-    CHECK(RuntimeUi.Ui.Inspect()["purpose"] == "runtime");
+    CHECK(RuntimeUi.Ui.Inspect()["Purpose"] == "runtime");
     RuntimeUi.Ui.ClearScreens();
     CHECK(RuntimeUi.Ui.GetOpenScreens().empty());
     CHECK_FALSE(RuntimeUi.Ui.OpenScreen("engine://editor/ui/shell.ui.json", ParseScreen(PauseMenu)));
     constexpr const char* EditorRowList = R"({
-      "schema_version": 5,
-      "screen": "bad_list",
-      "entities": [
-        {"uuid": "6f6b0c64-0000-4000-8000-000000000010", "name": "rows", "components": {
-          "Node": {"width": "100%", "height": "100%"},
-          "UiList": {"from": "PurposeList.items", "template": "engine://editor/ui/entity_row.ui.json"}}}
+      "SchemaVersion": 5,
+      "Screen": "bad_list",
+      "Entities": [
+        {"Uuid": "6f6b0c64-0000-4000-8000-000000000010", "Name": "rows", "Components": {
+          "Node": {"Width": "100%", "Height": "100%"},
+          "UiList": {"From": "PurposeList.Items", "Template": "engine://editor/ui/entity_row.ui.json"}}}
       ]
     })";
     CHECK_FALSE(RuntimeUi.Ui.OpenScreen("game://ui/bad_list.ui.json", ParseScreen(EditorRowList)));
@@ -303,16 +303,16 @@ TEST_CASE("Runtime and Editor UiWorlds share the same screen loader and refuse e
     REQUIRE(EditorUi.LoadStyles());
     EditorUi.SetGameWorld(&Game);
     CHECK(EditorUi.GetPurpose() == ui::UiPurpose::Editor);
-    CHECK(EditorUi.Inspect()["purpose"] == "editor");
+    CHECK(EditorUi.Inspect()["Purpose"] == "editor");
     CHECK_FALSE(EditorUi.OpenScreen("game://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
     CHECK_FALSE(EditorUi.OpenScreen("engine://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
     constexpr const char* RuntimeRowList = R"({
-      "schema_version": 5,
-      "screen": "bad_editor_list",
-      "entities": [
-        {"uuid": "6f6b0c64-0000-4000-8000-000000000011", "name": "rows", "components": {
-          "Node": {"width": "100%", "height": "100%"},
-          "UiList": {"from": "PurposeList.items", "template": "game://ui/row.ui.json"}}}
+      "SchemaVersion": 5,
+      "Screen": "bad_editor_list",
+      "Entities": [
+        {"Uuid": "6f6b0c64-0000-4000-8000-000000000011", "Name": "rows", "Components": {
+          "Node": {"Width": "100%", "Height": "100%"},
+          "UiList": {"From": "PurposeList.Items", "Template": "game://ui/row.ui.json"}}}
       ]
     })";
     CHECK_FALSE(EditorUi.OpenScreen("engine://editor/ui/list.ui.json", ParseScreen(RuntimeRowList)));

@@ -1,205 +1,205 @@
 {
-  "schema_version": 5,
-  "cancel_action": "showcase.quit",
-  "input_mode": "menu",
-  "screen": "menu",
-  "entities": [
+  "SchemaVersion": 5,
+  "CancelAction": "showcase.quit",
+  "InputMode": "menu",
+  "Screen": "menu",
+  "Entities": [
     {
-      "name": "menu",
-      "components": {
+      "Name": "menu",
+      "Components": {
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "yellow"
+          "Style": "yellow"
         }
       }
     },
     {
-      "name": "slab",
-      "components": {
+      "Name": "slab",
+      "Components": {
         "ChildOf": {
-          "parent": "menu"
+          "Parent": "menu"
         },
         "Node": {
-          "height": "1800px",
-          "left": "1010px",
-          "position_type": "Absolute",
-          "top": "-300px",
-          "width": "1500px"
+          "Height": "1800px",
+          "Left": "1010px",
+          "PositionType": "Absolute",
+          "Top": "-300px",
+          "Width": "1500px"
         },
         "Panel": {
-          "style": "ivory"
+          "Style": "ivory"
         },
         "UiTransform": {
-          "rotation": 12
+          "Rotation": 12
         }
       }
     },
     {
-      "name": "cover",
-      "components": {
+      "Name": "cover",
+      "Components": {
         "ChildOf": {
-          "parent": "menu"
+          "Parent": "menu"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/items/compass.png"
+          "Image": "game://ui/ui_showcase/items/compass.png"
         },
         "Node": {
-          "height": "860px",
-          "left": "1060px",
-          "position_type": "Absolute",
-          "top": "150px",
-          "width": "860px"
+          "Height": "860px",
+          "Left": "1060px",
+          "PositionType": "Absolute",
+          "Top": "150px",
+          "Width": "860px"
         },
         "UiClip": {
-          "keys": [
+          "Keys": [
             {
-              "easing": "EaseOut",
-              "opacity": 0.0,
-              "scale": [0.6, 0.6],
-              "time_sec": 0
+              "Easing": "EaseOut",
+              "Opacity": 0.0,
+              "Scale": [0.6, 0.6],
+              "TimeSec": 0
             },
             {
-              "easing": "EaseOut",
-              "opacity": 0.0,
-              "scale": [0.6, 0.6],
-              "time_sec": 0.1
+              "Easing": "EaseOut",
+              "Opacity": 0.0,
+              "Scale": [0.6, 0.6],
+              "TimeSec": 0.1
             },
             {
-              "easing": "EaseInOut",
-              "scale": [1.06, 1.06],
-              "time_sec": 0.28
+              "Easing": "EaseInOut",
+              "Scale": [1.06, 1.06],
+              "TimeSec": 0.28
             },
             {
-              "time_sec": 0.4
+              "TimeSec": 0.4
             }
           ]
         },
         "UiTransform": {
-          "rotation": 14
+          "Rotation": 14
         }
       }
     },
     {
-      "name": "title",
-      "components": {
+      "Name": "title",
+      "Components": {
         "ChildOf": {
-          "parent": "menu"
+          "Parent": "menu"
         },
         "Node": {
-          "left": "1000px",
-          "position_type": "Absolute",
-          "top": "-20px"
+          "Left": "1000px",
+          "PositionType": "Absolute",
+          "Top": "-20px"
         },
         "Text": {
-          "key": "menu.title",
-          "style": "poster_giant"
+          "Key": "menu.title",
+          "Style": "poster_giant"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiClip": {
-          "keys": [
+          "Keys": [
             {
-              "easing": "EaseOut",
-              "opacity": 0.0,
-              "time_sec": 0,
-              "translation_pixels": [300, 0]
+              "Easing": "EaseOut",
+              "Opacity": 0.0,
+              "TimeSec": 0,
+              "TranslationPixels": [300, 0]
             },
             {
-              "easing": "EaseOut",
-              "opacity": 0.0,
-              "time_sec": 0.05,
-              "translation_pixels": [300, 0]
+              "Easing": "EaseOut",
+              "Opacity": 0.0,
+              "TimeSec": 0.05,
+              "TranslationPixels": [300, 0]
             },
             {
-              "time_sec": 0.39999999999999997
+              "TimeSec": 0.39999999999999997
             }
           ]
         },
         "UiTransform": {
-          "rotation": -8
+          "Rotation": -8
         }
       }
     },
     {
-      "name": "pages",
-      "components": {
+      "Name": "pages",
+      "Components": {
         "ChildOf": {
-          "parent": "menu"
+          "Parent": "menu"
         },
         "Node": {
-          "flex_direction": "Column",
-          "left": "-40px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "980px"
+          "FlexDirection": "Column",
+          "Left": "-40px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "980px"
         },
         "UiClip": {
-          "keys": [
+          "Keys": [
             {
-              "easing": "EaseOut",
-              "opacity": 0.0,
-              "time_sec": 0,
-              "translation_pixels": [-260, 0]
+              "Easing": "EaseOut",
+              "Opacity": 0.0,
+              "TimeSec": 0,
+              "TranslationPixels": [-260, 0]
             },
             {
-              "time_sec": 0.35
+              "TimeSec": 0.35
             }
           ]
         },
         "UiList": {
-          "from": "UiPages.pages",
-          "template": "game://ui/ui_showcase/page_row.ui.json"
+          "From": "UiPages.Pages",
+          "Template": "game://ui/ui_showcase/page_row.ui.json"
         },
         "UiTransform": {
-          "rotation": -4
+          "Rotation": -4
         }
       }
     },
     {
-      "name": "note",
-      "components": {
+      "Name": "note",
+      "Components": {
         "ChildOf": {
-          "parent": "menu"
+          "Parent": "menu"
         },
         "Node": {
-          "height": "150px",
-          "left": "1130px",
-          "padding_bottom": "30px",
-          "padding_left": "48px",
-          "padding_right": "48px",
-          "padding_top": "30px",
-          "position_type": "Absolute",
-          "top": "890px",
-          "width": "840px"
+          "Height": "150px",
+          "Left": "1130px",
+          "Padding.Bottom": "30px",
+          "Padding.Left": "48px",
+          "Padding.Right": "48px",
+          "Padding.Top": "30px",
+          "PositionType": "Absolute",
+          "Top": "890px",
+          "Width": "840px"
         },
         "Panel": {
-          "style": "black"
+          "Style": "black"
         },
         "UiTransform": {
-          "rotation": -4
+          "Rotation": -4
         }
       }
     },
     {
-      "name": "note_text",
-      "components": {
+      "Name": "note_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "note"
+          "Parent": "note"
         },
         "Text": {
-          "key": "menu.note_text",
-          "style": "poster_body"
+          "Key": "menu.note_text",
+          "Style": "poster_body"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     }

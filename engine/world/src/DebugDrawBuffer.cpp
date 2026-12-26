@@ -267,9 +267,9 @@ void DebugDrawBuffer::Clear() noexcept {
 
 core::Json DebugDrawBuffer::Inspect() const {
     return core::Json{
-        {"subsystem", "plana::world::DebugDrawBuffer"},
-        {"active_line_count", Lines.size()},
-        {"total_lines_submitted", TotalLinesSubmitted},
+        {"Subsystem", "plana::world::DebugDrawBuffer"},
+        {"ActiveLineCount", Lines.size()},
+        {"TotalLinesSubmitted", TotalLinesSubmitted},
     };
 }
 

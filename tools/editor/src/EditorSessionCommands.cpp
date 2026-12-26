@@ -18,7 +18,7 @@ namespace plana::editor {
 namespace {
 
 [[nodiscard]] world::EntityId FindEntityOf(const world::World& World, const core::Json& Answer) {
-    return World.FindEntityByUuid(core::Uuid::Parse(Answer.StringOr("uuid")).value_or(core::Uuid{}));
+    return World.FindEntityByUuid(core::Uuid::Parse(Answer.StringOr("Uuid")).value_or(core::Uuid{}));
 }
 
 }  // namespace
@@ -30,7 +30,7 @@ void EditorSession::ImplState::ShowFailure(const core::Result<void>& Done) {
 }
 
 void EditorSession::ImplState::SetPaused(bool Paused) {
-    Editor.RunAsPerson("sim_set_paused", {{"paused", Paused}});
+    Editor.RunAsPerson("sim_set_paused", {{"Paused", Paused}});
 }
 
 bool EditorSession::ImplState::CanStop() const {
@@ -60,7 +60,7 @@ void EditorSession::ImplState::ReturnToEditing() {
     Editor.Selection.Clear();
     Outliner.SelectFirstEntity(false);
     Editor.StatusBanner = Editor.Translate(Editing ? "editor.status.preview_ended" : "editor.status.stopped");
-    if (const core::Json* const Skipped = Stopped->Find("skipped_edit_entities");
+    if (const core::Json* const Skipped = Stopped->Find("SkippedEditEntities");
         Skipped != nullptr && !Skipped->IsEmpty()) {
         Editor.StatusBanner += "; " + Editor.Translate("editor.status.restore_skipped", {{"count", Skipped->Size()}});
     }
@@ -92,7 +92,7 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
         });
         Next = (Found != PlaySpeedSteps.rend()) ? *Found : PlaySpeedSteps.front();
     }
-    Editor.RunAsPerson("sim_set_speed", {{"speed", Next}});
+    Editor.RunAsPerson("sim_set_speed", {{"Speed", Next}});
 }
 
 void EditorSession::ImplState::PauseIfEditorStart() {
@@ -381,8 +381,8 @@ void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::s
     if (!Done) {
         return;
     }
-    Editor.StatusBanner = std::format("{}: {}", Editor.Translate(Label), Done->StringOr("summary"));
-    for (const core::Json& Problem : (*Done)["problems"].Elements()) {
+    Editor.StatusBanner = std::format("{}: {}", Editor.Translate(Label), Done->StringOr("Summary"));
+    for (const core::Json& Problem : (*Done)["Problems"].Elements()) {
         Editor.StatusBanner += std::format("; {}", *Problem.AsString());
     }
 }
@@ -401,7 +401,7 @@ std::vector<core::Json> EditorSession::ImplState::EditEachSelected(std::string_v
     }
     std::vector<core::Json> Done;
     for (const core::Uuid& Id : Ids) {
-        if (core::Result<core::Json> Edited = Editor.InvokeAsPerson(CommandName, {{"uuid", Id.ToString()}})) {
+        if (core::Result<core::Json> Edited = Editor.InvokeAsPerson(CommandName, {{"Uuid", Id.ToString()}})) {
             Done.push_back(std::move(*Edited));
         }
     }
@@ -421,17 +421,17 @@ void EditorSession::ImplState::DuplicateSelected() {
         Editor.Selection.Add(FindEntityOf(Editor.RuntimePtr->GetWorld(), Copy));
     }
     Editor.StatusBanner = Copies.size() == 1u
-        ? Editor.Translate("editor.status.duplicated", {{"name", Copies.front().StringOr("name")}})
+        ? Editor.Translate("editor.status.duplicated", {{"name", Copies.front().StringOr("Name")}})
         : Editor.Translate("editor.status.duplicated_several", {{"count", Copies.size()}});
 }
 
 void EditorSession::ImplState::CreateEntity(std::string_view Name, std::string_view Primitive, core::Json Components) {
     const core::WorldPosition64 Point =
         FindViewportPoint(*Editor.RuntimePtr, 0.0f, 0.0f).value_or(core::WorldPosition64{0.0, 0.0, 0.0});
-    Components["Transform"] = core::Json{{"position", {Point.X, Point.Y, Point.Z}}};
-    core::Json Params{{"name", Name}, {"components", std::move(Components)}};
+    Components["Transform"] = core::Json{{"Position", {Point.X, Point.Y, Point.Z}}};
+    core::Json Params{{"Name", Name}, {"Components", std::move(Components)}};
     if (!Primitive.empty()) {
-        Params["primitive"] = Primitive;
+        Params["Primitive"] = Primitive;
     }
     if (const core::Result<core::Json> Spawned = Editor.InvokeAsPerson("entity_spawn", Params)) {
         Editor.Selection.Set(FindEntityOf(Editor.RuntimePtr->GetWorld(), *Spawned));
@@ -447,7 +447,7 @@ void EditorSession::ImplState::DeleteSelected() {
     }
     usize Count = 0;
     for (const core::Json& One : Removed) {
-        Count += One["despawned_uuids"].Size();
+        Count += One["DespawnedUuids"].Size();
     }
     Editor.Selection.ForgetDead(Editor.RuntimePtr->GetWorld());
     Outliner.SelectFirstEntity(false);

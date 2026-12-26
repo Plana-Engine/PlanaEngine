@@ -38,20 +38,20 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
     REQUIRE(Sidecar.Materials.size() >= 3u);
     CHECK(Sidecar.Materials[0].Match == "*");
     CHECK_FALSE(Sidecar.Materials[0].Name.has_value());
-    CHECK(Sidecar.Materials[0].LookFields == core::Json{{"shading_model", "Toon"}});
+    CHECK(Sidecar.Materials[0].LookFields == core::Json{{"ShadingModel", "Toon"}});
     CHECK(Sidecar.Materials[1].Match == "Kit_Face_SKIN");
     CHECK(Sidecar.Materials[1].TextureFiles.at(asset::MaterialTextureSlot::FaceSdf) == "face_sdf.png");
     CHECK(Sidecar.Materials[1].TextureFiles.size() == 1u);
-    CHECK(Sidecar.Materials[1].LookFields == core::Json{{"face_feature_map", true}, {"role", "Face"}});
+    CHECK(Sidecar.Materials[1].LookFields == core::Json{{"FaceFeatureMap", true}, {"Role", "Face"}});
     REQUIRE(Sidecar.Materials.size() >= 7u);
     CHECK(Sidecar.Materials[6].Match == "Kit_Tops_CLOTH");
     CHECK(Sidecar.Materials[6].TextureFiles.at(asset::MaterialTextureSlot::ToonControl) == "toon_control_cloth.png");
-    CHECK(Sidecar.Materials[6].LookFields["fabric_sheen"] == true);
+    CHECK(Sidecar.Materials[6].LookFields["FabricSheen"] == true);
 
     SECTION("name rules, PMX summaries and absent keys") {
         const core::Result<cooker::CookSidecar> ParsedPmx = cooker::ParseCookSidecar(
-            R"({"materials": [{"name": "Body", "ramp": "r.png", "matcap": "m.png", "outline": false}],
-                "mmd": {"bones": 3}})"
+            R"({"Materials": [{"Name": "Body", "Ramp": "r.png", "MatCap": "m.png", "Outline": false}],
+                "Mmd": {"Bones": 3}})"
         );
         REQUIRE(ParsedPmx);
         const cooker::CookSidecar& Pmx = *ParsedPmx;
@@ -61,16 +61,16 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(Pmx.Materials[0].Match == "*");
         CHECK(Pmx.Materials[0].TextureFiles.at(asset::MaterialTextureSlot::Ramp) == "r.png");
         CHECK(Pmx.Materials[0].TextureFiles.at(asset::MaterialTextureSlot::MatCap) == "m.png");
-        CHECK(Pmx.Materials[0].LookFields == core::Json{{"outline", false}});
+        CHECK(Pmx.Materials[0].LookFields == core::Json{{"Outline", false}});
 
         const core::Result<cooker::CookSidecar> ParsedDetail = cooker::ParseCookSidecar(
-            R"({"materials": [{"match": "Tile", "detail_normal": "tile_detail.png", "detail_uv_scale": 4}]})"
+            R"({"Materials": [{"Match": "Tile", "DetailNormal": "tile_detail.png", "DetailUvScale": 4}]})"
         );
         REQUIRE(ParsedDetail);
         const cooker::CookSidecar& Detail = *ParsedDetail;
         REQUIRE(Detail.Materials.size() == 1u);
         CHECK(Detail.Materials[0].TextureFiles.at(asset::MaterialTextureSlot::DetailNormal) == "tile_detail.png");
-        CHECK(Detail.Materials[0].LookFields == core::Json{{"detail_uv_scale", 4}});
+        CHECK(Detail.Materials[0].LookFields == core::Json{{"DetailUvScale", 4}});
 
         const core::Result<cooker::CookSidecar> Empty = cooker::ParseCookSidecar("{}");
         REQUIRE(Empty);
@@ -79,43 +79,42 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
 
     SECTION("humanoid bones name the model's own joints") {
         const core::Result<cooker::CookSidecar> Bones =
-            cooker::ParseCookSidecar(R"({"humanoid_bones": {"leftHand": "Paw_L", "jaw": ""}})");
+            cooker::ParseCookSidecar(R"({"HumanoidBones": {"leftHand": "Paw_L", "jaw": ""}})");
         REQUIRE(Bones);
         REQUIRE(Bones->HumanoidBones.size() == 2u);
-        CHECK(SidecarError(R"({"humanoid_bones": {"tail": "Tail"}})").find("humanoid_bones.tail") != std::string::npos);
+        CHECK(SidecarError(R"({"HumanoidBones": {"tail": "Tail"}})").find("HumanoidBones.tail") != std::string::npos);
         CHECK(
-            SidecarError(R"({"humanoid_bones": {"leftHand": "Paw", "rightHand": "Paw"}})").find("another bone") !=
+            SidecarError(R"({"HumanoidBones": {"leftHand": "Paw", "rightHand": "Paw"}})").find("another bone") !=
             std::string::npos
         );
-        CHECK(SidecarError(R"({"humanoid_bones": {"leftHand": 3}})").find("leftHand") != std::string::npos);
+        CHECK(SidecarError(R"({"HumanoidBones": {"leftHand": 3}})").find("leftHand") != std::string::npos);
     }
 
     SECTION("the arm spread is an angle") {
-        const core::Result<cooker::CookSidecar> Spread = cooker::ParseCookSidecar(R"({"arm_spread_deg": 8})");
+        const core::Result<cooker::CookSidecar> Spread = cooker::ParseCookSidecar(R"({"ArmSpreadDeg": 8})");
         REQUIRE(Spread);
         CHECK(Spread->ArmSpreadDeg == 8.0f);
-        CHECK(SidecarError(R"({"arm_spread_deg": "wide"})").find("arm_spread_deg") != std::string::npos);
+        CHECK(SidecarError(R"({"ArmSpreadDeg": "wide"})").find("ArmSpreadDeg") != std::string::npos);
     }
 
     SECTION("malformed sidecars name the bad key") {
         CHECK(SidecarError("{").find("not valid JSON") != std::string::npos);
         CHECK(SidecarError("[]").find("must be an object") != std::string::npos);
-        CHECK(SidecarError(R"({"outline_normals": 1})").find("outline_normals") != std::string::npos);
-        CHECK(SidecarError(R"({"materials": {}})").find("materials") != std::string::npos);
-        CHECK(SidecarError(R"({"materials": [3]})").find("materials[0]") != std::string::npos);
-        CHECK(SidecarError(R"({"materials": [{"name": 3}]})").find("name") != std::string::npos);
+        CHECK(SidecarError(R"({"OutlineNormals": 1})").find("OutlineNormals") != std::string::npos);
+        CHECK(SidecarError(R"({"Materials": {}})").find("Materials") != std::string::npos);
+        CHECK(SidecarError(R"({"Materials": [3]})").find("Materials[0]") != std::string::npos);
+        CHECK(SidecarError(R"({"Materials": [{"Name": 3}]})").find("Name") != std::string::npos);
         CHECK(
-            SidecarError(R"({"materials": [{"name": "A", "match": "B"}]})").find("together with name") !=
+            SidecarError(R"({"Materials": [{"Name": "A", "Match": "B"}]})").find("together with name") !=
             std::string::npos
         );
-        CHECK(SidecarError(R"({"materials": [{"ramp": ["a.png"]}]})").find("ramp") != std::string::npos);
-        CHECK(SidecarError(R"({"materials": [{"colour": "red"}]})").find("colour") != std::string::npos);
-        CHECK(SidecarError(R"({"materials": [{}, {"role": "Tail"}]})").find("materials[1].role") != std::string::npos);
+        CHECK(SidecarError(R"({"Materials": [{"Ramp": ["a.png"]}]})").find("Ramp") != std::string::npos);
+        CHECK(SidecarError(R"({"Materials": [{"Colour": "red"}]})").find("Colour") != std::string::npos);
+        CHECK(SidecarError(R"({"Materials": [{}, {"Role": "Tail"}]})").find("Materials[1].Role") != std::string::npos);
         CHECK(
-            SidecarError(R"({"materials": [{"toon_params": [1, 2, 3, 4, 5]}]})").find("toon_params") !=
-            std::string::npos
+            SidecarError(R"({"Materials": [{"ToonParams": [1, 2, 3, 4, 5]}]})").find("ToonParams") != std::string::npos
         );
-        CHECK(SidecarError(R"({"textures": []})").find("textures") != std::string::npos);
+        CHECK(SidecarError(R"({"Textures": []})").find("Textures") != std::string::npos);
     }
 }
 #endif

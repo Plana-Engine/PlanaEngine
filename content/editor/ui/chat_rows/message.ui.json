@@ -1,65 +1,65 @@
 {
-  "schema_version": 5,
-  "screen": "editor_chat_message",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_chat_message",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_shrink_factor": 0,
-          "padding_bottom": "2px",
-          "padding_top": "6px",
-          "width": "100%"
+          "FlexDirection": "Column",
+          "FlexShrinkFactor": 0,
+          "Padding.Bottom": "2px",
+          "Padding.Top": "6px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "speaker",
-      "components": {
+      "Name": "speaker",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "Key": "editor.text",
+          "Style": "editor_body"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.title",
-              "to": "Text.args.text"
+              "From": "item.Title",
+              "To": "Text.Args.text"
             },
             {
-              "from": "item.style",
-              "to": "Text.style"
+              "From": "item.Style",
+              "To": "Text.Style"
             }
           ]
         }
       }
     },
     {
-      "name": "text",
-      "components": {
+      "Name": "text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "Key": "editor.text",
+          "Style": "editor_body"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.text",
-              "to": "Text.args.text"
+              "From": "item.Text",
+              "To": "Text.Args.text"
             }
           ]
         }

@@ -19,9 +19,9 @@ using namespace plana;
     REQUIRE(LiveWorld.ApplyEntityComponentsJson(
         Ball,
         core::Json{
-            {"Transform", {{"position", {0.0, 2.0, 0.0}}}},
-            {"RigidBody", {{"gravity_factor", 0.0}, {"linear_damping_per_sec", 0.0}}},
-            {"Collider", {{"shape", "Sphere"}, {"radius_m", 0.25}}},
+            {"Transform", {{"Position", {0.0, 2.0, 0.0}}}},
+            {"RigidBody", {{"GravityFactor", 0.0}, {"LinearDampingPerSec", 0.0}}},
+            {"Collider", {{"Shape", "Sphere"}, {"RadiusM", 0.25}}},
         },
         core::FieldFilter::All
     ));
@@ -44,7 +44,7 @@ TEST_CASE("An edit moves a body physics moves, where a bare component write is u
     // Writing the component alone leaves the physics body where it was, and the next tick puts the Transform back.
     REQUIRE(Engine.GetWorld().ApplyEntityComponentsJson(
         Ball,
-        core::Json{{"Transform", {{"position", {4.0, 2.0, 0.0}}}}},
+        core::Json{{"Transform", {{"Position", {4.0, 2.0, 0.0}}}}},
         core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrames(1) == 1u);
@@ -52,7 +52,7 @@ TEST_CASE("An edit moves a body physics moves, where a bare component write is u
 
     REQUIRE(Engine.EditEntityComponents(
         Ball,
-        core::Json{{"Transform", {{"position", {4.0, 2.0, 0.0}}}}},
+        core::Json{{"Transform", {{"Position", {4.0, 2.0, 0.0}}}}},
         core::FieldFilter::Editable
     ));
     CHECK(Engine.GetWorld().Get<world::GlobalTransformComponent>(Ball).Position.X == Catch::Approx(4.0));
@@ -68,17 +68,17 @@ TEST_CASE("An edit with a bad value changes nothing", "[runtime][edit]") {
 
     CHECK_FALSE(Engine.EditEntityComponents(
         Ball,
-        core::Json{{"Transform", {{"position", "far away"}}}},
+        core::Json{{"Transform", {{"Position", "far away"}}}},
         core::FieldFilter::Editable
     ));
     CHECK_FALSE(Engine.EditEntityComponents(
         Ball,
-        core::Json{{"Transform", {{"no_such_field", 1.0}}}},
+        core::Json{{"Transform", {{"NoSuchField", 1.0}}}},
         core::FieldFilter::Editable
     ));
     CHECK_FALSE(Engine.EditEntityComponents(
         Ball,
-        core::Json{{"RigidBodyRuntime", {{"has_body", false}}}},
+        core::Json{{"RigidBodyRuntime", {{"HasBody", false}}}},
         core::FieldFilter::Editable
     ));
     REQUIRE(Engine.StepFrames(1) == 1u);

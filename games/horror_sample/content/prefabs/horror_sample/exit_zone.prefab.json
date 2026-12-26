@@ -1,17 +1,17 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "exit_zone",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "exit_zone",
+  "Entities": [
     {
-      "name": "ExitZone",
-      "components": {
+      "Name": "ExitZone",
+      "Components": {
         "ExitZone": {},
         "Sensor": {},
         "Transform": {},
         "Collider": {
-          "half_extents_m": [1.8, 1.5, 2.8],
-          "surface": "Concrete"
+          "HalfExtentsM": [1.8, 1.5, 2.8],
+          "Surface": "Concrete"
         }
       }
     }

@@ -46,9 +46,9 @@ public:
     [[nodiscard]] plana::core::Json Run(std::string_view Path, plana::u32 Runs = 1u) {
         plana::agent::EditorCommandRegistry Commands(Engine);
         plana::agent::AgentDispatcher Dispatcher(Commands, "test");
-        plana::core::Json Params{{"path", Path}};
+        plana::core::Json Params{{"Path", Path}};
         if (Runs != 1u) {
-            Params["runs"] = Runs;
+            Params["Runs"] = Runs;
         }
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -71,10 +71,10 @@ public:
 
 [[nodiscard]] plana::core::Json PlayerCrouchedCheck(bool Crouched) {
     return {
-        {"tool", "world_query"},
-        {"params", {{"name", "PlayerMannequin"}}},
-        {"path", "/entities/0/components/CharacterControllerRuntime/using_crouch_shape"},
-        {"equals", Crouched},
+        {"Tool", "world_query"},
+        {"Params", {{"Name", "PlayerMannequin"}}},
+        {"Path", "/Entities/0/Components/CharacterControllerRuntime/UsingCrouchShape"},
+        {"Equals", Crouched},
     };
 }
 
@@ -90,20 +90,20 @@ TEST_CASE("playtest_run: the Third Person Sample scenario hops onto the higher b
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
     const core::Json& Report = Response["result"];
-    CHECK(Report["passed"] == true);
-    CHECK_FALSE(Report.Contains("failure"));
-    CHECK(Report["scenario"] == "game://playtests/jump_blocks.playtest.json");
-    REQUIRE(Report["steps"].Size() == 4u);
-    for (const core::Json& Step : Report["steps"].Elements()) {
-        CHECK(Step["ok"] == true);
+    CHECK(Report["Passed"] == true);
+    CHECK_FALSE(Report.Contains("Failure"));
+    CHECK(Report["Scenario"] == "game://playtests/jump_blocks.playtest.json");
+    REQUIRE(Report["Steps"].Size() == 4u);
+    for (const core::Json& Step : Report["Steps"].Elements()) {
+        CHECK(Step["Ok"] == true);
     }
-    CHECK(Report["steps"][2]["do"] == "MoveTo");
-    CHECK(Report["goal"][0]["actual"] == true);
-    CHECK(plana::test::ValueOf(Report["sim_sec"].AsF64()) > 1.0);
-    CHECK(Report.Contains("frame_budget"));
-    CHECK(plana::test::ValueOf(Report["frame_budget"]["target_frame_ms"].AsF64()) > 0.0);
-    CHECK(plana::test::ValueOf(Report["frame_budget"]["tick_budget_ms"].AsF64()) > 0.0);
-    CHECK(Report.Contains("performance"));
+    CHECK(Report["Steps"][2]["Do"] == "MoveTo");
+    CHECK(Report["Goal"][0]["Actual"] == true);
+    CHECK(plana::test::ValueOf(Report["SimSec"].AsF64()) > 1.0);
+    CHECK(Report.Contains("FrameBudget"));
+    CHECK(plana::test::ValueOf(Report["FrameBudget"]["TargetFrameMs"].AsF64()) > 0.0);
+    CHECK(plana::test::ValueOf(Report["FrameBudget"]["TickBudgetMs"].AsF64()) > 0.0);
+    CHECK(Report.Contains("Performance"));
 }
 
 TEST_CASE("playtest_run: the First Person Sample scenario knocks the crates", "[agent][playtest]") {
@@ -115,8 +115,8 @@ TEST_CASE("playtest_run: the First Person Sample scenario knocks the crates", "[
     const core::Json Response = Session.Run("game://playtests/knock_crates.playtest.json");
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
-    CHECK(Response["result"]["passed"] == true);
-    CHECK(Response["result"]["goal"].Size() == 2u);
+    CHECK(Response["result"]["Passed"] == true);
+    CHECK(Response["result"]["Goal"].Size() == 2u);
 }
 
 TEST_CASE("playtest_run: the Horror Sample scenario escapes through the loading dock", "[agent][playtest]") {
@@ -128,11 +128,11 @@ TEST_CASE("playtest_run: the Horror Sample scenario escapes through the loading 
     const core::Json Response = Session.Run("game://playtests/escape.playtest.json");
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
-    CHECK(Response["result"]["passed"] == true);
-    CHECK_FALSE(Response["result"].Contains("failure"));
+    CHECK(Response["result"]["Passed"] == true);
+    CHECK_FALSE(Response["result"].Contains("Failure"));
 }
 
-TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report with the reason", "[agent][playtest]") {
+TEST_CASE("playtest_run: a missed goal, FailIf and a timeout fail the report with the reason", "[agent][playtest]") {
     using namespace plana;
     games::third_person_sample::ThirdPersonSampleModule Module;
     PlaytestSession Session(Module, "game://scenes/third_person_sample.scene.json");
@@ -142,63 +142,61 @@ TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report wi
         const core::Json Response = Session.RunWritten(
             "missed_goal",
             {
-                {"schema_version", 1},
-                {"title", "stand still"},
-                {"steps", core::Json::MakeArray({{{"do", "Step"}, {"duration_sec", 0.2}}})},
-                {"goal", core::Json::MakeArray({PlayerCrouchedCheck(true)})},
+                {"SchemaVersion", 1},
+                {"Title", "stand still"},
+                {"Steps", core::Json::MakeArray({{{"Do", "Step"}, {"DurationSec", 0.2}}})},
+                {"Goal", core::Json::MakeArray({PlayerCrouchedCheck(true)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
-        CHECK(Response["result"]["passed"] == false);
-        CHECK(Response["result"]["goal"][0]["actual"] == false);
-        CHECK(Response["result"]["steps"][0]["ok"] == true);
-        CHECK_FALSE(Response["result"]["failure"].Contains("step"));
+        CHECK(Response["result"]["Passed"] == false);
+        CHECK(Response["result"]["Goal"][0]["Actual"] == false);
+        CHECK(Response["result"]["Steps"][0]["Ok"] == true);
+        CHECK_FALSE(Response["result"]["Failure"].Contains("Step"));
     }
 
-    SECTION("fail_if ends the run at the step where it turns true") {
+    SECTION("FailIf ends the run at the step where it turns true") {
         const core::Json Response = Session.RunWritten(
             "fail_if",
             {
-                {"schema_version", 1},
-                {"title", "the player stands, which fail_if forbids"},
-                {"fail_if", core::Json::MakeArray({PlayerCrouchedCheck(false)})},
-                {"steps",
+                {"SchemaVersion", 1},
+                {"Title", "the player stands, which FailIf forbids"},
+                {"FailIf", core::Json::MakeArray({PlayerCrouchedCheck(false)})},
+                {"Steps",
                  core::Json::MakeArray(
-                     {{{"do", "Step"}, {"duration_sec", 0.2}}, {{"do", "Step"}, {"duration_sec", 0.2}}}
+                     {{{"Do", "Step"}, {"DurationSec", 0.2}}, {{"Do", "Step"}, {"DurationSec", 0.2}}}
                  )},
-                {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})},
+                {"Goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
         const core::Json& Report = Response["result"];
-        CHECK(Report["passed"] == false);
-        CHECK(Report["failure"]["step"] == 0);
-        CHECK(Report["failure"]["reason"].AsString()->starts_with("fail_if[0] is true"));
-        CHECK(Report["steps"].Size() == 1u);
+        CHECK(Report["Passed"] == false);
+        CHECK(Report["Failure"]["Step"] == 0);
+        CHECK(Report["Failure"]["Reason"].AsString()->starts_with("FailIf[0] is true"));
+        CHECK(Report["Steps"].Size() == 1u);
     }
 
-    SECTION("WaitUntil gives up after max_sec") {
+    SECTION("WaitUntil gives up after MaxSec") {
         const core::Json Response = Session.RunWritten(
             "wait_timeout",
             {
-                {"schema_version", 1},
-                {"title", "wait for a crouch that never comes"},
-                {"steps",
-                 core::Json::MakeArray(
-                     {{{"do", "WaitUntil"}, {"check", PlayerCrouchedCheck(true)}, {"max_sec", 0.5}}}
-                 )},
-                {"goal", core::Json::MakeArray({PlayerCrouchedCheck(true)})},
+                {"SchemaVersion", 1},
+                {"Title", "wait for a crouch that never comes"},
+                {"Steps",
+                 core::Json::MakeArray({{{"Do", "WaitUntil"}, {"Check", PlayerCrouchedCheck(true)}, {"MaxSec", 0.5}}})},
+                {"Goal", core::Json::MakeArray({PlayerCrouchedCheck(true)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
         const core::Json& Report = Response["result"];
-        CHECK(Report["passed"] == false);
-        CHECK(Report["failure"]["step"] == 0);
-        CHECK(Report["failure"]["reason"].AsString()->find("stayed false") != std::string::npos);
-        CHECK(plana::test::ValueOf(Report["frames"].AsU64()) >= 30u);
+        CHECK(Report["Passed"] == false);
+        CHECK(Report["Failure"]["Step"] == 0);
+        CHECK(Report["Failure"]["Reason"].AsString()->find("stayed false") != std::string::npos);
+        CHECK(plana::test::ValueOf(Report["Frames"].AsU64()) >= 30u);
     }
 }
 
@@ -209,30 +207,30 @@ TEST_CASE("playtest_run: a malformed scenario is refused before anything runs", 
     REQUIRE(Session.Initialized);
     const u64 TickBefore = Session.Engine.GetStats().FramesExecuted;
 
-    const core::Json Step = {{"do", "Step"}, {"duration_sec", 0.1}};
+    const core::Json Step = {{"Do", "Step"}, {"DurationSec", 0.1}};
     const core::Json Goal = PlayerCrouchedCheck(true);
     const auto Scenario = [&](const core::Json& Steps, const core::Json& Goals) {
         return core::Json{
-            {"schema_version", 1},
-            {"title", "bad"},
-            {"steps", Steps},
-            {"goal", Goals},
+            {"SchemaVersion", 1},
+            {"Title", "bad"},
+            {"Steps", Steps},
+            {"Goal", Goals},
         };
     };
     core::Json TwoCompares = Goal;
-    TwoCompares["not_equals"] = false;
+    TwoCompares["NotEquals"] = false;
     core::Json NoSlash = Goal;
-    NoSlash["path"] = "entities/0";
+    NoSlash["Path"] = "entities/0";
     const std::vector<core::Json> Cases = {
         Scenario(
-            core::Json::MakeArray({{{"do", "Step"}, {"duration_sec", 0.1}, {"secs", 1}}}),
+            core::Json::MakeArray({{{"Do", "Step"}, {"DurationSec", 0.1}, {"Secs", 1}}}),
             core::Json::MakeArray({Goal})
         ),
-        Scenario(core::Json::MakeArray({{{"do", "Jump"}}}), core::Json::MakeArray({Goal})),
+        Scenario(core::Json::MakeArray({{{"Do", "Jump"}}}), core::Json::MakeArray({Goal})),
         Scenario(core::Json::MakeArray({Step}), core::Json::MakeArray({TwoCompares})),
         Scenario(core::Json::MakeArray({Step}), core::Json::MakeArray({NoSlash})),
-        Scenario(core::Json::MakeArray({{{"do", "Call"}, {"tool", "playtest_run"}}}), core::Json::MakeArray({Goal})),
-        Scenario(core::Json::MakeArray({{{"do", "MoveTo"}}}), core::Json::MakeArray({Goal})),
+        Scenario(core::Json::MakeArray({{{"Do", "Call"}, {"Tool", "playtest_run"}}}), core::Json::MakeArray({Goal})),
+        Scenario(core::Json::MakeArray({{{"Do", "MoveTo"}}}), core::Json::MakeArray({Goal})),
         Scenario(core::Json::MakeArray({Step}), core::Json::MakeArray()),
     };
     for (const core::Json& Case : Cases) {
@@ -251,9 +249,9 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
     PlaytestSession Session(Module, "game://scenes/horror_sample.scene.json");
     REQUIRE(Session.Initialized);
     const Json GameState{
-        {"tool", "engine_state"},
-        {"params", {{"subsystem", "game"}}},
-        {"path", "/game_state"},
+        {"Tool", "engine_state"},
+        {"Params", {{"Subsystem", "game"}}},
+        {"Path", "/GameState"},
     };
     const auto StateIs = [&GameState](const char* Compare, const char* State) {
         Json Check = GameState;
@@ -262,121 +260,119 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
     };
     const auto LobbyDoorOpen = [](bool Open) {
         return Json{
-            {"tool", "world_query"},
-            {"params", {{"name", "LobbyDoor"}}},
-            {"path", "/entities/0/components/Door/open"},
-            {"equals", Open},
+            {"Tool", "world_query"},
+            {"Params", {{"Name", "LobbyDoor"}}},
+            {"Path", "/Entities/0/Components/Door/Open"},
+            {"Equals", Open},
         };
     };
     const Json Start = Json::MakeArray({
-        {{"do", "Step"}, {"duration_sec", 0.1}, {"press_repeatedly", Json::MakeArray({"interact"})}},
-        {{"do", "Check"}, {"check", StateIs("equals", "Playing")}},
-        {{"do", "MoveTo"},
-         {"position", Json::MakeArray({0.0, 0.0, 7.5})},
-         {"input", {{"keys", Json::MakeArray({"KeyW", "LeftShift"})}}}},
+        {{"Do", "Step"}, {"DurationSec", 0.1}, {"PressRepeatedly", Json::MakeArray({"interact"})}},
+        {{"Do", "Check"}, {"Check", StateIs("Equals", "Playing")}},
+        {{"Do", "MoveTo"},
+         {"Position", Json::MakeArray({0.0, 0.0, 7.5})},
+         {"Input", {{"Keys", Json::MakeArray({"KeyW", "LeftShift"})}}}},
     });
     const auto LookAndInteract = [](Json& Steps, const Json& Point) {
-        Steps.PushBack({{"do", "LookAt"}, {"position", Point}});
-        Steps.PushBack(
-            {{"do", "Step"}, {"duration_sec", 1.0}, {"input", {{"actions", Json::MakeArray({"interact"})}}}}
-        );
+        Steps.PushBack({{"Do", "LookAt"}, {"Position", Point}});
+        Steps.PushBack({{"Do", "Step"}, {"DurationSec", 1.0}, {"Input", {{"Actions", Json::MakeArray({"interact"})}}}});
     };
 
     SECTION("the door the player aims at opens") {
-        REQUIRE(Session.Engine.GetWorld().SendRequestJson("GameStateChangeRequest", {{"next", "Caught"}}));
+        REQUIRE(Session.Engine.GetWorld().SendRequestJson("GameStateChangeRequest", {{"Next", "Caught"}}));
         REQUIRE(Session.Engine.StepFrame());
-        Json Steps = Json::MakeArray({{{"do", "Step"}, {"duration_sec", 0.1}}});
+        Json Steps = Json::MakeArray({{{"Do", "Step"}, {"DurationSec", 0.1}}});
         for (const Json& Entry : Start.Elements()) {
             Steps.PushBack(Entry);
         }
         LookAndInteract(Steps, Json::MakeArray({0.0, 1.2, 6.0}));
-        Steps.PushBack({{"do", "Check"}, {"check", LobbyDoorOpen(true)}});
-        Steps.PushBack({{"do", "LookAt"}, {"entity", "LobbyDoor"}});
-        Steps.PushBack({{"do", "Call"}, {"tool", "engine_state"}, {"params", {{"subsystem", "game"}}}});
+        Steps.PushBack({{"Do", "Check"}, {"Check", LobbyDoorOpen(true)}});
+        Steps.PushBack({{"Do", "LookAt"}, {"Entity", "LobbyDoor"}});
+        Steps.PushBack({{"Do", "Call"}, {"Tool", "engine_state"}, {"Params", {{"Subsystem", "game"}}}});
         const Json Response = Session.RunWritten(
             "use_door",
             {
-                {"schema_version", 1},
-                {"title", "open the lobby door"},
-                {"scene", "game://scenes/horror_sample.scene.json"},
-                {"fail_if", Json::MakeArray({StateIs("equals", "Caught")})},
-                {"steps", std::move(Steps)},
-                {"goal",
+                {"SchemaVersion", 1},
+                {"Title", "open the lobby door"},
+                {"Scene", "game://scenes/horror_sample.scene.json"},
+                {"FailIf", Json::MakeArray({StateIs("Equals", "Caught")})},
+                {"Steps", std::move(Steps)},
+                {"Goal",
                  Json::MakeArray({
                      LobbyDoorOpen(true),
-                     {{"tool", "world_query"},
-                      {"params", {{"with_components", {"Door"}}}},
-                      {"path", "/entities"},
-                      {"at_least", 2}},
-                     {{"tool", "perf_inspect"}, {"path", "/frames_executed"}, {"at_most", 100000}},
+                     {{"Tool", "world_query"},
+                      {"Params", {{"WithComponents", {"Door"}}}},
+                      {"Path", "/Entities"},
+                      {"AtLeast", 2}},
+                     {{"Tool", "perf_inspect"}, {"Path", "/FramesExecuted"}, {"AtMost", 100000}},
                  })},
             }
         );
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
-        CHECK(Response["result"]["passed"] == true);
+        CHECK(Response["result"]["Passed"] == true);
     }
 
     SECTION("interacting while looking away leaves the door shut") {
         Json Steps = Start;
         LookAndInteract(Steps, Json::MakeArray({0.0, 3.0, 20.0}));
-        Steps.PushBack({{"do", "Check"}, {"check", LobbyDoorOpen(true)}});
+        Steps.PushBack({{"Do", "Check"}, {"Check", LobbyDoorOpen(true)}});
         const Json Response = Session.RunWritten(
             "use_wrong_aim",
             {
-                {"schema_version", 1},
-                {"title", "look the other way"},
-                {"steps", std::move(Steps)},
-                {"goal", Json::MakeArray({LobbyDoorOpen(true)})},
+                {"SchemaVersion", 1},
+                {"Title", "look the other way"},
+                {"Steps", std::move(Steps)},
+                {"Goal", Json::MakeArray({LobbyDoorOpen(true)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
         const Json& Report = Response["result"];
-        CHECK(Report["passed"] == false);
-        CHECK(Report["failure"]["step"] == 5);
+        CHECK(Report["Passed"] == false);
+        CHECK(Report["Failure"]["Step"] == 5);
         CHECK(
-            *Report["failure"]["reason"].AsString() ==
-            "world_query /entities/0/components/Door/open is false, wanted equals true"
+            *Report["Failure"]["Reason"].AsString() ==
+            "world_query /Entities/0/Components/Door/Open is false, wanted Equals true"
         );
-        CHECK(Report["goal"][0]["actual"] == false);
+        CHECK(Report["Goal"][0]["Actual"] == false);
     }
 
     SECTION("a Check that does not hold, and a MoveTo that cannot arrive, fail with the value and the distance") {
         const Json CheckResponse = Session.RunWritten(
             "check_fails",
             {
-                {"schema_version", 1},
-                {"title", "the round has not started"},
-                {"steps", Json::MakeArray({{{"do", "Check"}, {"check", StateIs("not_equals", "Title")}}})},
-                {"goal", Json::MakeArray({StateIs("equals", "Title")})},
+                {"SchemaVersion", 1},
+                {"Title", "the round has not started"},
+                {"Steps", Json::MakeArray({{{"Do", "Check"}, {"Check", StateIs("NotEquals", "Title")}}})},
+                {"Goal", Json::MakeArray({StateIs("Equals", "Title")})},
             }
         );
         INFO(core::ToCompactJsonText(CheckResponse));
         REQUIRE(CheckResponse.Contains("result"));
         CHECK(
-            *CheckResponse["result"]["failure"]["reason"].AsString() ==
-            R"(engine_state /game_state is "Title", wanted not_equals "Title")"
+            *CheckResponse["result"]["Failure"]["Reason"].AsString() ==
+            R"(engine_state /GameState is "Title", wanted NotEquals "Title")"
         );
 
         const Json MoveResponse = Session.RunWritten(
             "move_blocked",
             {
-                {"schema_version", 1},
-                {"title", "run before the round starts"},
-                {"steps",
+                {"SchemaVersion", 1},
+                {"Title", "run before the round starts"},
+                {"Steps",
                  Json::MakeArray(
-                     {{{"do", "MoveTo"},
-                       {"entity", "LobbyDoor"},
-                       {"input", {{"keys", Json::MakeArray({"KeyW"})}}},
-                       {"max_sec", 0.3}}}
+                     {{{"Do", "MoveTo"},
+                       {"Entity", "LobbyDoor"},
+                       {"Input", {{"Keys", Json::MakeArray({"KeyW"})}}},
+                       {"MaxSec", 0.3}}}
                  )},
-                {"goal", Json::MakeArray({StateIs("equals", "Title")})},
+                {"Goal", Json::MakeArray({StateIs("Equals", "Title")})},
             }
         );
         INFO(core::ToCompactJsonText(MoveResponse));
         REQUIRE(MoveResponse.Contains("result"));
-        CHECK(MoveResponse["result"]["failure"]["reason"].AsString()->starts_with("did not get within 0.3 m in 0.3 s"));
+        CHECK(MoveResponse["result"]["Failure"]["Reason"].AsString()->starts_with("did not get within 0.3 m in 0.3 s"));
     }
 }
 
@@ -387,27 +383,27 @@ TEST_CASE("playtest_run: a check reads with a query tool only", "[agent][playtes
     REQUIRE(Session.Initialized);
     const u64 FramesBefore = Session.Engine.GetStats().FramesExecuted;
 
-    const core::Json Step = {{"do", "Step"}, {"duration_sec", 0.1}};
+    const core::Json Step = {{"Do", "Step"}, {"DurationSec", 0.1}};
     for (const char* Tool : {"playtest_run", "sim_step", "entity_patch", "no_such_tool"}) {
-        const core::Json Named{{"tool", Tool}, {"path", "/frames_executed"}, {"at_least", 0}};
+        const core::Json Named{{"Tool", Tool}, {"Path", "/FramesExecuted"}, {"AtLeast", 0}};
         const std::vector<core::Json> Cases = {
-            {{"schema_version", 1},
-             {"title", "a goal names it"},
-             {"steps", core::Json::MakeArray({Step})},
-             {"goal", core::Json::MakeArray({Named})}},
-            {{"schema_version", 1},
-             {"title", "fail_if names it"},
-             {"fail_if", core::Json::MakeArray({Named})},
-             {"steps", core::Json::MakeArray({Step})},
-             {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
-            {{"schema_version", 1},
-             {"title", "a Check step names it"},
-             {"steps", core::Json::MakeArray({{{"do", "Check"}, {"check", Named}}})},
-             {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
-            {{"schema_version", 1},
-             {"title", "a WaitUntil step names it"},
-             {"steps", core::Json::MakeArray({{{"do", "WaitUntil"}, {"check", Named}}})},
-             {"goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
+            {{"SchemaVersion", 1},
+             {"Title", "a goal names it"},
+             {"Steps", core::Json::MakeArray({Step})},
+             {"Goal", core::Json::MakeArray({Named})}},
+            {{"SchemaVersion", 1},
+             {"Title", "FailIf names it"},
+             {"FailIf", core::Json::MakeArray({Named})},
+             {"Steps", core::Json::MakeArray({Step})},
+             {"Goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
+            {{"SchemaVersion", 1},
+             {"Title", "a Check step names it"},
+             {"Steps", core::Json::MakeArray({{{"Do", "Check"}, {"Check", Named}}})},
+             {"Goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
+            {{"SchemaVersion", 1},
+             {"Title", "a WaitUntil step names it"},
+             {"Steps", core::Json::MakeArray({{{"Do", "WaitUntil"}, {"Check", Named}}})},
+             {"Goal", core::Json::MakeArray({PlayerCrouchedCheck(false)})}},
         };
         for (const core::Json& Case : Cases) {
             const core::Json Response = Session.RunWritten("check_tool", Case);
@@ -420,7 +416,7 @@ TEST_CASE("playtest_run: a check reads with a query tool only", "[agent][playtes
 }
 
 TEST_CASE(
-    "playtest_run: MoveTo judges where the character stands after the last frame max_sec allows",
+    "playtest_run: MoveTo judges where the character stands after the last frame MaxSec allows",
     "[agent][playtest]"
 ) {
     using namespace plana;
@@ -439,17 +435,17 @@ TEST_CASE(
         const Json Response = Session.RunWritten(
             "move_to_limit",
             {
-                {"schema_version", 1},
-                {"title", "run to the foot of the first riser"},
-                {"steps",
+                {"SchemaVersion", 1},
+                {"Title", "run to the foot of the first riser"},
+                {"Steps",
                  Json::MakeArray(
-                     {{{"do", "Step"}, {"duration_sec", 0.5}},
-                      {{"do", "MoveTo"},
-                       {"position", Json::MakeArray({0.0, 0.0, -3.5})},
-                       {"input", {{"move_axis", Json::MakeArray({0.0, 1.0})}}},
-                       {"max_sec", MaxFrames.has_value() ? static_cast<f64>(*MaxFrames) * Result.FrameSec : 10.0}}}
+                     {{{"Do", "Step"}, {"DurationSec", 0.5}},
+                      {{"Do", "MoveTo"},
+                       {"Position", Json::MakeArray({0.0, 0.0, -3.5})},
+                       {"Input", {{"MoveAxis", Json::MakeArray({0.0, 1.0})}}},
+                       {"MaxSec", MaxFrames.has_value() ? static_cast<f64>(*MaxFrames) * Result.FrameSec : 10.0}}}
                  )},
-                {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
+                {"Goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
             }
         );
         INFO(core::ToCompactJsonText(Response));
@@ -457,9 +453,9 @@ TEST_CASE(
         Result.Report = Response["result"];
         plana::agent::EditorCommandRegistry Commands(Session.Engine);
         plana::agent::AgentDispatcher Dispatcher(Commands, "test");
-        const core::Result<Json> Player = Dispatcher.InvokeMethod("world_query", {{"name", "PlayerMannequin"}});
+        const core::Result<Json> Player = Dispatcher.InvokeMethod("world_query", {{"Name", "PlayerMannequin"}});
         REQUIRE(Player.has_value());
-        const Json& Position = (*Player)["entities"][0]["components"]["Transform"]["position"];
+        const Json& Position = (*Player)["Entities"][0]["Components"]["Transform"]["Position"];
         Result.Feet = std::format(
             "at [{:.2f}, {:.2f}, {:.2f}]",
             Position[0].AsF64().value_or(0.0),
@@ -470,13 +466,13 @@ TEST_CASE(
     };
     const auto MoveFrames = [](const MoveRun& Result) {
         return static_cast<u64>(
-            std::llround(Result.Report["steps"][1]["sim_sec"].AsF64().value_or(0.0) / Result.FrameSec)
+            std::llround(Result.Report["Steps"][1]["SimSec"].AsF64().value_or(0.0) / Result.FrameSec)
         );
     };
 
     const MoveRun Free = Run(std::nullopt);
     INFO(core::ToCompactJsonText(Free.Report));
-    REQUIRE(Free.Report["steps"][1]["ok"] == true);
+    REQUIRE(Free.Report["Steps"][1]["Ok"] == true);
     const u64 ArrivalFrames = MoveFrames(Free);
     const u64 Interval = static_cast<u64>(std::ceil(0.1 / Free.FrameSec - 1e-9));
     REQUIRE(ArrivalFrames >= 2u * Interval);
@@ -484,20 +480,20 @@ TEST_CASE(
     SECTION("arriving on the last allowed interval passes") {
         const MoveRun Exact = Run(ArrivalFrames);
         INFO(core::ToCompactJsonText(Exact.Report));
-        CHECK(Exact.Report["steps"][1]["ok"] == true);
+        CHECK(Exact.Report["Steps"][1]["Ok"] == true);
         CHECK(MoveFrames(Exact) == ArrivalFrames);
     }
 
     SECTION("a run that stops short reports where the character stands at the end") {
         const MoveRun Short = Run(ArrivalFrames - Interval);
         INFO(core::ToCompactJsonText(Short.Report));
-        CHECK(Short.Report["steps"][1]["ok"] == false);
+        CHECK(Short.Report["Steps"][1]["Ok"] == false);
         CHECK(MoveFrames(Short) == ArrivalFrames - Interval);
-        CHECK(Short.Report["failure"]["reason"].AsString()->ends_with(Short.Feet));
+        CHECK(Short.Report["Failure"]["Reason"].AsString()->ends_with(Short.Feet));
     }
 }
 
-TEST_CASE("playtest_run: WaitUntil never runs past max_sec and judges its last frame", "[agent][playtest]") {
+TEST_CASE("playtest_run: WaitUntil never runs past MaxSec and judges its last frame", "[agent][playtest]") {
     using namespace plana;
     using core::Json;
     games::third_person_sample::ThirdPersonSampleModule Module;
@@ -507,16 +503,16 @@ TEST_CASE("playtest_run: WaitUntil never runs past max_sec and judges its last f
     const u64 FramesBefore = Session.Engine.GetStats().FramesExecuted;
     const auto WaitForFrame = [&](u64 Frame) {
         return Json{
-            {"schema_version", 1},
-            {"title", "wait for a frame"},
-            {"steps",
+            {"SchemaVersion", 1},
+            {"Title", "wait for a frame"},
+            {"Steps",
              Json::MakeArray(
-                 {{{"do", "WaitUntil"},
-                   {"check",
-                    {{"tool", "perf_inspect"}, {"path", "/frames_executed"}, {"at_least", FramesBefore + Frame}}},
-                   {"max_sec", 0.05}}}
+                 {{{"Do", "WaitUntil"},
+                   {"Check",
+                    {{"Tool", "perf_inspect"}, {"Path", "/FramesExecuted"}, {"AtLeast", FramesBefore + Frame}}},
+                   {"MaxSec", 0.05}}}
              )},
-            {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
+            {"Goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
         };
     };
 
@@ -524,17 +520,17 @@ TEST_CASE("playtest_run: WaitUntil never runs past max_sec and judges its last f
         const Json Response = Session.RunWritten("wait_last_frame", WaitForFrame(3u));
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
-        CHECK(Response["result"]["passed"] == true);
-        CHECK(Response["result"]["frames"] == 3u);
+        CHECK(Response["result"]["Passed"] == true);
+        CHECK(Response["result"]["Frames"] == 3u);
     }
 
     SECTION("a condition met one frame after the limit times out without running that frame") {
         const Json Response = Session.RunWritten("wait_past_limit", WaitForFrame(4u));
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
-        CHECK(Response["result"]["passed"] == false);
-        CHECK(Response["result"]["failure"]["reason"].AsString()->find("stayed") != std::string::npos);
-        CHECK(Response["result"]["frames"] == 3u);
+        CHECK(Response["result"]["Passed"] == false);
+        CHECK(Response["result"]["Failure"]["Reason"].AsString()->find("stayed") != std::string::npos);
+        CHECK(Response["result"]["Frames"] == 3u);
     }
 }
 
@@ -553,16 +549,16 @@ TEST_CASE("playtest_run: seconds are simulated ones at any frame rate, paused or
     const Json Response = Session.RunWritten(
         "one_second",
         {
-            {"schema_version", 1},
-            {"title", "one second"},
-            {"steps", Json::MakeArray({{{"do", "Step"}, {"duration_sec", 1.0}}})},
-            {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
+            {"SchemaVersion", 1},
+            {"Title", "one second"},
+            {"Steps", Json::MakeArray({{{"Do", "Step"}, {"DurationSec", 1.0}}})},
+            {"Goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
         }
     );
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
     CHECK(Session.Engine.GetStats().SimTicksExecuted - TicksBefore == 60u);
-    CHECK(plana::test::ValueOf(Response["result"]["sim_sec"].AsF64()) == Catch::Approx(1.0));
+    CHECK(plana::test::ValueOf(Response["result"]["SimSec"].AsF64()) == Catch::Approx(1.0));
 }
 
 TEST_CASE("playtest_run: a check whose path names nothing is an error, not null", "[agent][playtest]") {
@@ -573,29 +569,29 @@ TEST_CASE("playtest_run: a check whose path names nothing is an error, not null"
     REQUIRE(Session.Initialized);
     const auto CheckStep = [](const Json& Check) {
         return Json{
-            {"schema_version", 1},
-            {"title", "check a path"},
-            {"steps", Json::MakeArray({{{"do", "Check"}, {"check", Check}}})},
-            {"goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
+            {"SchemaVersion", 1},
+            {"Title", "check a path"},
+            {"Steps", Json::MakeArray({{{"Do", "Check"}, {"Check", Check}}})},
+            {"Goal", Json::MakeArray({PlayerCrouchedCheck(false)})},
         };
     };
     const Json Typo{
-        {"tool", "world_query"},
-        {"params", {{"name", "PlayerMannequin"}}},
-        {"path", "/entities/0/components/CharacterControllerRuntime/using_crouch_shap"},
+        {"Tool", "world_query"},
+        {"Params", {{"Name", "PlayerMannequin"}}},
+        {"Path", "/Entities/0/Components/CharacterControllerRuntime/UsingCrouchShap"},
     };
 
-    const std::vector<std::pair<const char*, Json>> Compares = {{"not_equals", true}, {"equals", Json{}}};
+    const std::vector<std::pair<const char*, Json>> Compares = {{"NotEquals", true}, {"Equals", Json{}}};
     for (const auto& [Compare, Value] : Compares) {
         Json Check = Typo;
         Check[Compare] = Value;
         const Json Response = Session.RunWritten("missing_path", CheckStep(Check));
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
-        CHECK(Response["result"]["passed"] == false);
+        CHECK(Response["result"]["Passed"] == false);
         CHECK(
-            *Response["result"]["failure"]["reason"].AsString() ==
-            "world_query /entities/0/components/CharacterControllerRuntime/using_crouch_shap: the path names nothing "
+            *Response["result"]["Failure"]["Reason"].AsString() ==
+            "world_query /Entities/0/Components/CharacterControllerRuntime/UsingCrouchShap: the path names nothing "
             "in the result"
         );
     }
@@ -603,16 +599,16 @@ TEST_CASE("playtest_run: a check whose path names nothing is an error, not null"
     const Json Response = Session.RunWritten(
         "null_field",
         CheckStep(
-            {{"tool", "engine_state"}, {"params", {{"subsystem", "game"}}}, {"path", "/game_state"}, {"equals", Json{}}}
+            {{"Tool", "engine_state"}, {"Params", {{"Subsystem", "game"}}}, {"Path", "/GameState"}, {"Equals", Json{}}}
         )
     );
     INFO(core::ToCompactJsonText(Response));
     REQUIRE(Response.Contains("result"));
-    CHECK(Response["result"]["passed"] == true);
+    CHECK(Response["result"]["Passed"] == true);
 }
 
 TEST_CASE(
-    "playtest_run: soak runs reload the scene in one process, report frame_budget and catch leaked entities",
+    "playtest_run: soak runs reload the scene in one process, report FrameBudget and catch leaked entities",
     "[agent][playtest]"
 ) {
     using namespace plana;
@@ -625,17 +621,17 @@ TEST_CASE(
     INFO(core::ToCompactJsonText(SoakResponse));
     REQUIRE(SoakResponse.Contains("result"));
     const Json& SoakReport = SoakResponse["result"];
-    CHECK(SoakReport["passed"] == true);
-    REQUIRE(SoakReport.Contains("soak"));
-    CHECK(SoakReport["soak"]["runs_requested"] == 3u);
-    CHECK(SoakReport["soak"]["runs_completed"] == 3u);
-    CHECK(SoakReport["soak"]["runs_passed"] == 3u);
-    CHECK(SoakReport["soak"]["entity_count_stable"] == true);
-    REQUIRE(SoakReport["soak"]["runs"].Size() == 3u);
-    CHECK(SoakReport["soak"]["runs"][0]["frames"] == SoakReport["soak"]["runs"][1]["frames"]);
-    CHECK(SoakReport["soak"]["runs"][1]["frames"] == SoakReport["soak"]["runs"][2]["frames"]);
-    CHECK(SoakReport["soak"]["runs"][0]["alive_entities"] == SoakReport["soak"]["runs"][2]["alive_entities"]);
-    CHECK(SoakReport.Contains("frame_budget"));
+    CHECK(SoakReport["Passed"] == true);
+    REQUIRE(SoakReport.Contains("Soak"));
+    CHECK(SoakReport["Soak"]["RunsRequested"] == 3u);
+    CHECK(SoakReport["Soak"]["RunsCompleted"] == 3u);
+    CHECK(SoakReport["Soak"]["RunsPassed"] == 3u);
+    CHECK(SoakReport["Soak"]["EntityCountStable"] == true);
+    REQUIRE(SoakReport["Soak"]["Runs"].Size() == 3u);
+    CHECK(SoakReport["Soak"]["Runs"][0]["Frames"] == SoakReport["Soak"]["Runs"][1]["Frames"]);
+    CHECK(SoakReport["Soak"]["Runs"][1]["Frames"] == SoakReport["Soak"]["Runs"][2]["Frames"]);
+    CHECK(SoakReport["Soak"]["Runs"][0]["AliveEntities"] == SoakReport["Soak"]["Runs"][2]["AliveEntities"]);
+    CHECK(SoakReport.Contains("FrameBudget"));
 
     const Json ZeroRuns = Session.Run("game://playtests/jump_blocks.playtest.json", 0u);
     CHECK(ZeroRuns.Contains("error"));
@@ -646,7 +642,7 @@ TEST_CASE(
     const Json HorrorSoak = HorrorSession.Run("game://playtests/escape.playtest.json", 2u);
     INFO(core::ToCompactJsonText(HorrorSoak));
     REQUIRE(HorrorSoak.Contains("result"));
-    CHECK(HorrorSoak["result"]["passed"] == true);
-    CHECK(HorrorSoak["result"]["soak"]["runs_passed"] == 2u);
-    CHECK(HorrorSoak["result"]["soak"]["entity_count_stable"] == true);
+    CHECK(HorrorSoak["result"]["Passed"] == true);
+    CHECK(HorrorSoak["result"]["Soak"]["RunsPassed"] == 2u);
+    CHECK(HorrorSoak["result"]["Soak"]["EntityCountStable"] == true);
 }

@@ -14,12 +14,12 @@ using namespace plana;
 namespace {
 
 constexpr const char* Popup = R"({
-  "schema_version": 5,
-  "screen": "tutorial",
-  "entities": [
-    {"name": "clip", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "640px", "height": "360px"},
-      "VideoNode": {"video": "game://videos/tutorial.mp4", "loop": true, "finished_action": "tutorial.done"}}}
+  "SchemaVersion": 5,
+  "Screen": "tutorial",
+  "Entities": [
+    {"Name": "clip", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "640px", "Height": "360px"},
+      "VideoNode": {"Video": "game://videos/tutorial.mp4", "Loop": true, "FinishedAction": "tutorial.done"}}}
   ]
 })";
 

@@ -23,7 +23,7 @@ namespace {
     for (const std::string& Problem : Result.Problems) {
         Problems.PushBack(Problem);
     }
-    return core::Json{{"summary", Result.Describe()}, {"problems", std::move(Problems)}};
+    return core::Json{{"Summary", Result.Describe()}, {"Problems", std::move(Problems)}};
 }
 
 core::Result<void> CheckMayTakeBack(const EditSource& Source, const UndoStep* Next, std::string_view Action) {
@@ -101,20 +101,20 @@ core::Result<core::Json> HandleEditHistory(EditorCommandRegistry& Commands, cons
         for (const UndoChange& Change : Step.ListChanges(Commands.GetRuntime())) {
             Changes.PushBack(
                 core::Json{
-                    {"target", Change.Target},
-                    {"what", Change.What},
-                    {"before", Change.Before},
-                    {"now", Change.Now}
+                    {"Target", Change.Target},
+                    {"What", Change.What},
+                    {"Before", Change.Before},
+                    {"Now", Change.Now}
                 }
             );
         }
-        core::Json Entry{{"step", Index}, {"by", ByAgent ? "agent" : "person"}, {"changes", std::move(Changes)}};
+        core::Json Entry{{"Step", Index}, {"By", ByAgent ? "agent" : "person"}, {"Changes", std::move(Changes)}};
         if (ByAgent) {
-            Entry["session"] = Step.GetSource().GetSessionId();
+            Entry["Session"] = Step.GetSource().GetSessionId();
         }
         Listed.PushBack(std::move(Entry));
     }
-    return core::Json{{"steps", std::move(Listed)}, {"redo_count", Commands.GetUndoStack().GetUndone().size()}};
+    return core::Json{{"Steps", std::move(Listed)}, {"RedoCount", Commands.GetUndoStack().GetUndone().size()}};
 }
 
 core::Result<core::Json> HandleEditRevert(EditorCommandRegistry& Commands, const EditRevertParams& Params) {
@@ -155,7 +155,7 @@ std::vector<EditorCommand> ListEditHistoryCommands(const world::World&) {
             "edit_history",
             "List the undo history of the person and agents, newest first: each step's number, who made "
             "it (person or agent and its session) and what it changed (entity, component.field, value "
-            "before the step and now). redo_count says how many undone steps edit_redo can bring back"
+            "before the step and now). RedoCount says how many undone steps edit_redo can bring back"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleEditRevert>(
             "edit_revert",

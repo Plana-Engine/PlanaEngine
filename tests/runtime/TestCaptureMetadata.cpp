@@ -58,16 +58,16 @@ struct CaptureSceneFixture {
         std::filesystem::remove_all(TemporaryRoot, Ec);
         std::filesystem::create_directories(TemporaryRoot / "content" / "scenes", Ec);
         const core::Json SceneJson = {
-            {"schema_version", 5},
-            {"scene_name", "capture"},
-            {"entities",
+            {"SchemaVersion", 5},
+            {"SceneName", "capture"},
+            {"Entities",
              {
-                 {{"uuid", std::string{CameraUuidText}},
-                  {"name", "ShotCamera"},
-                  {"components",
-                   {{"Transform", {{"position", {0.0, 1.5, -4.0}}}},
-                    {"Camera", {{"is_active", true}}},
-                    {"Projection", {{"fov_y_deg", 40.0}}}}}},
+                 {{"Uuid", std::string{CameraUuidText}},
+                  {"Name", "ShotCamera"},
+                  {"Components",
+                   {{"Transform", {{"Position", {0.0, 1.5, -4.0}}}},
+                    {"Camera", {{"IsActive", true}}},
+                    {"Projection", {{"FovYDeg", 40.0}}}}}},
              }},
         };
         std::ofstream Out(TemporaryRoot / "content" / "scenes" / "capture.scene.json");
@@ -136,7 +136,7 @@ TEST_CASE("Build info names a commit and the build configuration", "[runtime][co
 TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[runtime][render][capture]") {
     const std::filesystem::path Path = test::MakeUniqueTemporaryPath("plana_capture_meta", ".png");
     const render::ImageRgba8 Image = MakeTestImage();
-    const std::string Text = R"({"scene": "game://scenes/무대.scene.json", "version": 1})";
+    const std::string Text = R"({"Scene": "game://scenes/무대.scene.json", "Version": 1})";
 
     REQUIRE(render::SavePng(Path, Image, Text));
     CHECK(test::ValueOf(render::ReadPngCaptureMetadata(Path)) == Text);
@@ -171,49 +171,49 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         Invoke(
             Dispatcher,
             "tuning_patch",
-            {{"domain", "render"}, {"patch", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
+            {{"Domain", "render"}, {"Patch", {{"ToneMapper", "Aces"}, {"VisualizationMode", "WorldNormal"}}}}
         );
         Fixture.Engine.StepFrames(3);
 
         const core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
-        CHECK(Metadata["version"] == runtime::CaptureMetadataVersion);
-        CHECK(Metadata["build"]["commit"] == std::string{core::GetBuildInfo().Commit});
-        CHECK(Metadata["scene"] == "engine://scenes/capture.scene.json");
-        CHECK(Metadata["game_module"] == "");
-        CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);
-        CHECK(Metadata["fixed_tick_hz"] == Fixture.Engine.GetConfig().Project.FixedTickHz);
-        REQUIRE(Metadata["camera"].IsObject());
-        CHECK(Metadata["camera"]["uuid"] == std::string{CameraUuidText});
-        CHECK(Metadata["camera"]["name"] == "ShotCamera");
-        CHECK(Metadata["camera"]["components"]["Transform"]["position"] == core::Json{3.0, 2.0, 1.0});
-        CHECK(Metadata["camera"]["components"]["Projection"]["fov_y_deg"] == 40.0);
-        CHECK(Metadata["tuning"]["render"]["tone_mapper"] == "Aces");
-        CHECK(Metadata["tuning"]["render"]["visualization_mode"] == "WorldNormal");
-        CHECK(Metadata["tuning"]["animation"].Contains("lod_half_rate_distance_m"));
-        CHECK(Metadata["tuning"]["render"]["local_shadow_max_lights"] == 8);
+        CHECK(Metadata["Version"] == runtime::CaptureMetadataVersion);
+        CHECK(Metadata["Build"]["Commit"] == std::string{core::GetBuildInfo().Commit});
+        CHECK(Metadata["Scene"] == "engine://scenes/capture.scene.json");
+        CHECK(Metadata["GameModule"] == "");
+        CHECK(Metadata["SimTick"] == Fixture.Engine.GetStats().SimTicksExecuted);
+        CHECK(Metadata["FixedTickHz"] == Fixture.Engine.GetConfig().Project.FixedTickHz);
+        REQUIRE(Metadata["Camera"].IsObject());
+        CHECK(Metadata["Camera"]["Uuid"] == std::string{CameraUuidText});
+        CHECK(Metadata["Camera"]["Name"] == "ShotCamera");
+        CHECK(Metadata["Camera"]["Components"]["Transform"]["Position"] == core::Json{3.0, 2.0, 1.0});
+        CHECK(Metadata["Camera"]["Components"]["Projection"]["FovYDeg"] == 40.0);
+        CHECK(Metadata["Tuning"]["render"]["ToneMapper"] == "Aces");
+        CHECK(Metadata["Tuning"]["render"]["VisualizationMode"] == "WorldNormal");
+        CHECK(Metadata["Tuning"]["animation"].Contains("LodHalfRateDistanceM"));
+        CHECK(Metadata["Tuning"]["render"]["LocalShadowMaxLights"] == 8);
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("capture/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
         REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
 
-        const core::Json Read = Invoke(Dispatcher, "capture_read", {{"path", "capture/restore_test.png"}});
-        CHECK(Read["metadata"] == plana::test::ParseJsonText(core::ToCanonicalJsonText(Metadata)));
+        const core::Json Read = Invoke(Dispatcher, "capture_read", {{"Path", "capture/restore_test.png"}});
+        CHECK(Read["Metadata"] == plana::test::ParseJsonText(core::ToCanonicalJsonText(Metadata)));
 
         Fixture.SetCameraPosition(core::WorldPosition64{-9.0, 0.0, 9.0});
         Invoke(
             Dispatcher,
             "tuning_patch",
-            {{"domain", "render"}, {"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
+            {{"Domain", "render"}, {"Patch", {{"ToneMapper", "Neutral"}, {"VisualizationMode", "Lit"}}}}
         );
 
-        const core::Json Restored = Invoke(Dispatcher, "capture_restore", {{"path", "capture/restore_test.png"}});
-        CHECK(Restored["scene_loaded"] == true);
-        CHECK(Restored["camera_restored"] == true);
-        CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
-        CHECK(Restored["same_commit"] == true);
-        CHECK(Restored["same_config"] == true);
-        CHECK(Restored["same_tick_rate"] == true);
-        CHECK(Restored["warnings"].IsEmpty());
+        const core::Json Restored = Invoke(Dispatcher, "capture_restore", {{"Path", "capture/restore_test.png"}});
+        CHECK(Restored["SceneLoaded"] == true);
+        CHECK(Restored["CameraRestored"] == true);
+        CHECK(Restored["CameraUuid"] == std::string{CameraUuidText});
+        CHECK(Restored["SameCommit"] == true);
+        CHECK(Restored["SameConfig"] == true);
+        CHECK(Restored["SameTickRate"] == true);
+        CHECK(Restored["Warnings"].IsEmpty());
 
         const core::WorldPosition64 Position = Fixture.CameraTransform().Position;
         CHECK(Position.X == 3.0);
@@ -232,7 +232,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
             plana::test::InvokeTool(
                 Dispatcher,
                 "capture_restore",
-                {{"path", "capture/restore_test.png"}},
+                {{"Path", "capture/restore_test.png"}},
                 Result,
                 ErrorCode,
                 Error
@@ -256,8 +256,8 @@ TEST_CASE(
     std::filesystem::create_directories(Fixture.TemporaryRoot / "content" / "sequences");
     REQUIRE(Fixture.Engine.GetVfs().WriteTextAtomic(
         HeldShot,
-        R"({"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [)"
-        R"({"time_sec": 0, "position": [0, 1.5, -4]}, {"time_sec": 10, "position": [0, 1.5, -4]}]}]})"
+        R"({"SchemaVersion": 1, "Tracks": [{"Name": "Shot", "Type": "Camera", "Keys": [)"
+        R"({"TimeSec": 0, "Position": [0, 1.5, -4]}, {"TimeSec": 10, "Position": [0, 1.5, -4]}]}]})"
     ));
     const world::EntityId SequenceEntity = WorldRef.Spawn("Sequence");
     WorldRef.AddOrReplace<world::TransformComponent>(SequenceEntity);
@@ -267,27 +267,27 @@ TEST_CASE(
     Fixture.Engine.StepFrames(2);
 
     core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
-    REQUIRE(Metadata["sequences"].Size() == 1u);
-    Metadata["sequences"].PushBack(core::Json{{"uuid", 5}});
-    Metadata["camera"]["uuid"] = "018f3a10-0000-4000-8000-0000000000ff";
+    REQUIRE(Metadata["Sequences"].Size() == 1u);
+    Metadata["Sequences"].PushBack(core::Json{{"Uuid", 5}});
+    Metadata["Camera"]["Uuid"] = "018f3a10-0000-4000-8000-0000000000ff";
     const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("capture/fallback_test.png");
     REQUIRE_FALSE(PngPath.empty());
     REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
 
     const core::Json Restored =
-        Invoke(Dispatcher, "capture_restore", {{"path", "capture/fallback_test.png"}, {"load_scene", false}});
-    CHECK(Restored["scene_loaded"] == false);
-    CHECK(Restored["sequences_seeked"] == 1);
-    CHECK(test::ValueOf(Restored["frames_stepped"].AsU32()) >= 1u);
-    CHECK(Restored["camera_restored"] == true);
-    CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
-    CHECK(Restored["warnings"].Size() == 2u);
+        Invoke(Dispatcher, "capture_restore", {{"Path", "capture/fallback_test.png"}, {"LoadScene", false}});
+    CHECK(Restored["SceneLoaded"] == false);
+    CHECK(Restored["SequencesSeeked"] == 1);
+    CHECK(test::ValueOf(Restored["FramesStepped"].AsU32()) >= 1u);
+    CHECK(Restored["CameraRestored"] == true);
+    CHECK(Restored["CameraUuid"] == std::string{CameraUuidText});
+    CHECK(Restored["Warnings"].Size() == 2u);
     const auto* Run = WorldRef.TryGet<world::SequencePlayerRuntimeComponent>(SequenceEntity);
     REQUIRE(Run != nullptr);
     CHECK(Run->Started);
     CHECK_FALSE(Run->Playing);  // held at the captured time
 
-    Metadata["version"] = runtime::CaptureMetadataVersion + 1;
+    Metadata["Version"] = runtime::CaptureMetadataVersion + 1;
     REQUIRE(render::SavePng(PngPath, MakeTestImage(), core::ToCanonicalJsonText(Metadata)));
     core::Json Result;
     i32 ErrorCode = 0;
@@ -296,7 +296,7 @@ TEST_CASE(
         plana::test::InvokeTool(
             Dispatcher,
             "capture_restore",
-            {{"path", "capture/fallback_test.png"}, {"load_scene", false}},
+            {{"Path", "capture/fallback_test.png"}, {"LoadScene", false}},
             Result,
             ErrorCode,
             Error
@@ -383,16 +383,16 @@ TEST_CASE("A recording tells any of its moments and plays again", "[runtime][age
         return Invoke(
             Dispatcher,
             "capture_read",
-            {{"path", "capture/recording_test.mp4"}, {"at_sec", AtSec}}
-        )["metadata"];
+            {{"Path", "capture/recording_test.mp4"}, {"AtSec", AtSec}}
+        )["Metadata"];
     };
     const core::Json Early = Read(0.11);
-    CHECK(Early["at_sec"] == 0.1);
-    CHECK(Early["camera"]["components"]["Transform"]["position"] == core::Json{2.0, 1.5, -4.0});
+    CHECK(Early["AtSec"] == 0.1);
+    CHECK(Early["Camera"]["Components"]["Transform"]["Position"] == core::Json{2.0, 1.5, -4.0});
     const auto CrateIn = [](const core::Json& Moment) {
-        for (const core::Json& Entity : Moment["entities"].Elements()) {
-            if (Entity.StringOr("name") == "Crate") {
-                return Entity["position"];
+        for (const core::Json& Entity : Moment["Entities"].Elements()) {
+            if (Entity.StringOr("Name") == "Crate") {
+                return Entity["Position"];
             }
         }
         return core::Json();
@@ -400,22 +400,22 @@ TEST_CASE("A recording tells any of its moments and plays again", "[runtime][age
     CHECK(CrateIn(Early) == core::Json{5.0, 0.0, 0.0});
     const core::Json Late = Read(99.0);
     CHECK(CrateIn(Late) == core::Json{5.0, 3.0, 0.0});
-    CHECK(Late["entities"].Size() == 2u);
-    CHECK(Late["recording"]["moments"] == 6);
-    const core::Json& Log = Late["recording"]["log"];
+    CHECK(Late["Entities"].Size() == 2u);
+    CHECK(Late["Recording"]["Moments"] == 6);
+    const core::Json& Log = Late["Recording"]["Log"];
     REQUIRE(Log.Size() == 1u);
-    CHECK(Log[usize{0}]["message"] == "the crate jumped");
-    CHECK(Log[usize{0}]["at_sec"] == 0.25);
+    CHECK(Log[usize{0}]["Message"] == "the crate jumped");
+    CHECK(Log[usize{0}]["AtSec"] == 0.25);
 
     Invoke(
         Dispatcher,
         "capture_restore",
-        {{"path", "capture/recording_test.mp4"}, {"at_sec", 0.2}, {"load_scene", false}}
+        {{"Path", "capture/recording_test.mp4"}, {"AtSec", 0.2}, {"LoadScene", false}}
     );
     CHECK(Fixture.CameraTransform().Position.X == 4.0);
 
     const core::Json Played =
-        Invoke(Dispatcher, "replay_play", {{"path", "capture/recording_test.mp4"}, {"run_to_end", true}});
-    CHECK(Played["tick_count"] == 12);
-    CHECK(Played["status"]["phase"] == "finished");
+        Invoke(Dispatcher, "replay_play", {{"Path", "capture/recording_test.mp4"}, {"RunToEnd", true}});
+    CHECK(Played["TickCount"] == 12);
+    CHECK(Played["Status"]["Phase"] == "finished");
 }

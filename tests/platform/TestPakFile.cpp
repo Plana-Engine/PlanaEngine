@@ -93,9 +93,9 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     );
 
     const std::filesystem::path Loose = Root / "loose";
-    WriteTestFile(Loose / "pak_test" / "a.scene.json", "{\"loose\":true}");
+    WriteTestFile(Loose / "pak_test" / "a.scene.json", "{\"Loose\":true}");
     Vfs.MountDirectory("engine", Loose.generic_string(), 300);
-    CHECK(plana::test::ValueOf(Vfs.ReadText("engine://pak_test/a.scene.json")) == "{\"loose\":true}");
+    CHECK(plana::test::ValueOf(Vfs.ReadText("engine://pak_test/a.scene.json")) == "{\"Loose\":true}");
 
     std::filesystem::remove_all(Root, Ec);
 }

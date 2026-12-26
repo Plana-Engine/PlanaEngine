@@ -106,7 +106,7 @@ private:
         FieldRows& Rows
     ) const;
 
-    // By "<list>/<name>", such as "init/Size"; "emitter" and "spawn" alone.
+    // By "<list>/<name>", such as "Init/Size"; "Emitter" and "Spawn" alone.
     std::map<std::string, Section, std::less<>> Sections;
     std::optional<ScaleDrag> Drag;
     const EditorShell& Shell;

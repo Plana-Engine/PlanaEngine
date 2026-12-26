@@ -87,15 +87,11 @@ plana::core::Json CallMcpTool(
 }
 
 [[nodiscard]] plana::core::Json DriftBody(const plana::core::Json& LinearVelocityMps) {
-    return {
-        {"gravity_factor", 0.0},
-        {"initial_linear_velocity_mps", LinearVelocityMps},
-        {"linear_damping_per_sec", 0.0}
-    };
+    return {{"GravityFactor", 0.0}, {"InitialLinearVelocityMps", LinearVelocityMps}, {"LinearDampingPerSec", 0.0}};
 }
 
 [[nodiscard]] plana::core::Json DriftCollider() {
-    return {{"shape", "Sphere"}, {"radius_m", 0.25}};
+    return {{"Shape", "Sphere"}, {"RadiusM", 0.25}};
 }
 }  // namespace
 
@@ -149,18 +145,18 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     plana::core::Json ResponseA;
     plana::core::Json ResponseB;
 
-    ResponseA = RequireCall(ClientA, "entity_spawn", {{"name", "AlphaOnlyCar"}});
-    REQUIRE(ResponseA["result"]["name"] == "AlphaOnlyCar");
+    ResponseA = RequireCall(ClientA, "entity_spawn", {{"Name", "AlphaOnlyCar"}});
+    REQUIRE(ResponseA["result"]["Name"] == "AlphaOnlyCar");
 
-    ResponseB = RequireCall(ClientB, "entity_spawn", {{"name", "BetaOnlyTruck"}});
-    ResponseB = RequireCall(ClientB, "entity_spawn", {{"name", "BetaPedestrian"}});
+    ResponseB = RequireCall(ClientB, "entity_spawn", {{"Name", "BetaOnlyTruck"}});
+    ResponseB = RequireCall(ClientB, "entity_spawn", {{"Name", "BetaPedestrian"}});
 
     ResponseA = RequireCall(ClientA, "world_query", plana::core::Json::MakeObject());
-    REQUIRE(ResponseA["result"]["total_alive"] == 1);
-    REQUIRE(ResponseA["result"]["entities"][0]["name"] == "AlphaOnlyCar");
+    REQUIRE(ResponseA["result"]["TotalAlive"] == 1);
+    REQUIRE(ResponseA["result"]["Entities"][0]["Name"] == "AlphaOnlyCar");
 
     ResponseB = RequireCall(ClientB, "world_query", plana::core::Json::MakeObject());
-    REQUIRE(ResponseB["result"]["total_alive"] == 2);
+    REQUIRE(ResponseB["result"]["TotalAlive"] == 2);
 
     const plana::core::Json Initialized = RequireCall(ClientA, "initialize", {{"protocolVersion", "2025-06-18"}});
     CHECK(Initialized["result"]["protocolVersion"] == "2025-06-18");
@@ -172,9 +168,9 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
         REQUIRE(Answer.Contains("result"));
         return Answer["result"];
     };
-    const plana::core::Json InspectCall = CallTool("engine_state", {{"subsystem", "all"}});
+    const plana::core::Json InspectCall = CallTool("engine_state", {{"Subsystem", "all"}});
     REQUIRE(InspectCall["isError"] == false);
-    REQUIRE(InspectCall["structuredContent"]["instance_name"] == "instance-alpha");
+    REQUIRE(InspectCall["structuredContent"]["InstanceName"] == "instance-alpha");
 
     const plana::core::Json Catalog =
         plana::test::ReadJsonFile(plana::agent::GetAgentToolCatalogFilePath(TokenDirectory));
@@ -183,7 +179,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
 
     const plana::core::Json QuitCall = CallTool("engine_quit", plana::core::Json::MakeObject());
     REQUIRE(QuitCall["isError"] == false);
-    REQUIRE(QuitCall["structuredContent"]["quitting"] == true);
+    REQUIRE(QuitCall["structuredContent"]["Quitting"] == true);
     ResponseB = RequireCall(ClientB, "engine_quit", plana::core::Json::MakeObject());
 
     OwnerPumpA.join();
@@ -279,7 +275,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     REQUIRE(InitializeResponse["result"]["serverInfo"]["name"] == "plana-engine");
     REQUIRE(InitializeResponse["result"]["instructions"].IsString());
     CHECK(InitializeResponse["result"]["instructions"].AsString()->find("local -Z axis") != std::string::npos);
-    CHECK(InitializeResponse["result"]["instructions"].AsString()->find("Exposure.ev100") != std::string::npos);
+    CHECK(InitializeResponse["result"]["instructions"].AsString()->find("Exposure.Ev100") != std::string::npos);
 
     const auto ToolsResponse = plana::test::ParseJsonText(Line2);
     REQUIRE(ToolsResponse["id"] == 2);
@@ -298,7 +294,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
         {"jsonrpc", "2.0"},
         {"id", 99},
         {"method", "sim_step"},
-        {"params", {{"frames", "not_a_number"}}},
+        {"params", {{"Frames", "not_a_number"}}},
     });
     REQUIRE(BadParamResponse.Contains("error"));
 
@@ -336,19 +332,19 @@ TEST_CASE("An MCP answer carries the warnings logged since the last answer", "[a
     const auto Ask = [&](const plana::core::Json& Arguments) {
         return plana::core::Json(CallMcpTool(Bridge, 1, "engine_state", Arguments)["structuredContent"]);
     };
-    const plana::core::Json Good{{"subsystem", "jobs"}};
+    const plana::core::Json Good{{"Subsystem", "jobs"}};
 
-    CHECK_FALSE(Ask(Good).Contains("new_log_problems"));
+    CHECK_FALSE(Ask(Good).Contains("NewLogProblems"));
     PLANA_LOG_INFO("nothing wrong");
-    CHECK_FALSE(Ask(Good).Contains("new_log_problems"));
+    CHECK_FALSE(Ask(Good).Contains("NewLogProblems"));
     PLANA_LOG_WARN("the paint is broken");
-    const plana::core::Json Problems = Ask(Good)["new_log_problems"];
-    REQUIRE(Problems["lines"].Size() == 1u);
-    CHECK(Problems["lines"][0]["message"] == plana::core::Json("the paint is broken"));
-    CHECK_FALSE(Ask(Good).Contains("new_log_problems"));
+    const plana::core::Json Problems = Ask(Good)["NewLogProblems"];
+    REQUIRE(Problems["Lines"].Size() == 1u);
+    CHECK(Problems["Lines"][0]["Message"] == plana::core::Json("the paint is broken"));
+    CHECK_FALSE(Ask(Good).Contains("NewLogProblems"));
 
     PLANA_LOG_ERROR("the floor is broken");
-    CHECK(Ask({{"subsystem", "no_such_part"}}).Contains("new_log_problems"));
+    CHECK(Ask({{"Subsystem", "no_such_part"}}).Contains("NewLogProblems"));
 }
 
 TEST_CASE("An MCP call whose arguments are not an object is refused, not run without them", "[agent][mcp]") {
@@ -448,7 +444,7 @@ TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number
     std::istringstream Input("CONTENT-TYPE: x\r\nContent-Length: 10abc\r\n\r\n" + PingBody);
     std::ostringstream Output;
     Bridge.RunStreamLoop(Input, Output);
-    CHECK(Output.str().find(R"("id":4)") == std::string::npos);
+    CHECK(Output.str().find(R"("Id":4)") == std::string::npos);
 
     const plana::core::Json ParseError = plana::test::ParseJsonText(Dispatcher.ExecuteRequestText("{not json"));
     CHECK(ParseError["error"]["code"] == -32700);
@@ -471,8 +467,8 @@ void TuneAnimationAndRender(plana::agent::McpServerBridge& Mcp) {
         100,
         "tuning_patch",
         {
-            {"domain", "animation"},
-            {"patch", {{"lod_half_rate_distance_m", 28.0}}},
+            {"Domain", "animation"},
+            {"Patch", {{"LodHalfRateDistanceM", 28.0}}},
         }
     );
     REQUIRE(TuneAnimation["isError"] == false);
@@ -481,8 +477,8 @@ void TuneAnimationAndRender(plana::agent::McpServerBridge& Mcp) {
         101,
         "tuning_patch",
         {
-            {"domain", "render"},
-            {"patch", {{"anti_aliasing", "None"}}},
+            {"Domain", "render"},
+            {"Patch", {{"AntiAliasing", "None"}}},
         }
     );
     REQUIRE(TuneRender["isError"] == false);
@@ -495,11 +491,11 @@ std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp)
         2,
         "entity_spawn",
         {
-            {"name", "Sun"},
-            {"components",
+            {"Name", "Sun"},
+            {"Components",
              {
-                 {"Transform", {{"rotation", plana::core::FieldCodec<plana::core::Quat>::ToJson(SunRotation)}}},
-                 {"DirectionalLight", {{"color", {1.0, 0.98, 0.92}}, {"illuminance_lux", 27800.0}}},
+                 {"Transform", {{"Rotation", plana::core::FieldCodec<plana::core::Quat>::ToJson(SunRotation)}}},
+                 {"DirectionalLight", {{"Color", {1.0, 0.98, 0.92}}, {"IlluminanceLux", 27800.0}}},
              }},
         }
     );
@@ -510,15 +506,15 @@ std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp)
         3,
         "entity_spawn",
         {
-            {"name", "GroundPlane"},
-            {"components",
+            {"Name", "GroundPlane"},
+            {"Components",
              {
-                 {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
-                 {"Mesh", {{"mesh_asset_path", "engine://primitives/plane"}}},
+                 {"Transform", {{"Position", {0.0, 0.0, 0.0}}, {"Scale", {16.0, 1.0, 16.0}}}},
+                 {"Mesh", {{"MeshAssetPath", "engine://primitives/plane"}}},
                  {"MaterialOverride",
-                  {{"material_asset_path", "engine://materials/checker"},
-                   {"tint_color", {0.72, 0.78, 0.86, 1.0}},
-                   {"uv_scale", {8.0, 8.0}}}},
+                  {{"MaterialAssetPath", "engine://materials/checker"},
+                   {"TintColor", {0.72, 0.78, 0.86, 1.0}},
+                   {"UvScale", {8.0, 8.0}}}},
              }},
         }
     );
@@ -529,17 +525,17 @@ std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp)
         4,
         "entity_spawn",
         {
-            {"name", "RedBox"},
-            {"components",
+            {"Name", "RedBox"},
+            {"Components",
              {
-                 {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
-                 {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
+                 {"Transform", {{"Position", {-1.25, 0.65, 0.0}}, {"Scale", {1.3, 1.3, 1.3}}}},
+                 {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}},
                  {"MaterialOverride",
-                  {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
+                  {{"MaterialAssetPath", "engine://materials/checker"}, {"TintColor", {0.95, 0.35, 0.30, 1.0}}}},
                  {"RigidBody",
-                  {{"angular_damping_per_sec", 0.0},
-                   {"gravity_factor", 0.0},
-                   {"initial_angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}}},
+                  {{"AngularDampingPerSec", 0.0},
+                   {"GravityFactor", 0.0},
+                   {"InitialAngularVelocityRadPerSec", {0.0, 1.2, 0.0}}}},
                  {"Collider", DriftCollider()},
              }},
         }
@@ -551,15 +547,15 @@ std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp)
         5,
         "entity_spawn",
         {
-            {"name", "CyanSphere"},
-            {"components",
+            {"Name", "CyanSphere"},
+            {"Components",
              {
-                 {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
-                 {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
+                 {"Transform", {{"Position", {1.25, 0.75, 0.0}}, {"Scale", {1.5, 1.5, 1.5}}}},
+                 {"Mesh", {{"MeshAssetPath", "engine://primitives/sphere"}}},
                  {"MaterialOverride",
-                  {{"material_asset_path", "engine://materials/checker"},
-                   {"tint_color", {0.25, 0.78, 0.96, 1.0}},
-                   {"uv_scale", {2.0, 1.0}}}},
+                  {{"MaterialAssetPath", "engine://materials/checker"},
+                   {"TintColor", {0.25, 0.78, 0.96, 1.0}},
+                   {"UvScale", {2.0, 1.0}}}},
              }},
         }
     );
@@ -570,18 +566,18 @@ std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp)
         6,
         "entity_spawn",
         {
-            {"name", "AgentCamera"},
-            {"components",
+            {"Name", "AgentCamera"},
+            {"Components",
              {
-                 {"Transform", {{"position", {0.0, 6.0, 9.0}}}},
-                 {"Camera", {{"is_active", true}}},
-                 {"Projection", {{"fov_y_deg", 52.0}}},
+                 {"Transform", {{"Position", {0.0, 6.0, 9.0}}}},
+                 {"Camera", {{"IsActive", true}}},
+                 {"Projection", {{"FovYDeg", 52.0}}},
              }},
-            {"look_at", {0.0, 0.5, 0.0}},
+            {"LookAt", {0.0, 0.5, 0.0}},
         }
     );
     REQUIRE(SpawnCamera["isError"] == false);
-    return *SpawnCamera["structuredContent"]["uuid"].AsString();
+    return *SpawnCamera["structuredContent"]["Uuid"].AsString();
 }
 
 void CheckCaptureRefusesPathsOutsideItsFolder(plana::agent::McpServerBridge& Mcp) {
@@ -591,7 +587,7 @@ void CheckCaptureRefusesPathsOutsideItsFolder(plana::agent::McpServerBridge& Mcp
           std::string("capture/../../escape.png"),
           std::string("game://scenes/overwritten.png"),
           std::string("capture/not_an_image.scene.json")}) {
-        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"path", BadPath}});
+        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"Path", BadPath}});
         INFO("path " << BadPath);
         REQUIRE(Rejected["isError"] == true);
     }
@@ -640,17 +636,17 @@ TEST_CASE(
     TuneAnimationAndRender(Mcp);
     const std::string CameraUuid = SpawnSunGroundBoxSphereAndCamera(Mcp);
 
-    const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"frames", 10}});
+    const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"Frames", 10}});
     REQUIRE(StepResult["isError"] == false);
-    REQUIRE(StepResult["structuredContent"]["frames_executed"] == 10);
-    REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
+    REQUIRE(StepResult["structuredContent"]["FramesExecuted"] == 10);
+    REQUIRE(StepResult["structuredContent"]["SimTicks"] == 10);
 
     const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
-    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"path", "capture/before_cam_move.png"}});
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"Path", "capture/before_cam_move.png"}});
     REQUIRE(CapBefore["isError"] == false);
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
-    REQUIRE(plana::test::ValueOf(CapBefore["structuredContent"]["non_background_pixels"].AsU64()) > 5000);
+    REQUIRE(plana::test::ValueOf(CapBefore["structuredContent"]["NonBackgroundPixels"].AsU64()) > 5000);
 
     CheckCaptureRefusesPathsOutsideItsFolder(Mcp);
     const plana::core::Json MoveCamera = CallMcpTool(
@@ -658,12 +654,12 @@ TEST_CASE(
         9,
         "entity_patch",
         {
-            {"uuid", CameraUuid},
-            {"components",
+            {"Uuid", CameraUuid},
+            {"Components",
              {
-                 {"Transform", {{"position", {2.6, 2.5, 5.4}}}},
+                 {"Transform", {{"Position", {2.6, 2.5, 5.4}}}},
              }},
-            {"look_at", {0.0, 0.55, 0.0}},
+            {"LookAt", {0.0, 0.55, 0.0}},
         }
     );
     REQUIRE(MoveCamera["isError"] == false);
@@ -673,8 +669,8 @@ TEST_CASE(
         10,
         "debug_draw",
         {
-            {"axes", {{"origin", {0.0, 0.05, 0.0}}, {"length", 1.8}}},
-            {"duration_frames", 0},
+            {"Axes", {{"Origin", {0.0, 0.05, 0.0}}, {"Length", 1.8}}},
+            {"DurationFrames", 0},
         }
     );
     REQUIRE(DrawAxes["isError"] == false);
@@ -682,12 +678,12 @@ TEST_CASE(
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
 
     const auto CapAfterFirst =
-        CallMcpTool(Mcp, 11, "render_capture", {{"path", "capture/after_cam_move.png"}, {"include_base64", true}});
+        CallMcpTool(Mcp, 11, "render_capture", {{"Path", "capture/after_cam_move.png"}, {"IncludeBase64", true}});
     REQUIRE(CapAfterFirst["isError"] == false);
     // The picture is sent once, as the image block; the text beside it does not repeat it.
-    REQUIRE_FALSE(CapAfterFirst["structuredContent"].Contains("png_base64"));
+    REQUIRE_FALSE(CapAfterFirst["structuredContent"].Contains("PngBase64"));
     REQUIRE(CapAfterFirst["content"].Size() == 2u);
-    REQUIRE(CapAfterFirst["content"][0]["text"].AsString()->find("png_base64") == std::string::npos);
+    REQUIRE(CapAfterFirst["content"][0]["text"].AsString()->find("PngBase64") == std::string::npos);
     REQUIRE(CapAfterFirst["content"][1]["type"] == "image");
     REQUIRE(CapAfterFirst["content"][1]["data"].AsString()->size() > 256);
 
@@ -703,7 +699,7 @@ TEST_CASE(
     const bool SoftwareRasterizer = EngineRuntime.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
-    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"path", "capture/repeated.png"}});
+    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"Path", "capture/repeated.png"}});
     REQUIRE(CapRepeated["isError"] == false);
     const plana::core::Result<plana::render::ImageRgba8> LoadedRepeated =
         plana::render::LoadPng(CaptureDirectory / "repeated.png");
@@ -711,19 +707,19 @@ TEST_CASE(
     plana::test::CheckGoldenImage("agent_scene_320x240.png", *LoadedRepeated, SoftwareRasterizer);
 
     const auto QueryResult =
-        CallMcpTool(Mcp, 13, "world_query", {{"with_components", {"Transform", "Mesh"}}, {"schemas", {"Mesh"}}});
-    REQUIRE(QueryResult["structuredContent"]["matched_count"] == 3);
-    REQUIRE(QueryResult["structuredContent"]["schemas"].Contains("Mesh"));
+        CallMcpTool(Mcp, 13, "world_query", {{"WithComponents", {"Transform", "Mesh"}}, {"Schemas", {"Mesh"}}});
+    REQUIRE(QueryResult["structuredContent"]["MatchedCount"] == 3);
+    REQUIRE(QueryResult["structuredContent"]["Schemas"].Contains("Mesh"));
 
     const auto PerformanceResult = CallMcpTool(Mcp, 14, "perf_inspect", plana::core::Json::MakeObject());
     REQUIRE(PerformanceResult["isError"] == false);
     const auto& Performance = PerformanceResult["structuredContent"];
-    REQUIRE(Performance["cpu_stages_ms"].Contains("FrameUpdate"));
-    REQUIRE(Performance["gpu"]["graphics_active"] == true);
-    REQUIRE(plana::test::ValueOf(Performance["gpu"]["draw_calls"].AsU32()) >= 4);
-    REQUIRE(Performance["gpu"]["debug_lines_submitted"] == 3);
-    REQUIRE(Performance["validation"]["error_count"] == 0);
-    REQUIRE(Performance["validation"]["warning_count"] == 0);
+    REQUIRE(Performance["CpuStagesMs"].Contains("FrameUpdate"));
+    REQUIRE(Performance["Gpu"]["GraphicsActive"] == true);
+    REQUIRE(plana::test::ValueOf(Performance["Gpu"]["DrawCalls"].AsU32()) >= 4);
+    REQUIRE(Performance["Gpu"]["DebugLinesSubmitted"] == 3);
+    REQUIRE(Performance["Validation"]["ErrorCount"] == 0);
+    REQUIRE(Performance["Validation"]["WarningCount"] == 0);
 
     const auto ValidationStats = EngineRuntime.TryGetRenderer()->GetDevice().GetValidationStats();
     REQUIRE(ValidationStats.ErrorCount == 0);
@@ -738,8 +734,8 @@ TEST_CASE(
 TEST_CASE("The command line runs several --rpc requests in order", "[agent][cli][e2e]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::string RpcSpawn =
-        R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"Mesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
-    const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"name":"CliBox"}})";
+        R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"Name":"CliBox","Components":{"Transform":{"Position":[0,1,0]},"Mesh":{"MeshAssetPath":"engine://primitives/box"}}}})";
+    const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"Name":"CliBox"}})";
     const std::array<std::string_view, 4> CliRpcArgs = {
         "--rpc",
         RpcSpawn,
@@ -830,7 +826,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     std::vector<std::string> InspectTargets;
     for (const auto& Specification : Tools) {
         if (Specification.Name == "engine_state") {
-            for (const auto& Item : Specification.InputSchema["properties"]["subsystem"]["enum"].Elements()) {
+            for (const auto& Item : Specification.InputSchema["properties"]["Subsystem"]["enum"].Elements()) {
                 if (const std::string* Target = Item.AsString()) {
                     InspectTargets.push_back(*Target);
                 }
@@ -842,11 +838,11 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "world_query"},
-        {"params", {{"include_resources", true}, {"schemas", {"SequencePlayer"}}, {"limit", 0}}},
+        {"params", {{"IncludeResources", true}, {"Schemas", {"SequencePlayer"}}, {"Limit", 0}}},
     });
     REQUIRE(WorldValues.Contains("result"));
-    CHECK(WorldValues["result"]["resources"].Contains("animation"));
-    CHECK(WorldValues["result"]["schemas"].Contains("SequencePlayer"));
+    CHECK(WorldValues["result"]["Resources"].Contains("animation"));
+    CHECK(WorldValues["result"]["Schemas"].Contains("SequencePlayer"));
 
     const auto SpawnResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -854,16 +850,16 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"method", "entity_spawn"},
         {"params",
          {
-             {"name", "AtomicActor"},
-             {"components",
+             {"Name", "AtomicActor"},
+             {"Components",
               {
-                  {"Tag", {{"tag", "OriginalTag"}}},
-                  {"Transform", {{"position", {1.0, 2.0, 3.0}}}},
+                  {"Tag", {{"Tag", "OriginalTag"}}},
+                  {"Transform", {{"Position", {1.0, 2.0, 3.0}}}},
               }},
          }},
     });
     REQUIRE(SpawnResponse.Contains("result"));
-    const std::string ActorUuid = *SpawnResponse["result"]["uuid"].AsString();
+    const std::string ActorUuid = *SpawnResponse["result"]["Uuid"].AsString();
 
     const auto BadPatchResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -871,12 +867,12 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"method", "entity_patch"},
         {"params",
          {
-             {"uuid", ActorUuid},
-             {"set_name", "MutatedNameThatMustRollback"},
-             {"components",
+             {"Uuid", ActorUuid},
+             {"SetName", "MutatedNameThatMustRollback"},
+             {"Components",
               {
-                  {"Transform", {{"position", {99.0, 99.0, 99.0}}}},
-                  {"Projection", {{"fov_y_deg", "not_a_number"}}},
+                  {"Transform", {{"Position", {99.0, 99.0, 99.0}}}},
+                  {"Projection", {{"FovYDeg", "not_a_number"}}},
               }},
          }},
     });
@@ -888,10 +884,10 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"method", "entity_spawn"},
         {"params",
          {
-             {"uuid", ActorUuid},
-             {"name", "OverwrittenName"},
-             {"components", {{"Transform", {{"position", {-50.0, 0.0, 0.0}}}}}},
-             {"look_at", "invalid_vec3"},
+             {"Uuid", ActorUuid},
+             {"Name", "OverwrittenName"},
+             {"Components", {{"Transform", {{"Position", {-50.0, 0.0, 0.0}}}}}},
+             {"LookAt", "invalid_vec3"},
          }},
     });
     REQUIRE(BadRespawn.Contains("error"));
@@ -900,25 +896,25 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "world_query"},
-        {"params", {{"uuid", ActorUuid}}},
+        {"params", {{"Uuid", ActorUuid}}},
     });
-    REQUIRE(QueryActor["result"]["entities"].Size() == 1u);
-    const auto& EntityJson = QueryActor["result"]["entities"][0];
-    REQUIRE(EntityJson["name"] == "AtomicActor");
-    REQUIRE(EntityJson["components"]["Tag"]["tag"] == "OriginalTag");
+    REQUIRE(QueryActor["result"]["Entities"].Size() == 1u);
+    const auto& EntityJson = QueryActor["result"]["Entities"][0];
+    REQUIRE(EntityJson["Name"] == "AtomicActor");
+    REQUIRE(EntityJson["Components"]["Tag"]["Tag"] == "OriginalTag");
     for (const auto& [Tag, Expected] : {std::pair{"OriginalTag", 1u}, std::pair{"OtherTag", 0u}}) {
         const auto ByTag = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 5},
             {"method", "world_query"},
-            {"params", {{"tag", Tag}, {"include_components", false}}},
+            {"params", {{"Tag", Tag}, {"IncludeComponents", false}}},
         });
-        REQUIRE(ByTag["result"]["entities"].Size() == Expected);
+        REQUIRE(ByTag["result"]["Entities"].Size() == Expected);
         if (Expected == 1u) {
-            CHECK(ByTag["result"]["entities"][0]["tag"] == "OriginalTag");
+            CHECK(ByTag["result"]["Entities"][0]["Tag"] == "OriginalTag");
         }
     }
-    REQUIRE(plana::test::ValueOf(EntityJson["components"]["Transform"]["position"][0].AsF64()) == Catch::Approx(1.0));
+    REQUIRE(plana::test::ValueOf(EntityJson["Components"]["Transform"]["Position"][0].AsF64()) == Catch::Approx(1.0));
 
     EngineRuntime.Shutdown();
 }
@@ -950,7 +946,7 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     REQUIRE_FALSE(plana::agent::AgentTokensEqual(Token, std::string(64, '0')));
     REQUIRE_FALSE(plana::agent::AgentTokensEqual(Token, ""));
 
-    const std::string SpawnEvil = R"({"jsonrpc":"2.0","id":7,"method":"entity_spawn","params":{"name":"EvilBox"}})";
+    const std::string SpawnEvil = R"({"jsonrpc":"2.0","id":7,"method":"entity_spawn","params":{"Name":"EvilBox"}})";
 
     {
         plana::agent::AgentIpcClient Wrong;
@@ -984,19 +980,19 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
         plana::agent::AgentIpcClient Oversized;
         REQUIRE(Oversized.ConnectUnauthenticated(Port));
         const std::string HugeAuth =
-            R"({"jsonrpc":"2.0","id":1,"method":"agent.auth","params":{"token":")" + std::string(8192, 'a') + R"("}})";
+            R"({"jsonrpc":"2.0","id":1,"method":"agent.auth","params":{"Token":")" + std::string(8192, 'a') + R"("}})";
         REQUIRE_FALSE(Oversized.SendRawRequest(HugeAuth));
     }
     {
         const std::string Claim =
-            R"({"jsonrpc":"2.0","id":1,"method":"agent.auth","params":{"claim":true,"token":")" + Token + R"("}})";
+            R"({"jsonrpc":"2.0","id":1,"method":"agent.auth","params":{"Claim":true,"Token":")" + Token + R"("}})";
         auto First = std::make_unique<plana::agent::AgentIpcClient>();
         REQUIRE(First->ConnectUnauthenticated(Port));
         const plana::core::Result<std::string> Taken = First->SendRawRequest(Claim);
         REQUIRE(Taken);
         const plana::core::Json Answer = plana::test::ParseJsonText(*Taken);
-        REQUIRE(Answer["result"]["authenticated"] == true);
-        REQUIRE(Answer["result"]["executable"] == plana::platform::GetCurrentExecutablePath());
+        REQUIRE(Answer["result"]["Authenticated"] == true);
+        REQUIRE(Answer["result"]["Executable"] == plana::platform::GetCurrentExecutablePath());
 
         plana::agent::AgentIpcClient Second;
         REQUIRE(Second.ConnectUnauthenticated(Port));
@@ -1025,12 +1021,12 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     Client.SetTokenDirectory(TokenDirectory.string());
     REQUIRE(Client.Connect(Port));
     plana::core::Json Response;
-    Response = RequireCall(Client, "world_query", {{"name", "EvilBox"}});
-    REQUIRE(Response["result"]["total_alive"] == 0);
+    Response = RequireCall(Client, "world_query", {{"Name", "EvilBox"}});
+    REQUIRE(Response["result"]["TotalAlive"] == 0);
 
     const plana::core::Json ServerInspect = Server.Inspect();
-    REQUIRE(ServerInspect["auth_required"] == true);
-    REQUIRE(plana::test::ValueOf(ServerInspect["rejected_connections"].AsU64()) >= 5u);
+    REQUIRE(ServerInspect["AuthRequired"] == true);
+    REQUIRE(plana::test::ValueOf(ServerInspect["RejectedConnections"].AsU64()) >= 5u);
 
     Response = RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
     OwnerPump.join();
@@ -1084,7 +1080,7 @@ TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[a
     };
     const auto SpawnCall = [](std::string_view Name) {
         return std::format(
-            R"({{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"entity_spawn","arguments":{{"name":"{}"}}}}}})",
+            R"({{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"entity_spawn","arguments":{{"Name":"{}"}}}}}})",
             Name
         );
     };
@@ -1103,9 +1099,9 @@ TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[a
     plana::agent::AgentIpcClient Client;
     Client.SetTokenDirectory(Tokens.Path.string());
     REQUIRE(Client.Connect(Server.GetBoundPort()));
-    const plana::core::Json World = RequireCall(Client, "world_query", {{"include_components", false}});
-    CHECK(World["result"]["total_alive"] == 2);  // Box and the long name
-    CHECK(Server.Inspect()["rejected_connections"] == 2);
+    const plana::core::Json World = RequireCall(Client, "world_query", {{"IncludeComponents", false}});
+    CHECK(World["result"]["TotalAlive"] == 2);  // Box and the long name
+    CHECK(Server.Inspect()["RejectedConnections"] == 2);
 
     RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
     OwnerPump.join();
@@ -1135,7 +1131,7 @@ TEST_CASE("Agent IPC stops while another client stays connected and idle", "[age
     plana::agent::AgentIpcClient Idle;
     Idle.SetTokenDirectory(TokenDirectory.string());
     REQUIRE(Idle.Connect(Server.GetBoundPort()));
-    RequireCall(Idle, "world_query", {{"name", "Nobody"}});
+    RequireCall(Idle, "world_query", {{"Name", "Nobody"}});
 
     plana::agent::AgentIpcClient Quitter;
     Quitter.SetTokenDirectory(TokenDirectory.string());
@@ -1182,7 +1178,7 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", Method},
-            {"params", {{"path", Path}}},
+            {"params", {{"Path", Path}}},
         });
     };
 
@@ -1231,22 +1227,22 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
 
     const plana::core::Json SceneJson = {
-        {"schema_version", 5},
-        {"scene_name", "agent_edits"},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"SceneName", "agent_edits"},
+        {"Entities",
          {
-             {{"uuid", "018f3a10-0000-4000-8000-000000000001"},
-              {"name", "Mover"},
-              {"components",
-               {{"Transform", {{"position", {0.0, 0.0, 0.0}}}},
+             {{"Uuid", "018f3a10-0000-4000-8000-000000000001"},
+              {"Name", "Mover"},
+              {"Components",
+               {{"Transform", {{"Position", {0.0, 0.0, 0.0}}}},
                 {"RigidBody", DriftBody({1.0, 0.0, 0.0})},
                 {"Collider", DriftCollider()}}}},
-             {{"uuid", "018f3a10-0000-4000-8000-000000000002"},
-              {"name", "Post"},
-              {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
-             {{"uuid", "018f3a10-0000-4000-8000-000000000003"},
-              {"name", "Crate"},
-              {"components", {{"Transform", {{"position", {0.0, 0.0, 9.0}}}}, {"Tag", {{"tag", "crate"}}}}}},
+             {{"Uuid", "018f3a10-0000-4000-8000-000000000002"},
+              {"Name", "Post"},
+              {"Components", {{"Transform", {{"Position", {0.0, 0.0, 5.0}}}}}}},
+             {{"Uuid", "018f3a10-0000-4000-8000-000000000003"},
+              {"Name", "Crate"},
+              {"Components", {{"Transform", {{"Position", {0.0, 0.0, 9.0}}}}, {"Tag", {{"Tag", "crate"}}}}}},
          }},
     };
     {
@@ -1277,8 +1273,8 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
         return plana::test::ReadJsonFile(TemporaryContent / "scenes" / FileName);
     };
     const auto FindSaved = [](const plana::core::Json& Root, std::string_view Name) -> const plana::core::Json* {
-        for (const plana::core::Json& Entry : Root["entities"].Elements()) {
-            if (Entry.StringOr("name") == Name) {
+        for (const plana::core::Json& Entry : Root["Entities"].Elements()) {
+            if (Entry.StringOr("Name") == Name) {
                 return &Entry;
             }
         }
@@ -1287,23 +1283,23 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
 
     Invoke(
         "entity_spawn",
-        {{"name", "Lamp"},
-         {"uuid", "018f3a10-0000-4000-8000-000000000004"},
-         {"components",
-          {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
+        {{"Name", "Lamp"},
+         {"Uuid", "018f3a10-0000-4000-8000-000000000004"},
+         {"Components",
+          {{"Transform", {{"Position", {3.0, 0.0, 0.0}}}},
            {"RigidBody", DriftBody({0.0, 2.0, 0.0})},
            {"Collider", DriftCollider()}}}}
     );
     Invoke(
         "entity_patch",
-        {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Post")},
-         {"components", {{"Transform", {{"position", {2.0, 0.0, 5.0}}}}}}}
+        {{"Uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Post")},
+         {"Components", {{"Transform", {{"Position", {2.0, 0.0, 5.0}}}}}}}
     );
     Invoke(
         "entity_patch",
-        {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Crate")}, {"remove_components", {"Tag"}}}
+        {{"Uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Crate")}, {"RemoveComponents", {"Tag"}}}
     );
-    Invoke("sim_step", {{"frames", 30}});
+    Invoke("sim_step", {{"Frames", 30}});
 
     plana::world::World& LiveWorld = Engine.GetWorld();
     const auto* MoverTransform =
@@ -1311,23 +1307,23 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     REQUIRE(MoverTransform != nullptr);
     REQUIRE(MoverTransform->Position.X > 0.1);
 
-    const plana::core::Json SaveResult = Invoke("scene_save", {{"path", "engine://scenes/edits.scene.json"}});
-    CHECK(SaveResult["skipped_uuids"].IsEmpty());
+    const plana::core::Json SaveResult = Invoke("scene_save", {{"Path", "engine://scenes/edits.scene.json"}});
+    CHECK(SaveResult["SkippedUuids"].IsEmpty());
     CHECK(Engine.GetSceneEdits().IsEmpty());
     const plana::core::Json Saved = ReadSaved("edits.scene.json");
-    REQUIRE(Saved["entities"].Size() == 4u);
+    REQUIRE(Saved["Entities"].Size() == 4u);
     const plana::core::Json* Mover = FindSaved(Saved, "Mover");
     const plana::core::Json* Post = FindSaved(Saved, "Post");
     const plana::core::Json* Crate = FindSaved(Saved, "Crate");
     const plana::core::Json* Lamp = FindSaved(Saved, "Lamp");
     REQUIRE((Mover != nullptr && Post != nullptr && Crate != nullptr && Lamp != nullptr));
-    CHECK_FALSE((*Mover)["components"]["Transform"].Contains("position"));
-    CHECK((*Post)["components"]["Transform"]["position"] == plana::core::Json{2.0, 0.0, 5.0});
-    CHECK_FALSE((*Crate)["components"].Contains("Tag"));
-    CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
+    CHECK_FALSE((*Mover)["Components"]["Transform"].Contains("Position"));
+    CHECK((*Post)["Components"]["Transform"]["Position"] == plana::core::Json{2.0, 0.0, 5.0});
+    CHECK_FALSE((*Crate)["Components"].Contains("Tag"));
+    CHECK((*Lamp)["Components"]["Transform"]["Position"] == plana::core::Json{3.0, 0.0, 0.0});
 
-    Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Lamp")}});
-    Invoke("scene_save", {{"path", "engine://scenes/edits_copy.scene.json"}});
+    Invoke("entity_despawn", {{"Uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Lamp")}});
+    Invoke("scene_save", {{"Path", "engine://scenes/edits_copy.scene.json"}});
     CHECK_FALSE(Engine.GetSceneEdits().IsEmpty());
     CHECK(FindSaved(ReadSaved("edits_copy.scene.json"), "Lamp") == nullptr);
     CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") != nullptr);
@@ -1336,11 +1332,11 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Unrecorded);
     Invoke(
         "entity_patch",
-        {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "SpawnedByGame")},
-         {"components", {{"Transform", {{"position", {1.0, 1.0, 1.0}}}}}}}
+        {{"Uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "SpawnedByGame")},
+         {"Components", {{"Transform", {{"Position", {1.0, 1.0, 1.0}}}}}}}
     );
-    const plana::core::Json SkipResult = Invoke("scene_save", {{"path", "engine://scenes/edits.scene.json"}});
-    CHECK(SkipResult["skipped_uuids"].Size() == 1u);
+    const plana::core::Json SkipResult = Invoke("scene_save", {{"Path", "engine://scenes/edits.scene.json"}});
+    CHECK(SkipResult["SkippedUuids"].Size() == 1u);
     CHECK(FindSaved(ReadSaved("edits.scene.json"), "SpawnedByGame") == nullptr);
     CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") == nullptr);
 
@@ -1372,31 +1368,31 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
 
     REQUIRE(Invoke(
         "entity_spawn",
-        {{"name", "Parent"}, {"uuid", ParentUuid}, {"components", {{"Transform", plana::core::Json::MakeObject()}}}},
+        {{"Name", "Parent"}, {"Uuid", ParentUuid}, {"Components", {{"Transform", plana::core::Json::MakeObject()}}}},
         Error
     ));
     REQUIRE(Invoke(
         "entity_spawn",
-        {{"name", "Child"},
-         {"uuid", ChildUuid},
-         {"components", {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"parent", ParentUuid}}}}}},
+        {{"Name", "Child"},
+         {"Uuid", ChildUuid},
+         {"Components", {{"Transform", {{"Position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"Parent", ParentUuid}}}}}},
         Error
     ));
     INFO(Error);
     CHECK(Invoke(
         "entity_patch",
-        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"position", {0.0, 2.0, 0.0}}}}}}},
+        {{"Uuid", ChildUuid}, {"Components", {{"Transform", {{"Position", {0.0, 2.0, 0.0}}}}}}},
         Error
     ));
 
-    CHECK_FALSE(Invoke("entity_patch", {{"uuid", ChildUuid}, {"look_at", {0.0, 0.0, 10.0}}}, Error));
+    CHECK_FALSE(Invoke("entity_patch", {{"Uuid", ChildUuid}, {"LookAt", {0.0, 0.0, 10.0}}}, Error));
 
-    // look_at aims from where the entity stands, not from the origin.
+    // LookAt aims from where the entity stands, not from the origin.
     REQUIRE(Invoke(
         "entity_patch",
-        {{"uuid", ParentUuid},
-         {"components", {{"Transform", {{"position", {5.0, 0.0, 0.0}}}}}},
-         {"look_at", {5.0, 0.0, 10.0}}},
+        {{"Uuid", ParentUuid},
+         {"Components", {{"Transform", {{"Position", {5.0, 0.0, 0.0}}}}}},
+         {"LookAt", {5.0, 0.0, 10.0}}},
         Error
     ));
     const plana::core::Uuid ParentId = plana::test::ValueOf(plana::core::Uuid::Parse(ParentUuid));
@@ -1409,32 +1405,32 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
 
     CHECK_FALSE(Invoke(
         "entity_patch",
-        {{"uuid", ChildUuid}, {"components", {{"RigidBody", plana::core::Json::MakeObject()}}}},
+        {{"Uuid", ChildUuid}, {"Components", {{"RigidBody", plana::core::Json::MakeObject()}}}},
         Error
     ));
     CHECK(Error.find("RigidBody") != std::string::npos);
 
     CHECK_FALSE(Invoke(
         "entity_patch",
-        {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", "018f3a10-0000-4000-8000-0000000000ff"}}}}}},
+        {{"Uuid", ChildUuid}, {"Components", {{"ChildOf", {{"Parent", "018f3a10-0000-4000-8000-0000000000ff"}}}}}},
         Error
     ));
     CHECK_FALSE(
-        Invoke("entity_patch", {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", ChildUuid}}}}}}, Error)
+        Invoke("entity_patch", {{"Uuid", ChildUuid}, {"Components", {{"ChildOf", {{"Parent", ChildUuid}}}}}}, Error)
     );
     CHECK_FALSE(
-        Invoke("entity_patch", {{"uuid", ParentUuid}, {"components", {{"ChildOf", {{"parent", ChildUuid}}}}}}, Error)
+        Invoke("entity_patch", {{"Uuid", ParentUuid}, {"Components", {{"ChildOf", {{"Parent", ChildUuid}}}}}}, Error)
     );
     CHECK(Error.find("cycle") != std::string::npos);
 
     CHECK(Invoke(
         "entity_patch",
-        {{"uuid", ChildUuid}, {"components", {{"ChildOf", {{"parent", "00000000-0000-0000-0000-000000000000"}}}}}},
+        {{"Uuid", ChildUuid}, {"Components", {{"ChildOf", {{"Parent", "00000000-0000-0000-0000-000000000000"}}}}}},
         Error
     ));
     CHECK(Invoke(
         "entity_patch",
-        {{"uuid", ChildUuid}, {"components", {{"Transform", {{"position", {5.0, 0.0, 0.0}}}}}}},
+        {{"Uuid", ChildUuid}, {"Components", {{"Transform", {{"Position", {5.0, 0.0, 0.0}}}}}}},
         Error
     ));
 
@@ -1461,19 +1457,19 @@ TEST_CASE("Agent entity targets are a uuid, never a name or an EntityId", "[agen
     };
     constexpr const char* CrateUuid = "018f3a10-0000-4000-8000-0000000000b1";
     std::string Error;
-    REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}, {"uuid", CrateUuid}}, Error));
+    REQUIRE(Invoke("entity_spawn", {{"Name", "Crate"}, {"Uuid", CrateUuid}}, Error));
 
-    CHECK_FALSE(Invoke("entity_patch", {{"name", "Crate"}, {"set_name", "x"}}, Error));
-    CHECK_FALSE(Invoke("entity_inspect", {{"name", "Crate"}}, Error));
-    CHECK_FALSE(Invoke("entity_despawn", {{"name", "Crate"}}, Error));
-    CHECK_FALSE(Invoke("entity_patch", {{"entity_id", 1}, {"set_name", "x"}}, Error));
-    CHECK(Error.find("entity_id") != std::string::npos);
-    CHECK(Invoke("entity_patch", {{"uuid", CrateUuid}, {"set_name", "Found"}}, Error));
+    CHECK_FALSE(Invoke("entity_patch", {{"Name", "Crate"}, {"SetName", "x"}}, Error));
+    CHECK_FALSE(Invoke("entity_inspect", {{"Name", "Crate"}}, Error));
+    CHECK_FALSE(Invoke("entity_despawn", {{"Name", "Crate"}}, Error));
+    CHECK_FALSE(Invoke("entity_patch", {{"EntityId", 1}, {"SetName", "x"}}, Error));
+    CHECK(Error.find("EntityId") != std::string::npos);
+    CHECK(Invoke("entity_patch", {{"Uuid", CrateUuid}, {"SetName", "Found"}}, Error));
     CHECK(Engine.GetWorld().FindEntityByName("Found").IsValid());
 
-    CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "not-a-uuid"}}, Error));
-    CHECK(Error == "invalid 'uuid' format");
-    CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "018f3a10-0000-4000-8000-0000000000b9"}}, Error));
+    CHECK_FALSE(Invoke("entity_inspect", {{"Uuid", "not-a-uuid"}}, Error));
+    CHECK(Error == "invalid 'Uuid' format");
+    CHECK_FALSE(Invoke("entity_inspect", {{"Uuid", "018f3a10-0000-4000-8000-0000000000b9"}}, Error));
     CHECK(Error.find("no alive entity") != std::string::npos);
 
     Engine.Shutdown();
@@ -1496,8 +1492,8 @@ TEST_CASE("entity_spawn without a uuid gives a random one, not the game's seeded
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;
         std::string Error;
-        REQUIRE(plana::test::InvokeTool(Dispatcher, "entity_spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
-        const std::string Spawned = Result.StringOr("uuid");
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "entity_spawn", {{"Name", "Crate"}}, Result, ErrorCode, Error));
+        const std::string Spawned = Result.StringOr("Uuid");
         const plana::core::Uuid Parsed = plana::test::ValueOf(plana::core::Uuid::Parse(Spawned));
         CHECK(Parsed != plana::core::Uuid::FromSeed(Engine.GetWorld().GetDeterministicSeed(), 1u));
         SpawnedUuids.push_back(Spawned);
@@ -1525,27 +1521,27 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
         return plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, OutError);
     };
     std::string Error;
-    REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}}, Error));
+    REQUIRE(Invoke("entity_spawn", {{"Name", "Crate"}}, Error));
 
-    CHECK_FALSE(Invoke("world_query", {{"with_component", {"Transform"}}}, Error));
-    CHECK(Error.find("'with_component'") != std::string::npos);
-    CHECK(Error.find("with_components") != std::string::npos);
-    CHECK(Invoke("world_query", {{"with_components", {"Transform"}}}, Error));
+    CHECK_FALSE(Invoke("world_query", {{"WithComponent", {"Transform"}}}, Error));
+    CHECK(Error.find("'WithComponent'") != std::string::npos);
+    CHECK(Error.find("WithComponents") != std::string::npos);
+    CHECK(Invoke("world_query", {{"WithComponents", {"Transform"}}}, Error));
 
-    CHECK_FALSE(Invoke("sim_step", {{"frames", 1}, {"observe", {{"entity", true}}}}, Error));
-    CHECK(Error.find("SimStepParams.observe") != std::string::npos);
-    CHECK_FALSE(Invoke("sim_step", {{"frames", "1"}}, Error));
-    CHECK(Error.find("SimStepParams.frames") != std::string::npos);
-    CHECK_FALSE(Invoke("sim_set_speed", {{"speed", 9.0}}, Error));
-    CHECK_FALSE(Invoke("perf_inspect", {{"anything", 1}}, Error));
+    CHECK_FALSE(Invoke("sim_step", {{"Frames", 1}, {"Observe", {{"Entity", true}}}}, Error));
+    CHECK(Error.find("SimStepParams.Observe") != std::string::npos);
+    CHECK_FALSE(Invoke("sim_step", {{"Frames", "1"}}, Error));
+    CHECK(Error.find("SimStepParams.Frames") != std::string::npos);
+    CHECK_FALSE(Invoke("sim_set_speed", {{"Speed", 9.0}}, Error));
+    CHECK_FALSE(Invoke("perf_inspect", {{"Anything", 1}}, Error));
 
     for (const plana::agent::EditorCommand& Tool : Commands.ListCommands()) {
         INFO("tool " << Tool.Name);
         CHECK(Tool.InputSchema["additionalProperties"] == false);
     }
-    CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"exposure_compensation_ev", 1.0}}, Error));
-    CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"patch", {{"no_such_field", 1.0}}}}, Error));
-    CHECK(Error.find("no_such_field") != std::string::npos);
+    CHECK_FALSE(Invoke("tuning_patch", {{"Domain", "render"}, {"ExposureCompensationEv", 1.0}}, Error));
+    CHECK_FALSE(Invoke("tuning_patch", {{"Domain", "render"}, {"Patch", {{"NoSuchField", 1.0}}}}, Error));
+    CHECK(Error.find("NoSuchField") != std::string::npos);
 
     Engine.Shutdown();
 }
@@ -1562,19 +1558,19 @@ struct AgentSceneFixture {
         std::filesystem::remove_all(TemporaryContent, Ec);
         std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
         const plana::core::Json SceneJson = {
-            {"schema_version", 5},
-            {"scene_name", "agent"},
-            {"entities",
+            {"SchemaVersion", 5},
+            {"SceneName", "agent"},
+            {"Entities",
              {
-                 {{"uuid", "018f3a10-0000-4000-8000-0000000000c1"},
-                  {"name", "Mover"},
-                  {"components",
-                   {{"Transform", {{"position", {0.0, 0.0, 0.0}}}},
+                 {{"Uuid", "018f3a10-0000-4000-8000-0000000000c1"},
+                  {"Name", "Mover"},
+                  {"Components",
+                   {{"Transform", {{"Position", {0.0, 0.0, 0.0}}}},
                     {"RigidBody", DriftBody({1.0, 0.0, 0.0})},
                     {"Collider", DriftCollider()}}}},
-                 {{"uuid", "018f3a10-0000-4000-8000-0000000000c2"},
-                  {"name", "Post"},
-                  {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
+                 {{"Uuid", "018f3a10-0000-4000-8000-0000000000c2"},
+                  {"Name", "Post"},
+                  {"Components", {{"Transform", {{"Position", {0.0, 0.0, 5.0}}}}}}},
              }},
         };
         std::ofstream Out(TemporaryContent / "scenes" / "agent.scene.json");
@@ -1608,8 +1604,8 @@ struct AgentSceneFixture {
 };
 
 [[nodiscard]] const plana::core::Json* FindSavedEntity(const plana::core::Json& Root, std::string_view Name) {
-    for (const plana::core::Json& Entry : Root["entities"].Elements()) {
-        if (Entry.StringOr("name") == Name) {
+    for (const plana::core::Json& Entry : Root["Entities"].Elements()) {
+        if (Entry.StringOr("Name") == Name) {
             return &Entry;
         }
     }
@@ -1634,11 +1630,11 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
             };
         std::string Error;
 
-        TryInvoke("sim_step", {{"frames", 30}}, Error);
+        TryInvoke("sim_step", {{"Frames", 30}}, Error);
 
         CHECK_FALSE(TryInvoke(
             "entity_spawn",
-            {{"uuid", "018f3a10-0000-4000-8000-0000000000c1"}, {"components", {{"Tag", {{"tag", "respawned"}}}}}},
+            {{"Uuid", "018f3a10-0000-4000-8000-0000000000c1"}, {"Components", {{"Tag", {{"Tag", "respawned"}}}}}},
             Error
         ));
         CHECK(Error.find("entity_patch") != std::string::npos);
@@ -1646,26 +1642,26 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
 
         REQUIRE(TryInvoke(
             "entity_spawn",
-            {{"name", "Lamp"},
-             {"uuid", "018f3a10-0000-4000-8000-0000000000c3"},
-             {"components",
-              {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
+            {{"Name", "Lamp"},
+             {"Uuid", "018f3a10-0000-4000-8000-0000000000c3"},
+             {"Components",
+              {{"Transform", {{"Position", {3.0, 0.0, 0.0}}}},
                {"RigidBody", DriftBody({0.0, 2.0, 0.0})},
                {"Collider", DriftCollider()}}}},
             Error
         ));
-        TryInvoke("sim_step", {{"frames", 30}}, Error);
+        TryInvoke("sim_step", {{"Frames", 30}}, Error);
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Lamp")},
-             {"components", {{"Transform", {{"scale", {2.0, 2.0, 2.0}}}}}}},
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Lamp")},
+             {"Components", {{"Transform", {{"Scale", {2.0, 2.0, 2.0}}}}}}},
             Error
         ));
 
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
-             {"components", {{"RigidBody", {{"initial_linear_velocity_mps", {2.0, 0.0, 0.0}}}}}}},
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
+             {"Components", {{"RigidBody", {{"InitialLinearVelocityMps", {2.0, 0.0, 0.0}}}}}}},
             Error
         ));
 
@@ -1676,26 +1672,26 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         GameAdded.GravityFactor = 0.0f;
         GameAdded.LinearDampingPerSec = 0.0f;
         GameAdded.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 4.0f};
-        TryInvoke("sim_step", {{"frames", 10}}, Error);
+        TryInvoke("sim_step", {{"Frames", 10}}, Error);
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
-             {"components", {{"RigidBody", {{"enabled", false}}}}}},
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"Components", {{"RigidBody", {{"Enabled", false}}}}}},
             Error
         ));
 
-        REQUIRE(TryInvoke("scene_save", {{"path", "engine://scenes/agent.scene.json"}}, Error));
+        REQUIRE(TryInvoke("scene_save", {{"Path", "engine://scenes/agent.scene.json"}}, Error));
         const plana::core::Json Saved = Fixture.ReadSaved();
         const plana::core::Json* Mover = FindSavedEntity(Saved, "Mover");
         const plana::core::Json* Post = FindSavedEntity(Saved, "Post");
         const plana::core::Json* Lamp = FindSavedEntity(Saved, "Lamp");
         REQUIRE((Mover != nullptr && Post != nullptr && Lamp != nullptr));
-        CHECK_FALSE((*Mover)["components"]["Transform"].Contains("position"));
-        CHECK((*Mover)["components"]["RigidBody"]["initial_linear_velocity_mps"] == plana::core::Json{2.0, 0.0, 0.0});
-        CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
-        CHECK((*Lamp)["components"]["Transform"]["scale"] == plana::core::Json{2.0, 2.0, 2.0});
-        CHECK((*Post)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 5.0});
-        CHECK((*Post)["components"]["RigidBody"] == plana::core::Json{{"enabled", false}});
+        CHECK_FALSE((*Mover)["Components"]["Transform"].Contains("Position"));
+        CHECK((*Mover)["Components"]["RigidBody"]["InitialLinearVelocityMps"] == plana::core::Json{2.0, 0.0, 0.0});
+        CHECK((*Lamp)["Components"]["Transform"]["Position"] == plana::core::Json{3.0, 0.0, 0.0});
+        CHECK((*Lamp)["Components"]["Transform"]["Scale"] == plana::core::Json{2.0, 2.0, 2.0});
+        CHECK((*Post)["Components"]["Transform"]["Position"] == plana::core::Json{0.0, 0.0, 5.0});
+        CHECK((*Post)["Components"]["RigidBody"] == plana::core::Json{{"Enabled", false}});
     }
 }
 
@@ -1739,23 +1735,23 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
             return Result;
         };
         Invoke("world_query", plana::core::Json::MakeObject());
-        Invoke("engine_state", {{"subsystem", "world"}});
+        Invoke("engine_state", {{"Subsystem", "world"}});
         Invoke("perf_inspect", plana::core::Json::MakeObject());
-        Invoke("world_query", {{"include_resources", true}, {"limit", 0}});
-        Invoke("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 28.0}}}});
-        Invoke("debug_draw", {{"axes", {{"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}}}});
-        Invoke("sim_step", {{"frames", 5}});
+        Invoke("world_query", {{"IncludeResources", true}, {"Limit", 0}});
+        Invoke("tuning_patch", {{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", 28.0}}}});
+        Invoke("debug_draw", {{"Axes", {{"Origin", {0.0, 0.0, 0.0}}, {"Length", 1.0}}}});
+        Invoke("sim_step", {{"Frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         Invoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
-             {"components", {{"Tag", {{"tag", "edited"}}}}}}
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"Components", {{"Tag", {{"Tag", "edited"}}}}}}
         );
         CHECK_FALSE(Fixture.Engine.GetSceneEdits().IsEmpty());
-        const plana::core::Json Cleared = Invoke("scene_clear", {{"scene_name", "blank"}});
-        CHECK(Cleared["cleared"] == true);
-        CHECK(Cleared["alive_entities"] == 0u);
+        const plana::core::Json Cleared = Invoke("scene_clear", {{"SceneName", "blank"}});
+        CHECK(Cleared["Cleared"] == true);
+        CHECK(Cleared["AliveEntities"] == 0u);
         CHECK(Fixture.Engine.GetWorld().GetSceneName() == "blank");
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
     }
@@ -1765,8 +1761,8 @@ TEST_CASE("navigation_bake saves the static scene for the next load", "[agent][n
     const plana::test::ScopedConsoleSilence Quiet;
     AgentSceneFixture Fixture("plana_navigation_cook");
     auto Scene = Fixture.ReadSaved();
-    Scene["entities"][1]["components"]["Collider"] = plana::core::Json{{"half_extents_m", {5.0, 0.1, 5.0}}};
-    Scene["entities"][1]["components"]["NavigationSurface"] = plana::core::Json::MakeObject();
+    Scene["Entities"][1]["Components"]["Collider"] = plana::core::Json{{"HalfExtentsM", {5.0, 0.1, 5.0}}};
+    Scene["Entities"][1]["Components"]["NavigationSurface"] = plana::core::Json::MakeObject();
     std::ofstream(Fixture.TemporaryContent / "scenes" / "agent.scene.json") << plana::core::ToCanonicalJsonText(Scene);
     REQUIRE(Fixture.Start());
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
@@ -1787,7 +1783,7 @@ TEST_CASE("navigation_bake saves the static scene for the next load", "[agent][n
     CHECK_FALSE(Bake());
     REQUIRE(Fixture.Engine.StepFrames(1) == 1u);
     REQUIRE(Bake());
-    REQUIRE(Result.Contains("path"));
+    REQUIRE(Result.Contains("Path"));
     const auto* Service = Fixture.Engine.GetWorld().TryGetResource<plana::navigation::NavigationState>();
     REQUIRE(Service);
     REQUIRE(Service->TryGetMesh());
@@ -1819,27 +1815,27 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
         };
         plana::core::Json Result;
 
-        REQUIRE(TryInvoke("sim_step", {{"frames", 30}}, Result));
+        REQUIRE(TryInvoke("sim_step", {{"Frames", 30}}, Result));
         REQUIRE(MoverX() > 0.1);
-        REQUIRE(TryInvoke("entity_spawn", {{"name", "Extra"}}, Result));
+        REQUIRE(TryInvoke("entity_spawn", {{"Name", "Extra"}}, Result));
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
-             {"components", {{"Tag", {{"tag", "edited"}}}}}},
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"Components", {{"Tag", {{"Tag", "edited"}}}}}},
             Result
         ));
         REQUIRE(LiveWorld.GetAliveEntityCount() == 4u);
 
         REQUIRE(TryInvoke("scene_reload", plana::core::Json::MakeObject(), Result));
-        CHECK(Result["reloaded"] == true);
-        CHECK(Result["path"] == "engine://scenes/agent.scene.json");
-        CHECK(Result["alive_entities"] == 3u);
-        CHECK(Result["discarded_edited_entities"] == 2u);
+        CHECK(Result["Reloaded"] == true);
+        CHECK(Result["Path"] == "engine://scenes/agent.scene.json");
+        CHECK(Result["AliveEntities"] == 3u);
+        CHECK(Result["DiscardedEditedEntities"] == 2u);
         CHECK(MoverX() == 0.0);
         CHECK_FALSE(LiveWorld.FindEntityByName("Extra").IsValid());
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        REQUIRE(TryInvoke("sim_step", {{"frames", 30}}, Result));
+        REQUIRE(TryInvoke("sim_step", {{"Frames", 30}}, Result));
         CHECK(MoverX() > 0.1);
 
         REQUIRE(TryInvoke("scene_clear", plana::core::Json::MakeObject(), Result));
@@ -1894,7 +1890,7 @@ TEST_CASE("engine_rebuild_restart only works when the Editor AI chat can carry i
                 Error
             )
         );
-        CHECK(Result["restart_scheduled"] == true);
+        CHECK(Result["RestartScheduled"] == true);
         CHECK(Switch.TakeRequest());
         CHECK_FALSE(Switch.TakeRequest());  // taken once
         REQUIRE(
@@ -1938,23 +1934,23 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
         const plana::core::Json Script = plana::core::Json::MakeArray({
             {{"method", "entity_spawn"},
              {"params",
-              {{"name", "Lamp"},
-               {"uuid", "018f3a10-0000-4000-8000-0000000000d1"},
-               {"components",
-                {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
-                 {"RigidBody", {{"gravity_factor", 0.0}, {"initial_angular_velocity_rad_per_sec", {0.0, 1.5, 0.0}}}},
+              {{"Name", "Lamp"},
+               {"Uuid", "018f3a10-0000-4000-8000-0000000000d1"},
+               {"Components",
+                {{"Transform", {{"Position", {3.0, 0.0, 0.0}}}},
+                 {"RigidBody", {{"GravityFactor", 0.0}, {"InitialAngularVelocityRadPerSec", {0.0, 1.5, 0.0}}}},
                  {"Collider", DriftCollider()}}}}}},
             {{"method", "sim_step"},
-             {"params", {{"frames", 20}, {"inputs", {{{"move_axis", {0.5, 1.0}}, {"repeat", 20}}}}}}},
+             {"params", {{"Frames", 20}, {"Inputs", {{{"MoveAxis", {0.5, 1.0}}, {"Repeat", 20}}}}}}},
             {{"method", "entity_patch"},
              {"params",
-              {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
-               {"components", {{"RigidBody", {{"initial_linear_velocity_mps", {0.0, 0.0, -3.0}}}}}}}}},
-            {{"method", "sim_step"}, {"params", {{"frames", 25}}}},
+              {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
+               {"Components", {{"RigidBody", {{"InitialLinearVelocityMps", {0.0, 0.0, -3.0}}}}}}}}},
+            {{"method", "sim_step"}, {"params", {{"Frames", 25}}}},
             {{"method", "entity_patch"},
              {"params",
-              {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}, {"look_at", {1.0, 2.0, 3.0}}}}},
-            {{"method", "sim_step"}, {"params", {{"frames", 15}}}},
+              {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}, {"LookAt", {1.0, 2.0, 3.0}}}}},
+            {{"method", "sim_step"}, {"params", {{"Frames", 15}}}},
         });
         for (const plana::core::Json& Step : Script.Elements()) {
             plana::core::Json Result;
@@ -2023,20 +2019,20 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         plana::u64 Turn = Undo.BeginGroup(Session);
         Invoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
-             {"components", {{"Transform", {{"position", {1.0, 2.0, 3.0}}}}}}}
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"Components", {{"Transform", {{"Position", {1.0, 2.0, 3.0}}}}}}}
         );
         Invoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
-             {"components", {{"Tag", {{"tag", "edited"}}}}}}
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"Components", {{"Tag", {{"Tag", "edited"}}}}}}
         );
-        Invoke("entity_spawn", {{"name", "Extra"}});
+        Invoke("entity_spawn", {{"Name", "Extra"}});
         Invoke(
             "tuning_patch",
-            {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", LodDistanceBefore + 5.0}}}}
+            {{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", LodDistanceBefore + 5.0}}}}
         );
-        Invoke("sim_step", {{"frames", 30}});
+        Invoke("sim_step", {{"Frames", 30}});
         Undo.EndGroup(Session);
         CHECK(Undo.HasStepOf(Turn));
         const plana::agent::UndoSummary Summary = Undo.TryGetNextUndo()->Summarize(Fixture.Engine);
@@ -2061,11 +2057,11 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Undo.GetSteps().empty());
 
         Turn = Undo.BeginGroup(Session);
-        Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
+        Invoke("entity_despawn", {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
         Invoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
-             {"remove_components", {"RigidBody"}}}
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
+             {"RemoveComponents", {"RigidBody"}}}
         );
         Undo.EndGroup(Session);
         CHECK(Undo.HasStepOf(Turn));
@@ -2090,11 +2086,11 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);
         Turn = Undo.BeginGroup(Session);
         const plana::core::Json DespawnResult =
-            Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
+            Invoke("entity_despawn", {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
         Undo.EndGroup(Session);
         CHECK(Undo.HasStepOf(Turn));
         CHECK(
-            DespawnResult["despawned_uuids"] ==
+            DespawnResult["DespawnedUuids"] ==
             plana::core::Json{"018f3a10-0000-4000-8000-0000000000c2", PostChildUuid.ToString()}
         );
         REQUIRE_FALSE(LiveWorld.FindEntityByUuid(PostChildUuid).IsValid());
@@ -2114,8 +2110,8 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         Turn = Undo.BeginGroup(Session);
         Invoke(
             "entity_patch",
-            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
-             {"components", {{"Tag", {{"tag", "before reload"}}}}}}
+            {{"Uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"Components", {{"Tag", {{"Tag", "before reload"}}}}}}
         );
         Invoke("scene_reload", plana::core::Json::MakeObject());
         Undo.EndGroup(Session);
@@ -2140,15 +2136,15 @@ TEST_CASE("The Editor and agent sessions share one command registry that tells t
     const plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
 
     plana::u64 Turn = Undo.BeginGroup(Session);
-    REQUIRE(Commands.Invoke("entity_spawn", {{"name", "ByPerson"}}, plana::agent::EditSource::Human()));
+    REQUIRE(Commands.Invoke("entity_spawn", {{"Name", "ByPerson"}}, plana::agent::EditSource::Human()));
     plana::agent::AgentDispatcher Other(Commands, "other");
-    REQUIRE(Other.InvokeMethod("entity_spawn", {{"name", "ByOther"}}));
+    REQUIRE(Other.InvokeMethod("entity_spawn", {{"Name", "ByOther"}}));
     Undo.EndGroup(Session);
     CHECK_FALSE(Undo.HasStepOf(Turn));
 
     plana::agent::AgentDispatcher Chat(Commands, "chat");
     Turn = Undo.BeginGroup(Session);
-    REQUIRE(Chat.InvokeMethod("entity_spawn", {{"name", "ByChat"}}));
+    REQUIRE(Chat.InvokeMethod("entity_spawn", {{"Name", "ByChat"}}));
     Undo.EndGroup(Session);
     CHECK(Undo.HasStepOf(Turn));
     CHECK(Undo.Undo(Fixture.Engine).EntitiesRemoved == 1u);
@@ -2158,8 +2154,8 @@ TEST_CASE("The Editor and agent sessions share one command registry that tells t
 
     CHECK_FALSE(Other.InvokeMethod("no_such_command", plana::core::Json::MakeObject()));
     const plana::core::Json Counts = Commands.Inspect();
-    CHECK(Counts["commands_run"] == 3);
-    CHECK(Counts["commands_failed"] == 0);
+    CHECK(Counts["CommandsRun"] == 3);
+    CHECK(Counts["CommandsFailed"] == 0);
 }
 
 TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][log]") {
@@ -2175,37 +2171,37 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
 
         PLANA_LOG_WARN("log read marker {}", 42);
         REQUIRE(
-            plana::test::InvokeTool(Dispatcher, "log_read", {{"contains", "log read marker"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(Dispatcher, "log_read", {{"Contains", "log read marker"}}, Result, ErrorCode, Error)
         );
-        REQUIRE(Result["lines"].Size() == 1u);
-        CHECK(Result["lines"][0]["level"] == "WARN");
-        CHECK(Result["lines"][0]["category"] == "Test");
-        CHECK(Result["lines"][0]["message"] == "log read marker 42");
-        CHECK_FALSE(Result["lines"][0].Contains("system"));  // logged outside any scheduled system
-        CHECK(Result["lines"][0]["source"].AsString()->starts_with("TestAgentIpcAndMcp.cpp:"));
-        REQUIRE(Result["last_sequence"].IsNumber());
-        const std::uint64_t Last = Result["last_sequence"].AsU64().value_or(0);
+        REQUIRE(Result["Lines"].Size() == 1u);
+        CHECK(Result["Lines"][0]["Level"] == "WARN");
+        CHECK(Result["Lines"][0]["Category"] == "Test");
+        CHECK(Result["Lines"][0]["Message"] == "log read marker 42");
+        CHECK_FALSE(Result["Lines"][0].Contains("System"));  // logged outside any scheduled system
+        CHECK(Result["Lines"][0]["Source"].AsString()->starts_with("TestAgentIpcAndMcp.cpp:"));
+        REQUIRE(Result["LastSequence"].IsNumber());
+        const std::uint64_t Last = Result["LastSequence"].AsU64().value_or(0);
 
         PLANA_LOG_INFO("log read info marker");
-        REQUIRE(plana::test::InvokeTool(Dispatcher, "log_read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
-        for (const plana::core::Json& Line : Result["lines"].Elements()) {
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "log_read", {{"AfterSequence", Last}}, Result, ErrorCode, Error));
+        for (const plana::core::Json& Line : Result["Lines"].Elements()) {
             CHECK(Line["message"] != "log read info marker");
         }
         REQUIRE(
             plana::test::InvokeTool(
                 Dispatcher,
                 "log_read",
-                {{"after_sequence", Last}, {"min_level", "info"}, {"contains", "log read info marker"}},
+                {{"AfterSequence", Last}, {"MinLevel", "info"}, {"Contains", "log read info marker"}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
-        CHECK(Result["lines"].Size() == 1u);
+        CHECK(Result["Lines"].Size() == 1u);
 
-        CHECK_FALSE(plana::test::InvokeTool(Dispatcher, "log_read", {{"min_level", "loud"}}, Result, ErrorCode, Error));
+        CHECK_FALSE(plana::test::InvokeTool(Dispatcher, "log_read", {{"MinLevel", "loud"}}, Result, ErrorCode, Error));
         CHECK_FALSE(
-            plana::test::InvokeTool(Dispatcher, "log_read", {{"category", "Rendering"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(Dispatcher, "log_read", {{"Category", "Rendering"}}, Result, ErrorCode, Error)
         );
     }
 }
@@ -2226,13 +2222,13 @@ TEST_CASE("log_set_level changes one category's lowest kept level", "[agent][log
             plana::test::InvokeTool(
                 Dispatcher,
                 "log_set_level",
-                {{"category", "Physics"}, {"level", "debug"}},
+                {{"Category", "Physics"}, {"Level", "debug"}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
-        CHECK(Result["min_levels"]["Physics"] == "debug");
+        CHECK(Result["MinLevels"]["Physics"] == "debug");
         PLANA_LOG_IN_CATEGORY(Debug, Physics, "set level physics marker");
         PLANA_LOG_IN_CATEGORY(Debug, Render, "set level render marker");
 
@@ -2240,36 +2236,36 @@ TEST_CASE("log_set_level changes one category's lowest kept level", "[agent][log
             plana::test::InvokeTool(
                 Dispatcher,
                 "log_read",
-                {{"min_level", "debug"}, {"contains", "set level"}, {"category", "Physics"}},
+                {{"MinLevel", "debug"}, {"Contains", "set level"}, {"Category", "Physics"}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
-        REQUIRE(Result["lines"].Size() == 1u);
-        CHECK(Result["lines"][0]["message"] == "set level physics marker");
-        CHECK(Result["lines"][0]["category"] == "Physics");
-        CHECK(Result["min_levels"]["Physics"] == "debug");
+        REQUIRE(Result["Lines"].Size() == 1u);
+        CHECK(Result["Lines"][0]["Message"] == "set level physics marker");
+        CHECK(Result["Lines"][0]["Category"] == "Physics");
+        CHECK(Result["MinLevels"]["Physics"] == "debug");
         REQUIRE(
             plana::test::InvokeTool(
                 Dispatcher,
                 "log_read",
-                {{"min_level", "debug"}, {"contains", "set level render marker"}},
+                {{"MinLevel", "debug"}, {"Contains", "set level render marker"}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
-        CHECK(Result["lines"].IsEmpty());  // Render stayed at its level, so the line was never made
+        CHECK(Result["Lines"].IsEmpty());  // Render stayed at its level, so the line was never made
 
         CHECK_FALSE(
-            plana::test::InvokeTool(Dispatcher, "log_set_level", {{"level", "loud"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(Dispatcher, "log_set_level", {{"Level", "loud"}}, Result, ErrorCode, Error)
         );
         CHECK_FALSE(
             plana::test::InvokeTool(
                 Dispatcher,
                 "log_set_level",
-                {{"category", "Physic"}, {"level", "info"}},
+                {{"Category", "Physic"}, {"Level", "info"}},
                 Result,
                 ErrorCode,
                 Error
@@ -2296,27 +2292,27 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
             plana::test::InvokeTool(
                 Dispatcher,
                 "world_send_request",
-                {{"type", "ParticleBurstRequest"}, {"fields", {{"effect", MoverUuid}}}},
+                {{"Type", "ParticleBurstRequest"}, {"Fields", {{"Effect", MoverUuid}}}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
-        CHECK(Result["sent"] == true);
+        CHECK(Result["Sent"] == true);
         const std::vector<plana::world::ParticleBurstRequest> Sent =
             LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>();
         REQUIRE(Sent.size() == 1);
         CHECK(LiveWorld.Resolve(Sent[0].Effect) == Mover);
 
         CHECK_FALSE(
-            plana::test::InvokeTool(Dispatcher, "world_send_request", {{"type", "Jump"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(Dispatcher, "world_send_request", {{"Type", "Jump"}}, Result, ErrorCode, Error)
         );
         CHECK(Error.find("AnimationActionRequest") != std::string::npos);
         CHECK_FALSE(
             plana::test::InvokeTool(
                 Dispatcher,
                 "world_send_request",
-                {{"type", "ParticleBurstRequest"}, {"fields", {{"entity", MoverUuid}}}},
+                {{"Type", "ParticleBurstRequest"}, {"Fields", {{"Entity", MoverUuid}}}},
                 Result,
                 ErrorCode,
                 Error
@@ -2328,13 +2324,13 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
             plana::test::InvokeTool(
                 Dispatcher,
                 "world_query",
-                {{"schemas", {"AnimationActionRequest"}}},
+                {{"Schemas", {"AnimationActionRequest"}}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
-        CHECK(Result["schemas"].Contains("AnimationActionRequest"));
+        CHECK(Result["Schemas"].Contains("AnimationActionRequest"));
     }
 }
 
@@ -2360,21 +2356,21 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
             plana::test::InvokeTool(
                 Dispatcher,
                 "world_read_messages",
-                {{"type", "CollisionMessage"}},
+                {{"Type", "CollisionMessage"}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
         bool ReadBack = false;
-        for (const plana::core::Json& Message : Result["messages"].Elements()) {
+        for (const plana::core::Json& Message : Result["Messages"].Elements()) {
             ReadBack =
-                ReadBack || (Message["entity_a"]["uuid"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
+                ReadBack || (Message["EntityA"]["Uuid"] == MoverUuid && Message["RelativeSpeedMps"].AsF32() == 3.0f);
         }
         CHECK(ReadBack);
 
         CHECK_FALSE(
-            plana::test::InvokeTool(Dispatcher, "world_read_messages", {{"type", "Hit"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(Dispatcher, "world_read_messages", {{"Type", "Hit"}}, Result, ErrorCode, Error)
         );
         CHECK(Error.find("AnimationNotifyMessage") != std::string::npos);
 
@@ -2382,13 +2378,13 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
             plana::test::InvokeTool(
                 Dispatcher,
                 "world_query",
-                {{"schemas", {"CollisionMessage"}}},
+                {{"Schemas", {"CollisionMessage"}}},
                 Result,
                 ErrorCode,
                 Error
             )
         );
-        CHECK(Result["schemas"].Contains("CollisionMessage"));
+        CHECK(Result["Schemas"].Contains("CollisionMessage"));
     }
 }
 
@@ -2409,19 +2405,19 @@ TEST_CASE("agent tools send only what was asked for", "[agent][world]") {
         // Editing tools name the components a person or agent may set; world_query schemas describes their fields.
         for (const std::string_view Tool : {"entity_spawn", "entity_patch"}) {
             const plana::core::Json& Components =
-                Commands.FindCommand(Tool)->InputSchema["properties"]["components"]["properties"];
+                Commands.FindCommand(Tool)->InputSchema["properties"]["Components"]["properties"];
             CHECK(Components["PointLight"] == plana::core::Json{{"type", "object"}});
             CHECK_FALSE(Components.Contains("GlobalTransform"));
         }
 
-        REQUIRE(Query({{"name", "Mover"}, {"components", {"Transform"}}}));
-        REQUIRE(Result["entities"].Size() == 1u);
-        CHECK(Result["entities"][0]["components"].Size() == 1u);
-        CHECK(Result["entities"][0]["components"]["Transform"].Contains("position"));
-        CHECK_FALSE(Result.Contains("schemas"));
-        CHECK_FALSE(Query({{"components", {"Transfrom"}}}));
+        REQUIRE(Query({{"Name", "Mover"}, {"Components", {"Transform"}}}));
+        REQUIRE(Result["Entities"].Size() == 1u);
+        CHECK(Result["Entities"][0]["Components"].Size() == 1u);
+        CHECK(Result["Entities"][0]["Components"]["Transform"].Contains("Position"));
+        CHECK_FALSE(Result.Contains("Schemas"));
+        CHECK_FALSE(Query({{"Components", {"Transfrom"}}}));
         CHECK(Error.find("Transfrom") != std::string::npos);
-        CHECK_FALSE(Query({{"schemas", {"NoSuchType"}}}));
+        CHECK_FALSE(Query({{"Schemas", {"NoSuchType"}}}));
         CHECK(Error.find("NoSuchType") != std::string::npos);
 
         REQUIRE(
@@ -2434,8 +2430,8 @@ TEST_CASE("agent tools send only what was asked for", "[agent][world]") {
                 Error
             )
         );
-        CHECK(Result["rewind"].Contains("length_sec"));
-        CHECK_FALSE(Result.Contains("systems"));
+        CHECK(Result["Rewind"].Contains("LengthSec"));
+        CHECK_FALSE(Result.Contains("Systems"));
     }
 }
 
@@ -2455,19 +2451,19 @@ TEST_CASE("sim_set_speed slows the simulation and is refused out of range", "[ag
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 0.5}}, Result, ErrorCode, Error));
-        CHECK(Result["speed"] == 0.5);
-        CHECK(Result["previous_speed"] == 1.0);
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"Speed", 0.5}}, Result, ErrorCode, Error));
+        CHECK(Result["Speed"] == 0.5);
+        CHECK(Result["PreviousSpeed"] == 1.0);
         CHECK(Fixture.Engine.GetPlaySpeed() == 0.5);
-        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"Frames", 60}}, Result, ErrorCode, Error));
         CHECK(MoverX() == Catch::Approx(0.5).margin(1.0e-6));
 
-        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 2.0}}, Result, ErrorCode, Error));
-        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"Speed", 2.0}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"Frames", 60}}, Result, ErrorCode, Error));
         CHECK(MoverX() == Catch::Approx(1.5).margin(1.0e-6));
-        CHECK(Fixture.Engine.Inspect()["play_speed"] == 2.0);
+        CHECK(Fixture.Engine.Inspect()["PlaySpeed"] == 2.0);
 
-        CHECK_FALSE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 10.0}}, Result, ErrorCode, Error));
+        CHECK_FALSE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"Speed", 10.0}}, Result, ErrorCode, Error));
         CHECK_FALSE(
             plana::test::InvokeTool(
                 Dispatcher,

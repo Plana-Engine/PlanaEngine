@@ -80,7 +80,7 @@ core::Result<core::Json> HandleMaterialPatch(WorldEditor& Editor, const Material
 }
 
 core::Result<core::Json> HandleMaterialReset(WorldEditor& Editor, const MaterialResetParams& Params) {
-    return core::Json{{"reset", Editor.ResetMaterials(Params.Path)}};
+    return core::Json{{"Reset", Editor.ResetMaterials(Params.Path)}};
 }
 
 core::Result<core::Json> HandleMaterialSave(EditorCommandRegistry& Commands, const MaterialSaveParams& Params) {
@@ -93,27 +93,27 @@ std::vector<EditorCommand> ListMaterialCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Query, &HandleMaterialInspect>(
             "material_inspect",
-            "Material look values in the <model file>.cook.json rule vocabulary. target = a cooked model name "
+            "Material look values in the <model file>.cook.json rule vocabulary. Target = a cooked model name "
             "(lists every material its meshes use) or a material path <model>/mat_<n>. Each entry "
-            "has path, source_name (the glTF material name a cook.json rule matches with \"name\"), "
-            "values, and for overridden materials the cooked values plus cook_json_rule"
+            "has Path, SourceName (the glTF material name a cook.json rule matches with \"Name\"), "
+            "values, and for overridden materials the cooked values plus CookJsonRule"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleMaterialPatch>(
             "material_patch",
-            "Change a material's look live (seen next frame). fields uses the <model file>.cook.json / "
-            ".material.json keys: base_color [r,g,b(,a)], emissive_nits [r,g,b], metallic, roughness, "
-            "normal_scale, occlusion_strength, alpha_mode (Opaque/Mask/Blend), alpha_cutoff, "
-            "double_sided; shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/"
-            "Metal), outline, see_through, eye_parallax (bool), custom_params [ShadingShift, "
-            "ShadingToony, ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, "
-            "ShadowScale], shade_color [r,g,b], outline_color [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
-            "specular_factor, specular_color [r,g,b], clearcoat [factor, roughness], "
-            "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live only: lasts "
+            "Change a material's look live (seen next frame). Fields uses the <model file>.cook.json / "
+            ".material.json keys: BaseColor [r,g,b(,a)], EmissiveNits [r,g,b], metallic, roughness, "
+            "NormalScale, OcclusionStrength, AlphaMode (Opaque/Mask/Blend), AlphaCutoff, "
+            "DoubleSided; ShadingModel (LitPbr/Unlit/Toon), Role (None/Face/Skin/Hair/Eye/Brow/Cloth/"
+            "Metal), outline, SeeThrough, EyeParallax (bool), CustomParams [ShadingShift, "
+            "ShadingToony, ShadeLuminance], ToonParams [OutlineWidthScale, RimScale, SpecularScale, "
+            "ShadowScale], ShadeColor [r,g,b], OutlineColor [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
+            "SpecularFactor, SpecularColor [r,g,b], clearcoat [factor, roughness], "
+            "DetailUvScale, DetailNormalScale; shorter arrays keep the rest. Live only: lasts "
             "until material_reset or quit; material_save writes it into the file it is cooked from"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleMaterialReset>(
             "material_reset",
-            "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
+            "Drop live material_patch overrides: one material (Path) or all (no Path); the cooked "
             "values show again"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleMaterialSave>(

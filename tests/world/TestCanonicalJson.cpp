@@ -33,35 +33,35 @@ TEST_CASE("Canonical JSON text is stable and line-local", "[world][core][json]")
     using plana::core::ToCanonicalJsonText;
 
     const plana::core::Json Value{
-        {"zeta", 1},
-        {"components", {{"Transform", {{"scale", {1.0f, 1.0f, 1.0f}}, {"position", {0.1f, 2.0, -3.5}}}}}},
-        {"alpha", "가나다 \"quoted\""},
-        {"empty_object", plana::core::Json::MakeObject()},
-        {"flag", true},
-        {"nothing", nullptr},
-        {"tiny", 2.5e-7},
-        {"big", 1.0e20},
-        {"double_only", 0.1},
-        {"list", plana::core::Json::MakeArray({plana::core::Json{{"b", 2}, {"a", 1}}})},
+        {"Zeta", 1},
+        {"Components", {{"Transform", {{"Scale", {1.0f, 1.0f, 1.0f}}, {"Position", {0.1f, 2.0, -3.5}}}}}},
+        {"Alpha", "가나다 \"quoted\""},
+        {"EmptyObject", plana::core::Json::MakeObject()},
+        {"Flag", true},
+        {"Nothing", nullptr},
+        {"Tiny", 2.5e-7},
+        {"Big", 1.0e20},
+        {"DoubleOnly", 0.1},
+        {"List", plana::core::Json::MakeArray({plana::core::Json{{"b", 2}, {"a", 1}}})},
     };
 
     const std::string Expected =
         "{\n"
-        "  \"alpha\": \"가나다 \\\"quoted\\\"\",\n"
-        "  \"big\": 1.0e20,\n"
-        "  \"double_only\": 0.1,\n"
-        "  \"empty_object\": {},\n"
-        "  \"flag\": true,\n"
-        "  \"nothing\": null,\n"
-        "  \"tiny\": 2.5e-7,\n"
-        "  \"zeta\": 1,\n"
-        "  \"components\": {\n"
+        "  \"Alpha\": \"가나다 \\\"quoted\\\"\",\n"
+        "  \"Big\": 1.0e20,\n"
+        "  \"DoubleOnly\": 0.1,\n"
+        "  \"EmptyObject\": {},\n"
+        "  \"Flag\": true,\n"
+        "  \"Nothing\": null,\n"
+        "  \"Tiny\": 2.5e-7,\n"
+        "  \"Zeta\": 1,\n"
+        "  \"Components\": {\n"
         "    \"Transform\": {\n"
-        "      \"position\": [0.1, 2.0, -3.5],\n"
-        "      \"scale\": [1.0, 1.0, 1.0]\n"
+        "      \"Position\": [0.1, 2.0, -3.5],\n"
+        "      \"Scale\": [1.0, 1.0, 1.0]\n"
         "    }\n"
         "  },\n"
-        "  \"list\": [\n"
+        "  \"List\": [\n"
         "    {\n"
         "      \"a\": 1,\n"
         "      \"b\": 2\n"
@@ -72,7 +72,7 @@ TEST_CASE("Canonical JSON text is stable and line-local", "[world][core][json]")
 
     const plana::core::Json Reparsed = plana::test::ParseJsonText(Expected);
     CHECK(ToCanonicalJsonText(Reparsed) == Expected);
-    CHECK(Reparsed["components"]["Transform"]["position"][0].AsF32() == 0.1f);
+    CHECK(Reparsed["Components"]["Transform"]["Position"][0].AsF32() == 0.1f);
 }
 
 TEST_CASE("Committed content JSON files are in canonical form", "[world][core][json][content]") {
@@ -137,9 +137,9 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
 
     plana::core::Json OnDisk = plana::test::ParseJsonText(SavedText);
     const std::string LampUuid = LiveWorld.GetUuid(Lamp).ToString();
-    for (plana::core::Json& Entry : OnDisk["entities"].Elements()) {
-        if (Entry["uuid"] == LampUuid) {
-            Entry["components"]["Transform"]["position"] = {7.0, 0.0, 0.0};
+    for (plana::core::Json& Entry : OnDisk["Entities"].Elements()) {
+        if (Entry["Uuid"] == LampUuid) {
+            Entry["Components"]["Transform"]["Position"] = {7.0, 0.0, 0.0};
         }
     }
     REQUIRE(Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(OnDisk)));
@@ -150,7 +150,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     EditedCrateTransform.Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
     LiveWorld.Set(Crate, EditedCrateTransform);
     plana::world::SceneEditSet Edits;
-    const std::vector<std::string> ScaleField{"scale"};
+    const std::vector<std::string> ScaleField{"Scale"};
     Edits.RecordFields(LiveWorld, Crate, "Transform", ScaleField);
     EditedCrateTransform.Position = plana::core::WorldPosition64{99.0, 0.0, 0.0};
     LiveWorld.Set(Crate, EditedCrateTransform);
@@ -165,13 +165,13 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     const std::string& PatchedText = *PatchedTextRead;
     const plana::core::Json Patched = plana::test::ParseJsonText(PatchedText);
     const std::string CrateUuid = LiveWorld.GetUuid(Crate).ToString();
-    for (const plana::core::Json& Entry : Patched["entities"].Elements()) {
-        const plana::core::Json& Transform = Entry["components"]["Transform"];
-        if (Entry["uuid"] == CrateUuid) {
-            CHECK(Transform["scale"] == plana::core::Json({2.0, 2.0, 2.0}));
-            CHECK_FALSE(Transform.Contains("position"));
+    for (const plana::core::Json& Entry : Patched["Entities"].Elements()) {
+        const plana::core::Json& Transform = Entry["Components"]["Transform"];
+        if (Entry["Uuid"] == CrateUuid) {
+            CHECK(Transform["Scale"] == plana::core::Json({2.0, 2.0, 2.0}));
+            CHECK_FALSE(Transform.Contains("Position"));
         } else {
-            CHECK(Transform["position"] == plana::core::Json({7.0, 0.0, 0.0}));
+            CHECK(Transform["Position"] == plana::core::Json({7.0, 0.0, 0.0}));
         }
     }
 

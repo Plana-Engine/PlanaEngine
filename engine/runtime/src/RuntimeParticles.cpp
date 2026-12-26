@@ -21,12 +21,12 @@ namespace {
 [[nodiscard]] core::Json WithoutEmitters(const core::Json& Root, const std::set<std::string, std::less<>>& Hidden) {
     core::Json Shown = Root;
     core::Json Emitters = core::Json::MakeArray();
-    for (const core::Json& Emitter : Root["emitters"].Elements()) {
-        if (!Hidden.contains(Emitter.StringOr("name"))) {
+    for (const core::Json& Emitter : Root["Emitters"].Elements()) {
+        if (!Hidden.contains(Emitter.StringOr("Name"))) {
             Emitters.PushBack(Emitter);
         }
     }
-    Shown["emitters"] = std::move(Emitters);
+    Shown["Emitters"] = std::move(Emitters);
     return Shown;
 }
 
@@ -132,11 +132,11 @@ core::Result<void> Runtime::EditParticleEffect(std::string_view Path, const core
     Impl::ParticleEdit& Target = **Edit;
     Target.Root = Root;
     std::erase_if(Target.HiddenEmitters, [&Root](const std::string& Hidden) {
-        return std::ranges::none_of(Root["emitters"].Elements(), [&Hidden](const core::Json& Emitter) {
-            return Emitter.StringOr("name") == Hidden;
+        return std::ranges::none_of(Root["Emitters"].Elements(), [&Hidden](const core::Json& Emitter) {
+            return Emitter.StringOr("Name") == Hidden;
         });
     });
-    if (Target.HiddenEmitters.size() == Root["emitters"].Size()) {
+    if (Target.HiddenEmitters.size() == Root["Emitters"].Size()) {
         Target.HiddenEmitters.clear();
     }
     return Self->ShowParticleEdit(Path, Target);
@@ -257,10 +257,10 @@ core::Result<void> Runtime::HideParticleEmitters(std::string_view Path, const st
         return core::Fail(std::move(Opened).error());
     }
     Impl::ParticleEdit& Edit = **Opened;
-    const std::span<const core::Json> Emitters = std::as_const(Edit.Root)["emitters"].Elements();
+    const std::span<const core::Json> Emitters = std::as_const(Edit.Root)["Emitters"].Elements();
     for (const std::string& Name : Names) {
         if (std::ranges::none_of(Emitters, [&Name](const core::Json& Emitter) {
-                return Emitter.StringOr("name") == Name;
+                return Emitter.StringOr("Name") == Name;
             })) {
             return core::Fail(core::ErrorCode::NotFound, std::format("no emitter '{}' in '{}'", Name, Path));
         }

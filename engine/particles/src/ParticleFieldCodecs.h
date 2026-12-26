@@ -7,7 +7,7 @@
 
 namespace plana::core {
 
-// A number, or {"random": [min, max]}.
+// A number, or {"Random": [min, max]}.
 template <>
 struct FieldCodec<particles::ParticleRange> {
     static constexpr FieldKind Kind = FieldKind::Object;
@@ -17,7 +17,7 @@ struct FieldCodec<particles::ParticleRange> {
     [[nodiscard]] static Json Schema();
 };
 
-// A linear RGBA color, or {"random": [color, color]}.
+// A linear RGBA color, or {"Random": [color, color]}.
 template <>
 struct FieldCodec<particles::ParticleColorRange> {
     static constexpr FieldKind Kind = FieldKind::Object;
@@ -27,7 +27,7 @@ struct FieldCodec<particles::ParticleColorRange> {
     [[nodiscard]] static Json Schema();
 };
 
-// A number, or {"over_life": [[life_fraction, value], ...]}.
+// A number, or {"OverLife": [[life_fraction, value], ...]}.
 template <>
 struct FieldCodec<particles::ParticleCurve> {
     static constexpr FieldKind Kind = FieldKind::Object;
@@ -37,7 +37,7 @@ struct FieldCodec<particles::ParticleCurve> {
     [[nodiscard]] static Json Schema();
 };
 
-// A linear RGBA color, or {"gradient": [[life_fraction, color], ...]}.
+// A linear RGBA color, or {"Gradient": [[life_fraction, color], ...]}.
 template <>
 struct FieldCodec<particles::ParticleGradient> {
     static constexpr FieldKind Kind = FieldKind::Object;

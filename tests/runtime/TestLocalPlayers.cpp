@@ -19,7 +19,7 @@ namespace {
 using namespace plana;
 
 void AskForPlayers(runtime::Runtime& Engine, u32 Count) {
-    REQUIRE(Engine.SendRecordedRequest("LocalPlayersRequest", core::Json{{"count", Count}}));
+    REQUIRE(Engine.SendRecordedRequest("LocalPlayersRequest", core::Json{{"Count", Count}}));
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(const char* Name) {
@@ -54,7 +54,7 @@ void InjectSticks(runtime::Runtime& Engine, core::Vec2 Player0, core::Vec2 Playe
 void MoveBySticks(runtime::Runtime& Engine) {
     REQUIRE(Engine.PatchTuning(
         "input_bindings",
-        core::Json{{"contexts", {{"Default", {{"move", core::Json::MakeObject()}}}}}}
+        core::Json{{"Contexts", {{"Default", {{"Move", core::Json::MakeObject()}}}}}}
     ));
 }
 
@@ -92,10 +92,10 @@ TEST_CASE("sim_step holds each local player's gamepad", "[runtime][player][gamep
     REQUIRE(Engine.PatchTuning(
         "input_bindings",
         core::Json{
-            {"contexts",
+            {"Contexts",
              {{"Default",
-               {{"move", core::Json::MakeObject()},
-                {"actions", {{"start", {"GamepadStart"}}, {"jump", {"GamepadSouth"}}}}}}}}
+               {{"Move", core::Json::MakeObject()},
+                {"Actions", {{"start", {"GamepadStart"}}, {"jump", {"GamepadSouth"}}}}}}}}
         }
     ));
     agent::EditorCommandRegistry Commands(Engine);
@@ -107,7 +107,7 @@ TEST_CASE("sim_step holds each local player's gamepad", "[runtime][player][gamep
         const bool Ok = test::InvokeTool(
             Dispatcher,
             "sim_step",
-            {{"frames", 1}, {"inputs", core::Json::MakeArray({Input})}},
+            {{"Frames", 1}, {"Inputs", core::Json::MakeArray({Input})}},
             Result,
             ErrorCode,
             Error
@@ -119,11 +119,11 @@ TEST_CASE("sim_step holds each local player's gamepad", "[runtime][player][gamep
         return Engine.GetWorld().TryGetResource<gameplay::PlayerInputs>()->Slots[Slot].IsActionDown(Action);
     };
     const core::Json Both{
-        {"keys", {"GamepadStart"}},
-        {"gamepads",
+        {"Keys", {"GamepadStart"}},
+        {"Gamepads",
          core::Json::MakeArray({
-             core::Json{{"left_stick", {0.0f, 1.0f}}},
-             core::Json{{"keys", {"GamepadSouth"}}, {"left_stick", {1.0f, 0.0f}}},
+             core::Json{{"LeftStick", {0.0f, 1.0f}}},
+             core::Json{{"Keys", {"GamepadSouth"}}, {"LeftStick", {1.0f, 0.0f}}},
          })},
     };
     Step(Both);
@@ -139,7 +139,7 @@ TEST_CASE("sim_step holds each local player's gamepad", "[runtime][player][gamep
     CHECK_FALSE(Down(1, "start"_id));
     CHECK(Down(1, "jump"_id));
     CHECK(MoveOf(Engine, 1).x > 0.9f);
-    Step({{"actions", {"start"}}});
+    Step({{"Actions", {"start"}}});
     CHECK(Down(0, "start"_id));
     Engine.Shutdown();
 }
@@ -163,7 +163,7 @@ TEST_CASE("A replay repeats what every local player did", "[runtime][player][rep
     for (u32 Frame = 0; Frame < 100 && Watcher.IsReplayActive(); ++Frame) {
         REQUIRE(Watcher.StepFrame());
     }
-    CHECK(Watcher.InspectReplay()["result"]["matches"] == true);
+    CHECK(Watcher.InspectReplay()["Result"]["Matches"] == true);
     CHECK(CountPlayers(Watcher) == 2u);
     CHECK(MoveOf(Watcher, 0) == MoveOf(Engine, 0));
     CHECK(MoveOf(Watcher, 1) == MoveOf(Engine, 1));

@@ -120,29 +120,29 @@ def place_stains(level, houses, side, color, gltf_path, texture_key):
             "Stain",
             {
                 "Decal": {
-                    "base_color_texture_path": f"{texture_key}/{name}",
-                    "color": list(color),
-                    "opacity": round(opacity, 3),
-                    "roughness": 0.9,
-                    "roughness_blend": 0.6,
-                    "size_m": [round(float(size[0]), 3), round(float(size[1]), 3), DEPTH_M],
+                    "BaseColorTexturePath": f"{texture_key}/{name}",
+                    "Color": list(color),
+                    "Opacity": round(opacity, 3),
+                    "Roughness": 0.9,
+                    "RoughnessBlend": 0.6,
+                    "SizeM": [round(float(size[0]), 3), round(float(size[1]), 3), DEPTH_M],
                 },
                 "Transform": {
-                    "position": [
+                    "Position": [
                         round(float(position[0] + along * math.cos(turn)), 3),
                         round(float(position[1] + height), 3),
                         round(float(position[2] - along * math.sin(turn)), 3),
                     ],
                     # A decal shines along -Z: into the wall.
-                    "rotation": [0.0, (yaw + 360) % 360 - 180.0, 0.0],
+                    "Rotation": [0.0, (yaw + 360) % 360 - 180.0, 0.0],
                 },
             },
         )
 
     for entity in list(level.entities):
-        components = entity["components"]
-        key = components.get("Mesh", {}).get("mesh_asset_path", "")
-        position = components["Transform"].get("position", (0.0, 0.0, 0.0))
+        components = entity["Components"]
+        key = components.get("Mesh", {}).get("MeshAssetPath", "")
+        position = components["Transform"].get("Position", (0.0, 0.0, 0.0))
         if key == "engine://models/modular_metal_gutter/mesh_1" and position[0] * side > 0:
             height = random_source.uniform(1.4, 2.4)
             name = LEAKS[random_source.integers(len(LEAKS))]
@@ -158,9 +158,9 @@ def place_stains(level, houses, side, color, gltf_path, texture_key):
             )
         if not key.startswith(houses_key):
             continue
-        yaw = components["Transform"].get("rotation", (0.0, 0.0, 0.0))[1]
+        yaw = components["Transform"].get("Rotation", (0.0, 0.0, 0.0))[1]
         vertices = meshes.positions(int(key.removeprefix(houses_key)))
-        is_window = entity["name"].startswith("window")
+        is_window = entity["Name"].startswith("window")
         if is_window:
             vertices = sill_of(vertices)
         low, high = vertices.min(0), vertices.max(0)
@@ -171,12 +171,12 @@ def place_stains(level, houses, side, color, gltf_path, texture_key):
             name = RUNS[random_source.integers(len(RUNS))]
             size = (width - 0.04, height)
             put(position, yaw, along, low[1] + 0.03 - height / 2, size, name, random_source.uniform(0.7, 1.0))
-        if entity["name"].startswith("crown"):
+        if entity["Name"].startswith("crown"):
             height = random_source.uniform(0.6, 1.4)
             name = RUNS[random_source.integers(len(RUNS))]
             size = (width * 1.02, height)
             put(position, yaw, along, low[1] + 0.02 - height / 2, size, name, random_source.uniform(0.6, 0.95))
-        if entity["name"].startswith("wall") and position[1] < 0.5:
+        if entity["Name"].startswith("wall") and position[1] < 0.5:
             height = random_source.uniform(1.0, 1.7)
             name = SPLASHES[random_source.integers(len(SPLASHES))]
             size = (width * 1.25, height)

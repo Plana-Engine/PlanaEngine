@@ -28,29 +28,29 @@ using namespace plana;
 
 constexpr const char* ScenePath = "game://scenes/cutscene.scene.json";
 
-constexpr const char* SceneText = R"({"schema_version": 5, "scene_name": "cutscene", "entities": [
-    {"name": "ShotCamera", "components": {
-        "Transform": {"position": [9.0, 9.0, 9.0]},
-        "Camera": {"is_active": false, "order": 1}, "Projection": {"fov_y_deg": 45.0}}},
-    {"name": "Ball", "components": {
-        "Transform": {"position": [0.0, 5.0, 0.0]}, "RigidBody": {}, "Collider": {}}},
-    {"name": "Cutscene", "components": {
-        "Transform": {"position": [0.0, 0.0, 2.0]},
+constexpr const char* SceneText = R"({"SchemaVersion": 5, "SceneName": "cutscene", "Entities": [
+    {"Name": "ShotCamera", "Components": {
+        "Transform": {"Position": [9.0, 9.0, 9.0]},
+        "Camera": {"IsActive": false, "Order": 1}, "Projection": {"FovYDeg": 45.0}}},
+    {"Name": "Ball", "Components": {
+        "Transform": {"Position": [0.0, 5.0, 0.0]}, "RigidBody": {}, "Collider": {}}},
+    {"Name": "Cutscene", "Components": {
+        "Transform": {"Position": [0.0, 0.0, 2.0]},
         "SequencePlayer": {
-            "sequence": "game://sequences/cutscene.sequence.json", "bindings": {"Camera": "ShotCamera"}}}}]})";
+            "Sequence": "game://sequences/cutscene.sequence.json", "Bindings": {"Camera": "ShotCamera"}}}}]})";
 
 // Two shots of one second, a sound, and an actor only the game spawns.
-constexpr const char* SequenceText = R"({"schema_version": 1, "tracks": [
-    {"name": "Camera", "type": "Camera", "keys": [
-        {"time_sec": 0.0, "position": [0, 1, 0], "fov_y_deg": 30},
-        {"time_sec": 1.0, "position": [2, 1, 0], "fov_y_deg": 30},
-        {"time_sec": 1.0, "position": [0, 3, 0], "fov_y_deg": 60},
-        {"time_sec": 2.0, "position": [0, 5, 0], "fov_y_deg": 60}]},
-    {"name": "Actor", "type": "Animation", "clip": "engine://models/ual_mannequin/ual_mannequin.glb/anim_none",
-     "preview_prefab": "game://prefabs/actor.prefab.json"}]})";
+constexpr const char* SequenceText = R"({"SchemaVersion": 1, "Tracks": [
+    {"Name": "Camera", "Type": "Camera", "Keys": [
+        {"TimeSec": 0.0, "Position": [0, 1, 0], "FovYDeg": 30},
+        {"TimeSec": 1.0, "Position": [2, 1, 0], "FovYDeg": 30},
+        {"TimeSec": 1.0, "Position": [0, 3, 0], "FovYDeg": 60},
+        {"TimeSec": 2.0, "Position": [0, 5, 0], "FovYDeg": 60}]},
+    {"Name": "Actor", "Type": "Animation", "Clip": "engine://models/ual_mannequin/ual_mannequin.glb/anim_none",
+     "PreviewPrefab": "game://prefabs/actor.prefab.json"}]})";
 
-constexpr const char* ActorText = R"({"schema_version": 5, "scene_name": "actor", "entities": [
-    {"name": "Actor", "components": {"Transform": {}}}]})";
+constexpr const char* ActorText = R"({"SchemaVersion": 5, "SceneName": "actor", "Entities": [
+    {"Name": "Actor", "Components": {"Transform": {}}}]})";
 
 struct CutsceneEditor {
     test::ScopedConsoleSilence Quiet;
@@ -111,10 +111,10 @@ struct CutsceneEditor {
 };
 
 // The sequence without the actor, whose clip never loads.
-constexpr const char* CameraOnlyText = R"({"schema_version": 1, "tracks": [
-    {"name": "Camera", "type": "Camera", "keys": [
-        {"time_sec": 0.0, "position": [0, 1, 0]}, {"time_sec": 1.0, "position": [2, 1, 0]}]},
-    {"type": "Audio", "sound": "game://audio/test_tone.wav", "offset_sec": 39.5}]})";
+constexpr const char* CameraOnlyText = R"({"SchemaVersion": 1, "Tracks": [
+    {"Name": "Camera", "Type": "Camera", "Keys": [
+        {"TimeSec": 0.0, "Position": [0, 1, 0]}, {"TimeSec": 1.0, "Position": [2, 1, 0]}]},
+    {"Type": "Audio", "Sound": "game://audio/test_tone.wav", "OffsetSec": 39.5}]})";
 
 }  // namespace
 
@@ -140,11 +140,11 @@ TEST_CASE("Stop ends a sequence preview: what it moved goes back and unsaved edi
     CHECK(Test.Find("Actor").IsValid());
     const core::Json Patched = Test.Run(
         "entity_patch",
-        {{"uuid", test::UuidOfNamed(Test.Engine.GetWorld(), "Ball")},
-         {"components", {{"Transform", {{"position", {1.0, 6.0, 0.0}}}}}}}
+        {{"Uuid", test::UuidOfNamed(Test.Engine.GetWorld(), "Ball")},
+         {"Components", {{"Transform", {{"Position", {1.0, 6.0, 0.0}}}}}}}
     );
     CHECK(Patched.IsObject());
-    CHECK(Test.Run("sim_stop", core::Json::MakeObject())["stopped"] == true);
+    CHECK(Test.Run("sim_stop", core::Json::MakeObject())["Stopped"] == true);
     CHECK_FALSE(Test.Engine.GetSequencePreview().has_value());
     CHECK(Test.PositionOf("ShotCamera") == core::Vec3{9.0f, 9.0f, 9.0f});
     CHECK(
@@ -155,7 +155,7 @@ TEST_CASE("Stop ends a sequence preview: what it moved goes back and unsaved edi
     CHECK_FALSE(Test.Find("Actor").IsValid());
     CHECK(Test.PositionOf("Ball").y == 6.0f);
     CHECK(Test.Engine.GetSceneEdits().GetEntityCount() == 1u);
-    CHECK(Test.Run("sim_stop", core::Json::MakeObject())["stopped"] == false);
+    CHECK(Test.Run("sim_stop", core::Json::MakeObject())["Stopped"] == false);
 }
 
 TEST_CASE("Saving during a sequence preview writes only the edits", "[runtime][sequence]") {
@@ -178,7 +178,7 @@ TEST_CASE("A playing sequence preview moves only the cutscene, and its last pict
     CHECK(Playing());
     CHECK(test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec == Catch::Approx(0.5).margin(0.02));
     CHECK(Test.PositionOf("ShotCamera").x == Catch::Approx(1.0f).margin(0.05));
-    CHECK(Test.Engine.GetAudioEngine().Inspect()["streams"][0]["playing"] == true);
+    CHECK(Test.Engine.GetAudioEngine().Inspect()["Streams"][0]["Playing"] == true);
     CHECK(Test.PositionOf("Ball").y == 5.0f);
     CHECK_FALSE(Test.Engine.HasPlayStarted());
 
@@ -186,7 +186,7 @@ TEST_CASE("A playing sequence preview moves only the cutscene, and its last pict
     const f64 HeldSec = test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec;
     REQUIRE(Test.Engine.StepFrames(10) == 10u);
     CHECK(test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec == HeldSec);
-    CHECK(Test.Engine.GetAudioEngine().Inspect()["streams"][0]["playing"] == false);
+    CHECK(Test.Engine.GetAudioEngine().Inspect()["Streams"][0]["Playing"] == false);
 
     Test.Show(std::nullopt, true);
     REQUIRE(Test.Engine.StepFrames(60) == 60u);
@@ -219,10 +219,10 @@ TEST_CASE(
     CutsceneEditor Test(CameraOnlyText);
     const world::World& World = Test.Engine.GetWorld();
     const core::Json Shown =
-        Test.Run("sequence_preview", {{"uuid", test::UuidOfNamed(World, "Cutscene")}, {"time_sec", 0.25}});
-    CHECK(Shown["time_sec"] == 0.25);
-    CHECK(Shown["length_sec"] == 1.0);
-    CHECK(Shown["playing"] == false);
+        Test.Run("sequence_preview", {{"Uuid", test::UuidOfNamed(World, "Cutscene")}, {"TimeSec", 0.25}});
+    CHECK(Shown["TimeSec"] == 0.25);
+    CHECK(Shown["LengthSec"] == 1.0);
+    CHECK(Shown["Playing"] == false);
     CHECK(Test.PositionOf("ShotCamera").x == Catch::Approx(0.5f));
     core::Json Result;
     i32 ErrorCode = 0;
@@ -231,7 +231,7 @@ TEST_CASE(
         test::InvokeTool(
             Test.Dispatcher,
             "sequence_preview",
-            {{"uuid", test::UuidOfNamed(World, "Ball")}, {"time_sec", 0.25}},
+            {{"Uuid", test::UuidOfNamed(World, "Ball")}, {"TimeSec", 0.25}},
             Result,
             ErrorCode,
             Error

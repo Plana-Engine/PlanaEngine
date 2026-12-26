@@ -109,10 +109,10 @@ void WarnUnknownGraphNames(
         }
     };
     if (GraphPlayer != nullptr && !HasState(Graph, GraphPlayer, GraphPlayer->CustomStateName)) {
-        WarnOnce("AnimationGraphPlayer custom_state_name", GraphPlayer->CustomStateName, "such state");
+        WarnOnce("AnimationGraphPlayer CustomStateName", GraphPlayer->CustomStateName, "such state");
     }
     if (Animator != nullptr && !HasUpperBodyLayer(Graph, Animator->UpperBodyAction)) {
-        WarnOnce("Animator upper_body_action", Animator->UpperBodyAction, "such upper body layer");
+        WarnOnce("Animator UpperBodyAction", Animator->UpperBodyAction, "such upper body layer");
     }
 }
 
@@ -603,7 +603,7 @@ struct AnimationEngine::ImplState {
                 if (State.SpringRig.JointsOverBudget > 0u) {
                     PLANA_LOG_WARN(
                         "SpringBone budget of {} joints per entity leaves {} swinging joints unsimulated; raise "
-                        "max_joints_per_entity of the spring_bone tuning",
+                        "MaxJointsPerEntity of the spring_bone tuning",
                         Tick.SpringTuning.MaxJointsPerEntity,
                         State.SpringRig.JointsOverBudget
                     );
@@ -1331,23 +1331,23 @@ core::Json AnimationEngine::Inspect(const world::World& TargetWorld) const {
         ++TrackedEntities;
     });
     return core::Json{
-        {"subsystem", "plana::anim::AnimationEngine"},
-        {"steps_executed", State.StepsExecuted},
-        {"tracked_entities", TrackedEntities},
-        {"cached_retarget_pairs", Impl->RigPairs.size()},
-        {"last_evaluated_entities", Step.EvaluatedEntities},
-        {"last_throttled_entities", Step.ThrottledEntities},
-        {"last_evaluated_joints", Step.EvaluatedJoints},
-        {"last_step_ms", Step.DurationMs},
-        {"animation_graphs", Impl->Graphs.Inspect()},
-        {"spring_bones",
+        {"Subsystem", "plana::anim::AnimationEngine"},
+        {"StepsExecuted", State.StepsExecuted},
+        {"TrackedEntities", TrackedEntities},
+        {"CachedRetargetPairs", Impl->RigPairs.size()},
+        {"LastEvaluatedEntities", Step.EvaluatedEntities},
+        {"LastThrottledEntities", Step.ThrottledEntities},
+        {"LastEvaluatedJoints", Step.EvaluatedJoints},
+        {"LastStepMs", Step.DurationMs},
+        {"AnimationGraphs", Impl->Graphs.Inspect()},
+        {"SpringBones",
          {
-             {"enabled", Impl->Tick.SpringTuning.Enabled},
-             {"tuning_revision", Impl->Tick.SpringTuningRevision},
-             {"last_simulated_entities", Step.SpringEntities},
-             {"last_simulated_joints", Step.SpringJoints},
-             {"last_joints_over_budget", Step.SpringJointsOverBudget},
-             {"sim_time_sec", State.SimTimeSec},
+             {"Enabled", Impl->Tick.SpringTuning.Enabled},
+             {"TuningRevision", Impl->Tick.SpringTuningRevision},
+             {"LastSimulatedEntities", Step.SpringEntities},
+             {"LastSimulatedJoints", Step.SpringJoints},
+             {"LastJointsOverBudget", Step.SpringJointsOverBudget},
+             {"SimTimeSec", State.SimTimeSec},
          }},
     };
 }
@@ -1355,24 +1355,24 @@ core::Json AnimationEngine::Inspect(const world::World& TargetWorld) const {
 namespace {
 
 void AdjustmentsToJson(const AnimatorRuntimeComponent& Run, core::Json& Out) {
-    Out["locomotion"] = {
-        {"left_foot_locked", Run.Locomotion.LeftFoot.Locked},
-        {"right_foot_locked", Run.Locomotion.RightFoot.Locked},
-        {"lean_rad", {Run.Locomotion.LeanRad.x, Run.Locomotion.LeanRad.y}},
-        {"stride_ratio", Run.Locomotion.StrideRatio},
-        {"velocity_mps",
+    Out["Locomotion"] = {
+        {"LeftFootLocked", Run.Locomotion.LeftFoot.Locked},
+        {"RightFootLocked", Run.Locomotion.RightFoot.Locked},
+        {"LeanRad", {Run.Locomotion.LeanRad.x, Run.Locomotion.LeanRad.y}},
+        {"StrideRatio", Run.Locomotion.StrideRatio},
+        {"VelocityMps",
          {Run.Locomotion.PreviousVelocityMps.x,
           Run.Locomotion.PreviousVelocityMps.y,
           Run.Locomotion.PreviousVelocityMps.z}},
     };
     const LocomotionPoseOutput& PoseOutput = Run.PoseOutput;
-    Out["pose_output"] = {
-        {"clip_speed_mps", PoseOutput.ClipSpeedMps},
-        {"clip_direction", {PoseOutput.ClipDirection.x, PoseOutput.ClipDirection.y}},
-        {"uses_clip_contacts", PoseOutput.UsesClipContacts},
-        {"clip_contacts", {PoseOutput.ClipContacts[0], PoseOutput.ClipContacts[1]}},
-        {"pose_jump_count", PoseOutput.PoseJumpCount},
-        {"captured_turn_lean", PoseOutput.CapturedTurnLean},
+    Out["PoseOutput"] = {
+        {"ClipSpeedMps", PoseOutput.ClipSpeedMps},
+        {"ClipDirection", {PoseOutput.ClipDirection.x, PoseOutput.ClipDirection.y}},
+        {"UsesClipContacts", PoseOutput.UsesClipContacts},
+        {"ClipContacts", {PoseOutput.ClipContacts[0], PoseOutput.ClipContacts[1]}},
+        {"PoseJumpCount", PoseOutput.PoseJumpCount},
+        {"CapturedTurnLean", PoseOutput.CapturedTurnLean},
     };
 }
 
@@ -1385,12 +1385,12 @@ core::Json TrajectoryToJson(const MotionTrajectoryQuery& Trajectory) {
         return Out;
     };
     core::Json Out = {
-        {"positions_m", Points(Trajectory.PositionsM)},
-        {"directions", Points(Trajectory.Directions)},
+        {"PositionsM", Points(Trajectory.PositionsM)},
+        {"Directions", Points(Trajectory.Directions)},
     };
     if (Trajectory.HasPast) {
-        Out["past_positions_m"] = Points(Trajectory.PastPositionsM);
-        Out["past_directions"] = Points(Trajectory.PastDirections);
+        Out["PastPositionsM"] = Points(Trajectory.PastPositionsM);
+        Out["PastDirections"] = Points(Trajectory.PastDirections);
     }
     return Out;
 }
@@ -1400,38 +1400,38 @@ core::Json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
         return nullptr;
     }
     return core::Json{
-        {"total", Breakdown.Total()},
-        {"foot_position", Breakdown.FootPosition},
-        {"foot_velocity", Breakdown.FootVelocity},
-        {"hips_velocity", Breakdown.HipsVelocity},
-        {"trajectory_position", Breakdown.TrajectoryPosition},
-        {"trajectory_direction", Breakdown.TrajectoryDirection},
-        {"past_trajectory_position", Breakdown.PastTrajectoryPosition},
-        {"past_trajectory_direction", Breakdown.PastTrajectoryDirection},
-        {"gait_mismatch", Breakdown.GaitMismatch},
-        {"clip_choice", Breakdown.ClipChoice},
+        {"Total", Breakdown.Total()},
+        {"FootPosition", Breakdown.FootPosition},
+        {"FootVelocity", Breakdown.FootVelocity},
+        {"HipsVelocity", Breakdown.HipsVelocity},
+        {"TrajectoryPosition", Breakdown.TrajectoryPosition},
+        {"TrajectoryDirection", Breakdown.TrajectoryDirection},
+        {"PastTrajectoryPosition", Breakdown.PastTrajectoryPosition},
+        {"PastTrajectoryDirection", Breakdown.PastTrajectoryDirection},
+        {"GaitMismatch", Breakdown.GaitMismatch},
+        {"ClipChoice", Breakdown.ClipChoice},
     };
 }
 
 core::Json MotionMatchingToJson(const AnimatorRuntimeComponent& Run, const MotionDatabase* Database) {
     const MotionMatchingState& Motion = Run.MotionMatching;
     return {
-        {"database_frames", Database != nullptr ? Database->Frames.size() : 0u},
-        {"active", Motion.Active},
-        {"clip_index", Motion.ClipIndex},
-        {"clip_time_sec", Motion.ClipTimeSec},
-        {"last_cost", Motion.LastCost},
-        {"jump_count", Motion.JumpCount},
-        {"steady_gait_blend", Motion.SteadyGaitBlend},
-        {"steady_gait_sec", Motion.SteadyGaitSec},
-        {"source_switch_count", Motion.SourceSwitchCount},
-        {"yaw_rate_rad_per_sec", Run.Trajectory.YawRateRadPerSec},
-        {"trajectory", TrajectoryToJson(Run.Trajectory.Path)},
-        {"last_query", TrajectoryToJson(Motion.LastQuery)},
-        {"last_search",
+        {"DatabaseFrames", Database != nullptr ? Database->Frames.size() : 0u},
+        {"Active", Motion.Active},
+        {"ClipIndex", Motion.ClipIndex},
+        {"ClipTimeSec", Motion.ClipTimeSec},
+        {"LastCost", Motion.LastCost},
+        {"JumpCount", Motion.JumpCount},
+        {"SteadyGaitBlend", Motion.SteadyGaitBlend},
+        {"SteadyGaitSec", Motion.SteadyGaitSec},
+        {"SourceSwitchCount", Motion.SourceSwitchCount},
+        {"YawRateRadPerSec", Run.Trajectory.YawRateRadPerSec},
+        {"Trajectory", TrajectoryToJson(Run.Trajectory.Path)},
+        {"LastQuery", TrajectoryToJson(Motion.LastQuery)},
+        {"LastSearch",
          {
-             {"current", MotionCostBreakdownToJson(Motion.CurrentBreakdown)},
-             {"best", MotionCostBreakdownToJson(Motion.BestBreakdown)},
+             {"Current", MotionCostBreakdownToJson(Motion.CurrentBreakdown)},
+             {"Best", MotionCostBreakdownToJson(Motion.BestBreakdown)},
          }},
     };
 }
@@ -1441,8 +1441,8 @@ core::Json BlendSpaceToJson(const AnimationCacheRuntimeComponent& State) {
     const usize BlendCount = std::min(State.LastBlendWeights2D.size(), State.LastBlendClips2D.size());
     for (usize Index = 0; Index < BlendCount; ++Index) {
         BlendArray.PushBack({
-            {"clip", State.LastBlendClips2D[Index]},
-            {"weight", State.LastBlendWeights2D[Index]},
+            {"Clip", State.LastBlendClips2D[Index]},
+            {"Weight", State.LastBlendWeights2D[Index]},
         });
     }
     return BlendArray;
@@ -1455,20 +1455,20 @@ core::Json AvatarToJson(const asset::HumanoidAvatarData& Avatar, std::span<const
         if (Mapping.JointIndex >= 0) {
             const char* VrmName = asset::HumanoidBoneIdToVrmName(static_cast<asset::HumanoidBoneId>(BIndex));
             MappedBones[VrmName] = {
-                {"joint_index", Mapping.JointIndex},
-                {"joint_name", Mapping.JointName},
+                {"JointIndex", Mapping.JointIndex},
+                {"JointName", Mapping.JointName},
             };
             if (std::cmp_less(Mapping.JointIndex, ModelMatrices.size())) {
                 const core::Vec4& Position = ModelMatrices[static_cast<usize>(Mapping.JointIndex)][3];
-                MappedBones[VrmName]["model_position_m"] = {Position.x, Position.y, Position.z};
+                MappedBones[VrmName]["ModelPositionM"] = {Position.x, Position.y, Position.z};
             }
         }
     }
     return {
-        {"mapped_bone_count", Avatar.MappedBoneCount()},
-        {"reference_hips_height_m", Avatar.ReferenceHipsHeightM},
-        {"total_height_m", Avatar.TotalHeightM},
-        {"bones", std::move(MappedBones)},
+        {"MappedBoneCount", Avatar.MappedBoneCount()},
+        {"ReferenceHipsHeightM", Avatar.ReferenceHipsHeightM},
+        {"TotalHeightM", Avatar.TotalHeightM},
+        {"Bones", std::move(MappedBones)},
     };
 }
 
@@ -1480,10 +1480,10 @@ core::Json RetargetBindingsToJson(const AnimationCacheRuntimeComponent& State) {
     for (const auto& [ClipKey, Slot] : State.GraphClips->Leases) {
         if (Slot.RigPair) {
             RetargetArray.PushBack({
-                {"clip", ClipKey},
-                {"source_skeleton", Slot.SourceSkeletonPath},
-                {"hips_height_scale", Slot.RigPair->HipsHeightScale},
-                {"identity_pass_through", Slot.RigPair->IsIdentityPassThrough},
+                {"Clip", ClipKey},
+                {"SourceSkeleton", Slot.SourceSkeletonPath},
+                {"HipsHeightScale", Slot.RigPair->HipsHeightScale},
+                {"IdentityPassThrough", Slot.RigPair->IsIdentityPassThrough},
             });
         }
     }
@@ -1503,22 +1503,22 @@ core::Json SpringBonesToJson(
     const SpringBoneSimState& SpringSim = SpringRun != nullptr ? SpringRun->Simulation : NoSimulation;
     const bool AvatarHasSprings = State.Avatar != nullptr && !State.Avatar->SpringBones.IsEmpty();
     return {
-        {"has_component", SpringComponent != nullptr},
-        {"enabled",
+        {"HasComponent", SpringComponent != nullptr},
+        {"Enabled",
          SpringComponent != nullptr && SpringComponent->Enabled &&
              TargetWorld.GetTuning<SpringBoneTuningParams>().Enabled && AvatarHasSprings},
-        {"avatar_spring_count", AvatarHasSprings ? State.Avatar->SpringBones.Springs.size() : 0ULL},
-        {"avatar_joint_count", AvatarHasSprings ? State.Avatar->SpringBones.TotalJointCount() : 0u},
-        {"chain_count", SpringRig.ChainCount},
-        {"joint_count", SpringRig.SimJoints.size()},
-        {"collider_count", SpringRig.Colliders.size()},
-        {"simulating", SpringSim.SimInitialized},
-        {"last_substeps", SpringSim.LastSubsteps},
-        {"reset_count", SpringSim.ResetCount},
-        {"last_penetrations", SpringSim.LastPenetrations},
-        {"last_angle_clamps", SpringSim.LastAngleClamps},
-        {"last_max_angular_speed_rad_per_s", SpringSim.LastMaxAngularSpeedRadPerSec},
-        {"tuning_revision", TargetWorld.GetTuningRevision<SpringBoneTuningParams>()},
+        {"AvatarSpringCount", AvatarHasSprings ? State.Avatar->SpringBones.Springs.size() : 0ULL},
+        {"AvatarJointCount", AvatarHasSprings ? State.Avatar->SpringBones.TotalJointCount() : 0u},
+        {"ChainCount", SpringRig.ChainCount},
+        {"JointCount", SpringRig.SimJoints.size()},
+        {"ColliderCount", SpringRig.Colliders.size()},
+        {"Simulating", SpringSim.SimInitialized},
+        {"LastSubsteps", SpringSim.LastSubsteps},
+        {"ResetCount", SpringSim.ResetCount},
+        {"LastPenetrations", SpringSim.LastPenetrations},
+        {"LastAngleClamps", SpringSim.LastAngleClamps},
+        {"LastMaxAngularSpeedRadPerS", SpringSim.LastMaxAngularSpeedRadPerSec},
+        {"TuningRevision", TargetWorld.GetTuningRevision<SpringBoneTuningParams>()},
     };
 }
 
@@ -1527,8 +1527,8 @@ core::Json SpringBonesToJson(
 core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) {
     if (!TargetWorld.IsAlive(Entity)) {
         return core::Json{
-            {"subsystem", "plana::anim::AnimationEngine"},
-            {"alive", false},
+            {"Subsystem", "plana::anim::AnimationEngine"},
+            {"Alive", false},
         };
     }
 
@@ -1547,15 +1547,15 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
     };
 
     core::Json Out{
-        {"subsystem", "plana::anim::AnimationEngine"},
-        {"uuid", TargetWorld.GetUuid(Entity).ToString()},
-        {"name", ReadEntityName(Entity)},
-        {"has_runtime_state", EffectiveState != nullptr},
+        {"Subsystem", "plana::anim::AnimationEngine"},
+        {"Uuid", TargetWorld.GetUuid(Entity).ToString()},
+        {"Name", ReadEntityName(Entity)},
+        {"HasRuntimeState", EffectiveState != nullptr},
     };
 
     if (DirectState != nullptr && DirectState->Leader.IsSet()) {
-        Out["leader_uuid"] = DirectState->Leader.Id.ToString();
-        Out["leader_name"] = ReadEntityName(TargetWorld.Resolve(DirectState->Leader));
+        Out["LeaderUuid"] = DirectState->Leader.Id.ToString();
+        Out["LeaderName"] = ReadEntityName(TargetWorld.Resolve(DirectState->Leader));
     }
 
     const auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
@@ -1565,64 +1565,64 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
     const auto* HandComponent = TargetWorld.TryGet<HandIkComponent>(Entity);
 
     if (EffectiveState != nullptr && Run != nullptr) {
-        Out["active_state"] = core::EnumName(Run->ActiveState);
-        Out["active_custom_state"] = std::string(Run->ActiveCustomStateName.GetText());
-        Out["active_clip"] = EffectiveState->LastActiveClipPath;
-        Out["landing_clip"] = EffectiveState->LastLandingClipPath;
-        Out["ragdoll_driven"] = Run->RagdollDriven;
-        Out["state_local_time_sec"] = Run->StateLocalTimeSec;
-        Out["skeleton_path"] = EffectiveState->SkeletonPath;
-        Out["avatar_path"] = EffectiveState->CachedAvatarPath;
-        Out["evaluated_joint_count"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.size() : 0U;
-        Out["inertialization_active"] = Run->Inertialization.Active;
+        Out["ActiveState"] = core::EnumName(Run->ActiveState);
+        Out["ActiveCustomState"] = std::string(Run->ActiveCustomStateName.GetText());
+        Out["ActiveClip"] = EffectiveState->LastActiveClipPath;
+        Out["LandingClip"] = EffectiveState->LastLandingClipPath;
+        Out["RagdollDriven"] = Run->RagdollDriven;
+        Out["StateLocalTimeSec"] = Run->StateLocalTimeSec;
+        Out["SkeletonPath"] = EffectiveState->SkeletonPath;
+        Out["AvatarPath"] = EffectiveState->CachedAvatarPath;
+        Out["EvaluatedJointCount"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.size() : 0U;
+        Out["InertializationActive"] = Run->Inertialization.Active;
         AdjustmentsToJson(*Run, Out);
-        Out["motion_matching"] = MotionMatchingToJson(
+        Out["MotionMatching"] = MotionMatchingToJson(
             *Run,
             EffectiveState->GraphClips != nullptr ? EffectiveState->GraphClips->Motion.get() : nullptr
         );
-        Out["mmd_rig"] = {
-            {"ik_chains_solved", EffectiveState->MmdStats.IkChainsSolved},
-            {"ik_chains_disabled", EffectiveState->MmdStats.IkChainsDisabled},
-            {"appends_applied", EffectiveState->MmdStats.AppendsApplied},
-            {"max_ik_error_m", EffectiveState->MmdStats.MaxIkErrorM},
+        Out["MmdRig"] = {
+            {"IkChainsSolved", EffectiveState->MmdStats.IkChainsSolved},
+            {"IkChainsDisabled", EffectiveState->MmdStats.IkChainsDisabled},
+            {"AppendsApplied", EffectiveState->MmdStats.AppendsApplied},
+            {"MaxIkErrorM", EffectiveState->MmdStats.MaxIkErrorM},
         };
 
-        Out["blend_space_2d"] = BlendSpaceToJson(*EffectiveState);
+        Out["BlendSpace2d"] = BlendSpaceToJson(*EffectiveState);
         if (EffectiveState->Avatar) {
-            Out["avatar"] = AvatarToJson(*EffectiveState->Avatar, FindModelSpaceMatrices(TargetWorld, Entity));
+            Out["Avatar"] = AvatarToJson(*EffectiveState->Avatar, FindModelSpaceMatrices(TargetWorld, Entity));
         }
-        Out["retarget_bindings"] = RetargetBindingsToJson(*EffectiveState);
+        Out["RetargetBindings"] = RetargetBindingsToJson(*EffectiveState);
 
         core::Json MorphArray = core::Json::MakeArray();
         for (const ActiveMorphWeightEntry& Morph : FindActiveMorphWeights(TargetWorld, StateEntity)) {
             MorphArray.PushBack({
-                {"mesh", Morph.MeshLogicalPath},
-                {"name", Morph.MorphTargetName},
-                {"index", Morph.MorphTargetIndex},
-                {"weight", Morph.Weight},
+                {"Mesh", Morph.MeshLogicalPath},
+                {"Name", Morph.MorphTargetName},
+                {"Index", Morph.MorphTargetIndex},
+                {"Weight", Morph.Weight},
             });
         }
-        Out["active_morphs"] = std::move(MorphArray);
+        Out["ActiveMorphs"] = std::move(MorphArray);
 
-        Out["spring_bones"] = SpringBonesToJson(TargetWorld, Entity, StateEntity, *EffectiveState);
+        Out["SpringBones"] = SpringBonesToJson(TargetWorld, Entity, StateEntity, *EffectiveState);
     }
 
     if (Animator != nullptr && Run != nullptr) {
-        Out["upper_body_layer"] = {
-            {"action", std::string(Run->TargetUpperBodyAction.GetText())},
-            {"weight", Run->TargetUpperBodyWeight},
-            {"one_shot", !Run->UpperBodyActionName.IsEmpty()},
-            {"time_sec", Run->UpperBodyTimeSec},
+        Out["UpperBodyLayer"] = {
+            {"Action", std::string(Run->TargetUpperBodyAction.GetText())},
+            {"Weight", Run->TargetUpperBodyWeight},
+            {"OneShot", !Run->UpperBodyActionName.IsEmpty()},
+            {"TimeSec", Run->UpperBodyTimeSec},
         };
     }
 
     const bool FootActive = FootComponent != nullptr && FootComponent->Enabled && FootRun != nullptr && FootRun->Active;
-    Out["ik_state"] = {
-        {"foot_placement_active", FootActive},
-        {"foot_ik_weight", FootActive ? FootRun->Weight : 0.0f},
-        {"pelvis_height_offset_m", (FootRun != nullptr) ? FootRun->PelvisHeightOffsetM : 0.0f},
-        {"look_at_weight", (LookAtComponent != nullptr) ? LookAtComponent->Weight : 0.0f},
-        {"hand_ik_weight", (HandComponent != nullptr) ? HandComponent->Weight : 0.0f},
+    Out["IkState"] = {
+        {"FootPlacementActive", FootActive},
+        {"FootIkWeight", FootActive ? FootRun->Weight : 0.0f},
+        {"PelvisHeightOffsetM", (FootRun != nullptr) ? FootRun->PelvisHeightOffsetM : 0.0f},
+        {"LookAtWeight", (LookAtComponent != nullptr) ? LookAtComponent->Weight : 0.0f},
+        {"HandIkWeight", (HandComponent != nullptr) ? HandComponent->Weight : 0.0f},
     };
 
     return Out;

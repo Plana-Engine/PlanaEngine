@@ -109,7 +109,7 @@ constexpr std::string_view ChatInstructions =
     "starts with [Plana Editor] lines describing the current game, scene, selection, simulation tick and speed, new "
     "log problems, and an undo the person did (the Undo button takes back your last reply: its world edits and the "
     "files it changed). When the person says something just looked wrong, call replay_save right away (the engine "
-    "keeps the input since the scene started), then replay_play it with watch_last_sec (e.g. 10) to see it again "
+    "keeps the input since the scene started), then replay_play it with WatchLastSec (e.g. 10) to see it again "
     "and inspect the paused end; replay_inspect tells whether it reproduced. Follow AGENTS.md. Save the scene only "
     "when the person asks. Do not call engine_quit unless the person asks. Actions that need approval show buttons to "
     "the person. This executable is running, so do not build it yourself (the link would fail): after changing "
@@ -196,14 +196,14 @@ struct SavedChat {
         PLANA_LOG_WARN("The last AI chat cannot be continued, session.json is damaged: {}", Root.error().Message);
         return {};
     }
-    return SavedChat{.AgentId = Root->StringOr("agent"), .SessionId = Root->StringOr("session_id")};
+    return SavedChat{.AgentId = Root->StringOr("Agent"), .SessionId = Root->StringOr("SessionId")};
 }
 
 void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat& Chat) {
     std::error_code Error;
     std::filesystem::create_directories(StateDirectory, Error);
     const std::string Text =
-        core::ToCanonicalJsonText(core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
+        core::ToCanonicalJsonText(core::Json{{"Agent", Chat.AgentId}, {"SessionId", Chat.SessionId}});
     if (const core::Result<void> Done =
             platform::WriteFileAtomic(StateDirectory / "session.json", std::vector<u8>(Text.begin(), Text.end()));
         !Done) {
@@ -630,7 +630,7 @@ std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
     const u64 Warnings = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Warn);
     if (Errors + Warnings > 0u) {
         Header += std::format(
-            "\n[Plana Editor] log: {} new errors, {} new warnings (log_read after_sequence={})",
+            "\n[Plana Editor] log: {} new errors, {} new warnings (log_read AfterSequence={})",
             Errors,
             Warnings,
             LogSequenceSeen
@@ -820,8 +820,8 @@ void AiChatPanel::UndoLastReply() {
             Problems.push_back(Undone.error().Message);
             break;
         }
-        Done.push_back(Undone->StringOr("summary"));
-        for (const core::Json& Problem : (*Undone)["problems"].Elements()) {
+        Done.push_back(Undone->StringOr("Summary"));
+        for (const core::Json& Problem : (*Undone)["Problems"].Elements()) {
             Problems.push_back(*Problem.AsString());
         }
     }

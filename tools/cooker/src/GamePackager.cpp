@@ -42,9 +42,9 @@ core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::
     }
     core::JsonObjectReader Reader(*Root, "projects.json", core::JsonObjectReader::UnknownKeys::Allow);
     std::vector<ProjectEntry> Projects;
-    Reader.ReadArray("projects", Projects, [](core::JsonObjectReader& Item, ProjectEntry& Out) {
-        Item.ReadRequired("name", Out.Name);
-        Item.ReadRequired("executable", Out.Executable);
+    Reader.ReadArray("Projects", Projects, [](core::JsonObjectReader& Item, ProjectEntry& Out) {
+        Item.ReadRequired("Name", Out.Name);
+        Item.ReadRequired("Executable", Out.Executable);
     });
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
@@ -87,7 +87,7 @@ core::Result<std::set<std::string>> ListCookedPaths(const fs::path& Content) {
         return core::Fail(Manifest.error());
     }
     std::set<std::string> Paths;
-    for (const auto& [Key, Asset] : (*Manifest)["assets"].Members()) {
+    for (const auto& [Key, Asset] : (*Manifest)["Assets"].Members()) {
         Paths.insert(CookedPathOf(Asset));
     }
     return Paths;

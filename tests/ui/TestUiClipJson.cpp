@@ -33,8 +33,8 @@ std::string RefusalOf(const char* KeyJson) {
 
 TEST_CASE("A UiClip key reads its fields and writes back only the colors it names", "[ui][clip]") {
     const core::Result<ui::UiClipKey> Read = core::FieldCodec<ui::UiClipKey>::FromJson(ParseJson(
-        R"({"time_sec": 2, "translation_pixels": [10, 20], "scale": [2, 3], "rotation": 45, "opacity": 0.5,
-            "fill_color": [1, 0, 0, 1], "easing": "EaseInOut"})"
+        R"({"TimeSec": 2, "TranslationPixels": [10, 20], "Scale": [2, 3], "Rotation": 45, "Opacity": 0.5,
+            "FillColor": [1, 0, 0, 1], "Easing": "EaseInOut"})"
     ));
     REQUIRE(Read.has_value());
     const ui::UiClipKey Key = Read.value_or(ui::UiClipKey{});
@@ -48,10 +48,10 @@ TEST_CASE("A UiClip key reads its fields and writes back only the colors it name
     CHECK(Key.Easing == ui::UiEasing::EaseInOut);
 
     const core::Json Written = core::FieldCodec<ui::UiClipKey>::ToJson(Key);
-    CHECK(Written["easing"] == "EaseInOut");
-    CHECK(Written.Contains("fill_color"));
-    CHECK_FALSE(Written.Contains("border_color"));
-    CHECK_FALSE(Written.Contains("text_color"));
+    CHECK(Written["Easing"] == "EaseInOut");
+    CHECK(Written.Contains("FillColor"));
+    CHECK_FALSE(Written.Contains("BorderColor"));
+    CHECK_FALSE(Written.Contains("TextColor"));
     const core::Result<ui::UiClipKey> ReadBack = core::FieldCodec<ui::UiClipKey>::FromJson(Written);
     REQUIRE(ReadBack.has_value());
     CHECK(test::ValueOf(ReadBack).FillColor == Key.FillColor);
@@ -60,17 +60,17 @@ TEST_CASE("A UiClip key reads its fields and writes back only the colors it name
 
 TEST_CASE("A null color in a UiClip key is no color", "[ui][clip]") {
     const core::Result<ui::UiClipKey> Read =
-        core::FieldCodec<ui::UiClipKey>::FromJson(ParseJson(R"({"time_sec": 0, "fill_color": null})"));
+        core::FieldCodec<ui::UiClipKey>::FromJson(ParseJson(R"({"TimeSec": 0, "FillColor": null})"));
     CHECK_FALSE(test::ValueOf(Read).FillColor.has_value());
 }
 
 TEST_CASE("A UiClip key that is not one, names an unknown field or holds a bad value is refused", "[ui][clip]") {
     CHECK(RefusalOf("[1, 2]").contains("expected a key"));
-    CHECK(RefusalOf(R"({"time_sec": 0, "color": [1, 0, 0, 1]})").contains("unknown key 'color'"));
-    CHECK(RefusalOf(R"({"time_sec": 0, "easing": "Bouncy"})").contains("easing"));
-    CHECK(RefusalOf(R"({"time_sec": 0, "fill_color": "red"})").contains("fill_color"));
-    CHECK(RefusalOf(R"({"time_sec": 0, "opacity": 2})").contains("opacity is from 0 to 1"));
-    CHECK(RefusalOf(R"({"time_sec": -1})").contains("time_sec is at least 0"));
+    CHECK(RefusalOf(R"({"TimeSec": 0, "Color": [1, 0, 0, 1]})").contains("unknown key 'Color'"));
+    CHECK(RefusalOf(R"({"TimeSec": 0, "Easing": "Bouncy"})").contains("Easing"));
+    CHECK(RefusalOf(R"({"TimeSec": 0, "FillColor": "red"})").contains("FillColor"));
+    CHECK(RefusalOf(R"({"TimeSec": 0, "Opacity": 2})").contains("opacity is from 0 to 1"));
+    CHECK(RefusalOf(R"({"TimeSec": -1})").contains("TimeSec is at least 0"));
 }
 
 TEST_CASE("A UiClip with no keys changes nothing, and a color only a later key names starts there", "[ui][clip]") {
@@ -84,14 +84,14 @@ TEST_CASE("A UiClip with no keys changes nothing, and a color only a later key n
     const world::EntityId Empty = Entities.Spawn();
     Entities.AddOrReplace<ui::NodeComponent>(Empty, Node);
     REQUIRE(
-        Entities.ApplyEntityComponentsJson(Empty, ParseJson(R"({"UiClip": {"keys": []}})"), core::FieldFilter::All)
+        Entities.ApplyEntityComponentsJson(Empty, ParseJson(R"({"UiClip": {"Keys": []}})"), core::FieldFilter::All)
     );
     const world::EntityId LateColor = Entities.Spawn();
     Entities.AddOrReplace<ui::NodeComponent>(LateColor, Node);
     REQUIRE(Entities.ApplyEntityComponentsJson(
         LateColor,
-        ParseJson(R"({"UiClip": {"keys": [{"time_sec": 0, "scale": [1, 1]},
-                                          {"time_sec": 1, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}})"),
+        ParseJson(R"({"UiClip": {"Keys": [{"TimeSec": 0, "Scale": [1, 1]},
+                                          {"TimeSec": 1, "FillColor": [0, 0, 1, 1], "Easing": "Linear"}]}})"),
         core::FieldFilter::All
     ));
 

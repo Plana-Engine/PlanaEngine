@@ -1,11 +1,11 @@
 {
-  "schema_version": 5,
-  "required_game_module": "template_3d",
-  "scene_name": "player_start",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "template_3d",
+  "SceneName": "player_start",
+  "Entities": [
     {
-      "name": "PlayerStart",
-      "components": {
+      "Name": "PlayerStart",
+      "Components": {
         "PlayerStart": {},
         "Transform": {}
       }

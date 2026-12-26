@@ -39,12 +39,12 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
 
     platform::InputBindingsParams Bindings{};
     REQUIRE(PatchError(Bindings, R"({
-            "contexts": {"Walk": {
-                "camera_look": false,
-                "move": {"forward": ["KeyW"], "backward": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]},
-                "actions": {"jump": ["Space", "GamepadSouth"]},
-                "axes": {"zoom": {"positive_keys": ["Equals"], "negative_keys": ["Minus"],
-                                  "use_signed_axis_curve": true, "min_value": -2.0, "max_value": 2.0}}
+            "Contexts": {"Walk": {
+                "CameraLook": false,
+                "Move": {"Forward": ["KeyW"], "Backward": ["KeyS"], "Left": ["KeyA"], "Right": ["KeyD"]},
+                "Actions": {"jump": ["Space", "GamepadSouth"]},
+                "Axes": {"zoom": {"PositiveKeys": ["Equals"], "NegativeKeys": ["Minus"],
+                                  "UseSignedAxisCurve": true, "MinValue": -2.0, "MaxValue": 2.0}}
             }}
         })") == "<accepted>");
     // The patch adds Walk beside the engine's contexts instead of replacing them.
@@ -76,7 +76,7 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
 
     SECTION("a context without a move binding is written with move null and reads back") {
         REQUIRE(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"move": null, "actions": {"crouch": ["KeyC"]}}}})") ==
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Move": null, "Actions": {"crouch": ["KeyC"]}}}})") ==
             "<accepted>"
         );
         const platform::InputContextBindings* Patched = Bindings.FindContext("Walk"_id);
@@ -87,7 +87,7 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
         CHECK(Patched->Actions.at("crouch"_id).Keys == std::vector<KeyCode>{KeyCode::KeyC});
         const core::Json Saved =
             platform::InputBindingsParams::DescribeType().ToJson(&Bindings, plana::core::FieldFilter::Saved);
-        CHECK(Saved["contexts"]["Walk"]["move"].IsNull());
+        CHECK(Saved["Contexts"]["Walk"]["Move"].IsNull());
         platform::InputBindingsParams Reloaded{};
         REQUIRE(PatchError(Reloaded, core::ToCompactJsonText(Saved)) == "<accepted>");
         CHECK(
@@ -97,51 +97,50 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
 
     SECTION("malformed patches are rejected whole with the key in the error") {
         CHECK(PatchError(Bindings, "[1]").find("expected JSON object") != std::string::npos);
-        CHECK(PatchError(Bindings, R"({"bindings": {}})").find("bindings") != std::string::npos);
-        CHECK(PatchError(Bindings, R"({"active_context": 4})").find("active_context") != std::string::npos);
+        CHECK(PatchError(Bindings, R"({"Bindings": {}})").find("Bindings") != std::string::npos);
+        CHECK(PatchError(Bindings, R"({"ActiveContext": 4})").find("ActiveContext") != std::string::npos);
         CHECK(
-            PatchError(Bindings, R"({"gamepad": {"radial_deadzone": "big"}})").find("radial_deadzone") !=
+            PatchError(Bindings, R"({"Gamepad": {"RadialDeadzone": "big"}})").find("RadialDeadzone") !=
             std::string::npos
         );
-        CHECK(PatchError(Bindings, R"({"contexts": []})").find("contexts") != std::string::npos);
-        CHECK(PatchError(Bindings, R"({"contexts": {"": {}}})").find("a name cannot be empty") != std::string::npos);
-        CHECK(PatchError(Bindings, R"({"contexts": {"Walk": 1}})").find("Walk") != std::string::npos);
+        CHECK(PatchError(Bindings, R"({"Contexts": []})").find("Contexts") != std::string::npos);
+        CHECK(PatchError(Bindings, R"({"Contexts": {"": {}}})").find("a name cannot be empty") != std::string::npos);
+        CHECK(PatchError(Bindings, R"({"Contexts": {"Walk": 1}})").find("Walk") != std::string::npos);
         CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"camera_look": 1}}})").find("camera_look") !=
-            std::string::npos
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"CameraLook": 1}}})").find("CameraLook") != std::string::npos
         );
-        CHECK(PatchError(Bindings, R"({"contexts": {"Walk": {"colour": 1}}})").find("colour") != std::string::npos);
+        CHECK(PatchError(Bindings, R"({"Contexts": {"Walk": {"Colour": 1}}})").find("Colour") != std::string::npos);
         CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"move": {"up": ["KeyQ"]}}}})").find("up") !=
-            std::string::npos
-        );
-        CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"actions": {"jump": "Space"}}}})").find("jump") !=
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Move": {"Up": ["KeyQ"]}}}})").find("Up") !=
             std::string::npos
         );
         CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"actions": {"jump": ["Spacebar"]}}}})")
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Actions": {"jump": "Space"}}}})").find("jump") !=
+            std::string::npos
+        );
+        CHECK(
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Actions": {"jump": ["Spacebar"]}}}})")
                 .find("unknown KeyCode \"Spacebar\"") != std::string::npos
         );
         CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"min_value": 1.0}}}}})")
-                .find("min_value") != std::string::npos
-        );
-        CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"max_value": -0.5}}}}})")
-                .find("max_value") != std::string::npos
-        );
-        CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"sources": ["LeftTriger"]}}}}})")
-                .find("sources") != std::string::npos
-        );
-        CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"speed": 1}}}}})").find("speed") !=
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Axes": {"zoom": {"MinValue": 1.0}}}}})").find("MinValue") !=
             std::string::npos
         );
         CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"actions": {"jump": []}}, "Run": {"move": 1}}})")
-                .find("move") != std::string::npos
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Axes": {"zoom": {"MaxValue": -0.5}}}}})")
+                .find("MaxValue") != std::string::npos
+        );
+        CHECK(
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Axes": {"zoom": {"Sources": ["LeftTriger"]}}}}})")
+                .find("Sources") != std::string::npos
+        );
+        CHECK(
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Axes": {"zoom": {"Speed": 1}}}}})").find("Speed") !=
+            std::string::npos
+        );
+        CHECK(
+            PatchError(Bindings, R"({"Contexts": {"Walk": {"Actions": {"jump": []}}, "Run": {"Move": 1}}})")
+                .find("Move") != std::string::npos
         );
 
         const platform::InputContextBindings* Unchanged = Bindings.FindContext("Walk"_id);
@@ -153,15 +152,15 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
 
 TEST_CASE("Input bindings describe their nested values in the JSON schema", "[input][core]") {
     const plana::core::Json Schema = plana::platform::InputBindingsParams::DescribeType().BuildJsonSchema();
-    const plana::core::Json& Contexts = Schema["properties"]["contexts"];
+    const plana::core::Json& Contexts = Schema["properties"]["Contexts"];
     CHECK(Contexts["type"] == "object");
     const plana::core::Json& Context = Contexts["additionalProperties"];
     CHECK(Context["title"] == "InputContextBindings");
-    const plana::core::Json& Move = Context["properties"]["move"];
+    const plana::core::Json& Move = Context["properties"]["Move"];
     REQUIRE(Move.Contains("anyOf"));
     CHECK(Move["anyOf"][1]["type"] == "null");
     CHECK(Move["anyOf"][0]["title"] == "InputMoveBinding");
-    const plana::core::Json& KeyNames = Context["properties"]["actions"]["additionalProperties"]["items"]["enum"];
+    const plana::core::Json& KeyNames = Context["properties"]["Actions"]["additionalProperties"]["items"]["enum"];
     bool HasSpace = false;
     bool HasF5 = false;
     for (const plana::core::Json& Name : KeyNames.Elements()) {
@@ -175,7 +174,7 @@ TEST_CASE("Input bindings describe their nested values in the JSON schema", "[in
 TEST_CASE("A game binds function keys like any other key", "[input]") {
     using namespace plana;
     platform::InputBindingsParams Bindings{};
-    REQUIRE(PatchError(Bindings, R"({"contexts": {"Default": {"actions": {"map": ["F1", "F12"]}}}})") == "<accepted>");
+    REQUIRE(PatchError(Bindings, R"({"Contexts": {"Default": {"Actions": {"map": ["F1", "F12"]}}}})") == "<accepted>");
     platform::InputFrame Frame{};
     Frame.SetKeyDown(platform::KeyCode::F12, true);
     platform::InputActionMap ActionMap;
@@ -197,9 +196,9 @@ TEST_CASE("Engine input actions have names of their own that no game action shar
 TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce", "[input][agent]") {
     using namespace plana;
     platform::InputBindingsParams Bindings{};
-    REQUIRE(PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {
-        "zoom": {"positive_keys": ["Equals"], "min_value": -1.0, "max_value": 1.0},
-        "turn": {"positive_keys": ["KeyD"], "negative_keys": ["KeyA"]}}}}})") == "<accepted>");
+    REQUIRE(PatchError(Bindings, R"({"Contexts": {"Walk": {"Axes": {
+        "zoom": {"PositiveKeys": ["Equals"], "MinValue": -1.0, "MaxValue": 1.0},
+        "turn": {"PositiveKeys": ["KeyD"], "NegativeKeys": ["KeyA"]}}}}})") == "<accepted>");
 
     platform::InputFrame Frame{};
     const core::Result<core::StringId> NotFinite = platform::InputActionMap::ApplyAxisToFrame(
@@ -230,8 +229,8 @@ TEST_CASE("On an axis with keys and a stick the largest magnitude wins", "[input
     using namespace plana;
     platform::InputBindingsParams Bindings{};
     REQUIRE(
-        PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {
-        "turn": {"positive_keys": ["KeyD"], "sources": ["MoveAxisX"], "min_value": -1.0, "max_value": 1.0}}}}})") ==
+        PatchError(Bindings, R"({"Contexts": {"Walk": {"Axes": {
+        "turn": {"PositiveKeys": ["KeyD"], "Sources": ["MoveAxisX"], "MinValue": -1.0, "MaxValue": 1.0}}}}})") ==
         "<accepted>"
     );
     platform::InputActionMap Map;

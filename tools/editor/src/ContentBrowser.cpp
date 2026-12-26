@@ -93,13 +93,13 @@ constexpr f64 ScanIntervalSec = 0.5;
     if (!Root) {
         return TimeSec;
     }
-    for (const core::Json& Emitter : (*Root)["emitters"].Elements()) {
-        for (const core::Json& Module : Emitter["init"].Elements()) {
-            if (Module.StringOr("type") != "Lifetime") {
+    for (const core::Json& Emitter : (*Root)["Emitters"].Elements()) {
+        for (const core::Json& Module : Emitter["Init"].Elements()) {
+            if (Module.StringOr("Type") != "Lifetime") {
                 continue;
             }
-            const core::Json* const Random = Module["sec"].Find("random");
-            const core::Json& LongestSec = Random != nullptr ? (*Random)[1u] : Module["sec"];
+            const core::Json* const Random = Module["Sec"].Find("Random");
+            const core::Json& LongestSec = Random != nullptr ? (*Random)[1u] : Module["Sec"];
             TimeSec = std::min(TimeSec, LongestSec.AsF64().value_or(TimeSec) * 0.5);
         }
     }
@@ -114,8 +114,8 @@ constexpr f64 ScanIntervalSec = 0.5;
         .ContentHash = HashFile(Engine, Path),
         .Scene = Effect ? Path : std::string(ThumbnailStageScene),
         .Command = Effect ? "render_record" : "prefab_thumbnail",
-        .Params = Effect ? core::Json{{"duration_sec", FindThumbnailTimeSec(Engine.GetVfs(), Path)}, {"stills", 1}}
-                         : core::Json{{"prefab", Path}},
+        .Params = Effect ? core::Json{{"DurationSec", FindThumbnailTimeSec(Engine.GetVfs(), Path)}, {"Stills", 1}}
+                         : core::Json{{"Prefab", Path}},
     };
 }
 
@@ -304,8 +304,8 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const std::string& Path, f32 NdcX
     // An effect's particles start toward its forward, which points up here.
     const core::Json Params = Effect
         ? core::
-              Json{{"name", DescribeFileName(Path)}, {"components", {{"Transform", {{"position", Position}, {"rotation", {90.0, 0.0, 0.0}}}}, {"ParticleEffect", {{"effect_path", Path}}}}}}
-        : core::Json{{"prefab", Path}, {"position", Position}};
+              Json{{"Name", DescribeFileName(Path)}, {"Components", {{"Transform", {{"Position", Position}, {"Rotation", {90.0, 0.0, 0.0}}}}, {"ParticleEffect", {{"EffectPath", Path}}}}}}
+        : core::Json{{"Prefab", Path}, {"Position", Position}};
     if (const core::Result<core::Json> Spawned =
             Commands.Invoke(Effect ? "entity_spawn" : "prefab_spawn", Params, agent::EditSource::Human());
         !Spawned) {

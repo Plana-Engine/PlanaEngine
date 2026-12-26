@@ -20,8 +20,8 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 5u;
-inline constexpr u32 AssetManifestSchemaVersion = 2u;
+inline constexpr u32 AssetSchemaVersion = 6u;
+inline constexpr u32 AssetManifestSchemaVersion = 3u;
 inline constexpr u32 MaxMeshLods = 4u;
 
 [[nodiscard]] constexpr u32 MakeFourCC(char C0, char C1, char C2, char C3) noexcept {

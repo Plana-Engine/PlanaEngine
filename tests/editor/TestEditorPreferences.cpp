@@ -194,7 +194,7 @@ TEST_CASE("Editor preferences keep changed keys only and survive a broken file",
     CHECK_FALSE(Read.Keys.GetChord(RowOf("rename_selected")).IsBound());
     CHECK(Read.Keys.ToJson().Size() == 3u);
 
-    std::ofstream(File) << R"({"shortcuts": {"save_scene": "S", "not_a_shortcut": "F4", "undo": "Hyper+Z",
+    std::ofstream(File) << R"({"Shortcuts": {"save_scene": "S", "not_a_shortcut": "F4", "undo": "Hyper+Z",
         "redo": 3, "play_faster": "Ctrl+Z", "release_game_input": ""}})";
     const editor::EditorPreferences Partial = test::ValueOf(editor::ReadEditorPreferences(File));
     CHECK(editor::KeyChordLabel(Partial.Keys.GetChord(RowOf("save_scene"))) == "Ctrl+S");
@@ -212,7 +212,7 @@ TEST_CASE("Editor preferences keep changed keys only and survive a broken file",
         CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == Minutes);
     }
     for (const std::string_view Text : {"0", "-1", "\"15\"", "1.5"}) {
-        std::ofstream(File) << R"({"idle_engine_exit_minutes": )" << Text << "}";
+        std::ofstream(File) << R"({"IdleEngineExitMinutes": )" << Text << "}";
         CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == 15u);
     }
 

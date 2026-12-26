@@ -89,8 +89,8 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
 
     const auto GraphJson = Engine.TryGetRenderer()->GetLastRenderGraph().Inspect();
     bool FoundSelectionOutlinePass = false;
-    for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
-        if (PassEntry.StringOr("name") == "SelectionOutlinePass") {
+    for (const auto& PassEntry : GraphJson["ScheduledPasses"].Elements()) {
+        if (PassEntry.StringOr("Name") == "SelectionOutlinePass") {
             FoundSelectionOutlinePass = true;
             break;
         }
@@ -565,13 +565,13 @@ std::filesystem::path MakeAiChatStateDirectory(
     std::filesystem::remove_all(Directory);
     std::filesystem::create_directories(Directory);
     const plana::core::Json Agents = {
-        {"agents",
+        {"Agents",
          plana::core::Json::MakeArray(
-             {{{"id", "claude"},
-               {"display_name", "Test Agent"},
-               {"commands", plana::core::Json::MakeArray({Command})},
-               {"registry_id", RegistryId},
-               {"setup_hint", "Install the test agent."}}}
+             {{{"Id", "claude"},
+               {"DisplayName", "Test Agent"},
+               {"Commands", plana::core::Json::MakeArray({Command})},
+               {"RegistryId", RegistryId},
+               {"SetupHint", "Install the test agent."}}}
          )},
     };
     std::ofstream(Directory / "agents.json") << plana::core::ToCompactJsonText(Agents);
@@ -787,13 +787,13 @@ namespace {
 
 void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_view SessionId) {
     std::ofstream(StateDirectory / "session.json")
-        << plana::core::ToCompactJsonText(plana::core::Json{{"agent", "claude"}, {"session_id", SessionId}});
+        << plana::core::ToCompactJsonText(plana::core::Json{{"Agent", "claude"}, {"SessionId", SessionId}});
 }
 
 [[nodiscard]] std::string ReadSavedAiChatSessionId(const std::filesystem::path& StateDirectory) {
     std::ifstream Stream(StateDirectory / "session.json");
     const std::string Text((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
-    return plana::core::Json::Parse(Text).value_or(plana::core::Json()).StringOr("session_id");
+    return plana::core::Json::Parse(Text).value_or(plana::core::Json()).StringOr("SessionId");
 }
 
 [[nodiscard]] std::string ConnectAiChatAndReadSessionId(
@@ -849,13 +849,13 @@ TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and 
     WriteSavedAiChat(StateDirectory, "earlier-session");
     std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
         plana::core::Json{
-            {"result_path", (StateDirectory / "restart_result.json").string()},
-            {"scene_path", "engine://scenes/lookdev_day.scene.json"},
-            {"log_path", (StateDirectory / "rebuild.log").string()}
+            {"ResultPath", (StateDirectory / "restart_result.json").string()},
+            {"ScenePath", "engine://scenes/lookdev_day.scene.json"},
+            {"LogPath", (StateDirectory / "rebuild.log").string()}
         }
     );
     std::ofstream(StateDirectory / "restart_result.json")
-        << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});
+        << plana::core::ToCompactJsonText(plana::core::Json{{"BuildExitCode", 0}, {"EngineStopped", false}});
 
     CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
     Engine.Shutdown();
@@ -873,7 +873,7 @@ TEST_CASE("plana::editor goes on after a crash: the conversation and the unsaved
     {
         plana::agent::EditorCommandRegistry Commands(Engine);
         Commands.GetUnsavedEditsFile().Open(StateDirectory / "unsaved_edits_engine.json");
-        REQUIRE(Commands.Invoke("entity_spawn", {{"name", "Kept"}}, plana::agent::EditSource::Human()).has_value());
+        REQUIRE(Commands.Invoke("entity_spawn", {{"Name", "Kept"}}, plana::agent::EditSource::Human()).has_value());
         Commands.KeepUnsavedEdits({});
     }
     REQUIRE(Engine.LoadScene("engine://scenes/lookdev_day.scene.json"));
@@ -1009,12 +1009,12 @@ TEST_CASE("plana::editor AI chat does not hand one agent's conversation to anoth
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_switch", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     const auto MakeAgent = [](std::string_view Id, const std::vector<std::string>& Command) {
-        return plana::core::Json{{"id", Id}, {"commands", plana::core::Json::MakeArray({Command})}};
+        return plana::core::Json{{"Id", Id}, {"Commands", plana::core::Json::MakeArray({Command})}};
     };
     // The second agent opens no conversation of its own, so what is saved stays what the switch left.
     std::ofstream(StateDirectory / "agents.json") << plana::core::ToCompactJsonText(
         plana::core::Json{
-            {"agents",
+            {"Agents",
              plana::core::Json::MakeArray(
                  {MakeAgent("claude", {PLANA_TEST_FAKE_ACP_AGENT_PATH}),
                   MakeAgent("codex", {PLANA_TEST_FAKE_ACP_AGENT_PATH, "--require-login"})}
@@ -1102,15 +1102,15 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     const plana::test::ScopedTemporaryDirectory GameRoot("plana_editor_thumbnail");
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
     const plana::core::Json Prefab = {
-        {"schema_version", 5},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"Entities",
          plana::core::Json::MakeArray({{
-             {"uuid", "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e"},
-             {"name", "Crate"},
-             {"components",
+             {"Uuid", "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e"},
+             {"Name", "Crate"},
+             {"Components",
               {{"Transform", plana::core::Json::MakeObject()},
-               {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
-               {"MaterialOverride", {{"tint_color", {0.9, 0.3, 0.1, 1.0}}}}}},
+               {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}},
+               {"MaterialOverride", {{"TintColor", {0.9, 0.3, 0.1, 1.0}}}}}},
          }})},
     };
     std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << plana::core::ToCanonicalJsonText(Prefab);

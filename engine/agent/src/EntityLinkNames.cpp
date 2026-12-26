@@ -23,12 +23,12 @@ void ShowEntityLink(const world::World& Source, core::Json& Slot) {
         Slot = nullptr;
         return;
     }
-    core::Json Shown{{"uuid", Linked->ToString()}};
+    core::Json Shown{{"Uuid", Linked->ToString()}};
     if (const world::EntityId Entity = Source.FindEntityByUuid(*Linked); Entity.IsValid()) {
         const auto* const Name = Source.TryGet<world::NameComponent>(Entity);
-        Shown["name"] = Name != nullptr ? Name->Name : std::string{};
+        Shown["Name"] = Name != nullptr ? Name->Name : std::string{};
     } else {
-        Shown["missing"] = true;
+        Shown["Missing"] = true;
     }
     Slot = std::move(Shown);
 }
@@ -51,10 +51,7 @@ void ShowEntityLink(const world::World& Source, core::Json& Slot) {
     if (Count == 0) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format(
-                "'{}' is neither a uuid nor the name of an entity (world_query name_contains finds names)",
-                Name
-            )
+            std::format("'{}' is neither a uuid nor the name of an entity (world_query NameContains finds names)", Name)
         );
     }
     if (Count > 1) {
@@ -102,7 +99,7 @@ core::Json DescribeEntity(const world::World& Source, world::EntityId Entity) {
     core::Json Described = Source.SerializeEntity(Entity, core::FieldFilter::All);
     world::ForEachEntityLink(
         Source,
-        Described["components"],
+        Described["Components"],
         [&](std::string_view, std::string_view, core::Json& Slot) {
             ShowEntityLink(Source, Slot);
         }
@@ -114,7 +111,7 @@ core::Result<core::Uuid> ReadEntityLink(const world::World& Source, const core::
     if (Asked.IsNull()) {
         return core::Uuid{};
     }
-    const core::Json& Target = Asked.IsObject() ? Asked["uuid"] : Asked;
+    const core::Json& Target = Asked.IsObject() ? Asked["Uuid"] : Asked;
     const std::string* const Text = Target.AsString();
     if (Text == nullptr) {
         return core::Fail(

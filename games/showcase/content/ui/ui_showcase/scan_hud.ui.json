@@ -1,1595 +1,1595 @@
 {
-  "schema_version": 5,
-  "screen": "scan_hud",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "scan_hud",
+  "Entities": [
     {
-      "name": "scan_hud",
-      "components": {
+      "Name": "scan_hud",
+      "Components": {
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "visor",
-      "components": {
+      "Name": "visor",
+      "Components": {
         "ChildOf": {
-          "parent": "scan_hud"
+          "Parent": "scan_hud"
         },
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.hits",
-              "to": "UiClip.play_count"
+              "From": "Scan.Hits",
+              "To": "UiClip.PlayCount"
             }
           ]
         },
         "UiClip": {
-          "autoplay": false,
-          "keys": [
+          "Autoplay": false,
+          "Keys": [
             {
-              "time_sec": 0
+              "TimeSec": 0
             },
             {
-              "rotation": 0.8,
-              "time_sec": 0.04,
-              "translation_pixels": [26, -14]
+              "Rotation": 0.8,
+              "TimeSec": 0.04,
+              "TranslationPixels": [26, -14]
             },
             {
-              "rotation": -0.6,
-              "time_sec": 0.09,
-              "translation_pixels": [-20, 10]
+              "Rotation": -0.6,
+              "TimeSec": 0.09,
+              "TranslationPixels": [-20, 10]
             },
             {
-              "rotation": 0.3,
-              "time_sec": 0.15,
-              "translation_pixels": [11, 6]
+              "Rotation": 0.3,
+              "TimeSec": 0.15,
+              "TranslationPixels": [11, 6]
             },
             {
-              "time_sec": 0.22,
-              "translation_pixels": [-6, -3]
+              "TimeSec": 0.22,
+              "TranslationPixels": [-6, -3]
             },
             {
-              "time_sec": 0.3
+              "TimeSec": 0.3
             }
           ]
         }
       }
     },
     {
-      "name": "targets",
-      "components": {
+      "Name": "targets",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px"
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px"
         },
         "UiList": {
-          "from": "Scan.targets",
-          "template": "game://ui/ui_showcase/scan_target.ui.json"
+          "From": "Scan.Targets",
+          "Template": "game://ui/ui_showcase/scan_target.ui.json"
         }
       }
     },
     {
-      "name": "tape",
-      "components": {
+      "Name": "tape",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "height": "64px",
-          "left": "510px",
-          "overflow_x": "Clip",
-          "overflow_y": "Clip",
-          "position_type": "Absolute",
-          "top": "50px",
-          "width": "900px"
+          "Height": "64px",
+          "Left": "510px",
+          "OverflowX": "Clip",
+          "OverflowY": "Clip",
+          "PositionType": "Absolute",
+          "Top": "50px",
+          "Width": "900px"
         }
       }
     },
     {
-      "name": "tape_marks",
-      "components": {
+      "Name": "tape_marks",
+      "Components": {
         "UiTransform": {},
         "ChildOf": {
-          "parent": "tape"
+          "Parent": "tape"
         },
         "Node": {
-          "height": "64px",
-          "left": "450px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "0px"
+          "Height": "64px",
+          "Left": "450px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "0px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.tape_offset",
-              "to": "UiTransform.translation_pixels"
+              "From": "Scan.TapeOffset",
+              "To": "UiTransform.TranslationPixels"
             }
           ]
         }
       }
     },
     {
-      "name": "mark_285",
-      "components": {
+      "Name": "mark_285",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "-601px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "-601px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_285_place",
-      "components": {
+      "Name": "mark_285_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "-640px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "-640px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_285_text",
-      "components": {
+      "Name": "mark_285_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_285_place"
+          "Parent": "mark_285_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "285"
           }
         }
       }
     },
     {
-      "name": "mark_290",
-      "components": {
+      "Name": "mark_290",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-561px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-561px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_295",
-      "components": {
+      "Name": "mark_295",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-521px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-521px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_300",
-      "components": {
+      "Name": "mark_300",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "-481px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "-481px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_300_place",
-      "components": {
+      "Name": "mark_300_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "-520px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "-520px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_300_text",
-      "components": {
+      "Name": "mark_300_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_300_place"
+          "Parent": "mark_300_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "300"
           }
         }
       }
     },
     {
-      "name": "mark_305",
-      "components": {
+      "Name": "mark_305",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-441px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-441px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_310",
-      "components": {
+      "Name": "mark_310",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-401px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-401px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_315",
-      "components": {
+      "Name": "mark_315",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "-361px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "-361px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_315_place",
-      "components": {
+      "Name": "mark_315_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "-400px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "-400px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_315_text",
-      "components": {
+      "Name": "mark_315_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_315_place"
+          "Parent": "mark_315_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "315"
           }
         }
       }
     },
     {
-      "name": "mark_320",
-      "components": {
+      "Name": "mark_320",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-321px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-321px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_325",
-      "components": {
+      "Name": "mark_325",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-281px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-281px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_330",
-      "components": {
+      "Name": "mark_330",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "-241px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "-241px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_330_place",
-      "components": {
+      "Name": "mark_330_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "-280px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "-280px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_330_text",
-      "components": {
+      "Name": "mark_330_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_330_place"
+          "Parent": "mark_330_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "330"
           }
         }
       }
     },
     {
-      "name": "mark_335",
-      "components": {
+      "Name": "mark_335",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-201px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-201px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_340",
-      "components": {
+      "Name": "mark_340",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-161px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-161px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_345",
-      "components": {
+      "Name": "mark_345",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "-121px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "-121px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_345_place",
-      "components": {
+      "Name": "mark_345_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "-160px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "-160px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_345_text",
-      "components": {
+      "Name": "mark_345_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_345_place"
+          "Parent": "mark_345_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "345"
           }
         }
       }
     },
     {
-      "name": "mark_350",
-      "components": {
+      "Name": "mark_350",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-81px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-81px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_355",
-      "components": {
+      "Name": "mark_355",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "-41px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "-41px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_000",
-      "components": {
+      "Name": "mark_000",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "-1px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "-1px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_000_place",
-      "components": {
+      "Name": "mark_000_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "-40px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "-40px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_000_text",
-      "components": {
+      "Name": "mark_000_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_000_place"
+          "Parent": "mark_000_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "000"
           }
         }
       }
     },
     {
-      "name": "mark_005",
-      "components": {
+      "Name": "mark_005",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "39px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "39px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_010",
-      "components": {
+      "Name": "mark_010",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "79px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "79px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_015",
-      "components": {
+      "Name": "mark_015",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "119px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "119px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_015_place",
-      "components": {
+      "Name": "mark_015_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "80px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "80px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_015_text",
-      "components": {
+      "Name": "mark_015_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_015_place"
+          "Parent": "mark_015_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "015"
           }
         }
       }
     },
     {
-      "name": "mark_020",
-      "components": {
+      "Name": "mark_020",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "159px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "159px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_025",
-      "components": {
+      "Name": "mark_025",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "199px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "199px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_030",
-      "components": {
+      "Name": "mark_030",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "239px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "239px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_030_place",
-      "components": {
+      "Name": "mark_030_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "200px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "200px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_030_text",
-      "components": {
+      "Name": "mark_030_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_030_place"
+          "Parent": "mark_030_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "030"
           }
         }
       }
     },
     {
-      "name": "mark_035",
-      "components": {
+      "Name": "mark_035",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "279px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "279px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_040",
-      "components": {
+      "Name": "mark_040",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "319px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "319px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_045",
-      "components": {
+      "Name": "mark_045",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "359px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "359px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_045_place",
-      "components": {
+      "Name": "mark_045_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "320px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "320px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_045_text",
-      "components": {
+      "Name": "mark_045_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_045_place"
+          "Parent": "mark_045_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "045"
           }
         }
       }
     },
     {
-      "name": "mark_050",
-      "components": {
+      "Name": "mark_050",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "399px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "399px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_055",
-      "components": {
+      "Name": "mark_055",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "439px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "439px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_060",
-      "components": {
+      "Name": "mark_060",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "479px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "479px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_060_place",
-      "components": {
+      "Name": "mark_060_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "440px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "440px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_060_text",
-      "components": {
+      "Name": "mark_060_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_060_place"
+          "Parent": "mark_060_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "060"
           }
         }
       }
     },
     {
-      "name": "mark_065",
-      "components": {
+      "Name": "mark_065",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "519px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "519px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_070",
-      "components": {
+      "Name": "mark_070",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "10px",
-          "left": "559px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "10px",
+          "Left": "559px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "mark_075",
-      "components": {
+      "Name": "mark_075",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "22px",
-          "left": "599px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "22px",
+          "Left": "599px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "mark_075_place",
-      "components": {
+      "Name": "mark_075_place",
+      "Components": {
         "ChildOf": {
-          "parent": "tape_marks"
+          "Parent": "tape_marks"
         },
         "Node": {
-          "height": "30px",
-          "justify_content": "Center",
-          "left": "560px",
-          "position_type": "Absolute",
-          "top": "26px",
-          "width": "80px"
+          "Height": "30px",
+          "JustifyContent": "Center",
+          "Left": "560px",
+          "PositionType": "Absolute",
+          "Top": "26px",
+          "Width": "80px"
         }
       }
     },
     {
-      "name": "mark_075_text",
-      "components": {
+      "Name": "mark_075_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mark_075_place"
+          "Parent": "mark_075_place"
         },
         "Text": {
-          "key": "scan_hud.degrees",
-          "style": "scan_tick",
-          "args": {
+          "Key": "scan_hud.degrees",
+          "Style": "scan_tick",
+          "Args": {
             "degrees": "075"
           }
         }
       }
     },
     {
-      "name": "needle",
-      "components": {
+      "Name": "needle",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "height": "16px",
-          "left": "958px",
-          "position_type": "Absolute",
-          "top": "38px",
-          "width": "4px"
+          "Height": "16px",
+          "Left": "958px",
+          "PositionType": "Absolute",
+          "Top": "38px",
+          "Width": "4px"
         },
         "Panel": {
-          "style": "scan_warn"
+          "Style": "scan_warn"
         }
       }
     },
     {
-      "name": "heading_place",
-      "components": {
+      "Name": "heading_place",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "height": "40px",
-          "justify_content": "Center",
-          "left": "860px",
-          "position_type": "Absolute",
-          "top": "112px",
-          "width": "200px"
+          "Height": "40px",
+          "JustifyContent": "Center",
+          "Left": "860px",
+          "PositionType": "Absolute",
+          "Top": "112px",
+          "Width": "200px"
         }
       }
     },
     {
-      "name": "heading",
-      "components": {
+      "Name": "heading",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "heading_place"
+          "Parent": "heading_place"
         },
         "Text": {
-          "key": "scan_hud.heading",
-          "style": "scan_number",
-          "args": {
+          "Key": "scan_hud.heading",
+          "Style": "scan_number",
+          "Args": {
             "heading": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.heading",
-              "to": "Text.args.heading"
+              "From": "Scan.Heading",
+              "To": "Text.Args.heading"
             }
           ]
         }
       }
     },
     {
-      "name": "cross_h",
-      "components": {
+      "Name": "cross_h",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "height": "2px",
-          "left": "944px",
-          "position_type": "Absolute",
-          "top": "539px",
-          "width": "32px"
+          "Height": "2px",
+          "Left": "944px",
+          "PositionType": "Absolute",
+          "Top": "539px",
+          "Width": "32px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "cross_v",
-      "components": {
+      "Name": "cross_v",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "height": "32px",
-          "left": "959px",
-          "position_type": "Absolute",
-          "top": "524px",
-          "width": "2px"
+          "Height": "32px",
+          "Left": "959px",
+          "PositionType": "Absolute",
+          "Top": "524px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "reading",
-      "components": {
+      "Name": "reading",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "flex_direction": "Column",
-          "left": "1420px",
-          "padding_bottom": "22px",
-          "padding_left": "28px",
-          "padding_right": "28px",
-          "padding_top": "22px",
-          "position_type": "Absolute",
-          "top": "560px",
-          "width": "420px"
+          "FlexDirection": "Column",
+          "Left": "1420px",
+          "Padding.Bottom": "22px",
+          "Padding.Left": "28px",
+          "Padding.Right": "28px",
+          "Padding.Top": "22px",
+          "PositionType": "Absolute",
+          "Top": "560px",
+          "Width": "420px"
         },
         "Panel": {
-          "style": "scan_dark"
+          "Style": "scan_dark"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.locking",
-              "to": "Visibility.value"
+              "From": "Scan.Locking",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "reading_edge",
-      "components": {
+      "Name": "reading_edge",
+      "Components": {
         "ChildOf": {
-          "parent": "reading"
+          "Parent": "reading"
         },
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "4px"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "4px"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         }
       }
     },
     {
-      "name": "reading_name",
-      "components": {
+      "Name": "reading_name",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "reading"
+          "Parent": "reading"
         },
         "Text": {
-          "key": "item.compass",
-          "style": "scan_text"
+          "Key": "item.compass",
+          "Style": "scan_text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.lock_key",
-              "to": "Text.key"
+              "From": "Scan.LockKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "track",
-      "components": {
+      "Name": "track",
+      "Components": {
         "ChildOf": {
-          "parent": "reading"
+          "Parent": "reading"
         },
         "Node": {
-          "height": "4px",
-          "margin_bottom": "14px",
-          "margin_top": "14px",
-          "width": "364px"
+          "Height": "4px",
+          "Margin.Bottom": "14px",
+          "Margin.Top": "14px",
+          "Width": "364px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "track_fill",
-      "components": {
+      "Name": "track_fill",
+      "Components": {
         "ChildOf": {
-          "parent": "track"
+          "Parent": "track"
         },
         "Node": {
-          "height": "4px",
-          "width": "60%"
+          "Height": "4px",
+          "Width": "60%"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.lock_fill",
-              "to": "Node.width"
+              "From": "Scan.LockFill",
+              "To": "Node.Width"
             }
           ]
         }
       }
     },
     {
-      "name": "reading_note",
-      "components": {
+      "Name": "reading_note",
+      "Components": {
         "ChildOf": {
-          "parent": "reading"
+          "Parent": "reading"
         },
         "Node": {
-          "width": "364px"
+          "Width": "364px"
         },
         "Text": {
-          "key": "scan.reading",
-          "style": "scan_note"
+          "Key": "scan.reading",
+          "Style": "scan_note"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.note_key",
-              "to": "Text.key"
+              "From": "Scan.NoteKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "shield",
-      "components": {
+      "Name": "shield",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "column_gap": "8px",
-          "flex_direction": "Column",
-          "left": "110px",
-          "position_type": "Absolute",
-          "row_gap": "8px",
-          "top": "800px",
-          "width": "440px"
+          "ColumnGap": "8px",
+          "FlexDirection": "Column",
+          "Left": "110px",
+          "PositionType": "Absolute",
+          "RowGap": "8px",
+          "Top": "800px",
+          "Width": "440px"
         },
         "UiTransform": {
-          "rotation": -3
+          "Rotation": -3
         }
       }
     },
     {
-      "name": "shield_head",
-      "components": {
+      "Name": "shield_head",
+      "Components": {
         "ChildOf": {
-          "parent": "shield"
+          "Parent": "shield"
         },
         "Node": {
-          "align_items": "FlexEnd",
-          "justify_content": "SpaceBetween"
+          "AlignItems": "FlexEnd",
+          "JustifyContent": "SpaceBetween"
         }
       }
     },
     {
-      "name": "shield_label",
-      "components": {
+      "Name": "shield_label",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "shield_head"
+          "Parent": "shield_head"
         },
         "Text": {
-          "key": "scan_hud.shield_label",
-          "style": "scan_text"
+          "Key": "scan_hud.shield_label",
+          "Style": "scan_text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "shield_value",
-      "components": {
+      "Name": "shield_value",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "shield_head"
+          "Parent": "shield_head"
         },
         "Text": {
-          "key": "scan_hud.shield_value",
-          "style": "scan_big",
-          "args": {
+          "Key": "scan_hud.shield_value",
+          "Style": "scan_big",
+          "Args": {
             "percent": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.shield_percent",
-              "to": "Text.args.percent"
+              "From": "Scan.ShieldPercent",
+              "To": "Text.Args.percent"
             }
           ]
         }
       }
     },
     {
-      "name": "shield_track",
-      "components": {
+      "Name": "shield_track",
+      "Components": {
         "ChildOf": {
-          "parent": "shield"
+          "Parent": "shield"
         },
         "Node": {
-          "height": "14px",
-          "width": "440px"
+          "Height": "14px",
+          "Width": "440px"
         },
         "Panel": {
-          "style": "scan_dim"
+          "Style": "scan_dim"
         }
       }
     },
     {
-      "name": "shield_fill",
-      "components": {
+      "Name": "shield_fill",
+      "Components": {
         "ChildOf": {
-          "parent": "shield_track"
+          "Parent": "shield_track"
         },
         "Node": {
-          "height": "14px",
-          "width": "100%"
+          "Height": "14px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "scan_line"
+          "Style": "scan_line"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.shield_fill",
-              "to": "Node.width"
+              "From": "Scan.ShieldFill",
+              "To": "Node.Width"
             }
           ]
         },
         "UiTransition": {
-          "duration_sec": 0.2
+          "DurationSec": 0.2
         }
       }
     },
     {
-      "name": "warning",
-      "components": {
+      "Name": "warning",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "56px",
-          "justify_content": "Center",
-          "left": "760px",
-          "position_type": "Absolute",
-          "top": "880px",
-          "width": "400px"
+          "AlignItems": "Center",
+          "Height": "56px",
+          "JustifyContent": "Center",
+          "Left": "760px",
+          "PositionType": "Absolute",
+          "Top": "880px",
+          "Width": "400px"
         },
         "Panel": {
-          "style": "scan_warn"
+          "Style": "scan_warn"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.shield_low",
-              "to": "Visibility.value"
+              "From": "Scan.ShieldLow",
+              "To": "Visibility.Value"
             }
           ]
         },
         "UiClip": {
-          "loop": true,
-          "keys": [
+          "Loop": true,
+          "Keys": [
             {
-              "time_sec": 0
+              "TimeSec": 0
             },
             {
-              "opacity": 0.25,
-              "time_sec": 0.3
+              "Opacity": 0.25,
+              "TimeSec": 0.3
             },
             {
-              "time_sec": 0.6
+              "TimeSec": 0.6
             }
           ]
         }
       }
     },
     {
-      "name": "warning_text",
-      "components": {
+      "Name": "warning_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "warning"
+          "Parent": "warning"
         },
         "Text": {
-          "key": "scan_hud.warning_text",
-          "style": "scan_warn"
+          "Key": "scan_hud.warning_text",
+          "Style": "scan_warn"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "controls",
-      "components": {
+      "Name": "controls",
+      "Components": {
         "ChildOf": {
-          "parent": "visor"
+          "Parent": "visor"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "14px",
-          "left": "1420px",
-          "position_type": "Absolute",
-          "row_gap": "14px",
-          "top": "870px"
+          "AlignItems": "Center",
+          "ColumnGap": "14px",
+          "Left": "1420px",
+          "PositionType": "Absolute",
+          "RowGap": "14px",
+          "Top": "870px"
         }
       }
     },
     {
-      "name": "hit",
-      "components": {
+      "Name": "hit",
+      "Components": {
         "Button": {
-          "style": "scan_button"
+          "Style": "scan_button"
         },
         "ChildOf": {
-          "parent": "controls"
+          "Parent": "controls"
         },
         "Node": {
-          "align_items": "Center",
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
-          "height": "56px",
-          "justify_content": "Center",
-          "padding_left": "24px",
-          "padding_right": "24px"
+          "AlignItems": "Center",
+          "Border.BottomPixels": 2,
+          "Border.LeftPixels": 2,
+          "Border.RightPixels": 2,
+          "Border.TopPixels": 2,
+          "Height": "56px",
+          "JustifyContent": "Center",
+          "Padding.Left": "24px",
+          "Padding.Right": "24px"
         },
         "Panel": {
-          "style": "scan_frame_dim"
+          "Style": "scan_frame_dim"
         },
         "UiAction": {
-          "name": "ui_showcase.take_hit"
+          "Name": "ui_showcase.take_hit"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "hit_text",
-      "components": {
+      "Name": "hit_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "hit"
+          "Parent": "hit"
         },
         "Text": {
-          "key": "scan_hud.hit_text"
+          "Key": "scan_hud.hit_text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "key_a",
-      "components": {
+      "Name": "key_a",
+      "Components": {
         "ChildOf": {
-          "parent": "controls"
+          "Parent": "controls"
         },
         "ImageNode": {
-          "image": "engine://ui/input_prompts/keyboard/a.png"
+          "Image": "engine://ui/input_prompts/keyboard/a.png"
         },
         "Node": {
-          "height": "38px",
-          "width": "38px"
+          "Height": "38px",
+          "Width": "38px"
         }
       }
     },
     {
-      "name": "key_d",
-      "components": {
+      "Name": "key_d",
+      "Components": {
         "ChildOf": {
-          "parent": "controls"
+          "Parent": "controls"
         },
         "ImageNode": {
-          "image": "engine://ui/input_prompts/keyboard/d.png"
+          "Image": "engine://ui/input_prompts/keyboard/d.png"
         },
         "Node": {
-          "height": "38px",
-          "width": "38px"
+          "Height": "38px",
+          "Width": "38px"
         }
       }
     },
     {
-      "name": "turn",
-      "components": {
+      "Name": "turn",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "controls"
+          "Parent": "controls"
         },
         "Text": {
-          "key": "scan_hud.turn",
-          "style": "scan_text"
+          "Key": "scan_hud.turn",
+          "Style": "scan_text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "flash",
-      "components": {
+      "Name": "flash",
+      "Components": {
         "ChildOf": {
-          "parent": "scan_hud"
+          "Parent": "scan_hud"
         },
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "scan_flash"
+          "Style": "scan_flash"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Scan.hits",
-              "to": "UiClip.play_count"
+              "From": "Scan.Hits",
+              "To": "UiClip.PlayCount"
             }
           ]
         },
         "UiClip": {
-          "autoplay": false,
-          "keys": [
+          "Autoplay": false,
+          "Keys": [
             {
-              "opacity": 0.0,
-              "time_sec": 0
+              "Opacity": 0.0,
+              "TimeSec": 0
             },
             {
-              "opacity": 1.0,
-              "time_sec": 0.03
+              "Opacity": 1.0,
+              "TimeSec": 0.03
             },
             {
-              "opacity": 0.0,
-              "time_sec": 0.35
+              "Opacity": 0.0,
+              "TimeSec": 0.35
             }
           ]
         }

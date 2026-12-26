@@ -24,12 +24,12 @@ TEST_CASE("plana --rpc playtest_run exits with code 5 when the scenario misses i
     std::filesystem::create_directories(Content.Path / "playtests");
     const auto WriteScenario = [&Content](const char* Name, plana::i32 FramesAtLeast) {
         const plana::core::Json Scenario{
-            {"schema_version", 1},
-            {"title", Name},
-            {"steps", plana::core::Json::MakeArray({{{"do", "Step"}, {"duration_sec", 1.0}}})},
-            {"goal",
+            {"SchemaVersion", 1},
+            {"Title", Name},
+            {"Steps", plana::core::Json::MakeArray({{{"Do", "Step"}, {"DurationSec", 1.0}}})},
+            {"Goal",
              plana::core::Json::MakeArray(
-                 {{{"tool", "perf_inspect"}, {"path", "/frames_executed"}, {"at_least", FramesAtLeast}}}
+                 {{{"Tool", "perf_inspect"}, {"Path", "/FramesExecuted"}, {"AtLeast", FramesAtLeast}}}
              )},
         };
         std::ofstream(Content.Path / "playtests" / (std::string(Name) + ".playtest.json"))
@@ -40,7 +40,7 @@ TEST_CASE("plana --rpc playtest_run exits with code 5 when the scenario misses i
     const auto Run = [&Content](const char* Name) {
         const std::string Root = Content.Path.generic_string();
         const std::string Request =
-            std::string(R"({"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":)") +
+            std::string(R"({"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":)") +
             R"("engine://playtests/)" + Name + R"(.playtest.json"}})";
         const std::array<std::string_view, 4> Args = {"--content-root", Root, "--rpc", Request};
         return plana::cli::RunCli(Args);

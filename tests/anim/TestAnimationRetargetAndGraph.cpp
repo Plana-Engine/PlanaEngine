@@ -528,7 +528,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     Jobs.Shutdown();
 }
 
-TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a clip that has none", "[anim][agent]") {
+TEST_CASE("A one-shot action goes on to its OnFinish state, and ends with a clip that has none", "[anim][agent]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -550,7 +550,7 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
             Engine.GetAnimationEngine().GetAnimationGraphs(),
             Engine.GetVfs(),
             test::BlendSpaceGraph,
-            core::Json{{"states", {{"Rolling", {{"on_finish", "GetUpBack"}}}}}}
+            core::Json{{"States", {{"Rolling", {{"OnFinish", "GetUpBack"}}}}}}
         )
     );
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -587,7 +587,7 @@ TEST_CASE("A one-shot action whose clip did not load still ends", "[anim]") {
             Engine.GetAnimationEngine().GetAnimationGraphs(),
             Engine.GetVfs(),
             test::BlendSpaceGraph,
-            core::Json{{"states", {{"Rolling", {{"clip", "engine://test_graph/missing_clip"}}}}}}
+            core::Json{{"States", {{"Rolling", {{"Clip", "engine://test_graph/missing_clip"}}}}}}
         )
     );
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -623,7 +623,7 @@ TEST_CASE("A state plays clips that were loaded before it; an action the graph d
     const world::EntityId Hero = World.FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
     const auto CountAnimations = [&Engine] {
-        return Engine.GetAssetManager().Inspect()["alive_animations"].AsU64().value();
+        return Engine.GetAssetManager().Inspect()["AliveAnimations"].AsU64().value();
     };
     const u64 LoadedBeforeAnyAction = CountAnimations();
 
@@ -743,18 +743,18 @@ TEST_CASE("A saved humanoid holds its settings, an inspected one also its runtim
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId Hero = Showcase.Hero;
     const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::Saved);
-    REQUIRE(SavedHero.Contains("components"));
-    REQUIRE(SavedHero["components"].Contains("FootPlacement"));
-    CHECK(SavedHero["components"]["FootPlacement"].Contains("sole_height_m"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("active"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("left_foot_target_model_m"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("weight"));
-    CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("pelvis_height_offset_m"));
+    REQUIRE(SavedHero.Contains("Components"));
+    REQUIRE(SavedHero["Components"].Contains("FootPlacement"));
+    CHECK(SavedHero["Components"]["FootPlacement"].Contains("SoleHeightM"));
+    CHECK_FALSE(SavedHero["Components"]["FootPlacement"].Contains("Active"));
+    CHECK_FALSE(SavedHero["Components"]["FootPlacement"].Contains("LeftFootTargetModelM"));
+    CHECK_FALSE(SavedHero["Components"]["FootPlacement"].Contains("Weight"));
+    CHECK_FALSE(SavedHero["Components"]["FootPlacement"].Contains("PelvisHeightOffsetM"));
 
     const core::Json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::All);
-    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("active"));
-    CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model_m"));
-    CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
+    CHECK(InspectedHero["Components"]["FootPlacementRuntime"].Contains("Active"));
+    CHECK(InspectedHero["Components"]["FootPlacementRuntime"].Contains("LeftFootTargetModelM"));
+    CHECK_FALSE(SavedHero["Components"].Contains("FootPlacementRuntime"));
 
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -762,17 +762,17 @@ TEST_CASE("A saved humanoid holds its settings, an inspected one also its runtim
         {"jsonrpc", "2.0"},
         {"id", 10},
         {"method", "entity_inspect"},
-        {"params", {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "VrmHeroine")}}},
+        {"params", {{"Uuid", test::UuidOfNamed(Engine.GetWorld(), "VrmHeroine")}}},
     });
     REQUIRE(EntityInspect.Contains("result"));
-    CHECK(EntityInspect["result"].Contains("physics"));
-    const core::Json& AnimationEntityInspect = EntityInspect["result"]["anim"];
-    CHECK(AnimationEntityInspect["active_state"] == "Grounded");
-    CHECK(AnimationEntityInspect.Contains("blend_space_2d"));
-    CHECK(AnimationEntityInspect.Contains("avatar"));
-    CHECK(AnimationEntityInspect.Contains("retarget_bindings"));
-    CHECK(AnimationEntityInspect.Contains("active_morphs"));
-    CHECK(AnimationEntityInspect.Contains("ik_state"));
+    CHECK(EntityInspect["result"].Contains("Physics"));
+    const core::Json& AnimationEntityInspect = EntityInspect["result"]["Anim"];
+    CHECK(AnimationEntityInspect["ActiveState"] == "Grounded");
+    CHECK(AnimationEntityInspect.Contains("BlendSpace2d"));
+    CHECK(AnimationEntityInspect.Contains("Avatar"));
+    CHECK(AnimationEntityInspect.Contains("RetargetBindings"));
+    CHECK(AnimationEntityInspect.Contains("ActiveMorphs"));
+    CHECK(AnimationEntityInspect.Contains("IkState"));
 }
 
 TEST_CASE(
@@ -811,8 +811,8 @@ TEST_CASE(
             {"id", 2},
             {"method", "entity_patch"},
             {"params",
-             {{"uuid", WorldRef.GetUuid(Hero).ToString()},
-              {"components", {{"Ragdoll", {{"total_mass_kg", TotalMassKg}}}}}}},
+             {{"Uuid", WorldRef.GetUuid(Hero).ToString()},
+              {"Components", {{"Ragdoll", {{"TotalMassKg", TotalMassKg}}}}}}},
         });
     };
     CHECK(PatchHeroRagdoll(-20.0f).Contains("error"));
@@ -1060,11 +1060,11 @@ TEST_CASE("World resources list no ragdoll or animation graph", "[anim][agent]")
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "world_query"},
-        {"params", {{"include_resources", true}, {"limit", 0}}},
+        {"params", {{"IncludeResources", true}, {"Limit", 0}}},
     });
     REQUIRE(AllResponse.Contains("result"));
-    CHECK_FALSE(AllResponse["result"]["resources"].Contains("ragdoll"));
-    CHECK_FALSE(AllResponse["result"]["resources"].Contains("animation_graph"));
+    CHECK_FALSE(AllResponse["result"]["Resources"].Contains("Ragdoll"));
+    CHECK_FALSE(AllResponse["result"]["Resources"].Contains("animation_graph"));
 }
 
 TEST_CASE("A loaded animation graph can be patched while it plays", "[anim][tuning]") {
@@ -1079,7 +1079,7 @@ TEST_CASE("A loaded animation graph can be patched while it plays", "[anim][tuni
             Engine.GetAnimationEngine().GetAnimationGraphs(),
             Engine.GetVfs(),
             test::BlendSpaceGraph,
-            core::Json{{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}
+            core::Json{{"UpperBodyLayers", {{"Wave", {{"ChestFeather", 0.95f}}}}}}
         )
     );
     CHECK(
@@ -1142,9 +1142,9 @@ TEST_CASE(
     REQUIRE(Shown != nullptr);
     CHECK_FALSE(Shown->LocalPoses.empty());
 
-    CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::All)["components"].Contains("AnimatorRuntime"));
+    CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::All)["Components"].Contains("AnimatorRuntime"));
     CHECK_FALSE(
-        RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::Saved)["components"].Contains("AnimatorRuntime")
+        RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::Saved)["Components"].Contains("AnimatorRuntime")
     );
 
     Rebuilt.GetAnimationEngine().DropSharedCaches();

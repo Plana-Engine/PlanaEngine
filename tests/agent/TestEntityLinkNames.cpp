@@ -47,21 +47,21 @@ struct LinkTools {
     std::string Spawn(std::string_view Name) {
         return Run(
                    "entity_spawn",
-                   {{"name", Name}, {"components", {{"Transform", Json::MakeObject()}}}}
-        ).StringOr("uuid");
+                   {{"Name", Name}, {"Components", {{"Transform", Json::MakeObject()}}}}
+        ).StringOr("Uuid");
     }
     Json SpawnLens(const Json& Target) {
-        return Run("entity_spawn", {{"name", "Lens"}, {"components", FocusOn(Target)}});
+        return Run("entity_spawn", {{"Name", "Lens"}, {"Components", FocusOn(Target)}});
     }
     static Json FocusOn(const Json& Target) {
         return Json{
             {"Transform", Json::MakeObject()},
             {"Camera", Json::MakeObject()},
-            {"DepthOfField", {{"focus_target", Target}}}
+            {"DepthOfField", {{"FocusTarget", Target}}}
         };
     }
     static Json FocusOf(const Json& Lens) {
-        return Lens["components"]["DepthOfField"]["focus_target"];
+        return Lens["Components"]["DepthOfField"]["FocusTarget"];
     }
 };
 
@@ -70,15 +70,15 @@ struct LinkTools {
 TEST_CASE("Agent tools set an entity link by name and show both the uuid and the name", "[agent][links]") {
     LinkTools Tools;
     const std::string Heroine = Tools.Spawn("Heroine");
-    const Json Shown{{"uuid", Heroine}, {"name", "Heroine"}};
+    const Json Shown{{"Uuid", Heroine}, {"Name", "Heroine"}};
 
     const Json ByName = Tools.SpawnLens("Heroine");
     CHECK(Tools.FocusOf(ByName) == Shown);
-    CHECK(Tools.FocusOf(Tools.Run("world_query", {{"name", "Lens"}})["entities"][0]) == Shown);
+    CHECK(Tools.FocusOf(Tools.Run("world_query", {{"Name", "Lens"}})["Entities"][0]) == Shown);
 
     const auto Patch = [&](const Json& Target) {
         return Tools.FocusOf(
-            Tools.Run("entity_patch", {{"uuid", ByName["uuid"]}, {"components", LinkTools::FocusOn(Target)}})
+            Tools.Run("entity_patch", {{"Uuid", ByName["Uuid"]}, {"Components", LinkTools::FocusOn(Target)}})
         );
     };
     CHECK(Patch(nullptr).IsNull());
@@ -86,13 +86,13 @@ TEST_CASE("Agent tools set an entity link by name and show both the uuid and the
     CHECK(Patch(nullptr).IsNull());
     CHECK(Patch(Shown) == Shown);
 
-    Tools.Run("entity_patch", {{"uuid", Heroine}, {"set_name", "Star"}});
-    CHECK(Tools.FocusOf(Tools.Run("world_query", {{"name", "Lens"}})["entities"][0]).StringOr("name") == "Star");
+    Tools.Run("entity_patch", {{"Uuid", Heroine}, {"SetName", "Star"}});
+    CHECK(Tools.FocusOf(Tools.Run("world_query", {{"Name", "Lens"}})["Entities"][0]).StringOr("Name") == "Star");
 
-    Tools.Run("entity_despawn", {{"uuid", Heroine}});
+    Tools.Run("entity_despawn", {{"Uuid", Heroine}});
     CHECK(
-        Tools.FocusOf(Tools.Run("world_query", {{"name", "Lens"}})["entities"][0]) ==
-        Json{{"uuid", Heroine}, {"missing", true}}
+        Tools.FocusOf(Tools.Run("world_query", {{"Name", "Lens"}})["Entities"][0]) ==
+        Json{{"Uuid", Heroine}, {"Missing", true}}
     );
 }
 
@@ -104,19 +104,19 @@ TEST_CASE("Agent tools refuse a name that is not one entity's and change nothing
     const auto Refused = [&](const Json& Target) {
         return Tools.Refusal(
             "entity_patch",
-            {{"uuid", Lens["uuid"]}, {"set_name", "Changed"}, {"components", LinkTools::FocusOn(Target)}}
+            {{"Uuid", Lens["Uuid"]}, {"SetName", "Changed"}, {"Components", LinkTools::FocusOn(Target)}}
         );
     };
 
     const std::string Shared = Refused("Guard");
-    CHECK_THAT(Shared, ContainsSubstring("DepthOfField.focus_target: 2 entities are named 'Guard'"));
+    CHECK_THAT(Shared, ContainsSubstring("DepthOfField.FocusTarget: 2 entities are named 'Guard'"));
     CHECK_THAT(Shared, ContainsSubstring(First));
     CHECK_THAT(Shared, ContainsSubstring(Second));
-    CHECK_THAT(Refused("Nobody"), ContainsSubstring("DepthOfField.focus_target: 'Nobody' is neither a uuid nor"));
-    CHECK_THAT(Refused(3), ContainsSubstring("DepthOfField.focus_target: expected an entity"));
-    CHECK(Tools.Run("world_query", {{"name", "Changed"}})["matched_count"] == 0);
+    CHECK_THAT(Refused("Nobody"), ContainsSubstring("DepthOfField.FocusTarget: 'Nobody' is neither a uuid nor"));
+    CHECK_THAT(Refused(3), ContainsSubstring("DepthOfField.FocusTarget: expected an entity"));
+    CHECK(Tools.Run("world_query", {{"Name", "Changed"}})["MatchedCount"] == 0);
 
-    CHECK(Tools.FocusOf(Tools.SpawnLens(Second)) == Json{{"uuid", Second}, {"name", "Guard"}});
+    CHECK(Tools.FocusOf(Tools.SpawnLens(Second)) == Json{{"Uuid", Second}, {"Name", "Guard"}});
 }
 
 TEST_CASE("Agent tools name the entities in link maps and requests", "[agent][links]") {
@@ -124,15 +124,15 @@ TEST_CASE("Agent tools name the entities in link maps and requests", "[agent][li
     const std::string Hero = Tools.Spawn("Hero");
     const Json Player = Tools.Run(
         "entity_spawn",
-        {{"name", "Show"},
-         {"components",
-          {{"Transform", Json::MakeObject()}, {"SequencePlayer", {{"bindings", {{"Performer", "Hero"}}}}}}}}
+        {{"Name", "Show"},
+         {"Components",
+          {{"Transform", Json::MakeObject()}, {"SequencePlayer", {{"Bindings", {{"Performer", "Hero"}}}}}}}}
     );
-    CHECK(Player["components"]["SequencePlayer"]["bindings"]["Performer"] == Json{{"uuid", Hero}, {"name", "Hero"}});
+    CHECK(Player["Components"]["SequencePlayer"]["Bindings"]["Performer"] == Json{{"Uuid", Hero}, {"Name", "Hero"}});
 
     const auto Launch = [](const char* Target) {
-        return Json{{"type", "TeleportRequest"}, {"fields", {{"target", Target}}}};
+        return Json{{"Type", "TeleportRequest"}, {"Fields", {{"Target", Target}}}};
     };
-    CHECK(Tools.Run("world_send_request", Launch("Hero"))["sent"] == true);
-    CHECK_THAT(Tools.Refusal("world_send_request", Launch("Nobody")), ContainsSubstring("target: 'Nobody' is neither"));
+    CHECK(Tools.Run("world_send_request", Launch("Hero"))["Sent"] == true);
+    CHECK_THAT(Tools.Refusal("world_send_request", Launch("Nobody")), ContainsSubstring("Target: 'Nobody' is neither"));
 }

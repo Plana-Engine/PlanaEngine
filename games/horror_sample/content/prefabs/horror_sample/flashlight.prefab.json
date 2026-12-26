@@ -1,18 +1,18 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "flashlight",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "flashlight",
+  "Entities": [
     {
-      "name": "Flashlight",
-      "components": {
+      "Name": "Flashlight",
+      "Components": {
         "Transform": {},
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.95, 0.86],
-          "inner_cone_deg": 10.0,
-          "intensity_lm": 1200.0,
-          "range_m": 20.0
+          "CastShadows": true,
+          "Color": [1.0, 0.95, 0.86],
+          "InnerConeDeg": 10.0,
+          "IntensityLm": 1200.0,
+          "RangeM": 20.0
         }
       }
     }

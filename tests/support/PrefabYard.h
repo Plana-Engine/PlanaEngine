@@ -57,34 +57,34 @@ public:
         constexpr const char* RootUuid = "3a0c6f1e-2b7d-4e59-8c14-6d2f9a0b7e31";
         constexpr const char* BulbUuid = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c";
         core::Json Entities = core::Json::MakeArray({
-            {{"uuid", RootUuid},
-             {"name", "Lamp"},
-             {"components",
-              {{"Transform", core::Json::MakeObject()}, {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}}}}},
+            {{"Uuid", RootUuid},
+             {"Name", "Lamp"},
+             {"Components",
+              {{"Transform", core::Json::MakeObject()}, {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}}}}},
         });
         if (WithBulb) {
             Entities.PushBack({
-                {"uuid", BulbUuid},
-                {"name", "Bulb"},
-                {"components", {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"parent", RootUuid}}}}},
+                {"Uuid", BulbUuid},
+                {"Name", "Bulb"},
+                {"Components", {{"Transform", {{"Position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"Parent", RootUuid}}}}},
             });
         }
-        return {{"schema_version", 5}, {"entities", std::move(Entities)}};
+        return {{"SchemaVersion", 5}, {"Entities", std::move(Entities)}};
     }
     [[nodiscard]] static core::Json MakeYard() {
         const auto Lamp = [](const char* Uuid, f64 X) {
             return core::Json{
-                {"uuid", Uuid},
-                {"name", "Lamp"},
-                {"components",
-                 {{"Transform", {{"position", {X, 0.0, 0.0}}}}, {"Prefab", {{"path", std::string(LampPath)}}}}},
+                {"Uuid", Uuid},
+                {"Name", "Lamp"},
+                {"Components",
+                 {{"Transform", {{"Position", {X, 0.0, 0.0}}}}, {"Prefab", {{"Path", std::string(LampPath)}}}}},
             };
         };
         return {
-            {"schema_version", 5},
-            {"scene_name", "yard"},
-            {"entities",
-             {{{"uuid", PostUuid}, {"name", "Post"}, {"components", {{"Transform", core::Json::MakeObject()}}}},
+            {"SchemaVersion", 5},
+            {"SceneName", "yard"},
+            {"Entities",
+             {{{"Uuid", PostUuid}, {"Name", "Post"}, {"Components", {{"Transform", core::Json::MakeObject()}}}},
               Lamp(FirstLampUuid, 2.0),
               Lamp(SecondLampUuid, 4.0)}},
         };
@@ -130,8 +130,8 @@ public:
     // Runs a command that makes an entity and gives its uuid: the root's when it makes several.
     [[nodiscard]] std::string Make(std::string_view Command, const core::Json& Params) {
         const core::Json Made = Do(Command, Params);
-        const core::Json* const All = Made.Find("entity_uuids");
-        return All != nullptr ? *(*All)[0u].AsString() : Made.StringOr("uuid");
+        const core::Json* const All = Made.Find("EntityUuids");
+        return All != nullptr ? *(*All)[0u].AsString() : Made.StringOr("Uuid");
     }
     // For a step that may refuse: what it answered is told only when a check after it fails.
     void Attempt(std::string_view Command, const core::Json& Params = core::Json::MakeObject()) {
@@ -139,7 +139,7 @@ public:
         UNSCOPED_INFO(Command << ": " << (Answer ? "accepted" : Answer.error().Message));
     }
     void MoveTo(std::string_view UuidText, f64 X) {
-        Do("entity_patch", {{"uuid", UuidText}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}});
+        Do("entity_patch", {{"Uuid", UuidText}, {"Components", {{"Transform", {{"Position", {X, 0.0, 0.0}}}}}}});
     }
     // Lets the game run for some frames and leaves it playing.
     void Play(u64 Frames = 3) {

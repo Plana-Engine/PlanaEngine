@@ -37,11 +37,11 @@ void EditorContext::RunAsPerson(std::string_view CommandName, const core::Json& 
 }
 
 void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed) {
-    core::Json Params{{"uuid", Entity.ToString()}};
+    core::Json Params{{"Uuid", Entity.ToString()}};
     if (ComponentName == world::NameComponent::DescribeType().Name) {
-        Params["set_name"] = std::move(Changed["name"]);
+        Params["SetName"] = std::move(Changed["Name"]);
     } else {
-        Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
+        Params["Components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
     RunAsPerson("entity_patch", Params);
 }
@@ -49,12 +49,12 @@ void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& C
 void EditorContext::EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value) {
     const core::Json Live = RuntimePtr->GetWorld().TuningToJson(Name, core::FieldFilter::Saved);
     core::Json Patch = MakeTuningPatch(Live, Path, std::move(Value));
-    RunAsPerson("tuning_patch", {{"domain", Name}, {"patch", std::move(Patch)}});
+    RunAsPerson("tuning_patch", {{"Domain", Name}, {"Patch", std::move(Patch)}});
 }
 
 void EditorContext::SaveTuning(std::string_view Name) {
-    if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"domain", std::string(Name)}})) {
-        StatusBanner = Translate("editor.status.saved", {{"name", Saved->StringOr("path")}});
+    if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"Domain", std::string(Name)}})) {
+        StatusBanner = Translate("editor.status.saved", {{"name", Saved->StringOr("Path")}});
     }
 }
 

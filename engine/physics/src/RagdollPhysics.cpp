@@ -1092,11 +1092,11 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World& T
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         const RagdollRuntimeComponent Shown = RagdollRun != nullptr ? *RagdollRun : RagdollRuntimeComponent{};
         Array.PushBack({
-            {"entity_index", Entity.Index},
-            {"group_id", Record->GroupId},
-            {"state", core::EnumName(Shown.State)},
-            {"active_timer_sec", Shown.ActiveTimerSec},
-            {"settled_timer_sec", Shown.SettledTimerSec},
+            {"EntityIndex", Entity.Index},
+            {"GroupId", Record->GroupId},
+            {"State", core::EnumName(Shown.State)},
+            {"ActiveTimerSec", Shown.ActiveTimerSec},
+            {"SettledTimerSec", Shown.SettledTimerSec},
         });
     }
     return Array;

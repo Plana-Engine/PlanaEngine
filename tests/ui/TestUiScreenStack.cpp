@@ -21,57 +21,57 @@ constexpr std::string_view PausePath = "game://ui/pause.ui.json";
 constexpr std::string_view OptionsPath = "game://ui/options.ui.json";
 
 constexpr const char* Hud = R"({
-  "schema_version": 5,
-  "screen": "hud",
-  "entities": [
-    {"name": "root", "components": {
-      "Node": {"width": "100%", "height": "100%"}}},
-    {"name": "hud_map", "components": {
-      "ChildOf": {"parent": "root"},
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "ZIndex": {"value": 10},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "hud.map"}}}
+  "SchemaVersion": 5,
+  "Screen": "hud",
+  "Entities": [
+    {"Name": "root", "Components": {
+      "Node": {"Width": "100%", "Height": "100%"}}},
+    {"Name": "hud_map", "Components": {
+      "ChildOf": {"Parent": "root"},
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "ZIndex": {"Value": 10},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "hud.map"}}}
   ]
 })";
 
 constexpr const char* Pause = R"({
-  "schema_version": 5,
-  "screen": "pause",
-  "input_mode": "menu",
-  "cancel_action": "pause.resume",
-  "entities": [
-    {"name": "root", "components": {
-      "Node": {"width": "100%", "height": "100%"}}},
-    {"name": "pause_resume", "components": {
-      "ChildOf": {"parent": "root"},
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "pause.resume"}}},
-    {"name": "pause_options", "components": {
-      "ChildOf": {"parent": "root"},
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "pause.options"}}}
+  "SchemaVersion": 5,
+  "Screen": "pause",
+  "InputMode": "menu",
+  "CancelAction": "pause.resume",
+  "Entities": [
+    {"Name": "root", "Components": {
+      "Node": {"Width": "100%", "Height": "100%"}}},
+    {"Name": "pause_resume", "Components": {
+      "ChildOf": {"Parent": "root"},
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "pause.resume"}}},
+    {"Name": "pause_options", "Components": {
+      "ChildOf": {"Parent": "root"},
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "pause.options"}}}
   ]
 })";
 
 constexpr const char* Options = R"({
-  "schema_version": 5,
-  "screen": "options",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "root", "components": {
-      "Node": {"width": "100%", "height": "100%"}}},
-    {"name": "options_back", "components": {
-      "ChildOf": {"parent": "root"},
-      "Node": {"position_type": "Absolute", "left": "700px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "options.back"}}}
+  "SchemaVersion": 5,
+  "Screen": "options",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "root", "Components": {
+      "Node": {"Width": "100%", "Height": "100%"}}},
+    {"Name": "options_back", "Components": {
+      "ChildOf": {"Parent": "root"},
+      "Node": {"PositionType": "Absolute", "Left": "700px", "Top": "100px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "options.back"}}}
   ]
 })";
 
@@ -200,12 +200,12 @@ TEST_CASE("Closing a menu gives the focus back to where it was on the menu under
 TEST_CASE("Hot Reload can turn an open screen's text into a node with children", "[ui][screen][hotreload]") {
     StackWorld Test;
     constexpr std::string_view Path = "game://ui/label.ui.json";
-    Test.Open(Path, R"({"schema_version": 5, "screen": "label", "entities": [
-        {"name": "label", "components": {"Node": {}, "Text": {"key": "menu.resume", "style": "button"}}}]})");
-    const core::Json AsContainer = Parse(R"({"schema_version": 5, "screen": "label", "entities": [
-        {"name": "label", "components": {"Node": {}}},
-        {"name": "icon", "components": {
-            "Node": {"width": "20px", "height": "10px"}, "ChildOf": {"parent": "label"}}}]})");
+    Test.Open(Path, R"({"SchemaVersion": 5, "Screen": "label", "Entities": [
+        {"Name": "label", "Components": {"Node": {}, "Text": {"Key": "menu.resume", "Style": "button"}}}]})");
+    const core::Json AsContainer = Parse(R"({"SchemaVersion": 5, "Screen": "label", "Entities": [
+        {"Name": "label", "Components": {"Node": {}}},
+        {"Name": "icon", "Components": {
+            "Node": {"Width": "20px", "Height": "10px"}, "ChildOf": {"Parent": "label"}}}]})");
     REQUIRE(Test.Ui.ReloadScreen(Path, AsContainer));
     Test.Update();
     const auto& Placed = std::as_const(Test.Ui.GetWorld()).Get<ui::NodeRuntimeComponent>(Test.Find("icon"));
@@ -216,39 +216,38 @@ TEST_CASE("A screen's input mode and cancel action are checked when it opens", "
     StackWorld Test;
     const auto WithHeader = [](std::string_view Header) {
         return Parse(
-            std::string(R"({"schema_version": 5, "screen": "a", )") + std::string(Header) +
-            R"(, "entities": [{"name": "root", "components": {"Node": {}}}]})"
+            std::string(R"({"SchemaVersion": 5, "Screen": "a", )") + std::string(Header) +
+            R"(, "Entities": [{"Name": "root", "Components": {"Node": {}}}]})"
         );
     };
-    CHECK(Test.Ui.OpenScreen("game://ui/a.ui.json", WithHeader(R"("input_mode": "game")")));
-    CHECK_FALSE(Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("input_mode": "hud")")));
-    CHECK_FALSE(Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("cancel_action": "pause.resume")")));
+    CHECK(Test.Ui.OpenScreen("game://ui/a.ui.json", WithHeader(R"("InputMode": "game")")));
+    CHECK_FALSE(Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("InputMode": "hud")")));
+    CHECK_FALSE(Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("CancelAction": "pause.resume")")));
     CHECK_FALSE(
-        Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("input_mode": "menu", "cancel_action": "pause.quit")"))
+        Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("InputMode": "menu", "CancelAction": "pause.quit")"))
     );
-    CHECK(Test.Ui.OpenScreen(
-        "game://ui/b.ui.json",
-        WithHeader(R"("input_mode": "menu", "cancel_action": "pause.resume")")
-    ));
-    CHECK_FALSE(Test.Ui.ReloadScreen("game://ui/c.ui.json", WithHeader(R"("input_mode": "game")")));
+    CHECK(
+        Test.Ui.OpenScreen("game://ui/b.ui.json", WithHeader(R"("InputMode": "menu", "CancelAction": "pause.resume")"))
+    );
+    CHECK_FALSE(Test.Ui.ReloadScreen("game://ui/c.ui.json", WithHeader(R"("InputMode": "game")")));
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/a.ui.json", "game://ui/b.ui.json"});
 }
 
 TEST_CASE("Inspect lists the open screens and the focused button", "[ui][screen][stack]") {
     const ui::UiWorld Empty;
-    CHECK(Empty.Inspect()["screens"].Size() == 0u);
-    CHECK(Empty.Inspect()["focus"].IsNull());
+    CHECK(Empty.Inspect()["Screens"].Size() == 0u);
+    CHECK(Empty.Inspect()["Focus"].IsNull());
 
     StackWorld Test;
     Test.Open(HudPath, Hud);
     Test.Open(PausePath, Pause);
-    CHECK(Test.Ui.Inspect()["focus"].IsNull());
+    CHECK(Test.Ui.Inspect()["Focus"].IsNull());
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const core::Json State = Test.Ui.Inspect();
-    REQUIRE(State["screens"].Size() == 2u);
-    CHECK(State["screens"][0]["path"] == std::string(HudPath));
-    CHECK(State["screens"][0]["input_mode"] == "game");
-    CHECK(State["screens"][1]["input_mode"] == "menu");
-    CHECK(State["screens"][1]["cancel_action"] == "pause.resume");
-    CHECK(State["focus"]["name"] == "pause_resume");
+    REQUIRE(State["Screens"].Size() == 2u);
+    CHECK(State["Screens"][0]["Path"] == std::string(HudPath));
+    CHECK(State["Screens"][0]["InputMode"] == "game");
+    CHECK(State["Screens"][1]["InputMode"] == "menu");
+    CHECK(State["Screens"][1]["CancelAction"] == "pause.resume");
+    CHECK(State["Focus"]["Name"] == "pause_resume");
 }

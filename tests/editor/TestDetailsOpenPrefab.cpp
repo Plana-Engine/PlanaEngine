@@ -39,13 +39,12 @@ TEST_CASE("The Details panel opens the prefab of the selected instance", "[edito
     std::filesystem::create_directories(Folder.Path / "game" / "prefabs");
     std::ofstream(Folder.Path / "game" / "prefabs" / "post.prefab.json") << core::ToCanonicalJsonText(
         core::Json{
-            {"schema_version", 5},
-            {"scene_name", "post"},
-            {"entities",
-             {{{"name", "Post"},
-               {"components",
-                {{"Transform", core::Json::MakeObject()},
-                 {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}}}}}}},
+            {"SchemaVersion", 5},
+            {"SceneName", "post"},
+            {"Entities",
+             {{{"Name", "Post"},
+               {"Components",
+                {{"Transform", core::Json::MakeObject()}, {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}}}}}}},
         }
     );
 
@@ -69,7 +68,7 @@ TEST_CASE("The Details panel opens the prefab of the selected instance", "[edito
             Commands,
             editor::EditorConfig{.StartPaused = true, .EditorExecutablePath = Script.string()}
         ));
-        REQUIRE(Commands.Invoke("entity_spawn", {{"name", "NoPrefab"}}, agent::EditSource::Human()));
+        REQUIRE(Commands.Invoke("entity_spawn", {{"Name", "NoPrefab"}}, agent::EditSource::Human()));
         REQUIRE(Engine.StepFrames(1) == 1);
         Session.SelectEntity(Engine.GetWorld().FindEntityByName("NoPrefab"));
         REQUIRE(Engine.StepFrames(2) == 2);
@@ -77,7 +76,7 @@ TEST_CASE("The Details panel opens the prefab of the selected instance", "[edito
 
         REQUIRE(Commands.Invoke(
             "prefab_spawn",
-            {{"prefab", PostPath}, {"position", {0.0, 0.0, 0.0}}},
+            {{"Prefab", PostPath}, {"Position", {0.0, 0.0, 0.0}}},
             agent::EditSource::Human()
         ));
         REQUIRE(Engine.StepFrames(1) == 1);

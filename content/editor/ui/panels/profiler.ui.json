@@ -1,66 +1,66 @@
 {
-  "schema_version": 5,
-  "screen": "editor_profiler",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_profiler",
+  "Entities": [
     {
-      "name": "page_profiler",
-      "components": {
+      "Name": "page_profiler",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "padding_left": "8px",
-          "padding_right": "8px",
-          "padding_top": "6px"
+          "FlexDirection": "Column",
+          "FlexGrowFactor": 1,
+          "Padding.Left": "8px",
+          "Padding.Right": "8px",
+          "Padding.Top": "6px"
         },
         "TabPage": {
-          "name": "profiler"
+          "Name": "profiler"
         }
       }
     },
     {
-      "name": "frame_graph",
-      "components": {
+      "Name": "frame_graph",
+      "Components": {
         "ChildOf": {
-          "parent": "page_profiler"
+          "Parent": "page_profiler"
         },
         "Node": {
-          "align_items": "FlexEnd",
-          "flex_direction": "Row",
-          "flex_shrink_factor": 0,
-          "height": "90px",
-          "margin_bottom": "4px",
-          "overflow_x": "Clip"
+          "AlignItems": "FlexEnd",
+          "FlexDirection": "Row",
+          "FlexShrinkFactor": 0,
+          "Height": "90px",
+          "Margin.Bottom": "4px",
+          "OverflowX": "Clip"
         },
         "Panel": {
-          "style": "editor_field"
+          "Style": "editor_field"
         },
         "UiList": {
-          "from": "EditorProfiler.frame_bars",
-          "template": "engine://editor/ui/frame_bar.ui.json"
+          "From": "EditorProfiler.FrameBars",
+          "Template": "engine://editor/ui/frame_bar.ui.json"
         }
       }
     },
     {
-      "name": "performance_rows",
-      "components": {
+      "Name": "performance_rows",
+      "Components": {
         "ChildOf": {
-          "parent": "page_profiler"
+          "Parent": "page_profiler"
         },
         "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "overflow_x": "Clip",
-          "overflow_y": "Scroll"
+          "FlexDirection": "Column",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "OverflowX": "Clip",
+          "OverflowY": "Scroll"
         },
         "ScrollPosition": {
-          "bar": "editor_scroll_bar"
+          "Bar": "editor_scroll_bar"
         },
         "UiList": {
-          "from": "EditorProfiler.rows",
-          "item_templates": ["engine://editor/ui/report_rows/meter.ui.json", "engine://editor/ui/report_rows/columns.ui.json", "engine://editor/ui/report_rows/button.ui.json"],
-          "template": "engine://editor/ui/report_rows/line.ui.json",
-          "virtual": true
+          "From": "EditorProfiler.Rows",
+          "ItemTemplates": ["engine://editor/ui/report_rows/meter.ui.json", "engine://editor/ui/report_rows/columns.ui.json", "engine://editor/ui/report_rows/button.ui.json"],
+          "Template": "engine://editor/ui/report_rows/line.ui.json",
+          "Virtual": true
         }
       }
     }

@@ -25,47 +25,47 @@ using namespace plana;
 
 namespace {
 
-constexpr std::string_view CapsuleBody = R"("Mesh": {"mesh_asset_path": "engine://primitives/capsule"})";
+constexpr std::string_view CapsuleBody = R"("Mesh": {"MeshAssetPath": "engine://primitives/capsule"})";
 constexpr std::string_view AnimatedBody = R"(
-        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
+        "Mesh": {"MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         },
         "Animator": {},
-        "AnimationClipPlayer": {"clip_asset_path": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFast"})";
+        "AnimationClipPlayer": {"ClipAssetPath": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFast"})";
 
 constexpr std::string_view GraphBody = R"(
-        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
+        "Mesh": {"MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         },
         "Animator": {},
-        "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"})";
+        "AnimationGraphPlayer": {"Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"})";
 
 // A drifting physics body that holds a weapon.
 std::string MakeEnemyPrefab(std::string_view BodyComponents) {
     return std::format(
         R"({{
-  "schema_version": 5,
-  "scene_name": "enemy",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "enemy",
+  "Entities": [
     {{
-      "name": "Enemy",
-      "components": {{
+      "Name": "Enemy",
+      "Components": {{
         "Transform": {{}},
-        "Collider": {{"shape": "Capsule"}},
-        "RigidBody": {{"gravity_factor": 0.0, "initial_linear_velocity_mps": [1.0, 0.0, 0.0]}},
+        "Collider": {{"Shape": "Capsule"}},
+        "RigidBody": {{"GravityFactor": 0.0, "InitialLinearVelocityMps": [1.0, 0.0, 0.0]}},
         {}
       }}
     }},
     {{
-      "name": "Weapon",
-      "components": {{
+      "Name": "Weapon",
+      "Components": {{
         "Transform": {{}},
-        "ChildOf": {{"parent": "Enemy"}},
-        "Mesh": {{"mesh_asset_path": "engine://primitives/box"}}
+        "ChildOf": {{"Parent": "Enemy"}},
+        "Mesh": {{"MeshAssetPath": "engine://primitives/box"}}
       }}
     }}
   ]

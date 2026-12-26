@@ -35,7 +35,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "engine_state"},
-            {"params", {{"subsystem", Subsystem}}},
+            {"params", {{"Subsystem", Subsystem}}},
         });
         REQUIRE(Response.Contains("result"));
     }
@@ -44,18 +44,18 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "world_query"},
-        {"params", {{"include_resources", true}, {"limit", 0}}},
+        {"params", {{"IncludeResources", true}, {"Limit", 0}}},
     });
     REQUIRE(AllTuning.Contains("result"));
-    CHECK(AllTuning["result"]["resources"].Contains("animation"));
-    CHECK(AllTuning["result"]["resources"].Contains("surface_materials"));
-    CHECK(AllTuning["result"]["resources"].Contains("input_bindings"));
+    CHECK(AllTuning["result"]["Resources"].Contains("animation"));
+    CHECK(AllTuning["result"]["Resources"].Contains("surface_materials"));
+    CHECK(AllTuning["result"]["Resources"].Contains("input_bindings"));
 
     const core::Json BadPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 0.5f}}}}},
+        {"params", {{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", 0.5f}}}}},
     });
     CHECK(BadPatch.Contains("error"));
 
@@ -63,15 +63,15 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 46.0f}}}}},
+        {"params", {{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", 46.0f}}}}},
     });
     REQUIRE(GoodPatch.Contains("result"));
     CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
 
     for (const core::Json& RefusedParams : {
-             core::Json{{"domain", "animation"}, {"lod_half_rate_distance_m", 47.0f}},
-             core::Json{{"domain", "animation"}, {"patch", {{"values", {{"lod_half_rate_distance_m", 47.0f}}}}}},
-             core::Json{{"domain", "surface_materials"}, {"patch", core::Json::MakeObject()}, {"profile", "default"}},
+             core::Json{{"Domain", "animation"}, {"LodHalfRateDistanceM", 47.0f}},
+             core::Json{{"Domain", "animation"}, {"Patch", {{"Values", {{"LodHalfRateDistanceM", 47.0f}}}}}},
+             core::Json{{"Domain", "surface_materials"}, {"Patch", core::Json::MakeObject()}, {"Profile", "default"}},
          }) {
         const core::Json Refused = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -83,8 +83,8 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         CHECK(Refused.Contains("error"));
     }
     for (const core::Json& AcceptedParams : {
-             core::Json{{"domain", "surface_materials"}, {"patch", {{"ice_friction", 0.05f}}}},
-             core::Json{{"domain", "input_bindings"}, {"patch", {{"gamepad", {{"radial_deadzone", 0.15f}}}}}},
+             core::Json{{"Domain", "surface_materials"}, {"Patch", {{"Ice.Friction", 0.05f}}}},
+             core::Json{{"Domain", "input_bindings"}, {"Patch", {{"Gamepad", {{"RadialDeadzone", 0.15f}}}}}},
          }) {
         const core::Json Accepted = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -106,16 +106,16 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"method", "sim_step"},
         {"params",
          {
-             {"frames", 120},
-             {"inputs",
+             {"Frames", 120},
+             {"Inputs",
               core::Json::MakeArray({
-                  {{"repeat", 30}},
-                  {{"move_axis", {0.0f, 1.0f}}, {"repeat", 90}},
+                  {{"Repeat", 30}},
+                  {{"MoveAxis", {0.0f, 1.0f}}, {"Repeat", 90}},
               })},
          }},
     });
     REQUIRE(StepResponse.Contains("result"));
-    CHECK(StepResponse["result"]["frames_executed"] == 120ULL);
+    CHECK(StepResponse["result"]["FramesExecuted"] == 120ULL);
     CHECK(Engine.GetWorld().Get<world::TransformComponent>(Hero).Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();
@@ -147,9 +147,9 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
         });
     };
 
-    const core::Json Game = Call("engine_state", {{"subsystem", "game"}});
+    const core::Json Game = Call("engine_state", {{"Subsystem", "game"}});
     REQUIRE(Game.Contains("result"));
-    CHECK(Game["result"]["active"] == "third_person_sample");
+    CHECK(Game["result"]["Active"] == "third_person_sample");
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
@@ -157,46 +157,46 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     const u64 FramesBefore = Engine.GetStats().FramesExecuted;
 
     const core::Json UnknownAction =
-        Call("sim_step", {{"frames", 10}, {"inputs", core::Json::MakeArray({{{"actions", {"teleport"}}}})}});
+        Call("sim_step", {{"Frames", 10}, {"Inputs", core::Json::MakeArray({{{"Actions", {"teleport"}}}})}});
     REQUIRE(UnknownAction.Contains("error"));
     CHECK(UnknownAction["error"]["message"].AsString()->find("sprint") != std::string::npos);
-    const core::Json BadObserve = Call("sim_step", {{"frames", 10}, {"observe", {{"score", true}}}});
+    const core::Json BadObserve = Call("sim_step", {{"Frames", 10}, {"Observe", {{"Score", true}}}});
     CHECK(BadObserve.Contains("error"));
     CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
 
     const core::Json Step = Call(
         "sim_step",
         {
-            {"frames", 120},
-            {"inputs",
+            {"Frames", 120},
+            {"Inputs",
              core::Json::MakeArray({
-                 {{"repeat", 5}},
-                 {{"actions", {"jump"}}},
-                 {{"repeat", 24}},
-                 {{"move_axis", {-1.0f, 0.0f}}, {"repeat", 90}},
+                 {{"Repeat", 5}},
+                 {{"Actions", {"jump"}}},
+                 {{"Repeat", 24}},
+                 {{"MoveAxis", {-1.0f, 0.0f}}, {"Repeat", 90}},
              })},
-            {"observe",
+            {"Observe",
              {
-                 {"query", {{"with_components", {"CharacterController"}}}},
-                 {"input", true},
-                 {"entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
-                 {"engine_state", {"physics"}},
+                 {"Query", {{"WithComponents", {"CharacterController"}}}},
+                 {"Input", true},
+                 {"Entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
+                 {"EngineState", {"physics"}},
              }},
         }
     );
     REQUIRE(Step.Contains("result"));
     const core::Json& Result = Step["result"];
-    CHECK(Result["frames_executed"] == 120ULL);
-    CHECK(Result["resolved_inputs"]["actions"]["jump"] == "Default");
+    CHECK(Result["FramesExecuted"] == 120ULL);
+    CHECK(Result["ResolvedInputs"]["Actions"]["jump"] == "Default");
 
-    const core::Json& Observed = Result["observe"];
-    REQUIRE(Observed["query"]["entities"].Size() >= 1u);
-    CHECK(Observed["query"]["entities"][0]["name"] == "PlayerMannequin");
-    CHECK(Observed["input"]["active_context"] == "Default");
-    REQUIRE(Observed["entities"].Size() == 2u);
-    CHECK(Observed["entities"][0]["name"] == "PlayerMannequin");
-    CHECK(Observed["entities"][1].Contains("error"));
-    CHECK(Observed["engine_state"].Contains("physics"));
+    const core::Json& Observed = Result["Observe"];
+    REQUIRE(Observed["Query"]["Entities"].Size() >= 1u);
+    CHECK(Observed["Query"]["Entities"][0]["Name"] == "PlayerMannequin");
+    CHECK(Observed["Input"]["ActiveContext"] == "Default");
+    REQUIRE(Observed["Entities"].Size() == 2u);
+    CHECK(Observed["Entities"][0]["Name"] == "PlayerMannequin");
+    CHECK(Observed["Entities"][1].Contains("Error"));
+    CHECK(Observed["EngineState"].Contains("physics"));
     CHECK(Engine.GetWorld().Get<world::TransformComponent>(Player).Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();

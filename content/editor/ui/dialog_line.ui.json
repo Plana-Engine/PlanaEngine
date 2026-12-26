@@ -1,37 +1,37 @@
 {
-  "schema_version": 5,
-  "screen": "editor_dialog_line",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_dialog_line",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "padding_bottom": "1px",
-          "padding_top": "1px"
+          "FlexDirection": "Column",
+          "Padding.Bottom": "1px",
+          "Padding.Top": "1px"
         }
       }
     },
     {
-      "name": "text",
-      "components": {
+      "Name": "text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "Key": "editor.text",
+          "Style": "editor_body"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.args.text"
+              "From": "item.Label",
+              "To": "Text.Args.text"
             },
             {
-              "from": "item.style",
-              "to": "Text.style"
+              "From": "item.Style",
+              "To": "Text.Style"
             }
           ]
         }

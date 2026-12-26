@@ -1,58 +1,58 @@
 {
-  "schema_version": 5,
-  "screen": "editor_timeline_moment",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_timeline_moment",
+  "Entities": [
     {
-      "name": "moment",
-      "components": {
+      "Name": "moment",
+      "Components": {
         "Node": {
-          "height": "16px",
-          "left": "0%",
-          "margin_left": "-1px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "2px"
+          "Height": "16px",
+          "Left": "0%",
+          "Margin.Left": "-1px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "2px"
         },
         "Panel": {
-          "style": "editor_timeline_moment"
+          "Style": "editor_timeline_moment"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.left",
-              "to": "Node.left"
+              "From": "item.Left",
+              "To": "Node.Left"
             },
             {
-              "from": "item.top",
-              "to": "Node.top"
+              "From": "item.Top",
+              "To": "Node.Top"
             }
           ]
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "moment"
+          "Parent": "moment"
         },
         "Node": {
-          "left": "5px",
-          "position_type": "Absolute",
-          "top": "0px"
+          "Left": "5px",
+          "PositionType": "Absolute",
+          "Top": "0px"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_muted"
+          "Key": "editor.text",
+          "Style": "editor_muted"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.args.text"
+              "From": "item.Label",
+              "To": "Text.Args.text"
             }
           ]
         }

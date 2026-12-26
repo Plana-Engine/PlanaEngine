@@ -91,7 +91,7 @@ TEST_CASE("A sky texture is the visible sky and the ambient light, turned by its
     if (!Engine.Initialize(test::MakeGpuSceneConfig("plana-sky-texture", ""))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sky texture test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}, {"AutoExposureEnabled", false}}));
     const asset::TextureLease Sky = RegisterFourColorSky(Engine, "engine://tests/four_color_sky");
     world::World& SimWorld = Engine.GetWorld();
 
@@ -138,14 +138,14 @@ TEST_CASE("A sky texture is the visible sky and the ambient light, turned by its
 
     // A coarser or finer baked sky keeps the ambient light it gives.
     for (const u32 Resolution : {256u, 2048u}) {
-        REQUIRE(Engine.PatchTuning("render", core::Json{{"advanced_sky_panorama_cube_resolution", Resolution}}));
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"Advanced.SkyPanoramaCubeResolution", Resolution}}));
         const std::array<i32, 3> ResizedBox = PixelAt(Capture(), CenterX, CenterY);
         INFO("resolution " << Resolution << ": " << ResizedBox[0] << " " << ResizedBox[1] << " " << ResizedBox[2]);
         for (usize Channel = 0; Channel < ResizedBox.size(); ++Channel) {
             CHECK(std::abs(ResizedBox[Channel] - FacingBox[Channel]) <= 2);
         }
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"advanced_sky_panorama_cube_resolution", 1024}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"Advanced.SkyPanoramaCubeResolution", 1024}}));
 
     // A left turn brings what was on the right (+X, green) to the front and leaves yellow behind the camera.
     SimWorld.Get<world::EnvironmentComponent>(Environment).SkyYawDeg = core::Degrees{90.0f};
@@ -169,7 +169,7 @@ TEST_CASE("A small bright patch of the sky lights a matte ball without blotches"
     if (!Engine.Initialize(test::MakeGpuSceneConfig("plana-sky-patch", ""))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sky patch test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "None"}, {"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "None"}, {"AutoExposureEnabled", false}}));
     const asset::TextureLease Sky = RegisterBrightPatchSky(Engine, "engine://tests/bright_patch_sky");
     world::World& SimWorld = Engine.GetWorld();
 

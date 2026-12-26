@@ -43,22 +43,22 @@ using core::PrefabPath;
 // A post with a bulb that has a glow, and a plate.
 [[nodiscard]] core::Json MakeLamp() {
     return Parse(R"({
-        "schema_version": 5,
-        "entities": [
-            {"name": "Post", "components": {"Transform": {}, "DepthOfField": {"focus_target": "Bulb"}, "Camera": {}}},
-            {"name": "Bulb", "components": {
-                "Transform": {"position": [0.0, 2.0, 0.0]},
-                "ChildOf": {"parent": "Post"},
-                "Mesh": {"mesh_asset_path": "engine://primitives/sphere", "cast_shadows": false}}},
-            {"name": "Glow", "components": {
-                "Transform": {}, "ChildOf": {"parent": "Bulb"}, "PointLight": {"intensity_lm": 500.0}}},
-            {"name": "Plate", "components": {"Transform": {}, "ChildOf": {"parent": "Post"}}}
+        "SchemaVersion": 5,
+        "Entities": [
+            {"Name": "Post", "Components": {"Transform": {}, "DepthOfField": {"FocusTarget": "Bulb"}, "Camera": {}}},
+            {"Name": "Bulb", "Components": {
+                "Transform": {"Position": [0.0, 2.0, 0.0]},
+                "ChildOf": {"Parent": "Post"},
+                "Mesh": {"MeshAssetPath": "engine://primitives/sphere", "CastShadows": false}}},
+            {"Name": "Glow", "Components": {
+                "Transform": {}, "ChildOf": {"Parent": "Bulb"}, "PointLight": {"IntensityLm": 500.0}}},
+            {"Name": "Plate", "Components": {"Transform": {}, "ChildOf": {"Parent": "Post"}}}
         ]})");
 }
 
 [[nodiscard]] core::Json MakeVariantOf(const PrefabPath& Base, std::string_view Entities) {
     core::Json File = world::MakeEmptyPrefabVariant(Base);
-    File["entities"] = Parse(Entities);
+    File["Entities"] = Parse(Entities);
     return File;
 }
 
@@ -137,8 +137,8 @@ struct LampContent {
 
 [[nodiscard]] core::Json& EntryOf(core::Json& Whole, std::string_view Name) {
     core::Json* Found = nullptr;
-    for (core::Json& Entry : Whole["entities"].Elements()) {
-        if (Entry.StringOr("name") == Name) {
+    for (core::Json& Entry : Whole["Entities"].Elements()) {
+        if (Entry.StringOr("Name") == Name) {
             Found = &Entry;
         }
     }
@@ -152,11 +152,11 @@ struct LampContent {
 TEST_CASE("Prefab variant: everything it does not name comes from its base", "[world][prefab]") {
     LampContent Content;
     core::Json File = MakeVariantOf(Lamp(), R"([
-        {"name": "Bulb", "components": {"Mesh": {"mesh_asset_path": "engine://primitives/box"}}},
-        {"name": "Post", "removed_components": ["DepthOfField"], "components": {"Tag": {"tag": "red"}}},
-        {"name": "Hook", "components": {"Transform": {}, "ChildOf": {"parent": "Bulb"}}}
+        {"Name": "Bulb", "Components": {"Mesh": {"MeshAssetPath": "engine://primitives/box"}}},
+        {"Name": "Post", "RemovedComponents": ["DepthOfField"], "Components": {"Tag": {"Tag": "red"}}},
+        {"Name": "Hook", "Components": {"Transform": {}, "ChildOf": {"Parent": "Bulb"}}}
     ])");
-    File["removed_entities"] = {"Plate"};
+    File["RemovedEntities"] = {"Plate"};
     Content.Write(RedLamp(), File);
     const world::PrefabTemplate Base = test::ValueOf(Content.Read(Lamp()));
     const world::PrefabTemplate Variant = test::ValueOf(Content.Read(RedLamp()));
@@ -168,13 +168,13 @@ TEST_CASE("Prefab variant: everything it does not name comes from its base", "[w
     CHECK(Variant.Entities.front().LocalUuid == Base.Entities.front().LocalUuid);
     CHECK_FALSE(Variant.Entities.front().Components.Contains("DepthOfField"));
     CHECK(Variant.Entities.front().Components.Contains("Camera"));
-    CHECK(Variant.Entities.front().Components["Tag"]["tag"] == "red");
+    CHECK(Variant.Entities.front().Components["Tag"]["Tag"] == "red");
 
     const world::PrefabEntity* const Bulb = LampContent::Find(Variant, "Bulb");
     REQUIRE(Bulb != nullptr);
-    CHECK(Bulb->Components["Mesh"]["mesh_asset_path"] == "engine://primitives/box");
-    CHECK(Bulb->Components["Mesh"]["cast_shadows"] == false);
-    CHECK(Bulb->Components["Transform"]["position"][1] == 2.0);
+    CHECK(Bulb->Components["Mesh"]["MeshAssetPath"] == "engine://primitives/box");
+    CHECK(Bulb->Components["Mesh"]["CastShadows"] == false);
+    CHECK(Bulb->Components["Transform"]["Position"][1] == 2.0);
     CHECK(LampContent::Find(Variant, "Glow") != nullptr);
     CHECK(LampContent::Find(Variant, "Plate") == nullptr);
     const world::PrefabEntity* const Hook = LampContent::Find(Variant, "Hook");
@@ -182,12 +182,12 @@ TEST_CASE("Prefab variant: everything it does not name comes from its base", "[w
     CHECK(Hook->LocalParentUuid == Bulb->LocalUuid);
 
     Content.Write(DarkRedLamp(), MakeVariantOf(RedLamp(), R"([
-        {"name": "Glow", "components": {"PointLight": {"intensity_lm": 5.0}}}
+        {"Name": "Glow", "Components": {"PointLight": {"IntensityLm": 5.0}}}
     ])"));
     const world::PrefabTemplate Second = test::ValueOf(Content.Read(DarkRedLamp()));
     CHECK(Second.Bases == std::vector{RedLamp(), Lamp()});
     CHECK(Second.Entities.size() == 4u);
-    CHECK(test::ValueOf(LampContent::Find(Second, "Glow")->Components["PointLight"]["intensity_lm"].AsF64()) == 5.0);
+    CHECK(test::ValueOf(LampContent::Find(Second, "Glow")->Components["PointLight"]["IntensityLm"].AsF64()) == 5.0);
     CHECK(Second.ContentHash != Variant.ContentHash);
 }
 
@@ -197,39 +197,39 @@ TEST_CASE("Prefab variant: what does not fit its base is refused with the reason
         return Content.Refusal(MakeVariantOf(Lamp(), Entities));
     };
     CHECK_THAT(
-        RefusalOf(R"([{"name": "Blub", "components": {"Transform": {}}}])"),
+        RefusalOf(R"([{"Name": "Blub", "Components": {"Transform": {}}}])"),
         ContainsSubstring("'Blub' matches no single entity") && ContainsSubstring("'Bulb'")
     );
     CHECK_THAT(
-        RefusalOf(R"([{"name": "Bulb", "removed_components": ["PointLight"]}])"),
+        RefusalOf(R"([{"Name": "Bulb", "RemovedComponents": ["PointLight"]}])"),
         ContainsSubstring("PointLight, which the base prefab's entity does not have")
     );
-    CHECK_THAT(RefusalOf(R"([{"name": "Bulb"}, {"name": "Bulb"}])"), ContainsSubstring("two entries change"));
-    CHECK_THAT(RefusalOf(R"([{"components": {}}])"), ContainsSubstring("is missing: an entry names the entity"));
+    CHECK_THAT(RefusalOf(R"([{"Name": "Bulb"}, {"Name": "Bulb"}])"), ContainsSubstring("two entries change"));
+    CHECK_THAT(RefusalOf(R"([{"Components": {}}])"), ContainsSubstring("is missing: an entry names the entity"));
     CHECK_THAT(
-        RefusalOf(R"([{"name": "Bulb", "components": {"Mesh": {"cast_shadow": true}}}])"),
-        ContainsSubstring("unknown field 'cast_shadow'")
+        RefusalOf(R"([{"Name": "Bulb", "Components": {"Mesh": {"CastShadow": true}}}])"),
+        ContainsSubstring("unknown field 'CastShadow'")
     );
 
     const auto RefusalOfRemoving = [&](const char* Name) {
         core::Json File = world::MakeEmptyPrefabVariant(Lamp());
-        File["removed_entities"] = {Name};
+        File["RemovedEntities"] = {Name};
         return Content.Refusal(File);
     };
     CHECK_THAT(RefusalOfRemoving("Blub"), ContainsSubstring("no single entity of the base prefab"));
     CHECK_THAT(RefusalOfRemoving("Post"), ContainsSubstring("the root of the base prefab"));
-    CHECK_THAT(RefusalOfRemoving("Bulb"), ContainsSubstring("DepthOfField.focus_target"));
+    CHECK_THAT(RefusalOfRemoving("Bulb"), ContainsSubstring("DepthOfField.FocusTarget"));
 
     CHECK_THAT(
         Content.Refusal(world::MakeEmptyPrefabVariant(PrefabPath("game://prefabs/none.prefab.json"))),
-        ContainsSubstring("base_prefab 'game://prefabs/none.prefab.json'")
+        ContainsSubstring("BasePrefab 'game://prefabs/none.prefab.json'")
     );
     CHECK_THAT(Content.Refusal(world::MakeEmptyPrefabVariant(RedLamp())), ContainsSubstring("leads back"));
     Content.Write(DarkRedLamp(), world::MakeEmptyPrefabVariant(RedLamp()));
     CHECK_THAT(Content.Refusal(world::MakeEmptyPrefabVariant(DarkRedLamp())), ContainsSubstring("leads back"));
     core::Json NotAVariant = MakeLamp();
-    NotAVariant["removed_entities"] = {"Plate"};
-    CHECK_THAT(Content.Refusal(NotAVariant), ContainsSubstring("removed_entities"));
+    NotAVariant["RemovedEntities"] = {"Plate"};
+    CHECK_THAT(Content.Refusal(NotAVariant), ContainsSubstring("RemovedEntities"));
 }
 
 TEST_CASE("Prefab variant: a save writes only what differs from the base", "[world][prefab]") {
@@ -241,47 +241,47 @@ TEST_CASE("Prefab variant: a save writes only what differs from the base", "[wor
     }
     SECTION("a field set to its default is kept when the base has another value") {
         const core::Json Saved = Content.SaveEdited(RedLamp(), [](core::Json& Whole) {
-            EntryOf(Whole, "Bulb")["components"]["Mesh"]["cast_shadows"] = true;
-            EntryOf(Whole, "Plate")["components"]["Transform"]["scale"] = {1.0, 1.0, 1.0};
+            EntryOf(Whole, "Bulb")["Components"]["Mesh"]["CastShadows"] = true;
+            EntryOf(Whole, "Plate")["Components"]["Transform"]["Scale"] = {1.0, 1.0, 1.0};
         });
-        CHECK(Saved["entities"] == Parse(R"([{"name": "Bulb", "components": {"Mesh": {"cast_shadows": true}}}])"));
+        CHECK(Saved["Entities"] == Parse(R"([{"Name": "Bulb", "Components": {"Mesh": {"CastShadows": true}}}])"));
     }
     SECTION("parts and components come and go") {
         const core::Json Saved = Content.SaveEdited(RedLamp(), [](core::Json& Whole) {
-            core::Json& Entities = Whole["entities"];
-            const std::string PostUuid = EntryOf(Whole, "Post").StringOr("uuid");
-            EntryOf(Whole, "Post")["components"].Erase("DepthOfField");
+            core::Json& Entities = Whole["Entities"];
+            const std::string PostUuid = EntryOf(Whole, "Post").StringOr("Uuid");
+            EntryOf(Whole, "Post")["Components"].Erase("DepthOfField");
             core::Json Kept = core::Json::MakeArray();
             for (const core::Json& Entry : Entities.Elements()) {
-                const std::string Name = Entry.StringOr("name");
+                const std::string Name = Entry.StringOr("Name");
                 if (Name != "Bulb" && Name != "Glow") {
                     Kept.PushBack(Entry);
                 }
             }
             Kept.PushBack(
-                {{"uuid", core::Uuid::FromName("Hook").ToString()},
-                 {"name", "Hook"},
-                 {"components", {{"ChildOf", {{"parent", PostUuid}}}, {"Transform", core::Json::MakeObject()}}}}
+                {{"Uuid", core::Uuid::FromName("Hook").ToString()},
+                 {"Name", "Hook"},
+                 {"Components", {{"ChildOf", {{"Parent", PostUuid}}}, {"Transform", core::Json::MakeObject()}}}}
             );
             Entities = std::move(Kept);
         });
-        CHECK(Saved["removed_entities"] == core::Json::MakeArray({"Bulb"}));
-        CHECK(Saved["entities"] == Parse(R"([
-            {"name": "Post", "removed_components": ["DepthOfField"]},
-            {"name": "Hook", "components": {"ChildOf": {"parent": "Post"}, "Transform": {}}}
+        CHECK(Saved["RemovedEntities"] == core::Json::MakeArray({"Bulb"}));
+        CHECK(Saved["Entities"] == Parse(R"([
+            {"Name": "Post", "RemovedComponents": ["DepthOfField"]},
+            {"Name": "Hook", "Components": {"ChildOf": {"Parent": "Post"}, "Transform": {}}}
         ])"));
     }
     SECTION("a renamed part keeps its uuid, and links use the new name") {
         const core::Json Saved = Content.SaveEdited(RedLamp(), [](core::Json& Whole) {
-            const std::string BulbUuid = EntryOf(Whole, "Bulb").StringOr("uuid");
-            EntryOf(Whole, "Bulb")["name"] = "RedBulb";
-            EntryOf(Whole, "Plate")["components"]["ChildOf"]["parent"] = BulbUuid;
+            const std::string BulbUuid = EntryOf(Whole, "Bulb").StringOr("Uuid");
+            EntryOf(Whole, "Bulb")["Name"] = "RedBulb";
+            EntryOf(Whole, "Plate")["Components"]["ChildOf"]["Parent"] = BulbUuid;
         });
         CHECK(
-            Saved["entities"] ==
+            Saved["Entities"] ==
             core::Json::MakeArray({
-                {{"uuid", core::Uuid::FromName("Bulb").ToString()}, {"name", "RedBulb"}},
-                Parse(R"({"name": "Plate", "components": {"ChildOf": {"parent": "RedBulb"}}})"),
+                {{"Uuid", core::Uuid::FromName("Bulb").ToString()}, {"Name", "RedBulb"}},
+                Parse(R"({"Name": "Plate", "Components": {"ChildOf": {"Parent": "RedBulb"}}})"),
             })
         );
     }
@@ -293,10 +293,10 @@ TEST_CASE("Prefab variant: a save writes only what differs from the base", "[wor
 TEST_CASE("Prefab variant: a change of the base reaches live instances of its variants", "[world][prefab]") {
     LampContent Content;
     Content.Write(RedLamp(), MakeVariantOf(Lamp(), R"([
-        {"name": "Bulb", "components": {"Mesh": {"mesh_asset_path": "engine://primitives/box"}}}
+        {"Name": "Bulb", "Components": {"Mesh": {"MeshAssetPath": "engine://primitives/box"}}}
     ])"));
     Content.Write(DarkRedLamp(), MakeVariantOf(RedLamp(), R"([
-        {"name": "Bulb", "components": {"Transform": {"position": [0.0, 7.0, 0.0]}}}
+        {"Name": "Bulb", "Components": {"Transform": {"Position": [0.0, 7.0, 0.0]}}}
     ])"));
     const world::EntityId Plain = Content.Spawn(Lamp(), core::Uuid::FromName("plain"));
     const world::EntityId Red = Content.Spawn(RedLamp(), core::Uuid::FromName("red"));
@@ -305,7 +305,7 @@ TEST_CASE("Prefab variant: a change of the base reaches live instances of its va
     CHECK(Library.Contains(Lamp().GetPath()));
 
     core::Json Taller = MakeLamp();
-    EntryOf(Taller, "Bulb")["components"]["Transform"]["position"] = {0.0, 3.0, 0.0};
+    EntryOf(Taller, "Bulb")["Components"]["Transform"]["Position"] = {0.0, 3.0, 0.0};
     Content.Write(Lamp(), Taller);
     REQUIRE(Library.Reload(Content.Target, Lamp(), Taller));
     CHECK(Content.BulbHeight(Plain) == Approx(3.0));
@@ -313,9 +313,9 @@ TEST_CASE("Prefab variant: a change of the base reaches live instances of its va
     CHECK(Content.BulbHeight(DarkRed) == Approx(7.0));
 
     core::Json WithoutBulb = MakeLamp();
-    WithoutBulb["entities"][0]["components"].Erase("DepthOfField");
-    WithoutBulb["entities"].EraseElement(2);
-    WithoutBulb["entities"].EraseElement(1);
+    WithoutBulb["Entities"][0]["Components"].Erase("DepthOfField");
+    WithoutBulb["Entities"].EraseElement(2);
+    WithoutBulb["Entities"].EraseElement(1);
     CHECK_THAT(
         test::FailureMessage(world::CheckPrefabVariants(Content.Target, Content.Files, Lamp(), WithoutBulb)),
         ContainsSubstring("would break the variant 'game://prefabs/dark_red_lamp.prefab.json'")
@@ -339,8 +339,8 @@ TEST_CASE("Prefab variant: a base refuses what a placed instance of its variant 
     );
 
     core::Json Heavy = MakeLamp();
-    EntryOf(Heavy, "Post")["components"]["Collider"] = core::Json::MakeObject();
-    EntryOf(Heavy, "Post")["components"]["RigidBody"] = core::Json::MakeObject();
+    EntryOf(Heavy, "Post")["Components"]["Collider"] = core::Json::MakeObject();
+    EntryOf(Heavy, "Post")["Components"]["RigidBody"] = core::Json::MakeObject();
     CHECK_THAT(
         test::FailureMessage(world::CheckPrefabVariants(Content.Target, Content.Files, Lamp(), Heavy)),
         ContainsSubstring("Collider only works on an entity without a parent")

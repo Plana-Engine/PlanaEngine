@@ -21,9 +21,9 @@ namespace plana::world {
 
 namespace {
 
-constexpr std::string_view BasePrefabKey = "base_prefab";
-constexpr std::string_view RemovedEntitiesKey = "removed_entities";
-constexpr std::string_view RemovedComponentsKey = "removed_components";
+constexpr std::string_view BasePrefabKey = "BasePrefab";
+constexpr std::string_view RemovedEntitiesKey = "RemovedEntities";
+constexpr std::string_view RemovedComponentsKey = "RemovedComponents";
 
 struct VariantEntity {
     std::string Uuid;
@@ -44,20 +44,20 @@ struct VariantFile {
 [[nodiscard]] core::Result<VariantFile> ReadVariantFile(const core::Json& FileJson) {
     VariantFile File;
     core::JsonObjectReader Root(FileJson, "prefab");
-    Root.ReadRequired("schema_version", File.SchemaVersion);
+    Root.ReadRequired("SchemaVersion", File.SchemaVersion);
     Root.ReadRequired(BasePrefabKey, File.Base);
-    Root.Read("scene_name", File.SceneName);
-    Root.Read("required_game_module", File.RequiredGameModule);
-    Root.ReadRequiredArray("entities", File.Entities, [](core::JsonObjectReader& Entry, VariantEntity& Out) {
-        Entry.Read("uuid", Out.Uuid);
-        Entry.Read("name", Out.Name);
-        Entry.Read("components", Out.Components);
+    Root.Read("SceneName", File.SceneName);
+    Root.Read("RequiredGameModule", File.RequiredGameModule);
+    Root.ReadRequiredArray("Entities", File.Entities, [](core::JsonObjectReader& Entry, VariantEntity& Out) {
+        Entry.Read("Uuid", Out.Uuid);
+        Entry.Read("Name", Out.Name);
+        Entry.Read("Components", Out.Components);
         Entry.Read(RemovedComponentsKey, Out.RemovedComponents);
         if (!Entry.HasError() && !Out.Components.IsObject()) {
-            Entry.Fail("components", "must be an object");
+            Entry.Fail("Components", "must be an object");
         }
         if (!Entry.HasError() && Out.Uuid.empty() && Out.Name.empty()) {
-            Entry.Fail("name", "is missing: an entry names the entity of the base prefab that it changes");
+            Entry.Fail("Name", "is missing: an entry names the entity of the base prefab that it changes");
         }
     });
     Root.Read(RemovedEntitiesKey, File.RemovedEntities);
@@ -68,13 +68,13 @@ struct VariantFile {
 }
 
 [[nodiscard]] core::Uuid UuidOf(const core::Json& Entry) {
-    return core::Uuid::Parse(Entry.StringOr("uuid")).value_or(core::Uuid{});
+    return core::Uuid::Parse(Entry.StringOr("Uuid")).value_or(core::Uuid{});
 }
 
 [[nodiscard]] core::Uuid ParentOf(const core::Json& Entry) {
-    const core::Json* const Components = Entry.Find("components");
+    const core::Json* const Components = Entry.Find("Components");
     const core::Json* const ChildOf = Components != nullptr ? Components->Find("ChildOf") : nullptr;
-    return ChildOf != nullptr ? core::Uuid::Parse(ChildOf->StringOr("parent")).value_or(core::Uuid{}) : core::Uuid{};
+    return ChildOf != nullptr ? core::Uuid::Parse(ChildOf->StringOr("Parent")).value_or(core::Uuid{}) : core::Uuid{};
 }
 
 // The entities of a whole prefab, found by uuid or by a name that only one of them has.
@@ -84,7 +84,7 @@ public:
         for (const core::Json& Entry : Entities.Elements()) {
             const core::Uuid Id = UuidOf(Entry);
             ById.emplace(Id, &Entry);
-            const std::string Name = Entry.StringOr("name");
+            const std::string Name = Entry.StringOr("Name");
             const auto [Named, Added] = ByName.emplace(Name, Id);
             if (!Added) {
                 Named->second.reset();
@@ -130,9 +130,9 @@ private:
 // A field is replaced as a whole, also a list or an object, as entity_patch does.
 [[nodiscard]] core::Result<void> ChangeEntity(core::Json& Entry, const VariantEntity& Change) {
     if (!Change.Name.empty()) {
-        Entry["name"] = Change.Name;
+        Entry["Name"] = Change.Name;
     }
-    core::Json& Components = Entry["components"];
+    core::Json& Components = Entry["Components"];
     if (!Components.IsObject()) {
         Components = core::Json::MakeObject();
     }
@@ -142,7 +142,7 @@ private:
                 core::ErrorCode::InvalidData,
                 std::format(
                     "entity '{}': {} lists {}, which the base prefab's entity does not have",
-                    Entry.StringOr("name"),
+                    Entry.StringOr("Name"),
                     RemovedComponentsKey,
                     Removed
                 )
@@ -181,9 +181,9 @@ private:
             )
         );
     }
-    core::Json Entry{{"name", Added.Name}, {"components", Added.Components}};
+    core::Json Entry{{"Name", Added.Name}, {"Components", Added.Components}};
     if (!Added.Uuid.empty()) {
-        Entry["uuid"] = Added.Uuid;
+        Entry["Uuid"] = Added.Uuid;
     }
     Entities.PushBack(std::move(Entry));
     return {};
@@ -224,31 +224,31 @@ private:
     const core::Json& Base,
     const VariantFile& Variant
 ) {
-    const core::Json& BaseEntities = *Base.Find("entities");
+    const core::Json& BaseEntities = *Base.Find("Entities");
     const EntityLookup BaseLookup(BaseEntities);
-    core::Json Whole{{"schema_version", Variant.SchemaVersion}, {"entities", BaseEntities}};
+    core::Json Whole{{"SchemaVersion", Variant.SchemaVersion}, {"Entities", BaseEntities}};
     if (!Variant.SceneName.empty()) {
-        Whole["scene_name"] = Variant.SceneName;
+        Whole["SceneName"] = Variant.SceneName;
     }
     if (const std::string Module =
-            Variant.RequiredGameModule.empty() ? Base.StringOr("required_game_module") : Variant.RequiredGameModule;
+            Variant.RequiredGameModule.empty() ? Base.StringOr("RequiredGameModule") : Variant.RequiredGameModule;
         !Module.empty()) {
-        Whole["required_game_module"] = Module;
+        Whole["RequiredGameModule"] = Module;
     }
 
     std::set<core::Uuid> Changed;
     for (const VariantEntity& Entity : Variant.Entities) {
         const std::optional<core::Uuid> Id =
             Entity.Uuid.empty() ? BaseLookup.FindByName(Entity.Name) : core::Uuid::Parse(Entity.Uuid);
-        core::Json* const Entry = Id.has_value() ? FindEntry(Whole["entities"], *Id) : nullptr;
+        core::Json* const Entry = Id.has_value() ? FindEntry(Whole["Entities"], *Id) : nullptr;
         if (Entry != nullptr && !Changed.insert(UuidOf(*Entry)).second) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("two entries change the entity '{}'; put them in one", Entry->StringOr("name"))
+                std::format("two entries change the entity '{}'; put them in one", Entry->StringOr("Name"))
             );
         }
         core::Result<void> Applied = Entry != nullptr ? ChangeEntity(*Entry, Entity)
-                                                      : AddEntity(Whole["entities"], Entity, BaseLookup, Variant.Base);
+                                                      : AddEntity(Whole["Entities"], Entity, BaseLookup, Variant.Base);
         if (!Applied) {
             return core::Fail(std::move(Applied).error());
         }
@@ -316,8 +316,8 @@ class VariantWriter {
 public:
     VariantWriter(const World& InComponentSource, const core::Json& InBase, const core::Json& InWhole)
         : ComponentSource(InComponentSource)
-        , BaseEntities(*InBase.Find("entities"))
-        , WholeEntities(*InWhole.Find("entities"))
+        , BaseEntities(*InBase.Find("Entities"))
+        , WholeEntities(*InWhole.Find("Entities"))
         , Base(BaseEntities)
         , Whole(WholeEntities) {}
 
@@ -329,7 +329,7 @@ public:
             if (Written.IsEmpty()) {
                 continue;
             }
-            if (core::Json* const Components = Written.Find("components")) {
+            if (core::Json* const Components = Written.Find("Components")) {
                 NameLinks(*Components);
             }
             Entries.PushBack(std::move(Written));
@@ -344,7 +344,7 @@ public:
             const core::Uuid Parent = ParentOf(Entry);
             const bool GoesWithParent = Parent.IsValid() && Whole.Find(Parent) == nullptr;
             if (Whole.Find(Id) == nullptr && !GoesWithParent) {
-                const std::string Name = Entry.StringOr("name");
+                const std::string Name = Entry.StringOr("Name");
                 Removed.PushBack(Base.FindByName(Name) == Id && !Name.empty() ? Name : Id.ToString());
             }
         }
@@ -354,8 +354,8 @@ public:
 private:
     [[nodiscard]] core::Json WriteChange(const core::Json& BaseEntry, const core::Json& Entry) const {
         const core::Json None = core::Json::MakeObject();
-        const core::Json* const OldFound = BaseEntry.Find("components");
-        const core::Json* const NewFound = Entry.Find("components");
+        const core::Json* const OldFound = BaseEntry.Find("Components");
+        const core::Json* const NewFound = Entry.Find("Components");
         const core::Json& Old = OldFound != nullptr ? *OldFound : None;
         const core::Json& New = NewFound != nullptr ? *NewFound : None;
         core::Json Changed = core::Json::MakeObject();
@@ -373,17 +373,17 @@ private:
                 Removed.PushBack(ComponentName);
             }
         }
-        const std::string BaseName = BaseEntry.StringOr("name");
-        const std::string Name = Entry.StringOr("name");
+        const std::string BaseName = BaseEntry.StringOr("Name");
+        const std::string Name = Entry.StringOr("Name");
         if (Changed.IsEmpty() && Removed.IsEmpty() && Name == BaseName) {
             return core::Json::MakeObject();
         }
-        core::Json Written{{"name", Name}};
+        core::Json Written{{"Name", Name}};
         if (Name != BaseName || Name.empty() || !Base.FindByName(Name).has_value()) {
-            Written["uuid"] = Entry.StringOr("uuid");
+            Written["Uuid"] = Entry.StringOr("Uuid");
         }
         if (!Changed.IsEmpty()) {
-            Written["components"] = std::move(Changed);
+            Written["Components"] = std::move(Changed);
         }
         if (!Removed.IsEmpty()) {
             Written[RemovedComponentsKey] = std::move(Removed);
@@ -393,11 +393,11 @@ private:
 
     [[nodiscard]] core::Json WriteAdded(const core::Json& Entry) const {
         core::Json Written = Entry;
-        const std::string Name = Entry.StringOr("name");
+        const std::string Name = Entry.StringOr("Name");
         const bool NameIsEnough =
             IsUniqueName(Name) && !Base.HasName(Name) && UuidOf(Entry) == core::Uuid::FromName(Name);
         if (NameIsEnough) {
-            Written.Erase("uuid");
+            Written.Erase("Uuid");
         }
         return Written;
     }
@@ -410,7 +410,7 @@ private:
         }
         return std::ranges::none_of(BaseEntities.Elements(), [&](const core::Json& Entry) {
             const core::Uuid BaseId = UuidOf(Entry);
-            return BaseId != *Id && Entry.StringOr("name") == Name && Whole.Find(BaseId) == nullptr;
+            return BaseId != *Id && Entry.StringOr("Name") == Name && Whole.Find(BaseId) == nullptr;
         });
     }
 
@@ -419,8 +419,8 @@ private:
             const std::string* const Text = Slot.AsString();
             const std::optional<core::Uuid> Id = Text != nullptr ? core::Uuid::Parse(*Text) : std::nullopt;
             const core::Json* const Linked = Id.has_value() ? Whole.Find(*Id) : nullptr;
-            if (Linked != nullptr && IsUniqueName(Linked->StringOr("name"))) {
-                Slot = Linked->StringOr("name");
+            if (Linked != nullptr && IsUniqueName(Linked->StringOr("Name"))) {
+                Slot = Linked->StringOr("Name");
             }
         });
     }
@@ -450,7 +450,7 @@ core::Result<WholePrefab> FillInBasePrefab(
 }
 
 void EraseEntities(core::Json& Document, std::set<core::Uuid> Erased) {
-    core::Json* const Entities = Document.Find("entities");
+    core::Json* const Entities = Document.Find("Entities");
     if (Entities == nullptr || Erased.empty()) {
         return;
     }
@@ -519,9 +519,9 @@ bool IsPrefabVariantFile(const core::Json& FileJson) {
 
 core::Json MakeEmptyPrefabVariant(const core::PrefabPath& Base) {
     return core::Json{
-        {"schema_version", SceneSerializer::CurrentSchemaVersion},
+        {"SchemaVersion", SceneSerializer::CurrentSchemaVersion},
         {BasePrefabKey, Base.GetPath()},
-        {"entities", core::Json::MakeArray()},
+        {"Entities", core::Json::MakeArray()},
     };
 }
 
@@ -553,16 +553,16 @@ core::Result<core::Json> MakePrefabFileJson(
     SceneSerializer::DropDefaultFields(ComponentSource, Whole);
     const VariantWriter Writer(ComponentSource, *Base, Whole);
     core::Json File = MakeEmptyPrefabVariant(BasePath);
-    File["entities"] = Writer.WriteEntities();
+    File["Entities"] = Writer.WriteEntities();
     if (core::Json Removed = Writer.WriteRemovedEntities(); !Removed.IsEmpty()) {
         File[RemovedEntitiesKey] = std::move(Removed);
     }
-    if (const std::string Name = Whole.StringOr("scene_name"); !Name.empty()) {
-        File["scene_name"] = Name;
+    if (const std::string Name = Whole.StringOr("SceneName"); !Name.empty()) {
+        File["SceneName"] = Name;
     }
-    if (const std::string Module = Whole.StringOr("required_game_module");
-        Module != Base->StringOr("required_game_module")) {
-        File["required_game_module"] = Module;
+    if (const std::string Module = Whole.StringOr("RequiredGameModule");
+        Module != Base->StringOr("RequiredGameModule")) {
+        File["RequiredGameModule"] = Module;
     }
     return File;
 }

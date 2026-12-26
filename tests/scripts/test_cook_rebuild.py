@@ -101,14 +101,14 @@ class CookRebuild(unittest.TestCase):
             self.write(f"content/models/{name}.gltf", model(name))
             self.write(f"content/models/{name}.bin", triangle(1.0))
             self.write(f"content/models/textures/{name}.tga", tga(1))
-        self.write("content/models/chair.gltf.cook.json", '{"materials": [{"match": "*", "ramp": "ramps/warm.tga"}]}')
+        self.write("content/models/chair.gltf.cook.json", '{"Materials": [{"Match": "*", "Ramp": "ramps/warm.tga"}]}')
         self.write("content/models/ramps/warm.tga", tga(2))
         self.write("content/imported/crate.fbx", TRIANGLE_FBX)
         self.write("content/imported/images/crate.tga", tga(3))
-        self.write("content/materials/base.material.json", '{"roughness": 0.5}')
-        self.write("content/materials/middle.material.json", '{"parent": "base.material.json"}')
-        self.write("content/materials/child.material.json", '{"parent": "middle.material.json"}')
-        self.write("content/materials/other.material.json", '{"roughness": 0.25}')
+        self.write("content/materials/base.material.json", '{"Roughness": 0.5}')
+        self.write("content/materials/middle.material.json", '{"Parent": "base.material.json"}')
+        self.write("content/materials/child.material.json", '{"Parent": "middle.material.json"}')
+        self.write("content/materials/other.material.json", '{"Roughness": 0.25}')
         subprocess.run(
             ["cmake", "-G", "Ninja", "-S", self.root, "-B", self.root / "build"], check=True, stdout=subprocess.DEVNULL
         )
@@ -128,7 +128,7 @@ class CookRebuild(unittest.TestCase):
         return set(re.findall(r"Cooking game://(\S+)", built.stdout))
 
     def manifest(self) -> dict[str, dict]:
-        return json.loads((self.root / "content/cooked/asset_manifest.json").read_text(encoding="utf-8"))["assets"]
+        return json.loads((self.root / "content/cooked/asset_manifest.json").read_text(encoding="utf-8"))["Assets"]
 
     def test_first_build_cooks_everything_and_the_next_nothing(self) -> None:
         self.assertEqual(len(self.all_assets), 11)
@@ -140,11 +140,11 @@ class CookRebuild(unittest.TestCase):
             ("models/ramps/warm.tga", tga(9), {"models/ramps/warm.tga", "models/chair.gltf"}),
             ("models/table.bin", triangle(0.5), {"models/table.gltf"}),
             ("models/table.gltf", model("table") + "\n", {"models/table.gltf"}),
-            ("models/chair.gltf.cook.json", '{"materials": [{"match": "*", "roughness": 0.1}]}', {"models/chair.gltf"}),
+            ("models/chair.gltf.cook.json", '{"Materials": [{"Match": "*", "Roughness": 0.1}]}', {"models/chair.gltf"}),
             ("imported/images/crate.tga", tga(9), {"imported/images/crate.tga", "imported/crate.fbx"}),
             (
                 "materials/base.material.json",
-                '{"roughness": 0.75}',
+                '{"Roughness": 0.75}',
                 {f"materials/{name}.material.json" for name in ("base", "middle", "child")},
             ),
         ):
@@ -154,13 +154,13 @@ class CookRebuild(unittest.TestCase):
 
     def test_changed_image_reaches_the_cooked_model(self) -> None:
         texture = "game://models/chair.gltf/tex_0_albedo"
-        before = self.manifest()[texture]["content_hash"]
+        before = self.manifest()[texture]["ContentHash"]
         self.write("content/models/textures/chair.tga", tga(200))
         self.build()
-        self.assertNotEqual(self.manifest()[texture]["content_hash"], before)
+        self.assertNotEqual(self.manifest()[texture]["ContentHash"], before)
 
     def test_new_sidecar_and_new_image_beside_an_fbx_cook_again(self) -> None:
-        self.write("content/models/table.gltf.cook.json", '{"materials": [{"match": "*", "roughness": 0.1}]}')
+        self.write("content/models/table.gltf.cook.json", '{"Materials": [{"Match": "*", "Roughness": 0.1}]}')
         self.assertEqual(self.build(), {"models/table.gltf"})
         self.write("content/imported/late.tga", tga(4))
         self.assertEqual(self.build(), {"imported/late.tga", "imported/crate.fbx"})

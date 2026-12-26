@@ -396,18 +396,18 @@ TEST_CASE(
     Avatar.ArmSpreadDeg = 8.0f;
     const std::string JsonText = asset::HumanoidAvatarToJsonText(Avatar);
     const core::Json Parsed = plana::test::ParseJsonText(JsonText);
-    REQUIRE(Parsed.Contains("spring_bones"));
-    CHECK(Parsed["spring_bones"]["colliders"].Size() == 2u);
-    CHECK(Parsed["spring_bones"]["colliders"][1]["shape"] == "capsule");
-    CHECK(Parsed["spring_bones"]["springs"][0]["joints"][0]["joint_name"] == "HairA");
-    CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("max_angle_rad"));
+    REQUIRE(Parsed.Contains("SpringBones"));
+    CHECK(Parsed["SpringBones"]["Colliders"].Size() == 2u);
+    CHECK(Parsed["SpringBones"]["Colliders"][1]["Shape"] == "capsule");
+    CHECK(Parsed["SpringBones"]["Springs"][0]["Joints"][0]["JointName"] == "HairA");
+    CHECK_FALSE(Parsed["SpringBones"]["Springs"][0]["Joints"][0].Contains("MaxAngleRad"));
     CHECK(
-        test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"].AsF32()) == Catch::Approx(0.5f)
+        test::ValueOf(Parsed["SpringBones"]["Springs"][0]["Joints"][1]["MaxAngleRad"].AsF32()) == Catch::Approx(0.5f)
     );
-    CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("pose_pull"));
-    CHECK(test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"].AsF32()) == Catch::Approx(0.1f));
-    CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].Contains("rigid"));
-    CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
+    CHECK_FALSE(Parsed["SpringBones"]["Springs"][0]["Joints"][0].Contains("PosePull"));
+    CHECK(test::ValueOf(Parsed["SpringBones"]["Springs"][0]["Joints"][1]["PosePull"].AsF32()) == Catch::Approx(0.1f));
+    CHECK_FALSE(Parsed["SpringBones"]["Springs"][0]["Joints"][1].Contains("Rigid"));
+    CHECK(Parsed["SpringBones"]["Springs"][0]["Joints"][2]["Rigid"] == true);
 
     core::Result<asset::HumanoidAvatarData> ReloadedAvatar = asset::HumanoidAvatarFromJsonText(JsonText, &Skeleton);
     if (!ReloadedAvatar) {
@@ -433,13 +433,13 @@ TEST_CASE(
     CHECK(Reloaded.SpringBones.Springs[0].Joints[2].TurnsWithParent);
 
     core::Json LegacyJson = Parsed;
-    LegacyJson.Erase("spring_bones");
+    LegacyJson.Erase("SpringBones");
     core::Result<asset::HumanoidAvatarData> LegacyAvatar =
         asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), &Skeleton);
     REQUIRE(LegacyAvatar.has_value());
     const asset::HumanoidAvatarData Legacy = std::move(LegacyAvatar).value();
     CHECK(Legacy.SpringBones.IsEmpty());
-    CHECK_FALSE(plana::test::ParseJsonText(asset::HumanoidAvatarToJsonText(Legacy)).Contains("spring_bones"));
+    CHECK_FALSE(plana::test::ParseJsonText(asset::HumanoidAvatarToJsonText(Legacy)).Contains("SpringBones"));
 }
 
 TEST_CASE("VRM 0.x secondaryAnimation cooks to one spring per branch", "[asset][cooker][springbone]") {
@@ -1020,9 +1020,9 @@ TEST_CASE("SpringBone chains ride their anchor bone by the anchor inertia share"
 
     world::World Tunings;
     Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
-    REQUIRE(Tunings.PatchTuning("spring_bone", core::Json{{"anchor_inertia_scale", 0.25}}));
+    REQUIRE(Tunings.PatchTuning("spring_bone", core::Json{{"AnchorInertiaScale", 0.25}}));
     CHECK(Tunings.GetTuning<anim::SpringBoneTuningParams>().AnchorInertiaScale == Catch::Approx(0.25f));
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"anchor_inertia_scale", 3.0}}));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"AnchorInertiaScale", 3.0}}));
     CHECK(Tunings.GetTuning<anim::SpringBoneTuningParams>().AnchorInertiaScale == Catch::Approx(0.25f));
 }
 
@@ -1121,7 +1121,7 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
 
     world::World Tunings;
     Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"side_share_fraction", 3.0}}));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"SideShareFraction", 3.0}}));
     CHECK(
         Tunings.GetTuning<anim::SpringBoneTuningParams>().SideShareFraction ==
         anim::SpringBoneTuningParams{}.SideShareFraction
@@ -1448,7 +1448,7 @@ TEST_CASE(
 
     REQUIRE(Tunings.PatchTuning(
         "spring_bone",
-        core::Json{{"substeps", 4}, {"wind_strength", 0.8}, {"wind_direction", {0.0, 0.0, -1.0}}}
+        core::Json{{"Substeps", 4}, {"Wind.Strength", 0.8}, {"Wind.Direction", {0.0, 0.0, -1.0}}}
     ));
     CHECK(Tunings.GetTuningRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
     CHECK(Params.Substeps == 4u);
@@ -1457,13 +1457,13 @@ TEST_CASE(
     CHECK(Params.Wind.GustStrength == Defaults.Wind.GustStrength);
     CHECK(Params.CollisionIterations == Defaults.CollisionIterations);
 
-    const core::Result<void> Refused = Tunings.PatchTuning("spring_bone", core::Json{{"substeps", "many"}});
+    const core::Result<void> Refused = Tunings.PatchTuning("spring_bone", core::Json{{"Substeps", "many"}});
     REQUIRE_FALSE(Refused);
     CHECK(Refused.error().Code == core::ErrorCode::InvalidData);
-    CHECK(Refused.error().Message.find("substeps") != std::string::npos);
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"wind_direction", {1.0, 2.0}}}));
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"wind_strength", 0.1}, {"substeps", 999}}));
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"collision_iterations", -3}}));
+    CHECK(Refused.error().Message.find("Substeps") != std::string::npos);
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"Wind.Direction", {1.0, 2.0}}}));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"Wind.Strength", 0.1}, {"Substeps", 999}}));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"CollisionIterations", -3}}));
     CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json::MakeArray()));
     CHECK(Tunings.GetTuningRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
     CHECK(Params.Substeps == 4u);
@@ -1495,7 +1495,7 @@ TEST_CASE(
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
         Out << plana::core::ToCanonicalJsonText(Root) << "\n";
     };
-    WriteConfig(core::Json{{"schema_version", 1}, {"values", {{"substeps", 3}, {"wind_strength", 0.33}}}});
+    WriteConfig(core::Json{{"SchemaVersion", 1}, {"Values", {{"Substeps", 3}, {"Wind.Strength", 0.33}}}});
 
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
@@ -1531,7 +1531,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "spring_bone"}, {"patch", {{"wind_gust_strength", 0.6}, {"stiffness_scale", 1.5}}}}},
+        {"params", {{"Domain", "spring_bone"}, {"Patch", {{"Wind.GustStrength", 0.6}, {"StiffnessScale", 1.5}}}}},
     });
     REQUIRE(GoodPatch.Contains("result"));
     CHECK(Params.Wind.GustStrength == Catch::Approx(0.6f));
@@ -1543,7 +1543,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "spring_bone"}, {"patch", {{"wind_strength", "gale"}}}}},
+        {"params", {{"Domain", "spring_bone"}, {"Patch", {{"Wind.Strength", "gale"}}}}},
     });
     CHECK(BadPatch.Contains("error"));
     CHECK(Revision() == RevisionBeforePatch + 1u);
@@ -1552,28 +1552,28 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "world_query"},
-        {"params", {{"include_resources", true}, {"limit", 0}}},
+        {"params", {{"IncludeResources", true}, {"Limit", 0}}},
     });
     REQUIRE(GetResponse.Contains("result"));
     CHECK(
-        core::ToCompactJsonText(GetResponse["result"]["resources"]["spring_bone"]).find("wind_gust_strength") !=
+        core::ToCompactJsonText(GetResponse["result"]["Resources"]["spring_bone"]).find("Wind.GustStrength") !=
         std::string::npos
     );
 
     REQUIRE(Engine.StepFrame());
-    CHECK(Engine.GetAnimationEngine().Inspect(Engine.GetWorld())["spring_bones"]["tuning_revision"] == Revision());
+    CHECK(Engine.GetAnimationEngine().Inspect(Engine.GetWorld())["SpringBones"]["TuningRevision"] == Revision());
 
     const u64 RevisionBeforeReload = Revision();
     WriteConfig(
         core::Json{
-            {"schema_version", 1},
-            {"values",
-             {{"enabled", true},
-              {"substeps", 5},
-              {"collision_iterations", 3},
-              {"wind_strength", 0.91},
-              {"wind_direction", {0.0, 0.0, 1.0}},
-              {"max_tail_speed_mps", 9.0}}},
+            {"SchemaVersion", 1},
+            {"Values",
+             {{"Enabled", true},
+              {"Substeps", 5},
+              {"CollisionIterations", 3},
+              {"Wind.Strength", 0.91},
+              {"Wind.Direction", {0.0, 0.0, 1.0}},
+              {"MaxTailSpeedMps", 9.0}}},
         }
     );
     REQUIRE(Engine.StepFrame());
@@ -1588,7 +1588,7 @@ TEST_CASE(
 
     {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
-        Out << "{ \"schema_version\": 1, \"values\": { \"substeps\": \"broken-but-valid-json\" } }\n";
+        Out << "{ \"SchemaVersion\": 1, \"Values\": { \"Substeps\": \"broken-but-valid-json\" } }\n";
     }
     REQUIRE(Engine.StepFrame());
     CHECK(Params.Substeps == 5u);
@@ -1634,34 +1634,34 @@ TEST_CASE(
     core::Json BaseAnimation;
     core::Json BaseEntity;
     const u64 BaseHash = RunVariant(Variant::SceneAsAuthored, BaseAnimation, BaseEntity);
-    CHECK(BaseAnimation["spring_bones"]["last_simulated_entities"] == 0u);
-    CHECK(BaseAnimation["spring_bones"]["last_simulated_joints"] == 0u);
-    CHECK(BaseEntity["spring_bones"]["has_component"] == false);
-    CHECK(BaseEntity["spring_bones"]["enabled"] == false);
-    CHECK(BaseEntity["spring_bones"]["joint_count"] == 0u);
-    CHECK(test::ValueOf(BaseEntity["spring_bones"]["avatar_spring_count"].AsU32()) >= 10u);
+    CHECK(BaseAnimation["SpringBones"]["LastSimulatedEntities"] == 0u);
+    CHECK(BaseAnimation["SpringBones"]["LastSimulatedJoints"] == 0u);
+    CHECK(BaseEntity["SpringBones"]["HasComponent"] == false);
+    CHECK(BaseEntity["SpringBones"]["Enabled"] == false);
+    CHECK(BaseEntity["SpringBones"]["JointCount"] == 0u);
+    CHECK(test::ValueOf(BaseEntity["SpringBones"]["AvatarSpringCount"].AsU32()) >= 10u);
 
     core::Json OnAnimation;
     core::Json OnEntity;
     const u64 OnHash = RunVariant(Variant::ComponentEnabled, OnAnimation, OnEntity);
-    CHECK(OnAnimation["spring_bones"]["last_simulated_entities"] == 1u);
-    CHECK(test::ValueOf(OnAnimation["spring_bones"]["last_simulated_joints"].AsU32()) >= 30u);
-    CHECK(OnAnimation["spring_bones"]["last_joints_over_budget"] == 0u);
-    CHECK(OnEntity["spring_bones"]["enabled"] == true);
-    CHECK(OnEntity["spring_bones"]["simulating"] == true);
-    CHECK(test::ValueOf(OnEntity["spring_bones"]["chain_count"].AsU32()) >= 10u);
-    CHECK(test::ValueOf(OnEntity["spring_bones"]["joint_count"].AsU32()) >= 30u);
-    CHECK(OnEntity["spring_bones"]["collider_count"] == 22u);
-    CHECK(test::ValueOf(OnEntity["spring_bones"]["last_substeps"].AsU32()) >= 1u);
-    CHECK(OnEntity["spring_bones"].Contains("tuning_revision"));
+    CHECK(OnAnimation["SpringBones"]["LastSimulatedEntities"] == 1u);
+    CHECK(test::ValueOf(OnAnimation["SpringBones"]["LastSimulatedJoints"].AsU32()) >= 30u);
+    CHECK(OnAnimation["SpringBones"]["LastJointsOverBudget"] == 0u);
+    CHECK(OnEntity["SpringBones"]["Enabled"] == true);
+    CHECK(OnEntity["SpringBones"]["Simulating"] == true);
+    CHECK(test::ValueOf(OnEntity["SpringBones"]["ChainCount"].AsU32()) >= 10u);
+    CHECK(test::ValueOf(OnEntity["SpringBones"]["JointCount"].AsU32()) >= 30u);
+    CHECK(OnEntity["SpringBones"]["ColliderCount"] == 22u);
+    CHECK(test::ValueOf(OnEntity["SpringBones"]["LastSubsteps"].AsU32()) >= 1u);
+    CHECK(OnEntity["SpringBones"].Contains("TuningRevision"));
     CHECK(OnHash != BaseHash);
 
     core::Json DisabledAnimation;
     core::Json DisabledEntity;
     const u64 DisabledHash = RunVariant(Variant::ComponentDisabled, DisabledAnimation, DisabledEntity);
-    CHECK(DisabledAnimation["spring_bones"]["last_simulated_entities"] == 0u);
-    CHECK(DisabledEntity["spring_bones"]["has_component"] == true);
-    CHECK(DisabledEntity["spring_bones"]["enabled"] == false);
+    CHECK(DisabledAnimation["SpringBones"]["LastSimulatedEntities"] == 0u);
+    CHECK(DisabledEntity["SpringBones"]["HasComponent"] == true);
+    CHECK(DisabledEntity["SpringBones"]["Enabled"] == false);
     CHECK(DisabledHash == BaseHash);  // bit-identical palettes to the untouched humanoid showcase scene
 
     world::World Authoring(0x5B0BULL);
@@ -1676,13 +1676,13 @@ TEST_CASE(
     Spring.GravityScale = 1.2f;
     Spring.DragScale = 0.9f;
     const core::Json Saved = world::SceneSerializer::ToJson(Authoring);
-    REQUIRE(Saved["entities"].Size() == 1u);
-    const core::Json& SpringJson = Saved["entities"][0]["components"]["SpringBone"];
-    CHECK_FALSE(SpringJson.Contains("enabled"));  // true is the default, so the file leaves it out
-    CHECK(test::ValueOf(SpringJson["wind_scale"].AsF32()) == Catch::Approx(1.5f));
-    CHECK(test::ValueOf(SpringJson["stiffness_scale"].AsF32()) == Catch::Approx(0.8f));
-    CHECK(test::ValueOf(SpringJson["gravity_scale"].AsF32()) == Catch::Approx(1.2f));
-    CHECK(test::ValueOf(SpringJson["drag_scale"].AsF32()) == Catch::Approx(0.9f));
+    REQUIRE(Saved["Entities"].Size() == 1u);
+    const core::Json& SpringJson = Saved["Entities"][0]["Components"]["SpringBone"];
+    CHECK_FALSE(SpringJson.Contains("Enabled"));  // true is the default, so the file leaves it out
+    CHECK(test::ValueOf(SpringJson["WindScale"].AsF32()) == Catch::Approx(1.5f));
+    CHECK(test::ValueOf(SpringJson["StiffnessScale"].AsF32()) == Catch::Approx(0.8f));
+    CHECK(test::ValueOf(SpringJson["GravityScale"].AsF32()) == Catch::Approx(1.2f));
+    CHECK(test::ValueOf(SpringJson["DragScale"].AsF32()) == Catch::Approx(0.9f));
 
     world::World Reloaded(0x5B0BULL);
     anim::AnimationEngine::RegisterComponents(Reloaded);
@@ -1851,13 +1851,13 @@ TEST_CASE(
         REQUIRE(OutEngine.PatchTuning(
             "spring_bone",
             core::Json{
-                {"substeps", 3},
-                {"collision_iterations", 2},
-                {"wind_direction", {0.7, -0.15, -1.0}},
-                {"wind_strength", 0.55},
-                {"wind_gust_strength", 0.9},
-                {"wind_gust_frequency_hz", 0.8},
-                {"wind_spatial_phase_per_m", 1.9},
+                {"Substeps", 3},
+                {"CollisionIterations", 2},
+                {"Wind.Direction", {0.7, -0.15, -1.0}},
+                {"Wind.Strength", 0.55},
+                {"Wind.GustStrength", 0.9},
+                {"Wind.GustFrequencyHz", 0.8},
+                {"Wind.SpatialPhasePerM", 1.9},
             }
         ));
 
@@ -1885,7 +1885,7 @@ TEST_CASE(
             OutMaxSimulatedJoints = std::max(
                 OutMaxSimulatedJoints,
                 OutEngine.GetAnimationEngine()
-                    .Inspect(OutEngine.GetWorld())["spring_bones"]["last_simulated_joints"]
+                    .Inspect(OutEngine.GetWorld())["SpringBones"]["LastSimulatedJoints"]
                     .AsU32()
                     .value_or(0u)
             );
@@ -1905,12 +1905,12 @@ TEST_CASE(
     CHECK(MaxJointsA == MaxJointsB);
     const world::World& WorldA = EngineA.GetWorld();
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
-    const core::Json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["spring_bones"];
-    CHECK(HeroSpring["simulating"] == true);
-    CHECK(test::ValueOf(HeroSpring["reset_count"].AsU32()) >= 1u);  // ragdoll hand-off
+    const core::Json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["SpringBones"];
+    CHECK(HeroSpring["Simulating"] == true);
+    CHECK(test::ValueOf(HeroSpring["ResetCount"].AsU32()) >= 1u);  // ragdoll hand-off
     const core::Json TeleportedSpring =
-        EngineA.GetAnimationEngine().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["spring_bones"];
-    CHECK(test::ValueOf(TeleportedSpring["reset_count"].AsU32()) >= 1u);  // teleport
+        EngineA.GetAnimationEngine().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["SpringBones"];
+    CHECK(test::ValueOf(TeleportedSpring["ResetCount"].AsU32()) >= 1u);  // teleport
     CHECK(std::ranges::adjacent_find(HashesA, std::not_equal_to<>()) != HashesA.end());
 
     REQUIRE(HashesA.size() == FrameCount);

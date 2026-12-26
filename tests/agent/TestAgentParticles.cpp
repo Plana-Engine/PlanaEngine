@@ -40,23 +40,23 @@ constexpr std::string_view SparksPath = "game://particles/sparks.particle.json";
 
 [[nodiscard]] core::Json MakeSparks() {
     return {
-        {"schema_version", 1},
-        {"emitters",
+        {"SchemaVersion", 1},
+        {"Emitters",
          core::Json::MakeArray({
-             {{"name", "sparks"},
-              {"max_particles", 64},
-              {"spawn", {{"rate_per_sec", 60.0}}},
-              {"init",
+             {{"Name", "sparks"},
+              {"MaxParticles", 64},
+              {"Spawn", {{"RatePerSec", 60.0}}},
+              {"Init",
                core::Json::MakeArray({
-                   {{"type", "Lifetime"}, {"sec", 0.5}},
-                   {{"type", "ConeVelocity"}, {"angle_deg", 20.0}, {"speed_mps", 2.0}},
-                   {{"type", "Size"}, {"m", 0.2}},
+                   {{"Type", "Lifetime"}, {"Sec", 0.5}},
+                   {{"Type", "ConeVelocity"}, {"AngleDeg", 20.0}, {"SpeedMps", 2.0}},
+                   {{"Type", "Size"}, {"M", 0.2}},
                })},
-              {"render", {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 500.0}}}},
-             {{"name", "smoke"},
-              {"spawn", {{"rate_per_sec", 10.0}}},
-              {"init", core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 1.0}}, {{"type", "Size"}, {"m", 0.3}}})},
-              {"render", {{"type", "Sprite"}}}},
+              {"Render", {{"Type", "Sprite"}, {"BlendMode", "Additive"}, {"EmissiveNits", 500.0}}}},
+             {{"Name", "smoke"},
+              {"Spawn", {{"RatePerSec", 10.0}}},
+              {"Init", core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 1.0}}, {{"Type", "Size"}, {"M", 0.3}}})},
+              {"Render", {{"Type", "Sprite"}}}},
          })},
     };
 }
@@ -101,7 +101,7 @@ struct SparksGame {
     }
 
     core::Json Patch(const core::Json& Emitters) {
-        return Run("particle_patch", {{"patch", {{"emitters", Emitters}}}});
+        return Run("particle_patch", {{"Patch", {{"Emitters", Emitters}}}});
     }
 
     [[nodiscard]] const particles::ParticleEffectInstance& Playing() const {
@@ -117,7 +117,7 @@ struct SparksGame {
 TEST_CASE("scene_load opens a particle effect by itself and plays it toward up", "[agent][particles]") {
     SparksGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-document")));
-    Game.Run("scene_load", {{"path", SparksPath}});
+    Game.Run("scene_load", {{"Path", SparksPath}});
     CHECK(Game.Engine.FindOpenParticleEffect() == SparksPath);
 
     const world::World& World = Game.Engine.GetWorld();
@@ -131,16 +131,16 @@ TEST_CASE("scene_load opens a particle effect by itself and plays it toward up",
     CHECK(Game.Engine.StepFrames(5) == 5u);
     CHECK(Game.Playing().GetSpawnedTotal() > 0u);
 
-    CHECK(Game.Refusal("entity_spawn", {{"name", "Extra"}}).contains("particle_patch"));
+    CHECK(Game.Refusal("entity_spawn", {{"Name", "Extra"}}).contains("particle_patch"));
 
     SECTION("what is thrown up starts on the floor, and what falls hangs above it") {
-        const core::Json Gravity{{"type", "Acceleration"}, {"mps2", {0.0, -9.81, 0.0}}};
+        const core::Json Gravity{{"Type", "Acceleration"}, {"Mps2", {0.0, -9.81, 0.0}}};
         const auto HeightWithCone = [&](f64 ConeDeg) {
             core::Json Falling = MakeSparks();
-            Falling["emitters"][0]["init"][1]["angle_deg"] = ConeDeg;
-            Falling["emitters"][0]["update"] = core::Json::MakeArray({Gravity});
+            Falling["Emitters"][0]["Init"][1]["AngleDeg"] = ConeDeg;
+            Falling["Emitters"][0]["Update"] = core::Json::MakeArray({Gravity});
             Game.WriteSparks(Falling);
-            Game.Run("scene_load", {{"path", SparksPath}});
+            Game.Run("scene_load", {{"Path", SparksPath}});
             return World.Get<world::TransformComponent>(World.Find<world::ParticleEffectComponent>()).Position.Y;
         };
         CHECK(HeightWithCone(20.0) == Approx(0.0));
@@ -148,15 +148,15 @@ TEST_CASE("scene_load opens a particle effect by itself and plays it toward up",
     }
     SECTION("a broken effect is refused and the open one stays") {
         core::Json Broken = MakeSparks();
-        Broken["emitters"][0]["spawn"]["rate_per_sec"] = -1.0;
+        Broken["Emitters"][0]["Spawn"]["RatePerSec"] = -1.0;
         Game.WriteSparks(Broken);
-        CHECK(Game.Refusal("scene_load", {{"path", SparksPath}}).contains("rate_per_sec"));
+        CHECK(Game.Refusal("scene_load", {{"Path", SparksPath}}).contains("RatePerSec"));
         CHECK(Game.Engine.FindOpenParticleEffect() == SparksPath);
     }
     SECTION("stopping play keeps the unsaved changes and plays from the start") {
-        Game.Patch({{"sparks", {{"spawn", {{"rate_per_sec", 30.0}}}}}});
+        Game.Patch({{"sparks", {{"Spawn", {{"RatePerSec", 30.0}}}}}});
         Game.Run("sim_stop");
-        CHECK(test::ValueOf(Game.Run("particle_inspect")["unsaved"].AsBool()) == true);
+        CHECK(test::ValueOf(Game.Run("particle_inspect")["Unsaved"].AsBool()) == true);
         CHECK(World.Find<world::ParticleEffectComponent>().IsValid());
     }
 }
@@ -164,11 +164,11 @@ TEST_CASE("scene_load opens a particle effect by itself and plays it toward up",
 TEST_CASE("particle_patch changes a playing effect live, and undo, reset and save work on it", "[agent][particles]") {
     SparksGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-patch")));
-    Game.Run("scene_load", {{"path", SparksPath}});
+    Game.Run("scene_load", {{"Path", SparksPath}});
     Game.Engine.StepFrames(5);
     const u64 SparksKey = Game.Playing().States[0].RenderKey;
 
-    Game.Patch({{"sparks", {{"spawn", {{"rate_per_sec", 120.0}}}, {"init", {{"Size", {{"m", 0.4}}}}}}}});
+    Game.Patch({{"sparks", {{"Spawn", {{"RatePerSec", 120.0}}}, {"Init", {{"Size", {{"M", 0.4}}}}}}}});
     CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
     CHECK(Game.Playing().Emitters[0].Size.M.Max == Approx(0.4f));
     CHECK(Game.Playing().Emitters[0].ConeVelocity.SpeedMps.Max == Approx(2.0f));
@@ -179,21 +179,21 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
     SECTION("undo puts the values back and redo brings them again") {
         Game.Run("edit_undo");
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(60.0f));
-        CHECK(test::ValueOf(Game.Run("particle_inspect")["unsaved"].AsBool()) == false);
+        CHECK(test::ValueOf(Game.Run("particle_inspect")["Unsaved"].AsBool()) == false);
         Game.Run("edit_redo");
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
     }
     SECTION("taking back an older edit keeps the newer ones") {
-        Game.Patch({{"sparks", {{"max_particles", 32}, {"init", {{"Rotation", core::Json::MakeObject()}}}}}});
+        Game.Patch({{"sparks", {{"MaxParticles", 32}, {"Init", {{"Rotation", core::Json::MakeObject()}}}}}});
         Game.Patch({{"embers", core::Json::MakeObject()}});
-        Game.Run("edit_revert", {{"step", 0}});
+        Game.Run("edit_revert", {{"Step", 0}});
         Game.Engine.StepFrames(1);
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(60.0f));
         CHECK(Game.Playing().Emitters[0].Size.M.Max == Approx(0.2f));
         CHECK(Game.Playing().Emitters[0].MaxParticles == 32u);
-        const core::Json Kept = Game.Run("particle_inspect")["effect"];
-        CHECK(Kept["emitters"]["sparks"]["init"].Contains("Rotation"));
-        CHECK(Kept["emitter_order"] == core::Json::MakeArray({"sparks", "smoke", "embers"}));
+        const core::Json Kept = Game.Run("particle_inspect")["Effect"];
+        CHECK(Kept["Emitters"]["sparks"]["Init"].Contains("Rotation"));
+        CHECK(Kept["EmitterOrder"] == core::Json::MakeArray({"sparks", "smoke", "embers"}));
         Game.Run("edit_undo");
         Game.Engine.StepFrames(1);
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
@@ -210,7 +210,7 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
         CHECK(Game.Engine.FindOpenParticleEffect() == SparksPath);
         Game.Engine.StepFrames(1);
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
-        CHECK(test::ValueOf(Game.Run("particle_inspect")["unsaved"].AsBool()) == true);
+        CHECK(test::ValueOf(Game.Run("particle_inspect")["Unsaved"].AsBool()) == true);
 
         REQUIRE(Game.Engine.RebuildWorld());
         Game.Engine.StepFrames(1);
@@ -223,35 +223,35 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
         Game.Run("edit_undo");
         CHECK(
             test::ValueOf(
-                Game.Run("particle_inspect")["effect"]["emitters"]["sparks"]["spawn"]["rate_per_sec"].AsF64()
+                Game.Run("particle_inspect")["Effect"]["Emitters"]["sparks"]["Spawn"]["RatePerSec"].AsF64()
             ) == 120.0
         );
     }
     SECTION("scene_save writes the file and the effect plays on") {
         Game.Run("scene_save");
-        CHECK(test::ValueOf(Game.ReadSparks()["emitters"][0]["spawn"]["rate_per_sec"].AsF64()) == 120.0);
+        CHECK(test::ValueOf(Game.ReadSparks()["Emitters"][0]["Spawn"]["RatePerSec"].AsF64()) == 120.0);
         Game.Engine.StepFrames(3);
         CHECK(Game.Playing().States[0].RenderKey == SparksKey);
-        CHECK(test::ValueOf(Game.Run("particle_inspect")["unsaved"].AsBool()) == false);
+        CHECK(test::ValueOf(Game.Run("particle_inspect")["Unsaved"].AsBool()) == false);
     }
     SECTION("a file changed meanwhile is neither taken nor written over") {
         core::Json Other = MakeSparks();
-        Other["emitters"][0]["spawn"]["rate_per_sec"] = 7.0;
+        Other["Emitters"][0]["Spawn"]["RatePerSec"] = 7.0;
         Game.WriteSparks(Other);
         Game.Engine.StepFrames(2);
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
         CHECK(Game.Refusal("particle_save").contains("changed on disk"));
         CHECK(Game.ReadSparks() == Other);
-        Game.Run("particle_save", {{"target_path", "game://particles/copy.particle.json"}});
+        Game.Run("particle_save", {{"TargetPath", "game://particles/copy.particle.json"}});
         CHECK(std::filesystem::exists(Game.GameRoot.Path / "particles" / "copy.particle.json"));
         Game.Run("particle_reset");
         Game.Engine.StepFrames(1);
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(7.0f));
     }
     SECTION("a wrong value is refused and changes nothing") {
-        CHECK(Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"sparks", {{"max_particles", 0}}}}}}}})
-                  .contains("max_particles"));
-        CHECK(Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"fog", nullptr}}}}}}).contains("fog"));
+        CHECK(Game.Refusal("particle_patch", {{"Patch", {{"Emitters", {{"sparks", {{"MaxParticles", 0}}}}}}}})
+                  .contains("MaxParticles"));
+        CHECK(Game.Refusal("particle_patch", {{"Patch", {{"Emitters", {{"fog", nullptr}}}}}}).contains("fog"));
         CHECK(Game.Playing().Emitters[0].MaxParticles == 64u);
     }
 }
@@ -259,58 +259,58 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
 TEST_CASE("particle_patch adds, changes and removes emitters and modules by name", "[agent][particles]") {
     SparksGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-emitters")));
-    Game.Run("scene_load", {{"path", SparksPath}});
+    Game.Run("scene_load", {{"Path", SparksPath}});
 
     Game.Patch({
         {"smoke", nullptr},
         {"embers", core::Json::MakeObject()},
         {"sparks",
-         {{"init", {{"Size", nullptr}}},
-          {"update", {{"Drag", core::Json::MakeObject()}, {"Dissolve", core::Json::MakeObject()}}}}},
+         {{"Init", {{"Size", nullptr}}},
+          {"Update", {{"Drag", core::Json::MakeObject()}, {"Dissolve", core::Json::MakeObject()}}}}},
     });
-    const core::Json Effect = Game.Run("particle_inspect")["effect"];
-    CHECK(Effect["emitter_order"] == core::Json::MakeArray({"sparks", "embers"}));
-    const core::Json& Sparks = Effect["emitters"]["sparks"];
-    CHECK_FALSE(Sparks["init"].Contains("Size"));
-    CHECK(test::ValueOf(Sparks["update"]["Drag"]["per_sec"].AsF64()) == 1.0);
-    CHECK(Effect["emitters"]["embers"]["init"].Contains("Lifetime"));
+    const core::Json Effect = Game.Run("particle_inspect")["Effect"];
+    CHECK(Effect["EmitterOrder"] == core::Json::MakeArray({"sparks", "embers"}));
+    const core::Json& Sparks = Effect["Emitters"]["sparks"];
+    CHECK_FALSE(Sparks["Init"].Contains("Size"));
+    CHECK(test::ValueOf(Sparks["Update"]["Drag"]["PerSec"].AsF64()) == 1.0);
+    CHECK(Effect["Emitters"]["embers"]["Init"].Contains("Lifetime"));
 
     SECTION("switching the renderer drops what the new one cannot have") {
-        Game.Patch({{"sparks", {{"render", {{"type", "Ribbon"}}}}}});
-        const core::Json Ribbon = Game.Run("particle_inspect")["effect"]["emitters"]["sparks"];
-        CHECK(test::ValueOf(Ribbon["render"]["emissive_nits"].AsF64()) == 500.0);
-        CHECK(Ribbon["update"].Contains("Drag"));
-        CHECK_FALSE(Ribbon["update"].Contains("Dissolve"));
+        Game.Patch({{"sparks", {{"Render", {{"Type", "Ribbon"}}}}}});
+        const core::Json Ribbon = Game.Run("particle_inspect")["Effect"]["Emitters"]["sparks"];
+        CHECK(test::ValueOf(Ribbon["Render"]["EmissiveNits"].AsF64()) == 500.0);
+        CHECK(Ribbon["Update"].Contains("Drag"));
+        CHECK_FALSE(Ribbon["Update"].Contains("Dissolve"));
     }
     SECTION("every module and option can be added with its starting values") {
-        const core::Json Schema = Game.Run("particle_inspect", {{"include_schema", true}})["schema"];
-        for (const std::string_view List : {"init", "update"}) {
+        const core::Json Schema = Game.Run("particle_inspect", {{"IncludeSchema", true}})["Schema"];
+        for (const std::string_view List : {"Init", "Update"}) {
             for (const auto& [Type, Section] : Schema[List].Members()) {
                 INFO(List << " " << Type);
                 Game.Patch({{"embers", {{List, {{Type, core::Json::MakeObject()}}}}}});
             }
         }
-        for (const auto& [Option, Section] : Schema["render_options"].Members()) {
+        for (const auto& [Option, Section] : Schema["RenderOptions"].Members()) {
             INFO(Option);
-            Game.Patch({{"embers", {{"render", {{Option, core::Json::MakeObject()}}}}}});
+            Game.Patch({{"embers", {{"Render", {{Option, core::Json::MakeObject()}}}}}});
         }
-        CHECK(Game.Run("particle_inspect")["effect"]["emitters"]["embers"]["update"].Size() == Schema["update"].Size());
+        CHECK(Game.Run("particle_inspect")["Effect"]["Emitters"]["embers"]["Update"].Size() == Schema["Update"].Size());
     }
 }
 
 TEST_CASE("particle_play shows chosen emitters alone without touching the effect", "[agent][particles]") {
     SparksGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-particle-play")));
-    Game.Run("scene_load", {{"path", SparksPath}});
-    Game.Run("particle_play", {{"only_emitters", {"smoke"}}});
+    Game.Run("scene_load", {{"Path", SparksPath}});
+    Game.Run("particle_play", {{"OnlyEmitters", {"smoke"}}});
     Game.Engine.StepFrames(2);
     REQUIRE(Game.Playing().Emitters.size() == 1u);
     CHECK(Game.Playing().Emitters[0].Name == "smoke");
     const core::Json Seen = Game.Run("particle_inspect");
-    CHECK(Seen["hidden_emitters"] == core::Json::MakeArray({"sparks"}));
-    CHECK(test::ValueOf(Seen["unsaved"].AsBool()) == false);
-    CHECK(Seen["effect"]["emitters"].Size() == 2u);
-    CHECK(Game.Refusal("particle_play", {{"only_emitters", {"fog"}}}).contains("fog"));
+    CHECK(Seen["HiddenEmitters"] == core::Json::MakeArray({"sparks"}));
+    CHECK(test::ValueOf(Seen["Unsaved"].AsBool()) == false);
+    CHECK(Seen["Effect"]["Emitters"].Size() == 2u);
+    CHECK(Game.Refusal("particle_play", {{"OnlyEmitters", {"fog"}}}).contains("fog"));
 
     Game.Run("particle_play");
     Game.Engine.StepFrames(2);
@@ -322,18 +322,18 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     if (!Game.Start(test::MakeGpuSceneConfig("plana-particle-record", SparksPath, 320, 180))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping recording test");
     }
-    const core::Json Memory = Game.Run("perf_inspect")["memory"];
-    CHECK(test::ValueOf(Memory["gpu_used_mb"].AsF64()) > 1.0);
-    CHECK(test::ValueOf(Memory["gpu_reserved_mb"].AsF64()) >= test::ValueOf(Memory["gpu_used_mb"].AsF64()));
+    const core::Json Memory = Game.Run("perf_inspect")["Memory"];
+    CHECK(test::ValueOf(Memory["GpuUsedMb"].AsF64()) > 1.0);
+    CHECK(test::ValueOf(Memory["GpuReservedMb"].AsF64()) >= test::ValueOf(Memory["GpuUsedMb"].AsF64()));
     Game.Engine.SetSimulationPaused(true);
 
     const core::Json Recorded = Game.Run(
         "render_record",
-        {{"path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
+        {{"Path", "capture/sparks.png"}, {"DurationSec", 1.0}, {"FramesPerSec", 20}, {"Stills", 4}}
     );
-    CHECK(test::ValueOf(Recorded["frames"].AsU64()) == 20u);
-    REQUIRE(Recorded["stills"].Size() == 4u);
-    CHECK(test::ValueOf(Recorded["stills"][3]["time_sec"].AsF64()) == Approx(1.0));
+    CHECK(test::ValueOf(Recorded["Frames"].AsU64()) == 20u);
+    REQUIRE(Recorded["Stills"].Size() == 4u);
+    CHECK(test::ValueOf(Recorded["Stills"][3]["TimeSec"].AsF64()) == Approx(1.0));
     CHECK(Game.Engine.IsSimulationPaused());
 
     const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Game.GameRoot.Path / "captures" / "sparks.png");
@@ -341,7 +341,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     test::SaveTestImage("render_record", *Sheet);
     CHECK(Sheet->Width == 640u);
     CHECK(Sheet->Height == 360u);
-    CHECK(test::ValueOf(Recorded["sound"]["silent_sec"].AsF64()) == Approx(1.0));
+    CHECK(test::ValueOf(Recorded["Sound"]["SilentSec"].AsF64()) == Approx(1.0));
 
     SECTION("the game's sound is in the answer and in the video") {
         // Half a second of a loud tone on the left only, then nothing.
@@ -359,14 +359,14 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
         const bool Video = !platform::FindExecutableOnPath("ffmpeg").empty();
         const core::Json Heard = Game.Run(
             "render_record",
-            {{"path", Video ? "capture/tone.mp4" : "capture/tone.png"}, {"duration_sec", 1.0}, {"stills", 2}}
+            {{"Path", Video ? "capture/tone.mp4" : "capture/tone.png"}, {"DurationSec", 1.0}, {"Stills", 2}}
         );
-        const core::Json& Sound = Heard["sound"];
-        CHECK(test::ValueOf(Sound["peak_db"].AsF64()) == Approx(-6.0).margin(0.5));
-        CHECK(test::ValueOf(Sound["balance"].AsF64()) == Approx(-1.0).margin(0.02));
-        CHECK(test::ValueOf(Sound["silent_sec"].AsF64()) == Approx(0.5).margin(0.26));
-        CHECK(test::ValueOf(Sound["middle_share"].AsF64()) > 0.5);
-        CHECK(Sound["levels"].Size() == 4u);
+        const core::Json& Sound = Heard["Sound"];
+        CHECK(test::ValueOf(Sound["PeakDb"].AsF64()) == Approx(-6.0).margin(0.5));
+        CHECK(test::ValueOf(Sound["Balance"].AsF64()) == Approx(-1.0).margin(0.02));
+        CHECK(test::ValueOf(Sound["SilentSec"].AsF64()) == Approx(0.5).margin(0.26));
+        CHECK(test::ValueOf(Sound["MiddleShare"].AsF64()) > 0.5);
+        CHECK(Sound["Levels"].Size() == 4u);
         if (Video) {
             const std::filesystem::path Captures = Game.GameRoot.Path / "captures";
             const std::vector<u8> File = test::ValueOf(platform::ReadFileBytes(Captures / "tone.mp4"));
@@ -379,20 +379,20 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     }
 
     SECTION("a video too when ffmpeg is there, and a clear refusal when it is not") {
-        const core::Json Params{{"path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
+        const core::Json Params{{"Path", "capture/sparks.mp4"}, {"DurationSec", 0.5}, {"Stills", 2}};
         if (platform::FindExecutableOnPath("ffmpeg").empty()) {
             CHECK(Game.Refusal("render_record", Params).contains("ffmpeg"));
         } else {
             Game.Run("render_record", Params);
             CHECK(std::filesystem::file_size(Game.GameRoot.Path / "captures" / "sparks.mp4") > 1000u);
-            const core::Json Read = Game.Run("capture_read", {{"path", "capture/sparks.mp4"}, {"at_sec", 0.2}});
-            CHECK(test::ValueOf(Read["metadata"]["at_sec"].AsF64()) == Approx(0.2));
-            CHECK(Read["metadata"]["drawn_camera"].IsObject());
+            const core::Json Read = Game.Run("capture_read", {{"Path", "capture/sparks.mp4"}, {"AtSec", 0.2}});
+            CHECK(test::ValueOf(Read["Metadata"]["AtSec"].AsF64()) == Approx(0.2));
+            CHECK(Read["Metadata"]["DrawnCamera"].IsObject());
         }
     }
     SECTION("a recording the Editor starts takes the frames the engine draws anyway") {
         REQUIRE(Game.Commands.StartRecording("capture/queued.png", {.FrameCount = 6, .StillCount = 2}));
-        CHECK(Game.Refusal("render_record", {{"path", "capture/other.png"}}).contains("still running"));
+        CHECK(Game.Refusal("render_record", {{"Path", "capture/other.png"}}).contains("still running"));
         CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
         Game.Engine.StepFrames(6);
         CHECK(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
@@ -410,8 +410,8 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
         Game.Engine.StepFrames(1);
         REQUIRE(Recorder.Poll());
         const core::Json Ended = test::ValueOf(Recorder.GetResult());
-        CHECK(test::ValueOf(Ended["frames"].AsU64()) == 13u);
-        CHECK(Ended["stills"].Size() == 2u);
+        CHECK(test::ValueOf(Ended["Frames"].AsU64()) == 13u);
+        CHECK(Ended["Stills"].Size() == 2u);
         const core::Result<render::ImageRgba8> Stills =
             render::LoadPng(Game.GameRoot.Path / "captures" / "open_end.png");
         REQUIRE(Stills);

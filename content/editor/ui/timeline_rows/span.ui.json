@@ -1,64 +1,64 @@
 {
-  "schema_version": 5,
-  "screen": "editor_timeline_span",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_timeline_span",
+  "Entities": [
     {
-      "name": "span",
-      "components": {
+      "Name": "span",
+      "Components": {
         "Node": {
-          "border_right_pixels": 1,
-          "height": "16px",
-          "left": "0%",
-          "min_width": "2px",
-          "overflow_x": "Clip",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "0%"
+          "Border.RightPixels": 1,
+          "Height": "16px",
+          "Left": "0%",
+          "MinWidth": "2px",
+          "OverflowX": "Clip",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "0%"
         },
         "Panel": {
-          "style": "editor_timeline_span"
+          "Style": "editor_timeline_span"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.left",
-              "to": "Node.left"
+              "From": "item.Left",
+              "To": "Node.Left"
             },
             {
-              "from": "item.top",
-              "to": "Node.top"
+              "From": "item.Top",
+              "To": "Node.Top"
             },
             {
-              "from": "item.width",
-              "to": "Node.width"
+              "From": "item.Width",
+              "To": "Node.Width"
             }
           ]
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "span"
+          "Parent": "span"
         },
         "Node": {
-          "left": "5px",
-          "position_type": "Absolute",
-          "top": "0px"
+          "Left": "5px",
+          "PositionType": "Absolute",
+          "Top": "0px"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "Key": "editor.text",
+          "Style": "editor_body"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.args.text"
+              "From": "item.Label",
+              "To": "Text.Args.text"
             }
           ]
         }

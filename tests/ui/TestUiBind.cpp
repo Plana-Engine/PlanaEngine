@@ -71,41 +71,41 @@ struct TypedRowsResource {
 };
 
 constexpr const char* HudScreen = R"({
-  "schema_version": 5,
-  "screen": "hud",
-  "entities": [
-    {"name": "root", "components": {
-      "Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
-    {"name": "prompt", "components": {
-      "Node": {"height": "60px"},
-      "Panel": {"style": "panel"},
-      "Text": {"key": "hud.ammo", "style": "body"},
-      "Visibility": {"value": "Inherited"},
-      "UiBind": {"bindings": [
-        {"to": "Text.args.ammo", "from": "Hud.ammo"},
-        {"to": "Text.key", "from": "Hud.prompt"},
-        {"to": "Panel.style", "from": "Hud.panel_style"},
-        {"to": "Visibility.value", "from": "Hud.shown"}]},
-      "ChildOf": {"parent": "root"}}},
-    {"name": "inventory", "components": {
-      "Node": {"flex_direction": "Column"},
-      "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"},
-      "ChildOf": {"parent": "root"}}}
+  "SchemaVersion": 5,
+  "Screen": "hud",
+  "Entities": [
+    {"Name": "root", "Components": {
+      "Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column"}}},
+    {"Name": "prompt", "Components": {
+      "Node": {"Height": "60px"},
+      "Panel": {"Style": "panel"},
+      "Text": {"Key": "hud.ammo", "Style": "body"},
+      "Visibility": {"Value": "Inherited"},
+      "UiBind": {"Bindings": [
+        {"To": "Text.Args.ammo", "From": "Hud.Ammo"},
+        {"To": "Text.Key", "From": "Hud.Prompt"},
+        {"To": "Panel.Style", "From": "Hud.PanelStyle"},
+        {"To": "Visibility.Value", "From": "Hud.Shown"}]},
+      "ChildOf": {"Parent": "root"}}},
+    {"Name": "inventory", "Components": {
+      "Node": {"FlexDirection": "Column"},
+      "UiList": {"From": "Hud.Items", "Template": "game://ui/slot.ui.json"},
+      "ChildOf": {"Parent": "root"}}}
   ]
 })";
 
 constexpr const char* SlotTemplate = R"({
-  "schema_version": 5,
-  "screen": "slot",
-  "entities": [
-    {"name": "slot", "components": {
-      "Node": {"height": "40px"},
-      "Panel": {"style": "button"}}},
-    {"name": "label", "components": {
+  "SchemaVersion": 5,
+  "Screen": "slot",
+  "Entities": [
+    {"Name": "slot", "Components": {
+      "Node": {"Height": "40px"},
+      "Panel": {"Style": "button"}}},
+    {"Name": "label", "Components": {
       "Node": {},
-      "Text": {"key": "empty", "style": "body"},
-      "UiBind": {"bindings": [{"to": "Text.key", "from": "item"}]},
-      "ChildOf": {"parent": "slot"}}}
+      "Text": {"Key": "empty", "Style": "body"},
+      "UiBind": {"Bindings": [{"To": "Text.Key", "From": "item"}]},
+      "ChildOf": {"Parent": "slot"}}}
   ]
 })";
 
@@ -173,11 +173,11 @@ struct BindTestWorld {
 
 TEST_CASE("A binding source reads and writes as Resource.field or item", "[ui][bind]") {
     using Codec = core::FieldCodec<ui::UiBindSource>;
-    const core::Result<ui::UiBindSource> Field = Codec::FromJson(core::Json("Hud.ammo"));
+    const core::Result<ui::UiBindSource> Field = Codec::FromJson(core::Json("Hud.Ammo"));
     REQUIRE(Field);
     CHECK(Field->Resource == "Hud"_id);
-    CHECK(Field->Field == "ammo");
-    CHECK(Codec::ToJson(*Field) == core::Json("Hud.ammo"));
+    CHECK(Field->Field == "Ammo");
+    CHECK(Codec::ToJson(*Field) == core::Json("Hud.Ammo"));
     const core::Result<ui::UiBindSource> Item = Codec::FromJson(core::Json("item"));
     REQUIRE(Item);
     CHECK(Item->Resource == ui::UiListItemSource);
@@ -193,11 +193,11 @@ TEST_CASE("A binding source reads and writes as Resource.field or item", "[ui][b
 TEST_CASE("A binding reads and writes as {to, from}", "[ui][bind]") {
     using Codec = core::FieldCodec<ui::UiBinding>;
     const char* Written = GENERATE(
-        R"({"to": "Text.args.ammo", "from": "Hud.ammo"})",
-        R"({"to": "Text.key", "from": "Hud.prompt"})",
-        R"({"to": "Text.style", "from": "Hud.prompt"})",
-        R"({"to": "Panel.style", "from": "item.style"})",
-        R"({"to": "Visibility.value", "from": "Hud.shown"})"
+        R"({"To": "Text.Args.ammo", "From": "Hud.Ammo"})",
+        R"({"To": "Text.Key", "From": "Hud.Prompt"})",
+        R"({"To": "Text.Style", "From": "Hud.Prompt"})",
+        R"({"To": "Panel.Style", "From": "item.Style"})",
+        R"({"To": "Visibility.Value", "From": "Hud.Shown"})"
     );
     INFO(Written);
     const core::Result<ui::UiBinding> Parsed = Codec::FromJson(Parse(Written));
@@ -207,11 +207,11 @@ TEST_CASE("A binding reads and writes as {to, from}", "[ui][bind]") {
 
 TEST_CASE("A broken binding is refused by its codec", "[ui][bind]") {
     const char* Broken = GENERATE(
-        R"({"to": "Text.args.", "from": "Hud.ammo"})",
-        R"({"to": "Text.color", "from": "Hud.ammo"})",
-        R"({"to": "Text.key"})",
-        R"({"to": "Text.key", "from": "Hud.prompt", "extra": 1})",
-        R"({"to": "Text.key", "from": "Hud"})",
+        R"({"To": "Text.Args.", "From": "Hud.Ammo"})",
+        R"({"To": "Text.Color", "From": "Hud.Ammo"})",
+        R"({"To": "Text.Key"})",
+        R"({"To": "Text.Key", "From": "Hud.Prompt", "Extra": 1})",
+        R"({"To": "Text.Key", "From": "Hud"})",
         R"(["Text.key", "Hud.prompt"])"
     );
     INFO(Broken);
@@ -310,11 +310,11 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
 TEST_CASE("A UiList lays its rows out in item order when a new row takes a freed entity", "[ui][bind]") {
     BindTestWorld Test;
     constexpr const char* Banner = R"({
-      "schema_version": 5,
-      "screen": "banner",
-      "entities": [
-        {"name": "banner", "components": {"Node": {"height": "10px"}}},
-        {"name": "banner_line", "components": {"Node": {"height": "10px"}, "ChildOf": {"parent": "banner"}}}
+      "SchemaVersion": 5,
+      "Screen": "banner",
+      "Entities": [
+        {"Name": "banner", "Components": {"Node": {"Height": "10px"}}},
+        {"Name": "banner_line", "Components": {"Node": {"Height": "10px"}, "ChildOf": {"Parent": "banner"}}}
       ]
     })";
     REQUIRE(Test.Ui.OpenScreen("game://ui/banner.ui.json", Parse(Banner)));
@@ -338,14 +338,14 @@ TEST_CASE("A UiList lays its rows out in item order when a new row takes a freed
 TEST_CASE("A control in a list row asks for its action with the row's UiList item", "[ui][bind]") {
     BindTestWorld Test;
     Test.Template = R"({
-  "schema_version": 5,
-  "screen": "slot",
-  "entities": [
-    {"name": "slot", "components": {
-      "Node": {"height": "40px", "width": "200px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "slot.use"}}}
+  "SchemaVersion": 5,
+  "Screen": "slot",
+  "Entities": [
+    {"Name": "slot", "Components": {
+      "Node": {"Height": "40px", "Width": "200px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "slot.use"}}}
   ]
 })";
     Test.Ui.SetActionNames({"slot.use"_id});
@@ -418,13 +418,13 @@ struct FieldRowsResource {
 std::string RowTemplate(std::string_view Name, std::string_view Height) {
     return std::format(
         R"({{
-  "schema_version": 5,
-  "screen": "{0}",
-  "entities": [
-    {{"name": "{0}", "components": {{
-      "Node": {{"height": "{1}", "width": "200px"}},
-      "Text": {{"key": "{{label}}", "style": "body"}},
-      "UiBind": {{"bindings": [{{"to": "Text.args.label", "from": "item.label"}}]}}}}}}
+  "SchemaVersion": 5,
+  "Screen": "{0}",
+  "Entities": [
+    {{"Name": "{0}", "Components": {{
+      "Node": {{"Height": "{1}", "Width": "200px"}},
+      "Text": {{"Key": "{{label}}", "Style": "body"}},
+      "UiBind": {{"Bindings": [{{"To": "Text.Args.label", "From": "item.Label"}}]}}}}}}
   ]
 }})",
         Name,
@@ -433,14 +433,14 @@ std::string RowTemplate(std::string_view Name, std::string_view Height) {
 }
 
 constexpr const char* FieldRowsScreen = R"({
-  "schema_version": 5,
-  "screen": "rows",
-  "entities": [
-    {"name": "rows", "components": {
-      "Node": {"width": "400px", "height": "300px", "flex_direction": "Column", "overflow_y": "Scroll"},
+  "SchemaVersion": 5,
+  "Screen": "rows",
+  "Entities": [
+    {"Name": "rows", "Components": {
+      "Node": {"Width": "400px", "Height": "300px", "FlexDirection": "Column", "OverflowY": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "FieldRows.rows", "template": "game://ui/text_row.ui.json",
-                 "item_templates": ["game://ui/bool_row.ui.json"], "virtual": true}}}
+      "UiList": {"From": "FieldRows.Rows", "Template": "game://ui/text_row.ui.json",
+                 "ItemTemplates": ["game://ui/bool_row.ui.json"], "Virtual": true}}}
   ]
 })";
 
@@ -537,26 +537,26 @@ TEST_CASE("A screen with a broken binding or list is refused", "[ui][bind]") {
     BindTestWorld Test;
 
     const char* Broken = GENERATE(
-        R"({"Node": {}, "Text": {"key": "a", "style": "body"},
-            "UiBind": {"bindings": [{"to": "Text.key", "from": "Score.value"}]}})",
-        R"({"Node": {}, "Text": {"key": "a", "style": "body"},
-            "UiBind": {"bindings": [{"to": "Text.key", "from": "Hud.score"}]}})",
-        R"({"Node": {}, "Text": {"key": "a", "style": "body"},
-            "UiBind": {"bindings": [{"to": "Text.key", "from": "Hud.ammo"}]}})",
-        R"({"Node": {}, "Text": {"key": "a", "style": "body"},
-            "UiBind": {"bindings": [{"to": "Text.args.aim", "from": "Hud.aim_offset"}]}})",
-        R"({"Node": {}, "Visibility": {"value": "Inherited"},
-            "UiBind": {"bindings": [{"to": "Visibility.value", "from": "Hud.prompt"}]}})",
-        R"({"Node": {}, "UiBind": {"bindings": [{"to": "Panel.style", "from": "Hud.panel_style"}]}})",
-        R"({"Node": {}, "Text": {"key": "a", "style": "body"},
-            "UiBind": {"bindings": [{"to": "Text.key", "from": "item"}]}})",
-        R"({"Node": {}, "UiList": {"from": "Hud.ammo", "template": "game://ui/slot.ui.json"}})",
-        R"({"Node": {}, "UiList": {"from": "Hud.items", "template": "game://ui/missing.ui.json"}})",
-        R"({"Node": {}, "UiList": {"from": "item", "template": "game://ui/slot.ui.json"}})"
+        R"({"Node": {}, "Text": {"Key": "a", "Style": "body"},
+            "UiBind": {"Bindings": [{"To": "Text.Key", "From": "Score.Value"}]}})",
+        R"({"Node": {}, "Text": {"Key": "a", "Style": "body"},
+            "UiBind": {"Bindings": [{"To": "Text.Key", "From": "Hud.Score"}]}})",
+        R"({"Node": {}, "Text": {"Key": "a", "Style": "body"},
+            "UiBind": {"Bindings": [{"To": "Text.Key", "From": "Hud.Ammo"}]}})",
+        R"({"Node": {}, "Text": {"Key": "a", "Style": "body"},
+            "UiBind": {"Bindings": [{"To": "Text.Args.aim", "From": "Hud.AimOffset"}]}})",
+        R"({"Node": {}, "Visibility": {"Value": "Inherited"},
+            "UiBind": {"Bindings": [{"To": "Visibility.Value", "From": "Hud.Prompt"}]}})",
+        R"({"Node": {}, "UiBind": {"Bindings": [{"To": "Panel.Style", "From": "Hud.PanelStyle"}]}})",
+        R"({"Node": {}, "Text": {"Key": "a", "Style": "body"},
+            "UiBind": {"Bindings": [{"To": "Text.Key", "From": "item"}]}})",
+        R"({"Node": {}, "UiList": {"From": "Hud.Ammo", "Template": "game://ui/slot.ui.json"}})",
+        R"({"Node": {}, "UiList": {"From": "Hud.Items", "Template": "game://ui/missing.ui.json"}})",
+        R"({"Node": {}, "UiList": {"From": "item", "Template": "game://ui/slot.ui.json"}})"
     );
     INFO(Broken);
-    core::Json Screen = Parse(R"({"schema_version": 5, "screen": "a", "entities": [{"name": "a", "components": {}}]})");
-    Screen["entities"][0]["components"] = Parse(Broken);
+    core::Json Screen = Parse(R"({"SchemaVersion": 5, "Screen": "a", "Entities": [{"Name": "a", "Components": {}}]})");
+    Screen["Entities"][0]["Components"] = Parse(Broken);
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/a.ui.json", Screen));
 }
 
@@ -564,20 +564,20 @@ TEST_CASE("A screen whose list template is broken is refused", "[ui][bind]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     BindTestWorld Test;
     Test.Template = GENERATE(
-        R"({"schema_version": 5, "screen": "slot", "entities": [
-            {"name": "a", "components": {"Node": {}}}, {"name": "b", "components": {"Node": {}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [{"name": "a", "components": {
-            "Node": {}, "Text": {"key": "a", "style": "body"},
-            "UiBind": {"bindings": [{"to": "Text.key", "from": "item.name"}]}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [{"name": "a", "components": {
-            "Node": {}, "Panel": {"style": "missing"}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [{"name": "a", "components": {
-            "Node": {}, "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [{"components": {"Node": {}}}]})",
-        R"({"schema_version": 5, "screen": "slot", "entities": [
-            {"name": "slot", "components": {"Node": {}}},
-            {"name": "label", "components": {"Node": {}, "ChildOf": {"parent": "missing"}}}]})",
-        R"({"schema_version": 5,)"
+        R"({"SchemaVersion": 5, "Screen": "slot", "Entities": [
+            {"Name": "a", "Components": {"Node": {}}}, {"Name": "b", "Components": {"Node": {}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "slot", "Entities": [{"Name": "a", "Components": {
+            "Node": {}, "Text": {"Key": "a", "Style": "body"},
+            "UiBind": {"Bindings": [{"To": "Text.Key", "From": "item.Name"}]}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "slot", "Entities": [{"Name": "a", "Components": {
+            "Node": {}, "Panel": {"Style": "missing"}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "slot", "Entities": [{"Name": "a", "Components": {
+            "Node": {}, "UiList": {"From": "Hud.Items", "Template": "game://ui/slot.ui.json"}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "slot", "Entities": [{"Components": {"Node": {}}}]})",
+        R"({"SchemaVersion": 5, "Screen": "slot", "Entities": [
+            {"Name": "slot", "Components": {"Node": {}}},
+            {"Name": "label", "Components": {"Node": {}, "ChildOf": {"Parent": "missing"}}}]})",
+        R"({"SchemaVersion": 5,)"
     );
     INFO(Test.Template);
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
@@ -587,21 +587,21 @@ TEST_CASE("A row binding to a field its item does not have, or of another type, 
     const test::ScopedConsoleSilence ConsoleSilence;
     BindTestWorld Test;
     Test.Game.RegisterGameResource<TypedRowsResource>();
-    const core::Json Screen = Parse(R"({"schema_version": 5, "screen": "rows", "entities": [
-        {"name": "rows", "components": {
-            "Node": {}, "UiList": {"from": "TypedRows.rows", "template": "game://ui/slot.ui.json"}}}]})");
+    const core::Json Screen = Parse(R"({"SchemaVersion": 5, "Screen": "rows", "Entities": [
+        {"Name": "rows", "Components": {
+            "Node": {}, "UiList": {"From": "TypedRows.Rows", "Template": "game://ui/slot.ui.json"}}}]})");
     const auto LoadsWithRowField = [&](std::string_view Field) {
         Test.Template = std::format(
-            R"({{"schema_version": 5, "screen": "slot", "entities": [{{"name": "row", "components": {{
-                "Node": {{}}, "Text": {{"key": "a", "style": "body"}},
-                "UiBind": {{"bindings": [{{"to": "Text.key", "from": "item.{}"}}]}}}}}}]}})",
+            R"({{"SchemaVersion": 5, "Screen": "slot", "Entities": [{{"Name": "row", "Components": {{
+                "Node": {{}}, "Text": {{"Key": "a", "Style": "body"}},
+                "UiBind": {{"Bindings": [{{"To": "Text.Key", "From": "item.{}"}}]}}}}}}]}})",
             Field
         );
         return Test.Ui.LoadScreen("game://ui/rows.ui.json", Screen).has_value();
     };
-    REQUIRE(LoadsWithRowField("title"));
-    CHECK_FALSE(LoadsWithRowField("titel"));
-    CHECK_FALSE(LoadsWithRowField("done"));
+    REQUIRE(LoadsWithRowField("Title"));
+    CHECK_FALSE(LoadsWithRowField("Titel"));
+    CHECK_FALSE(LoadsWithRowField("Done"));
 }
 
 TEST_CASE("Bindings need the game world", "[ui][bind]") {
@@ -618,18 +618,18 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Parse(SlotTemplate)));
 
     core::Json Previewed = Parse(SlotTemplate);
-    Previewed["preview_item"] = "sword";
+    Previewed["PreviewItem"] = "sword";
     REQUIRE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
     Test.Update();
     const world::EntityId Label = Test.Find("label");
     CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Key == "sword"_id);
 
-    Previewed["preview_item"] = 3;
+    Previewed["PreviewItem"] = 3;
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
-    Previewed["preview_item"] = core::Json::Parse("[1, 2]").value_or(core::Json());
+    Previewed["PreviewItem"] = core::Json::Parse("[1, 2]").value_or(core::Json());
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
 
-    Previewed["preview_item"] = "sword";
+    Previewed["PreviewItem"] = "sword";
     Test.Template = core::ToCompactJsonText(Previewed);
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
     Test.Hud().Items = {"potion"};
@@ -639,12 +639,12 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
 
 TEST_CASE("A list template opened alone shows the lists of its preview item", "[ui][bind][preview]") {
     BindTestWorld Test;
-    core::Json Bag = Parse(R"({"schema_version": 5, "screen": "bag", "preview_item": {"things": ["sword", "shield"]},
-        "entities": [{"name": "bag", "components": {"Node": {}}}]})");
-    core::Json List = Parse(R"({"components": {"Node": {}, "ChildOf": {"parent": "bag"},
-        "UiList": {"from": "item.things", "template": "game://ui/slot.ui.json"}}})");
-    List["name"] = BindTestWorld::InventoryName;
-    Bag["entities"].PushBack(std::move(List));
+    core::Json Bag = Parse(R"({"SchemaVersion": 5, "Screen": "bag", "PreviewItem": {"Things": ["sword", "shield"]},
+        "Entities": [{"Name": "bag", "Components": {"Node": {}}}]})");
+    core::Json List = Parse(R"({"Components": {"Node": {}, "ChildOf": {"Parent": "bag"},
+        "UiList": {"From": "item.Things", "Template": "game://ui/slot.ui.json"}}})");
+    List["Name"] = BindTestWorld::InventoryName;
+    Bag["Entities"].PushBack(std::move(List));
     REQUIRE(Test.Ui.LoadScreen("game://ui/bag.ui.json", Bag));
     Test.Update();
     CHECK(Test.ItemKeys() == std::vector<std::string>{"sword", "shield"});
@@ -677,23 +677,23 @@ struct MeterResource {
 };
 
 constexpr const char* MeterScreen = R"({
-  "schema_version": 5,
-  "screen": "meter",
-  "entities": [
-    {"name": "track", "components": {
-      "Node": {"width": "400px", "height": "40px"}}},
-    {"name": "fill", "components": {
-      "ChildOf": {"parent": "track"},
-      "Node": {"width": "0px", "height": "0px"},
-      "UiBind": {"bindings": [{"to": "Node.width", "from": "Meter.fill"}, {"to": "Node.height", "from": "Meter.height"}]}}},
-    {"name": "tile", "components": {
-      "ChildOf": {"parent": "track"},
-      "Node": {"position_type": "Absolute", "width": "20px", "height": "20px"}, "Button": {"style": "button"},
-      "DragSource": {"payload": ""}, "TextureNode": {"texture": ""}, "DrawingNode": {"drawing": ""},
-      "UiBind": {"bindings": [{"to": "Node.left", "from": "Meter.left"}, {"to": "Node.top", "from": "Meter.top"},
-        {"to": "DragSource.payload", "from": "Meter.payload"},
-        {"to": "TextureNode.texture", "from": "Meter.texture"},
-        {"to": "DrawingNode.drawing", "from": "Meter.texture"}, {"to": "Button.disabled", "from": "Meter.disabled"}]}}}
+  "SchemaVersion": 5,
+  "Screen": "meter",
+  "Entities": [
+    {"Name": "track", "Components": {
+      "Node": {"Width": "400px", "Height": "40px"}}},
+    {"Name": "fill", "Components": {
+      "ChildOf": {"Parent": "track"},
+      "Node": {"Width": "0px", "Height": "0px"},
+      "UiBind": {"Bindings": [{"To": "Node.Width", "From": "Meter.Fill"}, {"To": "Node.Height", "From": "Meter.Height"}]}}},
+    {"Name": "tile", "Components": {
+      "ChildOf": {"Parent": "track"},
+      "Node": {"PositionType": "Absolute", "Width": "20px", "Height": "20px"}, "Button": {"Style": "button"},
+      "DragSource": {"Payload": ""}, "TextureNode": {"Texture": ""}, "DrawingNode": {"Drawing": ""},
+      "UiBind": {"Bindings": [{"To": "Node.Left", "From": "Meter.Left"}, {"To": "Node.Top", "From": "Meter.Top"},
+        {"To": "DragSource.Payload", "From": "Meter.Payload"},
+        {"To": "TextureNode.Texture", "From": "Meter.Texture"},
+        {"To": "DrawingNode.Drawing", "From": "Meter.Texture"}, {"To": "Button.Disabled", "From": "Meter.Disabled"}]}}}
   ]
 })";
 
@@ -749,18 +749,18 @@ struct DrawerResource {
 };
 
 constexpr const char* DrawerScreen = R"({
-  "schema_version": 5,
-  "screen": "drawer",
-  "entities": [
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000e1", "name": "column", "components": {
-      "Node": {"width": "400px", "height": "300px", "flex_direction": "Column"}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000e2", "name": "view", "components": {
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000e1"},
-      "Node": {"flex_grow_factor": 1}}},
-    {"uuid": "6f6b0c64-0000-4000-8000-0000000000e3", "name": "drawer", "components": {
-      "ChildOf": {"parent": "6f6b0c64-0000-4000-8000-0000000000e1"},
-      "Node": {"height": "100px", "flex_shrink_factor": 0},
-      "UiBind": {"bindings": [{"to": "Node.display", "from": "Drawer.open"}]}}}
+  "SchemaVersion": 5,
+  "Screen": "drawer",
+  "Entities": [
+    {"Uuid": "6f6b0c64-0000-4000-8000-0000000000e1", "Name": "column", "Components": {
+      "Node": {"Width": "400px", "Height": "300px", "FlexDirection": "Column"}}},
+    {"Uuid": "6f6b0c64-0000-4000-8000-0000000000e2", "Name": "view", "Components": {
+      "ChildOf": {"Parent": "6f6b0c64-0000-4000-8000-0000000000e1"},
+      "Node": {"FlexGrowFactor": 1}}},
+    {"Uuid": "6f6b0c64-0000-4000-8000-0000000000e3", "Name": "drawer", "Components": {
+      "ChildOf": {"Parent": "6f6b0c64-0000-4000-8000-0000000000e1"},
+      "Node": {"Height": "100px", "FlexShrinkFactor": 0},
+      "UiBind": {"Bindings": [{"To": "Node.Display", "From": "Drawer.Open"}]}}}
   ]
 })";
 
@@ -838,22 +838,22 @@ struct NeedleResource {
 };
 
 constexpr const char* NeedleScreen = R"({
-  "schema_version": 5,
-  "screen": "needle",
-  "entities": [
-    {"name": "needle", "components": {
-      "Node": {"width": "100px", "height": "100px"}, "UiTransform": {}, "UiOpacity": {},
-      "UiBind": {"bindings": [{"to": "UiTransform.translation_pixels", "from": "Needle.offset"},
-        {"to": "UiTransform.scale", "from": "Needle.scale"}, {"to": "UiTransform.rotation", "from": "Needle.angle_deg"},
-        {"to": "UiOpacity.value", "from": "Needle.opacity"}]}}},
-    {"name": "stamp", "components": {
-      "Node": {"width": "100px", "height": "100px"},
-      "UiClip": {"keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
-      "UiBind": {"bindings": [{"to": "UiClip.play_count", "from": "Needle.hits"}]}}},
-    {"name": "bump", "components": {
-      "Node": {"width": "100px", "height": "100px"},
-      "UiClip": {"autoplay": false, "keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
-      "UiBind": {"bindings": [{"to": "UiClip.play_count", "from": "Needle.hits"}]}}}
+  "SchemaVersion": 5,
+  "Screen": "needle",
+  "Entities": [
+    {"Name": "needle", "Components": {
+      "Node": {"Width": "100px", "Height": "100px"}, "UiTransform": {}, "UiOpacity": {},
+      "UiBind": {"Bindings": [{"To": "UiTransform.TranslationPixels", "From": "Needle.Offset"},
+        {"To": "UiTransform.Scale", "From": "Needle.Scale"}, {"To": "UiTransform.Rotation", "From": "Needle.AngleDeg"},
+        {"To": "UiOpacity.Value", "From": "Needle.Opacity"}]}}},
+    {"Name": "stamp", "Components": {
+      "Node": {"Width": "100px", "Height": "100px"},
+      "UiClip": {"Keys": [{"TimeSec": 0, "Opacity": 0}, {"TimeSec": 1}]},
+      "UiBind": {"Bindings": [{"To": "UiClip.PlayCount", "From": "Needle.Hits"}]}}},
+    {"Name": "bump", "Components": {
+      "Node": {"Width": "100px", "Height": "100px"},
+      "UiClip": {"Autoplay": false, "Keys": [{"TimeSec": 0, "Opacity": 0}, {"TimeSec": 1}]},
+      "UiBind": {"Bindings": [{"To": "UiClip.PlayCount", "From": "Needle.Hits"}]}}}
   ]
 })";
 
@@ -899,16 +899,16 @@ TEST_CASE("A binding moves, scales, turns and fades a Node and plays its clip ag
 TEST_CASE("A Splitter in a list row template points to that row's spawned sibling Node", "[ui][bind][splitter]") {
     BindTestWorld Test;
     Test.Template = R"({
-  "schema_version": 5,
-  "screen": "slot",
-  "entities": [
-    {"name": "row", "components": {"Node": {"height": "40px"}}},
-    {"name": "left", "components": {"Node": {"width": "120px"}, "ChildOf": {"parent": "row"}}},
-    {"name": "divider", "components": {
-      "Node": {"width": "8px"},
-      "Button": {"style": "button"},
-      "Splitter": {"target": "left"},
-      "ChildOf": {"parent": "row"}}}
+  "SchemaVersion": 5,
+  "Screen": "slot",
+  "Entities": [
+    {"Name": "row", "Components": {"Node": {"Height": "40px"}}},
+    {"Name": "left", "Components": {"Node": {"Width": "120px"}, "ChildOf": {"Parent": "row"}}},
+    {"Name": "divider", "Components": {
+      "Node": {"Width": "8px"},
+      "Button": {"Style": "button"},
+      "Splitter": {"Target": "left"},
+      "ChildOf": {"Parent": "row"}}}
   ]
 })";
     REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));

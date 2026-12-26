@@ -43,17 +43,17 @@ struct TestAsset {
 // Writes the assets as cooked/asset<n>.passet with their manifest, and a cooked file of an older build.
 void WriteCookedAssets(const std::filesystem::path& Content, std::span<const TestAsset> Assets) {
     plana::core::Json Manifest{
-        {"schema_version", plana::asset::AssetManifestSchemaVersion},
-        {"assets", plana::core::Json::MakeObject()},
-        {"models", plana::core::Json::MakeObject()},
+        {"SchemaVersion", plana::asset::AssetManifestSchemaVersion},
+        {"Assets", plana::core::Json::MakeObject()},
+        {"Models", plana::core::Json::MakeObject()},
     };
     for (plana::usize Index = 0; Index < Assets.size(); ++Index) {
         const std::string CookedPath = std::format("cooked/asset{}.passet", Index);
         const std::string& Key = Assets[Index].Key;
         WriteTestFile(Content / CookedPath, Assets[Index].CookedText);
-        Manifest["assets"][Key] = plana::core::Json{{"cooked_path", CookedPath}, {"kind", "Mesh"}};
+        Manifest["Assets"][Key] = plana::core::Json{{"CookedPath", CookedPath}, {"Kind", "Mesh"}};
         if (Key.ends_with("/mesh_0")) {
-            Manifest["models"][Key.substr(0, Key.rfind('/'))]["nodes"][0]["mesh"] = Key;
+            Manifest["Models"][Key.substr(0, Key.rfind('/'))]["Nodes"][0]["Mesh"] = Key;
         }
     }
     WriteTestFile(Content / "cooked" / "asset_manifest.json", plana::core::ToCompactJsonText(Manifest));
@@ -64,14 +64,14 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
     const std::filesystem::path Bin = Root / "bin";
     WriteTestFile(
         Bin / "projects.json",
-        R"({"schema_version": 1, "projects": [{"name": "demo", "executable": "demo_game", "display_name": "Demo"}]})"
+        R"({"SchemaVersion": 1, "Projects": [{"Name": "demo", "Executable": "demo_game", "DisplayName": "Demo"}]})"
     );
     WriteTestFile(Bin / "demo_game", "executable");
     WriteTestFile(Bin / "plana_cooker", "a tool, not part of the game");
     WriteTestFile(Bin / "shaders" / "cooked" / "PbrLit.VsMain.vertex.spv", "spirv");
     WriteTestFile(Bin / "shaders" / "TonyMcMapface.dds", "lut");
     WriteTestFile(Bin / "licenses" / "glm.txt", "glm license\r\n");
-    WriteTestFile(Bin / "content" / "scenes" / "menu.scene.json", R"({"prefab": "engine://prefabs/door.prefab.json"})");
+    WriteTestFile(Bin / "content" / "scenes" / "menu.scene.json", R"({"Prefab": "engine://prefabs/door.prefab.json"})");
     WriteTestFile(Bin / "content" / "models" / "kit" / "LICENSE.txt", "\xEF\xBB\xBFkit license");
     WriteTestFile(Bin / "content" / "local" / "models" / "private.glb", "not redistributable");
     WriteTestFile(Bin / "content" / "editor" / "ui" / "shell.ui.json", "{}");
@@ -190,7 +190,7 @@ TEST_CASE("Packaging refuses a game whose content names files the package lacks,
     );
     WriteTestFile(
         Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json",
-        std::format(R"({{"prefab": "{}"}})", Prefab)
+        std::format(R"({{"Prefab": "{}"}})", Prefab)
     );
     const std::filesystem::path Out = Temporary.Path / "package";
 
@@ -268,17 +268,17 @@ TEST_CASE("A package holds the cooked engine assets that the game names, and wha
     CHECK(Package() == std::vector<std::string>{Prompt});
 
     // A placed model, its materials, textures and skeleton, but none of its clips.
-    WriteTestFile(Level, R"({"model": "engine://models/hero"})");
+    WriteTestFile(Level, R"({"Model": "engine://models/hero"})");
     const std::vector<std::string> Hero{Prompt, Assets[1].Key, Assets[2].Key, Assets[3].Key, Assets[4].Key};
     CHECK(Package() == Hero);
 
     // An engine file that names a clip.
-    WriteTestFile(Bin / "content" / "graphs" / "walk.animgraph.json", R"({"clip": "engine://models/hero/anim_Walk"})");
-    WriteTestFile(Level, R"({"graph": "engine://graphs/walk.animgraph.json"})");
+    WriteTestFile(Bin / "content" / "graphs" / "walk.animgraph.json", R"({"Clip": "engine://models/hero/anim_Walk"})");
+    WriteTestFile(Level, R"({"Graph": "engine://graphs/walk.animgraph.json"})");
     CHECK(Package() == std::vector<std::string>{Prompt, Assets[5].Key});
 
     WriteTestFile(Level, "{}");
-    WriteTestFile(Bin / "content" / "prefabs" / "day" / "dawn_sky.prefab.json", R"({"sky": "engine://skies/dawn"})");
+    WriteTestFile(Bin / "content" / "prefabs" / "day" / "dawn_sky.prefab.json", R"({"Sky": "engine://skies/dawn"})");
     const auto [Source, Expected] = GENERATE(
         table<std::string, std::string>(
             {{R"(Play(core::AnimationClipPath("engine://models/hero/anim_Walk"));)", "engine://models/hero/anim_Walk"},
@@ -313,7 +313,7 @@ TEST_CASE("A game that names an engine asset that does not exist fails its check
     };
     WriteTestFile(
         Game / "content" / "scenes" / "level.scene.json",
-        R"({"model": "engine://models/hero", "mesh": "engine://primitives/box", "material": "engine://materials/grid"})"
+        R"({"Model": "engine://models/hero", "Mesh": "engine://primitives/box", "Material": "engine://materials/grid"})"
     );
     WriteTestFile(Game / "src" / "Hero.cpp", R"(// Not a name: engine://models/...
         Play(core::AnimationClipPath("engine://models/hero/anim_Walk")); Draw(std::format("game://ui/{}", Name));)");
@@ -331,10 +331,10 @@ TEST_CASE("A game that names an engine asset that does not exist fails its check
               R"(Show(core::PrefabPath("engine://editor/prefabs/floor.prefab.json"));)",
               "engine://editor/prefabs/floor.prefab.json"},
              {"content/scenes/level.scene.json",
-              R"({"mesh": "engine://models/hreo/mesh_0"})",
+              R"({"Mesh": "engine://models/hreo/mesh_0"})",
               "engine://models/hreo/mesh_0"},
              {"content/scenes/level.scene.json",
-              R"({"image": "engine://ui/not_cooked.png"})",
+              R"({"Image": "engine://ui/not_cooked.png"})",
               "engine://ui/not_cooked.png"}}
         )
     );
@@ -375,13 +375,13 @@ TEST_CASE("Each level of a game lists the files that nothing else uses", "[cooke
         R"({"a": "game://prefabs/hero.prefab.json", "b": "game://models/rock/rock.glb"})"
     );
     WriteTestFile(Content / "scenes" / "toon.scene.json", R"({"b": "game://models/rock/rock.glb"})");
-    WriteTestFile(Content / "prefabs" / "hero.prefab.json", R"({"model": "game://models/hero/hero.glb"})");
+    WriteTestFile(Content / "prefabs" / "hero.prefab.json", R"({"Model": "game://models/hero/hero.glb"})");
     WriteTestFile(Content / "models" / "hero" / "hero.glb", "");
     WriteTestFile(Content / "models" / "hero" / "LICENSE.txt", "");
     WriteTestFile(Content / "models" / "rock" / "LICENSE.txt", "");
     WriteTestFile(Content / "ui" / "icons" / "sword.png", "");
     WriteTestFile(Content / "ui" / "badge.png", "");
-    WriteTestFile(Content / "ui" / "styles.json", R"({"font": "game://fonts/title.ttf"})");
+    WriteTestFile(Content / "ui" / "styles.json", R"({"Font": "game://fonts/title.ttf"})");
     WriteTestFile(Content / "fonts" / "title.ttf", "");
     WriteTestFile(Game / "src" / "toon_show" / "Icons.cpp", R"(std::format("game://ui/icons/{}.png", Name))");
     WriteTestFile(Game / "src" / "ShowModule.cpp", R"(Show("game://ui/badge.png");)");

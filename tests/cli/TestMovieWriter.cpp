@@ -186,11 +186,11 @@ TEST_CASE(
     }
 
     const core::Json Description = plana::test::ReadJsonFile(Directory / "movie.json");
-    REQUIRE(Description["frame_count"] == Frames);
-    REQUIRE(Description["frames_not_recorded"] == WarmupFrames);
-    REQUIRE(Description["frame_rate"].AsF64() == 60.0);
-    REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
-    REQUIRE(Description["capture_metadata"].IsObject());
+    REQUIRE(Description["FrameCount"] == Frames);
+    REQUIRE(Description["FramesNotRecorded"] == WarmupFrames);
+    REQUIRE(Description["FrameRate"].AsF64() == 60.0);
+    REQUIRE(Description["AudioFrameCount"] == Frames * FrameAudio);
+    REQUIRE(Description["CaptureMetadata"].IsObject());
 
     const core::Result<cli::MovieWriteSummary> Again =
         cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Directory, .Frames = 1});

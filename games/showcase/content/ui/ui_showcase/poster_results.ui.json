@@ -1,415 +1,415 @@
 {
-  "schema_version": 5,
-  "cancel_action": "ui_showcase.open_menu",
-  "input_mode": "menu",
-  "screen": "poster_results",
-  "entities": [
+  "SchemaVersion": 5,
+  "CancelAction": "ui_showcase.open_menu",
+  "InputMode": "menu",
+  "Screen": "poster_results",
+  "Entities": [
     {
-      "name": "poster_results",
-      "components": {
+      "Name": "poster_results",
+      "Components": {
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "red"
+          "Style": "red"
         }
       }
     },
     {
-      "name": "slab",
-      "components": {
+      "Name": "slab",
+      "Components": {
         "ChildOf": {
-          "parent": "poster_results"
+          "Parent": "poster_results"
         },
         "Node": {
-          "height": "1800px",
-          "left": "880px",
-          "position_type": "Absolute",
-          "top": "-300px",
-          "width": "1500px"
+          "Height": "1800px",
+          "Left": "880px",
+          "PositionType": "Absolute",
+          "Top": "-300px",
+          "Width": "1500px"
         },
         "Panel": {
-          "style": "black"
+          "Style": "black"
         },
         "UiClip": {
-          "keys": [
+          "Keys": [
             {
-              "easing": "EaseOut",
-              "time_sec": 0,
-              "translation_pixels": [1200, 0]
+              "Easing": "EaseOut",
+              "TimeSec": 0,
+              "TranslationPixels": [1200, 0]
             },
             {
-              "time_sec": 0.35
+              "TimeSec": 0.35
             }
           ]
         },
         "UiTransform": {
-          "rotation": 9
+          "Rotation": 9
         }
       }
     },
     {
-      "name": "headline",
-      "components": {
+      "Name": "headline",
+      "Components": {
         "ChildOf": {
-          "parent": "poster_results"
+          "Parent": "poster_results"
         },
         "Node": {
-          "flex_direction": "Column",
-          "left": "70px",
-          "position_type": "Absolute",
-          "top": "20px"
+          "FlexDirection": "Column",
+          "Left": "70px",
+          "PositionType": "Absolute",
+          "Top": "20px"
         },
         "UiClip": {
-          "keys": [
+          "Keys": [
             {
-              "easing": "EaseOut",
-              "opacity": 0.0,
-              "time_sec": 0,
-              "translation_pixels": [-900, 0]
+              "Easing": "EaseOut",
+              "Opacity": 0.0,
+              "TimeSec": 0,
+              "TranslationPixels": [-900, 0]
             },
             {
-              "time_sec": 0.35
+              "TimeSec": 0.35
             }
           ]
         },
         "UiTransform": {
-          "rotation": -7
+          "Rotation": -7
         }
       }
     },
     {
-      "name": "headline_first",
-      "components": {
+      "Name": "headline_first",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "headline"
+          "Parent": "headline"
         },
         "Text": {
-          "key": "poster_results.headline_first",
-          "style": "poster_giant_ivory"
+          "Key": "poster_results.headline_first",
+          "Style": "poster_giant_ivory"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "headline_second",
-      "components": {
+      "Name": "headline_second",
+      "Components": {
         "ChildOf": {
-          "parent": "headline"
+          "Parent": "headline"
         },
         "Node": {
-          "margin_left": "150px",
-          "margin_top": "-100px"
+          "Margin.Left": "150px",
+          "Margin.Top": "-100px"
         },
         "Text": {
-          "key": "poster_results.headline_second",
-          "style": "poster_giant_ivory"
+          "Key": "poster_results.headline_second",
+          "Style": "poster_giant_ivory"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "lines",
-      "components": {
+      "Name": "lines",
+      "Components": {
         "ChildOf": {
-          "parent": "poster_results"
+          "Parent": "poster_results"
         },
         "Node": {
-          "column_gap": "8px",
-          "flex_direction": "Column",
-          "left": "1010px",
-          "position_type": "Absolute",
-          "row_gap": "8px",
-          "top": "90px",
-          "width": "800px"
+          "ColumnGap": "8px",
+          "FlexDirection": "Column",
+          "Left": "1010px",
+          "PositionType": "Absolute",
+          "RowGap": "8px",
+          "Top": "90px",
+          "Width": "800px"
         },
         "UiList": {
-          "from": "Report.lines",
-          "template": "game://ui/ui_showcase/poster_results_line.ui.json"
+          "From": "Report.Lines",
+          "Template": "game://ui/ui_showcase/poster_results_line.ui.json"
         }
       }
     },
     {
-      "name": "score",
-      "components": {
+      "Name": "score",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "poster_results"
+          "Parent": "poster_results"
         },
         "Node": {
-          "flex_direction": "Column",
-          "left": "1010px",
-          "position_type": "Absolute",
-          "top": "640px",
-          "width": "800px"
+          "FlexDirection": "Column",
+          "Left": "1010px",
+          "PositionType": "Absolute",
+          "Top": "640px",
+          "Width": "800px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Report.score_shown",
-              "to": "Visibility.value"
+              "From": "Report.ScoreShown",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "score_rule",
-      "components": {
+      "Name": "score_rule",
+      "Components": {
         "ChildOf": {
-          "parent": "score"
+          "Parent": "score"
         },
         "Node": {
-          "height": "6px",
-          "width": "800px"
+          "Height": "6px",
+          "Width": "800px"
         },
         "Panel": {
-          "style": "red"
+          "Style": "red"
         }
       }
     },
     {
-      "name": "score_label",
-      "components": {
+      "Name": "score_label",
+      "Components": {
         "ChildOf": {
-          "parent": "score"
+          "Parent": "score"
         },
         "Node": {
-          "margin_top": "20px"
+          "Margin.Top": "20px"
         },
         "Text": {
-          "key": "poster_results.score_label",
-          "style": "poster_small_ivory"
+          "Key": "poster_results.score_label",
+          "Style": "poster_small_ivory"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "score_value",
-      "components": {
+      "Name": "score_value",
+      "Components": {
         "ChildOf": {
-          "parent": "score"
+          "Parent": "score"
         },
         "Node": {
-          "margin_top": "-24px"
+          "Margin.Top": "-24px"
         },
         "Text": {
-          "key": "poster_results.score_value",
-          "style": "poster_score",
-          "args": {
+          "Key": "poster_results.score_value",
+          "Style": "poster_score",
+          "Args": {
             "score": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Report.score",
-              "to": "Text.args.score"
+              "From": "Report.Score",
+              "To": "Text.Args.score"
             }
           ]
         }
       }
     },
     {
-      "name": "grade_place",
-      "components": {
+      "Name": "grade_place",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "poster_results"
+          "Parent": "poster_results"
         },
         "Node": {
-          "height": "420px",
-          "left": "560px",
-          "position_type": "Absolute",
-          "top": "570px",
-          "width": "420px"
+          "Height": "420px",
+          "Left": "560px",
+          "PositionType": "Absolute",
+          "Top": "570px",
+          "Width": "420px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Report.grade_shown",
-              "to": "Visibility.value"
+              "From": "Report.GradeShown",
+              "To": "Visibility.Value"
             }
           ]
         },
         "UiTransform": {
-          "rotation": -10
+          "Rotation": -10
         }
       }
     },
     {
-      "name": "grade_plate",
-      "components": {
+      "Name": "grade_plate",
+      "Components": {
         "ChildOf": {
-          "parent": "grade_place"
+          "Parent": "grade_place"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [210, 210, 210, 210],
-          "height": "420px",
-          "justify_content": "Center",
-          "width": "420px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [210, 210, 210, 210],
+          "Height": "420px",
+          "JustifyContent": "Center",
+          "Width": "420px"
         },
         "Panel": {
-          "style": "yellow"
+          "Style": "yellow"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Report.grade_plays",
-              "to": "UiClip.play_count"
+              "From": "Report.GradePlays",
+              "To": "UiClip.PlayCount"
             }
           ]
         },
         "UiClip": {
-          "keys": [
+          "Keys": [
             {
-              "easing": "EaseIn",
-              "opacity": 0.0,
-              "rotation": 26.0,
-              "scale": [3.2, 3.2],
-              "time_sec": 0
+              "Easing": "EaseIn",
+              "Opacity": 0.0,
+              "Rotation": 26.0,
+              "Scale": [3.2, 3.2],
+              "TimeSec": 0
             },
             {
-              "easing": "EaseOut",
-              "scale": [0.9, 0.9],
-              "time_sec": 0.16
+              "Easing": "EaseOut",
+              "Scale": [0.9, 0.9],
+              "TimeSec": 0.16
             },
             {
-              "easing": "EaseInOut",
-              "scale": [1.04, 1.04],
-              "time_sec": 0.26
+              "Easing": "EaseInOut",
+              "Scale": [1.04, 1.04],
+              "TimeSec": 0.26
             },
             {
-              "time_sec": 0.36
+              "TimeSec": 0.36
             }
           ]
         }
       }
     },
     {
-      "name": "grade",
-      "components": {
+      "Name": "grade",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "grade_plate"
+          "Parent": "grade_plate"
         },
         "Text": {
-          "key": "grade.s",
-          "style": "poster_grade_letter"
+          "Key": "grade.s",
+          "Style": "poster_grade_letter"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "Report.grade_key",
-              "to": "Text.key"
+              "From": "Report.GradeKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "again",
-      "components": {
+      "Name": "again",
+      "Components": {
         "Button": {
-          "style": "poster_button"
+          "Style": "poster_button"
         },
         "ChildOf": {
-          "parent": "poster_results"
+          "Parent": "poster_results"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "96px",
-          "justify_content": "Center",
-          "left": "1010px",
-          "position_type": "Absolute",
-          "top": "900px",
-          "width": "290px"
+          "AlignItems": "Center",
+          "Height": "96px",
+          "JustifyContent": "Center",
+          "Left": "1010px",
+          "PositionType": "Absolute",
+          "Top": "900px",
+          "Width": "290px"
         },
         "Panel": {
-          "style": "black_soft"
+          "Style": "black_soft"
         },
         "UiAction": {
-          "name": "ui_showcase.report_again"
+          "Name": "ui_showcase.report_again"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "again_text",
-      "components": {
+      "Name": "again_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "again"
+          "Parent": "again"
         },
         "Text": {
-          "key": "poster_results.again_text"
+          "Key": "poster_results.again_text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "go_on",
-      "components": {
+      "Name": "go_on",
+      "Components": {
         "Button": {
-          "style": "poster_button_yellow"
+          "Style": "poster_button_yellow"
         },
         "ChildOf": {
-          "parent": "poster_results"
+          "Parent": "poster_results"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "96px",
-          "justify_content": "Center",
-          "left": "1330px",
-          "position_type": "Absolute",
-          "top": "900px",
-          "width": "290px"
+          "AlignItems": "Center",
+          "Height": "96px",
+          "JustifyContent": "Center",
+          "Left": "1330px",
+          "PositionType": "Absolute",
+          "Top": "900px",
+          "Width": "290px"
         },
         "Panel": {
-          "style": "yellow"
+          "Style": "yellow"
         },
         "UiAction": {
-          "name": "ui_showcase.next_page"
+          "Name": "ui_showcase.next_page"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "go_on_text",
-      "components": {
+      "Name": "go_on_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "go_on"
+          "Parent": "go_on"
         },
         "Text": {
-          "key": "poster_results.go_on_text"
+          "Key": "poster_results.go_on_text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     }

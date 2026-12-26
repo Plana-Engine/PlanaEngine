@@ -511,7 +511,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         Hero,
-        core::Json{{"Ragdoll", {{"linear_damping_per_sec", 0.65f}, {"total_mass_kg", 88.0f}}}},
+        core::Json{{"Ragdoll", {{"LinearDampingPerSec", 0.65f}, {"TotalMassKg", 88.0f}}}},
         core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrame());

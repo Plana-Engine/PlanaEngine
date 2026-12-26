@@ -511,7 +511,7 @@ endforeach()
 if(FIELD_NAME_ERRORS)
     string(JOIN "\n" FIELD_NAME_TEXT ${FIELD_NAME_ERRORS})
     message(FATAL_ERROR
-        "Reflected field names must equal the member they point at, because the JSON key is derived from the name "
+        "Reflected field names must equal the member they point at, because the name is also the JSON key "
         "(AGENTS.md rule `json-keys-from-names`):\n${FIELD_NAME_TEXT}")
 endif()
 

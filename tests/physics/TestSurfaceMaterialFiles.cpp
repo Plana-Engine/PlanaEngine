@@ -28,7 +28,7 @@ TEST_CASE("Surface material files save, load and refuse bad content", "[physics]
     plana::world::World Saved;
     plana::physics::PhysicsWorld::RegisterComponents(Saved);
     REQUIRE(Saved.FindTuning("surface_materials") != nullptr);
-    REQUIRE(Saved.PatchTuning("surface_materials", Json{{"ice_friction", 0.07}}));
+    REQUIRE(Saved.PatchTuning("surface_materials", Json{{"Ice.Friction", 0.07}}));
     REQUIRE(plana::world::SaveTuningFile(Saved, "surface_materials", Vfs, "engine://tuning/surfaces.json"));
 
     plana::world::World Loaded;
@@ -42,15 +42,15 @@ TEST_CASE("Surface material files save, load and refuse bad content", "[physics]
     );
 
     const plana::core::Result<void> UnknownSurface =
-        Loaded.PatchTuning("surface_materials", Json{{"lava_friction", 0.1}});
+        Loaded.PatchTuning("surface_materials", Json{{"LavaFriction", 0.1}});
     REQUIRE_FALSE(UnknownSurface);
-    CHECK_THAT(UnknownSurface.error().Message, ContainsSubstring("lava_friction"));
+    CHECK_THAT(UnknownSurface.error().Message, ContainsSubstring("LavaFriction"));
     const plana::core::Result<void> BadField =
-        Loaded.PatchTuning("surface_materials", Json{{"ice_friction", "slippery"}});
+        Loaded.PatchTuning("surface_materials", Json{{"Ice.Friction", "slippery"}});
     REQUIRE_FALSE(BadField);
     CHECK(BadField.error().Code == ErrorCode::InvalidData);
-    CHECK_THAT(BadField.error().Message, ContainsSubstring("ice_friction"));
-    CHECK_FALSE(Loaded.PatchTuning("surface_materials", Json{{"ice_restitution", 2.0}}));
+    CHECK_THAT(BadField.error().Message, ContainsSubstring("Ice.Friction"));
+    CHECK_FALSE(Loaded.PatchTuning("surface_materials", Json{{"Ice.Restitution", 2.0}}));
     CHECK(Surfaces.Get(SurfaceType::Ice).Friction == Catch::Approx(0.07f));
 }
 
@@ -61,11 +61,10 @@ TEST_CASE("Every surface type reads its own surface material fields", "[physics]
     Tunings.RegisterTuning<SurfaceMaterialsTuningParams>();
     plana::core::Json Patch = plana::core::Json::MakeObject();
     for (plana::u8 Index = 0; Index < static_cast<plana::u8>(SurfaceType::Count); ++Index) {
-        const std::string Prefix =
-            plana::core::JsonKeyFromCppName(plana::core::EnumName(static_cast<SurfaceType>(Index)));
-        Patch[Prefix + "_friction"] = 0.01 * (Index + 1);
-        Patch[Prefix + "_restitution"] = 0.02 * (Index + 1);
-        Patch[Prefix + "_traction_scale"] = 0.03 * (Index + 1);
+        const std::string Prefix = std::string(plana::core::EnumName(static_cast<SurfaceType>(Index)));
+        Patch[Prefix + ".Friction"] = 0.01 * (Index + 1);
+        Patch[Prefix + ".Restitution"] = 0.02 * (Index + 1);
+        Patch[Prefix + ".TractionScale"] = 0.03 * (Index + 1);
     }
     REQUIRE(Tunings.PatchTuning("surface_materials", Patch));
     const auto& Surfaces = Tunings.GetTuning<SurfaceMaterialsTuningParams>();

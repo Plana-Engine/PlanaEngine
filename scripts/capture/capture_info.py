@@ -4,10 +4,10 @@
     python scripts/capture/capture_info.py scratch/captures/screenshot_20261203_183000.png
 
 Every PNG the engine saves (PrtScr in a window, agent render_capture, plana --capture) holds a `plana_capture` iTXt
-chunk with JSON: build commit/config, scene, frame/sim_tick, random seed, the active camera's Transform/Camera,
-timeline times and engine Tuning. A recording (.mp4 and the .png beside it) also holds `recording`: the camera, game
+chunk with JSON: build commit/config, scene, Frame/SimTick, random seed, the active camera's Transform/Camera,
+timeline times and engine Tuning. A recording (.mp4 and the .png beside it) also holds `Recording`: the camera, game
 time and entity positions every tenth of a second, the input, the log and the replay. To put that view back in a
-running engine, copy the file under scratch/captures/ and call the agent tool capture_restore with path
+running engine, copy the file under scratch/captures/ and call the agent tool capture_restore with Path
 "capture/<name>.png"; replay_play runs the play of a recording again. Standard library only; exits 1 when the file has
 no capture metadata.
 """

@@ -22,21 +22,21 @@ constexpr const char* AgentConventionText =
     "local -Z axis; its right is local +X and its up is local +Y. To place something in front of, beside or above "
     "an entity, entity_local_to_world turns the offset into world values. Rotations are degrees [pitch, yaw, roll] "
     "about x, y, z (right-hand rule, applied yaw, then pitch, then roll): yaw +90 turns -Z toward -X (a left turn), "
-    "pitch +30 tilts -Z up. look_at turns local -Z toward the target. Positions are "
+    "pitch +30 tilts -Z up. LookAt turns local -Z toward the target. Positions are "
     "WorldPosition64 [x, y, z] in meters. A "
-    "SpotLight shines along its entity's local -Z (aim it with look_at); a PointLight lights every direction within "
-    "range_m, and a RectLight is a glowing rectangle of size_m that shines along local -Z, or both ways with "
-    "two_sided. "
-    "When a light comes out of a glowing mesh (bulb, sign), set its source_mesh to that entity: the mesh then glows by "
+    "SpotLight shines along its entity's local -Z (aim it with LookAt); a PointLight lights every direction within "
+    "RangeM, and a RectLight is a glowing rectangle of SizeM that shines along local -Z, or both ways with "
+    "TwoSided. "
+    "When a light comes out of a glowing mesh (bulb, sign), set its SourceMesh to that entity: the mesh then glows by "
     "the light's lumens and does not block it. Light units are physical (lux / lumens / nits): "
-    "DirectionalLight.illuminance_lux (direct sun ~ "
-    "100000, moonlight ~ 0.3), PointLight / SpotLight / RectLight.intensity_lm (60 W bulb ~ 800, stage moving head ~ "
+    "DirectionalLight.IlluminanceLux (direct sun ~ "
+    "100000, moonlight ~ 0.3), PointLight / SpotLight / RectLight.IntensityLm (60 W bulb ~ 800, stage moving head ~ "
     "30000; a "
     "spot's "
-    "cone never changes its brightness), Environment.sky_luminance_nits. Overall image brightness is the active "
-    "camera's Exposure.ev100 (sunny day ~ 14.5, indoor ~ 8, night stage ~ 5; higher = darker): keep lights at "
+    "cone never changes its brightness), Environment.SkyLuminanceNits. Overall image brightness is the active "
+    "camera's Exposure.Ev100 (sunny day ~ 14.5, indoor ~ 8, night stage ~ 5; higher = darker): keep lights at "
     "real-world values and change the exposure, not the lights, to brighten or darken a shot. The active camera is "
-    "the Camera with is_active and the highest order; its lens is in Projection, Exposure and DepthOfField. "
+    "the Camera with IsActive and the highest order; its lens is in Projection, Exposure and DepthOfField. "
     "Each tool description ends with its kind: [query] only reads; [edit] changes the world and scene_save keeps "
     "exactly the changed fields; [control] drives the running engine (stepping, timeline, tuning, files) and "
     "scene_save never keeps it. Save only when the user asks. To make or polish a prefab, open it by itself with "
@@ -111,15 +111,15 @@ core::Json MakeMcpError(const core::Json& Id, i32 Code, std::string_view Message
 // model.
 [[nodiscard]] std::string TakeBase64Png(core::Json& ToolResult) {
     core::Json* Capture = &ToolResult;
-    if (core::Json* const Observed = ToolResult.Find("observe")) {
-        Capture = Observed->Find("capture");
+    if (core::Json* const Observed = ToolResult.Find("Observe")) {
+        Capture = Observed->Find("Capture");
     }
-    core::Json* const Png = Capture != nullptr ? Capture->Find("png_base64") : nullptr;
+    core::Json* const Png = Capture != nullptr ? Capture->Find("PngBase64") : nullptr;
     if (Png == nullptr || !Png->IsString()) {
         return {};
     }
     std::string Base64Png = *Png->AsString();
-    Capture->Erase("png_base64");
+    Capture->Erase("PngBase64");
     return Base64Png;
 }
 
@@ -265,18 +265,18 @@ core::Json McpServerBridge::BuildToolList() const {
 
 void McpServerBridge::AddNewProblems(core::Json& Answer) {
     core::Json Read = Dispatcher.GetCommands().ReadNewProblems(LogSequenceSeen);
-    LogSequenceSeen = Read["last_sequence"].AsU64().value_or(LogSequenceSeen);
-    if (Answer.IsObject() && !Read["lines"].IsEmpty()) {
-        Answer["new_log_problems"] = core::Json{
-            {"lines", std::move(Read["lines"])},
-            {"omitted", std::move(Read["omitted"])},
+    LogSequenceSeen = Read["LastSequence"].AsU64().value_or(LogSequenceSeen);
+    if (Answer.IsObject() && !Read["Lines"].IsEmpty()) {
+        Answer["NewLogProblems"] = core::Json{
+            {"Lines", std::move(Read["Lines"])},
+            {"Omitted", std::move(Read["Omitted"])},
         };
     }
 }
 
 core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Json& Params) {
     if (!Params.Contains("name") || !Params["name"].IsString()) {
-        return MakeMcpError(Id, RpcInvalidParams, "tools/call requires string parameter 'name'");
+        return MakeMcpError(Id, RpcInvalidParams, "tools/call requires string parameter 'Name'");
     }
 
     const auto& ToolName = *Params["name"].AsString();

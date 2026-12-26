@@ -255,7 +255,7 @@ class PmxRoundTripTest(unittest.TestCase):
             cls.gltf = json.load(handle)
         with open(os.path.join(cls.output_directory, "test_model.gltf.cook.json"), encoding="utf-8") as handle:
             cls.sidecar = json.load(handle)
-        cls.rig = cls.gltf["extras"]["mmd"]
+        cls.rig = cls.gltf["extras"]["Mmd"]
 
     @classmethod
     def tearDownClass(cls):
@@ -380,10 +380,10 @@ class PmxRoundTripTest(unittest.TestCase):
 
     def test_sidecar_summary(self):
         self.assertEqual(
-            self.sidecar["mmd"],
-            {"bones": len(BONES), "ik": 2, "append": 1, "rigid_bodies": 3, "joints": 2, "morphs": len(MORPHS)},
+            self.sidecar["Mmd"],
+            {"Bones": len(BONES), "Ik": 2, "Append": 1, "RigidBodies": 3, "Joints": 2, "Morphs": len(MORPHS)},
         )
-        self.assertTrue(self.sidecar["outline_normals"])
+        self.assertTrue(self.sidecar["OutlineNormals"])
 
     def test_dynamic_rigid_bodies_become_spring_chains(self):
         spring_extension = self.gltf["extensions"]["VRMC_springBone"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrite old scene, prefab and input binding files to the current format, after saving a backup.
+"""Rewrite old scenes, prefabs and other content files to the current format, after saving a backup.
 
 CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
 scripts/dev/smoke_scenes.ps1 (which scripts/dev/build.ps1 runs after every build) calls this on each local scene that no
@@ -9,6 +9,8 @@ and no uncommitted old file is left.
 
     python scripts/content/migrate_scenes.py content/local/scenes
     python scripts/content/migrate_scenes.py path/to/file.scene.json
+
+The same keys in the Editor's own settings: pass it the editor_preferences.json of the person.
 """
 
 from __future__ import annotations
@@ -38,8 +40,8 @@ RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {}
 
 
 def rename_fields(scene: dict) -> None:
-    for entity in scene.get("entities", []):
-        for component, fields in entity.get("components", {}).items():
+    for entity in scene.get("Entities", []):
+        for component, fields in entity.get("Components", {}).items():
             for old_key, new_key in RENAMED_FIELDS.get(component, {}).items():
                 if old_key not in fields:
                     continue
@@ -49,8 +51,8 @@ def rename_fields(scene: dict) -> None:
 
 
 def rename_values(scene: dict) -> None:
-    for entity in scene.get("entities", []):
-        for component, fields in entity.get("components", {}).items():
+    for entity in scene.get("Entities", []):
+        for component, fields in entity.get("Components", {}).items():
             for key, values in RENAMED_VALUES.get(component, {}).items():
                 if fields.get(key) in values:
                     fields[key] = values[fields[key]]
@@ -60,11 +62,11 @@ CURRENT_SCHEMA_VERSION = 5  # world::SceneSerializer::CurrentSchemaVersion
 
 
 def check_schema_version(scene: dict) -> None:
-    """Every older schema_version has been migrated away; a file still on one is reported, not guessed at."""
-    version = scene.get("schema_version", CURRENT_SCHEMA_VERSION)
+    """Every older SchemaVersion has been migrated away; a file still on one is reported, not guessed at."""
+    version = scene.get("SchemaVersion", CURRENT_SCHEMA_VERSION)
     if version != CURRENT_SCHEMA_VERSION:
         raise ValueError(
-            f"scene schema_version {version!r} is not {CURRENT_SCHEMA_VERSION}; its migration steps were deleted"
+            f"scene SchemaVersion {version!r} is not {CURRENT_SCHEMA_VERSION}; its migration steps were deleted"
         )
 
 
@@ -77,6 +79,90 @@ def migrate_input_bindings(bindings: dict) -> None:
             for name in ("move_axis_x", "move_axis_y", "left_trigger", "right_trigger", "left_stick_x", "left_stick_y"):
                 if axis.pop(f"use_{name}", False):
                     axis.setdefault("sources", []).append(name.title().replace("_", ""))
+
+
+# Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not C++ names.
+MAPS_BY_CHOSEN_NAME = {
+    "Actions",
+    "Args",
+    "Axes",
+    "Bindings",
+    "ButtonStyles",
+    "CheckboxStyles",
+    "Contexts",
+    "HumanoidBones",
+    "Palette",
+    "PanelStyles",
+    "ScrollBarStyles",
+    "Shortcuts",
+    "SliderStyles",
+    "States",
+    "TextInputStyles",
+    "TextStyles",
+    "UpperBodyLayers",
+}
+# A field of a struct inside a component is written with its struct: margin_left is C++ Margin.Left.
+STRUCT_FIELDS = re.compile(
+    r"^(advanced|ao|asphalt|block|bloom|border|character|color_grading|concrete|default|dirt|fog|gi|glass|grass|gravel"
+    r"|ice|margin|metal|motion_blur|padding|ramp_cloth|ramp_default|ramp_hair|ramp_metal|ramp_skin|rubber|sand"
+    r"|screen_effects|screen_reflection|shading|simulation|tone_curve|water|wind|wood)_(.+)$"
+)
+PLAIN_FIELDS = {
+    "bloom_diffusion_mips_rendered",
+    "bloom_mip_capacity",
+    "bloom_mips_rendered",
+    "border_color",
+    "border_pixels",
+    "border_radius_pixels",
+    "character_mass_kg",
+    "color_grading_applied",
+    "default_language",
+    "default_scene",
+    "motion_blur_rendered",
+    "padding_pixels",
+    "shading_model",
+    "simulation_paused",
+    "water_flow_key",
+    "water_surface",
+    "water_velocity_mps",
+    "wind_scale",
+}
+WORDS = {"matcap": "MatCap", "tpose": "TPose"}
+SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
+
+
+def cpp_name(key: str) -> str:
+    """mesh_asset_path is MeshAssetPath; a name that is not snake_case stays as it is."""
+    if not SNAKE_CASE.fullmatch(key):
+        return key
+    grouped = STRUCT_FIELDS.match(key) if key not in PLAIN_FIELDS else None
+    parts = grouped.groups() if grouped is not None else [key]
+    return ".".join("".join(WORDS.get(word, word.capitalize()) for word in part.split("_")) for part in parts)
+
+
+def name_bound_field(source: str) -> str:
+    """The two ends of a UI binding: Hud.panel_style is Hud.PanelStyle; the name of a text argument stays."""
+    owner, dot, field = source.partition(".")
+    if field.lower().startswith("args."):
+        return f"{owner}.Args.{field[5:]}"
+    return owner + dot + cpp_name(field) if dot else source
+
+
+def name_keys_like_cpp(value: object, chosen_names: bool = False) -> object:
+    """JSON keys are the C++ field names: mesh_asset_path became MeshAssetPath."""
+    if isinstance(value, list):
+        return [name_keys_like_cpp(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    named = {}
+    for key, item in value.items():
+        name = key if chosen_names else cpp_name(key)
+        if name in ("From", "To") and isinstance(item, str):
+            item = name_bound_field(item)
+        elif name == "Path" and isinstance(item, str) and item.startswith("/"):
+            item = "/".join(cpp_name(part) for part in item.split("/"))
+        named[name] = name_keys_like_cpp(item, name in MAPS_BY_CHOSEN_NAME)
+    return named
 
 
 MODEL_PART = r"/(?:mesh_|anim_|mat_|tex_|orm_mat_|skeleton|avatar)"
@@ -141,12 +227,31 @@ STEPS = [
 ]
 
 
+CONTENT_FILES = re.compile(
+    r"\.(animgraph|behavior|cook|material|particle|playtest|prefab|scene|sequence|soundcue|ui|variant|water)\.json$"
+)
+OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json", INPUT_BINDINGS_NAME)
+
+
+def is_content_file(path: Path) -> bool:
+    """A file with C++ names as keys; the keys of a string table are not, and other programs' files are not ours."""
+    return (
+        CONTENT_FILES.search(path.name) is not None
+        or path.name in OTHER_CONTENT_FILES
+        or (path.parent.name == "tuning")
+    )
+
+
 def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
-    for step in [migrate_input_bindings] if path.name == INPUT_BINDINGS_NAME else STEPS:
-        step(scene)
+    if path.name == INPUT_BINDINGS_NAME:
+        migrate_input_bindings(scene)
+    scene = name_keys_like_cpp(scene)
+    if path.name.endswith((".scene.json", ".prefab.json")):
+        for step in STEPS:
+            step(scene)
     scene = name_files_with_extension(scene, contents_of(path))
     if json.dumps(scene, sort_keys=True) == before:
         return False
@@ -167,8 +272,7 @@ def main(argv: list[str]) -> int:
     changed = 0
     for arg in argv:
         root = Path(arg)
-        patterns = ("*.scene.json", "*.prefab.json", INPUT_BINDINGS_NAME)
-        files = sorted(path for pattern in patterns for path in root.rglob(pattern)) if root.is_dir() else [root]
+        files = sorted(path for path in root.rglob("*.json") if is_content_file(path)) if root.is_dir() else [root]
         for path in files:
             try:
                 migrated = migrate(path, backup_directory)

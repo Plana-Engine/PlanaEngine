@@ -15,10 +15,10 @@ namespace plana::cooker {
 namespace {
 
 void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule& Rule) {
-    Reader.Read("name", Rule.Name);
-    Reader.Read("match", Rule.Match);
-    if (Rule.Name.has_value() && Reader.Has("match")) {
-        Reader.Fail("match", "cannot be used together with name");
+    Reader.Read("Name", Rule.Name);
+    Reader.Read("Match", Rule.Match);
+    if (Rule.Name.has_value() && Reader.Has("Match")) {
+        Reader.Fail("Match", "cannot be used together with name");
     }
     for (const SidecarTexture& Texture : SidecarTextures) {
         std::string File;
@@ -62,20 +62,20 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
     }
     core::JsonObjectReader Reader(*Root, "cook sidecar");
     CookSidecar Parsed;
-    Reader.Read("outline_normals", Parsed.OutlineNormals);
+    Reader.Read("OutlineNormals", Parsed.OutlineNormals);
     // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
-    Reader.Skip("mmd");
+    Reader.Skip("Mmd");
     Reader.ReadArray(
-        "materials",
+        "Materials",
         Parsed.Materials,
         [](core::JsonObjectReader& RuleReader, CookSidecarMaterialRule& Rule) {
             ReadCookSidecarRule(RuleReader, Rule);
         }
     );
-    Reader.ReadObject("humanoid_bones", [&Parsed](core::JsonObjectReader& Bones) {
+    Reader.ReadObject("HumanoidBones", [&Parsed](core::JsonObjectReader& Bones) {
         ReadHumanoidBones(Bones, Parsed.HumanoidBones);
     });
-    Reader.Read("arm_spread_deg", Parsed.ArmSpreadDeg);
+    Reader.Read("ArmSpreadDeg", Parsed.ArmSpreadDeg);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -84,7 +84,7 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
         core::Result<asset::MaterialBinaryDescription> Checked = asset::ApplyMaterialRuleFields(
             Parsed.Materials[Index].LookFields,
             Scratch,
-            Reader.ElementPath("materials", Index)
+            Reader.ElementPath("Materials", Index)
         );
         if (!Checked) {
             return core::Fail(std::move(Checked).error());
@@ -100,7 +100,7 @@ core::Result<ImageCookSidecar> ParseImageCookSidecar(std::string_view Text) {
     }
     core::JsonObjectReader Reader(*Root, "image cook sidecar");
     ImageCookSidecar Parsed;
-    Reader.Read("unrelated_channels", Parsed.UnrelatedChannels);
+    Reader.Read("UnrelatedChannels", Parsed.UnrelatedChannels);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

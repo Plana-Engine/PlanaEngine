@@ -28,7 +28,7 @@ def read_description(directory):
         raise ValueError(f"{path} not found: is this a plana --write-movie folder?")
     with open(path, encoding="utf-8") as handle:
         description = json.load(handle)
-    for key in ("frame_rate", "frame_pattern", "audio_path", "frame_count"):
+    for key in ("FrameRate", "FramePattern", "AudioPath", "FrameCount"):
         if key not in description:
             raise ValueError(f"{path} has no '{key}'")
     return description
@@ -42,18 +42,18 @@ def build_command(directories, descriptions, output, ffmpeg="ffmpeg", crf=18, sp
         raise ValueError("one movie.json per folder is needed")
     if speed <= 0:
         raise ValueError("speed must be positive")
-    frame_rate = descriptions[0]["frame_rate"]
+    frame_rate = descriptions[0]["FrameRate"]
     for description in descriptions[1:]:
-        if description["frame_rate"] != frame_rate:
+        if description["FrameRate"] != frame_rate:
             raise ValueError("side-by-side folders need the same frame rate")
     output_rate = frame_rate * speed
     rate_text = str(int(output_rate)) if float(output_rate).is_integer() else repr(output_rate)
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
     for directory, description in zip(directories, descriptions, strict=True):
-        command += ["-framerate", rate_text, "-i", os.path.join(directory, description["frame_pattern"])]
+        command += ["-framerate", rate_text, "-i", os.path.join(directory, description["FramePattern"])]
     with_audio = speed == 1.0
     if with_audio:
-        command += ["-i", os.path.join(directories[0], descriptions[0]["audio_path"])]
+        command += ["-i", os.path.join(directories[0], descriptions[0]["AudioPath"])]
     if len(directories) > 1:
         inputs = "".join(f"[{index}:v]" for index in range(len(directories)))
         command += ["-filter_complex", f"{inputs}hstack=inputs={len(directories)}:shortest=1[v]", "-map", "[v]"]
@@ -95,8 +95,8 @@ def main(argv=None):
     result = subprocess.run(command, check=False)
     if result.returncode != 0:
         return result.returncode
-    frame_count = min(description["frame_count"] for description in descriptions)
-    duration_sec = frame_count / (descriptions[0]["frame_rate"] * args.speed)
+    frame_count = min(description["FrameCount"] for description in descriptions)
+    duration_sec = frame_count / (descriptions[0]["FrameRate"] * args.speed)
     print(f"{output}: {frame_count} frames, {duration_sec:.2f} s")
     return 0
 

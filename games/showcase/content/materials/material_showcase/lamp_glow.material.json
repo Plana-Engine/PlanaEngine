@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "base_color": [1, 1, 1, 1],
-  "emissive_nits": [24000.0, 15000.0, 7000.0],
-  "roughness": 0.5
+  "SchemaVersion": 1,
+  "BaseColor": [1, 1, 1, 1],
+  "EmissiveNits": [24000.0, 15000.0, 7000.0],
+  "Roughness": 0.5
 }

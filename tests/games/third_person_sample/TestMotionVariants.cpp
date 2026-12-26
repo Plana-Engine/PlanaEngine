@@ -52,8 +52,8 @@ TEST_CASE(
     CHECK(
         test::ParseMotionVariant(
             ParseText(
-                R"({"title": "t", "flat_only": true,
-                      "graph_patch": {"blend_weight_half_life_sec": 0.1}})"
+                R"({"Title": "t", "FlatOnly": true,
+                      "GraphPatch": {"BlendWeightHalfLifeSec": 0.1}})"
             ),
             "softer_turn",
             Variant,
@@ -65,25 +65,25 @@ TEST_CASE(
     CHECK(Variant.TuningPatches.empty());
     CHECK(Variant.GraphPatch.Size() == 1);
 
-    CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"title": "t", "flat_onyl": true})"), "typo", Variant, Error));
-    CHECK(Error.find("flat_onyl") != std::string::npos);
+    CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"Title": "t", "FlatOnyl": true})"), "typo", Variant, Error));
+    CHECK(Error.find("FlatOnyl") != std::string::npos);
     CHECK_FALSE(
-        test::ParseMotionVariant(ParseText(R"({"title": "t", "player_components": []})"), "list", Variant, Error)
+        test::ParseMotionVariant(ParseText(R"({"Title": "t", "PlayerComponents": []})"), "list", Variant, Error)
     );
-    CHECK(Error.find("player_components") != std::string::npos);
-    CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"flat_only": true})"), "untitled", Variant, Error));
-    CHECK(Error.find("title") != std::string::npos);
+    CHECK(Error.find("PlayerComponents") != std::string::npos);
+    CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"FlatOnly": true})"), "untitled", Variant, Error));
+    CHECK(Error.find("Title") != std::string::npos);
     CHECK_FALSE(
         test::ParseMotionVariant(
-            ParseText(R"({"title": "t", "tuning_patches": [{"domain": "animation"}]})"),
+            ParseText(R"({"Title": "t", "TuningPatches": [{"Domain": "animation"}]})"),
             "no_fields",
             Variant,
             Error
         )
     );
-    CHECK(Error.find("fields") != std::string::npos);
-    CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"title": "t", "graph_patch": []})"), "list", Variant, Error));
-    CHECK(Error.find("graph_patch") != std::string::npos);
+    CHECK(Error.find("Fields") != std::string::npos);
+    CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"Title": "t", "GraphPatch": []})"), "list", Variant, Error));
+    CHECK(Error.find("GraphPatch") != std::string::npos);
 
     CHECK_FALSE(test::ReadMotionVariantFile("scene.json", Error).has_value());
     CHECK(Error.find(".variant.json") != std::string::npos);
@@ -99,13 +99,13 @@ TEST_CASE(
     std::string Error;
     REQUIRE(
         test::ParseMotionVariant(
-            ParseText(R"({"title": "t",
-                      "player_components": {"AnimationGraphPlayer":
-                                                {"graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"},
-                                            "Animator": {"transition_half_life_sec": 0.125},
-                                            "CharacterController": {"turn_speed_deg_per_sec": 123.0}},
-                      "tuning_patches": [{"domain": "animation", "fields": {"lod_half_rate_distance_m": 21.0}}],
-                      "graph_patch": {"blend_weight_half_life_sec": 0.25}})"),
+            ParseText(R"({"Title": "t",
+                      "PlayerComponents": {"AnimationGraphPlayer":
+                                                {"Graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"},
+                                            "Animator": {"TransitionHalfLifeSec": 0.125},
+                                            "CharacterController": {"TurnSpeedDegPerSec": 123.0}},
+                      "TuningPatches": [{"Domain": "animation", "Fields": {"LodHalfRateDistanceM": 21.0}}],
+                      "GraphPatch": {"BlendWeightHalfLifeSec": 0.25}})"),
             "patched",
             Variant,
             Error
@@ -124,14 +124,14 @@ TEST_CASE(
     CHECK(World.GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == 21.0f);
 
     test::MotionVariant BadGraph = Variant;
-    BadGraph.GraphPatch = ParseText(R"({"no_such_field": 1})");
+    BadGraph.GraphPatch = ParseText(R"({"NoSuchField": 1})");
     CHECK_FALSE(test::ApplyMotionVariant(Session.Engine, Session.Player, BadGraph, Error));
-    CHECK(Error.find("graph_patch") != std::string::npos);
+    CHECK(Error.find("GraphPatch") != std::string::npos);
 
     test::MotionVariant BadComponent = Variant;
-    BadComponent.PlayerComponents = ParseText(R"({"Animator": {"no_such_field": 1}})");
+    BadComponent.PlayerComponents = ParseText(R"({"Animator": {"NoSuchField": 1}})");
     CHECK_FALSE(test::ApplyMotionVariant(Session.Engine, Session.Player, BadComponent, Error));
-    CHECK(Error.find("player_components") != std::string::npos);
+    CHECK(Error.find("PlayerComponents") != std::string::npos);
 
     Variant.TuningPatches[0].Domain = "no_such_domain";
     CHECK_FALSE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error));

@@ -1,299 +1,299 @@
 {
-  "schema_version": 1,
-  "title": "start to escape",
-  "fail_if": [
+  "SchemaVersion": 1,
+  "Title": "start to escape",
+  "FailIf": [
     {
-      "tool": "engine_state",
-      "equals": "Caught",
-      "path": "/game_state",
-      "params": {
-        "subsystem": "game"
+      "Tool": "engine_state",
+      "Equals": "Caught",
+      "Path": "/GameState",
+      "Params": {
+        "Subsystem": "game"
       }
     }
   ],
-  "goal": [
+  "Goal": [
     {
-      "tool": "engine_state",
-      "equals": "Escaped",
-      "path": "/game_state",
-      "params": {
-        "subsystem": "game"
+      "Tool": "engine_state",
+      "Equals": "Escaped",
+      "Path": "/GameState",
+      "Params": {
+        "Subsystem": "game"
       }
     }
   ],
-  "steps": [
+  "Steps": [
     {
-      "do": "Step",
-      "duration_sec": 0.1
+      "Do": "Step",
+      "DurationSec": 0.1
     },
     {
-      "do": "Step",
-      "duration_sec": 0.016666666666666666,
-      "press_repeatedly": ["interact"]
+      "Do": "Step",
+      "DurationSec": 0.016666666666666666,
+      "PressRepeatedly": ["interact"]
     },
     {
-      "do": "Step",
-      "duration_sec": 0.016666666666666666
+      "Do": "Step",
+      "DurationSec": 0.016666666666666666
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [0, 0, 7.5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [0, 0, 7.5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [0, 1.2, 6]
+      "Do": "LookAt",
+      "Position": [0, 1.2, 6]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [0, 0, 5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [0, 0, 5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-13, 0, 5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-13, 0, 5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-13, 0, -5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-13, 0, -5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [0, 0, -5.2],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [0, 0, -5.2],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [0, 1.2, -4]
+      "Do": "LookAt",
+      "Position": [0, 1.2, -4]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [0, 0, -2],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [0, 0, -2],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [0, 0.85, -1]
+      "Do": "LookAt",
+      "Position": [0, 0.85, -1]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [0, 0, -5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [0, 0, -5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-9, 0, -5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-9, 0, -5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [-9, 1.2, -6]
+      "Do": "LookAt",
+      "Position": [-9, 1.2, -6]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-9, 0, -7.6],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-9, 0, -7.6],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-12.5, 0, -8],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-12.5, 0, -8],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [-13.8, 0.83, -8]
+      "Do": "LookAt",
+      "Position": [-13.8, 0.83, -8]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-12, 0, -8],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-12, 0, -8],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [-13.25, 0.64, -8]
+      "Do": "LookAt",
+      "Position": [-13.25, 0.64, -8]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "Check",
-      "check": {
-        "tool": "world_query",
-        "at_least": 1,
-        "path": "/entities",
-        "params": {
-          "with_components": ["KeyPickup"]
+      "Do": "Check",
+      "Check": {
+        "Tool": "world_query",
+        "AtLeast": 1,
+        "Path": "/Entities",
+        "Params": {
+          "WithComponents": ["KeyPickup"]
         }
       }
     },
     {
-      "do": "LookAt",
-      "position": [-13.15, 0.75, -8]
+      "Do": "LookAt",
+      "Position": [-13.15, 0.75, -8]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-9, 0, -7.6],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-9, 0, -7.6],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-9, 0, -5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-9, 0, -5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-13, 0, -5],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-13, 0, -5],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-12.9, 0, 0],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-12.9, 0, 0],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [-14, 1.2, 0]
+      "Do": "LookAt",
+      "Position": [-14, 1.2, 0]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-16, 0, 0],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-16, 0, 0],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "MoveTo",
-      "max_sec": 15,
-      "position": [-16, 0, 3],
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-16, 0, 3],
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "do": "LookAt",
-      "position": [-18, 1.2, 3]
+      "Do": "LookAt",
+      "Position": [-18, 1.2, 3]
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "input": {
-        "actions": ["interact"]
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Input": {
+        "Actions": ["interact"]
       }
     },
     {
-      "do": "WaitUntil",
-      "max_sec": 5,
-      "check": {
-        "tool": "engine_state",
-        "equals": "Escaped",
-        "path": "/game_state",
-        "params": {
-          "subsystem": "game"
+      "Do": "WaitUntil",
+      "MaxSec": 5,
+      "Check": {
+        "Tool": "engine_state",
+        "Equals": "Escaped",
+        "Path": "/GameState",
+        "Params": {
+          "Subsystem": "game"
         }
       },
-      "input": {
-        "keys": ["KeyW", "LeftShift"]
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
       }
     }
   ]

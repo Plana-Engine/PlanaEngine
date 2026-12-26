@@ -1,61 +1,61 @@
 {
-  "schema_version": 5,
-  "screen": "editor_report_button",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_report_button",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "height": "20px"
+          "AlignItems": "Center",
+          "FlexDirection": "Row",
+          "Height": "20px"
         }
       }
     },
     {
-      "name": "report_button",
-      "components": {
+      "Name": "report_button",
+      "Components": {
         "Button": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "18px",
-          "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "18px",
+          "JustifyContent": "Center",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.report_button"
+          "Name": "editor.report_button"
         }
       }
     },
     {
-      "name": "button_text",
-      "components": {
+      "Name": "button_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "report_button"
+          "Parent": "report_button"
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.args.text"
+              "From": "item.Label",
+              "To": "Text.Args.text"
             }
           ]
         }

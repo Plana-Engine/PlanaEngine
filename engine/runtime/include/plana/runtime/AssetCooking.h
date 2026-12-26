@@ -49,7 +49,7 @@ public:
         std::string_view Key
     );
 
-    // Reports the image files an .fbx needs beside it: {"found": [paths], "missing": [names]}.
+    // Reports the image files an .fbx needs beside it: {"Found": [paths], "Missing": [names]}.
     [[nodiscard]] static core::Result<CookProcess> StartFbxTextureList(const std::filesystem::path& Fbx);
 
     CookProcess(const CookProcess&) = delete;

@@ -22,15 +22,15 @@ namespace plana::ai {
 core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, std::string_view Path) {
     core::JsonObjectReader Reader(Root, std::string(Path));
     i32 SchemaVersion = 0;
-    Reader.ReadRequired("schema_version", SchemaVersion);
+    Reader.ReadRequired("SchemaVersion", SchemaVersion);
     BehaviorDescription Behavior;
-    Reader.ReadRequired("initial_state", Behavior.InitialState);
-    Reader.ReadArray("transitions", Behavior.Transitions, [](core::JsonObjectReader& Item, BehaviorTransition& Out) {
-        Item.ReadRequired("from", Out.From);
-        Item.ReadRequired("to", Out.To);
-        Item.ReadRequired("when", Out.When);
-        Item.Read("after_sec", Out.AfterSec);
-        Item.Read("event", Out.Event);
+    Reader.ReadRequired("InitialState", Behavior.InitialState);
+    Reader.ReadArray("Transitions", Behavior.Transitions, [](core::JsonObjectReader& Item, BehaviorTransition& Out) {
+        Item.ReadRequired("From", Out.From);
+        Item.ReadRequired("To", Out.To);
+        Item.ReadRequired("When", Out.When);
+        Item.Read("AfterSec", Out.AfterSec);
+        Item.Read("Event", Out.Event);
     });
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
@@ -38,11 +38,11 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
     if (SchemaVersion != BehaviorSchemaVersion) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("{}.schema_version: expected {}", Path, BehaviorSchemaVersion)
+            std::format("{}.SchemaVersion: expected {}", Path, BehaviorSchemaVersion)
         );
     }
     if (Behavior.InitialState.IsEmpty()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{}.initial_state: must name a state", Path));
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{}.InitialState: must name a state", Path));
     }
     const auto IsEntered = [&Behavior](core::StringId State) {
         return State == Behavior.InitialState ||
@@ -53,14 +53,14 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
         if (Transition.From.IsEmpty() || Transition.To.IsEmpty()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("{}.transitions[{}]: from and to must name states", Path, Index)
+                std::format("{}.Transitions[{}]: From and To must name states", Path, Index)
             );
         }
         if (!IsEntered(Transition.From)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "{}.transitions[{}].from: no transition leads to state '{}', and it is not the initial state",
+                    "{}.Transitions[{}].From: no transition leads to state '{}', and it is not the initial state",
                     Path,
                     Index,
                     Transition.From.GetText()
@@ -70,7 +70,7 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
         if (Transition.AfterSec < 0.0f) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("{}.transitions[{}].after_sec: must not be negative", Path, Index)
+                std::format("{}.Transitions[{}].AfterSec: must not be negative", Path, Index)
             );
         }
         const bool Waits =
@@ -79,7 +79,7 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "{}.transitions[{}].after_sec: only NotSeenFor and TimeInState wait, {} holds at once",
+                    "{}.Transitions[{}].AfterSec: only NotSeenFor and TimeInState wait, {} holds at once",
                     Path,
                     Index,
                     core::EnumName(Transition.When)
@@ -89,7 +89,7 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
         if ((Transition.When == BehaviorCondition::Event) == Transition.Event.IsEmpty()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("{}.transitions[{}].event: an Event transition, and only one, names its event", Path, Index)
+                std::format("{}.Transitions[{}].Event: an Event transition, and only one, names its event", Path, Index)
             );
         }
     }
@@ -97,8 +97,8 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
 }
 
 void BehaviorFormat::Inspect(const Document& Behavior, core::Json& Out) {
-    Out["initial_state"] = std::string(Behavior.InitialState.GetText());
-    Out["transitions"] = static_cast<u64>(Behavior.Transitions.size());
+    Out["InitialState"] = std::string(Behavior.InitialState.GetText());
+    Out["Transitions"] = static_cast<u64>(Behavior.Transitions.size());
 }
 
 const core::TypeDescriptor& AiControllerComponent::DescribeType() {

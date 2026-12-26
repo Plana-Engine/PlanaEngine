@@ -47,7 +47,7 @@ namespace {
     std::string Text;
     for (const core::Json& Change : Changes.Elements()) {
         Text += Text.empty() ? "" : ", ";
-        Text += Change.StringOr("what");
+        Text += Change.StringOr("What");
     }
     return Text;
 }
@@ -56,7 +56,7 @@ namespace {
     bool ByPerson = false;
     bool ByAgent = false;
     for (const core::Json& Change : Changes.Elements()) {
-        const std::string By = Change.StringOr("by");
+        const std::string By = Change.StringOr("By");
         ByPerson = ByPerson || By == "person";
         ByAgent = ByAgent || By == "agent";
     }
@@ -95,21 +95,21 @@ void ChangesPanel::Update(bool Shown) {
         State.Note = Listed.error().Message;
         return;
     }
-    for (const core::Json& Entity : (*Listed)["entities"].Elements()) {
+    for (const core::Json& Entity : (*Listed)["Entities"].Elements()) {
         Row Added{
-            .Entity = core::Uuid::Parse(Entity.StringOr("uuid")).value_or(core::Uuid{}),
-            .Name = Entity.StringOr("name"),
+            .Entity = core::Uuid::Parse(Entity.StringOr("Uuid")).value_or(core::Uuid{}),
+            .Name = Entity.StringOr("Name"),
         };
         if (Added.Name.empty()) {
-            Added.Name = Entity.StringOr("uuid");
+            Added.Name = Entity.StringOr("Uuid");
         }
-        const core::Json& Changes = Entity["changes"];
+        const core::Json& Changes = Entity["Changes"];
         State.Rows.push_back(
             EditorReportItem{
                 .Label = Added.Name,
                 .Value = JoinChanges(Changes),
                 .Third = DescribeEditors(Editor, Changes),
-                .Style = Entity["state"] == "changed" ? "editor_body" : "editor_question",
+                .Style = Entity["State"] == "changed" ? "editor_body" : "editor_question",
             }
         );
         Rows.push_back(std::move(Added));
@@ -146,7 +146,7 @@ bool ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
     const usize Asked = Uuids.Size();
     const core::Result<core::Json> Done = Editor.Commands->Invoke(
         Save ? "scene_save" : "scene_discard",
-        core::Json{{"uuids", std::move(Uuids)}},
+        core::Json{{"Uuids", std::move(Uuids)}},
         agent::EditSource::Human()
     );
     if (!Done) {
@@ -157,7 +157,7 @@ bool ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
         return true;
     }
     const usize Changed =
-        Save ? static_cast<usize>((*Done)["edited_entities"].AsU64().value_or(0u)) : (*Done)["discarded_uuids"].Size();
+        Save ? static_cast<usize>((*Done)["EditedEntities"].AsU64().value_or(0u)) : (*Done)["DiscardedUuids"].Size();
     if (Changed > Asked) {
         Name = Editor.Translate("editor.changes.and_more", {{"name", Name}, {"count", Changed - Asked}});
     }

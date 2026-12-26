@@ -27,12 +27,12 @@ core::Json ParseJson(std::string_view Text) {
 }
 
 constexpr std::string_view EngineStyles = R"({
-  "palette": {"white": [1, 1, 1, 1], "dark": [0.1, 0.1, 0.1, 1]},
-  "text_styles": {"body": {"color": "white", "size_pixels": 32}, "title": {"color": "white", "size_pixels": 48}},
-  "panel_styles": {"panel": {"background_color": "dark"}, "outline": {"border_color": "white"}},
-  "button_styles": {"button": {
-    "normal": {"panel": "panel", "text": "body"}, "hovered": {"panel": "outline", "text": "body"},
-    "pressed": {"panel": "outline", "text": "title"}, "disabled": {"panel": "panel", "text": "body"}}}
+  "Palette": {"white": [1, 1, 1, 1], "dark": [0.1, 0.1, 0.1, 1]},
+  "TextStyles": {"body": {"Color": "white", "SizePixels": 32}, "title": {"Color": "white", "SizePixels": 48}},
+  "PanelStyles": {"panel": {"BackgroundColor": "dark"}, "outline": {"BorderColor": "white"}},
+  "ButtonStyles": {"button": {
+    "Normal": {"Panel": "panel", "Text": "body"}, "Hovered": {"Panel": "outline", "Text": "body"},
+    "Pressed": {"Panel": "outline", "Text": "title"}, "Disabled": {"Panel": "panel", "Text": "body"}}}
 })";
 
 struct MapReader {
@@ -51,8 +51,8 @@ struct MapReader {
 TEST_CASE("Style files: palette colors resolve, and the game's names replace the engine's", "[ui][style]") {
     const std::vector<core::Json> Files = {
         ParseJson(EngineStyles),
-        ParseJson(R"({"palette": {"white": [1, 0.9, 0.8, 1]},
-                      "text_styles": {"body": {"color": "dark", "size_pixels": 40}}})"),
+        ParseJson(R"({"Palette": {"white": [1, 0.9, 0.8, 1]},
+                      "TextStyles": {"body": {"Color": "dark", "SizePixels": 40}}})"),
     };
     const core::Result<ui::UiStyles> Styles = test::ReadUiStyles(Files);
     REQUIRE(Styles);
@@ -78,39 +78,39 @@ TEST_CASE("Style files: palette colors resolve, and the game's names replace the
 TEST_CASE("Broken style files are refused with the reason", "[ui][style]") {
     const auto [Text, Reason] = GENERATE(
         std::pair<const char*, const char*>{R"([1])", "one JSON object"},
-        std::pair<const char*, const char*>{R"({"colors": {}})", "unknown key 'colors'"},
-        std::pair<const char*, const char*>{R"({"palette": {"a": [1, 2]}})", "palette 'a'"},
+        std::pair<const char*, const char*>{R"({"Colors": {}})", "unknown key 'Colors'"},
+        std::pair<const char*, const char*>{R"({"Palette": {"a": [1, 2]}})", "palette 'a'"},
         std::pair<const char*, const char*>{
-            R"({"text_styles": {"a": {"size_pixels": 10}}})",
-            "text_styles.a.color: is required"
+            R"({"TextStyles": {"a": {"SizePixels": 10}}})",
+            "TextStyles.a.Color: is required"
         },
         std::pair<const char*, const char*>{
-            R"({"panel_styles": {"a": {"background_color": "red"}}})",
+            R"({"PanelStyles": {"a": {"BackgroundColor": "red"}}})",
             "'red' is not a palette color"
         },
         std::pair<const char*, const char*>{
-            R"({"palette": {"w": [1, 1, 1, 1]}, "text_styles": {"a": {"color": "w", "size": 10}}})",
-            "unknown key 'size'"
+            R"({"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"a": {"Color": "w", "Size": 10}}})",
+            "unknown key 'Size'"
         },
         std::pair<const char*, const char*>{
-            R"({"palette": {"w": [1, 1, 1, 1]}, "text_styles": {"a": {"color": "w", "size_pixels": 0}}})",
+            R"({"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"a": {"Color": "w", "SizePixels": 0}}})",
             "above 0"
         },
         std::pair<const char*, const char*>{
-            R"({"palette": {"w": [1, 1, 1, 1]}, "text_styles": {"a": {"color": "w", "outline_pixels": 2}}})",
-            "goes with an outline_color"
+            R"({"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"a": {"Color": "w", "OutlinePixels": 2}}})",
+            "goes with an OutlineColor"
         },
         std::pair<const char*, const char*>{
-            R"({"palette": {"w": [1, 1, 1, 1]},
-                "text_styles": {"a": {"color": "w", "size_pixels": 14, "outline_color": "w", "outline_pixels": 3}}})",
+            R"({"Palette": {"w": [1, 1, 1, 1]},
+                "TextStyles": {"a": {"Color": "w", "SizePixels": 14, "OutlineColor": "w", "OutlinePixels": 3}}})",
             "at most a seventh"
         },
         std::pair<const char*, const char*>{
-            R"({"palette": {"w": [1, 1, 1, 1]}, "panel_styles": {"a": {"background_end_color": "w"}}})",
-            "goes with a background_color"
+            R"({"Palette": {"w": [1, 1, 1, 1]}, "PanelStyles": {"a": {"BackgroundEndColor": "w"}}})",
+            "goes with a BackgroundColor"
         },
         std::pair<const char*, const char*>{
-            R"({"button_styles": {"b": {"normal": {"panel": "p", "text": "t"}}}})",
+            R"({"ButtonStyles": {"b": {"Normal": {"Panel": "p", "Text": "t"}}}})",
             "'p' is not a panel style"
         }
     );
@@ -125,23 +125,23 @@ TEST_CASE("Broken style files are refused with the reason", "[ui][style]") {
 TEST_CASE("A button style needs a look for every state", "[ui][style]") {
     const std::vector<core::Json> Files = {
         ParseJson(EngineStyles),
-        ParseJson(R"({"button_styles": {"half": {"normal": {"panel": "panel", "text": "body"}}}})"),
+        ParseJson(R"({"ButtonStyles": {"half": {"Normal": {"Panel": "panel", "Text": "body"}}}})"),
     };
     const core::Result<ui::UiStyles> Styles = test::ReadUiStyles(Files);
     REQUIRE_FALSE(Styles);
-    CHECK(Styles.error().Message.find("button_styles.half.hovered") != std::string::npos);
+    CHECK(Styles.error().Message.find("ButtonStyles.half.Hovered") != std::string::npos);
 }
 
 TEST_CASE("A button style's click sound is a sound cue path", "[ui][style]") {
-    constexpr std::string_view Looks = R"("normal": {"panel": "panel", "text": "body"},
-        "hovered": {"panel": "panel", "text": "body"}, "pressed": {"panel": "panel", "text": "body"},
-        "disabled": {"panel": "panel", "text": "body"})";
+    constexpr std::string_view Looks = R"("Normal": {"Panel": "panel", "Text": "body"},
+        "Hovered": {"Panel": "panel", "Text": "body"}, "Pressed": {"Panel": "panel", "Text": "body"},
+        "Disabled": {"Panel": "panel", "Text": "body"})";
     const core::Result<ui::UiStyles> Styles = test::ReadUiStyles(
         std::vector<core::Json>{
             ParseJson(EngineStyles),
             ParseJson(
                 std::format(
-                    R"({{"button_styles": {{"clicky": {{{}, "click_sound": "game://audio/click.soundcue.json"}}}}}})",
+                    R"({{"ButtonStyles": {{"clicky": {{{}, "ClickSound": "game://audio/click.soundcue.json"}}}}}})",
                     Looks
                 )
             ),
@@ -156,14 +156,14 @@ TEST_CASE("A button style's click sound is a sound cue path", "[ui][style]") {
             ParseJson(EngineStyles),
             ParseJson(
                 std::format(
-                    R"({{"button_styles": {{"clicky": {{{}, "click_sound": "game://audio/click.wav"}}}}}})",
+                    R"({{"ButtonStyles": {{"clicky": {{{}, "ClickSound": "game://audio/click.wav"}}}}}})",
                     Looks
                 )
             ),
         }
     );
     REQUIRE_FALSE(Wrong);
-    CHECK(Wrong.error().Message.find("button_styles.clicky.click_sound") != std::string::npos);
+    CHECK(Wrong.error().Message.find("ButtonStyles.clicky.ClickSound") != std::string::npos);
 }
 
 TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]") {
@@ -181,9 +181,9 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
         return Ui.GetWorld().TryGetResource<ui::UiStyles>();
     };
     CHECK(Styles()->FindText("body"_id)->SizePixels == 32.0f);
-    CHECK(Ui.Inspect()["text_styles"].AsU64() == 2u);
+    CHECK(Ui.Inspect()["TextStyles"].AsU64() == 2u);
 
-    (*Files)["game://ui/styles.json"] = R"({"text_styles": {"body": {"color": "white", "size_pixels": 20}}})";
+    (*Files)["game://ui/styles.json"] = R"({"TextStyles": {"body": {"Color": "white", "SizePixels": 20}}})";
     REQUIRE(Ui.LoadStyles());
     CHECK(Styles()->FindText("body"_id)->SizePixels == 20.0f);
 
@@ -192,10 +192,10 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
     CHECK(Styles()->FindText("body"_id)->SizePixels == 20.0f);
 
     (*Files)["game://ui/styles.json"] = "{}";
-    REQUIRE(Ui.LoadScreen("game://ui/hud.ui.json", ParseJson(R"({"schema_version": 5, "screen": "hud", "entities": [
-            {"name": "title", "components": {"Node": {}, "Text": {"key": "hud.title", "style": "title"}}}]})")));
-    (*Files)["engine://ui/default_styles.json"] = R"({"palette": {"w": [1, 1, 1, 1]},
-        "text_styles": {"body": {"color": "w"}}})";
+    REQUIRE(Ui.LoadScreen("game://ui/hud.ui.json", ParseJson(R"({"SchemaVersion": 5, "Screen": "hud", "Entities": [
+            {"Name": "title", "Components": {"Node": {}, "Text": {"Key": "hud.title", "Style": "title"}}}]})")));
+    (*Files)["engine://ui/default_styles.json"] = R"({"Palette": {"w": [1, 1, 1, 1]},
+        "TextStyles": {"body": {"Color": "w"}}})";
     const core::Result<void> Dropped = Ui.LoadStyles();
     REQUIRE_FALSE(Dropped);
     CHECK(Dropped.error().Message.find("'title'") != std::string::npos);
@@ -205,10 +205,10 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
 TEST_CASE("Outlines and gradients of the style files read as written", "[ui][style]") {
     const std::vector<core::Json> Files = {
         ParseJson(EngineStyles),
-        ParseJson(R"({"text_styles": {"loud": {"color": "white", "size_pixels": 42, "outline_color": "dark",
-                                               "outline_pixels": 4}},
-                      "panel_styles": {"fade": {"background_color": "dark", "background_end_color": "white",
-                                                "background_direction": [1, 0]}}})"),
+        ParseJson(R"({"TextStyles": {"loud": {"Color": "white", "SizePixels": 42, "OutlineColor": "dark",
+                                               "OutlinePixels": 4}},
+                      "PanelStyles": {"fade": {"BackgroundColor": "dark", "BackgroundEndColor": "white",
+                                                "BackgroundDirection": [1, 0]}}})"),
     };
     const core::Result<ui::UiStyles> Styles = test::ReadUiStyles(Files);
     REQUIRE(Styles);
@@ -221,7 +221,7 @@ TEST_CASE("Outlines and gradients of the style files read as written", "[ui][sty
 TEST_CASE("A wrong style stops only the screens that use it", "[ui][style]") {
     auto Files = std::make_shared<std::map<std::string, std::string, std::less<>>>();
     (*Files)["engine://ui/default_styles.json"] = EngineStyles;
-    (*Files)["game://ui/styles.json"] = R"({"panel_styles": {"torn": {"background_color": "whte"}}})";
+    (*Files)["game://ui/styles.json"] = R"({"PanelStyles": {"torn": {"BackgroundColor": "whte"}}})";
     ui::UiWorld Ui(ui::UiWorldConfig{.ReadFile = MapReader{.Files = Files}});
     REQUIRE(ui::RegisterUi(Ui));
     const auto Open = [&Ui](std::string_view Name, std::string_view Style) {
@@ -229,8 +229,8 @@ TEST_CASE("A wrong style stops only the screens that use it", "[ui][style]") {
             std::format("game://ui/{}.ui.json", Name),
             ParseJson(
                 std::format(
-                    R"({{"schema_version": 5, "screen": "{0}", "entities": [
-                {{"name": "{0}_box", "components": {{"Node": {{}}, "Panel": {{"style": "{1}"}}}}}}]}})",
+                    R"({{"SchemaVersion": 5, "Screen": "{0}", "Entities": [
+                {{"Name": "{0}_box", "Components": {{"Node": {{}}, "Panel": {{"Style": "{1}"}}}}}}]}})",
                     Name,
                     Style
                 )
@@ -241,7 +241,7 @@ TEST_CASE("A wrong style stops only the screens that use it", "[ui][style]") {
     const core::Result<void> Loaded = Ui.LoadStyles();
     REQUIRE_FALSE(Loaded);
     CHECK(Loaded.error().Message.contains("game://ui/styles.json"));
-    CHECK(Loaded.error().Message.contains("panel_styles.torn.background_color"));
+    CHECK(Loaded.error().Message.contains("PanelStyles.torn.BackgroundColor"));
     CHECK(Loaded.error().Message.contains("whte"));
     CHECK(Open("whole", "panel"));
     const core::Result<void> Torn = Open("torn", "torn");
@@ -249,12 +249,12 @@ TEST_CASE("A wrong style stops only the screens that use it", "[ui][style]") {
     CHECK(Torn.error().Message.contains("game://ui/torn.ui.json"));
     CHECK(Ui.GetOpenScreens().size() == 1u);
 
-    (*Files)["game://ui/styles.json"] = R"({"panel_styles": {"torn": {"background_color": "white"}}})";
+    (*Files)["game://ui/styles.json"] = R"({"PanelStyles": {"torn": {"BackgroundColor": "white"}}})";
     REQUIRE(Ui.LoadStyles());
     CHECK(Open("torn", "torn"));
 
-    (*Files)["game://ui/styles.json"] = R"({"panel_styles": {"torn": {"background_color": "whte"}},
-                                            "text_styles": {"body": {"color": "dark"}}})";
+    (*Files)["game://ui/styles.json"] = R"({"PanelStyles": {"torn": {"BackgroundColor": "whte"}},
+                                            "TextStyles": {"body": {"Color": "dark"}}})";
     CHECK_FALSE(Ui.LoadStyles());
     const auto* Styles = Ui.GetWorld().TryGetResource<ui::UiStyles>();
     CHECK(Styles->FindPanel("torn"_id)->BackgroundColor == core::Vec4{1.0f});
@@ -264,10 +264,10 @@ TEST_CASE("A wrong style stops only the screens that use it", "[ui][style]") {
 TEST_CASE("The Editor and a game each add their own styles and strings to the engine's", "[ui][style]") {
     auto Files = std::make_shared<std::map<std::string, std::string, std::less<>>>();
     (*Files)["engine://ui/default_styles.json"] = EngineStyles;
-    (*Files)["game://ui/styles.json"] = R"({"text_styles": {"body": {"color": "white", "size_pixels": 20}}})";
+    (*Files)["game://ui/styles.json"] = R"({"TextStyles": {"body": {"Color": "white", "SizePixels": 20}}})";
     (*Files)["engine://localization/engine_ko.json"] = R"({"menu.file": "파일"})";
     (*Files)["game://localization/ko.json"] = R"({"menu.file": "게임"})";
-    (*Files)["engine://editor/ui/styles.json"] = R"({"text_styles": {"body": {"color": "white", "size_pixels": 14}}})";
+    (*Files)["engine://editor/ui/styles.json"] = R"({"TextStyles": {"body": {"Color": "white", "SizePixels": 14}}})";
     (*Files)["engine://editor/localization/ko.json"] = R"({"menu.file": "편집"})";
     const auto Check = [&Files](ui::UiPurpose Purpose, f32 BodySizePixels, std::string_view FileMenu) {
         ui::UiWorld Ui(

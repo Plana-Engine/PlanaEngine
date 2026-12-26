@@ -148,7 +148,7 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
     REQUIRE(Engine.StepFrame());
     const core::Result<core::Json> Recording = Engine.BuildInputRecording();
     REQUIRE(Recording);
-    CHECK(core::ToCompactJsonText((*Recording)["start_scene"]).find("Renamed") != std::string::npos);
+    CHECK(core::ToCompactJsonText((*Recording)["StartScene"]).find("Renamed") != std::string::npos);
     Engine.Shutdown();
 }
 
@@ -156,7 +156,7 @@ TEST_CASE("Runtime does not start with a tuning file it cannot read", "[runtime]
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_runtime_bad_tuning");
     std::filesystem::create_directories(Content.Path / "tuning");
-    std::ofstream(Content.Path / "tuning" / "animation.json") << R"({"schema_version": 1, "values": {"no_such": 1}})";
+    std::ofstream(Content.Path / "tuning" / "animation.json") << R"({"SchemaVersion": 1, "Values": {"NoSuch": 1}})";
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-bad-tuning");
     Config.ContentRootDirectory = Content.Path.generic_string();
     runtime::Runtime Engine;
@@ -167,7 +167,7 @@ TEST_CASE("Runtime says where a tuning file in the old config folder belongs", "
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_runtime_old_tuning_folder");
     std::filesystem::create_directories(Content.Path / "config");
-    std::ofstream(Content.Path / "config" / "animation.json") << R"({"schema_version": 1, "values": {}})";
+    std::ofstream(Content.Path / "config" / "animation.json") << R"({"SchemaVersion": 1, "Values": {}})";
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-old-tuning-folder");
     Config.ContentRootDirectory = Content.Path.generic_string();
     runtime::Runtime Engine;

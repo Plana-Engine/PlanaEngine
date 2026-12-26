@@ -717,23 +717,23 @@ core::Json InputActionMap::InspectLastResolved() const {
     core::Json PointerJson;
     if (const std::optional<PointerState>& Pointer = LastResolved.Pointer) {
         PointerJson = core::Json{
-            {"pixels", {Pointer->Pixels.x, Pointer->Pixels.y}},
-            {"ray_origin", {Pointer->RayOrigin.X, Pointer->RayOrigin.Y, Pointer->RayOrigin.Z}},
-            {"ray_direction", {Pointer->RayDirection.x, Pointer->RayDirection.y, Pointer->RayDirection.z}},
-            {"over_ui", Pointer->OverUi},
+            {"Pixels", {Pointer->Pixels.x, Pointer->Pixels.y}},
+            {"RayOrigin", {Pointer->RayOrigin.X, Pointer->RayOrigin.Y, Pointer->RayOrigin.Z}},
+            {"RayDirection", {Pointer->RayDirection.x, Pointer->RayDirection.y, Pointer->RayDirection.z}},
+            {"OverUi", Pointer->OverUi},
         };
     }
     return core::Json{
-        {"active_context", LastResolved.ActiveContext.GetText()},
-        {"ui_overlay_active", LastResolved.UiOverlayActive},
-        {"window_focused", LastResolved.WindowFocused},
-        {"move_vector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
-        {"look_delta", {LastResolved.LookDelta.x, LastResolved.LookDelta.y}},
-        {"actions_down", NamesJson(LastResolved.ActionDown)},
-        {"actions_pressed", NamesJson(LastResolved.ActionPressed)},
-        {"actions_released", NamesJson(LastResolved.ActionReleased)},
-        {"axes", std::move(AxesJson)},
-        {"pointer", std::move(PointerJson)},
+        {"ActiveContext", LastResolved.ActiveContext.GetText()},
+        {"UiOverlayActive", LastResolved.UiOverlayActive},
+        {"WindowFocused", LastResolved.WindowFocused},
+        {"MoveVector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
+        {"LookDelta", {LastResolved.LookDelta.x, LastResolved.LookDelta.y}},
+        {"ActionsDown", NamesJson(LastResolved.ActionDown)},
+        {"ActionsPressed", NamesJson(LastResolved.ActionPressed)},
+        {"ActionsReleased", NamesJson(LastResolved.ActionReleased)},
+        {"Axes", std::move(AxesJson)},
+        {"Pointer", std::move(PointerJson)},
     };
 }
 

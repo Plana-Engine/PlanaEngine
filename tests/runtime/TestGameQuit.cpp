@@ -57,7 +57,7 @@ TEST_CASE("A replay goes past the point where the game asked to quit", "[runtime
     for (u32 Frame = 0; Frame < 100 && Watcher.IsReplayActive(); ++Frame) {
         REQUIRE(Watcher.StepFrame());
     }
-    CHECK(Watcher.InspectReplay()["phase"] == "finished");
+    CHECK(Watcher.InspectReplay()["Phase"] == "finished");
     CHECK_FALSE(Watcher.GetPlatform().ShouldQuit());
     Watcher.Shutdown();
     Engine.Shutdown();

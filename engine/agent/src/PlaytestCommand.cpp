@@ -52,10 +52,10 @@ enum class CheckCompare : u8 {
 };
 
 constexpr std::array<std::pair<std::string_view, CheckCompare>, 4> CompareKeys = {{
-    {"equals", CheckCompare::Equals},
-    {"not_equals", CheckCompare::NotEquals},
-    {"at_least", CheckCompare::AtLeast},
-    {"at_most", CheckCompare::AtMost},
+    {"Equals", CheckCompare::Equals},
+    {"NotEquals", CheckCompare::NotEquals},
+    {"AtLeast", CheckCompare::AtLeast},
+    {"AtMost", CheckCompare::AtMost},
 }};
 
 struct PlaytestCheck {
@@ -90,14 +90,14 @@ struct PlaytestScenario {
 };
 
 void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::vector<EditorCommand>& Tools) {
-    Reader.ReadRequired("tool", Out.Tool);
+    Reader.ReadRequired("Tool", Out.Tool);
     if (!Out.Tool.empty()) {
         const auto Tool = std::ranges::find(Tools, std::string_view(Out.Tool), &EditorCommand::Name);
         if (Tool == Tools.end()) {
-            Reader.Fail("tool", std::format("'{}' is no agent tool", Out.Tool));
+            Reader.Fail("Tool", std::format("'{}' is no agent tool", Out.Tool));
         } else if (Tool->Kind != EditorCommandKind::Query) {
             Reader.Fail(
-                "tool",
+                "Tool",
                 std::format(
                     "'{}' is a {} tool; a check reads with a query tool",
                     Out.Tool,
@@ -106,16 +106,16 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
             );
         }
     }
-    if (const core::Json* Params = Reader.Find("params")) {
+    if (const core::Json* Params = Reader.Find("Params")) {
         if (!Params->IsObject()) {
-            Reader.Fail("params", "must be an object");
+            Reader.Fail("Params", "must be an object");
             return;
         }
         Out.Params = *Params;
     }
-    Reader.Read("path", Out.Path);
+    Reader.Read("Path", Out.Path);
     if (!Out.Path.empty() && Out.Path.front() != '/') {
-        Reader.Fail("path", R"(must be a JSON Pointer starting with '/' ("/game_state", "/entities/0/name"))");
+        Reader.Fail("Path", R"(must be a JSON Pointer starting with '/' ("/GameState", "/Entities/0/Name"))");
         return;
     }
     i32 Found = 0;
@@ -127,50 +127,50 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
         }
     }
     if (Found != 1) {
-        Reader.Fail("equals", "a check needs exactly one of equals, not_equals, at_least, at_most");
+        Reader.Fail("Equals", "a check needs exactly one of equals, NotEquals, AtLeast, AtMost");
     }
     if ((Out.Compare == CheckCompare::AtLeast || Out.Compare == CheckCompare::AtMost) && !Out.Value.IsNumber()) {
-        Reader.Fail("at_least", "at_least and at_most take a number");
+        Reader.Fail("AtLeast", "AtLeast and AtMost take a number");
     }
 }
 
 void ReadHeldInput(core::JsonObjectReader& Reader, PlaytestStep& Out) {
-    if (const core::Json* Input = Reader.Find("input")) {
-        if (!Input->IsObject() || Input->Contains("repeat")) {
-            Reader.Fail("input", "must be one sim_step inputs[] object without 'repeat' (the step sets it)");
+    if (const core::Json* Input = Reader.Find("Input")) {
+        if (!Input->IsObject() || Input->Contains("Repeat")) {
+            Reader.Fail("Input", "must be one sim_step Inputs[] object without 'Repeat' (the step sets it)");
             return;
         }
         Out.Input = *Input;
     }
-    Reader.Read("press_repeatedly", Out.PressRepeatedly);
+    Reader.Read("PressRepeatedly", Out.PressRepeatedly);
 }
 
 void ReadTarget(core::JsonObjectReader& Reader, PlaytestStep& Out) {
-    Reader.Read("position", Out.Position);
-    Reader.Read("entity", Out.Entity);
+    Reader.Read("Position", Out.Position);
+    Reader.Read("Entity", Out.Entity);
     if (Out.Position.has_value() == !Out.Entity.empty()) {
-        Reader.Fail("position", "give either position [x, y, z] or entity (a Name)");
+        Reader.Fail("Position", "give either Position [x, y, z] or Entity (a Name)");
     }
 }
 
 void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vector<EditorCommand>& Tools) {
-    Reader.ReadRequired("do", Out.Do);
-    Reader.Read("label", Out.Label);
+    Reader.ReadRequired("Do", Out.Do);
+    Reader.Read("Label", Out.Label);
     const auto ReadCondition = [&] {
-        Reader.ReadRequiredObject("check", [&](core::JsonObjectReader& Check) {
+        Reader.ReadRequiredObject("Check", [&](core::JsonObjectReader& Check) {
             ReadCheck(Check, Out.Condition, Tools);
         });
     };
     switch (Out.Do) {
         case PlaytestAction::Step:
-            Reader.ReadRequired("duration_sec", Out.DurationSec);
+            Reader.ReadRequired("DurationSec", Out.DurationSec);
             ReadHeldInput(Reader, Out);
             break;
         case PlaytestAction::MoveTo:
             ReadTarget(Reader, Out);
             ReadHeldInput(Reader, Out);
-            Reader.Read("within_m", Out.WithinM);
-            Reader.Read("max_sec", Out.MaxSec);
+            Reader.Read("WithinM", Out.WithinM);
+            Reader.Read("MaxSec", Out.MaxSec);
             break;
         case PlaytestAction::LookAt:
             ReadTarget(Reader, Out);
@@ -178,23 +178,23 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
         case PlaytestAction::WaitUntil:
             ReadCondition();
             ReadHeldInput(Reader, Out);
-            Reader.Read("max_sec", Out.MaxSec);
+            Reader.Read("MaxSec", Out.MaxSec);
             break;
         case PlaytestAction::Check:
             ReadCondition();
             break;
         case PlaytestAction::Call:
-            Reader.ReadRequired("tool", Out.Tool);
-            if (const core::Json* Params = Reader.Find("params")) {
+            Reader.ReadRequired("Tool", Out.Tool);
+            if (const core::Json* Params = Reader.Find("Params")) {
                 Out.Params = *Params;
             }
             if (Out.Tool == "playtest_run") {
-                Reader.Fail("tool", "a scenario cannot run another scenario");
+                Reader.Fail("Tool", "a scenario cannot run another scenario");
             }
             break;
     }
     if (Out.DurationSec < 0.0 || Out.MaxSec <= 0.0 || Out.WithinM <= 0.0f) {
-        Reader.Fail("duration_sec", "times and distances must be positive");
+        Reader.Fail("DurationSec", "times and distances must be positive");
     }
 }
 
@@ -209,21 +209,21 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
     const auto ReadCheckWithTools = [&Tools](core::JsonObjectReader& Check, PlaytestCheck& Out) {
         ReadCheck(Check, Out, Tools);
     };
-    Reader.ReadRequired("schema_version", SchemaVersion);
-    Reader.ReadRequired("title", Scenario.Title);
-    Reader.Read("scene", Scenario.Scene);
-    Reader.ReadArray("fail_if", Scenario.FailIf, ReadCheckWithTools);
-    Reader.ReadArray("steps", Scenario.Steps, [&Tools](core::JsonObjectReader& Step, PlaytestStep& Out) {
+    Reader.ReadRequired("SchemaVersion", SchemaVersion);
+    Reader.ReadRequired("Title", Scenario.Title);
+    Reader.Read("Scene", Scenario.Scene);
+    Reader.ReadArray("FailIf", Scenario.FailIf, ReadCheckWithTools);
+    Reader.ReadArray("Steps", Scenario.Steps, [&Tools](core::JsonObjectReader& Step, PlaytestStep& Out) {
         ReadStep(Step, Out, Tools);
     });
-    Reader.ReadArray("goal", Scenario.Goal, ReadCheckWithTools);
+    Reader.ReadArray("Goal", Scenario.Goal, ReadCheckWithTools);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
     if (SchemaVersion != PlaytestSchemaVersion) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("{}: schema_version {} is not {}", Path, SchemaVersion, PlaytestSchemaVersion)
+            std::format("{}: SchemaVersion {} is not {}", Path, SchemaVersion, PlaytestSchemaVersion)
         );
     }
     if (Scenario.Steps.empty() || Scenario.Goal.empty()) {
@@ -267,8 +267,8 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
 }
 
 [[nodiscard]] core::Json BuildFrameBudgetJson(const core::Json& Performance, f64 FrameSec) {
-    const core::Json* const Wall = Performance.Find("frame_wall_time_ms");
-    const core::Json* const Ticks = Performance.Find("ticks");
+    const core::Json* const Wall = Performance.Find("FrameWallTimeMs");
+    const core::Json* const Ticks = Performance.Find("Ticks");
     const auto ReadNumber = [](const core::Json* Object, std::string_view Key) {
         const core::Json* const Found = Object != nullptr ? Object->Find(Key) : nullptr;
         return Found != nullptr ? Found->AsF64().value_or(0.0) : 0.0;
@@ -278,18 +278,18 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
         return Found != nullptr ? Found->AsU64().value_or(0u) : 0u;
     };
     return core::Json{
-        {"target_frame_ms", FrameSec * 1000.0},
-        {"long_frame_threshold_ms", ReadNumber(Wall, "long_frame_threshold_ms")},
-        {"timed_frames", ReadCount(Wall, "timed_frames")},
-        {"long_frames", ReadCount(Wall, "long_frames")},
-        {"average_frame_ms", ReadNumber(Wall, "avg_ms")},
-        {"p95_frame_ms", ReadNumber(Wall, "recent_p95_ms")},
-        {"p99_frame_ms", ReadNumber(Wall, "recent_p99_ms")},
-        {"max_frame_ms", ReadNumber(Wall, "max_ms")},
-        {"tick_budget_ms", ReadNumber(Ticks, "tick_budget_ms")},
-        {"average_tick_ms", ReadNumber(Ticks, "avg_tick_ms")},
-        {"max_tick_ms", ReadNumber(Ticks, "max_tick_ms")},
-        {"dropped_sim_time_sec", ReadNumber(Ticks, "dropped_sim_time_sec")},
+        {"TargetFrameMs", FrameSec * 1000.0},
+        {"LongFrameThresholdMs", ReadNumber(Wall, "LongFrameThresholdMs")},
+        {"TimedFrames", ReadCount(Wall, "TimedFrames")},
+        {"LongFrames", ReadCount(Wall, "LongFrames")},
+        {"AverageFrameMs", ReadNumber(Wall, "AvgMs")},
+        {"P95FrameMs", ReadNumber(Wall, "RecentP95Ms")},
+        {"P99FrameMs", ReadNumber(Wall, "RecentP99Ms")},
+        {"MaxFrameMs", ReadNumber(Wall, "MaxMs")},
+        {"TickBudgetMs", ReadNumber(Ticks, "TickBudgetMs")},
+        {"AverageTickMs", ReadNumber(Ticks, "AvgTickMs")},
+        {"MaxTickMs", ReadNumber(Ticks, "MaxTickMs")},
+        {"DroppedSimTimeSec", ReadNumber(Ticks, "DroppedSimTimeSec")},
     };
 }
 
@@ -309,37 +309,37 @@ public:
         core::Json Steps = core::Json::MakeArray();
         core::Json Failure;
         if (const core::Result<void> Prepared = PrepareScene(Scenario, ReloadScene); !Prepared) {
-            Failure = core::Json{{"step", 0u}, {"reason", Prepared.error().Message}};
+            Failure = core::Json{{"Step", 0u}, {"Reason", Prepared.error().Message}};
         }
         for (usize Index = 0; Index < Scenario.Steps.size() && Failure.IsNull(); ++Index) {
             core::Json Entry = RunAndReportStep(Index, Scenario.Steps[Index]);
-            if (const core::Json* const Reason = Entry.Find("reason")) {
-                Failure = core::Json{{"step", Index}, {"reason", *Reason}};
+            if (const core::Json* const Reason = Entry.Find("Reason")) {
+                Failure = core::Json{{"Step", Index}, {"Reason", *Reason}};
             }
             Steps.PushBack(std::move(Entry));
         }
         bool GoalMet = true;
         core::Json Goal = CheckGoal(Scenario.Goal, GoalMet);
         if (Failure.IsNull() && !GoalMet) {
-            Failure = core::Json{{"reason", "the steps ran but the goal was not reached"}};
+            Failure = core::Json{{"Reason", "the steps ran but the goal was not reached"}};
         }
 
         core::Json Report{
-            {"title", Scenario.Title},
-            {"passed", Failure.IsNull()},
-            {"frames", FramesRun},
-            {"sim_sec", static_cast<f64>(TicksRun) * TickSec},
-            {"wall_sec", std::chrono::duration<f64>(std::chrono::steady_clock::now() - WallStart).count()},
-            {"alive_entities", Engine.GetWorld().GetAliveEntityCount()},
-            {"steps", std::move(Steps)},
-            {"goal", std::move(Goal)},
+            {"Title", Scenario.Title},
+            {"Passed", Failure.IsNull()},
+            {"Frames", FramesRun},
+            {"SimSec", static_cast<f64>(TicksRun) * TickSec},
+            {"WallSec", std::chrono::duration<f64>(std::chrono::steady_clock::now() - WallStart).count()},
+            {"AliveEntities", Engine.GetWorld().GetAliveEntityCount()},
+            {"Steps", std::move(Steps)},
+            {"Goal", std::move(Goal)},
         };
         if (!Failure.IsNull()) {
-            Report["failure"] = std::move(Failure);
+            Report["Failure"] = std::move(Failure);
         }
         if (core::Result<core::Json> Performance = Call("perf_inspect", core::Json::MakeObject())) {
-            Report["frame_budget"] = BuildFrameBudgetJson(*Performance, Engine.GetConfig().GetDeterministicFrameSec());
-            Report["performance"] = std::move(*Performance);
+            Report["FrameBudget"] = BuildFrameBudgetJson(*Performance, Engine.GetConfig().GetDeterministicFrameSec());
+            Report["Performance"] = std::move(*Performance);
         }
         return Report;
     }
@@ -361,10 +361,10 @@ public:
 
         for (u32 RunIndex = 0; RunIndex < RequestedRuns; ++RunIndex) {
             LastReport = PlayOnce(Scenario, StartScene);
-            const bool RunPassed = LastReport["passed"].AsBool().value_or(false);
-            const u64 RunFrames = LastReport["frames"].AsU64().value_or(0u);
-            const f64 RunSimSec = LastReport["sim_sec"].AsF64().value_or(0.0);
-            const f64 RunWallSec = LastReport["wall_sec"].AsF64().value_or(0.0);
+            const bool RunPassed = LastReport["Passed"].AsBool().value_or(false);
+            const u64 RunFrames = LastReport["Frames"].AsU64().value_or(0u);
+            const f64 RunSimSec = LastReport["SimSec"].AsF64().value_or(0.0);
+            const f64 RunWallSec = LastReport["WallSec"].AsF64().value_or(0.0);
             FinalEntities = Engine.GetWorld().GetAliveEntityCount();
             TotalFrames += RunFrames;
             TotalTicks += TicksRun;
@@ -374,15 +374,15 @@ public:
                 EntityCountStable = false;
             }
             core::Json Summary{
-                {"run", RunIndex + 1u},
-                {"passed", RunPassed},
-                {"frames", RunFrames},
-                {"sim_sec", RunSimSec},
-                {"wall_sec", RunWallSec},
-                {"alive_entities", FinalEntities},
+                {"Run", RunIndex + 1u},
+                {"Passed", RunPassed},
+                {"Frames", RunFrames},
+                {"SimSec", RunSimSec},
+                {"WallSec", RunWallSec},
+                {"AliveEntities", FinalEntities},
             };
-            if (const core::Json* const Failure = LastReport.Find("failure")) {
-                Summary["failure"] = *Failure;
+            if (const core::Json* const Failure = LastReport.Find("Failure")) {
+                Summary["Failure"] = *Failure;
             }
             RunsArray.PushBack(std::move(Summary));
             if (!RunPassed) {
@@ -392,28 +392,28 @@ public:
         }
 
         const bool AllPassed = PassedRuns == RequestedRuns && EntityCountStable;
-        LastReport["passed"] = AllPassed;
-        LastReport["frames"] = TotalFrames;
-        LastReport["sim_sec"] = static_cast<f64>(TotalTicks) * TickSec;
-        LastReport["wall_sec"] = std::chrono::duration<f64>(std::chrono::steady_clock::now() - SoakStart).count();
-        if (!EntityCountStable && !LastReport.Contains("failure")) {
-            LastReport["failure"] = core::Json{
-                {"reason",
+        LastReport["Passed"] = AllPassed;
+        LastReport["Frames"] = TotalFrames;
+        LastReport["SimSec"] = static_cast<f64>(TotalTicks) * TickSec;
+        LastReport["WallSec"] = std::chrono::duration<f64>(std::chrono::steady_clock::now() - SoakStart).count();
+        if (!EntityCountStable && !LastReport.Contains("Failure")) {
+            LastReport["Failure"] = core::Json{
+                {"Reason",
                  std::format(
-                     "soak alive_entities drifted from {} after run 1 to {}",
+                     "soak AliveEntities drifted from {} after run 1 to {}",
                      BaselineEntities.value_or(0u),
                      FinalEntities
                  )},
             };
         }
-        LastReport["soak"] = core::Json{
-            {"runs_requested", RequestedRuns},
-            {"runs_completed", RunsArray.Size()},
-            {"runs_passed", PassedRuns},
-            {"entity_count_stable", EntityCountStable},
-            {"baseline_alive_entities", BaselineEntities.value_or(0u)},
-            {"final_alive_entities", FinalEntities},
-            {"runs", std::move(RunsArray)},
+        LastReport["Soak"] = core::Json{
+            {"RunsRequested", RequestedRuns},
+            {"RunsCompleted", RunsArray.Size()},
+            {"RunsPassed", PassedRuns},
+            {"EntityCountStable", EntityCountStable},
+            {"BaselineAliveEntities", BaselineEntities.value_or(0u)},
+            {"FinalAliveEntities", FinalEntities},
+            {"Runs", std::move(RunsArray)},
         };
         return LastReport;
     }
@@ -425,7 +425,7 @@ private:
         if (Scene.empty()) {
             return {};
         }
-        if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", Scene}}); !Loaded) {
+        if (core::Result<core::Json> Loaded = Call("scene_load", {{"Path", Scene}}); !Loaded) {
             return core::Fail(std::move(Loaded).error());
         }
         return ReloadScene.empty() ? core::Result<void>{} : ReturnToInitialGameState();
@@ -433,23 +433,23 @@ private:
 
     // A scene load keeps the game state the last run ended in.
     [[nodiscard]] core::Result<void> ReturnToInitialGameState() {
-        const core::Result<core::Json> Game = Call("engine_state", {{"subsystem", "game"}});
+        const core::Result<core::Json> Game = Call("engine_state", {{"Subsystem", "game"}});
         if (!Game) {
             return {};
         }
-        const std::string Initial = Game->StringOr("initial_game_state");
-        const std::string Current = Game->StringOr("game_state");
+        const std::string Initial = Game->StringOr("InitialGameState");
+        const std::string Current = Game->StringOr("GameState");
         if (Initial.empty() || Current.empty() || Current == Initial) {
             return {};
         }
-        const core::Json Request{{"type", "GameStateChangeRequest"}, {"fields", {{"next", Initial}}}};
+        const core::Json Request{{"Type", "GameStateChangeRequest"}, {"Fields", {{"Next", Initial}}}};
         if (core::Result<core::Json> Sent = Call("world_send_request", Request); !Sent) {
             return core::Fail(std::move(Sent).error().WithContext("GameStateChangeRequest"));
         }
         return {};
     }
 
-    // The report holds "reason" only when the step failed.
+    // The report holds "Reason" only when the step failed.
     [[nodiscard]] core::Json RunAndReportStep(usize Index, const PlaytestStep& Step) {
         const u64 TicksBefore = TicksRun;
         core::Result<void> Done = RunStep(Step);
@@ -457,16 +457,16 @@ private:
             Done = CheckFailIf();
         }
         core::Json Entry{
-            {"step", Index},
-            {"do", std::string(core::EnumName(Step.Do))},
-            {"ok", Done.has_value()},
-            {"sim_sec", static_cast<f64>(TicksRun - TicksBefore) * TickSec},
+            {"Step", Index},
+            {"Do", std::string(core::EnumName(Step.Do))},
+            {"Ok", Done.has_value()},
+            {"SimSec", static_cast<f64>(TicksRun - TicksBefore) * TickSec},
         };
         if (!Step.Label.empty()) {
-            Entry["label"] = Step.Label;
+            Entry["Label"] = Step.Label;
         }
         if (!Done) {
-            Entry["reason"] = Done.error().Message;
+            Entry["Reason"] = Done.error().Message;
         }
         return Entry;
     }
@@ -480,14 +480,14 @@ private:
             const bool Ok = Met.value_or(false);
             OutAllMet = OutAllMet && Ok;
             core::Json Entry{
-                {"tool", Check.Tool},
-                {"path", Check.Path},
+                {"Tool", Check.Tool},
+                {"Path", Check.Path},
                 {CompareName(Check.Compare), Check.Value},
-                {"actual", std::move(Actual)},
-                {"ok", Ok},
+                {"Actual", std::move(Actual)},
+                {"Ok", Ok},
             };
             if (!Met) {
-                Entry["reason"] = Met.error().Message;
+                Entry["Reason"] = Met.error().Message;
             }
             Goal.PushBack(std::move(Entry));
         }
@@ -511,11 +511,11 @@ private:
         const u64 EndTick = TicksRun + Ticks;
         for (const core::Json* Input = &First; TicksRun < EndTick; Input = &Rest) {
             const core::Result<core::Json> Stepped =
-                Call("sim_step", {{"frames", 1}, {"inputs", core::Json::MakeArray({*Input})}});
+                Call("sim_step", {{"Frames", 1}, {"Inputs", core::Json::MakeArray({*Input})}});
             if (!Stepped) {
                 return core::Fail(Stepped.error());
             }
-            if ((*Stepped)["frames_executed"] == 0u) {
+            if ((*Stepped)["FramesExecuted"] == 0u) {
                 return core::Fail(core::ErrorCode::Refused, "the engine is closing");
             }
             ++FramesRun;
@@ -527,7 +527,7 @@ private:
     [[nodiscard]] static core::Json PressFrame(const PlaytestStep& Step) {
         core::Json Frame = Step.Input;
         for (const std::string& Action : Step.PressRepeatedly) {
-            Frame["actions"].PushBack(Action);
+            Frame["Actions"].PushBack(Action);
         }
         return Frame;
     }
@@ -596,7 +596,7 @@ private:
                 return core::Fail(
                     core::ErrorCode::Refused,
                     std::format(
-                        "fail_if[{}] is true ({} {} is {})",
+                        "FailIf[{}] is true ({} {} is {})",
                         Index,
                         Check.Tool,
                         Check.Path,
@@ -613,7 +613,7 @@ private:
         if (!Found) {
             return core::Fail(std::move(Found).error());
         }
-        const core::Json& Entities = (*Found)["entities"];
+        const core::Json& Entities = (*Found)["Entities"];
         if (Entities.Size() != 1u) {
             return core::Fail(
                 core::ErrorCode::NotFound,
@@ -645,45 +645,45 @@ private:
     };
 
     [[nodiscard]] core::Result<PlayerView> ReadPlayerView() {
-        core::Result<core::Json> Player = QueryOne({{"with_components", {"Player"}}}, "the player");
+        core::Result<core::Json> Player = QueryOne({{"WithComponents", {"Player"}}}, "the player");
         if (!Player) {
             return core::Fail(std::move(Player).error());
         }
         PlayerView View;
-        View.CharacterUuid = (*Player)["components"]["Player"]["controlled"].StringOr("uuid");
+        View.CharacterUuid = (*Player)["Components"]["Player"]["Controlled"].StringOr("Uuid");
         if (View.CharacterUuid.empty()) {
             return core::Fail(core::ErrorCode::NotFound, "the player controls no character");
         }
-        core::Result<core::Json> Character = QueryOne({{"uuid", View.CharacterUuid}}, "the player's character");
+        core::Result<core::Json> Character = QueryOne({{"Uuid", View.CharacterUuid}}, "the player's character");
         if (!Character) {
             return core::Fail(std::move(Character).error());
         }
-        const std::optional<core::Vec3> Feet = ReadVec3((*Character)["components"]["Transform"]["position"]);
+        const std::optional<core::Vec3> Feet = ReadVec3((*Character)["Components"]["Transform"]["Position"]);
         if (!Feet) {
             return core::Fail(core::ErrorCode::NotFound, "the player's character has no Transform position");
         }
         View.Feet = *Feet;
         for (const char* Rig : {"FirstPersonCamera", "ThirdPersonCamera"}) {
-            core::Result<core::Json> Rigs = Call("world_query", {{"with_components", {Rig, "GlobalTransform"}}});
+            core::Result<core::Json> Rigs = Call("world_query", {{"WithComponents", {Rig, "GlobalTransform"}}});
             if (!Rigs) {
                 return core::Fail(std::move(Rigs).error());
             }
-            for (const core::Json& Camera : (*Rigs)["entities"].Elements()) {
-                const core::Json& Fields = Camera["components"][Rig];
-                const core::Json& Followed = Camera["components"][std::string(Rig) + "Runtime"];
-                if (Followed["followed"].StringOr("uuid") != View.CharacterUuid ||
-                    Fields["enabled"].AsBool() == false) {
+            for (const core::Json& Camera : (*Rigs)["Entities"].Elements()) {
+                const core::Json& Fields = Camera["Components"][Rig];
+                const core::Json& Followed = Camera["Components"][std::string(Rig) + "Runtime"];
+                if (Followed["Followed"].StringOr("Uuid") != View.CharacterUuid ||
+                    Fields["Enabled"].AsBool() == false) {
                     continue;
                 }
-                const core::Json& Global = Camera["components"]["GlobalTransform"];
-                const std::optional<core::Vec3> Eye = ReadVec3(Global["position"]);
-                const core::Result<core::Quat> Turn = core::FieldCodec<core::Quat>::FromJson(Global["rotation"]);
+                const core::Json& Global = Camera["Components"]["GlobalTransform"];
+                const std::optional<core::Vec3> Eye = ReadVec3(Global["Position"]);
+                const core::Result<core::Quat> Turn = core::FieldCodec<core::Quat>::FromJson(Global["Rotation"]);
                 if (!Eye || !Turn) {
                     return core::Fail(core::ErrorCode::NotFound, "the player camera has no GlobalTransform");
                 }
                 View.Eye = *Eye;
                 View.Forward = *Turn * core::Axis::Forward;
-                View.SensitivityDegPerUnit = Fields["look_sensitivity_deg_per_unit"].AsF32().value_or(0.0f);
+                View.SensitivityDegPerUnit = Fields["LookSensitivityDegPerUnit"].AsF32().value_or(0.0f);
                 if (View.SensitivityDegPerUnit <= 0.0f) {
                     return core::Fail(core::ErrorCode::InvalidData, "the player camera rig turns by 0 per look unit");
                 }
@@ -700,14 +700,14 @@ private:
         if (Step.Position.has_value()) {
             return *Step.Position;
         }
-        core::Result<core::Json> Entity = QueryOne({{"name", Step.Entity}}, Step.Entity);
+        core::Result<core::Json> Entity = QueryOne({{"Name", Step.Entity}}, Step.Entity);
         if (!Entity) {
             return core::Fail(std::move(Entity).error());
         }
-        const core::Json& Components = (*Entity)["components"];
+        const core::Json& Components = (*Entity)["Components"];
         const std::optional<core::Vec3> At = ReadVec3(
-            Components.Contains("GlobalTransform") ? Components["GlobalTransform"]["position"]
-                                                   : Components["Transform"]["position"]
+            Components.Contains("GlobalTransform") ? Components["GlobalTransform"]["Position"]
+                                                   : Components["Transform"]["Position"]
         );
         if (!At) {
             return core::Fail(core::ErrorCode::NotFound, std::format("'{}' has no position", Step.Entity));
@@ -735,7 +735,7 @@ private:
         if (!View) {
             return core::Fail(std::move(View).error());
         }
-        return Advance(1u, {{"look_delta", LookToward(*View, Point - View->Eye, false)}}, core::Json::MakeObject());
+        return Advance(1u, {{"LookDelta", LookToward(*View, Point - View->Eye, false)}}, core::Json::MakeObject());
     }
 
     [[nodiscard]] core::Result<void> MoveTo(const PlaytestStep& Step) {
@@ -751,7 +751,7 @@ private:
                 const core::Vec3 Toward{Target->x - View->Feet.x, 0.0f, Target->z - View->Feet.z};
                 LastDistanceM = glm::length(Toward);
                 LastFeet = View->Feet;
-                InOutFirstFrame["look_delta"] = LookToward(*View, Toward, true);
+                InOutFirstFrame["LookDelta"] = LookToward(*View, Toward, true);
                 return LastDistanceM <= Step.WithinM;
             });
         if (!Arrived) {
@@ -875,7 +875,7 @@ core::Result<core::Json> HandlePlaytestRun(EditorCommandRegistry& Commands, cons
     if (!Path.ends_with(core::PlaytestFileSuffix)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("'path' must end in {} (got '{}')", core::PlaytestFileSuffix, Path)
+            std::format("'Path' must end in {} (got '{}')", core::PlaytestFileSuffix, Path)
         );
     }
     core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
@@ -893,11 +893,11 @@ core::Result<core::Json> HandlePlaytestRun(EditorCommandRegistry& Commands, cons
     if (Params.Runs > 1u && Scenario->Scene.empty() && TargetRuntime.GetLoadedScenePath().empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between runs"
+            "playtest_run with Runs > 1 needs a loaded scene or a scenario 'Scene' to reload between runs"
         );
     }
     core::Json Report = PlaytestRun(Commands, Commands.GetRunningSource()).Play(*Scenario, Params.Runs);
-    Report["scenario"] = Path;
+    Report["Scenario"] = Path;
     return Report;
 }
 
@@ -928,11 +928,11 @@ std::vector<EditorCommand> ListPlaytestCommands(const world::World&) {
             "playtest_run",
             "Play a .playtest.json scenario inside this call and return its report: the steps "
             "(Step, MoveTo, LookAt, WaitUntil, Check, Call) play through sim_step input and the "
-            "other agent tools as an agent would, fail_if checks end the run early, and 'passed' says "
+            "other agent tools as an agent would, FailIf checks end the run early, and 'Passed' says "
             "whether every goal check held at the end. The report also has each step's result, the "
-            "simulated and wall seconds (sim_sec, wall_sec), frame_budget and perf_inspect. Pass 'runs' > 1 to "
-            "soak-test consecutive runs in one process (reloads the scene on each run and checks alive_entities "
-            "stability). 'path' is a logical path such as 'game://playtests/<name>.playtest.json'"
+            "simulated and wall seconds (SimSec, WallSec), FrameBudget and perf_inspect. Pass 'Runs' > 1 to "
+            "soak-test consecutive runs in one process (reloads the scene on each run and checks AliveEntities "
+            "stability). 'Path' is a logical path such as 'game://playtests/<name>.playtest.json'"
         ),
     };
 }

@@ -200,8 +200,8 @@ const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
 
 core::Json ShaderLoader::Inspect() const {
     return core::Json{
-        {"source", "slang"},
-        {"compiler", Impl->Compiler.Inspect()},
+        {"Source", "slang"},
+        {"Compiler", Impl->Compiler.Inspect()},
     };
 }
 

@@ -137,8 +137,8 @@ def write_detail_normal(path, size=256):
 
 def write_cook_sidecar():
     sidecar = {
-        "materials": [
-            {"name": "Pbr_WetTile", "detail_normal": DETAIL_NORMAL_FILE, "detail_uv_scale": 1.0},
+        "Materials": [
+            {"Name": "Pbr_WetTile", "DetailNormal": DETAIL_NORMAL_FILE, "DetailUvScale": 1.0},
         ]
     }
     write_canonical(os.path.join(MODEL_DIRECTORY, f"{MODEL_NAME}.gltf.cook.json"), sidecar)

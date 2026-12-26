@@ -113,7 +113,7 @@ void EditorSession::ImplState::MakePrefabOfSelected() {
         return;
     }
     const core::Uuid Id = World.GetUuid(Editor.Selection.GetActive());
-    const core::Json Params{{"uuid", Id.ToString()}, {"path", Dialog.Text}};
+    const core::Json Params{{"Uuid", Id.ToString()}, {"Path", Dialog.Text}};
     if (const core::Result<core::Json> Made = Editor.InvokeAsPerson("prefab_create", Params); !Made) {
         Dialog.Error = Made.error().Message;
         Dialog.Kind = EditorDialog::MakePrefab;
@@ -141,7 +141,7 @@ void EditorSession::ImplState::OpenVariantDialog() {
 }
 
 void EditorSession::ImplState::MakePrefabVariant() {
-    const core::Json Params{{"base", VariantBase}, {"path", Dialog.Text}};
+    const core::Json Params{{"Base", VariantBase}, {"Path", Dialog.Text}};
     if (const core::Result<core::Json> Made = Editor.InvokeAsPerson("prefab_create_variant", Params); !Made) {
         Dialog.Error = Made.error().Message;
         Dialog.Kind = EditorDialog::MakePrefabVariant;
@@ -220,10 +220,10 @@ void EditorSession::ImplState::RecoverLeftoverEdits() {
     }
     ShowOpenedScene(Editor.RuntimePtr->GetLoadedScenePath());
     Editor.StatusBanner = Editor.Translate("editor.status.restored");
-    if (const usize Skipped = (*Recovered)["skipped_edit_entities"].Size(); Skipped > 0u) {
+    if (const usize Skipped = (*Recovered)["SkippedEditEntities"].Size(); Skipped > 0u) {
         Editor.StatusBanner += "; " + Editor.Translate("editor.status.restore_skipped", {{"count", Skipped}});
     }
-    for (const core::Json& Problem : (*Recovered)["problems"].Elements()) {
+    for (const core::Json& Problem : (*Recovered)["Problems"].Elements()) {
         Editor.StatusBanner += std::format("; {}", *Problem.AsString());
     }
 }
@@ -244,7 +244,7 @@ void EditorSession::ImplState::ListUnsaved(EditorDialogResource& State) const {
         }
         for (const auto& [Id, Recorded] : Edits | std::views::take(ShownEntities)) {
             const auto* const Name = World.TryGet<world::NameComponent>(World.FindEntityByUuid(Id));
-            std::string Label = Name != nullptr ? Name->Name : Recorded.Header.StringOr("name");
+            std::string Label = Name != nullptr ? Name->Name : Recorded.Header.StringOr("Name");
             Label = Label.empty() ? Id.ToString() : std::move(Label);
             Line(Editor.Translate(
                 Recorded.Spawned         ? "editor.dialog.unsaved_new"
@@ -322,14 +322,14 @@ void EditorSession::ImplState::UpdateImports() {
         const std::string Source = ImportQueue.front();
         const core::Result<core::Json> Imported = Editor.Commands->Invoke(
             "asset_import",
-            {{"source_path", Source}, {"target", Dialog.Text}},
+            {{"SourcePath", Source}, {"Target", Dialog.Text}},
             agent::EditSource::Human()
         );
         if (!Imported) {
             Dialog.Error = Imported.error().Message;
             return;
         }
-        const core::Json* const Prefab = Imported->Find("prefab");
+        const core::Json* const Prefab = Imported->Find("Prefab");
         const std::string* const PrefabText = Prefab != nullptr ? Prefab->AsString() : nullptr;
         Editor.StatusBanner = PrefabText != nullptr
             ? Editor.Translate("editor.status.imported_prefab", {{"path", Dialog.Text}, {"prefab", *PrefabText}})
@@ -606,7 +606,7 @@ void EditorSession::ImplState::ConfirmDialog() {
                 Editor.EditComponent(
                     Editor.RuntimePtr->GetWorld().GetUuid(Editor.Selection.GetActive()),
                     world::NameComponent::DescribeType().Name,
-                    {{"name", Dialog.Text}}
+                    {{"Name", Dialog.Text}}
                 );
             }
             break;
@@ -656,12 +656,12 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Unsaved) {
         Dialog.Kind = EditorDialog::None;
         for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
-            Editor.RunAsPerson("particle_reset", {{"path", Path}});
+            Editor.RunAsPerson("particle_reset", {{"Path", Path}});
         }
         RunAfterUnsaved();
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Recover) {
         Dialog.Kind = EditorDialog::None;
-        Editor.RunAsPerson("scene_recover", {{"discard", true}});
+        Editor.RunAsPerson("scene_recover", {{"Discard", true}});
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::PickEntity) {
         Dialog.Kind = EditorDialog::None;
         EntityLinks.Unlink();

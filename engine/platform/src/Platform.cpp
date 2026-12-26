@@ -1296,17 +1296,17 @@ core::Json Platform::Inspect() const {
     }
 #endif
     return core::Json{
-        {"subsystem", "plana::platform::Platform"},
-        {"initialized", Impl->Initialized},
-        {"mode", Impl->Config.Mode == PlatformMode::Headless ? "Headless" : "Window"},
-        {"window_build_supported", IsWindowBuildSupported()},
-        {"gamepad_connected", GamepadConnected},
-        {"width", Impl->Width},
-        {"height", Impl->Height},
-        {"maximized", IsMaximized},
-        {"last_polled_tick", Impl->LastPolledTick},
-        {"quit_requested", Impl->QuitRequested},
-        {"mouse_locked", Impl->MouseLocked},
+        {"Subsystem", "plana::platform::Platform"},
+        {"Initialized", Impl->Initialized},
+        {"Mode", Impl->Config.Mode == PlatformMode::Headless ? "Headless" : "Window"},
+        {"WindowBuildSupported", IsWindowBuildSupported()},
+        {"GamepadConnected", GamepadConnected},
+        {"Width", Impl->Width},
+        {"Height", Impl->Height},
+        {"Maximized", IsMaximized},
+        {"LastPolledTick", Impl->LastPolledTick},
+        {"QuitRequested", Impl->QuitRequested},
+        {"MouseLocked", Impl->MouseLocked},
     };
 }
 

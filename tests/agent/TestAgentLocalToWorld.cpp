@@ -27,7 +27,7 @@ core::Json QuatJson(const core::Quat& Rotation) {
 }
 
 core::DVec3 PositionOf(const core::Json& Point) {
-    const core::Json& Position = Point["position"];
+    const core::Json& Position = Point["Position"];
     return core::DVec3{
         Position[usize{0}].AsF64().value_or(1.0e9),
         Position[usize{1}].AsF64().value_or(1.0e9),
@@ -36,7 +36,7 @@ core::DVec3 PositionOf(const core::Json& Point) {
 }
 
 core::Quat RotationOf(const core::Json& Point) {
-    return core::FieldCodec<core::Quat>::FromJson(Point["rotation"]).value_or(core::Quat{0.0f, 0.0f, 0.0f, 0.0f});
+    return core::FieldCodec<core::Quat>::FromJson(Point["Rotation"]).value_or(core::Quat{0.0f, 0.0f, 0.0f, 0.0f});
 }
 
 void CheckNear(const core::DVec3& Actual, const core::DVec3& Expected) {
@@ -66,51 +66,51 @@ TEST_CASE("entity_local_to_world places points in an anchor's space", "[agent]")
     };
     const auto Spawn = [&Invoke](const core::Json& Transform) {
         core::Json Result;
-        REQUIRE(Invoke("entity_spawn", {{"components", {{"Transform", Transform}}}}, Result));
-        return *Result["uuid"].AsString();
+        REQUIRE(Invoke("entity_spawn", {{"Components", {{"Transform", Transform}}}}, Result));
+        return *Result["Uuid"].AsString();
     };
 
     const core::Quat YawLeft = glm::angleAxis(core::ToRadians(core::Degrees{90.0f}).Value, core::Axis::Up);
-    const std::string Anchor = Spawn({{"position", {1.0, 0.0, 2.0}}, {"rotation", QuatJson(YawLeft)}});
+    const std::string Anchor = Spawn({{"Position", {1.0, 0.0, 2.0}}, {"Rotation", QuatJson(YawLeft)}});
     core::Json Result;
 
     SECTION("in front, to the right and up, with the anchor's rotation") {
         REQUIRE(Invoke(
             "entity_local_to_world",
-            {{"uuid", Anchor},
-             {"points",
-              {{{"position", {0.0, 0.0, -2.0}}},
-               {{"position", {1.0, 0.5, 0.0}}},
-               {{"position", {0.0, 0.0, 0.0}}, {"rotation", QuatJson(YawLeft)}}}}},
+            {{"Uuid", Anchor},
+             {"Points",
+              {{{"Position", {0.0, 0.0, -2.0}}},
+               {{"Position", {1.0, 0.5, 0.0}}},
+               {{"Position", {0.0, 0.0, 0.0}}, {"Rotation", QuatJson(YawLeft)}}}}},
             Result
         ));
-        CHECK(Result["anchor"]["uuid"] == Anchor);
-        REQUIRE(Result["points"].Size() == 3u);
-        CheckNear(PositionOf(Result["points"][usize{0}]), core::DVec3{-1.0, 0.0, 2.0});
-        CHECK(glm::dot(RotationOf(Result["points"][usize{0}]), YawLeft) == Catch::Approx(1.0f).margin(1.0e-5f));
-        CheckNear(PositionOf(Result["points"][usize{1}]), core::DVec3{1.0, 0.5, 1.0});
-        const core::Vec3 Front = RotationOf(Result["points"][usize{2}]) * core::Axis::Forward;
+        CHECK(Result["Anchor"]["Uuid"] == Anchor);
+        REQUIRE(Result["Points"].Size() == 3u);
+        CheckNear(PositionOf(Result["Points"][usize{0}]), core::DVec3{-1.0, 0.0, 2.0});
+        CHECK(glm::dot(RotationOf(Result["Points"][usize{0}]), YawLeft) == Catch::Approx(1.0f).margin(1.0e-5f));
+        CheckNear(PositionOf(Result["Points"][usize{1}]), core::DVec3{1.0, 0.5, 1.0});
+        const core::Vec3 Front = RotationOf(Result["Points"][usize{2}]) * core::Axis::Forward;
         CheckNear(core::DVec3{Front}, core::DVec3{0.0, 0.0, 1.0});
     }
 
     SECTION("a pitched anchor's front tilts with it; its scale never stretches the offset") {
         const core::Quat PitchDown = glm::angleAxis(core::ToRadians(core::Degrees{-30.0f}).Value, core::Axis::Right);
         const std::string Camera =
-            Spawn({{"position", {0.0, 3.0, 0.0}}, {"rotation", QuatJson(PitchDown)}, {"scale", {2.0, 2.0, 2.0}}});
+            Spawn({{"Position", {0.0, 3.0, 0.0}}, {"Rotation", QuatJson(PitchDown)}, {"Scale", {2.0, 2.0, 2.0}}});
         REQUIRE(
-            Invoke("entity_local_to_world", {{"uuid", Camera}, {"points", {{{"position", {0.0, 0.0, -2.0}}}}}}, Result)
+            Invoke("entity_local_to_world", {{"Uuid", Camera}, {"Points", {{{"Position", {0.0, 0.0, -2.0}}}}}}, Result)
         );
-        const core::DVec3 Placed = PositionOf(Result["points"][usize{0}]);
+        const core::DVec3 Placed = PositionOf(Result["Points"][usize{0}]);
         CheckNear(Placed, core::DVec3{0.0, 3.0 - 1.0, -2.0 * 0.8660254});
         CHECK(glm::length(Placed - core::DVec3{0.0, 3.0, 0.0}) == Catch::Approx(2.0).margin(1.0e-5));
     }
 
     SECTION("the result goes into entity_spawn as it is") {
         REQUIRE(
-            Invoke("entity_local_to_world", {{"uuid", Anchor}, {"points", {{{"position", {0.0, 0.0, -2.0}}}}}}, Result)
+            Invoke("entity_local_to_world", {{"Uuid", Anchor}, {"Points", {{{"Position", {0.0, 0.0, -2.0}}}}}}, Result)
         );
-        const core::Json& Point = Result["points"][usize{0}];
-        const std::string Placed = Spawn({{"position", Point["position"]}, {"rotation", Point["rotation"]}});
+        const core::Json& Point = Result["Points"][usize{0}];
+        const std::string Placed = Spawn({{"Position", Point["Position"]}, {"Rotation", Point["Rotation"]}});
         Engine.GetWorld().SyncTransforms();
         const world::World& World = Engine.GetWorld();
         const core::Uuid PlacedUuid = test::ValueOf(core::Uuid::Parse(Placed));
@@ -126,21 +126,21 @@ TEST_CASE("entity_local_to_world places points in an anchor's space", "[agent]")
             CHECK_FALSE(Invoke("entity_local_to_world", Params, Result));
             return Result.StringOr("error");
         };
-        const core::Json Front = {{{"position", {0.0, 0.0, -1.0}}}};
+        const core::Json Front = {{{"Position", {0.0, 0.0, -1.0}}}};
         CHECK(
-            Refused({{"uuid", "018f3a10-0000-4000-8000-0000000000e9"}, {"points", Front}}).find("no alive entity") !=
+            Refused({{"Uuid", "018f3a10-0000-4000-8000-0000000000e9"}, {"Points", Front}}).find("no alive entity") !=
             std::string::npos
         );
         core::Json Bare;
-        REQUIRE(Invoke("entity_spawn", {{"name", "Bare"}}, Bare));
-        CHECK(Refused({{"uuid", Bare["uuid"]}, {"points", Front}}).find("no Transform") != std::string::npos);
-        CHECK_FALSE(Refused({{"name", "Bare"}, {"points", Front}}).empty());
-        CHECK_FALSE(Refused({{"uuid", Anchor}, {"points", core::Json::MakeArray()}}).empty());
-        CHECK_FALSE(Refused({{"uuid", Anchor}, {"points", {{{"position", {0.0, 1.0}}}}}}).empty());
+        REQUIRE(Invoke("entity_spawn", {{"Name", "Bare"}}, Bare));
+        CHECK(Refused({{"Uuid", Bare["Uuid"]}, {"Points", Front}}).find("no Transform") != std::string::npos);
+        CHECK_FALSE(Refused({{"Name", "Bare"}, {"Points", Front}}).empty());
+        CHECK_FALSE(Refused({{"Uuid", Anchor}, {"Points", core::Json::MakeArray()}}).empty());
+        CHECK_FALSE(Refused({{"Uuid", Anchor}, {"Points", {{{"Position", {0.0, 1.0}}}}}}).empty());
         CHECK(
             Refused(
-                {{"uuid", Anchor}, {"points", {{{"position", {0.0, 0.0, 0.0}}, {"rotation", {1.0, 0.0, 0.0, 0.0}}}}}}
-            ).find("rotation") != std::string::npos
+                {{"Uuid", Anchor}, {"Points", {{{"Position", {0.0, 0.0, 0.0}}, {"Rotation", {1.0, 0.0, 0.0, 0.0}}}}}}
+            ).find("Rotation") != std::string::npos
         );
     }
 

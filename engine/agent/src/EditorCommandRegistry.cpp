@@ -195,14 +195,14 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
 core::Json EditorCommandRegistry::Inspect() const {
     Recorder->UpdateEncoding();
     return core::Json{
-        {"subsystem", "plana::agent::EditorCommandRegistry"},
-        {"commands_run", CommandsRun},
-        {"commands_failed", CommandsFailed},
-        {"quit_requested", QuitRequested},
-        {"recording",
-         {{"phase", core::EnumName(Recorder->GetPhase())},
-          {"progress", Recorder->GetProgress()},
-          {"last",
+        {"Subsystem", "plana::agent::EditorCommandRegistry"},
+        {"CommandsRun", CommandsRun},
+        {"CommandsFailed", CommandsFailed},
+        {"QuitRequested", QuitRequested},
+        {"Recording",
+         {{"Phase", core::EnumName(Recorder->GetPhase())},
+          {"Progress", Recorder->GetProgress()},
+          {"Last",
            Recorder->GetResult() ? *Recorder->GetResult() : core::Json(Recorder->GetResult().error().Message)}}},
     };
 }

@@ -119,7 +119,7 @@ struct CommandTestEditor {
         REQUIRE(Engine.StepFrames(1) == 1);
     }
 
-    // A point on the slider of the selected entity's Exposure.ev100 in the Inspector: it lies between the label (40% of
+    // A point on the slider of the selected entity's Exposure.Ev100 in the Inspector: it lies between the label (40% of
     // the row) and the number field at the row's right end.
     [[nodiscard]] core::Vec2 OnExposureSlider(world::EntityId Entity, f32 Part) {
         const u32 Row =
@@ -138,12 +138,12 @@ struct CommandTestEditor {
         core::Json Steps = core::Json::MakeArray();
         for (const agent::UndoStep& Step : Commands.GetUndoStack().GetSteps()) {
             const agent::UndoSummary Summary = Step.Summarize(Engine);
-            Steps.PushBack(core::Json{{"entities", Summary.EntityCount}, {"tunings", Summary.TuningDomainCount}});
+            Steps.PushBack(core::Json{{"Entities", Summary.EntityCount}, {"Tunings", Summary.TuningDomainCount}});
         }
         return {
-            {"entities", std::move(Entities)},
-            {"scene_edits", Engine.GetSceneEdits().ToJson()},
-            {"undo_steps", std::move(Steps)},
+            {"Entities", std::move(Entities)},
+            {"SceneEdits", Engine.GetSceneEdits().ToJson()},
+            {"UndoSteps", std::move(Steps)},
         };
     }
 };
@@ -172,8 +172,8 @@ TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][she
     Test.Press(platform::KeyCode::Delete);
     CHECK_FALSE(World.FindEntityByUuid(DoomedId).IsValid());
     const core::Json ByPerson = Test.CaptureEdits();
-    CHECK(ByPerson["entities"] != Start["entities"]);
-    CHECK(ByPerson["undo_steps"].Size() == 2u);
+    CHECK(ByPerson["Entities"] != Start["Entities"]);
+    CHECK(ByPerson["UndoSteps"].Size() == 2u);
 
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     CHECK(World.FindEntityByUuid(DoomedId).IsValid());
@@ -190,8 +190,8 @@ TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][she
         INFO(Name);
         CHECK(test::InvokeTool(Mcp, Name, Params, Result, ErrorCode, Error));
     };
-    Call("entity_patch", {{"uuid", ProbeId.ToString()}, {"components", {{"Exposure", {{"ev100", Ev100}}}}}});
-    Call("entity_despawn", {{"uuid", DoomedId.ToString()}});
+    Call("entity_patch", {{"Uuid", ProbeId.ToString()}, {"Components", {{"Exposure", {{"Ev100", Ev100}}}}}});
+    Call("entity_despawn", {{"Uuid", DoomedId.ToString()}});
     CHECK(Test.CaptureEdits() == ByPerson);
 
     // Mixed edits come back one by one, newest first, whoever made them.
@@ -441,7 +441,7 @@ TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected in
     RunMakeVariant();
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
-    const core::Json Prefab{{"uuid", ProbeId.ToString()}, {"path", "game://prefabs/my_probe.prefab.json"}};
+    const core::Json Prefab{{"Uuid", ProbeId.ToString()}, {"Path", "game://prefabs/my_probe.prefab.json"}};
     REQUIRE(Test.Commands.Invoke("prefab_create", Prefab, agent::EditSource::Human()).has_value());
     Test.Session.SelectEntity(World.FindEntityByUuid(ProbeId));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
@@ -453,8 +453,8 @@ TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected in
 
     const core::Json Variant =
         test::ValueOf(Test.Engine.GetVfs().ReadJson("game://prefabs/my_probe_variant.prefab.json"));
-    CHECK(Variant.StringOr("base_prefab") == "game://prefabs/my_probe.prefab.json");
-    CHECK(Variant["entities"].Size() == 0u);
+    CHECK(Variant.StringOr("BasePrefab") == "game://prefabs/my_probe.prefab.json");
+    CHECK(Variant["Entities"].Size() == 0u);
 }
 
 namespace {
@@ -471,15 +471,15 @@ struct UnsavedYard {
     void Open(const editor::EditorConfig& Config = {.StartPaused = true}) {
         const auto Entity = [](const char* Uuid, const char* Name) {
             return core::Json{
-                {"uuid", Uuid},
-                {"name", Name},
-                {"components", {{"Transform", core::Json::MakeObject()}}}
+                {"Uuid", Uuid},
+                {"Name", Name},
+                {"Components", {{"Transform", core::Json::MakeObject()}}}
             };
         };
         const core::Json Scene{
-            {"schema_version", 5},
-            {"scene_name", "yard"},
-            {"entities", {Entity(YardPostUuid, "Post"), Entity(YardLampUuid, "Lamp")}},
+            {"SchemaVersion", 5},
+            {"SceneName", "yard"},
+            {"Entities", {Entity(YardPostUuid, "Post"), Entity(YardLampUuid, "Lamp")}},
         };
         std::filesystem::create_directories(GameRoot.Path / "scenes");
         std::ofstream(GameRoot.Path / "scenes" / "yard.scene.json") << core::ToCanonicalJsonText(Scene);
@@ -490,7 +490,7 @@ struct UnsavedYard {
         REQUIRE(Test.Engine.StepFrames(2) == 2);
     }
     void Move(const char* Uuid, const agent::EditSource& Source) {
-        const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}};
+        const core::Json Params{{"Uuid", Uuid}, {"Components", {{"Transform", {{"Position", {1.0, 0.0, 0.0}}}}}}};
         REQUIRE(Test.Commands.Invoke("entity_patch", Params, Source).has_value());
     }
     [[nodiscard]] std::string ReadSceneFile(std::string_view Name) const {
@@ -622,8 +622,8 @@ TEST_CASE("plana::editor Save writes the open scene whoever opened it", "[editor
         Yard.GameRoot.Path / "scenes" / "park.scene.json"
     );
     const agent::EditSource Agent = agent::EditSource::Agent("chat");
-    REQUIRE(Yard.Test.Commands.Invoke("scene_load", {{"path", "game://scenes/park.scene.json"}}, Agent).has_value());
-    REQUIRE(Yard.Test.Commands.Invoke("entity_despawn", {{"uuid", YardLampUuid}}, Agent).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("scene_load", {{"Path", "game://scenes/park.scene.json"}}, Agent).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("entity_despawn", {{"Uuid", YardLampUuid}}, Agent).has_value());
     REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
 
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
@@ -676,7 +676,7 @@ TEST_CASE("plana::editor closing with an unsaved new scene asks for its file", "
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
     Yard.RunMenuRow("empty scene");
     REQUIRE(Yard.Test.Engine.GetLoadedScenePath().empty());
-    REQUIRE(Yard.Test.Commands.Invoke("entity_spawn", {{"name", "Bench"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("entity_spawn", {{"Name", "Bench"}}, agent::EditSource::Human()).has_value());
     REQUIRE(Yard.CloseWindow());
     Yard.ClickNode("dialog_confirm");
     REQUIRE(Yard.Test.Session.FindShellNode("dialog_field").has_value());
@@ -755,7 +755,7 @@ TEST_CASE("plana::editor keeps the edits of a prefab window apart from the scene
             .KeepUnsavedEdits = true,
         }
     ));
-    REQUIRE(Test.Commands.Invoke("entity_spawn", {{"name", "Extra"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Test.Commands.Invoke("entity_spawn", {{"Name", "Extra"}}, agent::EditSource::Human()).has_value());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(std::filesystem::exists(ChatRoot.Path / "ai_chat_2" / "unsaved_edits_engine.json"));
     CHECK_FALSE(std::filesystem::is_empty(ChatRoot.Path / "unsaved_window_edits"));

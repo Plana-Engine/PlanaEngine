@@ -179,7 +179,7 @@ void ThumbnailCache::StartRender(Picture& Entry) {
 
     const ThumbnailSource& Source = Entry.Source;
     core::Json Params = Source.Params;
-    Params["path"] = "capture/" + platform::PathToUtf8(ImagePath.filename());
+    Params["Path"] = "capture/" + platform::PathToUtf8(ImagePath.filename());
     const core::Json Request{{"jsonrpc", "2.0"}, {"id", 1}, {"method", Source.Command}, {"params", std::move(Params)}};
     const bool OtherGame = !Source.OtherExecutable.empty();
     platform::ProcessLaunchRequest Launch{

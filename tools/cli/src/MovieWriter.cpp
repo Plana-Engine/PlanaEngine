@@ -219,17 +219,17 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
     Result.AudioFramesWritten = AudioSamples.size() / Channels;
 
     const core::Json Description = {
-        {"frame_rate", 1.0 / FrameDurationSec},
-        {"frame_count", FramesWritten},
-        {"frames_not_recorded", FramesNotRecorded},
-        {"width", Width},
-        {"height", Height},
-        {"frame_pattern", "frame_%06d.png"},
-        {"audio_path", "audio.wav"},
-        {"audio_sample_rate", SampleRate},
-        {"audio_channels", Channels},
-        {"audio_frame_count", Result.AudioFramesWritten},
-        {"capture_metadata", ParseCaptureMetadata(CaptureMetadataText)},
+        {"FrameRate", 1.0 / FrameDurationSec},
+        {"FrameCount", FramesWritten},
+        {"FramesNotRecorded", FramesNotRecorded},
+        {"Width", Width},
+        {"Height", Height},
+        {"FramePattern", "frame_%06d.png"},
+        {"AudioPath", "audio.wav"},
+        {"AudioSampleRate", SampleRate},
+        {"AudioChannels", Channels},
+        {"AudioFrameCount", Result.AudioFramesWritten},
+        {"CaptureMetadata", ParseCaptureMetadata(CaptureMetadataText)},
     };
     std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
     DescriptionStream << core::ToCanonicalJsonText(Description);

@@ -153,25 +153,25 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
 
 [[nodiscard]] core::Result<AiChatAgentConfig> ParseAgentEntry(const core::Json& Entry) {
     AiChatAgentConfig Agent;
-    Agent.Id = StringField(Entry, "id");
-    Agent.DisplayName = StringField(Entry, "display_name");
-    Agent.SetupHint = StringField(Entry, "setup_hint");
-    Agent.RegistryId = StringField(Entry, "registry_id");
-    if (Entry.IsObject() && Entry.Contains("commands") && Entry["commands"].IsArray()) {
-        for (const core::Json& Command : Entry["commands"].Elements()) {
+    Agent.Id = StringField(Entry, "Id");
+    Agent.DisplayName = StringField(Entry, "DisplayName");
+    Agent.SetupHint = StringField(Entry, "SetupHint");
+    Agent.RegistryId = StringField(Entry, "RegistryId");
+    if (Entry.IsObject() && Entry.Contains("Commands") && Entry["Commands"].IsArray()) {
+        for (const core::Json& Command : Entry["Commands"].Elements()) {
             std::vector<std::string> Parts = StringList(Command);
             if (!Parts.empty()) {
                 Agent.Commands.push_back(std::move(Parts));
             }
         }
     }
-    if (Entry.IsObject() && Entry.Contains("preferred_mode_ids")) {
-        Agent.PreferredModeIds = StringList(Entry["preferred_mode_ids"]);
+    if (Entry.IsObject() && Entry.Contains("PreferredModeIds")) {
+        Agent.PreferredModeIds = StringList(Entry["PreferredModeIds"]);
     }
     if (Agent.Id.empty() || Agent.Commands.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            R"(every agent needs an "id" and at least one command in "commands")"
+            R"(every agent needs an "Id" and at least one command in "Commands")"
         );
     }
     if (Agent.DisplayName.empty()) {
@@ -243,11 +243,11 @@ core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view A
         return core::Fail(ParsedText.error().WithContext(std::format("'{}' is not valid JSON", AgentsFilePath)));
     }
     const core::Json& Root = *ParsedText;
-    if (!Root.IsObject() || !Root.Contains("agents") || !Root["agents"].IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' needs an \"agents\" array", AgentsFilePath));
+    if (!Root.IsObject() || !Root.Contains("Agents") || !Root["Agents"].IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' needs an \"Agents\" array", AgentsFilePath));
     }
     std::vector<AiChatAgentConfig> Parsed;
-    for (const core::Json& Entry : Root["agents"].Elements()) {
+    for (const core::Json& Entry : Root["Agents"].Elements()) {
         core::Result<AiChatAgentConfig> Agent = ParseAgentEntry(Entry);
         if (!Agent) {
             return core::Fail(std::move(Agent).error().WithContext(std::format("'{}'", AgentsFilePath)));

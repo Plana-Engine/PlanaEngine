@@ -183,7 +183,7 @@ private:
 [[nodiscard]] constexpr bool IsPrefabInstanceRootComponent(std::string_view Component) noexcept {
     return Component == "Transform" || Component == "ChildOf" || Component == "Prefab";
 }
-[[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey);
+[[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view FieldName);
 [[nodiscard]] core::Json TakeSceneReferences(core::Json& Components);
 // The scene places an instance's root, not the prefab.
 void ErasePlacement(core::Json& Transform);

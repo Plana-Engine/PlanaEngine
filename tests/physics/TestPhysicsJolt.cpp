@@ -125,7 +125,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     );
     CHECK(SimWorld.GetDebugDraw().GetLineCount() >= 24);
 
-    REQUIRE(SimWorld.PatchTuning("surface_materials", plana::core::Json{{"asphalt_traction_scale", 1.25f}}));
+    REQUIRE(SimWorld.PatchTuning("surface_materials", plana::core::Json{{"Asphalt.TractionScale", 1.25f}}));
     CHECK(
         SimWorld.GetTuning<plana::physics::SurfaceMaterialsTuningParams>()
             .Get(plana::physics::SurfaceType::Asphalt)
@@ -133,9 +133,9 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     );
 
     const plana::core::Json Inspected = Physics.Inspect(SimWorld);
-    CHECK(Inspected["initialized"] == true);
-    CHECK(Inspected["double_precision"] == true);
-    CHECK(Inspected["total_bodies"] == 2);
+    CHECK(Inspected["Initialized"] == true);
+    CHECK(Inspected["DoublePrecision"] == true);
+    CHECK(Inspected["TotalBodies"] == 2);
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -410,7 +410,7 @@ TEST_CASE(
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
     // on the next tick must fire the buffered jump.
     Physics.ResetSimulationState();
-    CHECK(Physics.Inspect(SimWorld).Find("tracked_characters")->AsU64() == 0u);
+    CHECK(Physics.Inspect(SimWorld).Find("TrackedCharacters")->AsU64() == 0u);
     CharacterOf().Crouch = false;
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
@@ -1134,7 +1134,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
         }
     };
     const auto BodyIdOf = [&](world::EntityId Entity) {
-        return Physics.InspectEntity(SimWorld, Entity).Find("rigid_body")->Find("jolt_body_id")->AsU64().value_or(0u);
+        return Physics.InspectEntity(SimWorld, Entity).Find("RigidBody")->Find("JoltBodyId")->AsU64().value_or(0u);
     };
     const auto RuntimeOf = [&](world::EntityId Entity) {
         return *SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Entity);

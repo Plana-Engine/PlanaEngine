@@ -18,18 +18,18 @@ MAX_SWING_RAD = 1.75  # core::GroundMaxSwingRad
 
 def _step_velocity(velocity, desired, yaw, controller):
     """core::StepGroundVelocity over STEP_SEC; velocity and desired are (left, forward)."""
-    full_speed_sec = controller["ground_full_speed_sec"]
+    full_speed_sec = controller["GroundFullSpeedSec"]
     acceleration = (
-        np.linalg.norm(desired) / full_speed_sec if full_speed_sec > 0.0 else controller["ground_acceleration_mps2"]
+        np.linalg.norm(desired) / full_speed_sec if full_speed_sec > 0.0 else controller["GroundAccelerationMps2"]
     )
-    if controller["face_before_accelerating"] and np.any(desired):
+    if controller["FaceBeforeAccelerating"] and np.any(desired):
         facing = np.array([np.sin(yaw), np.cos(yaw)])
         desired = desired * np.clip(facing @ desired / np.linalg.norm(desired), 0.0, 1.0)
     goal_mps, speed_mps = float(np.linalg.norm(desired)), float(np.linalg.norm(velocity))
     slowing = goal_mps == 0.0 or (goal_mps < speed_mps and desired @ velocity > 0.0)
-    limit = (controller["ground_deceleration_mps2"] if slowing else acceleration) * STEP_SEC
-    friction = controller["ground_turn_friction_per_sec"]
-    turn_rate = np.radians(controller["turn_speed_deg_per_sec"])
+    limit = (controller["GroundDecelerationMps2"] if slowing else acceleration) * STEP_SEC
+    friction = controller["GroundTurnFrictionPerSec"]
+    turn_rate = np.radians(controller["TurnSpeedDegPerSec"])
     if friction > 0.0 and turn_rate > 0.0 and goal_mps > 1e-4 and speed_mps > 1e-4:
         turn = np.arctan2(velocity[1] * desired[0] - velocity[0] * desired[1], velocity @ desired)
         if 0.01 < abs(turn) < MAX_SWING_RAD:
@@ -61,7 +61,7 @@ def controller_path(speed_mps, goal_mps, angle_deg, controller):
         velocity = _step_velocity(velocity, goal, yaw, controller)
         position = position + velocity * STEP_SEC
         if goal_mps > 0.0:
-            yaw = _turn_toward(yaw, angle, np.radians(controller["turn_speed_deg_per_sec"]))
+            yaw = _turn_toward(yaw, angle, np.radians(controller["TurnSpeedDegPerSec"]))
         if step * STEP_SEC >= wanted - 1e-6:
             points.append([position[0], position[1], yaw])
             wanted = next(times, np.inf)
@@ -70,7 +70,7 @@ def controller_path(speed_mps, goal_mps, angle_deg, controller):
 
 def moves(controller):
     """Returns [(kind, Korean label, speed before, speed after, turn in degrees)]."""
-    walk, run = controller["walk_speed_mps"], controller["sprint_speed_mps"]
+    walk, run = controller["WalkSpeedMps"], controller["SprintSpeedMps"]
     result = []
     for gait, speed in (("걷기", walk), ("달리기", run)):
         for angle in (0, 45, 90, 135, 180):

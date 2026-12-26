@@ -1,17 +1,17 @@
 {
-  "schema_version": 5,
-  "scene_name": "sun_light",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "sun_light",
+  "Entities": [
     {
-      "name": "SunLight",
-      "components": {
+      "Name": "SunLight",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [1.0, 0.97, 0.92],
-          "illuminance_lux": 27800.0
+          "Color": [1.0, 0.97, 0.92],
+          "IlluminanceLux": 27800.0
         },
         "Tag": {
-          "tag": "Lighting"
+          "Tag": "Lighting"
         }
       }
     }

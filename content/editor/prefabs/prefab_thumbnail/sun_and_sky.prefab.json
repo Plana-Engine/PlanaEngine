@@ -1,23 +1,23 @@
 {
-  "schema_version": 5,
-  "scene_name": "sun_and_sky",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "sun_and_sky",
+  "Entities": [
     {
-      "name": "SunAndSky",
-      "components": {
+      "Name": "SunAndSky",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [1.0, 0.96, 0.9],
-          "illuminance_lux": 94500.0
+          "Color": [1.0, 0.96, 0.9],
+          "IlluminanceLux": 94500.0
         },
         "Environment": {
-          "ground_color": [0.2, 0.2, 0.2],
-          "sky_horizon_color": [0.55, 0.58, 0.62],
-          "sky_luminance_nits": 27800.0,
-          "sky_zenith_color": [0.35, 0.4, 0.48]
+          "GroundColor": [0.2, 0.2, 0.2],
+          "SkyHorizonColor": [0.55, 0.58, 0.62],
+          "SkyLuminanceNits": 27800.0,
+          "SkyZenithColor": [0.35, 0.4, 0.48]
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         }
       }
     }

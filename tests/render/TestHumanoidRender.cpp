@@ -51,10 +51,10 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     REQUIRE(TargetRenderer != nullptr);
 
     const core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
-    REQUIRE(GraphJson.Contains("scheduled_passes"));
+    REQUIRE(GraphJson.Contains("ScheduledPasses"));
     bool FoundTransparentPass = false;
-    for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
-        if (PassEntry.Contains("name") && PassEntry["name"] == "HdrTransparentPbrPass") {
+    for (const auto& PassEntry : GraphJson["ScheduledPasses"].Elements()) {
+        if (PassEntry.Contains("Name") && PassEntry["Name"] == "HdrTransparentPbrPass") {
             FoundTransparentPass = true;
             break;
         }
@@ -135,12 +135,12 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     WorldRef.Despawn(ModularBody);
 
     TargetRenderer->SetSelectedEntityIds({HeroEntity.Pack64()});
-    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"humanoid_skeleton", true}}));
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"HumanoidSkeleton", true}}));
     render::ImageRgba8 OutlineCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(OutlineCaptured, true));
     CHECK(TargetRenderer->GetLastFrameStats().DebugLinesSubmitted >= 40u);
     TargetRenderer->SetSelectedEntityIds({});
-    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"humanoid_skeleton", false}}));
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"HumanoidSkeleton", false}}));
 
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CameraEntity.IsValid());
@@ -283,8 +283,8 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
         }
     }
 
-    REQUIRE(Engine.PatchTuning("animation", core::Json{{"enable_lod_throttling", true}}));
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"force_mesh_lod", -1}}));
+    REQUIRE(Engine.PatchTuning("animation", core::Json{{"EnableLodThrottling", true}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"ForceMeshLod", -1}}));
 
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
@@ -295,7 +295,7 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
     INFO("56-Humanoid crowd LodTriangles=" << LodTriangles);
     CHECK(TargetRenderer->GetLastFrameStats().InstancesSubmitted >= 56u);
 
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"force_mesh_lod", 0}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"ForceMeshLod", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     const u32 ForcedLod0Triangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;
     CHECK(LodTriangles < ForcedLod0Triangles);

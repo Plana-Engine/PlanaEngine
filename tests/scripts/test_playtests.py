@@ -15,16 +15,16 @@ sys.path.insert(0, str(SCRIPT.parent))
 import playtests  # noqa: E402
 
 PASSED = {
-    "passed": True,
-    "sim_sec": 29.68,
-    "wall_sec": 4.53,
-    "performance": {"frame_wall_time_ms": {"avg_ms": 2.406, "max_ms": 167.1}},
+    "Passed": True,
+    "SimSec": 29.68,
+    "WallSec": 4.53,
+    "Performance": {"FrameWallTimeMs": {"AvgMs": 2.406, "MaxMs": 167.1}},
 }
 FAILED = {
-    "passed": False,
-    "sim_sec": 12.0,
-    "wall_sec": 2.0,
-    "failure": {"step": 7, "reason": "fail_if met: /game_state equals Caught"},
+    "Passed": False,
+    "SimSec": 12.0,
+    "WallSec": 2.0,
+    "Failure": {"Step": 7, "Reason": "fail_if met: /game_state equals Caught"},
 }
 
 
@@ -53,25 +53,25 @@ class Responses(unittest.TestCase):
                 "loading...",
                 json.dumps({"jsonrpc": "2.0", "id": 1, "result": PASSED}),
                 "{not json",
-                json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"path": "capture/escape.replay.json"}}),
+                json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"Path": "capture/escape.replay.json"}}),
             ]
         )
         responses = playtests.read_responses(stdout)
         self.assertEqual(sorted(responses), [1, 2])
-        self.assertTrue(playtests.report_from(responses, 0)["passed"])
+        self.assertTrue(playtests.report_from(responses, 0)["Passed"])
 
     def test_a_missing_or_failed_call_is_a_failed_report(self) -> None:
-        self.assertFalse(playtests.report_from({}, 1)["passed"])
-        self.assertIn("crash", playtests.report_from({}, 1)["failure"]["reason"])
+        self.assertFalse(playtests.report_from({}, 1)["Passed"])
+        self.assertIn("crash", playtests.report_from({}, 1)["Failure"]["Reason"])
         errored = playtests.report_from({1: {"id": 1, "error": {"code": -32602, "message": "no such scenario"}}}, 1)
-        self.assertEqual(errored, {"passed": False, "failure": {"reason": "no such scenario"}})
+        self.assertEqual(errored, {"Passed": False, "Failure": {"Reason": "no such scenario"}})
 
     def test_a_game_that_dies_after_its_answer_fails(self) -> None:
         report = playtests.report_from({1: {"id": 1, "result": PASSED}}, -11)
-        self.assertFalse(report["passed"])
-        self.assertIn("exit code -11", report["failure"]["reason"])
+        self.assertFalse(report["Passed"])
+        self.assertIn("exit code -11", report["Failure"]["Reason"])
         failed = playtests.report_from({1: {"id": 1, "result": FAILED}}, 1)
-        self.assertEqual(failed["failure"], FAILED["failure"])
+        self.assertEqual(failed["Failure"], FAILED["Failure"])
 
 
 class Report(unittest.TestCase):
@@ -95,16 +95,16 @@ class Report(unittest.TestCase):
 
     def test_rows_carry_soak_runs_and_frame_budget(self) -> None:
         soaked = {
-            "passed": True,
-            "sim_sec": 89.04,
-            "wall_sec": 11.2,
-            "soak": {"runs_requested": 3, "runs_passed": 3},
-            "frame_budget": {
-                "average_frame_ms": 2.15,
-                "p95_frame_ms": 3.4,
-                "max_frame_ms": 9.8,
-                "long_frames": 2,
-                "timed_frames": 5340,
+            "Passed": True,
+            "SimSec": 89.04,
+            "WallSec": 11.2,
+            "Soak": {"RunsRequested": 3, "RunsPassed": 3},
+            "FrameBudget": {
+                "AverageFrameMs": 2.15,
+                "P95FrameMs": 3.4,
+                "MaxFrameMs": 9.8,
+                "LongFrames": 2,
+                "TimedFrames": 5340,
             },
         }
         entry = playtests.row("horror_sample", "escape", soaked, "video.mp4", 3)

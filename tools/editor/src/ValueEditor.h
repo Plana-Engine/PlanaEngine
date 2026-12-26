@@ -43,7 +43,7 @@ struct EditorValueResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One key of a curve or gradient: a number is held in Value.x.
+// One key of a curve or gradient: a number is held in Value.X.
 struct LifeKey {
     f32 Life = 0.0f;
     core::Vec4 Value{0.0f};

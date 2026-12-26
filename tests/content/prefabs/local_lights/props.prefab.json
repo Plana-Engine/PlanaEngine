@@ -1,100 +1,100 @@
 {
-  "schema_version": 5,
-  "scene_name": "props",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "props",
+  "Entities": [
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "StageFloor",
-      "components": {
+      "Name": "StageFloor",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/grid",
-          "tint_color": [0.72, 0.72, 0.75, 1.0],
-          "uv_scale": [4.0, 4.0]
+          "MaterialAssetPath": "engine://materials/grid",
+          "TintColor": [0.72, 0.72, 0.75, 1.0],
+          "UvScale": [4.0, 4.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         },
         "Transform": {
-          "scale": [20.0, 1.0, 20.0]
+          "Scale": [20.0, 1.0, 20.0]
         }
       }
     },
     {
-      "name": "BackWall",
-      "components": {
+      "Name": "BackWall",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "tint_color": [0.7, 0.7, 0.72, 1.0],
-          "uv_scale": [4.0, 2.0]
+          "MaterialAssetPath": "engine://materials/checker",
+          "TintColor": [0.7, 0.7, 0.72, 1.0],
+          "UvScale": [4.0, 2.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         },
         "Transform": {
-          "position": [0.0, 1.5, 3.0],
-          "scale": [10.0, 3.0, 0.3]
+          "Position": [0.0, 1.5, 3.0],
+          "Scale": [10.0, 3.0, 0.3]
         }
       }
     },
     {
-      "name": "LeftBox",
-      "components": {
+      "Name": "LeftBox",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "tint_color": [0.85, 0.85, 0.85, 1.0]
+          "MaterialAssetPath": "engine://materials/checker",
+          "TintColor": [0.85, 0.85, 0.85, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Tag": {
-          "tag": "Prop"
+          "Tag": "Prop"
         },
         "Transform": {
-          "position": [1.6, 0.6, 0.0],
-          "scale": [1.2, 1.2, 1.2]
+          "Position": [1.6, 0.6, 0.0],
+          "Scale": [1.2, 1.2, 1.2]
         }
       }
     },
     {
-      "name": "RightSphere",
-      "components": {
+      "Name": "RightSphere",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "tint_color": [0.9, 0.9, 0.9, 1.0],
-          "uv_scale": [2.0, 1.0]
+          "MaterialAssetPath": "engine://materials/checker",
+          "TintColor": [0.9, 0.9, 0.9, 1.0],
+          "UvScale": [2.0, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/sphere"
+          "MeshAssetPath": "engine://primitives/sphere"
         },
         "Tag": {
-          "tag": "Prop"
+          "Tag": "Prop"
         },
         "Transform": {
-          "position": [-1.6, 0.75, 0.0],
-          "scale": [1.5, 1.5, 1.5]
+          "Position": [-1.6, 0.75, 0.0],
+          "Scale": [1.5, 1.5, 1.5]
         }
       }
     }

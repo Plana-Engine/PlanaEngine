@@ -46,8 +46,7 @@ TEST_CASE("Template 3D: the player's character spawns at the PlayerStart and wal
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim_step"},
-        {"params",
-         {{"frames", 60}, {"inputs", core::Json::MakeArray({{{"move_axis", {0.0f, 1.0f}}, {"repeat", 60}}})}}},
+        {"params", {{"Frames", 60}, {"Inputs", core::Json::MakeArray({{{"MoveAxis", {0.0f, 1.0f}}, {"Repeat", 60}}})}}},
     });
     REQUIRE(Walk.Contains("result"));
     const auto* Transform = World.TryGet<world::TransformComponent>(Character);

@@ -1,24 +1,24 @@
 {
-  "schema_version": 5,
-  "scene_name": "ik_slope_ramp",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "ik_slope_ramp",
+  "Entities": [
     {
-      "name": "IkSlopeRamp",
-      "components": {
+      "Name": "IkSlopeRamp",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "surface": "Concrete"
+          "Surface": "Concrete"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/grid",
-          "tint_color": [0.56, 0.64, 0.74, 1.0],
-          "uv_scale": [8.0, 8.0]
+          "MaterialAssetPath": "engine://materials/grid",
+          "TintColor": [0.56, 0.64, 0.74, 1.0],
+          "UvScale": [8.0, 8.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Tag": {
-          "tag": "Prop"
+          "Tag": "Prop"
         }
       }
     }

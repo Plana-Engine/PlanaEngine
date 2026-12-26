@@ -46,24 +46,24 @@ TEST_CASE("Turn-around math: turn direction, turns past 180 degrees and foot dis
 }
 
 TEST_CASE("Turn-around settings are read and reject bad values", "[anim][turnaround]") {
-    core::Json Root{{"turn_around", {{"clips", {"a"}}, {"run_clips", {"b", "c"}}, {"duration_sec", 0.4}}}};
+    core::Json Root{{"TurnAround", {{"Clips", {"a"}}, {"RunClips", {"b", "c"}}, {"DurationSec", 0.4}}}};
     const auto With = [&Root](const core::Json& TurnAround) {
         core::Json Changed = Root;
-        Changed.MergePatch(core::Json{{"turn_around", TurnAround}});
+        Changed.MergePatch(core::Json{{"TurnAround", TurnAround}});
         return anim::ParseAnimationGraph(Changed);
     };
-    const core::Result<anim::AnimationGraph> Graph = With({{"min_speed_mps", 1.5}});
+    const core::Result<anim::AnimationGraph> Graph = With({{"MinSpeedMps", 1.5}});
     REQUIRE(Graph);
     const anim::TurnAroundDescription& Settings = Graph->TurnAround;
     CHECK(Settings.Clips.size() == 1);
     CHECK(Settings.RunClips.size() == 2);
     CHECK(Settings.DurationSec == Catch::Approx(0.4f));
     CHECK(Settings.MinSpeedMps == Catch::Approx(1.5f));
-    CHECK_FALSE(With({{"duration_sec", 0.0}}));
-    CHECK_FALSE(With({{"min_angle_deg", -1.0}}));
-    CHECK_FALSE(With({{"entry_window_sec", 0.0}}));
-    REQUIRE(With({{"cancel_angle_deg", 60.0}}));
-    CHECK(With({{"cancel_angle_deg", 60.0}})->TurnAround.CancelAngleDeg.Value == Catch::Approx(60.0f));
+    CHECK_FALSE(With({{"DurationSec", 0.0}}));
+    CHECK_FALSE(With({{"MinAngleDeg", -1.0}}));
+    CHECK_FALSE(With({{"EntryWindowSec", 0.0}}));
+    REQUIRE(With({{"CancelAngleDeg", 60.0}}));
+    CHECK(With({{"CancelAngleDeg", 60.0}})->TurnAround.CancelAngleDeg.Value == Catch::Approx(60.0f));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -192,7 +192,7 @@ TEST_CASE(
             Driver.Animation.GetAnimationGraphs(),
             Driver.Vfs,
             test::BlendSpaceGraph,
-            {{"turn_around", {{"clips", core::Json::MakeArray()}, {"run_clips", core::Json::MakeArray()}}}}
+            {{"TurnAround", {{"Clips", core::Json::MakeArray()}, {"RunClips", core::Json::MakeArray()}}}}
         )
     );
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);

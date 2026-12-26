@@ -92,7 +92,7 @@ TEST_CASE(
     REQUIRE(Engine.GetViewerCameraInfo().Placed);
     CHECK(Engine.GetViewerCameraInfo().Position.Y == Catch::Approx(2.0));
     CHECK(Placed.Camera.WorldOrigin.Y == Catch::Approx(2.0));
-    CHECK(Engine.Inspect()["viewer_camera"]["placed"].AsBool() == true);
+    CHECK(Engine.Inspect()["ViewerCamera"]["Placed"].AsBool() == true);
 
     FlyUp(Engine);
     const f64 FlownHeight = Engine.GetViewerCameraInfo().Position.Y;
@@ -259,7 +259,7 @@ TEST_CASE("Scene cameras emit a non-shadowing Camera preview mesh while editing"
 
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
 
-    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"cameras", true}}));
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"Cameras", true}}));
     Engine.FocusViewerCamera(core::WorldPosition64{1.0, 2.0, 3.0}, 2.0f);
     const render::RenderScene Editing = Engine.BuildWorldRenderScene();
     REQUIRE(CountCameraPreviews(Editing) == 1u);
@@ -298,7 +298,7 @@ TEST_CASE(
     REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
     const asset::MeshLease PreviewMesh = RegisterCameraPreviewMesh(Engine);
     Engine.SetSimulationPaused(true);
-    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"cameras", true}}));
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"Cameras", true}}));
     REQUIRE(Engine.StepFrame());
 
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);

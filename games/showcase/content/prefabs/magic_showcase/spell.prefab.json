@@ -1,42 +1,42 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "spell",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "spell",
+  "Entities": [
     {
-      "name": "SpellHand",
-      "components": {
+      "Name": "SpellHand",
+      "Components": {
         "Transform": {},
         "SpellCaster": {
-          "bolt": "game://prefabs/magic_showcase/bolt.prefab.json",
-          "bolt_arc_m": 0.25,
-          "bolt_speed_mps": 30.0,
-          "cast": "game://prefabs/magic_showcase/cast.prefab.json",
-          "first_cast_sec": 1.0,
-          "hand_draw_m": 0.12,
-          "hand_lower_delay_sec": 0.55,
-          "hand_lower_sec": 0.7,
-          "hand_push_m": 0.14,
-          "hand_push_sec": 0.12,
-          "hand_raise_sec": 0.5,
-          "impact": "game://prefabs/magic_showcase/blast.prefab.json",
-          "left_hand_m": [-0.085, 1.24, -0.37],
-          "release_sec": 3.6,
-          "right_hand_m": [0.085, 1.3, -0.4],
-          "target": "SpellTarget"
+          "Bolt": "game://prefabs/magic_showcase/bolt.prefab.json",
+          "BoltArcM": 0.25,
+          "BoltSpeedMps": 30.0,
+          "Cast": "game://prefabs/magic_showcase/cast.prefab.json",
+          "FirstCastSec": 1.0,
+          "HandDrawM": 0.12,
+          "HandLowerDelaySec": 0.55,
+          "HandLowerSec": 0.7,
+          "HandPushM": 0.14,
+          "HandPushSec": 0.12,
+          "HandRaiseSec": 0.5,
+          "Impact": "game://prefabs/magic_showcase/blast.prefab.json",
+          "LeftHandM": [-0.085, 1.24, -0.37],
+          "ReleaseSec": 3.6,
+          "RightHandM": [0.085, 1.3, -0.4],
+          "Target": "SpellTarget"
         }
       }
     },
     {
-      "name": "SpellTarget",
-      "components": {
+      "Name": "SpellTarget",
+      "Components": {
         "ChildOf": {
-          "parent": "SpellHand"
+          "Parent": "SpellHand"
         },
         "Transform": {
-          "position": [0, 3.85, -26.6],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 3.85, -26.6],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     }

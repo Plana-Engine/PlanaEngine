@@ -36,30 +36,30 @@ SoundCueChoice ChooseSoundCuePlay(const SoundCueDescription& Cue, u32 Draw) {
 core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, std::string_view) {
     core::JsonObjectReader Reader(Root, "");
     i32 SchemaVersion = 0;
-    Reader.ReadRequired("schema_version", SchemaVersion);
+    Reader.ReadRequired("SchemaVersion", SchemaVersion);
     if (SchemaVersion != SoundCueSchemaVersion) {
-        Reader.Fail("schema_version", std::format("expected {}", SoundCueSchemaVersion));
+        Reader.Fail("SchemaVersion", std::format("expected {}", SoundCueSchemaVersion));
     }
     SoundCueDescription Cue{};
-    Reader.ReadRequired("sounds", Cue.Sounds);
+    Reader.ReadRequired("Sounds", Cue.Sounds);
     if (Cue.Sounds.empty()) {
-        Reader.Fail("sounds", "expected a list of at least one sound file");
+        Reader.Fail("Sounds", "expected a list of at least one sound file");
     }
-    Reader.Read("category", Cue.Category);
-    Reader.Read("priority", Cue.Priority);
-    Reader.Read("max_voices", Cue.MaxVoices);
+    Reader.Read("Category", Cue.Category);
+    Reader.Read("Priority", Cue.Priority);
+    Reader.Read("MaxVoices", Cue.MaxVoices);
     if (Cue.MaxVoices == 0u) {
-        Reader.Fail("max_voices", "expected at least 1");
+        Reader.Fail("MaxVoices", "expected at least 1");
     }
-    Reader.Read("volume_db", Cue.VolumeDb);
-    ReadAtLeast(Reader, "volume_variation_db", 0.0f, Cue.VolumeVariationDb);
-    ReadAtLeast(Reader, "min_distance_m", MinAttenuationDistanceM, Cue.Attenuation.MinDistanceM);
-    ReadAtLeast(Reader, "max_distance_m", MinAttenuationDistanceM, Cue.Attenuation.MaxDistanceM);
+    Reader.Read("VolumeDb", Cue.VolumeDb);
+    ReadAtLeast(Reader, "VolumeVariationDb", 0.0f, Cue.VolumeVariationDb);
+    ReadAtLeast(Reader, "MinDistanceM", MinAttenuationDistanceM, Cue.Attenuation.MinDistanceM);
+    ReadAtLeast(Reader, "MaxDistanceM", MinAttenuationDistanceM, Cue.Attenuation.MaxDistanceM);
     if (Cue.Attenuation.MaxDistanceM <= Cue.Attenuation.MinDistanceM) {
-        Reader.Fail("max_distance_m", "expected more than min_distance_m");
+        Reader.Fail("MaxDistanceM", "expected more than MinDistanceM");
     }
-    Reader.Read("occluded_volume_db", Cue.OccludedVolumeDb);
-    ReadAtLeast(Reader, "occluded_low_pass_hz", MinLowPassHz, Cue.OccludedLowPassHz);
+    Reader.Read("OccludedVolumeDb", Cue.OccludedVolumeDb);
+    ReadAtLeast(Reader, "OccludedLowPassHz", MinLowPassHz, Cue.OccludedLowPassHz);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -71,10 +71,10 @@ void SoundCueFormat::Inspect(const Document& Cue, core::Json& Out) {
     for (const core::SoundPath& Sound : Cue.Sounds) {
         Sounds.PushBack(Sound.GetPath());
     }
-    Out["sounds"] = std::move(Sounds);
-    Out["category"] = core::EnumName(Cue.Category);
-    Out["priority"] = core::EnumName(Cue.Priority);
-    Out["max_voices"] = Cue.MaxVoices;
+    Out["Sounds"] = std::move(Sounds);
+    Out["Category"] = core::EnumName(Cue.Category);
+    Out["Priority"] = core::EnumName(Cue.Priority);
+    Out["MaxVoices"] = Cue.MaxVoices;
 }
 
 }  // namespace plana::audio

@@ -1,183 +1,183 @@
 {
-  "schema_version": 5,
-  "screen": "poster_gear_row",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "poster_gear_row",
+  "Entities": [
     {
-      "name": "poster_gear_row",
-      "components": {
+      "Name": "poster_gear_row",
+      "Components": {
         "Button": {
-          "style": "poster_row"
+          "Style": "poster_row"
         },
         "Node": {
-          "flex_direction": "Column"
+          "FlexDirection": "Column"
         },
         "Panel": {
-          "style": "invisible"
+          "Style": "invisible"
         },
         "UiAction": {
-          "name": "ui_showcase.select_item"
+          "Name": "ui_showcase.select_item"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "resting",
-      "components": {
+      "Name": "resting",
+      "Components": {
         "ChildOf": {
-          "parent": "poster_gear_row"
+          "Parent": "poster_gear_row"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "24px",
-          "height": "96px",
-          "padding_left": "180px",
-          "row_gap": "24px"
+          "AlignItems": "Center",
+          "ColumnGap": "24px",
+          "Height": "96px",
+          "Padding.Left": "180px",
+          "RowGap": "24px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.resting",
-              "to": "Node.display"
+              "From": "item.Resting",
+              "To": "Node.Display"
             }
           ]
         }
       }
     },
     {
-      "name": "resting_name",
-      "components": {
+      "Name": "resting_name",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "resting"
+          "Parent": "resting"
         },
         "Text": {
-          "key": "item.compass",
-          "style": "poster_row"
+          "Key": "item.compass",
+          "Style": "poster_row"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "resting_count",
-      "components": {
+      "Name": "resting_count",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "resting"
+          "Parent": "resting"
         },
         "Text": {
-          "key": "poster_gear_row.resting_count",
-          "style": "poster_count",
-          "args": {
+          "Key": "poster_gear_row.resting_count",
+          "Style": "poster_count",
+          "Args": {
             "count": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.count",
-              "to": "Text.args.count"
+              "From": "item.Count",
+              "To": "Text.Args.count"
             }
           ]
         }
       }
     },
     {
-      "name": "chosen",
-      "components": {
+      "Name": "chosen",
+      "Components": {
         "ChildOf": {
-          "parent": "poster_gear_row"
+          "Parent": "poster_gear_row"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "36px",
-          "height": "132px",
-          "padding_left": "170px",
-          "row_gap": "36px"
+          "AlignItems": "Center",
+          "ColumnGap": "36px",
+          "Height": "132px",
+          "Padding.Left": "170px",
+          "RowGap": "36px"
         },
         "Panel": {
-          "style": "black"
+          "Style": "black"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.selected",
-              "to": "Node.display"
+              "From": "item.Selected",
+              "To": "Node.Display"
             }
           ]
         }
       }
     },
     {
-      "name": "chosen_name",
-      "components": {
+      "Name": "chosen_name",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "chosen"
+          "Parent": "chosen"
         },
         "Text": {
-          "key": "item.compass",
-          "style": "poster_row_on"
+          "Key": "item.compass",
+          "Style": "poster_row_on"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "chosen_count",
-      "components": {
+      "Name": "chosen_count",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "chosen"
+          "Parent": "chosen"
         },
         "Text": {
-          "key": "poster_gear_row.resting_count",
-          "style": "poster_count_on",
-          "args": {
+          "Key": "poster_gear_row.resting_count",
+          "Style": "poster_count_on",
+          "Args": {
             "count": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.count",
-              "to": "Text.args.count"
+              "From": "item.Count",
+              "To": "Text.Args.count"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "count": 1,
-    "name_key": "item.compass",
-    "resting": false,
-    "selected": true
+  "PreviewItem": {
+    "Count": 1,
+    "NameKey": "item.compass",
+    "Resting": false,
+    "Selected": true
   }
 }

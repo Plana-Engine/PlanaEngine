@@ -1,53 +1,53 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "smoke_night",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "smoke_night",
+  "Entities": [
     {
-      "name": "Yard",
-      "components": {
+      "Name": "Yard",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/yard.prefab.json"
+          "Path": "game://prefabs/particle_showcase/yard.prefab.json"
         }
       }
     },
     {
-      "name": "SmokingBarrel",
-      "components": {
+      "Name": "SmokingBarrel",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/smoking_barrel.prefab.json"
+          "Path": "game://prefabs/particle_showcase/smoking_barrel.prefab.json"
         }
       }
     },
     {
-      "name": "NightLights",
-      "components": {
+      "Name": "NightLights",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/night_lights.prefab.json"
+          "Path": "game://prefabs/particle_showcase/night_lights.prefab.json"
         }
       }
     },
     {
-      "name": "NightView",
-      "components": {
+      "Name": "NightView",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/night_view.prefab.json"
+          "Path": "game://prefabs/particle_showcase/night_view.prefab.json"
         },
         "Transform": {
-          "position": [-2.0, 1.6, 11.5],
-          "rotation": [8.2048, -12.7396, 0.0]
+          "Position": [-2.0, 1.6, 11.5],
+          "Rotation": [8.2048, -12.7396, 0.0]
         }
       }
     },
     {
-      "name": "DayAndNight",
-      "components": {
+      "Name": "DayAndNight",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/day_and_night.prefab.json"
+          "Path": "game://prefabs/particle_showcase/day_and_night.prefab.json"
         }
       }
     }

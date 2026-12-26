@@ -39,136 +39,136 @@ using namespace plana;
 [[nodiscard]] const core::Json& FogPresets() {
     static const core::Json Presets = plana::test::ParseJsonText(R"({
   "light_haze": {
-    "fog_ambient_radiance_nits": [
+    "Fog.AmbientRadianceNits": [
       0.01,
       0.012,
       0.018
     ],
-    "fog_anisotropy": 0.35,
-    "fog_density_per_m": 0.012,
-    "fog_enabled": true,
-    "fog_froxel_slices": 96,
-    "fog_froxel_tile_size_pixels": 8,
-    "fog_base_height_m": 0.0,
-    "fog_height_density_per_m": 0.025,
-    "fog_height_falloff_per_m": 0.5,
-    "fog_local_light_scatter_scale": 3.0,
-    "fog_max_distance_m": 60.0,
-    "fog_spot_beams_enabled": false,
-    "fog_sun_scatter_scale": 1.0,
-    "fog_temporal_blend": 0.85
+    "Fog.Anisotropy": 0.35,
+    "Fog.DensityPerM": 0.012,
+    "Fog.Enabled": true,
+    "Fog.FroxelSlices": 96,
+    "Fog.FroxelTileSizePixels": 8,
+    "Fog.BaseHeightM": 0.0,
+    "Fog.HeightDensityPerM": 0.025,
+    "Fog.HeightFalloffPerM": 0.5,
+    "Fog.LocalLightScatterScale": 3.0,
+    "Fog.MaxDistanceM": 60.0,
+    "Fog.SpotBeamsEnabled": false,
+    "Fog.SunScatterScale": 1.0,
+    "Fog.TemporalBlend": 0.85
   },
   "stage_haze": {
-    "fog_ambient_radiance_nits": [
+    "Fog.AmbientRadianceNits": [
       0.01,
       0.012,
       0.018
     ],
-    "fog_anisotropy": 0.35,
-    "fog_density_per_m": 0.05,
-    "fog_enabled": true,
-    "fog_froxel_slices": 96,
-    "fog_froxel_tile_size_pixels": 8,
-    "fog_base_height_m": 0.0,
-    "fog_height_density_per_m": 0.05,
-    "fog_height_falloff_per_m": 0.4,
-    "fog_local_light_scatter_scale": 3.0,
-    "fog_max_distance_m": 40.0,
-    "fog_spot_beams_enabled": false,
-    "fog_sun_scatter_scale": 1.0,
-    "fog_temporal_blend": 0.85
+    "Fog.Anisotropy": 0.35,
+    "Fog.DensityPerM": 0.05,
+    "Fog.Enabled": true,
+    "Fog.FroxelSlices": 96,
+    "Fog.FroxelTileSizePixels": 8,
+    "Fog.BaseHeightM": 0.0,
+    "Fog.HeightDensityPerM": 0.05,
+    "Fog.HeightFalloffPerM": 0.4,
+    "Fog.LocalLightScatterScale": 3.0,
+    "Fog.MaxDistanceM": 40.0,
+    "Fog.SpotBeamsEnabled": false,
+    "Fog.SunScatterScale": 1.0,
+    "Fog.TemporalBlend": 0.85
   },
   "stage_haze_beams": {
-    "fog_ambient_radiance_nits": [
+    "Fog.AmbientRadianceNits": [
       0.01,
       0.012,
       0.018
     ],
-    "fog_anisotropy": 0.35,
-    "fog_beam_max_lights": 16,
-    "fog_beam_method": "Raymarch",
-    "fog_beam_steps": 24,
-    "fog_density_per_m": 0.05,
-    "fog_enabled": true,
-    "fog_froxel_slices": 64,
-    "fog_froxel_tile_size_pixels": 16,
-    "fog_base_height_m": 0.0,
-    "fog_height_density_per_m": 0.05,
-    "fog_height_falloff_per_m": 0.4,
-    "fog_local_light_scatter_scale": 3.0,
-    "fog_max_distance_m": 40.0,
-    "fog_spot_beams_enabled": true,
-    "fog_sun_scatter_scale": 1.0,
-    "fog_temporal_blend": 0.85
+    "Fog.Anisotropy": 0.35,
+    "Fog.BeamMaxLights": 16,
+    "Fog.BeamMethod": "Raymarch",
+    "Fog.BeamSteps": 24,
+    "Fog.DensityPerM": 0.05,
+    "Fog.Enabled": true,
+    "Fog.FroxelSlices": 64,
+    "Fog.FroxelTileSizePixels": 16,
+    "Fog.BaseHeightM": 0.0,
+    "Fog.HeightDensityPerM": 0.05,
+    "Fog.HeightFalloffPerM": 0.4,
+    "Fog.LocalLightScatterScale": 3.0,
+    "Fog.MaxDistanceM": 40.0,
+    "Fog.SpotBeamsEnabled": true,
+    "Fog.SunScatterScale": 1.0,
+    "Fog.TemporalBlend": 0.85
   },
   "stage_haze_beams_analytic": {
-    "fog_ambient_radiance_nits": [
+    "Fog.AmbientRadianceNits": [
       0.01,
       0.012,
       0.018
     ],
-    "fog_anisotropy": 0.35,
-    "fog_beam_max_lights": 16,
-    "fog_beam_method": "Analytic",
-    "fog_beam_steps": 24,
-    "fog_density_per_m": 0.05,
-    "fog_enabled": true,
-    "fog_froxel_slices": 64,
-    "fog_froxel_tile_size_pixels": 16,
-    "fog_base_height_m": 0.0,
-    "fog_height_density_per_m": 0.05,
-    "fog_height_falloff_per_m": 0.4,
-    "fog_local_light_scatter_scale": 3.0,
-    "fog_max_distance_m": 40.0,
-    "fog_spot_beams_enabled": true,
-    "fog_sun_scatter_scale": 1.0,
-    "fog_temporal_blend": 0.85
+    "Fog.Anisotropy": 0.35,
+    "Fog.BeamMaxLights": 16,
+    "Fog.BeamMethod": "Analytic",
+    "Fog.BeamSteps": 24,
+    "Fog.DensityPerM": 0.05,
+    "Fog.Enabled": true,
+    "Fog.FroxelSlices": 64,
+    "Fog.FroxelTileSizePixels": 16,
+    "Fog.BaseHeightM": 0.0,
+    "Fog.HeightDensityPerM": 0.05,
+    "Fog.HeightFalloffPerM": 0.4,
+    "Fog.LocalLightScatterScale": 3.0,
+    "Fog.MaxDistanceM": 40.0,
+    "Fog.SpotBeamsEnabled": true,
+    "Fog.SunScatterScale": 1.0,
+    "Fog.TemporalBlend": 0.85
   },
   "stage_show": {
-    "fog_ambient_radiance_nits": [
+    "Fog.AmbientRadianceNits": [
       0.008,
       0.01,
       0.016
     ],
-    "fog_anisotropy": 0.4,
-    "fog_beam_max_lights": 8,
-    "fog_beam_method": "Analytic",
-    "fog_beam_steps": 24,
-    "fog_density_per_m": 0.035,
-    "fog_enabled": true,
-    "fog_froxel_slices": 96,
-    "fog_froxel_tile_size_pixels": 8,
-    "fog_base_height_m": 0.0,
-    "fog_height_density_per_m": 0.04,
-    "fog_height_falloff_per_m": 0.35,
-    "fog_local_light_scatter_scale": 2.0,
-    "fog_max_distance_m": 40.0,
-    "fog_spot_beams_enabled": true,
-    "fog_sun_scatter_scale": 1.0,
-    "fog_temporal_blend": 0.85
+    "Fog.Anisotropy": 0.4,
+    "Fog.BeamMaxLights": 8,
+    "Fog.BeamMethod": "Analytic",
+    "Fog.BeamSteps": 24,
+    "Fog.DensityPerM": 0.035,
+    "Fog.Enabled": true,
+    "Fog.FroxelSlices": 96,
+    "Fog.FroxelTileSizePixels": 8,
+    "Fog.BaseHeightM": 0.0,
+    "Fog.HeightDensityPerM": 0.04,
+    "Fog.HeightFalloffPerM": 0.35,
+    "Fog.LocalLightScatterScale": 2.0,
+    "Fog.MaxDistanceM": 40.0,
+    "Fog.SpotBeamsEnabled": true,
+    "Fog.SunScatterScale": 1.0,
+    "Fog.TemporalBlend": 0.85
   },
   "street_night_beams": {
-    "fog_ambient_radiance_nits": [
+    "Fog.AmbientRadianceNits": [
       0.0005,
       0.0006,
       0.001
     ],
-    "fog_anisotropy": 0.4,
-    "fog_beam_max_lights": 8,
-    "fog_beam_method": "Analytic",
-    "fog_beam_steps": 24,
-    "fog_density_per_m": 0.02,
-    "fog_enabled": true,
-    "fog_froxel_slices": 96,
-    "fog_froxel_tile_size_pixels": 8,
-    "fog_base_height_m": 0.0,
-    "fog_height_density_per_m": 0.02,
-    "fog_height_falloff_per_m": 0.35,
-    "fog_local_light_scatter_scale": 2.0,
-    "fog_max_distance_m": 40.0,
-    "fog_spot_beams_enabled": true,
-    "fog_sun_scatter_scale": 0.05,
-    "fog_temporal_blend": 0.85
+    "Fog.Anisotropy": 0.4,
+    "Fog.BeamMaxLights": 8,
+    "Fog.BeamMethod": "Analytic",
+    "Fog.BeamSteps": 24,
+    "Fog.DensityPerM": 0.02,
+    "Fog.Enabled": true,
+    "Fog.FroxelSlices": 96,
+    "Fog.FroxelTileSizePixels": 8,
+    "Fog.BaseHeightM": 0.0,
+    "Fog.HeightDensityPerM": 0.02,
+    "Fog.HeightFalloffPerM": 0.35,
+    "Fog.LocalLightScatterScale": 2.0,
+    "Fog.MaxDistanceM": 40.0,
+    "Fog.SpotBeamsEnabled": true,
+    "Fog.SunScatterScale": 0.05,
+    "Fog.TemporalBlend": 0.85
   }
 })");
     return Presets;
@@ -275,9 +275,9 @@ TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime
 
     const core::TypeDescriptor& Descriptor = render_extract::FogComponent::DescribeType();
     for (const core::Json& BadPatch : {
-             core::Json{{"fog_froxel_slices", 4}},
-             core::Json{{"fog_anisotropy", 0.99}},
-             core::Json{{"fog_temporal_blend", 1.0}},
+             core::Json{{"Fog.FroxelSlices", 4}},
+             core::Json{{"Fog.Anisotropy", 0.99}},
+             core::Json{{"Fog.TemporalBlend", 1.0}},
          }) {
         render_extract::FogComponent Bad = Params;
         CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch, core::FieldFilter::All));
@@ -291,16 +291,16 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels > 0u);
-    const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
-    CHECK(VolumeJson["enabled"] == true);
-    CHECK(VolumeJson["temporal_history"] == true);
+    const core::Json VolumeJson = TargetRenderer->Inspect()["Volumetrics"];
+    CHECK(VolumeJson["Enabled"] == true);
+    CHECK(VolumeJson["TemporalHistory"] == true);
     render::ImageRgba8 Hybrid{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hybrid, true));
 
@@ -314,7 +314,7 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
-    CHECK(TargetRenderer->Inspect()["volumetrics"]["enabled"] == false);
+    CHECK(TargetRenderer->Inspect()["Volumetrics"]["Enabled"] == false);
     render::ImageRgba8 Clear{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
 
@@ -345,7 +345,7 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
 
     const auto Capture = [&](const std::string& Profile) {
         SetFogProfile(Engine, Profile);
@@ -373,7 +373,7 @@ TEST_CASE("The default fog slices look like five times as many slices", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping fog slice test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     const auto SettledPixels = [&](u32 Slices) {
         SetFogProfile(Engine, "stage_haze");
         Engine.GetWorld().Each<render_extract::FogComponent>([&](world::EntityId, render_extract::FogComponent& Fog) {
@@ -423,9 +423,7 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
             if (!Engine.Initialize(MakeConfig())) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light step harness");
             }
-            REQUIRE(
-                Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}})
-            );
+            REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}, {"AutoExposureEnabled", false}}));
             SetFogProfile(Engine, Case.Profile);
             REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -485,30 +483,28 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
     const core::WorldPosition64 StartView{0.0, 2.6, -7.2};
     const core::WorldPosition64 CutView{-2.4, 1.7, -5.2};
 
-    const auto RenderAfter = [&](const core::WorldPosition64& HistoryView,
-                                 bool Cut,
-                                 render::ImageRgba8& OutImage,
-                                 u64& OutCuts) {
-        runtime::Runtime Engine;
-        if (!Engine.Initialize(MakeConfig())) {
-            return false;
-        }
-        REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Taa"}, {"auto_exposure_enabled", true}}));
-        SetFogProfile(Engine, "stage_haze");
-        PlaceCamera(Engine, HistoryView, false);
-        REQUIRE(Engine.StepFrames(2) == 2ULL);
-        render::ImageRgba8 Image{};
-        for (u32 Frame = 0; Frame < 20u; ++Frame) {
-            REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        }
-        PlaceCamera(Engine, CutView, Cut);
-        REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
-        const render::Renderer* TargetRenderer = Engine.TryGetRenderer();
-        REQUIRE(TargetRenderer != nullptr);
-        OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(std::numeric_limits<u64>::max());
-        Engine.Shutdown();
-        return true;
-    };
+    const auto RenderAfter =
+        [&](const core::WorldPosition64& HistoryView, bool Cut, render::ImageRgba8& OutImage, u64& OutCuts) {
+            runtime::Runtime Engine;
+            if (!Engine.Initialize(MakeConfig())) {
+                return false;
+            }
+            REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Taa"}, {"AutoExposureEnabled", true}}));
+            SetFogProfile(Engine, "stage_haze");
+            PlaceCamera(Engine, HistoryView, false);
+            REQUIRE(Engine.StepFrames(2) == 2ULL);
+            render::ImageRgba8 Image{};
+            for (u32 Frame = 0; Frame < 20u; ++Frame) {
+                REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+            }
+            PlaceCamera(Engine, CutView, Cut);
+            REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
+            const render::Renderer* TargetRenderer = Engine.TryGetRenderer();
+            REQUIRE(TargetRenderer != nullptr);
+            OutCuts = TargetRenderer->Inspect()["CameraCuts"].AsU64().value_or(std::numeric_limits<u64>::max());
+            Engine.Shutdown();
+            return true;
+        };
 
     render::ImageRgba8 CutFromElsewhere{};
     u64 Cuts = 0;
@@ -540,7 +536,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping analytic beam shadow test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -604,7 +600,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -641,7 +637,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam method test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -663,8 +659,8 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     for (const MethodCase& Case : Cases) {
         SetFogProfile(Engine, Case.Profile);
         REQUIRE(Engine.StepFrames(8) == 8ULL);
-        const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
-        CHECK(*VolumeJson["beam_method"].AsString() == Case.Method);
+        const core::Json VolumeJson = TargetRenderer->Inspect()["Volumetrics"];
+        CHECK(*VolumeJson["BeamMethod"].AsString() == Case.Method);
         CHECK(TargetRenderer->GetLastFrameStats().VolumetricBeams == 1u);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));

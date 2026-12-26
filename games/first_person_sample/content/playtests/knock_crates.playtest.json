@@ -1,60 +1,60 @@
 {
-  "schema_version": 1,
-  "title": "Crates: walk up to the stack and knock it with a ball",
-  "goal": [
+  "SchemaVersion": 1,
+  "Title": "Crates: walk up to the stack and knock it with a ball",
+  "Goal": [
     {
-      "tool": "world_query",
-      "equals": 1,
-      "path": "/entities/0/components/ProjectileLauncher/shots_fired",
-      "params": {
-        "name": "Gun"
+      "Tool": "world_query",
+      "Equals": 1,
+      "Path": "/Entities/0/Components/ProjectileLauncher/ShotsFired",
+      "Params": {
+        "Name": "Gun"
       }
     },
     {
-      "tool": "world_query",
-      "not_equals": null,
-      "path": "/entities/0/components/Projectile/first_hit",
-      "params": {
-        "name": "Projectile1"
+      "Tool": "world_query",
+      "NotEquals": null,
+      "Path": "/Entities/0/Components/Projectile/FirstHit",
+      "Params": {
+        "Name": "Projectile1"
       }
     }
   ],
-  "steps": [
+  "Steps": [
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "label": "let the crates settle"
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Label": "let the crates settle"
     },
     {
-      "do": "MoveTo",
-      "label": "walk toward the crates",
-      "max_sec": 10.0,
-      "position": [0.0, 0.0, -4.0],
-      "input": {
-        "move_axis": [0.0, 1.0]
+      "Do": "MoveTo",
+      "Label": "walk toward the crates",
+      "MaxSec": 10.0,
+      "Position": [0.0, 0.0, -4.0],
+      "Input": {
+        "MoveAxis": [0.0, 1.0]
       }
     },
     {
-      "do": "LookAt",
-      "entity": "Crate3",
-      "label": "aim at the top crate"
+      "Do": "LookAt",
+      "Entity": "Crate3",
+      "Label": "aim at the top crate"
     },
     {
-      "do": "Step",
-      "duration_sec": 0.1,
-      "label": "fire one ball",
-      "press_repeatedly": ["primary_action"]
+      "Do": "Step",
+      "DurationSec": 0.1,
+      "Label": "fire one ball",
+      "PressRepeatedly": ["primary_action"]
     },
     {
-      "do": "WaitUntil",
-      "label": "the ball hits something",
-      "max_sec": 3.0,
-      "check": {
-        "tool": "world_query",
-        "not_equals": null,
-        "path": "/entities/0/components/Projectile/first_hit",
-        "params": {
-          "name": "Projectile1"
+      "Do": "WaitUntil",
+      "Label": "the ball hits something",
+      "MaxSec": 3.0,
+      "Check": {
+        "Tool": "world_query",
+        "NotEquals": null,
+        "Path": "/Entities/0/Components/Projectile/FirstHit",
+        "Params": {
+          "Name": "Projectile1"
         }
       }
     }

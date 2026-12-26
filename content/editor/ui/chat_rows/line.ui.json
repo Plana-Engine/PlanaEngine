@@ -1,39 +1,39 @@
 {
-  "schema_version": 5,
-  "screen": "editor_chat_line",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_chat_line",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_shrink_factor": 0,
-          "padding_bottom": "2px",
-          "padding_top": "2px",
-          "width": "100%"
+          "FlexDirection": "Column",
+          "FlexShrinkFactor": 0,
+          "Padding.Bottom": "2px",
+          "Padding.Top": "2px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "text",
-      "components": {
+      "Name": "text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "Key": "editor.text",
+          "Style": "editor_body"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.text",
-              "to": "Text.args.text"
+              "From": "item.Text",
+              "To": "Text.Args.text"
             },
             {
-              "from": "item.style",
-              "to": "Text.style"
+              "From": "item.Style",
+              "To": "Text.Style"
             }
           ]
         }

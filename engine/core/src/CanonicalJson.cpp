@@ -21,7 +21,7 @@ namespace {
 constexpr f64 MinFixedMagnitude = 1e-5;
 constexpr f64 MaxFixedMagnitude = 1e16;
 
-constexpr std::array<std::string_view, 5> LeadKeys{"schema_version", "name", "type", "do", "tool"};
+constexpr std::array<std::string_view, 5> LeadKeys{"SchemaVersion", "Name", "Type", "Do", "Tool"};
 
 // The shortest text that reads back as the same number, always with a decimal point so it stays a float.
 [[nodiscard]] std::string FormatFloat(f64 Value) {

@@ -1,28 +1,28 @@
 {
-  "schema_version": 5,
-  "required_game_module": "first_person_sample",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "first_person_sample",
+  "Entities": [
     {
-      "name": "FirstPersonCharacter",
-      "components": {
+      "Name": "FirstPersonCharacter",
+      "Components": {
         "CharacterController": {},
         "CharacterMoveInput": {},
         "Transform": {},
         "WeaponHolder": {
-          "equipped": "Gun"
+          "Equipped": "Gun"
         }
       }
     },
     {
-      "name": "Gun",
-      "components": {
+      "Name": "Gun",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "FirstPersonCharacter"
+          "Parent": "FirstPersonCharacter"
         },
         "ProjectileLauncher": {
-          "first_person_model": "game://prefabs/first_person_gun.prefab.json",
-          "impact_effect": "game://prefabs/impact_debris.prefab.json"
+          "FirstPersonModel": "game://prefabs/first_person_gun.prefab.json",
+          "ImpactEffect": "game://prefabs/impact_debris.prefab.json"
         }
       }
     }

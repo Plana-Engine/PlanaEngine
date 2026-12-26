@@ -1,66 +1,66 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "mage",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "mage",
+  "Entities": [
     {
-      "name": "Mage",
-      "components": {
+      "Name": "Mage",
+      "Components": {
         "Animator": {},
         "HandIk": {},
         "Transform": {},
         "AnimationClipPlayer": {
-          "clip_asset_path": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle"
+          "ClipAssetPath": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle"
         },
         "Expression": {
-          "auto_blink_enabled": true
+          "AutoBlinkEnabled": true
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
+          "MeshAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
+          "AvatarAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
+          "SkeletonAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
         },
         "SpringBone": {
-          "wind_scale": 1.2
+          "WindScale": 1.2
         }
       }
     },
     {
-      "name": "Cape",
-      "components": {
+      "Name": "Cape",
+      "Components": {
         "ChildOf": {
-          "parent": "Mage"
+          "Parent": "Mage"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/mage_cape/mage_cape.glb"
+          "MeshAssetPath": "game://models/mage_cape/mage_cape.glb"
         },
         "Sway": {
-          "pitch_deg": 3.0,
-          "speed_hz": 0.33,
-          "stretch_ratio": 0.1
+          "PitchDeg": 3.0,
+          "SpeedHz": 0.33,
+          "StretchRatio": 0.1
         },
         "Transform": {
-          "position": [0, 0, 0],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, 0],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "CapeTrim",
-      "components": {
+      "Name": "CapeTrim",
+      "Components": {
         "ChildOf": {
-          "parent": "Cape"
+          "Parent": "Cape"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/mage_cape/mage_cape.glb/mesh_1"
+          "MeshAssetPath": "game://models/mage_cape/mage_cape.glb/mesh_1"
         },
         "Transform": {
-          "position": [0, 0, 0],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, 0],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     }

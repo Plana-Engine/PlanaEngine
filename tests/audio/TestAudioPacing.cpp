@@ -122,9 +122,9 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     CHECK(Engine.GetClockFrames() == 2400u);
 
     const core::Json Json = Engine.Inspect();
-    CHECK(Json["output"] == "ring");
-    CHECK(Json["output_ring"]["underrun_frames"] == 400u);
-    CHECK(Json["output_ring"]["overflow_frames"] == 400u);
+    CHECK(Json["Output"] == "ring");
+    CHECK(Json["OutputRing"]["UnderrunFrames"] == 400u);
+    CHECK(Json["OutputRing"]["OverflowFrames"] == 400u);
 
     Engine.DisableOutputRing();
     CHECK(Engine.ReadFrames(TickFrames, Mixed) == TickFrames);
@@ -160,8 +160,8 @@ TEST_CASE("Suspended output queues nothing and resumes at the target latency", "
     Engine.SetOutputSuspended(false, 2400);
     CHECK(Engine.GetOutputRefillFrames() == 2400u);
     const core::Json Json = Engine.Inspect();
-    CHECK(Json["output_ring"]["suspended"] == false);
-    CHECK(Json["output_ring"]["refill_frames"] == 2400u);
+    CHECK(Json["OutputRing"]["Suspended"] == false);
+    CHECK(Json["OutputRing"]["RefillFrames"] == 2400u);
 }
 
 TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio]") {

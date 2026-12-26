@@ -28,7 +28,7 @@ const core::TypeDescriptor& EntityTargetParams::DescribeType() {
 core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view Uuid) {
     const std::optional<core::Uuid> ParsedUuid = core::Uuid::Parse(Uuid);
     if (!ParsedUuid.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format");
+        return core::Fail(core::ErrorCode::InvalidData, "invalid 'Uuid' format");
     }
     const world::EntityId Entity = TargetWorld.FindEntityByUuid(*ParsedUuid);
     if (!Entity.IsValid()) {
@@ -73,7 +73,7 @@ core::Result<std::string> ResolveParticleEffectPath(const runtime::Runtime& Engi
     if (Resolved.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "'path' of the .particle.json effect is required while no effect is open by itself (scene_load opens one)"
+            "'Path' of the .particle.json effect is required while no effect is open by itself (scene_load opens one)"
         );
     }
     return Resolved;

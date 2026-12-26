@@ -32,30 +32,30 @@ using namespace plana;
 namespace {
 
 constexpr const char* Menu = R"({
-  "schema_version": 5,
-  "screen": "menu",
-  "input_mode": "menu",
-  "cancel_action": "menu.resume",
-  "entities": [
-    {"name": "resume", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "menu.resume"}}},
-    {"name": "resume_label", "components": {
+  "SchemaVersion": 5,
+  "Screen": "menu",
+  "InputMode": "menu",
+  "CancelAction": "menu.resume",
+  "Entities": [
+    {"Name": "resume", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "menu.resume"}}},
+    {"Name": "resume_label", "Components": {
       "Node": {},
-      "Text": {"key": "menu.resume"},
-      "ChildOf": {"parent": "resume"}}},
-    {"name": "quit", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "menu.quit"}}},
-    {"name": "locked", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "500px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button", "disabled": true},
-      "UiAction": {"name": "menu.quit"}}}
+      "Text": {"Key": "menu.resume"},
+      "ChildOf": {"Parent": "resume"}}},
+    {"Name": "quit", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "menu.quit"}}},
+    {"Name": "locked", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "500px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button", "Disabled": true},
+      "UiAction": {"Name": "menu.quit"}}}
   ]
 })";
 
@@ -68,8 +68,8 @@ core::Json Parse(const char* Text) {
 // The same buttons over a running game, where input beside them stays the game's.
 core::Json ButtonsOverGame() {
     core::Json Screen = Parse(Menu);
-    Screen.Erase("input_mode");
-    Screen.Erase("cancel_action");
+    Screen.Erase("InputMode");
+    Screen.Erase("CancelAction");
     return Screen;
 }
 
@@ -240,8 +240,8 @@ TEST_CASE("A screen loads only the UI actions the game handles and the button st
     Ui.SetActionNames({"menu.quit"_id, "menu.resume"_id});
     CHECK(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
 
-    constexpr const char* UnknownStyle = R"({"schema_version": 5, "screen": "menu", "entities": [
-      {"name": "a", "components": {"Node": {}, "Button": {"style": "no_such_style"}}}]})";
+    constexpr const char* UnknownStyle = R"({"SchemaVersion": 5, "Screen": "menu", "Entities": [
+      {"Name": "a", "Components": {"Node": {}, "Button": {"Style": "no_such_style"}}}]})";
     CHECK_FALSE(Ui.LoadScreen("game://ui/other.ui.json", Parse(UnknownStyle)));
 }
 
@@ -440,9 +440,9 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnResume));
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(Log().Resumed == 1u);
-    const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
+    const core::Json Streams = Engine.GetAudioEngine().Inspect()["Streams"];
     REQUIRE(Streams.Size() == 1u);
-    CHECK(Streams[usize{0}]["pan"].AsF32() == 0.0f);
+    CHECK(Streams[usize{0}]["Pan"].AsF32() == 0.0f);
 
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
@@ -467,7 +467,7 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.PatchTuning(
         "input_bindings",
-        core::Json{{"contexts", {{"Default", {{"actions", {{"fire", {"MouseLeft"}}}}}}}}}
+        core::Json{{"Contexts", {{"Default", {{"Actions", {{"fire", {"MouseLeft"}}}}}}}}}
     ));
     const auto Fire = [&Engine](core::Vec2 At, bool Down) {
         platform::InputFrame Frame{};
@@ -562,7 +562,7 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     for (u32 Frame = 0; Frame < 100 && Engine.IsReplayActive(); ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
-    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Engine.InspectReplay()["Result"]["Matches"] == true);
     CHECK(Log().Resumed == 1u);
     CHECK(Log().Quit == 0u);
     Engine.Shutdown();
@@ -571,8 +571,8 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
 TEST_CASE("Of two overlapping nodes without a parent, the later one in the reloaded file is on top", "[ui][screen]") {
     MenuWorld Test;
     core::Json Overlapping = Parse(Menu);
-    core::Json& Entities = Overlapping["entities"];
-    Entities[2]["components"]["Node"] = Entities[0]["components"]["Node"];
+    core::Json& Entities = Overlapping["Entities"];
+    Entities[2]["Components"]["Node"] = Entities[0]["Components"]["Node"];
     REQUIRE(Test.Ui.LoadScreen("game://ui/menu.ui.json", Overlapping));
     Test.Update();
     const auto Click = [&Test] {

@@ -1,26 +1,26 @@
 {
-  "schema_version": 5,
-  "required_game_module": "third_person_sample",
-  "scene_name": "sun_and_sky",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "third_person_sample",
+  "SceneName": "sun_and_sky",
+  "Entities": [
     {
-      "name": "SunAndSky",
-      "components": {
+      "Name": "SunAndSky",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [1.0, 0.94, 0.84],
-          "illuminance_lux": 105000.0,
-          "shadow_max_distance_m": 80.0,
-          "shadow_normal_bias_m": 0.025
+          "Color": [1.0, 0.94, 0.84],
+          "IlluminanceLux": 105000.0,
+          "ShadowMaxDistanceM": 80.0,
+          "ShadowNormalBiasM": 0.025
         },
         "Environment": {
-          "ground_color": [0.16, 0.15, 0.14],
-          "sky_horizon_color": [0.7, 0.84, 1.0],
-          "sky_luminance_nits": 17000.0,
-          "sky_zenith_color": [0.18, 0.42, 0.9]
+          "GroundColor": [0.16, 0.15, 0.14],
+          "SkyHorizonColor": [0.7, 0.84, 1.0],
+          "SkyLuminanceNits": 17000.0,
+          "SkyZenithColor": [0.18, 0.42, 0.9]
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         }
       }
     }

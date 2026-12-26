@@ -296,14 +296,14 @@ class Scenario:
     """One recorded input script of a trace."""
 
     def __init__(self, record, bone_names, hz):
-        self.name = record["name"]
-        self.start_stand_ticks = record["start_stand_ticks"]
-        self.action_tick = record["action_tick"]
-        self.animation = record["animation"]
-        self.clip = record["clip"]
+        self.name = record["Name"]
+        self.start_stand_ticks = record["StartStandTicks"]
+        self.action_tick = record["ActionTick"]
+        self.animation = record["Animation"]
+        self.clip = record["Clip"]
         self.hz = hz
-        self.capsule_m = np.array(record["capsule_m"], dtype=np.float64).reshape(-1, 3)
-        points = np.array(record["bones_m"], dtype=np.float64).reshape(len(self.capsule_m), len(bone_names), 3)
+        self.capsule_m = np.array(record["CapsuleM"], dtype=np.float64).reshape(-1, 3)
+        points = np.array(record["BonesM"], dtype=np.float64).reshape(len(self.capsule_m), len(bone_names), 3)
         self.bones = {name: points[:, index] for index, name in enumerate(bone_names)}
 
 
@@ -311,5 +311,5 @@ def read_trace(path):
     """Returns (scenarios, the character controller's speeds and accelerations)."""
     with open(path, encoding="utf-8") as handle:
         trace = json.load(handle)
-    hz = 1.0 / trace["tick_sec"]
-    return [Scenario(record, trace["bones"], hz) for record in trace["scenarios"]], trace["controller"]
+    hz = 1.0 / trace["TickSec"]
+    return [Scenario(record, trace["Bones"], hz) for record in trace["Scenarios"]], trace["Controller"]

@@ -51,7 +51,7 @@ namespace {
     const core::Json& Cooked,
     const core::Json& Current
 ) {
-    core::Json Rule{{"name", std::string(SourceName)}};
+    core::Json Rule{{"Name", std::string(SourceName)}};
     for (const auto& [Key, Value] : Current.Members()) {
         if (!Cooked.Contains(Key) || Cooked[Key] != Value) {
             Rule[Key] = Value;
@@ -83,7 +83,7 @@ struct MaterialSource {
 [[nodiscard]] std::optional<usize> FindOwnLastRule(const core::Json& Rules, std::string_view SourceName) {
     const std::string LowerName = core::ToLowerAscii(SourceName);
     for (usize Index = Rules.Size(); Index-- > 0;) {
-        const std::string* const RuleName = Rules[Index]["name"].AsString();
+        const std::string* const RuleName = Rules[Index]["Name"].AsString();
         if (RuleName == nullptr) {
             return std::nullopt;
         }
@@ -102,14 +102,14 @@ struct MaterialSource {
     const core::Json& Changed,
     const core::Json& Values
 ) {
-    core::Json Rules = Sidecar.Contains("materials") ? Sidecar["materials"] : core::Json::MakeArray();
+    core::Json Rules = Sidecar.Contains("Materials") ? Sidecar["Materials"] : core::Json::MakeArray();
     if (!Rules.IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, "the cook.json \"materials\" must be a list of rules");
+        return core::Fail(core::ErrorCode::InvalidData, "the cook.json \"Materials\" must be a list of rules");
     }
     std::optional<usize> Own = FindOwnLastRule(Rules, SourceName);
     if (!Own.has_value()) {
         Own = Rules.Size();
-        Rules.PushBack({{"name", SourceName}});
+        Rules.PushBack({{"Name", SourceName}});
     }
     core::Json& Rule = Rules[*Own];
     for (const auto& [Key, Value] : Values.Members()) {
@@ -117,7 +117,7 @@ struct MaterialSource {
             Rule[Key] = Value;
         }
     }
-    Sidecar["materials"] = std::move(Rules);
+    Sidecar["Materials"] = std::move(Rules);
     return Sidecar;
 }
 
@@ -151,7 +151,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     }
     const core::Json Values = asset::DescribeMaterialRuleFields(Current->find(MaterialPath)->second);
     core::Json Changed = MakeCookJsonRule(SourceName, asset::DescribeMaterialRuleFields(Cooked), Values);
-    Changed.Erase("name");
+    Changed.Erase("Name");
 
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
     const std::string File = Source->Instance ? Source->File : CookSidecarPath(Source->File);
@@ -173,7 +173,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
         return core::Fail(std::move(Written).error());
     }
     TargetRuntime.SetSavedMaterialLook(MaterialPath, Values);
-    return core::Json{{"path", std::string(MaterialPath)}, {"file", File}, {"saved", std::move(Changed)}};
+    return core::Json{{"Path", std::string(MaterialPath)}, {"File", File}, {"Saved", std::move(Changed)}};
 }
 
 core::Result<core::Json> InspectMaterials(runtime::Runtime& TargetRuntime, std::string_view Target) {
@@ -202,18 +202,18 @@ core::Result<core::Json> InspectMaterials(runtime::Runtime& TargetRuntime, std::
         }
         const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
         core::Json Entry{
-            {"path", Path},
-            {"source_name", SourceName},
-            {"overridden", Override != nullptr},
-            {"values", Override != nullptr ? asset::DescribeMaterialRuleFields(*Override) : CookedFields},
+            {"Path", Path},
+            {"SourceName", SourceName},
+            {"Overridden", Override != nullptr},
+            {"Values", Override != nullptr ? asset::DescribeMaterialRuleFields(*Override) : CookedFields},
         };
         if (Override != nullptr) {
-            Entry["cooked"] = CookedFields;
-            Entry["cook_json_rule"] = MakeCookJsonRule(SourceName, CookedFields, Entry["values"]);
+            Entry["Cooked"] = CookedFields;
+            Entry["CookJsonRule"] = MakeCookJsonRule(SourceName, CookedFields, Entry["Values"]);
         }
         Materials.PushBack(std::move(Entry));
     }
-    return core::Json{{"materials", std::move(Materials)}};
+    return core::Json{{"Materials", std::move(Materials)}};
 }
 
 core::Result<core::Json> PatchMaterial(
@@ -261,10 +261,10 @@ core::Result<core::Json> PatchMaterial(
     const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
     const core::Json Values = asset::DescribeMaterialRuleFields(Patched);
     return core::Json{
-        {"path", std::string(MaterialPath)},
-        {"source_name", SourceName},
-        {"values", Values},
-        {"cook_json_rule", MakeCookJsonRule(SourceName, CookedFields, Values)},
+        {"Path", std::string(MaterialPath)},
+        {"SourceName", SourceName},
+        {"Values", Values},
+        {"CookJsonRule", MakeCookJsonRule(SourceName, CookedFields, Values)},
     };
 }
 

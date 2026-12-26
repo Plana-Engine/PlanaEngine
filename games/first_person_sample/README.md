@@ -26,7 +26,7 @@
   캐릭터 프리팹 `games/first_person_sample/content/prefabs/first_person_character.prefab.json` 안에 총(`Gun`, `ProjectileLauncher`)이 자식으로 들어 있고, 캐릭터의 `WeaponHolder`가 지금 든 무기를 가리킵니다.
   그래서 총은 캐릭터와 함께 생기고 함께 사라집니다.
 - 화면에 보이는 총은 겉모습만 있는 1인칭 모델 `games/first_person_sample/content/prefabs/first_person_gun.prefab.json`(엔진 내장 도형 부품과 총구 화염)입니다.
-  `first_person_sample.show_first_person_models`가 카메라가 따라가는 캐릭터의 든 무기를 보고 그 무기의 `first_person_model`을 카메라 밑에 만들며, 무기가 바뀌거나 캐릭터가 사라지면 지웁니다.
+  `first_person_sample.show_first_person_models`가 카메라가 따라가는 캐릭터의 든 무기를 보고 그 무기의 `FirstPersonModel`을 카메라 밑에 만들며, 무기가 바뀌거나 캐릭터가 사라지면 지웁니다.
 - 조준점은 플레이어와 함께 열리는 UI `game://ui/crosshair.ui.json`입니다.
 - 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체)만 담당하고, 에이전트는 두 컴포넌트를 `world_query`로 읽습니다.
   플레이어가 발사를 누르면 조종하는 캐릭터가 든 무기가 그 캐릭터의 1인칭 시점 방향으로 쏩니다.

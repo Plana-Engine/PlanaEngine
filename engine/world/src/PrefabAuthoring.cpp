@@ -150,7 +150,7 @@ void SplitRootEdits(
         (IsPrefabInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
     }
     if (Recorded.Spawned) {
-        if (const core::Json* const Components = Recorded.Header.Find("components")) {
+        if (const core::Json* const Components = Recorded.Header.Find("Components")) {
             core::Json Kept = core::Json::MakeObject();
             core::Json ToPrefab = core::Json::MakeObject();
             for (const auto& [Component, Fields] : Components->Members()) {
@@ -159,7 +159,7 @@ void SplitRootEdits(
             for (const auto& [Component, Fields] : ToPrefab.Members()) {
                 OutToPrefab.ChangedFields.emplace(Component, Fields);
             }
-            OutStay.Header["components"] = std::move(Kept);
+            OutStay.Header["Components"] = std::move(Kept);
         }
         return;
     }
@@ -217,16 +217,16 @@ void IndexInstance(
     const core::Json& Scene
 ) {
     InstanceIndex Index;
-    const core::Json* const Entries = Scene.Find("entities");
+    const core::Json* const Entries = Scene.Find("Entities");
     if (Entries == nullptr) {
         return Index;
     }
     for (const core::Json& Entry : Entries->Elements()) {
-        const core::Json* const Components = Entry.Find("components");
+        const core::Json* const Components = Entry.Find("Components");
         const core::Json* const Prefab = Components != nullptr ? Components->Find("Prefab") : nullptr;
-        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("Uuid"));
         if (Prefab != nullptr && Id.has_value()) {
-            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(core::PathText{Prefab->StringOr("path")}), Index);
+            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(core::PathText{Prefab->StringOr("Path")}), Index);
         }
     }
     return Index;
@@ -316,7 +316,7 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
     core::Json Entries = core::Json::MakeArray();
     for (const EntityId Entity : Entities) {
         const core::Json Full = Source.SerializeEntity(Entity, core::FieldFilter::Saved);
-        const core::Json* const Components = Full.Find("components");
+        const core::Json* const Components = Full.Find("Components");
         core::Json Kept = Components != nullptr ? SceneSerializer::SceneComponentsOf(Source, Entity, *Components)
                                                 : core::Json::MakeObject();
         if (Entity == Root) {
@@ -339,19 +339,19 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
         }
         Entries.PushBack(
             core::Json{
-                {"uuid", Renamed.at(Source.GetUuid(Entity).ToString())},
-                {"name", Full.StringOr("name")},
-                {"components", std::move(Kept)},
+                {"Uuid", Renamed.at(Source.GetUuid(Entity).ToString())},
+                {"Name", Full.StringOr("Name")},
+                {"Components", std::move(Kept)},
             }
         );
     }
 
     core::Json Prefab{
-        {"schema_version", SceneSerializer::CurrentSchemaVersion},
-        {"entities", std::move(Entries)},
+        {"SchemaVersion", SceneSerializer::CurrentSchemaVersion},
+        {"Entities", std::move(Entries)},
     };
     if (!Source.GetRequiredGameModule().empty()) {
-        Prefab["required_game_module"] = Source.GetRequiredGameModule();
+        Prefab["RequiredGameModule"] = Source.GetRequiredGameModule();
     }
     return Prefab;
 }
@@ -363,7 +363,7 @@ std::vector<EntityFields> FindMovedLinks(const World& Source, const std::map<cor
             continue;
         }
         const core::Json Whole = Source.SerializeEntity(Entity, core::FieldFilter::Editable);
-        const core::Json* const Before = Whole.Find("components");
+        const core::Json* const Before = Whole.Find("Components");
         if (Before == nullptr) {
             continue;
         }
@@ -453,7 +453,7 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
     std::vector<EntityId> Copies;
     for (const EntityId Original : Originals) {
         const core::Json Whole = Target.SerializeEntity(Original, core::FieldFilter::Saved);
-        const core::Json* const Found = Whole.Find("components");
+        const core::Json* const Found = Whole.Find("Components");
         core::Json Components = Found != nullptr ? *Found : core::Json::MakeObject();
         // In this order: a link inside the copy leads to the copy, also when the game spawned the original.
         RenameStrings(Components, Renamed);
@@ -463,7 +463,7 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
         if (!CopyId.has_value()) {
             return core::Fail(core::ErrorCode::Internal, std::format("'{}' is not a uuid", CopyText));
         }
-        Copies.push_back(Target.SpawnWithUuid(Whole.StringOr("name"), *CopyId));
+        Copies.push_back(Target.SpawnWithUuid(Whole.StringOr("Name"), *CopyId));
         if (core::Result<void> Applied =
                 Target.ApplyEntityComponentsJson(Copies.back(), Components, core::FieldFilter::Saved);
             !Applied) {
@@ -586,8 +586,8 @@ core::Result<void> ApplyInstanceEdits(World& Target, const SceneEditSet& Instanc
                 std::format("instance entity {} is not in the scene", Id.ToString())
             );
         }
-        if (Edits.Header.Contains("name")) {
-            Target.AddOrReplace<NameComponent>(Entity).Name = Edits.Header.StringOr("name");
+        if (Edits.Header.Contains("Name")) {
+            Target.AddOrReplace<NameComponent>(Entity).Name = Edits.Header.StringOr("Name");
         }
         core::Json Components = core::Json::MakeObject();
         for (const auto& [Component, Fields] : Edits.ChangedFields) {

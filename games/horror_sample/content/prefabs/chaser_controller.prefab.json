@@ -1,21 +1,21 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "chaser_controller",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "chaser_controller",
+  "Entities": [
     {
-      "name": "ChaserController",
-      "components": {
+      "Name": "ChaserController",
+      "Components": {
         "AiController": {},
         "Behavior": {
-          "behavior": "game://behaviors/chaser.behavior.json"
+          "Behavior": "game://behaviors/chaser.behavior.json"
         },
         "Chaser": {
-          "catch_distance_m": 1.2,
-          "chase_speed_mps": 1.9,
-          "patrol_speed_mps": 1.2,
-          "restart_timer": {
-            "duration_sec": 2.0
+          "CatchDistanceM": 1.2,
+          "ChaseSpeedMps": 1.9,
+          "PatrolSpeedMps": 1.2,
+          "RestartTimer": {
+            "DurationSec": 2.0
           }
         }
       }

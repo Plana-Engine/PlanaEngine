@@ -71,8 +71,8 @@ struct EarlierResource {
     core::Json Entities = core::Json::MakeArray();
     for (const world::EntityId Entity : Source.GetAliveEntitiesSorted()) {
         core::Json Entry = Source.SerializeEntity(Entity, core::FieldFilter::All);
-        Entry["index"] = Entity.Index;
-        Entry["generation"] = Entity.Generation;
+        Entry["Index"] = Entity.Index;
+        Entry["Generation"] = Entity.Generation;
         Entities.PushBack(std::move(Entry));
     }
     return Entities;
@@ -168,7 +168,7 @@ TEST_CASE("A World snapshot is refused across a component registration or with c
 TEST_CASE("A World snapshot tells a tuning's readers only when the restore changed it", "[world][snapshot]") {
     world::World World;
     World.RegisterTuning<world::DebugDrawParams>();
-    REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", true}}));
+    REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"Cameras", true}}));
     core::Result<world::World::Snapshot> Saved = World.CaptureSnapshot();
     REQUIRE(Saved.has_value());
     const u64 Kept = World.GetTuningRevision<world::DebugDrawParams>();
@@ -176,7 +176,7 @@ TEST_CASE("A World snapshot tells a tuning's readers only when the restore chang
     REQUIRE(World.RestoreSnapshot(*Saved));
     CHECK(World.GetTuningRevision<world::DebugDrawParams>() == Kept);
 
-    REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", false}}));
+    REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"Cameras", false}}));
     const u64 Edited = World.GetTuningRevision<world::DebugDrawParams>();
     REQUIRE(World.RestoreSnapshot(*Saved));
     CHECK(World.GetTuning<world::DebugDrawParams>().Cameras);

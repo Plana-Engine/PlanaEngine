@@ -204,7 +204,7 @@ TEST_CASE(
         return;
     }
     test::SpawnMovementStations(Session.Engine.GetWorld());
-    REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     Session.Step(10);
     const auto Capture = [&Session](const char* Name) {
         render::ImageRgba8 Image;

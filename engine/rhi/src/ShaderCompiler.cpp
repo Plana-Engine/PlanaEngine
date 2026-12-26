@@ -223,18 +223,18 @@ core::Json StructFieldsToJson(const std::vector<ReflectedStructField>& Fields) {
     core::Json FieldsJson = core::Json::MakeArray();
     for (const auto& Field : Fields) {
         FieldsJson.PushBack({
-            {"name", Field.Name},
-            {"offset_bytes", Field.OffsetBytes},
-            {"size_bytes", Field.SizeBytes},
+            {"Name", Field.Name},
+            {"OffsetBytes", Field.OffsetBytes},
+            {"SizeBytes", Field.SizeBytes},
         });
     }
     return FieldsJson;
 }
 
 void ReadStructField(core::JsonObjectReader& Item, ReflectedStructField& Out) {
-    Item.ReadRequired("name", Out.Name);
-    Item.ReadRequired("offset_bytes", Out.OffsetBytes);
-    Item.ReadRequired("size_bytes", Out.SizeBytes);
+    Item.ReadRequired("Name", Out.Name);
+    Item.ReadRequired("OffsetBytes", Out.OffsetBytes);
+    Item.ReadRequired("SizeBytes", Out.SizeBytes);
 }
 
 }  // namespace
@@ -243,36 +243,36 @@ core::Json ShaderReflection::ToJson() const {
     core::Json BindingsJson = core::Json::MakeArray();
     for (const auto& Binding : Bindings) {
         BindingsJson.PushBack({
-            {"name", Binding.Name},
-            {"kind", core::EnumName(Binding.Kind)},
-            {"set", Binding.Set},
-            {"binding", Binding.Binding},
-            {"count", Binding.Count},
-            {"element_stride_bytes", Binding.ElementStrideBytes},
-            {"element_fields", StructFieldsToJson(Binding.ElementFields)},
+            {"Name", Binding.Name},
+            {"Kind", core::EnumName(Binding.Kind)},
+            {"Set", Binding.Set},
+            {"Binding", Binding.Binding},
+            {"Count", Binding.Count},
+            {"ElementStrideBytes", Binding.ElementStrideBytes},
+            {"ElementFields", StructFieldsToJson(Binding.ElementFields)},
         });
     }
 
     core::Json InputsJson = core::Json::MakeArray();
     for (const auto& Input : VertexInputs) {
         InputsJson.PushBack({
-            {"name", Input.Name},
-            {"semantic", Input.SemanticName},
-            {"semantic_index", Input.SemanticIndex},
-            {"location", Input.Location},
-            {"scalar_count", Input.ScalarCount},
+            {"Name", Input.Name},
+            {"Semantic", Input.SemanticName},
+            {"SemanticIndex", Input.SemanticIndex},
+            {"Location", Input.Location},
+            {"ScalarCount", Input.ScalarCount},
         });
     }
 
     return core::Json{
-        {"entry_point", EntryPoint},
-        {"spirv_entry_point", SpirvEntryPoint},
-        {"stage", core::EnumName(Stage)},
-        {"push_constant_bytes", PushConstantBytes},
-        {"push_constant_fields", StructFieldsToJson(PushConstantFields)},
-        {"bindings", BindingsJson},
-        {"vertex_inputs", InputsJson},
-        {"thread_group_size", {ThreadGroupSize[0], ThreadGroupSize[1], ThreadGroupSize[2]}},
+        {"EntryPoint", EntryPoint},
+        {"SpirvEntryPoint", SpirvEntryPoint},
+        {"Stage", core::EnumName(Stage)},
+        {"PushConstantBytes", PushConstantBytes},
+        {"PushConstantFields", StructFieldsToJson(PushConstantFields)},
+        {"Bindings", BindingsJson},
+        {"VertexInputs", InputsJson},
+        {"ThreadGroupSize", {ThreadGroupSize[0], ThreadGroupSize[1], ThreadGroupSize[2]}},
     };
 }
 
@@ -280,33 +280,33 @@ core::Result<ShaderReflection> ShaderReflection::FromJson(const core::Json& Json
     ShaderReflection Parsed;
     std::vector<u32> GroupSize;
     core::JsonObjectReader Reader(Json, "shader_reflection");
-    Reader.ReadRequired("entry_point", Parsed.EntryPoint);
-    Reader.ReadRequired("spirv_entry_point", Parsed.SpirvEntryPoint);
-    Reader.ReadRequired("stage", Parsed.Stage);
-    Reader.ReadRequired("push_constant_bytes", Parsed.PushConstantBytes);
-    Reader.ReadArray("push_constant_fields", Parsed.PushConstantFields, ReadStructField);
-    Reader.ReadArray("bindings", Parsed.Bindings, [](core::JsonObjectReader& Item, ReflectedBinding& Out) {
-        Item.ReadRequired("name", Out.Name);
-        Item.ReadRequired("kind", Out.Kind);
-        Item.ReadRequired("set", Out.Set);
-        Item.ReadRequired("binding", Out.Binding);
-        Item.ReadRequired("count", Out.Count);
-        Item.ReadRequired("element_stride_bytes", Out.ElementStrideBytes);
-        Item.ReadArray("element_fields", Out.ElementFields, ReadStructField);
+    Reader.ReadRequired("EntryPoint", Parsed.EntryPoint);
+    Reader.ReadRequired("SpirvEntryPoint", Parsed.SpirvEntryPoint);
+    Reader.ReadRequired("Stage", Parsed.Stage);
+    Reader.ReadRequired("PushConstantBytes", Parsed.PushConstantBytes);
+    Reader.ReadArray("PushConstantFields", Parsed.PushConstantFields, ReadStructField);
+    Reader.ReadArray("Bindings", Parsed.Bindings, [](core::JsonObjectReader& Item, ReflectedBinding& Out) {
+        Item.ReadRequired("Name", Out.Name);
+        Item.ReadRequired("Kind", Out.Kind);
+        Item.ReadRequired("Set", Out.Set);
+        Item.ReadRequired("Binding", Out.Binding);
+        Item.ReadRequired("Count", Out.Count);
+        Item.ReadRequired("ElementStrideBytes", Out.ElementStrideBytes);
+        Item.ReadArray("ElementFields", Out.ElementFields, ReadStructField);
     });
-    Reader.ReadArray("vertex_inputs", Parsed.VertexInputs, [](core::JsonObjectReader& Item, ReflectedVertexInput& Out) {
-        Item.ReadRequired("name", Out.Name);
-        Item.ReadRequired("semantic", Out.SemanticName);
-        Item.ReadRequired("semantic_index", Out.SemanticIndex);
-        Item.ReadRequired("location", Out.Location);
-        Item.ReadRequired("scalar_count", Out.ScalarCount);
+    Reader.ReadArray("VertexInputs", Parsed.VertexInputs, [](core::JsonObjectReader& Item, ReflectedVertexInput& Out) {
+        Item.ReadRequired("Name", Out.Name);
+        Item.ReadRequired("Semantic", Out.SemanticName);
+        Item.ReadRequired("SemanticIndex", Out.SemanticIndex);
+        Item.ReadRequired("Location", Out.Location);
+        Item.ReadRequired("ScalarCount", Out.ScalarCount);
     });
-    Reader.ReadRequired("thread_group_size", GroupSize);
+    Reader.ReadRequired("ThreadGroupSize", GroupSize);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
     if (GroupSize.size() != Parsed.ThreadGroupSize.size()) {
-        return core::Fail(core::ErrorCode::InvalidData, "shader_reflection.thread_group_size: needs 3 numbers");
+        return core::Fail(core::ErrorCode::InvalidData, "shader_reflection.ThreadGroupSize: needs 3 numbers");
     }
     std::ranges::copy(GroupSize, Parsed.ThreadGroupSize.begin());
     return Parsed;
@@ -674,13 +674,13 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
 core::Json ShaderCompiler::Inspect() const {
     return core::Json{
-        {"subsystem", "plana::rhi::ShaderCompiler"},
-        {"initialized", Impl->Initialized},
-        {"slang_build_tag", Impl->BuildTag},
-        {"compiled_count", Impl->CompiledCount},
-        {"cache_directory", platform::PathToUtf8(Impl->CacheDirectory)},
-        {"cache_hit_count", Impl->CacheHitCount},
-        {"failed_count", Impl->FailedCount},
+        {"Subsystem", "plana::rhi::ShaderCompiler"},
+        {"Initialized", Impl->Initialized},
+        {"SlangBuildTag", Impl->BuildTag},
+        {"CompiledCount", Impl->CompiledCount},
+        {"CacheDirectory", platform::PathToUtf8(Impl->CacheDirectory)},
+        {"CacheHitCount", Impl->CacheHitCount},
+        {"FailedCount", Impl->FailedCount},
     };
 }
 

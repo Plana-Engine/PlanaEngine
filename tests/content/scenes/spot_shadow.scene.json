@@ -1,34 +1,34 @@
 {
-  "schema_version": 5,
-  "scene_name": "spot_shadow",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "spot_shadow",
+  "Entities": [
     {
-      "name": "MainCamera",
-      "components": {
+      "Name": "MainCamera",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/spot_shadow/main_camera.prefab.json"
+          "Path": "game://prefabs/spot_shadow/main_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.6, -7.2],
-          "rotation": [-17.0, 180.0, 0.0]
+          "Position": [0.0, 2.6, -7.2],
+          "Rotation": [-17.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "Lights",
-      "components": {
+      "Name": "Lights",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/spot_shadow/lights.prefab.json"
+          "Path": "game://prefabs/spot_shadow/lights.prefab.json"
         }
       }
     },
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/spot_shadow/props.prefab.json"
+          "Path": "game://prefabs/spot_shadow/props.prefab.json"
         }
       }
     }

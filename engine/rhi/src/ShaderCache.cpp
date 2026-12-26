@@ -48,11 +48,11 @@ struct FileHeader {
 
     core::Json ReflectionJson;
     core::JsonObjectReader Reader(*Root, "shader_cache");
-    Reader.ReadArray("sources", Parsed.Sources, [](core::JsonObjectReader& Item, SourceFile& Out) {
-        Item.ReadRequired("path", Out.Path);
-        Item.ReadRequired("hash", Out.ContentHash);
+    Reader.ReadArray("Sources", Parsed.Sources, [](core::JsonObjectReader& Item, SourceFile& Out) {
+        Item.ReadRequired("Path", Out.Path);
+        Item.ReadRequired("Hash", Out.ContentHash);
     });
-    Reader.Read("reflection", ReflectionJson);
+    Reader.Read("Reflection", ReflectionJson);
     if (!Reader.Finish()) {
         return std::nullopt;
     }
@@ -122,10 +122,10 @@ std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& M
 core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value) {
     core::Json Sources = core::Json::MakeArray();
     for (const SourceFile& Source : Value.Sources) {
-        Sources.PushBack({{"path", Source.Path}, {"hash", Source.ContentHash}});
+        Sources.PushBack({{"Path", Source.Path}, {"Hash", Source.ContentHash}});
     }
     const std::string JsonText =
-        core::ToCompactJsonText(core::Json{{"sources", Sources}, {"reflection", Value.Reflection.ToJson()}});
+        core::ToCompactJsonText(core::Json{{"Sources", Sources}, {"Reflection", Value.Reflection.ToJson()}});
 
     const FileHeader Header{
         .JsonBytes = static_cast<u32>(JsonText.size()),

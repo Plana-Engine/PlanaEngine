@@ -116,8 +116,8 @@ void WriteChannelModel(const std::filesystem::path& Directory) {
 }
 
 // A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
-constexpr std::string_view ChannelWater = R"({"terrain": "game://models/channel", "cell_size_m": 0.25,
-    "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]})";
+constexpr std::string_view ChannelWater = R"({"Terrain": "game://models/channel", "CellSizeM": 0.25,
+    "Sources": [{"PositionXzM": [-2.0, -1.5], "RadiusM": 0.8, "FlowCubicMPerSec": 0.6}]})";
 
 i32 RunCooker(const std::filesystem::path& Input, const std::filesystem::path& Output, std::string_view Key) {
     const std::string InputText = Input.string();
@@ -136,24 +136,24 @@ void CookChannel(const std::filesystem::path& Game) {
 
 // The river runs into a pool. Everything starts in the river before DriftStartZ, close enough together to touch.
 constexpr f64 DriftStartZ = -3.5;
-constexpr std::string_view DriftScene = R"({"schema_version": 5, "scene_name": "drift", "entities": [
-    {"name": "Channel", "components": {"Transform": {},
-        "Collider": {"shape": "StaticTriangleMesh", "mesh_asset_path": "game://models/channel/mesh_0"}}},
-    {"name": "River", "components": {"Transform": {}, "River": {"flow": "game://water/channel"}}},
-    {"name": "Pool", "components": {"Transform": {"position": [-2, 0.1, -20]},
-        "StillWater": {"half_extents_xz_m": [10, 10], "depth_m": 6}}},
-    {"name": "Box1", "components": {"Transform": {"position": [-1.2, 1.5, -2.5], "scale": [0.3, 0.3, 0.3]},
-        "Collider": {}, "RigidBody": {"mass_kg": 12}}},
-    {"name": "Box2", "components": {"Transform": {"position": [-1.3, 1.9, -2.6], "scale": [0.2, 0.2, 0.2]},
-        "Collider": {}, "RigidBody": {"mass_kg": 3}}},
-    {"name": "Box3", "components": {"Transform": {"position": [-2.8, 1.5, -3.5], "scale": [0.25, 0.25, 0.25]},
-        "Collider": {}, "RigidBody": {"mass_kg": 8}}},
-    {"name": "Person", "components": {"Transform": {"position": [-2.8, 0.6, -2.2]},
-        "Ragdoll": {"auto_recover_when_settled": false}, "Animator": {},
-        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
-        "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"},
-        "SkinnedMesh": {"avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-            "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"}}}]})";
+constexpr std::string_view DriftScene = R"({"SchemaVersion": 5, "SceneName": "drift", "Entities": [
+    {"Name": "Channel", "Components": {"Transform": {},
+        "Collider": {"Shape": "StaticTriangleMesh", "MeshAssetPath": "game://models/channel/mesh_0"}}},
+    {"Name": "River", "Components": {"Transform": {}, "River": {"Flow": "game://water/channel"}}},
+    {"Name": "Pool", "Components": {"Transform": {"Position": [-2, 0.1, -20]},
+        "StillWater": {"HalfExtentsXzM": [10, 10], "DepthM": 6}}},
+    {"Name": "Box1", "Components": {"Transform": {"Position": [-1.2, 1.5, -2.5], "Scale": [0.3, 0.3, 0.3]},
+        "Collider": {}, "RigidBody": {"MassKg": 12}}},
+    {"Name": "Box2", "Components": {"Transform": {"Position": [-1.3, 1.9, -2.6], "Scale": [0.2, 0.2, 0.2]},
+        "Collider": {}, "RigidBody": {"MassKg": 3}}},
+    {"Name": "Box3", "Components": {"Transform": {"Position": [-2.8, 1.5, -3.5], "Scale": [0.25, 0.25, 0.25]},
+        "Collider": {}, "RigidBody": {"MassKg": 8}}},
+    {"Name": "Person", "Components": {"Transform": {"Position": [-2.8, 0.6, -2.2]},
+        "Ragdoll": {"AutoRecoverWhenSettled": false}, "Animator": {},
+        "Mesh": {"MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
+        "AnimationGraphPlayer": {"Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"},
+        "SkinnedMesh": {"AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+            "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"}}}]})";
 
 constexpr u64 FallTick = 300;
 
@@ -275,7 +275,7 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     const core::Result<core::Json> Manifest =
         core::Json::Parse(std::string(ManifestBytes->begin(), ManifestBytes->end()));
     REQUIRE(Manifest);
-    const std::string* const SurfacePath = (*Manifest)["assets"][First->SurfaceMeshKey]["cooked_path"].AsString();
+    const std::string* const SurfacePath = (*Manifest)["Assets"][First->SurfaceMeshKey]["CookedPath"].AsString();
     REQUIRE(SurfacePath != nullptr);
     REQUIRE(std::filesystem::remove(Temporary.Path / *SurfacePath));
     const core::Result<cooker::WaterFlowCookSummary> WithoutSurface =
@@ -378,7 +378,7 @@ TEST_CASE(
                 const core::Result<core::Json> Rewound =
                     Engine.RewindTo(static_cast<f64>(TicksPerPart * Back) * TickSec);
                 REQUIRE(Rewound);
-                CHECK(Rewound->Contains("from_keyframe_sec"));
+                CHECK(Rewound->Contains("FromKeyframeSec"));
                 for (u32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
                     Engine.StepFrames(1);
                 }
@@ -398,28 +398,28 @@ TEST_CASE(
 }
 
 TEST_CASE("A water flow file with a mistake is refused", "[cooker][water]") {
-    constexpr std::string_view Source = R"({"position_xz_m": [0, 0], "radius_m": 1, "flow_cubic_m_per_sec": 1})";
+    constexpr std::string_view Source = R"({"PositionXzM": [0, 0], "RadiusM": 1, "FlowCubicMPerSec": 1})";
     CHECK(
         cooker::ParseWaterFlowDescription(
-            std::format(R"({{"terrain": "game://a", "cell_size_m": 0.1, "sources": [{}]}})", Source)
+            std::format(R"({{"Terrain": "game://a", "CellSizeM": 0.1, "Sources": [{}]}})", Source)
         )
     );
     CHECK_FALSE(cooker::ParseWaterFlowDescription("{"));
-    CHECK_FALSE(cooker::ParseWaterFlowDescription(R"({"terrain": "game://a", "cell_size_m": 0.1})"));
+    CHECK_FALSE(cooker::ParseWaterFlowDescription(R"({"Terrain": "game://a", "CellSizeM": 0.1})"));
     CHECK_FALSE(
         cooker::ParseWaterFlowDescription(
-            std::format(R"({{"terrain": "game://a", "cell_size_m": 0, "sources": [{}]}})", Source)
+            std::format(R"({{"Terrain": "game://a", "CellSizeM": 0, "Sources": [{}]}})", Source)
         )
     );
     CHECK_FALSE(
         cooker::ParseWaterFlowDescription(
-            std::format(R"({{"terrain": "game://a", "cell_size_m": 0.1, "speed": 1, "sources": [{}]}})", Source)
+            std::format(R"({{"Terrain": "game://a", "CellSizeM": 0.1, "Speed": 1, "Sources": [{}]}})", Source)
         )
     );
     CHECK_FALSE(
         cooker::ParseWaterFlowDescription(
-            R"({"terrain": "game://a", "cell_size_m": 0.1,
-            "sources": [{"position_xz_m": [0, 0], "radius_m": 1, "flow_cubic_m_per_sec": -1}]})"
+            R"({"Terrain": "game://a", "CellSizeM": 0.1,
+            "Sources": [{"PositionXzM": [0, 0], "RadiusM": 1, "FlowCubicMPerSec": -1}]})"
         )
     );
 }

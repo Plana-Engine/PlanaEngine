@@ -1,11 +1,11 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "horror_character",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "horror_character",
+  "Entities": [
     {
-      "name": "HorrorCharacter",
-      "components": {
+      "Name": "HorrorCharacter",
+      "Components": {
         "CharacterMoveInput": {},
         "Interactor": {},
         "InteractorAffordances": {},
@@ -16,8 +16,8 @@
         "Saved": {},
         "Transform": {},
         "CharacterController": {
-          "sprint_speed_mps": 4.5,
-          "walk_speed_mps": 2.0
+          "SprintSpeedMps": 4.5,
+          "WalkSpeedMps": 2.0
         }
       }
     }

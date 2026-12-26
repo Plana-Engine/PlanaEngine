@@ -1,23 +1,23 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "evening",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "evening",
+  "Entities": [
     {
-      "name": "Evening",
-      "components": {
+      "Name": "Evening",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [1.0, 0.62, 0.34],
-          "contact_shadow_length_m": 0.12,
-          "illuminance_lux": 4800.0,
-          "shadow_max_distance_m": 45.0,
-          "shadow_normal_bias_m": 0.012
+          "Color": [1.0, 0.62, 0.34],
+          "ContactShadowLengthM": 0.12,
+          "IlluminanceLux": 4800.0,
+          "ShadowMaxDistanceM": 45.0,
+          "ShadowNormalBiasM": 0.012
         },
         "Environment": {
-          "sky_luminance_nits": 270.0,
-          "sky_texture_path": "game://materials/material_showcase/cedar_bridge_sunset/cedar_bridge_sunset.hdr",
-          "sky_yaw_deg": -75.0
+          "SkyLuminanceNits": 270.0,
+          "SkyTexturePath": "game://materials/material_showcase/cedar_bridge_sunset/cedar_bridge_sunset.hdr",
+          "SkyYawDeg": -75.0
         }
       }
     }

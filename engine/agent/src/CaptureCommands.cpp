@@ -107,7 +107,7 @@ public:
             !Patched) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("visualization_mode: {} (modes: {})", Patched.error().Message, ListModeNames())
+                std::format("VisualizationMode: {} (modes: {})", Patched.error().Message, ListModeNames())
             );
         }
         Previous = std::move(Before);
@@ -116,7 +116,7 @@ public:
     }
 
 private:
-    static constexpr std::string_view ModeKey = "visualization_mode";
+    static constexpr std::string_view ModeKey = "VisualizationMode";
 
     [[nodiscard]] core::Json CurrentMode() const {
         return Target.GetWorld().TuningToJson(
@@ -128,7 +128,7 @@ private:
     static std::string ListModeNames() {
         std::string Names;
         if (const core::FieldDescriptor* Field =
-                render_extract::RenderTuningParams::DescribeType().FindField("visualization_mode")) {
+                render_extract::RenderTuningParams::DescribeType().FindField("VisualizationMode")) {
             for (const core::EnumEntry& Option : Field->EnumOptions) {
                 Names += Names.empty() ? Option.Name : ", " + Option.Name;
             }
@@ -163,8 +163,8 @@ void RestoreTunings(runtime::Runtime& TargetRuntime, const core::Json& Tunings, 
 ) {
     std::vector<world::EntityId> Players;
     for (const core::Json& Entry : Sequences.Elements()) {
-        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
-        const std::optional<f32> TimeSec = Entry["time_sec"].AsF32();
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("Uuid"));
+        const std::optional<f32> TimeSec = Entry["TimeSec"].AsF32();
         if (!Id || !TimeSec) {
             Warnings.emplace_back("skipped a malformed sequences entry");
             continue;
@@ -237,7 +237,7 @@ void WarnOfMissingClips(
     std::vector<std::string>& Warnings
 ) {
     const world::World& TargetWorld = TargetRuntime.GetWorld();
-    const std::optional<core::Uuid> Id = core::Uuid::Parse(Captured.StringOr("uuid"));
+    const std::optional<core::Uuid> Id = core::Uuid::Parse(Captured.StringOr("Uuid"));
     world::EntityId Camera = Id ? TargetWorld.FindEntityByUuid(*Id) : world::EntityId{};
     if (TargetWorld.TryGet<world::CameraComponent>(Camera) == nullptr) {
         Camera = world::ActiveCameraOf(TargetWorld);
@@ -247,36 +247,36 @@ void WarnOfMissingClips(
         Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         return world::EntityId{};
     }
-    const core::Json& Components = Captured["components"];
+    const core::Json& Components = Captured["Components"];
     if (!Components.IsObject()) {
         return world::EntityId{};
     }
     if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Camera, Components, core::FieldFilter::All);
         !Applied) {
-        return core::Fail(core::ErrorCode::InvalidData, "camera: " + Applied.error().Message);
+        return core::Fail(core::ErrorCode::InvalidData, "Camera: " + Applied.error().Message);
     }
     return Camera;
 }
 
 void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string>& Warnings) {
-    if (const core::Json* const View = Metadata.Find("view")) {
+    if (const core::Json* const View = Metadata.Find("View")) {
         Warnings.push_back(
-            "captured from a chosen view, not the camera; pass this view to render_capture: " +
+            "captured from a chosen view, not the camera; pass this View to render_capture: " +
             core::ToCompactJsonText(*View)
         );
     }
-    if (Metadata["unsaved_scene_edit_entities"].AsU64().value_or(0) > 0) {
+    if (Metadata["UnsavedSceneEditEntities"].AsU64().value_or(0) > 0) {
         Warnings.emplace_back("the capture had unsaved scene edits that the scene file does not hold");
     }
-    if (Metadata["material_overrides"].AsU64().value_or(0) > 0) {
+    if (Metadata["MaterialOverrides"].AsU64().value_or(0) > 0) {
         Warnings.emplace_back("the capture had live material overrides (material_patch) that are not restored");
     }
 }
 
 [[nodiscard]] core::Result<core::Json> ApplyCaptureView(runtime::Runtime& TargetRuntime, const core::Json& Metadata) {
-    const std::optional<i64> Version = Metadata["version"].AsI64();
+    const std::optional<i64> Version = Metadata["Version"].AsI64();
     if (!Version) {
-        return core::Fail(core::ErrorCode::InvalidData, "capture metadata must be an object with an integer 'version'");
+        return core::Fail(core::ErrorCode::InvalidData, "capture metadata must be an object with an integer 'Version'");
     }
     if (*Version != runtime::CaptureMetadataVersion) {
         return core::Fail(
@@ -289,16 +289,16 @@ void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string
         );
     }
     std::vector<std::string> Warnings;
-    RestoreTunings(TargetRuntime, Metadata["tuning"], Warnings);
+    RestoreTunings(TargetRuntime, Metadata["Tuning"], Warnings);
     const std::vector<world::EntityId> Players =
-        SeekSequences(TargetRuntime.GetWorld(), Metadata["sequences"], Warnings);
+        SeekSequences(TargetRuntime.GetWorld(), Metadata["Sequences"], Warnings);
     const core::Result<u32> FramesStepped = StepUntilClipsLoaded(TargetRuntime, Players);
     if (!FramesStepped) {
         return core::Fail(FramesStepped.error());
     }
     WarnOfMissingClips(TargetRuntime.GetWorld(), Players, Warnings);
     world::EntityId Camera{};
-    if (const core::Json& Captured = Metadata["camera"]; Captured.IsObject()) {
+    if (const core::Json& Captured = Metadata["Camera"]; Captured.IsObject()) {
         const core::Result<world::EntityId> Restored = RestoreCamera(TargetRuntime, Captured, Warnings);
         if (!Restored) {
             return core::Fail(Restored.error());
@@ -307,20 +307,20 @@ void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string
     }
     WarnOfWhatIsNotRestored(Metadata, Warnings);
     core::Json Restored{
-        {"camera_restored", Camera.IsValid()},
-        {"camera_uuid", Camera.IsValid() ? TargetRuntime.GetWorld().GetUuid(Camera).ToString() : std::string{}},
-        {"sequences_seeked", Players.size()},
-        {"frames_stepped", *FramesStepped},
-        {"warnings", std::move(Warnings)},
+        {"CameraRestored", Camera.IsValid()},
+        {"CameraUuid", Camera.IsValid() ? TargetRuntime.GetWorld().GetUuid(Camera).ToString() : std::string{}},
+        {"SequencesSeeked", Players.size()},
+        {"FramesStepped", *FramesStepped},
+        {"Warnings", std::move(Warnings)},
     };
-    if (const core::Json& Drawn = Metadata["drawn_camera"]; Drawn.IsObject()) {
+    if (const core::Json& Drawn = Metadata["DrawnCamera"]; Drawn.IsObject()) {
         const core::Result<core::WorldPosition64> From =
-            core::FieldCodec<core::WorldPosition64>::FromJson(Drawn["position"]);
-        const core::Result<core::Vec3> Forward = core::FieldCodec<core::Vec3>::FromJson(Drawn["forward"]);
+            core::FieldCodec<core::WorldPosition64>::FromJson(Drawn["Position"]);
+        const core::Result<core::Vec3> Forward = core::FieldCodec<core::Vec3>::FromJson(Drawn["Forward"]);
         if (From && Forward) {
-            Restored["drawn_view"] = {
-                {"position", Drawn["position"]},
-                {"look_at", core::FieldCodec<core::WorldPosition64>::ToJson(From->Translated(*Forward))},
+            Restored["DrawnView"] = {
+                {"Position", Drawn["Position"]},
+                {"LookAt", core::FieldCodec<core::WorldPosition64>::ToJson(From->Translated(*Forward))},
             };
         }
     }
@@ -459,7 +459,7 @@ struct CaptureRestoreParams {
 [[nodiscard]] core::Result<world::TransformComponent> MakeViewPose(const CaptureViewParams& View) {
     constexpr f64 MinLookDistanceM = 1e-3;
     if (glm::length(View.LookAt.OffsetFrom(View.Position)) < MinLookDistanceM) {
-        return core::Fail(core::ErrorCode::InvalidData, "view: 'position' and 'look_at' are the same point");
+        return core::Fail(core::ErrorCode::InvalidData, "View: 'Position' and 'LookAt' are the same point");
     }
     world::TransformComponent Pose{.Position = View.Position};
     Pose.SetLookAt(View.LookAt);
@@ -588,14 +588,14 @@ void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 In
         if (!Root.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                "'uuid' of the entity to look at is required while a scene, not a prefab, is loaded"
+                "'Uuid' of the entity to look at is required while a scene, not a prefab, is loaded"
             );
         }
         return Root;
     }
     const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
     if (!Id.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected 8-4-4-4-12 hex)");
+        return core::Fail(core::ErrorCode::InvalidData, "invalid 'Uuid' format (expected 8-4-4-4-12 hex)");
     }
     const world::EntityId Entity = TargetRuntime.GetWorld().FindEntityByUuid(*Id);
     if (!Entity.IsValid()) {
@@ -625,9 +625,9 @@ core::Result<core::Json> HandleRenderCapture(EditorCommandRegistry& Commands, co
 
     core::Json Metadata = TargetRuntime.BuildCaptureMetadata();
     if (Params.View.has_value()) {
-        Metadata["view"] = {
-            {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Params.View->Position)},
-            {"look_at", core::FieldCodec<core::WorldPosition64>::ToJson(Params.View->LookAt)},
+        Metadata["View"] = {
+            {"Position", core::FieldCodec<core::WorldPosition64>::ToJson(Params.View->Position)},
+            {"LookAt", core::FieldCodec<core::WorldPosition64>::ToJson(Params.View->LookAt)},
         };
     }
     const std::string CaptureMetadataText = core::ToCanonicalJsonText(Metadata);
@@ -646,25 +646,25 @@ core::Result<core::Json> HandleRenderCapture(EditorCommandRegistry& Commands, co
 
     const PixelSummary Pixels = SummarizePixels(Captured);
     core::Json Response{
-        {"width", Captured.Width},
-        {"height", Captured.Height},
-        {"path", ResolvedOutputPath},
-        {"non_background_pixels", Pixels.NonBackground},
-        {"mean_luminance", Pixels.MeanLuminance},
-        {"center_pixel_rgba", ReadCenterPixel(Captured)},
-        {"visualization_mode",
+        {"Width", Captured.Width},
+        {"Height", Captured.Height},
+        {"Path", ResolvedOutputPath},
+        {"NonBackgroundPixels", Pixels.NonBackground},
+        {"MeanLuminance", Pixels.MeanLuminance},
+        {"CenterPixelRgba", ReadCenterPixel(Captured)},
+        {"VisualizationMode",
          TargetRuntime.GetWorld().TuningToJson(
              render_extract::RenderTuningParams::TuningName,
              core::FieldFilter::Saved
-         )["visualization_mode"]},
+         )["VisualizationMode"]},
     };
 
     if (Params.IncludeBase64) {
         const core::Result<std::vector<u8>> PngBytes = render::EncodePng(Captured, CaptureMetadataText);
         if (!PngBytes) {
-            return core::Fail(PngBytes.error().WithContext("include_base64"));
+            return core::Fail(PngBytes.error().WithContext("IncludeBase64"));
         }
-        Response["png_base64"] = EncodeBase64(*PngBytes);
+        Response["PngBase64"] = EncodeBase64(*PngBytes);
     }
 
     return Response;
@@ -728,10 +728,10 @@ core::Result<core::Json> HandleRenderTurnaround(EditorCommandRegistry& Commands,
         }
         DrawTurnaroundCell(Image, CellPixels, Index, Sheet);
         Views.PushBack({
-            {"name", View.Name},
-            {"column", Index % TurnaroundColumns},
-            {"row", Index / TurnaroundColumns},
-            {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Pose.Position)},
+            {"Name", View.Name},
+            {"Column", Index % TurnaroundColumns},
+            {"Row", Index / TurnaroundColumns},
+            {"Position", core::FieldCodec<core::WorldPosition64>::ToJson(Pose.Position)},
         });
     }
     if (core::Result<void> Saved =
@@ -740,14 +740,14 @@ core::Result<core::Json> HandleRenderTurnaround(EditorCommandRegistry& Commands,
         return core::Fail(std::move(Saved).error());
     }
     return core::Json{
-        {"path", *OutputPath},
-        {"width", Sheet.Width},
-        {"height", Sheet.Height},
-        {"cell_pixels", CellPixels},
-        {"views", std::move(Views)},
-        {"look_at", core::FieldCodec<core::WorldPosition64>::ToJson(core::WorldPosition64(Bounds->GetCenter()))},
-        {"bounds_min", {Bounds->Min.x, Bounds->Min.y, Bounds->Min.z}},
-        {"bounds_max", {Bounds->Max.x, Bounds->Max.y, Bounds->Max.z}},
+        {"Path", *OutputPath},
+        {"Width", Sheet.Width},
+        {"Height", Sheet.Height},
+        {"CellPixels", CellPixels},
+        {"Views", std::move(Views)},
+        {"LookAt", core::FieldCodec<core::WorldPosition64>::ToJson(core::WorldPosition64(Bounds->GetCenter()))},
+        {"BoundsMin", {Bounds->Min.x, Bounds->Min.y, Bounds->Min.z}},
+        {"BoundsMax", {Bounds->Max.x, Bounds->Max.y, Bounds->Max.z}},
     };
 }
 
@@ -795,7 +795,7 @@ core::Result<core::Json> HandleCaptureRead(EditorCommandRegistry& Commands, cons
         return core::Fail(std::move(Metadata).error());
     }
     ShortenRecording(*Metadata);
-    return core::Json{{"metadata", std::move(Metadata).value()}};
+    return core::Json{{"Metadata", std::move(Metadata).value()}};
 }
 
 core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, const CaptureRestoreParams& Params) {
@@ -805,13 +805,13 @@ core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, c
         return core::Fail(std::move(ReadMetadata).error());
     }
     const core::Json Metadata = std::move(ReadMetadata).value();
-    const std::string ScenePath = Metadata.StringOr("scene");
+    const std::string ScenePath = Metadata.StringOr("Scene");
     const bool LoadScene = Params.LoadScene && !ScenePath.empty();
     if (LoadScene) {
         if (const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, ScenePath); !Physical) {
             return core::Fail(
                 Physical.error().Code,
-                Physical.error().Message + "; pass load_scene=false to restore onto the scene that is already loaded"
+                Physical.error().Message + "; pass LoadScene=false to restore onto the scene that is already loaded"
             );
         }
         if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
@@ -828,19 +828,19 @@ core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, c
     }
 
     const core::BuildInfo Build = core::GetBuildInfo();
-    const core::Json& CapturedBuild = Metadata["build"];
+    const core::Json& CapturedBuild = Metadata["Build"];
     core::Json Response = std::move(Applied).value();
-    Response["scene"] = ScenePath;
-    Response["scene_loaded"] = LoadScene;
-    Response["captured_build"] = CapturedBuild;
-    Response["current_build"] = {
-        {"commit", Build.Commit},
-        {"dirty", Build.Dirty},
-        {"config", Build.Config},
+    Response["Scene"] = ScenePath;
+    Response["SceneLoaded"] = LoadScene;
+    Response["CapturedBuild"] = CapturedBuild;
+    Response["CurrentBuild"] = {
+        {"Commit", Build.Commit},
+        {"Dirty", Build.Dirty},
+        {"Config", Build.Config},
     };
-    Response["same_commit"] = !Build.Commit.empty() && CapturedBuild.StringOr("commit") == Build.Commit;
-    Response["same_config"] = !Build.Config.empty() && CapturedBuild.StringOr("config") == Build.Config;
-    Response["same_tick_rate"] = Metadata["fixed_tick_hz"].AsU64() == TargetRuntime.GetConfig().Project.FixedTickHz;
+    Response["SameCommit"] = !Build.Commit.empty() && CapturedBuild.StringOr("Commit") == Build.Commit;
+    Response["SameConfig"] = !Build.Config.empty() && CapturedBuild.StringOr("Config") == Build.Config;
+    Response["SameTickRate"] = Metadata["FixedTickHz"].AsU64() == TargetRuntime.GetConfig().Project.FixedTickHz;
     return Response;
 }
 
@@ -854,7 +854,7 @@ core::Result<void> EditorCommandRegistry::StartRecording(const std::string& Outp
         Video ? std::filesystem::path(Asked).replace_extension(".png").generic_string() : OutputPath
     );
     if (!SheetPath) {
-        return core::Fail(std::move(SheetPath).error().WithContext("path (.png or .mp4)"));
+        return core::Fail(std::move(SheetPath).error().WithContext("Path (.png or .mp4)"));
     }
     Wanted.SheetPath = *SheetPath;
     if (Video) {
@@ -874,13 +874,13 @@ std::vector<EditorCommand> ListCaptureCommands(const world::World&) {
             "Save what the window shows as a PNG: the scene and the game's UI, and in the Editor the whole window with "
             "its panels. capture_compare shows what changed between two of them. "
             "Paths are logical VFS paths only: write PNGs under "
-            "'capture/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
+            "'capture/<name>.png' (absolute and '..' paths are rejected). VisualizationMode renders "
             "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
             "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
             "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
             "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
-            "world_query include_resources: render visualization_mode description). To keep a mode on, "
-            "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode"
+            "world_query IncludeResources: render VisualizationMode description). To keep a mode on, "
+            "tuning_patch render {\"VisualizationMode\": ...}. The PNG metadata records the mode"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleRenderTurnaround>(
             "render_turnaround",
@@ -888,12 +888,12 @@ std::vector<EditorCommand> ListCaptureCommands(const world::World&) {
             "to fit it, quarter / front / right on top, back / left / top below, always from the same places so "
             "two sheets compare before and after an edit. Moves no camera. Uses the scene's own light; other "
             "entities may stand in the way (a prefab open by itself has none). A closer look from one side is "
-            "render_capture with view: this result's position and look_at"
+            "render_capture with View: this result's Position and LookAt"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleRenderRecord>(
             "render_record",
             "Record a few seconds of the viewport: one PNG sheet of stills spread over the time, which shows how "
-            "something moves at a glance, and an .mp4 beside it when path ends in .mp4 (needs ffmpeg), "
+            "something moves at a glance, and an .mp4 beside it when Path ends in .mp4 (needs ffmpeg), "
             "with the game's sound. The answer's sound part says in numbers what a listener would hear: loudness and "
             "peak in dB (0 is full scale, -60 and below silence), left/right balance (-1 to 1), clipped samples "
             "(crackling), low/middle/high shares and the levels every quarter second. The game runs on at its exact "
@@ -903,22 +903,22 @@ std::vector<EditorCommand> ListCaptureCommands(const world::World&) {
         MakeCommand<EditorCommandKind::Query, &HandleCaptureRead>(
             "capture_read",
             "Read the reproduction info inside an engine capture PNG (render_capture, the PrtScr key or the "
-            "Editor's capture button): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
-            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). A recording "
+            "Editor's capture button): build commit/config, scene, Frame/SimTick, camera Transform/Camera, "
+            "timeline times, engine and render Tuning (ToneMapper, VisualizationMode, ...). A recording "
             "(render_record or the Editor's record button) also has the input, the log and, every tenth of a "
             "second, the camera, the game time, the frame time and where the moving entities were: start here "
-            "when a person shows a bug in a video, then at_sec for the moment it happens and replay_play for "
-            "the same play again. path is a logical VFS path such as 'capture/<name>.png'"
+            "when a person shows a bug in a video, then AtSec for the moment it happens and replay_play for "
+            "the same play again. Path is a logical VFS path such as 'capture/<name>.png'"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleCaptureRestore>(
             "capture_restore",
-            "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
+            "Put the view of an engine capture PNG back: loads its scene (LoadScene=false keeps the "
             "loaded one), applies its engine and render Tuning, seeks its sequences to the captured time "
             "(paused) and moves the camera there; then render_capture shows the same view. Live only "
             "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
             "material_patch / unsaved entity edits are only reported in warnings. A picture taken through the "
-            "Editor's own camera needs render_capture with view = drawn_view of the reply. Check same_commit "
-            "and same_config in the reply before comparing pixels"
+            "Editor's own camera needs render_capture with View = DrawnView of the reply. Check SameCommit "
+            "and SameConfig in the reply before comparing pixels"
         ),
     };
 }

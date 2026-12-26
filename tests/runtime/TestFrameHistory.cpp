@@ -123,26 +123,26 @@ TEST_CASE("perf_inspect names the system that made the slowest recent frame slow
     CHECK(Slowest->StageMs[static_cast<usize>(world::SystemStage::PostPhysics)] >= 100.0);
 
     const core::Json Snapshot = Engine.CapturePerformanceSnapshot({.TopSystems = 1});
-    const core::Json& Frame = Snapshot["slowest_recent_frame"];
-    CHECK(Frame["frame"] == 3u);
-    CHECK(Frame["slowest_systems"][0]["name"] == "test.stall_third_frame");
-    CHECK(test::ValueOf(Frame["stages_ms"]["PostPhysics"].AsF64()) >= 100.0);
-    CHECK(Snapshot["frame_wall_time_ms"]["recent_frames"] == 6u);
-    CHECK(test::ValueOf(Snapshot["frame_wall_time_ms"]["recent_p99_ms"].AsF64()) >= 100.0);
+    const core::Json& Frame = Snapshot["SlowestRecentFrame"];
+    CHECK(Frame["Frame"] == 3u);
+    CHECK(Frame["SlowestSystems"][0]["Name"] == "test.stall_third_frame");
+    CHECK(test::ValueOf(Frame["StagesMs"]["PostPhysics"].AsF64()) >= 100.0);
+    CHECK(Snapshot["FrameWallTimeMs"]["RecentFrames"] == 6u);
+    CHECK(test::ValueOf(Snapshot["FrameWallTimeMs"]["RecentP99Ms"].AsF64()) >= 100.0);
 
-    const core::Json& Systems = Snapshot["systems_ms"];
+    const core::Json& Systems = Snapshot["SystemsMs"];
     REQUIRE(Systems.Size() == 1u);
-    CHECK(Systems[0]["name"] == "test.stall_third_frame");
-    CHECK(Systems[0]["stage"] == "PostPhysics");
-    CHECK(Systems[0]["runs"] == 6u);
-    CHECK(test::ValueOf(Systems[0]["max_ms"].AsF64()) >= 100.0);
-    const f64 TotalMs = Systems[0]["total_ms"].AsF64().value_or(0.0);
-    CHECK(TotalMs >= test::ValueOf(Systems[0]["max_ms"].AsF64()));
-    CHECK(test::ValueOf(Systems[0]["avg_ms"].AsF64()) == Catch::Approx(TotalMs / 6.0));
-    CHECK(Engine.CapturePerformanceSnapshot({.TopSystems = 0})["systems_ms"].Size() > 1u);
+    CHECK(Systems[0]["Name"] == "test.stall_third_frame");
+    CHECK(Systems[0]["Stage"] == "PostPhysics");
+    CHECK(Systems[0]["Runs"] == 6u);
+    CHECK(test::ValueOf(Systems[0]["MaxMs"].AsF64()) >= 100.0);
+    const f64 TotalMs = Systems[0]["TotalMs"].AsF64().value_or(0.0);
+    CHECK(TotalMs >= test::ValueOf(Systems[0]["MaxMs"].AsF64()));
+    CHECK(test::ValueOf(Systems[0]["AvgMs"].AsF64()) == Catch::Approx(TotalMs / 6.0));
+    CHECK(Engine.CapturePerformanceSnapshot({.TopSystems = 0})["SystemsMs"].Size() > 1u);
 
     const std::vector<runtime::SystemTimingInfo> ByTotal = Engine.GetSystemsByTotalTime(0);
-    REQUIRE(ByTotal.size() == Engine.CapturePerformanceSnapshot({.TopSystems = 0})["systems_ms"].Size());
+    REQUIRE(ByTotal.size() == Engine.CapturePerformanceSnapshot({.TopSystems = 0})["SystemsMs"].Size());
     CHECK(ByTotal.front().Name == "test.stall_third_frame");
     CHECK(ByTotal.front().Stage == world::SystemStage::PostPhysics);
     for (usize Index = 1; Index < ByTotal.size(); ++Index) {

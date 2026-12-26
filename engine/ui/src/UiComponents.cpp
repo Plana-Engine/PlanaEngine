@@ -64,7 +64,7 @@ Json FieldCodec<ui::UiBindSource>::ToJson(const ui::UiBindSource& Value) {
 Result<ui::UiBindSource> FieldCodec<ui::UiBindSource>::FromJson(const Json& Value) {
     const std::string* Text = Value.AsString();
     if (Text == nullptr) {
-        return Fail(ErrorCode::InvalidData, R"(expected a source such as "InteractionPrompt.text" or "item.name")");
+        return Fail(ErrorCode::InvalidData, R"(expected a source such as "InteractionPrompt.Text" or "item.Name")");
     }
     const usize Dot = Text->find('.');
     ui::UiBindSource Parsed{
@@ -90,34 +90,34 @@ struct BindTargetName {
 };
 
 constexpr std::array<BindTargetName, 26> NamedTargets = {{
-    {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
-    {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
-    {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
-    {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.image"},
-    {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
-    {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.position"},
-    {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.checked"},
-    {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
-    {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.selected"},
-    {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
-    {.Target = ui::UiBindTarget::NodeLeft, .Name = "Node.left"},
-    {.Target = ui::UiBindTarget::NodeTop, .Name = "Node.top"},
-    {.Target = ui::UiBindTarget::NodeWidth, .Name = "Node.width"},
-    {.Target = ui::UiBindTarget::NodeHeight, .Name = "Node.height"},
-    {.Target = ui::UiBindTarget::NodeDisplay, .Name = "Node.display"},
-    {.Target = ui::UiBindTarget::ButtonDisabled, .Name = "Button.disabled"},
-    {.Target = ui::UiBindTarget::DragPayload, .Name = "DragSource.payload"},
-    {.Target = ui::UiBindTarget::Texture, .Name = "TextureNode.texture"},
-    {.Target = ui::UiBindTarget::Drawing, .Name = "DrawingNode.drawing"},
-    {.Target = ui::UiBindTarget::TransformTranslation, .Name = "UiTransform.translation_pixels"},
-    {.Target = ui::UiBindTarget::TransformScale, .Name = "UiTransform.scale"},
-    {.Target = ui::UiBindTarget::TransformRotation, .Name = "UiTransform.rotation"},
-    {.Target = ui::UiBindTarget::Opacity, .Name = "UiOpacity.value"},
-    {.Target = ui::UiBindTarget::ClipPlayCount, .Name = "UiClip.play_count"},
-    {.Target = ui::UiBindTarget::TextVisibleRatio, .Name = "TextLayout.visible_ratio"},
-    {.Target = ui::UiBindTarget::RadialFraction, .Name = "UiRadialFill.fraction"},
+    {.Target = ui::UiBindTarget::TextKey, .Name = "Text.Key"},
+    {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.Style"},
+    {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.Style"},
+    {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.Image"},
+    {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.Value"},
+    {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.Position"},
+    {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.Checked"},
+    {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.Value"},
+    {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.Selected"},
+    {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.Text"},
+    {.Target = ui::UiBindTarget::NodeLeft, .Name = "Node.Left"},
+    {.Target = ui::UiBindTarget::NodeTop, .Name = "Node.Top"},
+    {.Target = ui::UiBindTarget::NodeWidth, .Name = "Node.Width"},
+    {.Target = ui::UiBindTarget::NodeHeight, .Name = "Node.Height"},
+    {.Target = ui::UiBindTarget::NodeDisplay, .Name = "Node.Display"},
+    {.Target = ui::UiBindTarget::ButtonDisabled, .Name = "Button.Disabled"},
+    {.Target = ui::UiBindTarget::DragPayload, .Name = "DragSource.Payload"},
+    {.Target = ui::UiBindTarget::Texture, .Name = "TextureNode.Texture"},
+    {.Target = ui::UiBindTarget::Drawing, .Name = "DrawingNode.Drawing"},
+    {.Target = ui::UiBindTarget::TransformTranslation, .Name = "UiTransform.TranslationPixels"},
+    {.Target = ui::UiBindTarget::TransformScale, .Name = "UiTransform.Scale"},
+    {.Target = ui::UiBindTarget::TransformRotation, .Name = "UiTransform.Rotation"},
+    {.Target = ui::UiBindTarget::Opacity, .Name = "UiOpacity.Value"},
+    {.Target = ui::UiBindTarget::ClipPlayCount, .Name = "UiClip.PlayCount"},
+    {.Target = ui::UiBindTarget::TextVisibleRatio, .Name = "TextLayout.VisibleRatio"},
+    {.Target = ui::UiBindTarget::RadialFraction, .Name = "UiRadialFill.Fraction"},
 }};
-constexpr std::string_view TextArgPrefix = "Text.args.";
+constexpr std::string_view TextArgPrefix = "Text.Args.";
 
 }  // namespace
 
@@ -133,15 +133,15 @@ Json FieldCodec<ui::UiBinding>::ToJson(const ui::UiBinding& Value) {
         }
     }
     Json Out = Json::MakeObject();
-    Out["to"] = To;
-    Out["from"] = FieldCodec<ui::UiBindSource>::ToJson(Value.From);
+    Out["To"] = To;
+    Out["From"] = FieldCodec<ui::UiBindSource>::ToJson(Value.From);
     return Out;
 }
 
 Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
-    const std::string* To = Value["to"].AsString();
-    if (!Value.IsObject() || Value.Size() != 2 || To == nullptr || !Value.Contains("from")) {
-        return Fail(ErrorCode::InvalidData, R"(expected {"to": "Text.args.ammo", "from": "PlayerAmmo.current"})");
+    const std::string* To = Value["To"].AsString();
+    if (!Value.IsObject() || Value.Size() != 2 || To == nullptr || !Value.Contains("From")) {
+        return Fail(ErrorCode::InvalidData, R"(expected {"To": "Text.Args.Ammo", "From": "PlayerAmmo.Current"})");
     }
     ui::UiBinding Parsed;
     if (To->starts_with(TextArgPrefix) && To->size() > TextArgPrefix.size()) {
@@ -158,7 +158,7 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
         }
         Parsed.To = Named->Target;
     }
-    Result<ui::UiBindSource> From = FieldCodec<ui::UiBindSource>::FromJson(Value["from"]);
+    Result<ui::UiBindSource> From = FieldCodec<ui::UiBindSource>::FromJson(Value["From"]);
     if (!From) {
         return Fail(std::move(From).error());
     }
@@ -168,47 +168,44 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
 
 Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
     Json Out = Json::MakeObject();
-    Out["time_sec"] = FieldCodec<f32>::ToJson(Value.TimeSec);
-    Out["translation_pixels"] = FieldCodec<Vec2>::ToJson(Value.TranslationPixels);
-    Out["scale"] = FieldCodec<Vec2>::ToJson(Value.Scale);
-    Out["rotation"] = FieldCodec<Degrees>::ToJson(Value.Rotation);
-    Out["opacity"] = FieldCodec<f32>::ToJson(Value.Opacity);
+    Out["TimeSec"] = FieldCodec<f32>::ToJson(Value.TimeSec);
+    Out["TranslationPixels"] = FieldCodec<Vec2>::ToJson(Value.TranslationPixels);
+    Out["Scale"] = FieldCodec<Vec2>::ToJson(Value.Scale);
+    Out["Rotation"] = FieldCodec<Degrees>::ToJson(Value.Rotation);
+    Out["Opacity"] = FieldCodec<f32>::ToJson(Value.Opacity);
     for (const auto& [Name, Color] : {
-             std::pair{"fill_color", &Value.FillColor},
-             std::pair{"border_color", &Value.BorderColor},
-             std::pair{"text_color", &Value.TextColor},
+             std::pair{"FillColor", &Value.FillColor},
+             std::pair{"BorderColor", &Value.BorderColor},
+             std::pair{"TextColor", &Value.TextColor},
          }) {
         if (Color->has_value()) {
             Out[Name] = FieldCodec<Vec4>::ToJson(**Color);
         }
     }
-    Out["easing"] = FieldCodec<ui::UiEasing>::ToJson(Value.Easing);
+    Out["Easing"] = FieldCodec<ui::UiEasing>::ToJson(Value.Easing);
     return Out;
 }
 
 Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
     if (!Value.IsObject()) {
-        return Fail(
-            ErrorCode::InvalidData,
-            R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
-        );
+        return Fail(ErrorCode::InvalidData, R"(expected a key such as {"TimeSec": 1, "TranslationPixels": [100, 0]})");
     }
     JsonObjectReader Reader(Value, "UiClip key");
     ui::UiClipKey Parsed;
-    Reader.Read("time_sec", Parsed.TimeSec);
-    Reader.Read("translation_pixels", Parsed.TranslationPixels);
-    Reader.Read("scale", Parsed.Scale);
-    Reader.Read("rotation", Parsed.Rotation.Value);
-    Reader.Read("opacity", Parsed.Opacity);
-    Reader.Read("fill_color", Parsed.FillColor);
-    Reader.Read("border_color", Parsed.BorderColor);
-    Reader.Read("text_color", Parsed.TextColor);
-    Reader.Read("easing", Parsed.Easing);
+    Reader.Read("TimeSec", Parsed.TimeSec);
+    Reader.Read("TranslationPixels", Parsed.TranslationPixels);
+    Reader.Read("Scale", Parsed.Scale);
+    Reader.Read("Rotation", Parsed.Rotation.Value);
+    Reader.Read("Opacity", Parsed.Opacity);
+    Reader.Read("FillColor", Parsed.FillColor);
+    Reader.Read("BorderColor", Parsed.BorderColor);
+    Reader.Read("TextColor", Parsed.TextColor);
+    Reader.Read("Easing", Parsed.Easing);
     if (Result<void> Read = Reader.Finish(); !Read) {
         return Fail(std::move(Read).error());
     }
     if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
-        return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
+        return Fail(ErrorCode::InvalidData, "UiClip key: TimeSec is at least 0 and opacity is from 0 to 1");
     }
     return Parsed;
 }
@@ -223,7 +220,7 @@ Json FieldCodec<ui::UiTextArgs>::ToJson(const ui::UiTextArgs& Value) {
 
 Result<ui::UiTextArgs> FieldCodec<ui::UiTextArgs>::FromJson(const Json& Value) {
     if (!Value.IsObject()) {
-        return Fail(ErrorCode::InvalidData, R"(expected an object of named values, such as {"ammo": 12})");
+        return Fail(ErrorCode::InvalidData, R"(expected an object of named values, such as {"Ammo": 12})");
     }
     ui::UiTextArgs Parsed;
     for (const auto& [Name, Argument] : Value.Members()) {
@@ -352,17 +349,17 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
         core::TypeBuilder<UiListComponent>("One copy of a template as children for each item of a game array")
             .Requires<NodeComponent>()
             .Field("From", &UiListComponent::From)
-            .Describe("Array field, such as Inventory.items")
+            .Describe("Array field, such as Inventory.Items")
             .Field("Template", &UiListComponent::Template)
             .Describe("Item .ui.json file")
             .Field("ItemTemplates", &UiListComponent::ItemTemplates)
             .Describe(
-                "Other item files an item object picks by naming one in its \"template\" field (an editor's bool and "
+                "Other item files an item object picks by naming one in its \"Template\" field (an editor's bool and "
                 "number rows); other items use Template"
             )
             .Field("Virtual", &UiListComponent::Virtual)
             .Describe(
-                "Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and every "
+                "Makes only the rows in view: the list scrolls (OverflowY Scroll, ScrollPosition) and every "
                 "template's "
                 "root has the same fixed px height"
             )
@@ -520,7 +517,7 @@ const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
             .Describe("Right and down, in reference pixels")
             .Field("Bar", &ScrollPositionComponent::Bar)
             .Describe(
-                "scroll_bar_styles name of the bar drawn while the content is taller than the box, its width kept free "
+                "ScrollBarStyles name of the bar drawn while the content is taller than the box, its width kept free "
                 "on the right; empty = none"
             )
             .Build();

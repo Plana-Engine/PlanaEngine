@@ -38,12 +38,12 @@ DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 CATALOG_FILE_NAME = "mcp_catalog.json"
 CONNECT_TIMEOUT_SEC = 2.0
 CATALOG_METHODS = ("initialize", "tools/list", "ping")
-ENGINE_HELD_CODE = -32002  # agent.auth with "claim": another agent session holds the engine
+ENGINE_HELD_CODE = -32002  # agent.auth with "Claim": another agent session holds the engine
 DEFAULT_MAX_OWN_ENGINES = 3
 OWN_ENGINE_EXIT_WAIT_SEC = 10.0
 IDLE_CHECK_SEC = 30.0
 # EditorPreferences::IdleEngineExitMinutes, which the Editor writes only when it is not the default.
-IDLE_EXIT_KEY = "idle_engine_exit_minutes"
+IDLE_EXIT_KEY = "IdleEngineExitMinutes"
 DEFAULT_IDLE_EXIT_MINUTES = 15
 # While the engine a session holds is gone for less than this (an Editor rebuild-and-restart), the session does not
 # start its own.
@@ -356,11 +356,11 @@ class EngineConnection:
     def authenticate(self, token, claim):
         """The engine's executable path ("" from an engine that does not say). EngineHeldError when claim is set and
         another agent session holds the engine."""
-        params = {"token": token, "claim": True} if claim else {"token": token}
+        params = {"Token": token, "Claim": True} if claim else {"Token": token}
         answer = self.call({"jsonrpc": "2.0", "id": "plana_mcp_auth", "method": "agent.auth", "params": params})
         result = answer.get("result") if isinstance(answer, dict) else None
-        if isinstance(result, dict) and result.get("authenticated"):
-            return str(result.get("executable") or "")
+        if isinstance(result, dict) and result.get("Authenticated"):
+            return str(result.get("Executable") or "")
         self.close()
         if isinstance(answer, dict) and (answer.get("error") or {}).get("code") == ENGINE_HELD_CODE:
             raise EngineHeldError()

@@ -1,63 +1,63 @@
 {
-  "schema_version": 5,
-  "screen": "editor_field_button_row",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_field_button_row",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "height": "24px",
-          "padding_left": "4px",
-          "padding_right": "4px"
+          "AlignItems": "Center",
+          "FlexDirection": "Row",
+          "Height": "24px",
+          "Padding.Left": "4px",
+          "Padding.Right": "4px"
         }
       }
     },
     {
-      "name": "button",
-      "components": {
+      "Name": "button",
+      "Components": {
         "Button": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.field_button"
+          "Name": "editor.field_button"
         }
       }
     },
     {
-      "name": "button_text",
-      "components": {
+      "Name": "button_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "button"
+          "Parent": "button"
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.args.text"
+              "From": "item.Label",
+              "To": "Text.Args.text"
             }
           ]
         }

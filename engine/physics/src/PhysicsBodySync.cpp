@@ -498,7 +498,7 @@ struct WantedBody {
         if (!Sim.WarnedOutOfBodies) {
             Sim.WarnedOutOfBodies = true;
             PLANA_LOG_ERROR(
-                "Entity {} gets no physics body: all {} are in use; raise max_physics_bodies in plana_project.json",
+                "Entity {} gets no physics body: all {} are in use; raise MaxPhysicsBodies in plana_project.json",
                 Entity.Pack64(),
                 Sim.JoltSystem.GetMaxBodies()
             );
@@ -786,7 +786,7 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     if (!Sim.WarnedBodyCapacity && Sim.JoltSystem.GetNumBodies() * 100u >= Config.MaxBodies * WarnPercent) {
         Sim.WarnedBodyCapacity = true;
         PLANA_LOG_WARN(
-            "{} of {} physics bodies in use; raise max_physics_bodies in plana_project.json before it runs out",
+            "{} of {} physics bodies in use; raise MaxPhysicsBodies in plana_project.json before it runs out",
             Sim.JoltSystem.GetNumBodies(),
             Config.MaxBodies
         );
@@ -797,7 +797,7 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     }
     Sim.WarnedUpdateErrors |= NewErrors;
     PLANA_LOG_WARN(
-        "Jolt dropped contacts this step (update warning mask 0x{:X}); raise max_contacts or max_physics_bodies in "
+        "Jolt dropped contacts this step (update warning mask 0x{:X}); raise MaxContacts or MaxPhysicsBodies in "
         "plana_project.json",
         NewErrors
     );

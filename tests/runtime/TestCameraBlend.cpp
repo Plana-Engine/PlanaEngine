@@ -161,9 +161,9 @@ TEST_CASE("A loaded scene shows its camera at once, whatever its BlendInSec", "[
     const test::ScopedConsoleSilence Quiet;
     const test::ScopedTemporaryDirectory Root("plana_camera_scene_load");
     std::filesystem::create_directories(Root.Path / "scenes");
-    std::ofstream(Root.Path / "scenes" / "one.scene.json") << R"({"schema_version": 5, "scene_name": "one",
-        "entities": [{"name": "Cam", "components": {
-            "Transform": {"position": [10, 1.5, 4]}, "Projection": {}, "Camera": {"blend_in_sec": 1.0}}}]})";
+    std::ofstream(Root.Path / "scenes" / "one.scene.json") << R"({"SchemaVersion": 5, "SceneName": "one",
+        "Entities": [{"Name": "Cam", "Components": {
+            "Transform": {"Position": [10, 1.5, 4]}, "Projection": {}, "Camera": {"BlendInSec": 1.0}}}]})";
     constexpr const char* ScenePath = "game://scenes/one.scene.json";
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-camera-scene-load", ScenePath);
     Config.GameContentRootDirectory = Root.Path.generic_string();

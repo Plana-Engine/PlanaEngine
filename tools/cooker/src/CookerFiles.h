@@ -59,7 +59,7 @@ enum class CookedFileWrite : u8 {
 
 [[nodiscard]] core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
 
-// "cooked/<file>" of an entry in the manifest's "assets".
+// "cooked/<file>" of an entry in the manifest's "Assets".
 [[nodiscard]] std::string CookedPathOf(const core::Json& ManifestAsset);
 
 // The only way to change the manifest: reads it, applies Change and writes it while no other cooker process can.

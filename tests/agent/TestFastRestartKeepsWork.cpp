@@ -23,7 +23,7 @@ TEST_CASE("A Fast Restart keeps the unsaved material looks", "[agent][unsaved_ed
     constexpr std::string_view Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     Yard Game;
     REQUIRE(Game.Open());
-    Game.Do("material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
+    Game.Do("material_patch", {{"Path", Cloth}, {"Fields", {{"Role", "Hair"}}}});
     const std::string File = (Game.GameRoot.Path / "fast_restart.json").string();
     REQUIRE(Game.GetEngine().WriteFastRestart(File));
     REQUIRE(Game.Reopen());
@@ -31,14 +31,14 @@ TEST_CASE("A Fast Restart keeps the unsaved material looks", "[agent][unsaved_ed
     REQUIRE(Game.GetEngine().LoadFastRestart(File));
     const core::Json Looks = runtime::CaptureMaterialOverrides(Game.GetEngine());
     REQUIRE(Looks.Contains(Cloth));
-    CHECK(Looks[Cloth]["role"] == "Hair");
+    CHECK(Looks[Cloth]["Role"] == "Hair");
 }
 
 TEST_CASE("A Fast Restart keeps a new scene that has no file yet", "[agent][unsaved_edits]") {
     Yard Game;
     REQUIRE(Game.Open());
-    Game.Do("scene_clear", {{"scene_name", "new"}});
-    Game.Do("entity_spawn", {{"name", "Fence"}});
+    Game.Do("scene_clear", {{"SceneName", "new"}});
+    Game.Do("entity_spawn", {{"Name", "Fence"}});
     const std::string File = (Game.GameRoot.Path / "fast_restart.json").string();
     const core::Result<void> Written = Game.GetEngine().WriteFastRestart(File);
     INFO(test::WhyFailed(Written));

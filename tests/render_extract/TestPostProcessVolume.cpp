@@ -127,8 +127,8 @@ TEST_CASE("Post-process volume: each override changes its own PostProcess value 
             continue;
         }
         ++Overrides;
-        INFO(Field.CppName);
-        CHECK(*Field.ValueWhenSet == Before[Field.JsonKey]);
+        INFO(Field.Name);
+        CHECK(*Field.ValueWhenSet == Before[Field.Name]);
         PostProcessVolumeComponent Volume{};
         const core::Json Wanted = MakeOtherValue(Field, *Field.ValueWhenSet);
         REQUIRE(Field.WriteJson(&Volume, Wanted));
@@ -137,7 +137,7 @@ TEST_CASE("Post-process volume: each override changes its own PostProcess value 
         const core::Json After = ToJson(Look);
         for (const auto& [Key, Value] : After.Members()) {
             INFO(Key);
-            if (Key == Field.JsonKey) {
+            if (Key == Field.Name) {
                 CHECK(Value == Field.ReadJson(&Volume, core::FieldFilter::All));
                 CHECK(Value != Before[Key]);
             } else {
@@ -151,10 +151,10 @@ TEST_CASE("Post-process volume: each override changes its own PostProcess value 
 TEST_CASE("Post-process volume: an override outside the PostProcess limits is refused", "[render_extract]") {
     PostProcessVolumeComponent Volume{};
     const core::TypeDescriptor& Type = PostProcessVolumeComponent::DescribeType();
-    CHECK_FALSE(Type.PatchFromJson(&Volume, {{"color_grading_saturation", 5.0}}, core::FieldFilter::Saved));
-    CHECK(Type.PatchFromJson(&Volume, {{"color_grading_saturation", 0.5}}, core::FieldFilter::Saved));
+    CHECK_FALSE(Type.PatchFromJson(&Volume, {{"ColorGrading.Saturation", 5.0}}, core::FieldFilter::Saved));
+    CHECK(Type.PatchFromJson(&Volume, {{"ColorGrading.Saturation", 0.5}}, core::FieldFilter::Saved));
     CHECK(Volume.ColorGrading.Saturation == 0.5f);
-    CHECK(Type.PatchFromJson(&Volume, {{"color_grading_saturation", core::Json()}}, core::FieldFilter::Saved));
+    CHECK(Type.PatchFromJson(&Volume, {{"ColorGrading.Saturation", core::Json()}}, core::FieldFilter::Saved));
     CHECK_FALSE(Volume.ColorGrading.Saturation.has_value());
 }
 

@@ -35,8 +35,8 @@ void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First
         const bool IsName = Source.Owner == world::NameComponent::DescribeType().Name;
         const auto Changed = Edits->ChangedFields.find(Source.Owner);
         const bool Unsaved = IsName
-            ? Edits->Header.Contains("name")
-            : Changed != Edits->ChangedFields.end() && Changed->second.Contains(Source.Field->JsonKey);
+            ? Edits->Header.Contains("Name")
+            : Changed != Edits->ChangedFields.end() && Changed->second.Contains(Source.Field->Name);
         if (!Unsaved) {
             continue;
         }
@@ -44,7 +44,7 @@ void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First
             *Editor.RuntimePtr,
             *Source.Entity,
             IsName ? std::string_view{} : std::string_view(Source.Owner),
-            Source.Field->JsonKey
+            Source.Field->Name
         );
         const bool ByAgent = LastEditor != nullptr && LastEditor->GetKind() == agent::EditSource::Kind::Agent;
         EditorFieldItem& Item = Rows.Items[Index];

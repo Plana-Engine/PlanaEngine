@@ -443,7 +443,7 @@ core::Json World::WaitingRequestsToJson() const {
     for (const core::TypeDescriptor* const Type : GetRequestTypes()) {
         const core::Json Entries = RequestQueuesByName.at(core::StringId::FromText(Type->Name))->EntriesJson();
         for (const core::Json& Fields : Entries.Elements()) {
-            Waiting.PushBack(core::Json{{"request", Type->Name}, {"fields", Fields}});
+            Waiting.PushBack(core::Json{{"Request", Type->Name}, {"Fields", Fields}});
         }
     }
     return Waiting;
@@ -798,9 +798,9 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
 
     const auto* EntityName = TryGet<NameComponent>(Entity);
     return core::Json{
-        {"uuid", Slots[Entity.Index].Id.ToString()},
-        {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
-        {"components", std::move(ComponentsObject)},
+        {"Uuid", Slots[Entity.Index].Id.ToString()},
+        {"Name", EntityName != nullptr ? EntityName->Name : std::string{}},
+        {"Components", std::move(ComponentsObject)},
     };
 }
 
@@ -864,7 +864,7 @@ core::Result<void> World::ValidateEntityComponentsJson(
         return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
     if (!ComponentsJson.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "'components' must be a JSON object");
+        return core::Fail(core::ErrorCode::InvalidData, "'Components' must be a JSON object");
     }
 
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
@@ -908,7 +908,7 @@ core::Result<void> World::PatchComponents(
     if (!ComponentsJson.IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            Restore ? "engine state must be a JSON object" : "'components' must be a JSON object"
+            Restore ? "engine state must be a JSON object" : "'Components' must be a JSON object"
         );
     }
 
@@ -1034,7 +1034,7 @@ core::Result<void> World::CheckDepth(u32 Ancestors, u32 SubtreeHeight) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "ChildOf.parent puts the entity's deepest descendant more than {} levels deep "
+                "ChildOf.Parent puts the entity's deepest descendant more than {} levels deep "
                 "(World::SyncTransforms stops there)",
                 MaxTransformParentDepth
             )
@@ -1051,7 +1051,7 @@ core::Result<u32> World::CountAncestors(EntityId Entity, const core::Uuid& Paren
         if (Current == SelfId) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                "ChildOf.parent would make the entity its own ancestor (cycle)"
+                "ChildOf.Parent would make the entity its own ancestor (cycle)"
             );
         }
         if (++Ancestors > MaxTransformParentDepth) {
@@ -1067,7 +1067,7 @@ core::Result<u32> World::CountAncestors(EntityId Entity, const core::Uuid& Paren
         if (!Ancestor.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("ChildOf.parent '{}' is not an alive entity", Current.ToString())
+                std::format("ChildOf.Parent '{}' is not an alive entity", Current.ToString())
             );
         }
         const auto* const Next = TryGet<ChildOfComponent>(Ancestor);
@@ -1227,18 +1227,18 @@ core::Json World::Inspect() const {
     }
 
     return core::Json{
-        {"subsystem", "plana::world::World"},
-        {"scene_name", SceneName},
-        {"required_game_module", RequiredGameModule},
-        {"deterministic_seed", DeterministicSeed},
-        {"uuid_namespace", UuidNamespace},
-        {"uuid_counter", NextUuidCounter},
-        {"alive_entities", AliveCount},
-        {"allocated_entity_slots", Slots.size()},
-        {"recycled_entity_slots", FreeIndices.size()},
-        {"component_counts", std::move(PoolStats)},
-        {"resource_count", Resources.size()},
-        {"debug_draw", DebugDraws.Inspect()},
+        {"Subsystem", "plana::world::World"},
+        {"SceneName", SceneName},
+        {"RequiredGameModule", RequiredGameModule},
+        {"DeterministicSeed", DeterministicSeed},
+        {"UuidNamespace", UuidNamespace},
+        {"UuidCounter", NextUuidCounter},
+        {"AliveEntities", AliveCount},
+        {"AllocatedEntitySlots", Slots.size()},
+        {"RecycledEntitySlots", FreeIndices.size()},
+        {"ComponentCounts", std::move(PoolStats)},
+        {"ResourceCount", Resources.size()},
+        {"DebugDraw", DebugDraws.Inspect()},
     };
 }
 

@@ -235,10 +235,10 @@ TEST_CASE("Scene files hold only the fields that differ from a fresh component",
     SourceWorld.AddOrReplace<plana::world::TagComponent>(Crate);
 
     const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(SourceWorld);
-    const plana::core::Json& Components = Saved["entities"][0]["components"];
-    CHECK(Components["Transform"] == plana::core::Json{{"position", plana::core::Json{1.0, 2.0, 3.0}}});
+    const plana::core::Json& Components = Saved["Entities"][0]["Components"];
+    CHECK(Components["Transform"] == plana::core::Json{{"Position", plana::core::Json{1.0, 2.0, 3.0}}});
     CHECK(Components["MaterialOverride"].Size() == 1u);
-    CHECK(Components["MaterialOverride"].Contains("tint_color"));
+    CHECK(Components["MaterialOverride"].Contains("TintColor"));
     REQUIRE(Components.Contains("Tag"));
     CHECK(Components["Tag"].IsEmpty());
     REQUIRE(Components.Contains("Mesh"));
@@ -295,7 +295,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
-    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"SchemaVersion":1,"Values":{}})";
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -313,31 +313,31 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
 
     plana::core::Json EditedScene = FirstSave;
-    for (plana::core::Json& EntityJson : EditedScene["entities"].Elements()) {
-        if (EntityJson["name"] == "ConvoyLead") {
-            EntityJson["components"]["MaterialOverride"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
+    for (plana::core::Json& EntityJson : EditedScene["Entities"].Elements()) {
+        if (EntityJson["Name"] == "ConvoyLead") {
+            EntityJson["Components"]["MaterialOverride"]["TintColor"] = {0.1, 0.9, 0.3, 1.0};
         }
     }
-    EditedScene["entities"].PushBack({
-        {"uuid", "018f3a10-0000-4000-8000-000000009999"},
-        {"name", "HotAddedSphere"},
-        {"components",
+    EditedScene["Entities"].PushBack({
+        {"Uuid", "018f3a10-0000-4000-8000-000000009999"},
+        {"Name", "HotAddedSphere"},
+        {"Components",
          {
-             {"Tag", {{"tag", "Dynamic"}}},
+             {"Tag", {{"Tag", "Dynamic"}}},
              {"MaterialOverride",
-              {{"material_asset_path", "engine://materials/checker"},
-               {"tint_color", {0.2, 0.6, 1.0, 1.0}},
-               {"uv_scale", {1.0, 1.0}}}},
-             {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
+              {{"MaterialAssetPath", "engine://materials/checker"},
+               {"TintColor", {0.2, 0.6, 1.0, 1.0}},
+               {"UvScale", {1.0, 1.0}}}},
+             {"Mesh", {{"MeshAssetPath", "engine://primitives/sphere"}}},
              {"Transform",
-              {{"position", {250004.0, 121.0, -180000.0}}, {"rotation", {0.0, 0.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}},
+              {{"Position", {250004.0, 121.0, -180000.0}}, {"Rotation", {0.0, 0.0, 0.0}}, {"Scale", {1.0, 1.0, 1.0}}}},
          }},
     });
     REQUIRE(EngineRuntime.GetVfs()
                 .WriteTextAtomic("engine://scenes/live.scene.json", plana::core::ToCanonicalJsonText(EditedScene)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
         "engine://tuning/animation.json",
-        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":18.0,"lod_quarter_rate_distance_m":35.0}})"
+        R"({"SchemaVersion":1,"Values":{"LodHalfRateDistanceM":18.0,"LodQuarterRateDistanceM":35.0}})"
     ));
 
     REQUIRE(EngineRuntime.StepFrame());
@@ -415,26 +415,26 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
 
     plana::world::World SceneWorld;
     for (const char* OldHeader :
-         {R"("schema_version": 1, )", R"("schema_version": 2, )", R"("schema_version": 4, )", ""}) {
+         {R"("SchemaVersion": 1, )", R"("SchemaVersion": 2, )", R"("SchemaVersion": 4, )", ""}) {
         const plana::core::Json OldScene = plana::test::ParseJsonText(
             std::string("{") + OldHeader +
-            R"("entities": [{"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {}}]})"
+            R"("Entities": [{"Uuid": "00000000-0000-4000-8000-00000000c002", "Name": "Crate", "Components": {}}]})"
         );
         const plana::core::Result<void> Refused = plana::world::SceneSerializer::FromJson(SceneWorld, OldScene);
         REQUIRE_FALSE(Refused);
         CHECK(Refused.error().Message.find("migrate_scenes.py") != std::string::npos);
     }
 
-    const plana::core::Json CurrentCamera = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
-         "components": {"Camera": {}, "Transform": {"rotation": [0.0, 180.0, 0.0]}}}]})");
+    const plana::core::Json CurrentCamera = plana::test::ParseJsonText(R"({"SchemaVersion": 5, "Entities": [
+        {"Uuid": "00000000-0000-4000-8000-00000000c003", "Name": "NewCamera",
+         "Components": {"Camera": {}, "Transform": {"Rotation": [0.0, 180.0, 0.0]}}}]})");
     REQUIRE(plana::world::SceneSerializer::FromJson(SceneWorld, CurrentCamera));
     const auto* CameraTransform =
         SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCamera"));
     REQUIRE(CameraTransform != nullptr);
     CHECK(Near(CameraTransform->GetForward(), Vec3{0.0f, 0.0f, 1.0f}));
     CHECK(
-        plana::world::SceneSerializer::ToJson(SceneWorld).Find("schema_version")->AsI32() ==
+        plana::world::SceneSerializer::ToJson(SceneWorld).Find("SchemaVersion")->AsI32() ==
         plana::world::SceneSerializer::CurrentSchemaVersion
     );
 }
@@ -474,8 +474,8 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     CHECK(glm::dot(ChildGlobal->GetForward(), plana::core::Vec3{-1.0f, 0.0f, 0.0f}) == Catch::Approx(1.0f));
 
     const plana::core::Json Saved = world::SceneSerializer::ToJson(TestWorld);
-    for (const plana::core::Json& Entry : (Saved["entities"]).Elements()) {
-        CHECK_FALSE(Entry["components"].Contains("GlobalTransform"));
+    for (const plana::core::Json& Entry : (Saved["Entities"]).Elements()) {
+        CHECK_FALSE(Entry["Components"].Contains("GlobalTransform"));
     }
 
     TestWorld.Remove<world::TransformComponent>(Child);
@@ -487,20 +487,20 @@ TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]"
 
     world::World TestWorld;
     physics::PhysicsWorld::RegisterComponents(TestWorld);
-    const plana::core::Json Scene = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
-        {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Crate", "components": {
+    const plana::core::Json Scene = plana::test::ParseJsonText(R"({"SchemaVersion": 5, "Entities": [
+        {"Uuid": "00000000-0000-4000-8000-00000000e001", "Name": "Cart", "Components": {"Transform": {}}},
+        {"Uuid": "00000000-0000-4000-8000-00000000e002", "Name": "Crate", "Components": {
             "Transform": {},
-            "ChildOf": {"parent": "00000000-0000-4000-8000-00000000e001"},
+            "ChildOf": {"Parent": "00000000-0000-4000-8000-00000000e001"},
             "RigidBody": {}}}]})");
     const plana::core::Result<void> Refused = world::SceneSerializer::FromJson(TestWorld, Scene);
     REQUIRE_FALSE(Refused);
     CHECK(Refused.error().Message.find("RigidBody") != std::string::npos);
 
-    const plana::core::Json OldScene = plana::test::ParseJsonText(R"({"schema_version": 3, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
-        {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Flag", "components": {
-            "Transform": {"parent_uuid": "00000000-0000-4000-8000-00000000e001", "local_offset": [0, 1, 0]}}}]})");
+    const plana::core::Json OldScene = plana::test::ParseJsonText(R"({"SchemaVersion": 3, "Entities": [
+        {"Uuid": "00000000-0000-4000-8000-00000000e001", "Name": "Cart", "Components": {"Transform": {}}},
+        {"Uuid": "00000000-0000-4000-8000-00000000e002", "Name": "Flag", "Components": {
+            "Transform": {"ParentUuid": "00000000-0000-4000-8000-00000000e001", "LocalOffset": [0, 1, 0]}}}]})");
     const plana::core::Result<void> RefusedOld = world::SceneSerializer::FromJson(TestWorld, OldScene);
     REQUIRE_FALSE(RefusedOld);
     CHECK(RefusedOld.error().Message.find("migrate_scenes.py") != std::string::npos);
@@ -696,8 +696,8 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     Marker.TriggerRadius = 12.5f;
 
     const plana::core::Json InvalidMultiComponentPatch = {
-        {"QuestMarker", {{"quest_stage", 99}}},
-        {"NonExistentComponent", {{"foo", 1}}},
+        {"QuestMarker", {{"QuestStage", 99}}},
+        {"NonExistentComponent", {{"Foo", 1}}},
     };
     const plana::core::Result<void> Patched =
         WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch, plana::core::FieldFilter::All);
@@ -725,15 +725,15 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
         WorldB.Set(LoadedHero, Edited);
     }
     plana::core::Json EditedScene = SavedScene;
-    EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius");
-    EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
+    EditedScene["Entities"][0]["Components"]["QuestMarker"].Erase("TriggerRadius");
+    EditedScene["Entities"][0]["Components"]["QuestMarker"]["QuestStage"] = 7;
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, &SavedScene));
     REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).QuestStage == 7);
     REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(5.0f));
     REQUIRE(WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position.X == Catch::Approx(42.0));
 
     plana::core::Json DuplicateUuidScene = SavedScene;
-    DuplicateUuidScene["entities"].PushBack(SavedScene["entities"][0]);
+    DuplicateUuidScene["Entities"].PushBack(SavedScene["Entities"][0]);
     REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(WorldB, DuplicateUuidScene));
     REQUIRE(WorldB.GetAliveEntityCount() == 1);
 }
@@ -777,7 +777,7 @@ TEST_CASE(
         const auto Entity = ClonedWorld.Spawn("ClonedQuestEntity");
         REQUIRE(ClonedWorld.ApplyEntityComponentsJson(
             Entity,
-            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}},
+            {{"QuestMarker", {{"QuestStage", 5}, {"TriggerRadius", 9.25f}}}},
             plana::core::FieldFilter::All
         ));
 
@@ -827,12 +827,12 @@ TEST_CASE(
             {"method", "entity_spawn"},
             {"params",
              {
-                 {"name", "GuardrailTestActor"},
-                 {"components",
+                 {"Name", "GuardrailTestActor"},
+                 {"Components",
                   {
-                      {"Transform", {{"position", {0.0, 1.0, 0.0}}}},
-                      {"CharacterController", {{"enabled", true}}},
-                      {"CharacterMoveInput", {{"crouch", true}}},
+                      {"Transform", {{"Position", {0.0, 1.0, 0.0}}}},
+                      {"CharacterController", {{"Enabled", true}}},
+                      {"CharacterMoveInput", {{"Crouch", true}}},
                   }},
              }},
         });
@@ -844,24 +844,24 @@ TEST_CASE(
             {"id", 2},
             {"method", "world_query"},
             {"params",
-             {{"name", "GuardrailTestActor"},
-              {"schemas", {"CharacterController", "CharacterControllerRuntime", "CharacterMoveInput"}}}},
+             {{"Name", "GuardrailTestActor"},
+              {"Schemas", {"CharacterController", "CharacterControllerRuntime", "CharacterMoveInput"}}}},
         });
         REQUIRE(QueryResponse.Contains("result"));
-        REQUIRE(QueryResponse["result"]["entities"].Size() == 1u);
+        REQUIRE(QueryResponse["result"]["Entities"].Size() == 1u);
 
-        const plana::core::Json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
-        CHECK(ActorComponents["CharacterControllerRuntime"].Contains("state"));
-        CHECK(ActorComponents["CharacterControllerRuntime"].Contains("is_grounded"));
-        CHECK(ActorComponents["CharacterMoveInput"].Contains("crouch"));
+        const plana::core::Json& ActorComponents = QueryResponse["result"]["Entities"][0]["Components"];
+        CHECK(ActorComponents["CharacterControllerRuntime"].Contains("State"));
+        CHECK(ActorComponents["CharacterControllerRuntime"].Contains("IsGrounded"));
+        CHECK(ActorComponents["CharacterMoveInput"].Contains("Crouch"));
 
-        const plana::core::Json& Schemas = QueryResponse["result"]["schemas"];
-        CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
-        CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["readOnly"] == false);
-        CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
-        CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["x_transient"] == true);
-        CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["x_transient"] == true);
-        CHECK(Schemas["CharacterController"]["properties"]["enabled"]["x_transient"] == false);
+        const plana::core::Json& Schemas = QueryResponse["result"]["Schemas"];
+        CHECK(Schemas["CharacterControllerRuntime"]["properties"]["IsGrounded"]["readOnly"] == true);
+        CHECK(Schemas["CharacterMoveInput"]["properties"]["Crouch"]["readOnly"] == false);
+        CHECK(Schemas["CharacterController"]["properties"]["Enabled"]["readOnly"] == false);
+        CHECK(Schemas["CharacterControllerRuntime"]["properties"]["IsGrounded"]["x_transient"] == true);
+        CHECK(Schemas["CharacterMoveInput"]["properties"]["Crouch"]["x_transient"] == true);
+        CHECK(Schemas["CharacterController"]["properties"]["Enabled"]["x_transient"] == false);
 
         const plana::core::Json BadTelemetryPatch = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -869,11 +869,11 @@ TEST_CASE(
             {"method", "entity_patch"},
             {"params",
              {
-                 {"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "GuardrailTestActor")},
-                 {"components",
+                 {"Uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "GuardrailTestActor")},
+                 {"Components",
                   {
-                      {"CharacterController", {{"capsule_radius_m", 0.5f}}},
-                      {"CharacterControllerRuntime", {{"is_grounded", false}}},
+                      {"CharacterController", {{"CapsuleRadiusM", 0.5f}}},
+                      {"CharacterControllerRuntime", {{"IsGrounded", false}}},
                   }},
              }},
         });
@@ -886,12 +886,12 @@ TEST_CASE(
         );
 
         const plana::core::Json SceneJson = plana::world::SceneSerializer::ToJson(Engine.GetWorld());
-        const plana::core::Json& SavedCharacterJson = SceneJson["entities"][0]["components"]["CharacterController"];
-        CHECK_FALSE(SavedCharacterJson.Contains("is_grounded"));
-        CHECK_FALSE(SavedCharacterJson.Contains("sprint_held"));
+        const plana::core::Json& SavedCharacterJson = SceneJson["Entities"][0]["Components"]["CharacterController"];
+        CHECK_FALSE(SavedCharacterJson.Contains("IsGrounded"));
+        CHECK_FALSE(SavedCharacterJson.Contains("SprintHeld"));
 
         plana::core::Json TamperedScene = SceneJson;
-        TamperedScene["entities"][0]["components"]["CharacterController"]["is_grounded"] = true;
+        TamperedScene["Entities"][0]["Components"]["CharacterController"]["IsGrounded"] = true;
         REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(Engine.GetWorld(), TamperedScene));
 
         const auto EphemeralEntity = Engine.GetWorld().Spawn("QueuedInTestSystem");
@@ -975,30 +975,27 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(Description->SizeBytes > 0u);
         CHECK(static_cast<bool>(Description->EditCopyThenCommit));
         CHECK(ComponentNames.insert(Description->Name).second);
-        std::unordered_set<std::string> JsonKeys;
-        std::unordered_set<std::string> CppNames;
+        std::unordered_set<std::string> FieldNames;
         std::vector<std::string> FeatureToggles;
 
         for (const plana::core::FieldDescriptor& Field : Description->Fields) {
-            INFO("Field: " << Description->Name << "." << Field.JsonKey);
-            CHECK_FALSE(Field.JsonKey.empty());
-            CHECK_FALSE(Field.CppName.empty());
-            CHECK(JsonKeys.insert(Field.JsonKey).second);
-            CHECK(CppNames.insert(Field.CppName).second);
+            INFO("Field: " << Description->Name << "." << Field.Name);
+            CHECK_FALSE(Field.Name.empty());
+            CHECK(FieldNames.insert(Field.Name).second);
             CHECK(static_cast<bool>(Field.ReadJson));
             CHECK(static_cast<bool>(Field.AssignJson));
 
             if (Field.Kind == plana::core::FieldKind::Enum) {
                 CHECK_FALSE(Field.EnumOptions.empty());
             }
-            if (Field.Kind == plana::core::FieldKind::Bool && Field.CppName.starts_with("Enable") &&
-                Field.CppName != "Enabled") {
-                FeatureToggles.push_back(Field.CppName);
+            if (Field.Kind == plana::core::FieldKind::Bool && Field.Name.starts_with("Enable") &&
+                Field.Name != "Enabled") {
+                FeatureToggles.push_back(Field.Name);
             }
 
             if (Field.PassesFilter(plana::core::FieldFilter::Saved)) {
-                CHECK_FALSE(Field.JsonKey.ends_with("_entity_name"));
-                CHECK_FALSE(Field.JsonKey.ends_with("_entity_uuid"));
+                CHECK_FALSE(Field.Name.ends_with("EntityName"));
+                CHECK_FALSE(Field.Name.ends_with("EntityUuid"));
             }
         }
 
@@ -1133,12 +1130,12 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     auto& Rig = TestWorld.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
     Rig.Target = Ref;
     const plana::core::Json Saved = TestWorld.SerializeEntity(Camera, plana::core::FieldFilter::Saved);
-    REQUIRE(Saved["components"]["ThirdPersonCamera"]["target"] == PlayerId.ToString());
+    REQUIRE(Saved["Components"]["ThirdPersonCamera"]["Target"] == PlayerId.ToString());
 
     const plana::core::Uuid OtherId = plana::core::Uuid::FromSeed(77u, 2u);
     REQUIRE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}},
+        plana::core::Json{{"ThirdPersonCamera", {{"Target", OtherId.ToString()}}}},
         plana::core::FieldFilter::All
     ));
     const auto* Patched = TestWorld.TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
@@ -1148,7 +1145,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
 
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}},
+        plana::core::Json{{"ThirdPersonCamera", {{"TargetEntityName", "Player"}}}},
         plana::core::FieldFilter::All
     ));
 }
@@ -1185,9 +1182,9 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
     CHECK(TestWorld.RecheckComponentRules().empty());
 
     world::World SceneWorld;
-    const core::Json LensScene = test::ParseJsonText(R"({"schema_version": 5, "entities": [
-        {"uuid": "00000000-0000-4000-8000-00000000c010", "name": "Lens",
-         "components": {"Transform": {}, "Projection": {}}}]})");
+    const core::Json LensScene = test::ParseJsonText(R"({"SchemaVersion": 5, "Entities": [
+        {"Uuid": "00000000-0000-4000-8000-00000000c010", "Name": "Lens",
+         "Components": {"Transform": {}, "Projection": {}}}]})");
     const plana::core::Result<void> Refused = world::SceneSerializer::FromJson(SceneWorld, LensScene);
     REQUIRE_FALSE(Refused);
     CHECK(Refused.error().Message.find("Projection needs Camera") != std::string::npos);

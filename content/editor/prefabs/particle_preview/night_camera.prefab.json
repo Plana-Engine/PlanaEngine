@@ -1,23 +1,23 @@
 {
-  "schema_version": 5,
-  "scene_name": "night_camera",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "night_camera",
+  "Entities": [
     {
-      "name": "NightCamera",
-      "components": {
+      "Name": "NightCamera",
+      "Components": {
         "Camera": {},
         "Transform": {},
         "Exposure": {
-          "ev100": 5.5
+          "Ev100": 5.5
         },
         "PostProcess": {
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.08
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.08
         },
         "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 40.0,
-          "near_plane_m": 0.05
+          "FarPlaneM": 300.0,
+          "FovYDeg": 40.0,
+          "NearPlaneM": 0.05
         }
       }
     }

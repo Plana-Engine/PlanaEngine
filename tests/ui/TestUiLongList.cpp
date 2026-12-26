@@ -35,30 +35,30 @@ struct ContentResource {
 };
 
 constexpr const char* BrowserScreen = R"({
-  "schema_version": 5,
-  "screen": "browser",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "files", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
-               "overflow_y": "Scroll"},
-      "ScrollPosition": {"bar": "scroll_bar"},
-      "UiList": {"from": "Content.files", "template": "game://ui/file_row.ui.json", "virtual": true}}}
+  "SchemaVersion": 5,
+  "Screen": "browser",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "files", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
+               "OverflowY": "Scroll"},
+      "ScrollPosition": {"Bar": "scroll_bar"},
+      "UiList": {"From": "Content.Files", "Template": "game://ui/file_row.ui.json", "Virtual": true}}}
   ]
 })";
 
 constexpr const char* RowTemplate = R"({
-  "schema_version": 5,
-  "screen": "file_row",
-  "entities": [
-    {"name": "row", "components": {
-      "Node": {"height": "40px"},
-      "Button": {"style": "row"}}},
-    {"name": "label", "components": {
+  "SchemaVersion": 5,
+  "Screen": "file_row",
+  "Entities": [
+    {"Name": "row", "Components": {
+      "Node": {"Height": "40px"},
+      "Button": {"Style": "row"}}},
+    {"Name": "label", "Components": {
       "Node": {},
-      "Text": {"key": "file", "style": "body"},
-      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
-      "ChildOf": {"parent": "row"}}}
+      "Text": {"Key": "file", "Style": "body"},
+      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item"}]},
+      "ChildOf": {"Parent": "row"}}}
   ]
 })";
 
@@ -330,8 +330,8 @@ TEST_CASE("The scroll bar sits inside the list's border and follows the display 
     Test.DisplayHeight = 540;
     REQUIRE(Test.Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("overflow_y": "Scroll")", R"("overflow_y": "Scroll", "border_top_pixels": 4,
-               "border_bottom_pixels": 4, "border_right_pixels": 4)")
+        Edited(BrowserScreen, R"("OverflowY": "Scroll")", R"("OverflowY": "Scroll", "Border.TopPixels": 4,
+               "Border.BottomPixels": 4, "Border.RightPixels": 4)")
     ));
     Test.Update();
     Test.Update();
@@ -386,13 +386,13 @@ TEST_CASE("A virtual list that cannot scroll or has no fixed row height is refus
     BrowserWorld Test;
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("overflow_y": "Scroll")", R"("overflow_y": "Clip")")
+        Edited(BrowserScreen, R"("OverflowY": "Scroll")", R"("OverflowY": "Clip")")
     ));
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("ScrollPosition": {"bar": "scroll_bar"},)", "")
+        Edited(BrowserScreen, R"("ScrollPosition": {"Bar": "scroll_bar"},)", "")
     ));
-    Test.Template = Replaced(RowTemplate, R"("height": "40px")", R"("height": "10%")");
+    Test.Template = Replaced(RowTemplate, R"("Height": "40px")", R"("Height": "10%")");
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/browser.ui.json", Parse(BrowserScreen)));
 }
 
@@ -441,7 +441,7 @@ TEST_CASE("A virtual list reads only the elements of the rows in view", "[ui][li
         Files[Index].Label = std::format("file_{}", Index);
     }
 
-    const std::string CountedRow = Replaced(RowTemplate, R"("from": "item")", R"("from": "item.label")");
+    const std::string CountedRow = Replaced(RowTemplate, R"("From": "item")", R"("From": "item.Label")");
     ui::UiWorld Ui{ui::UiWorldConfig{
         .ReadFile = [&CountedRow](std::string_view Path) -> core::Result<std::vector<u8>> {
             if (Path == "game://ui/file_row.ui.json") {
@@ -455,7 +455,7 @@ TEST_CASE("A virtual list reads only the elements of the rows in view", "[ui][li
     Ui.SetGameWorld(&Game);
     REQUIRE(Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("from": "Content.files")", R"("from": "CountedContent.files")")
+        Edited(BrowserScreen, R"("From": "Content.Files")", R"("From": "CountedContent.Files")")
     ));
 
     const auto Update = [&] {

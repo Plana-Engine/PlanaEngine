@@ -214,11 +214,11 @@ function Get-GameProjects {
                 continue
             }
             $Projects += [pscustomobject]@{
-                Name         = [string]$Json.name
-                DisplayName  = [string]$Json.display_name
-                Description  = [string]$Json.description
-                Executable   = [string]$Json.executable
-                DefaultScene = [string]$Json.default_scene
+                Name         = [string]$Json.Name
+                DisplayName  = [string]$Json.DisplayName
+                Description  = [string]$Json.Description
+                Executable   = [string]$Json.Executable
+                DefaultScene = [string]$Json.DefaultScene
                 ContentDir   = (Join-Path $Dir.FullName "content")
             }
         }
@@ -244,7 +244,7 @@ function Get-SceneRequiredGameModule {
     param([string]$ScenePath)
     try {
         $Json = Get-Content -Raw -Encoding UTF8 -Path $ScenePath | ConvertFrom-Json
-        if ($null -ne $Json.required_game_module) { return [string]$Json.required_game_module }
+        if ($null -ne $Json.RequiredGameModule) { return [string]$Json.RequiredGameModule }
     } catch {}
     return ""
 }

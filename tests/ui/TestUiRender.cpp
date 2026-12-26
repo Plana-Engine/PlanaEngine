@@ -452,7 +452,7 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop + 2u), RowColors[0]));
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop - 3u), core::Vec4{0.05f, 0.06f, 0.08f, 1.0f}));
     CHECK(Entities.Get<ui::NodeRuntimeComponent>(FirstRow).PositionPixels.y < ListBox->PositionPixels.y);
-    CHECK(Ui->Inspect()["images"] == core::Json(2u));
+    CHECK(Ui->Inspect()["Images"] == core::Json(2u));
     test::SaveTestImage("ui_image_slices", Captured);
     test::CheckGoldenImage(
         "ui_image_slices.png",

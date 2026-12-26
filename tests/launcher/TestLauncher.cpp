@@ -318,8 +318,8 @@ TEST_CASE("The launcher installs the newest release", "[launcher]") {
     CHECK_FALSE(fs::exists(Engine.Session.GetInstallation().GetDownloadFolder()));
 
     const core::Json Page = launcher::ToPageJson(State);
-    CHECK(Page["phase"] == core::Json("Ready"));
-    CHECK(Page["products"].Size() == 1);
+    CHECK(Page["Phase"] == core::Json("Ready"));
+    CHECK(Page["Products"].Size() == 1);
 }
 
 TEST_CASE("An update downloads only the packs that changed", "[launcher]") {
@@ -392,9 +392,9 @@ TEST_CASE("A game comes when the user asks and goes when the user removes it", "
     CHECK(Engine.HasEngineFile("games/ui.json"));
     CHECK_FALSE(Engine.HasEngineFile("games/toon.json"));
     const core::Json Page = launcher::ToPageJson(Engine.Session.GetState());
-    CHECK(Page["products"][1]["is_removable"] == core::Json(true));
-    CHECK(Page["products"][2]["is_installed"] == core::Json(false));
-    CHECK(Page["products"][2]["download_bytes"] == core::Json(test::ValueOf(Engine.FindPackSize("toon"))));
+    CHECK(Page["Products"][1]["IsRemovable"] == core::Json(true));
+    CHECK(Page["Products"][2]["IsInstalled"] == core::Json(false));
+    CHECK(Page["Products"][2]["DownloadBytes"] == core::Json(test::ValueOf(Engine.FindPackSize("toon"))));
 
     Engine.Update("toon");
     WriteText(Engine.Session.GetInstallation().GetEngineFolder() / "games/ui.json", "my ui");

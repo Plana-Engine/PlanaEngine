@@ -53,17 +53,17 @@ TEST_CASE("A GameTimer is reflected as one object; scene files keep its settings
     const plana::core::GameTimer Timer{.DurationSec = 8.0f, .Repeating = false, .ElapsedSec = 3.0f};
     const plana::core::TypeDescriptor& Type = plana::core::GameTimer::DescribeType();
     const plana::core::Json Saved = Type.ToJson(&Timer, plana::core::FieldFilter::Saved);
-    CHECK(Saved["duration_sec"].AsF32() == 8.0f);
-    CHECK(Saved["repeating"].AsBool() == false);
-    CHECK(Saved.Find("elapsed_sec") == nullptr);
+    CHECK(Saved["DurationSec"].AsF32() == 8.0f);
+    CHECK(Saved["Repeating"].AsBool() == false);
+    CHECK(Saved.Find("ElapsedSec") == nullptr);
     const plana::core::Json Inspected = Type.ToJson(&Timer, plana::core::FieldFilter::All);
-    CHECK(Inspected["elapsed_sec"].AsF32() == 3.0f);
+    CHECK(Inspected["ElapsedSec"].AsF32() == 3.0f);
 }
 
 TEST_CASE("A GameTimer inside a component passes the same field filter as the component", "[core]") {
     const RestartProbe Probe{.RestartTimer = {.DurationSec = 2.0f, .ElapsedSec = 1.5f}};
     const plana::core::TypeDescriptor& Type = RestartProbe::DescribeType();
-    CHECK_FALSE(Type.ToJson(&Probe, plana::core::FieldFilter::Saved)["restart_timer"].Contains("elapsed_sec"));
+    CHECK_FALSE(Type.ToJson(&Probe, plana::core::FieldFilter::Saved)["RestartTimer"].Contains("ElapsedSec"));
 
     const plana::core::Json Snapshot = Type.ToJson(&Probe, plana::core::FieldFilter::All);
     RestartProbe Restored{};

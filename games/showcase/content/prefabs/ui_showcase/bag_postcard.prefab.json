@@ -1,27 +1,27 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "bag_postcard",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "bag_postcard",
+  "Entities": [
     {
-      "name": "BagPostcard",
-      "components": {
+      "Name": "BagPostcard",
+      "Components": {
         "Transform": {},
         "BagItem": {
-          "count": 8,
-          "kind": "postcard",
-          "label_offset_m": [0.0, 0.0, 0.1],
-          "order": 6,
-          "sort": "paper",
-          "weight_kg": 0.1
+          "Count": 8,
+          "Kind": "postcard",
+          "LabelOffsetM": [0.0, 0.0, 0.1],
+          "Order": 6,
+          "Sort": "paper",
+          "WeightKg": 0.1
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/postcard_3/postcard_3.glb/mesh_0"
+          "MeshAssetPath": "game://models/postcard_3/postcard_3.glb/mesh_0"
         },
         "ScanTarget": {
-          "height_m": 0.023,
-          "kind": "postcard",
-          "size_m": 0.14
+          "HeightM": 0.023,
+          "Kind": "postcard",
+          "SizeM": 0.14
         }
       }
     }

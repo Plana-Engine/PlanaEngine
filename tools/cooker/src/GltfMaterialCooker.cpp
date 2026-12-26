@@ -151,11 +151,11 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
         }
     }
     core::Json MetaJson{
-        {"source_name", Material.SourceName},
-        {"textures", std::move(Textures)},
+        {"SourceName", Material.SourceName},
+        {"Textures", std::move(Textures)},
     };
     if (!Material.CustomShaderPath.empty()) {
-        MetaJson["custom_shader_path"] = Material.CustomShaderPath;
+        MetaJson["CustomShaderPath"] = Material.CustomShaderPath;
     }
     const std::string MetaText = core::ToCompactJsonText(MetaJson);
 

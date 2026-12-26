@@ -1,47 +1,47 @@
 {
-  "schema_version": 1,
-  "emitters": [
+  "SchemaVersion": 1,
+  "Emitters": [
     {
-      "name": "channel",
-      "max_particles": 1,
-      "init": [
+      "Name": "channel",
+      "MaxParticles": 1,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": 0.17
+          "Type": "Lifetime",
+          "Sec": 0.17
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 0,
-          "speed_mps": 1.0
+          "Type": "ConeVelocity",
+          "AngleDeg": 0,
+          "SpeedMps": 1.0
         },
         {
-          "type": "Size",
-          "m": 2.3
+          "Type": "Size",
+          "M": 2.3
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "Additive",
-        "emissive_nits": 115,
-        "sort_priority": 5,
-        "texture": "game://particles/textures/magic_showcase/discharge_4x1.png",
-        "velocity_stretch_sec": 6.2,
-        "flipbook": {
-          "columns": 4,
-          "frames_per_sec": 24,
-          "random_start_frame": false,
-          "rows": 1
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "Additive",
+        "EmissiveNits": 115,
+        "SortPriority": 5,
+        "Texture": "game://particles/textures/magic_showcase/discharge_4x1.png",
+        "VelocityStretchSec": 6.2,
+        "Flipbook": {
+          "Columns": 4,
+          "FramesPerSec": 24,
+          "RandomStartFrame": false,
+          "Rows": 1
         }
       },
-      "spawn": {
-        "burst_count": 1,
-        "delay_sec": 3.6
+      "Spawn": {
+        "BurstCount": 1,
+        "DelaySec": 3.6
       },
-      "update": [
+      "Update": [
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0,
                 [1, 1, 1, 1]

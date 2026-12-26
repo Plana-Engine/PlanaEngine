@@ -1,54 +1,54 @@
 {
-  "schema_version": 1,
-  "title": "Jump blocks: run to the blocks and hop onto the higher one",
-  "goal": [
+  "SchemaVersion": 1,
+  "Title": "Jump blocks: run to the blocks and hop onto the higher one",
+  "Goal": [
     {
-      "tool": "world_query",
-      "equals": true,
-      "path": "/entities/0/components/CharacterControllerRuntime/is_grounded",
-      "params": {
-        "name": "PlayerMannequin"
+      "Tool": "world_query",
+      "Equals": true,
+      "Path": "/Entities/0/Components/CharacterControllerRuntime/IsGrounded",
+      "Params": {
+        "Name": "PlayerMannequin"
       }
     },
     {
-      "tool": "world_query",
-      "at_least": 1.1,
-      "path": "/entities/0/components/Transform/position/1",
-      "params": {
-        "name": "PlayerMannequin"
+      "Tool": "world_query",
+      "AtLeast": 1.1,
+      "Path": "/Entities/0/Components/Transform/Position/1",
+      "Params": {
+        "Name": "PlayerMannequin"
       }
     }
   ],
-  "steps": [
+  "Steps": [
     {
-      "do": "Step",
-      "duration_sec": 0.5,
-      "label": "land after the spawn"
+      "Do": "Step",
+      "DurationSec": 0.5,
+      "Label": "land after the spawn"
     },
     {
-      "do": "MoveTo",
-      "label": "run to the foot of the first block",
-      "max_sec": 10.0,
-      "position": [0.0, 0.0, -3.5],
-      "input": {
-        "move_axis": [0.0, 1.0]
+      "Do": "MoveTo",
+      "Label": "run to the foot of the first block",
+      "MaxSec": 10.0,
+      "Position": [0.0, 0.0, -3.5],
+      "Input": {
+        "MoveAxis": [0.0, 1.0]
       }
     },
     {
-      "do": "MoveTo",
-      "entity": "Riser2",
-      "label": "hop onto the higher block",
-      "max_sec": 20.0,
-      "press_repeatedly": ["jump"],
-      "within_m": 0.6,
-      "input": {
-        "move_axis": [0.0, 1.0]
+      "Do": "MoveTo",
+      "Entity": "Riser2",
+      "Label": "hop onto the higher block",
+      "MaxSec": 20.0,
+      "PressRepeatedly": ["jump"],
+      "WithinM": 0.6,
+      "Input": {
+        "MoveAxis": [0.0, 1.0]
       }
     },
     {
-      "do": "Step",
-      "duration_sec": 1.0,
-      "label": "land on it"
+      "Do": "Step",
+      "DurationSec": 1.0,
+      "Label": "land on it"
     }
   ]
 }

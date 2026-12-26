@@ -13,7 +13,7 @@
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
 2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
-3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
+3. 레벨을 끝내는 버튼이나 `CancelAction`에는 UI 동작 `showcase.quit`을 씁니다.
 4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
 5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
@@ -32,8 +32,8 @@
 | `물기`, `때`, `마모` | 고른 칸을 직접 바꾸기 |
 | `Esc` (또는 패드 Start) | 끝내기 |
 
-- 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.shader_params`에 물기, 때, 마모를 씁니다.
-- `UnitCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
+- 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.ShaderParams`에 물기, 때, 마모를 씁니다.
+- `UnitCamera.Views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
 - 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `games/showcase/content/materials/material_showcase/`에 둡니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
@@ -77,17 +77,17 @@
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
 - `BagResource` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
-- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiClip.play_count`에 바인딩합니다.
-  화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
+- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.Builds`, `Scan.Hits`)를 `UiClip.PlayCount`에 바인딩합니다.
+  화면을 열 때 재생하지 않으려면 `Autoplay`를 끕니다.
 - 캐릭터의 능력치와 기술, 물건, 부품값, 일정는 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
-- 그래프에는 서 있는 상태와 `HeroGreeting.state_name`에 적은 인사 상태가 있어야 합니다.
+- 그래프에는 서 있는 상태와 `HeroGreeting.StateName`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
 
 ## Smoke
 
 드럼통에서 피어오르는 연기를 낮과 밤에 보여 줍니다.
-연기는 `content/particles/smoke_column.particle.json`이고, `six_way_light`로 해와 불빛과 조명을 받습니다.
+연기는 `content/particles/smoke_column.particle.json`이고, `SixWayLight`로 해와 불빛과 조명을 받습니다.
 마당(`yard.prefab.json`)과 하늘, 조명, 카메라는 프리팹으로 나뉘어 있어, 다른 입자 효과는 씬에 프리팹 하나를 더해 보여 줍니다.
 
 ## Explosion

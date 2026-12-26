@@ -72,32 +72,32 @@ public:
             )) {
             return;
         }
-        const std::vector<std::string> Path{"contexts", Text};
+        const std::vector<std::string> Path{"Contexts", Text};
         AddPlainFields(platform::InputContextBindings::DescribeType(), &Context, Path);
         AddKeysHeading();
         if (Context.Move.has_value()) {
-            const std::vector<std::string> Move = Under(Path, "move");
+            const std::vector<std::string> Move = Under(Path, "Move");
             AddKeys(
                 Shell.Translate("editor.input.move_forward"),
-                Under(Move, "forward"),
+                Under(Move, "Forward"),
                 Context.Move->Forward,
                 Shell.Translate("editor.input.stick_note")
             );
             AddKeys(
                 Shell.Translate("editor.input.move_backward"),
-                Under(Move, "backward"),
+                Under(Move, "Backward"),
                 Context.Move->Backward,
                 Shell.Translate("editor.input.stick_note")
             );
             AddKeys(
                 Shell.Translate("editor.input.move_left"),
-                Under(Move, "left"),
+                Under(Move, "Left"),
                 Context.Move->Left,
                 Shell.Translate("editor.input.stick_note")
             );
             AddKeys(
                 Shell.Translate("editor.input.move_right"),
-                Under(Move, "right"),
+                Under(Move, "Right"),
                 Context.Move->Right,
                 Shell.Translate("editor.input.stick_note")
             );
@@ -105,7 +105,7 @@ public:
         for (const core::StringId Action : SortedNames(Context.Actions)) {
             AddKeys(
                 std::string(Action.GetText()),
-                Under(Under(Path, "actions"), Action.GetText()),
+                Under(Under(Path, "Actions"), Action.GetText()),
                 Context.Actions.at(Action)
             );
         }
@@ -116,7 +116,7 @@ public:
                     Shell.Translate("editor.input.axis", {{"context", Text}, {"name", Axis}}),
                     Sections
                 )) {
-                AddAxis(Context.Axes.at(AxisName), Under(Under(Path, "axes"), Axis));
+                AddAxis(Context.Axes.at(AxisName), Under(Under(Path, "Axes"), Axis));
             }
         }
     }
@@ -146,10 +146,10 @@ private:
 
     void AddAxis(const platform::InputAxisBinding& Axis, const std::vector<std::string>& Path) {
         AddKeysHeading();
-        AddKeys(Shell.Translate("editor.input.positive_keys"), Under(Path, "positive_keys"), Axis.PositiveKeys);
-        AddKeys(Shell.Translate("editor.input.negative_keys"), Under(Path, "negative_keys"), Axis.NegativeKeys);
+        AddKeys(Shell.Translate("editor.input.positive_keys"), Under(Path, "PositiveKeys"), Axis.PositiveKeys);
+        AddKeys(Shell.Translate("editor.input.negative_keys"), Under(Path, "NegativeKeys"), Axis.NegativeKeys);
         const core::TypeDescriptor& Type = platform::InputAxisBinding::DescribeType();
-        if (const core::FieldDescriptor* const Sources = Type.FindField("sources"); Sources != nullptr) {
+        if (const core::FieldDescriptor* const Sources = Type.FindField("Sources"); Sources != nullptr) {
             Rows.AddField(
                 FieldSection{.Owner = std::string(platform::InputBindingsParams::TuningName), .Path = Path},
                 *Sources,
@@ -291,7 +291,7 @@ void AddInputBindingRows(
         Adder.AddContext(Name, Bindings.Contexts.at(Name));
     }
     if (Rows.AddGroup(BindingRows::GroupName("gamepad"), Shell.Translate("editor.input.sticks"), Sections)) {
-        Adder.AddPlainFields(platform::GamepadCurveParams::DescribeType(), &Bindings.Gamepad, {"gamepad"});
+        Adder.AddPlainFields(platform::GamepadCurveParams::DescribeType(), &Bindings.Gamepad, {"Gamepad"});
     }
 }
 
@@ -308,13 +308,13 @@ void AddInputPromptRows(
     };
     const std::array<Device, 4> Devices{{
         {.Label = Shell.Translate("editor.input.keyboard_mouse"),
-         .Key = "keyboard_mouse",
+         .Key = "KeyboardMouse",
          .Images = Prompts.KeyboardMouse},
-        {.Label = "Xbox", .Key = "xbox", .Images = Prompts.Xbox},
-        {.Label = "PlayStation", .Key = "play_station", .Images = Prompts.PlayStation},
-        {.Label = "Switch", .Key = "switch", .Images = Prompts.Switch},
+        {.Label = "Xbox", .Key = "Xbox", .Images = Prompts.Xbox},
+        {.Label = "PlayStation", .Key = "PlayStation", .Images = Prompts.PlayStation},
+        {.Label = "Switch", .Key = "Switch", .Images = Prompts.Switch},
     }};
-    const core::FieldDescriptor* const ImageField = platform::InputPromptImage::DescribeType().FindField("image");
+    const core::FieldDescriptor* const ImageField = platform::InputPromptImage::DescribeType().FindField("Image");
     const std::string Owner(platform::InputPromptParams::TuningName);
     for (const Device& Shown : Devices) {
         if (!Rows.AddGroup(std::format("{}/{}", Owner, Shown.Key), Shown.Label, Sections)) {

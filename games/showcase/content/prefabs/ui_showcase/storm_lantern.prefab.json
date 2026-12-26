@@ -1,116 +1,116 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "storm_lantern",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "storm_lantern",
+  "Entities": [
     {
-      "name": "StormLantern",
-      "components": {
+      "Name": "StormLantern",
+      "Components": {
         "Transform": {},
         "Mesh": {
-          "mesh_asset_path": "game://models/Lantern_01/Lantern_01.glb"
+          "MeshAssetPath": "game://models/Lantern_01/Lantern_01.glb"
         },
         "Workbench": {
-          "build_sec": 1.2,
-          "scrap": 180,
-          "parts": [
+          "BuildSec": 1.2,
+          "Scrap": 180,
+          "Parts": [
             {
-              "name": "wick",
-              "amount": 0.22,
-              "cost": 35,
-              "distance_m": 0.62,
-              "height_m": 0.13,
-              "light_scale": 2.0,
-              "pitch": -9.0,
-              "stat": "light",
-              "yaw": 14.0
+              "Name": "wick",
+              "Amount": 0.22,
+              "Cost": 35,
+              "DistanceM": 0.62,
+              "HeightM": 0.13,
+              "LightScale": 2.0,
+              "Pitch": -9.0,
+              "Stat": "light",
+              "Yaw": 14.0
             },
             {
-              "name": "glass",
-              "amount": 0.16,
-              "cost": 50,
-              "distance_m": 0.55,
-              "height_m": 0.13,
-              "light_scale": 1.6,
-              "pitch": -6.0,
-              "stat": "light",
-              "yaw": -16.0
+              "Name": "glass",
+              "Amount": 0.16,
+              "Cost": 50,
+              "DistanceM": 0.55,
+              "HeightM": 0.13,
+              "LightScale": 1.6,
+              "Pitch": -6.0,
+              "Stat": "light",
+              "Yaw": -16.0
             },
             {
-              "name": "tank",
-              "amount": 0.3,
-              "cost": 40,
-              "distance_m": 0.6,
-              "height_m": 0.05,
-              "pitch": -22.0,
-              "stat": "burn",
-              "yaw": 8.0
+              "Name": "tank",
+              "Amount": 0.3,
+              "Cost": 40,
+              "DistanceM": 0.6,
+              "HeightM": 0.05,
+              "Pitch": -22.0,
+              "Stat": "burn",
+              "Yaw": 8.0
             },
             {
-              "name": "reflector",
-              "amount": 0.34,
-              "cost": 65,
-              "distance_m": 0.58,
-              "height_m": 0.21,
-              "light_scale": 1.8,
-              "pitch": -14.0,
-              "stat": "reach",
-              "yaw": -8.0
+              "Name": "reflector",
+              "Amount": 0.34,
+              "Cost": 65,
+              "DistanceM": 0.58,
+              "HeightM": 0.21,
+              "LightScale": 1.8,
+              "Pitch": -14.0,
+              "Stat": "reach",
+              "Yaw": -8.0
             },
             {
-              "name": "handle",
-              "amount": 0.28,
-              "cost": 25,
-              "distance_m": 0.72,
-              "height_m": 0.3,
-              "pitch": -10.0,
-              "stat": "sturdy",
-              "yaw": 18.0
+              "Name": "handle",
+              "Amount": 0.28,
+              "Cost": 25,
+              "DistanceM": 0.72,
+              "HeightM": 0.3,
+              "Pitch": -10.0,
+              "Stat": "sturdy",
+              "Yaw": 18.0
             }
           ],
-          "stats": [
+          "Stats": [
             {
-              "name": "light",
-              "value": 0.34
+              "Name": "light",
+              "Value": 0.34
             },
             {
-              "name": "reach",
-              "value": 0.28
+              "Name": "reach",
+              "Value": 0.28
             },
             {
-              "name": "burn",
-              "value": 0.4
+              "Name": "burn",
+              "Value": 0.4
             },
             {
-              "name": "sturdy",
-              "value": 0.46
+              "Name": "sturdy",
+              "Value": 0.46
             }
           ]
         }
       }
     },
     {
-      "name": "Flame",
-      "components": {
+      "Name": "Flame",
+      "Components": {
         "BenchLight": {
-          "intensity_lm": 7.0
+          "IntensityLm": 7.0
         },
         "ChildOf": {
-          "parent": "StormLantern"
+          "Parent": "StormLantern"
         },
         "Mesh": {
-          "cast_shadows": false,
-          "mesh_asset_path": "game://models/lantern_flame/lantern_flame.glb/mesh_0"
+          "CastShadows": false,
+          "MeshAssetPath": "game://models/lantern_flame/lantern_flame.glb/mesh_0"
         },
         "PointLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.62, 0.3],
-          "intensity_lm": 7.0,
-          "range_m": 4.0,
-          "volumetric_scale": 0.0
+          "CastShadows": true,
+          "Color": [1.0, 0.62, 0.3],
+          "IntensityLm": 7.0,
+          "RangeM": 4.0,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [0, 0.08, 0]
+          "Position": [0, 0.08, 0]
         }
       }
     }

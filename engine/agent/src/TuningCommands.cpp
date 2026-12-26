@@ -30,7 +30,7 @@ struct TuningPatchParams {
                 .Describe("Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)")
                 .Field("Patch", &TuningPatchParams::Patch)
                 .Required()
-                .Describe(R"(Fields to change, e.g. {"tone_mapper": "Aces"})")
+                .Describe(R"(Fields to change, e.g. {"ToneMapper": "Aces"})")
                 .Build();
         return Descriptor;
     }
@@ -65,7 +65,7 @@ core::Result<core::Json> HandleTuningSave(EditorCommandRegistry& Commands, const
         !Saved) {
         return core::Fail(std::move(Saved).error());
     }
-    return core::Json{{"domain", Params.Domain}, {"path", Path}};
+    return core::Json{{"Domain", Params.Domain}, {"Path", Path}};
 }
 
 }  // namespace
@@ -74,8 +74,8 @@ std::vector<EditorCommand> ListTuningCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Control, &HandleTuningPatch>(
             "tuning_patch",
-            "Patch fields of a registered engine or game tuning domain without restart: patch holds "
-            "fields only (world_query include_resources shows them). Live only: "
+            "Patch fields of a registered engine or game tuning domain without restart: Patch holds "
+            "fields only (world_query IncludeResources shows them). Live only: "
             "tuning_save writes the domain to its tuning file to keep a change"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleTuningSave>(

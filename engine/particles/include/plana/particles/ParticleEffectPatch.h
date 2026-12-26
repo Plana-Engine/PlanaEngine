@@ -5,7 +5,7 @@
 
 namespace plana::particles {
 
-// An effect file's JSON with its lists keyed by name: emitters by name, "init" and "update" modules by type. A patch
+// An effect file's JSON with its lists keyed by name: emitters by name, "Init" and "Update" modules by type. A patch
 // has this shape too, so what is read can be sent back with one value changed.
 [[nodiscard]] core::Json ToKeyedParticleEffect(const core::Json& Root);
 

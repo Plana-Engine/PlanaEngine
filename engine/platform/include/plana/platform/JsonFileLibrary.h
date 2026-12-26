@@ -80,9 +80,9 @@ public:
     [[nodiscard]] core::Json Inspect() const {
         core::Json List = core::Json::MakeArray();
         for (const auto& [Path, Found] : Entries) {
-            core::Json EntryJson = {{"path", Path}, {"loaded", Found.Loaded != nullptr}};
+            core::Json EntryJson = {{"Path", Path}, {"Loaded", Found.Loaded != nullptr}};
             if (!Found.Error.empty()) {
-                EntryJson["error"] = Found.Error;
+                EntryJson["Error"] = Found.Error;
             }
             if (Found.Loaded != nullptr) {
                 FormatTraits::Inspect(*Found.Loaded, EntryJson);

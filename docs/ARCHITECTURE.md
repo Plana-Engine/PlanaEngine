@@ -156,7 +156,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   한 구역의 룩은 `PostProcessVolume` 엔티티입니다.
   카메라의 `PostProcess`가 바탕이고, 볼륨은 값을 적은 항목만 우선순위 순서로 덮으며, 결과는 컴포넌트에 쓰지 않고 렌더러에만 넘깁니다.
   볼륨에 `Exposure`의 EV100이 없는 것은 의도한 것입니다: 조명에 곱해지는 값이라 구역 경계에서 바뀌면 TAA와 자동 노출이 쌓아 둔 값이 틀어지므로, 구역의 밝기는 노출 보정으로 바꿉니다.
-  무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `visualization_mode` 하나입니다.
+  무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `VisualizationMode` 하나입니다.
   Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `tuning/`에 저장되는 튜닝입니다.
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
   파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
@@ -177,7 +177,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   지난 틱의 값을 읽으려면 쓰는 시스템 앞이라고 `Before`를 적습니다.
   엔진 시스템이 특정 컴포넌트를 가진 엔티티만 고치면 `WritesOnly`로 그 컴포넌트를 선언합니다(카메라 리그는 카메라의 `Transform`만).
   그 컴포넌트를 쓰지도 읽지도 않는 시스템과는 순서가 저절로 정해져, 게임은 `After`·`Before` 없이 다른 엔티티의 같은 데이터를 고칩니다.
-  실제 순서와 이유는 `engine_state`의 `systems`(`runs_after`)가 보여 주고, 바뀐 순서는 `tests/games/system_order/`의 파일 차이로 PR에 드러납니다.
+  실제 순서와 이유는 `engine_state`의 `Systems`(`RunsAfter`)가 보여 주고, 바뀐 순서는 `tests/games/system_order/`의 파일 차이로 PR에 드러납니다.
   시스템 함수는 동사로 시작하고(`UseDoors`) 등록 이름은 `<모듈>.<snake_case>`(`horror_sample.use_doors`)입니다.
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
   JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
@@ -204,11 +204,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   바꾸는 길은 `Runtime::PatchTuning`·`ReplaceTuning`뿐이라 리플레이가 같은 변경을 다시 합니다.
   엔티티마다 다를 수 있는 값은 컴포넌트 필드, 종류별 값은 프리팹, 구조가 있는 데이터는 에셋입니다.
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고르면 어느 쪽이 이겼는지 따져야 합니다.
-- **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
+- **씬·프리팹·UI 파일**: 기본값과 `Uuid`는 적지 않습니다.
   uuid는 이름에서 나오므로 같은 파일의 엔티티는 이름으로, 다른 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
-  이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
-- **프리팹 변형**: 값만 조금 다른 종류(체력이나 색이 다른 적)는 프리팹을 복사하지 않고, 원본(`base_prefab`)과 다른 것만 적은 프리팹 파일로 만듭니다(`prefab_create_variant`).
-  엔티티는 원본에서의 이름으로 가리키고, 적은 필드는 통째로 바뀌며, 빼는 것은 `removed_entities`와 `removed_components`에 적습니다.
+  이름을 바꾼 엔티티에는 옛 `Uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
+- **프리팹 변형**: 값만 조금 다른 종류(체력이나 색이 다른 적)는 프리팹을 복사하지 않고, 원본(`BasePrefab`)과 다른 것만 적은 프리팹 파일로 만듭니다(`prefab_create_variant`).
+  엔티티는 원본에서의 이름으로 가리키고, 적은 필드는 통째로 바뀌며, 빼는 것은 `RemovedEntities`와 `RemovedComponents`에 적습니다.
   원본에 없는 것을 가리키면 오타와 구별할 수 없으므로 오류입니다.
   변형은 읽을 때 온전한 프리팹으로 채워지므로 스폰, 씬, 세이브는 변형을 따로 알지 못합니다.
   프리팹 안에 다른 프리팹을 넣거나 씬의 인스턴스마다 값을 바꾸는 기능은 없습니다: 값이 다르면 변형을 만듭니다.
@@ -227,9 +227,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   편집기 뷰어 카메라는 엔티티가 아니라 씬·시뮬레이션·리플레이에 나타나지 않습니다.
 - **광원 물리 단위**: 방향광 lux, 점·스포트·사각형 광원 루멘, 하늘과 머티리얼 발광 cd/m²(니트), 노출은 카메라 EV100입니다.
   장면이 어둡거나 밝으면 광원 값이 아니라 카메라 노출을 고칩니다.
-  자동 노출(기본 켜짐)은 한도 안에서 `Exposure`의 EV100 변경을 상쇄하므로, 이때는 `PostProcess`의 노출 보정(`exposure_compensation_ev`)을 고칩니다.
+  자동 노출(기본 켜짐)은 한도 안에서 `Exposure`의 EV100 변경을 상쇄하므로, 이때는 `PostProcess`의 노출 보정(`ExposureCompensationEv`)을 고칩니다.
   룩을 바꾸면 `scripts/capture/lookdev_capture.py`로 전후를 비교합니다.
-- **보이는 광원은 한 번만 셈**: 메시가 빛나는 모습과 그 메시가 비추는 빛은 `source_mesh`로 묶인 광원 하나입니다.
+- **보이는 광원은 한 번만 셈**: 메시가 빛나는 모습과 그 메시가 비추는 빛은 `SourceMesh`로 묶인 광원 하나입니다.
   밝기는 광원의 루멘, 색은 메시의 발광이 정합니다.
   그 메시는 자기 빛을 가리지 않고, 광원이 이미 비춘 몫은 GI, 화면 반사, 반사 프로브에 다시 더해지지 않습니다.
 - **에셋** (`plana::asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
@@ -239,15 +239,15 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai`
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
   충돌 여부는 `ColliderComponent::Layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
-  AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `is_wall`이 정합니다.
+  AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `IsWall`이 정합니다.
   플레이어, AI, 네트워크 모두 `CharacterMoveInputComponent`를 써서 캐릭터를 움직입니다(Unreal `AddMovementInput`).
 - **애니메이션**: GPU·물리와 무관한 CPU 계층이라 서버에서도 같은 결과를 냅니다.
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.
   틱이 돌지 않은 프레임은 `Animation` 단계를 시간 0으로 돌려 편집이 바로 보입니다.
 - **표준 휴머노이드**: 사람 규격은 VRM 1.0 휴머노이드(`HumanoidBoneId`)입니다.
   샘플·영상·테스트의 사람은 `ual_mannequin` 하나이고, 클립은 모두 표준 뼈대 `mpfb2_human`에 두어 리타깃합니다.
-  쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `humanoid_bones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
-  리타깃은 관절 각도를 그대로 옮기므로, 옷이나 골반이 어깨보다 넓어 손이 몸을 뚫는 모델은 같은 파일의 `arm_spread_deg`로 팔을 벌립니다.
+  쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `HumanoidBones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
+  리타깃은 관절 각도를 그대로 옮기므로, 옷이나 골반이 어깨보다 넓어 손이 몸을 뚫는 모델은 같은 파일의 `ArmSpreadDeg`로 팔을 벌립니다.
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacleComponent`로 따로 둡니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
@@ -262,7 +262,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   방향은 `SpatialPanner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest.Headphones`) 머리 전달 함수(HRTF)입니다.
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
-  동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
+  동시에 나는 소리는 큐의 `MaxVoices`와 전체 상한으로 막고, 넘치면 `Priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
   스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
   게임이 일시정지해도 믹싱은 계속되어 UI와 2D 소리, UI 영상은 이어지고, 월드에 놓인 소리와 시퀀스 음악만 멈췄다가 그 자리에서 이어집니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
@@ -272,7 +272,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **엔진과 게임**: 게임은 `games/<이름>/`에서 `IGameModule`을 구현하고 `plana::gameplay`와 그 `PUBLIC` 링크의 헤더만 씁니다.
   출시 빌드와 테스트는 정적 링크이고, 개발 빌드만 게임 모듈을 DLL로 만들어 켠 채로 바꿔 끼웁니다(`PLANA_GAME_MODULE_DLL`).
   엔진 모듈은 DLL로 나누지 않고, 따로 만든 플러그인 DLL도 없습니다.
-  게임 규칙이 필요한 씬은 헤더의 `required_game_module`에 게임 이름을 적습니다.
+  게임 규칙이 필요한 씬은 헤더의 `RequiredGameModule`에 게임 이름을 적습니다.
 - **무엇으로 주고받나**: 유지되는 상태는 컴포넌트 필드, 엔진에 한 번 내리는 명령은 요청(`World::SendRequest`, 받는 시스템 하나), 이번 틱에 일어난 일은 메시지(`World::WriteMessage`, 읽는 시스템 여럿), 바로 답이 필요한 조회는 읽기 전용 함수입니다.
   콜백과 즉시 명령 함수는 없습니다: 요청과 메시지는 순서가 정해진 데이터라 리플레이·네트워크로 옮길 수 있습니다.
   게임은 자기 메시지(`world::GameMessage`)만 만들고 자기 요청 타입은 두지 않습니다.
@@ -306,7 +306,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   걷기·운전처럼 키 묶음이 바뀌면 게임이 `Player.InputContext`에 컨텍스트 이름을 적고, 그 플레이어의 다음 틱부터 적용됩니다.
 - **마우스 조준** (`ResolvedInputActions::Pointer`): 게임은 0번 플레이어의 입력에서 화면 픽셀, 월드 광선, UI 위인지를 함께 받고, 카메라로 광선을 다시 만들지 않습니다.
   광선은 플레이어가 마지막으로 본 카메라로 한 번 만들어 입력 기록에 남으므로, 창 없는 리플레이도 같은 곳을 가리킵니다.
-  마우스를 잠글지는 컨텍스트의 `mouse_mode`가 정하고, 정하지 않으면 1·3인칭 카메라일 때 잠급니다.
+  마우스를 잠글지는 컨텍스트의 `MouseMode`가 정하고, 정하지 않으면 1·3인칭 카메라일 때 잠급니다.
 - **한 PC의 여러 플레이어**: 게임이 `LocalPlayersRequest`로 인원을 정하면 늘어난 플레이어가 첫 플레이어와 같은 길(`AddOnPlayerJoined`)로 들어오고, 저마다 자기 게임패드의 입력을 `PlayerInputs`의 자기 슬롯에서 받습니다.
   키보드와 마우스는 0번 플레이어의 것이라, 게임패드가 모자라면 뒤 번호부터 가집니다.
   입력 기록과 되감기도 모든 플레이어의 입력을 되풀이합니다.
@@ -342,7 +342,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   명령은 이름을 받아 uuid로 바꾸며, 이름이 하나로 정해지지 않으면 고르지 않고 거부합니다.
 - **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
-  응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `components`·`schemas`, `engine_state`의 부분 이름).
+  응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `Components`·`Schemas`, `engine_state`의 부분 이름).
 - **되돌리기**: 사람과 에이전트의 편집이 `agent::UndoStack` 하나에 시간순으로 쌓이고 명령 하나가 한 칸입니다(드래그와 AI 답변 하나는 묶음).
   편집 명령(`EditorCommandKind::Edit`)은 월드 대신 `WorldEditor`만 받고, 드래그 중인지 확인하기, 되돌리기 기록, 변경 세트, 전역 좌표 갱신은 `WorldEditor`가 합니다.
   에이전트는 자기 편집만 되돌립니다.
@@ -360,7 +360,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   프레임은 ffmpeg의 표준 입력으로 바로 보내고, 창에서는 실제 시간보다 빨리 가지 않아 사람이 플레이하면서 녹화할 수 있습니다.
   30초까지이고, 게임 소리는 영상에 담기며 듣지 못하는 AI를 위해 크기, 좌우, 음역이 숫자로도 나옵니다.
   MP4와 그림 파일에는 캡처 PNG와 같은 재현 정보에 더해 0.1초 간격의 카메라·게임 시간·프레임 시간·움직인 엔티티의 위치, 입력, 로그, 리플레이가 들어 있습니다.
-  영상만 받은 에이전트는 `capture_read`의 `at_sec`로 문제가 난 순간을 읽고, `replay_play`로 같은 플레이를 다시 돌린 뒤 `sim_rewind`로 그 순간의 모든 상태를 봅니다.
+  영상만 받은 에이전트는 `capture_read`의 `AtSec`로 문제가 난 순간을 읽고, `replay_play`로 같은 플레이를 다시 돌린 뒤 `sim_rewind`로 그 순간의 모든 상태를 봅니다.
 - **비정상 종료 뒤 복구** (`scene_recover`): Editor는 저장 안 된 편집(씬, tuning, 머티리얼, 파티클)을 AI Chat 상태 폴더의 파일에 최대 1초 간격으로 베껴 두고 정상 종료할 때 지웁니다.
   시작할 때 파일이 남아 있으면 지난 실행이 비정상 종료된 것이므로, 되살릴지 묻습니다.
   크래시는 막지 않고 리포트를 남긴 뒤 Editor가 스스로 다시 켜져(`--after-crash`) 편집을 되살리고 콜스택을 AI Chat에 넘깁니다.
@@ -373,7 +373,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **컷신 미리 보기** (`sequence_preview`): 편집 중에 게임을 시작하지 않고 `.sequence.json`의 한 순간을 보여 줍니다.
   시뮬레이션은 멈춘 채로 두고, 재생할 때도 시퀀스의 시계·소리·애니메이션만 움직입니다(`FixedTime::PreviewsSequence`).
   컷신이 움직인 값은 따로 되돌리지 않고 Stop과 같은 길로 씬을 다시 불러와 버리므로, 저장에도 이어지는 플레이에도 남지 않습니다.
-  게임이 플레이 중에 만들어 연결하는 대상은 트랙의 `preview_prefab`이 대신 보여 줍니다.
+  게임이 플레이 중에 만들어 연결하는 대상은 트랙의 `PreviewPrefab`이 대신 보여 줍니다.
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 기록한 입력을 다시 돌립니다.
   그래서 시뮬레이션에 들어오는 튜닝 변경과 요청은 모두 기록되는 길(`Runtime`)로만 넣습니다.
   리플레이는 씬 시작부터, 되감기는 플레이 중 게임 시간 몇 초마다 메모리에 남긴 키프레임 중 목표 직전 것부터 돌리고, 맞는 키프레임이 없거나 복원이 거절되면 씬 시작부터 돌립니다.
@@ -467,7 +467,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `plana_tests "[motion_quality]"` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
-| 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
+| 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
 | 배포본 만들기·공개 | 사용자가 받는 파일이 바뀐 main 커밋에서 CI가 모두 통과하면 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |

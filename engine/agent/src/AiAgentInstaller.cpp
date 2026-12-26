@@ -271,10 +271,10 @@ struct AiAgentInstaller::ImplState {
             return std::nullopt;
         }
         InstalledProgram Installed{
-            .Version = Read->StringOr("version"),
-            .Program = Read->StringOr("program"),
-            .Script = Read->StringOr("script"),
-            .Arguments = ReadStrings((*Read)["arguments"]),
+            .Version = Read->StringOr("Version"),
+            .Program = Read->StringOr("Program"),
+            .Script = Read->StringOr("Script"),
+            .Arguments = ReadStrings((*Read)["Arguments"]),
         };
         std::error_code Error;
         const auto Exists = [&](std::string_view Relative) {
@@ -288,10 +288,10 @@ struct AiAgentInstaller::ImplState {
     [[nodiscard]] core::Result<void> Finish(std::string_view Id, const InstalledProgram& Installed) const {
         const std::string Text = core::ToCanonicalJsonText(
             core::Json{
-                {"version", Installed.Version},
-                {"program", Installed.Program},
-                {"script", Installed.Script},
-                {"arguments", Installed.Arguments},
+                {"Version", Installed.Version},
+                {"Program", Installed.Program},
+                {"Script", Installed.Script},
+                {"Arguments", Installed.Arguments},
             }
         );
         if (core::Result<void> Written =

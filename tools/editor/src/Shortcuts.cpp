@@ -178,7 +178,7 @@ std::string DescribeActionKeys(
     core::StringId ContextName,
     core::StringId Action
 ) {
-    // The first key of each binding, the one a keyboard player presses; the recording calls the move vector "move",
+    // The first key of each binding, the one a keyboard player presses; the recording calls the move vector "Move",
     // whose keys are the context's move binding.
     if (Action == "move"_id) {
         const platform::InputContextBindings* Active = Inputs.FindContext(ContextName);

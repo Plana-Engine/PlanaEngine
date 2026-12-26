@@ -1,163 +1,163 @@
 {
-  "schema_version": 5,
-  "screen": "storage_drawer",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "storage_drawer",
+  "Entities": [
     {
-      "name": "storage_drawer",
-      "components": {
+      "Name": "storage_drawer",
+      "Components": {
         "DropTarget": {
-          "action": "ui_showcase.drop_in_drawer"
+          "Action": "ui_showcase.drop_in_drawer"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "190px",
-          "justify_content": "Center",
-          "width": "190px"
+          "AlignItems": "Center",
+          "Height": "190px",
+          "JustifyContent": "Center",
+          "Width": "190px"
         }
       }
     },
     {
-      "name": "pick",
-      "components": {
+      "Name": "pick",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "storage_drawer"
+          "Parent": "storage_drawer"
         },
         "Node": {
-          "border_bottom_pixels": 3,
-          "border_left_pixels": 3,
-          "border_radius_pixels": [4, 4, 4, 4],
-          "border_right_pixels": 3,
-          "border_top_pixels": 3,
-          "height": "182px",
-          "left": "4px",
-          "position_type": "Absolute",
-          "top": "4px",
-          "width": "182px"
+          "Border.BottomPixels": 3,
+          "Border.LeftPixels": 3,
+          "Border.RightPixels": 3,
+          "Border.TopPixels": 3,
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "Height": "182px",
+          "Left": "4px",
+          "PositionType": "Absolute",
+          "Top": "4px",
+          "Width": "182px"
         },
         "Panel": {
-          "style": "wood_pick"
+          "Style": "wood_pick"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.selected",
-              "to": "Visibility.value"
+              "From": "item.Selected",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "thing",
-      "components": {
+      "Name": "thing",
+      "Components": {
         "DragSource": {},
         "Visibility": {},
         "Button": {
-          "style": "wood_drawer"
+          "Style": "wood_drawer"
         },
         "ChildOf": {
-          "parent": "storage_drawer"
+          "Parent": "storage_drawer"
         },
         "ImageNode": {
-          "image": ""
+          "Image": ""
         },
         "Node": {
-          "border_radius_pixels": [4, 4, 4, 4],
-          "height": "172px",
-          "width": "172px"
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "Height": "172px",
+          "Width": "172px"
         },
         "Panel": {
-          "style": "wood_none"
+          "Style": "wood_none"
         },
         "UiAction": {
-          "name": "ui_showcase.pick_drawer"
+          "Name": "ui_showcase.pick_drawer"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.picture",
-              "to": "ImageNode.image"
+              "From": "item.Picture",
+              "To": "ImageNode.Image"
             },
             {
-              "from": "item.payload",
-              "to": "DragSource.payload"
+              "From": "item.Payload",
+              "To": "DragSource.Payload"
             },
             {
-              "from": "item.filled",
-              "to": "Visibility.value"
+              "From": "item.Filled",
+              "To": "Visibility.Value"
             }
           ]
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "count_tag",
-      "components": {
+      "Name": "count_tag",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "storage_drawer"
+          "Parent": "storage_drawer"
         },
         "Node": {
-          "border_radius_pixels": [4, 4, 4, 4],
-          "bottom": "8px",
-          "padding_bottom": "2px",
-          "padding_left": "10px",
-          "padding_right": "10px",
-          "padding_top": "2px",
-          "position_type": "Absolute",
-          "right": "8px"
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "Bottom": "8px",
+          "Padding.Bottom": "2px",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px",
+          "Padding.Top": "2px",
+          "PositionType": "Absolute",
+          "Right": "8px"
         },
         "Panel": {
-          "style": "wood_tag"
+          "Style": "wood_tag"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.several",
-              "to": "Visibility.value"
+              "From": "item.Several",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "count_text",
-      "components": {
+      "Name": "count_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "count_tag"
+          "Parent": "count_tag"
         },
         "Text": {
-          "key": "storage_drawer.count_text",
-          "style": "wood_count",
-          "args": {
+          "Key": "storage_drawer.count_text",
+          "Style": "wood_count",
+          "Args": {
             "count": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.count",
-              "to": "Text.args.count"
+              "From": "item.Count",
+              "To": "Text.Args.count"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "count": 3,
-    "filled": true,
-    "payload": "0",
-    "picture": "game://ui/ui_showcase/items/compass.png",
-    "selected": true,
-    "several": true
+  "PreviewItem": {
+    "Count": 3,
+    "Filled": true,
+    "Payload": "0",
+    "Picture": "game://ui/ui_showcase/items/compass.png",
+    "Selected": true,
+    "Several": true
   }
 }

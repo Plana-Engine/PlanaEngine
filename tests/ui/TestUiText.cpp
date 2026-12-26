@@ -128,15 +128,15 @@ TEST_CASE("Text args read and write as an object of strings, numbers and boolean
     CHECK(ui::UiTextArgs::FormatValue(core::Json(1.5)) == "1.5");
     CHECK(core::FieldCodec<ui::UiTextArgs>::ToJson(Args) == Parsed);
 
-    const core::Json Nested = ParseJson(R"({"list": [1, 2]})");
+    const core::Json Nested = ParseJson(R"({"List": [1, 2]})");
     CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(Nested));
     CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(core::Json("text")));
 
     const core::TypeDescriptor& Text = ui::TextComponent::DescribeType();
     REQUIRE(Text.Fields.size() == 3u);
-    CHECK(Text.Fields[0].JsonKey == "key");
-    CHECK(Text.Fields[1].JsonKey == "args");
-    CHECK(Text.Fields[2].JsonKey == "style");
+    CHECK(Text.Fields[0].Name == "Key");
+    CHECK(Text.Fields[1].Name == "Args");
+    CHECK(Text.Fields[2].Name == "Style");
 }
 
 TEST_CASE("Text reads its string from the string table and fills in its arguments", "[ui][text]") {
@@ -289,7 +289,7 @@ TEST_CASE("Glyphs a Text's font lacks or cannot load come from the default font"
     Test.Update();
     CHECK(Test.Laid(Label).LineCount == 1u);
     CHECK(Test.Laid(Label).Glyphs.size() == 11u);
-    CHECK(Test.Ui.Inspect()["fonts"] == 2u);
+    CHECK(Test.Ui.Inspect()["Fonts"] == 2u);
 }
 
 TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][text]") {
@@ -307,7 +307,7 @@ TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][tex
         Test.Entities().SetResource(std::move(Table));
         Test.Update();
         CHECK(Test.Laid(Label).Glyphs.size() == 6u);
-        const usize GlyphCount = Test.Ui.Inspect()["atlas_glyphs"].AsU64().value_or(0);
+        const usize GlyphCount = Test.Ui.Inspect()["AtlasGlyphs"].AsU64().value_or(0);
         Emptied = GlyphCount < LastGlyphCount;
         LastGlyphCount = GlyphCount;
     }
@@ -366,8 +366,8 @@ TEST_CASE("A text shown in part keeps the place of its letters", "[ui][text]") {
 TEST_CASE("Large text takes a finer glyph than small text and is as wide for its size", "[ui][text]") {
     TextTestWorld Test;
     const std::vector<core::Json> Files{ParseJson(
-        R"({"palette": {"ink": [1, 1, 1, 1]}, "text_styles": {"body": {"size_pixels": 32, "color": "ink"},
-            "poster": {"size_pixels": 320, "color": "ink"}}})"
+        R"({"Palette": {"ink": [1, 1, 1, 1]}, "TextStyles": {"body": {"SizePixels": 32, "Color": "ink"},
+            "poster": {"SizePixels": 320, "Color": "ink"}}})"
     )};
     core::Result<ui::UiStyles> Styles = test::ReadUiStyles(Files);
     REQUIRE(Styles);

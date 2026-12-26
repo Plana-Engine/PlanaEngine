@@ -81,7 +81,7 @@ struct SceneSaveParams {
                                                                "saves the loaded scene's own file"
                                                            )
                                                            .Field("Uuids", &SceneSaveParams::Uuids)
-                                                           .Describe("Save only these entities' changes; not with path")
+                                                           .Describe("Save only these entities' changes; not with Path")
                                                            .Build();
         return Descriptor;
     }
@@ -151,7 +151,7 @@ core::Result<core::Json> HandleNavigationBake(EditorCommandRegistry& Commands, c
     if (!Path) {
         return core::Fail(Path.error());
     }
-    return core::Json{{"path", *Path}};
+    return core::Json{{"Path", *Path}};
 }
 
 core::Result<core::Json> HandleSceneLoad(EditorCommandRegistry& Commands, const SceneLoadParams& Params) {
@@ -168,13 +168,13 @@ core::Result<core::Json> HandleSceneLoad(EditorCommandRegistry& Commands, const 
     }
     PLANA_LOG_INFO("Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     core::Json Response{
-        {"loaded", true},
-        {"path", Path},
-        {"scene_name", TargetRuntime.GetWorld().GetSceneName()},
-        {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
+        {"Loaded", true},
+        {"Path", Path},
+        {"SceneName", TargetRuntime.GetWorld().GetSceneName()},
+        {"AliveEntities", TargetRuntime.GetWorld().GetAliveEntityCount()},
     };
     if (const world::EntityId PrefabRoot = TargetRuntime.FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
-        Response["prefab_root_uuid"] = TargetRuntime.GetWorld().GetUuid(PrefabRoot).ToString();
+        Response["PrefabRootUuid"] = TargetRuntime.GetWorld().GetUuid(PrefabRoot).ToString();
     }
     return Response;
 }
@@ -214,8 +214,8 @@ struct EntityEditLine {
         return {{.What = "deleted"}};
     }
     std::vector<EntityEditLine> Lines;
-    if (Edits.Header.Contains("name")) {
-        Lines.push_back({.What = "name"});
+    if (Edits.Header.Contains("Name")) {
+        Lines.push_back({.What = "Name"});
     }
     for (const auto& [Component, Fields] : Edits.ChangedFields) {
         if (Fields.IsEmpty()) {
@@ -241,11 +241,11 @@ core::Result<core::Json> HandleSceneSave(EditorCommandRegistry& Commands, const 
     if (!Params.Path.empty() && !Params.Uuids.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "'uuids' saves into the loaded scene file; leave out 'path', or leave out 'uuids' to save a whole copy"
+            "'Uuids' saves into the loaded scene file; leave out 'Path', or leave out 'Uuids' to save a whole copy"
         );
     }
     if (Path.empty()) {
-        return core::Fail(core::ErrorCode::Refused, "no scene file is loaded; pass the 'path' to save it to");
+        return core::Fail(core::ErrorCode::Refused, "no scene file is loaded; pass the 'Path' to save it to");
     }
     core::Result<std::string> PhysicalPath = Params.Path.empty()
         ? core::Result<std::string>(TargetRuntime.GetVfs().ResolveWritePath(Path))
@@ -281,18 +281,18 @@ core::Result<core::Json> HandleSceneSave(EditorCommandRegistry& Commands, const 
         return core::Fail(core::ErrorCode::IoFailed, std::move(Saved).error().Message);
     }
     if (!TargetRuntime.FindOpenParticleEffect().empty()) {
-        return core::Json{{"saved", true}, {"path", *PhysicalPath}};
+        return core::Json{{"Saved", true}, {"Path", *PhysicalPath}};
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {
-        PrefabsJson.PushBack(core::Json{{"path", Patch.Prefab.GetPath()}, {"live_instances", Patch.InstanceCount}});
+        PrefabsJson.PushBack(core::Json{{"Path", Patch.Prefab.GetPath()}, {"LiveInstances", Patch.InstanceCount}});
     }
     return core::Json{
-        {"saved", true},
-        {"path", *PhysicalPath},
-        {"edited_entities", EditedEntities},
-        {"skipped_uuids", ListUuids(Skipped)},
-        {"prefabs", std::move(PrefabsJson)},
+        {"Saved", true},
+        {"Path", *PhysicalPath},
+        {"EditedEntities", EditedEntities},
+        {"SkippedUuids", ListUuids(Skipped)},
+        {"Prefabs", std::move(PrefabsJson)},
     };
 }
 
@@ -303,30 +303,30 @@ core::Result<core::Json> HandleSceneChanges(EditorCommandRegistry& Commands, con
     for (const auto& [Id, Edits] : TargetRuntime.GetSceneEdits().GetEntityEdits()) {
         core::Json Changes = core::Json::MakeArray();
         for (const EntityEditLine& Line : ListEditLines(Edits)) {
-            core::Json Change{{"what", Line.What}};
+            core::Json Change{{"What", Line.What}};
             if (const EditSource* const Editor =
                     Commands.GetUndoStack().FindLastEditor(TargetRuntime, Id, Line.Component, Line.Field)) {
-                Change["by"] = Editor->GetKind() == EditSource::Kind::Agent ? "agent" : "person";
+                Change["By"] = Editor->GetKind() == EditSource::Kind::Agent ? "agent" : "person";
             }
             Changes.PushBack(std::move(Change));
         }
         const world::EntityId Entity = SourceWorld.FindEntityByUuid(Id);
         const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
         core::Json Item{
-            {"uuid", Id.ToString()},
-            {"name", Name != nullptr ? Name->Name : Edits.Header.StringOr("name")},
-            {"state",
+            {"Uuid", Id.ToString()},
+            {"Name", Name != nullptr ? Name->Name : Edits.Header.StringOr("Name")},
+            {"State",
              Edits.Spawned         ? "new"
                  : Edits.Destroyed ? "deleted"
                                    : "changed"},
-            {"changes", std::move(Changes)},
+            {"Changes", std::move(Changes)},
         };
         if (const auto Instance = world::FindPrefabInstanceOf(SourceWorld, Entity)) {
-            Item["prefab"] = Instance->Prefab.GetPath();
+            Item["Prefab"] = Instance->Prefab.GetPath();
         }
         Entities.PushBack(std::move(Item));
     }
-    return core::Json{{"scene_path", TargetRuntime.GetLoadedScenePath()}, {"entities", std::move(Entities)}};
+    return core::Json{{"ScenePath", TargetRuntime.GetLoadedScenePath()}, {"Entities", std::move(Entities)}};
 }
 
 core::Result<core::Json> HandleSceneDiscard(WorldEditor& Editor, const SceneDiscardParams& Params) {
@@ -338,7 +338,7 @@ core::Result<core::Json> HandleSceneDiscard(WorldEditor& Editor, const SceneDisc
     if (!Discarded) {
         return core::Fail(Discarded.error());
     }
-    return core::Json{{"discarded_uuids", ListUuids(*Discarded)}};
+    return core::Json{{"DiscardedUuids", ListUuids(*Discarded)}};
 }
 
 core::Result<core::Json> HandleSceneRecover(EditorCommandRegistry& Commands, const SceneRecoverParams& Params) {
@@ -350,7 +350,7 @@ core::Result<core::Json> HandleSceneRecover(EditorCommandRegistry& Commands, con
         return core::Fail(core::ErrorCode::Refused, "no unsaved edits of a crashed run are waiting");
     }
     UnsavedEdits.DiscardLeftover();
-    return core::Json{{"discarded", true}};
+    return core::Json{{"Discarded", true}};
 }
 
 core::Result<core::Json> HandleSceneReload(EditorCommandRegistry& Commands, const SceneReloadParams&) {
@@ -359,7 +359,7 @@ core::Result<core::Json> HandleSceneReload(EditorCommandRegistry& Commands, cons
     if (Path.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            "no scene file is loaded (scene_clear leaves none); use scene_load with a path"
+            "no scene file is loaded (scene_clear leaves none); use scene_load with a Path"
         );
     }
     if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
@@ -371,11 +371,11 @@ core::Result<core::Json> HandleSceneReload(EditorCommandRegistry& Commands, cons
     }
     PLANA_LOG_INFO("Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     return core::Json{
-        {"reloaded", true},
-        {"path", Path},
-        {"scene_name", TargetRuntime.GetWorld().GetSceneName()},
-        {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
-        {"discarded_edited_entities", DiscardedEdits},
+        {"Reloaded", true},
+        {"Path", Path},
+        {"SceneName", TargetRuntime.GetWorld().GetSceneName()},
+        {"AliveEntities", TargetRuntime.GetWorld().GetAliveEntityCount()},
+        {"DiscardedEditedEntities", DiscardedEdits},
     };
 }
 
@@ -386,9 +386,9 @@ core::Result<core::Json> HandleSceneClear(EditorCommandRegistry& Commands, const
     const std::string& NewName = Params.SceneName;
     Commands.GetRuntime().ClearWorldScene(NewName);
     return core::Json{
-        {"cleared", true},
-        {"scene_name", NewName},
-        {"alive_entities", Commands.GetRuntime().GetWorld().GetAliveEntityCount()},
+        {"Cleared", true},
+        {"SceneName", NewName},
+        {"AliveEntities", Commands.GetRuntime().GetWorld().GetAliveEntityCount()},
     };
 }
 
@@ -399,7 +399,7 @@ std::vector<EditorCommand> ListSceneCommands(const world::World&) {
         MakeCommand<EditorCommandKind::Control, &HandleSceneLoad>(
             "scene_load",
             "Load a declarative .scene.json file via VFS and watch for hot-reload; it replaces the loaded one and "
-            "drops its unsaved edits. 'path' is a "
+            "drops its unsaved edits. 'Path' is a "
             "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
             "'game://scenes/<name>.scene.json'. A prefab ('game://prefabs/<name>.prefab.json') opens by itself "
             "on a preview stage (light, floor, camera) that is never saved: its parts are edited with the same "
@@ -412,12 +412,12 @@ std::vector<EditorCommand> ListSceneCommands(const world::World&) {
             "scene_save",
             "Save the loaded scene (or open prefab) file with the changes made by entity_spawn / entity_patch since it "
             "was loaded (values as they were set; positions the simulation moved are never saved). "
-            "'path' is a logical VFS path inside a writable mount such as "
+            "'Path' is a logical VFS path inside a writable mount such as "
             "'game://scenes/<name>.scene.json'; without it the loaded file is saved, and another path "
             "saves a copy. Edits inside a prefab "
-            "instance (entity_patch shows 'prefab_instance') are saved into that prefab file instead, "
-            "and every live instance takes them; 'prefabs' lists the files with their instance counts. "
-            "'uuids' saves only the changes of those entities (scene_changes lists them) and of the "
+            "instance (entity_patch shows 'PrefabInstance') are saved into that prefab file instead, "
+            "and every live instance takes them; 'Prefabs' lists the files with their instance counts. "
+            "'Uuids' saves only the changes of those entities (scene_changes lists them) and of the "
             "entities the file needs with them; the rest stay unsaved. "
             "Save only when the user asks or at the end of a headless batch job"
         ),

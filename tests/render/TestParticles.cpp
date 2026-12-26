@@ -58,17 +58,17 @@ constexpr const char* TestEffectPath = "engine://particles/test.particle.json";
     core::Json Spawn,
     core::Json Init,
     core::Json Update = core::Json::MakeArray(),
-    core::Json Render = {{"type", "Sprite"}}
+    core::Json Render = {{"Type", "Sprite"}}
 ) {
     return core::Json{
-        {"schema_version", 1},
-        {"emitters",
+        {"SchemaVersion", 1},
+        {"Emitters",
          core::Json::MakeArray({core::Json{
-             {"name", "main"},
-             {"spawn", std::move(Spawn)},
-             {"init", std::move(Init)},
-             {"update", std::move(Update)},
-             {"render", std::move(Render)},
+             {"Name", "main"},
+             {"Spawn", std::move(Spawn)},
+             {"Init", std::move(Init)},
+             {"Update", std::move(Update)},
+             {"Render", std::move(Render)},
          }})},
     };
 }
@@ -129,10 +129,10 @@ void StepFrames(
 
 [[nodiscard]] core::Json BurstOnlyEffect() {
     return OneEmitterEffect(
-        {{"burst_count", 12}},
+        {{"BurstCount", 12}},
         core::Json::MakeArray({
-            {{"type", "Lifetime"}, {"sec", 0.5}},
-            {{"type", "ConeVelocity"}, {"angle_deg", 0.0}, {"speed_mps", 4.0}},
+            {{"Type", "Lifetime"}, {"Sec", 0.5}},
+            {{"Type", "ConeVelocity"}, {"AngleDeg", 0.0}, {"SpeedMps", 4.0}},
         })
     );
 }
@@ -160,37 +160,37 @@ void StepFrames(
 
 TEST_CASE("Particles: an effect file folds its modules into emitters", "[render][particles][world]") {
     const core::Json Effect = {
-        {"schema_version", 1},
-        {"emitters",
+        {"SchemaVersion", 1},
+        {"Emitters",
          core::Json::MakeArray({
              {
-                 {"name", "flash"},
-                 {"max_particles", 32},
-                 {"spawn", {{"burst_count", 6}, {"rate_per_sec", 10.0}, {"duration_sec", 0.5}}},
-                 {"init",
+                 {"Name", "flash"},
+                 {"MaxParticles", 32},
+                 {"Spawn", {{"BurstCount", 6}, {"RatePerSec", 10.0}, {"DurationSec", 0.5}}},
+                 {"Init",
                   core::Json::MakeArray({
-                      {{"type", "Lifetime"}, {"sec", {{"random", {0.1, 0.3}}}}},
-                      {{"type", "SpawnSphere"}, {"radius_m", 0.2}},
-                      {{"type", "ConeVelocity"}, {"angle_deg", 20.0}, {"speed_mps", 3.0}},
-                      {{"type", "Size"}, {"m", 0.12}},
-                      {{"type", "Color"}, {"color", {1.0, 0.5, 0.25, 1.0}}},
+                      {{"Type", "Lifetime"}, {"Sec", {{"Random", {0.1, 0.3}}}}},
+                      {{"Type", "SpawnSphere"}, {"RadiusM", 0.2}},
+                      {{"Type", "ConeVelocity"}, {"AngleDeg", 20.0}, {"SpeedMps", 3.0}},
+                      {{"Type", "Size"}, {"M", 0.12}},
+                      {{"Type", "Color"}, {"Color", {1.0, 0.5, 0.25, 1.0}}},
                   })},
-                 {"update",
+                 {"Update",
                   core::Json::MakeArray({
-                      {{"type", "Acceleration"}, {"mps2", {0.0, -9.81, 0.0}}},
-                      {{"type", "Drag"}, {"per_sec", 2.0}},
-                      {{"type", "SizeOverLife"}, {"scale", {{"over_life", {{0.0, 1.0}, {1.0, 0.0}}}}}},
-                      {{"type", "ColorOverLife"},
-                       {"color", {{"gradient", {{0.0, {1.0, 1.0, 1.0, 1.0}}, {1.0, {1.0, 1.0, 1.0, 0.0}}}}}}},
+                      {{"Type", "Acceleration"}, {"Mps2", {0.0, -9.81, 0.0}}},
+                      {{"Type", "Drag"}, {"PerSec", 2.0}},
+                      {{"Type", "SizeOverLife"}, {"Scale", {{"OverLife", {{0.0, 1.0}, {1.0, 0.0}}}}}},
+                      {{"Type", "ColorOverLife"},
+                       {"Color", {{"Gradient", {{0.0, {1.0, 1.0, 1.0, 1.0}}, {1.0, {1.0, 1.0, 1.0, 0.0}}}}}}},
                   })},
-                 {"render",
-                  {{"type", "Sprite"},
-                   {"blend_mode", "Additive"},
-                   {"lighting", "Lit"},
-                   {"emissive_nits", 5000.0},
-                   {"sort_priority", 2}}},
+                 {"Render",
+                  {{"Type", "Sprite"},
+                   {"BlendMode", "Additive"},
+                   {"Lighting", "Lit"},
+                   {"EmissiveNits", 5000.0},
+                   {"SortPriority", 2}}},
              },
-             {{"name", "smoke"}, {"render", {{"type", "Sprite"}}}},
+             {{"Name", "smoke"}, {"Render", {{"Type", "Sprite"}}}},
          })},
     };
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
@@ -229,34 +229,34 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     core::Json Limits = BurstOnlyEffect();
     CHECK(ParseValid(Limits).MaxInstances == 16u);
     CHECK(ParseValid(Limits).CullDistanceM == Catch::Approx(150.0f));
-    Limits["max_instances"] = 3;
-    Limits["cull_distance_m"] = 40.0;
+    Limits["MaxInstances"] = 3;
+    Limits["CullDistanceM"] = 40.0;
     CHECK(ParseValid(Limits).MaxInstances == 3u);
     CHECK(ParseValid(Limits).CullDistanceM == Catch::Approx(40.0f));
-    Limits["max_instances"] = 0;
-    CHECK(ParseError(Limits) == "max_instances: expected >= 1");
-    Limits["max_instances"] = 3;
-    Limits["cull_distance_m"] = 0.0;
-    CHECK(ParseError(Limits) == "cull_distance_m: expected > 0");
+    Limits["MaxInstances"] = 0;
+    CHECK(ParseError(Limits) == "MaxInstances: expected >= 1");
+    Limits["MaxInstances"] = 3;
+    Limits["CullDistanceM"] = 0.0;
+    CHECK(ParseError(Limits) == "CullDistanceM: expected > 0");
     CHECK(
-        ParseError(WithStartModule({{"type", "Spin"}})) ==
-        "emitters[0].init[0].type: unknown value 'Spin' (known: Lifetime, SpawnSphere, SpawnRing, "
+        ParseError(WithStartModule({{"Type", "Spin"}})) ==
+        "Emitters[0].Init[0].Type: unknown value 'Spin' (known: Lifetime, SpawnSphere, SpawnRing, "
         "ConeVelocity, Size, Color, Rotation)"
     );
     CHECK(
         ParseError(OneEmitterEffect(
             core::Json::MakeObject(),
             core::Json::MakeArray(),
-            core::Json::MakeArray({{{"type", "Size"}}})
+            core::Json::MakeArray({{{"Type", "Size"}}})
         )) ==
-        "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, Turbulence, "
+        "Emitters[0].Update[0].Type: unknown value 'Size' (known: Acceleration, Drag, Turbulence, "
         "Vortex, SizeOverLife, ColorOverLife, DepthCollision, Dissolve)"
     );
-    CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
-              .starts_with("emitters[0].init[0]: unknown key 'color'"));
-    CHECK(ParseError(WithStartModule({{"type", "Size"}})).find(".m: is required") != std::string::npos);
+    CHECK(ParseError(WithStartModule({{"Type", "Size"}, {"M", 0.1}, {"Color", 1.0}}))
+              .starts_with("Emitters[0].Init[0]: unknown key 'Color'"));
+    CHECK(ParseError(WithStartModule({{"Type", "Size"}})).find(".M: is required") != std::string::npos);
     CHECK(
-        ParseError(WithStartModule({{"type", "Size"}, {"m", {{"random", {0.3, 0.1}}}}})).find("larger") !=
+        ParseError(WithStartModule({{"Type", "Size"}, {"M", {{"Random", {0.3, 0.1}}}}})).find("larger") !=
         std::string::npos
     );
     CHECK(
@@ -264,9 +264,7 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
             OneEmitterEffect(
                 core::Json::MakeObject(),
                 core::Json::MakeArray(),
-                core::Json::MakeArray(
-                    {{{"type", "SizeOverLife"}, {"scale", {{"over_life", {{0.5, 1.0}, {0.2, 0.0}}}}}}}
-                )
+                core::Json::MakeArray({{{"Type", "SizeOverLife"}, {"Scale", {{"OverLife", {{0.5, 1.0}, {0.2, 0.0}}}}}}})
             )
         ).find("rise") != std::string::npos
     );
@@ -274,17 +272,17 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
                          core::Json::MakeObject(),
                          core::Json::MakeArray(),
                          core::Json::MakeArray(),
-                         {{"type", "Beam"}}
+                         {{"Type", "Beam"}}
                      ))
-              .starts_with("emitters[0].render.type"));
-    core::Json Twice = WithStartModule({{"type", "Size"}, {"m", 0.1}});
-    Twice["emitters"][0]["init"].PushBack({{"type", "Size"}, {"m", 0.2}});
+              .starts_with("Emitters[0].Render.Type"));
+    core::Json Twice = WithStartModule({{"Type", "Size"}, {"M", 0.1}});
+    Twice["Emitters"][0]["Init"].PushBack({{"Type", "Size"}, {"M", 0.2}});
     CHECK(ParseError(Twice).find("listed twice") != std::string::npos);
     core::Json OldVersion = BurstOnlyEffect();
-    OldVersion["schema_version"] = 0;
-    CHECK(ParseError(OldVersion).starts_with("schema_version"));
+    OldVersion["SchemaVersion"] = 0;
+    CHECK(ParseError(OldVersion).starts_with("SchemaVersion"));
     core::Json SameNames = BurstOnlyEffect();
-    SameNames["emitters"].PushBack(SameNames["emitters"][0]);
+    SameNames["Emitters"].PushBack(SameNames["Emitters"][0]);
     CHECK(ParseError(SameNames).find("share this name") != std::string::npos);
 }
 
@@ -300,11 +298,11 @@ TEST_CASE(
         );
     };
     const core::Json Collision = {
-        {"type", "DepthCollision"},
-        {"bounce", 0.4},
-        {"friction", 0.25},
-        {"lifetime_loss", 0.1},
-        {"surface_thickness_m", 0.3},
+        {"Type", "DepthCollision"},
+        {"Bounce", 0.4},
+        {"Friction", 0.25},
+        {"LifetimeLoss", 0.1},
+        {"SurfaceThicknessM", 0.3},
     };
     particles::ParticleEffectDescription Parsed = ParseValid(WithUpdateModule(Collision));
     const particles::ParticleDepthCollision& Read = Parsed.Emitters[0].DepthCollision;
@@ -318,30 +316,28 @@ TEST_CASE(
     CHECK_FALSE(Parsed.Emitters[0].DepthCollision.Enabled);
 
     core::Json TooBouncy = Collision;
-    TooBouncy["bounce"] = 1.5;
-    CHECK(ParseError(WithUpdateModule(TooBouncy)).starts_with("emitters[0].update[0].bounce: expected 0 to 1"));
+    TooBouncy["Bounce"] = 1.5;
+    CHECK(ParseError(WithUpdateModule(TooBouncy)).starts_with("Emitters[0].Update[0].Bounce: expected 0 to 1"));
     core::Json NoThickness = Collision;
-    NoThickness["surface_thickness_m"] = 0.0;
-    CHECK(ParseError(WithUpdateModule(NoThickness)).starts_with("emitters[0].update[0].surface_thickness_m"));
+    NoThickness["SurfaceThicknessM"] = 0.0;
+    CHECK(ParseError(WithUpdateModule(NoThickness)).starts_with("Emitters[0].Update[0].SurfaceThicknessM"));
     core::Json Missing = Collision;
-    Missing.Erase("friction");
-    CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
+    Missing.Erase("Friction");
+    CHECK(ParseError(WithUpdateModule(Missing)).find(".Friction: is required") != std::string::npos);
 }
 
 TEST_CASE("Particles: a ring, a vortex, a delay and a sprite facing the effect read", "[render][particles][world]") {
     const auto WithRender = [](const core::Json& Render) {
         core::Json Effect = OneEmitterEffect(
-            {{"burst_count", 4}, {"delay_sec", 0.75}},
-            core::Json::MakeArray({{{"type", "SpawnRing"}, {"radius_m", 1.5}, {"width_m", 0.2}}}),
-            core::Json::MakeArray(
-                {{{"type", "Vortex"}, {"pull_mps2", 9.0}, {"swirl_mps2", 7.0}, {"end_radius_m", 0.05}}}
-            ),
+            {{"BurstCount", 4}, {"DelaySec", 0.75}},
+            core::Json::MakeArray({{{"Type", "SpawnRing"}, {"RadiusM", 1.5}, {"WidthM", 0.2}}}),
+            core::Json::MakeArray({{{"Type", "Vortex"}, {"PullMps2", 9.0}, {"SwirlMps2", 7.0}, {"EndRadiusM", 0.05}}}),
             Render
         );
-        Effect["emitters"][0]["moves_with_effect"] = true;
+        Effect["Emitters"][0]["MovesWithEffect"] = true;
         return Effect;
     };
-    const core::Json Flat = {{"type", "Sprite"}, {"facing", "Effect"}};
+    const core::Json Flat = {{"Type", "Sprite"}, {"Facing", "Effect"}};
     const particles::ParticleEffectDescription Parsed = ParseValid(WithRender(Flat));
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters[0];
     CHECK(Emitter.MovesWithEffect);
@@ -355,8 +351,8 @@ TEST_CASE("Particles: a ring, a vortex, a delay and a sprite facing the effect r
     CHECK(particles::ParticleEmitterDescription{}.Render.Facing == particles::ParticleFacing::Camera);
 
     core::Json Stretched = Flat;
-    Stretched["velocity_stretch_sec"] = 0.1;
-    CHECK(ParseError(WithRender(Stretched)).starts_with("emitters[0].render.velocity_stretch_sec: does not go with"));
+    Stretched["VelocityStretchSec"] = 0.1;
+    CHECK(ParseError(WithRender(Stretched)).starts_with("Emitters[0].Render.VelocityStretchSec: does not go with"));
 }
 
 TEST_CASE("Particles: turbulence and a standing sprite read their values", "[render][particles][world]") {
@@ -368,8 +364,8 @@ TEST_CASE("Particles: turbulence and a standing sprite read their values", "[ren
             Render
         );
     };
-    const core::Json Swirl = {{"type", "Turbulence"}, {"strength_mps2", 3.0}, {"scale_m", 0.4}};
-    const core::Json Flame = {{"type", "Sprite"}, {"standing", {{"height_ratio", 2.5}}}};
+    const core::Json Swirl = {{"Type", "Turbulence"}, {"StrengthMps2", 3.0}, {"ScaleM", 0.4}};
+    const core::Json Flame = {{"Type", "Sprite"}, {"Standing", {{"HeightRatio", 2.5}}}};
     const particles::ParticleEffectDescription Parsed = ParseValid(WithUpdateAndRender(Swirl, Flame));
     CHECK(Parsed.Emitters[0].Turbulence.StrengthMps2 == Catch::Approx(3.0f));
     CHECK(Parsed.Emitters[0].Turbulence.ScaleM == Catch::Approx(0.4f));
@@ -377,15 +373,15 @@ TEST_CASE("Particles: turbulence and a standing sprite read their values", "[ren
     CHECK(particles::ParticleEmitterDescription{}.Render.Standing.HeightRatio == 0.0f);
 
     core::Json NoScale = Swirl;
-    NoScale["scale_m"] = 0.0;
-    CHECK(ParseError(WithUpdateAndRender(NoScale, Flame)).starts_with("emitters[0].update[0].scale_m"));
+    NoScale["ScaleM"] = 0.0;
+    CHECK(ParseError(WithUpdateAndRender(NoScale, Flame)).starts_with("Emitters[0].Update[0].ScaleM"));
     core::Json Stretched = Flame;
-    Stretched["velocity_stretch_sec"] = 0.1;
-    CHECK(ParseError(WithUpdateAndRender(Swirl, Stretched)).starts_with("emitters[0].render.standing: has a fixed"));
+    Stretched["VelocityStretchSec"] = 0.1;
+    CHECK(ParseError(WithUpdateAndRender(Swirl, Stretched)).starts_with("Emitters[0].Render.Standing: has a fixed"));
     core::Json Strip = Flame;
-    Strip["type"] = "Ribbon";
+    Strip["Type"] = "Ribbon";
     CHECK(
-        ParseError(WithUpdateAndRender(Swirl, Strip)).starts_with("emitters[0].render.standing: applies to a Sprite")
+        ParseError(WithUpdateAndRender(Swirl, Strip)).starts_with("Emitters[0].Render.Standing: applies to a Sprite")
     );
 }
 
@@ -394,18 +390,18 @@ TEST_CASE(
     "[render][particles][world]"
 ) {
     const core::Json Effect = OneEmitterEffect(
-        {{"burst_count", 1}},
+        {{"BurstCount", 1}},
         core::Json::MakeArray({
-            {{"type", "Rotation"},
-             {"angle_deg", {{"random", {0.0, 360.0}}}},
-             {"speed_deg_per_sec", {{"random", {-90.0, 90.0}}}}},
+            {{"Type", "Rotation"},
+             {"AngleDeg", {{"Random", {0.0, 360.0}}}},
+             {"SpeedDegPerSec", {{"Random", {-90.0, 90.0}}}}},
         }),
         core::Json::MakeArray(),
-        {{"type", "Sprite"},
-         {"texture", "engine://particles/textures/smoke_puff_4x4.png"},
-         {"flipbook",
-          {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}, {"skip_frames", 5}}},
-         {"velocity_stretch_sec", 0.02}}
+        {{"Type", "Sprite"},
+         {"Texture", "engine://particles/textures/smoke_puff_4x4.png"},
+         {"Flipbook",
+          {{"Columns", 4}, {"Rows", 4}, {"FramesPerSec", 12.0}, {"RandomStartFrame", true}, {"SkipFrames", 5}}},
+         {"VelocityStretchSec", 0.02}}
     );
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
@@ -428,45 +424,45 @@ TEST_CASE(
         return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray(), core::Json::MakeArray(), Render);
     };
     CHECK(ParseError(
-              WithRender({{"type", "Sprite"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}})
-    ).starts_with("emitters[0].render.flipbook: needs a \"texture\""));
+              WithRender({{"Type", "Sprite"}, {"Flipbook", {{"Columns", 2}, {"Rows", 2}}}})
+    ).starts_with("Emitters[0].Render.Flipbook: needs a \"Texture\""));
     CHECK(ParseError(
-              WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 0}, {"rows", 2}}}})
-    ).starts_with("emitters[0].render.flipbook.columns"));
+              WithRender({{"Type", "Sprite"}, {"Texture", "engine://t"}, {"Flipbook", {{"Columns", 0}, {"Rows", 2}}}})
+    ).starts_with("Emitters[0].Render.Flipbook.Columns"));
     CHECK(ParseError(
               WithRender(
-                  {{"type", "Sprite"},
-                   {"texture", "engine://t"},
-                   {"flipbook", {{"columns", 2}, {"rows", 2}, {"skip_frames", 4}}}}
+                  {{"Type", "Sprite"},
+                   {"Texture", "engine://t"},
+                   {"Flipbook", {{"Columns", 2}, {"Rows", 2}, {"SkipFrames", 4}}}}
               )
-    ).starts_with("emitters[0].render.flipbook: \"skip_frames\" leaves no frame"));
+    ).starts_with("Emitters[0].Render.Flipbook: \"SkipFrames\" leaves no frame"));
     CHECK(
         ParseError(
-            WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 2}}}})
-        ).find(".rows: is required") != std::string::npos
+            WithRender({{"Type", "Sprite"}, {"Texture", "engine://t"}, {"Flipbook", {{"Columns", 2}}}})
+        ).find(".Rows: is required") != std::string::npos
     );
-    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"texture", ""}})).starts_with("emitters[0].render.texture"));
-    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"velocity_stretch_sec", -1.0}}))
-              .starts_with("emitters[0].render.velocity_stretch_sec"));
+    CHECK(ParseError(WithRender({{"Type", "Sprite"}, {"Texture", ""}})).starts_with("Emitters[0].Render.Texture"));
+    CHECK(ParseError(WithRender({{"Type", "Sprite"}, {"VelocityStretchSec", -1.0}}))
+              .starts_with("Emitters[0].Render.VelocityStretchSec"));
     CHECK(
         ParseError(
             OneEmitterEffect(
                 core::Json::MakeObject(),
-                core::Json::MakeArray({{{"type", "Rotation"}, {"angle_deg", 10.0}}})
+                core::Json::MakeArray({{{"Type", "Rotation"}, {"AngleDeg", 10.0}}})
             )
-        ).find(".speed_deg_per_sec: is required") != std::string::npos
+        ).find(".SpeedDegPerSec: is required") != std::string::npos
     );
 }
 
 TEST_CASE("Particles: six-way light brings its own textures", "[render][particles][world]") {
     const auto WithRender = [](core::Json Render) {
-        Render["type"] = "Sprite";
+        Render["Type"] = "Sprite";
         return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray(), core::Json::MakeArray(), Render);
     };
     const core::Json Smoke = {
-        {"flipbook", {{"columns", 8}, {"rows", 8}, {"motion_texture", "engine://motion"}}},
-        {"six_way_light",
-         {{"positive_texture", "engine://positive"}, {"negative_texture", "engine://negative"}, {"self_shadow", 0.5}}},
+        {"Flipbook", {{"Columns", 8}, {"Rows", 8}, {"MotionTexture", "engine://motion"}}},
+        {"SixWayLight",
+         {{"PositiveTexture", "engine://positive"}, {"NegativeTexture", "engine://negative"}, {"SelfShadow", 0.5}}},
     };
     const auto Render = ParseValid(WithRender(Smoke)).Emitters.at(0).Render;
     CHECK(Render.SixWayLight.PositiveTexture.GetPath() == "engine://positive");
@@ -476,20 +472,20 @@ TEST_CASE("Particles: six-way light brings its own textures", "[render][particle
     CHECK_FALSE(particles::ParticleEmitterDescription{}.Render.SixWayLight.PositiveTexture.IsSet());
 
     core::Json OneSided = Smoke;
-    OneSided["six_way_light"] = {{"positive_texture", "engine://positive"}};
-    CHECK(ParseError(WithRender(OneSided)).find(".negative_texture: is required") != std::string::npos);
+    OneSided["SixWayLight"] = {{"PositiveTexture", "engine://positive"}};
+    CHECK(ParseError(WithRender(OneSided)).find(".NegativeTexture: is required") != std::string::npos);
 }
 
 TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys", "[render][particles][world]") {
     const auto WithRender = [](core::Json Init, const core::Json& Render) {
-        return OneEmitterEffect({{"rate_per_sec", 60.0}}, std::move(Init), core::Json::MakeArray(), Render);
+        return OneEmitterEffect({{"RatePerSec", 60.0}}, std::move(Init), core::Json::MakeArray(), Render);
     };
     const core::Json Effect = WithRender(
-        core::Json::MakeArray({{{"type", "Size"}, {"m", 0.2}}}),
-        {{"type", "Ribbon"},
-         {"blend_mode", "Additive"},
-         {"texture", "engine://particles/textures/spark_streak.png"},
-         {"sort_priority", 2}}
+        core::Json::MakeArray({{{"Type", "Size"}, {"M", 0.2}}}),
+        {{"Type", "Ribbon"},
+         {"BlendMode", "Additive"},
+         {"Texture", "engine://particles/textures/spark_streak.png"},
+         {"SortPriority", 2}}
     );
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
@@ -502,31 +498,29 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
     CHECK(ParseError(
               WithRender(
                   core::Json::MakeArray(),
-                  {{"type", "Ribbon"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 2}, {"rows", 2}}}}
+                  {{"Type", "Ribbon"}, {"Texture", "engine://t"}, {"Flipbook", {{"Columns", 2}, {"Rows", 2}}}}
               )
-    ).starts_with("emitters[0].render.flipbook: applies to a Sprite"));
-    CHECK(ParseError(WithRender(core::Json::MakeArray(), {{"type", "Ribbon"}, {"velocity_stretch_sec", 0.1}}))
-              .starts_with("emitters[0].render.velocity_stretch_sec: applies to a Sprite"));
-    CHECK(
-        ParseError(WithRender(
-                       core::Json::MakeArray({{{"type", "Rotation"}, {"angle_deg", 10.0}, {"speed_deg_per_sec", 0.0}}}),
-                       {{"type", "Ribbon"}}
-                   ))
-            .starts_with("emitters[0].init[0].type: Rotation does not apply to a Ribbon")
-    );
+    ).starts_with("Emitters[0].Render.Flipbook: applies to a Sprite"));
+    CHECK(ParseError(WithRender(core::Json::MakeArray(), {{"Type", "Ribbon"}, {"VelocityStretchSec", 0.1}}))
+              .starts_with("Emitters[0].Render.VelocityStretchSec: applies to a Sprite"));
+    CHECK(ParseError(WithRender(
+                         core::Json::MakeArray({{{"Type", "Rotation"}, {"AngleDeg", 10.0}, {"SpeedDegPerSec", 0.0}}}),
+                         {{"Type", "Ribbon"}}
+                     ))
+              .starts_with("Emitters[0].Init[0].Type: Rotation does not apply to a Ribbon"));
 }
 
 TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its material", "[render][particles][world]") {
     const auto WithRender = [](const core::Json& Render) {
         return OneEmitterEffect(
-            {{"burst_count", 8}},
-            core::Json::MakeArray({{{"type", "Rotation"}, {"angle_deg", 0.0}, {"speed_deg_per_sec", 360.0}}}),
+            {{"BurstCount", 8}},
+            core::Json::MakeArray({{{"Type", "Rotation"}, {"AngleDeg", 0.0}, {"SpeedDegPerSec", 360.0}}}),
             core::Json::MakeArray(),
             Render
         );
     };
     const particles::ParticleEffectDescription Parsed = ParseValid(
-        WithRender({{"type", "Mesh"}, {"mesh", "engine://primitives/box"}, {"material", "engine://materials/checker"}})
+        WithRender({{"Type", "Mesh"}, {"Mesh", "engine://primitives/box"}, {"Material", "engine://materials/checker"}})
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Render.Type == particles::ParticleRendererType::Mesh);
@@ -534,34 +528,34 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
     CHECK(Emitter.Render.Material.GetPath() == "engine://materials/checker");
     CHECK(Emitter.Rotation.SpeedDegPerSec.Min == Catch::Approx(360.0f));
 
-    CHECK(ParseError(WithRender({{"type", "Mesh"}})).starts_with("emitters[0].render.mesh: is required"));
-    CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", ""}})).starts_with("emitters[0].render.mesh: expected"));
-    CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", "m"}, {"blend_mode", "Additive"}}))
-              .starts_with("emitters[0].render.blend_mode: applies to a Sprite or a Ribbon, not a Mesh"));
-    CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", "m"}, {"texture", "t"}}))
-              .starts_with("emitters[0].render.texture: applies to a Sprite or a Ribbon, not a Mesh"));
-    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"mesh", "m"}}))
-              .starts_with("emitters[0].render.mesh: applies to a Mesh only"));
-    CHECK(ParseError(WithRender({{"type", "Ribbon"}, {"material", "m"}}))
-              .starts_with("emitters[0].render.material: applies to a Mesh only"));
+    CHECK(ParseError(WithRender({{"Type", "Mesh"}})).starts_with("Emitters[0].Render.Mesh: is required"));
+    CHECK(ParseError(WithRender({{"Type", "Mesh"}, {"Mesh", ""}})).starts_with("Emitters[0].Render.Mesh: expected"));
+    CHECK(ParseError(WithRender({{"Type", "Mesh"}, {"Mesh", "m"}, {"BlendMode", "Additive"}}))
+              .starts_with("Emitters[0].Render.BlendMode: applies to a Sprite or a Ribbon, not a Mesh"));
+    CHECK(ParseError(WithRender({{"Type", "Mesh"}, {"Mesh", "m"}, {"Texture", "t"}}))
+              .starts_with("Emitters[0].Render.Texture: applies to a Sprite or a Ribbon, not a Mesh"));
+    CHECK(ParseError(WithRender({{"Type", "Sprite"}, {"Mesh", "m"}}))
+              .starts_with("Emitters[0].Render.Mesh: applies to a Mesh only"));
+    CHECK(ParseError(WithRender({{"Type", "Ribbon"}, {"Material", "m"}}))
+              .starts_with("Emitters[0].Render.Material: applies to a Mesh only"));
 
-    core::Json TooMany = WithRender({{"type", "Mesh"}, {"mesh", "engine://m"}});
-    TooMany["emitters"][0]["max_particles"] = particles::ParticleMeshEmitterMaxParticles + 1u;
-    CHECK(ParseError(TooMany).starts_with("emitters[0].max_particles: a Mesh emitter draws at most 4096"));
+    core::Json TooMany = WithRender({{"Type", "Mesh"}, {"Mesh", "engine://m"}});
+    TooMany["Emitters"][0]["MaxParticles"] = particles::ParticleMeshEmitterMaxParticles + 1u;
+    CHECK(ParseError(TooMany).starts_with("Emitters[0].MaxParticles: a Mesh emitter draws at most 4096"));
 
     const core::Json Colliding = OneEmitterEffect(
-        {{"burst_count", 8}},
+        {{"BurstCount", 8}},
         core::Json::MakeArray(),
         core::Json::MakeArray(
-            {{{"type", "DepthCollision"},
-              {"bounce", 0.5},
-              {"friction", 0.2},
-              {"lifetime_loss", 0.0},
-              {"surface_thickness_m", 0.5}}}
+            {{{"Type", "DepthCollision"},
+              {"Bounce", 0.5},
+              {"Friction", 0.2},
+              {"LifetimeLoss", 0.0},
+              {"SurfaceThicknessM", 0.5}}}
         ),
-        {{"type", "Mesh"}, {"mesh", "engine://m"}}
+        {{"Type", "Mesh"}, {"Mesh", "engine://m"}}
     );
-    CHECK(ParseError(Colliding).starts_with("emitters[0].update[0].type: DepthCollision does not apply to a Mesh"));
+    CHECK(ParseError(Colliding).starts_with("Emitters[0].Update[0].Type: DepthCollision does not apply to a Mesh"));
 }
 
 TEST_CASE("Particles: continuous emission follows the rate in game time", "[render][particles][world]") {
@@ -570,7 +564,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     particles::ParticleSimulation Simulation;
     LoadEffect(
         Simulation,
-        OneEmitterEffect({{"rate_per_sec", 30.0}}, core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 10.0}}}))
+        OneEmitterEffect({{"RatePerSec", 30.0}}, core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 10.0}}}))
     );
     const world::EntityId Entity = AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 60);
@@ -596,9 +590,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     render_extract::StepWorldParticles(SimWorld, Simulation);
     CHECK(SimWorld.SerializeEntity(Entity, core::FieldFilter::All) == EntityBefore);
     CHECK(Instances(SimWorld).GetLiveParticleCount() == 17u);
-    CHECK(
-        Simulation.Inspect(Instances(SimWorld)).Find("instances")->Element(0)->Find("live_particles")->AsU64() == 17u
-    );
+    CHECK(Simulation.Inspect(Instances(SimWorld)).Find("Instances")->Element(0)->Find("LiveParticles")->AsU64() == 17u);
 }
 
 TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[render][particles][world]") {
@@ -608,8 +600,8 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     LoadEffect(
         Simulation,
         OneEmitterEffect(
-            {{"burst_count", 5}, {"burst_interval_sec", 0.5}, {"duration_sec", 1.0}},
-            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+            {{"BurstCount", 5}, {"BurstIntervalSec", 0.5}, {"DurationSec", 1.0}},
+            core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.25}}})
         )
     );
     const world::EntityId Entity = AddEffectEntity(SimWorld);
@@ -641,8 +633,8 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     CHECK(Instances(SimWorld).EntityInstances.empty());
 
     CHECK(
-        ParseError(OneEmitterEffect({{"burst_interval_sec", -1.0}}, core::Json::MakeArray()))
-            .find("burst_interval_sec") != std::string::npos
+        ParseError(OneEmitterEffect({{"BurstIntervalSec", -1.0}}, core::Json::MakeArray())).find("BurstIntervalSec") !=
+        std::string::npos
     );
 }
 
@@ -656,8 +648,8 @@ TEST_CASE(
     LoadEffect(
         Simulation,
         OneEmitterEffect(
-            {{"burst_count", 5}, {"burst_interval_sec", 0.5}},
-            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+            {{"BurstCount", 5}, {"BurstIntervalSec", 0.5}},
+            core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.25}}})
         )
     );
     AddEffectEntity(SimWorld);
@@ -673,8 +665,8 @@ TEST_CASE(
     LoadEffect(
         TinySimulation,
         OneEmitterEffect(
-            {{"burst_count", 1}, {"burst_interval_sec", 1e-9}},
-            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+            {{"BurstCount", 1}, {"BurstIntervalSec", 1e-9}},
+            core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.25}}})
         )
     );
     AddEffectEntity(TinyWorld);
@@ -722,8 +714,8 @@ TEST_CASE("Particles: a Once effect emits continuously for its duration", "[rend
     LoadEffect(
         Simulation,
         OneEmitterEffect(
-            {{"rate_per_sec", 60.0}, {"duration_sec", 0.5}},
-            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+            {{"RatePerSec", 60.0}, {"DurationSec", 0.5}},
+            core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.25}}})
         )
     );
     const world::EntityId Once = AddOnceEffectEntity(SimWorld);
@@ -743,22 +735,22 @@ TEST_CASE("Particles: a delayed emitter starts later and keeps its Once effect p
     world::World SimWorld;
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
-    const core::Json Life = core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}});
-    core::Json Effect = OneEmitterEffect({{"burst_count", 3}}, Life);
-    Effect["emitters"].PushBack(
+    const core::Json Life = core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.25}}});
+    core::Json Effect = OneEmitterEffect({{"BurstCount", 3}}, Life);
+    Effect["Emitters"].PushBack(
         core::Json{
-            {"name", "late_burst"},
-            {"spawn", {{"burst_count", 5}, {"delay_sec", 0.5}}},
-            {"init", Life},
-            {"render", {{"type", "Sprite"}}},
+            {"Name", "late_burst"},
+            {"Spawn", {{"BurstCount", 5}, {"DelaySec", 0.5}}},
+            {"Init", Life},
+            {"Render", {{"Type", "Sprite"}}},
         }
     );
-    Effect["emitters"].PushBack(
+    Effect["Emitters"].PushBack(
         core::Json{
-            {"name", "late_stream"},
-            {"spawn", {{"rate_per_sec", 60.0}, {"duration_sec", 0.25}, {"delay_sec", 0.5}}},
-            {"init", Life},
-            {"render", {{"type", "Sprite"}}},
+            {"Name", "late_stream"},
+            {"Spawn", {{"RatePerSec", 60.0}, {"DurationSec", 0.25}, {"DelaySec", 0.5}}},
+            {"Init", Life},
+            {"Render", {{"Type", "Sprite"}}},
         }
     );
     LoadEffect(Simulation, Effect);
@@ -777,15 +769,15 @@ TEST_CASE("Particles: a delayed emitter starts later and keeps its Once effect p
     CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal <= 16u);
 }
 
-TEST_CASE("Particles: one Once effect over max_instances ends the oldest", "[render][particles][world]") {
+TEST_CASE("Particles: one Once effect over MaxInstances ends the oldest", "[render][particles][world]") {
     world::World SimWorld;
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     core::Json Effect = OneEmitterEffect(
-        {{"rate_per_sec", 60.0}, {"duration_sec", 1.0}},
-        core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+        {{"RatePerSec", 60.0}, {"DurationSec", 1.0}},
+        core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.25}}})
     );
-    Effect["max_instances"] = 2;
+    Effect["MaxInstances"] = 2;
     LoadEffect(Simulation, Effect);
 
     const world::EntityId First = AddOnceEffectEntity(SimWorld);
@@ -811,7 +803,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     core::Json Effect = BurstOnlyEffect();
-    Effect["emitters"][0]["max_particles"] = 20;
+    Effect["Emitters"][0]["MaxParticles"] = 20;
     LoadEffect(Simulation, Effect);
     const world::EntityId Entity = AddEffectEntity(SimWorld);
 
@@ -831,7 +823,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].FrameSpawnCount == 12u);
     CHECK(particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u) != FirstSeed);
 
-    Effect["emitters"][0]["update"] = core::Json::MakeArray({{{"type", "Drag"}, {"per_sec", 3.0}}});
+    Effect["Emitters"][0]["Update"] = core::Json::MakeArray({{{"Type", "Drag"}, {"PerSec", 3.0}}});
     LoadEffect(Simulation, Effect);
     StepFrames(Simulation, SimWorld, 1);
     const particles::ParticleEffectInstance& Reloaded = Instances(SimWorld).EntityInstances.begin()->second;
@@ -840,7 +832,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     CHECK(Reloaded.States[0].SpawnedTotal == 0u);
     CHECK(Reloaded.AgeSec == Catch::Approx(TickSec));
     const u64 ReloadedKey = Reloaded.States[0].RenderKey;
-    Effect["emitters"][0]["name"] = "renamed";
+    Effect["Emitters"][0]["Name"] = "renamed";
     LoadEffect(Simulation, Effect);
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey != ReloadedKey);
@@ -861,8 +853,8 @@ TEST_CASE("Particles: a frame keeps every step taken for it", "[render][particle
     LoadEffect(
         Simulation,
         OneEmitterEffect(
-            {{"rate_per_sec", 120.0}},
-            core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
+            {{"RatePerSec", 120.0}},
+            core::Json::MakeArray({core::Json{{"Type", "Lifetime"}, {"Sec", 0.5}}})
         )
     );
     AddEffectEntity(SimWorld);
@@ -896,8 +888,8 @@ TEST_CASE(
     LoadEffect(
         Simulation,
         OneEmitterEffect(
-            {{"rate_per_sec", 120.0}},
-            core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
+            {{"RatePerSec", 120.0}},
+            core::Json::MakeArray({core::Json{{"Type", "Lifetime"}, {"Sec", 0.5}}})
         )
     );
     AddEffectEntity(SimWorld);
@@ -918,7 +910,7 @@ TEST_CASE("Particles: an effect played again spawns the same particles", "[rende
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     const core::Json Effect =
-        OneEmitterEffect({{"rate_per_sec", 90.0}}, core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.5}}}));
+        OneEmitterEffect({{"RatePerSec", 90.0}}, core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.5}}}));
     LoadEffect(Simulation, Effect);
     AddEffectEntity(SimWorld);
     const auto PlaySpawns = [&] {
@@ -1113,9 +1105,9 @@ public:
     ParticleSampleSession& operator=(const ParticleSampleSession&) = delete;
 
     core::Json Step(i32 Frames, core::Json Inputs = core::Json::MakeArray()) {
-        core::Json Params = {{"frames", Frames}};
+        core::Json Params = {{"Frames", Frames}};
         if (!Inputs.IsEmpty()) {
-            Params["inputs"] = std::move(Inputs);
+            Params["Inputs"] = std::move(Inputs);
         }
         if (!Dispatcher.has_value()) {
             return core::Json::MakeObject();
@@ -1133,10 +1125,10 @@ public:
         const std::string Uuid = Engine.GetWorld().GetUuid(Entity).ToString();
         u64 Count = 0;
         const core::Json Inspect = Engine.Inspect();
-        for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
-            if (Instance.StringOr("entity_uuid") == Uuid) {
-                REQUIRE(Instance["spawned_total"].IsNumber());
-                Count += Instance["spawned_total"].AsU64().value_or(0);
+        for (const core::Json& Instance : Inspect["Particles"]["Instances"].Elements()) {
+            if (Instance.StringOr("EntityUuid") == Uuid) {
+                REQUIRE(Instance["SpawnedTotal"].IsNumber());
+                Count += Instance["SpawnedTotal"].AsU64().value_or(0);
             }
         }
         return Count;
@@ -1145,10 +1137,10 @@ public:
     [[nodiscard]] u64 ParticlesOfEffect(std::string_view EffectPath) {
         u64 Count = 0;
         const core::Json Inspect = Engine.Inspect();
-        for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
-            if (Instance.StringOr("effect_path") == EffectPath) {
-                REQUIRE(Instance["spawned_total"].IsNumber());
-                Count += Instance["spawned_total"].AsU64().value_or(0);
+        for (const core::Json& Instance : Inspect["Particles"]["Instances"].Elements()) {
+            if (Instance.StringOr("EffectPath") == EffectPath) {
+                REQUIRE(Instance["SpawnedTotal"].IsNumber());
+                Count += Instance["SpawnedTotal"].AsU64().value_or(0);
             }
         }
         return Count;
@@ -1188,7 +1180,7 @@ private:
 };
 
 [[nodiscard]] core::Json OneAction(const char* Action) {
-    return core::Json::MakeArray({core::Json{{"actions", {Action}}}});
+    return core::Json::MakeArray({core::Json{{"Actions", {Action}}}});
 }
 
 constexpr const char* FirstPersonScene = "game://scenes/first_person_sample.scene.json";
@@ -1216,12 +1208,12 @@ TEST_CASE(
     }
     CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
     CHECK(MostDebris >= 16u);
-    const core::Json Inspect = Session.Engine.Inspect()["particles"];
-    CHECK(Inspect["effects"].Size() >= 2u);
+    const core::Json Inspect = Session.Engine.Inspect()["Particles"];
+    CHECK(Inspect["Effects"].Size() >= 2u);
 }
 
 TEST_CASE(
-    "Particles: an effect farther than its cull_distance_m from the camera is not drawn",
+    "Particles: an effect farther than its CullDistanceM from the camera is not drawn",
     "[render][particles][game_project][first_person_sample]"
 ) {
     ParticleSampleSession<games::first_person_sample::FirstPersonSampleModule> Session(FirstPersonScene, false);
@@ -1264,7 +1256,7 @@ template <typename ModuleType>
         if (!Session.Initialized) {
             return std::nullopt;
         }
-        REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+        REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
         test::StepJoinTick(Session.Engine);  // The gun and its muzzle flash spawn with the player's character.
         Session.SetAllEffectsEnabled(WithParticles);
         for (usize Index = 0; Index < Script.size(); ++Index) {
@@ -1276,12 +1268,11 @@ template <typename ModuleType>
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
             CHECK(
-                test::ValueOf(
-                    Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particle_slots"].AsU32()
-                ) > 0u
+                test::ValueOf(Session.Engine.TryGetRenderer()->Inspect()["LastFrameStats"]["ParticleSlots"].AsU32()) >
+                0u
             );
             REQUIRE(Session.Step(3).Contains("result"));
-            CHECK(test::ValueOf(Session.Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
+            CHECK(test::ValueOf(Session.Engine.Inspect()["Particles"]["LiveParticles"].AsU64()) > 0u);
         }
     }
     return Frames;
@@ -1896,68 +1887,68 @@ public:
         std::filesystem::create_directories(Root.Path / "particles");
         std::filesystem::create_directories(Root.Path / "scenes");
         core::Json Entities = core::Json::MakeArray({
-            {{"name", "Camera"},
-             {"components",
-              {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_camera.prefab.json"}}},
-               {"Transform", {{"position", {0.0, 1.0, 4.0}}}}}}},
-            {{"name", "Stage"},
-             {"components",
-              {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_stage.prefab.json"}}},
+            {{"Name", "Camera"},
+             {"Components",
+              {{"Prefab", {{"Path", "engine://editor/prefabs/particle_preview/night_camera.prefab.json"}}},
+               {"Transform", {{"Position", {0.0, 1.0, 4.0}}}}}}},
+            {{"Name", "Stage"},
+             {"Components",
+              {{"Prefab", {{"Path", "engine://editor/prefabs/particle_preview/night_stage.prefab.json"}}},
                {"Transform", core::Json::MakeObject()}}}},
         });
         const core::Json FadeOut = {
-            {"type", "ColorOverLife"},
-            {"color", {{"gradient", {{0.0, {1.0, 1.0, 1.0, 0.8}}, {1.0, {1.0, 1.0, 1.0, 0.0}}}}}},
+            {"Type", "ColorOverLife"},
+            {"Color", {{"Gradient", {{0.0, {1.0, 1.0, 1.0, 0.8}}, {1.0, {1.0, 1.0, 1.0, 0.0}}}}}},
         };
         const auto Add = [&](const char* Name, f64 X, const core::Json& Effect) {
             const std::string File = std::string("particles/") + Name + ".particle.json";
             std::ofstream(Root.Path / File) << core::ToCanonicalJsonText(Effect);
             Entities.PushBack({
-                {"name", Name},
-                {"components",
-                 {{"ParticleEffect", {{"effect_path", "game://" + File}}},
-                  {"Transform", {{"position", {X, 0.4, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}},
+                {"Name", Name},
+                {"Components",
+                 {{"ParticleEffect", {{"EffectPath", "game://" + File}}},
+                  {"Transform", {{"Position", {X, 0.4, 0.0}}, {"Rotation", {90.0, 0.0, 0.0}}}}}},
             });
         };
         Add("smoke",
             -1.2,
             OneEmitterEffect(
-                {{"rate_per_sec", 20.0}},
+                {{"RatePerSec", 20.0}},
                 core::Json::MakeArray({
-                    {{"type", "Lifetime"}, {"sec", {{"random", {5.0, 7.0}}}}},
-                    {{"type", "ConeVelocity"}, {"angle_deg", 30.0}, {"speed_mps", {{"random", {0.1, 0.4}}}}},
-                    {{"type", "Size"}, {"m", 0.3}},
+                    {{"Type", "Lifetime"}, {"Sec", {{"Random", {5.0, 7.0}}}}},
+                    {{"Type", "ConeVelocity"}, {"AngleDeg", 30.0}, {"SpeedMps", {{"Random", {0.1, 0.4}}}}},
+                    {{"Type", "Size"}, {"M", 0.3}},
                 }),
                 core::Json::MakeArray({FadeOut}),
-                {{"type", "Sprite"}, {"texture", "engine://particles/textures/soft_circle.png"}, {"lighting", "Lit"}}
+                {{"Type", "Sprite"}, {"Texture", "engine://particles/textures/soft_circle.png"}, {"Lighting", "Lit"}}
             ));
         Add("boxes",
             0.0,
             OneEmitterEffect(
-                {{"burst_count", 30}, {"burst_interval_sec", 1.5}},
+                {{"BurstCount", 30}, {"BurstIntervalSec", 1.5}},
                 core::Json::MakeArray({
-                    {{"type", "Lifetime"}, {"sec", {{"random", {1.6, 2.2}}}}},
-                    {{"type", "ConeVelocity"}, {"angle_deg", 25.0}, {"speed_mps", {{"random", {2.0, 4.0}}}}},
-                    {{"type", "Size"}, {"m", {{"random", {0.06, 0.15}}}}},
-                    {{"type", "Rotation"}, {"angle_deg", {{"random", {0.0, 360.0}}}}, {"speed_deg_per_sec", 360.0}},
+                    {{"Type", "Lifetime"}, {"Sec", {{"Random", {1.6, 2.2}}}}},
+                    {{"Type", "ConeVelocity"}, {"AngleDeg", 25.0}, {"SpeedMps", {{"Random", {2.0, 4.0}}}}},
+                    {{"Type", "Size"}, {"M", {{"Random", {0.06, 0.15}}}}},
+                    {{"Type", "Rotation"}, {"AngleDeg", {{"Random", {0.0, 360.0}}}}, {"SpeedDegPerSec", 360.0}},
                 }),
-                core::Json::MakeArray({{{"type", "Acceleration"}, {"mps2", {0.0, -6.0, 0.0}}}}),
-                {{"type", "Mesh"}, {"mesh", "engine://primitives/box"}}
+                core::Json::MakeArray({{{"Type", "Acceleration"}, {"Mps2", {0.0, -6.0, 0.0}}}}),
+                {{"Type", "Mesh"}, {"Mesh", "engine://primitives/box"}}
             ));
         Add("ribbon",
             1.2,
             OneEmitterEffect(
-                {{"rate_per_sec", 40.0}},
+                {{"RatePerSec", 40.0}},
                 core::Json::MakeArray({
-                    {{"type", "Lifetime"}, {"sec", 1.3}},
-                    {{"type", "ConeVelocity"}, {"angle_deg", 0.0}, {"speed_mps", 3.0}},
-                    {{"type", "Size"}, {"m", 0.14}},
+                    {{"Type", "Lifetime"}, {"Sec", 1.3}},
+                    {{"Type", "ConeVelocity"}, {"AngleDeg", 0.0}, {"SpeedMps", 3.0}},
+                    {{"Type", "Size"}, {"M", 0.14}},
                 }),
-                core::Json::MakeArray({{{"type", "Acceleration"}, {"mps2", {1.0, -4.0, 0.0}}}, FadeOut}),
-                {{"type", "Ribbon"}, {"blend_mode", "Additive"}, {"emissive_nits", 3000.0}}
+                core::Json::MakeArray({{{"Type", "Acceleration"}, {"Mps2", {1.0, -4.0, 0.0}}}, FadeOut}),
+                {{"Type", "Ribbon"}, {"BlendMode", "Additive"}, {"EmissiveNits", 3000.0}}
             ));
         std::ofstream(Root.Path / "scenes" / "three_effects.scene.json") << core::ToCanonicalJsonText(
-            core::Json{{"schema_version", 5}, {"scene_name", "three_effects"}, {"entities", std::move(Entities)}}
+            core::Json{{"SchemaVersion", 5}, {"SceneName", "three_effects"}, {"Entities", std::move(Entities)}}
         );
     }
 
@@ -1998,11 +1989,11 @@ TEST_CASE("Particles: a scene draws sprites, meshes and a ribbon side by side", 
     REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
     test::SaveTestImage("particles_three_effects", Image);
 
-    const core::Json Particles = Engine.Inspect()["particles"];
-    CHECK(Particles["instances"].Size() == 3u);
-    for (const core::Json& Instance : Particles["instances"].Elements()) {
-        INFO(*Instance["effect_path"].AsString());
-        CHECK(test::ValueOf(Instance["live_particles"].AsU64()) > 0u);
+    const core::Json Particles = Engine.Inspect()["Particles"];
+    CHECK(Particles["Instances"].Size() == 3u);
+    for (const core::Json& Instance : Particles["Instances"].Elements()) {
+        INFO(*Instance["EffectPath"].AsString());
+        CHECK(test::ValueOf(Instance["LiveParticles"].AsU64()) > 0u);
     }
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
@@ -2052,19 +2043,19 @@ TEST_CASE(
     constexpr f64 LongestLifetimeSec = 7.0;
     const f64 ShownSec = static_cast<f64>(ShownTicks) * Engine.GetConfig().GetFixedTimestepSec();
     REQUIRE(Engine.StepFrames(ShownTicks) == ShownTicks);
-    const core::Json First = Engine.Inspect()["particles"]["instances"];
+    const core::Json First = Engine.Inspect()["Particles"]["Instances"];
     REQUIRE(First.Size() == 3u);
     REQUIRE(Engine.StepFrames(30) == 30u);
 
     const core::Result<core::Json> Started = Engine.RewindTo(ShownSec);
     REQUIRE(Started);
-    const f64 FromSec = test::ValueOf((*Started)["from_keyframe_sec"].AsF64());
+    const f64 FromSec = test::ValueOf((*Started)["FromKeyframeSec"].AsF64());
     CHECK(FromSec > 0.0);
     CHECK(FromSec <= ShownSec - LongestLifetimeSec);
     while (Engine.GetRewindTimeline().Seeking) {
         REQUIRE(Engine.StepFrame());
     }
-    CHECK(Engine.Inspect()["particles"]["instances"] == First);
+    CHECK(Engine.Inspect()["Particles"]["Instances"] == First);
 }
 
 TEST_CASE("Particles: captures of one moment are the same image", "[render][particles][capture][gpu]") {
@@ -2088,42 +2079,42 @@ namespace {
 
 [[nodiscard]] core::Json FallingSparksEffect(bool WithCollision) {
     core::Json Update = core::Json::MakeArray({
-        {{"type", "Acceleration"}, {"mps2", {0.0, -9.8, 0.0}}},
-        {{"type", "ColorOverLife"},
-         {"color", {{"gradient", {{0.0, {1.0, 0.85, 0.55, 1.0}}, {1.0, {1.0, 0.35, 0.08, 1.0}}}}}}},
+        {{"Type", "Acceleration"}, {"Mps2", {0.0, -9.8, 0.0}}},
+        {{"Type", "ColorOverLife"},
+         {"Color", {{"Gradient", {{0.0, {1.0, 0.85, 0.55, 1.0}}, {1.0, {1.0, 0.35, 0.08, 1.0}}}}}}},
     });
     if (WithCollision) {
         Update.PushBack({
-            {"type", "DepthCollision"},
-            {"bounce", 0.35},
-            {"friction", 0.3},
-            {"lifetime_loss", 0.0},
-            {"surface_thickness_m", 0.4},
+            {"Type", "DepthCollision"},
+            {"Bounce", 0.35},
+            {"Friction", 0.3},
+            {"LifetimeLoss", 0.0},
+            {"SurfaceThicknessM", 0.4},
         });
     }
     return OneEmitterEffect(
-        {{"rate_per_sec", 220.0}},
+        {{"RatePerSec", 220.0}},
         core::Json::MakeArray({
-            {{"type", "Lifetime"}, {"sec", 3.0}},
-            {{"type", "ConeVelocity"}, {"angle_deg", 40.0}, {"speed_mps", {{"random", {2.0, 3.5}}}}},
-            {{"type", "Size"}, {"m", 0.07}},
+            {{"Type", "Lifetime"}, {"Sec", 3.0}},
+            {{"Type", "ConeVelocity"}, {"AngleDeg", 40.0}, {"SpeedMps", {{"Random", {2.0, 3.5}}}}},
+            {{"Type", "Size"}, {"M", 0.07}},
         }),
         std::move(Update),
-        {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 3000.0}, {"lighting", "Unlit"}}
+        {{"Type", "Sprite"}, {"BlendMode", "Additive"}, {"EmissiveNits", 3000.0}, {"Lighting", "Unlit"}}
     );
 }
 
 [[nodiscard]] core::Json ScenePrimitive(const char* Uuid, const char* Shape, core::Vec3 Position, core::Vec3 Scale) {
     return {
-        {"name", Shape},
-        {"uuid", Uuid},
-        {"components",
-         {{"MaterialOverride", {{"tint_color", {0.45, 0.43, 0.4, 1.0}}}},
-          {"Mesh", {{"cast_shadows", true}, {"mesh_asset_path", std::format("engine://primitives/{}", Shape)}}},
+        {"Name", Shape},
+        {"Uuid", Uuid},
+        {"Components",
+         {{"MaterialOverride", {{"TintColor", {0.45, 0.43, 0.4, 1.0}}}},
+          {"Mesh", {{"CastShadows", true}, {"MeshAssetPath", std::format("engine://primitives/{}", Shape)}}},
           {"Transform",
-           {{"position", {Position.x, Position.y, Position.z}},
-            {"rotation", {0.0, 0.0, 0.0}},
-            {"scale", {Scale.x, Scale.y, Scale.z}}}}}},
+           {{"Position", {Position.x, Position.y, Position.z}},
+            {"Rotation", {0.0, 0.0, 0.0}},
+            {"Scale", {Scale.x, Scale.y, Scale.z}}}}}},
     };
 }
 
@@ -2131,32 +2122,32 @@ namespace {
     const core::Quat SunRotation = core::RotationFacing(-core::Vec3{0.35f, 0.5f, 0.8f});
     core::Json Entities = core::Json::MakeArray();
     Entities.PushBack({
-        {"name", "MainCamera"},
-        {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a01"},
-        {"components",
-         {{"Camera", {{"is_active", true}}},
-          {"Exposure", {{"ev100", 5.5}}},
+        {"Name", "MainCamera"},
+        {"Uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a01"},
+        {"Components",
+         {{"Camera", {{"IsActive", true}}},
+          {"Exposure", {{"Ev100", 5.5}}},
           {"FreeFlyCamera", core::Json::MakeObject()},
-          {"Projection", {{"far_plane_m", 100.0}, {"fov_y_deg", 50.0}, {"near_plane_m", 0.1}}},
+          {"Projection", {{"FarPlaneM", 100.0}, {"FovYDeg", 50.0}, {"NearPlaneM", 0.1}}},
           {"Transform",
-           {{"position", {-0.4, 2.2, -5.5}}, {"rotation", {-21.1591, 180.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}}}},
+           {{"Position", {-0.4, 2.2, -5.5}}, {"Rotation", {-21.1591, 180.0, 0.0}}, {"Scale", {1.0, 1.0, 1.0}}}}}},
     });
     Entities.PushBack({
-        {"name", "DuskSky"},
-        {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a02"},
-        {"components",
+        {"Name", "DuskSky"},
+        {"Uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a02"},
+        {"Components",
          {{"DirectionalLight",
-           {{"color", {0.62, 0.7, 1.0}},
-            {"illuminance_lux", 40.0},
-            {"shadow_cascade_count", 4},
-            {"shadow_max_distance_m", 40.0},
-            {"shadow_normal_bias_m", 0.02}}},
-          {"Transform", {{"rotation", core::FieldCodec<core::Quat>::ToJson(SunRotation)}}},
+           {{"Color", {0.62, 0.7, 1.0}},
+            {"IlluminanceLux", 40.0},
+            {"ShadowCascadeCount", 4},
+            {"ShadowMaxDistanceM", 40.0},
+            {"ShadowNormalBiasM", 0.02}}},
+          {"Transform", {{"Rotation", core::FieldCodec<core::Quat>::ToJson(SunRotation)}}},
           {"Environment",
-           {{"ground_color", {0.03, 0.03, 0.035}},
-            {"sky_horizon_color", {0.2, 0.16, 0.22}},
-            {"sky_luminance_nits", 6.0},
-            {"sky_zenith_color", {0.03, 0.05, 0.12}}}}}},
+           {{"GroundColor", {0.03, 0.03, 0.035}},
+            {"SkyHorizonColor", {0.2, 0.16, 0.22}},
+            {"SkyLuminanceNits", 6.0},
+            {"SkyZenithColor", {0.03, 0.05, 0.12}}}}}},
     });
     Entities.PushBack(
         ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a03", "plane", {0.0f, 0.0f, 0.0f}, {20.0f, 1.0f, 20.0f})
@@ -2165,13 +2156,13 @@ namespace {
         ScenePrimitive("6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a04", "box", {-1.3f, 0.4f, 0.0f}, {1.2f, 0.8f, 1.6f})
     );
     Entities.PushBack({
-        {"name", "Sparks"},
-        {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
-        {"components",
-         {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}}},
-          {"Transform", {{"position", {-0.3, 1.6, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}}}},
+        {"Name", "Sparks"},
+        {"Uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
+        {"Components",
+         {{"ParticleEffect", {{"EffectPath", "game://particles/falling_sparks.particle.json"}}},
+          {"Transform", {{"Position", {-0.3, 1.6, 0.0}}, {"Rotation", {90.0, 0.0, 0.0}}, {"Scale", {1.0, 1.0, 1.0}}}}}},
     });
-    return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};
+    return {{"SceneName", "particle_depth_collision"}, {"SchemaVersion", 5}, {"Entities", std::move(Entities)}};
 }
 
 [[nodiscard]] u32 BrightPixelCount(const render::ImageRgba8& Image, u8 Threshold, u32 FirstRow) {
@@ -2215,13 +2206,13 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         if (!Engine.Initialize(Config)) {
             PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle depth collision test");
         }
-        REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
         for (i32 Frame = 0; Frame < 120; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
         render::ImageRgba8& Image = Frames.emplace_back();
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        CHECK(test::ValueOf(Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
+        CHECK(test::ValueOf(Engine.Inspect()["Particles"]["LiveParticles"].AsU64()) > 0u);
         CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         Engine.Shutdown();
     }
@@ -2240,23 +2231,23 @@ TEST_CASE(
     "[render][particles][world]"
 ) {
     const core::Json Dissolve = {
-        {"type", "Dissolve"},
-        {"texture", "engine://particles/textures/noise_perlin.png"},
-        {"amount", {{"over_life", {{0.0, 0.0}, {1.0, 1.0}}}}},
-        {"edge_width", 0.1},
-        {"edge_color", {1.0, 0.5, 0.2}},
-        {"edge_nits", 800.0},
+        {"Type", "Dissolve"},
+        {"Texture", "engine://particles/textures/noise_perlin.png"},
+        {"Amount", {{"OverLife", {{0.0, 0.0}, {1.0, 1.0}}}}},
+        {"EdgeWidth", 0.1},
+        {"EdgeColor", {1.0, 0.5, 0.2}},
+        {"EdgeNits", 800.0},
     };
     const core::Json Render = {
-        {"type", "Sprite"},
-        {"texture", "engine://particles/textures/noise_perlin.png"},
-        {"uv_scroll", {0.0, 0.5}},
-        {"uv_distortion",
-         {{"texture", "engine://particles/textures/noise_voronoi.png"}, {"strength", 0.05}, {"scroll", {0.1, 0.0}}}},
-        {"alpha_mask", "engine://particles/textures/soft_circle.png"},
+        {"Type", "Sprite"},
+        {"Texture", "engine://particles/textures/noise_perlin.png"},
+        {"UvScroll", {0.0, 0.5}},
+        {"UvDistortion",
+         {{"Texture", "engine://particles/textures/noise_voronoi.png"}, {"Strength", 0.05}, {"Scroll", {0.1, 0.0}}}},
+        {"AlphaMask", "engine://particles/textures/soft_circle.png"},
     };
     const particles::ParticleEffectDescription Parsed = ParseValid(
-        OneEmitterEffect({{"rate_per_sec", 4.0}}, core::Json::MakeArray(), core::Json::MakeArray({Dissolve}), Render)
+        OneEmitterEffect({{"RatePerSec", 4.0}}, core::Json::MakeArray(), core::Json::MakeArray({Dissolve}), Render)
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Dissolve.Enabled);
@@ -2275,61 +2266,61 @@ TEST_CASE(
 
     const auto WithRender = [](const core::Json& Update, const core::Json& RenderBlock) {
         return OneEmitterEffect(
-            {{"rate_per_sec", 4.0}},
+            {{"RatePerSec", 4.0}},
             core::Json::MakeArray(),
             core::Json::MakeArray({Update}),
             RenderBlock
         );
     };
-    const core::Json NoUpdate = {{"type", "Drag"}, {"per_sec", 0.0}};
-    CHECK(ParseError(WithRender(Dissolve, {{"type", "Ribbon"}}))
-              .starts_with("emitters[0].update[0].type: Dissolve applies to a Sprite only"));
+    const core::Json NoUpdate = {{"Type", "Drag"}, {"PerSec", 0.0}};
+    CHECK(ParseError(WithRender(Dissolve, {{"Type", "Ribbon"}}))
+              .starts_with("Emitters[0].Update[0].Type: Dissolve applies to a Sprite only"));
     core::Json NoTexture = Dissolve;
-    NoTexture.Erase("texture");
-    CHECK(ParseError(WithRender(NoTexture, {{"type", "Sprite"}}))
-              .starts_with("emitters[0].update[0].texture: is required"));
+    NoTexture.Erase("Texture");
+    CHECK(ParseError(WithRender(NoTexture, {{"Type", "Sprite"}}))
+              .starts_with("Emitters[0].Update[0].Texture: is required"));
     CHECK(ParseError(
               WithRender(
                   NoUpdate,
-                  {{"type", "Sprite"},
-                   {"texture", "engine://t"},
-                   {"flipbook", {{"columns", 2}, {"rows", 2}}},
-                   {"uv_scroll", {0.0, 1.0}}}
+                  {{"Type", "Sprite"},
+                   {"Texture", "engine://t"},
+                   {"Flipbook", {{"Columns", 2}, {"Rows", 2}}},
+                   {"UvScroll", {0.0, 1.0}}}
               )
-    ).starts_with("emitters[0].render.uv_scroll: needs a \"texture\" without a \"flipbook\""));
+    ).starts_with("Emitters[0].Render.UvScroll: needs a \"Texture\" without a \"Flipbook\""));
     CHECK(ParseError(
               WithRender(
                   NoUpdate,
-                  {{"type", "Sprite"},
-                   {"uv_distortion", {{"texture", "engine://particles/textures/noise_perlin.png"}, {"strength", 0.1}}}}
+                  {{"Type", "Sprite"},
+                   {"UvDistortion", {{"Texture", "engine://particles/textures/noise_perlin.png"}, {"Strength", 0.1}}}}
               )
-    ).starts_with("emitters[0].render.uv_distortion: needs a \"texture\" to distort"));
+    ).starts_with("Emitters[0].Render.UvDistortion: needs a \"Texture\" to distort"));
     CHECK(ParseError(
-              WithRender(NoUpdate, {{"type", "Ribbon"}, {"alpha_mask", "engine://particles/textures/soft_circle.png"}})
+              WithRender(NoUpdate, {{"Type", "Ribbon"}, {"AlphaMask", "engine://particles/textures/soft_circle.png"}})
     )
-              .starts_with("emitters[0].render.alpha_mask: applies to a Sprite only"));
+              .starts_with("Emitters[0].Render.AlphaMask: applies to a Sprite only"));
 }
 
 namespace {
 
 [[nodiscard]] core::Json PreviewStageScene() {
     core::Json Scene = {
-        {"schema_version", 5},
-        {"scene_name", "particle_material"},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"SceneName", "particle_material"},
+        {"Entities",
          core::Json::MakeArray({
-             {{"name", "PreviewCamera"},
-              {"components",
-               {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_camera.prefab.json"}}},
-                {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
-             {{"name", "Stage"},
-              {"components",
-               {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_stage.prefab.json"}}},
+             {{"Name", "PreviewCamera"},
+              {"Components",
+               {{"Prefab", {{"Path", "engine://editor/prefabs/particle_preview/night_camera.prefab.json"}}},
+                {"Transform", {{"Position", {0.0, 1.0, 3.0}}}}}}},
+             {{"Name", "Stage"},
+              {"Components",
+               {{"Prefab", {{"Path", "engine://editor/prefabs/particle_preview/night_stage.prefab.json"}}},
                 {"Transform", core::Json::MakeObject()}}}},
-             {{"name", "Effect"},
-              {"components",
-               {{"ParticleEffect", {{"effect_path", "game://particles/material.particle.json"}}},
-                {"Transform", {{"position", {0.0, 1.0, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}}},
+             {{"Name", "Effect"},
+              {"Components",
+               {{"ParticleEffect", {{"EffectPath", "game://particles/material.particle.json"}}},
+                {"Transform", {{"Position", {0.0, 1.0, 0.0}}, {"Rotation", {90.0, 0.0, 0.0}}}}}}},
          })},
     };
     return Scene;
@@ -2337,25 +2328,25 @@ namespace {
 
 [[nodiscard]] core::Json PreviewStageSceneWithBackdrop() {
     core::Json Scene = PreviewStageScene();
-    Scene["entities"].PushBack({
-        {"name", "Backdrop"},
-        {"components",
-         {{"MaterialOverride", {{"material_asset_path", "engine://materials/checker"}, {"uv_scale", {6.0, 4.0}}}},
-          {"Mesh", {{"mesh_asset_path", "engine://primitives/plane"}}},
-          {"Transform", {{"position", {0.0, 1.0, -1.0}}, {"rotation", {90.0, 0.0, 0.0}}, {"scale", {3.0, 1.0, 2.0}}}}}},
+    Scene["Entities"].PushBack({
+        {"Name", "Backdrop"},
+        {"Components",
+         {{"MaterialOverride", {{"MaterialAssetPath", "engine://materials/checker"}, {"UvScale", {6.0, 4.0}}}},
+          {"Mesh", {{"MeshAssetPath", "engine://primitives/plane"}}},
+          {"Transform", {{"Position", {0.0, 1.0, -1.0}}, {"Rotation", {90.0, 0.0, 0.0}}, {"Scale", {3.0, 1.0, 2.0}}}}}},
     });
     return Scene;
 }
 
 [[nodiscard]] core::Json MaterialSprite(core::Json Update, core::Json Render) {
-    Render["type"] = "Sprite";
-    if (!Render.Contains("blend_mode")) {
-        Render["blend_mode"] = "Additive";
-        Render["emissive_nits"] = 60.0;
+    Render["Type"] = "Sprite";
+    if (!Render.Contains("BlendMode")) {
+        Render["BlendMode"] = "Additive";
+        Render["EmissiveNits"] = 60.0;
     }
     return OneEmitterEffect(
-        {{"rate_per_sec", 2.0}},
-        core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 100.0}}, {{"type", "Size"}, {"m", 1.5}}}),
+        {{"RatePerSec", 2.0}},
+        core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 100.0}}, {{"Type", "Size"}, {"M", 1.5}}}),
         std::move(Update),
         std::move(Render)
     );
@@ -2384,7 +2375,7 @@ namespace {
     if (!Engine.Initialize(Config)) {
         return false;
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     for (i32 Frame = 0; Frame < 40; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
@@ -2430,17 +2421,17 @@ TEST_CASE("Particles: dissolve tears smoke with six-way light and takes all of i
 
     const auto Smoke = [](f64 Dissolved, f64 Opacity) {
         core::Json Update = core::Json::MakeArray({
-            {{"type", "Dissolve"}, {"texture", "engine://particles/textures/noise_perlin.png"}, {"amount", Dissolved}},
-            {{"type", "ColorOverLife"},
-             {"color", {{"gradient", {{0.0, {1.0, 1.0, 1.0, Opacity}}, {1.0, {1.0, 1.0, 1.0, Opacity}}}}}}},
+            {{"Type", "Dissolve"}, {"Texture", "engine://particles/textures/noise_perlin.png"}, {"Amount", Dissolved}},
+            {{"Type", "ColorOverLife"},
+             {"Color", {{"Gradient", {{0.0, {1.0, 1.0, 1.0, Opacity}}, {1.0, {1.0, 1.0, 1.0, Opacity}}}}}}},
         });
         return MaterialSprite(
             std::move(Update),
-            {{"blend_mode", "AlphaBlend"},
-             {"flipbook", {{"columns", 8}, {"rows", 8}}},
-             {"six_way_light",
-              {{"positive_texture", "engine://particles/textures/smoke_billow_8x8_positive.png"},
-               {"negative_texture", "engine://particles/textures/smoke_billow_8x8_negative.png"}}}}
+            {{"BlendMode", "AlphaBlend"},
+             {"Flipbook", {{"Columns", 8}, {"Rows", 8}}},
+             {"SixWayLight",
+              {{"PositiveTexture", "engine://particles/textures/smoke_billow_8x8_positive.png"},
+               {"NegativeTexture", "engine://particles/textures/smoke_billow_8x8_negative.png"}}}}
         );
     };
     render::ImageRgba8 Empty{};
@@ -2474,16 +2465,16 @@ TEST_CASE("Particles: an aligned dissolve mask lies exactly over its sprite", "[
     // So bright that no part of what the mask leaves is near BrightCenter's threshold, where the stage's brighter upper
     // half would decide which pixels count.
     const core::Json Soft = {
-        {"texture", "engine://particles/textures/soft_circle.png"},
-        {"blend_mode", "Additive"},
-        {"emissive_nits", 2000.0},
+        {"Texture", "engine://particles/textures/soft_circle.png"},
+        {"BlendMode", "Additive"},
+        {"EmissiveNits", 2000.0},
     };
     const auto SmallMask = [](bool Aligned) {
         return core::Json::MakeArray({{
-            {"type", "Dissolve"},
-            {"texture", "engine://lights/cookies/flashlight.png"},
-            {"amount", 0.4},
-            {"aligned", Aligned},
+            {"Type", "Dissolve"},
+            {"Texture", "engine://lights/cookies/flashlight.png"},
+            {"Amount", 0.4},
+            {"Aligned", Aligned},
         }});
     };
     render::ImageRgba8 Whole{};
@@ -2514,14 +2505,14 @@ TEST_CASE("Particles: a flying spark leaves no line behind it", "[render][partic
         << plana::core::ToCanonicalJsonText(PreviewStageScene());
     // About 5 pixels a frame across the view. Temporal anti-aliasing remembers a thin line for 16 frames.
     const core::Json Spark = OneEmitterEffect(
-        {{"burst_count", 1}, {"burst_interval_sec", 100.0}},
+        {{"BurstCount", 1}, {"BurstIntervalSec", 100.0}},
         core::Json::MakeArray({
-            {{"type", "Lifetime"}, {"sec", 100.0}},
-            {{"type", "Size"}, {"m", 0.005}},
-            {{"type", "ConeVelocity"}, {"angle_deg", 90.0}, {"inner_angle_deg", 90.0}, {"speed_mps", 3.0}},
+            {{"Type", "Lifetime"}, {"Sec", 100.0}},
+            {{"Type", "Size"}, {"M", 0.005}},
+            {{"Type", "ConeVelocity"}, {"AngleDeg", 90.0}, {"InnerAngleDeg", 90.0}, {"SpeedMps", 3.0}},
         }),
         core::Json::MakeArray(),
-        {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 500.0}, {"velocity_stretch_sec", 0.03}}
+        {{"Type", "Sprite"}, {"BlendMode", "Additive"}, {"EmissiveNits", 500.0}, {"VelocityStretchSec", 0.03}}
     );
     render::ImageRgba8 Image{};
     if (!RenderMaterialEffect(GameRoot.Path, Spark, Image)) {
@@ -2548,15 +2539,15 @@ TEST_CASE(
 
     const auto Dissolve = [](f64 Amount) {
         return core::Json::MakeArray({{
-            {"type", "Dissolve"},
-            {"texture", "engine://particles/textures/noise_perlin.png"},
-            {"amount", Amount},
-            {"edge_width", 0.15},
-            {"edge_color", {1.0, 0.4, 0.05}},
-            {"edge_nits", 3000.0},
+            {"Type", "Dissolve"},
+            {"Texture", "engine://particles/textures/noise_perlin.png"},
+            {"Amount", Amount},
+            {"EdgeWidth", 0.15},
+            {"EdgeColor", {1.0, 0.4, 0.05}},
+            {"EdgeNits", 3000.0},
         }});
     };
-    const core::Json Soft = {{"texture", "engine://particles/textures/soft_circle.png"}};
+    const core::Json Soft = {{"Texture", "engine://particles/textures/soft_circle.png"}};
     render::ImageRgba8 Whole{};
     if (!RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Soft), Whole)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle material test");
@@ -2579,9 +2570,9 @@ TEST_CASE(
 
     const auto Flowing = [](f64 Speed) {
         return core::Json{
-            {"texture", "engine://particles/textures/noise_voronoi.png"},
-            {"uv_scroll", {0.0, Speed}},
-            {"alpha_mask", "engine://particles/textures/soft_circle.png"},
+            {"Texture", "engine://particles/textures/noise_voronoi.png"},
+            {"UvScroll", {0.0, Speed}},
+            {"AlphaMask", "engine://particles/textures/soft_circle.png"},
         };
     };
     render::ImageRgba8 Still{};
@@ -2595,7 +2586,7 @@ TEST_CASE(
     CHECK(BrightPixelCount(Still, 60u, 0u) < BrightPixelCount(Whole, 60u, 0u) * 2u);
 
     core::Json Wobbly = Flowing(0.0);
-    Wobbly["uv_distortion"] = {{"texture", "engine://particles/textures/noise_perlin.png"}, {"strength", 0.2}};
+    Wobbly["UvDistortion"] = {{"Texture", "engine://particles/textures/noise_perlin.png"}, {"Strength", 0.2}};
     render::ImageRgba8 Distorted{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Wobbly), Distorted));
     test::SaveTestImage("particles_uv_distortion_with", Distorted);
@@ -2608,93 +2599,92 @@ TEST_CASE(
     "[render][particles][world]"
 ) {
     const auto WithRender = [](const core::Json& Render) {
-        return OneEmitterEffect({{"rate_per_sec", 4.0}}, core::Json::MakeArray(), core::Json::MakeArray(), Render);
+        return OneEmitterEffect({{"RatePerSec", 4.0}}, core::Json::MakeArray(), core::Json::MakeArray(), Render);
     };
     const particles::ParticleEffectDescription Parsed = ParseValid(WithRender(
-        {{"type", "Sprite"},
-         {"blend_mode", "Distortion"},
-         {"refraction_strength", 0.02},
-         {"texture", "engine://particles/textures/noise_perlin.png"}}
+        {{"Type", "Sprite"},
+         {"BlendMode", "Distortion"},
+         {"RefractionStrength", 0.02},
+         {"Texture", "engine://particles/textures/noise_perlin.png"}}
     ));
     CHECK(Parsed.Emitters.at(0).Render.BlendMode == particles::ParticleBlendMode::Distortion);
     CHECK(Parsed.Emitters.at(0).Render.RefractionStrength == Catch::Approx(0.02f));
 
-    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"blend_mode", "Distortion"}}))
-              .starts_with("emitters[0].render.refraction_strength: is required"));
-    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"blend_mode", "Distortion"}, {"refraction_strength", 0.5}}))
-              .starts_with("emitters[0].render.refraction_strength: expected more than 0 and at most 0.2"));
-    CHECK(ParseError(WithRender({{"type", "Sprite"}, {"refraction_strength", 0.02}}))
-              .starts_with(R"(emitters[0].render.refraction_strength: needs "blend_mode": "Distortion")"));
-    CHECK(ParseError(WithRender({{"type", "Ribbon"}, {"blend_mode", "Distortion"}, {"refraction_strength", 0.02}}))
-              .starts_with("emitters[0].render.blend_mode: Distortion applies to a Sprite only"));
+    CHECK(ParseError(WithRender({{"Type", "Sprite"}, {"BlendMode", "Distortion"}}))
+              .starts_with("Emitters[0].Render.RefractionStrength: is required"));
+    CHECK(ParseError(WithRender({{"Type", "Sprite"}, {"BlendMode", "Distortion"}, {"RefractionStrength", 0.5}}))
+              .starts_with("Emitters[0].Render.RefractionStrength: expected more than 0 and at most 0.2"));
+    CHECK(ParseError(WithRender({{"Type", "Sprite"}, {"RefractionStrength", 0.02}}))
+              .starts_with(R"(Emitters[0].Render.RefractionStrength: needs "BlendMode": "Distortion")"));
+    CHECK(ParseError(WithRender({{"Type", "Ribbon"}, {"BlendMode", "Distortion"}, {"RefractionStrength", 0.02}}))
+              .starts_with("Emitters[0].Render.BlendMode: Distortion applies to a Sprite only"));
     CHECK(ParseError(
               WithRender(
-                  {{"type", "Sprite"}, {"blend_mode", "Distortion"}, {"lighting", "Lit"}, {"refraction_strength", 0.02}}
+                  {{"Type", "Sprite"}, {"BlendMode", "Distortion"}, {"Lighting", "Lit"}, {"RefractionStrength", 0.02}}
               )
     )
-              .starts_with("emitters[0].render.lighting: a Distortion sprite bends the view behind it"));
+              .starts_with("Emitters[0].Render.Lighting: a Distortion sprite bends the view behind it"));
 }
 
 namespace {
 
 [[nodiscard]] core::Json SmokeSceneLitFromTheRight() {
     return {
-        {"schema_version", 5},
-        {"scene_name", "particle_material"},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"SceneName", "particle_material"},
+        {"Entities",
          core::Json::MakeArray({
-             {{"name", "PreviewCamera"},
-              {"components",
+             {{"Name", "PreviewCamera"},
+              {"Components",
                {{"Camera", core::Json::MakeObject()},
-                {"Exposure", {{"ev100", 5.5}}},
-                {"Projection", {{"fov_y_deg", 24.0}}},
-                {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
-             {{"name", "Sun"},
-              {"components",
-               {{"DirectionalLight", {{"illuminance_lux", 400.0}}},
-                {"Environment", {{"sky_luminance_nits", 1.0}}},
-                {"Transform", {{"rotation", {0.0, 90.0, 0.0}}}}}}},
-             {{"name", "Effect"},
-              {"components",
-               {{"ParticleEffect", {{"effect_path", "game://particles/material.particle.json"}}},
-                {"Transform", {{"position", {0.0, 1.0, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}}},
+                {"Exposure", {{"Ev100", 5.5}}},
+                {"Projection", {{"FovYDeg", 24.0}}},
+                {"Transform", {{"Position", {0.0, 1.0, 3.0}}}}}}},
+             {{"Name", "Sun"},
+              {"Components",
+               {{"DirectionalLight", {{"IlluminanceLux", 400.0}}},
+                {"Environment", {{"SkyLuminanceNits", 1.0}}},
+                {"Transform", {{"Rotation", {0.0, 90.0, 0.0}}}}}}},
+             {{"Name", "Effect"},
+              {"Components",
+               {{"ParticleEffect", {{"EffectPath", "game://particles/material.particle.json"}}},
+                {"Transform", {{"Position", {0.0, 1.0, 0.0}}, {"Rotation", {90.0, 0.0, 0.0}}}}}}},
          })},
     };
 }
 
 [[nodiscard]] core::Json SmokeSceneWithLampOnTheRightHalf() {
     core::Json Scene = SmokeSceneLitFromTheRight();
-    Scene["entities"][1] = {
-        {"name", "Lamp"},
-        {"components",
+    Scene["Entities"][1] = {
+        {"Name", "Lamp"},
+        {"Components",
          {{"Environment",
-           {{"ground_color", {0.0, 0.0, 0.0}},
-            {"sky_horizon_color", {0.0, 0.0, 0.0}},
-            {"sky_zenith_color", {0.0, 0.0, 0.0}}}},
-          {"SpotLight",
-           {{"inner_cone_deg", 17.5}, {"intensity_lm", 20000.0}, {"outer_cone_deg", 18.4}, {"range_m", 8.0}}},
-          {"Transform", {{"position", {1.0, 1.0, 3.0}}}}}}
+           {{"GroundColor", {0.0, 0.0, 0.0}},
+            {"SkyHorizonColor", {0.0, 0.0, 0.0}},
+            {"SkyZenithColor", {0.0, 0.0, 0.0}}}},
+          {"SpotLight", {{"InnerConeDeg", 17.5}, {"IntensityLm", 20000.0}, {"OuterConeDeg", 18.4}, {"RangeM", 8.0}}},
+          {"Transform", {{"Position", {1.0, 1.0, 3.0}}}}}}
     };
     return Scene;
 }
 
 [[nodiscard]] core::Json SmokePuffs(f64 Alpha, f64 SelfShadow) {
     return OneEmitterEffect(
-        {{"rate_per_sec", 40.0}},
+        {{"RatePerSec", 40.0}},
         core::Json::MakeArray({
-            {{"type", "Lifetime"}, {"sec", 1.5}},
-            {{"type", "Size"}, {"m", 1.5}},
-            {{"type", "SpawnSphere"}, {"radius_m", 0.4}},
-            {{"type", "Color"}, {"color", {0.8, 0.8, 0.8, Alpha}}},
+            {{"Type", "Lifetime"}, {"Sec", 1.5}},
+            {{"Type", "Size"}, {"M", 1.5}},
+            {{"Type", "SpawnSphere"}, {"RadiusM", 0.4}},
+            {{"Type", "Color"}, {"Color", {0.8, 0.8, 0.8, Alpha}}},
         }),
         core::Json::MakeArray(),
-        {{"type", "Sprite"},
-         {"flipbook",
-          {{"columns", 8}, {"rows", 8}, {"motion_texture", "engine://particles/textures/smoke_billow_8x8_motion.png"}}},
-         {"six_way_light",
-          {{"positive_texture", "engine://particles/textures/smoke_billow_8x8_positive.png"},
-           {"negative_texture", "engine://particles/textures/smoke_billow_8x8_negative.png"},
-           {"self_shadow", SelfShadow}}}}
+        {{"Type", "Sprite"},
+         {"Flipbook",
+          {{"Columns", 8}, {"Rows", 8}, {"MotionTexture", "engine://particles/textures/smoke_billow_8x8_motion.png"}}},
+         {"SixWayLight",
+          {{"PositiveTexture", "engine://particles/textures/smoke_billow_8x8_positive.png"},
+           {"NegativeTexture", "engine://particles/textures/smoke_billow_8x8_negative.png"},
+           {"SelfShadow", SelfShadow}}}}
     );
 }
 
@@ -2742,7 +2732,7 @@ TEST_CASE("Particles: six-way lit smoke is bright toward the light and shades it
     CHECK(ThinMean < UnshadedMean * 0.8);
 
     core::Json CrossFaded = SmokePuffs(1.0, 1.0);
-    CrossFaded["emitters"][0]["render"]["flipbook"] = {{"columns", 8}, {"rows", 8}};
+    CrossFaded["Emitters"][0]["Render"]["Flipbook"] = {{"Columns", 8}, {"Rows", 8}};
     render::ImageRgba8 Faded{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, CrossFaded, Faded));
     UNSCOPED_INFO("motion difference " << test::MeanAbsoluteDifference(Shaded, Faded));
@@ -2759,13 +2749,13 @@ TEST_CASE("Particles: six-way lit smoke is shaded by the effect's other emitters
 
     const auto OnePuffPerEmitter = [](bool ShadesEffect) {
         core::Json Effect = SmokePuffs(1.0, 1.0);
-        Effect["emitters"][0]["render"]["six_way_light"]["shades_effect"] = ShadesEffect;
+        Effect["Emitters"][0]["Render"]["SixWayLight"]["ShadesEffect"] = ShadesEffect;
         // The view is taken after 40 frames, when each emitter has made one puff.
-        Effect["emitters"][0]["spawn"]["rate_per_sec"] = 2.5;
-        const core::Json Puff = Effect["emitters"][0];
+        Effect["Emitters"][0]["Spawn"]["RatePerSec"] = 2.5;
+        const core::Json Puff = Effect["Emitters"][0];
         for (u32 Index = 1; Index < 12u; ++Index) {
-            Effect["emitters"].PushBack(Puff);
-            Effect["emitters"][Index]["name"] = "puff_" + std::to_string(Index);
+            Effect["Emitters"].PushBack(Puff);
+            Effect["Emitters"][Index]["Name"] = "puff_" + std::to_string(Index);
         }
         return Effect;
     };
@@ -2792,7 +2782,7 @@ TEST_CASE("Particles: the edge of a lamp crosses a six-way lit puff", "[render][
         << plana::core::ToCanonicalJsonText(SmokeSceneWithLampOnTheRightHalf());
 
     core::Json Puffs = SmokePuffs(0.3, 0.0);
-    Puffs["emitters"][0]["init"][2]["radius_m"] = 0.01;
+    Puffs["Emitters"][0]["Init"][2]["RadiusM"] = 0.01;
     render::ImageRgba8 Image{};
     if (!RenderMaterialEffect(GameRoot.Path, Puffs, Image)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping six-way light edge test");
@@ -2815,21 +2805,21 @@ TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no l
             << plana::core::ToCanonicalJsonText(Scene);
     };
     const core::Json Haze = {
-        {"blend_mode", "Distortion"},
-        {"refraction_strength", 0.03},
-        {"texture", "engine://particles/textures/noise_perlin.png"},
-        {"alpha_mask", "engine://particles/textures/soft_circle.png"},
+        {"BlendMode", "Distortion"},
+        {"RefractionStrength", 0.03},
+        {"Texture", "engine://particles/textures/noise_perlin.png"},
+        {"AlphaMask", "engine://particles/textures/soft_circle.png"},
     };
     const core::Json Nothing = {
-        {"blend_mode", "Distortion"},
-        {"refraction_strength", 0.03},
-        {"texture", "engine://particles/textures/noise_perlin.png"},
+        {"BlendMode", "Distortion"},
+        {"RefractionStrength", 0.03},
+        {"Texture", "engine://particles/textures/noise_perlin.png"},
     };
 
     WriteScene(PreviewStageSceneWithBackdrop());
     render::ImageRgba8 Plain{};
     core::Json Hidden = MaterialSprite(core::Json::MakeArray(), Nothing);
-    Hidden["emitters"][0]["init"].PushBack({{"type", "Color"}, {"color", {1.0, 1.0, 1.0, 0.0}}});
+    Hidden["Emitters"][0]["Init"].PushBack({{"Type", "Color"}, {"Color", {1.0, 1.0, 1.0, 0.0}}});
     if (!RenderMaterialEffect(GameRoot.Path, Hidden, Plain)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle refraction test");
     }
@@ -2910,35 +2900,35 @@ TEST_CASE("Particles: living particles stay when new emitters need more room", "
 
 TEST_CASE("Particles: a hollow cone, an emission texture and a light read their values", "[render][particles][world]") {
     const auto WithInitializersAndRender = [](const core::Json& Module, const core::Json& Render) {
-        return OneEmitterEffect({{"burst_count", 1}}, core::Json::MakeArray({Module}), core::Json::MakeArray(), Render);
+        return OneEmitterEffect({{"BurstCount", 1}}, core::Json::MakeArray({Module}), core::Json::MakeArray(), Render);
     };
     const core::Json Ring = {
-        {"type", "ConeVelocity"},
-        {"angle_deg", 90.0},
-        {"inner_angle_deg", 80.0},
-        {"speed_mps", 4.0},
+        {"Type", "ConeVelocity"},
+        {"AngleDeg", 90.0},
+        {"InnerAngleDeg", 80.0},
+        {"SpeedMps", 4.0},
     };
     const core::Json Fireball = {
-        {"type", "Sprite"},
-        {"texture", "engine://particles/textures/smoke_puff_4x4.png"},
-        {"emission_texture", "engine://particles/textures/explosion_4x4.png"},
+        {"Type", "Sprite"},
+        {"Texture", "engine://particles/textures/smoke_puff_4x4.png"},
+        {"EmissionTexture", "engine://particles/textures/explosion_4x4.png"},
     };
     const particles::ParticleEffectDescription Parsed = ParseValid(WithInitializersAndRender(Ring, Fireball));
     CHECK(Parsed.Emitters[0].ConeVelocity.InnerAngleDeg.Value == Catch::Approx(80.0f));
     CHECK(Parsed.Emitters[0].Render.EmissionTexture.GetPath() == "engine://particles/textures/explosion_4x4.png");
 
     core::Json NoTexture = Fireball;
-    NoTexture.Erase("texture");
+    NoTexture.Erase("Texture");
     CHECK(ParseError(WithInitializersAndRender(Ring, NoTexture))
-              .starts_with(R"(emitters[0].render.emission_texture: needs a "texture")"));
+              .starts_with(R"(Emitters[0].Render.EmissionTexture: needs a "Texture")"));
 
-    const core::Json Lifetime = {{"type", "Lifetime"}, {"sec", 0.5}};
-    const core::Json Light = {{"type", "Light"}, {"intensity_lm", 5000.0}, {"range_m", 12.0}};
+    const core::Json Lifetime = {{"Type", "Lifetime"}, {"Sec", 0.5}};
+    const core::Json Light = {{"Type", "Light"}, {"IntensityLm", 5000.0}, {"RangeM", 12.0}};
     const particles::ParticleEffectDescription Lit = ParseValid(WithInitializersAndRender(Lifetime, Light));
     CHECK(Lit.Emitters[0].Render.IntensityLm == Catch::Approx(5000.0f));
     CHECK(Lit.Emitters[0].Render.RangeM == Catch::Approx(12.0f));
     CHECK_FALSE(Lit.Emitters[0].Render.CastShadows);
-    CHECK(ParseError(WithInitializersAndRender(Ring, Light)).starts_with("emitters[0].init[0]"));
+    CHECK(ParseError(WithInitializersAndRender(Ring, Light)).starts_with("Emitters[0].Init[0]"));
 }
 
 TEST_CASE("Particles: a hollow cone leaves its middle empty", "[render][particles][gpu]") {
@@ -2984,16 +2974,16 @@ TEST_CASE(
         << plana::core::ToCanonicalJsonText(PreviewStageScene());
 
     const core::Json Glowing = {
-        {"blend_mode", "Additive"},
-        {"texture", "engine://particles/textures/soft_circle.png"},
-        {"emissive_nits", 3000.0},
+        {"BlendMode", "Additive"},
+        {"Texture", "engine://particles/textures/soft_circle.png"},
+        {"EmissiveNits", 3000.0},
     };
     render::ImageRgba8 AllGlows{};
     if (!RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Glowing), AllGlows)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle emission test");
     }
     core::Json RingGlowing = Glowing;
-    RingGlowing["emission_texture"] = "engine://particles/textures/ring.png";
+    RingGlowing["EmissionTexture"] = "engine://particles/textures/ring.png";
     render::ImageRgba8 RingGlows{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), RingGlowing), RingGlows));
     test::SaveTestImage("particles_emission_without", AllGlows);
@@ -3006,13 +2996,13 @@ TEST_CASE(
 
     const auto Lamp = [](f64 IntensityLm) {
         return OneEmitterEffect(
-            {{"rate_per_sec", 2.0}},
+            {{"RatePerSec", 2.0}},
             core::Json::MakeArray({
-                {{"type", "Lifetime"}, {"sec", 1000.0}},
-                {{"type", "Color"}, {"color", {1.0, 0.4, 0.1, 1.0}}},
+                {{"Type", "Lifetime"}, {"Sec", 1000.0}},
+                {{"Type", "Color"}, {"Color", {1.0, 0.4, 0.1, 1.0}}},
             }),
             core::Json::MakeArray(),
-            {{"type", "Light"}, {"intensity_lm", IntensityLm}, {"range_m", 10.0}}
+            {{"Type", "Light"}, {"IntensityLm", IntensityLm}, {"RangeM", 10.0}}
         );
     };
     render::ImageRgba8 Dark{};

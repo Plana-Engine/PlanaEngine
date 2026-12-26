@@ -254,14 +254,14 @@ void JobSystem::WaitIdle() {
 
 Json JobSystem::Inspect() const {
     return Json{
-        {"subsystem", "plana::core::JobSystem"},
-        {"initialized", Initialized.load(std::memory_order_acquire)},
-        {"worker_count", WorkerCount.load(std::memory_order_relaxed)},
-        {"queued_jobs", QueuedJobs.load(std::memory_order_relaxed)},
-        {"in_flight_jobs", InFlightJobs.load(std::memory_order_relaxed)},
-        {"total_dispatched", TotalDispatched.load(std::memory_order_relaxed)},
-        {"total_completed", TotalCompleted.load(std::memory_order_relaxed)},
-        {"total_stolen", TotalStolen.load(std::memory_order_relaxed)},
+        {"Subsystem", "plana::core::JobSystem"},
+        {"Initialized", Initialized.load(std::memory_order_acquire)},
+        {"WorkerCount", WorkerCount.load(std::memory_order_relaxed)},
+        {"QueuedJobs", QueuedJobs.load(std::memory_order_relaxed)},
+        {"InFlightJobs", InFlightJobs.load(std::memory_order_relaxed)},
+        {"TotalDispatched", TotalDispatched.load(std::memory_order_relaxed)},
+        {"TotalCompleted", TotalCompleted.load(std::memory_order_relaxed)},
+        {"TotalStolen", TotalStolen.load(std::memory_order_relaxed)},
     };
 }
 

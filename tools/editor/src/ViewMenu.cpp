@@ -69,7 +69,7 @@ const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& E
 void PatchTuning(agent::EditorCommandRegistry& Commands, std::string_view Domain, core::Json Patch) {
     const core::Result<core::Json> Patched = Commands.Invoke(
         "tuning_patch",
-        {{"domain", std::string(Domain)}, {"patch", std::move(Patch)}},
+        {{"Domain", std::string(Domain)}, {"Patch", std::move(Patch)}},
         agent::EditSource::Human()
     );
     if (!Patched) {
@@ -91,7 +91,7 @@ void EditRender(
 }
 
 const core::FieldDescriptor* FindVisualizationField() {
-    return render_extract::RenderTuningParams::DescribeType().FindField("visualization_mode");
+    return render_extract::RenderTuningParams::DescribeType().FindField("VisualizationMode");
 }
 
 const char* ModeName(VisualizationMode Mode) {
@@ -215,7 +215,7 @@ std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
 
 void ShowDefaultEditorGuides(runtime::Runtime& Engine) {
     const core::Result<core::Json> Patched =
-        Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}, {"cameras", true}});
+        Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"PlayerStarts", true}, {"Cameras", true}});
     if (!Patched) {
         PLANA_LOG_ERROR("Editor guides not shown: {}", Patched.error().Message);
     }

@@ -1,77 +1,77 @@
 {
-  "schema_version": 5,
-  "scene_name": "props",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "props",
+  "Entities": [
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "GroundPlane",
-      "components": {
+      "Name": "GroundPlane",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/grid",
-          "tint_color": [0.76, 0.8, 0.86, 1.0],
-          "uv_scale": [4.0, 4.0]
+          "MaterialAssetPath": "engine://materials/grid",
+          "TintColor": [0.76, 0.8, 0.86, 1.0],
+          "UvScale": [4.0, 4.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         },
         "Transform": {
-          "scale": [24.0, 1.0, 24.0]
+          "Scale": [24.0, 1.0, 24.0]
         }
       }
     },
     {
-      "name": "CenterBox",
-      "components": {
+      "Name": "CenterBox",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "tint_color": [0.95, 0.42, 0.32, 1.0]
+          "MaterialAssetPath": "engine://materials/checker",
+          "TintColor": [0.95, 0.42, 0.32, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Tag": {
-          "tag": "Prop"
+          "Tag": "Prop"
         },
         "Transform": {
-          "position": [1.5, 0.65, 0.0],
-          "scale": [1.3, 1.3, 1.3]
+          "Position": [1.5, 0.65, 0.0],
+          "Scale": [1.3, 1.3, 1.3]
         }
       }
     },
     {
-      "name": "HeroSphere",
-      "components": {
+      "Name": "HeroSphere",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "tint_color": [0.28, 0.72, 0.96, 1.0],
-          "uv_scale": [2.0, 1.0]
+          "MaterialAssetPath": "engine://materials/checker",
+          "TintColor": [0.28, 0.72, 0.96, 1.0],
+          "UvScale": [2.0, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/sphere"
+          "MeshAssetPath": "engine://primitives/sphere"
         },
         "Tag": {
-          "tag": "Prop"
+          "Tag": "Prop"
         },
         "Transform": {
-          "position": [-1.5, 0.75, 0.0],
-          "scale": [1.5, 1.5, 1.5]
+          "Position": [-1.5, 0.75, 0.0],
+          "Scale": [1.5, 1.5, 1.5]
         }
       }
     }

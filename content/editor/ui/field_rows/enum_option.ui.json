@@ -1,46 +1,46 @@
 {
-  "schema_version": 5,
-  "screen": "editor_field_enum_option",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_field_enum_option",
+  "Entities": [
     {
-      "name": "option",
-      "components": {
+      "Name": "option",
+      "Components": {
         "Button": {
-          "style": "editor_menu_item"
+          "Style": "editor_menu_item"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [3, 3, 3, 3],
-          "flex_shrink_factor": 0,
-          "height": "22px",
-          "margin_left": "4px",
-          "margin_right": "4px",
-          "padding_left": "6px",
-          "padding_right": "6px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [3, 3, 3, 3],
+          "FlexShrinkFactor": 0,
+          "Height": "22px",
+          "Margin.Left": "4px",
+          "Margin.Right": "4px",
+          "Padding.Left": "6px",
+          "Padding.Right": "6px"
         },
         "Panel": {
-          "style": "row"
+          "Style": "row"
         }
       }
     },
     {
-      "name": "option_text",
-      "components": {
+      "Name": "option_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "option"
+          "Parent": "option"
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item",
-              "to": "Text.args.text"
+              "From": "item",
+              "To": "Text.Args.text"
             }
           ]
         }

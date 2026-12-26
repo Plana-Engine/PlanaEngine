@@ -187,7 +187,7 @@ public:
 
     [[nodiscard]] bool StepUntilCooked(u64 Count) {
         return StepUntil([&] {
-                   return Engine.Inspect()["hot_reload"]["asset_cooking"]["cooked"] == core::Json(Count);
+                   return Engine.Inspect()["HotReload"]["AssetCooking"]["Cooked"] == core::Json(Count);
                }) &&
             Engine.StepFrame();
     }
@@ -250,13 +250,13 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     // A file the cooker refuses keeps the old asset, and a later good one is taken.
     RecookSession::WriteBytes(Session.Game.Path / "materials" / "paint.tga", std::vector<u8>{1, 2, 3});
     const auto Failed = [&] {
-        return core::Json(test::ValueOf(Session.Engine.InspectEngineState("hot_reload"))["failed"]);
+        return core::Json(test::ValueOf(Session.Engine.InspectEngineState("hot_reload"))["Failed"]);
     };
     REQUIRE(Session.StepUntil([&] {
         return !Failed().IsEmpty();
     }));
-    CHECK(Failed()[0]["path"] == core::Json("game://materials/paint.tga"));
-    CHECK(core::ToCompactJsonText(Failed()[0]["error"]).contains("unknown image type"));
+    CHECK(Failed()[0]["Path"] == core::Json("game://materials/paint.tga"));
+    CHECK(core::ToCompactJsonText(Failed()[0]["Error"]).contains("unknown image type"));
     CHECK(TopRed() == 90);
     Session.WritePaint(4, 30);
     REQUIRE(Session.StepUntil([&] {
@@ -264,7 +264,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     }));
 
     // The file beside the image that says what it holds is part of its cook.
-    std::ofstream(Session.Game.Path / "materials" / "paint.tga.cook.json") << R"({"unrelated_channels": true})";
+    std::ofstream(Session.Game.Path / "materials" / "paint.tga.cook.json") << R"({"UnrelatedChannels": true})";
     REQUIRE(Session.StepUntil([&] {
         const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
         const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
@@ -289,7 +289,7 @@ TEST_CASE("Humanoid bones named beside a model reach the running game", "[runtim
     REQUIRE(Session.StepUntilCooked(1u));
     CHECK(LeftToes() == "ball_l");
 
-    std::ofstream(Models / "dummy.glb.cook.json") << R"({"humanoid_bones": {"leftToes": "ball_leaf_l"}})";
+    std::ofstream(Models / "dummy.glb.cook.json") << R"({"HumanoidBones": {"leftToes": "ball_leaf_l"}})";
     CHECK(Session.StepUntil([&] {
         return LeftToes() == "ball_leaf_l";
     }));
@@ -309,9 +309,9 @@ TEST_CASE("A changed engine texture is cooked and swapped while the engine runs"
     std::filesystem::copy_file(test::GetContentDirectory() / Source, Content.Path / Source);
     std::ofstream(Content.Path / "cooked" / "asset_manifest.json") << core::ToCompactJsonText(
         core::Json{
-            {"schema_version", asset::AssetManifestSchemaVersion},
-            {"assets", core::Json::MakeObject()},
-            {"models", core::Json::MakeObject()},
+            {"SchemaVersion", asset::AssetManifestSchemaVersion},
+            {"Assets", core::Json::MakeObject()},
+            {"Models", core::Json::MakeObject()},
         }
     );
     const test::ScopedConsoleSilence ConsoleSilence;
@@ -343,16 +343,16 @@ TEST_CASE("A sound changed while the game runs plays its new version", "[runtime
     RecookSession Session(runtime::GraphicsMode::Disabled);
     REQUIRE(Session.Started);
     std::ofstream(Session.Game.Path / "sounds" / "beep.soundcue.json")
-        << R"({"schema_version": 1, "sounds": ["game://sounds/beep.wav"]})";
+        << R"({"SchemaVersion": 1, "Sounds": ["game://sounds/beep.wav"]})";
     const asset::AssetManager& Assets = Session.Engine.GetAssetManager();
     const auto PlayedFrames = [&] {
         Session.Engine.GetWorld().SendRequest(
             world::SoundPlayRequest{.Cue = core::SoundCuePath("game://sounds/beep.soundcue.json"), .Spatial = false}
         );
         REQUIRE(Session.Engine.StepFrame());
-        const core::Json Streams = Session.Engine.GetAudioEngine().Inspect()["streams"];
+        const core::Json Streams = Session.Engine.GetAudioEngine().Inspect()["Streams"];
         REQUIRE_FALSE(Streams.IsEmpty());
-        return test::ValueOf(Streams[Streams.Size() - 1u]["length_frames"].AsU64());
+        return test::ValueOf(Streams[Streams.Size() - 1u]["LengthFrames"].AsU64());
     };
 
     Session.WriteSound(0.5f);
@@ -401,8 +401,8 @@ TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu
     }));
     CHECK(Cache.ResolveTexture(Assets, PaintKey, true) != OldTexture);
     const core::Json After = Cache.Inspect();
-    CHECK(After["cached_textures"] == Before["cached_textures"]);
-    CHECK(After["cached_meshes"] == Before["cached_meshes"]);
+    CHECK(After["CachedTextures"] == Before["CachedTextures"]);
+    CHECK(After["CachedMeshes"] == Before["CachedMeshes"]);
     CHECK(Engine.StepFrames(3) == 3);
 }
 

@@ -1,113 +1,113 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "material",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "material",
+  "Entities": [
     {
-      "name": "UnitPlain",
-      "components": {
+      "Name": "UnitPlain",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/unit_plain.prefab.json"
+          "Path": "game://prefabs/material_showcase/unit_plain.prefab.json"
         },
         "Transform": {
-          "position": [-8, 0, 0]
+          "Position": [-8, 0, 0]
         }
       }
     },
     {
-      "name": "UnitWet",
-      "components": {
+      "Name": "UnitWet",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/unit_wet.prefab.json"
+          "Path": "game://prefabs/material_showcase/unit_wet.prefab.json"
         },
         "Transform": {
-          "position": [-4, 0, 0]
+          "Position": [-4, 0, 0]
         }
       }
     },
     {
-      "name": "UnitDirty",
-      "components": {
+      "Name": "UnitDirty",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/unit_dirty.prefab.json"
+          "Path": "game://prefabs/material_showcase/unit_dirty.prefab.json"
         },
         "Transform": {
-          "position": [0, 0, 0]
+          "Position": [0, 0, 0]
         }
       }
     },
     {
-      "name": "UnitWorn",
-      "components": {
+      "Name": "UnitWorn",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/unit_worn.prefab.json"
+          "Path": "game://prefabs/material_showcase/unit_worn.prefab.json"
         },
         "Transform": {
-          "position": [4, 0, 0]
+          "Position": [4, 0, 0]
         }
       }
     },
     {
-      "name": "UnitPainted",
-      "components": {
+      "Name": "UnitPainted",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/unit_painted.prefab.json"
+          "Path": "game://prefabs/material_showcase/unit_painted.prefab.json"
         },
         "Transform": {
-          "position": [8, 0, 0]
+          "Position": [8, 0, 0]
         }
       }
     },
     {
-      "name": "RowEnd",
-      "components": {
+      "Name": "RowEnd",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/row_end.prefab.json"
+          "Path": "game://prefabs/material_showcase/row_end.prefab.json"
         },
         "Transform": {
-          "position": [8, 0, 0]
+          "Position": [8, 0, 0]
         }
       }
     },
     {
-      "name": "Yard",
-      "components": {
+      "Name": "Yard",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/material_showcase/yard.prefab.json"
+          "Path": "game://prefabs/material_showcase/yard.prefab.json"
         }
       }
     },
     {
-      "name": "BounceLight",
-      "components": {
+      "Name": "BounceLight",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/bounce_light.prefab.json"
+          "Path": "game://prefabs/material_showcase/bounce_light.prefab.json"
         },
         "Transform": {
-          "position": [0.25, 4.0, 2.5]
+          "Position": [0.25, 4.0, 2.5]
         }
       }
     },
     {
-      "name": "Evening",
-      "components": {
+      "Name": "Evening",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/evening.prefab.json"
+          "Path": "game://prefabs/material_showcase/evening.prefab.json"
         },
         "Transform": {
-          "rotation": [-15, 68, 0]
+          "Rotation": [-15, 68, 0]
         }
       }
     },
     {
-      "name": "UnitCamera",
-      "components": {
+      "Name": "UnitCamera",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/material_showcase/unit_camera.prefab.json"
+          "Path": "game://prefabs/material_showcase/unit_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.25, 2.0, 19.5]
+          "Position": [0.25, 2.0, 19.5]
         }
       }
     }

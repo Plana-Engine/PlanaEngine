@@ -76,13 +76,13 @@ void AnswerEcho(const plana::core::Json& Id, const std::string& Text) {
     Update(
         plana::test::ParseJsonText(
             R"({"sessionUpdate":"tool_call","toolCallId":"call_1","title":"mcp__plana__world_query","kind":"other",)"
-            R"("status":"pending","rawInput":{"include_components":false}})"
+            R"("status":"pending","rawInput":{"IncludeComponents":false}})"
         )
     );
     Update(
         plana::test::ParseJsonText(
             R"({"sessionUpdate":"tool_call_update","toolCallId":"call_1","status":"completed",)"
-            R"("content":[{"type":"content","content":{"type":"text","text":"{\"entity_count\": 3}"}}]})"
+            R"("content":[{"type":"content","content":{"type":"text","text":"{\"EntityCount\": 3}"}}]})"
         )
     );
     Respond(Id, {{"stopReason", "end_turn"}});

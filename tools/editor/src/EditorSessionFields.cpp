@@ -25,7 +25,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         if (Row->Particle.has_value()) {
             PatchEffect(ParticlePanel::MakeRemoval(*Row->Particle));
         } else if (Row->Entity.has_value()) {
-            const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
+            const core::Json Params{{"Uuid", Row->Entity->ToString()}, {"RemoveComponents", {Row->Owner}}};
             if (Editor.InvokeAsPerson("entity_patch", Params)) {
                 Editor.StatusBanner = Editor.Translate("editor.status.removed", {{"name", Row->Owner}});
             }
@@ -88,7 +88,7 @@ void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::
     switch (Row.OwnerKind) {
         case FieldOwnerKind::Component:
             if (Row.Entity.has_value()) {
-                Changed[Row.Field->JsonKey] = std::move(Shown);
+                Changed[Row.Field->Name] = std::move(Shown);
                 Editor.EditComponent(*Row.Entity, Row.Owner, std::move(Changed));
             }
             return;
@@ -96,8 +96,8 @@ void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::
             Editor.EditTuning(Row.Owner, Row.Path, std::move(Shown));
             return;
         case FieldOwnerKind::Material:
-            Changed[Row.Field->JsonKey] = std::move(Shown);
-            Editor.RunAsPerson("material_patch", {{"path", Row.Owner}, {"fields", std::move(Changed)}});
+            Changed[Row.Field->Name] = std::move(Shown);
+            Editor.RunAsPerson("material_patch", {{"Path", Row.Owner}, {"Fields", std::move(Changed)}});
             return;
         case FieldOwnerKind::Particle:
             PatchEffect(ParticlePanel::MakeEdit(Row, std::move(Shown)));
@@ -180,11 +180,11 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             return;
         case FieldOwnerKind::Material:
             if (Row.Button == FieldButton::Reset) {
-                Editor.RunAsPerson("material_reset", {{"path", Row.Owner}});
+                Editor.RunAsPerson("material_reset", {{"Path", Row.Owner}});
             } else if (
-                const core::Result<core::Json> Saved = Editor.InvokeAsPerson("material_save", {{"path", Row.Owner}})
+                const core::Result<core::Json> Saved = Editor.InvokeAsPerson("material_save", {{"Path", Row.Owner}})
             ) {
-                Editor.StatusBanner = Editor.Translate("editor.status.saved", {{"name", Saved->StringOr("file")}});
+                Editor.StatusBanner = Editor.Translate("editor.status.saved", {{"name", Saved->StringOr("File")}});
             }
             return;
         case FieldOwnerKind::Particle:

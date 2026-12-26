@@ -137,11 +137,11 @@ if(PLANA_GAME_MODULE_DLL)
         plana::runtime
         plana::gameplay
     )
-    foreach(PLANA_GP_KEY IN ITEMS module_target module_header module_class)
+    foreach(PLANA_GP_KEY IN ITEMS ModuleTarget ModuleHeader ModuleClass)
         get_property(PLANA_GP_${PLANA_GP_KEY} GLOBAL PROPERTY PLANA_GAME_PROJECT_horror_sample_${PLANA_GP_KEY})
     endforeach()
     plana_add_game_library(plana_game_library_tests_game plana_game_library_tests
-        ${PLANA_GP_module_target} "${PLANA_GP_module_header}" "${PLANA_GP_module_class}")
+        ${PLANA_GP_ModuleTarget} "${PLANA_GP_ModuleHeader}" "${PLANA_GP_ModuleClass}")
     target_compile_definitions(plana_game_library_tests PRIVATE
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
         PLANA_TEST_GAME_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content"

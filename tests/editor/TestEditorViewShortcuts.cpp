@@ -125,7 +125,7 @@ TEST_CASE("plana::editor F6 hides the debug drawing and brings the same one back
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor view key test");
     }
-    REQUIRE(Test.Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"physics_colliders", true}}));
+    REQUIRE(Test.Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"PhysicsColliders", true}}));
     REQUIRE(Test.GetDebugDraw().Cameras);
     REQUIRE_FALSE(Test.GetDebugDraw().HumanoidSkeleton);
 

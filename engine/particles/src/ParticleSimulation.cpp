@@ -140,19 +140,19 @@ void AppendSpawns(const ParticleEffectInstance& Instance, std::vector<ParticleSp
     core::Json Emitters = core::Json::MakeArray();
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
         Emitters.PushBack({
-            {"name", Instance.Emitters[Index].Name},
-            {"live_particles", Instance.States[Index].LiveParticles},
-            {"spawned_total", Instance.States[Index].SpawnedTotal},
+            {"Name", Instance.Emitters[Index].Name},
+            {"LiveParticles", Instance.States[Index].LiveParticles},
+            {"SpawnedTotal", Instance.States[Index].SpawnedTotal},
         });
     }
     return core::Json{
-        {"entity_uuid", Instance.Id.ToString()},
-        {"effect_path", Instance.EffectPath.GetPath()},
-        {"detached", Instance.Detached},
-        {"live_particles", Instance.GetLiveParticleCount()},
-        {"spawned_total", Instance.GetSpawnedTotal()},
-        {"age_sec", Instance.AgeSec},
-        {"emitters", std::move(Emitters)},
+        {"EntityUuid", Instance.Id.ToString()},
+        {"EffectPath", Instance.EffectPath.GetPath()},
+        {"Detached", Instance.Detached},
+        {"LiveParticles", Instance.GetLiveParticleCount()},
+        {"SpawnedTotal", Instance.GetSpawnedTotal()},
+        {"AgeSec", Instance.AgeSec},
+        {"Emitters", std::move(Emitters)},
     };
 }
 
@@ -288,7 +288,7 @@ void ParticleSimulation::Step(
         }
         if (OverfullEffects.insert(Effect->Path).second) {
             PLANA_LOG_WARN(
-                "{}: more than max_instances {} Once or Repeat effects at a time; the oldest end early",
+                "{}: more than MaxInstances {} Once or Repeat effects at a time; the oldest end early",
                 Effect->Path,
                 Effect->MaxInstances
             );
@@ -390,10 +390,10 @@ core::Json ParticleSimulation::Inspect(const ParticleInstances& Instances) const
         FrameDeltaSec += Step.DeltaSec;
     }
     return core::Json{
-        {"live_particles", Instances.GetLiveParticleCount()},
-        {"frame_delta_sec", FrameDeltaSec},
-        {"instances", std::move(Playing)},
-        {"effects", Effects.Inspect()},
+        {"LiveParticles", Instances.GetLiveParticleCount()},
+        {"FrameDeltaSec", FrameDeltaSec},
+        {"Instances", std::move(Playing)},
+        {"Effects", Effects.Inspect()},
     };
 }
 

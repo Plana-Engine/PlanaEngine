@@ -273,18 +273,18 @@ core::Result<void> WriteAiChatRestartPlan(std::string_view PlanPath, const AiCha
         ArgumentLine.erase(0, 1);
     }
     const core::Json Root = {
-        {"wait_process_id", Plan.WaitProcessId},
-        {"build_directory", Plan.BuildDirectory},
-        {"targets", Plan.Targets},
-        {"executable", Plan.Executable},
-        {"arguments", Plan.Arguments},
-        {"argument_line", ArgumentLine},
-        {"working_directory", Plan.WorkingDirectory},
-        {"log_path", Plan.LogPath},
-        {"result_path", Plan.ResultPath},
-        {"scene_path", Plan.ScenePath},
-        {"fast_restart_path", Plan.FastRestartPath},
-        {"person_messages", Plan.PersonMessages},
+        {"WaitProcessId", Plan.WaitProcessId},
+        {"BuildDirectory", Plan.BuildDirectory},
+        {"Targets", Plan.Targets},
+        {"Executable", Plan.Executable},
+        {"Arguments", Plan.Arguments},
+        {"ArgumentLine", ArgumentLine},
+        {"WorkingDirectory", Plan.WorkingDirectory},
+        {"LogPath", Plan.LogPath},
+        {"ResultPath", Plan.ResultPath},
+        {"ScenePath", Plan.ScenePath},
+        {"FastRestartPath", Plan.FastRestartPath},
+        {"PersonMessages", Plan.PersonMessages},
     };
     const std::filesystem::path Path(PlanPath);
     std::error_code Error;
@@ -338,11 +338,11 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     std::string FastRestartPath;
     std::string LogPath;
     std::vector<std::string> PersonMessages;
-    PlanReader.Read("result_path", ResultPathText);
-    PlanReader.Read("scene_path", ScenePath);
-    PlanReader.Read("fast_restart_path", FastRestartPath);
-    PlanReader.Read("log_path", LogPath);
-    PlanReader.Read("person_messages", PersonMessages);
+    PlanReader.Read("ResultPath", ResultPathText);
+    PlanReader.Read("ScenePath", ScenePath);
+    PlanReader.Read("FastRestartPath", FastRestartPath);
+    PlanReader.Read("LogPath", LogPath);
+    PlanReader.Read("PersonMessages", PersonMessages);
     if (!PlanReader.Finish() || ResultPathText.empty()) {
         return std::nullopt;
     }
@@ -354,10 +354,10 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     AiChatRestartInfo Info;
     Info.BuildExitCode = -1;
     core::JsonObjectReader ResultReader(*Result, "restart result");
-    ResultReader.Read("build_exit_code", Info.BuildExitCode);
-    ResultReader.Read("engine_stopped", Info.EngineStopped);
-    ResultReader.Read("build_sec", Info.BuildSec);
-    ResultReader.Read("launched_unix_ms", Info.LaunchedUnixMs);
+    ResultReader.Read("BuildExitCode", Info.BuildExitCode);
+    ResultReader.Read("EngineStopped", Info.EngineStopped);
+    ResultReader.Read("BuildSec", Info.BuildSec);
+    ResultReader.Read("LaunchedUnixMs", Info.LaunchedUnixMs);
     if (!ResultReader.Finish()) {
         Info.BuildExitCode = -1;
     }

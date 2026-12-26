@@ -23,17 +23,17 @@ namespace {
 
 template <typename ValueType>
 [[nodiscard]] Result<std::pair<ValueType, ValueType>> ReadBounds(const Json& Object, std::string_view Shape) {
-    if (Result<void> Only = CheckOnlyKey(Object, "random"); !Only) {
+    if (Result<void> Only = CheckOnlyKey(Object, "Random"); !Only) {
         return Fail(std::move(Only).error());
     }
-    const Json& Bounds = Object["random"];
+    const Json& Bounds = Object["Random"];
     if (!Bounds.IsArray() || Bounds.Size() != 2u) {
-        return Fail(ErrorCode::InvalidData, std::format("random must be {}", Shape));
+        return Fail(ErrorCode::InvalidData, std::format("Random must be {}", Shape));
     }
     Result<ValueType> Min = FieldCodec<ValueType>::FromJson(Bounds[0]);
     Result<ValueType> Max = FieldCodec<ValueType>::FromJson(Bounds[1]);
     if (!Min || !Max) {
-        return Fail(ErrorCode::InvalidData, std::format("random must be {}", Shape));
+        return Fail(ErrorCode::InvalidData, std::format("Random must be {}", Shape));
     }
     return std::pair{*Min, *Max};
 }
@@ -129,7 +129,7 @@ Json FieldCodec<particles::ParticleRange>::ToJson(const particles::ParticleRange
     if (Value.Min == Value.Max) {
         return Value.Min;
     }
-    return Json{{"random", Json::MakeArray({Value.Min, Value.Max})}};
+    return Json{{"Random", Json::MakeArray({Value.Min, Value.Max})}};
 }
 
 Result<particles::ParticleRange> FieldCodec<particles::ParticleRange>::FromJson(const Json& Value) {
@@ -145,7 +145,7 @@ Result<particles::ParticleRange> FieldCodec<particles::ParticleRange>::FromJson(
         return Fail(Bounds.error());
     }
     if (Bounds->first > Bounds->second) {
-        return Fail(ErrorCode::InvalidData, "random: min is larger than max");
+        return Fail(ErrorCode::InvalidData, "Random: Min is larger than Max");
     }
     return particles::ParticleRange{.Min = Bounds->first, .Max = Bounds->second};
 }
@@ -153,7 +153,7 @@ Result<particles::ParticleRange> FieldCodec<particles::ParticleRange>::FromJson(
 Json FieldCodec<particles::ParticleRange>::Schema() {
     return ValueOrObjectSchema(
         NumberSchema(),
-        "random",
+        "Random",
         Json{{"type", "array"}, {"items", NumberSchema()}, {"minItems", 2}, {"maxItems", 2}}
     );
 }
@@ -163,7 +163,7 @@ Json FieldCodec<particles::ParticleColorRange>::ToJson(const particles::Particle
         return FieldCodec<Vec4>::ToJson(Value.Min);
     }
     return Json{
-        {"random", Json::MakeArray({FieldCodec<Vec4>::ToJson(Value.Min), FieldCodec<Vec4>::ToJson(Value.Max)})}
+        {"Random", Json::MakeArray({FieldCodec<Vec4>::ToJson(Value.Min), FieldCodec<Vec4>::ToJson(Value.Max)})}
     };
 }
 
@@ -185,7 +185,7 @@ Result<particles::ParticleColorRange> FieldCodec<particles::ParticleColorRange>:
 Json FieldCodec<particles::ParticleColorRange>::Schema() {
     return ValueOrObjectSchema(
         ColorSchema(),
-        "random",
+        "Random",
         Json{{"type", "array"}, {"items", ColorSchema()}, {"minItems", 2}, {"maxItems", 2}}
     );
 }
@@ -195,13 +195,13 @@ Json FieldCodec<particles::ParticleCurve>::ToJson(const particles::ParticleCurve
         return Value.Evaluate(0.0f);
     }
     return LifeKeysToJson<f32, particles::ParticleCurveKey, &particles::ParticleCurveKey::Value>(
-        "over_life",
+        "OverLife",
         Value.Keys
     );
 }
 
 Result<particles::ParticleCurve> FieldCodec<particles::ParticleCurve>::FromJson(const Json& Value) {
-    auto Keys = ReadLifeKeys<f32, particles::ParticleCurveKey, &particles::ParticleCurveKey::Value>("over_life", Value);
+    auto Keys = ReadLifeKeys<f32, particles::ParticleCurveKey, &particles::ParticleCurveKey::Value>("OverLife", Value);
     if (!Keys) {
         return Fail(std::move(Keys).error());
     }
@@ -209,7 +209,7 @@ Result<particles::ParticleCurve> FieldCodec<particles::ParticleCurve>::FromJson(
 }
 
 Json FieldCodec<particles::ParticleCurve>::Schema() {
-    return ValueOrObjectSchema(NumberSchema(), "over_life", LifeKeysSchema("number"));
+    return ValueOrObjectSchema(NumberSchema(), "OverLife", LifeKeysSchema("number"));
 }
 
 Json FieldCodec<particles::ParticleGradient>::ToJson(const particles::ParticleGradient& Value) {
@@ -217,14 +217,14 @@ Json FieldCodec<particles::ParticleGradient>::ToJson(const particles::ParticleGr
         return FieldCodec<Vec4>::ToJson(Value.Evaluate(0.0f));
     }
     return LifeKeysToJson<Vec4, particles::ParticleGradientKey, &particles::ParticleGradientKey::Color>(
-        "gradient",
+        "Gradient",
         Value.Keys
     );
 }
 
 Result<particles::ParticleGradient> FieldCodec<particles::ParticleGradient>::FromJson(const Json& Value) {
     auto Keys =
-        ReadLifeKeys<Vec4, particles::ParticleGradientKey, &particles::ParticleGradientKey::Color>("gradient", Value);
+        ReadLifeKeys<Vec4, particles::ParticleGradientKey, &particles::ParticleGradientKey::Color>("Gradient", Value);
     if (!Keys) {
         return Fail(std::move(Keys).error());
     }
@@ -232,7 +232,7 @@ Result<particles::ParticleGradient> FieldCodec<particles::ParticleGradient>::Fro
 }
 
 Json FieldCodec<particles::ParticleGradient>::Schema() {
-    return ValueOrObjectSchema(ColorSchema(), "gradient", LifeKeysSchema("linear [r, g, b, a]"));
+    return ValueOrObjectSchema(ColorSchema(), "Gradient", LifeKeysSchema("linear [r, g, b, a]"));
 }
 
 }  // namespace plana::core

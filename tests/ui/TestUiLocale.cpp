@@ -126,8 +126,8 @@ TEST_CASE("Switching the UI language resolves and shapes every text again", "[ui
     CHECK(Test.Shown(Quit).String == "그만하기");
 
     const core::Json Inspected = Test.Ui.Inspect();
-    CHECK(*Inspected["language"].AsString() == "en");
-    CHECK(*Inspected["default_language"].AsString() == "ko");
+    CHECK(*Inspected["Language"].AsString() == "en");
+    CHECK(*Inspected["DefaultLanguage"].AsString() == "ko");
 
     REQUIRE(Test.Ui.SetLanguage("ko"));
     Test.Update();
@@ -172,7 +172,7 @@ TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui
 
     Test.Update();
     CHECK(Test.Shown(Start).String == "시작");
-    CHECK(*Test.Ui.Inspect()["language"].AsString() == "ko");
+    CHECK(*Test.Ui.Inspect()["Language"].AsString() == "ko");
 }
 
 TEST_CASE("A read error other than a missing file is refused", "[ui][locale]") {
@@ -212,7 +212,7 @@ TEST_CASE("Pseudo-localization makes every string 40% longer between brackets", 
     const usize PlainWidth = Test.Shown(Title).Glyphs.size();
 
     Test.Ui.SetPseudoLocalized(true);
-    CHECK(Test.Ui.Inspect()["pseudo_localized"].AsBool() == true);
+    CHECK(Test.Ui.Inspect()["PseudoLocalized"].AsBool() == true);
     Test.Update();
     CHECK(Test.Shown(Title).String == "[Song of the Forest~~~~~~]");
     CHECK(Test.Shown(Counter).String == "[Ammo 7~]");

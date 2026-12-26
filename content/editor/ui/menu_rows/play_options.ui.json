@@ -1,138 +1,138 @@
 {
-  "schema_version": 5,
-  "screen": "editor_play_options_row",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_play_options_row",
+  "Entities": [
     {
-      "name": "item",
-      "components": {
+      "Name": "item",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_shrink_factor": 0
+          "FlexDirection": "Column",
+          "FlexShrinkFactor": 0
         }
       }
     },
     {
-      "name": "line",
-      "components": {
+      "Name": "line",
+      "Components": {
         "ChildOf": {
-          "parent": "item"
+          "Parent": "item"
         },
         "Node": {
-          "height": "1px",
-          "margin_bottom": "3px",
-          "margin_top": "3px"
+          "Height": "1px",
+          "Margin.Bottom": "3px",
+          "Margin.Top": "3px"
         },
         "Panel": {
-          "style": "editor_separator"
+          "Style": "editor_separator"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.group_start",
-              "to": "Visibility.value"
+              "From": "item.GroupStart",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Button": {
-          "style": "editor_menu_item"
+          "Style": "editor_menu_item"
         },
         "ChildOf": {
-          "parent": "item"
+          "Parent": "item"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [3, 3, 3, 3],
-          "flex_direction": "Row",
-          "height": "24px",
-          "margin_left": "4px",
-          "margin_right": "4px",
-          "padding_left": "6px",
-          "padding_right": "12px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [3, 3, 3, 3],
+          "FlexDirection": "Row",
+          "Height": "24px",
+          "Margin.Left": "4px",
+          "Margin.Right": "4px",
+          "Padding.Left": "6px",
+          "Padding.Right": "12px"
         },
         "Panel": {
-          "style": "row"
+          "Style": "row"
         },
         "UiAction": {
-          "name": "editor.play_options_menu"
+          "Name": "editor.play_options_menu"
         }
       }
     },
     {
-      "name": "check",
-      "components": {
+      "Name": "check",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "width": "18px"
+          "Width": "18px"
         },
         "Text": {
-          "key": "editor.check"
+          "Key": "editor.check"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.checked",
-              "to": "Visibility.value"
+              "From": "item.Checked",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_grow_factor": 1,
-          "margin_right": "24px"
+          "FlexGrowFactor": 1,
+          "Margin.Right": "24px"
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.key"
+              "From": "item.Label",
+              "To": "Text.Key"
             },
             {
-              "from": "item.text",
-              "to": "Text.args.text"
+              "From": "item.Text",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "keys",
-      "components": {
+      "Name": "keys",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_muted"
+          "Key": "editor.text",
+          "Style": "editor_muted"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.keys",
-              "to": "Text.args.text"
+              "From": "item.Keys",
+              "To": "Text.Args.text"
             }
           ]
         }

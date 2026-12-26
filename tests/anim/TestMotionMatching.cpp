@@ -708,17 +708,17 @@ TEST_CASE(
 
 TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     const core::Json Root = plana::test::ParseJsonText(
-        R"({"motion_matching": {"clips": ["a/anim_X", "a/anim_Y"], "search_interval_sec": 0.2,
-                                "trajectory_direction_weight": 2.0,
-                                "root_follow_half_life_sec": 0.3, "root_pull_ratio": 0.25,
-                                "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
-                                "run_speed_mps": 2.0, "predict_from_intent": true,
-                                "phase_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
-                                "gait_from_speed": true, "gait_flight_also_runs": true,
-                                "min_remaining_sec": 0.3,
-                                "turn_clips": ["a/anim_Y"], "turn_clip_min_deg": 120,
-                                "max_torso_lead_deg": 30,
-                                "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}})"
+        R"({"MotionMatching": {"Clips": ["a/anim_X", "a/anim_Y"], "SearchIntervalSec": 0.2,
+                                "TrajectoryDirectionWeight": 2.0,
+                                "RootFollowHalfLifeSec": 0.3, "RootPullRatio": 0.25,
+                                "MaxRootYawOffsetDeg": 150, "GaitMismatchCost": 5,
+                                "RunSpeedMps": 2.0, "PredictFromIntent": true,
+                                "PhaseMismatchCost": 3.0, "TorsoLeadRatio": 0.4,
+                                "GaitFromSpeed": true, "GaitFlightAlsoRuns": true,
+                                "MinRemainingSec": 0.3,
+                                "TurnClips": ["a/anim_Y"], "TurnClipMinDeg": 120,
+                                "MaxTorsoLeadDeg": 30,
+                                "Variants": [{"TimeScale": 1.3, "SpeedScale": 1.8}]}})"
     );
     const core::Result<anim::AnimationGraph> Matched = anim::ParseAnimationGraph(Root);
     REQUIRE(Matched);
@@ -726,7 +726,7 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     REQUIRE(Empty);
     const auto Patched = [&Root](std::string_view Fields) {
         core::Json Changed = Root;
-        Changed.MergePatch(core::Json{{"motion_matching", plana::test::ParseJsonText(Fields)}});
+        Changed.MergePatch(core::Json{{"MotionMatching", plana::test::ParseJsonText(Fields)}});
         return anim::ParseAnimationGraph(Changed);
     };
     CHECK(Matched->MotionMatching.IsEnabled());
@@ -754,26 +754,26 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     CHECK(Matched->MotionMatching.Variants[0].SpeedScale == Approx(1.8f));
     CHECK_FALSE(Empty->MotionMatching.IsEnabled());
 
-    CHECK_FALSE(Patched(R"({"search_interval_sec": -1})"));
+    CHECK_FALSE(Patched(R"({"SearchIntervalSec": -1})"));
     CHECK(Empty->MotionMatching.ClipCosts.empty());
     const core::Result<anim::AnimationGraph> Arriving = Patched(
-        R"({"clip_costs": {"a/anim_Y": 12}, "clip_moves_capsule": true, "miss_goal_cost": 60, "steer_deg_per_sec": 45})"
+        R"({"ClipCosts": {"a/anim_Y": 12}, "ClipMovesCapsule": true, "MissGoalCost": 60, "SteerDegPerSec": 45})"
     );
     REQUIRE(Arriving);
     CHECK(Arriving->MotionMatching.ClipCosts == std::vector<f32>{0.0f, 12.0f});
     CHECK(Arriving->MotionMatching.ClipMovesCapsule);
     CHECK(Arriving->MotionMatching.Arrival.MissCost == Approx(60.0f));
     CHECK(Arriving->MotionMatching.SteerDegPerSec == Approx(45.0f));
-    CHECK_FALSE(Patched(R"({"clip_costs": {"a/anim_Z": 1}})"));
-    const core::Result<anim::AnimationGraph> Costly = Patched(R"({"min_cost_improvement": 0.5})");
+    CHECK_FALSE(Patched(R"({"ClipCosts": {"a/anim_Z": 1}})"));
+    const core::Result<anim::AnimationGraph> Costly = Patched(R"({"MinCostImprovement": 0.5})");
     REQUIRE(Costly);
     CHECK(Costly->MotionMatching.MinCostImprovement == Approx(0.5f));
-    const core::Result<anim::AnimationGraph> SlowArms = Patched(R"({"upper_body_jump_half_life_sec": 0.2})");
+    const core::Result<anim::AnimationGraph> SlowArms = Patched(R"({"UpperBodyJumpHalfLifeSec": 0.2})");
     REQUIRE(SlowArms);
     CHECK(SlowArms->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
     const core::Result<anim::AnimationGraph> HybridGraph = Patched(
-        R"({"steady_gait_blend": true, "steady_gait_hold_sec": 0.5, "steady_gait_turn_deg": 15,
-            "steady_gait_root_offset_m": 0.08})"
+        R"({"SteadyGaitBlend": true, "SteadyGaitHoldSec": 0.5, "SteadyGaitTurnDeg": 15,
+            "SteadyGaitRootOffsetM": 0.08})"
     );
     REQUIRE(HybridGraph);
     const anim::MotionMatchingDescription& Hybrid = HybridGraph->MotionMatching;
@@ -784,20 +784,20 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     CHECK_FALSE(Empty->MotionMatching.SteadyGaitBlend);
     CHECK(Hybrid.Clips.size() == 2u);
     CHECK(Hybrid.Variants.size() == 1u);
-    CHECK_FALSE(Patched(R"({"variants": [{"time_scale": 0}]})"));
-    CHECK_FALSE(Patched(R"({"root_pull_ratio": -0.5})"));
-    CHECK_FALSE(Patched(R"({"min_remaining_sec": -0.1})"));
-    CHECK_FALSE(Patched(R"({"turn_clips": ["a/anim_Z"]})"));
-    CHECK_FALSE(Patched(R"({"turn_clip_min_deg": -10})"));
+    CHECK_FALSE(Patched(R"({"Variants": [{"TimeScale": 0}]})"));
+    CHECK_FALSE(Patched(R"({"RootPullRatio": -0.5})"));
+    CHECK_FALSE(Patched(R"({"MinRemainingSec": -0.1})"));
+    CHECK_FALSE(Patched(R"({"TurnClips": ["a/anim_Z"]})"));
+    CHECK_FALSE(Patched(R"({"TurnClipMinDeg": -10})"));
 }
 
 TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[anim][motionmatching]") {
     std::string Error;
     const core::Result<anim::AnimationGraph> Graph = anim::ParseAnimationGraph(
         plana::test::ParseJsonText(
-            R"({"locomotion_notifies": [
-        {"event": "FootstepLeft", "phase": 0.05, "foot": "left"},
-        {"event": "Breath", "phase": 0.5}
+            R"({"LocomotionNotifies": [
+        {"Event": "FootstepLeft", "Phase": 0.05, "Foot": "left"},
+        {"Event": "Breath", "Phase": 0.5}
     ]})"
         )
     );
@@ -812,90 +812,86 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
         return Loaded ? std::string() : Loaded.error().Message;
     };
     Error = RejectMessage(
-        R"({"locomotion_notifies": [
-        {"event": "FootstepLeft", "phase": 0.05, "foot": "middle"}
+        R"({"LocomotionNotifies": [
+        {"Event": "FootstepLeft", "Phase": 0.05, "Foot": "middle"}
     ]})"
     );
-    CHECK(Error.find("foot") != std::string::npos);
+    CHECK(Error.find("Foot") != std::string::npos);
 
     Error = RejectMessage(
-        R"({"states": {"Jumping": {
-        "clip": "engine://a/jump", "loopping": true
+        R"({"States": {"Jumping": {
+        "Clip": "engine://a/jump", "Loopping": true
     }}})"
     );
-    CHECK(Error.find("states.Jumping") != std::string::npos);
-    CHECK(Error.find("'loopping'") != std::string::npos);
+    CHECK(Error.find("States.Jumping") != std::string::npos);
+    CHECK(Error.find("'Loopping'") != std::string::npos);
 
     Error = RejectMessage(
-        R"({"states": {"Jumping": {
-        "clip": "engine://a/jump", "moving_clips": ["engine://a/jump_run", "a/jump_run_mirror"]
+        R"({"States": {"Jumping": {
+        "Clip": "engine://a/jump", "MovingClips": ["engine://a/jump_run", "a/jump_run_mirror"]
     }}})"
     );
-    CHECK(Error.find("moving_clips") != std::string::npos);
-    Error = RejectMessage(R"({"states": {"Jumping": {"clip": "a/jump"}}})");
+    CHECK(Error.find("MovingClips") != std::string::npos);
+    Error = RejectMessage(R"({"States": {"Jumping": {"Clip": "a/jump"}}})");
     CHECK(Error.find("engine://") != std::string::npos);
 
     const auto JumpingError = [&](std::string_view Fields) {
         return RejectMessage(
-            std::string(R"({"states": {"Jumping": {"clip": "engine://a/jump", )") + std::string(Fields) + "}}}"
+            std::string(R"({"States": {"Jumping": {"Clip": "engine://a/jump", )") + std::string(Fields) + "}}}"
         );
     };
-    CHECK(JumpingError(R"("air_clip": "a/air")").find("air_clip") != std::string::npos);
-    CHECK(JumpingError(R"("land_clip": "a/land")").find("land_clip") != std::string::npos);
+    CHECK(JumpingError(R"("AirClip": "a/air")").find("AirClip") != std::string::npos);
+    CHECK(JumpingError(R"("LandClip": "a/land")").find("LandClip") != std::string::npos);
+    CHECK(JumpingError(R"("AirClip": "engine://a/air", "AirStartSec": -1)").find("AirStartSec") != std::string::npos);
+    CHECK(JumpingError(R"("AirClip": "engine://a/air", "AirBlendSec": 0)").find("AirBlendSec") != std::string::npos);
     CHECK(
-        JumpingError(R"("air_clip": "engine://a/air", "air_start_sec": -1)").find("air_start_sec") != std::string::npos
-    );
-    CHECK(
-        JumpingError(R"("air_clip": "engine://a/air", "air_blend_sec": 0)").find("air_blend_sec") != std::string::npos
-    );
-    CHECK(
-        JumpingError(R"("air_clip": "engine://a/air", "air_fall_speed_mps": 0)").find("air_rise_speed_mps") !=
+        JumpingError(R"("AirClip": "engine://a/air", "AirFallSpeedMps": 0)").find("AirRiseSpeedMps") !=
         std::string::npos
     );
     CHECK(
-        JumpingError(R"("air_clip": "engine://a/air", "air_rise_speed_mps": 0)").find("air_rise_speed_mps") !=
+        JumpingError(R"("AirClip": "engine://a/air", "AirRiseSpeedMps": 0)").find("AirRiseSpeedMps") !=
         std::string::npos
     );
     CHECK(
-        JumpingError(R"("land_clip": "engine://a/land", "land_contact_sec": -0.1)").find("land_contact_sec") !=
+        JumpingError(R"("LandClip": "engine://a/land", "LandContactSec": -0.1)").find("LandContactSec") !=
         std::string::npos
     );
     CHECK(
-        JumpingError(R"("land_clip": "engine://a/land", "land_blend_out_sec": 0)").find("land_blend_out_sec") !=
+        JumpingError(R"("LandClip": "engine://a/land", "LandBlendOutSec": 0)").find("LandBlendOutSec") !=
         std::string::npos
     );
     CHECK(
-        JumpingError(R"("moving_clips": ["engine://a/run"], "moving_air_clips": ["engine://a/run_air"])")
-            .find("moving_air_clips") != std::string::npos
+        JumpingError(R"("MovingClips": ["engine://a/run"], "MovingAirClips": ["engine://a/run_air"])")
+            .find("MovingAirClips") != std::string::npos
     );
     CHECK(
         JumpingError(
-            R"("moving_clips": ["engine://a/run"], "land_clip": "engine://a/land",
-               "moving_land_clips": ["engine://a/run_land", "engine://a/run_land_2"])"
+            R"("MovingClips": ["engine://a/run"], "LandClip": "engine://a/land",
+               "MovingLandClips": ["engine://a/run_land", "engine://a/run_land_2"])"
         )
-            .find("moving_land_clips") != std::string::npos
+            .find("MovingLandClips") != std::string::npos
     );
     CHECK(
         JumpingError(
-            R"("moving_clips": ["engine://a/run"], "air_clip": "engine://a/air", "moving_air_clips": ["a/run_air"])"
+            R"("MovingClips": ["engine://a/run"], "AirClip": "engine://a/air", "MovingAirClips": ["a/run_air"])"
         )
-            .find("moving_air_clips") != std::string::npos
+            .find("MovingAirClips") != std::string::npos
     );
     CHECK(
         JumpingError(
-            R"("moving_clips": ["engine://a/run"], "land_clip": "engine://a/land", "moving_land_clips": ["a/run_land"])"
+            R"("MovingClips": ["engine://a/run"], "LandClip": "engine://a/land", "MovingLandClips": ["a/run_land"])"
         )
-            .find("moving_land_clips") != std::string::npos
+            .find("MovingLandClips") != std::string::npos
     );
 
-    CHECK(RejectMessage(R"({"states": {"Roll": {"clip": "engine://a/roll", "on_finish": "Grounded"}}})")
-              .contains("states.Roll.on_finish"));
-    CHECK(RejectMessage(R"({"states": {"Roll": {"clip": "engine://a/roll", "enter_half_life_sec": -1}}})")
-              .contains("states.Roll.enter_half_life_sec"));
+    CHECK(RejectMessage(R"({"States": {"Roll": {"Clip": "engine://a/roll", "OnFinish": "Grounded"}}})")
+              .contains("States.Roll.OnFinish"));
+    CHECK(RejectMessage(R"({"States": {"Roll": {"Clip": "engine://a/roll", "EnterHalfLifeSec": -1}}})")
+              .contains("States.Roll.EnterHalfLifeSec"));
     const core::Result<anim::AnimationGraph> Chained = anim::ParseAnimationGraph(
         plana::test::ParseJsonText(
-            R"({"states": {"Roll": {"clip": "engine://a/roll", "on_finish": "Sit", "enter_half_life_sec": 0.03},
-                       "Sit": {"clip": "engine://a/sit", "looping": true}}})"
+            R"({"States": {"Roll": {"Clip": "engine://a/roll", "OnFinish": "Sit", "EnterHalfLifeSec": 0.03},
+                       "Sit": {"Clip": "engine://a/sit", "Looping": true}}})"
         )
     );
     REQUIRE(Chained);
@@ -905,12 +901,12 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
 
     const core::Result<anim::AnimationGraph> Jumps = anim::ParseAnimationGraph(
         plana::test::ParseJsonText(
-            R"({"states": {"Jumping": {
-        "clip": "engine://a/jump", "moving_clips": ["engine://a/run"],
-        "air_clip": "engine://a/air", "moving_air_clips": ["engine://a/run_air"], "air_start_sec": 0.1,
-        "air_blend_sec": 0.2, "air_rise_speed_mps": 4, "air_fall_speed_mps": 7,
-        "land_clip": "engine://a/land", "moving_land_clips": ["engine://a/run_land"], "land_contact_sec": 0.05,
-        "land_blend_out_sec": 0.3
+            R"({"States": {"Jumping": {
+        "Clip": "engine://a/jump", "MovingClips": ["engine://a/run"],
+        "AirClip": "engine://a/air", "MovingAirClips": ["engine://a/run_air"], "AirStartSec": 0.1,
+        "AirBlendSec": 0.2, "AirRiseSpeedMps": 4, "AirFallSpeedMps": 7,
+        "LandClip": "engine://a/land", "MovingLandClips": ["engine://a/run_land"], "LandContactSec": 0.05,
+        "LandBlendOutSec": 0.3
     }}})"
         )
     );
@@ -1096,19 +1092,19 @@ MatchedWalk RunMatchedWalk(
     Result.JumpCount = Run->MotionMatching.JumpCount;
     Result.SourceSwitchCount = Run->MotionMatching.SourceSwitchCount;
     const core::Json Inspect = Animation.InspectEntity(World, Entity);
-    Result.DatabaseFrames = Inspect["motion_matching"]["database_frames"].AsU32().value_or(0u);
-    const core::Json& BestCosts = Inspect["motion_matching"]["last_search"]["best"];
+    Result.DatabaseFrames = Inspect["MotionMatching"]["DatabaseFrames"].AsU32().value_or(0u);
+    const core::Json& BestCosts = Inspect["MotionMatching"]["LastSearch"]["Best"];
     REQUIRE(BestCosts.IsObject());
-    CHECK(test::ValueOf(BestCosts["total"].AsF32()) >= 0.0f);
+    CHECK(test::ValueOf(BestCosts["Total"].AsF32()) >= 0.0f);
     CHECK(Run->Trajectory.Predicted);
     CHECK(Run->MotionMatching.CurrentFrame >= 0);
     CHECK_FALSE(Run->MotionMatching.JumpPending);
-    const core::Json& Matching = Inspect["motion_matching"];
-    CHECK(Matching["trajectory"]["positions_m"].Size() == 3u);
-    CHECK(Matching["last_query"]["directions"].Size() == 3u);
+    const core::Json& Matching = Inspect["MotionMatching"];
+    CHECK(Matching["Trajectory"]["PositionsM"].Size() == 3u);
+    CHECK(Matching["LastQuery"]["Directions"].Size() == 3u);
     CHECK(Run->PoseOutput.CapturedTurnLean == Run->MotionMatching.Active);
     CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount + Run->MotionMatching.SourceSwitchCount);
-    CHECK(Inspect["pose_output"].Contains("captured_turn_lean"));
+    CHECK(Inspect["PoseOutput"].Contains("CapturedTurnLean"));
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());
@@ -1151,7 +1147,7 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    const MatchedWalk Walk = RunMatchedWalk(R"({"motion_matching": {"clip_moves_capsule": true}})");
+    const MatchedWalk Walk = RunMatchedWalk(R"({"MotionMatching": {"ClipMovesCapsule": true}})");
     INFO(
         "jumps " << Walk.JumpCount << ", largest speed change in a tick " << Walk.MaxClipSpeedChangeMps
                  << " m/s, slowest while walking " << Walk.MinWalkingClipMps << " m/s"
@@ -1167,7 +1163,7 @@ TEST_CASE(
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     constexpr const char* RarelySearches =
-        R"({"motion_matching": {"clip_moves_capsule": true, "miss_goal_cost": 100, "search_interval_sec": 1.0}})";
+        R"({"MotionMatching": {"ClipMovesCapsule": true, "MissGoalCost": 100, "SearchIntervalSec": 1.0}})";
     const MatchedWalk Walk = RunMatchedWalk(RarelySearches, test::BasicMotionMatchingGraph, 1.5f);
     CHECK(test::ValueOf(Walk.SetOffAfterSec) < 0.1f);
     CHECK(test::ValueOf(Walk.StopsAfterSec) < 0.1f);
@@ -1178,10 +1174,10 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    constexpr const char* Patch = R"({"motion_matching": {
-        "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
-        "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true,
-        "gait_mismatch_cost": 5}})";
+    constexpr const char* Patch = R"({"MotionMatching": {
+        "RootFollowHalfLifeSec": 0.3, "RootYawFollowHalfLifeSec": 0.3, "MaxRootOffsetM": 0.6,
+        "MaxRootYawOffsetDeg": 150, "RootPullRatio": 0.25, "PredictFromIntent": true,
+        "GaitMismatchCost": 5}})";
     const MatchedWalk First = RunMatchedWalk(Patch);
     const MatchedWalk Second = RunMatchedWalk(Patch);
     INFO("jumps " << First.JumpCount << ", foot skate " << First.SteadyFootSkateMps << " m/s");
@@ -1199,13 +1195,13 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    constexpr const char* Together = R"({"motion_matching": {
-        "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
-        "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true}})";
-    constexpr const char* Leading = R"({"motion_matching": {
-        "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
-        "max_root_yaw_offset_deg": 150, "root_pull_ratio": 0.25, "predict_from_intent": true,
-        "torso_lead_ratio": 1.0, "max_torso_lead_deg": 30}})";
+    constexpr const char* Together = R"({"MotionMatching": {
+        "RootFollowHalfLifeSec": 0.3, "RootYawFollowHalfLifeSec": 0.3, "MaxRootOffsetM": 0.6,
+        "MaxRootYawOffsetDeg": 150, "RootPullRatio": 0.25, "PredictFromIntent": true}})";
+    constexpr const char* Leading = R"({"MotionMatching": {
+        "RootFollowHalfLifeSec": 0.3, "RootYawFollowHalfLifeSec": 0.3, "MaxRootOffsetM": 0.6,
+        "MaxRootYawOffsetDeg": 150, "RootPullRatio": 0.25, "PredictFromIntent": true,
+        "TorsoLeadRatio": 1.0, "MaxTorsoLeadDeg": 30}})";
     const MatchedWalk Plain = RunMatchedWalk(Together);
     const MatchedWalk Lead = RunMatchedWalk(Leading);
     INFO("torso twist plain " << Plain.MaxTorsoTwistRad << " rad, with lead " << Lead.MaxTorsoTwistRad << " rad");
@@ -1333,7 +1329,7 @@ TEST_CASE(
                 glm::distance(core::Vec3{ShownAgain[Joint][3]}, core::Vec3{ShownByTick[Joint][3]})
             );
         }
-        const std::string LandingClip = Animation.InspectEntity(World, Entity).StringOr("landing_clip");
+        const std::string LandingClip = Animation.InspectEntity(World, Entity).StringOr("LandingClip");
         CHECK(LandingClip.empty() == (Run->LandingTimeSec < 0.0f));
         const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
         const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);

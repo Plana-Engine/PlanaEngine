@@ -1,44 +1,44 @@
 {
-  "schema_version": 5,
-  "scene_name": "vrm_heroine",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "vrm_heroine",
+  "Entities": [
     {
-      "name": "VrmHeroine",
-      "components": {
+      "Name": "VrmHeroine",
+      "Components": {
         "Animator": {},
         "CharacterController": {},
         "CharacterMoveInput": {},
         "Ragdoll": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Expression": {
-          "aa_weight": 0.05,
-          "auto_blink_enabled": false,
-          "blink_duration_sec": 0.14,
-          "blink_interval_sec": 3.8,
-          "relaxed_weight": 0.25
+          "AaWeight": 0.05,
+          "AutoBlinkEnabled": false,
+          "BlinkDurationSec": 0.14,
+          "BlinkIntervalSec": 3.8,
+          "RelaxedWeight": 0.25
         },
         "FootPlacement": {
-          "max_pelvis_drop_m": 0.38,
-          "ray_down_margin_m": 0.55,
-          "ray_up_margin_m": 0.48,
-          "sole_height_m": 0.045
+          "MaxPelvisDropM": 0.38,
+          "RayDownMarginM": 0.55,
+          "RayUpMarginM": 0.48,
+          "SoleHeightM": 0.045
         },
         "HandIk": {
-          "weight": 0.0
+          "Weight": 0.0
         },
         "LookAtIk": {
-          "target_world": [0.0, 1.48, -1.55],
-          "weight": 0.75
+          "TargetWorld": [0.0, 1.48, -1.55],
+          "Weight": 0.75
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
+          "MeshAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
+          "AvatarAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
+          "SkeletonAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
         }
       }
     }

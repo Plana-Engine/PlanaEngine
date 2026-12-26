@@ -1,56 +1,56 @@
 {
-  "schema_version": 1,
-  "emitters": [
+  "SchemaVersion": 1,
+  "Emitters": [
     {
-      "name": "embers",
-      "max_particles": 128,
-      "init": [
+      "Name": "embers",
+      "MaxParticles": 128,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [5.0, 8.0]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [5.0, 8.0]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 2.2
+          "Type": "SpawnSphere",
+          "RadiusM": 2.2
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 180.0,
-          "speed_mps": {
-            "random": [0.02, 0.12]
+          "Type": "ConeVelocity",
+          "AngleDeg": 180.0,
+          "SpeedMps": {
+            "Random": [0.02, 0.12]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [0.025, 0.06]
+          "Type": "Size",
+          "M": {
+            "Random": [0.025, 0.06]
           }
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "Additive",
-        "emissive_nits": 14.0,
-        "texture": "game://particles/textures/mote.png"
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "Additive",
+        "EmissiveNits": 14.0,
+        "Texture": "game://particles/textures/mote.png"
       },
-      "spawn": {
-        "rate_per_sec": 9.0
+      "Spawn": {
+        "RatePerSec": 9.0
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [0.01, 0.09, 0.0]
+          "Type": "Acceleration",
+          "Mps2": [0.01, 0.09, 0.0]
         },
         {
-          "type": "Drag",
-          "per_sec": 1.2
+          "Type": "Drag",
+          "PerSec": 1.2
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0.0,
                 [1.0, 0.72, 0.36, 0.0]
@@ -73,55 +73,55 @@
       ]
     },
     {
-      "name": "glints",
-      "max_particles": 32,
-      "init": [
+      "Name": "glints",
+      "MaxParticles": 32,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [1.6, 2.6]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [1.6, 2.6]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 1.9
+          "Type": "SpawnSphere",
+          "RadiusM": 1.9
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 180.0,
-          "speed_mps": {
-            "random": [0.0, 0.04]
+          "Type": "ConeVelocity",
+          "AngleDeg": 180.0,
+          "SpeedMps": {
+            "Random": [0.0, 0.04]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [0.05, 0.1]
+          "Type": "Size",
+          "M": {
+            "Random": [0.05, 0.1]
           }
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "Additive",
-        "emissive_nits": 16.0,
-        "texture": "game://particles/textures/glint.png"
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "Additive",
+        "EmissiveNits": 16.0,
+        "Texture": "game://particles/textures/glint.png"
       },
-      "spawn": {
-        "rate_per_sec": 2.5
+      "Spawn": {
+        "RatePerSec": 2.5
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [0.0, 0.02, 0.0]
+          "Type": "Acceleration",
+          "Mps2": [0.0, 0.02, 0.0]
         },
         {
-          "type": "Drag",
-          "per_sec": 1.2
+          "Type": "Drag",
+          "PerSec": 1.2
         },
         {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
               [0.0, 0.0],
               [0.3, 1.0],
               [0.5, 0.35],
@@ -131,9 +131,9 @@
           }
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0.0,
                 [1.0, 0.9, 0.66, 0.0]

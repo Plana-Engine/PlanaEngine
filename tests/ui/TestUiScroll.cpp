@@ -156,23 +156,23 @@ TEST_CASE("A scrolling Node moves its children by its ScrollPosition, kept insid
 TEST_CASE("The wheel scrolls a list only when no button outside the list covers it", "[ui][scroll][focus]") {
     ScrollTestWorld Test;
     const core::Result<core::Json> Screen = core::Json::Parse(R"({
-      "schema_version": 5,
-      "screen": "covered",
-      "input_mode": "menu",
-      "entities": [
-        {"name": "list", "components": {
-          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "200px", "height": "100px",
-                   "flex_direction": "Column", "overflow_y": "Scroll"},
+      "SchemaVersion": 5,
+      "Screen": "covered",
+      "InputMode": "menu",
+      "Entities": [
+        {"Name": "list", "Components": {
+          "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "200px", "Height": "100px",
+                   "FlexDirection": "Column", "OverflowY": "Scroll"},
           "ScrollPosition": {}}},
-        {"name": "row", "components": {
-          "Node": {"width": "200px", "height": "900px", "flex_shrink_factor": 0.0},
-          "Button": {"style": "row"},
-          "ChildOf": {"parent": "list"}}},
-        {"name": "dialog", "components": {
-          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "100%", "height": "100%",
-                   "display": "None"},
-          "Button": {"style": "row"},
-          "GlobalZIndex": {"value": 1}}}
+        {"Name": "row", "Components": {
+          "Node": {"Width": "200px", "Height": "900px", "FlexShrinkFactor": 0.0},
+          "Button": {"Style": "row"},
+          "ChildOf": {"Parent": "list"}}},
+        {"Name": "dialog", "Components": {
+          "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "100%", "Height": "100%",
+                   "Display": "None"},
+          "Button": {"Style": "row"},
+          "GlobalZIndex": {"Value": 1}}}
       ]
     })");
     REQUIRE(Test.Ui.LoadScreen("game://ui/covered.ui.json", test::ValueOf(Screen)));
@@ -279,7 +279,7 @@ TEST_CASE("An ImageNode draws its image over its box once the renderer has it", 
     Test.Update();
     CHECK(std::ranges::count(Test.Asked, std::string("game://ui/icon.png")) == 1);
     CHECK(std::ranges::count(Test.Asked, std::string("game://ui/missing.png")) == 2);
-    CHECK(Test.Ui.Inspect()["images"] == core::Json(1u));
+    CHECK(Test.Ui.Inspect()["Images"] == core::Json(1u));
 }
 
 TEST_CASE("A new image revision resolves an ImageNode's image again", "[ui][image]") {
@@ -315,14 +315,14 @@ TEST_CASE("A panel style image draws as a 9-slice over the fill", "[ui][image]")
 TEST_CASE("Panel style images read from the style files", "[ui][image][style]") {
     const auto Read = [](const char* Panel) {
         core::Result<core::Json> File = core::Json::Parse(
-            std::string(R"({"palette": {"gold": [1, 0.8, 0, 1]}, "panel_styles": {"framed": )") + Panel + "}}"
+            std::string(R"({"Palette": {"gold": [1, 0.8, 0, 1]}, "PanelStyles": {"framed": )") + Panel + "}}"
         );
         REQUIRE(File.has_value());
         const std::vector<core::Json> Files = {std::move(File).value_or(core::Json())};
         return test::ReadUiStyles(Files);
     };
     const core::Result<ui::UiStyles> Styles =
-        Read(R"({"image": "game://ui/frame.png", "slice_pixels": [4, 5, 6, 7], "image_color": "gold"})");
+        Read(R"({"Image": "game://ui/frame.png", "SlicePixels": [4, 5, 6, 7], "ImageColor": "gold"})");
     REQUIRE(Styles);
     const ui::UiPanelStyle* Framed = Styles->FindPanel("framed"_id);
     REQUIRE(Framed != nullptr);
@@ -331,14 +331,14 @@ TEST_CASE("Panel style images read from the style files", "[ui][image][style]") 
     CHECK(Framed->ImageColor == core::Vec4{1.0f, 0.8f, 0.0f, 1.0f});
 
     const test::ScopedConsoleSilence ConsoleSilence;
-    CHECK_FALSE(Read(R"({"image": "game://ui/frame.png", "slice_pixels": [4, -1, 6, 7]})"));
-    CHECK_FALSE(Read(R"({"slice_pixels": [4, 4, 4, 4]})"));
-    CHECK_FALSE(Read(R"({"image": "game://ui/frame.png", "image_color": "silver"})"));
+    CHECK_FALSE(Read(R"({"Image": "game://ui/frame.png", "SlicePixels": [4, -1, 6, 7]})"));
+    CHECK_FALSE(Read(R"({"SlicePixels": [4, 4, 4, 4]})"));
+    CHECK_FALSE(Read(R"({"Image": "game://ui/frame.png", "ImageColor": "silver"})"));
 }
 
 TEST_CASE("A binding sets an ImageNode's image", "[ui][image][bind]") {
     const auto Binding = core::FieldCodec<ui::UiBinding>::FromJson(
-        core::Json::Parse(R"({"to": "ImageNode.image", "from": "item.icon"})").value_or(core::Json())
+        core::Json::Parse(R"({"To": "ImageNode.Image", "From": "item.Icon"})").value_or(core::Json())
     );
     REQUIRE(Binding);
     CHECK(Binding->To == ui::UiBindTarget::Image);

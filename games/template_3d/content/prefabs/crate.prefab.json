@@ -1,20 +1,20 @@
 {
-  "schema_version": 5,
-  "required_game_module": "template_3d",
-  "scene_name": "crate",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "template_3d",
+  "SceneName": "crate",
+  "Entities": [
     {
-      "name": "Crate",
-      "components": {
+      "Name": "Crate",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "surface": "Wood"
+          "Surface": "Wood"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/crate.material.json"
+          "MaterialAssetPath": "game://materials/crate.material.json"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         }
       }
     }

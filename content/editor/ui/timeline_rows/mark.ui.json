@@ -1,63 +1,63 @@
 {
-  "schema_version": 5,
-  "screen": "editor_timeline_mark",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_timeline_mark",
+  "Entities": [
     {
-      "name": "mark",
-      "components": {
+      "Name": "mark",
+      "Components": {
         "Node": {
-          "height": "100%",
-          "left": "0%",
-          "position_type": "Absolute",
-          "top": "0px"
+          "Height": "100%",
+          "Left": "0%",
+          "PositionType": "Absolute",
+          "Top": "0px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.left",
-              "to": "Node.left"
+              "From": "item.Left",
+              "To": "Node.Left"
             }
           ]
         }
       }
     },
     {
-      "name": "line",
-      "components": {
+      "Name": "line",
+      "Components": {
         "ChildOf": {
-          "parent": "mark"
+          "Parent": "mark"
         },
         "Node": {
-          "flex_shrink_factor": 0,
-          "height": "100%",
-          "width": "1px"
+          "FlexShrinkFactor": 0,
+          "Height": "100%",
+          "Width": "1px"
         },
         "Panel": {
-          "style": "editor_separator"
+          "Style": "editor_separator"
         }
       }
     },
     {
-      "name": "text",
-      "components": {
+      "Name": "text",
+      "Components": {
         "ChildOf": {
-          "parent": "mark"
+          "Parent": "mark"
         },
         "Node": {
-          "margin_left": "4px"
+          "Margin.Left": "4px"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_muted"
+          "Key": "editor.text",
+          "Style": "editor_muted"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.args.text"
+              "From": "item.Label",
+              "To": "Text.Args.text"
             }
           ]
         }

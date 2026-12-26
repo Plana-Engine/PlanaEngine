@@ -19,12 +19,12 @@ namespace {
 std::vector<std::string_view> CollectRuleFieldKeys() {
     std::vector<std::string_view> Keys;
     for (const core::FieldDescriptor& Field : MaterialLook::DescribeType().Fields) {
-        Keys.emplace_back(Field.JsonKey);
+        Keys.emplace_back(Field.Name);
     }
     return Keys;
 }
 
-// Rule files may write a name in any case ("toon").
+// Rule files may write a name in any case ("Toon").
 void ReadLookEnum(
     core::JsonObjectReader& Reader,
     const core::FieldDescriptor& Field,
@@ -37,19 +37,19 @@ void ReadLookEnum(
         const std::string& KnownName = Field.EnumOptions[Index].Name;
         if (Text != nullptr && core::ToLowerAscii(*Text) == core::ToLowerAscii(KnownName)) {
             if (const core::Result<void> Written = Field.WriteJson(&Look, core::Json(KnownName)); !Written) {
-                Reader.Fail(Field.JsonKey, Written.error().Message);
+                Reader.Fail(Field.Name, Written.error().Message);
             }
             return;
         }
         const std::string_view Separator = Index == 0u ? "" : Index + 1u < Field.EnumOptions.size() ? ", " : " or ";
         KnownNames += std::format("{}{}", Separator, KnownName);
     }
-    Reader.Fail(Field.JsonKey, "must be " + KnownNames);
+    Reader.Fail(Field.Name, "must be " + KnownNames);
 }
 
 // A shorter list changes only its first numbers. A base or emissive color is always written whole.
 void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& Field, MaterialLook& Look) {
-    const core::Json* const Value = Reader.Find(Field.JsonKey);
+    const core::Json* const Value = Reader.Find(Field.Name);
     if (Value == nullptr) {
         return;
     }
@@ -60,9 +60,9 @@ void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& 
     core::Json Whole = *Value;
     if (Whole.IsArray()) {
         const core::Json Current = Field.ReadJson(&Look, core::FieldFilter::All);
-        const usize MinCount = Field.JsonKey == "base_color" || Field.JsonKey == "emissive_nits" ? 3u : 1u;
+        const usize MinCount = Field.Name == "BaseColor" || Field.Name == "EmissiveNits" ? 3u : 1u;
         if (Whole.Size() < MinCount || Whole.Size() > Current.Size()) {
-            Reader.Fail(Field.JsonKey, std::format("must have {} to {} numbers", MinCount, Current.Size()));
+            Reader.Fail(Field.Name, std::format("must have {} to {} numbers", MinCount, Current.Size()));
             return;
         }
         for (usize Index = Whole.Size(); Index < Current.Size(); ++Index) {
@@ -70,22 +70,22 @@ void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& 
         }
     }
     if (const core::Result<void> Written = Field.WriteJson(&Look, Whole); !Written) {
-        Reader.Fail(Field.JsonKey, Written.error().Message);
+        Reader.Fail(Field.Name, Written.error().Message);
     }
 }
 
 void CheckLook(core::JsonObjectReader& Reader, const MaterialLook& Look) {
-    if (Reader.Has("ior") && Look.Ior != 0.0f && !(Look.Ior >= 1.0f)) {
-        Reader.Fail("ior", "must be 0 or at least 1");
+    if (Reader.Has("Ior") && Look.Ior != 0.0f && !(Look.Ior >= 1.0f)) {
+        Reader.Fail("Ior", "must be 0 or at least 1");
     }
-    if (Reader.Has("detail_uv_scale") && !(Look.DetailUvScale > 0.0f)) {
-        Reader.Fail("detail_uv_scale", "must be greater than 0");
+    if (Reader.Has("DetailUvScale") && !(Look.DetailUvScale > 0.0f)) {
+        Reader.Fail("DetailUvScale", "must be greater than 0");
     }
     if (Look.ReliefDepthM > 0.0f &&
         (Look.AlphaMode != MaterialAlphaMode::Opaque || Look.ShadingModel != ShadingModelId::LitPbr)) {
         Reader.Fail(
-            "relief_depth_m",
-            "needs shading_model LitPbr and alpha_mode Opaque, because the albedo's alpha is the height"
+            "ReliefDepthM",
+            "needs ShadingModel LitPbr and AlphaMode Opaque, because the albedo's alpha is the height"
         );
     }
 }
@@ -248,7 +248,7 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
         ReadLookField(Reader, Field, Look);
     }
     CheckLook(Reader, Look);
-    const bool SetsShadeColor = Reader.Has("shade_color");
+    const bool SetsShadeColor = Reader.Has("ShadeColor");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -265,10 +265,10 @@ core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descripti
     const MaterialLook Look = ReadMaterialLook(Description);
     core::Json Out = core::Json::MakeObject();
     for (const core::FieldDescriptor& Field : MaterialLook::DescribeType().Fields) {
-        Out[Field.JsonKey] = Field.ReadJson(&Look, core::FieldFilter::All);
+        Out[Field.Name] = Field.ReadJson(&Look, core::FieldFilter::All);
     }
     if ((Description.ToonFlags & MaterialToonFlags::HasShadeColor) == 0u) {
-        Out.Erase("shade_color");
+        Out.Erase("ShadeColor");
     }
     return Out;
 }

@@ -27,7 +27,7 @@ namespace {
 
 constexpr std::string_view PrefabComponentName = "Prefab";
 constexpr std::string_view ChildOfComponentName = "ChildOf";
-constexpr std::string_view ChildOfParentKey = "parent";
+constexpr std::string_view ChildOfParentKey = "Parent";
 
 using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 
@@ -46,18 +46,18 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 
 void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     std::string UuidText;
-    Entry.ReadRequired("uuid", UuidText);
-    Entry.Read("name", Out.Name);
-    if (const core::Json* Components = Entry.Find("components")) {
+    Entry.ReadRequired("Uuid", UuidText);
+    Entry.Read("Name", Out.Name);
+    if (const core::Json* Components = Entry.Find("Components")) {
         if (!Components->IsObject()) {
-            Entry.Fail("components", "must be an object");
+            Entry.Fail("Components", "must be an object");
             return;
         }
         Out.Components = *Components;
     }
     Out.LocalUuid = core::Uuid::Parse(UuidText).value_or(core::Uuid{});
     if (!Entry.HasError() && !Out.LocalUuid.IsValid()) {
-        Entry.Fail("uuid", "must be a valid uuid (every prefab entity keeps its own fixed uuid)");
+        Entry.Fail("Uuid", "must be a valid uuid (every prefab entity keeps its own fixed uuid)");
     }
 }
 
@@ -69,10 +69,10 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     core::JsonObjectReader Root(RootJson, "prefab");
     i32 SchemaVersion = 0;
     std::string SceneName;
-    Root.ReadRequired("schema_version", SchemaVersion);
-    Root.Read("scene_name", SceneName);
-    Root.Read("required_game_module", OutRequiredGameModule);
-    Root.ReadRequiredArray("entities", OutEntities, ReadEntityEntry);
+    Root.ReadRequired("SchemaVersion", SchemaVersion);
+    Root.Read("SceneName", SceneName);
+    Root.Read("RequiredGameModule", OutRequiredGameModule);
+    Root.ReadRequiredArray("Entities", OutEntities, ReadEntityEntry);
     if (core::Result<void> Read = Root.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -80,7 +80,7 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "schema_version must be {} (prefabs use the scene file format; convert with python "
+                "SchemaVersion must be {} (prefabs use the scene file format; convert with python "
                 "scripts/content/migrate_scenes.py)",
                 SceneSerializer::CurrentSchemaVersion
             )
@@ -577,19 +577,19 @@ core::Result<void> CheckInstancesCanHold(
     return Checked;
 }
 
-bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey) {
+bool IsReferenceField(const World& Source, std::string_view Component, std::string_view FieldName) {
     const IComponentPool* const Pool = Source.FindPoolByName(Component);
     if (Pool == nullptr) {
         return false;
     }
     const std::vector<core::FieldDescriptor>& Fields = Pool->GetTypeDescriptor().Fields;
-    return std::ranges::any_of(Fields, [JsonKey](const core::FieldDescriptor& Field) {
-        return Field.JsonKey == JsonKey && HoldsEntityLinks(Field);
+    return std::ranges::any_of(Fields, [FieldName](const core::FieldDescriptor& Field) {
+        return Field.Name == FieldName && HoldsEntityLinks(Field);
     });
 }
 
 void ErasePlacement(core::Json& Transform) {
-    for (const char* const Key : {"position", "rotation", "scale"}) {
+    for (const char* const Key : {"Position", "Rotation", "Scale"}) {
         Transform.Erase(Key);
     }
 }

@@ -1,109 +1,109 @@
 {
-  "schema_version": 5,
-  "screen": "editor_field_keys_heading_row",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_field_keys_heading_row",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "height": "24px",
-          "padding_left": "4px",
-          "padding_right": "4px"
+          "AlignItems": "Center",
+          "FlexDirection": "Row",
+          "Height": "24px",
+          "Padding.Left": "4px",
+          "Padding.Right": "4px"
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_shrink_factor": 0,
-          "width": "34%"
+          "FlexShrinkFactor": 0,
+          "Width": "34%"
         }
       }
     },
     {
-      "name": "keyboard_mouse",
-      "components": {
+      "Name": "keyboard_mouse",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_basis": "0px",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "margin_left": "2px",
-          "overflow_x": "Clip",
-          "padding_left": "5px"
+          "FlexBasis": "0px",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "Margin.Left": "2px",
+          "OverflowX": "Clip",
+          "Padding.Left": "5px"
         }
       }
     },
     {
-      "name": "keyboard_mouse_text",
-      "components": {
+      "Name": "keyboard_mouse_text",
+      "Components": {
         "ChildOf": {
-          "parent": "keyboard_mouse"
+          "Parent": "keyboard_mouse"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.input.keyboard_mouse",
-          "style": "editor_muted"
+          "Key": "editor.input.keyboard_mouse",
+          "Style": "editor_muted"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "gamepad",
-      "components": {
+      "Name": "gamepad",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_basis": "0px",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "margin_left": "2px",
-          "overflow_x": "Clip",
-          "padding_left": "5px"
+          "FlexBasis": "0px",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "Margin.Left": "2px",
+          "OverflowX": "Clip",
+          "Padding.Left": "5px"
         }
       }
     },
     {
-      "name": "gamepad_text",
-      "components": {
+      "Name": "gamepad_text",
+      "Components": {
         "ChildOf": {
-          "parent": "gamepad"
+          "Parent": "gamepad"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.input.gamepad",
-          "style": "editor_muted"
+          "Key": "editor.input.gamepad",
+          "Style": "editor_muted"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "add",
-      "components": {
+      "Name": "add",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_shrink_factor": 0,
-          "margin_left": "2px",
-          "width": "22px"
+          "FlexShrinkFactor": 0,
+          "Margin.Left": "2px",
+          "Width": "22px"
         }
       }
     }

@@ -583,17 +583,17 @@ TEST_CASE("A cooked MPFB2 human has a humanoid avatar whose rest pose is not a T
 TEST_CASE("An avatar file with wrong value types is refused with a reason", "[asset][humanoid]") {
     using namespace plana;
     const char* NullTypedJson = R"({
-            "schema_version": "bad_type",
-            "skeleton_path": null,
-            "hips_height_m": "nan_str",
-            "bones": {
-                "Hips": { "joint": null, "joint_index": "bad" }
+            "SchemaVersion": "bad_type",
+            "SkeletonPath": null,
+            "HipsHeightM": "nan_str",
+            "Bones": {
+                "Hips": { "Joint": null, "JointIndex": "bad" }
             },
-            "sockets": [
-                { "name": null, "parent_bone": 123, "offset": ["bad"] }
+            "Sockets": [
+                { "Name": null, "ParentBone": 123, "Offset": ["bad"] }
             ],
-            "expressions": {
-                "Happy": { "is_binary": "nope", "morphs": [{ "mesh": null, "index": "x" }] }
+            "Expressions": {
+                "Happy": { "IsBinary": "nope", "Morphs": [{ "Mesh": null, "Index": "x" }] }
             }
         })";
     const core::Result<asset::HumanoidAvatarData> Malformed = asset::HumanoidAvatarFromJsonText(NullTypedJson);
@@ -817,7 +817,7 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
         };
         const core::Result<asset::HumanoidAvatarData> Refused = BuildMpfbAvatar(Overrides);
         REQUIRE_FALSE(Refused);
-        CHECK(Refused.error().Message.find("humanoid_bones.leftHand names 'NoSuchBone'") != std::string::npos);
+        CHECK(Refused.error().Message.find("HumanoidBones.leftHand names 'NoSuchBone'") != std::string::npos);
     }
 }
 #endif

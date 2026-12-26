@@ -1,151 +1,151 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "desk",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "desk",
+  "Entities": [
     {
-      "name": "Desk",
-      "components": {
+      "Name": "Desk",
+      "Components": {
         "Transform": {},
         "Bag": {
-          "limit_kg": 5.0
+          "LimitKg": 5.0
         }
       }
     },
     {
-      "name": "WindowSky",
-      "components": {
+      "Name": "WindowSky",
+      "Components": {
         "ChildOf": {
-          "parent": "Desk"
+          "Parent": "Desk"
         },
         "Environment": {
-          "ground_color": [0.05, 0.05, 0.05],
-          "sky_horizon_color": [0.25, 0.3, 0.4],
-          "sky_luminance_nits": 0.35,
-          "sky_zenith_color": [0.3, 0.42, 0.6]
+          "GroundColor": [0.05, 0.05, 0.05],
+          "SkyHorizonColor": [0.25, 0.3, 0.4],
+          "SkyLuminanceNits": 0.35,
+          "SkyZenithColor": [0.3, 0.42, 0.6]
         },
         "Transform": {
-          "rotation": [-40.0, 30.0, 0.0]
+          "Rotation": [-40.0, 30.0, 0.0]
         }
       }
     },
     {
-      "name": "Workbench",
-      "components": {
+      "Name": "Workbench",
+      "Components": {
         "ChildOf": {
-          "parent": "Desk"
+          "Parent": "Desk"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/workbench/workbench.glb"
+          "MeshAssetPath": "game://models/workbench/workbench.glb"
         },
         "Transform": {
-          "position": [-2.2, -0.1, 0],
-          "rotation": [0, 180, 0]
+          "Position": [-2.2, -0.1, 0],
+          "Rotation": [0, 180, 0]
         }
       }
     },
     {
-      "name": "HangingLamp",
-      "components": {
+      "Name": "HangingLamp",
+      "Components": {
         "ChildOf": {
-          "parent": "Desk"
+          "Parent": "Desk"
         },
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.84, 0.62],
-          "inner_cone_deg": 12.0,
-          "intensity_lm": 300.0,
-          "outer_cone_deg": 40.0,
-          "range_m": 6.0,
-          "volumetric_scale": 0.0
+          "CastShadows": true,
+          "Color": [1.0, 0.84, 0.62],
+          "InnerConeDeg": 12.0,
+          "IntensityLm": 300.0,
+          "OuterConeDeg": 40.0,
+          "RangeM": 6.0,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [-0.05, 2.0, 0.05],
-          "rotation": [-85.284, -45.0, 0.0]
+          "Position": [-0.05, 2.0, 0.05],
+          "Rotation": [-85.284, -45.0, 0.0]
         }
       }
     },
     {
-      "name": "WindowLight",
-      "components": {
+      "Name": "WindowLight",
+      "Components": {
         "ChildOf": {
-          "parent": "Desk"
+          "Parent": "Desk"
         },
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [0.56, 0.74, 1.0],
-          "inner_cone_deg": 10.0,
-          "intensity_lm": 150.0,
-          "outer_cone_deg": 28.0,
-          "range_m": 8.0,
-          "volumetric_scale": 0.0
+          "CastShadows": true,
+          "Color": [0.56, 0.74, 1.0],
+          "InnerConeDeg": 10.0,
+          "IntensityLm": 150.0,
+          "OuterConeDeg": 28.0,
+          "RangeM": 8.0,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [1.9, 2.3, 1.5],
-          "rotation": [-31.784, 51.71, 0.0]
+          "Position": [1.9, 2.3, 1.5],
+          "Rotation": [-31.784, 51.71, 0.0]
         }
       }
     },
     {
-      "name": "BenchLamp",
-      "components": {
+      "Name": "BenchLamp",
+      "Components": {
         "ChildOf": {
-          "parent": "Desk"
+          "Parent": "Desk"
         },
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.8, 0.56],
-          "inner_cone_deg": 14.0,
-          "intensity_lm": 150.0,
-          "outer_cone_deg": 34.0,
-          "range_m": 8.0,
-          "volumetric_scale": 1.0
+          "CastShadows": true,
+          "Color": [1.0, 0.8, 0.56],
+          "InnerConeDeg": 14.0,
+          "IntensityLm": 150.0,
+          "OuterConeDeg": 34.0,
+          "RangeM": 8.0,
+          "VolumetricScale": 1.0
         },
         "Transform": {
-          "position": [-2.3, 2.25, 0.15],
-          "rotation": [-77.841, -50.194, 0.0]
+          "Position": [-2.3, 2.25, 0.15],
+          "Rotation": [-77.841, -50.194, 0.0]
         }
       }
     },
     {
-      "name": "BenchMoon",
-      "components": {
+      "Name": "BenchMoon",
+      "Components": {
         "ChildOf": {
-          "parent": "Desk"
+          "Parent": "Desk"
         },
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [0.5, 0.68, 1.0],
-          "inner_cone_deg": 14.0,
-          "intensity_lm": 170.0,
-          "outer_cone_deg": 30.0,
-          "range_m": 8.0,
-          "volumetric_scale": 1.0
+          "CastShadows": true,
+          "Color": [0.5, 0.68, 1.0],
+          "InnerConeDeg": 14.0,
+          "IntensityLm": 170.0,
+          "OuterConeDeg": 30.0,
+          "RangeM": 8.0,
+          "VolumetricScale": 1.0
         },
         "Transform": {
-          "position": [-4.2, 2.3, 1.5],
-          "rotation": [-29.249, -53.13, 0.0]
+          "Position": [-4.2, 2.3, 1.5],
+          "Rotation": [-29.249, -53.13, 0.0]
         }
       }
     },
     {
-      "name": "LanternFlame",
-      "components": {
+      "Name": "LanternFlame",
+      "Components": {
         "ChildOf": {
-          "parent": "Desk"
+          "Parent": "Desk"
         },
         "Mesh": {
-          "cast_shadows": false,
-          "mesh_asset_path": "game://models/lantern_flame/lantern_flame.glb/mesh_0"
+          "CastShadows": false,
+          "MeshAssetPath": "game://models/lantern_flame/lantern_flame.glb/mesh_0"
         },
         "PointLight": {
-          "color": [1.0, 0.62, 0.3],
-          "intensity_lm": 10.0,
-          "range_m": 3.0,
-          "volumetric_scale": 0.0
+          "Color": [1.0, 0.62, 0.3],
+          "IntensityLm": 10.0,
+          "RangeM": 3.0,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [-0.4, 0.88, -0.17]
+          "Position": [-0.4, 0.88, -0.17]
         }
       }
     }

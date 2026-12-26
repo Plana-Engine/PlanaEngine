@@ -1,83 +1,83 @@
 {
-  "schema_version": 1,
-  "max_instances": 40,
-  "emitters": [
+  "SchemaVersion": 1,
+  "MaxInstances": 40,
+  "Emitters": [
     {
-      "name": "puff",
-      "max_particles": 14,
-      "init": [
+      "Name": "puff",
+      "MaxParticles": 14,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [1.2, 2.8]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [1.2, 2.8]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 0.45
+          "Type": "SpawnSphere",
+          "RadiusM": 0.45
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 75,
-          "speed_mps": {
-            "random": [1.0, 3.4]
+          "Type": "ConeVelocity",
+          "AngleDeg": 75,
+          "SpeedMps": {
+            "Random": [1.0, 3.4]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [1.1, 2.1]
+          "Type": "Size",
+          "M": {
+            "Random": [1.1, 2.1]
           }
         },
         {
-          "type": "Color",
-          "color": {
-            "random": [
+          "Type": "Color",
+          "Color": {
+            "Random": [
               [0.4, 0.41, 0.45, 0.12],
               [0.6, 0.61, 0.64, 0.26]
             ]
           }
         },
         {
-          "type": "Rotation",
-          "angle_deg": {
-            "random": [-24, 24]
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [-24, 24]
           },
-          "speed_deg_per_sec": {
-            "random": [-7, 7]
+          "SpeedDegPerSec": {
+            "Random": [-7, 7]
           }
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "AlphaBlend",
-        "emissive_nits": 1.6,
-        "lighting": "Lit",
-        "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
-        "flipbook": {
-          "columns": 8,
-          "frames_per_sec": 16,
-          "random_start_frame": true,
-          "rows": 8
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "AlphaBlend",
+        "EmissiveNits": 1.6,
+        "Lighting": "Lit",
+        "SortPriority": 0,
+        "Texture": "game://particles/textures/magic_showcase/dust_8x8.png",
+        "Flipbook": {
+          "Columns": 8,
+          "FramesPerSec": 16,
+          "RandomStartFrame": true,
+          "Rows": 8
         }
       },
-      "spawn": {
-        "burst_count": 12
+      "Spawn": {
+        "BurstCount": 12
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [0, 0.35, 0]
+          "Type": "Acceleration",
+          "Mps2": [0, 0.35, 0]
         },
         {
-          "type": "Drag",
-          "per_sec": 3.0
+          "Type": "Drag",
+          "PerSec": 3.0
         },
         {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
               [0, 0.5],
               [0.3, 1.6],
               [1, 2.8]
@@ -85,9 +85,9 @@
           }
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0,
                 [1, 1, 1, 0]
@@ -110,58 +110,58 @@
       ]
     },
     {
-      "name": "grit",
-      "max_particles": 16,
-      "init": [
+      "Name": "grit",
+      "MaxParticles": 16,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [0.5, 1.1]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [0.5, 1.1]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 0.2
+          "Type": "SpawnSphere",
+          "RadiusM": 0.2
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 70,
-          "speed_mps": {
-            "random": [1.2, 4]
+          "Type": "ConeVelocity",
+          "AngleDeg": 70,
+          "SpeedMps": {
+            "Random": [1.2, 4]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [0.015, 0.05]
+          "Type": "Size",
+          "M": {
+            "Random": [0.015, 0.05]
           }
         },
         {
-          "type": "Rotation",
-          "angle_deg": {
-            "random": [0, 360]
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [0, 360]
           },
-          "speed_deg_per_sec": {
-            "random": [-400, 400]
+          "SpeedDegPerSec": {
+            "Random": [-400, 400]
           }
         }
       ],
-      "render": {
-        "type": "Mesh",
-        "mesh": "game://models/stone_chip/stone_chip.glb"
+      "Render": {
+        "Type": "Mesh",
+        "Mesh": "game://models/stone_chip/stone_chip.glb"
       },
-      "spawn": {
-        "burst_count": 14
+      "Spawn": {
+        "BurstCount": 14
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [0, -9.81, 0]
+          "Type": "Acceleration",
+          "Mps2": [0, -9.81, 0]
         },
         {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
               [0, 1],
               [0.9, 1],
               [1, 0]

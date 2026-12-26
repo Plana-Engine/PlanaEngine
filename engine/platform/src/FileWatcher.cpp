@@ -127,19 +127,19 @@ core::Json FileWatcher::Inspect() const {
     core::Json FilesJson = core::Json::MakeArray();
     for (const WatchedFile& File : Impl->Files) {
         FilesJson.PushBack({
-            {"logical_path", File.LogicalPath},
-            {"physical_path", PathToUtf8(File.PhysicalPath)},
-            {"size_bytes", File.LastStamp.SizeBytes},
-            {"content_hash", File.LastContentHash},
-            {"revision", File.Revision},
+            {"LogicalPath", File.LogicalPath},
+            {"PhysicalPath", PathToUtf8(File.PhysicalPath)},
+            {"SizeBytes", File.LastStamp.SizeBytes},
+            {"ContentHash", File.LastContentHash},
+            {"Revision", File.Revision},
         });
     }
 
     return core::Json{
-        {"subsystem", "plana::platform::FileWatcher"},
-        {"watched_count", Impl->Files.size()},
-        {"total_events_emitted", Impl->TotalEventsEmitted},
-        {"files", std::move(FilesJson)},
+        {"Subsystem", "plana::platform::FileWatcher"},
+        {"WatchedCount", Impl->Files.size()},
+        {"TotalEventsEmitted", Impl->TotalEventsEmitted},
+        {"Files", std::move(FilesJson)},
     };
 }
 

@@ -93,10 +93,10 @@ public struct CustomSurface : ISurfaceMaterial {
     WriteTextFile(
         MaterialFile,
         R"({
-            "schema_version": 1,
-            "base_color": [0.05, 0.05, 0.05, 1.0],
-            "roughness": 0.8,
-            "custom_shader": "game://shaders/PulseSurface.slang"
+            "SchemaVersion": 1,
+            "BaseColor": [0.05, 0.05, 0.05, 1.0],
+            "Roughness": 0.8,
+            "CustomShader": "game://shaders/PulseSurface.slang"
         })"
     );
 
@@ -115,7 +115,7 @@ public struct CustomSurface : ISurfaceMaterial {
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface shader test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
     world::World& World = Engine.GetWorld();
@@ -160,13 +160,13 @@ public struct CustomSurface : ISurfaceMaterial {
     CHECK(Difference > 0.05);
 
     // The debug views draw it with pipelines of their own, which a shader reload has to make again.
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"VisualizationMode", "BaseColor"}}));
     const render::ImageRgba8 BaseColorImage = CaptureWithParams(GlowNits);
     CHECK(CenterRegionBrightness(BaseColorImage) < BrightBrightness - 0.25);
     REQUIRE(Engine.TryGetRenderer()->ReloadShaders().Success);
     const render::ImageRgba8 ReloadedImage = CaptureWithParams(GlowNits);
     CHECK(plana::test::MeanAbsoluteDifference(BaseColorImage, ReloadedImage) < 1.0 / 255.0);
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"VisualizationMode", "Lit"}}));
     const render::ImageRgba8 LitAgainImage = CaptureWithParams(GlowNits);
     CHECK(plana::test::MeanAbsoluteDifference(BrightImage, LitAgainImage) < 1.0 / 255.0);
 
@@ -191,8 +191,8 @@ TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shad
     // Without textures the pattern noise is an even 1, so the layers cover the whole surface.
     WriteTextFile(
         MaterialFile,
-        R"({"schema_version": 1, "base_color": [0.6, 0.6, 0.6, 1.0], "roughness": 0.8,)"
-        R"( "custom_shader": "engine://shaders/)" +
+        R"({"SchemaVersion": 1, "BaseColor": [0.6, 0.6, 0.6, 1.0], "Roughness": 0.8,)"
+        R"( "CustomShader": "engine://shaders/)" +
             Shader + R"(.slang"})"
     );
     REQUIRE(
@@ -210,8 +210,8 @@ TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shad
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping material library shader test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"VisualizationMode", "BaseColor"}}));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
     world::World& World = Engine.GetWorld();
@@ -287,7 +287,7 @@ public struct CustomSurface : ISurfaceMaterial {
     );
     WriteTextFile(
         MaterialFile,
-        R"({"schema_version": 1, "alpha_mode": "Blend", "custom_shader": "game://shaders/Pane.slang"})"
+        R"({"SchemaVersion": 1, "AlphaMode": "Blend", "CustomShader": "game://shaders/Pane.slang"})"
     );
     REQUIRE(
         cooker::CookMaterialFile(
@@ -304,7 +304,7 @@ public struct CustomSurface : ISurfaceMaterial {
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping scene behind test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Box = World.FindEntityByName("CenterBox");
@@ -390,10 +390,10 @@ public struct CustomSurface : ISurfaceMaterial {
     WriteTextFile(
         MaterialFile,
         R"({
-            "schema_version": 1,
-            "base_color": [0.9, 0.05, 0.05, 1.0],
-            "alpha_mode": "Mask",
-            "custom_shader": "game://shaders/HoleSurface.slang"
+            "SchemaVersion": 1,
+            "BaseColor": [0.9, 0.05, 0.05, 1.0],
+            "AlphaMode": "Mask",
+            "CustomShader": "game://shaders/HoleSurface.slang"
         })"
     );
     REQUIRE(
@@ -411,7 +411,7 @@ public struct CustomSurface : ISurfaceMaterial {
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom mask shader test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
     world::World& World = Engine.GetWorld();
@@ -430,7 +430,7 @@ public struct CustomSurface : ISurfaceMaterial {
     World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/hole");
 
     const auto CaptureWithCulling = [&](bool OcclusionCulling) {
-        REQUIRE(Engine.PatchTuning("render", core::Json{{"occlusion_culling_enabled", OcclusionCulling}}));
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"OcclusionCullingEnabled", OcclusionCulling}}));
         REQUIRE(Engine.StepFrames(4) == 4ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
@@ -476,11 +476,11 @@ public struct CustomSurface : ISurfaceMaterial {
         WriteTextFile(
             File,
             std::format(
-                R"({{"schema_version": 1, "base_color": [0.05, 0.05, 0.05, 0.6], "roughness": {}, "ior": {}, "alpha_mode": "{}"{}}})",
+                R"({{"SchemaVersion": 1, "BaseColor": [0.05, 0.05, 0.05, 0.6], "Roughness": {}, "Ior": {}, "AlphaMode": "{}"{}}})",
                 Roughness,
                 Ior,
                 AlphaMode,
-                UsesCustomShader ? R"(, "custom_shader": "game://shaders/WetSurface.slang")" : ""
+                UsesCustomShader ? R"(, "CustomShader": "game://shaders/WetSurface.slang")" : ""
             )
         );
         REQUIRE(
@@ -502,10 +502,9 @@ public struct CustomSurface : ISurfaceMaterial {
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface reflection test");
     }
-    REQUIRE(Engine.PatchTuning(
-        "render",
-        core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", "High"}}
-    ));
+    REQUIRE(
+        Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}, {"ScreenReflection.Quality", "High"}})
+    );
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Box = World.FindEntityByName("CenterBox");
@@ -563,7 +562,7 @@ TEST_CASE("A sunken relief looks like the same surface that much lower", "[rende
         WriteTextFile(
             MaterialFile,
             std::format(
-                R"({{"schema_version": 1, "albedo_texture": "game://textures/{}", "relief_depth_m": {}}})",
+                R"({{"SchemaVersion": 1, "AlbedoTexture": "game://textures/{}", "ReliefDepthM": {}}})",
                 Name,
                 ReliefDepthM
             )
@@ -599,7 +598,7 @@ TEST_CASE("A sunken relief looks like the same surface that much lower", "[rende
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping relief surface test");
     }
     REQUIRE(
-        Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}, {"visualization_mode", "BaseColor"}})
+        Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}, {"VisualizationMode", "BaseColor"}})
     );
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
@@ -668,7 +667,7 @@ public struct CustomSurface : ISurfaceMaterial {
     const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "hole.material.json";
     WriteTextFile(
         MaterialFile,
-        R"({"schema_version": 1, "alpha_mode": "Mask", "custom_shader": "game://shaders/HoleSurface.slang"})"
+        R"({"SchemaVersion": 1, "AlphaMode": "Mask", "CustomShader": "game://shaders/HoleSurface.slang"})"
     );
     REQUIRE(
         cooker::CookMaterialFile(
@@ -689,7 +688,7 @@ public struct CustomSurface : ISurfaceMaterial {
     CAPTURE(OcclusionCulling);
     REQUIRE(Engine.PatchTuning(
         "render",
-        core::Json{{"auto_exposure_enabled", false}, {"occlusion_culling_enabled", OcclusionCulling}}
+        core::Json{{"AutoExposureEnabled", false}, {"OcclusionCullingEnabled", OcclusionCulling}}
     ));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
@@ -747,7 +746,7 @@ public struct CustomSurface : ISurfaceMaterial {
     );
     WriteTextFile(
         MaterialFile,
-        R"({"schema_version": 1, "alpha_mode": "Opaque", "custom_shader": "game://shaders/Water.slang"})"
+        R"({"SchemaVersion": 1, "AlphaMode": "Opaque", "CustomShader": "game://shaders/Water.slang"})"
     );
     REQUIRE(
         cooker::CookMaterialFile(
@@ -764,7 +763,7 @@ public struct CustomSurface : ISurfaceMaterial {
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping water ripples test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
     // The box shows the waves at its place; the ball drops into the water beside it, outside the picture's center.

@@ -98,10 +98,10 @@ TEST_CASE("The PostProcess component validates and applies motion blur settings"
     REQUIRE(Descriptor.PatchFromJson(
         &Post,
         core::Json{
-            {"motion_blur_enabled", true},
-            {"motion_blur_shutter_fraction", 0.25},
-            {"motion_blur_max_radius_pixels", 32.0},
-            {"motion_blur_sample_count", 16},
+            {"MotionBlur.Enabled", true},
+            {"MotionBlur.ShutterFraction", 0.25},
+            {"MotionBlur.MaxRadiusPixels", 32.0},
+            {"MotionBlur.SampleCount", 16},
         },
         core::FieldFilter::All
     ));
@@ -114,10 +114,10 @@ TEST_CASE("The PostProcess component validates and applies motion blur settings"
     CHECK(Applied.MotionBlur.SampleCount == 16u);
 
     CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_shutter_fraction", 1.5}}, core::FieldFilter::All)
+        Descriptor.PatchFromJson(&Post, core::Json{{"MotionBlur.ShutterFraction", 1.5}}, core::FieldFilter::All)
     );
     CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_max_radius_pixels", 0.5}}, core::FieldFilter::All)
+        Descriptor.PatchFromJson(&Post, core::Json{{"MotionBlur.MaxRadiusPixels", 0.5}}, core::FieldFilter::All)
     );
-    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_sample_count", 1}}, core::FieldFilter::All));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"MotionBlur.SampleCount", 1}}, core::FieldFilter::All));
 }

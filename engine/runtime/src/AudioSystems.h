@@ -131,7 +131,7 @@ private:
     void ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D);
 
     static constexpr f32 DryReverbDecaySec = 1.0f;
-    // All cues together; each cue has its own max_voices below this.
+    // All cues together; each cue has its own MaxVoices below this.
     static constexpr usize MaxVoices = 64;
 
     audio::SoundCueLibrary Cues;

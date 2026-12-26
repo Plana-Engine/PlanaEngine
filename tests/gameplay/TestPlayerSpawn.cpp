@@ -38,11 +38,11 @@ struct SpawnWorld {
     SpawnWorld() {
         std::filesystem::create_directories(Directory.Path / "prefabs");
         const core::Json Hero = {
-            {"schema_version", 5},
-            {"entities",
-             {{{"uuid", "11111111-1111-4111-8111-111111111111"},
-               {"name", "Hero"},
-               {"components", {{"Transform", core::Json::MakeObject()}}}}}},
+            {"SchemaVersion", 5},
+            {"Entities",
+             {{{"Uuid", "11111111-1111-4111-8111-111111111111"},
+               {"Name", "Hero"},
+               {"Components", {{"Transform", core::Json::MakeObject()}}}}}},
         };
         std::ofstream(Directory.Path / "prefabs" / "hero.prefab.json") << core::ToCompactJsonText(Hero);
         platform::VfsConfig Config{};

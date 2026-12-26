@@ -1,325 +1,325 @@
 {
-  "schema_version": 5,
-  "screen": "editor_chat_permission",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_chat_permission",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_shrink_factor": 0,
-          "padding_bottom": "2px",
-          "padding_top": "6px",
-          "width": "100%"
+          "FlexDirection": "Column",
+          "FlexShrinkFactor": 0,
+          "Padding.Bottom": "2px",
+          "Padding.Top": "6px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "question",
-      "components": {
+      "Name": "question",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_question"
+          "Key": "editor.text",
+          "Style": "editor_question"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.title",
-              "to": "Text.args.text"
+              "From": "item.Title",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "text",
-      "components": {
+      "Name": "text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "Key": "editor.text",
+          "Style": "editor_body"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.text",
-              "to": "Text.args.text"
+              "From": "item.Text",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "choices",
-      "components": {
+      "Name": "choices",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_direction": "Row",
-          "flex_wrap": "Wrap",
-          "margin_top": "2px"
+          "FlexDirection": "Row",
+          "FlexWrap": "Wrap",
+          "Margin.Top": "2px"
         }
       }
     },
     {
-      "name": "choice_0",
-      "components": {
+      "Name": "choice_0",
+      "Components": {
         "Button": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "choices"
+          "Parent": "choices"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_left": "0px",
-          "margin_right": "4px",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Margin.Left": "0px",
+          "Margin.Right": "4px",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.chat_choice_0"
+          "Name": "editor.chat_choice_0"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.show_choice0",
-              "to": "Visibility.value"
+              "From": "item.ShowChoice0",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "choice_0_text",
-      "components": {
+      "Name": "choice_0_text",
+      "Components": {
         "ChildOf": {
-          "parent": "choice_0"
+          "Parent": "choice_0"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.choice0",
-              "to": "Text.args.text"
+              "From": "item.Choice0",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "choice_1",
-      "components": {
+      "Name": "choice_1",
+      "Components": {
         "Button": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "choices"
+          "Parent": "choices"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_left": "0px",
-          "margin_right": "4px",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Margin.Left": "0px",
+          "Margin.Right": "4px",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.chat_choice_1"
+          "Name": "editor.chat_choice_1"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.show_choice1",
-              "to": "Visibility.value"
+              "From": "item.ShowChoice1",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "choice_1_text",
-      "components": {
+      "Name": "choice_1_text",
+      "Components": {
         "ChildOf": {
-          "parent": "choice_1"
+          "Parent": "choice_1"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.choice1",
-              "to": "Text.args.text"
+              "From": "item.Choice1",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "choice_2",
-      "components": {
+      "Name": "choice_2",
+      "Components": {
         "Button": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "choices"
+          "Parent": "choices"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_left": "0px",
-          "margin_right": "4px",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Margin.Left": "0px",
+          "Margin.Right": "4px",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.chat_choice_2"
+          "Name": "editor.chat_choice_2"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.show_choice2",
-              "to": "Visibility.value"
+              "From": "item.ShowChoice2",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "choice_2_text",
-      "components": {
+      "Name": "choice_2_text",
+      "Components": {
         "ChildOf": {
-          "parent": "choice_2"
+          "Parent": "choice_2"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.choice2",
-              "to": "Text.args.text"
+              "From": "item.Choice2",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "choice_3",
-      "components": {
+      "Name": "choice_3",
+      "Components": {
         "Button": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "choices"
+          "Parent": "choices"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_left": "0px",
-          "margin_right": "4px",
-          "padding_left": "10px",
-          "padding_right": "10px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Margin.Left": "0px",
+          "Margin.Right": "4px",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.chat_choice_3"
+          "Name": "editor.chat_choice_3"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.show_choice3",
-              "to": "Visibility.value"
+              "From": "item.ShowChoice3",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "choice_3_text",
-      "components": {
+      "Name": "choice_3_text",
+      "Components": {
         "ChildOf": {
-          "parent": "choice_3"
+          "Parent": "choice_3"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.choice3",
-              "to": "Text.args.text"
+              "From": "item.Choice3",
+              "To": "Text.Args.text"
             }
           ]
         }

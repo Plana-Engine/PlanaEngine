@@ -93,7 +93,7 @@ enum class ExitCode : i32 {
     return Commands;
 }
 
-// False for an error and for a result that says "passed": false, on its own or in its golden_diff.
+// False for an error and for a result that says "Passed": false, on its own or in its golden_diff.
 [[nodiscard]] bool SaysSuccess(const core::Json& Response) {
     if (!Response.IsObject() || Response.Contains("error")) {
         return false;
@@ -102,10 +102,10 @@ enum class ExitCode : i32 {
     if (Judged == nullptr) {
         return true;
     }
-    if (const core::Json* GoldenDiff = Judged->Find("golden_diff"); GoldenDiff != nullptr && GoldenDiff->IsObject()) {
+    if (const core::Json* GoldenDiff = Judged->Find("GoldenDiff"); GoldenDiff != nullptr && GoldenDiff->IsObject()) {
         Judged = GoldenDiff;
     }
-    const core::Json* Passed = Judged->Find("passed");
+    const core::Json* Passed = Judged->Find("Passed");
     return Passed == nullptr || Passed->AsBool().value_or(true);
 }
 
@@ -251,7 +251,7 @@ enum class ExitCode : i32 {
         PLANA_LOG_ERROR("Golden image: {}", Diff.error().Message);
         return ExitCode::GoldenMismatch;
     }
-    InspectJson["golden_diff"] = Diff->ToJson();
+    InspectJson["GoldenDiff"] = Diff->ToJson();
     if (!Diff->Passed) {
         PLANA_LOG_ERROR("Golden Image Diff FAILED (RMSE={:.5f}, SSIM={:.5f})", Diff->Rmse, Diff->Ssim);
         return ExitCode::GoldenMismatch;
@@ -288,9 +288,9 @@ enum class ExitCode : i32 {
     core::Json InspectJson = core::Json::MakeObject();
     if (Options.PrintInspectJson) {
         InspectJson = EngineRuntime.Inspect();
-        InspectJson["performance"] = EngineRuntime.CapturePerformanceSnapshot();
+        InspectJson["Performance"] = EngineRuntime.CapturePerformanceSnapshot();
         if (AgentServer != nullptr) {
-            InspectJson["agent_ipc"] = AgentServer->Inspect();
+            InspectJson["AgentIpc"] = AgentServer->Inspect();
         }
     }
     if (const ExitCode CaptureExit = CaptureAndCompare(EngineRuntime, Options, InspectJson);

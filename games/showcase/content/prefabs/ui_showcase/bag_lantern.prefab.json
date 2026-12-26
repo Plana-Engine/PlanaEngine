@@ -1,27 +1,27 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "bag_lantern",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "bag_lantern",
+  "Entities": [
     {
-      "name": "BagLantern",
-      "components": {
+      "Name": "BagLantern",
+      "Components": {
         "Transform": {},
         "BagItem": {
-          "count": 1,
-          "kind": "lantern",
-          "label_offset_m": [0.0, 0.0, 0.13],
-          "order": 1,
-          "sort": "tool",
-          "weight_kg": 1.2
+          "Count": 1,
+          "Kind": "lantern",
+          "LabelOffsetM": [0.0, 0.0, 0.13],
+          "Order": 1,
+          "Sort": "tool",
+          "WeightKg": 1.2
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/Lantern_01/Lantern_01.glb/mesh_0"
+          "MeshAssetPath": "game://models/Lantern_01/Lantern_01.glb/mesh_0"
         },
         "ScanTarget": {
-          "height_m": 0.144,
-          "kind": "lantern",
-          "size_m": 0.3
+          "HeightM": 0.144,
+          "Kind": "lantern",
+          "SizeM": 0.3
         }
       }
     }

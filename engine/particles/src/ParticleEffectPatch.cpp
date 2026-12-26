@@ -25,8 +25,8 @@ struct ModuleList {
 };
 
 constexpr std::array ModuleLists{
-    ModuleList{.Key = "init", .Kind = ParticleSectionKind::Init},
-    ModuleList{.Key = "update", .Kind = ParticleSectionKind::Update},
+    ModuleList{.Key = "Init", .Kind = ParticleSectionKind::Init},
+    ModuleList{.Key = "Update", .Kind = ParticleSectionKind::Update},
 };
 
 // What a section holds when it is added: its required values, and those its example sets apart from the defaults.
@@ -41,7 +41,7 @@ constexpr std::array ModuleLists{
         Json Example = Section->ReadField(Field, Section->Example);
         if (core::HasFieldFlag(Field.Flags, core::FieldFlags::Required) ||
             !(Example == Section->ReadField(Field, Defaults))) {
-            Values[Field.JsonKey] = std::move(Example);
+            Values[Field.Name] = std::move(Example);
         }
     }
     return Values;
@@ -78,7 +78,7 @@ void PatchValues(Json& Target, const Json& Patch) {
     }
     Json Modules = Emitter[List.Key].IsArray() ? Emitter[List.Key] : Json::MakeArray();
     for (const auto& [Type, Change] : Patch.Members()) {
-        const usize Index = FindNamed(Modules, "type", Type);
+        const usize Index = FindNamed(Modules, "Type", Type);
         const bool Exists = Index < Modules.Size();
         if (Change.IsNull()) {
             if (!Exists) {
@@ -92,7 +92,7 @@ void PatchValues(Json& Target, const Json& Patch) {
         }
         if (!Exists) {
             Json Added = StartingValues(List.Kind, Type);
-            Added["type"] = Type;
+            Added["Type"] = Type;
             Modules.PushBack(std::move(Added));
         }
         PatchValues(Modules[Index], Change);
@@ -107,20 +107,20 @@ void PatchValues(Json& Target, const Json& Patch) {
 
 // Takes away what the new renderer cannot have, so changing only the type is enough.
 void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
-    Json& Render = Emitter["render"];
+    Json& Render = Emitter["Render"];
     Json Kept = StartingValues(ParticleSectionKind::Render, core::EnumName(Renderer));
     for (const auto& [Key, Value] : Render.Members()) {
         if (std::ranges::contains(ListRenderersWithKey(Key), Renderer)) {
             Kept[Key] = Value;
         }
     }
-    Kept["type"] = std::string(core::EnumName(Renderer));
+    Kept["Type"] = std::string(core::EnumName(Renderer));
     Render = std::move(Kept);
     for (const ModuleList& List : ModuleLists) {
         Json* const Modules = Emitter.Find(List.Key);
         for (usize Index = Modules != nullptr ? Modules->Size() : 0u; Index > 0u; --Index) {
             const ParticleSection* const Section =
-                FindParticleSection(List.Kind, (*Modules)[Index - 1u].StringOr("type"));
+                FindParticleSection(List.Kind, (*Modules)[Index - 1u].StringOr("Type"));
             if (Section != nullptr && !Section->AppliesTo(Renderer)) {
                 Modules->EraseElement(Index - 1u);
             }
@@ -129,15 +129,15 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
 }
 
 [[nodiscard]] core::Result<void> PatchRender(Json& Emitter, const Json& Patch) {
-    if (core::Result<void> Object = CheckObject(Patch, "'render'"); !Object) {
+    if (core::Result<void> Object = CheckObject(Patch, "'Render'"); !Object) {
         return Object;
     }
-    const std::string Type = Patch.StringOr("type");
+    const std::string Type = Patch.StringOr("Type");
     const std::optional<ParticleRendererType> Renderer = core::EnumFromName<ParticleRendererType>(Type);
-    if (Renderer.has_value() && Emitter["render"].StringOr("type") != Type) {
+    if (Renderer.has_value() && Emitter["Render"].StringOr("Type") != Type) {
         SwitchRenderer(Emitter, *Renderer);
     }
-    Json& Render = Emitter["render"];
+    Json& Render = Emitter["Render"];
     for (const auto& [Key, Value] : Patch.Members()) {
         if (Value.IsObject() && FindParticleSection(ParticleSectionKind::RenderOption, Key) != nullptr) {
             if (!Render.Contains(Key)) {
@@ -155,22 +155,22 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
 
 [[nodiscard]] Json MakeEmitter(std::string_view Name) {
     Json Emitter{
-        {"name", Name},
-        {"max_particles", 256},
-        {"spawn", Json{{"rate_per_sec", 30.0}}},
-        {"init", Json::MakeArray()},
-        {"render", Json{{"type", "Sprite"}, {"texture", core::DefaultParticleTexture}}},
+        {"Name", Name},
+        {"MaxParticles", 256},
+        {"Spawn", Json{{"RatePerSec", 30.0}}},
+        {"Init", Json::MakeArray()},
+        {"Render", Json{{"Type", "Sprite"}, {"Texture", core::DefaultParticleTexture}}},
     };
     for (const std::string_view Type : {"Lifetime", "ConeVelocity", "Size"}) {
         Json Module = StartingValues(ParticleSectionKind::Init, Type);
-        Module["type"] = Type;
-        Emitter["init"].PushBack(std::move(Module));
+        Module["Type"] = Type;
+        Emitter["Init"].PushBack(std::move(Module));
     }
     return Emitter;
 }
 
 [[nodiscard]] core::Result<void> PatchEmitter(Json& Emitter, const Json& Patch) {
-    if (const Json* const Render = Patch.Find("render"); Render != nullptr) {
+    if (const Json* const Render = Patch.Find("Render"); Render != nullptr) {
         if (core::Result<void> Patched = PatchRender(Emitter, *Render); !Patched) {
             return Patched;
         }
@@ -183,11 +183,11 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
         }
     }
     for (const auto& [Key, Value] : Patch.Members()) {
-        if (Key == "render" || Key == "init" || Key == "update") {
+        if (Key == "Render" || Key == "Init" || Key == "Update") {
             continue;
         }
-        if (Key == "spawn" && Value.IsObject()) {
-            PatchValues(Emitter["spawn"], Value);
+        if (Key == "Spawn" && Value.IsObject()) {
+            PatchValues(Emitter["Spawn"], Value);
         } else if (Value.IsNull()) {
             Emitter.Erase(Key);
         } else {
@@ -198,12 +198,12 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
 }
 
 [[nodiscard]] core::Result<void> PatchEmitters(Json& Root, const Json& Patch) {
-    if (core::Result<void> Object = CheckObject(Patch, "'emitters' (emitters by name)"); !Object) {
+    if (core::Result<void> Object = CheckObject(Patch, "'Emitters' (emitters by name)"); !Object) {
         return Object;
     }
-    Json& Emitters = Root["emitters"];
+    Json& Emitters = Root["Emitters"];
     for (const auto& [Name, Change] : Patch.Members()) {
-        const usize Index = FindNamed(Emitters, "name", Name);
+        const usize Index = FindNamed(Emitters, "Name", Name);
         const bool Exists = Index < Emitters.Size();
         if (Change.IsNull()) {
             if (!Exists) {
@@ -227,7 +227,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
 
 // An emitter's name or a module's type; empty for anything else in a list, such as a curve's key.
 [[nodiscard]] std::string NameInList(const Json& Element) {
-    return Element.StringOr("name", Element.StringOr("type"));
+    return Element.StringOr("Name", Element.StringOr("Type"));
 }
 
 [[nodiscard]] bool IsNamedList(const Json& List) {
@@ -249,14 +249,14 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
     Json Described = Section.Fields.BuildJsonSchema();
     const ParticleEmitterDescription Defaults{};
     for (const core::FieldDescriptor& Field : Section.Fields.Fields) {
-        Described["properties"][Field.JsonKey]["default"] = Section.ReadField(Field, Defaults);
+        Described["properties"][Field.Name]["default"] = Section.ReadField(Field, Defaults);
     }
     Json Renderers = Json::MakeArray();
     for (const ParticleRendererType Renderer : Section.Renderers) {
         Renderers.PushBack(std::string(core::EnumName(Renderer)));
     }
-    Described["renderers"] = std::move(Renderers);
-    Described["starts_with"] = StartingValues(Section.Kind, Section.Name);
+    Described["Renderers"] = std::move(Renderers);
+    Described["StartsWith"] = StartingValues(Section.Kind, Section.Name);
     return Described;
 }
 
@@ -264,19 +264,19 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
 
 Json ToKeyedParticleEffect(const Json& Root) {
     Json Keyed = Root;
-    Keyed.Erase("schema_version");
+    Keyed.Erase("SchemaVersion");
     Json Emitters = Json::MakeObject();
     Json Names = Json::MakeArray();
-    for (const Json& Emitter : Root["emitters"].Elements()) {
-        const std::string Name = Emitter.StringOr("name");
+    for (const Json& Emitter : Root["Emitters"].Elements()) {
+        const std::string Name = Emitter.StringOr("Name");
         Json Entry = Emitter;
-        Entry.Erase("name");
+        Entry.Erase("Name");
         for (const ModuleList& List : ModuleLists) {
             Json Modules = Json::MakeObject();
             for (const Json& Module : Emitter[List.Key].Elements()) {
-                Json& Values = Modules[Module.StringOr("type")];
+                Json& Values = Modules[Module.StringOr("Type")];
                 Values = Module;
-                Values.Erase("type");
+                Values.Erase("Type");
             }
             if (!Modules.IsEmpty()) {
                 Entry[List.Key] = std::move(Modules);
@@ -285,8 +285,8 @@ Json ToKeyedParticleEffect(const Json& Root) {
         Emitters[Name] = std::move(Entry);
         Names.PushBack(Name);
     }
-    Keyed["emitters"] = std::move(Emitters);
-    Keyed["emitter_order"] = std::move(Names);
+    Keyed["Emitters"] = std::move(Emitters);
+    Keyed["EmitterOrder"] = std::move(Names);
     return Keyed;
 }
 
@@ -296,7 +296,7 @@ core::Result<Json> PatchParticleEffect(const Json& Root, const Json& Patch) {
     }
     Json Patched = Root;
     for (const auto& [Key, Value] : Patch.Members()) {
-        if (Key == "emitters") {
+        if (Key == "Emitters") {
             if (core::Result<void> Applied = PatchEmitters(Patched, Value); !Applied) {
                 return core::Fail(std::move(Applied).error());
             }
@@ -353,22 +353,22 @@ Json BuildParticleEffectSchema() {
     for (const ParticleSection& Section : ListParticleSections()) {
         switch (Section.Kind) {
             case ParticleSectionKind::Emitter:
-                Schema["emitter"] = DescribeSection(Section);
+                Schema["Emitter"] = DescribeSection(Section);
                 break;
             case ParticleSectionKind::Spawn:
-                Schema["spawn"] = DescribeSection(Section);
+                Schema["Spawn"] = DescribeSection(Section);
                 break;
             case ParticleSectionKind::Init:
-                Schema["init"][Section.Name] = DescribeSection(Section);
+                Schema["Init"][Section.Name] = DescribeSection(Section);
                 break;
             case ParticleSectionKind::Update:
-                Schema["update"][Section.Name] = DescribeSection(Section);
+                Schema["Update"][Section.Name] = DescribeSection(Section);
                 break;
             case ParticleSectionKind::Render:
-                Schema["render"][Section.Name] = DescribeSection(Section);
+                Schema["Render"][Section.Name] = DescribeSection(Section);
                 break;
             case ParticleSectionKind::RenderOption:
-                Schema["render_options"][Section.Name] = DescribeSection(Section);
+                Schema["RenderOptions"][Section.Name] = DescribeSection(Section);
                 break;
         }
     }

@@ -92,8 +92,8 @@ Json FieldDescriptor::BuildJsonSchema() const {
     }
     if (!AllowedStrings.empty()) {
         Json Names = Json::MakeArray();
-        for (const std::string& Name : AllowedStrings) {
-            Names.PushBack(Name);
+        for (const std::string& Allowed : AllowedStrings) {
+            Names.PushBack(Allowed);
         }
         Schema["enum"] = std::move(Names);
     }
@@ -190,30 +190,9 @@ Result<void> FieldDescriptor::CheckLimits(std::optional<f64> Min, std::optional<
     return CheckOne(Value);
 }
 
-std::string JsonKeyFromCppName(std::string_view CppName) {
-    std::string Key;
-    Key.reserve(CppName.size() + 8u);
-    for (usize Index = 0; Index < CppName.size(); ++Index) {
-        const char C = CppName[Index];
-        if (C == '.') {
-            Key.push_back('_');
-            continue;
-        }
-        if (IsAsciiUpper(C) && Index > 0u) {
-            const char Previous = CppName[Index - 1u];
-            const bool NextIsLower = Index + 1u < CppName.size() && IsAsciiLower(CppName[Index + 1u]);
-            if (IsAsciiLower(Previous) || IsAsciiDigit(Previous) || (IsAsciiUpper(Previous) && NextIsLower)) {
-                Key.push_back('_');
-            }
-        }
-        Key.push_back(ToLowerAscii(C));
-    }
-    return Key;
-}
-
-const FieldDescriptor* TypeDescriptor::FindField(std::string_view JsonKey) const noexcept {
+const FieldDescriptor* TypeDescriptor::FindField(std::string_view FieldName) const noexcept {
     for (const FieldDescriptor& Field : Fields) {
-        if (Field.JsonKey == JsonKey) {
+        if (Field.Name == FieldName) {
             return &Field;
         }
     }
@@ -226,7 +205,7 @@ Json TypeDescriptor::ToJson(const void* Instance, FieldFilter Filter) const {
         if (!Field.PassesFilter(Filter)) {
             continue;
         }
-        Result[Field.JsonKey] = Field.ReadJson(Instance, Filter);
+        Result[Field.Name] = Field.ReadJson(Instance, Filter);
     }
     return Result;
 }
@@ -253,7 +232,7 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
             std::vector<std::string_view> Known;
             for (const FieldDescriptor& Candidate : Fields) {
                 if (Candidate.PassesFilter(Filter)) {
-                    Known.push_back(Candidate.JsonKey);
+                    Known.push_back(Candidate.Name);
                 }
             }
             return Fail(ErrorCode::InvalidData, std::format("{}: {}", Name, DescribeUnknownName("field", Key, Known)));
@@ -290,13 +269,13 @@ Result<void> TypeDescriptor::CheckRequiredFields(const Json& Object) const {
         if (!HasFieldFlag(Field.Flags, FieldFlags::Required)) {
             continue;
         }
-        const Json* Value = Object.IsObject() ? Object.Find(Field.JsonKey) : nullptr;
+        const Json* Value = Object.IsObject() ? Object.Find(Field.Name) : nullptr;
         if (Value == nullptr || Value->IsNull()) {
             return Fail(
                 ErrorCode::InvalidData,
                 Field.Description.empty()
-                    ? std::format("{}: missing required field '{}'", Name, Field.JsonKey)
-                    : std::format("{}: missing required field '{}' ({})", Name, Field.JsonKey, Field.Description)
+                    ? std::format("{}: missing required field '{}'", Name, Field.Name)
+                    : std::format("{}: missing required field '{}' ({})", Name, Field.Name, Field.Description)
             );
         }
     }
@@ -307,9 +286,9 @@ Json TypeDescriptor::BuildJsonSchema() const {
     Json Properties = Json::MakeObject();
     Json RequiredKeys = Json::MakeArray();
     for (const FieldDescriptor& Field : Fields) {
-        Properties[Field.JsonKey] = Field.BuildJsonSchema();
+        Properties[Field.Name] = Field.BuildJsonSchema();
         if (HasFieldFlag(Field.Flags, FieldFlags::Required)) {
-            RequiredKeys.PushBack(Field.JsonKey);
+            RequiredKeys.PushBack(Field.Name);
         }
     }
 

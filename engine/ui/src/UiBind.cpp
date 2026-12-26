@@ -27,7 +27,7 @@ std::optional<UiGameField> FindGameField(const world::World& Game, const UiBindS
             continue;
         }
         for (const core::FieldDescriptor& Field : Slot.Descriptor->Fields) {
-            if (Field.JsonKey == Source.Field) {
+            if (Field.Name == Source.Field) {
                 return UiGameField{.Slot = &Slot, .Field = &Field};
             }
         }
@@ -406,7 +406,7 @@ core::Result<void> CheckEntityBindings(
     }
     const core::Json& Bind = Components[UiBindComponent::DescribeType().Name];
     core::Result<std::vector<UiBinding>> Bindings =
-        core::FieldCodec<std::vector<UiBinding>>::FromJson(Bind["bindings"]);
+        core::FieldCodec<std::vector<UiBinding>>::FromJson(Bind["Bindings"]);
     if (!Bindings) {
         return core::Fail(Bindings.error().Code, std::format("UiBind: {}", Bindings.error().Message));
     }

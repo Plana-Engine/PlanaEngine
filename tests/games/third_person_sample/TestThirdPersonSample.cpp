@@ -73,16 +73,16 @@ TEST_CASE(
         });
     };
 
-    const plana::core::Json Start = Call("engine_state", {{"subsystem", "game"}});
+    const plana::core::Json Start = Call("engine_state", {{"Subsystem", "game"}});
     REQUIRE(Start.Contains("result"));
-    CHECK(Start["result"]["active"] == "third_person_sample");
+    CHECK(Start["result"]["Active"] == "third_person_sample");
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     const auto* PlayerPrefab = Engine.GetWorld().TryGet<world::PrefabComponent>(Player);
     REQUIRE(PlayerPrefab != nullptr);
     CHECK(PlayerPrefab->Path == games::third_person_sample::prefabs::PlayerMannequin());
     CHECK(Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player) != nullptr);
 
-    const plana::core::Json Settle = Call("sim_step", {{"frames", 30}});
+    const plana::core::Json Settle = Call("sim_step", {{"Frames", 30}});
     REQUIRE(Settle.Contains("result"));
 
     const auto StandsOnHigherBlock = [&World = Engine.GetWorld(), Player] {
@@ -91,12 +91,12 @@ TEST_CASE(
     };
     constexpr plana::i32 MaxHopTicks = 900;  // 15 s at the 1.6 m/s walk
     for (plana::i32 Tick = 0; Tick < MaxHopTicks && !StandsOnHigherBlock(); ++Tick) {
-        plana::core::Json Input = {{"move_axis", {0.0f, 1.0f}}};
+        plana::core::Json Input = {{"MoveAxis", {0.0f, 1.0f}}};
         if (Tick % 2 == 0) {
-            Input["actions"] = {"jump"};
+            Input["Actions"] = {"jump"};
         }
         REQUIRE(
-            Call("sim_step", {{"frames", 1}, {"inputs", plana::core::Json::MakeArray({Input})}}).Contains("result")
+            Call("sim_step", {{"Frames", 1}, {"Inputs", plana::core::Json::MakeArray({Input})}}).Contains("result")
         );
     }
     CHECK(StandsOnHigherBlock());
@@ -136,10 +136,10 @@ TEST_CASE(
             {"id", 1},
             {"method", "sim_step"},
             {"params",
-             {{"frames", Frames},
-              {"inputs",
+             {{"Frames", Frames},
+              {"Inputs",
                plana::core::Json::MakeArray(
-                   {{{"move_axis", {0.0f, Forward}}, {"actions", Actions}, {"repeat", Frames}}}
+                   {{{"MoveAxis", {0.0f, Forward}}, {"Actions", Actions}, {"Repeat", Frames}}}
                )}}},
         });
         REQUIRE(Result.Contains("result"));

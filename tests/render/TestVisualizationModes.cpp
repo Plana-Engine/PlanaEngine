@@ -30,7 +30,7 @@ using namespace plana;
 
 [[nodiscard]] const core::FieldDescriptor& VisualizationField() {
     const core::FieldDescriptor* Field =
-        render_extract::RenderTuningParams::DescribeType().FindField("visualization_mode");
+        render_extract::RenderTuningParams::DescribeType().FindField("VisualizationMode");
     REQUIRE(Field != nullptr);
     return *Field;
 }
@@ -55,7 +55,7 @@ template <typename PickType>
 
 TEST_CASE("Every visualization mode name maps to its own value", "[render][world][visualization]") {
     const core::FieldDescriptor& Field = VisualizationField();
-    CHECK(Field.JsonKey == "visualization_mode");
+    CHECK(Field.Name == "VisualizationMode");
     REQUIRE(Field.EnumOptions.size() == 22u);
     i64 ExpectedValue = 0;
     for (const core::EnumEntry& Option : Field.EnumOptions) {
@@ -67,12 +67,12 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
 
     world::World Target;
     Target.RegisterTuning<render_extract::RenderTuningParams>();
-    REQUIRE(Target.PatchTuning("render", core::Json{{"visualization_mode", "Wireframe"}}));
+    REQUIRE(Target.PatchTuning("render", core::Json{{"VisualizationMode", "Wireframe"}}));
     CHECK(
         Target.GetTuning<render_extract::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Wireframe
     );
-    CHECK(Target.TuningToJson("render", core::FieldFilter::Saved)["visualization_mode"] == "Wireframe");
-    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"visualization_mode", "ShaderComplexity"}}));
+    CHECK(Target.TuningToJson("render", core::FieldFilter::Saved)["VisualizationMode"] == "Wireframe");
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"VisualizationMode", "ShaderComplexity"}}));
 }
 
 TEST_CASE(
@@ -98,7 +98,7 @@ TEST_CASE(
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping visualization mode test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}}));
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
@@ -111,8 +111,8 @@ TEST_CASE(
         if (Option.Name == "Lit") {
             continue;
         }
-        INFO("visualization_mode " << Option.Name);
-        REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", Option.Name}}));
+        INFO("VisualizationMode " << Option.Name);
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"VisualizationMode", Option.Name}}));
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -143,7 +143,7 @@ TEST_CASE(
         }
     }
 
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"VisualizationMode", "Lit"}}));
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     core::Json Result;
@@ -153,26 +153,26 @@ TEST_CASE(
         plana::test::InvokeTool(
             Dispatcher,
             "render_capture",
-            {{"path", "capture/wireframe.png"}, {"visualization_mode", "Wireframe"}},
+            {{"Path", "capture/wireframe.png"}, {"VisualizationMode", "Wireframe"}},
             Result,
             ErrorCode,
             Error
         )
     );
-    CHECK(Result["visualization_mode"] == "Wireframe");
+    CHECK(Result["VisualizationMode"] == "Wireframe");
     CHECK(
         Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>().VisualizationMode ==
         render::VisualizationMode::Lit
     );
-    const core::Result<std::string> MetadataText = render::ReadPngCaptureMetadata(*Result["path"].AsString());
+    const core::Result<std::string> MetadataText = render::ReadPngCaptureMetadata(*Result["Path"].AsString());
     REQUIRE(MetadataText);
-    CHECK(plana::test::ParseJsonText(*MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
+    CHECK(plana::test::ParseJsonText(*MetadataText)["Tuning"]["render"]["VisualizationMode"] == "Wireframe");
 
     CHECK_FALSE(
         plana::test::InvokeTool(
             Dispatcher,
             "render_capture",
-            {{"visualization_mode", "ShaderComplexity"}},
+            {{"VisualizationMode", "ShaderComplexity"}},
             Result,
             ErrorCode,
             Error

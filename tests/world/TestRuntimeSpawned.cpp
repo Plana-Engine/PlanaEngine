@@ -41,8 +41,8 @@ struct ComponentWorld {
 }
 
 [[nodiscard]] const core::Json* FindEntry(const core::Json& Scene, const core::Uuid& Uuid) {
-    for (const core::Json& Entry : Scene["entities"].Elements()) {
-        if (Entry.StringOr("uuid") == Uuid.ToString()) {
+    for (const core::Json& Entry : Scene["Entities"].Elements()) {
+        if (Entry.StringOr("Uuid") == Uuid.ToString()) {
             return &Entry;
         }
     }
@@ -71,24 +71,24 @@ TEST_CASE("A scene save leaves out what the running game made and unsets links t
     const core::Json* AuthoredLink = FindEntry(Saved, World.GetUuid(OnAuthored));
     REQUIRE(MadeLink != nullptr);
     REQUIRE(AuthoredLink != nullptr);
-    CHECK((*MadeLink)["components"]["DepthOfField"].StringOr("focus_target", UnsetUuid) == UnsetUuid);
-    CHECK((*AuthoredLink)["components"]["DepthOfField"].StringOr("focus_target") == "Authored");
+    CHECK((*MadeLink)["Components"]["DepthOfField"].StringOr("FocusTarget", UnsetUuid) == UnsetUuid);
+    CHECK((*AuthoredLink)["Components"]["DepthOfField"].StringOr("FocusTarget") == "Authored");
 
     world::SceneEditSet Edits;
     Edits.RecordSpawn(World, Made);
     Edits.RecordName(World, Made);
-    const std::vector<std::string> TransformFields = {"position"};
+    const std::vector<std::string> TransformFields = {"Position"};
     Edits.RecordFields(World, Made, "Transform", TransformFields);
     Edits.RecordComponentRemoved(World, Made, "Transform");
     Edits.RecordDestroyed(World, Made);
     CHECK(Edits.IsEmpty());
-    const std::vector<std::string> FocusFields = {"focus_target"};
+    const std::vector<std::string> FocusFields = {"FocusTarget"};
     Edits.RecordFields(World, OnMade, "DepthOfField", FocusFields);
     core::Json Scene = Saved;
     const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Scene);
     CHECK(Skipped.empty());
     CHECK(
-        (*FindEntry(Scene, World.GetUuid(OnMade)))["components"]["DepthOfField"].StringOr("focus_target") == UnsetUuid
+        (*FindEntry(Scene, World.GetUuid(OnMade)))["Components"]["DepthOfField"].StringOr("FocusTarget") == UnsetUuid
     );
 }
 
@@ -96,17 +96,17 @@ TEST_CASE("Commands.SpawnPrefab marks every entity of the instance spawned at ru
     const test::ScopedTemporaryDirectory Directory("plana_runtime_spawned_prefab");
     std::filesystem::create_directories(Directory.Path / "prefabs");
     const core::Json Prefab = {
-        {"schema_version", 5},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"Entities",
          {
-             {{"uuid", "11111111-1111-4111-8111-111111111111"},
-              {"name", "Ball"},
-              {"components", {{"Transform", core::Json::MakeObject()}}}},
-             {{"uuid", "22222222-2222-4222-8222-222222222222"},
-              {"name", "Glow"},
-              {"components",
+             {{"Uuid", "11111111-1111-4111-8111-111111111111"},
+              {"Name", "Ball"},
+              {"Components", {{"Transform", core::Json::MakeObject()}}}},
+             {{"Uuid", "22222222-2222-4222-8222-222222222222"},
+              {"Name", "Glow"},
+              {"Components",
                {{"Transform", core::Json::MakeObject()},
-                {"ChildOf", {{"parent", "11111111-1111-4111-8111-111111111111"}}}}}},
+                {"ChildOf", {{"Parent", "11111111-1111-4111-8111-111111111111"}}}}}},
          }},
     };
     std::ofstream(Directory.Path / "prefabs" / "ball.prefab.json") << core::ToCompactJsonText(Prefab);
@@ -124,17 +124,17 @@ TEST_CASE("Commands.SpawnPrefab marks every entity of the instance spawned at ru
     CHECK(World.IsSpawnedAtRuntime(World.Resolve(Ball)));
     REQUIRE(World.FindEntityByName("Glow").IsValid());
     CHECK(World.IsSpawnedAtRuntime(World.FindEntityByName("Glow")));
-    CHECK(world::SceneSerializer::ToJson(World)["entities"].Size() == 0u);
+    CHECK(world::SceneSerializer::ToJson(World)["Entities"].Size() == 0u);
 }
 
 TEST_CASE("A scene file holding a runtime-only component does not load", "[world][scene]") {
     ComponentWorld Components;
     const core::Json Scene = {
-        {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-        {"entities",
-         {{{"uuid", "11111111-1111-4111-8111-111111111111"},
-           {"name", "Made"},
-           {"components", {{"RuntimeSpawned", core::Json::MakeObject()}}}}}},
+        {"SchemaVersion", world::SceneSerializer::CurrentSchemaVersion},
+        {"Entities",
+         {{{"Uuid", "11111111-1111-4111-8111-111111111111"},
+           {"Name", "Made"},
+           {"Components", {{"RuntimeSpawned", core::Json::MakeObject()}}}}}},
     };
     const core::Result<void> Loaded = world::SceneSerializer::FromJson(Components.World, Scene);
     REQUIRE_FALSE(Loaded);

@@ -86,25 +86,25 @@ TEST_CASE("A content path field reads only a path of its kind", "[core][asset_pa
 
 TEST_CASE("A content file reads its paths only in the form of their kind", "[core][asset_path]") {
     const core::Json File =
-        test::ParseJsonText(R"({"texture": "engine://particles/textures/smoke", "clips": ["engine://a", "game://b"]})");
+        test::ParseJsonText(R"({"Texture": "engine://particles/textures/smoke", "Clips": ["engine://a", "game://b"]})");
     core::JsonObjectReader Reader(File, "effect.particle.json");
     core::TexturePath Texture;
     std::vector<core::AnimationClipPath> Clips;
-    Reader.Read("texture", Texture);
-    Reader.Read("clips", Clips);
+    Reader.Read("Texture", Texture);
+    Reader.Read("Clips", Clips);
     REQUIRE(Reader.Finish());
     CHECK(Texture.GetPath() == "engine://particles/textures/smoke");
     CHECK(Clips == std::vector{core::AnimationClipPath("engine://a"), core::AnimationClipPath("game://b")});
 
-    for (const std::string_view Text : {R"({"texture": ""})", R"({"texture": "particles/textures/smoke"})"}) {
+    for (const std::string_view Text : {R"({"Texture": ""})", R"({"Texture": "particles/textures/smoke"})"}) {
         const core::Json Bad = test::ParseJsonText(Text);
         core::JsonObjectReader BadReader(Bad, "effect.particle.json");
-        BadReader.Read("texture", Texture);
-        CHECK_THAT(test::FailureMessage(BadReader.Finish()), ContainsSubstring("effect.particle.json.texture"));
+        BadReader.Read("Texture", Texture);
+        CHECK_THAT(test::FailureMessage(BadReader.Finish()), ContainsSubstring("effect.particle.json.Texture"));
     }
-    const core::Json BadList = test::ParseJsonText(R"({"clips": ["engine://a", "b"]})");
+    const core::Json BadList = test::ParseJsonText(R"({"Clips": ["engine://a", "b"]})");
     core::JsonObjectReader ListReader(BadList, "graph.animgraph.json");
-    ListReader.Read("clips", Clips);
+    ListReader.Read("Clips", Clips);
     CHECK_THAT(test::FailureMessage(ListReader.Finish()), ContainsSubstring("is not an animation clip path"));
 }
 

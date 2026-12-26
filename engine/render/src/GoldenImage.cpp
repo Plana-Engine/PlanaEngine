@@ -92,13 +92,13 @@ f64 ComputeMeanSsim(const ImageRgba8& ImageA, const ImageRgba8& ImageB) noexcept
 
 core::Json ImageDiffResult::ToJson() const {
     return core::Json{
-        {"passed", Passed},
-        {"dimensions_match", DimensionsMatch},
-        {"rmse", Rmse},
-        {"psnr_db", PsnrDb},
-        {"ssim", Ssim},
-        {"max_channel_delta", MaxChannelDelta},
-        {"differing_pixel_ratio", DifferingPixelRatio},
+        {"Passed", Passed},
+        {"DimensionsMatch", DimensionsMatch},
+        {"Rmse", Rmse},
+        {"PsnrDb", PsnrDb},
+        {"Ssim", Ssim},
+        {"MaxChannelDelta", MaxChannelDelta},
+        {"DifferingPixelRatio", DifferingPixelRatio},
     };
 }
 

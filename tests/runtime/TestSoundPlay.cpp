@@ -24,7 +24,7 @@ constexpr const char* Blip = "engine://audio/blip.soundcue.json";
 constexpr const char* Hum = "engine://audio/hum.soundcue.json";
 
 [[nodiscard]] core::Json OnlyStream(runtime::Runtime& Engine) {
-    const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
+    const core::Json Streams = Engine.GetAudioEngine().Inspect()["Streams"];
     REQUIRE(Streams.Size() == 1u);
     return Streams[usize{0}];
 }
@@ -57,9 +57,9 @@ TEST_CASE(
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const core::Json Started = OnlyStream(Engine);
-    CHECK(Started["playing"] == true);
-    CHECK(Started["pan"].AsF32() == 1.0f);
-    CHECK(test::ValueOf(Started["gain"].AsF32()) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f)));
+    CHECK(Started["Playing"] == true);
+    CHECK(Started["Pan"].AsF32() == 1.0f);
+    CHECK(test::ValueOf(Started["Gain"].AsF32()) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f)));
 
     {
         auto Edited = World.Get<world::TransformComponent>(Emitter);
@@ -67,14 +67,14 @@ TEST_CASE(
         World.Set(Emitter, Edited);
     }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(OnlyStream(Engine)["pan"].AsF32() == 0.0f);
+    CHECK(OnlyStream(Engine)["Pan"].AsF32() == 0.0f);
     {
         auto Edited = World.Get<world::TransformComponent>(Emitter);
         Edited.Position = {0.0, 0.0, -40.0};
         World.Set(Emitter, Edited);
     }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(OnlyStream(Engine)["gain"].AsF32() == 0.0f);
+    CHECK(OnlyStream(Engine)["Gain"].AsF32() == 0.0f);
 
     REQUIRE(Engine.StepFrames(10) == 10ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
@@ -100,8 +100,8 @@ TEST_CASE("A sound keeps playing where its emitter was; one without an emitter o
     World.Despawn(Emitter);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const core::Json Kept = OnlyStream(Engine);
-    CHECK(Kept["pan"].AsF32() == -1.0f);
-    CHECK(test::ValueOf(Kept["gain"].AsF32()) == Catch::Approx(0.5f * (28.0f / 29.0f)));
+    CHECK(Kept["Pan"].AsF32() == -1.0f);
+    CHECK(test::ValueOf(Kept["Gain"].AsF32()) == Catch::Approx(0.5f * (28.0f / 29.0f)));
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
     World.SendRequest(
@@ -131,17 +131,17 @@ TEST_CASE("A 2D sound plays centered and plays on through a scene change", "[run
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Spatial = false});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const core::Json Flat = OnlyStream(Engine);
-    CHECK(Flat["playing"] == true);
-    CHECK(Flat["pan"].AsF32() == 0.0f);
-    CHECK(Flat["gain"].AsF32() == 1.0f);
-    CHECK(Flat["through_effects"] == false);
+    CHECK(Flat["Playing"] == true);
+    CHECK(Flat["Pan"].AsF32() == 0.0f);
+    CHECK(Flat["Gain"].AsF32() == 1.0f);
+    CHECK(Flat["ThroughEffects"] == false);
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Emitter)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 2u);
     Engine.ClearWorldScene();
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(OnlyStream(Engine)["pan"].AsF32() == 0.0f);
+    CHECK(OnlyStream(Engine)["Pan"].AsF32() == 0.0f);
     Engine.Shutdown();
 }
 
@@ -198,21 +198,21 @@ TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the 
     REQUIRE(Engine.StepFrames(10) == 10ULL);
     const core::Json Behind = OnlyStream(Engine);
     const f32 OpenGain = 0.25f * (26.0f / 29.0f);
-    CHECK(test::ValueOf(Behind["gain"].AsF32()) == Catch::Approx(OpenGain * 0.251189f));
-    CHECK(test::ValueOf(Behind["low_pass_hz"].AsF32()) == Catch::Approx(1000.0f));
-    CHECK(test::ValueOf(Starting["gain"].AsF32()) == Catch::Approx(OpenGain * 0.251189f));
-    CHECK(test::ValueOf(Starting["low_pass_hz"].AsF32()) == Catch::Approx(1000.0f));
+    CHECK(test::ValueOf(Behind["Gain"].AsF32()) == Catch::Approx(OpenGain * 0.251189f));
+    CHECK(test::ValueOf(Behind["LowPassHz"].AsF32()) == Catch::Approx(1000.0f));
+    CHECK(test::ValueOf(Starting["Gain"].AsF32()) == Catch::Approx(OpenGain * 0.251189f));
+    CHECK(test::ValueOf(Starting["LowPassHz"].AsF32()) == Catch::Approx(1000.0f));
 
     REQUIRE(World.IsAlive(Wall));
     World.Despawn(Wall);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     const core::Json Opening = OnlyStream(Engine);
-    CHECK(test::ValueOf(Opening["gain"].AsF32()) < OpenGain);
-    CHECK(test::ValueOf(Opening["gain"].AsF32()) > OpenGain * 0.251189f);
+    CHECK(test::ValueOf(Opening["Gain"].AsF32()) < OpenGain);
+    CHECK(test::ValueOf(Opening["Gain"].AsF32()) > OpenGain * 0.251189f);
     REQUIRE(Engine.StepFrames(10) == 10ULL);
     const core::Json Open = OnlyStream(Engine);
-    CHECK(test::ValueOf(Open["gain"].AsF32()) == Catch::Approx(OpenGain));
-    CHECK(test::ValueOf(Open["low_pass_hz"].AsF32()) > 15000.0f);
+    CHECK(test::ValueOf(Open["Gain"].AsF32()) == Catch::Approx(OpenGain));
+    CHECK(test::ValueOf(Open["LowPassHz"].AsF32()) > 15000.0f);
     Engine.Shutdown();
 }
 
@@ -237,14 +237,14 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
     World.AddOrReplace<world::ReverbZoneComponent>(Closet) =
         world::ReverbZoneComponent{.HalfExtentsM = {0.5f, 1.5f, 0.5f}, .DecaySec = 0.4f, .WetDb = -12.0f};
     const auto Reverb = [&Engine] {
-        return Engine.GetAudioEngine().Inspect()["effects_reverb"];
+        return Engine.GetAudioEngine().Inspect()["EffectsReverb"];
     };
 
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(Reverb()["decay_sec"].AsF32() == 2.5f);
-    CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) < 0.501187f);
+    CHECK(Reverb()["DecaySec"].AsF32() == 2.5f);
+    CHECK(test::ValueOf(Reverb()["WetGain"].AsF32()) < 0.501187f);
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.501187f));
+    CHECK(test::ValueOf(Reverb()["WetGain"].AsF32()) == Catch::Approx(0.501187f));
 
     {
         auto Edited = World.Get<world::TransformComponent>(Camera);
@@ -252,8 +252,8 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
         World.Set(Camera, Edited);
     }
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(Reverb()["decay_sec"].AsF32() == 0.4f);
-    CHECK(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.251189f));
+    CHECK(Reverb()["DecaySec"].AsF32() == 0.4f);
+    CHECK(test::ValueOf(Reverb()["WetGain"].AsF32()) == Catch::Approx(0.251189f));
 
     {
         auto Edited = World.Get<world::TransformComponent>(Camera);
@@ -261,7 +261,7 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
         World.Set(Camera, Edited);
     }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(Reverb()["decay_sec"].AsF32() == 2.5f);
+    CHECK(Reverb()["DecaySec"].AsF32() == 2.5f);
 
     {
         auto Edited = World.Get<world::TransformComponent>(Camera);
@@ -270,10 +270,10 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
     }
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Camera)});
     REQUIRE(Engine.StepFrames(30) == 30ULL);
-    CHECK(Reverb()["wet_gain"].AsF32() == 0.0f);
+    CHECK(Reverb()["WetGain"].AsF32() == 0.0f);
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Camera)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(OnlyStream(Engine)["through_effects"] == true);
+    CHECK(OnlyStream(Engine)["ThroughEffects"] == true);
     Engine.Shutdown();
 }
 
@@ -290,9 +290,9 @@ TEST_CASE(
     World.AddOrReplace<world::AmbientSoundComponent>(Fridge).Cue = core::SoundCuePath(Hum);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 1u);
-    CHECK(OnlyStream(Engine)["looping"] == true);
+    CHECK(OnlyStream(Engine)["Looping"] == true);
     REQUIRE(Engine.StepFrames(90) == 90ULL);
-    CHECK(OnlyStream(Engine)["playing"] == true);
+    CHECK(OnlyStream(Engine)["Playing"] == true);
     const world::EntityId Camera = World.Spawn("Camera");
     World.AddOrReplace<world::TransformComponent>(Camera, world::TransformComponent{.Position = {0.0, 0.0, 40.0}});
     World.AddOrReplace<world::CameraComponent>(Camera);
@@ -324,7 +324,7 @@ TEST_CASE(
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 1u);
-    CHECK(OnlyStream(Engine)["looping"] == false);
+    CHECK(OnlyStream(Engine)["Looping"] == false);
     REQUIRE(Engine.StepFrames(20) == 20ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
     REQUIRE(Engine.StepFrames(10) == 10ULL);
@@ -356,9 +356,9 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 2u);
     const auto Reverb = [&Engine] {
-        return Engine.GetAudioEngine().Inspect()["effects_reverb"];
+        return Engine.GetAudioEngine().Inspect()["EffectsReverb"];
     };
-    REQUIRE(test::ValueOf(Reverb()["wet_gain"].AsF32()) == Catch::Approx(0.501187f));
+    REQUIRE(test::ValueOf(Reverb()["WetGain"].AsF32()) == Catch::Approx(0.501187f));
 
     REQUIRE_FALSE(Engine.LoadScene("engine://scenes/missing.scene.json"));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -367,8 +367,8 @@ TEST_CASE(
     Engine.ClearWorldScene("next");
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
-    CHECK(Reverb()["wet_gain"].AsF32() == 0.0f);
-    CHECK(Reverb()["decay_sec"].AsF32() == 1.0f);
+    CHECK(Reverb()["WetGain"].AsF32() == 0.0f);
+    CHECK(Reverb()["DecaySec"].AsF32() == 1.0f);
     Engine.Shutdown();
 }
 
@@ -387,23 +387,23 @@ TEST_CASE("A paused game holds the sounds of its world and plays those of its me
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Camera)});
     REQUIRE(Engine.StepFrames(5) == 5ULL);
-    REQUIRE(OnlyStream(Engine)["playing"] == true);
+    REQUIRE(OnlyStream(Engine)["Playing"] == true);
 
     World.SendRequest(gameplay::GamePauseRequest{.Next = "Menu"_id});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     REQUIRE(Engine.IsGamePaused());
     const core::Json Held = OnlyStream(Engine);
-    CHECK(Held["playing"] == false);
+    CHECK(Held["Playing"] == false);
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Spatial = false});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 2u);
     REQUIRE(Engine.StepFrames(120) == 120ULL);
-    CHECK(OnlyStream(Engine)["cursor_frames"] == Held["cursor_frames"]);
+    CHECK(OnlyStream(Engine)["CursorFrames"] == Held["CursorFrames"]);
 
     World.SendRequest(gameplay::ResumeGame());
     REQUIRE(Engine.StepFrames(3) == 3ULL);
-    CHECK(OnlyStream(Engine)["playing"] == true);
-    CHECK(test::ValueOf(OnlyStream(Engine)["cursor_frames"].AsF32()) > test::ValueOf(Held["cursor_frames"].AsF32()));
+    CHECK(OnlyStream(Engine)["Playing"] == true);
+    CHECK(test::ValueOf(OnlyStream(Engine)["CursorFrames"].AsF32()) > test::ValueOf(Held["CursorFrames"].AsF32()));
     Engine.Shutdown();
 }

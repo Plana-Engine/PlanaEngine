@@ -113,9 +113,9 @@ TEST_CASE(
     }));
 
     const std::filesystem::path Path = plana::test::MakeUniqueTemporaryPath("ai_chat_agents", ".json");
-    std::ofstream(Path) << R"json({"agents": [
-        {"id": "codex", "display_name": "Codex (local build)", "commands": [["node", "codex.js", "--acp"]]},
-        {"id": "my_agent", "commands": [["my-agent", "--acp"]], "registry_id": "my-acp", "preferred_mode_ids": ["auto"]}
+    std::ofstream(Path) << R"json({"Agents": [
+        {"Id": "codex", "DisplayName": "Codex (local build)", "Commands": [["node", "codex.js", "--acp"]]},
+        {"Id": "my_agent", "Commands": [["my-agent", "--acp"]], "RegistryId": "my-acp", "PreferredModeIds": ["auto"]}
     ]})json";
     plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Loaded =
         plana::agent::LoadAiChatAgents(Path.string());
@@ -131,18 +131,18 @@ TEST_CASE(
     CHECK(Agents[3].RegistryId == "my-acp");
     CHECK(Agents[3].PreferredModeIds == std::vector<std::string>{"auto"});
 
-    std::ofstream(Path) << R"({"agents": [{"id": "no_command"}]})";
+    std::ofstream(Path) << R"({"Agents": [{"Id": "no_command"}]})";
     const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Malformed =
         plana::agent::LoadAiChatAgents(Path.string());
     REQUIRE_FALSE(Malformed);
     CHECK(Malformed.error().Code == plana::core::ErrorCode::InvalidData);
     CHECK(Malformed.error().Message.find(Path.string()) != std::string::npos);
-    CHECK(Malformed.error().Message.find("commands") != std::string::npos);
-    std::ofstream(Path) << R"({"agents": 5})";
+    CHECK(Malformed.error().Message.find("Commands") != std::string::npos);
+    std::ofstream(Path) << R"({"Agents": 5})";
     const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> NoArray =
         plana::agent::LoadAiChatAgents(Path.string());
     REQUIRE_FALSE(NoArray);
-    CHECK(NoArray.error().Message.find("needs an \"agents\" array") != std::string::npos);
+    CHECK(NoArray.error().Message.find("needs an \"Agents\" array") != std::string::npos);
     std::filesystem::remove(Path);
 
     const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Missing =
@@ -292,7 +292,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolCall).size() == 1u);
     CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].Text == "engine: world_query");
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolResult).size() == 1u);
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolResult)[0].Detail == R"({"entity_count": 3})");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolResult)[0].Detail == R"({"EntityCount": 3})");
 
     Session.Send("show setup");
     REQUIRE(PollUntil(Session, [&] {
@@ -762,13 +762,13 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
 
     const plana::core::Json Written = plana::test::ReadJsonFile(PlanPath);
-    CHECK(Written["argument_line"] == R"(--editor --scene "game://scenes/a b.scene.json")");
-    CHECK(Written["arguments"].Size() == 3u);
+    CHECK(Written["ArgumentLine"] == R"(--editor --scene "game://scenes/a b.scene.json")");
+    CHECK(Written["Arguments"].Size() == 3u);
 
     CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());
 
     std::ofstream(Plan.LogPath) << "[1/2] Building\nGameModule.cpp(12): error C2065: 'Speed': undeclared identifier\n";
-    std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 1})";
+    std::ofstream(Plan.ResultPath) << R"({"BuildExitCode": 1})";
     const std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
     REQUIRE(Taken.has_value());
     const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
@@ -784,7 +784,7 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());  // taken once
 
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
-    std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 0, "engine_stopped": true})";
+    std::ofstream(Plan.ResultPath) << R"({"BuildExitCode": 0, "EngineStopped": true})";
     const std::optional<plana::agent::AiChatRestartInfo> Stopped = plana::agent::TakeAiChatRestartResult(PlanPath);
     REQUIRE(Stopped.has_value());
     CHECK(plana::test::ValueOf(Stopped).EngineStopped);
@@ -814,11 +814,11 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     Plan.ResultPath = (Directory / "restart_result.json").string();
     const std::string PlanPath = (Directory / "restart_plan.json").string();
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
-    CHECK(plana::test::ReadJsonFile(PlanPath)["fast_restart_path"] == Plan.FastRestartPath);
+    CHECK(plana::test::ReadJsonFile(PlanPath)["FastRestartPath"] == Plan.FastRestartPath);
 
     std::ofstream(
         Plan.ResultPath
-    ) << R"({"build_exit_code": 0, "engine_stopped": false, "build_sec": 12.4, "launched_unix_ms": 1797000000000})";
+    ) << R"({"BuildExitCode": 0, "EngineStopped": false, "BuildSec": 12.4, "LaunchedUnixMs": 1797000000000})";
     std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
     REQUIRE(Taken.has_value());
     plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});

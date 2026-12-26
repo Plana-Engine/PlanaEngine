@@ -1,31 +1,31 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "slab_11",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "slab_11",
+  "Entities": [
     {
-      "name": "Slab11",
-      "components": {
+      "Name": "Slab11",
+      "Components": {
         "Transform": {},
         "BreakAway": {
-          "delay_sec": 5.773,
-          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
+          "DelaySec": 5.773,
+          "Dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
         },
         "Collider": {
-          "enabled": false,
-          "mesh_asset_path": "game://models/floor_slabs/floor_slabs.glb/mesh_11",
-          "override_friction": 0.8,
-          "override_restitution": 0.05,
-          "shape": "ConvexHull"
+          "Enabled": false,
+          "MeshAssetPath": "game://models/floor_slabs/floor_slabs.glb/mesh_11",
+          "OverrideFriction": 0.8,
+          "OverrideRestitution": 0.05,
+          "Shape": "ConvexHull"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/floor_slabs/floor_slabs.glb/mesh_11"
+          "MeshAssetPath": "game://models/floor_slabs/floor_slabs.glb/mesh_11"
         },
         "RigidBody": {
-          "enabled": false,
-          "initial_angular_velocity_rad_per_sec": [0.2, 0.36, 3.0],
-          "initial_linear_velocity_mps": [-2.71, 4.81, 0.18],
-          "mass_kg": 492.5
+          "Enabled": false,
+          "InitialAngularVelocityRadPerSec": [0.2, 0.36, 3.0],
+          "InitialLinearVelocityMps": [-2.71, 4.81, 0.18],
+          "MassKg": 492.5
         }
       }
     }

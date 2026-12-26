@@ -49,17 +49,17 @@ struct YardEditor {
     YardEditor() {
         std::filesystem::create_directories(GameRoot.Path / "scenes");
         const core::Json Scene{
-            {"schema_version", 5},
-            {"scene_name", "yard"},
-            {"entities",
+            {"SchemaVersion", 5},
+            {"SceneName", "yard"},
+            {"Entities",
              {
-                 {{"uuid", PostUuid}, {"name", "Post"}, {"components", {{"Transform", core::Json::MakeObject()}}}},
-                 {{"uuid", LampUuid},
-                  {"name", "Lamp"},
-                  {"components",
-                   {{"Transform", {{"position", {0.0, 2.0, 0.0}}}},
+                 {{"Uuid", PostUuid}, {"Name", "Post"}, {"Components", {{"Transform", core::Json::MakeObject()}}}},
+                 {{"Uuid", LampUuid},
+                  {"Name", "Lamp"},
+                  {"Components",
+                   {{"Transform", {{"Position", {0.0, 2.0, 0.0}}}},
                     {"PointLight", core::Json::MakeObject()},
-                    {"ChildOf", {{"parent", PostUuid}}}}}},
+                    {"ChildOf", {{"Parent", PostUuid}}}}}},
              }},
         };
         std::ofstream(GameRoot.Path / "scenes" / "yard.scene.json") << core::ToCanonicalJsonText(Scene);
@@ -87,7 +87,7 @@ struct YardEditor {
         return Done.error().Message;
     }
     void Move(const char* Uuid, double X, const agent::EditSource& Source) {
-        Run("entity_patch", {{"uuid", Uuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}}, Source);
+        Run("entity_patch", {{"Uuid", Uuid}, {"Components", {{"Transform", {{"Position", {X, 0.0, 0.0}}}}}}}, Source);
     }
     [[nodiscard]] double GetX(const char* Uuid) {
         const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Uuid));
@@ -102,9 +102,9 @@ struct YardEditor {
             Entities[World.GetUuid(Entity).ToString()] = World.SerializeEntity(Entity, core::FieldFilter::Saved);
         }
         return {
-            {"entities", std::move(Entities)},
-            {"scene_edits", Engine.GetSceneEdits().ToJson()},
-            {"animation", World.TuningToJson("animation", core::FieldFilter::Saved)},
+            {"Entities", std::move(Entities)},
+            {"SceneEdits", Engine.GetSceneEdits().ToJson()},
+            {"Animation", World.TuningToJson("animation", core::FieldFilter::Saved)},
         };
     }
 };
@@ -116,7 +116,7 @@ TEST_CASE("Edits of the person and an AI undo newest first, one step each, and r
     Yard.Move(PostUuid, 1.0, Yard.Person);
     const u64 Reply = Yard.Undo.BeginGroup(Yard.Chat);
     Yard.Move(PostUuid, 2.0, Yard.Chat);
-    Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Chat);
+    Yard.Run("entity_spawn", {{"Name", "Fence"}}, Yard.Chat);
     Yard.Undo.EndGroup(Yard.Chat);
     Yard.Move(PostUuid, 3.0, Yard.Person);
     REQUIRE(Yard.Undo.GetSteps().size() == 3u);
@@ -157,22 +157,22 @@ TEST_CASE("edit_history lists who changed what and edit_revert takes back one ol
     Yard.Move(PostUuid, 2.0, Yard.Person);
 
     const core::Json History = Yard.Run("edit_history", core::Json::MakeObject(), Yard.Person);
-    REQUIRE(History["steps"].Size() == 3u);
-    const core::Json& ChatStep = History["steps"][1];  // newest first
-    CHECK(ChatStep["step"].AsU64() == 1u);
-    CHECK(ChatStep.StringOr("by") == "agent");
-    CHECK(ChatStep.StringOr("session") == "chat");
-    REQUIRE(ChatStep["changes"].Size() == 1u);
-    const core::Json& Moved = ChatStep["changes"][0];
-    CHECK(Moved.StringOr("target") == "Lamp");
-    CHECK(Moved.StringOr("what") == "Transform.position");
-    CHECK(Moved.StringOr("before") == core::ToCompactJsonText(core::Json{0.0, 2.0, 0.0}));
-    CHECK(Moved.StringOr("now") == core::ToCompactJsonText(core::Json{5.0, 0.0, 0.0}));
-    CHECK(History["steps"][0].StringOr("by") == "person");
+    REQUIRE(History["Steps"].Size() == 3u);
+    const core::Json& ChatStep = History["Steps"][1];  // newest first
+    CHECK(ChatStep["Step"].AsU64() == 1u);
+    CHECK(ChatStep.StringOr("By") == "agent");
+    CHECK(ChatStep.StringOr("Session") == "chat");
+    REQUIRE(ChatStep["Changes"].Size() == 1u);
+    const core::Json& Moved = ChatStep["Changes"][0];
+    CHECK(Moved.StringOr("Target") == "Lamp");
+    CHECK(Moved.StringOr("What") == "Transform.Position");
+    CHECK(Moved.StringOr("Before") == core::ToCompactJsonText(core::Json{0.0, 2.0, 0.0}));
+    CHECK(Moved.StringOr("Now") == core::ToCompactJsonText(core::Json{5.0, 0.0, 0.0}));
+    CHECK(History["Steps"][0].StringOr("By") == "person");
 
     // An AI reverts only its own steps; the person reverts any. The newer moves of the Post stay.
-    CHECK(Yard.RefusalOf("edit_revert", {{"step", 0}}, Yard.Chat).contains("not yours"));
-    Yard.Run("edit_revert", {{"step", 1}}, Yard.Person);
+    CHECK(Yard.RefusalOf("edit_revert", {{"Step", 0}}, Yard.Chat).contains("not yours"));
+    Yard.Run("edit_revert", {{"Step", 1}}, Yard.Person);
     CHECK(Yard.GetX(LampUuid) == 0.0);
     CHECK(Yard.GetX(PostUuid) == 2.0);
     REQUIRE(Yard.Undo.GetSteps().size() == 4u);
@@ -181,16 +181,16 @@ TEST_CASE("edit_history lists who changed what and edit_revert takes back one ol
     // The revert is an edit of its own: undo brings the AI's move back.
     Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
     CHECK(Yard.GetX(LampUuid) == 5.0);
-    CHECK(Yard.RefusalOf("edit_revert", {{"step", 7}}, Yard.Person).contains("no step 7"));
+    CHECK(Yard.RefusalOf("edit_revert", {{"Step", 7}}, Yard.Person).contains("no step 7"));
 }
 
 TEST_CASE("Taking back an older step keeps the newer edits unsaved, so saving writes them", "[agent][undo]") {
     YardEditor Yard;
     Yard.Move(LampUuid, 5.0, Yard.Person);
     Yard.Move(PostUuid, 2.0, Yard.Person);
-    Yard.Run("edit_revert", {{"step", 0}}, Yard.Person);
+    Yard.Run("edit_revert", {{"Step", 0}}, Yard.Person);
 
-    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    Yard.Run("scene_save", {{"Path", ScenePath}}, Yard.Person);
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
     CHECK(Yard.GetX(PostUuid) == 2.0);
     CHECK(Yard.GetX(LampUuid) == 0.0);
@@ -199,24 +199,24 @@ TEST_CASE("Taking back an older step keeps the newer edits unsaved, so saving wr
 TEST_CASE("Taking back an older tuning step keeps the newer values of other fields", "[agent][undo]") {
     YardEditor Yard;
     const auto Patch = [&Yard](const char* Field, double Value) {
-        Yard.Run("tuning_patch", {{"domain", "animation"}, {"patch", {{Field, Value}}}}, Yard.Person);
+        Yard.Run("tuning_patch", {{"Domain", "animation"}, {"Patch", {{Field, Value}}}}, Yard.Person);
     };
     const auto Read = [&Yard](const char* Field) {
         return Yard.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved)[Field];
     };
-    const core::Json HalfRateBefore = Read("lod_half_rate_distance_m");
-    Patch("lod_half_rate_distance_m", 77.0);
-    Patch("lod_quarter_rate_distance_m", 99.0);
+    const core::Json HalfRateBefore = Read("LodHalfRateDistanceM");
+    Patch("LodHalfRateDistanceM", 77.0);
+    Patch("LodQuarterRateDistanceM", 99.0);
 
     const core::Json History = Yard.Run("edit_history", core::Json::MakeObject(), Yard.Person);
-    const core::Json& Listed = History["steps"][1]["changes"][0];
-    CHECK(Listed["target"] == "tuning animation");
-    CHECK(Listed["what"] == "lod_half_rate_distance_m");
-    CHECK(Listed["before"] == core::ToCompactJsonText(HalfRateBefore));
+    const core::Json& Listed = History["Steps"][1]["Changes"][0];
+    CHECK(Listed["Target"] == "tuning animation");
+    CHECK(Listed["What"] == "LodHalfRateDistanceM");
+    CHECK(Listed["Before"] == core::ToCompactJsonText(HalfRateBefore));
 
-    Yard.Run("edit_revert", {{"step", 0}}, Yard.Person);
-    CHECK(Read("lod_half_rate_distance_m") == HalfRateBefore);
-    CHECK(Read("lod_quarter_rate_distance_m") == 99.0);
+    Yard.Run("edit_revert", {{"Step", 0}}, Yard.Person);
+    CHECK(Read("LodHalfRateDistanceM") == HalfRateBefore);
+    CHECK(Read("LodQuarterRateDistanceM") == 99.0);
 }
 
 TEST_CASE("An edit the person makes during an AI reply stays between the reply's steps", "[agent][undo]") {
@@ -245,22 +245,22 @@ TEST_CASE("Undoing every kind of edit and redoing it gives the same world both w
         States.push_back(Yard.Capture());
         CHECK(States.back() != States[States.size() - 2u]);
     };
-    Edit("entity_patch", {{"uuid", PostUuid}, {"set_name", "Gate"}, {"components", {{"Tag", {{"tag", "wood"}}}}}});
-    Edit("entity_patch", {{"uuid", LampUuid}, {"remove_components", {"PointLight"}}});
-    Edit("entity_patch", {{"uuid", LampUuid}, {"components", {{"PointLight", {{"range_m", 4.0}}}}}});
-    Edit("entity_spawn", {{"name", "Fence"}, {"components", {{"Transform", {{"position", {1.0, 2.0, 3.0}}}}}}});
-    Edit("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}});
-    Edit("entity_despawn", {{"uuid", PostUuid}});  // with its Lamp
+    Edit("entity_patch", {{"Uuid", PostUuid}, {"SetName", "Gate"}, {"Components", {{"Tag", {{"Tag", "wood"}}}}}});
+    Edit("entity_patch", {{"Uuid", LampUuid}, {"RemoveComponents", {"PointLight"}}});
+    Edit("entity_patch", {{"Uuid", LampUuid}, {"Components", {{"PointLight", {{"RangeM", 4.0}}}}}});
+    Edit("entity_spawn", {{"Name", "Fence"}, {"Components", {{"Transform", {{"Position", {1.0, 2.0, 3.0}}}}}}});
+    Edit("tuning_patch", {{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", 77.0}}}});
+    Edit("entity_despawn", {{"Uuid", PostUuid}});  // with its Lamp
 
     for (u32 Round = 0; Round < 2; ++Round) {
         for (usize Index = States.size() - 1u; Index-- > 0u;) {
             INFO("undo to state " << Index);
-            CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["problems"].IsEmpty());
+            CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["Problems"].IsEmpty());
             CHECK(Yard.Capture() == States[Index]);
         }
         for (usize Index = 1; Index < States.size(); ++Index) {
             INFO("redo to state " << Index);
-            CHECK(Yard.Run("edit_redo", core::Json::MakeObject(), Yard.Person)["problems"].IsEmpty());
+            CHECK(Yard.Run("edit_redo", core::Json::MakeObject(), Yard.Person)["Problems"].IsEmpty());
             CHECK(Yard.Capture() == States[Index]);
         }
     }
@@ -269,20 +269,20 @@ TEST_CASE("Undoing every kind of edit and redoing it gives the same world both w
 TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[agent][undo]") {
     YardEditor Yard;
     const auto UndoSummary = [&Yard] {
-        return Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["summary"];
+        return Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["Summary"];
     };
     Yard.Move(PostUuid, 1.0, Yard.Person);
     CHECK(UndoSummary() == "1 entities put back");
-    Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Person);
+    Yard.Run("entity_spawn", {{"Name", "Fence"}}, Yard.Person);
     CHECK(UndoSummary() == "1 spawned entities removed");
-    const core::Json Tuning{{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
+    const core::Json Tuning{{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", 77.0}}}};
     Yard.Run("tuning_patch", Tuning, Yard.Person);
     CHECK(UndoSummary() == "tuning 'animation' restored");
 
     // One step of several kinds lists them all.
     Yard.Undo.BeginGroup(Yard.Person);
     Yard.Run("tuning_patch", Tuning, Yard.Person);
-    Yard.Run("prefab_create", {{"uuid", LampUuid}, {"path", "game://prefabs/lamp.prefab.json"}}, Yard.Person);
+    Yard.Run("prefab_create", {{"Uuid", LampUuid}, {"Path", "game://prefabs/lamp.prefab.json"}}, Yard.Person);
     Yard.Undo.EndGroup(Yard.Person);
     CHECK(UndoSummary() == "1 entities put back; tuning 'animation' restored; 1 prefab files restored");
 }
@@ -294,10 +294,10 @@ TEST_CASE("An AI cannot edit an entity while the person drags one of its values"
     Yard.Move(LampUuid, 1.0, Yard.Person);
     Yard.Move(LampUuid, 2.0, Yard.Person);
 
-    const core::Json Patch{{"uuid", LampUuid}, {"set_name", "Mine"}};
+    const core::Json Patch{{"Uuid", LampUuid}, {"SetName", "Mine"}};
     CHECK(Yard.RefusalOf("entity_patch", Patch, Yard.Chat).contains("dragging"));
-    CHECK(Yard.RefusalOf("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat).contains("dragging"));
-    CHECK(Yard.RefusalOf("prefab_create", {{"uuid", PostUuid}, {"path", "game://prefabs/a.prefab.json"}}, Yard.Chat)
+    CHECK(Yard.RefusalOf("entity_despawn", {{"Uuid", PostUuid}}, Yard.Chat).contains("dragging"));
+    CHECK(Yard.RefusalOf("prefab_create", {{"Uuid", PostUuid}, {"Path", "game://prefabs/a.prefab.json"}}, Yard.Chat)
               .contains("dragging"));
     CHECK(Yard.RefusalOf("edit_undo", core::Json::MakeObject(), Yard.Chat).contains("not yours"));
     REQUIRE(Yard.Undo.GetSteps().size() == 1u);  // the drag; a refused command leaves no step
@@ -311,8 +311,8 @@ TEST_CASE("Undoing an edit after it was saved is an unsaved change again", "[age
     YardEditor Yard;
     Yard.Move(PostUuid, 1.0, Yard.Person);
     Yard.Move(PostUuid, 2.0, Yard.Person);
-    Yard.Run("entity_despawn", {{"uuid", LampUuid}}, Yard.Person);
-    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    Yard.Run("entity_despawn", {{"Uuid", LampUuid}}, Yard.Person);
+    Yard.Run("scene_save", {{"Path", ScenePath}}, Yard.Person);
     REQUIRE(Yard.Engine.GetSceneEdits().IsEmpty());
     REQUIRE(Yard.Undo.GetSteps().size() == 3u);  // saving is not an edit
 
@@ -320,7 +320,7 @@ TEST_CASE("Undoing an edit after it was saved is an unsaved change again", "[age
     Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
     CHECK(Yard.GetX(PostUuid) == 1.0);
     CHECK_FALSE(Yard.Engine.GetSceneEdits().IsEmpty());
-    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    Yard.Run("scene_save", {{"Path", ScenePath}}, Yard.Person);
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
     CHECK(Yard.GetX(PostUuid) == 1.0);
     CHECK(Yard.Engine.GetWorld().FindEntityByName("Lamp").IsValid());
@@ -328,28 +328,28 @@ TEST_CASE("Undoing an edit after it was saved is an unsaved change again", "[age
 
 TEST_CASE("A failed edit leaves no undo step and a loaded scene drops the old scene's", "[agent][undo]") {
     YardEditor Yard;
-    Yard.RefusalOf("tuning_patch", {{"domain", "animation"}, {"patch", {{"no_such", 1}}}}, Yard.Person);
-    Yard.RefusalOf("entity_patch", {{"uuid", PostUuid}, {"components", {{"NoSuch", 1}}}}, Yard.Person);
+    Yard.RefusalOf("tuning_patch", {{"Domain", "animation"}, {"Patch", {{"NoSuch", 1}}}}, Yard.Person);
+    Yard.RefusalOf("entity_patch", {{"Uuid", PostUuid}, {"Components", {{"NoSuch", 1}}}}, Yard.Person);
     CHECK(Yard.Undo.GetSteps().empty());
 
     const core::Json Before = Yard.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
-    Yard.Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}}, Yard.Person);
+    Yard.Run("tuning_patch", {{"Domain", "animation"}, {"Patch", {{"LodHalfRateDistanceM", 77.0}}}}, Yard.Person);
     Yard.Move(PostUuid, 1.0, Yard.Person);
     Yard.Move(PostUuid, 2.0, Yard.Person);
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
-    CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["problems"].Size() == 1u);
+    CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["Problems"].Size() == 1u);
     CHECK(Yard.Undo.GetSteps().size() == 1u);
-    CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["problems"].IsEmpty());
+    CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["Problems"].IsEmpty());
     CHECK(Yard.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved) == Before);
 }
 
 TEST_CASE("entity_duplicate copies a subtree and undo takes it back whole", "[agent][undo]") {
     YardEditor Yard;
     const core::Json Before = Yard.Capture();
-    const core::Json Copy = Yard.Run("entity_duplicate", {{"uuid", PostUuid}}, Yard.Person);
-    REQUIRE(Copy["entity_uuids"].Size() == 2u);
-    const std::string* const RootText = Copy["entity_uuids"].Element(0)->AsString();
-    const std::string* const LampText = Copy["entity_uuids"].Element(1)->AsString();
+    const core::Json Copy = Yard.Run("entity_duplicate", {{"Uuid", PostUuid}}, Yard.Person);
+    REQUIRE(Copy["EntityUuids"].Size() == 2u);
+    const std::string* const RootText = Copy["EntityUuids"].Element(0)->AsString();
+    const std::string* const LampText = Copy["EntityUuids"].Element(1)->AsString();
     REQUIRE(RootText != nullptr);
     REQUIRE(LampText != nullptr);
     CHECK(*RootText != PostUuid);
@@ -373,18 +373,18 @@ TEST_CASE("entity_duplicate copies a subtree and undo takes it back whole", "[ag
 
 TEST_CASE("sim_set_paused holds the simulation, and commands refuse unknown targets", "[agent]") {
     YardEditor Yard;
-    Yard.Run("sim_set_paused", {{"paused", true}}, Yard.Chat);
+    Yard.Run("sim_set_paused", {{"Paused", true}}, Yard.Chat);
     CHECK(Yard.Engine.IsSimulationPaused());
     REQUIRE(Yard.Engine.StepFrames(3) == 3);
     const world::World& World = Yard.Engine.GetWorld();
     CHECK(World.TryGetResource<world::FixedTime>()->IsPaused());
-    Yard.Run("sim_set_paused", {{"paused", false}}, Yard.Chat);
+    Yard.Run("sim_set_paused", {{"Paused", false}}, Yard.Chat);
     REQUIRE(Yard.Engine.StepFrames(1) == 1);
     CHECK_FALSE(World.TryGetResource<world::FixedTime>()->IsPaused());
 
-    CHECK(Yard.RefusalOf("tuning_save", {{"domain", "no_such"}}, Yard.Chat).contains("no_such"));
+    CHECK(Yard.RefusalOf("tuning_save", {{"Domain", "no_such"}}, Yard.Chat).contains("no_such"));
     CHECK(
-        Yard.RefusalOf("entity_duplicate", {{"uuid", "018f3a10-0000-4000-8000-0000000000ff"}}, Yard.Chat).size() > 0u
+        Yard.RefusalOf("entity_duplicate", {{"Uuid", "018f3a10-0000-4000-8000-0000000000ff"}}, Yard.Chat).size() > 0u
     );
 }
 
@@ -398,7 +398,7 @@ TEST_CASE("Taking an entity off its parent moves its world pose in the same edit
     };
     REQUIRE(GlobalX() == 5.0);
 
-    Yard.Run("entity_patch", {{"uuid", LampUuid}, {"remove_components", {"ChildOf"}}}, Yard.Person);
+    Yard.Run("entity_patch", {{"Uuid", LampUuid}, {"RemoveComponents", {"ChildOf"}}}, Yard.Person);
     CHECK(GlobalX() == 0.0);
     Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
     CHECK(GlobalX() == 5.0);
@@ -406,28 +406,28 @@ TEST_CASE("Taking an entity off its parent moves its world pose in the same edit
 
 TEST_CASE("scene_changes lists each unsaved change and who made it", "[agent][undo][scene_changes]") {
     YardEditor Yard;
-    CHECK(Yard.Run("scene_changes", core::Json::MakeObject(), Yard.Person)["entities"].IsEmpty());
+    CHECK(Yard.Run("scene_changes", core::Json::MakeObject(), Yard.Person)["Entities"].IsEmpty());
     Yard.Move(PostUuid, 1.0, Yard.Person);
-    Yard.Run("entity_patch", {{"uuid", PostUuid}, {"set_name", "Pole"}}, Yard.Chat);
-    Yard.Run("entity_despawn", {{"uuid", LampUuid}}, Yard.Person);
-    const core::Json Fence = Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Chat);
+    Yard.Run("entity_patch", {{"Uuid", PostUuid}, {"SetName", "Pole"}}, Yard.Chat);
+    Yard.Run("entity_despawn", {{"Uuid", LampUuid}}, Yard.Person);
+    const core::Json Fence = Yard.Run("entity_spawn", {{"Name", "Fence"}}, Yard.Chat);
 
     const core::Json Listed = Yard.Run("scene_changes", core::Json::MakeObject(), Yard.Chat);
-    CHECK(Listed["scene_path"] == ScenePath);
+    CHECK(Listed["ScenePath"] == ScenePath);
     std::map<std::string, core::Json> ByName;
-    for (const core::Json& Entity : Listed["entities"].Elements()) {
-        ByName.emplace(Entity.StringOr("name"), Entity);
+    for (const core::Json& Entity : Listed["Entities"].Elements()) {
+        ByName.emplace(Entity.StringOr("Name"), Entity);
     }
     REQUIRE(ByName.size() == 3u);
-    CHECK(ByName.at("Pole")["state"] == "changed");
+    CHECK(ByName.at("Pole")["State"] == "changed");
     CHECK(
-        ByName.at("Pole")["changes"] ==
-        core::Json{{{"what", "name"}, {"by", "agent"}}, {{"what", "Transform.position"}, {"by", "person"}}}
+        ByName.at("Pole")["Changes"] ==
+        core::Json{{{"What", "Name"}, {"By", "agent"}}, {{"What", "Transform.Position"}, {"By", "person"}}}
     );
-    CHECK(ByName.at("Lamp")["state"] == "deleted");
-    CHECK(ByName.at("Lamp")["changes"][0]["by"] == "person");
-    CHECK(ByName.at("Fence")["state"] == "new");
-    CHECK(ByName.at("Fence")["changes"][0]["by"] == "agent");
+    CHECK(ByName.at("Lamp")["State"] == "deleted");
+    CHECK(ByName.at("Lamp")["Changes"][0]["By"] == "person");
+    CHECK(ByName.at("Fence")["State"] == "new");
+    CHECK(ByName.at("Fence")["Changes"][0]["By"] == "agent");
 }
 
 TEST_CASE("scene_save with uuids saves only those entities and what the file needs with them", "[agent][undo]") {
@@ -435,20 +435,20 @@ TEST_CASE("scene_save with uuids saves only those entities and what the file nee
     const auto Saved = [&Yard] {
         std::map<std::string, core::Json> Entries;
         const core::Json File = test::ReadJsonFile(Yard.GameRoot.Path / "scenes" / "yard.scene.json");
-        for (const core::Json& Entry : File["entities"].Elements()) {
-            Entries.emplace(Entry.StringOr("name"), Entry);
+        for (const core::Json& Entry : File["Entities"].Elements()) {
+            Entries.emplace(Entry.StringOr("Name"), Entry);
         }
         return Entries;
     };
     SECTION("the other changes stay unsaved") {
         Yard.Move(PostUuid, 1.0, Yard.Person);
         Yard.Move(LampUuid, 2.0, Yard.Person);
-        Yard.Run("scene_save", {{"uuids", {PostUuid}}}, Yard.Person);
-        CHECK(Saved().at("Post")["components"]["Transform"]["position"] == core::Json{1.0, 0.0, 0.0});
-        CHECK(Saved().at("Lamp")["components"]["Transform"]["position"] == core::Json{0.0, 2.0, 0.0});
+        Yard.Run("scene_save", {{"Uuids", {PostUuid}}}, Yard.Person);
+        CHECK(Saved().at("Post")["Components"]["Transform"]["Position"] == core::Json{1.0, 0.0, 0.0});
+        CHECK(Saved().at("Lamp")["Components"]["Transform"]["Position"] == core::Json{0.0, 2.0, 0.0});
         const core::Json Left = Yard.Run("scene_changes", core::Json::MakeObject(), Yard.Person);
-        REQUIRE(Left["entities"].Size() == 1u);
-        CHECK(Left["entities"][0]["uuid"] == LampUuid);
+        REQUIRE(Left["Entities"].Size() == 1u);
+        CHECK(Left["Entities"][0]["Uuid"] == LampUuid);
         CHECK(Yard.GetX(LampUuid) == 2.0);
 
         // Undoing the saved change makes it an unsaved one again and leaves the lamp's alone.
@@ -457,32 +457,32 @@ TEST_CASE("scene_save with uuids saves only those entities and what the file nee
         CHECK(Yard.GetX(PostUuid) == 0.0);
         Yard.Run("scene_save", core::Json::MakeObject(), Yard.Person);
         // A field at its default is left out of the file.
-        CHECK_FALSE(Saved().at("Post")["components"]["Transform"].Contains("position"));
+        CHECK_FALSE(Saved().at("Post")["Components"]["Transform"].Contains("Position"));
     }
     SECTION("a new entity takes the new entity it is under") {
-        const core::Json Fence = Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Person);
+        const core::Json Fence = Yard.Run("entity_spawn", {{"Name", "Fence"}}, Yard.Person);
         const core::Json Hinge = Yard.Run(
             "entity_spawn",
-            {{"name", "Hinge"}, {"components", {{"ChildOf", {{"parent", Fence["uuid"]}}}}}},
+            {{"Name", "Hinge"}, {"Components", {{"ChildOf", {{"Parent", Fence["Uuid"]}}}}}},
             Yard.Person
         );
-        const core::Json Gate = Yard.Run("entity_spawn", {{"name", "Gate"}}, Yard.Person);
-        const core::Json Done = Yard.Run("scene_save", {{"uuids", {Hinge["uuid"]}}}, Yard.Person);
-        CHECK(Done["edited_entities"] == 2u);
+        const core::Json Gate = Yard.Run("entity_spawn", {{"Name", "Gate"}}, Yard.Person);
+        const core::Json Done = Yard.Run("scene_save", {{"Uuids", {Hinge["Uuid"]}}}, Yard.Person);
+        CHECK(Done["EditedEntities"] == 2u);
         CHECK(Saved().contains("Fence"));
         CHECK(Saved().contains("Hinge"));
         CHECK_FALSE(Saved().contains("Gate"));
     }
     SECTION("a deleted entity takes what was deleted under it") {
-        Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
-        Yard.Run("scene_save", {{"uuids", {PostUuid}}}, Yard.Person);
+        Yard.Run("entity_despawn", {{"Uuid", PostUuid}}, Yard.Person);
+        Yard.Run("scene_save", {{"Uuids", {PostUuid}}}, Yard.Person);
         CHECK(Saved().empty());
         CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
     }
     SECTION("an entity without a change, and uuids with a path, are refused") {
-        CHECK(Yard.RefusalOf("scene_save", {{"uuids", {PostUuid}}}, Yard.Person).contains("scene_changes"));
+        CHECK(Yard.RefusalOf("scene_save", {{"Uuids", {PostUuid}}}, Yard.Person).contains("scene_changes"));
         Yard.Move(PostUuid, 1.0, Yard.Person);
-        CHECK(Yard.RefusalOf("scene_save", {{"uuids", {PostUuid}}, {"path", ScenePath}}, Yard.Person)
+        CHECK(Yard.RefusalOf("scene_save", {{"Uuids", {PostUuid}}, {"Path", ScenePath}}, Yard.Person)
                   .contains("leave out"));
     }
 }
@@ -498,35 +498,35 @@ TEST_CASE(
         Yard.Move(LampUuid, 4.0, Yard.Chat);
         Yard.Run(
             "entity_patch",
-            {{"uuid", LampUuid},
-             {"set_name", "Lantern"},
-             {"components", {{"Tag", {{"tag", "light"}}}}},
-             {"remove_components", {"PointLight"}}},
+            {{"Uuid", LampUuid},
+             {"SetName", "Lantern"},
+             {"Components", {{"Tag", {{"Tag", "light"}}}}},
+             {"RemoveComponents", {"PointLight"}}},
             Yard.Chat
         );
         Picked = LampUuid;
     }
     SECTION("a deleted parent returns with its children") {
-        Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
+        Yard.Run("entity_despawn", {{"Uuid", PostUuid}}, Yard.Person);
         Picked = PostUuid;
     }
     SECTION("a deleted child returns with its parent") {
-        Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
+        Yard.Run("entity_despawn", {{"Uuid", PostUuid}}, Yard.Person);
         Picked = LampUuid;
     }
     SECTION("a file entity moved under a new one goes back to its own parent") {
         constexpr const char* FenceUuid = "018f3a10-0000-4000-8000-0000000000d3";
-        Yard.Run("entity_spawn", {{"name", "Fence"}, {"uuid", FenceUuid}}, Yard.Person);
+        Yard.Run("entity_spawn", {{"Name", "Fence"}, {"Uuid", FenceUuid}}, Yard.Person);
         Yard.Run(
             "entity_patch",
-            {{"uuid", LampUuid}, {"components", {{"ChildOf", {{"parent", FenceUuid}}}}}},
+            {{"Uuid", LampUuid}, {"Components", {{"ChildOf", {{"Parent", FenceUuid}}}}}},
             Yard.Person
         );
         Picked = FenceUuid;
     }
     const core::Json Edited = Yard.Capture();
     REQUIRE(Picked != nullptr);
-    Yard.Run("scene_discard", {{"uuids", {Picked}}}, Yard.Person);
+    Yard.Run("scene_discard", {{"Uuids", {Picked}}}, Yard.Person);
     CHECK(Yard.Capture() == AsInFile);
     CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
     Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
@@ -537,7 +537,7 @@ TEST_CASE("Discarding one entity keeps the changes of the others", "[agent][undo
     YardEditor Yard;
     Yard.Move(PostUuid, 1.0, Yard.Person);
     Yard.Move(LampUuid, 2.0, Yard.Person);
-    Yard.Run("scene_discard", {{"uuids", {PostUuid}}}, Yard.Person);
+    Yard.Run("scene_discard", {{"Uuids", {PostUuid}}}, Yard.Person);
     CHECK(Yard.GetX(PostUuid) == 0.0);
     CHECK(Yard.GetX(LampUuid) == 2.0);
     CHECK(Yard.Engine.GetSceneEdits().GetEntityCount() == 1u);
@@ -550,7 +550,7 @@ TEST_CASE("Undoing the removal of a game-spawned entity leaves nothing for the s
     World.AddOrReplace<world::RuntimeSpawnedComponent>(Spark);
     const core::Json Before = Yard.Capture();
 
-    Yard.Run("entity_despawn", {{"uuid", SparkUuid}}, Yard.Person);
+    Yard.Run("entity_despawn", {{"Uuid", SparkUuid}}, Yard.Person);
     CHECK_FALSE(World.IsAlive(Spark));
     CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
 
@@ -565,15 +565,15 @@ TEST_CASE("Taking back a replaced parent also forgets its new child, so a save d
     YardEditor Yard;
     const core::Json Transform{{"Transform", core::Json::MakeObject()}};
     core::Json UnderPost = Transform;
-    UnderPost["ChildOf"] = {{"parent", PostUuid}};
+    UnderPost["ChildOf"] = {{"Parent", PostUuid}};
     Yard.Undo.BeginGroup(Yard.Chat);
-    Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat);
-    Yard.Run("entity_spawn", {{"uuid", PostUuid}, {"name", "Post"}, {"components", Transform}}, Yard.Chat);
-    Yard.Run("entity_spawn", {{"uuid", SparkUuid}, {"name", "Spark"}, {"components", UnderPost}}, Yard.Chat);
+    Yard.Run("entity_despawn", {{"Uuid", PostUuid}}, Yard.Chat);
+    Yard.Run("entity_spawn", {{"Uuid", PostUuid}, {"Name", "Post"}, {"Components", Transform}}, Yard.Chat);
+    Yard.Run("entity_spawn", {{"Uuid", SparkUuid}, {"Name", "Spark"}, {"Components", UnderPost}}, Yard.Chat);
     Yard.Undo.EndGroup(Yard.Chat);
 
-    Yard.Run("edit_revert", {{"step", 0}}, Yard.Chat);
-    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Chat);
+    Yard.Run("edit_revert", {{"Step", 0}}, Yard.Chat);
+    Yard.Run("scene_save", {{"Path", ScenePath}}, Yard.Chat);
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
     CHECK(Yard.Engine.GetWorld().FindEntityByName("Lamp").IsValid());
     CHECK_FALSE(Yard.Engine.GetWorld().FindEntityByName("Spark").IsValid());
@@ -581,15 +581,15 @@ TEST_CASE("Taking back a replaced parent also forgets its new child, so a save d
 
 TEST_CASE("Undoing the spawn of a saved entity that the game removed takes it out of the scene file", "[agent][undo]") {
     YardEditor Yard;
-    Yard.Run("entity_spawn", {{"name", "Key"}}, Yard.Person);
-    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    Yard.Run("entity_spawn", {{"Name", "Key"}}, Yard.Person);
+    Yard.Run("scene_save", {{"Path", ScenePath}}, Yard.Person);
     world::World& World = Yard.Engine.GetWorld();
     const world::EntityId Key = World.FindEntityByName("Key");
     REQUIRE(World.IsAlive(Key));
     World.Despawn(Key);
 
     Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
-    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    Yard.Run("scene_save", {{"Path", ScenePath}}, Yard.Person);
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
     CHECK(World.FindEntityByName("Post").IsValid());
     CHECK_FALSE(World.FindEntityByName("Key").IsValid());
@@ -601,8 +601,8 @@ TEST_CASE("Undoing a reply that moved an entity under a new parent keeps that en
     const core::Json Before = Yard.Capture();
     Yard.Undo.BeginGroup(Yard.Chat);
     Yard.Move(LampUuid, 5.0, Yard.Chat);
-    Yard.Run("entity_spawn", {{"uuid", FenceUuid}, {"name", "Fence"}}, Yard.Chat);
-    Yard.Run("entity_patch", {{"uuid", LampUuid}, {"components", {{"ChildOf", {{"parent", FenceUuid}}}}}}, Yard.Chat);
+    Yard.Run("entity_spawn", {{"Uuid", FenceUuid}, {"Name", "Fence"}}, Yard.Chat);
+    Yard.Run("entity_patch", {{"Uuid", LampUuid}, {"Components", {{"ChildOf", {{"Parent", FenceUuid}}}}}}, Yard.Chat);
     Yard.Undo.EndGroup(Yard.Chat);
 
     CHECK(Yard.Undo.Undo(Yard.Engine).Problems.empty());
@@ -614,18 +614,18 @@ TEST_CASE("Taking back an older spawn tells about the newer children that go wit
     constexpr const char* FenceUuid = "018f3a10-0000-4000-8000-0000000000d5";
     constexpr const char* SignUuid = "018f3a10-0000-4000-8000-0000000000d6";
     YardEditor Yard;
-    Yard.Run("entity_spawn", {{"uuid", FenceUuid}, {"name", "Fence"}}, Yard.Person);
+    Yard.Run("entity_spawn", {{"Uuid", FenceUuid}, {"Name", "Fence"}}, Yard.Person);
     Yard.Run(
         "entity_spawn",
-        {{"uuid", SignUuid}, {"name", "Sign"}, {"components", {{"ChildOf", {{"parent", FenceUuid}}}}}},
+        {{"Uuid", SignUuid}, {"Name", "Sign"}, {"Components", {{"ChildOf", {{"Parent", FenceUuid}}}}}},
         Yard.Person
     );
-    CHECK_FALSE(Yard.Run("edit_revert", {{"step", 0}}, Yard.Person)["problems"].IsEmpty());
-    CHECK_FALSE(Yard.Capture()["entities"].Contains(SignUuid));
+    CHECK_FALSE(Yard.Run("edit_revert", {{"Step", 0}}, Yard.Person)["Problems"].IsEmpty());
+    CHECK_FALSE(Yard.Capture()["Entities"].Contains(SignUuid));
 
     // A sign without its fence would make the saved scene unreadable.
     Yard.Run("scene_save", core::Json::MakeObject(), Yard.Person);
     REQUIRE(Yard.Engine.LoadScene(ScenePath));
-    CHECK_FALSE(Yard.Capture()["entities"].Contains(SignUuid));
-    CHECK(Yard.Capture()["entities"].Contains(LampUuid));
+    CHECK_FALSE(Yard.Capture()["Entities"].Contains(SignUuid));
+    CHECK(Yard.Capture()["Entities"].Contains(LampUuid));
 }

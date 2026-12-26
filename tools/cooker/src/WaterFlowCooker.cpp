@@ -83,7 +83,7 @@ void RaiseGround(WaterTerrain& Terrain, std::span<const core::Vec3> Face) {
             core::ErrorCode::InvalidData,
             std::format(
                 "the terrain is {:.0f} x {:.0f} cells of {} m; it has to be 1 to {} cells in all, so change "
-                "cell_size_m",
+                "CellSizeM",
                 CountX,
                 CountZ,
                 CellSizeM,
@@ -221,26 +221,26 @@ core::Result<WaterFlowDescription> ParseWaterFlowDescription(std::string_view Js
     }
     WaterFlowDescription Description{};
     core::JsonObjectReader Reader(*Root, "water flow");
-    Reader.ReadRequired("terrain", Description.Terrain);
-    Reader.ReadRequired("cell_size_m", Description.CellSizeM);
-    Reader.Read("manning_roughness", Description.ManningRoughness);
-    Reader.Read("max_duration_sec", Description.MaxDurationSec);
-    Reader.ReadArray("sources", Description.Sources, [](core::JsonObjectReader& Item, WaterSource& Source) {
-        Item.ReadRequired("position_xz_m", Source.PositionXzM);
-        Item.ReadRequired("radius_m", Source.RadiusM);
-        Item.ReadRequired("flow_cubic_m_per_sec", Source.FlowCubicMPerSec);
+    Reader.ReadRequired("Terrain", Description.Terrain);
+    Reader.ReadRequired("CellSizeM", Description.CellSizeM);
+    Reader.Read("ManningRoughness", Description.ManningRoughness);
+    Reader.Read("MaxDurationSec", Description.MaxDurationSec);
+    Reader.ReadArray("Sources", Description.Sources, [](core::JsonObjectReader& Item, WaterSource& Source) {
+        Item.ReadRequired("PositionXzM", Source.PositionXzM);
+        Item.ReadRequired("RadiusM", Source.RadiusM);
+        Item.ReadRequired("FlowCubicMPerSec", Source.FlowCubicMPerSec);
         if (!Item.HasError() && !(IsPositive(Source.RadiusM) && IsPositive(Source.FlowCubicMPerSec))) {
-            Item.Fail("flow_cubic_m_per_sec", "and radius_m must be above 0");
+            Item.Fail("FlowCubicMPerSec", "and RadiusM must be above 0");
         }
     });
     if (!Reader.HasError() && Description.Sources.empty()) {
-        Reader.Fail("sources", "needs at least one place where water rises");
+        Reader.Fail("Sources", "needs at least one place where water rises");
     }
     if (!Reader.HasError() && !(IsPositive(Description.CellSizeM) && IsPositive(Description.MaxDurationSec))) {
-        Reader.Fail("cell_size_m", "and max_duration_sec must be above 0");
+        Reader.Fail("CellSizeM", "and MaxDurationSec must be above 0");
     }
     if (!Reader.HasError() && !(std::isfinite(Description.ManningRoughness) && Description.ManningRoughness >= 0.0f)) {
-        Reader.Fail("manning_roughness", "must not be negative");
+        Reader.Fail("ManningRoughness", "must not be negative");
     }
     if (const core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());

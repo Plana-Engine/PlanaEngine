@@ -40,20 +40,20 @@ constexpr std::string_view CratePath = "game://prefabs/crate.prefab.json";
 
 [[nodiscard]] core::Json MakeCrate() {
     return {
-        {"schema_version", 5},
-        {"scene_name", "crate"},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"SceneName", "crate"},
+        {"Entities",
          {
-             {{"name", "Crate"},
-              {"components",
+             {{"Name", "Crate"},
+              {"Components",
                {{"Transform", core::Json::MakeObject()},
-                {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
-                {"MaterialOverride", {{"tint_color", {0.9, 0.3, 0.1, 1.0}}}}}}},
-             {{"name", "Lid"},
-              {"components",
-               {{"Transform", {{"position", {0.0, 0.8, 0.0}}, {"scale", {0.5, 0.5, 0.5}}}},
-                {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
-                {"ChildOf", {{"parent", "Crate"}}}}}},
+                {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}},
+                {"MaterialOverride", {{"TintColor", {0.9, 0.3, 0.1, 1.0}}}}}}},
+             {{"Name", "Lid"},
+              {"Components",
+               {{"Transform", {{"Position", {0.0, 0.8, 0.0}}, {"Scale", {0.5, 0.5, 0.5}}}},
+                {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}},
+                {"ChildOf", {{"Parent", "Crate"}}}}}},
          }},
     };
 }

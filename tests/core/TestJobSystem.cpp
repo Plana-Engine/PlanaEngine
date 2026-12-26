@@ -36,11 +36,11 @@ TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[c
     }
 
     const plana::core::Json State = Jobs.Inspect();
-    REQUIRE(State["initialized"] == true);
-    REQUIRE(State["in_flight_jobs"] == 0u);
-    REQUIRE(State["queued_jobs"] == 0u);
-    REQUIRE(State["total_dispatched"].IsNumber());
-    REQUIRE(State["total_dispatched"] == State["total_completed"]);
+    REQUIRE(State["Initialized"] == true);
+    REQUIRE(State["InFlightJobs"] == 0u);
+    REQUIRE(State["QueuedJobs"] == 0u);
+    REQUIRE(State["TotalDispatched"].IsNumber());
+    REQUIRE(State["TotalDispatched"] == State["TotalCompleted"]);
 }
 
 TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[core][jobs]") {
@@ -122,10 +122,10 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
     REQUIRE(GlobalAccumulator.load() == ExpectedTotal);
 
     const auto Snapshot = Jobs.Inspect();
-    REQUIRE(Snapshot["in_flight_jobs"] == 0u);
-    REQUIRE(Snapshot["queued_jobs"] == 0u);
-    REQUIRE(Snapshot["total_dispatched"].IsNumber());
-    REQUIRE(Snapshot["total_dispatched"] == Snapshot["total_completed"]);
+    REQUIRE(Snapshot["InFlightJobs"] == 0u);
+    REQUIRE(Snapshot["QueuedJobs"] == 0u);
+    REQUIRE(Snapshot["TotalDispatched"].IsNumber());
+    REQUIRE(Snapshot["TotalDispatched"] == Snapshot["TotalCompleted"]);
 }
 
 TEST_CASE("JobSystem concurrent Waiters and single-shot Dispatch never lose worker wakeups", "[core][jobs][stress]") {
@@ -267,7 +267,7 @@ TEST_CASE("JobSystem Dispatch during Shutdown's wait is refused and leaves no jo
         std::this_thread::yield();
     }
     CHECK(Reports.load() >= 2u);
-    CHECK(plana::test::ValueOf(Jobs.Inspect()["in_flight_jobs"].AsU64()) >= 1u);
+    CHECK(plana::test::ValueOf(Jobs.Inspect()["InFlightJobs"].AsU64()) >= 1u);
 
     ReleaseBlocker.store(true, std::memory_order_release);
     ShutdownThread.join();
@@ -286,9 +286,9 @@ TEST_CASE("JobSystem counts a job finished before Wait sees its handle complete"
         const plana::core::JobHandle Handle = Jobs.ParallelFor(4'096, 64, [](plana::u32) {});
         Jobs.Wait(Handle);
         const plana::core::Json State = Jobs.Inspect();
-        REQUIRE(State["in_flight_jobs"] == 0u);
-        REQUIRE(State["total_dispatched"].IsNumber());
-        REQUIRE(State["total_dispatched"] == State["total_completed"]);
+        REQUIRE(State["InFlightJobs"] == 0u);
+        REQUIRE(State["TotalDispatched"].IsNumber());
+        REQUIRE(State["TotalDispatched"] == State["TotalCompleted"]);
     }
 }
 
@@ -319,7 +319,7 @@ TEST_CASE("JobSystem WaitIdle inside a job run by a waiting thread does not wait
 
     CHECK(InnerReturned.load(std::memory_order_acquire));
     Jobs.Wait(Blocker);
-    CHECK(Jobs.Inspect()["in_flight_jobs"] == 0u);
+    CHECK(Jobs.Inspect()["InFlightJobs"] == 0u);
 }
 
 TEST_CASE("JobSystem WaitIdle inside a nested job leaves out every job of its thread", "[core][jobs]") {

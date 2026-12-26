@@ -96,7 +96,7 @@ public:
                 if (WasThere && std::memcmp(Last.Bytes.data(), Component, Descriptor->SizeBytes) == 0 &&
                     std::ranges::none_of(Descriptor->Fields, [&](const core::FieldDescriptor& Field) {
                         return MayChangeElsewhere(Field) &&
-                            Field.ReadJson(Component, core::FieldFilter::All) != (*Last.Fields)[Field.JsonKey];
+                            Field.ReadJson(Component, core::FieldFilter::All) != (*Last.Fields)[Field.Name];
                     })) {
                     continue;
                 }
@@ -178,8 +178,8 @@ private:
                 continue;
             }
             for (const core::FieldDescriptor& Field : Type.Fields) {
-                if ((*Change.After)[Field.JsonKey] != (*Change.Before)[Field.JsonKey]) {
-                    Written[Type.Name + "." + Field.CppName].insert(System.Name);
+                if ((*Change.After)[Field.Name] != (*Change.Before)[Field.Name]) {
+                    Written[Type.Name + "." + Field.Name].insert(System.Name);
                 }
             }
         }

@@ -1,1480 +1,1480 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "horror_sample",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "horror_sample",
+  "Entities": [
     {
-      "name": "Night",
-      "components": {
+      "Name": "Night",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/horror_sample/night.prefab.json"
+          "Path": "game://prefabs/horror_sample/night.prefab.json"
         }
       }
     },
     {
-      "name": "Floor",
-      "components": {
+      "Name": "Floor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/floor.prefab.json"
+          "Path": "game://prefabs/horror_sample/floor.prefab.json"
         },
         "Transform": {
-          "position": [-2.0, 0.0, 0.0],
-          "scale": [40.0, 1.0, 20.0]
+          "Position": [-2.0, 0.0, 0.0],
+          "Scale": [40.0, 1.0, 20.0]
         }
       }
     },
     {
-      "name": "Ceiling",
-      "components": {
+      "Name": "Ceiling",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/ceiling.prefab.json"
+          "Path": "game://prefabs/horror_sample/ceiling.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 3.1, 0.0],
-          "scale": [36.2, 0.2, 20.2]
+          "Position": [0.0, 3.1, 0.0],
+          "Scale": [36.2, 0.2, 20.2]
         }
       }
     },
     {
-      "name": "PlayerCamera",
-      "components": {
+      "Name": "PlayerCamera",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/player_camera.prefab.json"
+          "Path": "game://prefabs/horror_sample/player_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.6, 9.0]
+          "Position": [0.0, 1.6, 9.0]
         }
       }
     },
     {
-      "name": "Flashlight",
-      "components": {
+      "Name": "Flashlight",
+      "Components": {
         "ChildOf": {
-          "parent": "PlayerCamera"
+          "Parent": "PlayerCamera"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/flashlight.prefab.json"
+          "Path": "game://prefabs/horror_sample/flashlight.prefab.json"
         },
         "Transform": {
-          "position": [0.18, -0.12, 0.0]
+          "Position": [0.18, -0.12, 0.0]
         }
       }
     },
     {
-      "name": "PlayerStart",
-      "components": {
+      "Name": "PlayerStart",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/player_start.prefab.json"
+          "Path": "game://prefabs/horror_sample/player_start.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 9.0]
+          "Position": [0.0, 0.0, 9.0]
         }
       }
     },
     {
-      "name": "Wall00_0",
-      "components": {
+      "Name": "Wall00_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, -10.0],
-          "scale": [36.2, 3.0, 0.2]
+          "Position": [0.0, 1.5, -10.0],
+          "Scale": [36.2, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall01_0",
-      "components": {
+      "Name": "Wall01_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 10.0],
-          "scale": [36.2, 3.0, 0.2]
+          "Position": [0.0, 1.5, 10.0],
+          "Scale": [36.2, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall02_0",
-      "components": {
+      "Name": "Wall02_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 1.5, -3.825],
-          "scale": [0.2, 3.0, 12.55]
+          "Position": [-18.0, 1.5, -3.825],
+          "Scale": [0.2, 3.0, 12.55]
         }
       }
     },
     {
-      "name": "Wall02_1",
-      "components": {
+      "Name": "Wall02_1",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 2.55, 3.0],
-          "scale": [0.2, 0.9, 1.1]
+          "Position": [-18.0, 2.55, 3.0],
+          "Scale": [0.2, 0.9, 1.1]
         }
       }
     },
     {
-      "name": "Wall02_2",
-      "components": {
+      "Name": "Wall02_2",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 1.5, 6.825],
-          "scale": [0.2, 3.0, 6.55]
+          "Position": [-18.0, 1.5, 6.825],
+          "Scale": [0.2, 3.0, 6.55]
         }
       }
     },
     {
-      "name": "Wall03_0",
-      "components": {
+      "Name": "Wall03_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [18.0, 1.5, 0.0],
-          "scale": [0.2, 3.0, 20.2]
+          "Position": [18.0, 1.5, 0.0],
+          "Scale": [0.2, 3.0, 20.2]
         }
       }
     },
     {
-      "name": "Wall04_0",
-      "components": {
+      "Name": "Wall04_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-20.0, 1.5, 0.0],
-          "scale": [4.2, 3.0, 0.2]
+          "Position": [-20.0, 1.5, 0.0],
+          "Scale": [4.2, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall05_0",
-      "components": {
+      "Name": "Wall05_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-20.0, 1.5, 6.0],
-          "scale": [4.2, 3.0, 0.2]
+          "Position": [-20.0, 1.5, 6.0],
+          "Scale": [4.2, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall06_0",
-      "components": {
+      "Name": "Wall06_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-22.0, 1.5, 3.0],
-          "scale": [0.2, 3.0, 6.2]
+          "Position": [-22.0, 1.5, 3.0],
+          "Scale": [0.2, 3.0, 6.2]
         }
       }
     },
     {
-      "name": "Wall07_0",
-      "components": {
+      "Name": "Wall07_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-13.825, 1.5, -6.0],
-          "scale": [8.55, 3.0, 0.2]
+          "Position": [-13.825, 1.5, -6.0],
+          "Scale": [8.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall07_1",
-      "components": {
+      "Name": "Wall07_1",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-9.0, 2.55, -6.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [-9.0, 2.55, -6.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall07_2",
-      "components": {
+      "Name": "Wall07_2",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-4.5, 1.5, -6.0],
-          "scale": [7.9, 3.0, 0.2]
+          "Position": [-4.5, 1.5, -6.0],
+          "Scale": [7.9, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall07_3",
-      "components": {
+      "Name": "Wall07_3",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.55, -6.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [0.0, 2.55, -6.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall07_4",
-      "components": {
+      "Name": "Wall07_4",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [4.5, 1.5, -6.0],
-          "scale": [7.9, 3.0, 0.2]
+          "Position": [4.5, 1.5, -6.0],
+          "Scale": [7.9, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall07_5",
-      "components": {
+      "Name": "Wall07_5",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [9.0, 2.55, -6.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [9.0, 2.55, -6.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall07_6",
-      "components": {
+      "Name": "Wall07_6",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [13.825, 1.5, -6.0],
-          "scale": [8.55, 3.0, 0.2]
+          "Position": [13.825, 1.5, -6.0],
+          "Scale": [8.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall08_0",
-      "components": {
+      "Name": "Wall08_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-13.825, 1.5, 6.0],
-          "scale": [8.55, 3.0, 0.2]
+          "Position": [-13.825, 1.5, 6.0],
+          "Scale": [8.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall08_1",
-      "components": {
+      "Name": "Wall08_1",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-9.0, 2.55, 6.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [-9.0, 2.55, 6.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall08_2",
-      "components": {
+      "Name": "Wall08_2",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-4.5, 1.5, 6.0],
-          "scale": [7.9, 3.0, 0.2]
+          "Position": [-4.5, 1.5, 6.0],
+          "Scale": [7.9, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall08_3",
-      "components": {
+      "Name": "Wall08_3",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.55, 6.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [0.0, 2.55, 6.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall08_4",
-      "components": {
+      "Name": "Wall08_4",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [4.5, 1.5, 6.0],
-          "scale": [7.9, 3.0, 0.2]
+          "Position": [4.5, 1.5, 6.0],
+          "Scale": [7.9, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall08_5",
-      "components": {
+      "Name": "Wall08_5",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [9.0, 2.55, 6.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [9.0, 2.55, 6.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall08_6",
-      "components": {
+      "Name": "Wall08_6",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [13.825, 1.5, 6.0],
-          "scale": [8.55, 3.0, 0.2]
+          "Position": [13.825, 1.5, 6.0],
+          "Scale": [8.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall09_0",
-      "components": {
+      "Name": "Wall09_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 1.5, -3.325],
-          "scale": [0.2, 3.0, 5.55]
+          "Position": [-14.0, 1.5, -3.325],
+          "Scale": [0.2, 3.0, 5.55]
         }
       }
     },
     {
-      "name": "Wall09_1",
-      "components": {
+      "Name": "Wall09_1",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 2.55, 0.0],
-          "scale": [0.2, 0.9, 1.1]
+          "Position": [-14.0, 2.55, 0.0],
+          "Scale": [0.2, 0.9, 1.1]
         }
       }
     },
     {
-      "name": "Wall09_2",
-      "components": {
+      "Name": "Wall09_2",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 1.5, 3.325],
-          "scale": [0.2, 3.0, 5.55]
+          "Position": [-14.0, 1.5, 3.325],
+          "Scale": [0.2, 3.0, 5.55]
         }
       }
     },
     {
-      "name": "Wall10_0",
-      "components": {
+      "Name": "Wall10_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 1.5, -3.325],
-          "scale": [0.2, 3.0, 5.55]
+          "Position": [14.0, 1.5, -3.325],
+          "Scale": [0.2, 3.0, 5.55]
         }
       }
     },
     {
-      "name": "Wall10_1",
-      "components": {
+      "Name": "Wall10_1",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 2.55, 0.0],
-          "scale": [0.2, 0.9, 1.1]
+          "Position": [14.0, 2.55, 0.0],
+          "Scale": [0.2, 0.9, 1.1]
         }
       }
     },
     {
-      "name": "Wall10_2",
-      "components": {
+      "Name": "Wall10_2",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 1.5, 3.325],
-          "scale": [0.2, 3.0, 5.55]
+          "Position": [14.0, 1.5, 3.325],
+          "Scale": [0.2, 3.0, 5.55]
         }
       }
     },
     {
-      "name": "Wall11_0",
-      "components": {
+      "Name": "Wall11_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-6.0, 1.5, -8.0],
-          "scale": [0.2, 3.0, 4.2]
+          "Position": [-6.0, 1.5, -8.0],
+          "Scale": [0.2, 3.0, 4.2]
         }
       }
     },
     {
-      "name": "Wall12_0",
-      "components": {
+      "Name": "Wall12_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [6.0, 1.5, -8.0],
-          "scale": [0.2, 3.0, 4.2]
+          "Position": [6.0, 1.5, -8.0],
+          "Scale": [0.2, 3.0, 4.2]
         }
       }
     },
     {
-      "name": "Wall13_0",
-      "components": {
+      "Name": "Wall13_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-6.0, 1.5, 8.0],
-          "scale": [0.2, 3.0, 4.2]
+          "Position": [-6.0, 1.5, 8.0],
+          "Scale": [0.2, 3.0, 4.2]
         }
       }
     },
     {
-      "name": "Wall14_0",
-      "components": {
+      "Name": "Wall14_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [6.0, 1.5, 8.0],
-          "scale": [0.2, 3.0, 4.2]
+          "Position": [6.0, 1.5, 8.0],
+          "Scale": [0.2, 3.0, 4.2]
         }
       }
     },
     {
-      "name": "Wall15_0",
-      "components": {
+      "Name": "Wall15_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-6.325, 1.5, -4.0],
-          "scale": [11.55, 3.0, 0.2]
+          "Position": [-6.325, 1.5, -4.0],
+          "Scale": [11.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall15_1",
-      "components": {
+      "Name": "Wall15_1",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.55, -4.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [0.0, 2.55, -4.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall15_2",
-      "components": {
+      "Name": "Wall15_2",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [6.325, 1.5, -4.0],
-          "scale": [11.55, 3.0, 0.2]
+          "Position": [6.325, 1.5, -4.0],
+          "Scale": [11.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall16_0",
-      "components": {
+      "Name": "Wall16_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-10.325, 1.5, 4.0],
-          "scale": [3.55, 3.0, 0.2]
+          "Position": [-10.325, 1.5, 4.0],
+          "Scale": [3.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall16_1",
-      "components": {
+      "Name": "Wall16_1",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-8.0, 2.55, 4.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [-8.0, 2.55, 4.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall16_2",
-      "components": {
+      "Name": "Wall16_2",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 4.0],
-          "scale": [14.9, 3.0, 0.2]
+          "Position": [0.0, 1.5, 4.0],
+          "Scale": [14.9, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall16_3",
-      "components": {
+      "Name": "Wall16_3",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [8.0, 2.55, 4.0],
-          "scale": [1.1, 0.9, 0.2]
+          "Position": [8.0, 2.55, 4.0],
+          "Scale": [1.1, 0.9, 0.2]
         }
       }
     },
     {
-      "name": "Wall16_4",
-      "components": {
+      "Name": "Wall16_4",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [10.325, 1.5, 4.0],
-          "scale": [3.55, 3.0, 0.2]
+          "Position": [10.325, 1.5, 4.0],
+          "Scale": [3.55, 3.0, 0.2]
         }
       }
     },
     {
-      "name": "Wall17_0",
-      "components": {
+      "Name": "Wall17_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-12.0, 1.5, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "Position": [-12.0, 1.5, 0.0],
+          "Scale": [0.2, 3.0, 8.2]
         }
       }
     },
     {
-      "name": "Wall18_0",
-      "components": {
+      "Name": "Wall18_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [12.0, 1.5, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "Position": [12.0, 1.5, 0.0],
+          "Scale": [0.2, 3.0, 8.2]
         }
       }
     },
     {
-      "name": "Wall19_0",
-      "components": {
+      "Name": "Wall19_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-4.0, 1.5, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "Position": [-4.0, 1.5, 0.0],
+          "Scale": [0.2, 3.0, 8.2]
         }
       }
     },
     {
-      "name": "Wall20_0",
-      "components": {
+      "Name": "Wall20_0",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wall.prefab.json"
+          "Path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [4.0, 1.5, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "Position": [4.0, 1.5, 0.0],
+          "Scale": [0.2, 3.0, 8.2]
         }
       }
     },
     {
-      "name": "OfficeDoor",
-      "components": {
+      "Name": "OfficeDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/office_door.prefab.json"
+          "Path": "game://prefabs/horror_sample/office_door.prefab.json"
         },
         "Transform": {
-          "position": [-9.5, 0.0, -6.0]
+          "Position": [-9.5, 0.0, -6.0]
         }
       }
     },
     {
-      "name": "LoungeDoor",
-      "components": {
+      "Name": "LoungeDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-0.5, 0.0, -6.0]
+          "Position": [-0.5, 0.0, -6.0]
         }
       }
     },
     {
-      "name": "SecurityRoomDoor",
-      "components": {
+      "Name": "SecurityRoomDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [8.5, 0.0, -6.0]
+          "Position": [8.5, 0.0, -6.0]
         }
       }
     },
     {
-      "name": "GuestRoom101Door",
-      "components": {
+      "Name": "GuestRoom101Door",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-8.5, 0.0, 6.0],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [-8.5, 0.0, 6.0],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "LobbyDoor",
-      "components": {
+      "Name": "LobbyDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [0.5, 0.0, 6.0],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [0.5, 0.0, 6.0],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "GuestRoom102Door",
-      "components": {
+      "Name": "GuestRoom102Door",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [9.5, 0.0, 6.0],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [9.5, 0.0, 6.0],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "KitchenDoor",
-      "components": {
+      "Name": "KitchenDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/kitchen_door.prefab.json"
+          "Path": "game://prefabs/horror_sample/kitchen_door.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 0.0, 0.5],
-          "rotation": [0.0, 90.0, 0.0]
+          "Position": [-14.0, 0.0, 0.5],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "name": "LaundryDoor",
-      "components": {
+      "Name": "LaundryDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 0.0, -0.5],
-          "rotation": [0.0, -90.0, 0.0]
+          "Position": [14.0, 0.0, -0.5],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
     {
-      "name": "DiningRoomDoor",
-      "components": {
+      "Name": "DiningRoomDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-8.5, 0.0, 4.0]
+          "Position": [-8.5, 0.0, 4.0]
         }
       }
     },
     {
-      "name": "BarDoor",
-      "components": {
+      "Name": "BarDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [0.5, 0.0, -4.0],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [0.5, 0.0, -4.0],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "LinenRoomDoor",
-      "components": {
+      "Name": "LinenRoomDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [7.5, 0.0, 4.0]
+          "Position": [7.5, 0.0, 4.0]
         }
       }
     },
     {
-      "name": "LoadingDockDoor",
-      "components": {
+      "Name": "LoadingDockDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/door.prefab.json"
+          "Path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 0.0, 3.5],
-          "rotation": [0.0, 90.0, 0.0]
+          "Position": [-18.0, 0.0, 3.5],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "name": "BarCounter",
-      "components": {
+      "Name": "BarCounter",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/table.prefab.json"
+          "Path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.4, -1.0],
-          "scale": [1.4, 0.8, 0.7]
+          "Position": [0.0, 0.4, -1.0],
+          "Scale": [1.4, 0.8, 0.7]
         }
       }
     },
     {
-      "name": "OfficeKeyItem",
-      "components": {
+      "Name": "OfficeKeyItem",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/office_key.prefab.json"
+          "Path": "game://prefabs/horror_sample/office_key.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.8, -1.0]
+          "Position": [0.0, 0.8, -1.0]
         }
       }
     },
     {
-      "name": "OfficeDesk",
-      "components": {
+      "Name": "OfficeDesk",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/table.prefab.json"
+          "Path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 0.4, -8.0],
-          "scale": [1.4, 0.8, 0.7]
+          "Position": [-14.0, 0.4, -8.0],
+          "Scale": [1.4, 0.8, 0.7]
         }
       }
     },
     {
-      "name": "ManagerMemoItem",
-      "components": {
+      "Name": "ManagerMemoItem",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/manager_memo.prefab.json"
+          "Path": "game://prefabs/horror_sample/manager_memo.prefab.json"
         },
         "Transform": {
-          "position": [-13.8, 0.8, -8.0]
+          "Position": [-13.8, 0.8, -8.0]
         }
       }
     },
     {
-      "name": "LobbyDesk",
-      "components": {
+      "Name": "LobbyDesk",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/table.prefab.json"
+          "Path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [3.0, 0.4, 8.5],
-          "scale": [1.4, 0.8, 0.7]
+          "Position": [3.0, 0.4, 8.5],
+          "Scale": [1.4, 0.8, 0.7]
         }
       }
     },
     {
-      "name": "FrontDeskMemoItem",
-      "components": {
+      "Name": "FrontDeskMemoItem",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/front_desk_memo.prefab.json"
+          "Path": "game://prefabs/horror_sample/front_desk_memo.prefab.json"
         },
         "Transform": {
-          "position": [3.0, 0.8, 8.5]
+          "Position": [3.0, 0.8, 8.5]
         }
       }
     },
     {
-      "name": "KitchenWorktop",
-      "components": {
+      "Name": "KitchenWorktop",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/table.prefab.json"
+          "Path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [-16.8, 0.4, -3.0],
-          "scale": [1.4, 0.8, 0.7]
+          "Position": [-16.8, 0.4, -3.0],
+          "Scale": [1.4, 0.8, 0.7]
         }
       }
     },
     {
-      "name": "KitchenMemoItem",
-      "components": {
+      "Name": "KitchenMemoItem",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/kitchen_memo.prefab.json"
+          "Path": "game://prefabs/horror_sample/kitchen_memo.prefab.json"
         },
         "Transform": {
-          "position": [-16.8, 0.8, -3.0]
+          "Position": [-16.8, 0.8, -3.0]
         }
       }
     },
     {
-      "name": "OfficeDrawer",
-      "components": {
+      "Name": "OfficeDrawer",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/office_drawer.prefab.json"
+          "Path": "game://prefabs/horror_sample/office_drawer.prefab.json"
         },
         "Transform": {
-          "position": [-13.55, 0.7, -8.0],
-          "rotation": [0.0, -90.0, 0.0]
+          "Position": [-13.55, 0.7, -8.0],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
     {
-      "name": "ChaserStart",
-      "components": {
+      "Name": "ChaserStart",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/chaser_start.prefab.json"
+          "Path": "game://prefabs/horror_sample/chaser_start.prefab.json"
         },
         "SequencePlayer": {
-          "bindings": {
+          "Bindings": {
             "Camera": "ChaserRevealCamera"
           }
         },
         "Transform": {
-          "position": [13.0, 0.0, 0.0],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [13.0, 0.0, 0.0],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "ChaserRevealCamera",
-      "components": {
+      "Name": "ChaserRevealCamera",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/chaser_reveal_camera.prefab.json"
+          "Path": "game://prefabs/horror_sample/chaser_reveal_camera.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 1.45, 4.6]
+          "Position": [13.0, 1.45, 4.6]
         }
       }
     },
     {
-      "name": "ChaserPatrolPoint0",
-      "components": {
+      "Name": "ChaserPatrolPoint0",
+      "Components": {
         "ChaserPatrolPoint": {
-          "next": "ChaserPatrolPoint1"
+          "Next": "ChaserPatrolPoint1"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+          "Path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 0.0, -5.0]
+          "Position": [13.0, 0.0, -5.0]
         }
       }
     },
     {
-      "name": "ChaserPatrolPoint1",
-      "components": {
+      "Name": "ChaserPatrolPoint1",
+      "Components": {
         "ChaserPatrolPoint": {
-          "next": "ChaserPatrolPoint2"
+          "Next": "ChaserPatrolPoint2"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+          "Path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
         },
         "Transform": {
-          "position": [-13.0, 0.0, -5.0]
+          "Position": [-13.0, 0.0, -5.0]
         }
       }
     },
     {
-      "name": "ChaserPatrolPoint2",
-      "components": {
+      "Name": "ChaserPatrolPoint2",
+      "Components": {
         "ChaserPatrolPoint": {
-          "next": "ChaserPatrolPoint3"
+          "Next": "ChaserPatrolPoint3"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+          "Path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
         },
         "Transform": {
-          "position": [-13.0, 0.0, 5.0]
+          "Position": [-13.0, 0.0, 5.0]
         }
       }
     },
     {
-      "name": "ChaserPatrolPoint3",
-      "components": {
+      "Name": "ChaserPatrolPoint3",
+      "Components": {
         "ChaserPatrolPoint": {
-          "next": "ChaserPatrolPoint0"
+          "Next": "ChaserPatrolPoint0"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+          "Path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 0.0, 5.0]
+          "Position": [13.0, 0.0, 5.0]
         }
       }
     },
     {
-      "name": "Wardrobe101Back",
-      "components": {
+      "Name": "Wardrobe101Back",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [-15.0, 1.05, 9.875],
-          "scale": [1.1, 2.1, 0.05]
+          "Position": [-15.0, 1.05, 9.875],
+          "Scale": [1.1, 2.1, 0.05]
         }
       }
     },
     {
-      "name": "Wardrobe101Left",
-      "components": {
+      "Name": "Wardrobe101Left",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [-15.525, 1.05, 9.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [-15.525, 1.05, 9.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "Wardrobe101Right",
-      "components": {
+      "Name": "Wardrobe101Right",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [-14.475, 1.05, 9.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [-14.475, 1.05, 9.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "Wardrobe101Top",
-      "components": {
+      "Name": "Wardrobe101Top",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [-15.0, 2.125, 9.4],
-          "scale": [1.1, 0.05, 0.95]
+          "Position": [-15.0, 2.125, 9.4],
+          "Scale": [1.1, 0.05, 0.95]
         }
       }
     },
     {
-      "name": "Wardrobe101Door",
-      "components": {
+      "Name": "Wardrobe101Door",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
         },
         "Transform": {
-          "position": [-15.5, 0.0, 8.95]
+          "Position": [-15.5, 0.0, 8.95]
         }
       }
     },
     {
-      "name": "Wardrobe101Inside",
-      "components": {
+      "Name": "Wardrobe101Inside",
+      "Components": {
         "HidingSpot": {
-          "door": "Wardrobe101Door"
+          "Door": "Wardrobe101Door"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+          "Path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
         },
         "Transform": {
-          "position": [-15.0, 0.0, 9.4]
+          "Position": [-15.0, 0.0, 9.4]
         }
       }
     },
     {
-      "name": "Wardrobe102Back",
-      "components": {
+      "Name": "Wardrobe102Back",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [15.0, 1.05, 9.875],
-          "scale": [1.1, 2.1, 0.05]
+          "Position": [15.0, 1.05, 9.875],
+          "Scale": [1.1, 2.1, 0.05]
         }
       }
     },
     {
-      "name": "Wardrobe102Left",
-      "components": {
+      "Name": "Wardrobe102Left",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [14.475, 1.05, 9.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [14.475, 1.05, 9.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "Wardrobe102Right",
-      "components": {
+      "Name": "Wardrobe102Right",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [15.525, 1.05, 9.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [15.525, 1.05, 9.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "Wardrobe102Top",
-      "components": {
+      "Name": "Wardrobe102Top",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [15.0, 2.125, 9.4],
-          "scale": [1.1, 0.05, 0.95]
+          "Position": [15.0, 2.125, 9.4],
+          "Scale": [1.1, 0.05, 0.95]
         }
       }
     },
     {
-      "name": "Wardrobe102Door",
-      "components": {
+      "Name": "Wardrobe102Door",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
         },
         "Transform": {
-          "position": [14.5, 0.0, 8.95]
+          "Position": [14.5, 0.0, 8.95]
         }
       }
     },
     {
-      "name": "Wardrobe102Inside",
-      "components": {
+      "Name": "Wardrobe102Inside",
+      "Components": {
         "HidingSpot": {
-          "door": "Wardrobe102Door"
+          "Door": "Wardrobe102Door"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+          "Path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
         },
         "Transform": {
-          "position": [15.0, 0.0, 9.4]
+          "Position": [15.0, 0.0, 9.4]
         }
       }
     },
     {
-      "name": "WardrobeLinenBack",
-      "components": {
+      "Name": "WardrobeLinenBack",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [10.0, 1.05, -3.875],
-          "scale": [1.1, 2.1, 0.05]
+          "Position": [10.0, 1.05, -3.875],
+          "Scale": [1.1, 2.1, 0.05]
         }
       }
     },
     {
-      "name": "WardrobeLinenLeft",
-      "components": {
+      "Name": "WardrobeLinenLeft",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [9.475, 1.05, -3.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [9.475, 1.05, -3.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "WardrobeLinenRight",
-      "components": {
+      "Name": "WardrobeLinenRight",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [10.525, 1.05, -3.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [10.525, 1.05, -3.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "WardrobeLinenTop",
-      "components": {
+      "Name": "WardrobeLinenTop",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [10.0, 2.125, -3.4],
-          "scale": [1.1, 0.05, 0.95]
+          "Position": [10.0, 2.125, -3.4],
+          "Scale": [1.1, 0.05, 0.95]
         }
       }
     },
     {
-      "name": "WardrobeLinenDoor",
-      "components": {
+      "Name": "WardrobeLinenDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
         },
         "Transform": {
-          "position": [10.5, 0.0, -2.95],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [10.5, 0.0, -2.95],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "WardrobeLinenInside",
-      "components": {
+      "Name": "WardrobeLinenInside",
+      "Components": {
         "HidingSpot": {
-          "door": "WardrobeLinenDoor"
+          "Door": "WardrobeLinenDoor"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+          "Path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
         },
         "Transform": {
-          "position": [10.0, 0.0, -3.4],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [10.0, 0.0, -3.4],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "WardrobeSecurityBack",
-      "components": {
+      "Name": "WardrobeSecurityBack",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [15.0, 1.05, -9.875],
-          "scale": [1.1, 2.1, 0.05]
+          "Position": [15.0, 1.05, -9.875],
+          "Scale": [1.1, 2.1, 0.05]
         }
       }
     },
     {
-      "name": "WardrobeSecurityLeft",
-      "components": {
+      "Name": "WardrobeSecurityLeft",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [14.475, 1.05, -9.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [14.475, 1.05, -9.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "WardrobeSecurityRight",
-      "components": {
+      "Name": "WardrobeSecurityRight",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [15.525, 1.05, -9.4],
-          "scale": [0.05, 2.1, 0.9]
+          "Position": [15.525, 1.05, -9.4],
+          "Scale": [0.05, 2.1, 0.9]
         }
       }
     },
     {
-      "name": "WardrobeSecurityTop",
-      "components": {
+      "Name": "WardrobeSecurityTop",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
         },
         "Transform": {
-          "position": [15.0, 2.125, -9.4],
-          "scale": [1.1, 0.05, 0.95]
+          "Position": [15.0, 2.125, -9.4],
+          "Scale": [1.1, 0.05, 0.95]
         }
       }
     },
     {
-      "name": "WardrobeSecurityDoor",
-      "components": {
+      "Name": "WardrobeSecurityDoor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+          "Path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
         },
         "Transform": {
-          "position": [15.5, 0.0, -8.95],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [15.5, 0.0, -8.95],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "WardrobeSecurityInside",
-      "components": {
+      "Name": "WardrobeSecurityInside",
+      "Components": {
         "HidingSpot": {
-          "door": "WardrobeSecurityDoor"
+          "Door": "WardrobeSecurityDoor"
         },
         "Prefab": {
-          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+          "Path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
         },
         "Transform": {
-          "position": [15.0, 0.0, -9.4],
-          "rotation": [0.0, 180.0, 0.0]
+          "Position": [15.0, 0.0, -9.4],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "ExitZone",
-      "components": {
+      "Name": "ExitZone",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/exit_zone.prefab.json"
+          "Path": "game://prefabs/horror_sample/exit_zone.prefab.json"
         },
         "Transform": {
-          "position": [-20.0, 1.5, 3.0]
+          "Position": [-20.0, 1.5, 3.0]
         }
       }
     },
     {
-      "name": "EmergencyLightNorthWest",
-      "components": {
+      "Name": "EmergencyLightNorthWest",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+          "Path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [-13.0, 2.7, -5.0]
+          "Position": [-13.0, 2.7, -5.0]
         }
       }
     },
     {
-      "name": "EmergencyLightNorthEast",
-      "components": {
+      "Name": "EmergencyLightNorthEast",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+          "Path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 2.7, -5.0]
+          "Position": [13.0, 2.7, -5.0]
         }
       }
     },
     {
-      "name": "EmergencyLightSouthWest",
-      "components": {
+      "Name": "EmergencyLightSouthWest",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+          "Path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [-13.0, 2.7, 5.0]
+          "Position": [-13.0, 2.7, 5.0]
         }
       }
     },
     {
-      "name": "EmergencyLightSouthEast",
-      "components": {
+      "Name": "EmergencyLightSouthEast",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+          "Path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 2.7, 5.0]
+          "Position": [13.0, 2.7, 5.0]
         }
       }
     },
     {
-      "name": "EmergencyLightLobby",
-      "components": {
+      "Name": "EmergencyLightLobby",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+          "Path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [-4.0, 2.7, 9.0]
+          "Position": [-4.0, 2.7, 9.0]
         }
       }
     },
     {
-      "name": "OfficeReverb",
-      "components": {
+      "Name": "OfficeReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [-12.0, 1.5, -8.0],
-          "scale": [12.0, 3.0, 4.0]
+          "Position": [-12.0, 1.5, -8.0],
+          "Scale": [12.0, 3.0, 4.0]
         }
       }
     },
     {
-      "name": "LoungeReverb",
-      "components": {
+      "Name": "LoungeReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, -8.0],
-          "scale": [12.0, 3.0, 4.0]
+          "Position": [0.0, 1.5, -8.0],
+          "Scale": [12.0, 3.0, 4.0]
         }
       }
     },
     {
-      "name": "SecurityRoomReverb",
-      "components": {
+      "Name": "SecurityRoomReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [12.0, 1.5, -8.0],
-          "scale": [12.0, 3.0, 4.0]
+          "Position": [12.0, 1.5, -8.0],
+          "Scale": [12.0, 3.0, 4.0]
         }
       }
     },
     {
-      "name": "GuestRoom101Reverb",
-      "components": {
+      "Name": "GuestRoom101Reverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [-12.0, 1.5, 8.0],
-          "scale": [12.0, 3.0, 4.0]
+          "Position": [-12.0, 1.5, 8.0],
+          "Scale": [12.0, 3.0, 4.0]
         }
       }
     },
     {
-      "name": "LobbyReverb",
-      "components": {
+      "Name": "LobbyReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 8.0],
-          "scale": [12.0, 3.0, 4.0]
+          "Position": [0.0, 1.5, 8.0],
+          "Scale": [12.0, 3.0, 4.0]
         }
       }
     },
     {
-      "name": "GuestRoom102Reverb",
-      "components": {
+      "Name": "GuestRoom102Reverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [12.0, 1.5, 8.0],
-          "scale": [12.0, 3.0, 4.0]
+          "Position": [12.0, 1.5, 8.0],
+          "Scale": [12.0, 3.0, 4.0]
         }
       }
     },
     {
-      "name": "KitchenReverb",
-      "components": {
+      "Name": "KitchenReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_tiled.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_tiled.prefab.json"
         },
         "Transform": {
-          "position": [-16.0, 1.5, 0.0],
-          "scale": [4.0, 3.0, 12.0]
+          "Position": [-16.0, 1.5, 0.0],
+          "Scale": [4.0, 3.0, 12.0]
         }
       }
     },
     {
-      "name": "LaundryReverb",
-      "components": {
+      "Name": "LaundryReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_tiled.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_tiled.prefab.json"
         },
         "Transform": {
-          "position": [16.0, 1.5, 0.0],
-          "scale": [4.0, 3.0, 12.0]
+          "Position": [16.0, 1.5, 0.0],
+          "Scale": [4.0, 3.0, 12.0]
         }
       }
     },
     {
-      "name": "DiningRoomReverb",
-      "components": {
+      "Name": "DiningRoomReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [-8.0, 1.5, 0.0],
-          "scale": [8.0, 3.0, 8.0]
+          "Position": [-8.0, 1.5, 0.0],
+          "Scale": [8.0, 3.0, 8.0]
         }
       }
     },
     {
-      "name": "BarReverb",
-      "components": {
+      "Name": "BarReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 0.0],
-          "scale": [8.0, 3.0, 8.0]
+          "Position": [0.0, 1.5, 0.0],
+          "Scale": [8.0, 3.0, 8.0]
         }
       }
     },
     {
-      "name": "LinenRoomReverb",
-      "components": {
+      "Name": "LinenRoomReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_room.prefab.json"
         },
         "Transform": {
-          "position": [8.0, 1.5, 0.0],
-          "scale": [8.0, 3.0, 8.0]
+          "Position": [8.0, 1.5, 0.0],
+          "Scale": [8.0, 3.0, 8.0]
         }
       }
     },
     {
-      "name": "CorridorReverb",
-      "components": {
+      "Name": "CorridorReverb",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/reverb_corridor.prefab.json"
+          "Path": "game://prefabs/horror_sample/reverb_corridor.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 0.0],
-          "scale": [36.0, 3.0, 20.0]
+          "Position": [0.0, 1.5, 0.0],
+          "Scale": [36.0, 3.0, 20.0]
         }
       }
     },
     {
-      "name": "FloorGiVolume",
-      "components": {
+      "Name": "FloorGiVolume",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/gi_volume.prefab.json"
+          "Path": "game://prefabs/horror_sample/gi_volume.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 0.0]
+          "Position": [0.0, 1.5, 0.0]
         }
       }
     },
     {
-      "name": "KitchenFridge",
-      "components": {
+      "Name": "KitchenFridge",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/fridge_hum.prefab.json"
+          "Path": "game://prefabs/horror_sample/fridge_hum.prefab.json"
         },
         "Transform": {
-          "position": [-17.4, 0.9, 4.5]
+          "Position": [-17.4, 0.9, 4.5]
         }
       }
     },
     {
-      "name": "LaundryDrip",
-      "components": {
+      "Name": "LaundryDrip",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/dripping_pipe.prefab.json"
+          "Path": "game://prefabs/horror_sample/dripping_pipe.prefab.json"
         },
         "Transform": {
-          "position": [17.4, 2.2, -5.0]
+          "Position": [17.4, 2.2, -5.0]
         }
       }
     }

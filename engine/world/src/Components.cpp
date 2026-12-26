@@ -735,7 +735,7 @@ const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
             .Field("Spatial", &SoundPlayRequest::Spatial)
             .Describe("False: 2D, no emitter")
             .Field("VolumeDb", &SoundPlayRequest::VolumeDb)
-            .Describe("Added to the cue's volume_db, such as louder for a harder hit; 0 plays the cue as it is")
+            .Describe("Added to the cue's VolumeDb, such as louder for a harder hit; 0 plays the cue as it is")
             .Build();
     return Descriptor;
 }

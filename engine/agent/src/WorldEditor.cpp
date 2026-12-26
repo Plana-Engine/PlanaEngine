@@ -26,7 +26,7 @@ namespace plana::agent {
 
 namespace {
 
-const std::array<std::string, 1> RotationField = {"rotation"};
+const std::array<std::string, 1> RotationField = {"Rotation"};
 
 [[nodiscard]] std::vector<std::string> KeysOf(const core::Json& Payload) {
     std::vector<std::string> Keys;
@@ -51,7 +51,7 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     world::TransformComponent Turned = Current != nullptr ? *Current : world::TransformComponent{};
     Turned.SetLookAt(Point);
     const core::Json Fields = world::TransformComponent::DescribeType().ToJson(&Turned, core::FieldFilter::Editable);
-    return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"rotation", Fields["rotation"]}}}};
+    return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"Rotation", Fields["Rotation"]}}}};
 }
 
 // The parent Entity has once Components are applied, or an id that is not valid.
@@ -60,7 +60,7 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     world::EntityId Entity,
     const core::Json& Components
 ) {
-    if (const core::Json* const Parent = Components["ChildOf"].Find("parent")) {
+    if (const core::Json* const Parent = Components["ChildOf"].Find("Parent")) {
         return core::FieldCodec<core::Uuid>::FromJson(*Parent);
     }
     const auto* const Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity);
@@ -114,8 +114,8 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     if (HasLookAt) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "look_at cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set "
-            "Transform.rotation in the parent's space instead"
+            "LookAt cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set "
+            "Transform.Rotation in the parent's space instead"
         );
     }
     if (const std::string RootOnly = FindRootOnlyAfter(TargetWorld, Entity, Components); !RootOnly.empty()) {
@@ -154,7 +154,7 @@ void RecordBefore(
 }
 
 [[nodiscard]] bool SetsNoParent(const core::Json& Components) {
-    const core::Json* const Parent = Components["ChildOf"].Find("parent");
+    const core::Json* const Parent = Components["ChildOf"].Find("Parent");
     if (Parent == nullptr) {
         return true;
     }
@@ -165,20 +165,20 @@ void RecordBefore(
 // The Collider fields that differ from its defaults, which fit the box.
 [[nodiscard]] core::Json MakePrimitiveCollider(std::string_view MeshAssetPath) {
     if (MeshAssetPath == asset::BuiltinSphereMeshPath) {
-        return {{"shape", "Sphere"}};
+        return {{"Shape", "Sphere"}};
     }
     if (MeshAssetPath == asset::BuiltinCapsuleMeshPath) {
-        return {{"shape", "Capsule"}};
+        return {{"Shape", "Capsule"}};
     }
     if (MeshAssetPath == asset::BuiltinCylinderMeshPath) {
-        return {{"shape", "Cylinder"}};
+        return {{"Shape", "Cylinder"}};
     }
     if (MeshAssetPath == asset::BuiltinPlaneMeshPath) {
         // The plane has no thickness: a thin box whose top is the plane.
-        return {{"half_extents_m", {0.5, 0.05, 0.5}}, {"local_offset_m", {0.0, -0.05, 0.0}}};
+        return {{"HalfExtentsM", {0.5, 0.05, 0.5}}, {"LocalOffsetM", {0.0, -0.05, 0.0}}};
     }
     if (MeshAssetPath == asset::BuiltinConeMeshPath || MeshAssetPath == asset::BuiltinRampMeshPath) {
-        return {{"shape", "ConvexHull"}, {"mesh_asset_path", MeshAssetPath}};
+        return {{"Shape", "ConvexHull"}, {"MeshAssetPath", MeshAssetPath}};
     }
     return core::Json::MakeObject();
 }
@@ -276,7 +276,7 @@ core::Result<void> WorldEditor::CheckStaysInOpenPrefab(world::EntityId Entity, c
         return {};
     }
     const core::Result<core::Uuid> ParentId =
-        core::FieldCodec<core::Uuid>::FromJson(Changes.Components["ChildOf"]["parent"]);
+        core::FieldCodec<core::Uuid>::FromJson(Changes.Components["ChildOf"]["Parent"]);
     if (ParentId && SourceWorld.IsSpawnedAtRuntime(SourceWorld.FindEntityByUuid(*ParentId))) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -298,10 +298,10 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
             return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
     }
-    if (Changes.LookAt.has_value() && Changes.Components["Transform"].Contains("rotation")) {
+    if (Changes.LookAt.has_value() && Changes.Components["Transform"].Contains("Rotation")) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "look_at and Transform.rotation both set the entity's rotation; give only one of them"
+            "LookAt and Transform.Rotation both set the entity's rotation; give only one of them"
         );
     }
     if (core::Result<void> Removable = SourceWorld.CheckComponentsRemovable(Changes.RemoveComponents); !Removable) {
@@ -359,12 +359,12 @@ core::Result<world::EntityId> WorldEditor::Spawn(
         if (Components.IsNull()) {
             Components = core::Json::MakeObject();
         }
-        Components["ChildOf"] = core::Json{{"parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
+        Components["ChildOf"] = core::Json{{"Parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
     }
     if (!PrimitiveMeshPath.empty()) {
         core::Json WithPrimitive{
             {"Transform", core::Json::MakeObject()},
-            {"Mesh", {{"mesh_asset_path", PrimitiveMeshPath}}},
+            {"Mesh", {{"MeshAssetPath", PrimitiveMeshPath}}},
         };
         // A Collider works only on an entity without a parent.
         if (SetsNoParent(Components)) {
@@ -421,7 +421,7 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
     if (LookAtPoint.has_value() && Spawn.Options.Parent.IsSet()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "look_at cannot be combined with parent: the root's rotation is relative to its parent"
+            "LookAt cannot be combined with Parent: the root's rotation is relative to its parent"
         );
     }
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
@@ -580,7 +580,7 @@ core::Result<void> WorldEditor::RestoreSavedFields(
     world::World& TargetWorld = MutableWorld();
     const world::EntityId InFile = Saved.FindEntityByUuid(TargetWorld.GetUuid(Entity));
     const core::Json Whole = Saved.SerializeEntity(InFile, core::FieldFilter::Saved);
-    const core::Json& SavedComponents = Whole["components"];
+    const core::Json& SavedComponents = Whole["Components"];
     core::Json Restored = core::Json::MakeObject();
     std::vector<std::string> Added;
     for (const auto& [Component, Fields] : Edits.ChangedFields) {
@@ -603,9 +603,9 @@ core::Result<void> WorldEditor::RestoreSavedFields(
             Restored[Component] = *SavedFields;
         }
     }
-    if (Edits.Header.Contains("name")) {
+    if (Edits.Header.Contains("Name")) {
         Step.BeforeName(TargetWorld, Entity);
-        TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = Whole.StringOr("name");
+        TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = Whole.StringOr("Name");
     }
     if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Entity, Restored, core::FieldFilter::All);
         !Applied) {
@@ -672,10 +672,10 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
     }
     for (const core::Uuid& Id : FromFile) {
         const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id), core::FieldFilter::Saved);
-        const world::EntityId Entity = TargetWorld.SpawnWithUuid(Whole.StringOr("name"), Id);
+        const world::EntityId Entity = TargetWorld.SpawnWithUuid(Whole.StringOr("Name"), Id);
         Step.BeforeEntitySpawned(Id, false);
         if (core::Result<void> Applied =
-                TargetWorld.ApplyEntityComponentsJson(Entity, Whole["components"], core::FieldFilter::All);
+                TargetWorld.ApplyEntityComponentsJson(Entity, Whole["Components"], core::FieldFilter::All);
             !Applied) {
             return core::Fail(std::move(Applied).error().WithContext(Id.ToString()));
         }

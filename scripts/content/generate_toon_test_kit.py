@@ -371,27 +371,27 @@ TEXTURE_KEYS = {
 }
 
 COOK_SIDECAR = {
-    "outline_normals": True,
-    "materials": [
-        {"match": "*", "shading_model": "Toon"},
-        {"match": "Kit_Face_SKIN", "role": "Face", "face_sdf": "face_sdf.png", "face_feature_map": True},
-        {"match": "Kit_Body_SKIN", "role": "Skin"},
-        {"match": "Kit_Hair_HAIR", "role": "Hair"},
-        {"match": "Kit_EyeIris_EYE", "role": "Eye", "eye_parallax": True},
-        {"match": "Kit_FaceBrow_FACE", "role": "Brow"},
+    "OutlineNormals": True,
+    "Materials": [
+        {"Match": "*", "ShadingModel": "Toon"},
+        {"Match": "Kit_Face_SKIN", "Role": "Face", "FaceSdf": "face_sdf.png", "FaceFeatureMap": True},
+        {"Match": "Kit_Body_SKIN", "Role": "Skin"},
+        {"Match": "Kit_Hair_HAIR", "Role": "Hair"},
+        {"Match": "Kit_EyeIris_EYE", "Role": "Eye", "EyeParallax": True},
+        {"Match": "Kit_FaceBrow_FACE", "Role": "Brow"},
         {
-            "match": "Kit_Tops_CLOTH",
-            "role": "Cloth",
-            "ramp": "ramp_cloth.png",
-            "toon_control": "toon_control_cloth.png",
-            "fabric_sheen": True,
-            "outline_color": [0.20, 0.22, 0.45, 1.0],
+            "Match": "Kit_Tops_CLOTH",
+            "Role": "Cloth",
+            "Ramp": "ramp_cloth.png",
+            "ToonControl": "toon_control_cloth.png",
+            "FabricSheen": True,
+            "OutlineColor": [0.20, 0.22, 0.45, 1.0],
         },
         {
-            "match": "Kit_Buckle_METAL",
-            "role": "Metal",
-            "matcap": "matcap_gold.png",
-            "toon_params": [0.6, 1.0, 1.0, 1.0],
+            "Match": "Kit_Buckle_METAL",
+            "Role": "Metal",
+            "MatCap": "matcap_gold.png",
+            "ToonParams": [0.6, 1.0, 1.0, 1.0],
         },
     ],
 }

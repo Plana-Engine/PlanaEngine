@@ -54,18 +54,18 @@ core::Result<core::Json> ReadReplay(EditorCommandRegistry& Commands, const std::
         if (!Metadata) {
             return Metadata;
         }
-        const core::Json& Recording = (*Metadata)["recording"];
-        if (!Recording.Contains("replay")) {
+        const core::Json& Recording = (*Metadata)["Recording"];
+        if (!Recording.Contains("Replay")) {
             return core::Fail(
                 core::ErrorCode::NotFound,
                 std::format(
                     "'{}' holds no play to repeat: {}",
                     Path,
-                    Recording.StringOr("no_replay", "it is a capture of one moment")
+                    Recording.StringOr("NoReplay", "it is a capture of one moment")
                 )
             );
         }
-        return Recording["replay"];
+        return Recording["Replay"];
     }
     core::Result<core::Json> Read = Commands.GetRuntime().GetVfs().ReadJson(Path);
     if (!Read) {
@@ -125,7 +125,7 @@ core::Result<core::Json> HandleReplayInspect(EditorCommandRegistry& Commands, co
 core::Result<core::Json> HandleReplayStop(EditorCommandRegistry& Commands, const ReplayStopParams&) {
     const bool WasActive = Commands.GetRuntime().IsReplayActive();
     Commands.GetRuntime().StopReplay();
-    return core::Json{{"stopped", WasActive}};
+    return core::Json{{"Stopped", WasActive}};
 }
 
 core::Result<core::Json> HandleReplaySave(EditorCommandRegistry& Commands, const ReplaySaveParams& Params) {
@@ -134,7 +134,7 @@ core::Result<core::Json> HandleReplaySave(EditorCommandRegistry& Commands, const
     if (!EndsWith(Path, ReplayFileSuffix)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path)
+            std::format("'Path' must end in {} (got '{}')", ReplayFileSuffix, Path)
         );
     }
     if (TargetRuntime.GetVfs().ResolveMountedWritePath(Path).empty()) {
@@ -156,18 +156,18 @@ core::Result<core::Json> HandleReplaySave(EditorCommandRegistry& Commands, const
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("input recording"));
     }
-    const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
-    const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
+    const u64 TickCount = Recording["TickCount"].AsU64().value_or(0);
+    const f64 TimestepSec = Recording["FixedTimestepSec"].AsF64().value_or(0.0);
     PLANA_LOG_INFO("Saved {} recorded ticks to '{}'", TickCount, Path);
     return core::Json{
-        {"path", Path},
-        {"scene_path", Recording["scene_path"]},
-        {"start_tick", Recording["start_tick"]},
-        {"tick_count", TickCount},
-        {"duration_sec", static_cast<f64>(TickCount) * TimestepSec},
-        {"end_state_hash", Recording["end_state_hash"]},
-        {"unrepeated_changes", Recording["unrepeated_changes"]},
-        {"truncated", Recording["truncated"].AsBool().value_or(false)},
+        {"Path", Path},
+        {"ScenePath", Recording["ScenePath"]},
+        {"StartTick", Recording["StartTick"]},
+        {"TickCount", TickCount},
+        {"DurationSec", static_cast<f64>(TickCount) * TimestepSec},
+        {"EndStateHash", Recording["EndStateHash"]},
+        {"UnrepeatedChanges", Recording["UnrepeatedChanges"]},
+        {"Truncated", Recording["Truncated"].AsBool().value_or(false)},
     };
 }
 
@@ -176,10 +176,7 @@ core::Result<core::Json> HandleReplayPlay(EditorCommandRegistry& Commands, const
     const std::string& Path = Params.Path;
     const bool RunToEnd = Params.RunToEnd;
     if (RunToEnd && Params.WatchLastSec.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "use either run_to_end (no watching) or watch_last_sec, not both"
-        );
+        return core::Fail(core::ErrorCode::InvalidData, "use either RunToEnd (no watching) or WatchLastSec, not both");
     }
     if (TargetRuntime.GetVfs().MountedLooseFilePath(Path).empty()) {
         return core::Fail(
@@ -205,9 +202,9 @@ core::Result<core::Json> HandleReplayPlay(EditorCommandRegistry& Commands, const
         return core::Fail(std::move(Started).error());
     }
     core::Json Response = *std::move(Started);
-    Response["path"] = Path;
+    Response["Path"] = Path;
     if (RunToEnd) {
-        const u64 MaxFrames = Response["tick_count"].AsU64().value_or(0) + 2u;
+        const u64 MaxFrames = Response["TickCount"].AsU64().value_or(0) + 2u;
         for (u64 Frame = 0; Frame < MaxFrames && TargetRuntime.IsReplayActive(); ++Frame) {
             core::Result<runtime::FrameEnd> Ended = TargetRuntime.StepFrame();
             if (!Ended) {
@@ -217,7 +214,7 @@ core::Result<core::Json> HandleReplayPlay(EditorCommandRegistry& Commands, const
                 break;
             }
         }
-        Response["status"] = TargetRuntime.InspectReplay();
+        Response["Status"] = TargetRuntime.InspectReplay();
     }
     return Response;
 }
@@ -232,17 +229,17 @@ std::vector<EditorCommand> ListReplayCommands(const world::World&) {
             "up to an hour) as a .replay.json file, with the start state (scene with its unsaved "
             "changes, tuning) and the current simulation state hash as the expected end. Use it when "
             "the person says something just looked wrong, then replay_play it to see it again. "
-            "'path' is a logical path ending in .replay.json (default "
+            "'Path' is a logical path ending in .replay.json (default "
             "capture/replays/replay_<time>.replay.json)"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleReplayPlay>(
             "replay_play",
             "Replay a .replay.json file or the play inside a recording (.mp4 or .png of render_record or the "
-            "Editor's record button; sim_rewind with a time_sec of capture_read then shows any moment of it "
+            "Editor's record button; sim_rewind with a TimeSec of capture_read then shows any moment of it "
             "with every entity's state): restore its start state (like scene_reload, unsaved scene "
             "changes are dropped) and feed its recorded input tick by tick instead of live input. "
-            "watch_last_sec: run everything before the last N seconds fast and play those at the play "
-            "speed (default: play all). run_to_end: run the whole replay inside this call (no "
+            "WatchLastSec: run everything before the last N seconds fast and play those at the play "
+            "speed (default: play all). RunToEnd: run the whole replay inside this call (no "
             "watching) and return the result. At the end the simulation pauses on the last recorded "
             "tick; replay_inspect says whether the state matches the recording (same build and "
             "platform only)"

@@ -1,50 +1,50 @@
 {
-  "schema_version": 5,
-  "scene_name": "volumetric_beams",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "volumetric_beams",
+  "Entities": [
     {
-      "name": "MainCamera",
-      "components": {
+      "Name": "MainCamera",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/volumetric_beams/main_camera.prefab.json"
+          "Path": "game://prefabs/volumetric_beams/main_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.6, -7.2],
-          "rotation": [-17.0, 180.0, 0.0]
+          "Position": [0.0, 2.6, -7.2],
+          "Rotation": [-17.0, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "NightSky",
-      "components": {
+      "Name": "NightSky",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/volumetric_beams/night_sky.prefab.json"
+          "Path": "game://prefabs/volumetric_beams/night_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [-59.5345, -143.1301, 0.0]
+          "Rotation": [-59.5345, -143.1301, 0.0]
         }
       }
     },
     {
-      "name": "StageFloor",
-      "components": {
+      "Name": "StageFloor",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/volumetric_beams/stage_floor.prefab.json"
+          "Path": "game://prefabs/volumetric_beams/stage_floor.prefab.json"
         },
         "Transform": {
-          "scale": [20.0, 1.0, 20.0]
+          "Scale": [20.0, 1.0, 20.0]
         }
       }
     },
     {
-      "name": "BeamSpot",
-      "components": {
+      "Name": "BeamSpot",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/volumetric_beams/beam_spot.prefab.json"
+          "Path": "game://prefabs/volumetric_beams/beam_spot.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 4.5, 0.0],
-          "rotation": [-90.0, 0.0, 0.0]
+          "Position": [0.0, 4.5, 0.0],
+          "Rotation": [-90.0, 0.0, 0.0]
         }
       }
     }

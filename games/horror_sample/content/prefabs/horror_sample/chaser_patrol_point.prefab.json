@@ -1,11 +1,11 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "chaser_patrol_point",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "chaser_patrol_point",
+  "Entities": [
     {
-      "name": "ChaserPatrolPoint",
-      "components": {
+      "Name": "ChaserPatrolPoint",
+      "Components": {
         "ChaserPatrolPoint": {},
         "Transform": {}
       }

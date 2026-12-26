@@ -91,7 +91,7 @@ void AddChannel(
     AddChannel(
         Clip,
         asset::AnimationTargetProperty::EntityField,
-        "DirectionalLight.color",
+        "DirectionalLight.Color",
         {0.0f, 4.0f},
         {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f}
     );
@@ -99,7 +99,7 @@ void AddChannel(
     AddChannel(
         Clip,
         asset::AnimationTargetProperty::EntityField,
-        "Transform.rotation",
+        "Transform.Rotation",
         {0.0f, 4.0f},
         {Down.w, Down.x, Down.y, Down.z, Down.w, Down.x, Down.y, Down.z}
     );
@@ -109,9 +109,9 @@ void AddChannel(
 
 // The stage sequence's tracks: the clip's camera and sun, plus Extra (more track objects, comma-led).
 [[nodiscard]] std::string StageSequence(std::string_view Extra = {}) {
-    return std::string(R"({"schema_version": 1, "tracks": [)") +
-        R"({"name": "Camera", "type": "Camera", "clip": "engine://test_sequence/stage_clip"},)" +
-        R"({"name": "Sun", "type": "Light", "clip": "engine://test_sequence/stage_clip"})" + std::string(Extra) + "]}";
+    return std::string(R"({"SchemaVersion": 1, "Tracks": [)") +
+        R"({"Name": "Camera", "Type": "Camera", "Clip": "engine://test_sequence/stage_clip"},)" +
+        R"({"Name": "Sun", "Type": "Light", "Clip": "engine://test_sequence/stage_clip"})" + std::string(Extra) + "]}";
 }
 
 struct Stage {
@@ -216,7 +216,7 @@ struct Stage {
 
 void CheckRefused(std::string_view Tracks, std::string_view Reason) {
     const core::Result<runtime::SequenceDescription> Parsed =
-        ParseSequence(std::string(R"({"schema_version": 1, "tracks": [)") + std::string(Tracks) + "]}");
+        ParseSequence(std::string(R"({"SchemaVersion": 1, "Tracks": [)") + std::string(Tracks) + "]}");
     INFO(Tracks);
     REQUIRE_FALSE(Parsed);
     CHECK_THAT(Parsed.error().Message, Catch::Matchers::ContainsSubstring(std::string(Reason)));
@@ -291,14 +291,14 @@ TEST_CASE("Clip channel sampler reads the later sample at a cut", "[runtime][ani
 
 TEST_CASE("Sequence files read every track type and refuse what cannot play", "[runtime][sequence]") {
     const core::Result<runtime::SequenceDescription> Parsed = ParseSequence(R"({
-        "schema_version": 1, "lock_player_input": true, "tracks": [
-        {"name": "Camera", "type": "Camera", "keys": [
-            {"time_sec": 0.0, "position": [0, 1, 4], "rotation": [0, 90, 0], "fov_y_deg": 40},
-            {"time_sec": 1.0, "position": [0, 1, 2]},
-            {"time_sec": 1.0, "position": [5, 1, 0]}]},
-        {"name": "Monster", "type": "Animation", "clip": "game://animations/roar"},
-        {"name": "Sun", "type": "Light", "clip": "engine://motions/sun"},
-        {"type": "Audio", "sound": "game://audio/test_tone.wav", "offset_sec": 0.5}]})");
+        "SchemaVersion": 1, "LockPlayerInput": true, "Tracks": [
+        {"Name": "Camera", "Type": "Camera", "Keys": [
+            {"TimeSec": 0.0, "Position": [0, 1, 4], "Rotation": [0, 90, 0], "FovYDeg": 40},
+            {"TimeSec": 1.0, "Position": [0, 1, 2]},
+            {"TimeSec": 1.0, "Position": [5, 1, 0]}]},
+        {"Name": "Monster", "Type": "Animation", "Clip": "game://animations/roar"},
+        {"Name": "Sun", "Type": "Light", "Clip": "engine://motions/sun"},
+        {"Type": "Audio", "Sound": "game://audio/test_tone.wav", "OffsetSec": 0.5}]})");
     REQUIRE(Parsed);
     CHECK(Parsed->LockPlayerInput);
     CHECK_FALSE(Parsed->HoldAtEnd);
@@ -314,46 +314,43 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CHECK(Parsed->Tracks[3].OffsetSec == 0.5f);
     CHECK_FALSE(Parsed->Tracks[3].SoundCategory.has_value());
 
-    CheckRefused(R"({"name": "C", "type": "Camera"})", "either clip or keys");
+    CheckRefused(R"({"Name": "C", "Type": "Camera"})", "either clip or keys");
     CheckRefused(
-        R"({"name": "C", "type": "Camera", "clip": "engine://a", "keys": [{"time_sec": 0, "position": [0, 0, 0]}]})",
+        R"({"Name": "C", "Type": "Camera", "Clip": "engine://a", "Keys": [{"TimeSec": 0, "Position": [0, 0, 0]}]})",
         "either clip or keys"
     );
-    CheckRefused(R"({"type": "Animation", "clip": "engine://a"})", "name: names the entity");
-    CheckRefused(R"({"name": "A", "type": "Animation"})", "has a clip and no keys");
-    CheckRefused(R"({"type": "Audio"})", "has a sound");
+    CheckRefused(R"({"Type": "Animation", "Clip": "engine://a"})", "Name: names the entity");
+    CheckRefused(R"({"Name": "A", "Type": "Animation"})", "has a clip and no keys");
+    CheckRefused(R"({"Type": "Audio"})", "has a sound");
     CheckRefused(
-        R"({"name": "L", "type": "Light", "clip": "engine://a", "preview_prefab": "game://prefabs/b.prefab.json"})",
-        "only an Animation track has a preview_prefab"
+        R"({"Name": "L", "Type": "Light", "Clip": "engine://a", "PreviewPrefab": "game://prefabs/b.prefab.json"})",
+        "only an Animation track has a PreviewPrefab"
     );
-    CheckRefused(R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound": "engine://b"})", "only an Audio");
+    CheckRefused(R"({"Name": "A", "Type": "Animation", "Clip": "engine://a", "Sound": "engine://b"})", "only an Audio");
+    CheckRefused(R"({"Name": "A", "Type": "Animation", "Clip": "engine://a", "SoundCategory": "Ui"})", "only an Audio");
     CheckRefused(
-        R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound_category": "Ui"})",
-        "only an Audio"
-    );
-    CheckRefused(
-        R"({"name": "A", "type": "Animation", "clip": "engine://a"}, {"name": "A", "type": "Light", "clip": "engine://a"})",
+        R"({"Name": "A", "Type": "Animation", "Clip": "engine://a"}, {"Name": "A", "Type": "Light", "Clip": "engine://a"})",
         "names another track too"
     );
     CheckRefused(
-        R"({"name": "A", "type": "Camera", "clip": "engine://a"}, {"name": "B", "type": "Camera", "clip": "engine://a"})",
+        R"({"Name": "A", "Type": "Camera", "Clip": "engine://a"}, {"Name": "B", "Type": "Camera", "Clip": "engine://a"})",
         "one Camera track"
     );
     CheckRefused(
-        R"({"name": "C", "type": "Camera", "keys": [{"time_sec": 1, "position": [0, 0, 0]}, {"time_sec": 0, "position": [0, 0, 0]}]})",
+        R"({"Name": "C", "Type": "Camera", "Keys": [{"TimeSec": 1, "Position": [0, 0, 0]}, {"TimeSec": 0, "Position": [0, 0, 0]}]})",
         "keys go in time order"
     );
     CheckRefused(
-        R"({"name": "C", "type": "Camera", "keys": [{"time_sec": 1, "position": [0, 0, 0]}, {"time_sec": 1, "position": [0, 0, 0]}, {"time_sec": 1, "position": [0, 0, 0]}]})",
+        R"({"Name": "C", "Type": "Camera", "Keys": [{"TimeSec": 1, "Position": [0, 0, 0]}, {"TimeSec": 1, "Position": [0, 0, 0]}, {"TimeSec": 1, "Position": [0, 0, 0]}]})",
         "at most two keys"
     );
     CheckRefused(
-        R"({"name": "C", "type": "Camera", "keys": [{"time_sec": 0, "position": [0, 0, 0], "fov_y_deg": 0}]})",
-        "fov_y_deg"
+        R"({"Name": "C", "Type": "Camera", "Keys": [{"TimeSec": 0, "Position": [0, 0, 0], "FovYDeg": 0}]})",
+        "FovYDeg"
     );
-    CheckRefused(R"({"name": "C", "type": "Spline", "clip": "engine://a"})", "Spline");
-    CHECK_FALSE(ParseSequence(R"({"schema_version": 2, "tracks": []})"));
-    CHECK_FALSE(ParseSequence(R"({"schema_version": 1})"));
+    CheckRefused(R"({"Name": "C", "Type": "Spline", "Clip": "engine://a"})", "Spline");
+    CHECK_FALSE(ParseSequence(R"({"SchemaVersion": 2, "Tracks": []})"));
+    CHECK_FALSE(ParseSequence(R"({"SchemaVersion": 1})"));
 }
 
 TEST_CASE("Sequence keys blend between keys and jump at a cut", "[runtime][sequence]") {
@@ -465,12 +462,12 @@ TEST_CASE(
     std::filesystem::create_directories(GameRoot.Path / "scenes");
     std::filesystem::create_directories(GameRoot.Path / "sequences");
     std::ofstream(GameRoot.Path / "sequences/shot.sequence.json")
-        << R"({"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [)"
-           R"({"time_sec": 0, "position": [0, 0, 0]}, {"time_sec": 10, "position": [10, 0, 0]}]}]})";
+        << R"({"SchemaVersion": 1, "Tracks": [{"Name": "Shot", "Type": "Camera", "Keys": [)"
+           R"({"TimeSec": 0, "Position": [0, 0, 0]}, {"TimeSec": 10, "Position": [10, 0, 0]}]}]})";
     std::ofstream(GameRoot.Path / "scenes/shot.scene.json")
-        << R"({"schema_version": 5, "scene_name": "shot", "entities": [{"name": "Cutscene", "components": {)"
-           R"("Transform": {}, "SequencePlayer": {"sequence": "game://sequences/shot.sequence.json",)"
-           R"( "play_on_start": true}}}]})";
+        << R"({"SchemaVersion": 5, "SceneName": "shot", "Entities": [{"Name": "Cutscene", "Components": {)"
+           R"("Transform": {}, "SequencePlayer": {"Sequence": "game://sequences/shot.sequence.json",)"
+           R"( "PlayOnStart": true}}}]})";
     runtime::RuntimeConfig Config = MakeRestartConfig(GameRoot.Path);
     Config.InitialScenePath = "game://scenes/shot.scene.json";
     runtime::Runtime Engine;
@@ -483,7 +480,7 @@ TEST_CASE(
     REQUIRE(Engine.StartReplay(*Recording, -1.0));
     REQUIRE(Engine.StepFrames(91) == 91ULL);
     CHECK(RunOf(Engine).TimeSec == 1.5f);
-    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Engine.InspectReplay()["Result"]["Matches"] == true);
 }
 
 TEST_CASE("Sequence seek lands on the same state from anywhere", "[runtime][sequence]") {
@@ -527,39 +524,39 @@ TEST_CASE("Sequence seek lands on the same state from anywhere", "[runtime][sequ
 
 TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "game://audio/test_tone.wav"})"));
+    Stage S(StageSequence(R"(, {"Type": "Audio", "Sound": "game://audio/test_tone.wav"})"));
     REQUIRE(S.Engine.StepFrames(30) == 30ULL);
     REQUIRE(S.GetRun().AudioReady);
     const auto MusicState = [&S]() {
-        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
+        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["Streams"];
         REQUIRE(Streams.Size() == 1u);
         return Streams[0];
     };
-    CHECK(MusicState()["playing"] == true);
+    CHECK(MusicState()["Playing"] == true);
 
     S.Play(0.0f, true);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
-    CHECK(MusicState()["playing"] == false);
-    const core::Json HeldCursor = MusicState()["cursor_frames"];
+    CHECK(MusicState()["Playing"] == false);
+    const core::Json HeldCursor = MusicState()["CursorFrames"];
     REQUIRE(HeldCursor.IsNumber());
     REQUIRE(S.Engine.StepFrames(30) == 30ULL);
-    CHECK(MusicState()["playing"] == false);
-    CHECK(MusicState()["cursor_frames"] == HeldCursor);
+    CHECK(MusicState()["Playing"] == false);
+    CHECK(MusicState()["CursorFrames"] == HeldCursor);
     CHECK(S.GetRun().TimeSec == 0.0f);
 
     S.Play(0.0f);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
-    CHECK(MusicState()["playing"] == true);
+    CHECK(MusicState()["Playing"] == true);
 }
 
 TEST_CASE("A paused game holds the music with its sequence and plays on in time", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "game://audio/test_tone.wav"})"));
+    Stage S(StageSequence(R"(, {"Type": "Audio", "Sound": "game://audio/test_tone.wav"})"));
     world::World& World = S.Engine.GetWorld();
     REQUIRE(gameplay::SetGameStates(World, {"Playing"_id}, "Playing"_id));
     REQUIRE(gameplay::SetPauseStates(World, {"Menu"_id}));
     const auto Music = [&S]() {
-        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
+        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["Streams"];
         REQUIRE(Streams.Size() == 1u);
         return Streams[0];
     };
@@ -568,18 +565,18 @@ TEST_CASE("A paused game holds the music with its sequence and plays on in time"
     World.SendRequest(gameplay::GamePauseRequest{.Next = "Menu"_id});
     REQUIRE(S.Engine.StepFrames(2) == 2ULL);
     REQUIRE(S.Engine.IsGamePaused());
-    CHECK(Music()["playing"] == false);
+    CHECK(Music()["Playing"] == false);
     const f32 HeldSec = S.GetRun().TimeSec;
-    const core::Json HeldCursor = Music()["cursor_frames"];
+    const core::Json HeldCursor = Music()["CursorFrames"];
     REQUIRE(S.Engine.StepFrames(10) == 10ULL);
     CHECK(S.GetRun().TimeSec == HeldSec);
-    CHECK(Music()["cursor_frames"] == HeldCursor);
+    CHECK(Music()["CursorFrames"] == HeldCursor);
 
     World.SendRequest(gameplay::ResumeGame());
     REQUIRE(S.Engine.StepFrames(4) == 4ULL);
-    CHECK(Music()["playing"] == true);
+    CHECK(Music()["Playing"] == true);
     CHECK(S.GetRun().TimeSec > HeldSec);
-    const f32 CursorSec = test::ValueOf(Music()["cursor_frames"].AsF32()) / static_cast<f32>(core::AudioSampleRateHz);
+    const f32 CursorSec = test::ValueOf(Music()["CursorFrames"].AsF32()) / static_cast<f32>(core::AudioSampleRateHz);
     CHECK(CursorSec == Catch::Approx(S.GetRun().TimeSec).margin(1.0e-3f));
 }
 
@@ -598,16 +595,16 @@ TEST_CASE("Sequence music given as a manifest key plays the cooked stream", "[ru
 
     const test::ScopedConsoleSilence Quiet;
     Stage S(
-        StageSequence(std::format(R"(, {{"type": "Audio", "sound": "{}"}})", Cooked->LogicalKey)),
+        StageSequence(std::format(R"(, {{"Type": "Audio", "Sound": "{}"}})", Cooked->LogicalKey)),
         true,
         TemporaryContent.Path.generic_string()
     );
     REQUIRE(S.Engine.StepFrames(30) == 30ULL);
     CHECK(S.GetRun().AudioReady);
-    const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
+    const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["Streams"];
     REQUIRE(Streams.Size() == 1u);
-    CHECK(Streams[0]["source"] == "paudio");
-    CHECK(Streams[0]["playing"] == true);
+    CHECK(Streams[0]["Source"] == "paudio");
+    CHECK(Streams[0]["Playing"] == true);
 }
 #endif
 
@@ -641,11 +638,11 @@ TEST_CASE("Sequence stops by itself at its end and says so once", "[runtime][seq
 TEST_CASE("A sequence whose clip cannot load still ends and gives the input back", "[runtime][sequence]") {
     const test::ScopedConsoleSilence Quiet;
     Stage S(
-        R"({"schema_version": 1, "lock_player_input": true, "tracks": [
-            {"name": "Camera", "type": "Camera", "keys": [
-                {"time_sec": 0.0, "position": [0, 2, 6]},
-                {"time_sec": 0.5, "position": [0, 2, 4]}]},
-            {"name": "Actor", "type": "Animation", "clip": "engine://test_sequence/missing_clip"}]})",
+        R"({"SchemaVersion": 1, "LockPlayerInput": true, "Tracks": [
+            {"Name": "Camera", "Type": "Camera", "Keys": [
+                {"TimeSec": 0.0, "Position": [0, 2, 6]},
+                {"TimeSec": 0.5, "Position": [0, 2, 4]}]},
+            {"Name": "Actor", "Type": "Animation", "Clip": "engine://test_sequence/missing_clip"}]})",
         false
     );
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
@@ -672,11 +669,11 @@ TEST_CASE("A sequence whose clip cannot load still ends and gives the input back
 
 TEST_CASE("Sequence music with a negative offset starts that much later", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "game://audio/test_tone.wav", "offset_sec": -0.5})"));
+    Stage S(StageSequence(R"(, {"Type": "Audio", "Sound": "game://audio/test_tone.wav", "OffsetSec": -0.5})"));
     const auto Cursor = [&S]() {
-        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
+        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["Streams"];
         REQUIRE(Streams.Size() == 1u);
-        return Streams[0]["cursor_frames"].AsU64().value_or(std::numeric_limits<u64>::max());
+        return Streams[0]["CursorFrames"].AsU64().value_or(std::numeric_limits<u64>::max());
     };
 
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
@@ -697,7 +694,7 @@ TEST_CASE("Sequence music with a negative offset starts that much later", "[runt
 
 TEST_CASE("Sequence drives its performer without overwriting the authored settings", "[runtime][sequence]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"name": "Dancer", "type": "Animation", "clip": "engine://test_sequence/stage_clip"})"));
+    Stage S(StageSequence(R"(, {"Name": "Dancer", "Type": "Animation", "Clip": "engine://test_sequence/stage_clip"})"));
     world::World& World = S.Engine.GetWorld();
     const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
@@ -733,7 +730,7 @@ TEST_CASE("Sequence drives its performer without overwriting the authored settin
 
 TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runtime][sequence][anim]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"name": "Dancer", "type": "Animation", "clip": "engine://test_sequence/dance"})"));
+    Stage S(StageSequence(R"(, {"Name": "Dancer", "Type": "Animation", "Clip": "engine://test_sequence/dance"})"));
     asset::AssetManager& Assets = S.Engine.GetAssetManager();
 
     asset::SkeletonAssetData Skeleton{};
@@ -805,10 +802,10 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
 TEST_CASE("A camera track's shot is placed from the player entity, wherever it stands", "[runtime][sequence]") {
     const test::ScopedConsoleSilence Quiet;
     Stage S(
-        R"({"schema_version": 1, "tracks": [
-            {"name": "Camera", "type": "Camera", "keys": [
-                {"time_sec": 0.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]},
-                {"time_sec": 5.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]}]}]})",
+        R"({"SchemaVersion": 1, "Tracks": [
+            {"Name": "Camera", "Type": "Camera", "Keys": [
+                {"TimeSec": 0.0, "Position": [1, 2, 6], "Rotation": [-10, 0, 0]},
+                {"TimeSec": 5.0, "Position": [1, 2, 6], "Rotation": [-10, 0, 0]}]}]})",
         false
     );
     world::World& World = S.Engine.GetWorld();
@@ -835,12 +832,12 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence Quiet;
     Stage S(
-        R"({"schema_version": 1, "lock_player_input": true, "tracks": [
-            {"name": "Shot", "type": "Camera", "keys": [
-                {"time_sec": 0.0, "position": [0, 2, 6], "rotation": [-10, 0, 0], "fov_y_deg": 40},
-                {"time_sec": 0.5, "position": [0, 2, 4], "rotation": [-10, 0, 0], "fov_y_deg": 50},
-                {"time_sec": 0.5, "position": [4, 2, 0], "rotation": [0, 90, 0], "fov_y_deg": 50},
-                {"time_sec": 1.0, "position": [4, 2, 0], "rotation": [0, 90, 0]}]}]})",
+        R"({"SchemaVersion": 1, "LockPlayerInput": true, "Tracks": [
+            {"Name": "Shot", "Type": "Camera", "Keys": [
+                {"TimeSec": 0.0, "Position": [0, 2, 6], "Rotation": [-10, 0, 0], "FovYDeg": 40},
+                {"TimeSec": 0.5, "Position": [0, 2, 4], "Rotation": [-10, 0, 0], "FovYDeg": 50},
+                {"TimeSec": 0.5, "Position": [4, 2, 0], "Rotation": [0, 90, 0], "FovYDeg": 50},
+                {"TimeSec": 1.0, "Position": [4, 2, 0], "Rotation": [0, 90, 0]}]}]})",
         false
     );
     world::World& World = S.Engine.GetWorld();
@@ -907,7 +904,7 @@ TEST_CASE(
 TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "[runtime][agent][sequence]") {
     const test::ScopedConsoleSilence Quiet;
     Stage S(
-        StageSequence(R"(, {"name": "Performer", "type": "Animation", "clip": "engine://test_sequence/stage_clip"})"),
+        StageSequence(R"(, {"Name": "Performer", "Type": "Animation", "Clip": "engine://test_sequence/stage_clip"})"),
         false
     );
     agent::EditorCommandRegistry Commands(S.Engine);
@@ -924,63 +921,61 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     const std::string PlayerUuid =
         S.Engine.GetWorld().GetUuid(S.Engine.GetWorld().FindEntityByName("Sequence")).ToString();
     const auto SendPlay = [&Call, &PlayerUuid](std::optional<f64> TimeSec, bool Paused) {
-        core::Json Fields{{"target", PlayerUuid}, {"paused", Paused}};
+        core::Json Fields{{"Target", PlayerUuid}, {"Paused", Paused}};
         if (TimeSec.has_value()) {
-            Fields["time_sec"] = *TimeSec;
+            Fields["TimeSec"] = *TimeSec;
         }
-        return Call("world_send_request", {{"type", "SequencePlayRequest"}, {"fields", std::move(Fields)}});
+        return Call("world_send_request", {{"Type", "SequencePlayRequest"}, {"Fields", std::move(Fields)}});
     };
     const auto InspectSequences = [&Call] {
         const core::Json Query = Call("world_query", core::Json::MakeObject());
         REQUIRE(Query.Contains("result"));
         core::Json Sequences = core::Json::MakeArray();
-        for (const core::Json& Entity : Query["result"]["entities"].Elements()) {
-            const core::Json& Player = Entity["components"]["SequencePlayer"];
+        for (const core::Json& Entity : Query["result"]["Entities"].Elements()) {
+            const core::Json& Player = Entity["Components"]["SequencePlayer"];
             if (!Player.IsObject()) {
                 continue;
             }
-            const core::Json& Run = Entity["components"]["SequencePlayerRuntime"];
-            const core::Json& Bindings = Player["bindings"];
+            const core::Json& Run = Entity["Components"]["SequencePlayerRuntime"];
+            const core::Json& Bindings = Player["Bindings"];
             Sequences.PushBack({
-                {"uuid", Entity["uuid"]},
-                {"playing", Run["playing"]},
-                {"time_sec", Run["time_sec"]},
-                {"clips_ready", Run["clips_ready"]},
-                {"camera", Bindings["Camera"]["name"]},
-                {"sun_resolved", Bindings["Sun"].Contains("name")},
-                {"performer_bound", Bindings.Contains("Performer")},
+                {"Uuid", Entity["Uuid"]},
+                {"Playing", Run["Playing"]},
+                {"TimeSec", Run["TimeSec"]},
+                {"ClipsReady", Run["ClipsReady"]},
+                {"Camera", Bindings["Camera"]["Name"]},
+                {"SunResolved", Bindings["Sun"].Contains("Name")},
+                {"PerformerBound", Bindings.Contains("Performer")},
             });
         }
         REQUIRE(Sequences.Size() == 1u);
-        const core::Json Audio = Call("engine_state", {{"subsystem", "audio"}});
+        const core::Json Audio = Call("engine_state", {{"Subsystem", "audio"}});
         REQUIRE(Audio.Contains("result"));
-        return core::Json{{"sequences", std::move(Sequences)}, {"audio_clock", Audio["result"]["clock"]}};
+        return core::Json{{"Sequences", std::move(Sequences)}, {"AudioClock", Audio["result"]["Clock"]}};
     };
 
-    const core::Json First = InspectSequences()["sequences"][usize{0}];
-    CHECK(First["uuid"] == PlayerUuid);
-    CHECK(First["time_sec"] == 0.0);
-    CHECK(First["camera"] == "TimelineCamera");
-    CHECK(First["sun_resolved"] == true);
-    CHECK(First["performer_bound"] == false);
+    const core::Json First = InspectSequences()["Sequences"][usize{0}];
+    CHECK(First["Uuid"] == PlayerUuid);
+    CHECK(First["TimeSec"] == 0.0);
+    CHECK(First["Camera"] == "TimelineCamera");
+    CHECK(First["SunResolved"] == true);
+    CHECK(First["PerformerBound"] == false);
 
-    REQUIRE(Call(
-                "entity_patch",
-                {{"uuid", PlayerUuid}, {"components", {{"SequencePlayer", {{"play_on_start", true}}}}}}
-    ).Contains("result"));
+    REQUIRE(Call("entity_patch", {{"Uuid", PlayerUuid}, {"Components", {{"SequencePlayer", {{"PlayOnStart", true}}}}}})
+                .Contains("result"));
     REQUIRE(S.Engine.StepFrames(61) == 61ULL);
     const core::Json Inspect = InspectSequences();
-    CHECK(Inspect["sequences"][usize{0}]["playing"] == true);
-    CHECK(Inspect["sequences"][usize{0}]["time_sec"].AsF32() == 1.0f);
-    CHECK(Inspect["sequences"][usize{0}]["clips_ready"] == true);
-    CHECK(Inspect["audio_clock"]["sample_rate"] == 48000u);
-    CHECK(test::ValueOf(Inspect["audio_clock"]["frames"].AsU64()) > 0u);
+    CHECK(Inspect["Sequences"][usize{0}]["Playing"] == true);
+    CHECK(Inspect["Sequences"][usize{0}]["TimeSec"].AsF32() == 1.0f);
+    CHECK(Inspect["Sequences"][usize{0}]["ClipsReady"] == true);
+    CHECK(Inspect["AudioClock"]["SampleRate"] == 48000u);
+    CHECK(test::ValueOf(Inspect["AudioClock"]["Frames"].AsU64()) > 0u);
 
     REQUIRE(SendPlay(3.0, true).Contains("result"));
     REQUIRE(S.Engine.StepFrames(5) == 5ULL);
     CHECK(S.GetRun().TimeSec == 3.0f);
     CHECK(S.GetRun().SeekCount == 1u);
-    CHECK(InspectSequences()["sequences"][usize{0}]["playing"] == false);
+    CHECK(InspectSequences()["Sequences"][usize{0}]["Playing"] == false);
 
     REQUIRE(SendPlay(std::nullopt, false).Contains("result"));
     REQUIRE(S.Engine.StepFrames(6) == 6ULL);
@@ -1004,9 +999,9 @@ TEST_CASE("A sequence file written after it was first asked for plays", "[runtim
     REQUIRE(Engine.StepFrames(3) == 3u);
 
     std::filesystem::create_directories(Root.Path / "sequences");
-    std::ofstream(Root.Path / "sequences" / "late.sequence.json") << R"({"schema_version": 1, "tracks": [
-        {"name": "Camera", "type": "Camera", "keys": [
-            {"time_sec": 0, "position": [0, 1, 0]}, {"time_sec": 5, "position": [0, 2, 0]}]}]})";
+    std::ofstream(Root.Path / "sequences" / "late.sequence.json") << R"({"SchemaVersion": 1, "Tracks": [
+        {"Name": "Camera", "Type": "Camera", "Keys": [
+            {"TimeSec": 0, "Position": [0, 1, 0]}, {"TimeSec": 5, "Position": [0, 2, 0]}]}]})";
     REQUIRE(Engine.StepFrames(30) == 30u);
     const auto* Run = World.TryGet<world::SequencePlayerRuntimeComponent>(Player);
     REQUIRE(Run != nullptr);
@@ -1018,8 +1013,8 @@ TEST_CASE("A cutscene goes on and gives the view back after a rebuild or a Fast 
     const test::ScopedTemporaryDirectory GameRoot("plana_sequence_restart");
     std::filesystem::create_directories(GameRoot.Path / "sequences");
     std::ofstream(GameRoot.Path / "sequences" / "shot.sequence.json")
-        << R"({"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [
-            {"time_sec": 0.0, "position": [0, 2, 6]}, {"time_sec": 1.0, "position": [0, 2, 4]}]}]})";
+        << R"({"SchemaVersion": 1, "Tracks": [{"Name": "Shot", "Type": "Camera", "Keys": [
+            {"TimeSec": 0.0, "Position": [0, 2, 6]}, {"TimeSec": 1.0, "Position": [0, 2, 4]}]}]})";
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeRestartConfig(GameRoot.Path)));

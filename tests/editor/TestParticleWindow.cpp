@@ -36,38 +36,38 @@ constexpr std::string_view FirePath = "game://particles/fire.particle.json";
 
 [[nodiscard]] core::Json MakeFire() {
     return {
-        {"schema_version", 1},
-        {"emitters",
+        {"SchemaVersion", 1},
+        {"Emitters",
          core::Json::MakeArray({
-             {{"name", "flames"},
-              {"spawn", {{"rate_per_sec", 40.0}}},
-              {"init",
+             {{"Name", "flames"},
+              {"Spawn", {{"RatePerSec", 40.0}}},
+              {"Init",
                core::Json::MakeArray({
-                   {{"type", "Lifetime"}, {"sec", {{"random", {0.5, 0.8}}}}},
-                   {{"type", "ConeVelocity"}, {"angle_deg", 10.0}, {"speed_mps", 1.0}},
-                   {{"type", "Size"}, {"m", 0.5}},
+                   {{"Type", "Lifetime"}, {"Sec", {{"Random", {0.5, 0.8}}}}},
+                   {{"Type", "ConeVelocity"}, {"AngleDeg", 10.0}, {"SpeedMps", 1.0}},
+                   {{"Type", "Size"}, {"M", 0.5}},
                })},
-              {"update",
+              {"Update",
                core::Json::MakeArray({
-                   {{"type", "ColorOverLife"},
-                    {"color",
-                     {{"gradient",
+                   {{"Type", "ColorOverLife"},
+                    {"Color",
+                     {{"Gradient",
                        core::Json::MakeArray({
                            core::Json::MakeArray({0.0, {1.0, 0.5, 0.1, 1.0}}),
                            core::Json::MakeArray({1.0, {1.0, 0.1, 0.0, 0.0}}),
                        })}}}},
-                   {{"type", "SizeOverLife"},
-                    {"scale", {{"over_life", core::Json::MakeArray({{0.0, 0.5}, {0.4, 1.0}, {1.0, 0.2}})}}}},
+                   {{"Type", "SizeOverLife"},
+                    {"Scale", {{"OverLife", core::Json::MakeArray({{0.0, 0.5}, {0.4, 1.0}, {1.0, 0.2}})}}}},
                })},
-              {"render",
-               {{"type", "Sprite"},
-                {"texture", "engine://particles/textures/soft_circle.png"},
-                {"blend_mode", "Additive"},
-                {"emissive_nits", 800.0}}}},
-             {{"name", "smoke"},
-              {"spawn", {{"rate_per_sec", 10.0}}},
-              {"init", core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 1.0}}, {{"type", "Size"}, {"m", 0.3}}})},
-              {"render", {{"type", "Sprite"}, {"texture", "engine://particles/textures/soft_circle.png"}}}},
+              {"Render",
+               {{"Type", "Sprite"},
+                {"Texture", "engine://particles/textures/soft_circle.png"},
+                {"BlendMode", "Additive"},
+                {"EmissiveNits", 800.0}}}},
+             {{"Name", "smoke"},
+              {"Spawn", {{"RatePerSec", 10.0}}},
+              {"Init", core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 1.0}}, {{"Type", "Size"}, {"M", 0.3}}})},
+              {"Render", {{"Type", "Sprite"}, {"Texture", "engine://particles/textures/soft_circle.png"}}}},
          })},
     };
 }
@@ -90,7 +90,7 @@ struct PanelRows {
     [[nodiscard]] usize Find(std::string_view Key, usize Part = 0) const {
         INFO("the row for " << Key);
         const auto Found = std::ranges::find_if(Rows.Sources, [&](const editor::FieldRowSource& Source) {
-            return Source.Kind == editor::FieldRowKind::Field && Source.Field->JsonKey == Key &&
+            return Source.Kind == editor::FieldRowKind::Field && Source.Field->Name == Key &&
                 test::ValueOf(Source.Particle).Part == Part;
         });
         REQUIRE(Found != Rows.Sources.end());
@@ -105,11 +105,11 @@ struct PanelRows {
     // The value of Key in the patch that makes the row show Shown.
     [[nodiscard]] core::Json Write(usize Row, const core::Json& Shown) const {
         const core::Json Patch = editor::ParticlePanel::MakeEdit(Rows.Sources[Row], Shown);
-        core::Json At = Patch["emitters"]["flames"];
+        core::Json At = Patch["Emitters"]["flames"];
         for (const std::string& Name : test::ValueOf(Rows.Sources[Row].Particle).Section) {
             At = core::Json(At[Name]);
         }
-        return At[Rows.Sources[Row].Field->JsonKey];
+        return At[Rows.Sources[Row].Field->Name];
     }
 };
 
@@ -203,20 +203,20 @@ TEST_CASE("An open effect's rows cover every value of its emitters", "[editor][p
     const PanelRows Test;
     CHECK(Test.Rows.Items.size() == Test.Rows.Sources.size());
     CHECK(Test.Rows.Items.front().Label == "flames");
-    CHECK(Test.Rows.Items[Test.Find("rate_per_sec")].Value == "40");
-    CHECK(Test.Rows.Items[Test.Find("burst_count")].Value == "0");
-    const editor::EditorFieldItem& Life = Test.Rows.Items[Test.Find("sec")];
+    CHECK(Test.Rows.Items[Test.Find("RatePerSec")].Value == "40");
+    CHECK(Test.Rows.Items[Test.Find("BurstCount")].Value == "0");
+    const editor::EditorFieldItem& Life = Test.Rows.Items[Test.Find("Sec")];
     CHECK(Life.X == "0.5");
     CHECK(Life.Y == "0.8");
-    const editor::FieldRowSource& Scale = Test.Rows.Sources[Test.Find("scale")];
+    const editor::FieldRowSource& Scale = Test.Rows.Sources[Test.Find("Scale")];
     CHECK(Scale.HasLifeKeys());
     CHECK_FALSE(Scale.IsColor());
-    const editor::EditorFieldItem& Texture = Test.Rows.Items[Test.Find("texture")];
+    const editor::EditorFieldItem& Texture = Test.Rows.Items[Test.Find("Texture")];
     REQUIRE(Texture.Options.size() == 3u);
     CHECK(Texture.Options[Texture.Selected] == "engine://particles/textures/soft_circle.png");
-    const editor::EditorFieldItem& Blend = Test.Rows.Items[Test.Find("blend_mode")];
+    const editor::EditorFieldItem& Blend = Test.Rows.Items[Test.Find("BlendMode")];
     CHECK(Blend.Options[Blend.Selected] == "Additive");
-    const editor::FieldRowSource& Gradient = Test.Rows.Sources[Test.Find("color")];
+    const editor::FieldRowSource& Gradient = Test.Rows.Sources[Test.Find("Color")];
     CHECK(Gradient.HasLifeKeys());
     CHECK(Gradient.IsColor());
 }
@@ -224,14 +224,14 @@ TEST_CASE("An open effect's rows cover every value of its emitters", "[editor][p
 TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes", "[editor][particles]") {
     PanelRows Test;
     SECTION("a range that closes becomes one number, and an end pushes the other") {
-        const usize Row = Test.Find("sec");
-        CHECK(Test.Edit(Row, Type("editor.field_y"_id, "1.5")) == core::Json{{"random", {0.5, 1.5}}});
+        const usize Row = Test.Find("Sec");
+        CHECK(Test.Edit(Row, Type("editor.field_y"_id, "1.5")) == core::Json{{"Random", {0.5, 1.5}}});
         CHECK(Test.Edit(Row, Type("editor.field_y"_id, "0.5")) == core::Json(0.5));
         CHECK(Test.Edit(Row, Type("editor.field_x"_id, "2")) == core::Json(2.0));
-        CHECK(Test.Edit(Test.Find("speed_mps"), Type("editor.field_y"_id, "3")) == core::Json{{"random", {1.0, 3.0}}});
+        CHECK(Test.Edit(Test.Find("SpeedMps"), Type("editor.field_y"_id, "3")) == core::Json{{"Random", {1.0, 3.0}}});
     }
     SECTION("a slider without limits scales from where the drag starts") {
-        const usize Row = Test.Find("rate_per_sec");
+        const usize Row = Test.Find("RatePerSec");
         const auto Slide = [](f32 To) {
             return ui::UiRequestedAction{.Action = "editor.field_slider"_id, .Input = To};
         };
@@ -239,18 +239,18 @@ TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes
         CHECK(Test.Edit(Row, Slide(0.8f)) == core::Json(160.0));
         CHECK(Test.Edit(Row, Slide(0.05f)) == core::Json(20.0));
         Test.Panel.EndDrag();
-        CHECK(Test.Edit(Test.Find("sec"), Slide(0.5f)) == core::Json{{"random", {0.5, 0.8}}});
-        CHECK(Test.Edit(Test.Find("sec"), Slide(0.75f)) == core::Json{{"random", {1.0, 1.6}}});
+        CHECK(Test.Edit(Test.Find("Sec"), Slide(0.5f)) == core::Json{{"Random", {0.5, 0.8}}});
+        CHECK(Test.Edit(Test.Find("Sec"), Slide(0.75f)) == core::Json{{"Random", {1.0, 1.6}}});
     }
     SECTION("the last key left is a plain value") {
-        const usize Row = Test.Find("scale");
+        const usize Row = Test.Find("Scale");
         const core::Json Two = core::Json::MakeArray({{0.0, 0.5}, {1.0, 0.2}});
-        CHECK(Test.Write(Row, Two) == core::Json{{"over_life", Two}});
+        CHECK(Test.Write(Row, Two) == core::Json{{"OverLife", Two}});
         CHECK(Test.Write(Row, core::Json::MakeArray({core::Json::MakeArray({0.4, 0.5})})) == core::Json(0.5));
     }
     SECTION("no texture takes the value away") {
         const ui::UiRequestedAction None{.Action = "editor.field_enum"_id, .Input = 0.0f};
-        CHECK(Test.Edit(Test.Find("texture"), None).IsNull());
+        CHECK(Test.Edit(Test.Find("Texture"), None).IsNull());
     }
 }
 
@@ -264,12 +264,12 @@ TEST_CASE("The Add list offers only modules the emitter can take and does not ha
         );
     };
     CHECK(Offers("Drag"));
-    CHECK(Offers("flipbook"));
+    CHECK(Offers("Flipbook"));
     CHECK_FALSE(Offers("Size"));
-    Test.Effect["emitters"]["flames"]["render"] = core::Json{{"type", "Ribbon"}};
-    CHECK_FALSE(Offers("flipbook"));
+    Test.Effect["Emitters"]["flames"]["Render"] = core::Json{{"Type", "Ribbon"}};
+    CHECK_FALSE(Offers("Flipbook"));
     CHECK_FALSE(Offers("Rotation"));
-    Test.Effect["emitters"]["emitter"] = core::Json::MakeObject();
+    Test.Effect["Emitters"]["emitter"] = core::Json::MakeObject();
     CHECK(editor::ParticlePanel::MakeNewEmitter(Test.Effect).Detail == "emitter_2");
 }
 
@@ -293,10 +293,10 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
 
     // The first emitter's eye hides it, and its row shows it alone in Details.
     Test.Click(Test.MiddleOf("visibility"));
-    CHECK(Test.Inspect()["hidden_emitters"] == core::Json::MakeArray({"flames"}));
+    CHECK(Test.Inspect()["HiddenEmitters"] == core::Json::MakeArray({"flames"}));
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
     Test.Click(Test.MiddleOf("visibility"));
-    CHECK(Test.Inspect()["hidden_emitters"].IsEmpty());
+    CHECK(Test.Inspect()["HiddenEmitters"].IsEmpty());
     Test.Click(Test.MiddleOf("label"));
     REQUIRE(Test.Engine.StepFrames(30) == 30);
     Test.SaveImage("editor_particle_window_emitter");
@@ -309,7 +309,7 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const auto Keys = [&Test] {
         return core::Json(
-            Test.Inspect()["effect"]["emitters"]["flames"]["update"]["SizeOverLife"]["scale"]["over_life"]
+            Test.Inspect()["Effect"]["Emitters"]["flames"]["Update"]["SizeOverLife"]["Scale"]["OverLife"]
         );
     };
     const ui::UiNodeRect Graph = test::ValueOf(Test.Session.FindShellNode("value_keys"));
@@ -335,17 +335,17 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     // Saving writes the unsaved change and nothing else needs one.
     REQUIRE(Test.Commands.Invoke(
         "particle_patch",
-        {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 90.0}}}}}}}}}},
+        {{"Patch", {{"Emitters", {{"flames", {{"Spawn", {{"RatePerSec", 90.0}}}}}}}}}},
         agent::EditSource::Human()
     ));
-    CHECK(test::ValueOf(Test.Inspect()["unsaved"].AsBool()));
+    CHECK(test::ValueOf(Test.Inspect()["Unsaved"].AsBool()));
     Test.Click(Test.MiddleOf("toolbar_save"));
-    CHECK_FALSE(test::ValueOf(Test.Inspect()["unsaved"].AsBool()));
+    CHECK_FALSE(test::ValueOf(Test.Inspect()["Unsaved"].AsBool()));
 
     // Closing the window asks first while something is unsaved.
     REQUIRE(Test.Commands.Invoke(
         "particle_patch",
-        {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 20.0}}}}}}}}}},
+        {{"Patch", {{"Emitters", {{"flames", {{"Spawn", {{"RatePerSec", 20.0}}}}}}}}}},
         agent::EditSource::Human()
     ));
     platform::InputFrame Close{};

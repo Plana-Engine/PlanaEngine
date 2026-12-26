@@ -158,7 +158,7 @@ std::optional<Limits> FindSliderLimits(const core::FieldDescriptor& Field) {
 
 // The part of "Group.Field" before the dot; empty for a plain field.
 std::string_view GroupOf(const core::FieldDescriptor& Field) {
-    const std::string_view Name = Field.CppName;
+    const std::string_view Name = Field.Name;
     const usize Dot = Name.find('.');
     return Dot == std::string_view::npos ? std::string_view{} : Name.substr(0, Dot);
 }
@@ -212,7 +212,7 @@ std::string_view RowGroupOf(const core::FieldDescriptor& Field) {
 
 // A field's name without its group, which the group's row or the section's header shows.
 std::string_view NameInGroup(const core::FieldDescriptor& Field) {
-    const std::string_view Name = Field.CppName;
+    const std::string_view Name = Field.Name;
     const usize Dot = Name.find('.');
     return Dot == std::string_view::npos ? Name : Name.substr(Dot + 1u);
 }
@@ -220,7 +220,7 @@ std::string_view NameInGroup(const core::FieldDescriptor& Field) {
 EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Json& Current) {
     EditorFieldItem Item{
         .Label = SpaceWords(NameInGroup(Field)),
-        .Tip = Field.Description.empty() ? Field.JsonKey : std::format("{}: {}", NameInGroup(Field), Field.Description),
+        .Tip = Field.Description.empty() ? Field.Name : std::format("{}: {}", NameInGroup(Field), Field.Description),
     };
     if (const usize Size = VectorSize(Field.Kind); Size > 0) {
         const bool Color = core::HasFieldFlag(Field.Flags, core::FieldFlags::LinearColor);
@@ -363,7 +363,7 @@ bool FieldRowSource::HasLifeKeys() const noexcept {
 }
 
 bool FieldRowSource::IsSameField(const FieldRowSource& Other) const noexcept {
-    return Field != nullptr && Other.Field != nullptr && Field->JsonKey == Other.Field->JsonKey && Kind == Other.Kind &&
+    return Field != nullptr && Other.Field != nullptr && Field->Name == Other.Field->Name && Kind == Other.Kind &&
         OwnerKind == Other.OwnerKind && Owner == Other.Owner && Entity == Other.Entity && Path == Other.Path &&
         Particle == Other.Particle;
 }
@@ -394,8 +394,8 @@ std::string SpaceWords(std::string_view Name) {
     return Spaced;
 }
 
-NameAndUnit SplitUnit(std::string_view CppName) {
-    std::string Spaced = SpaceWords(CppName);
+NameAndUnit SplitUnit(std::string_view FieldName) {
+    std::string Spaced = SpaceWords(FieldName);
     std::string_view Name = Spaced;
     const std::string_view Sign = FindUnitSign(TakeLastWord(Name));
     if (Sign.empty()) {
@@ -554,7 +554,7 @@ void FieldRows::AddFields(const FieldSection& Section, const core::TypeDescripto
 
 void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
     std::vector<std::string> Path = Section.Path;
-    Path.push_back(Field.JsonKey);
+    Path.push_back(Field.Name);
     core::Json Current = Field.ReadJson(Instance, core::FieldFilter::Saved);
     const bool Unset = Field.ValueWhenSet.has_value() && Current.IsNull();
     if (Unset) {
@@ -623,7 +623,7 @@ void FieldRows::KeepMatching(std::string_view Search) {
         const FieldRowSource& Source = Sources[Index];
         std::string_view ExactName;
         if (Source.Field != nullptr) {
-            ExactName = Source.Field->CppName;
+            ExactName = Source.Field->Name;
         } else if (Source.Kind == FieldRowKind::Header) {
             ExactName = std::string_view(Source.Owner).substr(Source.Owner.rfind('/') + 1u);
         }

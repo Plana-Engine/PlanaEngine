@@ -17,9 +17,9 @@ namespace {
 
 TEST_CASE("A sound cue reads its sounds, loudness and distances, with defaults for what it leaves out", "[audio]") {
     const core::Result<audio::SoundCueDescription> Full = ParseCue(
-        R"({"schema_version": 1, "sounds": ["game://audio/a.wav", "game://audio/b.wav"], "volume_db": -3,
-            "volume_variation_db": 2, "min_distance_m": 0.5, "max_distance_m": 12, "occluded_volume_db": -20,
-            "occluded_low_pass_hz": 600, "category": "Ambience", "priority": "High", "max_voices": 3})"
+        R"({"SchemaVersion": 1, "Sounds": ["game://audio/a.wav", "game://audio/b.wav"], "VolumeDb": -3,
+            "VolumeVariationDb": 2, "MinDistanceM": 0.5, "MaxDistanceM": 12, "OccludedVolumeDb": -20,
+            "OccludedLowPassHz": 600, "Category": "Ambience", "Priority": "High", "MaxVoices": 3})"
     );
     REQUIRE(Full);
     CHECK(Full->Sounds.size() == 2u);
@@ -35,7 +35,7 @@ TEST_CASE("A sound cue reads its sounds, loudness and distances, with defaults f
     CHECK(Full->MaxVoices == 3u);
 
     const core::Result<audio::SoundCueDescription> Plain =
-        ParseCue(R"({"schema_version": 1, "sounds": ["engine://audio/blip.wav"]})");
+        ParseCue(R"({"SchemaVersion": 1, "Sounds": ["engine://audio/blip.wav"]})");
     REQUIRE(Plain);
     CHECK(Plain->VolumeDb == 0.0f);
     CHECK(Plain->VolumeVariationDb == 0.0f);
@@ -49,16 +49,16 @@ TEST_CASE("A sound cue reads its sounds, loudness and distances, with defaults f
 }
 
 TEST_CASE("A sound cue refuses a file it could not play as written", "[audio]") {
-    CHECK_FALSE(ParseCue(R"({"sounds": ["game://audio/a.wav"]})"));
-    CHECK_FALSE(ParseCue(R"({"schema_version": 1, "sounds": []})"));
-    CHECK_FALSE(ParseCue(R"({"schema_version": 1, "sounds": ["audio/a.wav"]})"));
-    CHECK_FALSE(ParseCue(R"({"schema_version": 1, "sounds": ["game://audio/a.wav"], "volume": 1})"));
-    CHECK_FALSE(ParseCue(R"({"schema_version": 1, "sounds": ["game://audio/a.wav"], "max_voices": 0})"));
-    CHECK_FALSE(ParseCue(R"({"schema_version": 1, "sounds": ["game://audio/a.wav"], "category": "Noise"})"));
-    CHECK_FALSE(ParseCue(R"({"schema_version": 1, "sounds": ["game://audio/a.wav"], "volume_variation_db": -1})"));
-    CHECK_FALSE(ParseCue(R"({"schema_version": 1, "sounds": ["game://audio/a.wav"], "occluded_low_pass_hz": 5})"));
+    CHECK_FALSE(ParseCue(R"({"Sounds": ["game://audio/a.wav"]})"));
+    CHECK_FALSE(ParseCue(R"({"SchemaVersion": 1, "Sounds": []})"));
+    CHECK_FALSE(ParseCue(R"({"SchemaVersion": 1, "Sounds": ["audio/a.wav"]})"));
+    CHECK_FALSE(ParseCue(R"({"SchemaVersion": 1, "Sounds": ["game://audio/a.wav"], "Volume": 1})"));
+    CHECK_FALSE(ParseCue(R"({"SchemaVersion": 1, "Sounds": ["game://audio/a.wav"], "MaxVoices": 0})"));
+    CHECK_FALSE(ParseCue(R"({"SchemaVersion": 1, "Sounds": ["game://audio/a.wav"], "Category": "Noise"})"));
+    CHECK_FALSE(ParseCue(R"({"SchemaVersion": 1, "Sounds": ["game://audio/a.wav"], "VolumeVariationDb": -1})"));
+    CHECK_FALSE(ParseCue(R"({"SchemaVersion": 1, "Sounds": ["game://audio/a.wav"], "OccludedLowPassHz": 5})"));
     CHECK_FALSE(
-        ParseCue(R"({"schema_version": 1, "sounds": ["game://audio/a.wav"], "min_distance_m": 5, "max_distance_m": 5})")
+        ParseCue(R"({"SchemaVersion": 1, "Sounds": ["game://audio/a.wav"], "MinDistanceM": 5, "MaxDistanceM": 5})")
     );
 }
 

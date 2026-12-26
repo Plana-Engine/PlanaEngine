@@ -77,19 +77,19 @@ TEST_CASE("Decals draw by sort order and keep the nearest within the budget", "[
     CHECK(render::PlanDecalDrawOrder(Ties, Eye, 2) == std::vector<u32>{0, 1});
 }
 
-TEST_CASE("Decal fields have snake_case keys", "[render][decals][reflection]") {
+TEST_CASE("Decal fields have their C++ names as keys", "[render][decals][reflection]") {
     const core::TypeDescriptor& Description = world::DecalComponent::DescribeType();
     CHECK(Description.Name == "Decal");
-    const core::FieldDescriptor* Path = Description.FindField("base_color_texture_path");
+    const core::FieldDescriptor* Path = Description.FindField("BaseColorTexturePath");
     REQUIRE(Path != nullptr);
-    CHECK(Path->CppName == "BaseColorTexturePath");
-    CHECK(Description.FindField("opacity") != nullptr);
-    CHECK(Description.FindField("roughness_blend") != nullptr);
-    CHECK(Description.FindField("wetness_ratio") != nullptr);
-    CHECK(Description.FindField("size_m") != nullptr);
-    CHECK(Description.FindField("fade_start_angle_deg") != nullptr);
-    CHECK(Description.FindField("fade_end_angle_deg") != nullptr);
-    CHECK(Description.FindField("sort_order") != nullptr);
+    CHECK(Path->Name == "BaseColorTexturePath");
+    CHECK(Description.FindField("Opacity") != nullptr);
+    CHECK(Description.FindField("RoughnessBlend") != nullptr);
+    CHECK(Description.FindField("WetnessRatio") != nullptr);
+    CHECK(Description.FindField("SizeM") != nullptr);
+    CHECK(Description.FindField("FadeStartAngleDeg") != nullptr);
+    CHECK(Description.FindField("FadeEndAngleDeg") != nullptr);
+    CHECK(Description.FindField("SortOrder") != nullptr);
 }
 
 TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decals]") {
@@ -103,7 +103,7 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping decal test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}, {"AutoExposureEnabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));
@@ -148,9 +148,9 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     const core::Vec3 GreenOnTop = MeanLitColor(Capture(), Plain);
     CHECK(GreenOnTop.g > GreenOnTop.r);
 
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 0}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"MaxDecals", 0}}));
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 256}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"MaxDecals", 256}}));
     CHECK(MeanLitColor(Capture(), Plain).g > PlainColor.g);
     CHECK(SimWorld.IsAlive(Green));
     SimWorld.Despawn(Green);
@@ -189,27 +189,27 @@ TEST_CASE("Wet ground darkens before it shines, and standing water mirrors the s
     };
     WriteText(
         "materials/asphalt.material.json",
-        R"({"schema_version": 1, "base_color": [0.3, 0.3, 0.3, 1.0], "metallic": 0.0, "roughness": 0.8})"
+        R"({"SchemaVersion": 1, "BaseColor": [0.3, 0.3, 0.3, 1.0], "Metallic": 0.0, "Roughness": 0.8})"
     );
     WriteText("scenes/wet.scene.json", R"({
-        "schema_version": 5,
-        "scene_name": "wet",
-        "entities": [
-            {"name": "Sky", "components": {"Environment": {"sky_luminance_nits": 0.0}}},
-            {"name": "Sun", "components": {
-                "DirectionalLight": {"illuminance_lux": 50000.0}, "Transform": {"rotation": [-30.0, 180.0, 0.0]}
+        "SchemaVersion": 5,
+        "SceneName": "wet",
+        "Entities": [
+            {"Name": "Sky", "Components": {"Environment": {"SkyLuminanceNits": 0.0}}},
+            {"Name": "Sun", "Components": {
+                "DirectionalLight": {"IlluminanceLux": 50000.0}, "Transform": {"Rotation": [-30.0, 180.0, 0.0]}
             }},
-            {"name": "Camera", "components": {
-                "Camera": {}, "Exposure": {"ev100": 14.0}, "Projection": {},
-                "Transform": {"position": [0.0, 1.5, 0.0], "rotation": [-30.0, 0.0, 0.0]}
+            {"Name": "Camera", "Components": {
+                "Camera": {}, "Exposure": {"Ev100": 14.0}, "Projection": {},
+                "Transform": {"Position": [0.0, 1.5, 0.0], "Rotation": [-30.0, 0.0, 0.0]}
             }},
-            {"name": "Ground", "components": {
-                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
-                "MaterialOverride": {"material_asset_path": "game://materials/asphalt"},
-                "Transform": {"position": [0.0, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}
+            {"Name": "Ground", "Components": {
+                "Mesh": {"MeshAssetPath": "engine://primitives/box"},
+                "MaterialOverride": {"MaterialAssetPath": "game://materials/asphalt"},
+                "Transform": {"Position": [0.0, -0.05, 0.0], "Scale": [40.0, 0.1, 40.0]}
             }},
-            {"name": "Water", "components": {
-                "Decal": {"opacity": 0.0, "size_m": [40.0, 40.0, 1.0]}, "Transform": {"rotation": [-90.0, 0.0, 0.0]}
+            {"Name": "Water", "Components": {
+                "Decal": {"Opacity": 0.0, "SizeM": [40.0, 40.0, 1.0]}, "Transform": {"Rotation": [-90.0, 0.0, 0.0]}
             }}
         ]
     })");
@@ -226,7 +226,7 @@ TEST_CASE("Wet ground darkens before it shines, and standing water mirrors the s
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping wet ground test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}, {"AutoExposureEnabled", false}}));
 
     struct GroundLight {
         i32 Glare = 0;

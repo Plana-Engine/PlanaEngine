@@ -110,24 +110,24 @@ public:
             StepWithStick(Frames, core::Vec2{0.0f, 1.0f}, false);
             return;
         }
-        ExecuteStep({{"frames", Frames}});
+        ExecuteStep({{"Frames", Frames}});
     }
 
     void StepWithStick(i32 Frames, core::Vec2 MoveAxis, bool Sprint, bool Jump = false) {
-        core::Json Input = {{"move_axis", {MoveAxis.x, MoveAxis.y}}};
-        Input["actions"] = core::Json::MakeArray();
+        core::Json Input = {{"MoveAxis", {MoveAxis.x, MoveAxis.y}}};
+        Input["Actions"] = core::Json::MakeArray();
         if (Sprint) {
-            Input["actions"].PushBack("sprint");
+            Input["Actions"].PushBack("sprint");
         }
         core::Json Inputs = core::Json::MakeArray();
         for (i32 Frame = 0; Frame < Frames; ++Frame) {
             core::Json FrameInput = Input;
             if (Jump && Frame == 0) {
-                FrameInput["actions"].PushBack("jump");
+                FrameInput["Actions"].PushBack("jump");
             }
             Inputs.PushBack(std::move(FrameInput));
         }
-        ExecuteStep({{"frames", Frames}, {"inputs", std::move(Inputs)}});
+        ExecuteStep({{"Frames", Frames}, {"Inputs", std::move(Inputs)}});
     }
 
     [[nodiscard]] const world::TransformComponent& PlayerTransform() const {

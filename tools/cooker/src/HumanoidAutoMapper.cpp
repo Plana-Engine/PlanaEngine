@@ -426,7 +426,7 @@ namespace {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "humanoid_bones.{} names '{}', which is not a bone of the model",
+                    "HumanoidBones.{} names '{}', which is not a bone of the model",
                     asset::HumanoidBoneIdToVrmName(Override.Bone),
                     Override.JointName
                 )

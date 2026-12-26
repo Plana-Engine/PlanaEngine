@@ -74,7 +74,7 @@ void Renderer::ImplState::ReportUnlitGiVolumes(std::span<const u32> Selected) {
     for (const GiVolumeKey& Volume : Unlit) {
         PLANA_LOG_WARN(
             "The GI volume at ({:.1f}, {:.1f}, {:.1f}) is off: it needs {} probes, and all volumes together get {} "
-            "probes and {} volumes. A larger probe_spacing_m needs fewer",
+            "probes and {} volumes. A larger ProbeSpacingM needs fewer",
             Volume.WorldPosition[0],
             Volume.WorldPosition[1],
             Volume.WorldPosition[2],

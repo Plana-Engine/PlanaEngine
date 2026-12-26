@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test for scripts/content/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once,
-with a backup, current scenes stay untouched, and a scene on an older schema_version is refused."""
+with a backup, current scenes stay untouched, and a scene on an older SchemaVersion is refused."""
 
 import json
 import os
@@ -17,7 +17,7 @@ import migrate_scenes  # noqa: E402
 class MigrateScenesTest(unittest.TestCase):
     def test_renames_old_keys_once_and_keeps_a_backup(self):
         old = {"entities": [{"components": {"Animator": {"old_speed": 2.0, "gone": 1, "playing": True}}}]}
-        renames = {"Animator": {"old_speed": "playback_speed", "gone": None}}
+        renames = {"Animator": {"OldSpeed": "PlaybackSpeed", "Gone": None}}
         with tempfile.TemporaryDirectory() as directory:
             scene = Path(directory) / "old.scene.json"
             scene.write_text(json.dumps(old), encoding="utf-8")
@@ -25,8 +25,8 @@ class MigrateScenesTest(unittest.TestCase):
             with mock.patch.object(migrate_scenes, "RENAMED_FIELDS", renames):
                 self.assertTrue(migrate_scenes.migrate(scene, backups))
                 self.assertFalse(migrate_scenes.migrate(scene, backups))
-            animator = json.loads(scene.read_text(encoding="utf-8"))["entities"][0]["components"]["Animator"]
-            self.assertEqual(animator, {"playback_speed": 2.0, "playing": True})
+            animator = json.loads(scene.read_text(encoding="utf-8"))["Entities"][0]["Components"]["Animator"]
+            self.assertEqual(animator, {"PlaybackSpeed": 2.0, "Playing": True})
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
@@ -41,7 +41,9 @@ class MigrateScenesTest(unittest.TestCase):
             self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
             self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
             migrated = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(migrated, bindings({"sources": ["LeftStickX"], "max_value": 1.0}))
+        self.assertEqual(
+            migrated, {"Contexts": {"Default": {"Axes": {"steer": {"Sources": ["LeftStickX"], "MaxValue": 1.0}}}}}
+        )
 
     def test_gives_cooked_asset_paths_their_file_extension(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -70,19 +72,49 @@ class MigrateScenesTest(unittest.TestCase):
                 "engine://primitives/box": "engine://primitives/box",
                 "game://ui/unknown": "game://ui/unknown",
             }
-            scene.write_text(json.dumps({"entities": [{"paths": list(renamed)}]}), encoding="utf-8")
+            scene.write_text(json.dumps({"Entities": [{"paths": list(renamed)}]}), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             self.assertFalse(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
-        self.assertEqual(migrated["entities"][0]["paths"], list(renamed.values()))
+        self.assertEqual(migrated["Entities"][0]["Paths"], list(renamed.values()))
+
+    def test_names_keys_like_the_cpp_fields_and_keeps_chosen_names(self):
+        old = {
+            "schema_version": 5,
+            "entities": [
+                {
+                    "name": "hud",
+                    "components": {
+                        "Node": {"margin_left": "4px"},
+                        "Text": {"key": "hud.ammo", "args": {"count": "3"}},
+                        "UiBind": {"fields": [{"from": "Hud.ammo_count", "to": "Text.args.count"}]},
+                    },
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "hud.ui.json"
+            path.write_text(json.dumps(old), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            entity = json.loads(path.read_text(encoding="utf-8"))["Entities"][0]
+        self.assertEqual(entity["Name"], "hud")
+        self.assertEqual(
+            entity["Components"],
+            {
+                "Node": {"Margin.Left": "4px"},
+                "Text": {"Key": "hud.ammo", "Args": {"count": "3"}},
+                "UiBind": {"Fields": [{"From": "Hud.AmmoCount", "To": "Text.Args.count"}]},
+            },
+        )
 
     def test_refuses_old_schema_versions(self):
-        crate = {"components": {"Transform": {}}}
-        migrate_scenes.check_schema_version({"entities": [crate]})
-        migrate_scenes.check_schema_version({"schema_version": 5, "entities": [crate]})
+        crate = {"Components": {"Transform": {}}}
+        migrate_scenes.check_schema_version({"Entities": [crate]})
+        migrate_scenes.check_schema_version({"SchemaVersion": 5, "Entities": [crate]})
         for version in (1, 4, "5"):
             with self.assertRaises(ValueError):
-                migrate_scenes.check_schema_version({"schema_version": version, "entities": [crate]})
+                migrate_scenes.check_schema_version({"SchemaVersion": version, "Entities": [crate]})
 
 
 if __name__ == "__main__":

@@ -87,8 +87,8 @@ const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
 
 core::Json ShaderLoader::Inspect() const {
     return core::Json{
-        {"source", "cooked"},
-        {"loaded_count", Impl->LoadedCount},
+        {"Source", "cooked"},
+        {"LoadedCount", Impl->LoadedCount},
     };
 }
 

@@ -403,7 +403,7 @@ void ResolveTargetState(
 const core::TypeDescriptor& AnimationActionRequest::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationActionRequest>(
-            "Plays a graph state once on Target (a roll, a hit reaction), then follows its on_finish"
+            "Plays a graph state once on Target (a roll, a hit reaction), then follows its OnFinish"
         )
             .Field("Target", &AnimationActionRequest::Target)
             .Describe("Entity with an Animator")

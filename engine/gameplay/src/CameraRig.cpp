@@ -274,9 +274,9 @@ core::Json InspectCameraRigs(const world::World& SourceWorld) {
     SourceWorld.Each<ThirdPersonCameraComponent>(Count);
     SourceWorld.Each<FixedAngleCameraComponent>(Count);
     return core::Json{
-        {"subsystem", "plana::gameplay camera rigs"},
-        {"active_rigs", Following},
-        {"wants_mouse_lock", WantsMouseLock(SourceWorld)},
+        {"Subsystem", "plana::gameplay camera rigs"},
+        {"ActiveRigs", Following},
+        {"WantsMouseLock", WantsMouseLock(SourceWorld)},
     };
 }
 

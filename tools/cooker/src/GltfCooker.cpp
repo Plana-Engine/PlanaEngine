@@ -115,7 +115,7 @@ core::Result<void> GltfCookJob::SaveCookedContainer(
         }
     );
 
-    CookedEntries["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
+    CookedEntries["Assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
     return {};
 }
 
@@ -168,24 +168,24 @@ void GltfCookJob::BuildCookedModel() {
 namespace {
 
 void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
-    const core::Json Model = std::as_const(Manifest)["models"][ModelKey];
+    const core::Json Model = std::as_const(Manifest)["Models"][ModelKey];
     if (Model.IsNull()) {
         return;
     }
-    core::Json& Assets = Manifest["assets"];
+    core::Json& Assets = Manifest["Assets"];
     const auto EraseAsset = [&Assets](const core::Json& Key) {
         if (const std::string* const Text = Key.AsString()) {
             Assets.Erase(*Text);
         }
     };
     Assets.Erase(ModelKey);
-    EraseAsset(Model["skeleton"]);
-    EraseAsset(Model["avatar"]);
-    for (const core::Json& Node : Model["nodes"].Elements()) {
-        EraseAsset(Node["mesh"]);
-        EraseAsset(Node["skeleton"]);
+    EraseAsset(Model["Skeleton"]);
+    EraseAsset(Model["Avatar"]);
+    for (const core::Json& Node : Model["Nodes"].Elements()) {
+        EraseAsset(Node["Mesh"]);
+        EraseAsset(Node["Skeleton"]);
     }
-    for (const core::Json& Animation : Model["animations"].Elements()) {
+    for (const core::Json& Animation : Model["Animations"].Elements()) {
         EraseAsset(Animation);
     }
 }
@@ -195,8 +195,8 @@ void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
 core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     if (Summary.Model.Nodes.size() == 1 && !Summary.Model.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.Model.Nodes[0].MeshLogicalPath;
-        if (CookedEntries["assets"].Contains(PrimaryMeshKey)) {
-            CookedEntries["assets"][Prefix] = CookedEntries["assets"][PrimaryMeshKey];
+        if (CookedEntries["Assets"].Contains(PrimaryMeshKey)) {
+            CookedEntries["Assets"][Prefix] = CookedEntries["Assets"][PrimaryMeshKey];
         }
     }
 
@@ -209,32 +209,32 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
             }
         }
         core::Json NodeObject{
-            {"name", Node.Name},
-            {"mesh", Node.MeshLogicalPath},
-            {"matrix", std::move(MatrixJsonArray)},
+            {"Name", Node.Name},
+            {"Mesh", Node.MeshLogicalPath},
+            {"Matrix", std::move(MatrixJsonArray)},
         };
         if (!Node.SkeletonLogicalPath.empty()) {
-            NodeObject["skeleton"] = Node.SkeletonLogicalPath;
+            NodeObject["Skeleton"] = Node.SkeletonLogicalPath;
         }
         NodesJson.PushBack(std::move(NodeObject));
     }
     core::Json ModelEntryJson{
-        {"nodes", std::move(NodesJson)},
+        {"Nodes", std::move(NodesJson)},
     };
     if (!Summary.Model.SkeletonLogicalPath.empty()) {
-        ModelEntryJson["skeleton"] = Summary.Model.SkeletonLogicalPath;
+        ModelEntryJson["Skeleton"] = Summary.Model.SkeletonLogicalPath;
     }
     if (!Summary.Model.AvatarLogicalPath.empty()) {
-        ModelEntryJson["avatar"] = Summary.Model.AvatarLogicalPath;
+        ModelEntryJson["Avatar"] = Summary.Model.AvatarLogicalPath;
     }
     if (!Summary.Model.AnimationLogicalPaths.empty()) {
-        ModelEntryJson["animations"] = Summary.Model.AnimationLogicalPaths;
+        ModelEntryJson["Animations"] = Summary.Model.AnimationLogicalPaths;
     }
-    CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
+    CookedEntries["Models"][Prefix] = std::move(ModelEntryJson);
 
     const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
         EraseAssetsOfModel(Manifest, Prefix);
-        for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
+        for (const std::string_view Section : {std::string_view("Assets"), std::string_view("Models")}) {
             for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
                 Manifest[Section][Key] = Entry;
             }

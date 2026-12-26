@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "values": {
-    "screen_reflection_quality": "High"
+  "SchemaVersion": 1,
+  "Values": {
+    "ScreenReflection.Quality": "High"
   }
 }

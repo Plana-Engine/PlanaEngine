@@ -363,26 +363,26 @@ namespace {
 // One scene that holds the entities of every open screen.
 core::Json MergeScenes(const std::vector<ScreenFile>& Open) {
     core::Json Scene{
-        {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-        {"scene_name", ""},
+        {"SchemaVersion", world::SceneSerializer::CurrentSchemaVersion},
+        {"SceneName", ""},
     };
     if (!Open.empty()) {
         Scene = Open.back().Scene;
     }
     core::Json SceneEntities = core::Json::MakeArray();
     for (const ScreenFile& Screen : Open) {
-        for (const core::Json& Entity : Screen.Scene["entities"].Elements()) {
+        for (const core::Json& Entity : Screen.Scene["Entities"].Elements()) {
             SceneEntities.PushBack(Entity);
         }
     }
-    Scene["entities"] = std::move(SceneEntities);
+    Scene["Entities"] = std::move(SceneEntities);
     return Scene;
 }
 
 UiFileOrder ReadFileOrder(const world::World& Entities, const core::Json& Scene) {
     UiFileOrder Order;
-    for (const core::Json& Entity : Scene["entities"].Elements()) {
-        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(*Entity["uuid"].AsString()); Id.has_value()) {
+    for (const core::Json& Entity : Scene["Entities"].Elements()) {
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(*Entity["Uuid"].AsString()); Id.has_value()) {
             Order.PlaceOf.emplace(Entities.FindEntityByUuid(*Id).Pack64(), Order.PlaceOf.size());
         }
     }
@@ -391,9 +391,9 @@ UiFileOrder ReadFileOrder(const world::World& Entities, const core::Json& Scene)
 
 UiScreenLayer MakeLayer(const world::World& Entities, const ScreenFile& Screen) {
     UiScreenLayer Layer{.Path = Screen.Path, .InputMode = Screen.InputMode, .CancelAction = Screen.CancelAction};
-    for (const core::Json& Entity : Screen.Scene["entities"].Elements()) {
-        const std::optional<core::Uuid> Id = core::Uuid::Parse(*Entity["uuid"].AsString());
-        if (Id.has_value() && !Entity["components"].Contains(world::ChildOfComponent::DescribeType().Name)) {
+    for (const core::Json& Entity : Screen.Scene["Entities"].Elements()) {
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(*Entity["Uuid"].AsString());
+        if (Id.has_value() && !Entity["Components"].Contains(world::ChildOfComponent::DescribeType().Name)) {
             Layer.Roots.push_back(Entities.MakeRef(Entities.FindEntityByUuid(*Id)));
         }
     }
@@ -425,7 +425,7 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
     std::optional<core::Json> NextPreview;
     for (const ScreenFile& Open : Next) {
         if (Open.PreviewItem.has_value() && NextPreview.has_value()) {
-            return core::Fail(core::ErrorCode::Refused, "only one open screen at a time shows a preview_item");
+            return core::Fail(core::ErrorCode::Refused, "only one open screen at a time shows a PreviewItem");
         }
         if (Open.PreviewItem.has_value()) {
             NextPreview = Open.PreviewItem;
@@ -628,53 +628,53 @@ void UiWorld::SetGlyphAtlasTexture(u32 BindlessTextureIndex) noexcept {
 
 core::Json UiWorld::Inspect() const {
     core::Json Result = core::Json::MakeObject();
-    Result["purpose"] = Self->Purpose == UiPurpose::Editor ? "editor" : "runtime";
-    Result["entities"] = static_cast<u64>(Self->Entities.GetAliveEntityCount());
-    Result["layout_nodes"] = static_cast<u64>(Self->Layout.GetNodeCount());
-    Result["fonts"] = static_cast<u64>(Self->Text.GetFontCount());
-    Result["atlas_glyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
-    Result["images"] = static_cast<u64>(Self->Images.GetImageCount());
+    Result["Purpose"] = Self->Purpose == UiPurpose::Editor ? "editor" : "runtime";
+    Result["Entities"] = static_cast<u64>(Self->Entities.GetAliveEntityCount());
+    Result["LayoutNodes"] = static_cast<u64>(Self->Layout.GetNodeCount());
+    Result["Fonts"] = static_cast<u64>(Self->Text.GetFontCount());
+    Result["AtlasGlyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
+    Result["Images"] = static_cast<u64>(Self->Images.GetImageCount());
     core::Json Screens = core::Json::MakeArray();
     if (const UiScreens* Open = Self->Entities.TryGetResource<UiScreens>(); Open != nullptr) {
         for (const UiScreenLayer& Layer : Open->Layers) {
             Screens.PushBack(
                 core::Json{
-                    {"path", Layer.Path},
-                    {"input_mode", Layer.InputMode == UiInputMode::Menu ? "menu" : "game"},
-                    {"cancel_action", std::string(Layer.CancelAction.GetText())},
+                    {"Path", Layer.Path},
+                    {"InputMode", Layer.InputMode == UiInputMode::Menu ? "menu" : "game"},
+                    {"CancelAction", std::string(Layer.CancelAction.GetText())},
                 }
             );
         }
     }
-    Result["screens"] = std::move(Screens);
-    Result["focus"] = core::Json();
+    Result["Screens"] = std::move(Screens);
+    Result["Focus"] = core::Json();
     if (const InputFocus* Focus = Self->Entities.TryGetResource<InputFocus>(); Focus != nullptr) {
         if (const world::EntityId Focused = Self->Entities.Resolve(Focus->Focused); Focused.IsValid()) {
             const auto* Name = Self->Entities.TryGet<world::NameComponent>(Focused);
-            Result["focus"] = core::Json{
-                {"uuid", Self->Entities.GetUuid(Focused).ToString()},
-                {"name", Name != nullptr ? Name->Name : std::string()},
+            Result["Focus"] = core::Json{
+                {"Uuid", Self->Entities.GetUuid(Focused).ToString()},
+                {"Name", Name != nullptr ? Name->Name : std::string()},
             };
         }
     }
     if (const UiScale* Scale = Self->Entities.TryGetResource<UiScale>(); Scale != nullptr) {
-        Result["scale_factor"] = Scale->Factor;
+        Result["ScaleFactor"] = Scale->Factor;
     }
     if (const UiLocale* Locale = Self->Entities.TryGetResource<UiLocale>(); Locale != nullptr) {
-        Result["language"] = Locale->Language;
-        Result["default_language"] = Locale->DefaultLanguage;
-        Result["pseudo_localized"] = Locale->PseudoLocalized;
+        Result["Language"] = Locale->Language;
+        Result["DefaultLanguage"] = Locale->DefaultLanguage;
+        Result["PseudoLocalized"] = Locale->PseudoLocalized;
     }
     if (const UiStyles* Styles = Self->Entities.TryGetResource<UiStyles>(); Styles != nullptr) {
-        Result["text_styles"] = static_cast<u64>(Styles->TextStyles.size());
-        Result["panel_styles"] = static_cast<u64>(Styles->PanelStyles.size());
-        Result["button_styles"] = static_cast<u64>(Styles->ButtonStyles.size());
+        Result["TextStyles"] = static_cast<u64>(Styles->TextStyles.size());
+        Result["PanelStyles"] = static_cast<u64>(Styles->PanelStyles.size());
+        Result["ButtonStyles"] = static_cast<u64>(Styles->ButtonStyles.size());
     }
     if (const UiTime* Time = Self->Entities.TryGetResource<UiTime>(); Time != nullptr) {
-        Result["frame"] = Time->Frame;
+        Result["Frame"] = Time->Frame;
     }
-    Result["draw_commands"] = static_cast<u64>(GetDrawList().Commands.size());
-    Result["systems"] = Self->Systems.Inspect();
+    Result["DrawCommands"] = static_cast<u64>(GetDrawList().Commands.size());
+    Result["Systems"] = Self->Systems.Inspect();
     return Result;
 }
 

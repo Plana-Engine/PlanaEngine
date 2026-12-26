@@ -193,7 +193,7 @@ TEST_CASE("UI frame timing with 1000 bindings changing every frame", "[ui][perf]
         Bind.Bindings.push_back(
             ui::UiBinding{
                 .To = ui::UiBindTarget::PanelStyle,
-                .From = {.Resource = "PerformanceHud"_id, .Field = "row_style"}
+                .From = {.Resource = "PerformanceHud"_id, .Field = "RowStyle"}
             }
         );
         Ui.GetWorld().GetCommands().Insert(Entity, std::move(Bind));

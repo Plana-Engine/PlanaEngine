@@ -1,81 +1,81 @@
 {
-  "schema_version": 1,
-  "emitters": [
+  "SchemaVersion": 1,
+  "Emitters": [
     {
-      "name": "mist",
-      "max_particles": 130,
-      "init": [
+      "Name": "mist",
+      "MaxParticles": 130,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [9, 14]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [9, 14]
           }
         },
         {
-          "type": "SpawnRing",
-          "radius_m": 9,
-          "width_m": 22
+          "Type": "SpawnRing",
+          "RadiusM": 9,
+          "WidthM": 22
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 180,
-          "speed_mps": {
-            "random": [0.1, 0.5]
+          "Type": "ConeVelocity",
+          "AngleDeg": 180,
+          "SpeedMps": {
+            "Random": [0.1, 0.5]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [7, 12]
+          "Type": "Size",
+          "M": {
+            "Random": [7, 12]
           }
         },
         {
-          "type": "Color",
-          "color": {
-            "random": [
+          "Type": "Color",
+          "Color": {
+            "Random": [
               [0.3, 0.34, 0.44, 0.012],
               [0.4, 0.44, 0.54, 0.034]
             ]
           }
         },
         {
-          "type": "Rotation",
-          "angle_deg": {
-            "random": [0, 360]
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [0, 360]
           },
-          "speed_deg_per_sec": {
-            "random": [-3, 3]
+          "SpeedDegPerSec": {
+            "Random": [-3, 3]
           }
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "AlphaBlend",
-        "lighting": "Lit",
-        "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/smoke_8x8.png",
-        "flipbook": {
-          "columns": 8,
-          "rows": 8
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "AlphaBlend",
+        "Lighting": "Lit",
+        "SortPriority": 0,
+        "Texture": "game://particles/textures/magic_showcase/smoke_8x8.png",
+        "Flipbook": {
+          "Columns": 8,
+          "Rows": 8
         }
       },
-      "spawn": {
-        "rate_per_sec": 11
+      "Spawn": {
+        "RatePerSec": 11
       },
-      "update": [
+      "Update": [
         {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
               [0, 0.8],
               [1, 1.3]
             ]
           }
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0,
                 [1, 1, 1, 0]

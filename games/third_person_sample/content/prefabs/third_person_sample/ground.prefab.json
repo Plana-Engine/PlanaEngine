@@ -1,23 +1,23 @@
 {
-  "schema_version": 5,
-  "required_game_module": "third_person_sample",
-  "scene_name": "ground",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "third_person_sample",
+  "SceneName": "ground",
+  "Entities": [
     {
-      "name": "Ground",
-      "components": {
+      "Name": "Ground",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "local_offset_m": [0.0, -0.5, 0.0],
-          "surface": "Concrete"
+          "LocalOffsetM": [0.0, -0.5, 0.0],
+          "Surface": "Concrete"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/grid",
-          "tint_color": [0.6, 0.59, 0.57, 1.0],
-          "uv_scale": [4.0, 4.0]
+          "MaterialAssetPath": "engine://materials/grid",
+          "TintColor": [0.6, 0.59, 0.57, 1.0],
+          "UvScale": [4.0, 4.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         }
       }
     }

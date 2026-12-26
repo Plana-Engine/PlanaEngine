@@ -1,215 +1,215 @@
 {
-  "schema_version": 5,
-  "screen": "editor_details",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_details",
+  "Entities": [
     {
-      "name": "page_details",
-      "components": {
+      "Name": "page_details",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "padding_left": "6px",
-          "padding_right": "4px",
-          "padding_top": "6px"
+          "FlexDirection": "Column",
+          "FlexGrowFactor": 1,
+          "Padding.Left": "6px",
+          "Padding.Right": "4px",
+          "Padding.Top": "6px"
         },
         "TabPage": {
-          "name": "details"
+          "Name": "details"
         }
       }
     },
     {
-      "name": "inspector_header",
-      "components": {
+      "Name": "inspector_header",
+      "Components": {
         "ChildOf": {
-          "parent": "page_details"
+          "Parent": "page_details"
         },
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "flex_shrink_factor": 0,
-          "min_height": "24px"
+          "AlignItems": "Center",
+          "FlexDirection": "Row",
+          "FlexShrinkFactor": 0,
+          "MinHeight": "24px"
         }
       }
     },
     {
-      "name": "inspector_title",
-      "components": {
+      "Name": "inspector_title",
+      "Components": {
         "ChildOf": {
-          "parent": "inspector_header"
+          "Parent": "inspector_header"
         },
         "Node": {
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_heading_small"
+          "Key": "editor.text",
+          "Style": "editor_heading_small"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "EditorDetails.title",
-              "to": "Text.args.text"
+              "From": "EditorDetails.Title",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "open_prefab",
-      "components": {
+      "Name": "open_prefab",
+      "Components": {
         "Button": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "ChildOf": {
-          "parent": "inspector_header"
+          "Parent": "inspector_header"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_left": "6px",
-          "padding_left": "8px",
-          "padding_right": "8px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Margin.Left": "6px",
+          "Padding.Left": "8px",
+          "Padding.Right": "8px"
         },
         "Panel": {
-          "style": "editor_tool"
+          "Style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.open_prefab"
+          "Name": "editor.open_prefab"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "EditorDetails.can_open_prefab",
-              "to": "Visibility.value"
+              "From": "EditorDetails.CanOpenPrefab",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "open_prefab_text",
-      "components": {
+      "Name": "open_prefab_text",
+      "Components": {
         "ChildOf": {
-          "parent": "open_prefab"
+          "Parent": "open_prefab"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.details.open_prefab"
+          "Key": "editor.details.open_prefab"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "add_component",
-      "components": {
+      "Name": "add_component",
+      "Components": {
         "Button": {
-          "style": "editor_primary_tool"
+          "Style": "editor_primary_tool"
         },
         "ChildOf": {
-          "parent": "inspector_header"
+          "Parent": "inspector_header"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "margin_left": "6px",
-          "padding_left": "8px",
-          "padding_right": "8px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Margin.Left": "6px",
+          "Padding.Left": "8px",
+          "Padding.Right": "8px"
         },
         "Panel": {
-          "style": "editor_primary"
+          "Style": "editor_primary"
         },
         "UiAction": {
-          "name": "editor.add_component"
+          "Name": "editor.add_component"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "EditorDetails.can_add",
-              "to": "Visibility.value"
+              "From": "EditorDetails.CanAdd",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "add_component_text",
-      "components": {
+      "Name": "add_component_text",
+      "Components": {
         "ChildOf": {
-          "parent": "add_component"
+          "Parent": "add_component"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.details.add_component"
+          "Key": "editor.details.add_component"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "inspector_note",
-      "components": {
+      "Name": "inspector_note",
+      "Components": {
         "ChildOf": {
-          "parent": "page_details"
+          "Parent": "page_details"
         },
         "Node": {
-          "flex_shrink_factor": 0,
-          "margin_bottom": "4px"
+          "FlexShrinkFactor": 0,
+          "Margin.Bottom": "4px"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_muted"
+          "Key": "editor.text",
+          "Style": "editor_muted"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "EditorDetails.note",
-              "to": "Text.args.text"
+              "From": "EditorDetails.Note",
+              "To": "Text.Args.text"
             }
           ]
         }
       }
     },
     {
-      "name": "inspector_rows",
-      "components": {
+      "Name": "inspector_rows",
+      "Components": {
         "ChildOf": {
-          "parent": "page_details"
+          "Parent": "page_details"
         },
         "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "overflow_x": "Clip",
-          "overflow_y": "Scroll"
+          "FlexDirection": "Column",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "OverflowX": "Clip",
+          "OverflowY": "Scroll"
         },
         "ScrollPosition": {
-          "bar": "editor_scroll_bar"
+          "Bar": "editor_scroll_bar"
         },
         "UiList": {
-          "from": "EditorDetails.rows",
-          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/subgroup.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/pick.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/spread.ui.json", "engine://editor/ui/field_rows/color.ui.json", "engine://editor/ui/field_rows/life_keys.ui.json"],
-          "template": "engine://editor/ui/field_rows/text.ui.json",
-          "virtual": true
+          "From": "EditorDetails.Rows",
+          "ItemTemplates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/subgroup.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/pick.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/spread.ui.json", "engine://editor/ui/field_rows/color.ui.json", "engine://editor/ui/field_rows/life_keys.ui.json"],
+          "Template": "engine://editor/ui/field_rows/text.ui.json",
+          "Virtual": true
         }
       }
     }

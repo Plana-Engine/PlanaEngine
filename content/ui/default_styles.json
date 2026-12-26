@@ -1,71 +1,71 @@
 {
-  "button_styles": {
+  "ButtonStyles": {
     "button": {
-      "disabled": {
-        "panel": "button_disabled",
-        "text": "button_disabled"
+      "Disabled": {
+        "Panel": "button_disabled",
+        "Text": "button_disabled"
       },
-      "hovered": {
-        "panel": "button_hovered",
-        "text": "button"
+      "Hovered": {
+        "Panel": "button_hovered",
+        "Text": "button"
       },
-      "normal": {
-        "panel": "button",
-        "text": "button"
+      "Normal": {
+        "Panel": "button",
+        "Text": "button"
       },
-      "pressed": {
-        "panel": "button_pressed",
-        "text": "button"
+      "Pressed": {
+        "Panel": "button_pressed",
+        "Text": "button"
       }
     },
     "row": {
-      "disabled": {
-        "panel": "row",
-        "text": "button_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "button_disabled"
       },
-      "hovered": {
-        "panel": "row_hovered",
-        "text": "body"
+      "Hovered": {
+        "Panel": "row_hovered",
+        "Text": "body"
       },
-      "normal": {
-        "panel": "row",
-        "text": "body"
+      "Normal": {
+        "Panel": "row",
+        "Text": "body"
       },
-      "pressed": {
-        "panel": "row_hovered",
-        "text": "body"
+      "Pressed": {
+        "Panel": "row_hovered",
+        "Text": "body"
       }
     },
     "text_input": {
-      "disabled": {
-        "panel": "button_disabled",
-        "text": "button_disabled"
+      "Disabled": {
+        "Panel": "button_disabled",
+        "Text": "button_disabled"
       },
-      "hovered": {
-        "panel": "text_input_hovered",
-        "text": "body"
+      "Hovered": {
+        "Panel": "text_input_hovered",
+        "Text": "body"
       },
-      "normal": {
-        "panel": "text_input",
-        "text": "body"
+      "Normal": {
+        "Panel": "text_input",
+        "Text": "body"
       },
-      "pressed": {
-        "panel": "text_input_hovered",
-        "text": "body"
+      "Pressed": {
+        "Panel": "text_input_hovered",
+        "Text": "body"
       }
     }
   },
-  "checkbox_styles": {
+  "CheckboxStyles": {
     "checkbox": {
-      "border_pixels": 2,
-      "box": "checkbox_box",
-      "box_size_pixels": 32,
-      "check": "checkbox_check",
-      "check_inset_pixels": 7,
-      "corner_radius_pixels": 6
+      "BorderPixels": 2,
+      "Box": "checkbox_box",
+      "BoxSizePixels": 32,
+      "Check": "checkbox_check",
+      "CheckInsetPixels": 7,
+      "CornerRadiusPixels": 6
     }
   },
-  "palette": {
+  "Palette": {
     "accent": [0.35, 0.6, 1.0, 1.0],
     "accent_pressed": [0.25, 0.45, 0.8, 1.0],
     "panel": [0.08, 0.09, 0.11, 0.92],
@@ -76,124 +76,124 @@
     "text": [0.95, 0.95, 0.97, 1.0],
     "text_muted": [0.6, 0.62, 0.66, 1.0]
   },
-  "panel_styles": {
+  "PanelStyles": {
     "row": {},
     "button": {
-      "background_color": "surface",
-      "border_color": "panel_border"
+      "BackgroundColor": "surface",
+      "BorderColor": "panel_border"
     },
     "button_disabled": {
-      "background_color": "panel",
-      "border_color": "panel_border"
+      "BackgroundColor": "panel",
+      "BorderColor": "panel_border"
     },
     "button_hovered": {
-      "background_color": "surface_hovered",
-      "border_color": "accent"
+      "BackgroundColor": "surface_hovered",
+      "BorderColor": "accent"
     },
     "button_pressed": {
-      "background_color": "accent_pressed",
-      "border_color": "accent"
+      "BackgroundColor": "accent_pressed",
+      "BorderColor": "accent"
     },
     "checkbox_box": {
-      "background_color": "surface",
-      "border_color": "panel_border"
+      "BackgroundColor": "surface",
+      "BorderColor": "panel_border"
     },
     "checkbox_check": {
-      "background_color": "accent"
+      "BackgroundColor": "accent"
     },
     "panel": {
-      "background_color": "panel",
-      "border_color": "panel_border"
+      "BackgroundColor": "panel",
+      "BorderColor": "panel_border"
     },
     "row_hovered": {
-      "background_color": "surface_hovered"
+      "BackgroundColor": "surface_hovered"
     },
     "scroll_thumb": {
-      "background_color": "text"
+      "BackgroundColor": "text"
     },
     "scroll_thumb_dragged": {
-      "background_color": "accent"
+      "BackgroundColor": "accent"
     },
     "scroll_track": {
-      "background_color": "surface"
+      "BackgroundColor": "surface"
     },
     "slider_fill": {
-      "background_color": "accent"
+      "BackgroundColor": "accent"
     },
     "slider_thumb": {
-      "background_color": "text"
+      "BackgroundColor": "text"
     },
     "slider_track": {
-      "background_color": "surface"
+      "BackgroundColor": "surface"
     },
     "text_caret": {
-      "background_color": "text"
+      "BackgroundColor": "text"
     },
     "text_input": {
-      "background_color": "surface",
-      "border_color": "panel_border"
+      "BackgroundColor": "surface",
+      "BorderColor": "panel_border"
     },
     "text_input_hovered": {
-      "background_color": "surface",
-      "border_color": "accent"
+      "BackgroundColor": "surface",
+      "BorderColor": "accent"
     },
     "text_selection": {
-      "background_color": "selection"
+      "BackgroundColor": "selection"
     }
   },
-  "scroll_bar_styles": {
+  "ScrollBarStyles": {
     "scroll_bar": {
-      "corner_radius_pixels": 5,
-      "min_thumb_pixels": 32,
-      "thumb": "scroll_thumb",
-      "thumb_dragged": "scroll_thumb_dragged",
-      "track": "scroll_track",
-      "width_pixels": 10
+      "CornerRadiusPixels": 5,
+      "MinThumbPixels": 32,
+      "Thumb": "scroll_thumb",
+      "ThumbDragged": "scroll_thumb_dragged",
+      "Track": "scroll_track",
+      "WidthPixels": 10
     }
   },
-  "slider_styles": {
+  "SliderStyles": {
     "slider": {
-      "corner_radius_pixels": 12,
-      "fill": "slider_fill",
-      "thumb": "slider_thumb",
-      "thumb_size_pixels": [24, 24],
-      "track": "slider_track",
-      "track_thickness_pixels": 8
+      "CornerRadiusPixels": 12,
+      "Fill": "slider_fill",
+      "Thumb": "slider_thumb",
+      "ThumbSizePixels": [24, 24],
+      "Track": "slider_track",
+      "TrackThicknessPixels": 8
     }
   },
-  "text_input_styles": {
+  "TextInputStyles": {
     "text_input": {
-      "caret": "text_caret",
-      "caret_width_pixels": 2,
-      "placeholder": "placeholder",
-      "selection": "text_selection"
+      "Caret": "text_caret",
+      "CaretWidthPixels": 2,
+      "Placeholder": "placeholder",
+      "Selection": "text_selection"
     }
   },
-  "text_styles": {
+  "TextStyles": {
     "body": {
-      "color": "text",
-      "size_pixels": 32
+      "Color": "text",
+      "SizePixels": 32
     },
     "button": {
-      "color": "text",
-      "size_pixels": 32
+      "Color": "text",
+      "SizePixels": 32
     },
     "button_disabled": {
-      "color": "text_muted",
-      "size_pixels": 32
+      "Color": "text_muted",
+      "SizePixels": 32
     },
     "caption": {
-      "color": "text_muted",
-      "size_pixels": 24
+      "Color": "text_muted",
+      "SizePixels": 24
     },
     "placeholder": {
-      "color": "text_muted",
-      "size_pixels": 32
+      "Color": "text_muted",
+      "SizePixels": 32
     },
     "title": {
-      "color": "text",
-      "line_height_factor": 1.2,
-      "size_pixels": 48
+      "Color": "text",
+      "LineHeightFactor": 1.2,
+      "SizePixels": 48
     }
   }
 }

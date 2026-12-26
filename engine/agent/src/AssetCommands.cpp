@@ -60,7 +60,7 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "target '{}' {}: give 'game://<folder>/<name>' without an extension, the folder one of {} for {} "
+                "Target '{}' {}: give 'game://<folder>/<name>' without an extension, the folder one of {} for {} "
                 "files and the name of lower-case letters, digits, '_' and '-'",
                 Target,
                 Why,
@@ -149,12 +149,12 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
         return core::Fail(Report.error());
     }
     std::vector<std::filesystem::path> Files;
-    for (const core::Json& File : (*Report)["found"].Elements()) {
+    for (const core::Json& File : (*Report)["Found"].Elements()) {
         if (const std::string* const Path = File.AsString()) {
             Files.push_back(platform::Utf8ToPath(*Path));
         }
     }
-    for (const core::Json& File : (*Report)["missing"].Elements()) {
+    for (const core::Json& File : (*Report)["Missing"].Elements()) {
         if (const std::string* const Name = File.AsString()) {
             PLANA_LOG_WARN(
                 "'{}' names the image '{}', which is neither beside it nor in it: put the image beside the .fbx and "
@@ -170,17 +170,17 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
 [[nodiscard]] core::Json MakeModelPrefab(std::string_view Name, std::string_view Key, bool Skinned) {
     core::Json Components{
         {"Transform", core::Json::MakeObject()},
-        {"Mesh", {{"mesh_asset_path", Key}}},
+        {"Mesh", {{"MeshAssetPath", Key}}},
     };
     if (Skinned) {
         // The skeleton leads to the humanoid avatar cooked with it.
-        Components["SkinnedMesh"] = core::Json{{"skeleton_asset_path", std::format("{}/skeleton", Key)}};
+        Components["SkinnedMesh"] = core::Json{{"SkeletonAssetPath", std::format("{}/skeleton", Key)}};
         Components["Animator"] = core::Json::MakeObject();
     }
     return core::Json{
-        {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-        {"scene_name", Name},
-        {"entities", core::Json::MakeArray({core::Json{{"name", Name}, {"components", std::move(Components)}}})},
+        {"SchemaVersion", world::SceneSerializer::CurrentSchemaVersion},
+        {"SceneName", Name},
+        {"Entities", core::Json::MakeArray({core::Json{{"Name", Name}, {"Components", std::move(Components)}}})},
     };
 }
 
@@ -291,7 +291,7 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     if (!Source.is_absolute() || !std::filesystem::is_regular_file(Source, Error)) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format("'{}' is not a file (source_path must be an absolute path)", Params.SourcePath)
+            std::format("'{}' is not a file (SourcePath must be an absolute path)", Params.SourcePath)
         );
     }
     AssetImportJob Job;
@@ -371,7 +371,7 @@ core::Result<void> CheckImportIsNew(const AssetImportJob& Job) {
         if (std::filesystem::exists(Path, Error)) {
             return core::Fail(
                 core::ErrorCode::Refused,
-                std::format("'{}' already exists; pick another target name", platform::PathToUtf8(Path))
+                std::format("'{}' already exists; pick another Target name", platform::PathToUtf8(Path))
             );
         }
     }
@@ -401,13 +401,13 @@ core::Result<core::Json> CopyImportFiles(const AssetImportJob& Job, ImportedFile
 }
 
 void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Cooked) {
-    const core::Json* const Humanoids = Cooked.Find("humanoids");
+    const core::Json* const Humanoids = Cooked.Find("Humanoids");
     if (Humanoids == nullptr) {
         return;
     }
     for (const core::Json& Humanoid : Humanoids->Elements()) {
         std::string Names;
-        for (const core::Json& Bone : Humanoid["missing_required_bones"].Elements()) {
+        for (const core::Json& Bone : Humanoid["MissingRequiredBones"].Elements()) {
             if (const std::string* const Name = Bone.AsString()) {
                 Names += std::format("{}{}", Names.empty() ? "" : ", ", *Name);
             }
@@ -415,7 +415,7 @@ void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Coo
         if (!Names.empty()) {
             PLANA_LOG_WARN(
                 "'{}' has no bone found for {}, so humanoid clips do not play right on it. If it is a person, name "
-                "its bones with humanoid_save, or in {}.cook.json: {{\"humanoid_bones\": {{\"leftHand\": "
+                "its bones with humanoid_save, or in {}.cook.json: {{\"HumanoidBones\": {{\"leftHand\": "
                 "\"<joint>\"}}}}",
                 Job.Key,
                 Names,
@@ -431,7 +431,7 @@ core::Result<void> WriteModelPrefab(
     runtime::Runtime& TargetRuntime,
     ImportedFiles& Written
 ) {
-    const core::Json* const Skeletons = Cooked.Find("skeletons_cooked");
+    const core::Json* const Skeletons = Cooked.Find("SkeletonsCooked");
     const bool Skinned = Skeletons != nullptr && Skeletons->AsU64().value_or(0) > 0;
     const core::Json Prefab = MakeModelPrefab(Job.Name, Job.Key, Skinned);
     if (core::Result<void> Saved =
@@ -465,9 +465,9 @@ core::Result<core::Json> HandleAssetImport(EditorCommandRegistry& Commands, cons
         return core::Fail(std::move(Files).error());
     }
     core::Json Result{
-        {"kind", AssetImportKindName(Job.Kind)},
-        {"asset", Job.Key},
-        {"files", *std::move(Files)},
+        {"Kind", AssetImportKindName(Job.Kind)},
+        {"Asset", Job.Key},
+        {"Files", *std::move(Files)},
     };
     if (core::Result<void> Noted = Written.KeepContentOf(platform::Utf8ToPath(Job.CookedManifest)); !Noted) {
         return core::Fail(std::move(Noted).error());
@@ -482,15 +482,15 @@ core::Result<core::Json> HandleAssetImport(EditorCommandRegistry& Commands, cons
     if (!Report) {
         return core::Fail(std::move(Report).error());
     }
-    Result["cooked"] = *std::move(Report);
+    Result["Cooked"] = *std::move(Report);
     // A file of motion alone has nothing to place in a scene.
-    if (Job.Kind == AssetImportKind::Model && Result["cooked"]["meshes_cooked"].AsU64().value_or(0) > 0) {
-        if (core::Result<void> Prefab = WriteModelPrefab(Job, Result["cooked"], TargetRuntime, Written); !Prefab) {
+    if (Job.Kind == AssetImportKind::Model && Result["Cooked"]["MeshesCooked"].AsU64().value_or(0) > 0) {
+        if (core::Result<void> Prefab = WriteModelPrefab(Job, Result["Cooked"], TargetRuntime, Written); !Prefab) {
             return core::Fail(std::move(Prefab).error());
         }
-        Result["prefab"] = Job.PrefabPath;
+        Result["Prefab"] = Job.PrefabPath;
     }
-    WarnOfMissingHumanoidBones(Job, Result["cooked"]);
+    WarnOfMissingHumanoidBones(Job, Result["Cooked"]);
     if (core::Result<void> Reloaded = TargetRuntime.LoadAssetManifest(runtime::GameAssetManifestPath); !Reloaded) {
         return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));
     }
@@ -503,14 +503,14 @@ core::Result<core::Json> HandleContentCheck(EditorCommandRegistry& Commands, con
     const runtime::ContentCheck Check = Commands.CheckContent();
     core::Json Problems = core::Json::MakeArray();
     for (const runtime::ContentProblem& Problem : Check.Problems) {
-        Problems.PushBack(core::Json{{"path", Problem.Path}, {"error", Problem.Message}});
+        Problems.PushBack(core::Json{{"Path", Problem.Path}, {"Error", Problem.Message}});
     }
-    return core::Json{{"checked_files", Check.CheckedFiles}, {"problems", std::move(Problems)}};
+    return core::Json{{"CheckedFiles", Check.CheckedFiles}, {"Problems", std::move(Problems)}};
 }
 
 core::Result<core::Json> HandleContentReload(EditorCommandRegistry& Commands, const ContentReloadParams&) {
     Commands.GetRuntime().RequestFullReload();
-    return core::Json{{"requested", true}};
+    return core::Json{{"Requested", true}};
 }
 
 }  // namespace
@@ -597,7 +597,7 @@ std::vector<EditorCommand> ListAssetCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Control, &HandleAssetImport>(
             "asset_import",
-            "Import a file from this computer into the open game's content: copies it to target (game://<folder>/"
+            "Import a file from this computer into the open game's content: copies it to Target (game://<folder>/"
             "<name>), cooks models (.gltf/.glb/.vrm/.fbx) and images (.png/.jpg/.jpeg/.tga) with plana_cooker to the "
             "asset key the game's build gives them, and copies sounds (.wav/.mp3/.flac) as they are. A model also "
             "gets game://prefabs/<name>.prefab.json (one entity showing it) to place with prefab_spawn. Existing "

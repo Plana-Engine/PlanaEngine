@@ -88,20 +88,20 @@ class LookDevCaptureTest(unittest.TestCase):
             {image["file"] for image in images if image["view"] == "Lit"},
             {"day_full.png", "day_kit.png", "night_full.png", "night_kit.png"},
         )
-        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("path")]
+        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("Path")]
         self.assertEqual(len(saved), len(images))
         self.assertEqual(sum(1 for c in commands if c["method"] == "render_capture"), len(images) * 3)
         self.assertEqual(
-            [c["params"]["path"] for c in commands if c["method"] == "scene_load"],
+            [c["params"]["Path"] for c in commands if c["method"] == "scene_load"],
             ["engine://scenes/lookdev_night.scene.json"],
         )
         self.assertEqual(commands[0]["method"], "tuning_patch")
-        index = next(i for i, c in enumerate(commands) if c["params"].get("path") == "capture/day_kit.png")
+        index = next(i for i, c in enumerate(commands) if c["params"].get("Path") == "capture/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(
             os.path.join(ROOT, "content", "scenes", "lookdev_day.scene.json"), os.path.join(ROOT, "content")
         )
-        active = [c["params"]["uuid"] for c in patches if c["params"]["components"]["Camera"]["is_active"]]
+        active = [c["params"]["Uuid"] for c in patches if c["params"]["Components"]["Camera"]["IsActive"]]
         self.assertEqual(active, [cameras["kit"]])
 
 
@@ -160,12 +160,12 @@ class MaterialSamplesTest(unittest.TestCase):
 
     def test_level_shows_every_material_and_is_captured(self):
         scene = fetch_material_samples.build_scene()
-        self.assertEqual(set(lookdev_capture.LOCAL_PRESETS), {scene["scene_name"]})
-        shown = [entity["components"].get("Mesh", {}).get("mesh_asset_path") for entity in scene["entities"]]
+        self.assertEqual(set(lookdev_capture.LOCAL_PRESETS), {scene["SceneName"]})
+        shown = [entity["Components"].get("Mesh", {}).get("MeshAssetPath") for entity in scene["Entities"]]
         for material in fetch_material_samples.MATERIALS:
             self.assertEqual(shown.count(f"engine://materials/{material.name}"), 1)
         with tempfile.TemporaryDirectory() as content_root:
-            logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", scene["scene_name"])
+            logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", scene["SceneName"])
             self.assertEqual(
                 os.path.join(ROOT, "content", logical.removeprefix("engine://")).replace("\\", "/"),
                 fetch_material_samples.SCENE_PATH.as_posix(),
@@ -195,9 +195,9 @@ class MaterialLibraryTest(unittest.TestCase):
             materials = [self.library.material_of(base, variant, "game://library") for variant in base.variants]
             self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
             for material in materials:
-                shader = material["custom_shader"].removeprefix("engine://")
+                shader = material["CustomShader"].removeprefix("engine://")
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, "content", shader)), shader)
-                self.assertEqual(material.get("albedo_texture"), materials[0].get("albedo_texture"))
+                self.assertEqual(material.get("AlbedoTexture"), materials[0].get("AlbedoTexture"))
 
     def test_a_game_gets_only_what_it_picks(self):
         picked = self.library.pick_variants("brick/wet, ceramic_tile,brick/worn")

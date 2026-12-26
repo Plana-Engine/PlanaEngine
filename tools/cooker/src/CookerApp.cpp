@@ -186,7 +186,7 @@ private:
 };
 
 void PrintReport(core::Json Report, const CookWarnings& Warnings) {
-    Report["warnings"] = Warnings.Get();
+    Report["Warnings"] = Warnings.Get();
     std::cout << core::ToCanonicalJsonText(Report);
 }
 
@@ -206,13 +206,13 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
     const ImageCookSummary& Image = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"texture_key", Image.LogicalKey},
-            {"cooked_path", Image.CookedRelativePath},
-            {"width", Image.Width},
-            {"height", Image.Height},
-            {"skipped_up_to_date", Image.SkippedUpToDate},
-            {"manifest_path", Image.ManifestPath},
+            {"Ok", true},
+            {"TextureKey", Image.LogicalKey},
+            {"CookedPath", Image.CookedRelativePath},
+            {"Width", Image.Width},
+            {"Height", Image.Height},
+            {"SkippedUpToDate", Image.SkippedUpToDate},
+            {"ManifestPath", Image.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else {
@@ -241,13 +241,13 @@ i32 RunAudioCook(const CookerCliOptions& Options, const std::filesystem::path& I
     const AudioCookSummary& Audio = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"audio_key", Audio.LogicalKey},
-            {"cooked_path", Audio.CookedRelativePath},
-            {"total_frames", Audio.TotalFrames},
-            {"channels", Audio.Channels},
-            {"skipped_up_to_date", Audio.SkippedUpToDate},
-            {"manifest_path", Audio.ManifestPath},
+            {"Ok", true},
+            {"AudioKey", Audio.LogicalKey},
+            {"CookedPath", Audio.CookedRelativePath},
+            {"TotalFrames", Audio.TotalFrames},
+            {"Channels", Audio.Channels},
+            {"SkippedUpToDate", Audio.SkippedUpToDate},
+            {"ManifestPath", Audio.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else {
@@ -281,21 +281,21 @@ i32 RunVmdCook(const CookerCliOptions& Options, const std::filesystem::path& InP
     const VmdCookSummary& Motion = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"motion_key", Motion.LogicalKey},
-            {"cooked_path", Motion.CookedRelativePath},
-            {"duration_sec", Motion.DurationSec},
-            {"cut_times", Motion.CutTimes},
-            {"bone_channels", Motion.Stats.BoneChannels},
-            {"ik_channels", Motion.Stats.IkChannels},
-            {"camera_keys", Motion.Stats.CameraKeys},
-            {"light_keys", Motion.Stats.LightKeys},
-            {"unmatched_bones_cp932_hex", Motion.Stats.UnmatchedBones},
-            {"unmatched_morphs_cp932_hex", Motion.Stats.UnmatchedMorphs},
-            {"baked_samples", Motion.Stats.BakedSamples},
-            {"kept_samples", Motion.Stats.KeptSamples},
-            {"skipped_up_to_date", Motion.SkippedUpToDate},
-            {"manifest_path", Motion.ManifestPath},
+            {"Ok", true},
+            {"MotionKey", Motion.LogicalKey},
+            {"CookedPath", Motion.CookedRelativePath},
+            {"DurationSec", Motion.DurationSec},
+            {"CutTimes", Motion.CutTimes},
+            {"BoneChannels", Motion.Stats.BoneChannels},
+            {"IkChannels", Motion.Stats.IkChannels},
+            {"CameraKeys", Motion.Stats.CameraKeys},
+            {"LightKeys", Motion.Stats.LightKeys},
+            {"UnmatchedBonesCp932Hex", Motion.Stats.UnmatchedBones},
+            {"UnmatchedMorphsCp932Hex", Motion.Stats.UnmatchedMorphs},
+            {"BakedSamples", Motion.Stats.BakedSamples},
+            {"KeptSamples", Motion.Stats.KeptSamples},
+            {"SkippedUpToDate", Motion.SkippedUpToDate},
+            {"ManifestPath", Motion.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else {
@@ -328,17 +328,17 @@ i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& I
     const VideoCookSummary& Video = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"video_key", Video.LogicalKey},
-            {"cooked_path", Video.CookedRelativePath},
-            {"skipped_up_to_date", Video.SkippedUpToDate},
-            {"manifest_path", Video.ManifestPath},
+            {"Ok", true},
+            {"VideoKey", Video.LogicalKey},
+            {"CookedPath", Video.CookedRelativePath},
+            {"SkippedUpToDate", Video.SkippedUpToDate},
+            {"ManifestPath", Video.ManifestPath},
         };
         if (!Video.SkippedUpToDate) {
-            Report["width"] = Video.Width;
-            Report["height"] = Video.Height;
-            Report["frame_count"] = Video.FrameCount;
-            Report["duration_us"] = Video.DurationMicroseconds;
+            Report["Width"] = Video.Width;
+            Report["Height"] = Video.Height;
+            Report["FrameCount"] = Video.FrameCount;
+            Report["DurationUs"] = Video.DurationMicroseconds;
         }
         PrintReport(std::move(Report), Warnings);
     } else if (Video.SkippedUpToDate) {
@@ -376,12 +376,12 @@ i32 RunMaterialCook(
     OutSourceFiles = Material.ParentFiles;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"material_key", Material.LogicalKey},
-            {"cooked_path", Material.CookedRelativePath},
-            {"custom_shader_path", Material.CustomShaderPath},
-            {"skipped_up_to_date", Material.SkippedUpToDate},
-            {"manifest_path", Material.ManifestPath},
+            {"Ok", true},
+            {"MaterialKey", Material.LogicalKey},
+            {"CookedPath", Material.CookedRelativePath},
+            {"CustomShaderPath", Material.CustomShaderPath},
+            {"SkippedUpToDate", Material.SkippedUpToDate},
+            {"ManifestPath", Material.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else if (Material.SkippedUpToDate) {
@@ -409,17 +409,17 @@ i32 RunWaterFlowCook(
     const WaterFlowCookSummary& Water = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"water_flow_key", Water.LogicalKey},
-            {"surface_mesh_key", Water.SurfaceMeshKey},
-            {"cooked_path", Water.CookedRelativePath},
-            {"skipped_up_to_date", Water.SkippedUpToDate},
-            {"manifest_path", Water.ManifestPath},
+            {"Ok", true},
+            {"WaterFlowKey", Water.LogicalKey},
+            {"SurfaceMeshKey", Water.SurfaceMeshKey},
+            {"CookedPath", Water.CookedRelativePath},
+            {"SkippedUpToDate", Water.SkippedUpToDate},
+            {"ManifestPath", Water.ManifestPath},
         };
         if (!Water.SkippedUpToDate) {
-            Report["cell_count_x"] = Water.CellCountX;
-            Report["cell_count_z"] = Water.CellCountZ;
-            Report["simulated_sec"] = Water.SimulatedSec;
+            Report["CellCountX"] = Water.CellCountX;
+            Report["CellCountZ"] = Water.CellCountZ;
+            Report["SimulatedSec"] = Water.SimulatedSec;
         }
         PrintReport(std::move(Report), Warnings);
     } else if (Water.SkippedUpToDate) {
@@ -529,7 +529,7 @@ i32 ListTexturesOfFbx(const std::filesystem::path& File) {
     for (const std::filesystem::path& Texture : Textures->Found) {
         Found.PushBack(PathToUtf8(Texture));
     }
-    std::cout << core::ToCanonicalJsonText(core::Json{{"found", std::move(Found)}, {"missing", Textures->Missing}});
+    std::cout << core::ToCanonicalJsonText(core::Json{{"Found", std::move(Found)}, {"Missing", Textures->Missing}});
     return 0;
 }
 
@@ -569,24 +569,24 @@ i32 RunGltfCook(
         Total.ManifestPath = Cooked->ManifestPath;
         if (Cooked->Humanoid.has_value()) {
             Humanoids.PushBack({
-                {"model", Cooked->Humanoid->Model},
-                {"mapped_bones", Cooked->Humanoid->MappedBones},
-                {"missing_required_bones", Cooked->Humanoid->MissingRequiredBones},
+                {"Model", Cooked->Humanoid->Model},
+                {"MappedBones", Cooked->Humanoid->MappedBones},
+                {"MissingRequiredBones", Cooked->Humanoid->MissingRequiredBones},
             });
         }
     }
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"files_processed", Sources.size()},
-            {"meshes_cooked", Total.MeshesCooked},
-            {"textures_cooked", Total.TexturesCooked},
-            {"materials_cooked", Total.MaterialsCooked},
-            {"skeletons_cooked", Total.SkeletonsCooked},
-            {"animations_cooked", Total.AnimationsCooked},
-            {"humanoids", std::move(Humanoids)},
-            {"skipped_up_to_date", Total.SkippedUpToDateCount},
-            {"manifest_path", Total.ManifestPath},
+            {"Ok", true},
+            {"FilesProcessed", Sources.size()},
+            {"MeshesCooked", Total.MeshesCooked},
+            {"TexturesCooked", Total.TexturesCooked},
+            {"MaterialsCooked", Total.MaterialsCooked},
+            {"SkeletonsCooked", Total.SkeletonsCooked},
+            {"AnimationsCooked", Total.AnimationsCooked},
+            {"Humanoids", std::move(Humanoids)},
+            {"SkippedUpToDate", Total.SkippedUpToDateCount},
+            {"ManifestPath", Total.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
         return 0;

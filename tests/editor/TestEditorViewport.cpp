@@ -276,8 +276,8 @@ TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into"
     Test.Pointer((Grab + Raised) * 0.5f, true, false);
     CHECK(World.Get<world::GlobalTransformComponent>(Box).Position.Y > Start.Y + 0.05);
     const core::Json Patch{
-        {"uuid", World.GetUuid(Box).ToString()},
-        {"components", {{"Transform", {{"position", {0.0, 0.0, 0.0}}}}}},
+        {"Uuid", World.GetUuid(Box).ToString()},
+        {"Components", {{"Transform", {{"Position", {0.0, 0.0, 0.0}}}}}},
     };
     CHECK_FALSE(Test.Commands.Invoke("entity_patch", Patch, agent::EditSource::Agent("mcp")).has_value());
     Test.Pointer(Raised, true, false);
@@ -365,7 +365,7 @@ TEST_CASE("plana::editor several selected entities move, copy and go together", 
     const core::Vec2 Center = Test.PixelsOf(RightStart);
     Test.Pointer(Center, true, true);
     Test.Pointer(Center + core::Vec2{0.0f, -40.0f}, true, false);
-    const core::Json Patch{{"uuid", World.GetUuid(Left).ToString()}, {"set_name", "mine"}};
+    const core::Json Patch{{"Uuid", World.GetUuid(Left).ToString()}, {"SetName", "mine"}};
     CHECK_FALSE(Test.Commands.Invoke("entity_patch", Patch, agent::EditSource::Agent("mcp")).has_value());
     Test.Pointer(Center + core::Vec2{0.0f, -40.0f}, false, true);
     REQUIRE(Test.Engine.StepFrames(1) == 1);

@@ -995,14 +995,14 @@ void BakeLights(const VmdMotion& Motion, ClipBuilder& Builder, VmdCookStats& Sta
         asset::AnimationTargetProperty::EntityField,
         asset::AnimationInterpolation::Linear,
         0u,
-        "DirectionalLight.color"
+        "DirectionalLight.Color"
     );
     Builder.AddChannel(
         Rotation,
         asset::AnimationTargetProperty::EntityField,
         asset::AnimationInterpolation::Linear,
         0u,
-        "Transform.rotation"
+        "Transform.Rotation"
     );
 }
 

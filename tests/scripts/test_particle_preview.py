@@ -16,8 +16,8 @@ import particle_preview  # noqa: E402
 
 
 def emitter(spawn, lifetime=None):
-    start_modules = [] if lifetime is None else [{"type": "Lifetime", "sec": lifetime}]
-    return {"spawn": spawn, "init": start_modules}
+    start_modules = [] if lifetime is None else [{"Type": "Lifetime", "Sec": lifetime}]
+    return {"Spawn": spawn, "Init": start_modules}
 
 
 def preview_args(**overrides):
@@ -28,42 +28,42 @@ def preview_args(**overrides):
 
 class PlaysOnceTest(unittest.TestCase):
     def test_a_rate_without_duration_keeps_playing(self):
-        effect = {"emitters": [emitter({"burst_count": 20}), emitter({"rate_per_sec": 10.0})]}
+        effect = {"Emitters": [emitter({"BurstCount": 20}), emitter({"RatePerSec": 10.0})]}
         self.assertFalse(particle_preview.plays_once(effect))
 
     def test_a_burst_interval_without_duration_keeps_playing(self):
-        effect = {"emitters": [emitter({"burst_count": 5, "burst_interval_sec": 0.5})]}
+        effect = {"Emitters": [emitter({"BurstCount": 5, "BurstIntervalSec": 0.5})]}
         self.assertFalse(particle_preview.plays_once(effect))
 
     def test_bursts_and_timed_emission_play_once(self):
-        effect = {"emitters": [emitter({"burst_count": 40}), emitter({"rate_per_sec": 30.0, "duration_sec": 0.4})]}
+        effect = {"Emitters": [emitter({"BurstCount": 40}), emitter({"RatePerSec": 30.0, "DurationSec": 0.4})]}
         self.assertTrue(particle_preview.plays_once(effect))
 
 
 class OnceLengthTest(unittest.TestCase):
     def test_longest_duration_plus_lifetime_plus_tail(self):
         effect = {
-            "emitters": [
-                emitter({"burst_count": 40}, lifetime={"random": [0.5, 1.2]}),
-                emitter({"rate_per_sec": 30.0, "duration_sec": 0.4}, lifetime=0.6),
+            "Emitters": [
+                emitter({"BurstCount": 40}, lifetime={"Random": [0.5, 1.2]}),
+                emitter({"RatePerSec": 30.0, "DurationSec": 0.4}, lifetime=0.6),
             ]
         }
         self.assertAlmostEqual(particle_preview.once_length_sec(effect), 1.2 + particle_preview.ONCE_TAIL_SEC)
 
     def test_missing_lifetime_counts_the_engine_default_of_one_second(self):
-        effect = {"emitters": [emitter({"burst_count": 1, "duration_sec": 0.5})]}
+        effect = {"Emitters": [emitter({"BurstCount": 1, "DurationSec": 0.5})]}
         self.assertAlmostEqual(particle_preview.once_length_sec(effect), 1.5 + particle_preview.ONCE_TAIL_SEC)
 
 
 class CameraTest(unittest.TestCase):
     def test_level_camera_sits_on_plus_z_at_the_target_height(self):
         camera = particle_preview.camera_transform(6.0, 1.5, 0.0)
-        self.assertEqual(camera, {"position": [0.0, 1.5, 6.0], "rotation": [-0.0, 0.0, 0.0]})
+        self.assertEqual(camera, {"Position": [0.0, 1.5, 6.0], "Rotation": [-0.0, 0.0, 0.0]})
 
     def test_tilted_camera_rises_and_looks_down(self):
         camera = particle_preview.camera_transform(2.0, 1.0, 30.0)
-        self.assertEqual(camera["position"], [0.0, 2.0, 1.7321])
-        self.assertEqual(camera["rotation"], [-30.0, 0.0, 0.0])
+        self.assertEqual(camera["Position"], [0.0, 2.0, 1.7321])
+        self.assertEqual(camera["Rotation"], [-30.0, 0.0, 0.0])
 
 
 class SceneTest(unittest.TestCase):
@@ -74,19 +74,19 @@ class SceneTest(unittest.TestCase):
             particle_preview.write_scene(path, "day", "game://particles/fire.particle.json", True, camera, 0.5)
             with open(path, encoding="utf-8") as handle:
                 scene = json.load(handle)
-        entities = {entity["name"]: entity["components"] for entity in scene["entities"]}
+        entities = {entity["Name"]: entity["Components"] for entity in scene["Entities"]}
         self.assertEqual(
-            entities["PreviewCamera"]["Prefab"]["path"],
+            entities["PreviewCamera"]["Prefab"]["Path"],
             "engine://editor/prefabs/particle_preview/day_camera.prefab.json",
         )
         self.assertEqual(
-            entities["Stage"]["Prefab"]["path"], "engine://editor/prefabs/particle_preview/day_stage.prefab.json"
+            entities["Stage"]["Prefab"]["Path"], "engine://editor/prefabs/particle_preview/day_stage.prefab.json"
         )
         self.assertEqual(
             entities["Effect"]["ParticleEffect"],
-            {"effect_path": "game://particles/fire.particle.json", "playback": "Once"},
+            {"EffectPath": "game://particles/fire.particle.json", "Playback": "Once"},
         )
-        self.assertEqual(entities["Effect"]["Transform"]["rotation"], [90.0, 0.0, 0.0])
+        self.assertEqual(entities["Effect"]["Transform"]["Rotation"], [90.0, 0.0, 0.0])
 
     def test_stage_prefabs_exist(self):
         for stage in particle_preview.STAGES:
@@ -104,9 +104,9 @@ class SceneTest(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 scene = json.load(handle)
         self.assertEqual(
-            scene["entities"][2]["components"]["ParticleEffect"], {"effect_path": "engine://particles/x.particle.json"}
+            scene["Entities"][2]["Components"]["ParticleEffect"], {"EffectPath": "engine://particles/x.particle.json"}
         )
-        self.assertEqual(len(scene["entities"]), 3)
+        self.assertEqual(len(scene["Entities"]), 3)
 
     def test_backdrop_adds_a_checkered_wall_behind_the_effect(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -115,9 +115,9 @@ class SceneTest(unittest.TestCase):
             particle_preview.write_scene(path, "day", "game://particles/haze.particle.json", False, camera, 0.0, True)
             with open(path, encoding="utf-8") as handle:
                 scene = json.load(handle)
-        wall = scene["entities"][3]
-        self.assertEqual(wall["name"], "Backdrop")
-        self.assertLess(wall["components"]["Transform"]["position"][2], 0.0)
+        wall = scene["Entities"][3]
+        self.assertEqual(wall["Name"], "Backdrop")
+        self.assertLess(wall["Components"]["Transform"]["Position"][2], 0.0)
 
     def test_a_once_effect_ends_after_playing(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -127,8 +127,8 @@ class SceneTest(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 scene = json.load(handle)
         self.assertEqual(
-            scene["entities"][2]["components"]["ParticleEffect"],
-            {"effect_path": "game://spark.particle.json", "playback": "Once"},
+            scene["Entities"][2]["Components"]["ParticleEffect"],
+            {"EffectPath": "game://spark.particle.json", "Playback": "Once"},
         )
 
 
@@ -154,8 +154,8 @@ class LabelTest(unittest.TestCase):
 class FfmpegCommandTest(unittest.TestCase):
     def test_short_clip_repeats_to_fill_the_length_beside_a_looping_one(self):
         columns = [
-            ("out/burst", {"frame_count": 25, "frame_pattern": "frame_%06d.png"}),
-            ("out/fire", {"frame_count": 60, "frame_pattern": "frame_%06d.png"}),
+            ("out/burst", {"FrameCount": 25, "FramePattern": "frame_%06d.png"}),
+            ("out/fire", {"FrameCount": 60, "FramePattern": "frame_%06d.png"}),
         ]
         command = particle_preview.build_preview_command(preview_args(), columns, None, "out/preview.mp4")
         burst = command.index(os.path.join("out/burst", "frame_%06d.png"))
@@ -167,14 +167,14 @@ class FfmpegCommandTest(unittest.TestCase):
         self.assertEqual(command[-1], "out/preview.mp4")
 
     def test_reference_image_is_held_and_scaled_to_the_same_height(self):
-        columns = [("out/fire", {"frame_count": 60, "frame_pattern": "frame_%06d.png"})]
+        columns = [("out/fire", {"FrameCount": 60, "FramePattern": "frame_%06d.png"})]
         command = particle_preview.build_preview_command(preview_args(), columns, "ref/fire.png", "out/preview.mp4")
         self.assertEqual(command[command.index("ref/fire.png") - 5], "-loop")
         graph = command[command.index("-filter_complex") + 1]
         self.assertIn("[1:v]fps=30,scale=-2:720,setsar=1[c1]", graph)
 
     def test_reference_video_loops(self):
-        columns = [("out/fire", {"frame_count": 60, "frame_pattern": "frame_%06d.png"})]
+        columns = [("out/fire", {"FrameCount": 60, "FramePattern": "frame_%06d.png"})]
         command = particle_preview.build_preview_command(preview_args(), columns, "ref/fire.mp4", "out/preview.mp4")
         at = command.index("ref/fire.mp4")
         self.assertEqual(command[at - 3 : at], ["-stream_loop", "-1", "-i"])

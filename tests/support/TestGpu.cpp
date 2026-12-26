@@ -107,7 +107,7 @@ std::filesystem::path GetGoldenDirectory() {
 }
 
 void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine) {
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "None"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "None"}}));
 }
 
 render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer) {
@@ -164,11 +164,11 @@ double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1)
 
 bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
     const core::Json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
-    if (!GraphJson.Contains("scheduled_passes")) {
+    if (!GraphJson.Contains("ScheduledPasses")) {
         return false;
     }
-    for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
-        if (PassEntry.Contains("name") && *PassEntry["name"].AsString() == PassName) {
+    for (const auto& PassEntry : GraphJson["ScheduledPasses"].Elements()) {
+        if (PassEntry.Contains("Name") && *PassEntry["Name"].AsString() == PassName) {
             return true;
         }
     }

@@ -39,7 +39,7 @@ using namespace plana;
 void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {}) {
     core::Json Inputs = core::Json::MakeArray();
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-        Inputs.PushBack(core::Json{{"move_axis", {0.0f, 1.0f}}, {"look_delta", {LookDelta.x, LookDelta.y}}});
+        Inputs.PushBack(core::Json{{"MoveAxis", {0.0f, 1.0f}}, {"LookDelta", {LookDelta.x, LookDelta.y}}});
     }
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -47,7 +47,7 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {})
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim_step"},
-        {"params", {{"frames", Ticks}, {"inputs", std::move(Inputs)}}},
+        {"params", {{"Frames", Ticks}, {"Inputs", std::move(Inputs)}}},
     });
     REQUIRE(Response.Contains("result"));
 }

@@ -55,7 +55,7 @@ bool EditorSession::ImplState::ReadOpenEffect() {
     Effect.Root = runtime::Runtime::KeyParticleEffectByName(State->Root);
     Effect.HiddenEmitters = std::move(State->HiddenEmitters);
     Effect.Unsaved = State->Unsaved;
-    if (!Effect.SelectedEmitter.empty() && !Effect.Root["emitters"].Contains(Effect.SelectedEmitter)) {
+    if (!Effect.SelectedEmitter.empty() && !Effect.Root["Emitters"].Contains(Effect.SelectedEmitter)) {
         Effect.SelectedEmitter.clear();
     }
     return true;
@@ -94,7 +94,7 @@ void EditorSession::ImplState::UpdateEffectRows() {
 }
 
 void EditorSession::ImplState::PatchEffect(core::Json Patch) {
-    Editor.RunAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", std::move(Patch)}});
+    Editor.RunAsPerson("particle_patch", {{"Path", Effect.Path}, {"Patch", std::move(Patch)}});
 }
 
 void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
@@ -103,7 +103,7 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
             SaveSceneAndModifiedTuning();
             return;
         case FieldButton::Reset:
-            Editor.RunAsPerson("particle_reset", {{"path", Effect.Path}});
+            Editor.RunAsPerson("particle_reset", {{"Path", Effect.Path}});
             return;
         case FieldButton::Play:
             ShowOnlyEmitters(ListShownEmitters());
@@ -157,7 +157,7 @@ std::vector<DialogChoice> EditorSession::ImplState::ListEffectAdditions() {
 
 std::vector<std::string> EditorSession::ImplState::ListShownEmitters() const {
     std::vector<std::string> Shown;
-    for (const auto& [Name, Unused] : Effect.Root["emitters"].Members()) {
+    for (const auto& [Name, Unused] : Effect.Root["Emitters"].Members()) {
         if (!std::ranges::contains(Effect.HiddenEmitters, Name)) {
             Shown.push_back(Name);
         }
@@ -170,7 +170,7 @@ void EditorSession::ImplState::ShowOnlyEmitters(const std::vector<std::string>& 
         Editor.StatusBanner = Editor.Translate("editor.effect.one_emitter");
         return;
     }
-    Editor.RunAsPerson("particle_play", {{"path", Effect.Path}, {"only_emitters", Names}});
+    Editor.RunAsPerson("particle_play", {{"Path", Effect.Path}, {"OnlyEmitters", Names}});
 }
 
 void EditorSession::ImplState::ToggleEmitter(const std::string& Name) {

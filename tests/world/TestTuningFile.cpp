@@ -35,42 +35,38 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
             plana::world::ReplaceTuningFromFileJson(
                 Target,
                 Name,
-                Json{{"schema_version", 1}, {"values", {{"lod_half_rate_distance_m", 10.0}}}}
+                Json{{"SchemaVersion", 1}, {"Values", {{"LodHalfRateDistanceM", 10.0}}}}
             )
         );
         CHECK(Distance() == Approx(10.0f));
         CHECK_FALSE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json::MakeArray()));
-        CHECK_FALSE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 2}}));
+        CHECK_FALSE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"SchemaVersion", 2}}));
         CHECK_FALSE(
-            plana::world::ReplaceTuningFromFileJson(
-                Target,
-                Name,
-                Json{{"values", {{"lod_half_rate_distance_m", 10.0}}}}
-            )
+            plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"Values", {{"LodHalfRateDistanceM", 10.0}}}})
         );
         const plana::core::Result<void> Custom = plana::world::ReplaceTuningFromFileJson(
             Target,
             Name,
-            Json{{"schema_version", 1}, {"custom", Json::MakeObject()}}
+            Json{{"SchemaVersion", 1}, {"custom", Json::MakeObject()}}
         );
         REQUIRE_FALSE(Custom);
         CHECK(Custom.error().Message.find("custom") != std::string::npos);
         CHECK_FALSE(Target.PatchTuning(Name, Json::MakeArray()));
-        CHECK_FALSE(Target.PatchTuning(Name, Json{{"values", {{"lod_half_rate_distance_m", 12.0}}}}));
+        CHECK_FALSE(Target.PatchTuning(Name, Json{{"Values", {{"LodHalfRateDistanceM", 12.0}}}}));
         CHECK(Distance() == Approx(10.0f));
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 20.0}}));
+        REQUIRE(Target.PatchTuning(Name, Json{{"LodHalfRateDistanceM", 20.0}}));
         CHECK(Distance() == Approx(20.0f));
 
         plana::u64 Revision = Target.GetTuningRevision<AnimationTuningParams>();
-        CHECK_FALSE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 0.5}}));
+        CHECK_FALSE(Target.PatchTuning(Name, Json{{"LodHalfRateDistanceM", 0.5}}));
         CHECK(Target.GetTuningRevision<AnimationTuningParams>() == Revision);
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 30.0}}));
+        REQUIRE(Target.PatchTuning(Name, Json{{"LodHalfRateDistanceM", 30.0}}));
         CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
         Revision = Target.GetTuningRevision<AnimationTuningParams>();
-        REQUIRE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 1}}));
+        REQUIRE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"SchemaVersion", 1}}));
         CHECK(Distance() == Approx(28.0f));
         CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 50.0}}));
+        REQUIRE(Target.PatchTuning(Name, Json{{"LodHalfRateDistanceM", 50.0}}));
         Revision = Target.GetTuningRevision<AnimationTuningParams>();
         REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
         CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
@@ -79,22 +75,22 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         const auto CheckFile = [Domain](plana::f64 DistanceM) {
             return plana::world::CheckTuningFileJson(
                 *Domain,
-                Json{{"schema_version", 1}, {"values", {{"lod_half_rate_distance_m", DistanceM}}}}
+                Json{{"SchemaVersion", 1}, {"Values", {{"LodHalfRateDistanceM", DistanceM}}}}
             );
         };
         CHECK(CheckFile(10.0));
         CHECK(
             plana::test::FailureMessage(CheckFile(28.0)) ==
-            "'lod_half_rate_distance_m' repeats its default; a tuning file holds only changed values"
+            "'LodHalfRateDistanceM' repeats its default; a tuning file holds only changed values"
         );
 
         const plana::test::ScopedTemporaryDirectory Folder("tuning_files");
         plana::platform::VirtualFileSystem Vfs;
         Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 55.0}}));
+        REQUIRE(Target.PatchTuning(Name, Json{{"LodHalfRateDistanceM", 55.0}}));
         REQUIRE(plana::world::SaveTuningFile(Target, Name, Vfs, "engine://tuning/animation.json"));
         const std::string SavedText = plana::test::ValueOf(Vfs.ReadText("engine://tuning/animation.json"));
-        CHECK(plana::test::ValueOf(Json::Parse(SavedText))["values"] == Json{{"lod_half_rate_distance_m", 55.0}});
+        CHECK(plana::test::ValueOf(Json::Parse(SavedText))["Values"] == Json{{"LodHalfRateDistanceM", 55.0}});
         REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
         REQUIRE(plana::world::LoadTuningFile(Target, Name, Vfs, "engine://tuning/animation.json"));
         CHECK(Distance() == Approx(55.0f));
@@ -102,7 +98,7 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE_FALSE(Unmounted);
         CHECK(Unmounted.error().Code == plana::core::ErrorCode::Refused);
 
-        REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 60.0}}));
+        REQUIRE(Target.PatchTuning(Name, Json{{"LodHalfRateDistanceM", 60.0}}));
         Target.Clear();
         Target.RegisterTuning<AnimationTuningParams>();
         CHECK(Distance() == Approx(60.0f));
@@ -116,19 +112,19 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
 
         constexpr plana::core::SchemaUpgradeStep WrapDefaultActionsV1ToV2 =
             [](Json& Root) -> plana::core::Result<void> {
-            const Json* const Actions = Root.Find("actions");
+            const Json* const Actions = Root.Find("Actions");
             if (Actions == nullptr || !Actions->IsObject()) {
-                return plana::core::Fail(plana::core::ErrorCode::InvalidData, "actions: missing");
+                return plana::core::Fail(plana::core::ErrorCode::InvalidData, "Actions: missing");
             }
-            Root["values"] = Json{{"contexts", {{"Default", {{"actions", *Actions}}}}}};
-            Root.Erase("actions");
+            Root["Values"] = Json{{"Contexts", {{"Default", {{"Actions", *Actions}}}}}};
+            Root.Erase("Actions");
             return {};
         };
         constexpr std::array<plana::core::SchemaUpgradeStep, 1> Steps = {WrapDefaultActionsV1ToV2};
 
         const Json OldBindingsFile{
-            {"schema_version", 1},
-            {"actions", {{"flashlight", Json::MakeArray({"KeyF"})}}},
+            {"SchemaVersion", 1},
+            {"Actions", {{"flashlight", Json::MakeArray({"KeyF"})}}},
         };
         REQUIRE(
             plana::world::ReplaceTuningFromFileJson(

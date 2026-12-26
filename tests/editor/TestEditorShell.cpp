@@ -204,7 +204,7 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     CHECK(Probe.Reads == 1u);
-    REQUIRE(World.PatchTuning(PanelProbeParams::TuningName, core::Json{{"amount", 7}}));
+    REQUIRE(World.PatchTuning(PanelProbeParams::TuningName, core::Json{{"Amount", 7}}));
     Probe.Reads = 0;
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     CHECK(Probe.Amount == 7);
@@ -399,19 +399,19 @@ TEST_CASE("plana::editor Timeline tab plays and scrubs a cutscene before play", 
     std::filesystem::create_directories(GameRoot.Path / "scenes");
     std::filesystem::create_directories(GameRoot.Path / "sequences");
     std::ofstream(GameRoot.Path / "scenes/cutscene.scene.json")
-        << R"({"schema_version": 5, "scene_name": "cutscene", "entities": [
-            {"name": "ShotCamera", "components": {
-                "Transform": {"position": [9.0, 9.0, 9.0]},
-                "Camera": {"is_active": false, "order": 1}, "Projection": {"fov_y_deg": 45.0}}},
-            {"name": "Cutscene", "components": {
+        << R"({"SchemaVersion": 5, "SceneName": "cutscene", "Entities": [
+            {"Name": "ShotCamera", "Components": {
+                "Transform": {"Position": [9.0, 9.0, 9.0]},
+                "Camera": {"IsActive": false, "Order": 1}, "Projection": {"FovYDeg": 45.0}}},
+            {"Name": "Cutscene", "Components": {
                 "Transform": {},
                 "SequencePlayer": {
-                    "sequence": "game://sequences/cutscene.sequence.json",
-                    "bindings": {"Camera": "ShotCamera"}}}}]})";
+                    "Sequence": "game://sequences/cutscene.sequence.json",
+                    "Bindings": {"Camera": "ShotCamera"}}}}]})";
     std::ofstream(GameRoot.Path / "sequences/cutscene.sequence.json")
-        << R"({"schema_version": 1, "tracks": [{"name": "Camera", "type": "Camera", "keys": [
-            {"time_sec": 0.0, "position": [0, 0, 0], "fov_y_deg": 20},
-            {"time_sec": 2.0, "position": [2, 0, 0], "fov_y_deg": 60}]}]})";
+        << R"({"SchemaVersion": 1, "Tracks": [{"Name": "Camera", "Type": "Camera", "Keys": [
+            {"TimeSec": 0.0, "Position": [0, 0, 0], "FovYDeg": 20},
+            {"TimeSec": 2.0, "Position": [2, 0, 0], "FovYDeg": 60}]}]})";
     ShellTestEditor Test(GameRoot.Path.generic_string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -601,7 +601,7 @@ TEST_CASE("plana::editor panels are in the picture an agent takes", "[editor][sh
     const auto Capture = [&](const std::string& Name) {
         REQUIRE(Test.Commands.Invoke(
             "render_capture",
-            core::Json{{"path", "capture/" + Name}},
+            core::Json{{"Path", "capture/" + Name}},
             agent::EditSource::Agent("test")
         ));
         return test::ValueOf(render::LoadPng(Captures.Path / Name));
@@ -670,9 +670,9 @@ TEST_CASE("plana::editor toolbar captures the viewport and records it until the 
         REQUIRE(Test.Engine.StepFrames(1) == 1);
     }
     const core::Json Recorded = test::ValueOf(Recorder.GetResult());
-    CHECK(test::ValueOf(Recorded["frames"].AsU64()) >= 5u);
+    CHECK(test::ValueOf(Recorded["Frames"].AsU64()) >= 5u);
     CHECK(FindCaptures("lookdev_day_", ".png").size() == 1u);
-    CHECK(FindCaptures("lookdev_day_", ".mp4").size() == (Recorded.Contains("video_path") ? 1u : 0u));
+    CHECK(FindCaptures("lookdev_day_", ".mp4").size() == (Recorded.Contains("VideoPath") ? 1u : 0u));
 }
 
 TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", "[editor][shell]") {
@@ -1100,7 +1100,7 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
         return World.Get<world::ExposureComponent>(Probe).Ev100;
     };
     const agent::EditSource Agent = agent::EditSource::Agent("test");
-    const core::Json Rename{{"uuid", World.GetUuid(Probe).ToString()}, {"set_name", "taken"}};
+    const core::Json Rename{{"Uuid", World.GetUuid(Probe).ToString()}, {"SetName", "taken"}};
 
     Test.Pointer(OnSlider(0.5f), true, true);
     const f32 Pressed = Ev100();
@@ -1283,9 +1283,9 @@ TEST_CASE("plana::editor input key lists read and write as words", "[editor]") {
         CHECK(editor::ReadKeyListText(editor::KeyText(Key)) == core::Json::MakeArray({core::EnumName(Key)}));
     }
 
-    const core::Json Live{{"xbox", core::Json::MakeArray({core::Json{{"key", "F1"}}, core::Json{{"key", "F2"}}})}};
-    const core::Json Patch = editor::MakeTuningPatch(Live, {"xbox", "1", "key"}, core::Json("F3"));
-    CHECK(Patch == core::Json{{"xbox", core::Json::MakeArray({core::Json{{"key", "F1"}}, core::Json{{"key", "F3"}}})}});
+    const core::Json Live{{"xbox", core::Json::MakeArray({core::Json{{"Key", "F1"}}, core::Json{{"Key", "F2"}}})}};
+    const core::Json Patch = editor::MakeTuningPatch(Live, {"xbox", "1", "Key"}, core::Json("F3"));
+    CHECK(Patch == core::Json{{"xbox", core::Json::MakeArray({core::Json{{"Key", "F1"}}, core::Json{{"Key", "F3"}}})}});
 }
 
 TEST_CASE("plana::editor input key edits replace one device's keys", "[editor]") {
@@ -1433,8 +1433,8 @@ TEST_CASE("plana::editor Load Scene dialog picks a scene by its tile or path", "
     std::filesystem::create_directories(GameRoot.Path / "scenes");
     std::filesystem::create_directories(GameRoot.Path / "levels");
     const std::string EmptyScene = core::ToCanonicalJsonText({
-        {"schema_version", 5},
-        {"entities", core::Json::MakeArray()},
+        {"SchemaVersion", 5},
+        {"Entities", core::Json::MakeArray()},
     });
     for (const std::string_view Name : {"a", "b", "c", "d", "e"}) {
         std::ofstream(GameRoot.Path / "scenes" / std::format("yard_{}.scene.json", Name)) << EmptyScene;
@@ -1703,9 +1703,9 @@ TEST_CASE("plana::editor Details shows a character's humanoid bones and picks an
     }
     Test.Engine.ClearWorldScene("empty");
     const std::filesystem::path Source = test::GetContentDirectory() / "models/ual_mannequin/ual_mannequin.glb";
-    const core::Json Import{{"source_path", Source.string()}, {"target", "game://models/dummy"}};
+    const core::Json Import{{"SourcePath", Source.string()}, {"Target", "game://models/dummy"}};
     REQUIRE(Test.Commands.Invoke("asset_import", Import, agent::EditSource::Human()));
-    const core::Json Prefab{{"prefab", "game://prefabs/dummy.prefab.json"}};
+    const core::Json Prefab{{"Prefab", "game://prefabs/dummy.prefab.json"}};
     REQUIRE(Test.Commands.Invoke("prefab_spawn", Prefab, agent::EditSource::Human()));
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     const world::World& World = Test.Engine.GetWorld();
@@ -1738,7 +1738,7 @@ TEST_CASE("plana::editor Details shows a character's humanoid bones and picks an
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
     const core::Json File = test::ValueOf(Test.Engine.GetVfs().ReadJson("game://models/dummy.glb.cook.json"));
-    CHECK(File["humanoid_bones"] == core::Json{{"leftToes", "ball_leaf_l"}});
+    CHECK(File["HumanoidBones"] == core::Json{{"leftToes", "ball_leaf_l"}});
 }
 #endif
 

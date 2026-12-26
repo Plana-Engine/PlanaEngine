@@ -175,7 +175,7 @@ TEST_CASE("Only what a person's command wrote counts as the person's file", "[ag
     Yard Game;
     REQUIRE(Game.Open());
     agent::EditorCommandRegistry& Commands = Game.GetCommands();
-    const core::Json Move{{"uuid", Yard::PostUuid}, {"components", {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}};
+    const core::Json Move{{"Uuid", Yard::PostUuid}, {"Components", {{"Transform", {{"Position", {1.0, 0.0, 0.0}}}}}}};
     Game.Do("entity_patch", Move);
     REQUIRE(Commands.TakeFilesWrittenByPerson().empty());
     REQUIRE(Commands.Invoke("scene_save", core::Json::MakeObject(), agent::EditSource::Agent("chat")));

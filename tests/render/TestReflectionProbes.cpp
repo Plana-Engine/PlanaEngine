@@ -320,7 +320,7 @@ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between
     CHECK(Capture() == Default);
 
     const auto FirstSplit = [&]() {
-        return test::ValueOf(TargetRenderer.Inspect()["csm_split_distances_m"][0].AsF32());
+        return test::ValueOf(TargetRenderer.Inspect()["CsmSplitDistancesM"][0].AsF32());
     };
     Scene.Environment.ShadowCascadeSplitBlend = 0.0f;
     RenderFrames(Scene);

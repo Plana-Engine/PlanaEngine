@@ -1,208 +1,208 @@
 {
-  "schema_version": 5,
-  "screen": "bench_part",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "bench_part",
+  "Entities": [
     {
-      "name": "bench_part",
-      "components": {
+      "Name": "bench_part",
+      "Components": {
         "Button": {
-          "style": "bench_row"
+          "Style": "bench_row"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "16px",
-          "height": "64px",
-          "padding_left": "20px",
-          "padding_right": "20px",
-          "row_gap": "16px",
-          "width": "560px"
+          "AlignItems": "Center",
+          "ColumnGap": "16px",
+          "Height": "64px",
+          "Padding.Left": "20px",
+          "Padding.Right": "20px",
+          "RowGap": "16px",
+          "Width": "560px"
         },
         "Panel": {
-          "style": "bench_clear"
+          "Style": "bench_clear"
         },
         "UiAction": {
-          "name": "ui_showcase.select_part"
+          "Name": "ui_showcase.select_part"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "chosen",
-      "components": {
+      "Name": "chosen",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "bench_part"
+          "Parent": "bench_part"
         },
         "Node": {
-          "height": "64px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "560px"
+          "Height": "64px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "560px"
         },
         "Panel": {
-          "style": "bench_glow"
+          "Style": "bench_glow"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "mark",
-      "components": {
+      "Name": "mark",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "bench_part"
+          "Parent": "bench_part"
         },
         "Node": {
-          "height": "44px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "10px",
-          "width": "3px"
+          "Height": "44px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "10px",
+          "Width": "3px"
         },
         "Panel": {
-          "style": "bench_gold"
+          "Style": "bench_gold"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "bench_part"
+          "Parent": "bench_part"
         },
         "Node": {
-          "flex_grow_factor": 1.0
+          "FlexGrowFactor": 1.0
         },
         "Text": {
-          "key": "bench.wick"
+          "Key": "bench.wick"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "built",
-      "components": {
+      "Name": "built",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "bench_part"
+          "Parent": "bench_part"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/check.png"
+          "Image": "game://ui/ui_showcase/icons/check.png"
         },
         "Node": {
-          "height": "30px",
-          "width": "30px"
+          "Height": "30px",
+          "Width": "30px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.built",
-              "to": "Visibility.value"
+              "From": "item.Built",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "price",
-      "components": {
+      "Name": "price",
+      "Components": {
         "ChildOf": {
-          "parent": "bench_part"
+          "Parent": "bench_part"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "8px",
-          "row_gap": "8px"
+          "AlignItems": "Center",
+          "ColumnGap": "8px",
+          "RowGap": "8px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.for_sale",
-              "to": "Node.display"
+              "From": "item.ForSale",
+              "To": "Node.Display"
             }
           ]
         }
       }
     },
     {
-      "name": "price_icon",
-      "components": {
+      "Name": "price_icon",
+      "Components": {
         "ChildOf": {
-          "parent": "price"
+          "Parent": "price"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/scrap.png"
+          "Image": "game://ui/ui_showcase/icons/scrap.png"
         },
         "Node": {
-          "height": "24px",
-          "width": "24px"
+          "Height": "24px",
+          "Width": "24px"
         },
         "UiOpacity": {
-          "value": 0.7
+          "Value": 0.7
         }
       }
     },
     {
-      "name": "price_text",
-      "components": {
+      "Name": "price_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "price"
+          "Parent": "price"
         },
         "Text": {
-          "key": "bench_part.price_text",
-          "style": "bench_cost",
-          "args": {
+          "Key": "bench_part.price_text",
+          "Style": "bench_cost",
+          "Args": {
             "cost": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.cost",
-              "to": "Text.args.cost"
+              "From": "item.Cost",
+              "To": "Text.Args.cost"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "built": false,
-    "cost": "30",
-    "current": true,
-    "for_sale": true,
-    "name_key": "bench.wick"
+  "PreviewItem": {
+    "Built": false,
+    "Cost": "30",
+    "Current": true,
+    "ForSale": true,
+    "NameKey": "bench.wick"
   }
 }

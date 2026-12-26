@@ -81,7 +81,7 @@ TEST_CASE("plana::editor Content Browser shows added, changed and deleted files 
         CHECK(WaitForTiles({"game://particles/fire.particle.json"}));
 
         // The picture of what the file holds next is there already, so the change shows it.
-        constexpr std::string_view Changed = R"({"emitters": []})";
+        constexpr std::string_view Changed = R"({"Emitters": []})";
         const std::string Fire = "game://particles/fire.particle.json";
         const std::string Picture = std::format(
             "fire-{:08x}-{:016x}.png",

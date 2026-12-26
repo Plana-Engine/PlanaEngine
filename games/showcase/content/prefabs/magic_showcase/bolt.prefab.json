@@ -1,37 +1,37 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "bolt",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "bolt",
+  "Entities": [
     {
-      "name": "Bolt",
-      "components": {
+      "Name": "Bolt",
+      "Components": {
         "Transform": {},
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/bolt.particle.json"
+          "EffectPath": "game://particles/magic_showcase/bolt.particle.json"
         }
       }
     },
     {
-      "name": "BoltLight",
-      "components": {
+      "Name": "BoltLight",
+      "Components": {
         "ChildOf": {
-          "parent": "Bolt"
+          "Parent": "Bolt"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.18
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0.18
         },
         "PointLight": {
-          "cast_shadows": true,
-          "color": [0.4, 0.6, 1],
-          "intensity_lm": 340000.0,
-          "range_m": 19,
-          "volumetric_scale": 0.0
+          "CastShadows": true,
+          "Color": [0.4, 0.6, 1],
+          "IntensityLm": 340000.0,
+          "RangeM": 19,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [0, 1.4, 1.0]
+          "Position": [0, 1.4, 1.0]
         }
       }
     }

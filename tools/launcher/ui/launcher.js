@@ -5,7 +5,7 @@
 
 const host = window.chrome.webview;
 const byId = (id) => document.getElementById(id);
-const send = (action, details = {}) => host.postMessage({ action, ...details });
+const send = (action, details = {}) => host.postMessage({ Action: action, ...details });
 
 const BUSY_PHASES = ["Checking", "Downloading", "Installing", "Verifying", "Removing", "Uninstalling"];
 
@@ -76,11 +76,11 @@ function setText(id, text) {
 }
 
 function getSelectedProduct() {
-  return state.products.find((product) => product.name === selectedName) ?? state.products[0];
+  return state.Products.find((product) => product.Name === selectedName) ?? state.Products[0];
 }
 
 function getPictureName(product) {
-  return PICTURED.includes(product?.name) ? product.name : "editor";
+  return PICTURED.includes(product?.Name) ? product.Name : "editor";
 }
 
 function showPicture(name) {
@@ -105,25 +105,25 @@ function showPicture(name) {
 }
 
 function isInstalled(product) {
-  return product?.is_installed || state.phase === "NotInstalled";
+  return product?.IsInstalled || state.Phase === "NotInstalled";
 }
 
 function drawProducts() {
-  const names = state.products.map((product) => product.name).join();
+  const names = state.Products.map((product) => product.Name).join();
   const list = byId("products");
   if (list.dataset.names !== names) {
     list.dataset.names = names;
     list.replaceChildren(
       ...state.products.map((product) => {
         const button = document.createElement("button");
-        button.title = product.display_name;
-        button.setAttribute("aria-label", product.display_name);
+        button.title = product.DisplayName;
+        button.setAttribute("aria-label", product.DisplayName);
         const icon = document.createElement("img");
         icon.src = `${getPictureName(product)}_icon.webp`;
         icon.alt = "";
         button.append(icon);
         button.addEventListener("click", () => {
-          selectedName = product.name;
+          selectedName = product.Name;
           draw();
         });
         return button;
@@ -132,20 +132,20 @@ function drawProducts() {
   }
   const selected = getSelectedProduct();
   [...list.children].forEach((button, index) => {
-    const product = state.products[index];
+    const product = state.Products[index];
     button.setAttribute("aria-pressed", String(product === selected));
     button.classList.toggle("absent", !isInstalled(product));
   });
-  setText("product-title", selected?.display_name ?? "");
+  setText("product-title", selected?.DisplayName ?? "");
   setText("product-description", selected?.description ?? "");
   showPicture(getPictureName(selected));
 }
 
 function drawNews() {
-  byId("news").hidden = !state.title && !state.notes?.length;
-  setText("news-title", state.title || "새 소식");
-  setText("news-date", state.release_date ?? "");
-  const notes = state.notes ?? [];
+  byId("news").hidden = !state.Title && !state.Notes?.length;
+  setText("news-title", state.Title || "새 소식");
+  setText("news-date", state.ReleaseDate ?? "");
+  const notes = state.Notes ?? [];
   const list = byId("news-notes");
   if (list.dataset.notes !== JSON.stringify(notes)) {
     list.dataset.notes = JSON.stringify(notes);
@@ -160,79 +160,79 @@ function drawNews() {
 }
 
 function drawFolder() {
-  setText("install-folder", state.install_folder);
-  setText("needed-space", state.update_disk_bytes ? formatBytes(state.update_disk_bytes) : "확인하는 중");
-  setText("free-space", formatBytes(state.free_bytes));
-  byId("folder-button").disabled = BUSY_PHASES.includes(state.phase);
+  setText("install-folder", state.InstallFolder);
+  setText("needed-space", state.UpdateDiskBytes ? formatBytes(state.UpdateDiskBytes) : "확인하는 중");
+  setText("free-space", formatBytes(state.FreeBytes));
+  byId("folder-button").disabled = BUSY_PHASES.includes(state.Phase);
 }
 
 function drawProgress(isWorking) {
   byId("progress").hidden = !isWorking;
-  const isDownload = state.phase === "Downloading" && state.download_bytes > 0;
-  const fraction = isDownload ? Math.min(1, state.downloaded_bytes / state.download_bytes) : 0;
+  const isDownload = state.Phase === "Downloading" && state.DownloadBytes > 0;
+  const fraction = isDownload ? Math.min(1, state.DownloadedBytes / state.DownloadBytes) : 0;
   document.querySelector(".bar").classList.toggle("unknown", !isDownload);
   byId("progress-bar").style.width = isDownload ? `${fraction * 100}%` : "";
-  setText("progress-name", PHASE_NAMES[state.phase] ?? "");
+  setText("progress-name", PHASE_NAMES[state.Phase] ?? "");
   setText("progress-percent", isDownload ? `${Math.floor(fraction * 100)}%` : "");
   setText(
     "progress-bytes",
-    isDownload ? `${formatBytes(state.downloaded_bytes)} / ${formatBytes(state.download_bytes)}` : "잠시만 기다려 주세요",
+    isDownload ? `${formatBytes(state.DownloadedBytes)} / ${formatBytes(state.DownloadBytes)}` : "잠시만 기다려 주세요",
   );
-  setText("progress-speed", isDownload && state.bytes_per_second > 0 ? `${formatBytes(state.bytes_per_second)}/s` : "");
+  setText("progress-speed", isDownload && state.BytesPerSecond > 0 ? `${formatBytes(state.BytesPerSecond)}/s` : "");
 }
 
 function getMessage() {
-  if (state.start_error) {
-    return { text: `시작하지 못했습니다: ${state.start_error}`, isFailure: true };
+  if (state.StartError) {
+    return { text: `시작하지 못했습니다: ${state.StartError}`, isFailure: true };
   }
-  if (state.error_code && !state.is_offline) {
-    return { text: FAILURES[state.error_code] ?? `문제가 생겼습니다: ${state.error_message}`, isFailure: true };
+  if (state.ErrorCode && !state.IsOffline) {
+    return { text: FAILURES[state.ErrorCode] ?? `문제가 생겼습니다: ${state.ErrorMessage}`, isFailure: true };
   }
-  if (state.is_offline && state.phase === "Ready") {
+  if (state.IsOffline && state.Phase === "Ready") {
     return { text: "서버에 연결하지 못해 설치된 버전으로 시작합니다.", isFailure: false };
   }
-  if (state.is_offline) {
+  if (state.IsOffline) {
     return { text: FAILURES.NotFound, isFailure: true };
   }
   const product = getSelectedProduct();
-  if (["Ready", "UpdateAvailable"].includes(state.phase) && !isInstalled(product)) {
-    if (product.disk_bytes > state.free_bytes) {
-      return { text: `디스크에 ${formatBytes(product.disk_bytes)}가 비어 있어야 받을 수 있습니다.`, isFailure: true };
+  if (["Ready", "UpdateAvailable"].includes(state.Phase) && !isInstalled(product)) {
+    if (product.DiskBytes > state.FreeBytes) {
+      return { text: `디스크에 ${formatBytes(product.DiskBytes)}가 비어 있어야 받을 수 있습니다.`, isFailure: true };
     }
-    const update = state.phase === "UpdateAvailable" ? ` 새 버전 ${state.latest_version}도 함께 받습니다.` : "";
-    const sizes = `받을 크기 ${formatBytes(product.download_bytes)}, 필요한 공간 ${formatBytes(product.disk_bytes)}.`;
+    const update = state.Phase === "UpdateAvailable" ? ` 새 버전 ${state.LatestVersion}도 함께 받습니다.` : "";
+    const sizes = `받을 크기 ${formatBytes(product.DownloadBytes)}, 필요한 공간 ${formatBytes(product.DiskBytes)}.`;
     return { text: `${sizes}${update}`, isFailure: false };
   }
-  if (state.phase === "UpdateAvailable") {
-    const size = state.update_download_bytes ? ` (${formatBytes(state.update_download_bytes)})` : "";
-    return { text: `새 버전 ${state.latest_version}${size}`, isFailure: false };
+  if (state.Phase === "UpdateAvailable") {
+    const size = state.UpdateDownloadBytes ? ` (${formatBytes(state.UpdateDownloadBytes)})` : "";
+    return { text: `새 버전 ${state.LatestVersion}${size}`, isFailure: false };
   }
-  if (state.phase === "NotInstalled" && state.mode === "launcher") {
+  if (state.Phase === "NotInstalled" && state.Mode === "launcher") {
     return { text: "설치가 끝나지 않았습니다. 받은 곳부터 이어서 받습니다.", isFailure: false };
   }
-  if (state.phase === "Ready" && state.kept_change_count > 0) {
-    return { text: `직접 고친 파일 ${state.kept_change_count}개를 따로 보관했습니다.`, isFailure: false };
+  if (state.Phase === "Ready" && state.KeptChangeCount > 0) {
+    return { text: `직접 고친 파일 ${state.KeptChangeCount}개를 따로 보관했습니다.`, isFailure: false };
   }
   return { text: "", isFailure: false };
 }
 
 // What the big button says and does, or null while nothing can be pressed.
 function getMainButton() {
-  if (state.mode === "uninstall") {
-    return state.phase === "Uninstalled"
+  if (state.Mode === "uninstall") {
+    return state.Phase === "Uninstalled"
       ? { label: "닫기", run: () => send("close") }
       : { label: "제거", run: () => send("uninstall") };
   }
   const product = getSelectedProduct();
-  if (["Ready", "UpdateAvailable"].includes(state.phase) && !isInstalled(product)) {
-    const hasSpace = product.disk_bytes <= state.free_bytes;
-    return { label: "받기", run: hasSpace ? () => send("get", { product: product.name }) : null };
+  if (["Ready", "UpdateAvailable"].includes(state.Phase) && !isInstalled(product)) {
+    const hasSpace = product.DiskBytes <= state.FreeBytes;
+    return { label: "받기", run: hasSpace ? () => send("get", { Product: product.Name }) : null };
   }
-  switch (state.phase) {
+  switch (state.Phase) {
     case "Checking":
       return { label: "확인하는 중", run: null };
     case "NotInstalled":
-      return state.mode === "install"
+      return state.Mode === "install"
         ? { label: "설치", run: () => send("install") }
         : { label: "이어서 설치", run: () => send("update") };
     case "UpdateAvailable":
@@ -242,20 +242,20 @@ function getMainButton() {
     case "Uninstalled":
       return { label: "닫기", run: () => send("close") };
     case "Ready":
-      if (state.is_engine_running) {
+      if (state.IsEngineRunning) {
         return { label: "실행 중", run: null };
       }
-      return product?.is_game
-        ? { label: "플레이", run: () => send("start", { product: product.name }) }
-        : { label: "에디터 열기", run: () => send("edit", { product: product?.name }) };
+      return product?.IsGame
+        ? { label: "플레이", run: () => send("start", { Product: product.Name }) }
+        : { label: "에디터 열기", run: () => send("edit", { Product: product?.Name }) };
     default:
       return null;
   }
 }
 
 function drawGraphics() {
-  byId("graphics").hidden = !state.is_graphics_unsupported || state.mode === "uninstall";
-  const adapter = state.graphics_adapter ? `(${state.graphics_adapter})` : "";
+  byId("graphics").hidden = !state.IsGraphicsUnsupported || state.Mode === "uninstall";
+  const adapter = state.GraphicsAdapter ? `(${state.GraphicsAdapter})` : "";
   setText(
     "graphics-text",
     `지금 그래픽 드라이버${adapter}로는 엔진을 실행할 수 없습니다. 드라이버를 업데이트하고 런처를 다시 켜 주세요. 그래도 같으면 그래픽카드가 Vulkan 1.3을 지원하지 않는 것입니다.`,
@@ -263,7 +263,7 @@ function drawGraphics() {
 }
 
 function drawAction() {
-  const isWorking = state.phase in PHASE_NAMES;
+  const isWorking = state.Phase in PHASE_NAMES;
   drawProgress(isWorking);
   const message = isWorking ? { text: "", isFailure: false } : getMessage();
   setText("message", message.text);
@@ -277,32 +277,32 @@ function drawAction() {
 }
 
 function drawMenu() {
-  const isBusy = BUSY_PHASES.includes(state.phase);
+  const isBusy = BUSY_PHASES.includes(state.Phase);
   const product = getSelectedProduct();
-  byId("edit-button").hidden = !product?.is_game || !isInstalled(product);
-  byId("remove-button").hidden = !product?.is_removable;
-  byId("edit-button").disabled = state.phase !== "Ready" || state.is_engine_running;
+  byId("edit-button").hidden = !product?.IsGame || !isInstalled(product);
+  byId("remove-button").hidden = !product?.IsRemovable;
+  byId("edit-button").disabled = state.Phase !== "Ready" || state.IsEngineRunning;
   for (const button of document.querySelectorAll('#menu [data-action="check"], #menu [data-confirm]')) {
-    button.disabled = isBusy || state.is_engine_running;
+    button.disabled = isBusy || state.IsEngineRunning;
   }
-  byId("kept-button").hidden = state.kept_change_count === 0;
-  setText("version", state.installed_version ? `버전 ${state.installed_version}` : "아직 설치되지 않음");
+  byId("kept-button").hidden = state.KeptChangeCount === 0;
+  setText("version", state.InstalledVersion ? `버전 ${state.InstalledVersion}` : "아직 설치되지 않음");
 }
 
 function drawUninstall() {
-  const isDone = state.phase === "Uninstalled";
+  const isDone = state.Phase === "Uninstalled";
   setText("uninstall-title", isDone ? "제거했습니다" : "프라나 엔진 제거");
   const kept =
-    state.kept_change_count > 0 ? ` 직접 고친 파일 ${state.kept_change_count}개는 설치 폴더에 남겨 두었습니다.` : "";
+    state.KeptChangeCount > 0 ? ` 직접 고친 파일 ${state.KeptChangeCount}개는 설치 폴더에 남겨 두었습니다.` : "";
   setText("uninstall-text", isDone ? `그동안 사용해 주셔서 감사합니다.${kept}` : QUESTIONS.uninstall.text);
 }
 
 function draw() {
   // Removing the engine from the menu ends on the same screen as removing it from Windows' settings.
-  if (state.phase === "Uninstalling" || state.phase === "Uninstalled") {
-    state.mode = "uninstall";
+  if (state.Phase === "Uninstalling" || state.Phase === "Uninstalled") {
+    state.Mode = "uninstall";
   }
-  document.body.dataset.mode = state.mode;
+  document.body.dataset.mode = state.Mode;
   drawProducts();
   drawNews();
   drawFolder();
@@ -324,7 +324,7 @@ function ask(action) {
   setText("confirm-accept", question.accept);
   byId("confirm-accept").onclick = () => {
     byId("confirm").close();
-    send(action, { product: getSelectedProduct()?.name });
+    send(action, { Product: getSelectedProduct()?.Name });
   };
   byId("confirm").showModal();
 }
@@ -342,7 +342,7 @@ byId("menu-button").addEventListener("click", (event) => {
 byId("menu").addEventListener("click", (event) => {
   const { action, confirm } = event.target.dataset;
   if (action) {
-    send(action, { product: getSelectedProduct()?.name });
+    send(action, { Product: getSelectedProduct()?.Name });
   } else if (confirm) {
     ask(confirm);
   }

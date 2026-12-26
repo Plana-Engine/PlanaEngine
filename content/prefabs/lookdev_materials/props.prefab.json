@@ -1,76 +1,76 @@
 {
-  "schema_version": 5,
-  "scene_name": "props",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "props",
+  "Entities": [
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "SideWallLeft",
-      "components": {
+      "Name": "SideWallLeft",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "tint_color": [0.55, 0.5, 0.45, 1.0]
+          "TintColor": [0.55, 0.5, 0.45, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [-2.05, 1.2, 0.0],
-          "scale": [0.1, 2.4, 3.0]
+          "Position": [-2.05, 1.2, 0.0],
+          "Scale": [0.1, 2.4, 3.0]
         }
       }
     },
     {
-      "name": "SideWallRight",
-      "components": {
+      "Name": "SideWallRight",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "tint_color": [0.25, 0.3, 0.38, 1.0]
+          "TintColor": [0.25, 0.3, 0.38, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [2.05, 1.2, 0.0],
-          "scale": [0.1, 2.4, 3.0]
+          "Position": [2.05, 1.2, 0.0],
+          "Scale": [0.1, 2.4, 3.0]
         }
       }
     },
     {
-      "name": "Ground",
-      "components": {
+      "Name": "Ground",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "tint_color": [0.18, 0.18, 0.18, 1.0]
+          "TintColor": [0.18, 0.18, 0.18, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         },
         "Transform": {
-          "position": [0.0, -0.052, 0.0],
-          "scale": [24.0, 1.0, 24.0]
+          "Position": [0.0, -0.052, 0.0],
+          "Scale": [24.0, 1.0, 24.0]
         }
       }
     },
     {
-      "name": "MaterialKit",
-      "components": {
+      "Name": "MaterialKit",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/pbr_material_kit/pbr_material_kit.gltf"
+          "MeshAssetPath": "engine://models/pbr_material_kit/pbr_material_kit.gltf"
         }
       }
     }

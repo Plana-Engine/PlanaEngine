@@ -195,13 +195,13 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
     const core::Json Live = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Editable);
     core::JsonObjectReader LiveReader(Live, "entity", core::JsonObjectReader::UnknownKeys::Allow);
     core::Json LiveComponents = core::Json::MakeObject();
-    LiveReader.Read("components", LiveComponents);
+    LiveReader.Read("Components", LiveComponents);
     if (LiveComponents.IsObject()) {
         for (const auto& [Component, Values] : LiveComponents.Members()) {
-            if (!Whole["components"].Contains(Component)) {
+            if (!Whole["Components"].Contains(Component)) {
                 continue;
             }
-            core::Json& Target = Whole["components"][Component];
+            core::Json& Target = Whole["Components"][Component];
             for (const auto& [Field, Value] : Values.Members()) {
                 Target[Field] = Value;
             }
@@ -289,7 +289,7 @@ std::vector<UndoChange> UndoStep::ListEntityChanges(
     const auto* const Name = Alive ? SourceWorld.TryGet<world::NameComponent>(Entity) : nullptr;
     std::string Target = Name != nullptr && !Name->Name.empty() ? Name->Name : Before.Id.ToString();
     if (!Alive && !Before.Destroyed.IsNull()) {
-        Target = Before.Destroyed.StringOr("name", Target);
+        Target = Before.Destroyed.StringOr("Name", Target);
     }
     if (!Before.Existed) {
         return {{.Target = Target, .What = "spawned", .Before = "-", .Now = Alive ? "exists" : "gone"}};
@@ -300,7 +300,7 @@ std::vector<UndoChange> UndoStep::ListEntityChanges(
     std::vector<UndoChange> Changes;
     if (Before.Name.has_value()) {
         Changes.push_back(
-            {.Target = Target, .What = "name", .Before = *Before.Name, .Now = Name != nullptr ? Name->Name : "-"}
+            {.Target = Target, .What = "Name", .Before = *Before.Name, .Now = Name != nullptr ? Name->Name : "-"}
         );
     }
     for (const auto& [Component, Values] : Before.Components) {
@@ -473,8 +473,8 @@ void UndoStep::SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore
     core::JsonObjectReader DestroyedReader(Before.Destroyed, "entity", core::JsonObjectReader::UnknownKeys::Allow);
     std::string Name;
     core::Json Components;
-    DestroyedReader.Read("name", Name);
-    DestroyedReader.Read("components", Components);
+    DestroyedReader.Read("Name", Name);
+    DestroyedReader.Read("Components", Components);
     const world::EntityId Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
     if (!Entity.IsValid()) {
         Result.Problems.push_back(

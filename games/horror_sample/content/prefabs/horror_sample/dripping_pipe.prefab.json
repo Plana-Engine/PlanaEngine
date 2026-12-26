@@ -1,17 +1,17 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "dripping_pipe",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "dripping_pipe",
+  "Entities": [
     {
-      "name": "DrippingPipe",
-      "components": {
+      "Name": "DrippingPipe",
+      "Components": {
         "Transform": {},
         "AmbientSound": {
-          "cue": "game://audio/drip.soundcue.json",
-          "looping": false,
-          "max_interval_sec": 7.0,
-          "min_interval_sec": 2.0
+          "Cue": "game://audio/drip.soundcue.json",
+          "Looping": false,
+          "MaxIntervalSec": 7.0,
+          "MinIntervalSec": 2.0
         }
       }
     }

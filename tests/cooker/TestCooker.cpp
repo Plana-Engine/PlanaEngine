@@ -450,7 +450,7 @@ TEST_CASE("Files that differ only in their extension cook side by side, each wit
     const std::filesystem::path Content = plana::test::GetContentDirectory();
     std::filesystem::copy_file(Content / "particles/textures/leaf.png", Temporary.Path / "hero.png");
     std::filesystem::copy_file(Content / "models/ual_mannequin/ual_mannequin.glb", Temporary.Path / "hero.glb");
-    std::ofstream(Temporary.Path / "hero.png.cook.json") << R"({"unrelated_channels": true})";
+    std::ofstream(Temporary.Path / "hero.png.cook.json") << R"({"UnrelatedChannels": true})";
 
     const std::string Cooked = (Temporary.Path / "cooked").string();
     REQUIRE(
@@ -472,9 +472,9 @@ TEST_CASE("Files that differ only in their extension cook side by side, each wit
         )
     );
     const plana::core::Json Manifest = plana::test::ReadJsonFile(Temporary.Path / "cooked" / "asset_manifest.json");
-    CHECK(Manifest["assets"]["engine://hero.png"]["kind"] == "Texture");
-    CHECK(Manifest["assets"]["engine://hero.glb"]["kind"] == "Mesh");
-    CHECK(Manifest["models"].Contains("engine://hero.glb"));
+    CHECK(Manifest["Assets"]["engine://hero.png"]["Kind"] == "Texture");
+    CHECK(Manifest["Assets"]["engine://hero.glb"]["Kind"] == "Mesh");
+    CHECK(Manifest["Models"].Contains("engine://hero.glb"));
 #else
     SKIP("Built without the cooker");
 #endif
@@ -499,13 +499,13 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
             true
         );
     };
-    std::ofstream(Sidecar) << R"({"unrelated_channel": true})";
+    std::ofstream(Sidecar) << R"({"UnrelatedChannel": true})";
     const plana::core::Result<plana::cooker::ImageCookSummary> Misspelled = Cook();
     REQUIRE_FALSE(Misspelled);
     CHECK(Misspelled.error().Message.contains("unrelated_channel"));
     CHECK(Misspelled.error().Message.contains("noise.png.cook.json"));
 
-    std::ofstream(Sidecar) << R"({"unrelated_channels": true})";
+    std::ofstream(Sidecar) << R"({"UnrelatedChannels": true})";
     REQUIRE(Cook());
     plana::platform::VirtualFileSystem Vfs;
     Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});

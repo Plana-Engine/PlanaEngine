@@ -1,91 +1,91 @@
 {
-  "schema_version": 5,
-  "scene_name": "lookdev_indoor",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "lookdev_indoor",
+  "Entities": [
     {
-      "name": "Shot_Full",
-      "components": {
+      "Name": "Shot_Full",
+      "Components": {
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
+          "Path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
         },
         "Transform": {
-          "position": [-0.95, 1.05, -3.7],
-          "rotation": [-3.5067, -170.3369, 0.0]
+          "Position": [-0.95, 1.05, -3.7],
+          "Rotation": [-3.5067, -170.3369, 0.0]
         }
       }
     },
     {
-      "name": "Shot_Face",
-      "components": {
+      "Name": "Shot_Face",
+      "Components": {
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
+          "Path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
         },
         "Transform": {
-          "position": [-0.24, 1.42, -0.72],
-          "rotation": [-3.7692, -161.5651, 0.0]
+          "Position": [-0.24, 1.42, -0.72],
+          "Rotation": [-3.7692, -161.5651, 0.0]
         }
       }
     },
     {
-      "name": "Shot_Feet",
-      "components": {
+      "Name": "Shot_Feet",
+      "Components": {
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/shot_feet.prefab.json"
+          "Path": "engine://prefabs/lookdev_indoor/shot_feet.prefab.json"
         },
         "Transform": {
-          "position": [-0.75, 0.42, -1.55],
-          "rotation": [-9.8418, -163.8108, 0.0]
+          "Position": [-0.75, 0.42, -1.55],
+          "Rotation": [-9.8418, -163.8108, 0.0]
         }
       }
     },
     {
-      "name": "Shot_Kit",
-      "components": {
+      "Name": "Shot_Kit",
+      "Components": {
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
+          "Path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
         },
         "Transform": {
-          "position": [-0.74, 1.05, -1.4000000000000001],
-          "rotation": [-7.4191, -174.7261, 0.0]
+          "Position": [-0.74, 1.05, -1.4000000000000001],
+          "Rotation": [-7.4191, -174.7261, 0.0]
         }
       }
     },
     {
-      "name": "Shot_Medium",
-      "components": {
+      "Name": "Shot_Medium",
+      "Components": {
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/shot_medium.prefab.json"
+          "Path": "engine://prefabs/lookdev_indoor/shot_medium.prefab.json"
         },
         "Transform": {
-          "position": [-0.75, 1.4, -2.6],
-          "rotation": [-8.6359, -170.8238, 0.0]
+          "Position": [-0.75, 1.4, -2.6],
+          "Rotation": [-8.6359, -170.8238, 0.0]
         }
       }
     },
     {
-      "name": "Lights",
-      "components": {
+      "Name": "Lights",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/lights.prefab.json"
+          "Path": "engine://prefabs/lookdev_indoor/lights.prefab.json"
         }
       }
     },
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/props.prefab.json"
+          "Path": "engine://prefabs/lookdev_indoor/props.prefab.json"
         }
       }
     },
     {
-      "name": "Character",
-      "components": {
+      "Name": "Character",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/lookdev_day/character.prefab.json"
+          "Path": "engine://prefabs/lookdev_day/character.prefab.json"
         }
       }
     }

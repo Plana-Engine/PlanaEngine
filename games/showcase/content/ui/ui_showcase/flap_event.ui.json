@@ -1,105 +1,105 @@
 {
-  "schema_version": 5,
-  "screen": "flap_event",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "flap_event",
+  "Entities": [
     {
-      "name": "flap_event",
-      "components": {
+      "Name": "flap_event",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [6, 6, 6, 6],
-          "height": "82px",
-          "justify_content": "Center",
-          "width": "596px"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [6, 6, 6, 6],
+          "Height": "82px",
+          "JustifyContent": "Center",
+          "Width": "596px"
         },
         "Panel": {
-          "style": "black_soft"
+          "Style": "black_soft"
         }
       }
     },
     {
-      "name": "leaf",
-      "components": {
+      "Name": "leaf",
+      "Components": {
         "UiTransform": {},
         "ChildOf": {
-          "parent": "flap_event"
+          "Parent": "flap_event"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [6, 6, 6, 6],
-          "height": "100%",
-          "left": "0px",
-          "padding_left": "30px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [6, 6, 6, 6],
+          "Height": "100%",
+          "Left": "0px",
+          "Padding.Left": "30px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "flap"
+          "Style": "flap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.flap_scale",
-              "to": "UiTransform.scale"
+              "From": "item.FlapScale",
+              "To": "UiTransform.Scale"
             }
           ]
         }
       }
     },
     {
-      "name": "leaf_text",
-      "components": {
+      "Name": "leaf_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "leaf"
+          "Parent": "leaf"
         },
         "Text": {
-          "key": "event.dragon_hunt",
-          "style": "poster_flap_yellow",
-          "args": {
+          "Key": "event.dragon_hunt",
+          "Style": "poster_flap_yellow",
+          "Args": {
             "digit": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.key",
-              "to": "Text.key"
+              "From": "item.Key",
+              "To": "Text.Key"
             },
             {
-              "from": "item.digit",
-              "to": "Text.args.digit"
+              "From": "item.Digit",
+              "To": "Text.Args.digit"
             }
           ]
         }
       }
     },
     {
-      "name": "hinge",
-      "components": {
+      "Name": "hinge",
+      "Components": {
         "ChildOf": {
-          "parent": "flap_event"
+          "Parent": "flap_event"
         },
         "Node": {
-          "height": "2px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "40px",
-          "width": "100%"
+          "Height": "2px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "40px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "hinge"
+          "Style": "hinge"
         }
       }
     }
   ],
-  "preview_item": {
-    "digit": "",
-    "flap_scale": [1, 1],
-    "key": "event.dragon_hunt"
+  "PreviewItem": {
+    "Digit": "",
+    "FlapScale": [1, 1],
+    "Key": "event.dragon_hunt"
   }
 }

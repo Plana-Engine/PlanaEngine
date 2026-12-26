@@ -1,245 +1,245 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "material_storage_page",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "material_storage_page",
+  "Entities": [
     {
-      "name": "MaterialStoragePage",
-      "components": {
+      "Name": "MaterialStoragePage",
+      "Components": {
         "Transform": {},
         "Camera": {
-          "is_active": false
+          "IsActive": false
         },
         "Exposure": {
-          "ev100": 3.2
+          "Ev100": 3.2
         },
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.06,
-          "color_grading_enabled": true,
-          "screen_effects_film_grain_strength": 0.03,
-          "screen_effects_vignette_strength": 0.35
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.06,
+          "ColorGrading.Enabled": true,
+          "ScreenEffects.FilmGrainStrength": 0.03,
+          "ScreenEffects.VignetteStrength": 0.35
         },
         "Projection": {
-          "far_plane_m": 50.0,
-          "fov_y_deg": 25.0,
-          "near_plane_m": 0.02
+          "FarPlaneM": 50.0,
+          "FovYDeg": 25.0,
+          "NearPlaneM": 0.02
         },
         "UiPage": {
-          "order": 8,
-          "screen": "game://ui/ui_showcase/material_storage.ui.json",
-          "style": "material",
-          "title": "storage"
+          "Order": 8,
+          "Screen": "game://ui/ui_showcase/material_storage.ui.json",
+          "Style": "material",
+          "Title": "storage"
         }
       }
     },
     {
-      "name": "Chest",
-      "components": {
+      "Name": "Chest",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "Storage": {
-          "drawers": 24,
-          "selected": 1
+          "Drawers": 24,
+          "Selected": 1
         }
       }
     },
     {
-      "name": "StoredLantern",
-      "components": {
+      "Name": "StoredLantern",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 0,
-          "kind": "lantern"
+          "Count": 1,
+          "Drawer": 0,
+          "Kind": "lantern"
         }
       }
     },
     {
-      "name": "StoredCompass",
-      "components": {
+      "Name": "StoredCompass",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 1,
-          "kind": "compass"
+          "Count": 1,
+          "Drawer": 1,
+          "Kind": "compass"
         }
       }
     },
     {
-      "name": "StoredRadio",
-      "components": {
+      "Name": "StoredRadio",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 2,
-          "kind": "radio"
+          "Count": 1,
+          "Drawer": 2,
+          "Kind": "radio"
         }
       }
     },
     {
-      "name": "StoredPostcard",
-      "components": {
+      "Name": "StoredPostcard",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 8,
-          "drawer": 4,
-          "kind": "postcard"
+          "Count": 8,
+          "Drawer": 4,
+          "Kind": "postcard"
         }
       }
     },
     {
-      "name": "StoredBinoculars",
-      "components": {
+      "Name": "StoredBinoculars",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 7,
-          "kind": "binoculars"
+          "Count": 1,
+          "Drawer": 7,
+          "Kind": "binoculars"
         }
       }
     },
     {
-      "name": "StoredBoots",
-      "components": {
+      "Name": "StoredBoots",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 8,
-          "kind": "boots"
+          "Count": 1,
+          "Drawer": 8,
+          "Kind": "boots"
         }
       }
     },
     {
-      "name": "StoredBread",
-      "components": {
+      "Name": "StoredBread",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 3,
-          "drawer": 9,
-          "kind": "bread"
+          "Count": 3,
+          "Drawer": 9,
+          "Kind": "bread"
         }
       }
     },
     {
-      "name": "StoredWatch",
-      "components": {
+      "Name": "StoredWatch",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 11,
-          "kind": "watch"
+          "Count": 1,
+          "Drawer": 11,
+          "Kind": "watch"
         }
       }
     },
     {
-      "name": "StoredParcel",
-      "components": {
+      "Name": "StoredParcel",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 2,
-          "drawer": 13,
-          "kind": "parcel"
+          "Count": 2,
+          "Drawer": 13,
+          "Kind": "parcel"
         }
       }
     },
     {
-      "name": "StoredMagnifier",
-      "components": {
+      "Name": "StoredMagnifier",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 14,
-          "kind": "magnifier"
+          "Count": 1,
+          "Drawer": 14,
+          "Kind": "magnifier"
         }
       }
     },
     {
-      "name": "StoredHat",
-      "components": {
+      "Name": "StoredHat",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 16,
-          "kind": "hat"
+          "Count": 1,
+          "Drawer": 16,
+          "Kind": "hat"
         }
       }
     },
     {
-      "name": "StoredLighter",
-      "components": {
+      "Name": "StoredLighter",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 2,
-          "drawer": 18,
-          "kind": "lighter"
+          "Count": 2,
+          "Drawer": 18,
+          "Kind": "lighter"
         }
       }
     },
     {
-      "name": "StoredFlashlight",
-      "components": {
+      "Name": "StoredFlashlight",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 21,
-          "kind": "flashlight"
+          "Count": 1,
+          "Drawer": 21,
+          "Kind": "flashlight"
         }
       }
     },
     {
-      "name": "StoredOilLamp",
-      "components": {
+      "Name": "StoredOilLamp",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "MaterialStoragePage"
+          "Parent": "MaterialStoragePage"
         },
         "StoredItem": {
-          "count": 1,
-          "drawer": 23,
-          "kind": "oil_lamp"
+          "Count": 1,
+          "Drawer": 23,
+          "Kind": "oil_lamp"
         }
       }
     }

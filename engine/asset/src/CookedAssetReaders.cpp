@@ -405,8 +405,7 @@ core::Result<MeshAssetData> ReadCookedMesh(
     }
 
     if (!MaterialJsonBytes.empty()) {
-        if (core::Result<void> Read =
-                ReadCookedStringArray(MaterialJsonBytes, "material_slots", Mesh.MaterialSlotPaths);
+        if (core::Result<void> Read = ReadCookedStringArray(MaterialJsonBytes, "MaterialSlots", Mesh.MaterialSlotPaths);
             !Read) {
             return core::Fail(Read.error());
         }
@@ -502,13 +501,13 @@ core::Result<MaterialAssetData> ReadCookedMaterial(
 
     if (!MetaBytes.empty()) {
         const auto ReadFields = [&Material](core::JsonObjectReader& Meta) {
-            Meta.Read("source_name", Material.SourceName);
-            Meta.ReadObject("textures", [&Material](core::JsonObjectReader& Textures) {
+            Meta.Read("SourceName", Material.SourceName);
+            Meta.ReadObject("Textures", [&Material](core::JsonObjectReader& Textures) {
                 for (const MaterialTextureSlot Slot : core::EnumValues<MaterialTextureSlot>) {
                     Textures.Read(GetMaterialTextureSlotName(Slot), Material.TexturePaths[Slot]);
                 }
             });
-            Meta.Read("custom_shader_path", Material.CustomShaderPath);
+            Meta.Read("CustomShaderPath", Material.CustomShaderPath);
         };
         if (core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
             return core::Fail(Read.error());
@@ -606,7 +605,7 @@ core::Result<AnimationAssetData> ReadCookedAnimation(
     }
 
     if (!NameBytes.empty()) {
-        if (core::Result<void> Read = ReadCookedStringArray(NameBytes, "channel_targets", Animation.ChannelTargetNames);
+        if (core::Result<void> Read = ReadCookedStringArray(NameBytes, "ChannelTargets", Animation.ChannelTargetNames);
             !Read) {
             return core::Fail(Read.error());
         }
@@ -614,9 +613,9 @@ core::Result<AnimationAssetData> ReadCookedAnimation(
     if (!MetaBytes.empty()) {
         f32 HipsHeight = 0.0f;
         const auto ReadFields = [&Animation, &HipsHeight](core::JsonObjectReader& Meta) {
-            Meta.Read("clip_name", Animation.ClipName);
-            Meta.Read("source_avatar", Animation.SourceAvatarPath);
-            Meta.Read("source_hips_height_m", HipsHeight);
+            Meta.Read("ClipName", Animation.ClipName);
+            Meta.Read("SourceAvatar", Animation.SourceAvatarPath);
+            Meta.Read("SourceHipsHeightM", HipsHeight);
         };
         if (core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
             return core::Fail(Read.error());

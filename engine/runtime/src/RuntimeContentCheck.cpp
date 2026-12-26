@@ -94,9 +94,9 @@ template <typename FormatTraits>
     const core::Json& Screen,
     const platform::InputBindingsParams& Bindings
 ) {
-    for (const core::Json& Entity : Screen["entities"].Elements()) {
-        const core::Json& Prompt = Entity["components"][ui::InputPromptComponent::DescribeType().Name];
-        const core::StringId Action = core::StringId::FromText(Prompt.StringOr("action"));
+    for (const core::Json& Entity : Screen["Entities"].Elements()) {
+        const core::Json& Prompt = Entity["Components"][ui::InputPromptComponent::DescribeType().Name];
+        const core::StringId Action = core::StringId::FromText(Prompt.StringOr("Action"));
         if (Action.IsEmpty()) {
             continue;
         }

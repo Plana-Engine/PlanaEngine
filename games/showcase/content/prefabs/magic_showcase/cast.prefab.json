@@ -1,331 +1,331 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "cast",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "cast",
+  "Entities": [
     {
-      "name": "Cast",
-      "components": {
+      "Name": "Cast",
+      "Components": {
         "Transform": {},
         "Expire": {
-          "remaining_sec": 8.0
+          "RemainingSec": 8.0
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/cast.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/cast.particle.json",
+          "Playback": "Once"
         }
       }
     },
     {
-      "name": "Band",
-      "components": {
+      "Name": "Band",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/seal_band.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/seal_band.particle.json",
+          "Playback": "Once"
         },
         "Transform": {
-          "position": [0, 0.03, 0.02]
+          "Position": [0, 0.03, 0.02]
         }
       }
     },
     {
-      "name": "Orbit",
-      "components": {
+      "Name": "Orbit",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/seal_orbit.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/seal_orbit.particle.json",
+          "Playback": "Once"
         },
         "Transform": {
-          "position": [0, 0.03, 0.16]
+          "Position": [0, 0.03, 0.16]
         }
       }
     },
     {
-      "name": "Lattice",
-      "components": {
+      "Name": "Lattice",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/seal_lattice.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/seal_lattice.particle.json",
+          "Playback": "Once"
         },
         "Transform": {
-          "position": [0, 0, -0.52]
+          "Position": [0, 0, -0.52]
         }
       }
     },
     {
-      "name": "Heart",
-      "components": {
+      "Name": "Heart",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/seal_heart.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/seal_heart.particle.json",
+          "Playback": "Once"
         },
         "Transform": {
-          "position": [0, 0, -0.95]
+          "Position": [0, 0, -0.95]
         }
       }
     },
     {
-      "name": "Level",
-      "components": {
+      "Name": "Level",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "Transform": {
-          "rotation": [-8.115247342947976, 0, 0]
+          "Rotation": [-8.115247342947976, 0, 0]
         }
       }
     },
     {
-      "name": "Floor",
-      "components": {
+      "Name": "Floor",
+      "Components": {
         "ChildOf": {
-          "parent": "Level"
+          "Parent": "Level"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/seal_floor.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/seal_floor.particle.json",
+          "Playback": "Once"
         },
         "Transform": {
-          "position": [0, -1.245, 0.55],
-          "rotation": [90, 0, 0]
+          "Position": [0, -1.245, 0.55],
+          "Rotation": [90, 0, 0]
         }
       }
     },
     {
-      "name": "HandLight",
-      "components": {
+      "Name": "HandLight",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.12
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0.12
         },
         "LightPulse": {
-          "delay_sec": 0.3,
-          "fall_sec": 0.12,
-          "hold_sec": 0.7799999999999998,
-          "peak_lm": 2000.0,
-          "rise_sec": 2.2
+          "DelaySec": 0.3,
+          "FallSec": 0.12,
+          "HoldSec": 0.7799999999999998,
+          "PeakLm": 2000.0,
+          "RiseSec": 2.2
         },
         "PointLight": {
-          "cast_shadows": true,
-          "color": [0.4, 0.62, 1],
-          "intensity_lm": 0.0,
-          "range_m": 14,
-          "volumetric_scale": 0.8
+          "CastShadows": true,
+          "Color": [0.4, 0.62, 1],
+          "IntensityLm": 0.0,
+          "RangeM": 14,
+          "VolumetricScale": 0.8
         },
         "Transform": {
-          "position": [0, 0, -0.25]
+          "Position": [0, 0, -0.25]
         }
       }
     },
     {
-      "name": "RoomLight",
-      "components": {
+      "Name": "RoomLight",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.1
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0.1
         },
         "LightPulse": {
-          "delay_sec": 0.3,
-          "fall_sec": 0.12,
-          "hold_sec": 0.08000000000000007,
-          "peak_lm": 12000,
-          "rise_sec": 2.9
+          "DelaySec": 0.3,
+          "FallSec": 0.12,
+          "HoldSec": 0.08000000000000007,
+          "PeakLm": 12000,
+          "RiseSec": 2.9
         },
         "PointLight": {
-          "cast_shadows": true,
-          "color": [0.46, 0.66, 1],
-          "intensity_lm": 0.0,
-          "range_m": 18,
-          "volumetric_scale": 0.35
+          "CastShadows": true,
+          "Color": [0.46, 0.66, 1],
+          "IntensityLm": 0.0,
+          "RangeM": 18,
+          "VolumetricScale": 0.35
         },
         "Transform": {
-          "position": [2.2, 0.7, -2.4]
+          "Position": [2.2, 0.7, -2.4]
         }
       }
     },
     {
-      "name": "SealLight",
-      "components": {
+      "Name": "SealLight",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.06
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0.06
         },
         "LightPulse": {
-          "delay_sec": 0.4,
-          "fall_sec": 0.5,
-          "hold_sec": 2.2,
-          "peak_lm": 110,
-          "rise_sec": 1.2
+          "DelaySec": 0.4,
+          "FallSec": 0.5,
+          "HoldSec": 2.2,
+          "PeakLm": 110,
+          "RiseSec": 1.2
         },
         "PointLight": {
-          "cast_shadows": false,
-          "color": [1, 0.6, 0.28],
-          "intensity_lm": 0.0,
-          "range_m": 5,
-          "volumetric_scale": 0.0
+          "CastShadows": false,
+          "Color": [1, 0.6, 0.28],
+          "IntensityLm": 0.0,
+          "RangeM": 5,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [-0.95, 0.45, -0.55]
+          "Position": [-0.95, 0.45, -0.55]
         }
       }
     },
     {
-      "name": "FaceLight",
-      "components": {
+      "Name": "FaceLight",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.06
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0.06
         },
         "LightPulse": {
-          "delay_sec": 0.4,
-          "fall_sec": 0.5,
-          "hold_sec": 0.6,
-          "peak_lm": 60.0,
-          "rise_sec": 2.8
+          "DelaySec": 0.4,
+          "FallSec": 0.5,
+          "HoldSec": 0.6,
+          "PeakLm": 60.0,
+          "RiseSec": 2.8
         },
         "PointLight": {
-          "cast_shadows": false,
-          "color": [0.55, 0.78, 1],
-          "intensity_lm": 0.0,
-          "range_m": 4,
-          "volumetric_scale": 0.0
+          "CastShadows": false,
+          "Color": [0.55, 0.78, 1],
+          "IntensityLm": 0.0,
+          "RangeM": 4,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [0.75, 0.35, -0.75]
+          "Position": [0.75, 0.35, -0.75]
         }
       }
     },
     {
-      "name": "Beat0",
-      "components": {
+      "Name": "Beat0",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0
         },
         "LightPulse": {
-          "delay_sec": 0.65,
-          "fall_sec": 0.45,
-          "hold_sec": 0.05,
-          "peak_lm": 2200,
-          "rise_sec": 0.04
+          "DelaySec": 0.65,
+          "FallSec": 0.45,
+          "HoldSec": 0.05,
+          "PeakLm": 2200,
+          "RiseSec": 0.04
         },
         "PointLight": {
-          "cast_shadows": false,
-          "color": [0.46, 0.68, 1],
-          "intensity_lm": 0.0,
-          "range_m": 12,
-          "volumetric_scale": 0.1
+          "CastShadows": false,
+          "Color": [0.46, 0.68, 1],
+          "IntensityLm": 0.0,
+          "RangeM": 12,
+          "VolumetricScale": 0.1
         },
         "Transform": {
-          "position": [0.5, 0.35, -1.1]
+          "Position": [0.5, 0.35, -1.1]
         }
       }
     },
     {
-      "name": "Beat1",
-      "components": {
+      "Name": "Beat1",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0
         },
         "LightPulse": {
-          "delay_sec": 1.6500000000000001,
-          "fall_sec": 0.45,
-          "hold_sec": 0.05,
-          "peak_lm": 4200,
-          "rise_sec": 0.04
+          "DelaySec": 1.6500000000000001,
+          "FallSec": 0.45,
+          "HoldSec": 0.05,
+          "PeakLm": 4200,
+          "RiseSec": 0.04
         },
         "PointLight": {
-          "cast_shadows": false,
-          "color": [0.46, 0.68, 1],
-          "intensity_lm": 0.0,
-          "range_m": 12,
-          "volumetric_scale": 0.1
+          "CastShadows": false,
+          "Color": [0.46, 0.68, 1],
+          "IntensityLm": 0.0,
+          "RangeM": 12,
+          "VolumetricScale": 0.1
         },
         "Transform": {
-          "position": [0.5, 0.35, -1.1]
+          "Position": [0.5, 0.35, -1.1]
         }
       }
     },
     {
-      "name": "Beat2",
-      "components": {
+      "Name": "Beat2",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "LightFlicker": {
-          "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "SpeedHz": 10.0,
+          "SwayM": 0.03,
+          "SwingRatio": 0
         },
         "LightPulse": {
-          "delay_sec": 2.75,
-          "fall_sec": 0.45,
-          "hold_sec": 0.05,
-          "peak_lm": 7000,
-          "rise_sec": 0.04
+          "DelaySec": 2.75,
+          "FallSec": 0.45,
+          "HoldSec": 0.05,
+          "PeakLm": 7000,
+          "RiseSec": 0.04
         },
         "PointLight": {
-          "cast_shadows": false,
-          "color": [0.46, 0.68, 1],
-          "intensity_lm": 0.0,
-          "range_m": 12,
-          "volumetric_scale": 0.1
+          "CastShadows": false,
+          "Color": [0.46, 0.68, 1],
+          "IntensityLm": 0.0,
+          "RangeM": 12,
+          "VolumetricScale": 0.1
         },
         "Transform": {
-          "position": [0.5, 0.35, -1.1]
+          "Position": [0.5, 0.35, -1.1]
         }
       }
     },
     {
-      "name": "Discharge",
-      "components": {
+      "Name": "Discharge",
+      "Components": {
         "ChildOf": {
-          "parent": "Cast"
+          "Parent": "Cast"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/discharge.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/discharge.particle.json",
+          "Playback": "Once"
         },
         "Transform": {
-          "position": [0, 0, -1.5],
-          "rotation": [0, 180, 0]
+          "Position": [0, 0, -1.5],
+          "Rotation": [0, 180, 0]
         }
       }
     }

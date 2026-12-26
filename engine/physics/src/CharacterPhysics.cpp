@@ -1158,9 +1158,9 @@ core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World&
         const CharacterControllerRuntimeComponent Shown =
             CharacterRun != nullptr ? *CharacterRun : CharacterControllerRuntimeComponent{};
         Array.PushBack({
-            {"entity_index", Entity.Index},
-            {"state", core::EnumName(Shown.State)},
-            {"grounded", Shown.IsGrounded},
+            {"EntityIndex", Entity.Index},
+            {"State", core::EnumName(Shown.State)},
+            {"Grounded", Shown.IsGrounded},
         });
     }
     return Array;

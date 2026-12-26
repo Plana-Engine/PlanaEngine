@@ -331,9 +331,9 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
 
     SECTION("light and IK keys") {
         const asset::AnimationChannelBinaryDescription* const Color =
-            FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.color");
+            FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.Color");
         const asset::AnimationChannelBinaryDescription* const Sun =
-            FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "Transform.rotation");
+            FindChannel(Clip, asset::AnimationTargetProperty::EntityField, "Transform.Rotation");
         REQUIRE(Color != nullptr);
         REQUIRE(Sun != nullptr);
         CHECK(Sample(Clip, *Color, 1.0f) == std::vector<f32>{1.0f, 0.0f, 0.0f});

@@ -1,71 +1,71 @@
 {
-  "schema_version": 1,
-  "emitters": [
+  "SchemaVersion": 1,
+  "Emitters": [
     {
-      "name": "petals",
-      "max_particles": 96,
-      "init": [
+      "Name": "petals",
+      "MaxParticles": 96,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [6.0, 9.0]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [6.0, 9.0]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 2.4
+          "Type": "SpawnSphere",
+          "RadiusM": 2.4
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 180.0,
-          "speed_mps": {
-            "random": [0.05, 0.25]
+          "Type": "ConeVelocity",
+          "AngleDeg": 180.0,
+          "SpeedMps": {
+            "Random": [0.05, 0.25]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [0.05, 0.085]
+          "Type": "Size",
+          "M": {
+            "Random": [0.05, 0.085]
           }
         },
         {
-          "type": "Rotation",
-          "angle_deg": {
-            "random": [0.0, 360.0]
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [0.0, 360.0]
           },
-          "speed_deg_per_sec": {
-            "random": [-60.0, 60.0]
+          "SpeedDegPerSec": {
+            "Random": [-60.0, 60.0]
           }
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "AlphaBlend",
-        "emissive_nits": 24.0,
-        "texture": "game://particles/textures/petal.png",
-        "flipbook": {
-          "columns": 4,
-          "frames_per_sec": 9.0,
-          "random_start_frame": true,
-          "rows": 4
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "AlphaBlend",
+        "EmissiveNits": 24.0,
+        "Texture": "game://particles/textures/petal.png",
+        "Flipbook": {
+          "Columns": 4,
+          "FramesPerSec": 9.0,
+          "RandomStartFrame": true,
+          "Rows": 4
         }
       },
-      "spawn": {
-        "rate_per_sec": 5.0
+      "Spawn": {
+        "RatePerSec": 5.0
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [-0.3, -0.26, 0.05]
+          "Type": "Acceleration",
+          "Mps2": [-0.3, -0.26, 0.05]
         },
         {
-          "type": "Drag",
-          "per_sec": 1.2
+          "Type": "Drag",
+          "PerSec": 1.2
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0.0,
                 [1.0, 1.0, 1.0, 0.0]
@@ -88,55 +88,55 @@
       ]
     },
     {
-      "name": "motes",
-      "max_particles": 96,
-      "init": [
+      "Name": "motes",
+      "MaxParticles": 96,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [5.0, 8.0]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [5.0, 8.0]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 2.2
+          "Type": "SpawnSphere",
+          "RadiusM": 2.2
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 180.0,
-          "speed_mps": {
-            "random": [0.02, 0.1]
+          "Type": "ConeVelocity",
+          "AngleDeg": 180.0,
+          "SpeedMps": {
+            "Random": [0.02, 0.1]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [0.02, 0.05]
+          "Type": "Size",
+          "M": {
+            "Random": [0.02, 0.05]
           }
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "Additive",
-        "emissive_nits": 12.0,
-        "texture": "game://particles/textures/mote.png"
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "Additive",
+        "EmissiveNits": 12.0,
+        "Texture": "game://particles/textures/mote.png"
       },
-      "spawn": {
-        "rate_per_sec": 6.0
+      "Spawn": {
+        "RatePerSec": 6.0
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [-0.04, 0.04, 0.0]
+          "Type": "Acceleration",
+          "Mps2": [-0.04, 0.04, 0.0]
         },
         {
-          "type": "Drag",
-          "per_sec": 1.2
+          "Type": "Drag",
+          "PerSec": 1.2
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0.0,
                 [1.0, 0.86, 0.7, 0.0]

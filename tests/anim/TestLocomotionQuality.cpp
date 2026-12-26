@@ -1185,7 +1185,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
             Animation.GetAnimationGraphs(),
             Vfs,
             test::BlendSpaceGraph,
-            core::Json{{"states", {{"Jumping", {{"enter_half_life_sec", 0.0}}}}}}
+            core::Json{{"States", {{"Jumping", {{"EnterHalfLifeSec", 0.0}}}}}}
         )
     );
 
@@ -1361,8 +1361,8 @@ LandingRun RunFallThenLand(bool GroundFoot, f32 UpperBodyHalfLifeSec) {
             Vfs,
             test::BasicMotionMatchingGraph,
             core::Json{
-                {"motion_matching", {{"upper_body_jump_half_life_sec", UpperBodyHalfLifeSec}}},
-                {"states", {{"Jumping", {{"enter_half_life_sec", 0.03}}}}},
+                {"MotionMatching", {{"UpperBodyJumpHalfLifeSec", UpperBodyHalfLifeSec}}},
+                {"States", {{"Jumping", {{"EnterHalfLifeSec", 0.03}}}}},
             }
         )
     );

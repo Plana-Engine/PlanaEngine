@@ -81,11 +81,11 @@ namespace {
 [[nodiscard]] core::Json KeepComponents(core::Json Entity, const std::vector<std::string>& Names) {
     core::Json Kept = core::Json::MakeObject();
     for (const std::string& Name : Names) {
-        if (const core::Json* const Component = Entity["components"].Find(Name)) {
+        if (const core::Json* const Component = Entity["Components"].Find(Name)) {
             Kept[Name] = *Component;
         }
     }
-    Entity["components"] = std::move(Kept);
+    Entity["Components"] = std::move(Kept);
     return Entity;
 }
 
@@ -191,9 +191,9 @@ struct EntityFilter {
 ) {
     if (!Params.IncludeComponents) {
         return core::Json{
-            {"uuid", Source.GetUuid(Entity).ToString()},
-            {"name", std::string(NameOf(Source, Entity))},
-            {"tag", std::string(TagOf(Source, Entity))},
+            {"Uuid", Source.GetUuid(Entity).ToString()},
+            {"Name", std::string(NameOf(Source, Entity))},
+            {"Tag", std::string(TagOf(Source, Entity))},
         };
     }
     core::Json Values = DescribeEntity(Source, Entity);
@@ -210,7 +210,7 @@ struct EntityFilter {
         if (Description == nullptr) {
             return core::Fail(
                 core::ErrorCode::NotFound,
-                std::format("schemas: no component, request or message type '{}'", TypeName)
+                std::format("Schemas: no component, request or message type '{}'", TypeName)
             );
         }
         Schemas[TypeName] = Description->BuildJsonSchema();
@@ -238,16 +238,16 @@ core::Result<core::Json> HandleWorldQuery(EditorCommandRegistry& Commands, const
         return core::Fail(core::ErrorCode::Refused, "this runtime has not started its UI");
     }
     core::Result<std::vector<const world::IComponentPool*>> Required =
-        FindPools(*Source, "with_components", Params.WithComponents);
+        FindPools(*Source, "WithComponents", Params.WithComponents);
     if (!Required) {
         return core::Fail(std::move(Required).error());
     }
     core::Result<std::vector<const world::IComponentPool*>> Excluded =
-        FindPools(*Source, "without_components", Params.WithoutComponents);
+        FindPools(*Source, "WithoutComponents", Params.WithoutComponents);
     if (!Excluded) {
         return core::Fail(std::move(Excluded).error());
     }
-    if (auto Shown = FindPools(*Source, "components", Params.Components); !Shown) {
+    if (auto Shown = FindPools(*Source, "Components", Params.Components); !Shown) {
         return core::Fail(std::move(Shown).error());
     }
     core::Result<core::Json> Schemas = BuildSchemas(*Source, Params.Schemas);
@@ -267,16 +267,16 @@ core::Result<core::Json> HandleWorldQuery(EditorCommandRegistry& Commands, const
     }
 
     core::Json Response{
-        {"scene_name", Source->GetSceneName()},
-        {"total_alive", AliveCount},
-        {"matched_count", Matched.size()},
-        {"entities", std::move(Entities)},
+        {"SceneName", Source->GetSceneName()},
+        {"TotalAlive", AliveCount},
+        {"MatchedCount", Matched.size()},
+        {"Entities", std::move(Entities)},
     };
     if (Params.IncludeResources) {
-        Response["resources"] = DescribeResources(*Source);
+        Response["Resources"] = DescribeResources(*Source);
     }
     if (!Params.Schemas.empty()) {
-        Response["schemas"] = *std::move(Schemas);
+        Response["Schemas"] = *std::move(Schemas);
     }
     return Response;
 }
@@ -286,7 +286,7 @@ core::Result<core::Json> HandleEngineState(EditorCommandRegistry& Commands, cons
 
     if (Target == "all") {
         core::Json Response = Commands.GetRuntime().Inspect();
-        Response["agent"] = Commands.Inspect();
+        Response["Agent"] = Commands.Inspect();
         return Response;
     }
     if (Target == "agent") {
@@ -307,8 +307,8 @@ core::Result<core::Json> HandleEntityInspect(EditorCommandRegistry& Commands, co
     }
     const world::EntityId TargetEntity = *Resolved;
     core::Json Response{
-        {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
-        {"name", std::string(NameOf(WorldRef, TargetEntity))},
+        {"Uuid", WorldRef.GetUuid(TargetEntity).ToString()},
+        {"Name", std::string(NameOf(WorldRef, TargetEntity))},
     };
     const core::Json EngineState = Commands.GetRuntime().InspectEntityEngineState(TargetEntity);
     for (const auto& [Key, Value] : EngineState.Members()) {
@@ -338,7 +338,7 @@ core::Result<core::Json> HandleWorldSendRequest(EditorCommandRegistry& Commands,
     if (core::Result<void> Sent = Commands.GetRuntime().SendRecordedRequest(TypeName, *Fields); !Sent) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Sent).error().Message);
     }
-    return core::Json{{"sent", true}, {"type", TypeName}};
+    return core::Json{{"Sent", true}, {"Type", TypeName}};
 }
 
 core::Result<core::Json> HandleWorldReadMessages(
@@ -365,7 +365,7 @@ core::Result<core::Json> HandleWorldReadMessages(
     for (core::Json& Fields : Messages->Elements()) {
         ShowEntityLinks(WorldRef, *Type, Fields);
     }
-    return core::Json{{"type", TypeName}, {"messages", std::move(Messages).value()}};
+    return core::Json{{"Type", TypeName}, {"Messages", std::move(Messages).value()}};
 }
 
 [[nodiscard]] core::Json NamesSchema(const std::vector<const core::TypeDescriptor*>& Types) {
@@ -387,31 +387,31 @@ std::vector<EditorCommand> ListWorldCommands(const world::World& SourceWorld) {
         MakeCommand<EditorCommandKind::Query, &HandleWorldQuery>(
             "world_query",
             "The one way to read the World: alive entities and their component values (filters, "
-            "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
-            "by tuning_patch domain, game resources by type name), schemas [\"PointLight\"] for the "
-            "fields of component, request and message types. Pass components when you need only some: every "
-            "component of every entity is a very long answer. A field that links to an entity shows {uuid, name}, "
-            "{uuid, missing: true} when that entity is gone, or null; every tool that sets one takes the "
+            "Limit/Offset; Limit 0 lists none), IncludeResources for every World resource (tunings "
+            "by tuning_patch domain, game resources by type name), Schemas [\"PointLight\"] for the "
+            "fields of component, request and message types. Pass Components when you need only some: every "
+            "component of every entity is a very long answer. A field that links to an entity shows {Uuid, Name}, "
+            "{Uuid, Missing: true} when that entity is gone, or null; every tool that sets one takes the "
             "entity's name, its uuid when several share the name, or null. Engine internals outside the World are "
             "engine_state, one "
-            "entity's engine internals entity_inspect, timings perf_inspect. world \"ui\" reads the UI "
+            "entity's engine internals entity_inspect, timings perf_inspect. World \"Ui\" reads the UI "
             "world instead: the open screens' entities, NodeRuntime their boxes in display pixels, "
             "InteractionRuntime their button states (screens and focus: engine_state ui)"
         ),
         MakeCommand<EditorCommandKind::Query, &HandleEngineState>(
             "engine_state",
             "Engine internals that are not World data, by part: 'runtime' (default) is the run itself (paused, "
-            "game_paused, play speed, rewind, frame counts), 'all' every part (very long); GPU, assets, jobs, "
-            "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
-            "audio device and clock, the World's storage counts ('world'). 'game' is the running game module, "
-            "its scene match and the game state it is in; 'ui' the open UI screens (bottom first, input mode, "
+            "GamePaused, play speed, rewind, frame counts), 'all' every part (very long); GPU, assets, jobs, "
+            "physics and animation caches, the schedule ('Systems'), the input resolved last frame, the "
+            "audio device and clock, the World's storage counts ('World'). 'game' is the running game module, "
+            "its scene match and the game state it is in; 'Ui' the open UI screens (bottom first, input mode, "
             "cancel action) and the focused button; 'hot_reload' the changed files that failed to load or "
             "cook and why, and what cooks now. Entities, components and resources (tunings, game "
             "values, SequencePlayer and SequencePlayerRuntime) are world_query; one entity's engine internals "
             "entity_inspect; timings perf_inspect",
             WithPropertySchema(
                 EngineStateParams::DescribeType(),
-                "subsystem",
+                "Subsystem",
                 {{"type", "string"}, {"enum", EngineStateTargets}}
             )
         ),
@@ -419,29 +419,29 @@ std::vector<EditorCommand> ListWorldCommands(const world::World& SourceWorld) {
             "entity_inspect",
             "One entity's engine internals by uuid (world_query finds it by name): physics (Jolt "
             "body/character/ragdoll) and anim (graph, blend space, IK, retarget, morphs). Its component "
-            "values are world_query {uuid}"
+            "values are world_query {Uuid}"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleWorldSendRequest>(
             "world_send_request",
             "Send a one-shot command to an engine system, the same request game code sends with "
-            "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: \"Hero\", "
-            "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
-            "world_query schemas [<type>] describes a request's fields",
+            "World::SendRequest (start a roll: Type AnimationActionRequest, Fields {Target: \"Hero\", "
+            "StateName: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
+            "world_query Schemas [<type>] describes a request's fields",
             WithPropertySchema(
                 WorldSendRequestParams::DescribeType(),
-                "type",
+                "Type",
                 NamesSchema(SourceWorld.GetRequestTypes())
             )
         ),
         MakeCommand<EditorCommandKind::Query, &HandleWorldReadMessages>(
             "world_read_messages",
             "Read what happened in the last tick: the messages of one type that engine and game systems wrote "
-            "(type CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step "
-            "with sim_step, then read; each tick starts empty. world_query schemas [<type>] describes a "
+            "(Type CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step "
+            "with sim_step, then read; each tick starts empty. world_query Schemas [<type>] describes a "
             "message's fields",
             WithPropertySchema(
                 WorldReadMessagesParams::DescribeType(),
-                "type",
+                "Type",
                 NamesSchema(SourceWorld.GetMessageTypes())
             )
         ),

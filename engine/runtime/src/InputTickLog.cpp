@@ -220,12 +220,12 @@ namespace {
 
 [[nodiscard]] core::Json PointerToJson(const platform::PointerState& Pointer) {
     core::Json Json{
-        {"pixels", core::FieldCodec<core::Vec2>::ToJson(Pointer.Pixels)},
-        {"ray_origin", core::FieldCodec<core::WorldPosition64>::ToJson(Pointer.RayOrigin)},
-        {"ray_direction", core::FieldCodec<core::Vec3>::ToJson(Pointer.RayDirection)},
+        {"Pixels", core::FieldCodec<core::Vec2>::ToJson(Pointer.Pixels)},
+        {"RayOrigin", core::FieldCodec<core::WorldPosition64>::ToJson(Pointer.RayOrigin)},
+        {"RayDirection", core::FieldCodec<core::Vec3>::ToJson(Pointer.RayDirection)},
     };
     if (Pointer.OverUi) {
-        Json["over_ui"] = true;
+        Json["OverUi"] = true;
     }
     return Json;
 }
@@ -241,15 +241,15 @@ void ReadActionNames(core::JsonObjectReader& Reader, std::string_view Key, platf
 [[nodiscard]] platform::PointerState ReadPointer(core::JsonObjectReader& Reader) {
     platform::PointerState Pointer;
     core::Json RayOrigin;
-    Reader.ReadRequired("pixels", Pointer.Pixels);
-    Reader.ReadRequired("ray_origin", RayOrigin);
-    Reader.ReadRequired("ray_direction", Pointer.RayDirection);
-    Reader.Read("over_ui", Pointer.OverUi);
+    Reader.ReadRequired("Pixels", Pointer.Pixels);
+    Reader.ReadRequired("RayOrigin", RayOrigin);
+    Reader.ReadRequired("RayDirection", Pointer.RayDirection);
+    Reader.Read("OverUi", Pointer.OverUi);
     if (const core::Result<core::WorldPosition64> Origin =
             core::FieldCodec<core::WorldPosition64>::FromJson(RayOrigin)) {
         Pointer.RayOrigin = *Origin;
     } else {
-        Reader.Fail("ray_origin", Origin.error().Message);
+        Reader.Fail("RayOrigin", Origin.error().Message);
     }
     return Pointer;
 }
@@ -267,39 +267,39 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
     core::Json Out = core::Json::MakeArray();
     for (const Run& Source : Runs) {
         const TickInput& Input = Source.Input;
-        core::Json Entry{{"count", Source.Count}};
+        core::Json Entry{{"Count", Source.Count}};
         if (Input.SimDeltaSec != DefaultSimDeltaSec) {
-            Entry["sim_delta_sec"] = Input.SimDeltaSec;
+            Entry["SimDeltaSec"] = Input.SimDeltaSec;
         }
         if (Input.Context != platform::DefaultInputContext) {
-            Entry["context"] = Input.Context.GetText();
+            Entry["Context"] = Input.Context.GetText();
         }
         if (Input.UiOverlayActive) {
-            Entry["ui_overlay"] = true;
+            Entry["UiOverlay"] = true;
         }
         if (!Input.WindowFocused) {
-            Entry["window_focused"] = false;
+            Entry["WindowFocused"] = false;
         }
         if (Input.MoveVector != core::Vec2{0.0f, 0.0f}) {
-            Entry["move"] = core::Json::MakeArray({Input.MoveVector.x, Input.MoveVector.y});
+            Entry["Move"] = core::Json::MakeArray({Input.MoveVector.x, Input.MoveVector.y});
         }
         if (Input.LookDelta != core::Vec2{0.0f, 0.0f}) {
-            Entry["look"] = core::Json::MakeArray({Input.LookDelta.x, Input.LookDelta.y});
+            Entry["Look"] = core::Json::MakeArray({Input.LookDelta.x, Input.LookDelta.y});
         }
         if (!Input.Down.empty()) {
-            Entry["down"] = NamesToJson(Input.Down);
+            Entry["Down"] = NamesToJson(Input.Down);
         }
         if (!Input.Pressed.empty()) {
-            Entry["pressed"] = NamesToJson(Input.Pressed);
+            Entry["Pressed"] = NamesToJson(Input.Pressed);
         }
         if (!Input.Released.empty()) {
-            Entry["released"] = NamesToJson(Input.Released);
+            Entry["Released"] = NamesToJson(Input.Released);
         }
         if (Input.Pointer.has_value()) {
-            Entry["pointer"] = PointerToJson(*Input.Pointer);
+            Entry["Pointer"] = PointerToJson(*Input.Pointer);
         }
         for (const auto& [Axis, Value] : Input.Axes) {
-            Entry["axes"][Axis.GetText()] = Value;
+            Entry["Axes"][Axis.GetText()] = Value;
         }
         Out.PushBack(std::move(Entry));
     }
@@ -308,37 +308,37 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
 
 core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec) {
     if (!Ticks.IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, "ticks: must be an array");
+        return core::Fail(core::ErrorCode::InvalidData, "Ticks: must be an array");
     }
     Reset(0);
     for (usize Index = 0; Index < Ticks.Size(); ++Index) {
-        core::JsonObjectReader Entry(Ticks[Index], std::format("ticks[{}]", Index));
+        core::JsonObjectReader Entry(Ticks[Index], std::format("Ticks[{}]", Index));
         u64 Count = 0;
         f64 SimDeltaSec = DefaultSimDeltaSec;
         platform::ResolvedInputActions Actions{};
-        Entry.ReadRequired("count", Count);
-        Entry.Read("sim_delta_sec", SimDeltaSec);
-        Entry.Read("context", Actions.ActiveContext);
-        Entry.Read("ui_overlay", Actions.UiOverlayActive);
-        Entry.Read("window_focused", Actions.WindowFocused);
-        Entry.Read("move", Actions.MoveVector);
-        Entry.Read("look", Actions.LookDelta);
-        ReadActionNames(Entry, "down", Actions.ActionDown);
-        ReadActionNames(Entry, "pressed", Actions.ActionPressed);
-        ReadActionNames(Entry, "released", Actions.ActionReleased);
-        Entry.ReadObject("pointer", [&Actions](core::JsonObjectReader& Pointer) {
+        Entry.ReadRequired("Count", Count);
+        Entry.Read("SimDeltaSec", SimDeltaSec);
+        Entry.Read("Context", Actions.ActiveContext);
+        Entry.Read("UiOverlay", Actions.UiOverlayActive);
+        Entry.Read("WindowFocused", Actions.WindowFocused);
+        Entry.Read("Move", Actions.MoveVector);
+        Entry.Read("Look", Actions.LookDelta);
+        ReadActionNames(Entry, "Down", Actions.ActionDown);
+        ReadActionNames(Entry, "Pressed", Actions.ActionPressed);
+        ReadActionNames(Entry, "Released", Actions.ActionReleased);
+        Entry.ReadObject("Pointer", [&Actions](core::JsonObjectReader& Pointer) {
             Actions.Pointer = ReadPointer(Pointer);
         });
-        Entry.ReadObject("axes", [&Actions](core::JsonObjectReader& Axes) {
+        Entry.ReadObject("Axes", [&Actions](core::JsonObjectReader& Axes) {
             for (const std::string& Axis : Axes.Keys()) {
                 Axes.Read(Axis, Actions.Axes[core::StringId::FromText(Axis)]);
             }
         });
         if (Count == 0) {
-            Entry.Fail("count", "must be at least 1");
+            Entry.Fail("Count", "must be at least 1");
         }
         if (SimDeltaSec < 0.0) {
-            Entry.Fail("sim_delta_sec", "must be 0 or more");
+            Entry.Fail("SimDeltaSec", "must be 0 or more");
         }
         if (core::Result<void> Read = Entry.Finish(); !Read) {
             return Read;

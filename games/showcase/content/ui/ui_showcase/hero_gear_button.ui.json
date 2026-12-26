@@ -1,135 +1,135 @@
 {
-  "schema_version": 5,
-  "screen": "hero_gear_button",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "hero_gear_button",
+  "Entities": [
     {
-      "name": "hero_gear_button",
-      "components": {
+      "Name": "hero_gear_button",
+      "Components": {
         "Button": {
-          "style": "hero_round"
+          "Style": "hero_round"
         },
         "Node": {
-          "height": "170px",
-          "padding_bottom": "6px",
-          "padding_left": "6px",
-          "padding_right": "6px",
-          "padding_top": "6px",
-          "width": "118px"
+          "Height": "170px",
+          "Padding.Bottom": "6px",
+          "Padding.Left": "6px",
+          "Padding.Right": "6px",
+          "Padding.Top": "6px",
+          "Width": "118px"
         },
         "Panel": {
-          "style": "hero_clear"
+          "Style": "hero_clear"
         },
         "UiAction": {
-          "name": "ui_showcase.select_hero_gear"
+          "Name": "ui_showcase.select_hero_gear"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "picture",
-      "components": {
+      "Name": "picture",
+      "Components": {
         "ChildOf": {
-          "parent": "hero_gear_button"
+          "Parent": "hero_gear_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/cards/ember_lantern.jpg"
+          "Image": "game://ui/ui_showcase/cards/ember_lantern.jpg"
         },
         "Node": {
-          "height": "158px",
-          "width": "106px"
+          "Height": "158px",
+          "Width": "106px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.picture",
-              "to": "ImageNode.image"
+              "From": "item.Picture",
+              "To": "ImageNode.Image"
             }
           ]
         }
       }
     },
     {
-      "name": "chosen",
-      "components": {
+      "Name": "chosen",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "hero_gear_button"
+          "Parent": "hero_gear_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/card_frame.png"
+          "Image": "game://ui/ui_showcase/hero/card_frame.png"
         },
         "Node": {
-          "height": "170px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "118px"
+          "Height": "170px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "118px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "holder",
-      "components": {
+      "Name": "holder",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "hero_gear_button"
+          "Parent": "hero_gear_button"
         },
         "Node": {
-          "height": "40px",
-          "left": "70px",
-          "position_type": "Absolute",
-          "top": "122px",
-          "width": "40px"
+          "Height": "40px",
+          "Left": "70px",
+          "PositionType": "Absolute",
+          "Top": "122px",
+          "Width": "40px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.held",
-              "to": "Visibility.value"
+              "From": "item.Held",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "holder_face",
-      "components": {
+      "Name": "holder_face",
+      "Components": {
         "ChildOf": {
-          "parent": "holder"
+          "Parent": "holder"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/heroes/mora.png"
+          "Image": "game://ui/ui_showcase/heroes/mora.png"
         },
         "Node": {
-          "height": "40px",
-          "width": "40px"
+          "Height": "40px",
+          "Width": "40px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.holder",
-              "to": "ImageNode.image"
+              "From": "item.Holder",
+              "To": "ImageNode.Image"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "current": true,
-    "held": true,
-    "holder": "game://ui/ui_showcase/heroes/mora.png",
-    "name_key": "hero_gear.ember_lantern",
-    "picture": "game://ui/ui_showcase/cards/ember_lantern.jpg"
+  "PreviewItem": {
+    "Current": true,
+    "Held": true,
+    "Holder": "game://ui/ui_showcase/heroes/mora.png",
+    "NameKey": "hero_gear.ember_lantern",
+    "Picture": "game://ui/ui_showcase/cards/ember_lantern.jpg"
   }
 }

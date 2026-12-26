@@ -33,55 +33,55 @@ struct LanguageResource {
 };
 
 constexpr const char* LanguageMenu = R"({
-  "schema_version": 5,
-  "screen": "language",
-  "input_mode": "menu",
-  "cancel_action": "settings.close",
-  "entities": [
-    {"name": "row", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
-               "overflow_x": "Clip", "overflow_y": "Clip"}}},
-    {"name": "language", "components": {
-      "Node": {"width": "400px", "height": "60px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
+  "SchemaVersion": 5,
+  "Screen": "language",
+  "InputMode": "menu",
+  "CancelAction": "settings.close",
+  "Entities": [
+    {"Name": "row", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
+               "OverflowX": "Clip", "OverflowY": "Clip"}}},
+    {"Name": "language", "Components": {
+      "Node": {"Width": "400px", "Height": "60px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
       "Dropdown": {},
-      "UiAction": {"name": "settings.language"},
-      "ChildOf": {"parent": "row"}}},
-    {"name": "face", "components": {
+      "UiAction": {"Name": "settings.language"},
+      "ChildOf": {"Parent": "row"}}},
+    {"Name": "face", "Components": {
       "Node": {},
-      "Text": {"key": "lang.none", "style": "body"},
-      "ChildOf": {"parent": "language"}}},
-    {"name": "popup", "components": {
-      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "100%",
-               "flex_direction": "Column"},
-      "Panel": {"style": "panel"},
+      "Text": {"Key": "lang.none", "Style": "body"},
+      "ChildOf": {"Parent": "language"}}},
+    {"Name": "popup", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "100%", "Width": "100%",
+               "FlexDirection": "Column"},
+      "Panel": {"Style": "panel"},
       "Popup": {},
-      "GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "language"}}},
-    {"name": "english", "components": {
-      "Node": {"height": "60px"}, "Button": {"style": "row"},
-      "ChildOf": {"parent": "popup"}}},
-    {"name": "english_text", "components": {
-      "Node": {}, "Text": {"key": "lang.en", "style": "body"},
-      "ChildOf": {"parent": "english"}}},
-    {"name": "korean", "components": {
-      "Node": {"height": "60px"}, "Button": {"style": "row"},
-      "ChildOf": {"parent": "popup"}}},
-    {"name": "korean_text", "components": {
-      "Node": {}, "Text": {"key": "lang.ko", "style": "body", "args": {"region": "KR"}},
-      "ChildOf": {"parent": "korean"}}},
-    {"name": "japanese", "components": {
-      "Node": {"height": "60px"}, "Button": {"style": "row"},
-      "ChildOf": {"parent": "popup"}}},
-    {"name": "japanese_text", "components": {
-      "Node": {}, "Text": {"key": "lang.ja", "style": "body"},
-      "ChildOf": {"parent": "japanese"}}},
-    {"name": "apply", "components": {
-      "Node": {"position_type": "Absolute", "left": "250px", "top": "200px", "width": "400px", "height": "60px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "settings.apply"}}}
+      "GlobalZIndex": {"Value": 1},
+      "ChildOf": {"Parent": "language"}}},
+    {"Name": "english", "Components": {
+      "Node": {"Height": "60px"}, "Button": {"Style": "row"},
+      "ChildOf": {"Parent": "popup"}}},
+    {"Name": "english_text", "Components": {
+      "Node": {}, "Text": {"Key": "lang.en", "Style": "body"},
+      "ChildOf": {"Parent": "english"}}},
+    {"Name": "korean", "Components": {
+      "Node": {"Height": "60px"}, "Button": {"Style": "row"},
+      "ChildOf": {"Parent": "popup"}}},
+    {"Name": "korean_text", "Components": {
+      "Node": {}, "Text": {"Key": "lang.ko", "Style": "body", "Args": {"region": "KR"}},
+      "ChildOf": {"Parent": "korean"}}},
+    {"Name": "japanese", "Components": {
+      "Node": {"Height": "60px"}, "Button": {"Style": "row"},
+      "ChildOf": {"Parent": "popup"}}},
+    {"Name": "japanese_text", "Components": {
+      "Node": {}, "Text": {"Key": "lang.ja", "Style": "body"},
+      "ChildOf": {"Parent": "japanese"}}},
+    {"Name": "apply", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "250px", "Top": "200px", "Width": "400px", "Height": "60px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "settings.apply"}}}
   ]
 })";
 
@@ -254,7 +254,7 @@ TEST_CASE("A bound dropdown shows the game's choice", "[ui][dropdown][bind]") {
         "game://ui/language.ui.json",
         Edited(
             R"("Dropdown": {},)",
-            R"("Dropdown": {}, "UiBind": {"bindings": [{"to": "Dropdown.selected", "from": "Language.chosen"}]},)"
+            R"("Dropdown": {}, "UiBind": {"Bindings": [{"To": "Dropdown.Selected", "From": "Language.Chosen"}]},)"
         )
     ));
     Test.Game.TryGetResource<LanguageResource>()->Chosen = 2;
@@ -266,15 +266,15 @@ TEST_CASE("A bound dropdown shows the game's choice", "[ui][dropdown][bind]") {
 TEST_CASE("A dropdown loads only with one list child, and a list only under a dropdown", "[ui][dropdown]") {
     LanguageWorld Test;
     constexpr std::string_view Path = "game://ui/language.ui.json";
-    CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("GlobalZIndex": {"value": 1},)", "")));
+    CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("GlobalZIndex": {"Value": 1},)", "")));
     CHECK_FALSE(Test.Ui.LoadScreen(Path, Edited(R"("Popup": {},)", "")));
     CHECK_FALSE(Test.Ui.LoadScreen(
         Path,
         Edited(
-            R"("GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "language"})",
-            R"("GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "row"})"
+            R"("GlobalZIndex": {"Value": 1},
+      "ChildOf": {"Parent": "language"})",
+            R"("GlobalZIndex": {"Value": 1},
+      "ChildOf": {"Parent": "row"})"
         )
     ));
     CHECK(Test.Ui.LoadScreen(Path, Parse(LanguageMenu)));
@@ -309,59 +309,59 @@ struct SettingsResource {
 };
 
 constexpr const char* SettingsScreen = R"({
-  "schema_version": 5,
-  "screen": "settings",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "rows", "components": {
-      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "flex_direction": "Column"},
-      "UiList": {"from": "Settings.rows", "template": "game://ui/setting_row.ui.json"}}}
+  "SchemaVersion": 5,
+  "Screen": "settings",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "rows", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "400px", "FlexDirection": "Column"},
+      "UiList": {"From": "Settings.Rows", "Template": "game://ui/setting_row.ui.json"}}}
   ]
 })";
 
 constexpr const char* SettingRowTemplate = R"({
-  "schema_version": 5,
-  "screen": "setting_row",
-  "entities": [
-    {"name": "setting", "components": {
-      "Node": {"width": "400px", "height": "40px"}}},
-    {"name": "choice", "components": {
-      "Node": {"width": "400px", "height": "40px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
+  "SchemaVersion": 5,
+  "Screen": "setting_row",
+  "Entities": [
+    {"Name": "setting", "Components": {
+      "Node": {"Width": "400px", "Height": "40px"}}},
+    {"Name": "choice", "Components": {
+      "Node": {"Width": "400px", "Height": "40px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
       "Dropdown": {},
-      "UiAction": {"name": "settings.pick"},
-      "UiBind": {"bindings": [{"to": "Dropdown.selected", "from": "item.selected"}]},
-      "ChildOf": {"parent": "setting"}}},
-    {"name": "face", "components": {
+      "UiAction": {"Name": "settings.pick"},
+      "UiBind": {"Bindings": [{"To": "Dropdown.Selected", "From": "item.Selected"}]},
+      "ChildOf": {"Parent": "setting"}}},
+    {"Name": "face", "Components": {
       "Node": {},
-      "Text": {"key": "{name}", "style": "body"},
-      "ChildOf": {"parent": "choice"}}},
-    {"name": "popup", "components": {
-      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "100%", "flex_direction": "Column"},
-      "Panel": {"style": "panel"},
+      "Text": {"Key": "{name}", "Style": "body"},
+      "ChildOf": {"Parent": "choice"}}},
+    {"Name": "popup", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "100%", "Width": "100%", "FlexDirection": "Column"},
+      "Panel": {"Style": "panel"},
       "Popup": {},
-      "GlobalZIndex": {"value": 1},
-      "ChildOf": {"parent": "choice"}}},
-    {"name": "options", "components": {
-      "Node": {"flex_direction": "Column"},
-      "UiList": {"from": "item.options", "template": "game://ui/setting_option.ui.json"},
-      "ChildOf": {"parent": "popup"}}}
+      "GlobalZIndex": {"Value": 1},
+      "ChildOf": {"Parent": "choice"}}},
+    {"Name": "options", "Components": {
+      "Node": {"FlexDirection": "Column"},
+      "UiList": {"From": "item.Options", "Template": "game://ui/setting_option.ui.json"},
+      "ChildOf": {"Parent": "popup"}}}
   ]
 })";
 
 constexpr const char* SettingOptionTemplate = R"({
-  "schema_version": 5,
-  "screen": "setting_option",
-  "entities": [
-    {"name": "option", "components": {
-      "Node": {"height": "30px"},
-      "Button": {"style": "row"}}},
-    {"name": "option_text", "components": {
+  "SchemaVersion": 5,
+  "Screen": "setting_option",
+  "Entities": [
+    {"Name": "option", "Components": {
+      "Node": {"Height": "30px"},
+      "Button": {"Style": "row"}}},
+    {"Name": "option_text", "Components": {
       "Node": {},
-      "Text": {"key": "{name}", "style": "body"},
-      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
-      "ChildOf": {"parent": "option"}}}
+      "Text": {"Key": "{name}", "Style": "body"},
+      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item"}]},
+      "ChildOf": {"Parent": "option"}}}
   ]
 })";
 
@@ -497,9 +497,9 @@ TEST_CASE("A list in a list row lists an array field of its row's item, one leve
         Text.replace(At, Old.size(), New);
         return Text;
     };
-    Test.RowTemplate = Replaced(R"("from": "item.options")", R"("from": "item")");
+    Test.RowTemplate = Replaced(R"("From": "item.Options")", R"("From": "item")");
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
-    Test.RowTemplate = Replaced(R"("from": "item.options")", R"("from": "Settings.rows")");
+    Test.RowTemplate = Replaced(R"("From": "item.Options")", R"("From": "Settings.Rows")");
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
     Test.RowTemplate = Fine;
     Test.OptionTemplate = Fine;
@@ -514,10 +514,10 @@ TEST_CASE(
 ) {
     LanguageWorld Test;
     core::Json Swapped = Parse(LanguageMenu);
-    core::Json& Entities = Swapped["entities"];
+    core::Json& Entities = Swapped["Entities"];
     const auto IndexOf = [&Entities](std::string_view Name) {
         usize Index = 0;
-        while (Entities[Index]["name"] != core::Json(std::string(Name))) {
+        while (Entities[Index]["Name"] != core::Json(std::string(Name))) {
             ++Index;
         }
         return Index;

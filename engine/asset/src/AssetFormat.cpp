@@ -75,25 +75,25 @@ u64 GetCookedMipBytes(CookedPixelFormat PixelFormat, u32 Width, u32 Height) noex
 std::string_view GetMaterialTextureSlotName(MaterialTextureSlot Slot) noexcept {
     switch (Slot) {
         case MaterialTextureSlot::Albedo:
-            return "albedo";
+            return "Albedo";
         case MaterialTextureSlot::Normal:
-            return "normal";
+            return "Normal";
         case MaterialTextureSlot::Orm:
-            return "orm";
+            return "Orm";
         case MaterialTextureSlot::Emissive:
-            return "emissive";
+            return "Emissive";
         case MaterialTextureSlot::Custom:
-            return "custom";
+            return "Custom";
         case MaterialTextureSlot::Ramp:
-            return "ramp";
+            return "Ramp";
         case MaterialTextureSlot::FaceSdf:
-            return "face_sdf";
+            return "FaceSdf";
         case MaterialTextureSlot::MatCap:
-            return "matcap";
+            return "MatCap";
         case MaterialTextureSlot::DetailNormal:
-            return "detail_normal";
+            return "DetailNormal";
         case MaterialTextureSlot::ToonControl:
-            return "toon_control";
+            return "ToonControl";
     }
     return {};
 }

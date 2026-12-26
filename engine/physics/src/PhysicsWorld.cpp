@@ -221,7 +221,7 @@ CompiledPhysicsLayers CompiledPhysicsLayers::Compile(const PhysicsLayersTuningPa
             const std::optional<u8> IndexB = Out.FindIndex(Partner);
             if (!IndexB.has_value()) {
                 PLANA_LOG_WARN(
-                    "physics_layers: layer '{}' collides_with unknown layer '{}'",
+                    "physics_layers: layer '{}' CollidesWith unknown layer '{}'",
                     Name.GetText(),
                     Partner.GetText()
                 );
@@ -348,7 +348,7 @@ void PhysicsWorld::Initialize(
 
     Impl = std::make_unique<ImplState>(InConfig);
     CreateSimulationState(InJobSystem, InAssetManager);
-    PLANA_LOG_INFO("Initialized Jolt PhysicsWorld (max_bodies={})", Impl->Config.MaxBodies);
+    PLANA_LOG_INFO("Initialized Jolt PhysicsWorld (MaxBodies={})", Impl->Config.MaxBodies);
 }
 
 void PhysicsWorld::Shutdown() {
@@ -467,47 +467,47 @@ u32 PhysicsWorld::GetTotalBodyCount() const noexcept {
 core::Json PhysicsWorld::Inspect(const world::World& TargetWorld) const {
     if (!IsInitialized()) {
         return core::Json{
-            {"subsystem", "plana::physics::PhysicsWorld"},
-            {"initialized", false},
+            {"Subsystem", "plana::physics::PhysicsWorld"},
+            {"Initialized", false},
         };
     }
     const JoltSimulationState& Sim = *Impl->Sim;
 
     return core::Json{
-        {"subsystem", "plana::physics::PhysicsWorld"},
-        {"initialized", true},
-        {"double_precision", true},
-        {"gravity", {Impl->Config.Gravity.x, Impl->Config.Gravity.y, Impl->Config.Gravity.z}},
-        {"max_bodies", Impl->Config.MaxBodies},
-        {"max_contacts", Impl->Config.MaxContactConstraints},
-        {"steps_executed", Sim.Carried.StepsExecuted},
-        {"last_step_ms", Sim.LastStepDurationMs},
-        {"total_bodies", GetTotalBodyCount()},
-        {"active_bodies", GetActiveBodyCount()},
-        {"tracked_entities", Sim.BodiesByEntity.size()},
-        {"tracked_characters", Sim.CharactersByEntity.size()},
-        {"tracked_ragdolls", Sim.RagdollsByEntity.size()},
-        {"characters", InspectCharacters(Sim, TargetWorld)},
-        {"ragdolls", InspectRagdolls(Sim, TargetWorld)},
-        {"last_step_contacts", Sim.Carried.LastContacts.size()},
-        {"surface_revision", Impl->SurfacesRevision},
+        {"Subsystem", "plana::physics::PhysicsWorld"},
+        {"Initialized", true},
+        {"DoublePrecision", true},
+        {"Gravity", {Impl->Config.Gravity.x, Impl->Config.Gravity.y, Impl->Config.Gravity.z}},
+        {"MaxBodies", Impl->Config.MaxBodies},
+        {"MaxContacts", Impl->Config.MaxContactConstraints},
+        {"StepsExecuted", Sim.Carried.StepsExecuted},
+        {"LastStepMs", Sim.LastStepDurationMs},
+        {"TotalBodies", GetTotalBodyCount()},
+        {"ActiveBodies", GetActiveBodyCount()},
+        {"TrackedEntities", Sim.BodiesByEntity.size()},
+        {"TrackedCharacters", Sim.CharactersByEntity.size()},
+        {"TrackedRagdolls", Sim.RagdollsByEntity.size()},
+        {"Characters", InspectCharacters(Sim, TargetWorld)},
+        {"Ragdolls", InspectRagdolls(Sim, TargetWorld)},
+        {"LastStepContacts", Sim.Carried.LastContacts.size()},
+        {"SurfaceRevision", Impl->SurfacesRevision},
     };
 }
 
 core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const {
     if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
         return core::Json{
-            {"subsystem", "plana::physics::PhysicsWorld"},
-            {"alive", false},
+            {"Subsystem", "plana::physics::PhysicsWorld"},
+            {"Alive", false},
         };
     }
 
     const JoltSimulationState& Sim = *Impl->Sim;
     const auto* EntityName = TargetWorld.TryGet<world::NameComponent>(Entity);
     core::Json Out{
-        {"subsystem", "plana::physics::PhysicsWorld"},
-        {"uuid", TargetWorld.GetUuid(Entity).ToString()},
-        {"name", (EntityName != nullptr) ? EntityName->Name : std::string{}},
+        {"Subsystem", "plana::physics::PhysicsWorld"},
+        {"Uuid", TargetWorld.GetUuid(Entity).ToString()},
+        {"Name", (EntityName != nullptr) ? EntityName->Name : std::string{}},
     };
 
     if (const auto BodyIt = Sim.BodiesByEntity.find(Entity); BodyIt != Sim.BodiesByEntity.end()) {
@@ -515,23 +515,23 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
         const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.BodyId));
         const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
-        Out["rigid_body"] = {
-            {"jolt_body_id", Record.BodyId.GetIndexAndSequenceNumber()},
-            {"active", BodyInterface.IsActive(Record.BodyId)},
-            {"layer", std::string(Record.Layer.GetText())},
-            {"surface", std::string(core::EnumName(Record.LastCollider.Surface))},
-            {"linear_velocity", {LinearVelocity.x, LinearVelocity.y, LinearVelocity.z}},
-            {"angular_velocity", {AngularVelocity.x, AngularVelocity.y, AngularVelocity.z}},
+        Out["RigidBody"] = {
+            {"JoltBodyId", Record.BodyId.GetIndexAndSequenceNumber()},
+            {"Active", BodyInterface.IsActive(Record.BodyId)},
+            {"Layer", std::string(Record.Layer.GetText())},
+            {"Surface", std::string(core::EnumName(Record.LastCollider.Surface))},
+            {"LinearVelocity", {LinearVelocity.x, LinearVelocity.y, LinearVelocity.z}},
+            {"AngularVelocity", {AngularVelocity.x, AngularVelocity.y, AngularVelocity.z}},
         };
     }
 
     const auto* CharacterRun = TargetWorld.TryGet<CharacterControllerRuntimeComponent>(Entity);
     if (const auto CharacterIt = Sim.CharactersByEntity.find(Entity);
         CharacterIt != Sim.CharactersByEntity.end() && CharacterRun != nullptr) {
-        Out["character"] = {
-            {"state", core::EnumName(CharacterRun->State)},
-            {"grounded", CharacterRun->IsGrounded},
-            {"applied_crouch_shape", CharacterIt->second->AppliedCrouchShape},
+        Out["Character"] = {
+            {"State", core::EnumName(CharacterRun->State)},
+            {"Grounded", CharacterRun->IsGrounded},
+            {"AppliedCrouchShape", CharacterIt->second->AppliedCrouchShape},
         };
     }
 
@@ -540,24 +540,24 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         core::Json LimbsArray = core::Json::MakeArray();
         for (const RagdollLimbPose& Limb : RagdollRecord.LimbPoses) {
             LimbsArray.PushBack({
-                {"bone", asset::HumanoidBoneIdToVrmName(Limb.Bone)},
-                {"joint_index", Limb.SkeletonJointIndex},
-                {"world_position", {Limb.WorldPosition.X, Limb.WorldPosition.Y, Limb.WorldPosition.Z}},
-                {"world_rotation",
+                {"Bone", asset::HumanoidBoneIdToVrmName(Limb.Bone)},
+                {"JointIndex", Limb.SkeletonJointIndex},
+                {"WorldPosition", {Limb.WorldPosition.X, Limb.WorldPosition.Y, Limb.WorldPosition.Z}},
+                {"WorldRotation",
                  {Limb.WorldRotation.w, Limb.WorldRotation.x, Limb.WorldRotation.y, Limb.WorldRotation.z}},
             });
         }
-        Out["ragdoll"] = {
-            {"active_physics", true},
-            {"group_id", RagdollRecord.GroupId},
-            {"limbs", std::move(LimbsArray)},
+        Out["Ragdoll"] = {
+            {"ActivePhysics", true},
+            {"GroupId", RagdollRecord.GroupId},
+            {"Limbs", std::move(LimbsArray)},
         };
     } else if (TargetWorld.Has<RagdollComponent>(Entity)) {
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
-        Out["ragdoll"] = {
-            {"active_physics", false},
-            {"state", core::EnumName(RagdollRun != nullptr ? RagdollRun->State : RagdollState::Inactive)},
-            {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryTimerSec : 0.0f},
+        Out["Ragdoll"] = {
+            {"ActivePhysics", false},
+            {"State", core::EnumName(RagdollRun != nullptr ? RagdollRun->State : RagdollState::Inactive)},
+            {"RecoveryTimerSec", RagdollRun != nullptr ? RagdollRun->RecoveryTimerSec : 0.0f},
         };
     }
 

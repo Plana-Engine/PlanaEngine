@@ -217,7 +217,7 @@ struct MirrorFloorResult {
     WriteText(
         "materials/mirror.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [1.0, 1.0, 1.0, {}], "metallic": 1.0, "roughness": {}, "alpha_mode": "{}"}})",
+            R"({{"SchemaVersion": 1, "BaseColor": [1.0, 1.0, 1.0, {}], "Metallic": 1.0, "Roughness": {}, "AlphaMode": "{}"}})",
             Options.FloorOpacity,
             Options.FloorRoughness,
             Options.FloorOpacity < 1.0f ? "Blend" : "Opaque"
@@ -226,7 +226,7 @@ struct MirrorFloorResult {
     WriteText(
         "materials/rough.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [{0}, {0}, {0}, 1.0], "metallic": {0}, "roughness": {1}}})",
+            R"({{"SchemaVersion": 1, "BaseColor": [{0}, {0}, {0}, 1.0], "Metallic": {0}, "Roughness": {1}}})",
             Options.LeftRoughness < 1.0f ? 1.0f : 0.0f,
             Options.LeftRoughness
         )
@@ -234,17 +234,17 @@ struct MirrorFloorResult {
     WriteText(
         "materials/glow.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive_nits": [{}, 0.0, 0.0]}})",
+            R"({{"SchemaVersion": 1, "BaseColor": [0.0, 0.0, 0.0, 1.0], "Roughness": 1.0, "EmissiveNits": [{}, 0.0, 0.0]}})",
             Options.WallGlow / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
         )
     );
     std::string ExtraEntities;
     for (i32 Bar = -40; Options.BarWidthM > 0.0f && Bar <= 40; ++Bar) {
         ExtraEntities += std::format(
-            R"({{"name": "Bar{}", "components": {{
-                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
-                "MaterialOverride": {{"material_asset_path": "game://materials/mirror"}},
-                "Transform": {{"position": [{}, 0.3, 0.0], "scale": [{}, 0.01, 8.0]}}
+            R"({{"Name": "Bar{}", "Components": {{
+                "Mesh": {{"MeshAssetPath": "engine://primitives/box"}},
+                "MaterialOverride": {{"MaterialAssetPath": "game://materials/mirror"}},
+                "Transform": {{"Position": [{}, 0.3, 0.0], "Scale": [{}, 0.01, 8.0]}}
             }}}},)",
             Bar,
             static_cast<f32>(Bar) * Options.BarWidthM * 4.0f,
@@ -254,16 +254,16 @@ struct MirrorFloorResult {
     WriteText(
         "materials/pane.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 0.5], "roughness": 0.2, "emissive_nits": [{}, 0.0, 0.0], "alpha_mode": "Blend"}})",
+            R"({{"SchemaVersion": 1, "BaseColor": [0.0, 0.0, 0.0, 0.5], "Roughness": 0.2, "EmissiveNits": [{}, 0.0, 0.0], "AlphaMode": "Blend"}})",
             Options.PaneGlow / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
         )
     );
     if (Options.PaneGlow > 0.0f) {
         ExtraEntities += std::format(
-            R"({{"name": "Pane", "components": {{
-                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
-                "MaterialOverride": {{"material_asset_path": "game://materials/pane"}},
-                "Transform": {{"position": [0.0, {}, -9.95], "scale": [{}, {}, 0.02]}}
+            R"({{"Name": "Pane", "Components": {{
+                "Mesh": {{"MeshAssetPath": "engine://primitives/box"}},
+                "MaterialOverride": {{"MaterialAssetPath": "game://materials/pane"}},
+                "Transform": {{"Position": [0.0, {}, -9.95], "Scale": [{}, {}, 0.02]}}
             }}}},)",
             Options.WallHeightM * 0.5f,
             Options.WallWidthM,
@@ -274,28 +274,28 @@ struct MirrorFloorResult {
         "scenes/mirror.scene.json",
         std::format(
             R"({{
-        "schema_version": 5,
-        "scene_name": "mirror",
-        "entities": [{}
-            {{"name": "Sky", "components": {{"Environment": {{"sky_luminance_nits": 0.0}}}}}},
-            {{"name": "Camera", "components": {{
+        "SchemaVersion": 5,
+        "SceneName": "mirror",
+        "Entities": [{}
+            {{"Name": "Sky", "Components": {{"Environment": {{"SkyLuminanceNits": 0.0}}}}}},
+            {{"Name": "Camera", "Components": {{
                 "Camera": {{}}, "Exposure": {{}}, "Projection": {{}},
-                "Transform": {{"position": [0.0, 1.5, 4.0], "rotation": [{}, 0.0, 0.0]}}
+                "Transform": {{"Position": [0.0, 1.5, 4.0], "Rotation": [{}, 0.0, 0.0]}}
             }}}},
-            {{"name": "Floor", "components": {{
-                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
-                "MaterialOverride": {{"material_asset_path": "game://materials/mirror"}},
-                "Transform": {{"position": [{}, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}}
+            {{"Name": "Floor", "Components": {{
+                "Mesh": {{"MeshAssetPath": "engine://primitives/box"}},
+                "MaterialOverride": {{"MaterialAssetPath": "game://materials/mirror"}},
+                "Transform": {{"Position": [{}, -0.05, 0.0], "Scale": [40.0, 0.1, 40.0]}}
             }}}},
-            {{"name": "RoughFloor", "components": {{
-                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
-                "MaterialOverride": {{"material_asset_path": "game://materials/rough"}},
-                "Transform": {{"position": [{}, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}}
+            {{"Name": "RoughFloor", "Components": {{
+                "Mesh": {{"MeshAssetPath": "engine://primitives/box"}},
+                "MaterialOverride": {{"MaterialAssetPath": "game://materials/rough"}},
+                "Transform": {{"Position": [{}, -0.05, 0.0], "Scale": [40.0, 0.1, 40.0]}}
             }}}},
-            {{"name": "Wall", "components": {{
-                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
-                "MaterialOverride": {{"material_asset_path": "game://materials/glow"}},
-                "Transform": {{"position": [0.0, {}, -10.0], "scale": [{}, {}, 0.02]}}
+            {{"Name": "Wall", "Components": {{
+                "Mesh": {{"MeshAssetPath": "engine://primitives/box"}},
+                "MaterialOverride": {{"MaterialAssetPath": "game://materials/glow"}},
+                "Transform": {{"Position": [0.0, {}, -10.0], "Scale": [{}, {}, 0.02]}}
             }}}}
         ]
     }})",
@@ -327,7 +327,7 @@ struct MirrorFloorResult {
     }
     REQUIRE(Engine.PatchTuning(
         "render",
-        core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", Options.Quality}}
+        core::Json{{"AutoExposureEnabled", false}, {"ScreenReflection.Quality", Options.Quality}}
     ));
     constexpr u32 FrameCount = 20u;
     world::World& World = Engine.GetWorld();
@@ -692,10 +692,10 @@ TEST_CASE("Render tuning applies screen-space reflection settings", "[render][ru
     REQUIRE(Target.PatchTuning(
         "render",
         core::Json{
-            {"screen_reflection_quality", "High"},
-            {"screen_reflection_max_roughness", 0.4},
-            {"screen_reflection_max_distance_m", 12.0},
-            {"screen_reflection_thickness_m", 0.3},
+            {"ScreenReflection.Quality", "High"},
+            {"ScreenReflection.MaxRoughness", 0.4},
+            {"ScreenReflection.MaxDistanceM", 12.0},
+            {"ScreenReflection.ThicknessM", 0.3},
         }
     ));
     render::RenderPostProcessSettings Applied{};
@@ -705,6 +705,6 @@ TEST_CASE("Render tuning applies screen-space reflection settings", "[render][ru
     CHECK(Applied.ScreenReflections.MaxDistanceM == 12.0f);
     CHECK(Applied.ScreenReflections.ThicknessM == 0.3f);
 
-    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_quality", "Ultra"}}));
-    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_max_roughness", 1.5}}));
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"ScreenReflection.Quality", "Ultra"}}));
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"ScreenReflection.MaxRoughness", 1.5}}));
 }

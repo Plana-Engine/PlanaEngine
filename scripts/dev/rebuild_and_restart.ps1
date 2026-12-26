@@ -16,17 +16,17 @@ $Plan = Get-Content -Raw -Encoding UTF8 -LiteralPath $PlanPath | ConvertFrom-Jso
 
 $WaitLines = @()
 $EngineStopped = $false
-if ($Plan.wait_process_id -gt 0) {
-    $Engine = Get-Process -Id $Plan.wait_process_id -ErrorAction SilentlyContinue
+if ($Plan.WaitProcessId -gt 0) {
+    $Engine = Get-Process -Id $Plan.WaitProcessId -ErrorAction SilentlyContinue
     if ($Engine) {
         $WaitStart = Get-Date
         if ($Engine.WaitForExit(60000)) {
-            $WaitLines += "Engine (process $($Plan.wait_process_id)) exited after $([int]((Get-Date) - $WaitStart).TotalSeconds) s."
+            $WaitLines += "Engine (process $($Plan.WaitProcessId)) exited after $([int]((Get-Date) - $WaitStart).TotalSeconds) s."
         } else {
-            Stop-Process -Id $Plan.wait_process_id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $Plan.WaitProcessId -Force -ErrorAction SilentlyContinue
             [void]$Engine.WaitForExit(10000)
             $EngineStopped = $true
-            $WaitLines += "Engine (process $($Plan.wait_process_id)) had not exited after 60 s; stopped it."
+            $WaitLines += "Engine (process $($Plan.WaitProcessId)) had not exited after 60 s; stopped it."
         }
         $Engine.Dispose()
     }
@@ -36,19 +36,19 @@ if ($Plan.wait_process_id -gt 0) {
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
 try { Enter-VsDevShellIfNeeded } catch { Write-Host "$_ Building with the current environment." }
 
-Set-Content -LiteralPath $Plan.log_path -Value $WaitLines -Encoding UTF8
+Set-Content -LiteralPath $Plan.LogPath -Value $WaitLines -Encoding UTF8
 $BuildStart = Get-Date
-$ExitCode = Invoke-LoggedBuild -BuildDirectory $Plan.build_directory -Targets $Plan.targets -LogPath $Plan.log_path
+$ExitCode = Invoke-LoggedBuild -BuildDirectory $Plan.BuildDirectory -Targets $Plan.Targets -LogPath $Plan.LogPath
 $BuildSec = [Math]::Round(((Get-Date) - $BuildStart).TotalSeconds, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
 
 $StoppedJson = if ($EngineStopped) { "true" } else { "false" }
 $LaunchedUnixMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-Set-Content -LiteralPath $Plan.result_path -Value "{`"build_exit_code`": $ExitCode, `"engine_stopped`": $StoppedJson, `"build_sec`": $BuildSec, `"launched_unix_ms`": $LaunchedUnixMs}" -Encoding ASCII
-if (Test-Path -LiteralPath $Plan.executable) {
-    $Start = @{ FilePath = $Plan.executable; WorkingDirectory = $Plan.working_directory }
-    if ($Plan.argument_line) { $Start.ArgumentList = $Plan.argument_line }
+Set-Content -LiteralPath $Plan.ResultPath -Value "{`"BuildExitCode`": $ExitCode, `"EngineStopped`": $StoppedJson, `"BuildSec`": $BuildSec, `"LaunchedUnixMs`": $LaunchedUnixMs}" -Encoding ASCII
+if (Test-Path -LiteralPath $Plan.Executable) {
+    $Start = @{ FilePath = $Plan.Executable; WorkingDirectory = $Plan.WorkingDirectory }
+    if ($Plan.ArgumentLine) { $Start.ArgumentList = $Plan.ArgumentLine }
     Start-Process @Start
 } else {
-    Write-Host "Executable '$($Plan.executable)' is missing after the build; start the engine by hand."
+    Write-Host "Executable '$($Plan.Executable)' is missing after the build; start the engine by hand."
     Read-Host "Press Enter to close"
 }

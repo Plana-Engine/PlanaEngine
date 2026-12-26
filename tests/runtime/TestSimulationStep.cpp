@@ -257,12 +257,12 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     plana::i32 ErrorCode = 0;
     std::string Error;
     REQUIRE(
-        plana::test::InvokeTool(Dispatcher, "sim_step", core::Json{{"frames", SteppedTicks}}, Result, ErrorCode, Error)
+        plana::test::InvokeTool(Dispatcher, "sim_step", core::Json{{"Frames", SteppedTicks}}, Result, ErrorCode, Error)
     );
     CHECK(Error.empty());
-    CHECK(Result["simulation_paused"] == true);
-    CHECK(Result["paused_ticks_stepped"] == SteppedTicks);
-    CHECK(Result["frames_executed"] == SteppedTicks);
+    CHECK(Result["SimulationPaused"] == true);
+    CHECK(Result["PausedTicksStepped"] == SteppedTicks);
+    CHECK(Result["FramesExecuted"] == SteppedTicks);
     CHECK(Engine.IsSimulationPaused());
     CHECK(Engine.GetPendingSimulationSteps() == 0u);
     CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
@@ -304,13 +304,13 @@ TEST_CASE(
     const auto Step = [&](const Json& Params) {
         return Dispatcher.InvokeMethod("sim_step", Params);
     };
-    const Json Walk{{"move_axis", {0.0, 1.0}}, {"repeat", 5}};
+    const Json Walk{{"MoveAxis", {0.0, 1.0}}, {"Repeat", 5}};
 
-    const core::Result<Json> Stepped = Step({{"frames", 12}, {"inputs", Json::MakeArray({{{"repeat", 5}}, Walk})}});
+    const core::Result<Json> Stepped = Step({{"Frames", 12}, {"Inputs", Json::MakeArray({{{"Repeat", 5}}, Walk})}});
     REQUIRE(Stepped.has_value());
     CHECK(WalkedTicks == ".....wwwww..");
-    CHECK((*Stepped)["frames_executed"] == 12u);
-    CHECK((*Stepped)["paused_ticks_stepped"] == 12u);
+    CHECK((*Stepped)["FramesExecuted"] == 12u);
+    CHECK((*Stepped)["PausedTicksStepped"] == 12u);
     Engine.Shutdown();
 }
 
@@ -327,17 +327,17 @@ TEST_CASE(
     REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
-    const Json Walk = Json::MakeArray({{{"move_axis", {0.0, 1.0}}, {"repeat", 60}}});
+    const Json Walk = Json::MakeArray({{{"MoveAxis", {0.0, 1.0}}, {"Repeat", 60}}});
 
     const u64 FramesBefore = Engine.GetStats().FramesExecuted;
-    for (const Json& Params : {Json{{"inputs", Walk}}, Json{{"frames", 0}, {"inputs", Walk}}}) {
+    for (const Json& Params : {Json{{"Inputs", Walk}}, Json{{"Frames", 0}, {"Inputs", Walk}}}) {
         const core::Result<Json> Refused = Dispatcher.InvokeMethod("sim_step", Params);
         REQUIRE_FALSE(Refused.has_value());
-        CHECK(Refused.error().Message.contains("'inputs' hold 60 frames"));
+        CHECK(Refused.error().Message.contains("'Inputs' hold 60 frames"));
     }
     CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
 
-    REQUIRE(Dispatcher.InvokeMethod("sim_step", {{"frames", 10}}).has_value());
+    REQUIRE(Dispatcher.InvokeMethod("sim_step", {{"Frames", 10}}).has_value());
     const auto* const Inputs = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::PlayerInputs>();
     REQUIRE(Inputs != nullptr);
     CHECK(Inputs->Slots[0].MoveVector.y == 0.0f);
@@ -362,7 +362,7 @@ TEST_CASE("Agent sim_step says why its frame failed", "[runtime][sim_step][agent
         );
         agent::EditorCommandRegistry Commands(Engine);
         const core::Result<core::Json> Stepped =
-            Commands.Invoke("sim_step", core::Json{{"frames", 1}}, agent::EditSource::Human());
+            Commands.Invoke("sim_step", core::Json{{"Frames", 1}}, agent::EditSource::Human());
         REQUIRE_FALSE(Stepped);
         INFO(Stepped.error().Message);
         CHECK(Stepped.error().Message.contains("test.after_itself"));

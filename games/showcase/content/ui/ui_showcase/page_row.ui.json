@@ -1,156 +1,156 @@
 {
-  "schema_version": 5,
-  "screen": "page_row",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "page_row",
+  "Entities": [
     {
-      "name": "page_row",
-      "components": {
+      "Name": "page_row",
+      "Components": {
         "Button": {
-          "style": "poster_page"
+          "Style": "poster_page"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "26px",
-          "height": "72px",
-          "padding_left": "110px"
+          "AlignItems": "Center",
+          "ColumnGap": "26px",
+          "Height": "72px",
+          "Padding.Left": "110px"
         },
         "Panel": {
-          "style": "clear"
+          "Style": "clear"
         },
         "UiAction": {
-          "name": "ui_showcase.choose_page"
+          "Name": "ui_showcase.choose_page"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "page_number",
-      "components": {
+      "Name": "page_number",
+      "Components": {
         "ChildOf": {
-          "parent": "page_row"
+          "Parent": "page_row"
         },
         "Node": {
-          "width": "78px"
+          "Width": "78px"
         },
         "Text": {
-          "key": "page_row.page_number",
-          "args": {
+          "Key": "page_row.page_number",
+          "Args": {
             "number": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.number",
-              "to": "Text.args.number"
+              "From": "item.Number",
+              "To": "Text.Args.number"
             }
           ]
         }
       }
     },
     {
-      "name": "page_title",
-      "components": {
+      "Name": "page_title",
+      "Components": {
         "ChildOf": {
-          "parent": "page_row"
+          "Parent": "page_row"
         },
         "Node": {
-          "width": "470px"
+          "Width": "470px"
         },
         "Text": {
-          "key": "page.title"
+          "Key": "page.title"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.title_key",
-              "to": "Text.key"
+              "From": "item.TitleKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "style_box",
-      "components": {
+      "Name": "style_box",
+      "Components": {
         "ChildOf": {
-          "parent": "page_row"
+          "Parent": "page_row"
         },
         "Node": {
-          "padding_bottom": "6px",
-          "padding_left": "14px",
-          "padding_right": "14px",
-          "padding_top": "6px"
+          "Padding.Bottom": "6px",
+          "Padding.Left": "14px",
+          "Padding.Right": "14px",
+          "Padding.Top": "6px"
         },
         "Panel": {
-          "style": "red"
+          "Style": "red"
         }
       }
     },
     {
-      "name": "page_style",
-      "components": {
+      "Name": "page_style",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "style_box"
+          "Parent": "style_box"
         },
         "Text": {
-          "key": "style.poster",
-          "style": "poster_tag"
+          "Key": "style.poster",
+          "Style": "poster_tag"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.style_key",
-              "to": "Text.key"
+              "From": "item.StyleKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "current_mark",
-      "components": {
+      "Name": "current_mark",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "page_row"
+          "Parent": "page_row"
         },
         "Node": {
-          "height": "18px",
-          "width": "18px"
+          "Height": "18px",
+          "Width": "18px"
         },
         "Panel": {
-          "style": "red"
+          "Style": "red"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         },
         "UiTransform": {
-          "rotation": 45
+          "Rotation": 45
         }
       }
     }
   ],
-  "preview_item": {
-    "current": true,
-    "number": "01",
-    "style_key": "style.poster",
-    "title_key": "page.title"
+  "PreviewItem": {
+    "Current": true,
+    "Number": "01",
+    "StyleKey": "style.poster",
+    "TitleKey": "page.title"
   }
 }

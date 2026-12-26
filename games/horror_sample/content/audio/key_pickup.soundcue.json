@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
-  "max_distance_m": 8.0,
-  "sounds": ["game://audio/key_pickup.wav"]
+  "SchemaVersion": 1,
+  "MaxDistanceM": 8.0,
+  "Sounds": ["game://audio/key_pickup.wav"]
 }

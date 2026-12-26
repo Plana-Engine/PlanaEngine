@@ -253,9 +253,9 @@ TEST_CASE("UiTransform, UiOpacity and UiTransition read from screen JSON", "[ui]
     TransformTestWorld Test;
     const world::EntityId Node = Test.Spawn(Box(10.0f, 10.0f));
     const core::Result<core::Json> Components = core::Json::Parse(
-        R"({"UiTransform": {"translation_pixels": [4, 5], "scale": [2, 3], "rotation": 30},
-            "UiOpacity": {"value": 0.25},
-            "UiTransition": {"duration_sec": 0.5, "easing": "EaseInOut"}})"
+        R"({"UiTransform": {"TranslationPixels": [4, 5], "Scale": [2, 3], "Rotation": 30},
+            "UiOpacity": {"Value": 0.25},
+            "UiTransition": {"DurationSec": 0.5, "Easing": "EaseInOut"}})"
     );
     REQUIRE(Components.has_value());
     REQUIRE(Test.Entities().ApplyEntityComponentsJson(Node, test::ValueOf(Components), core::FieldFilter::All));

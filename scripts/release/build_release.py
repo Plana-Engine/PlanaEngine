@@ -65,37 +65,37 @@ def files_below(folder: Path) -> list[Path]:
 def read_released_games(root: Path) -> list[dict]:
     projects = sorted(root.glob("games/*/plana_project.json"))
     games = [json.loads(path.read_text(encoding="utf-8")) for path in projects]
-    return [game for game in games if game["name"] not in UNRELEASED_GAMES]
+    return [game for game in games if game["Name"] not in UNRELEASED_GAMES]
 
 
 def game_product(game: dict) -> dict:
     return {
-        "name": game["name"],
-        "display_name": game["display_name"],
-        "description": game["description"],
-        "executable": f"{game['executable']}.exe",
-        "default_scene": game["default_scene"],
+        "name": game["Name"],
+        "display_name": game["DisplayName"],
+        "description": game["Description"],
+        "executable": f"{game['Executable']}.exe",
+        "default_scene": game["DefaultScene"],
         "is_game": True,
-        "packs": [] if game["name"] in GAMES_FOR_ALL else [f"{game['name']}_program", game["name"]],
+        "packs": [] if game["Name"] in GAMES_FOR_ALL else [f"{game['Name']}_program", game["Name"]],
     }
 
 
 def game_products(root: Path, game: dict) -> list[dict]:
     """One product, or one for each scene of a game whose scenes are levels."""
     product = game_product(game)
-    content = root / "games" / game["name"] / "content"
-    if game["name"] not in GAMES_WITH_LEVELS:
+    content = root / "games" / game["Name"] / "content"
+    if game["Name"] not in GAMES_WITH_LEVELS:
         return [product]
     levels = sorted(path.name.removesuffix(".scene.json") for path in (content / "scenes").glob("*.scene.json"))
-    texts = json.loads((content / "localization" / f"{game['default_language']}.json").read_text(encoding="utf-8"))
+    texts = json.loads((content / "localization" / f"{game['DefaultLanguage']}.json").read_text(encoding="utf-8"))
     return [
         product
         | {
-            "name": f"{game['name']}_{level}",
-            "display_name": f"{texts['level.' + level]} {game['display_name']}",
+            "name": f"{game['Name']}_{level}",
+            "display_name": f"{texts['level.' + level]} {game['DisplayName']}",
             "description": texts[f"level.{level}.note"],
             "default_scene": f"game://scenes/{level}.scene.json",
-            "packs": [*product["packs"], f"{game['name']}_{level}"],
+            "packs": [*product["packs"], f"{game['Name']}_{level}"],
         }
         for level in levels
     ]
@@ -124,16 +124,16 @@ def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) 
     packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
     for game in games:
         # Apart from the content, which changes far less often than the program.
-        program = "program" if game["name"] in GAMES_FOR_ALL else f"{game['name']}_program"
-        packs.setdefault(program, {})[f"{game['executable']}.exe"] = bin_folder / f"{game['executable']}.exe"
-        folder = f"games/{game['name']}/content"
+        program = "program" if game["Name"] in GAMES_FOR_ALL else f"{game['Name']}_program"
+        packs.setdefault(program, {})[f"{game['Executable']}.exe"] = bin_folder / f"{game['Executable']}.exe"
+        folder = f"games/{game['Name']}/content"
         files = tracked_files(root, folder) + files_below(root / folder / "cooked")
         shared = {path.relative_to(root).as_posix(): path for path in files}
-        packs[game["name"]] = shared
-        if game["name"] in GAMES_WITH_LEVELS:
-            for level, names in list_level_files(root, bin_folder, game["name"]).items():
+        packs[game["Name"]] = shared
+        if game["Name"] in GAMES_WITH_LEVELS:
+            for level, names in list_level_files(root, bin_folder, game["Name"]).items():
                 paths = [f"{folder}/{name}" for name in names]
-                packs[f"{game['name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
+                packs[f"{game['Name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
     return packs
 
 

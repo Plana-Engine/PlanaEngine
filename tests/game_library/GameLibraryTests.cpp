@@ -59,14 +59,14 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
     REQUIRE(Engine.Initialize(MakeConfig(Saves.Path, "game://scenes/horror_sample.scene.json"), &Library->GetModule()));
     world::World& World = Engine.GetWorld();
     const auto ReadDoor = [&World] {
-        return World.SerializeEntity(World.FindEntityByName("LobbyDoor"), core::FieldFilter::All)["components"]["Door"];
+        return World.SerializeEntity(World.FindEntityByName("LobbyDoor"), core::FieldFilter::All)["Components"]["Door"];
     };
     for (i32 Frame = 0; Frame < 10; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
     REQUIRE(Engine.EditEntityComponents(
         World.FindEntityByName("LobbyDoor"),
-        {{"Door", {{"open", true}}}},
+        {{"Door", {{"Open", true}}}},
         core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrame());
@@ -74,7 +74,7 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
     constexpr u64 FramesPastARewindKeyframe = 150;
     for (i32 Swap = 0; Swap < 3; ++Swap) {
         const core::Json DoorBefore = ReadDoor();
-        REQUIRE(DoorBefore["open"] == true);
+        REQUIRE(DoorBefore["Open"] == true);
         const u64 TickBefore = Engine.GetStats().SimTicksExecuted;
         const gameplay::IGameModule* const OldModule = Engine.TryGetGameModule();
 
@@ -90,7 +90,7 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
             REQUIRE(Engine.StepFrame());
         }
         CHECK(Engine.GetStats().SimTicksExecuted == TickBefore + FramesPastARewindKeyframe);
-        CHECK(ReadDoor()["open"] == true);
+        CHECK(ReadDoor()["Open"] == true);
     }
     Engine.Shutdown();
 }
@@ -105,7 +105,7 @@ TEST_CASE("A game library that cannot take over leaves the old one running", "[r
     runtime::RuntimeConfig Config = MakeConfig(Saves.Path, "game://room.scene.json");
     const test::ScopedTemporaryDirectory Game{"plana_game_library_scene"};
     Config.GameContentRootDirectory = Game.Path.string();
-    std::ofstream(Game.Path / "room.scene.json") << R"({"schema_version": 5, "entities": []})";
+    std::ofstream(Game.Path / "room.scene.json") << R"({"SchemaVersion": 5, "Entities": []})";
     REQUIRE(Engine.Initialize(Config, &Library->GetModule()));
 
     std::ofstream(Game.Path / "room.scene.json") << "{ not json";

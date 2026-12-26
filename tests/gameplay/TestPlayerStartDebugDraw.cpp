@@ -55,7 +55,7 @@ TEST_CASE(
 
     CHECK(DrawPlayerStarts(World).LineCount == 0u);
 
-    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"player_starts", true}}));
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"PlayerStarts", true}}));
     const LineExtent Shown = DrawPlayerStarts(World);
     CHECK(Shown.LineCount > 0u);
     CHECK(Shown.TopY == Catch::Approx(2.0 + 1.8).margin(1e-3));
@@ -72,7 +72,7 @@ TEST_CASE(
     const world::EntityId Start = World.Spawn("Start");
     World.AddOrReplace<world::TransformComponent>(Start);
     World.AddOrReplace<gameplay::PlayerStartComponent>(Start);
-    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"player_starts", true}}));
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"PlayerStarts", true}}));
 
     const auto LinesFrom = [&World](const core::WorldPosition64& View) {
         World.GetDebugDraw().SetViewOrigin(View);
@@ -94,7 +94,7 @@ TEST_CASE("PlayerStart debug draw shows while the scene waits for Play and hides
         world::TransformComponent{.Position = core::WorldPosition64{10.0, 0.0, 0.0}}
     );
     World.AddOrReplace<gameplay::PlayerStartComponent>(Start);
-    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"player_starts", true}}));
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"PlayerStarts", true}}));
 
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(2) == 2);

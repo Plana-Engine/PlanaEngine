@@ -66,12 +66,12 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
     CHECK(Mixed[LastLeft] == Catch::Approx(0.0f).margin(1.0e-6));
     CHECK(Mixed[LastLeft + 1u] == Catch::Approx(0.25f).margin(1.0e-6));
-    const core::Json Streams = Engine.Inspect()["streams"];
+    const core::Json Streams = Engine.Inspect()["Streams"];
     REQUIRE(Streams.Size() == 1u);
-    CHECK(Streams[usize{0}]["gain"].AsF32() == 0.5f);
-    CHECK(Streams[usize{0}]["pan"].AsF32() == 1.0f);
+    CHECK(Streams[usize{0}]["Gain"].AsF32() == 0.5f);
+    CHECK(Streams[usize{0}]["Pan"].AsF32() == 1.0f);
     Engine.SetStreamMix(audio::AudioStreamHandle{.Value = 999u}, {});
-    CHECK(Engine.Inspect()["streams"] == Streams);
+    CHECK(Engine.Inspect()["Streams"] == Streams);
 
     CHECK_FALSE(Engine.IsAtEnd(*Opened));
     REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
@@ -125,7 +125,7 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
         REQUIRE(Opened);
         if (CutoffHz > 0.0f) {
             Engine.SetStreamLowPass(*Opened, CutoffHz);
-            CHECK(Engine.Inspect()["streams"][usize{0}]["low_pass_hz"].AsF32() == CutoffHz);
+            CHECK(Engine.Inspect()["Streams"][usize{0}]["LowPassHz"].AsF32() == CutoffHz);
         }
         Engine.Play(*Opened);
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
@@ -146,7 +146,7 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
     audio::AudioEngine Engine;
     REQUIRE(Engine.Initialize({}));
     Engine.SetStreamLowPass(audio::AudioStreamHandle{.Value = 999u}, 500.0f);
-    CHECK(Engine.Inspect()["streams"].IsEmpty());
+    CHECK(Engine.Inspect()["Streams"].IsEmpty());
     Engine.Shutdown();
 }
 
@@ -188,7 +188,7 @@ TEST_CASE("Headphones tell front from back and above from below, and hear the ne
         audio::AudioEngine Engine;
         REQUIRE(Engine.Initialize(HeadphoneConfig()));
         Engine.SetHeadphones(Headphones);
-        CHECK(Engine.Inspect()["headphones"] == Headphones);
+        CHECK(Engine.Inspect()["Headphones"] == Headphones);
         constexpr u32 Frames = 256;
         std::vector<f32> Samples(usize{Frames} * 2u, 0.0f);
         Samples[0] = 1.0f;
@@ -266,9 +266,9 @@ TEST_CASE("The effects bus adds a room tail that lasts as long as its decay, and
         Engine.Play(*Opened);
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
         REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
-        const core::Json Reverb = Engine.Inspect()["effects_reverb"];
-        CHECK(Reverb["wet_gain"].AsF32() == WetGain);
-        CHECK(Engine.Inspect()["streams"][usize{0}]["through_effects"] == true);
+        const core::Json Reverb = Engine.Inspect()["EffectsReverb"];
+        CHECK(Reverb["WetGain"].AsF32() == WetGain);
+        CHECK(Engine.Inspect()["Streams"][usize{0}]["ThroughEffects"] == true);
         f64 Energy = 0.0;
         const auto From = static_cast<usize>(FromSec * 48000.0f);
         const auto To = static_cast<usize>(ToSec * 48000.0f);

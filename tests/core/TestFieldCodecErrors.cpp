@@ -157,17 +157,17 @@ TEST_CASE("Reflected patches refuse fields the context may not write", "[core][r
     using plana::core::FieldFilter;
 
     const plana::core::Result<void> Telemetry =
-        Description.PatchFromJson(&Probe, {{"telemetry", 3}}, FieldFilter::Editable);
+        Description.PatchFromJson(&Probe, {{"Telemetry", 3}}, FieldFilter::Editable);
     REQUIRE_FALSE(Telemetry);
     CHECK(Telemetry.error().Code == ErrorCode::Refused);
-    CHECK(Telemetry.error().Message == "FlagProbe.telemetry: read-only runtime field");
+    CHECK(Telemetry.error().Message == "FlagProbe.Telemetry: read-only runtime field");
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"transient", 3}}, FieldFilter::Saved)) ==
-        "FlagProbe.transient: transient field is not saved in files"
+        FailureMessage(Description.PatchFromJson(&Probe, {{"Transient", 3}}, FieldFilter::Saved)) ==
+        "FlagProbe.Transient: transient field is not saved in files"
     );
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"telemetry", 3}}, FieldFilter::Saved)) ==
-        "FlagProbe.telemetry: transient field is not saved in files"
+        FailureMessage(Description.PatchFromJson(&Probe, {{"Telemetry", 3}}, FieldFilter::Saved)) ==
+        "FlagProbe.Telemetry: transient field is not saved in files"
     );
     CHECK(Probe.Telemetry == 0);
     CHECK(Probe.Transient == 0);
@@ -178,16 +178,16 @@ TEST_CASE("Reflected patches refuse fields the context may not write", "[core][r
         "FlagProbe: expected JSON object"
     );
     const plana::core::Result<void> NoTarget =
-        Description.PatchFromJson(nullptr, {{"tunable", 1}}, plana::core::FieldFilter::All);
+        Description.PatchFromJson(nullptr, {{"Tunable", 1}}, plana::core::FieldFilter::All);
     REQUIRE_FALSE(NoTarget);
     CHECK(NoTarget.error().Code == ErrorCode::Internal);
     CHECK(NoTarget.error().Message == "FlagProbe: null target instance");
 
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"block_count", "many"}}, plana::core::FieldFilter::All)) ==
-        "FlagProbe.block_count: expected 32-bit signed integer"
+        FailureMessage(Description.PatchFromJson(&Probe, {{"Block.Count", "many"}}, plana::core::FieldFilter::All)) ==
+        "FlagProbe.Block.Count: expected 32-bit signed integer"
     );
-    REQUIRE(Description.PatchFromJson(&Probe, {{"block_count", 5}}, plana::core::FieldFilter::All));
+    REQUIRE(Description.PatchFromJson(&Probe, {{"Block.Count", 5}}, plana::core::FieldFilter::All));
     CHECK(Probe.Block.Count == 5);
 }
 
@@ -199,27 +199,27 @@ TEST_CASE("Fields of a runtime-only type are transient and read-only", "[core][r
     CHECK(Description.Fields[0].Flags == (FieldFlags::Transient | FieldFlags::ReadOnly));
 
     RuntimeOnlyProbe Probe{.Count = 4};
-    CHECK(Description.ToJson(&Probe, FieldFilter::All) == Json{{"count", 4}});
+    CHECK(Description.ToJson(&Probe, FieldFilter::All) == Json{{"Count", 4}});
     CHECK(Description.ToJson(&Probe, FieldFilter::Saved) == Json::MakeObject());
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"count", 5}}, FieldFilter::Editable)) ==
-        "RuntimeOnlyProbe.count: read-only runtime field"
+        FailureMessage(Description.PatchFromJson(&Probe, {{"Count", 5}}, FieldFilter::Editable)) ==
+        "RuntimeOnlyProbe.Count: read-only runtime field"
     );
     CHECK(Probe.Count == 4);
 
     const Json Schema = Description.BuildJsonSchema();
-    CHECK(Schema["properties"]["count"]["readOnly"] == true);
-    CHECK(Schema["properties"]["count"]["x_transient"] == true);
+    CHECK(Schema["properties"]["Count"]["readOnly"] == true);
+    CHECK(Schema["properties"]["Count"]["x_transient"] == true);
 }
 
 TEST_CASE("A type that cannot be copied is patched in place", "[core][reflection]") {
     const plana::core::TypeDescriptor& Description = DescribeMoveOnlyProbe();
     MoveOnlyProbe Probe{};
-    REQUIRE(Description.PatchFromJson(&Probe, {{"value", 9}}, plana::core::FieldFilter::All));
+    REQUIRE(Description.PatchFromJson(&Probe, {{"Value", 9}}, plana::core::FieldFilter::All));
     CHECK(Probe.Value == 9);
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"value", "nine"}}, plana::core::FieldFilter::All)) ==
-        "MoveOnlyProbe.value: expected 32-bit signed integer"
+        FailureMessage(Description.PatchFromJson(&Probe, {{"Value", "nine"}}, plana::core::FieldFilter::All)) ==
+        "MoveOnlyProbe.Value: expected 32-bit signed integer"
     );
     CHECK(Probe.Value == 9);
 }
@@ -246,13 +246,13 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
     SECTION("a reflected struct is written through its own descriptor, its unnamed fields at their defaults") {
         CHECK(
             FieldCodec<LimbProbe>::ToJson(LimbProbe{.LengthM = 2.0f}, plana::core::FieldFilter::Saved) ==
-            Json{{"length_m", 2.0f}}
+            Json{{"LengthM", 2.0f}}
         );
         const plana::core::Result<LimbProbe> Read = FieldCodec<LimbProbe>::FromJson(Json::MakeObject());
         REQUIRE(Read);
         CHECK(Read->LengthM == 1.0f);
         CHECK(
-            FailureMessage(FieldCodec<LimbProbe>::FromJson(Json{{"length_m", -1.0f}})).find("length_m") !=
+            FailureMessage(FieldCodec<LimbProbe>::FromJson(Json{{"LengthM", -1.0f}})).find("LengthM") !=
             std::string::npos
         );
         CHECK(FieldCodec<LimbProbe>::Schema()["title"] == "LimbProbe");
@@ -260,14 +260,14 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
 
     SECTION("a name map reads every entry and names the one it refuses") {
         const plana::core::Result<LimbMap> Read =
-            FieldCodec<LimbMap>::FromJson(Json{{"arm", {{"length_m", 0.5f}}}, {"leg", Json::MakeObject()}});
+            FieldCodec<LimbMap>::FromJson(Json{{"arm", {{"LengthM", 0.5f}}}, {"leg", Json::MakeObject()}});
         REQUIRE(Read);
         REQUIRE(Read->size() == 2u);
         CHECK(Read->at("arm"_id).LengthM == 0.5f);
         CHECK(Read->at("leg"_id).LengthM == 1.0f);
         CHECK(
             FieldCodec<LimbMap>::ToJson(*Read, plana::core::FieldFilter::Saved) ==
-            Json{{"arm", {{"length_m", 0.5f}}}, {"leg", {{"length_m", 1.0f}}}}
+            Json{{"arm", {{"LengthM", 0.5f}}}, {"leg", {{"LengthM", 1.0f}}}}
         );
         CHECK(FailureMessage(FieldCodec<LimbMap>::FromJson(Json::MakeArray())).find("object") != std::string::npos);
         CHECK(
@@ -276,7 +276,7 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
             ).find("name cannot be empty") != std::string::npos
         );
         CHECK(
-            FailureMessage(FieldCodec<LimbMap>::FromJson(Json{{"tail", {{"length_m", -2.0f}}}})).find("tail") !=
+            FailureMessage(FieldCodec<LimbMap>::FromJson(Json{{"Tail", {{"LengthM", -2.0f}}}})).find("Tail") !=
             std::string::npos
         );
         CHECK(FieldCodec<LimbMap>::Schema()["additionalProperties"]["title"] == "LimbProbe");
@@ -291,12 +291,12 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         BodyProbe Probe{};
         REQUIRE(Description.PatchFromJson(
             &Probe,
-            Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}},
+            Json{{"Limbs", {{"leg", {{"LengthM", 2.0f}}}}}},
             plana::core::FieldFilter::All
         ));
         REQUIRE(Probe.Limbs.size() == 1u);
         CHECK(Probe.Limbs.at("leg"_id).LengthM == 2.0f);
-        REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", Json::MakeObject()}}, plana::core::FieldFilter::All));
+        REQUIRE(Description.PatchFromJson(&Probe, Json{{"Limbs", Json::MakeObject()}}, plana::core::FieldFilter::All));
         CHECK(Probe.Limbs.empty());
     }
 
@@ -311,7 +311,7 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         BodyProbe Probe{};
         REQUIRE(Description.PatchFromJson(
             &Probe,
-            Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}},
+            Json{{"Limbs", {{"leg", {{"LengthM", 2.0f}}}}}},
             plana::core::FieldFilter::All
         ));
         REQUIRE(Probe.Limbs.size() == 2u);
@@ -319,13 +319,13 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         CHECK(Probe.Limbs.at("leg"_id).LengthM == 2.0f);
         REQUIRE(Description.PatchFromJson(
             &Probe,
-            Json{{"limbs", {{"arm", Json::MakeObject()}}}},
+            Json{{"Limbs", {{"arm", Json::MakeObject()}}}},
             plana::core::FieldFilter::All
         ));
         CHECK(Probe.Limbs.at("arm"_id).LengthM == 1.0f);
         CHECK_FALSE(Description.PatchFromJson(
             &Probe,
-            Json{{"limbs", {{"tail", {{"length_m", -1.0f}}}}}},
+            Json{{"Limbs", {{"Tail", {{"LengthM", -1.0f}}}}}},
             plana::core::FieldFilter::All
         ));
         CHECK(Probe.Limbs.size() == 2u);
@@ -336,16 +336,16 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         CHECK(FieldCodec<OptionalLimb>::ToJson(std::nullopt, plana::core::FieldFilter::Saved).IsNull());
         CHECK(
             FieldCodec<OptionalLimb>::ToJson(LimbProbe{.LengthM = 3.0f}, plana::core::FieldFilter::Saved) ==
-            Json{{"length_m", 3.0f}}
+            Json{{"LengthM", 3.0f}}
         );
         const plana::core::Result<OptionalLimb> Empty = FieldCodec<OptionalLimb>::FromJson(Json());
         REQUIRE(Empty);
         CHECK_FALSE(Empty->has_value());
-        const plana::core::Result<OptionalLimb> Held = FieldCodec<OptionalLimb>::FromJson(Json{{"length_m", 3.0f}});
+        const plana::core::Result<OptionalLimb> Held = FieldCodec<OptionalLimb>::FromJson(Json{{"LengthM", 3.0f}});
         REQUIRE(Held);
         CHECK(plana::test::ValueOf(*Held).LengthM == 3.0f);
         CHECK(
-            FailureMessage(FieldCodec<OptionalLimb>::FromJson(Json{{"length_m", -3.0f}})).find("length_m") !=
+            FailureMessage(FieldCodec<OptionalLimb>::FromJson(Json{{"LengthM", -3.0f}})).find("LengthM") !=
             std::string::npos
         );
         const Json Schema = FieldCodec<OptionalLimb>::Schema();
@@ -374,25 +374,25 @@ struct RequiredProbe {
 
 TEST_CASE("A full read refuses a missing required field; a patch does not ask for it", "[core][reflection]") {
     CHECK(
-        FailureMessage(FieldCodec<RequiredProbe>::FromJson(Json{{"count", 2}})) ==
-        "RequiredProbe: missing required field 'path'"
+        FailureMessage(FieldCodec<RequiredProbe>::FromJson(Json{{"Count", 2}})) ==
+        "RequiredProbe: missing required field 'Path'"
     );
     CHECK(
-        FailureMessage(FieldCodec<RequiredProbe>::FromJson(Json{{"path", Json()}})) ==
-        "RequiredProbe.path: expected string"
+        FailureMessage(FieldCodec<RequiredProbe>::FromJson(Json{{"Path", Json()}})) ==
+        "RequiredProbe.Path: expected string"
     );
-    const plana::core::Result<RequiredProbe> Read = FieldCodec<RequiredProbe>::FromJson(Json{{"path", "a"}});
+    const plana::core::Result<RequiredProbe> Read = FieldCodec<RequiredProbe>::FromJson(Json{{"Path", "a"}});
     REQUIRE(Read);
     CHECK(Read->Path == "a");
     CHECK(Read->Count == 1);
 
     RequiredProbe Patched{.Path = "kept"};
-    REQUIRE(RequiredProbe::DescribeType().PatchFromJson(&Patched, Json{{"count", 3}}, plana::core::FieldFilter::All));
+    REQUIRE(RequiredProbe::DescribeType().PatchFromJson(&Patched, Json{{"Count", 3}}, plana::core::FieldFilter::All));
     CHECK(Patched.Path == "kept");
     CHECK(Patched.Count == 3);
 
     Json RequiredKeys = Json::MakeArray();
-    RequiredKeys.PushBack("path");
+    RequiredKeys.PushBack("Path");
     CHECK(RequiredProbe::DescribeType().BuildJsonSchema()["required"] == RequiredKeys);
 }
 
@@ -421,21 +421,21 @@ struct ChoiceProbe {
 
 TEST_CASE("A OneOf string and an enum field take only their names and list them", "[core][reflection]") {
     const plana::core::Result<ChoiceProbe> Read =
-        FieldCodec<ChoiceProbe>::FromJson(Json{{"mode", "slow"}, {"shape", "Sphere"}});
+        FieldCodec<ChoiceProbe>::FromJson(Json{{"Mode", "slow"}, {"Shape", "Sphere"}});
     REQUIRE(Read);
     CHECK(Read->Mode == "slow");
     CHECK(Read->Shape == ProbeShape::Sphere);
     CHECK(
-        FailureMessage(FieldCodec<ChoiceProbe>::FromJson(Json{{"mode", "medium"}})) ==
-        "ChoiceProbe.mode: unknown value 'medium' (known: fast, slow)"
+        FailureMessage(FieldCodec<ChoiceProbe>::FromJson(Json{{"Mode", "medium"}})) ==
+        "ChoiceProbe.Mode: unknown value 'medium' (known: fast, slow)"
     );
     CHECK(
-        FailureMessage(FieldCodec<ChoiceProbe>::FromJson(Json{{"shape", "Cone"}})) ==
-        "ChoiceProbe.shape: unknown name 'Cone' (known: Box, Sphere)"
+        FailureMessage(FieldCodec<ChoiceProbe>::FromJson(Json{{"Shape", "Cone"}})) ==
+        "ChoiceProbe.Shape: unknown name 'Cone' (known: Box, Sphere)"
     );
     const Json Schema = ChoiceProbe::DescribeType().BuildJsonSchema();
-    CHECK(Schema["properties"]["mode"]["enum"].Size() == 2u);
-    CHECK(Schema["properties"]["shape"]["anyOf"][0]["enum"].Size() == 2u);
+    CHECK(Schema["properties"]["Mode"]["enum"].Size() == 2u);
+    CHECK(Schema["properties"]["Shape"]["anyOf"][0]["enum"].Size() == 2u);
 }
 
 TEST_CASE("A float at a decimal limit passes the limit again when its own JSON is written back", "[core][reflection]") {
@@ -459,7 +459,7 @@ TEST_CASE("A float at a decimal limit passes the limit again when its own JSON i
     }
 
     const Json Schema = Description.BuildJsonSchema();
-    const Json& Delay = Schema["properties"]["delay_sec"];
+    const Json& Delay = Schema["properties"]["DelaySec"];
     CHECK_FALSE(Delay.Contains("type"));
     CHECK_FALSE(Delay.Contains("minimum"));
     CHECK(Delay["anyOf"][0]["minimum"] == 0.0);

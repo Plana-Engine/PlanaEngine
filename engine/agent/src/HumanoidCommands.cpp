@@ -59,7 +59,7 @@ struct HumanoidSaveParams {
     }
 };
 
-constexpr std::string_view BonesKey = "humanoid_bones";
+constexpr std::string_view BonesKey = "HumanoidBones";
 
 [[nodiscard]] core::Result<asset::SkeletonAssetPtr> LoadModelSkeleton(
     asset::AssetManager& Assets,
@@ -177,9 +177,9 @@ core::Result<core::Json> HandleHumanoidInspect(EditorCommandRegistry& Commands, 
         }
     }
     core::Json Result{
-        {"model", Params.Model},
-        {"bones", std::move(Bones)},
-        {"missing_required_bones", Avatar->ListMissingRequiredBones()},
+        {"Model", Params.Model},
+        {"Bones", std::move(Bones)},
+        {"MissingRequiredBones", Avatar->ListMissingRequiredBones()},
     };
     if (const core::Result<std::string> File = FindSidecar(TargetRuntime, Params.Model)) {
         const core::Result<core::Json> Document = ReadJsonObjectFile(TargetRuntime.GetVfs(), *File);
@@ -190,24 +190,24 @@ core::Result<core::Json> HandleHumanoidInspect(EditorCommandRegistry& Commands, 
         if (!Saved) {
             return Saved;
         }
-        Result["file"] = *File;
-        Result["set_in_file"] = *std::move(Saved);
+        Result["File"] = *File;
+        Result["SetInFile"] = *std::move(Saved);
     }
     if (Params.IncludeJoints) {
         core::Json Joints = core::Json::MakeArray();
         for (const asset::SkeletonJointDescription& Joint : (*Skeleton)->Joints) {
             Joints.PushBack(Joint.Name);
         }
-        Result["joints"] = std::move(Joints);
+        Result["Joints"] = std::move(Joints);
     }
     return Result;
 }
 
-// Merges Bones into the "humanoid_bones" of the model's .cook.json.
+// Merges Bones into the "HumanoidBones" of the model's .cook.json.
 core::Result<core::Json> HandleHumanoidSave(EditorCommandRegistry& Commands, const HumanoidSaveParams& Params) {
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     if (!Params.Bones.IsObject() || Params.Bones.IsEmpty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "bones must be a non-empty JSON object");
+        return core::Fail(core::ErrorCode::InvalidData, "Bones must be a non-empty JSON object");
     }
     const core::Result<asset::SkeletonAssetPtr> Skeleton =
         LoadModelSkeleton(TargetRuntime.GetAssetManager(), Params.Model);
@@ -243,7 +243,7 @@ core::Result<core::Json> HandleHumanoidSave(EditorCommandRegistry& Commands, con
     if (core::Result<void> Written = Vfs.WriteTextAtomic(*File, core::ToCanonicalJsonText(*Document)); !Written) {
         return core::Fail(std::move(Written).error());
     }
-    return core::Json{{"model", Params.Model}, {"file", *File}, {"set_in_file", *std::move(Saved)}};
+    return core::Json{{"Model", Params.Model}, {"File", *File}, {"SetInFile", *std::move(Saved)}};
 }
 
 }  // namespace
@@ -252,14 +252,14 @@ std::vector<EditorCommand> ListHumanoidCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Query, &HandleHumanoidInspect>(
             "humanoid_inspect",
-            "Which bone of a cooked character model is which humanoid bone: bones (VRM 1.0 name -> joint), "
-            "missing_required_bones (humanoid clips do not play right without them) and set_in_file (the bones its "
+            "Which bone of a cooked character model is which humanoid bone: Bones (VRM 1.0 name -> joint), "
+            "MissingRequiredBones (humanoid clips do not play right without them) and SetInFile (the bones its "
             ".cook.json names; the cooker found the rest by their names)"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleHumanoidSave>(
             "humanoid_save",
             "Correct which bone of a character model is which humanoid bone: writes bones into the "
-            "\"humanoid_bones\" of the model's .cook.json and keeps the others there. A game's model is cooked again "
+            "\"HumanoidBones\" of the model's .cook.json and keeps the others there. A game's model is cooked again "
             "right away (engine_state 'hot_reload' shows a failure), an engine model by the next build"
         ),
     };

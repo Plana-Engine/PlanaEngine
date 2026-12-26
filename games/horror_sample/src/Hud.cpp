@@ -4,6 +4,7 @@
 #include <format>
 #include <string>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
@@ -91,7 +92,7 @@ void CloseScreen(ScreenWorld& World) {
 
 template <HorrorState State>
 void AddScreenSystems(gameplay::GameSystemRegistrar& Systems) {
-    const std::string StateName = core::JsonKeyFromCppName(core::EnumName(State));
+    const std::string StateName = core::ToSnakeCase(core::EnumName(State));
     Systems.AddOnEnter(State, {.Name = std::format("horror_sample.open_{}_screen", StateName)}, OpenScreen<State>);
     Systems.AddOnExit(State, {.Name = std::format("horror_sample.close_{}_screen", StateName)}, CloseScreen<State>);
 }

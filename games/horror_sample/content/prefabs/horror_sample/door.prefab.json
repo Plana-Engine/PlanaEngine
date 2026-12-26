@@ -1,59 +1,59 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "door",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "door",
+  "Entities": [
     {
-      "name": "Door",
-      "components": {
+      "Name": "Door",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "half_extents_m": [0.5, 1.05, 0.03],
-          "local_offset_m": [0.5, 1.05, 0.0],
-          "surface": "Wood"
+          "HalfExtentsM": [0.5, 1.05, 0.03],
+          "LocalOffsetM": [0.5, 1.05, 0.0],
+          "Surface": "Wood"
         },
         "Door": {
-          "close_sound": "game://audio/door_close.soundcue.json",
-          "locked_sound": "game://audio/door_locked.soundcue.json",
-          "open_sound": "game://audio/door_open.soundcue.json"
+          "CloseSound": "game://audio/door_close.soundcue.json",
+          "LockedSound": "game://audio/door_locked.soundcue.json",
+          "OpenSound": "game://audio/door_open.soundcue.json"
         },
         "Interactable": {
-          "max_distance_m": 2.5,
-          "actions": [
+          "MaxDistanceM": 2.5,
+          "Actions": [
             {
-              "action": "open",
-              "prompt": "prompt.open_door"
+              "Action": "open",
+              "Prompt": "prompt.open_door"
             },
             {
-              "action": "close",
-              "availability": "Hidden",
-              "prompt": "prompt.close_door"
+              "Action": "close",
+              "Availability": "Hidden",
+              "Prompt": "prompt.close_door"
             }
           ]
         },
         "KinematicMover": {
-          "move_duration_sec": 0.8
+          "MoveDurationSec": 0.8
         },
         "RigidBody": {
-          "motion_kind": "Kinematic"
+          "MotionKind": "Kinematic"
         }
       }
     },
     {
-      "name": "DoorPanel",
-      "components": {
+      "Name": "DoorPanel",
+      "Components": {
         "ChildOf": {
-          "parent": "Door"
+          "Parent": "Door"
         },
         "MaterialOverride": {
-          "tint_color": [0.45, 0.33, 0.22, 1.0]
+          "TintColor": [0.45, 0.33, 0.22, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [0.5, 1.05, 0.0],
-          "scale": [1.0, 2.1, 0.06]
+          "Position": [0.5, 1.05, 0.0],
+          "Scale": [1.0, 2.1, 0.06]
         }
       }
     }

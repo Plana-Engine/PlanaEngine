@@ -387,7 +387,7 @@ core::Result<asset::SkeletonAssetData> GltfCookJob::CookSkeleton() {
     ++Summary.SkeletonsCooked;
 
     // Every skin of the model names the one merged skeleton.
-    core::Json& Assets = CookedEntries["assets"];
+    core::Json& Assets = CookedEntries["Assets"];
     const core::Json SkeletonEntry = Assets[Skeleton.LogicalPath];
     const std::string PrimaryKey = Prefix + "/skeleton";
     Assets[PrimaryKey] = SkeletonEntry;
@@ -439,7 +439,7 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
         return core::Fail(std::move(Written).error().WithContext("Failed writing cooked .avatar.json"));
     }
     const std::string AvatarKey = Prefix + "/avatar";
-    CookedEntries["assets"][AvatarKey] = "cooked/" + FileName;
+    CookedEntries["Assets"][AvatarKey] = "cooked/" + FileName;
     Summary.Model.AvatarLogicalPath = AvatarKey;
     return {};
 }
@@ -449,7 +449,7 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
         if (!Sidecar.HumanoidBones.empty()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("the cook sidecar has humanoid_bones, but '{}' has no skeleton", PathToUtf8(GltfPath))
+                std::format("the cook sidecar has HumanoidBones, but '{}' has no skeleton", PathToUtf8(GltfPath))
             );
         }
         return {};

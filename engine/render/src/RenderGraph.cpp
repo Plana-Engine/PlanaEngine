@@ -851,21 +851,21 @@ core::Json RenderGraph::Inspect() const {
         core::Json BarriersJson = core::Json::MakeArray();
         for (const rhi::TextureBarrier& Barrier : Pass.SynthesizedTextureBarriers) {
             BarriersJson.PushBack({
-                {"kind", "texture"},
-                {"before", core::EnumName(Barrier.Before)},
-                {"after", core::EnumName(Barrier.After)},
+                {"Kind", "texture"},
+                {"Before", core::EnumName(Barrier.Before)},
+                {"After", core::EnumName(Barrier.After)},
             });
         }
         for (const rhi::BufferBarrier& Barrier : Pass.SynthesizedBufferBarriers) {
             BarriersJson.PushBack({
-                {"kind", "buffer"},
-                {"before", core::EnumName(Barrier.Before)},
-                {"after", core::EnumName(Barrier.After)},
+                {"Kind", "buffer"},
+                {"Before", core::EnumName(Barrier.Before)},
+                {"After", core::EnumName(Barrier.After)},
             });
         }
         ScheduledJson.PushBack({
-            {"name", Pass.Name},
-            {"barriers", BarriersJson},
+            {"Name", Pass.Name},
+            {"Barriers", BarriersJson},
         });
     }
 
@@ -877,13 +877,13 @@ core::Json RenderGraph::Inspect() const {
     }
 
     return core::Json{
-        {"subsystem", "plana::render::RenderGraph"},
-        {"compiled", Compiled},
-        {"declared_passes", Passes.size()},
-        {"scheduled_passes", ScheduledJson},
-        {"culled_passes", CulledJson},
-        {"culled_pass_count", CulledPassCount},
-        {"total_synthesized_barriers", TotalSynthesizedBarriers},
+        {"Subsystem", "plana::render::RenderGraph"},
+        {"Compiled", Compiled},
+        {"DeclaredPasses", Passes.size()},
+        {"ScheduledPasses", ScheduledJson},
+        {"CulledPasses", CulledJson},
+        {"CulledPassCount", CulledPassCount},
+        {"TotalSynthesizedBarriers", TotalSynthesizedBarriers},
     };
 }
 

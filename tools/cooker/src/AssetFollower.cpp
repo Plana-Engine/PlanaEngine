@@ -35,11 +35,11 @@ std::vector<AssetName> FindAssetNames(std::string_view Text, std::string_view Ro
 }
 
 const core::Json& ContentFolder::Assets() const noexcept {
-    return Manifest["assets"];
+    return Manifest["Assets"];
 }
 
 const core::Json& ContentFolder::Models() const noexcept {
-    return Manifest["models"];
+    return Manifest["Models"];
 }
 
 fs::path ContentFolder::FileOf(std::string_view Name) const {

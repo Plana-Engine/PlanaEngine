@@ -1,21 +1,21 @@
 {
-  "schema_version": 5,
-  "scene_name": "stage_floor",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "stage_floor",
+  "Entities": [
     {
-      "name": "StageFloor",
-      "components": {
+      "Name": "StageFloor",
+      "Components": {
         "Transform": {},
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/grid",
-          "tint_color": [0.75, 0.75, 0.78, 1.0],
-          "uv_scale": [4.0, 4.0]
+          "MaterialAssetPath": "engine://materials/grid",
+          "TintColor": [0.75, 0.75, 0.78, 1.0],
+          "UvScale": [4.0, 4.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         }
       }
     }

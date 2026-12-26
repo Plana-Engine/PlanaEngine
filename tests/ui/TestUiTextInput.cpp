@@ -31,27 +31,27 @@ struct ProfileResource {
 };
 
 constexpr const char* NameScreen = R"({
-  "schema_version": 5,
-  "screen": "name_entry",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "name", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
-               "overflow_x": "Scroll"},
-      "Panel": {"style": "text_input"},
-      "Button": {"style": "text_input"},
-      "TextInput": {"style": "text_input", "max_characters": 20},
+  "SchemaVersion": 5,
+  "Screen": "name_entry",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "name", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
+               "OverflowX": "Scroll"},
+      "Panel": {"Style": "text_input"},
+      "Button": {"Style": "text_input"},
+      "TextInput": {"Style": "text_input", "MaxCharacters": 20},
       "ScrollPosition": {},
-      "UiAction": {"name": "profile.name"},
-      "UiBind": {"bindings": [{"to": "TextInput.text", "from": "Profile.name"}]}}},
-    {"name": "value", "components": {
-      "Node": {"flex_shrink_factor": 0},
-      "Text": {"key": "profile.name_placeholder", "style": "body"},
-      "TextLayout": {"line_break": "NoWrap"},
-      "ChildOf": {"parent": "name"}}},
-    {"name": "ok", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
-      "Button": {"style": "button"}}}
+      "UiAction": {"Name": "profile.name"},
+      "UiBind": {"Bindings": [{"To": "TextInput.Text", "From": "Profile.Name"}]}}},
+    {"Name": "value", "Components": {
+      "Node": {"FlexShrinkFactor": 0},
+      "Text": {"Key": "profile.name_placeholder", "Style": "body"},
+      "TextLayout": {"LineBreak": "NoWrap"},
+      "ChildOf": {"Parent": "name"}}},
+    {"Name": "ok", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px"},
+      "Button": {"Style": "button"}}}
   ]
 })";
 
@@ -221,7 +221,7 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
     }
 
     SECTION("ending editing on a game screen clears the input focus") {
-        REQUIRE(Test.Ui.LoadScreen("game://ui/name_entry.ui.json", Edited(R"("input_mode": "menu",)", "")));
+        REQUIRE(Test.Ui.LoadScreen("game://ui/name_entry.ui.json", Edited(R"("InputMode": "menu",)", "")));
         Test.Update();
         Test.Click(Test.Center("name"));
         CHECK(Test.State().Editing);
@@ -445,13 +445,13 @@ TEST_CASE("A broken text input is refused when its screen loads", "[ui][text_inp
     };
     CHECK(Refused(Edited(
         R"(,
-               "overflow_x": "Scroll"})",
+               "OverflowX": "Scroll"})",
         "}"
     )));
-    CHECK(Refused(Edited(R"("TextLayout": {"line_break": "NoWrap"},)", "")));
+    CHECK(Refused(Edited(R"("TextLayout": {"LineBreak": "NoWrap"},)", "")));
     CHECK(Refused(
-        Edited(R"("TextInput": {"style": "text_input", "max_characters": 20},)", R"("TextInput": {"style": "nope"},)")
+        Edited(R"("TextInput": {"Style": "text_input", "MaxCharacters": 20},)", R"("TextInput": {"Style": "nope"},)")
     ));
     CHECK(Refused(Edited(R"("ScrollPosition": {},)", "")));
-    CHECK(Refused(Edited(R"("Node": {"flex_shrink_factor": 0},)", R"("Node": {},)")));
+    CHECK(Refused(Edited(R"("Node": {"FlexShrinkFactor": 0},)", R"("Node": {},)")));
 }

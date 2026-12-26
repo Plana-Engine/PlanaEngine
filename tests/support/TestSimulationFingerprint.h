@@ -30,13 +30,13 @@ namespace plana::test {
         if (!Pose.empty()) {
             std::vector<u32> PoseBits(Pose.size() * 16u);
             std::memcpy(PoseBits.data(), Pose.data(), PoseBits.size() * sizeof(u32));
-            EntityJson["pose_bits"] = PoseBits;
+            EntityJson["PoseBits"] = PoseBits;
         }
         Entities.PushBack(std::move(EntityJson));
     }
     const core::Json State{
-        {"entities", std::move(Entities)},
-        {"game_resources", SimWorld.SerializeGameResources(core::FieldFilter::All)},
+        {"Entities", std::move(Entities)},
+        {"GameResources", SimWorld.SerializeGameResources(core::FieldFilter::All)},
     };
     return core::ToCompactJsonText(State);
 }

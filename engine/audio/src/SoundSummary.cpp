@@ -123,21 +123,21 @@ core::Json SoundSummary::ToJson() const {
     core::Json LevelsJson = core::Json::MakeArray();
     for (const SoundLevel& Level : Levels) {
         LevelsJson.PushBack({
-            {"start_sec", Level.StartSec},
-            {"loudness_db", Rounded(Level.LoudnessDb, 10.0)},
-            {"balance", Rounded(Level.Balance, 100.0)},
+            {"StartSec", Level.StartSec},
+            {"LoudnessDb", Rounded(Level.LoudnessDb, 10.0)},
+            {"Balance", Rounded(Level.Balance, 100.0)},
         });
     }
     return core::Json{
-        {"peak_db", Rounded(PeakDb, 10.0)},
-        {"loudness_db", Rounded(LoudnessDb, 10.0)},
-        {"balance", Rounded(Balance, 100.0)},
-        {"clipped_samples", ClippedSamples},
-        {"silent_sec", Rounded(SilentSec, 100.0)},
-        {"low_share", Rounded(LowShare, 100.0)},
-        {"middle_share", Rounded(MiddleShare, 100.0)},
-        {"high_share", Rounded(HighShare, 100.0)},
-        {"levels", std::move(LevelsJson)},
+        {"PeakDb", Rounded(PeakDb, 10.0)},
+        {"LoudnessDb", Rounded(LoudnessDb, 10.0)},
+        {"Balance", Rounded(Balance, 100.0)},
+        {"ClippedSamples", ClippedSamples},
+        {"SilentSec", Rounded(SilentSec, 100.0)},
+        {"LowShare", Rounded(LowShare, 100.0)},
+        {"MiddleShare", Rounded(MiddleShare, 100.0)},
+        {"HighShare", Rounded(HighShare, 100.0)},
+        {"Levels", std::move(LevelsJson)},
     };
 }
 

@@ -41,7 +41,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
             .Run =
                 [this] {
                     AskAboutUnsaved(agent::WorkLostBy::OpeningAnotherScene, [this] {
-                        if (!Editor.InvokeAsPerson("scene_clear", {{"scene_name", "empty"}})) {
+                        if (!Editor.InvokeAsPerson("scene_clear", {{"SceneName", "empty"}})) {
                             return;
                         }
                         PauseIfEditorStart();
@@ -82,7 +82,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {
                     .Checked = Editor.RuntimePtr->GetPlaySpeed() == 1.0
                 },
             .Run = [this] {
-                Editor.RunAsPerson("sim_set_speed", {{"speed", 1.0}});
+                Editor.RunAsPerson("sim_set_speed", {{"Speed", 1.0}});
             },
         },
     };

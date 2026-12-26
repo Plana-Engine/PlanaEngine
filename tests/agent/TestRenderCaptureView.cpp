@@ -76,7 +76,7 @@ struct ViewCaptureFixture {
 }
 
 [[nodiscard]] render::ImageRgba8 LoadCapture(const core::Json& Result) {
-    core::Result<render::ImageRgba8> Image = render::LoadPng(Result.StringOr("path"));
+    core::Result<render::ImageRgba8> Image = render::LoadPng(Result.StringOr("Path"));
     REQUIRE(Image);
     return *std::move(Image);
 }
@@ -90,15 +90,15 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture view test");
     }
     runtime::Runtime& Engine = Fixture.Engine;
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}}));
     REQUIRE(Engine.StepFrames(3) == 3ULL);
 
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const auto Capture = [&](const std::string& Name, const core::Json& View) {
-        core::Json Params{{"path", "capture/" + Name + ".png"}};
+        core::Json Params{{"Path", "capture/" + Name + ".png"}};
         if (!View.IsNull()) {
-            Params["view"] = View;
+            Params["View"] = View;
         }
         core::Json Result;
         i32 ErrorCode = 0;
@@ -111,10 +111,10 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
 
     const world::TransformComponent CameraBefore = Fixture.GetCameraPose();
     const core::Json CameraView{
-        {"position", ToJson(CameraBefore.Position)},
-        {"look_at", ToJson(CameraBefore.Position.Translated(CameraBefore.GetForward() * 5.0f))},
+        {"Position", ToJson(CameraBefore.Position)},
+        {"LookAt", ToJson(CameraBefore.Position.Translated(CameraBefore.GetForward() * 5.0f))},
     };
-    const core::Json SideView{{"position", {6.0, 2.0, 0.0}}, {"look_at", {0.0, 0.5, 0.0}}};
+    const core::Json SideView{{"Position", {6.0, 2.0, 0.0}}, {"LookAt", {0.0, 0.5, 0.0}}};
 
     const render::ImageRgba8 FromCamera = LoadCapture(Capture("camera", nullptr));
     const render::ImageRgba8 FromSameView = LoadCapture(Capture("same_view", CameraView));
@@ -131,9 +131,9 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
     CHECK(CameraAfter.Rotation == CameraBefore.Rotation);
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
 
-    const core::Result<std::string> Metadata = render::ReadPngCaptureMetadata(SideResult.StringOr("path"));
+    const core::Result<std::string> Metadata = render::ReadPngCaptureMetadata(SideResult.StringOr("Path"));
     REQUIRE(Metadata);
-    CHECK(test::ParseJsonText(*Metadata)["view"] == SideView);
+    CHECK(test::ParseJsonText(*Metadata)["View"] == SideView);
 
     core::Json Restored;
     i32 ErrorCode = 0;
@@ -142,15 +142,15 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
         test::InvokeTool(
             Dispatcher,
             "capture_restore",
-            {{"path", "capture/side.png"}, {"load_scene", false}},
+            {{"Path", "capture/side.png"}, {"LoadScene", false}},
             Restored,
             ErrorCode,
             Error
         )
     );
-    CHECK(std::ranges::any_of(Restored["warnings"].Elements(), [](const core::Json& Warning) {
+    CHECK(std::ranges::any_of(Restored["Warnings"].Elements(), [](const core::Json& Warning) {
         const std::string* const Text = Warning.AsString();
-        return Text != nullptr && Text->contains("look_at");
+        return Text != nullptr && Text->contains("LookAt");
     }));
 
     core::Json Ignored;
@@ -158,7 +158,7 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
         test::InvokeTool(
             Dispatcher,
             "render_capture",
-            {{"view", {{"position", {1.0, 1.0, 1.0}}, {"look_at", {1.0, 1.0, 1.0}}}}},
+            {{"View", {{"Position", {1.0, 1.0, 1.0}}, {"LookAt", {1.0, 1.0, 1.0}}}}},
             Ignored,
             ErrorCode,
             Error
@@ -169,13 +169,13 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
         test::InvokeTool(
             Dispatcher,
             "render_capture",
-            {{"view", {{"position", {1.0, 1.0, 1.0}}}}},
+            {{"View", {{"Position", {1.0, 1.0, 1.0}}}}},
             Ignored,
             ErrorCode,
             Error
         )
     );
-    CHECK(Error.find("look_at") != std::string::npos);
+    CHECK(Error.find("LookAt") != std::string::npos);
 
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
@@ -194,15 +194,15 @@ TEST_CASE(
     runtime::Runtime& Engine = Fixture.Engine;
     std::filesystem::create_directories(Fixture.CaptureRoot / "ui");
     std::ofstream(Fixture.CaptureRoot / "ui" / "cover.ui.json", std::ios::binary) << R"({
-      "schema_version": 5,
-      "screen": "cover",
-      "entities": [
-        {"name": "cover", "components": {
-          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "100%", "height": "100%"},
-          "Panel": {"style": "button"}}}
+      "SchemaVersion": 5,
+      "Screen": "cover",
+      "Entities": [
+        {"Name": "cover", "Components": {
+          "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "100%", "Height": "100%"},
+          "Panel": {"Style": "button"}}}
       ]
     })";
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}}));
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     const world::TransformComponent CameraPose = Fixture.GetCameraPose();
 
@@ -254,12 +254,12 @@ TEST_CASE("capture_compare takes two captures of one moment and refuses a later 
     };
     const auto Capture = [&](const std::string& Name) {
         core::Json Result;
-        REQUIRE(Invoke("render_capture", {{"path", "capture/" + Name + ".png"}}, Result));
+        REQUIRE(Invoke("render_capture", {{"Path", "capture/" + Name + ".png"}}, Result));
     };
     const auto Compare = [&](const std::string& After, core::Json& OutResult) {
         return Invoke(
             "capture_compare",
-            {{"before", "capture/before.png"}, {"after", "capture/" + After + ".png"}, {"path", "capture/sheet.png"}},
+            {{"Before", "capture/before.png"}, {"After", "capture/" + After + ".png"}, {"Path", "capture/sheet.png"}},
             OutResult
         );
     };
@@ -267,9 +267,9 @@ TEST_CASE("capture_compare takes two captures of one moment and refuses a later 
     REQUIRE(Fixture.Engine.StepFrames(3) == 3ULL);
     Capture("before");
     Capture("again");
-    REQUIRE(Fixture.Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    REQUIRE(Fixture.Engine.PatchTuning("render", core::Json{{"VisualizationMode", "BaseColor"}}));
     Capture("mode");
-    REQUIRE(Fixture.Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
+    REQUIRE(Fixture.Engine.PatchTuning("render", core::Json{{"VisualizationMode", "Lit"}}));
     REQUIRE(Fixture.Engine.StepFrames(5) == 5ULL);
     Capture("later");
 
@@ -277,9 +277,9 @@ TEST_CASE("capture_compare takes two captures of one moment and refuses a later 
     const bool Same = Compare("again", Result);
     INFO(Error);
     REQUIRE(Same);
-    CHECK(Result.StringOr("warning").starts_with("no visible change"));
+    CHECK(Result.StringOr("Warning").starts_with("no visible change"));
     CHECK_FALSE(Compare("mode", Result));
-    CHECK(Error.find("visualization_mode") != std::string::npos);
+    CHECK(Error.find("VisualizationMode") != std::string::npos);
     CHECK_FALSE(Compare("later", Result));
-    CHECK(Error.find("sim_step frames=3") != std::string::npos);
+    CHECK(Error.find("sim_step Frames=3") != std::string::npos);
 }

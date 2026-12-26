@@ -1,251 +1,251 @@
 {
-  "schema_version": 5,
-  "cancel_action": "horror.close_settings",
-  "input_mode": "menu",
-  "screen": "settings",
-  "entities": [
+  "SchemaVersion": 5,
+  "CancelAction": "horror.close_settings",
+  "InputMode": "menu",
+  "Screen": "settings",
+  "Entities": [
     {
-      "name": "settings_root",
-      "components": {
+      "Name": "settings_root",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Column",
-          "height": "100%",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "row_gap": "32px",
-          "top": "0px",
-          "width": "100%"
+          "AlignItems": "Center",
+          "FlexDirection": "Column",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "RowGap": "32px",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "horror_settings"
+          "Style": "horror_settings"
         }
       }
     },
     {
-      "name": "settings_heading",
-      "components": {
+      "Name": "settings_heading",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "settings_root"
+          "Parent": "settings_root"
         },
         "Text": {
-          "key": "settings.title",
-          "style": "horror_heading"
+          "Key": "settings.title",
+          "Style": "horror_heading"
         }
       }
     },
     {
-      "name": "quality_row",
-      "components": {
+      "Name": "quality_row",
+      "Components": {
         "ChildOf": {
-          "parent": "settings_root"
+          "Parent": "settings_root"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "32px",
-          "flex_direction": "Row"
+          "AlignItems": "Center",
+          "ColumnGap": "32px",
+          "FlexDirection": "Row"
         }
       }
     },
     {
-      "name": "quality_label",
-      "components": {
+      "Name": "quality_label",
+      "Components": {
         "ChildOf": {
-          "parent": "quality_row"
+          "Parent": "quality_row"
         },
         "Node": {
-          "width": "280px"
+          "Width": "280px"
         },
         "Text": {
-          "key": "settings.graphics_quality",
-          "style": "horror_prompt"
+          "Key": "settings.graphics_quality",
+          "Style": "horror_prompt"
         }
       }
     },
     {
-      "name": "quality",
-      "components": {
+      "Name": "quality",
+      "Components": {
         "Dropdown": {},
         "Button": {
-          "style": "button"
+          "Style": "button"
         },
         "ChildOf": {
-          "parent": "quality_row"
+          "Parent": "quality_row"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "64px",
-          "justify_content": "Center",
-          "width": "320px"
+          "AlignItems": "Center",
+          "Height": "64px",
+          "JustifyContent": "Center",
+          "Width": "320px"
         },
         "Panel": {
-          "style": "button"
+          "Style": "button"
         },
         "UiAction": {
-          "name": "horror.graphics_quality"
+          "Name": "horror.graphics_quality"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "HorrorSettings.graphics_quality",
-              "to": "Dropdown.selected"
+              "From": "HorrorSettings.GraphicsQuality",
+              "To": "Dropdown.Selected"
             }
           ]
         }
       }
     },
     {
-      "name": "quality_face",
-      "components": {
+      "Name": "quality_face",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "quality"
+          "Parent": "quality"
         },
         "Text": {
-          "key": "settings.quality_high"
+          "Key": "settings.quality_high"
         }
       }
     },
     {
-      "name": "quality_popup",
-      "components": {
+      "Name": "quality_popup",
+      "Components": {
         "Popup": {},
         "ChildOf": {
-          "parent": "quality"
+          "Parent": "quality"
         },
         "GlobalZIndex": {
-          "value": 1
+          "Value": 1
         },
         "Node": {
-          "flex_direction": "Column",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "100%",
-          "width": "100%"
+          "FlexDirection": "Column",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "100%",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "panel"
+          "Style": "panel"
         }
       }
     },
     {
-      "name": "quality_high",
-      "components": {
+      "Name": "quality_high",
+      "Components": {
         "Button": {
-          "style": "row"
+          "Style": "row"
         },
         "ChildOf": {
-          "parent": "quality_popup"
+          "Parent": "quality_popup"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "64px",
-          "justify_content": "Center"
+          "AlignItems": "Center",
+          "Height": "64px",
+          "JustifyContent": "Center"
         }
       }
     },
     {
-      "name": "quality_high_text",
-      "components": {
+      "Name": "quality_high_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "quality_high"
+          "Parent": "quality_high"
         },
         "Text": {
-          "key": "settings.quality_high"
+          "Key": "settings.quality_high"
         }
       }
     },
     {
-      "name": "quality_medium",
-      "components": {
+      "Name": "quality_medium",
+      "Components": {
         "Button": {
-          "style": "row"
+          "Style": "row"
         },
         "ChildOf": {
-          "parent": "quality_popup"
+          "Parent": "quality_popup"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "64px",
-          "justify_content": "Center"
+          "AlignItems": "Center",
+          "Height": "64px",
+          "JustifyContent": "Center"
         }
       }
     },
     {
-      "name": "quality_medium_text",
-      "components": {
+      "Name": "quality_medium_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "quality_medium"
+          "Parent": "quality_medium"
         },
         "Text": {
-          "key": "settings.quality_medium"
+          "Key": "settings.quality_medium"
         }
       }
     },
     {
-      "name": "quality_low",
-      "components": {
+      "Name": "quality_low",
+      "Components": {
         "Button": {
-          "style": "row"
+          "Style": "row"
         },
         "ChildOf": {
-          "parent": "quality_popup"
+          "Parent": "quality_popup"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "64px",
-          "justify_content": "Center"
+          "AlignItems": "Center",
+          "Height": "64px",
+          "JustifyContent": "Center"
         }
       }
     },
     {
-      "name": "quality_low_text",
-      "components": {
+      "Name": "quality_low_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "quality_low"
+          "Parent": "quality_low"
         },
         "Text": {
-          "key": "settings.quality_low"
+          "Key": "settings.quality_low"
         }
       }
     },
     {
-      "name": "close",
-      "components": {
+      "Name": "close",
+      "Components": {
         "Button": {
-          "style": "button"
+          "Style": "button"
         },
         "ChildOf": {
-          "parent": "settings_root"
+          "Parent": "settings_root"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "64px",
-          "justify_content": "Center",
-          "width": "240px"
+          "AlignItems": "Center",
+          "Height": "64px",
+          "JustifyContent": "Center",
+          "Width": "240px"
         },
         "Panel": {
-          "style": "button"
+          "Style": "button"
         },
         "UiAction": {
-          "name": "horror.close_settings"
+          "Name": "horror.close_settings"
         }
       }
     },
     {
-      "name": "close_text",
-      "components": {
+      "Name": "close_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "close"
+          "Parent": "close"
         },
         "Text": {
-          "key": "settings.close"
+          "Key": "settings.close"
         }
       }
     }

@@ -1,34 +1,34 @@
 {
-  "schema_version": 5,
-  "input_mode": "game",
-  "screen": "crosshair",
-  "entities": [
+  "SchemaVersion": 5,
+  "InputMode": "game",
+  "Screen": "crosshair",
+  "Entities": [
     {
-      "name": "crosshair_root",
-      "components": {
+      "Name": "crosshair_root",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "height": "100%",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "AlignItems": "Center",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "crosshair",
-      "components": {
+      "Name": "crosshair",
+      "Components": {
         "ChildOf": {
-          "parent": "crosshair_root"
+          "Parent": "crosshair_root"
         },
         "ImageNode": {
-          "image": "game://ui/crosshair.png"
+          "Image": "game://ui/crosshair.png"
         },
         "Node": {
-          "height": "32px",
-          "width": "32px"
+          "Height": "32px",
+          "Width": "32px"
         }
       }
     }

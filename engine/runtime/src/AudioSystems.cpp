@@ -475,9 +475,9 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
 
 core::Json SoundPlayer::Inspect() const {
     return core::Json{
-        {"playing", Voices.size()},
-        {"max", MaxVoices},
-        {"requests_over_limit", LimitedCount},
+        {"Playing", Voices.size()},
+        {"Max", MaxVoices},
+        {"RequestsOverLimit", LimitedCount},
     };
 }
 

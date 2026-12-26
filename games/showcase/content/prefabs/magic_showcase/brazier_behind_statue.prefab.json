@@ -1,18 +1,18 @@
 {
-  "schema_version": 5,
-  "base_prefab": "game://prefabs/magic_showcase/brazier.prefab.json",
-  "required_game_module": "showcase",
-  "scene_name": "brazier_behind_statue",
-  "entities": [
+  "SchemaVersion": 5,
+  "BasePrefab": "game://prefabs/magic_showcase/brazier.prefab.json",
+  "RequiredGameModule": "showcase",
+  "SceneName": "brazier_behind_statue",
+  "Entities": [
     {
-      "name": "Light",
-      "components": {
+      "Name": "Light",
+      "Components": {
         "PointLight": {
-          "intensity_lm": 6500.0,
-          "volumetric_scale": 0.0
+          "IntensityLm": 6500.0,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [-0.2, 1.7, 2.2]
+          "Position": [-0.2, 1.7, 2.2]
         }
       }
     }

@@ -206,13 +206,13 @@ void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
                 const core::Quat ParentRotation = Dragged.World.Rotation * glm::inverse(Start.Rotation);
                 const core::Quat Rotation =
                     glm::normalize(glm::inverse(ParentRotation) * Turned * Dragged.World.Rotation);
-                Changed["rotation"] = ToJsonArray(core::PitchYawRollDegOf(Rotation));
+                Changed["Rotation"] = ToJsonArray(core::PitchYawRollDegOf(Rotation));
                 break;
             }
             case GizmoMode::Scale:
                 // The gizmo only multiplies, so its factor is the same in the parent's space.
                 MovedM = core::DVec3{0.0};
-                Changed["scale"] = ToJsonArray(Start.Scale * (Pose.Scale / Pivot.Scale));
+                Changed["Scale"] = ToJsonArray(Start.Scale * (Pose.Scale / Pivot.Scale));
                 break;
         }
         if (MovedM != core::DVec3{0.0} || GizmoStart.Mode == GizmoMode::Move) {
@@ -221,7 +221,7 @@ void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
             }
             const core::WorldPosition64 Position =
                 Start.Position.Translated(glm::inverse(glm::dmat3{Dragged.ParentSpace}) * MovedM);
-            Changed["position"] =
+            Changed["Position"] =
                 core::Json{RoundForSaving(Position.X), RoundForSaving(Position.Y), RoundForSaving(Position.Z)};
         }
         if (Changed == Dragged.Sent) {

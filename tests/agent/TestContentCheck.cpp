@@ -33,90 +33,90 @@ constexpr std::array WrongFiles = {
     WrongFile{
         .Path = "prefabs/lamp.prefab.json",
         .Text =
-            R"({"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Transform": {"positoin": [0, 0, 0]}}}]})",
-        .Problem = "positoin"
+            R"({"SchemaVersion": 5, "Entities": [{"Name": "Lamp", "Components": {"Transform": {"Positoin": [0, 0, 0]}}}]})",
+        .Problem = "Positoin"
     },
     WrongFile{
         .Path = "scenes/yard.scene.json",
-        .Text = R"({"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Lihgt": {}}}]})",
+        .Text = R"({"SchemaVersion": 5, "Entities": [{"Name": "Lamp", "Components": {"Lihgt": {}}}]})",
         .Problem = "Lihgt"
     },
     WrongFile{
         .Path = "particles/sparks.particle.json",
-        .Text = R"({"schema_version": 1, "emitters": 3})",
-        .Problem = "emitters"
+        .Text = R"({"SchemaVersion": 1, "Emitters": 3})",
+        .Problem = "Emitters"
     },
     WrongFile{
         .Path = "audio/hit.soundcue.json",
-        .Text = R"({"schema_version": 1, "sounds": ["engine://audio/hum.wav"], "volme": 1})",
-        .Problem = "volme"
+        .Text = R"({"SchemaVersion": 1, "Sounds": ["engine://audio/hum.wav"], "Volme": 1})",
+        .Problem = "Volme"
     },
     WrongFile{
         .Path = "behaviors/guard.behavior.json",
-        .Text = R"({"schema_version": 1, "initial_state": "a", "states": 3})",
-        .Problem = "states"
+        .Text = R"({"SchemaVersion": 1, "InitialState": "a", "States": 3})",
+        .Problem = "States"
     },
     WrongFile{
         .Path = "sequences/intro.sequence.json",
-        .Text = R"({"schema_version": 1, "tracks": 3})",
-        .Problem = "tracks"
+        .Text = R"({"SchemaVersion": 1, "Tracks": 3})",
+        .Problem = "Tracks"
     },
-    WrongFile{.Path = "animation/hero.animgraph.json", .Text = R"({"staets": {}})", .Problem = "staets"},
+    WrongFile{.Path = "animation/hero.animgraph.json", .Text = R"({"Staets": {}})", .Problem = "Staets"},
     WrongFile{
         .Path = "ui/hud.ui.json",
-        .Text = R"({"schema_version": 5, "screen": "hud", "entities": [{"name": "A", "components": {"Txt": {}}}]})",
+        .Text = R"({"SchemaVersion": 5, "Screen": "hud", "Entities": [{"Name": "A", "Components": {"Txt": {}}}]})",
         .Problem = "Txt"
     },
-    WrongFile{.Path = "ui/styles.json", .Text = R"({"txt": {}})", .Problem = "txt"},
+    WrongFile{.Path = "ui/styles.json", .Text = R"({"Txt": {}})", .Problem = "Txt"},
     WrongFile{.Path = "localization/en.json", .Text = R"({"menu.play": 3})", .Problem = "menu.play"},
     WrongFile{
         .Path = "tuning/input_bindngs.json",
-        .Text = R"({"schema_version": 1, "values": {}})",
+        .Text = R"({"SchemaVersion": 1, "Values": {}})",
         .Problem = "game://tuning/input_bindings.json"
     },
     WrongFile{
         .Path = "tuning/render.json",
-        .Text = R"({"schema_version": 1, "values": {"no_such": 1}})",
-        .Problem = "no_such"
+        .Text = R"({"SchemaVersion": 1, "Values": {"NoSuch": 1}})",
+        .Problem = "NoSuch"
     },
     WrongFile{
         .Path = "playtests/run.playtest.json",
-        .Text = R"({"schema_version": 1, "title": "Run", "stpes": []})",
-        .Problem = "stpes"
+        .Text = R"({"SchemaVersion": 1, "Title": "Run", "Stpes": []})",
+        .Problem = "Stpes"
     },
     WrongFile{
         .Path = "prefabs/crate.prefab.json",
         .Text =
-            R"({"schema_version": 5, "entities": [{"name": "Crate", "components": {"Transform": {}, "Mesh": {"mesh_asset_path": "engine://primitives/Box"}}}]})",
+            R"({"SchemaVersion": 5, "Entities": [{"Name": "Crate", "Components": {"Transform": {}, "Mesh": {"MeshAssetPath": "engine://primitives/Box"}}}]})",
         .Problem = "'engine://primitives/Box'"
     },
     WrongFile{
         .Path = "audio/step.soundcue.json",
-        .Text = R"({"schema_version": 1, "sounds": ["game://audio/setp.wav"]})",
+        .Text = R"({"SchemaVersion": 1, "Sounds": ["game://audio/setp.wav"]})",
         .Problem = "'game://audio/setp.wav'"
     },
     WrongFile{
         .Path = "prefabs/chest.prefab.json",
         .Text =
-            R"({"schema_version": 5, "entities": [{"name": "Chest", "components": {"Transform": {}, "Interactable": {"actions": [{"slot": "frnt"}], "slots": [{"slot": "front"}]}}}]})",
+            R"({"SchemaVersion": 5, "Entities": [{"Name": "Chest", "Components": {"Transform": {}, "Interactable": {"Actions": [{"Slot": "frnt"}], "Slots": [{"Slot": "front"}]}}}]})",
         .Problem = "unknown slot 'frnt' (known: front)"
     },
     WrongFile{
         .Path = "scenes/cellar.scene.json",
         .Text =
-            R"({"schema_version": 5, "entities": [{"name": "Lever", "components": {"Transform": {}, "Interactable": {"actions": [{"input_action": "interct"}]}}}]})",
+            R"({"SchemaVersion": 5, "Entities": [{"Name": "Lever", "Components": {"Transform": {}, "Interactable": {"Actions": [{"InputAction": "interct"}]}}}]})",
         .Problem = "unknown input action 'interct'"
     },
     WrongFile{
         .Path = "ui/hint.ui.json",
         .Text =
-            R"({"schema_version": 5, "screen": "hint", "entities": [{"name": "Key", "components": {"Node": {}, "ImageNode": {}, "InputPrompt": {"action": "interct"}}}]})",
+            R"({"SchemaVersion": 5, "Screen": "hint", "Entities": [{"Name": "Key", "Components": {"Node": {}, "ImageNode": {}, "InputPrompt": {"Action": "interct"}}}]})",
         .Problem = "'InputPrompt': unknown input action 'interct'"
     },
     WrongFile{
         .Path = "ui/log.ui.json",
         .Text =
-            R"({"schema_version": 5, "screen": "log", "entities": [{"name": "Log", "components": {"Node": {}, "ScrollPosition": {"bar": "scrol"}}}]})",
+            R"({"SchemaVersion": 5, "Screen": "log", "Entities": [{"Name": "Log", "Components": {"Node": {}, "ScrollPosition": {"Bar": "scrol"}}}]})",
         .Problem = "'ScrollPosition' bar 'scrol'"
     },
     WrongFile{.Path = "notes.json", .Text = "{}", .Problem = "nothing in the engine reads this file"},
@@ -170,7 +170,7 @@ TEST_CASE("content_check names every wrong JSON file with its field, and keeps t
     const core::Json Reply = Dispatcher.ExecuteRequest(
         {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "content_check"}, {"params", core::Json::MakeObject()}}
     );
-    CHECK(Reply["result"]["problems"].Size() == WrongFiles.size());
+    CHECK(Reply["result"]["Problems"].Size() == WrongFiles.size());
     Engine.Shutdown();
 }
 

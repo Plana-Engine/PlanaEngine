@@ -13,6 +13,7 @@
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -69,11 +70,11 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 
     const auto& TransformDescription = TransformComponent::DescribeType();
     const plana::core::Json Serialized = TransformDescription.ToJson(&Transform, plana::core::FieldFilter::Saved);
-    REQUIRE(plana::test::ValueOf(Serialized["position"][0].AsF64()) == Catch::Approx(125000.5).margin(1e-9));
-    REQUIRE(plana::test::ValueOf(Serialized["position"][2].AsF64()) == Catch::Approx(987654.125).margin(1e-9));
+    REQUIRE(plana::test::ValueOf(Serialized["Position"][0].AsF64()) == Catch::Approx(125000.5).margin(1e-9));
+    REQUIRE(plana::test::ValueOf(Serialized["Position"][2].AsF64()) == Catch::Approx(987654.125).margin(1e-9));
 
     const plana::core::Json Patch = {
-        {"position", {-10.0, 5.0, 20.0}},
+        {"Position", {-10.0, 5.0, 20.0}},
     };
     REQUIRE(TransformDescription.PatchFromJson(&Transform, Patch, plana::core::FieldFilter::All));
     REQUIRE(Transform.Position.X == Catch::Approx(-10.0));
@@ -81,18 +82,18 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Transform.Position.Z == Catch::Approx(20.0));
     REQUIRE(Transform.Scale == plana::core::Vec3{2.0f, 3.0f, 4.0f});
 
-    const plana::core::Json InvalidPatch = {{"non_existent_field", 123}};
+    const plana::core::Json InvalidPatch = {{"NonExistentField", 123}};
     CHECK(
         plana::test::FailureMessage(
             TransformDescription.PatchFromJson(&Transform, InvalidPatch, plana::core::FieldFilter::All)
-        ) == "Transform: unknown field 'non_existent_field' (known: position, rotation, scale, teleport_serial)"
+        ) == "Transform: unknown field 'NonExistentField' (known: Position, Rotation, Scale, TeleportSerial)"
     );
 
     MaterialOverrideComponent Mesh{};
     const auto& MeshDescription = MaterialOverrideComponent::DescribeType();
     REQUIRE(MeshDescription.PatchFromJson(
         &Mesh,
-        {{"shading_model", "Toon"}, {"material_asset_path", "engine://materials/m"}},
+        {{"ShadingModel", "Toon"}, {"MaterialAssetPath", "engine://materials/m"}},
         plana::core::FieldFilter::All
     ));
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::Toon);
@@ -100,22 +101,22 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 
     const plana::core::Json Schema = MeshDescription.BuildJsonSchema();
     REQUIRE(Schema["type"] == "object");
-    REQUIRE(Schema["properties"]["shading_model"]["enum"].Size() == 4);
+    REQUIRE(Schema["properties"]["ShadingModel"]["enum"].Size() == 4);
 
     Mesh.ShadingModel = ShadingModelOverride::FromMaterial;
     Mesh.TintColor = plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
     Mesh.MaterialAssetPath = {};
     const plana::core::Json AtomicBadEnumPatch = {
-        {"material_asset_path", "engine://materials/m"},
-        {"shading_model", "InvalidNonExistentShading"},
+        {"MaterialAssetPath", "engine://materials/m"},
+        {"ShadingModel", "InvalidNonExistentShading"},
     };
     REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicBadEnumPatch, plana::core::FieldFilter::All));
     REQUIRE_FALSE(Mesh.MaterialAssetPath.IsSet());
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::FromMaterial);
 
     const plana::core::Json AtomicOverflowVectorPatch = {
-        {"material_asset_path", "engine://materials/m"},
-        {"tint_color", {1.0e300, 1.0, 1.0, 1.0}},
+        {"MaterialAssetPath", "engine://materials/m"},
+        {"TintColor", {1.0e300, 1.0, 1.0, 1.0}},
     };
     REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicOverflowVectorPatch, plana::core::FieldFilter::All));
     REQUIRE_FALSE(Mesh.MaterialAssetPath.IsSet());
@@ -131,23 +132,22 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     );
 }
 
-TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[core][reflection]") {
-    using plana::core::JsonKeyFromCppName;
-    CHECK(JsonKeyFromCppName("Enabled") == "enabled");
-    CHECK(JsonKeyFromCppName("ChassisMassKg") == "chassis_mass_kg");
-    CHECK(JsonKeyFromCppName("ArcadeDriveAccelerationMps2") == "arcade_drive_acceleration_mps2");
-    CHECK(JsonKeyFromCppName("Vec3Value") == "vec3_value");
-    CHECK(JsonKeyFromCppName("HDRScale") == "hdr_scale");
-    CHECK(JsonKeyFromCppName("RampSkin.DeepShadowTint") == "ramp_skin_deep_shadow_tint");
+TEST_CASE("Reflected JSON keys are the C++ member names", "[core][reflection]") {
+    using plana::core::ToSnakeCase;
+    CHECK(ToSnakeCase("Enabled") == "enabled");
+    CHECK(ToSnakeCase("ChassisMassKg") == "chassis_mass_kg");
+    CHECK(ToSnakeCase("ArcadeDriveAccelerationMps2") == "arcade_drive_acceleration_mps2");
+    CHECK(ToSnakeCase("Vec3Value") == "vec3_value");
+    CHECK(ToSnakeCase("HDRScale") == "hdr_scale");
 
     plana::world::TransformComponent Transform{};
     CHECK_FALSE(
         plana::world::TransformComponent::DescribeType()
-            .PatchFromJson(&Transform, {{"Scale", {1.0, 1.0, 1.0}}}, plana::core::FieldFilter::All)
+            .PatchFromJson(&Transform, {{"scale", {1.0, 1.0, 1.0}}}, plana::core::FieldFilter::All)
     );
     CHECK(
         plana::world::TransformComponent::DescribeType()
-            .PatchFromJson(&Transform, {{"scale", {1.0, 1.0, 1.0}}}, plana::core::FieldFilter::All)
+            .PatchFromJson(&Transform, {{"Scale", {1.0, 1.0, 1.0}}}, plana::core::FieldFilter::All)
     );
 }
 
@@ -188,7 +188,7 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     const plana::core::TypeDescriptor& Description = MaterialOverrideComponent::DescribeType();
     const plana::core::Json Schema = Description.BuildJsonSchema();
     std::vector<std::string> Names;
-    for (const plana::core::Json& Name : Schema["properties"]["shading_model"]["enum"].Elements()) {
+    for (const plana::core::Json& Name : Schema["properties"]["ShadingModel"]["enum"].Elements()) {
         if (const std::string* const Text = Name.AsString()) {
             Names.push_back(*Text);
         }
@@ -200,8 +200,8 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
 
     MaterialOverrideComponent Mesh{};
     Mesh.ShadingModel = ShadingModelOverride::Unlit;
-    CHECK(Description.ToJson(&Mesh, plana::core::FieldFilter::Saved)["shading_model"] == "Unlit");
-    CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"shading_model", 1}}, plana::core::FieldFilter::All));
+    CHECK(Description.ToJson(&Mesh, plana::core::FieldFilter::Saved)["ShadingModel"] == "Unlit");
+    CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"ShadingModel", 1}}, plana::core::FieldFilter::All));
     CHECK(Mesh.ShadingModel == ShadingModelOverride::Unlit);
 }
 
@@ -265,13 +265,13 @@ TEST_CASE(
     Config.CustomContentRoot = TemporaryDirectory.generic_string();
     Vfs.Initialize(Config);
 
-    REQUIRE(Vfs.WriteTextAtomic("engine://tuning/test_live.json", R"({"speed": 10})"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://tuning/test_live.json", R"({"Speed": 10})"));
     REQUIRE(Vfs.Exists("engine://tuning/test_live.json"));
 
     const plana::core::Result<std::string> LiveRead = Vfs.ReadText("engine://tuning/test_live.json");
     REQUIRE(LiveRead);
     const std::string& ReadBack = *LiveRead;
-    REQUIRE(ReadBack == R"({"speed": 10})");
+    REQUIRE(ReadBack == R"({"Speed": 10})");
 
     const std::string PhysicalPath = Vfs.LooseFilePath("engine://tuning/test_live.json");
     REQUIRE_FALSE(PhysicalPath.empty());
@@ -280,22 +280,22 @@ TEST_CASE(
     REQUIRE(Watcher.WatchFile("engine://tuning/test_live.json", PhysicalPath));
     REQUIRE(Watcher.PollChanges().empty());
 
-    REQUIRE(Vfs.WriteTextAtomic("engine://tuning/test_live.json", R"({"speed": 25})"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://tuning/test_live.json", R"({"Speed": 25})"));
     const auto Events = Watcher.PollChanges(true);
     REQUIRE(Events.size() == 1);
     REQUIRE(Events[0].LogicalPath == "engine://tuning/test_live.json");
     REQUIRE(Events[0].Revision == 1);
-    REQUIRE(Events[0].Content == R"({"speed": 25})");
+    REQUIRE(Events[0].Content == R"({"Speed": 25})");
 
     REQUIRE(Watcher.PollChanges().empty());
 
     const std::filesystem::path AltDirectory = TemporaryDirectory / "alt_override";
     std::filesystem::create_directories(AltDirectory / "tuning", Ec);
     Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true);
-    REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "tuning/test_live.json").generic_string(), R"({"speed": 999})"));
-    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://tuning/test_live.json")) == R"({"speed": 25})");
+    REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "tuning/test_live.json").generic_string(), R"({"Speed": 999})"));
+    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://tuning/test_live.json")) == R"({"Speed": 25})");
     Vfs.MountDirectory("engine", AltDirectory.generic_string(), 200, true);
-    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://tuning/test_live.json")) == R"({"speed": 999})");
+    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://tuning/test_live.json")) == R"({"Speed": 999})");
 
     REQUIRE(Vfs.LooseFilePath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());
@@ -307,11 +307,11 @@ TEST_CASE(
 
     // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.
     const std::string Utf8Logical = "engine://scenes/한글_유니코드_테스트.json";
-    REQUIRE(Vfs.WriteTextAtomic(Utf8Logical, R"({"utf8_ok": true})"));
+    REQUIRE(Vfs.WriteTextAtomic(Utf8Logical, R"({"Utf8Ok": true})"));
     const plana::core::Result<std::string> Utf8Text = Vfs.ReadText(Utf8Logical);
     REQUIRE(Utf8Text);
     const std::string& Utf8Read = *Utf8Text;
-    REQUIRE(Utf8Read == R"({"utf8_ok": true})");
+    REQUIRE(Utf8Read == R"({"Utf8Ok": true})");
 
     Vfs.Shutdown();
     std::filesystem::remove_all(TemporaryDirectory, Ec);
@@ -392,7 +392,7 @@ TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the s
 
     REQUIRE(Description.PatchFromJson(
         &Probe,
-        {{"radius_m", 2.0}, {"angle_deg", 0.0}, {"count", 4}},
+        {{"RadiusM", 2.0}, {"AngleDeg", 0.0}, {"Count", 4}},
         plana::core::FieldFilter::All
     ));
     CHECK(Probe.RadiusM == 2.0f);
@@ -400,55 +400,55 @@ TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the s
 
     CHECK(
         plana::test::FailureMessage(
-            Description.PatchFromJson(&Probe, {{"angle_deg", 45.0}, {"radius_m", -0.3}}, plana::core::FieldFilter::All)
-        ) == "RangeProbe.radius_m: value -0.3 is out of range: allowed range is 0.05 to 2"
+            Description.PatchFromJson(&Probe, {{"AngleDeg", 45.0}, {"RadiusM", -0.3}}, plana::core::FieldFilter::All)
+        ) == "RangeProbe.RadiusM: value -0.3 is out of range: allowed range is 0.05 to 2"
     );
     CHECK(Probe.AngleDeg == 0.0f);
     CHECK(Probe.RadiusM == 2.0f);
 
     CHECK(
         plana::test::FailureMessage(
-            Description.PatchFromJson(&Probe, {{"half_extents_m", {1.0, -1.0, 1.0}}}, plana::core::FieldFilter::All)
-        ) == "RangeProbe.half_extents_m: value -1.0 is out of range: allowed values are 0 or more"
+            Description.PatchFromJson(&Probe, {{"HalfExtentsM", {1.0, -1.0, 1.0}}}, plana::core::FieldFilter::All)
+        ) == "RangeProbe.HalfExtentsM: value -1.0 is out of range: allowed values are 0 or more"
     );
-    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"count", 5}}, plana::core::FieldFilter::All));
+    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"Count", 5}}, plana::core::FieldFilter::All));
 
-    const plana::core::FieldDescriptor* Angle = Description.FindField("angle_deg");
+    const plana::core::FieldDescriptor* Angle = Description.FindField("AngleDeg");
     REQUIRE(Angle != nullptr);
     CHECK_FALSE(Angle->WriteJson(&Probe, 120.0));
     CHECK(Angle->WriteJson(&Probe, 60.0));
     CHECK(Probe.AngleDeg == 60.0f);
 
-    CHECK(Description.PatchFromJson(&Probe, {{"free", -1.0e6}}, plana::core::FieldFilter::All));
+    CHECK(Description.PatchFromJson(&Probe, {{"Free", -1.0e6}}, plana::core::FieldFilter::All));
 
     const plana::core::Json Schema = Description.BuildJsonSchema();
-    CHECK(Schema["properties"]["radius_m"]["minimum"] == 0.05);
-    CHECK(Schema["properties"]["radius_m"]["maximum"] == 2.0);
-    CHECK(Schema["properties"]["radius_m"]["x_step"] == 0.01);
-    CHECK(Schema["properties"]["half_extents_m"]["items"]["minimum"] == 0.0);
-    CHECK_FALSE(Schema["properties"]["half_extents_m"]["items"].Contains("maximum"));
-    CHECK_FALSE(Schema["properties"]["free"].Contains("minimum"));
-    CHECK_FALSE(Schema["properties"]["free"].Contains("x_step"));
+    CHECK(Schema["properties"]["RadiusM"]["minimum"] == 0.05);
+    CHECK(Schema["properties"]["RadiusM"]["maximum"] == 2.0);
+    CHECK(Schema["properties"]["RadiusM"]["x_step"] == 0.01);
+    CHECK(Schema["properties"]["HalfExtentsM"]["items"]["minimum"] == 0.0);
+    CHECK_FALSE(Schema["properties"]["HalfExtentsM"]["items"].Contains("maximum"));
+    CHECK_FALSE(Schema["properties"]["Free"].Contains("minimum"));
+    CHECK_FALSE(Schema["properties"]["Free"].Contains("x_step"));
 }
 
 TEST_CASE("The schema says which fields are linear colors", "[core][reflection]") {
     const plana::core::Json Light = plana::world::PointLightComponent::DescribeType().BuildJsonSchema();
-    CHECK(Light["properties"]["color"]["x_linear_color"] == true);
-    CHECK_FALSE(Light["properties"]["range_m"].Contains("x_linear_color"));
+    CHECK(Light["properties"]["Color"]["x_linear_color"] == true);
+    CHECK_FALSE(Light["properties"]["RangeM"].Contains("x_linear_color"));
 }
 
 TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflection]") {
     const plana::core::Json Light = plana::world::SpotLightComponent::DescribeType().BuildJsonSchema();
-    CHECK(Light["properties"]["outer_cone_deg"]["maximum"] == 90.0);
-    CHECK(Light["properties"]["intensity_lm"]["minimum"] == 0.0);
+    CHECK(Light["properties"]["OuterConeDeg"]["maximum"] == 90.0);
+    CHECK(Light["properties"]["IntensityLm"]["minimum"] == 0.0);
     const plana::core::Json Projection = plana::world::ProjectionComponent::DescribeType().BuildJsonSchema();
-    CHECK(Projection["properties"]["fov_y_deg"]["minimum"] == plana::world::CameraMinFovYDeg.Value);
-    CHECK(Projection["properties"]["fov_y_deg"]["maximum"] == plana::world::CameraMaxFovYDeg.Value);
+    CHECK(Projection["properties"]["FovYDeg"]["minimum"] == plana::world::CameraMinFovYDeg.Value);
+    CHECK(Projection["properties"]["FovYDeg"]["maximum"] == plana::world::CameraMaxFovYDeg.Value);
 
     plana::world::SpotLightComponent Spot{};
     const std::string Error = plana::test::FailureMessage(
         plana::world::SpotLightComponent::DescribeType()
-            .PatchFromJson(&Spot, {{"outer_cone_deg", 120.0}}, plana::core::FieldFilter::All)
+            .PatchFromJson(&Spot, {{"OuterConeDeg", 120.0}}, plana::core::FieldFilter::All)
     );
     CHECK(Error.find("allowed range is 0 to 90") != std::string::npos);
 }
@@ -484,10 +484,10 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
 
     ListProbe Probe{};
     Json Patch = Json::MakeObject();
-    Patch["counts"] = Json::MakeArray({1, 2, 3});
-    Patch["points_m"] = Json::MakeArray({Json::MakeArray({0.0, 1.0, 2.0}), Json::MakeArray({3.0, 4.0, 5.0})});
-    Patch["names"] = Json::MakeArray({"door_a", "door_b"});
-    Patch["links"] = Json::MakeArray({Link.ToString()});
+    Patch["Counts"] = Json::MakeArray({1, 2, 3});
+    Patch["PointsM"] = Json::MakeArray({Json::MakeArray({0.0, 1.0, 2.0}), Json::MakeArray({3.0, 4.0, 5.0})});
+    Patch["Names"] = Json::MakeArray({"door_a", "door_b"});
+    Patch["Links"] = Json::MakeArray({Link.ToString()});
     REQUIRE(Description.PatchFromJson(&Probe, Patch, plana::core::FieldFilter::All));
     CHECK(Probe.Counts == std::vector<plana::u32>{1u, 2u, 3u});
     REQUIRE(Probe.PointsM.size() == 2u);
@@ -497,11 +497,11 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     CHECK(Probe.Links[0].Id == Link);
 
     Json Serialized = Description.ToJson(&Probe, plana::core::FieldFilter::Saved);
-    CHECK(Serialized["counts"] == Patch["counts"]);
-    CHECK(Serialized["names"] == Patch["names"]);
-    CHECK(Serialized["links"] == Patch["links"]);
+    CHECK(Serialized["Counts"] == Patch["Counts"]);
+    CHECK(Serialized["Names"] == Patch["Names"]);
+    CHECK(Serialized["Links"] == Patch["Links"]);
 
-    const plana::core::FieldDescriptor* Names = Description.FindField("names");
+    const plana::core::FieldDescriptor* Names = Description.FindField("Names");
     REQUIRE(Names != nullptr);
     CHECK(plana::test::FailureMessage(Names->WriteJson(&Probe, Json::MakeArray({"ok", 7}))).starts_with("element 1:"));
     CHECK(Probe.Names.size() == 2u);
@@ -509,9 +509,9 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
         plana::test::FailureMessage(Names->WriteJson(&Probe, Json(std::string("not a list")))) == "expected an array"
     );
 
-    CHECK_FALSE(Description.FindField("counts")->WriteJson(&Probe, Json::MakeArray({1, 11})));
+    CHECK_FALSE(Description.FindField("Counts")->WriteJson(&Probe, Json::MakeArray({1, 11})));
     CHECK_FALSE(
-        Description.FindField("points_m")->WriteJson(&Probe, Json::MakeArray({Json::MakeArray({0.0, -1.0, 0.0})}))
+        Description.FindField("PointsM")->WriteJson(&Probe, Json::MakeArray({Json::MakeArray({0.0, -1.0, 0.0})}))
     );
     CHECK(Probe.PointsM.size() == 2u);
 
@@ -520,14 +520,14 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
 
     CHECK(Names->Kind == FieldKind::Array);
     CHECK(Names->ElementKind == FieldKind::String);
-    CHECK(Description.FindField("points_m")->ElementKind == FieldKind::Vector3);
+    CHECK(Description.FindField("PointsM")->ElementKind == FieldKind::Vector3);
     Json Schema = Description.BuildJsonSchema();
-    CHECK(Schema["properties"]["names"]["type"] == "array");
-    CHECK(Schema["properties"]["names"]["items"]["type"] == "string");
-    CHECK(Schema["properties"]["links"]["items"]["format"] == "entity name or uuid");
-    CHECK(Schema["properties"]["counts"]["items"]["maximum"] == 10.0);
-    CHECK(Schema["properties"]["points_m"]["items"]["maxItems"] == 3);
-    CHECK(Schema["properties"]["points_m"]["items"]["items"]["minimum"] == 0.0);
+    CHECK(Schema["properties"]["Names"]["type"] == "array");
+    CHECK(Schema["properties"]["Names"]["items"]["type"] == "string");
+    CHECK(Schema["properties"]["Links"]["items"]["format"] == "entity name or uuid");
+    CHECK(Schema["properties"]["Counts"]["items"]["maximum"] == 10.0);
+    CHECK(Schema["properties"]["PointsM"]["items"]["maxItems"] == 3);
+    CHECK(Schema["properties"]["PointsM"]["items"]["items"]["minimum"] == 0.0);
 }
 
 namespace {
@@ -555,25 +555,25 @@ TEST_CASE("StringId fields read and write their text and describe themselves as 
 
     NameProbe Probe{};
     Json Patch = Json::MakeObject();
-    Patch["profile"] = "sprint";
-    Patch["tags"] = Json::MakeArray({"door", "locked"});
+    Patch["Profile"] = "sprint";
+    Patch["Tags"] = Json::MakeArray({"door", "locked"});
     REQUIRE(Description.PatchFromJson(&Probe, Patch, plana::core::FieldFilter::All));
     CHECK(Probe.Profile == StringId::FromText("sprint"));
     CHECK(Probe.Tags == std::vector<StringId>{StringId::FromText("door"), StringId::FromText("locked")});
 
     Json Serialized = Description.ToJson(&Probe, plana::core::FieldFilter::Saved);
-    CHECK(Serialized["profile"] == "sprint");
-    CHECK(Serialized["tags"] == Patch["tags"]);
+    CHECK(Serialized["Profile"] == "sprint");
+    CHECK(Serialized["Tags"] == Patch["Tags"]);
 
-    const plana::core::FieldDescriptor* Profile = Description.FindField("profile");
+    const plana::core::FieldDescriptor* Profile = Description.FindField("Profile");
     REQUIRE(Profile != nullptr);
     CHECK(plana::test::FailureMessage(Profile->WriteJson(&Probe, Json(7))) == "expected string");
     CHECK(Probe.Profile == StringId::FromText("sprint"));
 
     CHECK(Profile->Kind == FieldKind::StringId);
-    CHECK(Description.FindField("tags")->ElementKind == FieldKind::StringId);
+    CHECK(Description.FindField("Tags")->ElementKind == FieldKind::StringId);
     Json Schema = Description.BuildJsonSchema();
-    CHECK(Schema["properties"]["profile"]["type"] == "string");
-    CHECK(Schema["properties"]["tags"]["items"]["type"] == "string");
-    CHECK_FALSE(Schema["properties"]["profile"].Contains("minimum"));
+    CHECK(Schema["properties"]["Profile"]["type"] == "string");
+    CHECK(Schema["properties"]["Tags"]["items"]["type"] == "string");
+    CHECK_FALSE(Schema["properties"]["Profile"].Contains("minimum"));
 }

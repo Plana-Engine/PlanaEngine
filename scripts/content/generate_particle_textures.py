@@ -307,7 +307,7 @@ def explosion_flipbook(cell=128, columns=4, rows=4):
 
 
 def lightning_flipbook(cell=128, columns=4, rows=4, seed=17):
-    """16 different jagged bolts from top to bottom with a side branch (pick one with random_start_frame and
+    """16 different jagged bolts from top to bottom with a side branch (pick one with RandomStartFrame and
     frames_per_sec 0, or play them for flicker)."""
     width = cell * columns
     height = cell * rows

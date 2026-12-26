@@ -1,27 +1,27 @@
 {
-  "schema_version": 5,
-  "scene_name": "shot_medium",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "shot_medium",
+  "Entities": [
     {
-      "name": "ShotMedium",
-      "components": {
+      "Name": "ShotMedium",
+      "Components": {
         "Camera": {},
         "Exposure": {},
         "FreeFlyCamera": {},
         "Transform": {},
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.08,
-          "color_grading_enabled": true,
-          "color_grading_highlight_tint": [1.04, 1.01, 0.96],
-          "color_grading_saturation": 1.06,
-          "color_grading_shadow_tint": [0.95, 0.97, 1.06]
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.08,
+          "ColorGrading.Enabled": true,
+          "ColorGrading.HighlightTint": [1.04, 1.01, 0.96],
+          "ColorGrading.Saturation": 1.06,
+          "ColorGrading.ShadowTint": [0.95, 0.97, 1.06]
         },
         "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 30.0,
-          "near_plane_m": 0.05
+          "FarPlaneM": 300.0,
+          "FovYDeg": 30.0,
+          "NearPlaneM": 0.05
         }
       }
     }

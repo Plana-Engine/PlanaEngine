@@ -1,27 +1,27 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "bag_watch",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "bag_watch",
+  "Entities": [
     {
-      "name": "BagWatch",
-      "components": {
+      "Name": "BagWatch",
+      "Components": {
         "Transform": {},
         "BagItem": {
-          "count": 1,
-          "kind": "watch",
-          "label_offset_m": [0.0, 0.0, 0.08],
-          "order": 4,
-          "sort": "keepsake",
-          "weight_kg": 0.2
+          "Count": 1,
+          "Kind": "watch",
+          "LabelOffsetM": [0.0, 0.0, 0.08],
+          "Order": 4,
+          "Sort": "keepsake",
+          "WeightKg": 0.2
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/vintage_pocket_watch/vintage_pocket_watch.glb/mesh_0"
+          "MeshAssetPath": "game://models/vintage_pocket_watch/vintage_pocket_watch.glb/mesh_0"
         },
         "ScanTarget": {
-          "height_m": 0.023,
-          "kind": "watch",
-          "size_m": 0.09
+          "HeightM": 0.023,
+          "Kind": "watch",
+          "SizeM": 0.09
         }
       }
     }

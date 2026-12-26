@@ -1,323 +1,323 @@
 {
-  "button_styles": {
+  "ButtonStyles": {
     "editor_dim": {
-      "disabled": {
-        "panel": "editor_dim",
-        "text": "editor_body"
+      "Disabled": {
+        "Panel": "editor_dim",
+        "Text": "editor_body"
       },
-      "hovered": {
-        "panel": "editor_dim",
-        "text": "editor_body"
+      "Hovered": {
+        "Panel": "editor_dim",
+        "Text": "editor_body"
       },
-      "normal": {
-        "panel": "editor_dim",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "editor_dim",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_dim",
-        "text": "editor_body"
+      "Pressed": {
+        "Panel": "editor_dim",
+        "Text": "editor_body"
       }
     },
     "editor_field": {
-      "disabled": {
-        "panel": "editor_subheader",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "editor_subheader",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_field_hovered",
-        "text": "editor_body"
+      "Hovered": {
+        "Panel": "editor_field_hovered",
+        "Text": "editor_body"
       },
-      "normal": {
-        "panel": "editor_field",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "editor_field",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_field_hovered",
-        "text": "editor_body"
+      "Pressed": {
+        "Panel": "editor_field_hovered",
+        "Text": "editor_body"
       }
     },
     "editor_flat_tool": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_hover",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_hover",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_bright"
       }
     },
     "editor_header": {
-      "disabled": {
-        "panel": "editor_header",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "editor_header",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_row_hover",
-        "text": "editor_heading_small"
+      "Hovered": {
+        "Panel": "editor_row_hover",
+        "Text": "editor_heading_small"
       },
-      "normal": {
-        "panel": "editor_header",
-        "text": "editor_strong"
+      "Normal": {
+        "Panel": "editor_header",
+        "Text": "editor_strong"
       },
-      "pressed": {
-        "panel": "editor_row_hover",
-        "text": "editor_heading_small"
+      "Pressed": {
+        "Panel": "editor_row_hover",
+        "Text": "editor_heading_small"
       }
     },
     "editor_icon_tool": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_icon_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_icon_disabled"
       },
-      "hovered": {
-        "panel": "editor_hover",
-        "text": "editor_icon_bright"
+      "Hovered": {
+        "Panel": "editor_hover",
+        "Text": "editor_icon_bright"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_icon"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_icon"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_icon_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_icon_bright"
       }
     },
     "editor_item": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_row_hover",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_row_hover",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_row_hover",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_row_hover",
+        "Text": "editor_bright"
       }
     },
     "editor_menu": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_tool",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_tool",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_tool",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_tool",
+        "Text": "editor_bright"
       }
     },
     "editor_menu_item": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_selected",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_selected",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_bright"
       }
     },
     "editor_play_tool": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_icon_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_icon_disabled"
       },
-      "hovered": {
-        "panel": "editor_hover",
-        "text": "editor_icon_play"
+      "Hovered": {
+        "Panel": "editor_hover",
+        "Text": "editor_icon_play"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_icon_play"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_icon_play"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_icon_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_icon_bright"
       }
     },
     "editor_popup": {
-      "disabled": {
-        "panel": "editor_popup",
-        "text": "editor_body"
+      "Disabled": {
+        "Panel": "editor_popup",
+        "Text": "editor_body"
       },
-      "hovered": {
-        "panel": "editor_popup",
-        "text": "editor_body"
+      "Hovered": {
+        "Panel": "editor_popup",
+        "Text": "editor_body"
       },
-      "normal": {
-        "panel": "editor_popup",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "editor_popup",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_popup",
-        "text": "editor_body"
+      "Pressed": {
+        "Panel": "editor_popup",
+        "Text": "editor_body"
       }
     },
     "editor_primary_tool": {
-      "disabled": {
-        "panel": "editor_subheader",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "editor_subheader",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_primary_hover",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_primary_hover",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "editor_primary",
-        "text": "editor_bright"
+      "Normal": {
+        "Panel": "editor_primary",
+        "Text": "editor_bright"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_bright"
       }
     },
     "editor_splitter": {
-      "disabled": {
-        "panel": "editor_splitter",
-        "text": "editor_muted"
+      "Disabled": {
+        "Panel": "editor_splitter",
+        "Text": "editor_muted"
       },
-      "hovered": {
-        "panel": "editor_primary",
-        "text": "editor_body"
+      "Hovered": {
+        "Panel": "editor_primary",
+        "Text": "editor_body"
       },
-      "normal": {
-        "panel": "editor_splitter",
-        "text": "editor_muted"
+      "Normal": {
+        "Panel": "editor_splitter",
+        "Text": "editor_muted"
       },
-      "pressed": {
-        "panel": "editor_primary",
-        "text": "editor_body"
+      "Pressed": {
+        "Panel": "editor_primary",
+        "Text": "editor_body"
       }
     },
     "editor_stop_tool": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_icon_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_icon_disabled"
       },
-      "hovered": {
-        "panel": "editor_hover",
-        "text": "editor_icon_stop"
+      "Hovered": {
+        "Panel": "editor_hover",
+        "Text": "editor_icon_stop"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_icon_stop"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_icon_stop"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_icon_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_icon_bright"
       }
     },
     "editor_subheader": {
-      "disabled": {
-        "panel": "editor_subheader",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "editor_subheader",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_row_hover",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_row_hover",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "editor_subheader",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "editor_subheader",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_row_hover",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_row_hover",
+        "Text": "editor_bright"
       }
     },
     "editor_tab": {
-      "disabled": {
-        "panel": "row",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "row",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_tab_hovered",
-        "text": "editor_body"
+      "Hovered": {
+        "Panel": "editor_tab_hovered",
+        "Text": "editor_body"
       },
-      "normal": {
-        "panel": "row",
-        "text": "editor_muted"
+      "Normal": {
+        "Panel": "row",
+        "Text": "editor_muted"
       },
-      "pressed": {
-        "panel": "editor_tab_selected",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_tab_selected",
+        "Text": "editor_bright"
       }
     },
     "editor_tile": {
-      "disabled": {
-        "panel": "editor_card",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "editor_card",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_tool",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_tool",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "editor_card",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "editor_card",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_bright"
       }
     },
     "editor_tool": {
-      "disabled": {
-        "panel": "editor_subheader",
-        "text": "editor_disabled"
+      "Disabled": {
+        "Panel": "editor_subheader",
+        "Text": "editor_disabled"
       },
-      "hovered": {
-        "panel": "editor_hover",
-        "text": "editor_bright"
+      "Hovered": {
+        "Panel": "editor_hover",
+        "Text": "editor_bright"
       },
-      "normal": {
-        "panel": "editor_tool",
-        "text": "editor_body"
+      "Normal": {
+        "Panel": "editor_tool",
+        "Text": "editor_body"
       },
-      "pressed": {
-        "panel": "editor_selected",
-        "text": "editor_bright"
+      "Pressed": {
+        "Panel": "editor_selected",
+        "Text": "editor_bright"
       }
     }
   },
-  "checkbox_styles": {
+  "CheckboxStyles": {
     "editor_checkbox": {
-      "border_pixels": 1,
-      "box": "editor_check_box",
-      "box_size_pixels": 16,
-      "check": "editor_check_mark",
-      "check_inset_pixels": 0,
-      "corner_radius_pixels": 3
+      "BorderPixels": 1,
+      "Box": "editor_check_box",
+      "BoxSizePixels": 16,
+      "Check": "editor_check_mark",
+      "CheckInsetPixels": 0,
+      "CornerRadiusPixels": 3
     }
   },
-  "palette": {
+  "Palette": {
     "editor_accent": [0.149, 0.733, 1.0, 1.0],
     "editor_asset_particle": [0.149, 0.776, 0.69, 1.0],
     "editor_asset_prefab": [0.184, 0.498, 0.902, 1.0],
@@ -359,319 +359,319 @@
     "editor_timeline_span": [0.173, 0.435, 0.702, 1.0],
     "editor_tool": [0.22, 0.22, 0.22, 1.0]
   },
-  "panel_styles": {
+  "PanelStyles": {
     "editor_scroll_track": {},
     "editor_timeline_track": {},
     "editor_view_editing": {},
     "editor_asset_particle": {
-      "background_color": "editor_asset_particle"
+      "BackgroundColor": "editor_asset_particle"
     },
     "editor_asset_prefab": {
-      "background_color": "editor_asset_prefab"
+      "BackgroundColor": "editor_asset_prefab"
     },
     "editor_axis_w": {
-      "background_color": "editor_axis_w"
+      "BackgroundColor": "editor_axis_w"
     },
     "editor_axis_x": {
-      "background_color": "editor_axis_x"
+      "BackgroundColor": "editor_axis_x"
     },
     "editor_axis_y": {
-      "background_color": "editor_axis_y"
+      "BackgroundColor": "editor_axis_y"
     },
     "editor_axis_z": {
-      "background_color": "editor_axis_z"
+      "BackgroundColor": "editor_axis_z"
     },
     "editor_bar": {
-      "background_color": "editor_bar"
+      "BackgroundColor": "editor_bar"
     },
     "editor_bar_fill": {
-      "background_color": "editor_primary"
+      "BackgroundColor": "editor_primary"
     },
     "editor_bar_long": {
-      "background_color": "editor_paused"
+      "BackgroundColor": "editor_paused"
     },
     "editor_bar_picked": {
-      "background_color": "editor_playing"
+      "BackgroundColor": "editor_playing"
     },
     "editor_card": {
-      "background_color": "editor_header"
+      "BackgroundColor": "editor_header"
     },
     "editor_check_box": {
-      "background_color": "editor_field",
-      "border_color": "editor_text_disabled"
+      "BackgroundColor": "editor_field",
+      "BorderColor": "editor_text_disabled"
     },
     "editor_check_mark": {
-      "background_color": "editor_primary",
-      "image": "engine://editor/ui/images/check.png"
+      "BackgroundColor": "editor_primary",
+      "Image": "engine://editor/ui/images/check.png"
     },
     "editor_dim": {
-      "background_color": "editor_dim"
+      "BackgroundColor": "editor_dim"
     },
     "editor_field": {
-      "background_color": "editor_field",
-      "border_color": "editor_border"
+      "BackgroundColor": "editor_field",
+      "BorderColor": "editor_border"
     },
     "editor_field_hovered": {
-      "background_color": "editor_field",
-      "border_color": "editor_hover"
+      "BackgroundColor": "editor_field",
+      "BorderColor": "editor_hover"
     },
     "editor_group": {
-      "background_color": "editor_group"
+      "BackgroundColor": "editor_group"
     },
     "editor_header": {
-      "background_color": "editor_header"
+      "BackgroundColor": "editor_header"
     },
     "editor_hint": {
-      "background_color": "editor_hint"
+      "BackgroundColor": "editor_hint"
     },
     "editor_hover": {
-      "background_color": "editor_hover"
+      "BackgroundColor": "editor_hover"
     },
     "editor_line": {
-      "background_color": "editor_line"
+      "BackgroundColor": "editor_line"
     },
     "editor_page": {
-      "background_color": "editor_page"
+      "BackgroundColor": "editor_page"
     },
     "editor_playhead": {
-      "background_color": "editor_playhead"
+      "BackgroundColor": "editor_playhead"
     },
     "editor_popup": {
-      "background_color": "editor_popup",
-      "border_color": "editor_popup_border"
+      "BackgroundColor": "editor_popup",
+      "BorderColor": "editor_popup_border"
     },
     "editor_primary": {
-      "background_color": "editor_primary"
+      "BackgroundColor": "editor_primary"
     },
     "editor_primary_hover": {
-      "background_color": "editor_primary_hover"
+      "BackgroundColor": "editor_primary_hover"
     },
     "editor_row_hover": {
-      "background_color": "editor_row_hover"
+      "BackgroundColor": "editor_row_hover"
     },
     "editor_scroll_thumb": {
-      "background_color": "editor_hover"
+      "BackgroundColor": "editor_hover"
     },
     "editor_scroll_thumb_dragged": {
-      "background_color": "editor_text_muted"
+      "BackgroundColor": "editor_text_muted"
     },
     "editor_selected": {
-      "background_color": "editor_selected"
+      "BackgroundColor": "editor_selected"
     },
     "editor_separator": {
-      "background_color": "editor_border"
+      "BackgroundColor": "editor_border"
     },
     "editor_slider_thumb": {
-      "background_color": "editor_text"
+      "BackgroundColor": "editor_text"
     },
     "editor_slider_track": {
-      "background_color": "editor_field"
+      "BackgroundColor": "editor_field"
     },
     "editor_splitter": {
-      "background_color": "editor_bar"
+      "BackgroundColor": "editor_bar"
     },
     "editor_subheader": {
-      "background_color": "editor_subheader"
+      "BackgroundColor": "editor_subheader"
     },
     "editor_tab_hovered": {
-      "image": "engine://editor/ui/images/tab_hovered.png",
-      "slice_pixels": [6, 6, 6, 2]
+      "Image": "engine://editor/ui/images/tab_hovered.png",
+      "SlicePixels": [6, 6, 6, 2]
     },
     "editor_tab_row": {
-      "background_color": "editor_bar"
+      "BackgroundColor": "editor_bar"
     },
     "editor_tab_selected": {
-      "image": "engine://editor/ui/images/tab_selected.png",
-      "slice_pixels": [6, 6, 6, 2]
+      "Image": "engine://editor/ui/images/tab_selected.png",
+      "SlicePixels": [6, 6, 6, 2]
     },
     "editor_text_caret": {
-      "background_color": "editor_text_bright"
+      "BackgroundColor": "editor_text_bright"
     },
     "editor_text_selection": {
-      "background_color": "editor_primary"
+      "BackgroundColor": "editor_primary"
     },
     "editor_timeline_fill": {
-      "background_color": "editor_timeline_fill"
+      "BackgroundColor": "editor_timeline_fill"
     },
     "editor_timeline_lane": {
-      "background_color": "editor_field"
+      "BackgroundColor": "editor_field"
     },
     "editor_timeline_moment": {
-      "background_color": "editor_question"
+      "BackgroundColor": "editor_question"
     },
     "editor_timeline_span": {
-      "background_color": "editor_timeline_span",
-      "border_color": "editor_field"
+      "BackgroundColor": "editor_timeline_span",
+      "BorderColor": "editor_field"
     },
     "editor_tool": {
-      "background_color": "editor_tool"
+      "BackgroundColor": "editor_tool"
     },
     "editor_toolbar": {
-      "background_color": "editor_page"
+      "BackgroundColor": "editor_page"
     },
     "editor_view_focused": {
-      "border_color": "editor_accent"
+      "BorderColor": "editor_accent"
     },
     "editor_view_paused": {
-      "border_color": "editor_paused"
+      "BorderColor": "editor_paused"
     },
     "editor_view_playing": {
-      "border_color": "editor_playing"
+      "BorderColor": "editor_playing"
     }
   },
-  "scroll_bar_styles": {
+  "ScrollBarStyles": {
     "editor_scroll_bar": {
-      "corner_radius_pixels": 4,
-      "min_thumb_pixels": 24,
-      "thumb": "editor_scroll_thumb",
-      "thumb_dragged": "editor_scroll_thumb_dragged",
-      "track": "editor_scroll_track",
-      "width_pixels": 8
+      "CornerRadiusPixels": 4,
+      "MinThumbPixels": 24,
+      "Thumb": "editor_scroll_thumb",
+      "ThumbDragged": "editor_scroll_thumb_dragged",
+      "Track": "editor_scroll_track",
+      "WidthPixels": 8
     }
   },
-  "slider_styles": {
+  "SliderStyles": {
     "editor_slider": {
-      "corner_radius_pixels": 2,
-      "fill": "editor_bar_fill",
-      "thumb": "editor_slider_thumb",
-      "thumb_size_pixels": [8, 16],
-      "track": "editor_slider_track",
-      "track_thickness_pixels": 4
+      "CornerRadiusPixels": 2,
+      "Fill": "editor_bar_fill",
+      "Thumb": "editor_slider_thumb",
+      "ThumbSizePixels": [8, 16],
+      "Track": "editor_slider_track",
+      "TrackThicknessPixels": 4
     },
     "editor_timeline": {
-      "fill": "editor_timeline_fill",
-      "thumb": "editor_playhead",
-      "thumb_size_pixels": [2, 22],
-      "track": "editor_timeline_track",
-      "track_thickness_pixels": 22
+      "Fill": "editor_timeline_fill",
+      "Thumb": "editor_playhead",
+      "ThumbSizePixels": [2, 22],
+      "Track": "editor_timeline_track",
+      "TrackThicknessPixels": 22
     },
     "editor_timeline_scroll": {
-      "corner_radius_pixels": 4,
-      "fill": "editor_scroll_track",
-      "thumb": "editor_scroll_thumb",
-      "thumb_size_pixels": [48, 8],
-      "track": "editor_scroll_track",
-      "track_thickness_pixels": 8
+      "CornerRadiusPixels": 4,
+      "Fill": "editor_scroll_track",
+      "Thumb": "editor_scroll_thumb",
+      "ThumbSizePixels": [48, 8],
+      "Track": "editor_scroll_track",
+      "TrackThicknessPixels": 8
     }
   },
-  "text_input_styles": {
+  "TextInputStyles": {
     "editor_field": {
-      "caret": "editor_text_caret",
-      "caret_width_pixels": 1,
-      "placeholder": "editor_muted",
-      "selection": "editor_text_selection"
+      "Caret": "editor_text_caret",
+      "CaretWidthPixels": 1,
+      "Placeholder": "editor_muted",
+      "Selection": "editor_text_selection"
     }
   },
-  "text_styles": {
+  "TextStyles": {
     "editor_body": {
-      "color": "editor_text",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_text",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_bright": {
-      "color": "editor_text_bright",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_text_bright",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_chat_ai": {
-      "color": "editor_chat_ai",
-      "size_pixels": 13
+      "Color": "editor_chat_ai",
+      "SizePixels": 13
     },
     "editor_chat_user": {
-      "color": "editor_chat_user",
-      "size_pixels": 13
+      "Color": "editor_chat_user",
+      "SizePixels": 13
     },
     "editor_disabled": {
-      "color": "editor_text_disabled",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_text_disabled",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_error": {
-      "color": "editor_error",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_error",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_heading": {
-      "color": "editor_text_bright",
-      "size_pixels": 14
+      "Color": "editor_text_bright",
+      "SizePixels": 14
     },
     "editor_heading_small": {
-      "color": "editor_text_bright",
-      "size_pixels": 13
+      "Color": "editor_text_bright",
+      "SizePixels": 13
     },
     "editor_icon": {
-      "color": "editor_text",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 15
+      "Color": "editor_text",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 15
     },
     "editor_icon_bright": {
-      "color": "editor_text_bright",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 15
+      "Color": "editor_text_bright",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 15
     },
     "editor_icon_disabled": {
-      "color": "editor_text_disabled",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 15
+      "Color": "editor_text_disabled",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 15
     },
     "editor_icon_muted": {
-      "color": "editor_text_muted",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 15
+      "Color": "editor_text_muted",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 15
     },
     "editor_icon_play": {
-      "color": "editor_playing",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 15
+      "Color": "editor_playing",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 15
     },
     "editor_icon_recording": {
-      "color": "editor_recording",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 15
+      "Color": "editor_recording",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 15
     },
     "editor_icon_small": {
-      "color": "editor_text_muted",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 12
+      "Color": "editor_text_muted",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 12
     },
     "editor_icon_stop": {
-      "color": "editor_stop",
-      "font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
-      "size_pixels": 15
+      "Color": "editor_stop",
+      "Font": "engine://editor/fonts/lucide/LucideEditorIcons.ttf",
+      "SizePixels": 15
     },
     "editor_muted": {
-      "color": "editor_text_muted",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_text_muted",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_paused": {
-      "color": "editor_paused",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_paused",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_playing": {
-      "color": "editor_playing",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_playing",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_question": {
-      "color": "editor_question",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
+      "Color": "editor_question",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 13
     },
     "editor_small": {
-      "color": "editor_text_muted",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 11
+      "Color": "editor_text_muted",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 11
     },
     "editor_small_bright": {
-      "color": "editor_text_bright",
-      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 11
+      "Color": "editor_text_bright",
+      "Font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "SizePixels": 11
     },
     "editor_strong": {
-      "color": "editor_text",
-      "size_pixels": 13
+      "Color": "editor_text",
+      "SizePixels": 13
     }
   }
 }

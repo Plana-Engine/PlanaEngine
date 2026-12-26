@@ -1,9 +1,9 @@
 {
-  "schema_version": 1,
-  "values": {
-    "contexts": {
+  "SchemaVersion": 1,
+  "Values": {
+    "Contexts": {
       "Default": {
-        "actions": {
+        "Actions": {
           "build_part": ["KeyF", "GamepadSouth"],
           "menu": ["Escape", "GamepadStart"],
           "next_item": ["KeyS", "Down", "GamepadDpadDown"],
@@ -13,11 +13,11 @@
           "start_over": ["KeyR", "GamepadNorth"],
           "take_hit": ["Space", "GamepadSouth"]
         },
-        "move": {
-          "backward": ["KeyS"],
-          "forward": ["KeyW"],
-          "left": ["KeyA"],
-          "right": ["KeyD"]
+        "Move": {
+          "Backward": ["KeyS"],
+          "Forward": ["KeyW"],
+          "Left": ["KeyA"],
+          "Right": ["KeyD"]
         }
       }
     }

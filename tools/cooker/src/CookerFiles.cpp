@@ -103,9 +103,9 @@ std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirector
 
 core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile) {
     core::Json Manifest{
-        {"schema_version", asset::AssetManifestSchemaVersion},
-        {"assets", core::Json::MakeObject()},
-        {"models", core::Json::MakeObject()},
+        {"SchemaVersion", asset::AssetManifestSchemaVersion},
+        {"Assets", core::Json::MakeObject()},
+        {"Models", core::Json::MakeObject()},
     };
     // Only a file is read: on Linux a folder of that name opens and then throws on the first read.
     std::error_code Ec;
@@ -127,16 +127,8 @@ core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile)
     u32 SchemaVersion = 0;
     core::Json Assets = core::Json::MakeObject();
     core::Json Models = core::Json::MakeObject();
-    Reader.Read("schema_version", SchemaVersion);
-    Reader.Read("assets", Assets);
-    Reader.Read("models", Models);
-    if (const core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(Read.error());
-    }
-    if (!Assets.IsObject() || !Models.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "asset manifest: 'assets' and 'models' must be objects");
-    }
-    if (SchemaVersion != asset::AssetManifestSchemaVersion) {
+    Reader.Read("SchemaVersion", SchemaVersion);
+    if (!Reader.HasError() && SchemaVersion != asset::AssetManifestSchemaVersion) {
         PLANA_LOG_WARN(
             "'{}' has schema version {} instead of {}; it starts empty and every asset has to be cooked again",
             PathToUtf8(ManifestFile),
@@ -145,22 +137,30 @@ core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile)
         );
         return Manifest;
     }
-    Manifest["assets"] = std::move(Assets);
-    Manifest["models"] = std::move(Models);
+    Reader.Read("Assets", Assets);
+    Reader.Read("Models", Models);
+    if (const core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
+    }
+    if (!Assets.IsObject() || !Models.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "asset manifest: 'Assets' and 'Models' must be objects");
+    }
+    Manifest["Assets"] = std::move(Assets);
+    Manifest["Models"] = std::move(Models);
     return Manifest;
 }
 
 core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind) {
     return {
-        {"cooked_path", "cooked/" + CookedFileName(ContentHash)},
-        {"content_hash", ContentHash.ToString()},
-        {"kind", core::EnumName(Kind)},
+        {"CookedPath", "cooked/" + CookedFileName(ContentHash)},
+        {"ContentHash", ContentHash.ToString()},
+        {"Kind", core::EnumName(Kind)},
     };
 }
 
 std::string CookedPathOf(const core::Json& ManifestAsset) {
     const std::string* const Path = ManifestAsset.AsString();
-    return Path != nullptr ? *Path : ManifestAsset.StringOr("cooked_path");
+    return Path != nullptr ? *Path : ManifestAsset.StringOr("CookedPath");
 }
 
 core::Result<void> UpdateManifest(
@@ -236,7 +236,7 @@ core::Result<CookedFile> WriteCookedAsset(
 
     Result.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
     const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
-        Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
+        Manifest["Assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
     });
     if (!Updated) {
         return core::Fail(Updated.error());
@@ -254,7 +254,7 @@ std::optional<std::string> FindCookedPathMadeFrom(
     if (!Manifest) {
         return std::nullopt;
     }
-    const std::string* CookedPath = (*Manifest)["assets"][std::string(Key)]["cooked_path"].AsString();
+    const std::string* CookedPath = (*Manifest)["Assets"][std::string(Key)]["CookedPath"].AsString();
     if (CookedPath == nullptr) {
         return std::nullopt;
     }

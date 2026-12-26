@@ -15,7 +15,7 @@ Reported, not errors: keys another language has not translated yet (they fall ba
 nothing in the project's content or code names (unused).
 The default language of the engine and the Editor is ui::EngineContentLanguage
 (engine/ui/include/plana/ui/UiWorld.h); a game's is the
-"default_language" of its plana_project.json, the engine's when it has none.
+"DefaultLanguage" of its plana_project.json, the engine's when it has none.
 """
 
 import argparse
@@ -92,10 +92,10 @@ def screen_text_keys(path):
     except (OSError, ValueError):
         return []
     found = []
-    for entity in screen.get("entities", []) if isinstance(screen, dict) else []:
-        text = entity.get("components", {}).get("Text") if isinstance(entity, dict) else None
-        if isinstance(text, dict) and isinstance(text.get("key"), str):
-            found.append((text["key"], entity.get("name", "")))
+    for entity in screen.get("Entities", []) if isinstance(screen, dict) else []:
+        text = entity.get("Components", {}).get("Text") if isinstance(entity, dict) else None
+        if isinstance(text, dict) and isinstance(text.get("Key"), str):
+            found.append((text["Key"], entity.get("Name", "")))
     return found
 
 
@@ -163,7 +163,7 @@ def check_editor_strings(tables, source_directory, root):
 
 def read_game_language(project_directory, engine_language):
     with open(os.path.join(project_directory, "plana_project.json"), encoding="utf-8") as descriptor:
-        return json.load(descriptor).get("default_language", engine_language)
+        return json.load(descriptor).get("DefaultLanguage", engine_language)
 
 
 def check_repository(root=ROOT):

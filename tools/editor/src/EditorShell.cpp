@@ -186,15 +186,15 @@ core::Result<core::Json> ReadShellScreen(const platform::VirtualFileSystem& Vfs)
         return Shell;
     }
     const std::string_view ChildOf = world::ChildOfComponent::DescribeType().Name;
-    core::Json& Entities = (*Shell)["entities"];
+    core::Json& Entities = (*Shell)["Entities"];
     for (const ShellPanel& Panel : GetPanels()) {
         const core::Result<core::Json> Screen = Vfs.ReadJson(Panel.Screen);
         if (!Screen) {
             return Screen;
         }
-        for (core::Json Entity : (*Screen)["entities"].Elements()) {
-            if (core::Json& Components = Entity["components"]; !Components.Contains(ChildOf)) {
-                Components[ChildOf] = core::Json{{"parent", std::string(Panel.Parent)}};
+        for (core::Json Entity : (*Screen)["Entities"].Elements()) {
+            if (core::Json& Components = Entity["Components"]; !Components.Contains(ChildOf)) {
+                Components[ChildOf] = core::Json{{"Parent", std::string(Panel.Parent)}};
             }
             Entities.PushBack(std::move(Entity));
         }

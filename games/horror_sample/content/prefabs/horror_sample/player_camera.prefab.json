@@ -1,36 +1,36 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "player_camera",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "player_camera",
+  "Entities": [
     {
-      "name": "PlayerCamera",
-      "components": {
+      "Name": "PlayerCamera",
+      "Components": {
         "Camera": {},
         "Saved": {},
         "Transform": {},
         "Exposure": {
-          "ev100": 3.5
+          "Ev100": 3.5
         },
         "FirstPersonCamera": {
-          "eye_offset_m": [0.0, 1.6, 0.0]
+          "EyeOffsetM": [0.0, 1.6, 0.0]
         },
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.05,
-          "color_grading_contrast": 1.05,
-          "color_grading_enabled": true,
-          "color_grading_highlight_tint": [1.04, 1.0, 0.94],
-          "color_grading_saturation": 0.8,
-          "color_grading_shadow_tint": [0.9, 0.97, 1.08],
-          "screen_effects_film_grain_strength": 0.04,
-          "screen_effects_vignette_strength": 0.25
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.05,
+          "ColorGrading.Contrast": 1.05,
+          "ColorGrading.Enabled": true,
+          "ColorGrading.HighlightTint": [1.04, 1.0, 0.94],
+          "ColorGrading.Saturation": 0.8,
+          "ColorGrading.ShadowTint": [0.9, 0.97, 1.08],
+          "ScreenEffects.FilmGrainStrength": 0.04,
+          "ScreenEffects.VignetteStrength": 0.25
         },
         "Projection": {
-          "far_plane_m": 120.0,
-          "fov_y_deg": 75.0,
-          "near_plane_m": 0.05
+          "FarPlaneM": 120.0,
+          "FovYDeg": 75.0,
+          "NearPlaneM": 0.05
         }
       }
     }

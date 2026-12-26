@@ -1,21 +1,21 @@
 {
-  "schema_version": 5,
-  "scene_name": "beam_spot",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "beam_spot",
+  "Entities": [
     {
-      "name": "BeamSpot",
-      "components": {
+      "Name": "BeamSpot",
+      "Components": {
         "Transform": {},
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [0.85, 0.9, 1.0],
-          "inner_cone_deg": 12.0,
-          "intensity_lm": 21700.0,
-          "outer_cone_deg": 18.0,
-          "range_m": 8.0
+          "CastShadows": true,
+          "Color": [0.85, 0.9, 1.0],
+          "InnerConeDeg": 12.0,
+          "IntensityLm": 21700.0,
+          "OuterConeDeg": 18.0,
+          "RangeM": 8.0
         },
         "Tag": {
-          "tag": "Lighting"
+          "Tag": "Lighting"
         }
       }
     }

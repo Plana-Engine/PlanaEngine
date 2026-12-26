@@ -1,234 +1,234 @@
 {
-  "schema_version": 5,
-  "screen": "document_row",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "document_row",
+  "Entities": [
     {
-      "name": "document_row",
-      "components": {
+      "Name": "document_row",
+      "Components": {
         "Button": {
-          "style": "doc_row"
+          "Style": "doc_row"
         },
         "Node": {
-          "height": "62px",
-          "width": "700px"
+          "Height": "62px",
+          "Width": "700px"
         },
         "Panel": {
-          "style": "doc_none"
+          "Style": "doc_none"
         },
         "UiAction": {
-          "name": "ui_showcase.select_item"
+          "Name": "ui_showcase.select_item"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "mark",
-      "components": {
+      "Name": "mark",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "document_row"
+          "Parent": "document_row"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/paper/pen_oval.png"
+          "Image": "game://ui/ui_showcase/paper/pen_oval.png"
         },
         "Node": {
-          "height": "60px",
-          "left": "82px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "176px"
+          "Height": "60px",
+          "Left": "82px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "176px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.selected",
-              "to": "Visibility.value"
+              "From": "item.Selected",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "cell_number_place",
-      "components": {
+      "Name": "cell_number_place",
+      "Components": {
         "ChildOf": {
-          "parent": "document_row"
+          "Parent": "document_row"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "62px",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "70px"
+          "AlignItems": "Center",
+          "Height": "62px",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "70px"
         }
       }
     },
     {
-      "name": "cell_number",
-      "components": {
+      "Name": "cell_number",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "cell_number_place"
+          "Parent": "cell_number_place"
         },
         "Text": {
-          "key": "document_row.cell_number",
-          "style": "doc_pen",
-          "args": {
+          "Key": "document_row.cell_number",
+          "Style": "doc_pen",
+          "Args": {
             "value": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.number",
-              "to": "Text.args.value"
+              "From": "item.Number",
+              "To": "Text.Args.value"
             }
           ]
         }
       }
     },
     {
-      "name": "cell_name_place",
-      "components": {
+      "Name": "cell_name_place",
+      "Components": {
         "ChildOf": {
-          "parent": "document_row"
+          "Parent": "document_row"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "62px",
-          "left": "70px",
-          "padding_left": "34px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "386px"
+          "AlignItems": "Center",
+          "Height": "62px",
+          "Left": "70px",
+          "Padding.Left": "34px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "386px"
         }
       }
     },
     {
-      "name": "cell_name",
-      "components": {
+      "Name": "cell_name",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "cell_name_place"
+          "Parent": "cell_name_place"
         },
         "Text": {
-          "key": "item.compass",
-          "style": "doc_pen"
+          "Key": "item.compass",
+          "Style": "doc_pen"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "cell_count_place",
-      "components": {
+      "Name": "cell_count_place",
+      "Components": {
         "ChildOf": {
-          "parent": "document_row"
+          "Parent": "document_row"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "62px",
-          "justify_content": "Center",
-          "left": "456px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "110px"
+          "AlignItems": "Center",
+          "Height": "62px",
+          "JustifyContent": "Center",
+          "Left": "456px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "110px"
         }
       }
     },
     {
-      "name": "cell_count",
-      "components": {
+      "Name": "cell_count",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "cell_count_place"
+          "Parent": "cell_count_place"
         },
         "Text": {
-          "key": "document_row.cell_count",
-          "style": "doc_pen",
-          "args": {
+          "Key": "document_row.cell_count",
+          "Style": "doc_pen",
+          "Args": {
             "value": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.count",
-              "to": "Text.args.value"
+              "From": "item.Count",
+              "To": "Text.Args.value"
             }
           ]
         }
       }
     },
     {
-      "name": "cell_mass_place",
-      "components": {
+      "Name": "cell_mass_place",
+      "Components": {
         "ChildOf": {
-          "parent": "document_row"
+          "Parent": "document_row"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "62px",
-          "justify_content": "Center",
-          "left": "566px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "134px"
+          "AlignItems": "Center",
+          "Height": "62px",
+          "JustifyContent": "Center",
+          "Left": "566px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "134px"
         }
       }
     },
     {
-      "name": "cell_mass",
-      "components": {
+      "Name": "cell_mass",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "cell_mass_place"
+          "Parent": "cell_mass_place"
         },
         "Text": {
-          "key": "document_row.cell_mass",
-          "style": "doc_pen",
-          "args": {
+          "Key": "document_row.cell_mass",
+          "Style": "doc_pen",
+          "Args": {
             "value": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.weight",
-              "to": "Text.args.value"
+              "From": "item.Weight",
+              "To": "Text.Args.value"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "count": 1,
-    "name_key": "item.compass",
-    "number": "1",
-    "selected": true,
-    "weight": "0.3"
+  "PreviewItem": {
+    "Count": 1,
+    "NameKey": "item.compass",
+    "Number": "1",
+    "Selected": true,
+    "Weight": "0.3"
   }
 }

@@ -26,15 +26,15 @@ namespace {
 
 [[nodiscard]] std::string ListSavedPrefabs(const EditorShell& Shell, const core::Json& Saved) {
     std::string Text;
-    const core::Json* const Prefabs = Saved.Find("prefabs");
+    const core::Json* const Prefabs = Saved.Find("Prefabs");
     if (Prefabs == nullptr) {
         return Text;
     }
     for (const core::Json& Prefab : Prefabs->Elements()) {
-        const core::Json* const Live = Prefab.Find("live_instances");
+        const core::Json* const Live = Prefab.Find("LiveInstances");
         const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
         Text +=
-            Shell.Translate("editor.status.saved_prefab", {{"path", Prefab.StringOr("path")}, {"count", LiveCount}});
+            Shell.Translate("editor.status.saved_prefab", {{"path", Prefab.StringOr("Path")}, {"count", LiveCount}});
     }
     return Text;
 }
@@ -52,8 +52,8 @@ std::string EditorSession::ImplState::ReadSceneRequiredModule(std::string_view S
         return {};
     }
     const core::Json Root = Editor.RuntimePtr->GetVfs().ReadJson(ScenePath).value_or(core::Json());
-    if (Root.IsObject() && Root.Contains("required_game_module") && Root["required_game_module"].IsString()) {
-        return *Root["required_game_module"].AsString();
+    if (Root.IsObject() && Root.Contains("RequiredGameModule") && Root["RequiredGameModule"].IsString()) {
+        return *Root["RequiredGameModule"].AsString();
     }
     return {};
 }
@@ -266,7 +266,7 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
     if (PathCopy.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, Editor.Translate("editor.status.no_scene_path"));
     }
-    if (core::Result<core::Json> Loaded = Editor.InvokeAsPerson("scene_load", {{"path", PathCopy}}); !Loaded) {
+    if (core::Result<core::Json> Loaded = Editor.InvokeAsPerson("scene_load", {{"Path", PathCopy}}); !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     ShowOpenedScene(PathCopy);
@@ -314,7 +314,7 @@ std::string EditorSession::ImplState::MakeNewScenePath() const {
 
 void EditorSession::ImplState::SaveMaterials() {
     for (const std::string& Path : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Materials) {
-        Editor.RunAsPerson("material_save", {{"path", Path}});
+        Editor.RunAsPerson("material_save", {{"Path", Path}});
     }
 }
 
@@ -324,7 +324,7 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
         SaveSceneAndModifiedTuning();
         return {};
     }
-    const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save", {{"path", Path}});
+    const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save", {{"Path", Path}});
     if (!Saved) {
         return core::Fail(Saved.error());
     }
@@ -361,7 +361,7 @@ void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
 void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) {
     std::string EffectText;
     for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
-        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
+        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"Path", Path}}); !Saved) {
             Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Saved.error().Message}});
             return;
         }
@@ -371,7 +371,7 @@ void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) 
     std::string TuningWarning;
     u32 SavedTuningCount = 0;
     for (const std::string& Name : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Tunings) {
-        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("tuning_save", {{"domain", Name}})) {
+        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("tuning_save", {{"Domain", Name}})) {
             ++SavedTuningCount;
         } else if (TuningWarning.empty()) {
             TuningWarning = std::format("{} ({})", Name, Saved.error().Message);

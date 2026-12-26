@@ -46,7 +46,7 @@ TEST_CASE("No value of a Prefab component makes the scene unreadable", "[agent][
     Yard Game;
     REQUIRE(Game.Open());
     const auto SetPath = [&Game](std::string_view Uuid, std::string_view Path) {
-        Game.Attempt("entity_patch", {{"uuid", Uuid}, {"components", {{"Prefab", {{"path", Path}}}}}});
+        Game.Attempt("entity_patch", {{"Uuid", Uuid}, {"Components", {{"Prefab", {{"Path", Path}}}}}});
     };
     SECTION("added to a plain entity") {
         SetPath(Yard::PostUuid, "");
@@ -73,7 +73,7 @@ TEST_CASE(
     REQUIRE(Game.Open());
     Game.Do(
         "entity_patch",
-        {{"uuid", Yard::SecondLampUuid}, {"components", {{"ChildOf", {{"parent", Yard::PostUuid}}}}}}
+        {{"Uuid", Yard::SecondLampUuid}, {"Components", {{"ChildOf", {{"Parent", Yard::PostUuid}}}}}}
     );
     Game.Do("scene_save");
     REQUIRE(Game.Reopen());
@@ -81,8 +81,8 @@ TEST_CASE(
     // A RigidBody works only on an entity without a parent; the first lamp has none, the second one has.
     Game.Attempt(
         "entity_patch",
-        {{"uuid", Yard::FirstLampUuid},
-         {"components", {{"Collider", core::Json::MakeObject()}, {"RigidBody", core::Json::MakeObject()}}}}
+        {{"Uuid", Yard::FirstLampUuid},
+         {"Components", {{"Collider", core::Json::MakeObject()}, {"RigidBody", core::Json::MakeObject()}}}}
     );
     CheckOpensAfterSave(Game);
     CHECK(Game.Find(Yard::SecondLampUuid).IsValid());
@@ -91,7 +91,7 @@ TEST_CASE(
 TEST_CASE("Taking the Prefab component off an instance keeps its model and parts", "[agent][prefab][reopen]") {
     Yard Game;
     REQUIRE(Game.Open());
-    Game.Attempt("entity_patch", {{"uuid", Yard::FirstLampUuid}, {"remove_components", {"Prefab"}}});
+    Game.Attempt("entity_patch", {{"Uuid", Yard::FirstLampUuid}, {"RemoveComponents", {"Prefab"}}});
     SECTION("saved and opened again") {
         CheckOpensAfterSave(Game);
     }
@@ -117,7 +117,7 @@ TEST_CASE("Duplicating an instance the game spawned survives Stop and a save", "
     REQUIRE(Spawned.IsValid());
     REQUIRE(Game.GetWorld().IsSpawnedAtRuntime(Spawned));
     Game.GetEngine().SetSimulationPaused(true);
-    const std::string Copy = Game.Make("entity_duplicate", {{"uuid", Game.GetWorld().GetUuid(Spawned).ToString()}});
+    const std::string Copy = Game.Make("entity_duplicate", {{"Uuid", Game.GetWorld().GetUuid(Spawned).ToString()}});
 
     CheckStops(Game);
     REQUIRE(Game.Find(Copy).IsValid());

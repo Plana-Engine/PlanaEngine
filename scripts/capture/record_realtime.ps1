@@ -82,7 +82,7 @@ function Connect-Agent([int]$Port, [System.Diagnostics.Process]$Process, [double
                 $Reader = New-Object System.IO.StreamReader($Stream, $Utf8)
                 $Conn = @{ Client = $Client; Writer = $Writer; Reader = $Reader; NextId = 1 }
                 $Token = (Get-Content -Raw $TokenFile).Trim()
-                $null = Invoke-Agent $Conn "agent.auth" @{ token = $Token }
+                $null = Invoke-Agent $Conn "agent.auth" @{ Token = $Token }
                 return $Conn
             } catch {
                 if ($Client) { $Client.Close() }
@@ -106,17 +106,17 @@ function Invoke-Agent($Conn, [string]$Method, $Params) {
 }
 
 function Get-Perf($Conn) {
-    $Perf = Invoke-Agent $Conn "perf_inspect" @{ reset_peaks = $true }
+    $Perf = Invoke-Agent $Conn "perf_inspect" @{ ResetPeaks = $true }
     return [pscustomobject]@{
         T = $script:Clock.Elapsed.TotalSeconds
-        Frames = [double]$Perf.frames_executed
-        TotalMs = [double]$Perf.frame_wall_time_ms.total_ms
-        LongFrames = [double]$Perf.frame_wall_time_ms.long_frames
-        MaxMs = [double]$Perf.frame_wall_time_ms.max_ms
-        Underruns = [double]$Perf.audio_output.underrun_frames
-        DeviceOpen = [bool]$Perf.audio_output.device_open
-        PendingAssets = [int]$Perf.assets.pending_async_jobs
-        ThresholdMs = [double]$Perf.frame_wall_time_ms.long_frame_threshold_ms
+        Frames = [double]$Perf.FramesExecuted
+        TotalMs = [double]$Perf.FrameWallTimeMs.TotalMs
+        LongFrames = [double]$Perf.FrameWallTimeMs.LongFrames
+        MaxMs = [double]$Perf.FrameWallTimeMs.MaxMs
+        Underruns = [double]$Perf.AudioOutput.UnderrunFrames
+        DeviceOpen = [bool]$Perf.AudioOutput.DeviceOpen
+        PendingAssets = [int]$Perf.Assets.PendingAsyncJobs
+        ThresholdMs = [double]$Perf.FrameWallTimeMs.LongFrameThresholdMs
     }
 }
 
@@ -351,19 +351,19 @@ public static class RealtimeRecorder {
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
     while ($true) {
         $Perf = Get-Perf $Agent
-        $Sequences = @((Invoke-Agent $Agent "world_query" @{ with_components = @("SequencePlayer") }).entities)
+        $Sequences = @((Invoke-Agent $Agent "world_query" @{ WithComponents = @("SequencePlayer") }).Entities)
         if ($Sequences.Count -eq 0) { $HasSequence = $false; $Sequence = $null } else { $Sequence = $Sequences[0] }
-        $SequenceReady = (-not $HasSequence) -or ($Sequence.components.SequencePlayerRuntime.clips_ready -and $Sequence.components.SequencePlayerRuntime.audio_ready)
+        $SequenceReady = (-not $HasSequence) -or ($Sequence.Components.SequencePlayerRuntime.ClipsReady -and $Sequence.Components.SequencePlayerRuntime.AudioReady)
         if ($Perf.PendingAssets -eq 0 -and $SequenceReady) { break }
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
     function Reset-Sequence([bool]$Play) {
-        $null = Invoke-Agent $Agent "world_send_request" @{ type = "SequencePlayRequest"; fields = @{ target = $Sequence.uuid; time_sec = 0.0; paused = (-not $Play) } }
+        $null = Invoke-Agent $Agent "world_send_request" @{ Type = "SequencePlayRequest"; Fields = @{ Target = $Sequence.Uuid; TimeSec = 0.0; Paused = (-not $Play) } }
     }
     if ($HasSequence) { Reset-Sequence $false }
     if ($Seconds -le 0) {
-        if ($HasSequence) { $Seconds = [double]$Sequence.components.SequencePlayerRuntime.duration_sec + 0.5 } else { $Seconds = 20 }
+        if ($HasSequence) { $Seconds = [double]$Sequence.Components.SequencePlayerRuntime.DurationSec + 0.5 } else { $Seconds = 20 }
     }
     Start-Sleep -Seconds 2   # first frames compile pipelines; let the held frame settle
 

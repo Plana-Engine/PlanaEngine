@@ -1,139 +1,139 @@
 {
-  "schema_version": 5,
-  "screen": "bench_stat",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "bench_stat",
+  "Entities": [
     {
-      "name": "bench_stat",
-      "components": {
+      "Name": "bench_stat",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "height": "34px",
-          "width": "560px"
+          "AlignItems": "Center",
+          "Height": "34px",
+          "Width": "560px"
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "bench_stat"
+          "Parent": "bench_stat"
         },
         "Node": {
-          "width": "190px"
+          "Width": "190px"
         },
         "Text": {
-          "key": "stat.light",
-          "style": "bench_stat"
+          "Key": "stat.light",
+          "Style": "bench_stat"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "track",
-      "components": {
+      "Name": "track",
+      "Components": {
         "ChildOf": {
-          "parent": "bench_stat"
+          "Parent": "bench_stat"
         },
         "Node": {
-          "height": "6px",
-          "width": "370px"
+          "Height": "6px",
+          "Width": "370px"
         },
         "Panel": {
-          "style": "bench_track"
+          "Style": "bench_track"
         }
       }
     },
     {
-      "name": "after",
-      "components": {
+      "Name": "after",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "track"
+          "Parent": "track"
         },
         "Node": {
-          "height": "6px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "60%"
+          "Height": "6px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "60%"
         },
         "Panel": {
-          "style": "bench_gold"
+          "Style": "bench_gold"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.after_fill",
-              "to": "Node.width"
+              "From": "item.AfterFill",
+              "To": "Node.Width"
             },
             {
-              "from": "item.grows",
-              "to": "Visibility.value"
+              "From": "item.Grows",
+              "To": "Visibility.Value"
             }
           ]
         },
         "UiClip": {
-          "loop": true,
-          "keys": [
+          "Loop": true,
+          "Keys": [
             {
-              "time_sec": 0
+              "TimeSec": 0
             },
             {
-              "easing": "EaseInOut",
-              "opacity": 0.35,
-              "time_sec": 0.7
+              "Easing": "EaseInOut",
+              "Opacity": 0.35,
+              "TimeSec": 0.7
             },
             {
-              "time_sec": 1.4
+              "TimeSec": 1.4
             }
           ]
         }
       }
     },
     {
-      "name": "fill",
-      "components": {
+      "Name": "fill",
+      "Components": {
         "ChildOf": {
-          "parent": "track"
+          "Parent": "track"
         },
         "Node": {
-          "height": "6px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "40%"
+          "Height": "6px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "40%"
         },
         "Panel": {
-          "style": "bench_white"
+          "Style": "bench_white"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.fill",
-              "to": "Node.width"
+              "From": "item.Fill",
+              "To": "Node.Width"
             }
           ]
         },
         "UiTransition": {
-          "duration_sec": 0.4
+          "DurationSec": 0.4
         }
       }
     }
   ],
-  "preview_item": {
-    "after_fill": "60%",
-    "fill": "40%",
-    "grows": true,
-    "name_key": "stat.light"
+  "PreviewItem": {
+    "AfterFill": "60%",
+    "Fill": "40%",
+    "Grows": true,
+    "NameKey": "stat.light"
   }
 }

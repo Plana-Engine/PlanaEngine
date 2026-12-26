@@ -81,11 +81,11 @@ struct AuthAnswer {
         return RefuseAuth(Id, RpcAuthError, "authentication required: send agent.auth with the token first");
     }
     const core::Json* const Params = Request->Find("params");
-    const core::Json* const Token = Params != nullptr ? Params->Find("token") : nullptr;
+    const core::Json* const Token = Params != nullptr ? Params->Find("Token") : nullptr;
     if (Token == nullptr || !Token->IsString() || !AgentTokensEqual(ExpectedToken, *Token->AsString())) {
         return RefuseAuth(Id, RpcAuthError, "invalid agent token");
     }
-    const core::Json* const WantsClaim = Params->Find("claim");
+    const core::Json* const WantsClaim = Params->Find("Claim");
     if (WantsClaim != nullptr && *WantsClaim == true && !Claim.TryTake(ConnectionId)) {
         return RefuseAuth(Id, RpcEngineHeld, "another agent session holds this engine");
     }
@@ -94,7 +94,7 @@ struct AuthAnswer {
         .Response = core::ToCompactJsonText({
             {"jsonrpc", "2.0"},
             {"id", Id},
-            {"result", {{"authenticated", true}, {"executable", platform::GetCurrentExecutablePath()}}},
+            {"result", {{"Authenticated", true}, {"Executable", platform::GetCurrentExecutablePath()}}},
         }),
     };
 }
@@ -119,7 +119,7 @@ struct ClientConnection {
 enum class ConnectionNext : u8 {
     KeepOpen,
     Close,
-    // Closed before it proved who it is; counted in rejected_connections.
+    // Closed before it proved who it is; counted in RejectedConnections.
     Reject,
 };
 
@@ -502,14 +502,14 @@ core::Json AgentIpcServer::Inspect() const {
         PendingCount = Impl->PendingRequests.size();
     }
     return core::Json{
-        {"subsystem", "plana::agent::AgentIpcServer"},
-        {"running", IsRunning()},
-        {"bound_port", Impl->BoundPort},
-        {"pending_requests", PendingCount},
-        {"total_connections_accepted", Impl->TotalConnectionsAccepted.load(std::memory_order_relaxed)},
-        {"rejected_connections", Impl->RejectedConnections.load(std::memory_order_relaxed)},
-        {"auth_required", true},
-        {"token_file", GetTokenFilePath()},
+        {"Subsystem", "plana::agent::AgentIpcServer"},
+        {"Running", IsRunning()},
+        {"BoundPort", Impl->BoundPort},
+        {"PendingRequests", PendingCount},
+        {"TotalConnectionsAccepted", Impl->TotalConnectionsAccepted.load(std::memory_order_relaxed)},
+        {"RejectedConnections", Impl->RejectedConnections.load(std::memory_order_relaxed)},
+        {"AuthRequired", true},
+        {"TokenFile", GetTokenFilePath()},
     };
 }
 

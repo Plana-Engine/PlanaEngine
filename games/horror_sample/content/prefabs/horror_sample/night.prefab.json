@@ -1,33 +1,33 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "night",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "night",
+  "Entities": [
     {
-      "name": "Night",
-      "components": {
+      "Name": "Night",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [0.7, 0.78, 1.0],
-          "illuminance_lux": 0.3,
-          "shadow_cascade_count": 2,
-          "shadow_max_distance_m": 40.0
+          "Color": [0.7, 0.78, 1.0],
+          "IlluminanceLux": 0.3,
+          "ShadowCascadeCount": 2,
+          "ShadowMaxDistanceM": 40.0
         },
         "Environment": {
-          "ground_color": [0.02, 0.02, 0.02],
-          "sky_horizon_color": [0.08, 0.1, 0.16],
-          "sky_luminance_nits": 0.02,
-          "sky_zenith_color": [0.02, 0.03, 0.08]
+          "GroundColor": [0.02, 0.02, 0.02],
+          "SkyHorizonColor": [0.08, 0.1, 0.16],
+          "SkyLuminanceNits": 0.02,
+          "SkyZenithColor": [0.02, 0.03, 0.08]
         },
         "Fog": {
-          "fog_ambient_radiance_nits": [0.0272, 0.0339, 0.0543],
-          "fog_anisotropy": 0.5,
-          "fog_beam_max_lights": 4,
-          "fog_density_per_m": 0.015,
-          "fog_enabled": true,
-          "fog_local_light_scatter_scale": 1.5,
-          "fog_max_distance_m": 24.0,
-          "fog_spot_beams_enabled": true
+          "Fog.AmbientRadianceNits": [0.0272, 0.0339, 0.0543],
+          "Fog.Anisotropy": 0.5,
+          "Fog.BeamMaxLights": 4,
+          "Fog.DensityPerM": 0.015,
+          "Fog.Enabled": true,
+          "Fog.LocalLightScatterScale": 1.5,
+          "Fog.MaxDistanceM": 24.0,
+          "Fog.SpotBeamsEnabled": true
         }
       }
     }

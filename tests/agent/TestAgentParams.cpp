@@ -31,10 +31,10 @@ TEST_CASE("Agent target entity resolves by uuid only", "[agent][params]") {
     CHECK(CodeOf("") == core::ErrorCode::InvalidData);
 
     using TargetCodec = core::FieldCodec<agent::EntityTargetParams>;
-    const core::Result<agent::EntityTargetParams> NotText = TargetCodec::FromJson({{"uuid", 3}});
+    const core::Result<agent::EntityTargetParams> NotText = TargetCodec::FromJson({{"Uuid", 3}});
     REQUIRE_FALSE(NotText.has_value());
     CHECK(NotText.error().Code == core::ErrorCode::InvalidData);
-    const core::Result<agent::EntityTargetParams> ByName = TargetCodec::FromJson({{"name", "Crate"}});
+    const core::Result<agent::EntityTargetParams> ByName = TargetCodec::FromJson({{"Name", "Crate"}});
     REQUIRE_FALSE(ByName.has_value());
-    CHECK(ByName.error().Message.find("unknown field 'name' (known: uuid)") != std::string::npos);
+    CHECK(ByName.error().Message.find("unknown field 'Name' (known: Uuid)") != std::string::npos);
 }

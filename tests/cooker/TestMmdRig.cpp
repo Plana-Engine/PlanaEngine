@@ -216,14 +216,14 @@ TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") 
     REQUIRE_FALSE(TooFewJoints.has_value());
     CHECK(TooFewJoints.error().Code == core::ErrorCode::InvalidData);
     CHECK_FALSE(
-        asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]})", 7u).has_value()
+        asset::MmdRigFromJsonText(R"({"Version":1,"Order":[0],"Ik":[{"Joint":0,"Effector":"x"}]})", 7u).has_value()
     );
     CHECK_FALSE(asset::MmdRigFromJsonText("not json", 7u).has_value());
     const core::Result<asset::MmdRigData> Misspelled =
-        asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"append":[{"joint":0,"source":1,"ratoi":0.5}]})", 7u);
+        asset::MmdRigFromJsonText(R"({"Version":1,"Order":[0],"Append":[{"Joint":0,"Source":1,"Ratoi":0.5}]})", 7u);
     REQUIRE_FALSE(Misspelled.has_value());
-    CHECK(Misspelled.error().Message.find("'ratoi'") != std::string::npos);
-    CHECK(Misspelled.error().Message.find("append[0]") != std::string::npos);
+    CHECK(Misspelled.error().Message.find("'Ratoi'") != std::string::npos);
+    CHECK(Misspelled.error().Message.find("Append[0]") != std::string::npos);
 }
 
 #if defined(PLANA_HAS_COOKER)

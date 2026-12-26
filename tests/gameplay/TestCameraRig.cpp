@@ -43,7 +43,7 @@ TEST_CASE("A spring-arm rig sets the field of view and arm length of its own fie
 
     REQUIRE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"ThirdPersonCamera", {{"fov_deg", 75.0}, {"arm_length_m", 5.0}}}},
+        core::Json{{"ThirdPersonCamera", {{"FovDeg", 75.0}, {"ArmLengthM", 5.0}}}},
         core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrame());
@@ -53,12 +53,12 @@ TEST_CASE("A spring-arm rig sets the field of view and arm length of its own fie
 
     CHECK_FALSE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"ThirdPersonCamera", {{"pitch_min_deg", 10.0}}}},
+        core::Json{{"ThirdPersonCamera", {{"PitchMinDeg", 10.0}}}},
         core::FieldFilter::All
     ));
     CHECK_FALSE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"ThirdPersonCamera", {{"pitch_max_deg", -5.0}}}},
+        core::Json{{"ThirdPersonCamera", {{"PitchMaxDeg", -5.0}}}},
         core::FieldFilter::All
     ));
 }
@@ -101,7 +101,7 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
 
     REQUIRE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"FirstPersonCamera", {{"fov_deg", 50.0}, {"pitch_min_deg", -30.0}}}},
+        core::Json{{"FirstPersonCamera", {{"FovDeg", 50.0}, {"PitchMinDeg", -30.0}}}},
         core::FieldFilter::All
     ));
     AimDown();
@@ -282,7 +282,7 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
     SECTION("A side view looks level along its yaw and follows the target") {
         REQUIRE(World.ApplyEntityComponentsJson(
             Camera,
-            core::Json{{"FixedAngleCamera", {{"yaw_deg", 90.0}, {"pitch_deg", 0.0}}}},
+            core::Json{{"FixedAngleCamera", {{"YawDeg", 90.0}, {"PitchDeg", 0.0}}}},
             core::FieldFilter::All
         ));
         auto MovedTarget = World.Get<world::TransformComponent>(Target);
@@ -299,7 +299,7 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
 
     CHECK_FALSE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"FixedAngleCamera", {{"pitch_deg", 95.0}}}},
+        core::Json{{"FixedAngleCamera", {{"PitchDeg", 95.0}}}},
         core::FieldFilter::All
     ));
 }

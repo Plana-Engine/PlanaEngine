@@ -1,102 +1,102 @@
 {
-  "schema_version": 5,
-  "screen": "hero_line_button",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "hero_line_button",
+  "Entities": [
     {
-      "name": "hero_line_button",
-      "components": {
+      "Name": "hero_line_button",
+      "Components": {
         "Button": {
-          "style": "hero_plain"
+          "Style": "hero_plain"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "76px",
-          "width": "520px"
+          "AlignItems": "Center",
+          "Height": "76px",
+          "Width": "520px"
         },
         "Panel": {
-          "style": "hero_clear"
+          "Style": "hero_clear"
         },
         "UiAction": {
-          "name": "ui_showcase.play_hero_line"
+          "Name": "ui_showcase.play_hero_line"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "hero_line_button"
+          "Parent": "hero_line_button"
         },
         "Node": {
-          "flex_grow_factor": 1.0
+          "FlexGrowFactor": 1.0
         },
         "Text": {
-          "key": "line.hello"
+          "Key": "line.hello"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "mark",
-      "components": {
+      "Name": "mark",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "hero_line_button"
+          "Parent": "hero_line_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/star_mark.png"
+          "Image": "game://ui/ui_showcase/hero/star_mark.png"
         },
         "Node": {
-          "height": "40px",
-          "width": "40px"
+          "Height": "40px",
+          "Width": "40px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "rule",
-      "components": {
+      "Name": "rule",
+      "Components": {
         "ChildOf": {
-          "parent": "hero_line_button"
+          "Parent": "hero_line_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair.png"
+          "Image": "game://ui/ui_showcase/hero/hair.png"
         },
         "Node": {
-          "height": "4px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "72px",
-          "width": "520px"
+          "Height": "4px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "72px",
+          "Width": "520px"
         },
         "UiOpacity": {
-          "value": 0.42
+          "Value": 0.42
         }
       }
     }
   ],
-  "preview_item": {
-    "current": true,
-    "name_key": "line.hello"
+  "PreviewItem": {
+    "Current": true,
+    "NameKey": "line.hello"
   }
 }

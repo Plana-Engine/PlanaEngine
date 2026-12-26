@@ -91,17 +91,17 @@ public:
 };
 
 constexpr std::string_view RoomScene = R"({
-  "schema_version": 5,
-  "scene_name": "save_rooms",
-  "entities": [
-    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "Door",
-     "components": {"Saved": {}, "Transform": {"position": [0.0, 0.0, 0.0]}}},
-    {"uuid": "00000000-0000-4000-8000-00000000000b", "name": "Key",
-     "components": {"Saved": {}, "Transform": {"position": [1.0, 0.0, 0.0]}}},
-    {"uuid": "00000000-0000-4000-8000-00000000000c", "name": "Hero",
-     "components": {"Saved": {}, "Transform": {"position": [0.0, 0.0, 5.0]}}},
-    {"uuid": "00000000-0000-4000-8000-00000000000d", "name": "Lamp",
-     "components": {"Transform": {"position": [2.0, 0.0, 0.0]}}}
+  "SchemaVersion": 5,
+  "SceneName": "save_rooms",
+  "Entities": [
+    {"Uuid": "00000000-0000-4000-8000-00000000000a", "Name": "Door",
+     "Components": {"Saved": {}, "Transform": {"Position": [0.0, 0.0, 0.0]}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000b", "Name": "Key",
+     "Components": {"Saved": {}, "Transform": {"Position": [1.0, 0.0, 0.0]}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000c", "Name": "Hero",
+     "Components": {"Saved": {}, "Transform": {"Position": [0.0, 0.0, 5.0]}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000d", "Name": "Lamp",
+     "Components": {"Transform": {"Position": [2.0, 0.0, 0.0]}}}
   ]
 })";
 
@@ -159,10 +159,10 @@ TEST_CASE("SaveGameFromJson checks a save against the game before anything chang
     TargetWorld.TryGetResource<ProgressResource>()->KeysFound = 4;
 
     const core::Json Valid{
-        {"schema_version", gameplay::GetSaveSchemaVersion()},
-        {"scene", "engine://scenes/default_sandbox.scene.json"},
-        {"game_state", "Playing"},
-        {"game_resources", {{"Progress", {{"keys_found", 2}, {"cellar_door_open", true}}}}},
+        {"SchemaVersion", gameplay::GetSaveSchemaVersion()},
+        {"Scene", "engine://scenes/default_sandbox.scene.json"},
+        {"GameState", "Playing"},
+        {"GameResources", {{"Progress", {{"KeysFound", 2}, {"CellarDoorOpen", true}}}}},
     };
     core::Result<gameplay::SaveGameContents> Read =
         gameplay::SaveGameFromJson(Valid, TargetWorld, gameplay::SaveScope::Game);
@@ -182,23 +182,23 @@ TEST_CASE("SaveGameFromJson checks a save against the game before anything chang
         return Refused.error();
     };
     core::Json Newer = Valid;
-    Newer["schema_version"] = gameplay::GetSaveSchemaVersion() + 1;
+    Newer["SchemaVersion"] = gameplay::GetSaveSchemaVersion() + 1;
     CHECK(ErrorOf(Newer).Code == core::ErrorCode::Unsupported);
     core::Json UnknownState = Valid;
-    UnknownState["game_state"] = "Credits";
+    UnknownState["GameState"] = "Credits";
     CHECK(ErrorOf(UnknownState).Message.find("'Credits' is not a state of this game") != std::string::npos);
     core::Json UnknownResource = Valid;
-    UnknownResource["game_resources"]["Inventory"] = core::Json::MakeObject();
+    UnknownResource["GameResources"]["Inventory"] = core::Json::MakeObject();
     CHECK(ErrorOf(UnknownResource).Message.find("'Inventory' is not a game resource") != std::string::npos);
     core::Json BadField = Valid;
-    BadField["game_resources"]["Progress"]["keys_found"] = "two";
+    BadField["GameResources"]["Progress"]["KeysFound"] = "two";
     CHECK(ErrorOf(BadField).Code == core::ErrorCode::InvalidData);
     core::Json BadScene = Valid;
-    BadScene["scene"] = "scenes/house.json";
+    BadScene["Scene"] = "scenes/house.json";
     CHECK(ErrorOf(BadScene).Code == core::ErrorCode::InvalidData);
     core::Json UnknownKey = Valid;
-    UnknownKey["checksum"] = 1;
-    CHECK(ErrorOf(UnknownKey).Message.find("checksum") != std::string::npos);
+    UnknownKey["Checksum"] = 1;
+    CHECK(ErrorOf(UnknownKey).Message.find("Checksum") != std::string::npos);
     CHECK(TargetWorld.TryGetResource<ProgressResource>()->KeysFound == 2u);
 }
 
@@ -232,10 +232,10 @@ TEST_CASE(
     CHECK(
         Written ==
         core::Json{
-            {"schema_version", gameplay::GetSaveSchemaVersion()},
-            {"scene", "engine://scenes/default_sandbox.scene.json"},
-            {"game_state", "Playing"},
-            {"game_resources", {{"Progress", {{"keys_found", 2}, {"cellar_door_open", true}}}}},
+            {"SchemaVersion", gameplay::GetSaveSchemaVersion()},
+            {"Scene", "engine://scenes/default_sandbox.scene.json"},
+            {"GameState", "Playing"},
+            {"GameResources", {{"Progress", {{"KeysFound", 2}, {"CellarDoorOpen", true}}}}},
         }
     );
 
@@ -260,7 +260,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing"_id);
 
-    REQUIRE(LiveWorld.SendRequestJson("SaveGameRequest", {{"slot", "agent"}}));
+    REQUIRE(LiveWorld.SendRequestJson("SaveGameRequest", {{"Slot", "agent"}}));
     REQUIRE(Engine.StepFrame());
     CHECK(std::filesystem::exists(Saves.Path / "agent.save.json"));
 }
@@ -285,7 +285,7 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     u32 ExpectedKeys = 0;
 
     SECTION("a request sent before the first tick") {
-        REQUIRE(Engine.SendRecordedRequest("GameStateChangeRequest", {{"next", "Playing"}}));
+        REQUIRE(Engine.SendRecordedRequest("GameStateChangeRequest", {{"Next", "Playing"}}));
     }
     SECTION("a scene the game loads with a next state") {
         REQUIRE(Engine.StepFrame());
@@ -328,7 +328,7 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
         for (u32 Frame = 0; Frame < 100 && Engine.IsReplayActive(); ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
-        CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+        CHECK(Engine.InspectReplay()["Result"]["Matches"] == true);
         CHECK(CurrentState() == "Playing"_id);
         CHECK(KeysFound() == ExpectedKeys);
     }
@@ -360,7 +360,7 @@ TEST_CASE("A save and a load of one slot in one tick load the old save", "[gamep
     World.SendRequest(gameplay::LoadGameRequest{.Slot = "auto"_id});
     REQUIRE(Engine.StepFrame());
     CHECK(World.TryGetResource<ProgressResource>()->KeysFound == 2u);
-    CHECK(ReadJsonFile(Saves.Path / "other.save.json")["game_resources"]["Progress"]["keys_found"] == 9u);
+    CHECK(ReadJsonFile(Saves.Path / "other.save.json")["GameResources"]["Progress"]["KeysFound"] == 9u);
 }
 
 TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay][runtime]") {
@@ -376,20 +376,20 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
     REQUIRE(Engine.StepFrame());
 
     const std::string Version = std::to_string(gameplay::GetSaveSchemaVersion());
-    const std::string Scene = R"("scene": "engine://scenes/default_sandbox.scene.json")";
-    WriteFile(Saves.Path / "truncated.save.json", R"({"schema_version": )" + Version + ", " + Scene);
+    const std::string Scene = R"("Scene": "engine://scenes/default_sandbox.scene.json")";
+    WriteFile(Saves.Path / "truncated.save.json", R"({"SchemaVersion": )" + Version + ", " + Scene);
     WriteFile(
         Saves.Path / "newer.save.json",
-        R"({"schema_version": )" + std::to_string(gameplay::GetSaveSchemaVersion() + 1) + ", " + Scene + "}"
+        R"({"SchemaVersion": )" + std::to_string(gameplay::GetSaveSchemaVersion() + 1) + ", " + Scene + "}"
     );
     WriteFile(Saves.Path / "unversioned.save.json", "{" + Scene + "}");
     WriteFile(
         Saves.Path / "foreign.save.json",
-        R"({"schema_version": )" + Version + ", " + Scene + R"(, "game_resources": {"Inventory": {}}})"
+        R"({"SchemaVersion": )" + Version + ", " + Scene + R"(, "GameResources": {"Inventory": {}}})"
     );
     WriteFile(
         Saves.Path / "missing_scene.save.json",
-        R"({"schema_version": )" + Version + R"(, "scene": "engine://scenes/missing.scene.json"})"
+        R"({"SchemaVersion": )" + Version + R"(, "Scene": "engine://scenes/missing.scene.json"})"
     );
 
     LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 3;
@@ -446,10 +446,10 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
 
     const core::Json Written = ReadJsonFile(Saves.Path / "rooms.save.json");
-    REQUIRE(Written["entities"].Size() == 3u);
+    REQUIRE(Written["Entities"].Size() == 3u);
     CHECK(
-        Written["players"] ==
-        core::Json::MakeArray({{{"slot", 0}, {"controlled", "00000000-0000-4000-8000-00000000000c"}}})
+        Written["Players"] ==
+        core::Json::MakeArray({{{"Slot", 0}, {"Controlled", "00000000-0000-4000-8000-00000000000c"}}})
     );
 
     MoveTo(LiveWorld, "Door", {0.0, 9.0, 0.0});
@@ -477,7 +477,7 @@ TEST_CASE(
     CHECK(Players == 1u);
 
     core::Json Foreign = Written;
-    Foreign["entities"][0]["components"]["Wobble"] = core::Json::MakeObject();
+    Foreign["Entities"][0]["Components"]["Wobble"] = core::Json::MakeObject();
     WriteFile(Saves.Path / "foreign_entity.save.json", core::ToCompactJsonText(Foreign));
     MoveTo(LiveWorld, "Door", {0.0, 5.0, 0.0});
     const u64 Start = Engine.GetLogHistory().GetLastSequence();
@@ -493,17 +493,17 @@ TEST_CASE("SaveGameFromJson upgrades an old save schema version before checking 
     REQUIRE(gameplay::SetGameStates(TargetWorld, {"Title"_id, "Playing"_id}, "Title"_id));
 
     constexpr core::SchemaUpgradeStep RenameSaveKeysV1ToV2 = [](core::Json& Root) -> core::Result<void> {
-        const core::Json* const Level = Root.Find("level");
+        const core::Json* const Level = Root.Find("Level");
         if (Level == nullptr) {
             return core::Fail(core::ErrorCode::InvalidData, "level: missing");
         }
-        Root["scene"] = *Level;
-        Root.Erase("level");
-        if (core::Json* const Resources = Root.Find("game_resources"); Resources != nullptr && Resources->IsObject()) {
+        Root["Scene"] = *Level;
+        Root.Erase("Level");
+        if (core::Json* const Resources = Root.Find("GameResources"); Resources != nullptr && Resources->IsObject()) {
             if (core::Json* const Progress = Resources->Find("Progress"); Progress != nullptr && Progress->IsObject()) {
-                if (const core::Json* const OldKeys = Progress->Find("keys"); OldKeys != nullptr) {
-                    (*Progress)["keys_found"] = *OldKeys;
-                    Progress->Erase("keys");
+                if (const core::Json* const OldKeys = Progress->Find("Keys"); OldKeys != nullptr) {
+                    (*Progress)["KeysFound"] = *OldKeys;
+                    Progress->Erase("Keys");
                 }
             }
         }
@@ -512,10 +512,10 @@ TEST_CASE("SaveGameFromJson upgrades an old save schema version before checking 
     constexpr std::array<core::SchemaUpgradeStep, 1> Steps = {RenameSaveKeysV1ToV2};
 
     const core::Json OldSave{
-        {"schema_version", 1},
-        {"level", "engine://scenes/default_sandbox.scene.json"},
-        {"game_state", "Playing"},
-        {"game_resources", {{"Progress", {{"keys", 3}, {"cellar_door_open", true}}}}},
+        {"SchemaVersion", 1},
+        {"Level", "engine://scenes/default_sandbox.scene.json"},
+        {"GameState", "Playing"},
+        {"GameResources", {{"Progress", {{"Keys", 3}, {"CellarDoorOpen", true}}}}},
     };
     core::Result<gameplay::SaveGameContents> Upgraded =
         gameplay::SaveGameFromJson(OldSave, TargetWorld, gameplay::SaveScope::Game, Steps);

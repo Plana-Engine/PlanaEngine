@@ -28,7 +28,7 @@ class MotionVariantsTest(unittest.TestCase):
 
     def test_labels_follow_file_order(self):
         for name in ("b_turn", "a_scene"):
-            write_json(os.path.join(self.folder, name + ".variant.json"), {"title": name})
+            write_json(os.path.join(self.folder, name + ".variant.json"), {"Title": name})
         write_json(os.path.join(self.folder, "notes.json"), {})
         ids = motion_variants.variant_ids(self.folder)
         self.assertEqual(ids, ["a_scene", "b_turn"])
@@ -38,7 +38,7 @@ class MotionVariantsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             motion_variants.variant_ids(self.folder)
         for index in range(motion_variants.MAX_VARIANTS + 1):
-            write_json(os.path.join(self.folder, f"v{index:02}.variant.json"), {"title": "t"})
+            write_json(os.path.join(self.folder, f"v{index:02}.variant.json"), {"Title": "t"})
         with self.assertRaises(ValueError):
             motion_variants.variant_ids(self.folder)
 
@@ -56,30 +56,30 @@ class MotionVariantsTest(unittest.TestCase):
         write_json(
             os.path.join(self.folder, "slow_turn.variant.json"),
             {
-                "title": "느린 회전",
-                "tuning_patches": [{"domain": "animation", "fields": {"lod_enabled": False}}],
-                "graph_patch": {"blend_weight_half_life_sec": 0.1},
+                "Title": "느린 회전",
+                "TuningPatches": [{"Domain": "animation", "Fields": {"lod_enabled": False}}],
+                "GraphPatch": {"BlendWeightHalfLifeSec": 0.1},
             },
         )
-        write_json(os.path.join(self.folder, "unmeasured.variant.json"), {"title": "아직"})
+        write_json(os.path.join(self.folder, "unmeasured.variant.json"), {"Title": "아직"})
         results = os.path.join(self.folder, "results")
         os.makedirs(results)
-        moment = {"animation": "Grounded: walk", "start_stand_ticks": 10, "tick": 30, "time_sec": 0.5, "value": 9.0}
+        moment = {"Animation": "Grounded: walk", "StartStandTicks": 10, "Tick": 30, "TimeSec": 0.5, "Value": 9.0}
         write_json(
             os.path.join(results, "slow_turn.metrics.json"),
-            {"metrics": {"walk.foot_slide_max_step_cm": 9.0}, "worst_moments": {"walk.foot_slide_max_step_cm": moment}},
+            {"Metrics": {"walk.foot_slide_max_step_cm": 9.0}, "WorstMoments": {"walk.foot_slide_max_step_cm": moment}},
         )
         with open(os.path.join(results, "slow_turn.mp4"), "wb") as handle:
             handle.write(b"mp4")
         baseline = os.path.join(self.folder, "base.json")
-        write_json(baseline, {"metrics": {"walk.foot_slide_max_step_cm": 2.0}})
+        write_json(baseline, {"Metrics": {"walk.foot_slide_max_step_cm": 2.0}})
 
         page_path = motion_variants.build_page(self.folder, "B", baseline)
         with open(page_path, encoding="utf-8") as handle:
             page = handle.read()
         self.assertIn('id="B1"', page)
         self.assertIn('src="B1.mp4"', page)
-        self.assertIn("graph: blend_weight_half_life_sec = 0.1", page)
+        self.assertIn("graph: BlendWeightHalfLifeSec = 0.1", page)
         self.assertIn("animation: lod_enabled = False", page)
         self.assertIn("나빠짐 1", page)
         self.assertIn("0.50초, 시작 +10틱, Grounded: walk", page)
@@ -89,22 +89,20 @@ class MotionVariantsTest(unittest.TestCase):
 
     def test_worst_buttons_find_the_movie_frames(self):
         timeline = {
-            "frame_sec": 1.0 / 60.0,
-            "segments": [
-                {"scenarios": ["walk_start", "walk"], "first_frame": 0},
-                {"scenarios": ["walk_turn90"], "first_frame": 100},
+            "FrameSec": 1.0 / 60.0,
+            "Segments": [
+                {"Scenarios": ["walk_start", "walk"], "FirstFrame": 0},
+                {"Scenarios": ["walk_turn90"], "FirstFrame": 100},
             ],
-            "frames": [
-                {"left_foot_cm": 0.0, "right_foot_cm": 0.0, "speed_mps": 0.0, "animation": "a", "body_pop_cm": 0.0}
-            ]
+            "Frames": [{"LeftFootCm": 0.0, "RightFootCm": 0.0, "SpeedMps": 0.0, "Animation": "a", "BodyPopCm": 0.0}]
             * 150,
         }
-        timeline["frames"][120] = dict(timeline["frames"][120], body_pop_cm=12.0)
+        timeline["Frames"][120] = dict(timeline["Frames"][120], BodyPopCm=12.0)
         moments = {
-            "walk.foot_slide_max_step_cm": {"tick": 40, "value": 2.0},
-            "walk_turn90.foot_slide_max_step_cm": {"tick": 11, "value": 5.0},
-            "stairs_up_walk.foot_slide_max_step_cm": {"tick": 3, "value": 9.0},
-            "walk.jerk_max_mps3": {"tick": 61, "value": 800.0},
+            "walk.foot_slide_max_step_cm": {"Tick": 40, "Value": 2.0},
+            "walk_turn90.foot_slide_max_step_cm": {"Tick": 11, "Value": 5.0},
+            "stairs_up_walk.foot_slide_max_step_cm": {"Tick": 3, "Value": 9.0},
+            "walk.jerk_max_mps3": {"Tick": 61, "Value": 800.0},
         }
         self.assertEqual(
             motion_variants.worst_frames(timeline, moments),
@@ -113,21 +111,21 @@ class MotionVariantsTest(unittest.TestCase):
         self.assertEqual(motion_variants.worst_frames(None, moments), [])
 
     def test_page_draws_the_timeline_under_the_video(self):
-        write_json(os.path.join(self.folder, "a.variant.json"), {"title": "a"})
+        write_json(os.path.join(self.folder, "a.variant.json"), {"Title": "a"})
         results = os.path.join(self.folder, "results")
         os.makedirs(results)
-        write_json(os.path.join(results, "a.metrics.json"), {"metrics": {}, "worst_moments": {}})
-        frame = {"left_foot_cm": 1.0, "right_foot_cm": 2.0, "speed_mps": 1.5, "animation": "x", "body_pop_cm": 0.5}
+        write_json(os.path.join(results, "a.metrics.json"), {"Metrics": {}, "WorstMoments": {}})
+        frame = {"LeftFootCm": 1.0, "RightFootCm": 2.0, "SpeedMps": 1.5, "Animation": "x", "BodyPopCm": 0.5}
         write_json(
             os.path.join(results, "a.timeline.json"),
             {
-                "frame_sec": 1.0 / 60.0,
-                "segments": [{"scenarios": ["walk"], "first_frame": 0}],
-                "frames": [frame, dict(frame, animation="y")],
+                "FrameSec": 1.0 / 60.0,
+                "Segments": [{"Scenarios": ["walk"], "FirstFrame": 0}],
+                "Frames": [frame, dict(frame, Animation="y")],
             },
         )
         baseline = os.path.join(self.folder, "base.json")
-        write_json(baseline, {"metrics": {}})
+        write_json(baseline, {"Metrics": {}})
         with open(motion_variants.build_page(self.folder, "C", baseline), encoding="utf-8") as handle:
             page = handle.read()
         self.assertIn('<canvas class="graph" data-video="C1"', page)
@@ -139,10 +137,10 @@ class MotionVariantsTest(unittest.TestCase):
         results = os.path.join(self.folder, "results")
         os.makedirs(results)
         for variant_id, slide in (("a_base", 2.0), ("b_try", 9.0)):
-            write_json(os.path.join(self.folder, f"{variant_id}.variant.json"), {"title": variant_id})
+            write_json(os.path.join(self.folder, f"{variant_id}.variant.json"), {"Title": variant_id})
             write_json(
                 os.path.join(results, f"{variant_id}.metrics.json"),
-                {"metrics": {"walk.foot_slide_max_step_cm": slide}, "worst_moments": {}},
+                {"Metrics": {"walk.foot_slide_max_step_cm": slide}, "WorstMoments": {}},
             )
         with open(motion_variants.build_page(self.folder, "D"), encoding="utf-8") as handle:
             page = handle.read()
@@ -160,10 +158,10 @@ class MotionVariantsTest(unittest.TestCase):
             motion_variants.record_verdict(batch, "top", "again")
 
     def test_the_title_does_not_make_a_variant_new(self):
-        settings = {"title": "a", "player_components": {"Animator": {"transition_half_life_sec": 0.1}}}
+        settings = {"Title": "a", "PlayerComponents": {"Animator": {"TransitionHalfLifeSec": 0.1}}}
         key = motion_variants.variant_key(settings, "no_such_build")
-        self.assertEqual(key, motion_variants.variant_key(settings | {"title": "b"}, "no_such_build"))
-        self.assertNotEqual(key, motion_variants.variant_key({"title": "a"}, "no_such_build"))
+        self.assertEqual(key, motion_variants.variant_key(settings | {"Title": "b"}, "no_such_build"))
+        self.assertNotEqual(key, motion_variants.variant_key({"Title": "a"}, "no_such_build"))
 
 
 if __name__ == "__main__":

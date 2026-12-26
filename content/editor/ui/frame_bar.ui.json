@@ -1,51 +1,51 @@
 {
-  "schema_version": 5,
-  "screen": "editor_frame_bar",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_frame_bar",
+  "Entities": [
     {
-      "name": "bar",
-      "components": {
+      "Name": "bar",
+      "Components": {
         "Button": {
-          "style": "editor_item"
+          "Style": "editor_item"
         },
         "Node": {
-          "flex_basis": "0px",
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "height": "100%",
-          "justify_content": "FlexEnd",
-          "margin_left": "1px"
+          "FlexBasis": "0px",
+          "FlexDirection": "Column",
+          "FlexGrowFactor": 1,
+          "Height": "100%",
+          "JustifyContent": "FlexEnd",
+          "Margin.Left": "1px"
         },
         "Panel": {
-          "style": "row"
+          "Style": "row"
         },
         "UiAction": {
-          "name": "editor.frame_bar"
+          "Name": "editor.frame_bar"
         }
       }
     },
     {
-      "name": "fill",
-      "components": {
+      "Name": "fill",
+      "Components": {
         "ChildOf": {
-          "parent": "bar"
+          "Parent": "bar"
         },
         "Node": {
-          "height": "0px",
-          "width": "100%"
+          "Height": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "editor_bar_fill"
+          "Style": "editor_bar_fill"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.height",
-              "to": "Node.height"
+              "From": "item.Height",
+              "To": "Node.Height"
             },
             {
-              "from": "item.style",
-              "to": "Panel.style"
+              "From": "item.Style",
+              "To": "Panel.Style"
             }
           ]
         }

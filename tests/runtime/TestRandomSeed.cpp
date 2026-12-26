@@ -59,7 +59,7 @@ TEST_CASE("Without a set seed every play has its own, and Stop brings the next o
 
     First.WalkForward(5);
     CHECK(First.GetSeed() == FirstPlay);
-    CHECK(First.Engine.BuildCaptureMetadata()["random_seed"] == FirstPlay);
+    CHECK(First.Engine.BuildCaptureMetadata()["RandomSeed"] == FirstPlay);
     REQUIRE(First.Engine.StopPlay());
     CHECK(First.GetSeed() != FirstPlay);
 }
@@ -83,7 +83,7 @@ TEST_CASE("A play recorded with a drawn seed replays the same in an engine with 
     REQUIRE(Other.Engine.StartReplay(Recording, -1.0));
     CHECK(Other.GetSeed() == Player.GetSeed());
     REQUIRE(Other.Engine.StepFrames(61) == 61u);
-    CHECK(Other.Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Other.Engine.InspectReplay()["Result"]["Matches"] == true);
 }
 
 TEST_CASE("A Fast Restart goes on with the seed of the play", "[runtime][random_seed]") {

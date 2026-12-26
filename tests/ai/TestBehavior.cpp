@@ -23,14 +23,14 @@ namespace {
 using namespace plana;
 
 constexpr std::string_view WatcherBehavior = R"({
-    "schema_version": 1,
-    "initial_state": "patrol",
-    "transitions": [
-        {"from": "patrol", "to": "chase", "when": "SeesTarget"},
-        {"from": "chase", "to": "patrol", "when": "Event", "event": "calm"},
-        {"from": "chase", "to": "search", "when": "NotSeenFor", "after_sec": 0.5},
-        {"from": "search", "to": "chase", "when": "SeesTarget"},
-        {"from": "search", "to": "patrol", "when": "TimeInState", "after_sec": 1.0}
+    "SchemaVersion": 1,
+    "InitialState": "patrol",
+    "Transitions": [
+        {"From": "patrol", "To": "chase", "When": "SeesTarget"},
+        {"From": "chase", "To": "patrol", "When": "Event", "Event": "calm"},
+        {"From": "chase", "To": "search", "When": "NotSeenFor", "AfterSec": 0.5},
+        {"From": "search", "To": "chase", "When": "SeesTarget"},
+        {"From": "search", "To": "patrol", "When": "TimeInState", "AfterSec": 1.0}
     ]
 })";
 constexpr const char* WatcherPath = "engine://ai/watcher.behavior.json";
@@ -194,43 +194,43 @@ TEST_CASE("A behavior file is read, and refused when it cannot run", "[ai][behav
     CHECK(Watcher->Transitions[2].When == ai::BehaviorCondition::NotSeenFor);
     CHECK(Watcher->Transitions[2].AfterSec == 0.5f);
 
-    CheckRefused(R"({"schema_version": 2, "initial_state": "a"})", "schema_version");
-    CheckRefused(R"({"schema_version": 1, "initial_state": ""})", "initial_state");
-    CheckRefused(R"({"schema_version": 1, "initial_state": "a", "states": []})", "states");
+    CheckRefused(R"({"SchemaVersion": 2, "InitialState": "a"})", "SchemaVersion");
+    CheckRefused(R"({"SchemaVersion": 1, "InitialState": ""})", "InitialState");
+    CheckRefused(R"({"SchemaVersion": 1, "InitialState": "a", "States": []})", "States");
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a", "transitions": [{"from": "a", "to": "b", "when": "Sees"}]})",
+        R"({"SchemaVersion": 1, "InitialState": "a", "Transitions": [{"From": "a", "To": "b", "When": "Sees"}]})",
         "Sees"
     );
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a", "transitions": [{"from": "a", "when": "Arrived"}]})",
-        "to"
+        R"({"SchemaVersion": 1, "InitialState": "a", "Transitions": [{"From": "a", "When": "Arrived"}]})",
+        "To"
     );
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a", "transitions": [{"from": "a", "to": "", "when": "Arrived"}]})",
-        "from and to"
+        R"({"SchemaVersion": 1, "InitialState": "a", "Transitions": [{"From": "a", "To": "", "When": "Arrived"}]})",
+        "From and To"
     );
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a",
-            "transitions": [{"from": "a", "to": "b", "when": "TimeInState", "after_sec": -1}]})",
-        "after_sec"
+        R"({"SchemaVersion": 1, "InitialState": "a",
+            "Transitions": [{"From": "a", "To": "b", "When": "TimeInState", "AfterSec": -1}]})",
+        "AfterSec"
     );
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a",
-            "transitions": [{"from": "a", "to": "b", "when": "Arrived", "after_sec": 2}]})",
-        "after_sec"
+        R"({"SchemaVersion": 1, "InitialState": "a",
+            "Transitions": [{"From": "a", "To": "b", "When": "Arrived", "AfterSec": 2}]})",
+        "AfterSec"
     );
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a", "transitions": [{"from": "a", "to": "b", "when": "Event"}]})",
-        "event"
+        R"({"SchemaVersion": 1, "InitialState": "a", "Transitions": [{"From": "a", "To": "b", "When": "Event"}]})",
+        "Event"
     );
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a",
-            "transitions": [{"from": "a", "to": "b", "when": "Arrived", "event": "x"}]})",
-        "event"
+        R"({"SchemaVersion": 1, "InitialState": "a",
+            "Transitions": [{"From": "a", "To": "b", "When": "Arrived", "Event": "x"}]})",
+        "Event"
     );
     CheckRefused(
-        R"({"schema_version": 1, "initial_state": "a",
-            "transitions": [{"from": "a", "to": "b", "when": "Arrived"}, {"from": "old", "to": "a", "when": "Arrived"}]})",
+        R"({"SchemaVersion": 1, "InitialState": "a",
+            "Transitions": [{"From": "a", "To": "b", "When": "Arrived"}, {"From": "old", "To": "a", "When": "Arrived"}]})",
         "no transition leads to state 'old'"
     );
 }

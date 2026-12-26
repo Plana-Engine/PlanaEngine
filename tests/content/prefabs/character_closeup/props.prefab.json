@@ -1,79 +1,79 @@
 {
-  "schema_version": 5,
-  "scene_name": "props",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "props",
+  "Entities": [
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "StudioFloor",
-      "components": {
+      "Name": "StudioFloor",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://materials/grid",
-          "tint_color": [0.62, 0.62, 0.66, 1.0],
-          "uv_scale": [8.0, 8.0]
+          "MaterialAssetPath": "engine://materials/grid",
+          "TintColor": [0.62, 0.62, 0.66, 1.0],
+          "UvScale": [8.0, 8.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         },
         "Transform": {
-          "scale": [24.0, 1.0, 24.0]
+          "Scale": [24.0, 1.0, 24.0]
         }
       }
     },
     {
-      "name": "BackdropWall",
-      "components": {
+      "Name": "BackdropWall",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "tint_color": [0.78, 0.72, 0.8, 1.0]
+          "TintColor": [0.78, 0.72, 0.8, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [0.0, 1.5, 1.6],
-          "scale": [6.0, 3.0, 0.12]
+          "Position": [0.0, 1.5, 1.6],
+          "Scale": [6.0, 3.0, 0.12]
         }
       }
     },
     {
-      "name": "BustPedestal",
-      "components": {
+      "Name": "BustPedestal",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "tint_color": [0.3, 0.3, 0.36, 1.0]
+          "TintColor": [0.3, 0.3, 0.36, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [-0.42, 0.48, 0.0],
-          "scale": [0.3, 0.96, 0.3]
+          "Position": [-0.42, 0.48, 0.0],
+          "Scale": [0.3, 0.96, 0.3]
         }
       }
     },
     {
-      "name": "ToonTestKitBust",
-      "components": {
+      "Name": "ToonTestKitBust",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/toon_test_kit/toon_test_kit.gltf"
+          "MeshAssetPath": "engine://models/toon_test_kit/toon_test_kit.gltf"
         },
         "Transform": {
-          "position": [-0.42, 1.43, 0.0]
+          "Position": [-0.42, 1.43, 0.0]
         }
       }
     }

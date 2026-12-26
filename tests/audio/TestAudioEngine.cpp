@@ -123,13 +123,13 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Engine.GetClockFrames() == TickFrames64 * 8u);
 
     const core::Json Json = Engine.Inspect();
-    CHECK(Json["initialized"] == true);
-    CHECK(Json["device_open"] == false);
-    CHECK(Json["output"] == "offline");
-    CHECK(Json["sample_rate"] == SampleRate);
-    REQUIRE(Json["streams"].Size() == 1u);
-    CHECK(Json["streams"][0]["cursor_frames"] == TickFrames64 * 5u);
-    CHECK(Json["codec"].AsString()->find("libopus") != std::string::npos);
+    CHECK(Json["Initialized"] == true);
+    CHECK(Json["DeviceOpen"] == false);
+    CHECK(Json["Output"] == "offline");
+    CHECK(Json["SampleRate"] == SampleRate);
+    REQUIRE(Json["Streams"].Size() == 1u);
+    CHECK(Json["Streams"][0]["CursorFrames"] == TickFrames64 * 5u);
+    CHECK(Json["Codec"].AsString()->find("libopus") != std::string::npos);
 
     Engine.CloseStream(Music);
     CHECK(Engine.GetStreamCount() == 0u);

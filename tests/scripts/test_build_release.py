@@ -16,12 +16,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "releas
 import build_release  # noqa: E402
 
 GAME = {
-    "name": "sample",
-    "display_name": "Sample",
-    "description": "",
-    "executable": "plana_sample",
-    "default_language": "ko",
-    "default_scene": "game://a.scene.json",
+    "Name": "sample",
+    "DisplayName": "Sample",
+    "Description": "",
+    "Executable": "plana_sample",
+    "DefaultLanguage": "ko",
+    "DefaultScene": "game://a.scene.json",
 }
 
 
@@ -40,11 +40,11 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "games/sample/content/a.scene.json", "{}")
         write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
         for name in build_release.GAMES_FOR_ALL:
-            blank = GAME | {"name": name, "executable": "plana_blank"}
+            blank = GAME | {"Name": name, "Executable": "plana_blank"}
             write(self.root / f"games/{name}/plana_project.json", json.dumps(blank))
             write(self.root / f"games/{name}/content/a.scene.json", "{}")
         for name in build_release.UNRELEASED_GAMES:
-            write(self.root / f"games/{name}/plana_project.json", json.dumps(GAME | {"name": name}))
+            write(self.root / f"games/{name}/plana_project.json", json.dumps(GAME | {"Name": name}))
             write(self.root / f"games/{name}/content/a.scene.json", "{}")
         subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "."], cwd=self.root, check=True)
@@ -103,7 +103,7 @@ class BuildReleaseTest(unittest.TestCase):
             self.assertEqual(archive.getnames(), paths["sample"])
 
     def test_every_scene_of_a_game_with_levels_is_a_product(self) -> None:
-        game = GAME | {"name": "showcase", "display_name": "Showcase", "executable": "plana_showcase"}
+        game = GAME | {"Name": "showcase", "DisplayName": "Showcase", "Executable": "plana_showcase"}
         texts = {"level.ui": "UI", "level.ui.note": "Screens", "level.toon": "Toon", "level.toon.note": "Anime"}
         content = self.root / "games/showcase/content"
         for level in ["ui", "toon"]:
@@ -117,7 +117,7 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(toon["packs"], ["showcase_program", "showcase", "showcase_toon"])
 
     def test_a_level_brings_only_its_own_files_and_the_shared_ones(self) -> None:
-        game = GAME | {"name": "showcase", "executable": "plana_showcase"}
+        game = GAME | {"Name": "showcase", "Executable": "plana_showcase"}
         folder = "games/showcase/content"
         own = {level: [f"scenes/{level}.scene.json", f"cooked/{level}.passet"] for level in ["ui", "toon"]}
         write(self.root / "games/showcase/plana_project.json", json.dumps(game))

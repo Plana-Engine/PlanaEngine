@@ -1,14 +1,14 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "postcard_under",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "postcard_under",
+  "Entities": [
     {
-      "name": "PostcardUnder",
-      "components": {
+      "Name": "PostcardUnder",
+      "Components": {
         "Transform": {},
         "Mesh": {
-          "mesh_asset_path": "game://models/postcard_7/postcard_7.glb/mesh_0"
+          "MeshAssetPath": "game://models/postcard_7/postcard_7.glb/mesh_0"
         }
       }
     }

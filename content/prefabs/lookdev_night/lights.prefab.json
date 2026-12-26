@@ -1,58 +1,58 @@
 {
-  "schema_version": 5,
-  "scene_name": "lights",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "lights",
+  "Entities": [
     {
-      "name": "Lights",
-      "components": {
+      "Name": "Lights",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "SunAndSky",
-      "components": {
+      "Name": "SunAndSky",
+      "Components": {
         "ChildOf": {
-          "parent": "Lights"
+          "Parent": "Lights"
         },
         "DirectionalLight": {
-          "color": [0.62, 0.72, 1.0],
-          "contact_shadow_length_m": 0.15,
-          "illuminance_lux": 8.0,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias_m": 0.012
+          "Color": [0.62, 0.72, 1.0],
+          "ContactShadowLengthM": 0.15,
+          "IlluminanceLux": 8.0,
+          "ShadowMaxDistanceM": 40.0,
+          "ShadowNormalBiasM": 0.012
         },
         "Environment": {
-          "ground_color": [0.05, 0.05, 0.06],
-          "sky_horizon_color": [0.04, 0.13, 0.34],
-          "sky_luminance_nits": 4.0,
-          "sky_zenith_color": [0.008, 0.028, 0.085]
+          "GroundColor": [0.05, 0.05, 0.06],
+          "SkyHorizonColor": [0.04, 0.13, 0.34],
+          "SkyLuminanceNits": 4.0,
+          "SkyZenithColor": [0.008, 0.028, 0.085]
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         },
         "Transform": {
-          "rotation": [-37.1966, 34.6952, 0.0]
+          "Rotation": [-37.1966, 34.6952, 0.0]
         }
       }
     },
     {
-      "name": "StreetLamp",
-      "components": {
+      "Name": "StreetLamp",
+      "Components": {
         "ChildOf": {
-          "parent": "Lights"
+          "Parent": "Lights"
         },
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.82, 0.58],
-          "inner_cone_deg": 35.0,
-          "intensity_lm": 14070.5,
-          "outer_cone_deg": 55.0,
-          "toon_key_light": true,
-          "volumetric_scale": 0.0
+          "CastShadows": true,
+          "Color": [1.0, 0.82, 0.58],
+          "InnerConeDeg": 35.0,
+          "IntensityLm": 14070.5,
+          "OuterConeDeg": 55.0,
+          "ToonKeyLight": true,
+          "VolumetricScale": 0.0
         },
         "Transform": {
-          "position": [1.3, 3.4, -1.9],
-          "rotation": [-44.9729, 145.6197, 0.0]
+          "Position": [1.3, 3.4, -1.9],
+          "Rotation": [-44.9729, 145.6197, 0.0]
         }
       }
     }

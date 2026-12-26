@@ -85,11 +85,11 @@ TEST_CASE(
     REQUIRE(Harness.World.PatchTuning(
         "physics_layers",
         plana::core::Json{
-            {"layers",
+            {"Layers",
              {
-                 {"enemy_hitbox", {{"collides_with", plana::core::Json::MakeArray()}}},
-                 {"interactable", {{"collides_with", plana::core::Json::MakeArray()}}},
-                 {"projectile", {{"collides_with", {"default", "enemy_hitbox"}}}},
+                 {"enemy_hitbox", {{"CollidesWith", plana::core::Json::MakeArray()}}},
+                 {"interactable", {{"CollidesWith", plana::core::Json::MakeArray()}}},
+                 {"projectile", {{"CollidesWith", {"default", "enemy_hitbox"}}}},
              }},
         }
     ));
@@ -665,10 +665,10 @@ TEST_CASE("A character is stopped by a layer that lists characters and walks thr
     REQUIRE(Harness.World.PatchTuning(
         "physics_layers",
         plana::core::Json{
-            {"layers",
+            {"Layers",
              {
-                 {"blocks_characters", {{"collides_with", {"character"}}}},
-                 {"ignores_characters", {{"collides_with", {"default"}}}},
+                 {"blocks_characters", {{"CollidesWith", {"character"}}}},
+                 {"ignores_characters", {{"CollidesWith", {"default"}}}},
              }},
         }
     ));

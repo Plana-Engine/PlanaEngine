@@ -59,46 +59,46 @@ UpdateSize MeasureUpdate(const LauncherState& State, const std::string& NewProdu
 
 core::Json ToPageJson(const LauncherState& State) {
     core::Json Out = core::Json::MakeObject();
-    Out["phase"] = core::EnumName(State.Phase);
-    Out["is_offline"] = State.IsOffline;
-    Out["is_engine_running"] = State.IsEngineRunning;
-    Out["installed_version"] = State.InstalledVersion;
-    Out["latest_version"] = State.Latest.has_value() ? State.Latest->Version : std::string{};
-    Out["downloaded_bytes"] = State.DownloadedBytes;
-    Out["download_bytes"] = State.DownloadBytes;
-    Out["bytes_per_second"] = State.BytesPerSecond;
-    Out["kept_change_count"] = State.KeptChangeCount;
+    Out["Phase"] = core::EnumName(State.Phase);
+    Out["IsOffline"] = State.IsOffline;
+    Out["IsEngineRunning"] = State.IsEngineRunning;
+    Out["InstalledVersion"] = State.InstalledVersion;
+    Out["LatestVersion"] = State.Latest.has_value() ? State.Latest->Version : std::string{};
+    Out["DownloadedBytes"] = State.DownloadedBytes;
+    Out["DownloadBytes"] = State.DownloadBytes;
+    Out["BytesPerSecond"] = State.BytesPerSecond;
+    Out["KeptChangeCount"] = State.KeptChangeCount;
     if (State.Failure.has_value()) {
-        Out["error_code"] = core::EnumName(State.Failure->Code);
-        Out["error_message"] = State.Failure->Message;
+        Out["ErrorCode"] = core::EnumName(State.Failure->Code);
+        Out["ErrorMessage"] = State.Failure->Message;
     }
     if (State.Latest.has_value()) {
         const UpdateSize Size = MeasureUpdate(State, {});
-        Out["update_download_bytes"] = Size.Download;
-        Out["update_disk_bytes"] = Size.Disk;
+        Out["UpdateDownloadBytes"] = Size.Download;
+        Out["UpdateDiskBytes"] = Size.Disk;
     }
     core::Json Products = core::Json::MakeArray();
     const std::optional<ReleaseManifest>& Newest = State.Latest.has_value() ? State.Latest : State.Installed;
     if (Newest.has_value()) {
-        Out["title"] = Newest->Title;
-        Out["release_date"] = Newest->ReleaseDate;
-        Out["notes"] = core::Json(Newest->Notes);
+        Out["Title"] = Newest->Title;
+        Out["ReleaseDate"] = Newest->ReleaseDate;
+        Out["Notes"] = core::Json(Newest->Notes);
         for (const ReleaseProduct& Product : Newest->Products) {
             const ReleaseProduct* Present = FindInstalledProduct(State.Installed, Product.Name);
             const UpdateSize Size = Present != nullptr ? UpdateSize{} : MeasureUpdate(State, Product.Name);
             core::Json Item = core::Json::MakeObject();
-            Item["name"] = Product.Name;
-            Item["display_name"] = Product.DisplayName;
-            Item["description"] = Product.Description;
-            Item["is_game"] = Product.IsGame;
-            Item["is_installed"] = Present != nullptr;
-            Item["is_removable"] = Present != nullptr && !Present->Packs.empty();
-            Item["download_bytes"] = Size.Download;
-            Item["disk_bytes"] = Size.Disk;
+            Item["Name"] = Product.Name;
+            Item["DisplayName"] = Product.DisplayName;
+            Item["Description"] = Product.Description;
+            Item["IsGame"] = Product.IsGame;
+            Item["IsInstalled"] = Present != nullptr;
+            Item["IsRemovable"] = Present != nullptr && !Present->Packs.empty();
+            Item["DownloadBytes"] = Size.Download;
+            Item["DiskBytes"] = Size.Disk;
             Products.PushBack(std::move(Item));
         }
     }
-    Out["products"] = std::move(Products);
+    Out["Products"] = std::move(Products);
     return Out;
 }
 

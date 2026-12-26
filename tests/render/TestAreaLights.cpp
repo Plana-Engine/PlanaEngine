@@ -106,18 +106,18 @@ public:
         std::filesystem::create_directories(ScenePath.parent_path(), Ec);
         std::ofstream(ScenePath, std::ios::binary | std::ios::trunc) << std::format(
             R"({{
-    "schema_version": 5,
-    "scene_name": "room",
-    "entities": [
-        {{"name": "Sky", "components": {{"Environment": {{"sky_luminance_nits": 0.0}}}}}},
-        {{"name": "Sun", "components": {{"DirectionalLight": {{"illuminance_lux": 0.0}}, "Transform": {{}}}}}},
-        {{"name": "Camera", "components": {{
-            "Camera": {{}}, "Exposure": {{"ev100": 4.0}}, "Projection": {{}},
-            "Transform": {{"position": [0.0, 0.5, 1.5], "rotation": [-60.0, 0.0, 0.0]}}
+    "SchemaVersion": 5,
+    "SceneName": "room",
+    "Entities": [
+        {{"Name": "Sky", "Components": {{"Environment": {{"SkyLuminanceNits": 0.0}}}}}},
+        {{"Name": "Sun", "Components": {{"DirectionalLight": {{"IlluminanceLux": 0.0}}, "Transform": {{}}}}}},
+        {{"Name": "Camera", "Components": {{
+            "Camera": {{}}, "Exposure": {{"Ev100": 4.0}}, "Projection": {{}},
+            "Transform": {{"Position": [0.0, 0.5, 1.5], "Rotation": [-60.0, 0.0, 0.0]}}
         }}}},
-        {{"name": "Floor", "components": {{
-            "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
-            "Transform": {{"position": [0.0, -2.05, 0.0], "scale": [40.0, 0.1, 40.0]}}
+        {{"Name": "Floor", "Components": {{
+            "Mesh": {{"MeshAssetPath": "engine://primitives/box"}},
+            "Transform": {{"Position": [0.0, -2.05, 0.0], "Scale": [40.0, 0.1, 40.0]}}
         }}}},
         {}
     ]
@@ -129,7 +129,7 @@ public:
         Config.GameContentRootDirectory = platform::PathToUtf8(ContentRoot);
         Ready = Engine.Initialize(Config).has_value();
         if (Ready) {
-            REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+            REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
         }
     }
     DarkRoom(const DarkRoom&) = delete;
@@ -245,9 +245,9 @@ TEST_CASE("A rectangle light lights the floor below it as its exact form factor 
     constexpr f32 RectLm = 60.0f;
     DarkRoom Room(
         std::format(
-            R"({{"name": "Light", "components": {{
-            "RectLight": {{"intensity_lm": {}, "size_m": [1.0, 1.0], "range_m": 50.0}},
-            "Transform": {{"position": [0.0, 0.0, 0.0], "rotation": [-90.0, 0.0, 0.0]}}
+            R"({{"Name": "Light", "Components": {{
+            "RectLight": {{"IntensityLm": {}, "SizeM": [1.0, 1.0], "RangeM": 50.0}},
+            "Transform": {{"Position": [0.0, 0.0, 0.0], "Rotation": [-90.0, 0.0, 0.0]}}
         }}}})",
             RectLm
         )
@@ -282,12 +282,12 @@ TEST_CASE("A light shines through its source mesh and sets how bright the mesh g
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     DarkRoom Room(
         std::format(
-            R"({{"name": "Square", "components": {{
-            "Mesh": {{"mesh_asset_path": "game://models/square/mesh_0"}}, "Transform": {{}}
+            R"({{"Name": "Square", "Components": {{
+            "Mesh": {{"MeshAssetPath": "game://models/square/mesh_0"}}, "Transform": {{}}
         }}}},
-        {{"name": "Light", "components": {{
-            "PointLight": {{"intensity_lm": {}, "range_m": 50.0, "cast_shadows": true}},
-            "Transform": {{"position": [0.0, 0.2, -0.3]}}
+        {{"Name": "Light", "Components": {{
+            "PointLight": {{"IntensityLm": {}, "RangeM": 50.0, "CastShadows": true}},
+            "Transform": {{"Position": [0.0, 0.2, -0.3]}}
         }}}})",
             SquareLumens
         )
@@ -341,14 +341,14 @@ TEST_CASE("A reflection probe leaves out the glow of a light source", "[render][
     const auto RenderFloor = [](std::string_view Name, f64 SquareZ, std::string_view Link) -> std::optional<double> {
         DarkRoom Room(
             std::format(
-                R"({{"name": "Probe", "components": {{
-            "ReflectionProbe": {{"half_extents_m": [20.0, 4.0, 20.0]}}, "Transform": {{"position": [0.0, -1.0, 0.0]}}
+                R"({{"Name": "Probe", "Components": {{
+            "ReflectionProbe": {{"HalfExtentsM": [20.0, 4.0, 20.0]}}, "Transform": {{"Position": [0.0, -1.0, 0.0]}}
         }}}},
-        {{"name": "Square", "components": {{
-            "Mesh": {{"mesh_asset_path": "game://models/square/mesh_0"}}, "Transform": {{"position": [0.0, 0.0, {}]}}
+        {{"Name": "Square", "Components": {{
+            "Mesh": {{"MeshAssetPath": "game://models/square/mesh_0"}}, "Transform": {{"Position": [0.0, 0.0, {}]}}
         }}}},
-        {{"name": "Light", "components": {{
-            "PointLight": {{"intensity_lm": {}, "range_m": 1.0{}}}, "Transform": {{"position": [0.0, 0.0, -1.1]}}
+        {{"Name": "Light", "Components": {{
+            "PointLight": {{"IntensityLm": {}, "RangeM": 1.0{}}}, "Transform": {{"Position": [0.0, 0.0, -1.1]}}
         }}}})",
                 SquareZ,
                 SquareLumens,
@@ -368,7 +368,7 @@ TEST_CASE("A reflection probe leaves out the glow of a light source", "[render][
     if (!Unlinked) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light source probe test");
     }
-    const double Linked = test::ValueOf(RenderFloor("probe_glow_linked", -1.1, R"(, "source_mesh": "Square")"));
+    const double Linked = test::ValueOf(RenderFloor("probe_glow_linked", -1.1, R"(, "SourceMesh": "Square")"));
     const double Without = test::ValueOf(RenderFloor("probe_glow_without", 500.0, ""));
     INFO(
         "floor luma from a glowing mesh " << *Unlinked << ", from the source mesh of a light " << Linked
@@ -381,25 +381,25 @@ TEST_CASE("A reflection probe leaves out the glow of a light source", "[render][
 TEST_CASE("A light says why it cannot use its source mesh", "[render][lights][cooker]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoggedErrors Errors;
-    DarkRoom Room(R"({"name": "Square", "components": {
-            "Mesh": {"mesh_asset_path": "game://models/square/mesh_0"}, "Transform": {}
+    DarkRoom Room(R"({"Name": "Square", "Components": {
+            "Mesh": {"MeshAssetPath": "game://models/square/mesh_0"}, "Transform": {}
         }},
-        {"name": "Stretched", "components": {
-            "Mesh": {"mesh_asset_path": "game://models/square/mesh_0"}, "Transform": {"scale": [1.0, 2.0, 1.0]}
+        {"Name": "Stretched", "Components": {
+            "Mesh": {"MeshAssetPath": "game://models/square/mesh_0"}, "Transform": {"Scale": [1.0, 2.0, 1.0]}
         }},
-        {"name": "Box", "components": {
-            "Mesh": {"mesh_asset_path": "engine://primitives/box"}, "Transform": {}
+        {"Name": "Box", "Components": {
+            "Mesh": {"MeshAssetPath": "engine://primitives/box"}, "Transform": {}
         }},
-        {"name": "First", "components": {"PointLight": {"source_mesh": "Square"}, "Transform": {}}},
-        {"name": "Second", "components": {"PointLight": {"source_mesh": "Square"}, "Transform": {}}},
-        {"name": "OfStretched", "components": {"SpotLight": {"source_mesh": "Stretched"}, "Transform": {}}},
-        {"name": "OfBox", "components": {"RectLight": {"source_mesh": "Box"}, "Transform": {}}},
-        {"name": "OfSky", "components": {"RectLight": {"source_mesh": "Sky"}, "Transform": {}}})");
+        {"Name": "First", "Components": {"PointLight": {"SourceMesh": "Square"}, "Transform": {}}},
+        {"Name": "Second", "Components": {"PointLight": {"SourceMesh": "Square"}, "Transform": {}}},
+        {"Name": "OfStretched", "Components": {"SpotLight": {"SourceMesh": "Stretched"}, "Transform": {}}},
+        {"Name": "OfBox", "Components": {"RectLight": {"SourceMesh": "Box"}, "Transform": {}}},
+        {"Name": "OfSky", "Components": {"RectLight": {"SourceMesh": "Sky"}, "Transform": {}}})");
     if (!Room.IsReady()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light source error test");
     }
     Room.Settle();
-    CHECK(Errors.Count("First", "source_mesh") + Errors.Count("Second", "source_mesh") == 1);
+    CHECK(Errors.Count("First", "SourceMesh") + Errors.Count("Second", "SourceMesh") == 1);
     CHECK(Errors.Count("", "another light already has this source") == 1);
     CHECK(Errors.Count("OfStretched", "scaled differently along its axes") == 1);
     CHECK(Errors.Count("OfBox", "does not glow") == 1);

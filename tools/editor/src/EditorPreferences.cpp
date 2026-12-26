@@ -11,6 +11,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
@@ -19,7 +20,7 @@ namespace plana::editor {
 
 namespace {
 
-constexpr std::string_view IdleEngineExitKey = "idle_engine_exit_minutes";
+constexpr std::string_view IdleEngineExitKey = "IdleEngineExitMinutes";
 
 }  // namespace
 
@@ -40,11 +41,17 @@ core::Result<EditorPreferences> ReadEditorPreferences(const std::filesystem::pat
     if (!Parsed->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, platform::PathToUtf8(File) + " is not a JSON object");
     }
-    if (const core::Json* const Shortcuts = Parsed->Find("shortcuts"); Shortcuts != nullptr && Shortcuts->IsObject()) {
+    core::JsonObjectReader Reader(*Parsed, platform::PathToUtf8(File));
+    const core::Json* const Shortcuts = Reader.Find("Shortcuts");
+    const core::Json* const Minutes = Reader.Find(IdleEngineExitKey);
+    Reader.Read("Language", Preferences.Language);
+    if (const core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
+    }
+    if (Shortcuts != nullptr && Shortcuts->IsObject()) {
         Preferences.Keys.FromJson(*Shortcuts);
     }
-    Preferences.Language = Parsed->StringOr("language");
-    if (const core::Json* const Minutes = Parsed->Find(IdleEngineExitKey); Minutes != nullptr) {
+    if (Minutes != nullptr) {
         const std::optional<u32> Read = Minutes->AsU32();
         if (Minutes->IsNull() || (Read.has_value() && *Read > 0u)) {
             Preferences.IdleEngineExitMinutes = Read;
@@ -55,9 +62,9 @@ core::Result<EditorPreferences> ReadEditorPreferences(const std::filesystem::pat
 
 core::Result<void> WriteEditorPreferences(const std::filesystem::path& File, const EditorPreferences& Preferences) {
     core::Json Saved = core::Json::MakeObject();
-    Saved["shortcuts"] = Preferences.Keys.ToJson();
+    Saved["Shortcuts"] = Preferences.Keys.ToJson();
     if (!Preferences.Language.empty()) {
-        Saved["language"] = Preferences.Language;
+        Saved["Language"] = Preferences.Language;
     }
     if (Preferences.IdleEngineExitMinutes != EditorPreferences{}.IdleEngineExitMinutes) {
         Saved[IdleEngineExitKey] = Preferences.IdleEngineExitMinutes.has_value()

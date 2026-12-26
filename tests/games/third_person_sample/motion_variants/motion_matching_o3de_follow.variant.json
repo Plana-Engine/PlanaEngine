@@ -1,43 +1,43 @@
 {
-  "flat_only": false,
-  "player_components": {
+  "FlatOnly": false,
+  "Title": "Motion matching, the clip moves the capsule",
+  "PlayerComponents": {
     "AnimationGraphPlayer": {
-      "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
+      "Graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
     },
     "Animator": {
-      "transition_half_life_sec": 0.1
+      "TransitionHalfLifeSec": 0.1
     },
     "CharacterController": {
-      "air_control_acceleration_mps2": 2.0,
-      "face_before_accelerating": true,
-      "gravity_scale": 1.4,
-      "ground_acceleration_mps2": 2.5,
-      "ground_deceleration_mps2": 3.0,
-      "ground_full_speed_sec": 0.93,
-      "ground_turn_friction_per_sec": 0,
-      "jump_takeoff_delay_sec": 0.2,
-      "jump_velocity_mps": 4.8,
-      "sprint_speed_mps": 3.7,
-      "turn_speed_deg_per_sec": 110,
-      "walk_speed_mps": 1.25
+      "AirControlAccelerationMps2": 2.0,
+      "FaceBeforeAccelerating": true,
+      "GravityScale": 1.4,
+      "GroundAccelerationMps2": 2.5,
+      "GroundDecelerationMps2": 3.0,
+      "GroundFullSpeedSec": 0.93,
+      "GroundTurnFrictionPerSec": 0,
+      "JumpTakeoffDelaySec": 0.2,
+      "JumpVelocityMps": 4.8,
+      "SprintSpeedMps": 3.7,
+      "TurnSpeedDegPerSec": 110,
+      "WalkSpeedMps": 1.25
     },
     "FootLock": {
-      "full_swing_speed_ratio": 1.4,
-      "settle_step_distance_m": 0.12
+      "FullSwingSpeedRatio": 1.4,
+      "SettleStepDistanceM": 0.12
     },
     "FootPlacement": {
-      "slope_half_life_sec": 0.001
+      "SlopeHalfLifeSec": 0.001
     },
     "LandingAbsorption": {
-      "recover_half_life_sec": 0.09,
-      "running_scale": 0.7
+      "RecoverHalfLifeSec": 0.09,
+      "RunningScale": 0.7
     },
     "LocomotionLean": {
-      "enabled": false
+      "Enabled": false
     },
     "StrideWarping": {
-      "enabled": false
+      "Enabled": false
     }
-  },
-  "title": "Motion matching, the clip moves the capsule"
+  }
 }

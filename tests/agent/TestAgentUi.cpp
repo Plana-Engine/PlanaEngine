@@ -24,15 +24,15 @@ using namespace plana;
 namespace {
 
 constexpr const char* Menu = R"({
-  "schema_version": 5,
-  "screen": "menu",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "resume", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "menu.resume"}}}
+  "SchemaVersion": 5,
+  "Screen": "menu",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "resume", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
+      "Panel": {"Style": "button"},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "menu.resume"}}}
   ]
 })";
 
@@ -91,11 +91,11 @@ TEST_CASE("Without graphics the agent's UI queries still read the UI", "[agent][
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
 
-    CHECK(Call(Dispatcher, "world_query", {{"world", "ui"}}).Contains("result"));
-    const core::Json State = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
+    CHECK(Call(Dispatcher, "world_query", {{"World", "ui"}}).Contains("result"));
+    const core::Json State = Call(Dispatcher, "engine_state", {{"Subsystem", "ui"}});
     REQUIRE(State.Contains("result"));
-    CHECK_FALSE(State["result"].Contains("initialized"));
-    CHECK(State["result"].Contains("screens"));
+    CHECK_FALSE(State["result"].Contains("Initialized"));
+    CHECK(State["result"].Contains("Screens"));
     Engine.Shutdown();
 }
 
@@ -126,70 +126,70 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
 
-    const core::Json State = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
+    const core::Json State = Call(Dispatcher, "engine_state", {{"Subsystem", "ui"}});
     REQUIRE(State.Contains("result"));
-    const core::Json& Screens = State["result"]["screens"];
+    const core::Json& Screens = State["result"]["Screens"];
     REQUIRE(Screens.Size() == 1u);
-    CHECK(Screens[0]["path"] == "engine://ui/menu.ui.json");
-    CHECK(Screens[0]["input_mode"] == "menu");
+    CHECK(Screens[0]["Path"] == "engine://ui/menu.ui.json");
+    CHECK(Screens[0]["InputMode"] == "menu");
 
-    const core::Json Query = Call(Dispatcher, "world_query", {{"world", "ui"}, {"name", "resume"}});
+    const core::Json Query = Call(Dispatcher, "world_query", {{"World", "ui"}, {"Name", "resume"}});
     REQUIRE(Query.Contains("result"));
-    REQUIRE(Query["result"]["entities"].Size() == 1u);
-    CHECK(Query["result"]["entities"][0]["components"].Contains("NodeRuntime"));
+    REQUIRE(Query["result"]["Entities"].Size() == 1u);
+    CHECK(Query["result"]["Entities"][0]["Components"].Contains("NodeRuntime"));
 
     const core::Json Click = Call(
         Dispatcher,
         "sim_step",
         {
-            {"frames", 3},
-            {"inputs",
+            {"Frames", 3},
+            {"Inputs",
              core::Json::MakeArray({
                  core::Json{
-                     {"keys", core::Json::MakeArray({"MouseLeft"})},
-                     {"pointer", core::Json::MakeArray({300.0, 150.0})}
+                     {"Keys", core::Json::MakeArray({"MouseLeft"})},
+                     {"Pointer", core::Json::MakeArray({300.0, 150.0})}
                  },
-                 core::Json{{"pointer", core::Json::MakeArray({300.0, 150.0})}},
+                 core::Json{{"Pointer", core::Json::MakeArray({300.0, 150.0})}},
              })},
         }
     );
     REQUIRE(Click.Contains("result"));
     CHECK(Engine.GetWorld().TryGetResource<ResumeCountResource>()->Resumed == 1u);
-    const core::Json AfterClick = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
-    CHECK(AfterClick["result"]["focus"].IsNull());
+    const core::Json AfterClick = Call(Dispatcher, "engine_state", {{"Subsystem", "ui"}});
+    CHECK(AfterClick["result"]["Focus"].IsNull());
 
     const core::Json Navigate = Call(
         Dispatcher,
         "sim_step",
         {
-            {"frames", 2},
-            {"inputs", core::Json::MakeArray({core::Json{{"actions", core::Json::MakeArray({"ui_down"})}}})},
+            {"Frames", 2},
+            {"Inputs", core::Json::MakeArray({core::Json{{"Actions", core::Json::MakeArray({"ui_down"})}}})},
         }
     );
     REQUIRE(Navigate.Contains("result"));
-    const core::Json Focused = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
-    CHECK(Focused["result"]["focus"]["name"] == "resume");
+    const core::Json Focused = Call(Dispatcher, "engine_state", {{"Subsystem", "ui"}});
+    CHECK(Focused["result"]["Focus"]["Name"] == "resume");
     Engine.Shutdown();
 }
 
 TEST_CASE("The agent types into the game's text field through sim_step", "[agent][ui]") {
     constexpr const char* NameEntry = R"({
-      "schema_version": 5,
-      "screen": "name_entry",
-      "input_mode": "menu",
-      "entities": [
-        {"name": "name", "components": {
-          "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
-                   "overflow_x": "Scroll"},
-          "Panel": {"style": "text_input"},
-          "Button": {"style": "text_input"},
-          "TextInput": {"style": "text_input", "max_characters": 20},
+      "SchemaVersion": 5,
+      "Screen": "name_entry",
+      "InputMode": "menu",
+      "Entities": [
+        {"Name": "name", "Components": {
+          "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
+                   "OverflowX": "Scroll"},
+          "Panel": {"Style": "text_input"},
+          "Button": {"Style": "text_input"},
+          "TextInput": {"Style": "text_input", "MaxCharacters": 20},
           "ScrollPosition": {}}},
-        {"name": "value", "components": {
-          "Node": {"flex_shrink_factor": 0},
-          "Text": {"key": "name.placeholder", "style": "body"},
-          "TextLayout": {"line_break": "NoWrap"},
-          "ChildOf": {"parent": "name"}}}
+        {"Name": "value", "Components": {
+          "Node": {"FlexShrinkFactor": 0},
+          "Text": {"Key": "name.placeholder", "Style": "body"},
+          "TextLayout": {"LineBreak": "NoWrap"},
+          "ChildOf": {"Parent": "name"}}}
       ]
     })";
     const test::ScopedConsoleSilence ConsoleSilence;
@@ -208,34 +208,34 @@ TEST_CASE("The agent types into the game's text field through sim_step", "[agent
     const auto Step = [&](core::Json Inputs) {
         u64 Frames = 1;
         for (const core::Json& Input : Inputs.Elements()) {
-            Frames += Input["repeat"].AsU64().value_or(1u);
+            Frames += Input["Repeat"].AsU64().value_or(1u);
         }
-        const core::Json Done = Call(Dispatcher, "sim_step", {{"frames", Frames}, {"inputs", std::move(Inputs)}});
+        const core::Json Done = Call(Dispatcher, "sim_step", {{"Frames", Frames}, {"Inputs", std::move(Inputs)}});
         INFO(core::ToCompactJsonText(Done));
         REQUIRE(Done.Contains("result"));
     };
     const auto ReadField = [&] {
-        const core::Json Query = Call(Dispatcher, "world_query", {{"world", "ui"}, {"name", "name"}});
+        const core::Json Query = Call(Dispatcher, "world_query", {{"World", "ui"}, {"Name", "name"}});
         INFO(core::ToCompactJsonText(Query));
-        const core::Json& Entity = Query["result"]["entities"][0];
-        return Entity["components"]["TextInput"].StringOr("text");
+        const core::Json& Entity = Query["result"]["Entities"][0];
+        return Entity["Components"]["TextInput"].StringOr("Text");
     };
     const core::Json At = core::Json::MakeArray({300.0, 130.0});
 
-    Step(core::Json::MakeArray({core::Json{{"typed_text", "lost"}}}));
+    Step(core::Json::MakeArray({core::Json{{"TypedText", "lost"}}}));
     CHECK(ReadField().empty());
 
     Step(
         core::Json::MakeArray({
-            core::Json{{"keys", core::Json::MakeArray({"MouseLeft"})}, {"pointer", At}},
-            core::Json{{"pointer", At}},
-            core::Json{{"typed_text", "프라나 ab"}, {"repeat", 3}},
+            core::Json{{"Keys", core::Json::MakeArray({"MouseLeft"})}, {"Pointer", At}},
+            core::Json{{"Pointer", At}},
+            core::Json{{"TypedText", "프라나 ab"}, {"Repeat", 3}},
         })
     );
     CHECK(ReadField() == "프라나 ab");
 
     // A held key edits once, like the first press of a real one.
-    Step(core::Json::MakeArray({core::Json{{"keys", core::Json::MakeArray({"Backspace"})}, {"repeat", 5}}}));
+    Step(core::Json::MakeArray({core::Json{{"Keys", core::Json::MakeArray({"Backspace"})}, {"Repeat", 5}}}));
     CHECK(ReadField() == "프라나 a");
     Engine.Shutdown();
 }

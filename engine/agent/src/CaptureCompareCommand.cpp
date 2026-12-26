@@ -54,7 +54,7 @@ constexpr i32 VisibleChannelDelta = 8;
 }
 
 // What must be the same for a difference between the two pictures to come from the edit alone. Each line says how to
-// capture 'after' again.
+// capture 'After' again.
 [[nodiscard]] std::vector<std::string> FindUnlikeConditions(
     const core::Json& Before,
     const core::Json& After,
@@ -80,23 +80,23 @@ constexpr i32 VisibleChannelDelta = 8;
             )
         );
     }
-    CheckSame("scene", Before["scene"], After["scene"]);
-    CheckSame("fixed_tick_hz", Before["fixed_tick_hz"], After["fixed_tick_hz"]);
+    CheckSame("Scene", Before["Scene"], After["Scene"]);
+    CheckSame("FixedTickHz", Before["FixedTickHz"], After["FixedTickHz"]);
     CheckSame(
-        "visualization_mode",
-        Before["tuning"]["render"]["visualization_mode"],
-        After["tuning"]["render"]["visualization_mode"]
+        "VisualizationMode",
+        Before["Tuning"]["render"]["VisualizationMode"],
+        After["Tuning"]["render"]["VisualizationMode"]
     );
 
-    const f64 TickHz = std::max(Before["fixed_tick_hz"].AsF64().value_or(60.0), 1.0);
-    const std::optional<f64> BeforeSec = Before["time_sec"].AsF64();
-    const std::optional<f64> AfterSec = After["time_sec"].AsF64();
+    const f64 TickHz = std::max(Before["FixedTickHz"].AsF64().value_or(60.0), 1.0);
+    const std::optional<f64> BeforeSec = Before["TimeSec"].AsF64();
+    const std::optional<f64> AfterSec = After["TimeSec"].AsF64();
     if (!BeforeSec.has_value() || !AfterSec.has_value()) {
-        Unlike.emplace_back("time_sec: a capture does not say its game time; take it again with render_capture");
+        Unlike.emplace_back("TimeSec: a capture does not say its game time; take it again with render_capture");
     } else if (std::abs(*BeforeSec - *AfterSec) > 0.5 / TickHz) {
         Unlike.push_back(
             std::format(
-                "time_sec: {:.3f} vs {:.3f} s of game time; sim_stop (keeps your edits), then sim_step frames={}, "
+                "TimeSec: {:.3f} vs {:.3f} s of game time; sim_stop (keeps your edits), then sim_step Frames={}, "
                 "then render_capture",
                 *BeforeSec,
                 *AfterSec,
@@ -104,24 +104,24 @@ constexpr i32 VisibleChannelDelta = 8;
             )
         );
     } else {
-        CheckSame("sequences", Before["sequences"], After["sequences"]);
+        CheckSame("Sequences", Before["Sequences"], After["Sequences"]);
     }
 
-    if (!Before["drawn_camera"].IsObject() || !After["drawn_camera"].IsObject()) {
+    if (!Before["DrawnCamera"].IsObject() || !After["DrawnCamera"].IsObject()) {
         Unlike.emplace_back(
             "camera: a capture does not say where it was drawn from; take it again with render_capture"
         );
     } else if (
-        !NearlyEqual(Before["drawn_camera"], After["drawn_camera"], CameraTolerance) ||
-        Before.Contains("view") != After.Contains("view")
+        !NearlyEqual(Before["DrawnCamera"], After["DrawnCamera"], CameraTolerance) ||
+        Before.Contains("View") != After.Contains("View")
     ) {
         Unlike.push_back(
-            Before.Contains("view")
-                ? "camera: pass render_capture the same view: " + core::ToCompactJsonText(Before["view"])
+            Before.Contains("View")
+                ? "camera: pass render_capture the same View: " + core::ToCompactJsonText(Before["View"])
                 : std::format(
-                      "camera: drawn from {} vs {}; pass both captures the same view to hold it still",
-                      core::ToCompactJsonText(Before["drawn_camera"]["position"]),
-                      core::ToCompactJsonText(After["drawn_camera"]["position"])
+                      "camera: drawn from {} vs {}; pass both captures the same View to hold it still",
+                      core::ToCompactJsonText(Before["DrawnCamera"]["Position"]),
+                      core::ToCompactJsonText(After["DrawnCamera"]["Position"])
                   )
         );
     }
@@ -141,20 +141,20 @@ void ListChangedValues(
         return;
     }
     if (!(Before == After)) {
-        OutChanged[Path] = {{"before", Before}, {"after", After}};
+        OutChanged[Path] = {{"Before", Before}, {"After", After}};
     }
 }
 
 // Not a reason to refuse: these may be the edit itself.
 [[nodiscard]] core::Json ListChangedSettings(const core::Json& Before, const core::Json& After) {
     core::Json Changed = core::Json::MakeObject();
-    ListChangedValues("tuning", Before["tuning"], After["tuning"], Changed);
-    ListChangedValues("build", Before["build"], After["build"], Changed);
+    ListChangedValues("Tuning", Before["Tuning"], After["Tuning"], Changed);
+    ListChangedValues("Build", Before["Build"], After["Build"], Changed);
     for (const std::string_view Component : {"Exposure", "DepthOfField"}) {
         ListChangedValues(
             "camera." + std::string(Component),
-            Before["camera"]["components"][Component],
-            After["camera"]["components"][Component],
+            Before["Camera"]["Components"][Component],
+            After["Camera"]["Components"][Component],
             Changed
         );
     }
@@ -265,7 +265,7 @@ struct ComparisonSheet {
 }
 
 [[nodiscard]] core::Json ToJson(const PixelRect& Rect) {
-    return core::Json{{"x", Rect.X}, {"y", Rect.Y}, {"width", Rect.Width}, {"height", Rect.Height}};
+    return core::Json{{"X", Rect.X}, {"Y", Rect.Y}, {"Width", Rect.Width}, {"Height", Rect.Height}};
 }
 
 struct CaptureCompareParams {
@@ -327,7 +327,7 @@ core::Result<core::Json> HandleCaptureCompare(EditorCommandRegistry& Commands, c
         return core::Fail(OutputPath.error());
     }
     if (*OutputPath == Before->PhysicalPath || *OutputPath == After->PhysicalPath) {
-        return core::Fail(core::ErrorCode::Refused, "path would overwrite one of the two captures");
+        return core::Fail(core::ErrorCode::Refused, "Path would overwrite one of the two captures");
     }
 
     const std::vector<std::string> Unlike =
@@ -335,7 +335,7 @@ core::Result<core::Json> HandleCaptureCompare(EditorCommandRegistry& Commands, c
     if (!Unlike.empty()) {
         std::string Message =
             "the two captures were not taken under the same conditions, so their difference would "
-            "not show the edit alone. Capture 'after' again with these the same (before vs after):";
+            "not show the edit alone. Capture 'After' again with these the same (before vs after):";
         for (const std::string& Line : Unlike) {
             Message += "\n- " + Line;
         }
@@ -354,25 +354,25 @@ core::Result<core::Json> HandleCaptureCompare(EditorCommandRegistry& Commands, c
     }
 
     core::Json Response{
-        {"path", *OutputPath},
-        {"width", Sheet.Image.Width},
-        {"height", Sheet.Image.Height},
-        {"order",
+        {"Path", *OutputPath},
+        {"Width", Sheet.Image.Width},
+        {"Height", Sheet.Image.Height},
+        {"Order",
          Sheet.SideBySide ? "left to right: before, after, difference" : "top to bottom: before, after, difference"},
-        {"shown_part", ToJson(Shown)},
-        {"changed_pixel_ratio",
+        {"ShownPart", ToJson(Shown)},
+        {"ChangedPixelRatio",
          static_cast<f64>(Change.Pixels) / (static_cast<f64>(Before->Image.Width) * Before->Image.Height)},
-        {"largest_channel_difference", Change.LargestDelta},
-        {"rmse", Measured.Rmse},
-        {"ssim", Measured.Ssim},
-        {"changed_settings", ListChangedSettings(Before->Metadata, After->Metadata)},
+        {"LargestChannelDifference", Change.LargestDelta},
+        {"Rmse", Measured.Rmse},
+        {"Ssim", Measured.Ssim},
+        {"ChangedSettings", ListChangedSettings(Before->Metadata, After->Metadata)},
     };
     if (Change.LargestDelta == 0) {
-        Response["warning"] =
+        Response["Warning"] =
             "no visible change: the edit did not reach this picture (not applied, hidden or out of "
             "view)";
     } else if (Change.Pixels == 0u) {
-        Response["warning"] = std::format(
+        Response["Warning"] = std::format(
             "no visible change: the pictures differ by at most {} of 255 a channel, which two captures of one moment "
             "can too; make the edit stronger to see whether it is the cause",
             Change.LargestDelta
@@ -389,7 +389,7 @@ std::vector<EditorCommand> ListCaptureCompareCommands(const world::World&) {
             "capture_compare",
             "See what an edit changed: writes one PNG with the changed part of two render_capture PNGs, before, after "
             "and difference (4x, red = changed). Refuses captures that differ in more than the edit (scene, game "
-            "time, camera, image size, visualization mode) and says how to take 'after' again. To judge an edit, look "
+            "time, camera, image size, visualization mode) and says how to take 'After' again. To judge an edit, look "
             "at the PNG; the numbers only say how much changed, not whether it is better"
         ),
     };

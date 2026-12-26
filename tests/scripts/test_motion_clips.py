@@ -77,22 +77,22 @@ class MotionClipsTest(unittest.TestCase):
 
 class ClipEffectTest(unittest.TestCase):
     VARIANT = {
-        "player_components": {
-            "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"}
+        "PlayerComponents": {
+            "AnimationGraphPlayer": {"Graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"}
         },
-        "graph_patch": {"motion_matching": {"past_trajectory_weight": 0.25}},
+        "GraphPatch": {"MotionMatching": {"PastTrajectoryWeight": 0.25}},
     }
 
     def test_each_clip_is_left_out_once_with_its_mirror(self):
         variants = motion_clip_effect.variants_of(self.VARIANT, ["SYN_A", "SYN_B"])
-        clips = {name: variant["graph_patch"]["motion_matching"]["clips"] for name, variant in variants.items()}
+        clips = {name: variant["GraphPatch"]["MotionMatching"]["Clips"] for name, variant in variants.items()}
         old = clips[motion_clip_effect.NO_CLIP]
         self.assertGreater(len(old), 0)
         added = [f"{motion_clip_effect.CLIP_URL}SYN_B", f"{motion_clip_effect.CLIP_URL}SYN_BMirror"]
         self.assertEqual(clips["SYN_A"], old + added)
         self.assertEqual(len(clips[motion_clip_effect.EVERY_CLIP]), len(old) + 4)
-        self.assertEqual(variants["SYN_A"]["graph_patch"]["motion_matching"]["past_trajectory_weight"], 0.25)
-        self.assertNotIn("clips", self.VARIANT["graph_patch"]["motion_matching"])
+        self.assertEqual(variants["SYN_A"]["GraphPatch"]["MotionMatching"]["PastTrajectoryWeight"], 0.25)
+        self.assertNotIn("Clips", self.VARIANT["GraphPatch"]["MotionMatching"])
 
     def test_only_a_clip_that_is_played_and_missed_is_kept(self):
         shares = {

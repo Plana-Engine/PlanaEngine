@@ -1,55 +1,55 @@
 {
-  "schema_version": 5,
-  "screen": "variant_button",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "variant_button",
+  "Entities": [
     {
-      "name": "variant_button",
-      "components": {
+      "Name": "variant_button",
+      "Components": {
         "Button": {
-          "style": "bar"
+          "Style": "bar"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "36px",
-          "justify_content": "Center",
-          "width": "64px"
+          "AlignItems": "Center",
+          "Height": "36px",
+          "JustifyContent": "Center",
+          "Width": "64px"
         },
         "Panel": {
-          "style": "bar_clear"
+          "Style": "bar_clear"
         },
         "UiAction": {
-          "name": "showcase.open_variant"
+          "Name": "showcase.open_variant"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "variant_name",
-      "components": {
+      "Name": "variant_name",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "variant_button"
+          "Parent": "variant_button"
         },
         "Text": {
-          "key": "variant.day"
+          "Key": "variant.day"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.title_key",
-              "to": "Text.key"
+              "From": "item.TitleKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "title_key": "variant.day"
+  "PreviewItem": {
+    "TitleKey": "variant.day"
   }
 }

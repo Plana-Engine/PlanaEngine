@@ -1,202 +1,202 @@
 {
-  "schema_version": 5,
-  "screen": "hero_skill",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "hero_skill",
+  "Entities": [
     {
-      "name": "hero_skill",
-      "components": {
+      "Name": "hero_skill",
+      "Components": {
         "Node": {
-          "height": "0px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "0px"
+          "Height": "0px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "0px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.left",
-              "to": "Node.left"
+              "From": "item.Left",
+              "To": "Node.Left"
             },
             {
-              "from": "item.top",
-              "to": "Node.top"
+              "From": "item.Top",
+              "To": "Node.Top"
             }
           ]
         }
       }
     },
     {
-      "name": "chosen",
-      "components": {
+      "Name": "chosen",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "hero_skill"
+          "Parent": "hero_skill"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/node_here.png"
+          "Image": "game://ui/ui_showcase/hero/node_here.png"
         },
         "Node": {
-          "height": "144px",
-          "left": "-72px",
-          "position_type": "Absolute",
-          "top": "-72px",
-          "width": "144px"
+          "Height": "144px",
+          "Left": "-72px",
+          "PositionType": "Absolute",
+          "Top": "-72px",
+          "Width": "144px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         },
         "UiClip": {
-          "loop": true,
-          "keys": [
+          "Loop": true,
+          "Keys": [
             {
-              "rotation": 0.0,
-              "time_sec": 0
+              "Rotation": 0.0,
+              "TimeSec": 0
             },
             {
-              "rotation": 360.0,
-              "time_sec": 24.0
+              "Rotation": 360.0,
+              "TimeSec": 24.0
             }
           ]
         }
       }
     },
     {
-      "name": "node",
-      "components": {
+      "Name": "node",
+      "Components": {
         "Button": {
-          "style": "hero_node"
+          "Style": "hero_node"
         },
         "ChildOf": {
-          "parent": "hero_skill"
+          "Parent": "hero_skill"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "92px",
-          "justify_content": "Center",
-          "left": "-46px",
-          "position_type": "Absolute",
-          "top": "-46px",
-          "width": "92px"
+          "AlignItems": "Center",
+          "Height": "92px",
+          "JustifyContent": "Center",
+          "Left": "-46px",
+          "PositionType": "Absolute",
+          "Top": "-46px",
+          "Width": "92px"
         },
         "Panel": {
-          "style": "hero_node"
+          "Style": "hero_node"
         },
         "UiAction": {
-          "name": "ui_showcase.select_hero_skill"
+          "Name": "ui_showcase.select_hero_skill"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "known",
-      "components": {
+      "Name": "known",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "node"
+          "Parent": "node"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/node_known.png"
+          "Image": "game://ui/ui_showcase/hero/node_known.png"
         },
         "Node": {
-          "height": "92px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "92px"
+          "Height": "92px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "92px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.known",
-              "to": "Visibility.value"
+              "From": "item.Known",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "icon",
-      "components": {
+      "Name": "icon",
+      "Components": {
         "ChildOf": {
-          "parent": "node"
+          "Parent": "node"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/moonlight.png"
+          "Image": "game://ui/ui_showcase/icons/moonlight.png"
         },
         "Node": {
-          "height": "48px",
-          "width": "48px"
+          "Height": "48px",
+          "Width": "48px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.icon",
-              "to": "ImageNode.image"
+              "From": "item.Icon",
+              "To": "ImageNode.Image"
             }
           ]
         }
       }
     },
     {
-      "name": "level_place",
-      "components": {
+      "Name": "level_place",
+      "Components": {
         "ChildOf": {
-          "parent": "hero_skill"
+          "Parent": "hero_skill"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "24px",
-          "justify_content": "Center",
-          "left": "-34px",
-          "position_type": "Absolute",
-          "top": "50px",
-          "width": "68px"
+          "AlignItems": "Center",
+          "Height": "24px",
+          "JustifyContent": "Center",
+          "Left": "-34px",
+          "PositionType": "Absolute",
+          "Top": "50px",
+          "Width": "68px"
         }
       }
     },
     {
-      "name": "level",
-      "components": {
+      "Name": "level",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "level_place"
+          "Parent": "level_place"
         },
         "Text": {
-          "key": "hero_skill.level",
-          "style": "hero_node_level",
-          "args": {
+          "Key": "hero_skill.level",
+          "Style": "hero_node_level",
+          "Args": {
             "level": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.level",
-              "to": "Text.args.level"
+              "From": "item.Level",
+              "To": "Text.Args.level"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "current": true,
-    "icon": "game://ui/ui_showcase/icons/moonlight.png",
-    "known": true,
-    "left": "0px",
-    "level": "1/3",
-    "open": true,
-    "top": "0px"
+  "PreviewItem": {
+    "Current": true,
+    "Icon": "game://ui/ui_showcase/icons/moonlight.png",
+    "Known": true,
+    "Left": "0px",
+    "Level": "1/3",
+    "Open": true,
+    "Top": "0px"
   }
 }

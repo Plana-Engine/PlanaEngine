@@ -1,170 +1,170 @@
 {
-  "schema_version": 5,
-  "screen": "editor_content_browser",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_content_browser",
+  "Entities": [
     {
-      "name": "page_content_browser",
-      "components": {
+      "Name": "page_content_browser",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_grow_factor": 1,
-          "padding_left": "8px",
-          "padding_right": "8px",
-          "padding_top": "6px"
+          "FlexDirection": "Column",
+          "FlexGrowFactor": 1,
+          "Padding.Left": "8px",
+          "Padding.Right": "8px",
+          "Padding.Top": "6px"
         },
         "TabPage": {
-          "name": "content_browser"
+          "Name": "content_browser"
         }
       }
     },
     {
-      "name": "content_toolbar",
-      "components": {
+      "Name": "content_toolbar",
+      "Components": {
         "ChildOf": {
-          "parent": "page_content_browser"
+          "Parent": "page_content_browser"
         },
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "flex_shrink_factor": 0,
-          "height": "26px",
-          "overflow_x": "Clip"
+          "AlignItems": "Center",
+          "FlexDirection": "Row",
+          "FlexShrinkFactor": 0,
+          "Height": "26px",
+          "OverflowX": "Clip"
         }
       }
     },
     {
-      "name": "content_engine",
-      "components": {
+      "Name": "content_engine",
+      "Components": {
         "Button": {
-          "style": "editor_item"
+          "Style": "editor_item"
         },
         "Checkbox": {
-          "style": "editor_checkbox"
+          "Style": "editor_checkbox"
         },
         "ChildOf": {
-          "parent": "content_toolbar"
+          "Parent": "content_toolbar"
         },
         "Node": {
-          "flex_shrink_factor": 0,
-          "height": "22px",
-          "margin_left": "12px",
-          "width": "22px"
+          "FlexShrinkFactor": 0,
+          "Height": "22px",
+          "Margin.Left": "12px",
+          "Width": "22px"
         },
         "Panel": {
-          "style": "row"
+          "Style": "row"
         },
         "UiAction": {
-          "name": "editor.content_engine"
+          "Name": "editor.content_engine"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "EditorContent.show_engine",
-              "to": "Checkbox.checked"
+              "From": "EditorContent.ShowEngine",
+              "To": "Checkbox.Checked"
             }
           ]
         }
       }
     },
     {
-      "name": "content_engine_text",
-      "components": {
+      "Name": "content_engine_text",
+      "Components": {
         "ChildOf": {
-          "parent": "content_toolbar"
+          "Parent": "content_toolbar"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.content.show_engine",
-          "style": "editor_body"
+          "Key": "editor.content.show_engine",
+          "Style": "editor_body"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "content_drag_hint",
-      "components": {
+      "Name": "content_drag_hint",
+      "Components": {
         "ChildOf": {
-          "parent": "content_toolbar"
+          "Parent": "content_toolbar"
         },
         "Node": {
-          "flex_shrink_factor": 0,
-          "margin_left": "16px"
+          "FlexShrinkFactor": 0,
+          "Margin.Left": "16px"
         },
         "Text": {
-          "key": "editor.content.drag_hint",
-          "style": "editor_muted"
+          "Key": "editor.content.drag_hint",
+          "Style": "editor_muted"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "content_note",
-      "components": {
+      "Name": "content_note",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "page_content_browser"
+          "Parent": "page_content_browser"
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_muted"
+          "Key": "editor.field.empty",
+          "Style": "editor_muted"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "EditorContent.note",
-              "to": "Text.key"
+              "From": "EditorContent.Note",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "content_tiles",
-      "components": {
+      "Name": "content_tiles",
+      "Components": {
         "ChildOf": {
-          "parent": "page_content_browser"
+          "Parent": "page_content_browser"
         },
         "Node": {
-          "align_content": "FlexStart",
-          "flex_direction": "Row",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "flex_wrap": "Wrap",
-          "margin_top": "4px",
-          "overflow_x": "Clip",
-          "overflow_y": "Scroll"
+          "AlignContent": "FlexStart",
+          "FlexDirection": "Row",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "FlexWrap": "Wrap",
+          "Margin.Top": "4px",
+          "OverflowX": "Clip",
+          "OverflowY": "Scroll"
         },
         "ScrollPosition": {
-          "bar": "editor_scroll_bar"
+          "Bar": "editor_scroll_bar"
         },
         "UiList": {
-          "from": "EditorContent.tiles",
-          "template": "engine://editor/ui/content_tile.ui.json"
+          "From": "EditorContent.Tiles",
+          "Template": "engine://editor/ui/content_tile.ui.json"
         }
       }
     },
     {
-      "name": "content_status",
-      "components": {
+      "Name": "content_status",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "page_content_browser"
+          "Parent": "page_content_browser"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "Key": "editor.text",
+          "Style": "editor_body"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "EditorContent.status",
-              "to": "Text.args.text"
+              "From": "EditorContent.Status",
+              "To": "Text.Args.text"
             }
           ]
         }

@@ -1,20 +1,20 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "ceiling",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "ceiling",
+  "Entities": [
     {
-      "name": "ceiling",
-      "components": {
+      "Name": "ceiling",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "surface": "Concrete"
+          "Surface": "Concrete"
         },
         "MaterialOverride": {
-          "tint_color": [0.4, 0.4, 0.4, 1.0]
+          "TintColor": [0.4, 0.4, 0.4, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         }
       }
     }

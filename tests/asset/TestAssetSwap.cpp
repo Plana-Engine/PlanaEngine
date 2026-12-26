@@ -65,7 +65,7 @@ struct SwapFixture {
     }
 
     void LoadRoutes(const core::Json& Routes) {
-        const core::Json Manifest{{"schema_version", asset::AssetManifestSchemaVersion}, {"assets", Routes}};
+        const core::Json Manifest{{"SchemaVersion", asset::AssetManifestSchemaVersion}, {"Assets", Routes}};
         REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", core::ToCanonicalJsonText(Manifest)));
         REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     }
@@ -136,10 +136,10 @@ TEST_CASE("A manifest reload leaves unused, unchanged and memory assets alone", 
     CHECK(Assets.GetState(MadeLease.Get()) == asset::AssetLoadState::Ready);
     CHECK(Fixture.CountCorners("engine://made") == 9u);
 
-    const std::optional<u64> LoadsBefore = Assets.Inspect()["completed_async_loads"].AsU64();
+    const std::optional<u64> LoadsBefore = Assets.Inspect()["CompletedAsyncLoads"].AsU64();
     Fixture.LoadRoutes({{"engine://rock", "cooked/two.passet"}, {"engine://made", "cooked/two.passet"}});
     CHECK(Assets.GetState(Unused) == asset::AssetLoadState::Unloaded);
-    CHECK(Assets.Inspect()["completed_async_loads"].AsU64() == LoadsBefore);
+    CHECK(Assets.Inspect()["CompletedAsyncLoads"].AsU64() == LoadsBefore);
 }
 
 TEST_CASE("A manifest reload drops the assets and models its manifest no longer names", "[asset]") {
@@ -169,8 +169,8 @@ TEST_CASE("A manifest reload keeps what another manifest names", "[asset]") {
     Fixture.WriteTriangles("one.passet", 1u);
     Fixture.LoadRoutes({{"engine://rock", "cooked/one.passet"}});
     const core::Json Other{
-        {"schema_version", asset::AssetManifestSchemaVersion},
-        {"assets", {{"engine://tree", "cooked/one.passet"}}},
+        {"SchemaVersion", asset::AssetManifestSchemaVersion},
+        {"Assets", {{"engine://tree", "cooked/one.passet"}}},
     };
     REQUIRE(Fixture.Vfs.WriteTextAtomic("cooked/other_manifest.json", core::ToCanonicalJsonText(Other)));
     REQUIRE(Assets.ReloadManifest("cooked/other_manifest.json"));

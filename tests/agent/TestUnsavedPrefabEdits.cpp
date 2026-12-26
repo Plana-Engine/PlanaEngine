@@ -62,12 +62,12 @@ TEST_CASE("A new prefab instance with a changed root value survives Stop and a s
     REQUIRE(Game.Open());
     std::string Placed;
     SECTION("placed") {
-        Placed = Game.Make("prefab_spawn", {{"prefab", Yard::LampPath}, {"name", "Placed"}});
+        Placed = Game.Make("prefab_spawn", {{"Prefab", Yard::LampPath}, {"Name", "Placed"}});
     }
     SECTION("duplicated") {
-        Placed = Game.Make("entity_duplicate", {{"uuid", Yard::FirstLampUuid}});
+        Placed = Game.Make("entity_duplicate", {{"Uuid", Yard::FirstLampUuid}});
     }
-    Game.Do("entity_patch", {{"uuid", Placed}, {"components", {{"Mesh", {{"cast_shadows", false}}}}}});
+    Game.Do("entity_patch", {{"Uuid", Placed}, {"Components", {{"Mesh", {{"CastShadows", false}}}}}});
     Game.Play();
 
     CheckStops(Game);
@@ -83,8 +83,8 @@ TEST_CASE("Restore brings back a new prefab instance whose root was changed", "[
     REQUIRE(Game.Open());
     const std::filesystem::path KeptFile = Game.GameRoot.Path / "unsaved_edits.json";
     Game.GetCommands().GetUnsavedEditsFile().Open(KeptFile);
-    const std::string Placed = Game.Make("prefab_spawn", {{"prefab", Yard::LampPath}, {"name", "Placed"}});
-    Game.Do("entity_patch", {{"uuid", Placed}, {"components", {{"Mesh", {{"cast_shadows", false}}}}}});
+    const std::string Placed = Game.Make("prefab_spawn", {{"Prefab", Yard::LampPath}, {"Name", "Placed"}});
+    Game.Do("entity_patch", {{"Uuid", Placed}, {"Components", {{"Mesh", {{"CastShadows", false}}}}}});
     CrashAndRestart(Game, KeptFile);
 
     const core::Result<core::Json> Restored = Game.Try("scene_recover", core::Json::MakeObject());
@@ -101,8 +101,8 @@ TEST_CASE("Discard after a failed Restore leaves none of the edits behind", "[ag
     Game.GetCommands().GetUnsavedEditsFile().Open(KeptFile);
     Game.Do(
         "entity_spawn",
-        {{"name", "Fence"},
-         {"components", {{"Transform", core::Json::MakeObject()}, {"PointLight", core::Json::MakeObject()}}}}
+        {{"Name", "Fence"},
+         {"Components", {{"Transform", core::Json::MakeObject()}, {"PointLight", core::Json::MakeObject()}}}}
     );
     CrashAndRestart(Game, KeptFile);
     // A component this build does not have, as after a component was renamed.
@@ -119,7 +119,7 @@ TEST_CASE("Discard after a failed Restore leaves none of the edits behind", "[ag
     Game.GetCommands().GetUnsavedEditsFile().Open(KeptFile);
 
     REQUIRE_FALSE(Game.Try("scene_recover", core::Json::MakeObject()));
-    Game.Do("scene_recover", {{"discard", true}});
+    Game.Do("scene_recover", {{"Discard", true}});
     CHECK(Game.GetEngine().GetSceneEdits().IsEmpty());
     Game.Attempt("scene_save");
     CHECK_FALSE(Game.ReadText(Yard::YardPath).contains("GoneComponent"));

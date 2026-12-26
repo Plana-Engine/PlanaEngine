@@ -354,14 +354,14 @@ void DriveLightTrack(const PlayerTick& At, const asset::AnimationAssetData& Ligh
     }
     std::array<f32, 3> ColorValues{};
     if (const auto Color =
-            anim::FindClipChannel(LightClip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.color");
+            anim::FindClipChannel(LightClip, asset::AnimationTargetProperty::EntityField, "DirectionalLight.Color");
         Color && anim::SampleClipChannel(LightClip, *Color, At.Tick.TimeSec, ColorValues)) {
         Light->Color = core::Vec3{ColorValues[0], ColorValues[1], ColorValues[2]};
         Light->ColorKeyed = true;
     }
     std::array<f32, 4> RotationValues{};
     if (const auto Rotation =
-            anim::FindClipChannel(LightClip, asset::AnimationTargetProperty::EntityField, "Transform.rotation");
+            anim::FindClipChannel(LightClip, asset::AnimationTargetProperty::EntityField, "Transform.Rotation");
         Rotation && anim::SampleClipChannel(LightClip, *Rotation, At.Tick.TimeSec, RotationValues)) {
         const core::Quat Sampled{RotationValues[0], RotationValues[1], RotationValues[2], RotationValues[3]};
         if (glm::dot(Sampled, Sampled) > 1e-8f) {

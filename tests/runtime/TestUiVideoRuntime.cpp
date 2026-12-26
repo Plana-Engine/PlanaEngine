@@ -84,12 +84,12 @@ public:
 };
 
 constexpr std::string_view IntroScreen = R"({
-  "schema_version": 5,
-  "screen": "intro",
-  "entities": [
-    {"uuid": "7b000000-0000-4000-8000-000000000011", "name": "clip", "components": {
-      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "320px", "height": "180px"},
-      "VideoNode": {"video": "engine://videos/two_colors", "finished_action": "intro.done"}}}
+  "SchemaVersion": 5,
+  "Screen": "intro",
+  "Entities": [
+    {"Uuid": "7b000000-0000-4000-8000-000000000011", "Name": "clip", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "320px", "Height": "180px"},
+      "VideoNode": {"Video": "engine://videos/two_colors", "FinishedAction": "intro.done"}}}
   ]
 })";
 
@@ -125,8 +125,8 @@ TEST_CASE("A rendering runtime plays a VideoNode's video and sends its finished 
         std::string_view(reinterpret_cast<const char*>(Cooked->ContainerBytes.data()), Cooked->ContainerBytes.size())
     );
     const core::Json Manifest = {
-        {"schema_version", asset::AssetManifestSchemaVersion},
-        {"assets", {{"engine://videos/two_colors", {{"cooked_path", "cooked/two_colors.passet"}}}}},
+        {"SchemaVersion", asset::AssetManifestSchemaVersion},
+        {"Assets", {{"engine://videos/two_colors", {{"CookedPath", "cooked/two_colors.passet"}}}}},
     };
     WriteFile(Content.Path / "cooked" / "asset_manifest.json", core::ToCanonicalJsonText(Manifest));
 

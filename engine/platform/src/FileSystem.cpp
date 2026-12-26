@@ -807,24 +807,24 @@ core::Json VirtualFileSystem::Inspect() const {
     core::Json MountsJson = core::Json::MakeArray();
     for (const MountEntry& Entry : Impl->Mounts) {
         MountsJson.PushBack({
-            {"alias", Entry.Alias},
-            {"physical_root", PathToUtf8(Entry.PhysicalRoot)},
-            {"priority", Entry.Priority},
-            {"writable", Entry.Writable},
-            {"cooked_only", Entry.CookedOnly},
-            {"pak", Entry.Pak != nullptr},
+            {"Alias", Entry.Alias},
+            {"PhysicalRoot", PathToUtf8(Entry.PhysicalRoot)},
+            {"Priority", Entry.Priority},
+            {"Writable", Entry.Writable},
+            {"CookedOnly", Entry.CookedOnly},
+            {"Pak", Entry.Pak != nullptr},
         });
     }
 
     return core::Json{
-        {"subsystem", "plana::platform::VirtualFileSystem"},
-        {"initialized", Impl->Initialized},
-        {"executable_dir", PathToUtf8(Impl->ExecutableDirectory)},
-        {"read_count", Impl->ReadCount.load(std::memory_order_relaxed)},
-        {"range_read_count", Impl->RangeReadCount.load(std::memory_order_relaxed)},
-        {"range_bytes_read", Impl->RangeBytesRead.load(std::memory_order_relaxed)},
-        {"write_count", GetWriteCount()},
-        {"mounts", std::move(MountsJson)},
+        {"Subsystem", "plana::platform::VirtualFileSystem"},
+        {"Initialized", Impl->Initialized},
+        {"ExecutableDir", PathToUtf8(Impl->ExecutableDirectory)},
+        {"ReadCount", Impl->ReadCount.load(std::memory_order_relaxed)},
+        {"RangeReadCount", Impl->RangeReadCount.load(std::memory_order_relaxed)},
+        {"RangeBytesRead", Impl->RangeBytesRead.load(std::memory_order_relaxed)},
+        {"WriteCount", GetWriteCount()},
+        {"Mounts", std::move(MountsJson)},
     };
 }
 

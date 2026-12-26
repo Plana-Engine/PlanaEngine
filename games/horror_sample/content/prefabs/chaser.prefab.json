@@ -1,39 +1,39 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "chaser",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "chaser",
+  "Entities": [
     {
-      "name": "Chaser",
-      "components": {
+      "Name": "Chaser",
+      "Components": {
         "Animator": {},
         "CharacterMoveInput": {},
         "NavigationAgent": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "CharacterController": {
-          "ground_acceleration_mps2": 12.0,
-          "ground_deceleration_mps2": 13.0
+          "GroundAccelerationMps2": 12.0,
+          "GroundDecelerationMps2": 13.0
         },
         "FootstepSound": {
-          "cue": "game://audio/footstep.soundcue.json"
+          "Cue": "game://audio/footstep.soundcue.json"
         },
         "Interactor": {
-          "probe_mode": "Manual",
-          "reach_m": 2.5
+          "ProbeMode": "Manual",
+          "ReachM": 2.5
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
         },
         "Perception": {
-          "eye_height_m": 1.6,
-          "hearing_threshold_fraction": 0.1
+          "EyeHeightM": 1.6,
+          "HearingThresholdFraction": 0.1
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         }
       }
     }

@@ -266,11 +266,11 @@ TEST_CASE("The PostProcess component holds the exposure range and screen effects
     REQUIRE(Descriptor.PatchFromJson(
         &Post,
         core::Json{
-            {"auto_exposure_min_compensation_ev", -1.0},
-            {"auto_exposure_max_compensation_ev", 0.0},
-            {"screen_effects_vignette_strength", 0.5},
-            {"screen_effects_vignette_start_fraction", 0.2},
-            {"screen_effects_film_grain_strength", 0.08}
+            {"AutoExposureMinCompensationEv", -1.0},
+            {"AutoExposureMaxCompensationEv", 0.0},
+            {"ScreenEffects.VignetteStrength", 0.5},
+            {"ScreenEffects.VignetteStartFraction", 0.2},
+            {"ScreenEffects.FilmGrainStrength", 0.08}
         },
         core::FieldFilter::All
     ));
@@ -283,17 +283,15 @@ TEST_CASE("The PostProcess component holds the exposure range and screen effects
     CHECK(Applied.ScreenEffects.FilmGrainStrength == 0.08f);
 
     CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_min_compensation_ev", 0.5}}, core::FieldFilter::All)
+        Descriptor.PatchFromJson(&Post, core::Json{{"AutoExposureMinCompensationEv", 0.5}}, core::FieldFilter::All)
     );
     CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_max_compensation_ev", -0.5}}, core::FieldFilter::All)
+        Descriptor.PatchFromJson(&Post, core::Json{{"AutoExposureMaxCompensationEv", -0.5}}, core::FieldFilter::All)
     );
     CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"screen_effects_vignette_strength", 1.5}}, core::FieldFilter::All)
+        Descriptor.PatchFromJson(&Post, core::Json{{"ScreenEffects.VignetteStrength", 1.5}}, core::FieldFilter::All)
     );
-    CHECK_FALSE(Descriptor.PatchFromJson(
-        &Post,
-        core::Json{{"screen_effects_film_grain_strength", -0.1}},
-        core::FieldFilter::All
-    ));
+    CHECK_FALSE(
+        Descriptor.PatchFromJson(&Post, core::Json{{"ScreenEffects.FilmGrainStrength", -0.1}}, core::FieldFilter::All)
+    );
 }

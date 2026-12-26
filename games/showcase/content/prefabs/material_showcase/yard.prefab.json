@@ -1,130 +1,130 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "yard",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "yard",
+  "Entities": [
     {
-      "name": "Yard",
-      "components": {
+      "Name": "Yard",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "Building",
-      "components": {
+      "Name": "Building",
+      "Components": {
         "ChildOf": {
-          "parent": "Yard"
+          "Parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
-          "uv_scale": [7, 2.4]
+          "MaterialAssetPath": "game://materials/library/concrete_paving/clean.material.json",
+          "UvScale": [7, 2.4]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [0.25, 3.5, -4.4],
-          "scale": [20.2, 7.1, 8.0]
+          "Position": [0.25, 3.5, -4.4],
+          "Scale": [20.2, 7.1, 8.0]
         }
       }
     },
     {
-      "name": "Ground",
-      "components": {
+      "Name": "Ground",
+      "Components": {
         "ChildOf": {
-          "parent": "Yard"
+          "Parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
-          "shader_params": [0, 0.1, 0.0, 0],
-          "uv_scale": [50, 50]
+          "MaterialAssetPath": "game://materials/library/concrete_paving/clean.material.json",
+          "ShaderParams": [0, 0.1, 0.0, 0],
+          "UvScale": [50, 50]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [0, -0.24, 0],
-          "scale": [120, 0.2, 120]
+          "Position": [0, -0.24, 0],
+          "Scale": [120, 0.2, 120]
         }
       }
     },
     {
-      "name": "WallLeft",
-      "components": {
+      "Name": "WallLeft",
+      "Components": {
         "ChildOf": {
-          "parent": "Yard"
+          "Parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/brick/clean.material.json",
-          "shader_params": [0, 0.4, 0, -11],
-          "uv_scale": [10, 0.9]
+          "MaterialAssetPath": "game://materials/library/brick/clean.material.json",
+          "ShaderParams": [0, 0.4, 0, -11],
+          "UvScale": [10, 0.9]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [-24.95, 1.2, -0.6],
-          "scale": [30, 2.7, 0.4]
+          "Position": [-24.95, 1.2, -0.6],
+          "Scale": [30, 2.7, 0.4]
         }
       }
     },
     {
-      "name": "CopingLeft",
-      "components": {
+      "Name": "CopingLeft",
+      "Components": {
         "ChildOf": {
-          "parent": "Yard"
+          "Parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
-          "shader_params": [0, 0.4, 0, 0],
-          "uv_scale": [10, 0.2]
+          "MaterialAssetPath": "game://materials/library/concrete_paving/clean.material.json",
+          "ShaderParams": [0, 0.4, 0, 0],
+          "UvScale": [10, 0.2]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [-24.95, 2.6, -0.6],
-          "scale": [30, 0.12, 0.56]
+          "Position": [-24.95, 2.6, -0.6],
+          "Scale": [30, 0.12, 0.56]
         }
       }
     },
     {
-      "name": "WallRight",
-      "components": {
+      "Name": "WallRight",
+      "Components": {
         "ChildOf": {
-          "parent": "Yard"
+          "Parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/brick/clean.material.json",
-          "shader_params": [0, 0.4, 0, 11],
-          "uv_scale": [10, 0.9]
+          "MaterialAssetPath": "game://materials/library/brick/clean.material.json",
+          "ShaderParams": [0, 0.4, 0, 11],
+          "UvScale": [10, 0.9]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [25.45, 1.2, -0.6],
-          "scale": [30, 2.7, 0.4]
+          "Position": [25.45, 1.2, -0.6],
+          "Scale": [30, 2.7, 0.4]
         }
       }
     },
     {
-      "name": "CopingRight",
-      "components": {
+      "Name": "CopingRight",
+      "Components": {
         "ChildOf": {
-          "parent": "Yard"
+          "Parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
-          "shader_params": [0, 0.4, 0, 0],
-          "uv_scale": [10, 0.2]
+          "MaterialAssetPath": "game://materials/library/concrete_paving/clean.material.json",
+          "ShaderParams": [0, 0.4, 0, 0],
+          "UvScale": [10, 0.2]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [25.45, 2.6, -0.6],
-          "scale": [30, 0.12, 0.56]
+          "Position": [25.45, 2.6, -0.6],
+          "Scale": [30, 0.12, 0.56]
         }
       }
     }

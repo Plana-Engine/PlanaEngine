@@ -31,7 +31,7 @@ namespace {
 }
 
 struct OpenCurve {
-    core::FieldDescriptor Field{.JsonKey = "scale", .CppName = "scale", .Kind = core::FieldKind::Float32};
+    core::FieldDescriptor Field{.Name = "scale", .Kind = core::FieldKind::Float32};
     editor::ValueEditor Editor;
 
     OpenCurve() {
@@ -111,8 +111,7 @@ TEST_CASE("The value editor closes on its own row and on its button", "[editor][
 
 TEST_CASE("A color's fields and its button write linear colors", "[editor][value_editor]") {
     const core::FieldDescriptor Field{
-        .JsonKey = "color",
-        .CppName = "Color",
+        .Name = "Color",
         .Kind = core::FieldKind::Vector3,
         .Flags = core::FieldFlags::LinearColor,
     };

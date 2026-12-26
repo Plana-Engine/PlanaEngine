@@ -45,7 +45,7 @@ using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
 
 [[nodiscard]] bool HasParentMaterial(const std::filesystem::path& Material) {
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Material);
-    return Bytes && core::Json::Parse(core::AsText(*Bytes)).value_or(core::Json()).Contains("parent");
+    return Bytes && core::Json::Parse(core::AsText(*Bytes)).value_or(core::Json()).Contains("Parent");
 }
 
 [[nodiscard]] bool GltfNames(const std::filesystem::path& Root, const std::string& Gltf, const std::string& File) {
@@ -190,9 +190,9 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::StartNextCook() {
 
 core::Json AssetRecooker::Inspect() const {
     return core::Json{
-        {"cooking", Cooking.has_value() ? core::Json(CookingSource) : core::Json()},
-        {"waiting", static_cast<u64>(Waiting.size())},
-        {"cooked", CookedCount},
+        {"Cooking", Cooking.has_value() ? core::Json(CookingSource) : core::Json()},
+        {"Waiting", static_cast<u64>(Waiting.size())},
+        {"Cooked", CookedCount},
     };
 }
 

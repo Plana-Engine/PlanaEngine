@@ -459,7 +459,7 @@ void ValueEditor::Show(EditorShell& Shell) const {
     if (!Row.has_value()) {
         return;
     }
-    State.Title = Row->Field->CppName;
+    State.Title = Row->Field->Name;
     State.HasKeys = !Keys.empty();
     State.HasColor = HasColor();
     State.HasNumber = !Keys.empty() && !HasColor();

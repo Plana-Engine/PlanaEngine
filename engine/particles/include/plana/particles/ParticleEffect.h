@@ -254,7 +254,7 @@ struct ParticleEffectDescription {
     f32 CullDistanceM = 150.0f;
 };
 
-// The JSON object an emitter's values sit in: the emitter itself, "spawn", one module of "init" or "update", "render",
+// The JSON object an emitter's values sit in: the emitter itself, "Spawn", one module of "Init" or "Update", "render",
 // or an object inside "render".
 enum class ParticleSectionKind : u8 {
     Emitter,

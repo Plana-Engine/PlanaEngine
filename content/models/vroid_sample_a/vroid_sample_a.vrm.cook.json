@@ -1,9 +1,9 @@
 {
-  "arm_spread_deg": 8.0,
-  "materials": [
+  "ArmSpreadDeg": 8.0,
+  "Materials": [
     {
-      "match": "_HAIR_",
-      "toon_params": [1.0, 1.0, 0.0, 1.0]
+      "Match": "_HAIR_",
+      "ToonParams": [1.0, 1.0, 0.0, 1.0]
     }
   ]
 }

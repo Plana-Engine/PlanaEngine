@@ -1,48 +1,48 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "access_card",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "access_card",
+  "Entities": [
     {
-      "name": "KeyItem",
-      "components": {
+      "Name": "KeyItem",
+      "Components": {
         "Saved": {},
         "Transform": {},
         "Collider": {
-          "half_extents_m": [0.15, 0.05, 0.15],
-          "local_offset_m": [0.0, 0.05, 0.0],
-          "surface": "Metal"
+          "HalfExtentsM": [0.15, 0.05, 0.15],
+          "LocalOffsetM": [0.0, 0.05, 0.0],
+          "Surface": "Metal"
         },
         "Interactable": {
-          "actions": [
+          "Actions": [
             {
-              "action": "take",
-              "one_taker_per_tick": true,
-              "prompt": "prompt.take_access_card"
+              "Action": "take",
+              "OneTakerPerTick": true,
+              "Prompt": "prompt.take_access_card"
             }
           ]
         },
         "KeyPickup": {
-          "key": "access_card",
-          "pick_up_sound": "game://audio/key_pickup.soundcue.json"
+          "Key": "access_card",
+          "PickUpSound": "game://audio/key_pickup.soundcue.json"
         }
       }
     },
     {
-      "name": "KeyMesh",
-      "components": {
+      "Name": "KeyMesh",
+      "Components": {
         "ChildOf": {
-          "parent": "KeyItem"
+          "Parent": "KeyItem"
         },
         "MaterialOverride": {
-          "tint_color": [0.2, 0.55, 0.9, 1.0]
+          "TintColor": [0.2, 0.55, 0.9, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Transform": {
-          "position": [0.0, 0.015, 0.0],
-          "scale": [0.12, 0.03, 0.06]
+          "Position": [0.0, 0.015, 0.0],
+          "Scale": [0.12, 0.03, 0.06]
         }
       }
     }

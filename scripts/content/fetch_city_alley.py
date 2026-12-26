@@ -11,7 +11,7 @@ the scene for judging the renderer on a picture close to a real game.
 
 Its cameras are Shot_Wide (active in the scene), Shot_Behind, Shot_Medium, Shot_Wall and Shot_Ground. Puddles mirror the
 alley only with reflections, which are off by default: add --patch render
-'{"screen_reflection_quality":"High"}' to the capture command.
+'{"ScreenReflection.Quality":"High"}' to the capture command.
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/city_alley/              the downloaded files, checked against their sha256 and reused
@@ -211,7 +211,7 @@ class Level:
         self.counts[name] = self.counts.get(name, 0) + 1
         if self.counts[name] > 1:
             name = f"{name}_{self.counts[name]}"
-        self.entities.append({"name": name, "components": components})
+        self.entities.append({"Name": name, "Components": components})
 
     def place(self, asset, position, yaw=0.0, *, parts=None, pivot=None, pitch=0.0, roll=0.0, scale=1.0,
               cast_shadows=True):  # fmt: skip
@@ -225,16 +225,16 @@ class Level:
             key, offset, matrix, part_scale = self.parts[asset][name]
             moved = transform(turn, [(offset[i] - origin[i]) * scale for i in range(3)])
             components = {
-                "Mesh": {"mesh_asset_path": key},
+                "Mesh": {"MeshAssetPath": key},
                 "Transform": {
-                    "position": [round(position[i] + moved[i], 4) for i in range(3)],
-                    "rotation": [round(angle, 3) + 0.0 for angle in euler_degrees(multiply(turn, matrix))],
+                    "Position": [round(position[i] + moved[i], 4) for i in range(3)],
+                    "Rotation": [round(angle, 3) + 0.0 for angle in euler_degrees(multiply(turn, matrix))],
                 },
             }
             if not cast_shadows:
-                components["Mesh"]["cast_shadows"] = False
+                components["Mesh"]["CastShadows"] = False
             if scale * part_scale != 1.0:
-                components["Transform"]["scale"] = [round(scale * part_scale, 4)] * 3
+                components["Transform"]["Scale"] = [round(scale * part_scale, 4)] * 3
             self.add(name, components)
 
     def kit(self, part, position=(0.0, 0.0, 0.0), yaw=0.0, **options):
@@ -244,11 +244,11 @@ class Level:
         self.add(
             name,
             {
-                "MaterialOverride": {"tint_color": [*tint, 1.0]},
-                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+                "MaterialOverride": {"TintColor": [*tint, 1.0]},
+                "Mesh": {"MeshAssetPath": "engine://primitives/box"},
                 "Transform": {
-                    "position": [round((a + b) / 2, 4) for a, b in zip(low, high, strict=True)],
-                    "scale": [round(b - a, 4) for a, b in zip(low, high, strict=True)],
+                    "Position": [round((a + b) / 2, 4) for a, b in zip(low, high, strict=True)],
+                    "Scale": [round(b - a, 4) for a, b in zip(low, high, strict=True)],
                 },
             },
         )
@@ -600,13 +600,13 @@ def build_decals(level):
             name,
             {
                 "Decal": {
-                    "base_color_texture_path": f"{TEXTURES_KEY}/{image}",
-                    "size_m": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
+                    "BaseColorTexturePath": f"{TEXTURES_KEY}/{image}",
+                    "SizeM": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
                     **fields,
                 },
                 "Transform": {
-                    "position": [0.0, 0.0, (kit.ALLEY_NEAR_Z + kit.ALLEY_FAR_Z) / 2],
-                    "rotation": [-90.0, 0.0, 0.0],
+                    "Position": [0.0, 0.0, (kit.ALLEY_NEAR_Z + kit.ALLEY_FAR_Z) / 2],
+                    "Rotation": [-90.0, 0.0, 0.0],
                 },
             },
         )
@@ -625,9 +625,9 @@ def build_decals(level):
 
 
 def light(level, name, kind, position, components, target=None):
-    transform_component = {"position": position}
+    transform_component = {"Position": position}
     if target:
-        transform_component["rotation"] = look_rotation(position, target)
+        transform_component["Rotation"] = look_rotation(position, target)
     level.add(name, {kind: components, "Transform": transform_component})
 
 
@@ -638,19 +638,19 @@ def build_lighting(level):
             {
                 # The material samples' sky and sun, turned 29.5 degrees so that the sun looks into the alley.
                 "DirectionalLight": {
-                    "color": [1.0, 0.96, 0.9],
-                    "contact_shadow_length_m": 0.15,
-                    "illuminance_lux": 94000.0,
-                    "shadow_max_distance_m": 45.0,
-                    "shadow_normal_bias_m": 0.012,
+                    "Color": [1.0, 0.96, 0.9],
+                    "ContactShadowLengthM": 0.15,
+                    "IlluminanceLux": 94000.0,
+                    "ShadowMaxDistanceM": 45.0,
+                    "ShadowNormalBiasM": 0.012,
                 },
                 "Environment": {
-                    "sky_luminance_nits": 15000.0,
-                    "sky_texture_path": f"engine://skies/{OUTDOOR_SKY.asset}",
-                    "sky_yaw_deg": 50.0,
+                    "SkyLuminanceNits": 15000.0,
+                    "SkyTexturePath": f"engine://skies/{OUTDOOR_SKY.asset}",
+                    "SkyYawDeg": 50.0,
                 },
                 "Fog": {},
-                "Transform": {"rotation": [-45.44, -166.02, 0.0]},
+                "Transform": {"Rotation": [-45.44, -166.02, 0.0]},
             },
         )
     else:
@@ -658,28 +658,28 @@ def build_lighting(level):
             "MoonAndSky",
             {
                 "DirectionalLight": {
-                    "color": [0.62, 0.72, 1.0],
-                    "contact_shadow_length_m": 0.15,
-                    "illuminance_lux": 1.5,
-                    "shadow_max_distance_m": 45.0,
-                    "shadow_normal_bias_m": 0.012,
+                    "Color": [0.62, 0.72, 1.0],
+                    "ContactShadowLengthM": 0.15,
+                    "IlluminanceLux": 1.5,
+                    "ShadowMaxDistanceM": 45.0,
+                    "ShadowNormalBiasM": 0.012,
                 },
                 "Environment": {
-                    "ground_color": [0.05, 0.05, 0.06],
-                    "sky_horizon_color": [0.12, 0.11, 0.16],
-                    "sky_luminance_nits": 2.0,
-                    "sky_zenith_color": [0.02, 0.04, 0.12],
+                    "GroundColor": [0.05, 0.05, 0.06],
+                    "SkyHorizonColor": [0.12, 0.11, 0.16],
+                    "SkyLuminanceNits": 2.0,
+                    "SkyZenithColor": [0.02, 0.04, 0.12],
                 },
                 "Fog": {
-                    "fog_ambient_radiance_nits": [0.253, 0.304, 0.456],
-                    "fog_anisotropy": 0.5,
-                    "fog_density_per_m": 0.006,
-                    "fog_enabled": True,
-                    "fog_height_density_per_m": 0.02,
-                    "fog_height_falloff_per_m": 0.6,
-                    "fog_max_distance_m": 45.0,
+                    "Fog.AmbientRadianceNits": [0.253, 0.304, 0.456],
+                    "Fog.Anisotropy": 0.5,
+                    "Fog.DensityPerM": 0.006,
+                    "Fog.Enabled": True,
+                    "Fog.HeightDensityPerM": 0.02,
+                    "Fog.HeightFalloffPerM": 0.6,
+                    "Fog.MaxDistanceM": 45.0,
                 },
-                "Transform": {"rotation": [-52.0, 28.0, 0.0]},
+                "Transform": {"Rotation": [-52.0, 28.0, 0.0]},
             },
         )
         left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
@@ -688,14 +688,14 @@ def build_lighting(level):
             x, z = x + out_x * 1.1, z + out_z * 1.1
             in_alley = abs(out_x) > 0.5
             lamp = {
-                "cast_shadows": in_alley,
-                "color": [1.0, 0.84, 0.62],
-                "inner_cone_deg": 38.0,
-                "intensity_lm": 5200.0,
-                "outer_cone_deg": 68.0,
-                "range_m": 16.0,
-                "source_mesh": "security_light" if index == 0 else f"security_light_{index + 1}",
-                "toon_key_light": in_alley,
+                "CastShadows": in_alley,
+                "Color": [1.0, 0.84, 0.62],
+                "InnerConeDeg": 38.0,
+                "IntensityLm": 5200.0,
+                "OuterConeDeg": 68.0,
+                "RangeM": 16.0,
+                "SourceMesh": "security_light" if index == 0 else f"security_light_{index + 1}",
+                "ToonKeyLight": in_alley,
             }
             target = [x * 0.55, 0.0, z] if in_alley else [x, 0.0, z + out_z]
             light(level, "StreetLamp", "SpotLight", [x, 4.55, z], lamp, target)
@@ -706,32 +706,32 @@ def build_lighting(level):
             ("industrial_wall_lamp_4", left + 0.28, 2.65, 4.45),
         ):
             lamp = {
-                "cast_shadows": True,
-                "color": [1.0, 0.7, 0.42],
-                "intensity_lm": 700.0,
-                "range_m": 7.0,
-                "source_mesh": source,
+                "CastShadows": True,
+                "Color": [1.0, 0.7, 0.42],
+                "IntensityLm": 700.0,
+                "RangeM": 7.0,
+                "SourceMesh": source,
             }
             light(level, "WallLamp", "PointLight", [x, y, z], lamp)
         # The lit faces of the sign: the lumens follow from their size and the luminance of the painted face.
         sign = {
-            "cast_shadows": True,
-            "intensity_lm": 91.6,
-            "range_m": 14.0,
-            "size_m": [0.54, 0.84],
-            "source_mesh": "sign_board_lit",
-            "two_sided": True,
+            "CastShadows": True,
+            "IntensityLm": 91.6,
+            "RangeM": 14.0,
+            "SizeM": [0.54, 0.84],
+            "SourceMesh": "sign_board_lit",
+            "TwoSided": True,
         }
         light(level, "SignLight", "RectLight", [right - 0.44, 2.95, -2.6], sign)
-        shop = {"cast_shadows": True, "color": [0.45, 0.85, 1.0], "intensity_lm": 420.0, "range_m": 6.0}
+        shop = {"CastShadows": True, "Color": [0.45, 0.85, 1.0], "IntensityLm": 420.0, "RangeM": 6.0}
         light(level, "AwningLight", "PointLight", [left + 0.45, 2.25, 8.5], shop)
 
     # The volume holds the rooms too: a surface outside it gets the light of the open sky.
     level.add(
         "AlleyGi",
         {
-            "GiVolume": {"half_extents_m": [round(kit.HALF_ALLEY_M + ROOMS_END_M, 4), 6.6, 22.5 + ROOMS_END_M]},
-            "Transform": {"position": [0.0, 6.3, -0.5]},
+            "GiVolume": {"HalfExtentsM": [round(kit.HALF_ALLEY_M + ROOMS_END_M, 4), 6.6, 22.5 + ROOMS_END_M]},
+            "Transform": {"Position": [0.0, 6.3, -0.5]},
         },
     )
     # The streets are seen from afar, so their probes stand further apart. Where volumes overlap, the smaller one wins.
@@ -741,10 +741,10 @@ def build_lighting(level):
             "StreetGi",
             {
                 "GiVolume": {
-                    "half_extents_m": [kit.STREET_END_M + ROOMS_END_M, 6.6, half_z],
-                    "probe_spacing_m": 3.0,
+                    "HalfExtentsM": [kit.STREET_END_M + ROOMS_END_M, 6.6, half_z],
+                    "ProbeSpacingM": 3.0,
                 },
-                "Transform": {"position": [0.0, 6.3, (alley_z + wall_z) / 2]},
+                "Transform": {"Position": [0.0, 6.3, (alley_z + wall_z) / 2]},
             },
         )
     # The boxes reach 0.2 m past the walls and the ground, further than the blend, so that both use only the probes.
@@ -752,8 +752,8 @@ def build_lighting(level):
         level.add(
             "AlleyProbe",
             {
-                "ReflectionProbe": {"blend_distance_m": 0.15, "half_extents_m": [3.1, 3.2, 5.0]},
-                "Transform": {"position": [0.0, 3.0, z]},
+                "ReflectionProbe": {"BlendDistanceM": 0.15, "HalfExtentsM": [3.1, 3.2, 5.0]},
+                "Transform": {"Position": [0.0, 3.0, z]},
             },
         )
 
@@ -773,11 +773,11 @@ SHOTS = {  # position, target, vertical field of view
 def build_shots(level):
     for index, (name, (position, target, fov_y_deg)) in enumerate(SHOTS.items()):
         components = {
-            "Camera": {} if index == 0 else {"is_active": False},
-            "Exposure": {"ev100": NIGHT_EV100 if level.night else DAY_EV100.get(name, 14.2)},
-            "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity_scale": 0.05},
-            "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
-            "Transform": {"position": position, "rotation": look_rotation(position, target)},
+            "Camera": {} if index == 0 else {"IsActive": False},
+            "Exposure": {"Ev100": NIGHT_EV100 if level.night else DAY_EV100.get(name, 14.2)},
+            "PostProcess": {"Ao.Enabled": True, "Bloom.Enabled": True, "Bloom.IntensityScale": 0.05},
+            "Projection": {"FarPlaneM": 300.0, "FovYDeg": fov_y_deg, "NearPlaneM": 0.05},
+            "Transform": {"Position": position, "Rotation": look_rotation(position, target)},
         }
         if index == 0:
             components["FreeFlyCamera"] = {}
@@ -792,15 +792,15 @@ def build_scene(night):
     build_props(level)
     build_decals(level)
     character = {
-        "path": "engine://prefabs/lookdev_day/character.prefab.json",
+        "Path": "engine://prefabs/lookdev_day/character.prefab.json",
     }
     level.add(
-        "Character", {"Prefab": character, "Transform": {"position": CHARACTER_POSITION, "rotation": [0.0, 12.0, 0.0]}}
+        "Character", {"Prefab": character, "Transform": {"Position": CHARACTER_POSITION, "Rotation": [0.0, 12.0, 0.0]}}
     )
     return {
-        "schema_version": 5,
-        "scene_name": "city_alley_night" if night else "city_alley_day",
-        "entities": level.entities,
+        "SchemaVersion": 5,
+        "SceneName": "city_alley_night" if night else "city_alley_day",
+        "Entities": level.entities,
     }
 
 
@@ -822,24 +822,24 @@ def cook_wall(cooker, asset, name, dirt):
             for texture in (color_index, normal_index)
         )
         image = TEXTURES_DIRECTORY / f"{name}_color_height.png"
-        relief["relief_depth_m"] = round(write_color_with_height(image, color, normal, *WALL_RELIEF[asset, name]), 4)
+        relief["ReliefDepthM"] = round(write_color_with_height(image, color, normal, *WALL_RELIEF[asset, name]), 4)
         albedo_key = f"{TEXTURES_KEY}/{image.stem}"
         cook(cooker, image, albedo_key, "--compress-textures")
     path = MODELS_DIRECTORY / asset / f"{name}.material.json"
     write_canonical(
         path,
         {
-            "schema_version": 1,
-            "albedo_texture": albedo_key,
-            "base_color": [1.0, 1.0, 1.0, 1.0],
-            "custom_params": [0.0, dirt, 0.0, 0.0],
-            "custom_shader": "engine://shaders/LayeredSurface.slang",
-            "custom_texture": f"{TEXTURES_KEY}/layer_noise",
-            "double_sided": True,
-            "metallic": 0.0,
-            "normal_texture": f"{model_key}/tex_{normal_index}_normal",
-            "orm_texture": f"{model_key}/orm_mat_{index}",
-            "roughness": 1.0,
+            "SchemaVersion": 1,
+            "AlbedoTexture": albedo_key,
+            "BaseColor": [1.0, 1.0, 1.0, 1.0],
+            "CustomParams": [0.0, dirt, 0.0, 0.0],
+            "CustomShader": "engine://shaders/LayeredSurface.slang",
+            "CustomTexture": f"{TEXTURES_KEY}/layer_noise",
+            "DoubleSided": True,
+            "Metallic": 0.0,
+            "NormalTexture": f"{model_key}/tex_{normal_index}_normal",
+            "OrmTexture": f"{model_key}/orm_mat_{index}",
+            "Roughness": 1.0,
             **relief,
         },
     )

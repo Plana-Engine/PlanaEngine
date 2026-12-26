@@ -35,14 +35,14 @@ constexpr f32 SameRotationDot = 0.999999f;
 
 // What of the capture metadata changes from frame to frame.
 constexpr std::array<std::string_view, 8> MomentKeys{
-    "scene",
-    "frame",
-    "sim_tick",
-    "sim_paused",
-    "time_sec",
-    "drawn_camera",
-    "camera",
-    "sequences",
+    "Scene",
+    "Frame",
+    "SimTick",
+    "SimPaused",
+    "TimeSec",
+    "DrawnCamera",
+    "Camera",
+    "Sequences",
 };
 
 }  // namespace
@@ -62,9 +62,9 @@ void RecordingMetadata::AddFrame(u32 Frame, bool Last) {
     LastFrame = TargetRuntime.BuildCaptureMetadata();
     const runtime::RuntimeStats& Stats = TargetRuntime.GetStats();
     core::Json Moment{
-        {"at_sec", AtSec},
-        {"frame_ms", Stats.LastFrameTimeMs},
-        {"tick_ms", Stats.LastTickTimeMs},
+        {"AtSec", AtSec},
+        {"FrameMs", Stats.LastFrameTimeMs},
+        {"TickMs", Stats.LastTickTimeMs},
     };
     for (const std::string_view Key : MomentKeys) {
         Moment[Key] = LastFrame[Key];
@@ -88,14 +88,14 @@ void RecordingMetadata::AddLog(f64 AtSec) {
             continue;
         }
         core::Json Line{
-            {"at_sec", AtSec},
-            {"level", std::string(core::Logger::LevelToString(Entry.Level))},
-            {"category", std::string(core::Logger::CategoryToString(Entry.Category))},
-            {"message", Entry.Message},
+            {"AtSec", AtSec},
+            {"Level", std::string(core::Logger::LevelToString(Entry.Level))},
+            {"Category", std::string(core::Logger::CategoryToString(Entry.Category))},
+            {"Message", Entry.Message},
         };
         if (!Entry.SystemName.empty()) {
-            Line["system"] = Entry.SystemName;
-            Line["tick"] = Entry.SimTick;
+            Line["System"] = Entry.SystemName;
+            Line["Tick"] = Entry.SimTick;
         }
         Log.PushBack(std::move(Line));
     }
@@ -125,10 +125,10 @@ void RecordingMetadata::AddEntities(core::Json& Moment) {
         }
         const auto* const Name = World.TryGet<world::NameComponent>(Entity);
         Moved.PushBack({
-            {"uuid", Id.ToString()},
-            {"name", Name != nullptr ? Name->Name : std::string()},
-            {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Transform.Position)},
-            {"rotation", core::FieldCodec<core::Quat>::ToJson(Transform.Rotation)},
+            {"Uuid", Id.ToString()},
+            {"Name", Name != nullptr ? Name->Name : std::string()},
+            {"Position", core::FieldCodec<core::WorldPosition64>::ToJson(Transform.Position)},
+            {"Rotation", core::FieldCodec<core::Quat>::ToJson(Transform.Rotation)},
         });
     });
     core::Json Gone = core::Json::MakeArray();
@@ -138,25 +138,25 @@ void RecordingMetadata::AddEntities(core::Json& Moment) {
         }
     }
     Places = std::move(Now);
-    Moment["entities"] = std::move(Moved);
+    Moment["Entities"] = std::move(Moved);
     if (!Gone.IsEmpty()) {
-        Moment["entities_gone"] = std::move(Gone);
+        Moment["EntitiesGone"] = std::move(Gone);
     }
     if (LeftOut > 0u) {
-        Moment["entities_left_out"] = LeftOut;
+        Moment["EntitiesLeftOut"] = LeftOut;
     }
 }
 
-// In game time, like time_sec of a moment; what ended before the recording began is left out.
+// In game time, like TimeSec of a moment; what ended before the recording began is left out.
 core::Json RecordingMetadata::DescribeInput() const {
-    const f64 StartSec = Moments[usize{0}]["time_sec"].AsF64().value_or(0.0);
+    const f64 StartSec = Moments[usize{0}]["TimeSec"].AsF64().value_or(0.0);
     core::Json Input = core::Json::MakeArray();
     for (const runtime::InputActionSpan& Span : TargetRuntime.DescribeRecordedPlay().Inputs) {
         if (Span.EndSec >= StartSec) {
             Input.PushBack({
-                {"action", std::string(Span.Action.GetText())},
-                {"start_time_sec", Span.StartSec},
-                {"end_time_sec", Span.EndSec},
+                {"Action", std::string(Span.Action.GetText())},
+                {"StartTimeSec", Span.StartSec},
+                {"EndTimeSec", Span.EndSec},
             });
         }
     }
@@ -165,48 +165,48 @@ core::Json RecordingMetadata::DescribeInput() const {
 
 core::Json RecordingMetadata::Build() {
     core::Json Recording{
-        {"frames_per_sec", FramesPerSec},
-        {"frames", Frames},
-        {"input", DescribeInput()},
-        {"moments", std::move(Moments)},
-        {"log", std::move(Log)},
-        {"log_lines_left_out", LogLinesLeftOut},
+        {"FramesPerSec", FramesPerSec},
+        {"Frames", Frames},
+        {"Input", DescribeInput()},
+        {"Moments", std::move(Moments)},
+        {"Log", std::move(Log)},
+        {"LogLinesLeftOut", LogLinesLeftOut},
     };
     if (core::Result<core::Json> Replay = TargetRuntime.BuildInputRecording(); Replay) {
-        Recording["replay"] = *std::move(Replay);
+        Recording["Replay"] = *std::move(Replay);
     } else {
-        Recording["no_replay"] = Replay.error().Message;
+        Recording["NoReplay"] = Replay.error().Message;
     }
     core::Json Metadata = std::move(LastFrame);
-    Metadata["recording"] = std::move(Recording);
+    Metadata["Recording"] = std::move(Recording);
     return Metadata;
 }
 
 core::Result<core::Json> SelectRecordedMoment(core::Json Metadata, f64 AtSec) {
-    const core::Json& Moments = Metadata["recording"]["moments"];
+    const core::Json& Moments = Metadata["Recording"]["Moments"];
     if (!Moments.IsArray() || Moments.IsEmpty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "at_sec is for recordings; this is a capture of one moment");
+        return core::Fail(core::ErrorCode::InvalidData, "AtSec is for recordings; this is a capture of one moment");
     }
     const auto Distance = [AtSec](const core::Json& Moment) {
-        return std::abs(Moment["at_sec"].AsF64().value_or(0.0) - AtSec);
+        return std::abs(Moment["AtSec"].AsF64().value_or(0.0) - AtSec);
     };
     const std::span<const core::Json> All = Moments.Elements();
     const usize Chosen = static_cast<usize>(std::ranges::min_element(All, std::ranges::less{}, Distance) - All.begin());
 
     std::set<std::string> Movers;
     for (const core::Json& Moment : All.subspan(1u)) {
-        for (const core::Json& Entity : Moment["entities"].Elements()) {
-            Movers.insert(Entity.StringOr("uuid"));
+        for (const core::Json& Entity : Moment["Entities"].Elements()) {
+            Movers.insert(Entity.StringOr("Uuid"));
         }
     }
     std::map<std::string, core::Json> Places;
     for (const core::Json& Moment : All.first(Chosen + 1u)) {
-        for (const core::Json& Entity : Moment["entities"].Elements()) {
-            if (const std::string Id = Entity.StringOr("uuid"); Movers.contains(Id)) {
+        for (const core::Json& Entity : Moment["Entities"].Elements()) {
+            if (const std::string Id = Entity.StringOr("Uuid"); Movers.contains(Id)) {
                 Places.insert_or_assign(Id, Entity);
             }
         }
-        for (const core::Json& Gone : Moment["entities_gone"].Elements()) {
+        for (const core::Json& Gone : Moment["EntitiesGone"].Elements()) {
             if (const std::string* const Id = Gone.AsString(); Id != nullptr) {
                 Places.erase(*Id);
             }
@@ -217,8 +217,8 @@ core::Result<core::Json> SelectRecordedMoment(core::Json Metadata, f64 AtSec) {
     for (auto& [Id, Entity] : Places) {
         Entities.PushBack(std::move(Entity));
     }
-    State["entities"] = std::move(Entities);
-    State.Erase("entities_gone");
+    State["Entities"] = std::move(Entities);
+    State.Erase("EntitiesGone");
     for (const auto& [Key, Value] : State.Members()) {
         Metadata[Key] = Value;
     }
@@ -226,15 +226,15 @@ core::Result<core::Json> SelectRecordedMoment(core::Json Metadata, f64 AtSec) {
 }
 
 void ShortenRecording(core::Json& Metadata) {
-    core::Json* const Recording = Metadata.Find("recording");
+    core::Json* const Recording = Metadata.Find("Recording");
     if (Recording == nullptr) {
         return;
     }
-    (*Recording)["moments"] = (*Recording)["moments"].Size();
-    if (core::Json* const Replay = Recording->Find("replay"); Replay != nullptr) {
+    (*Recording)["Moments"] = (*Recording)["Moments"].Size();
+    if (core::Json* const Replay = Recording->Find("Replay"); Replay != nullptr) {
         *Replay = {
-            {"tick_count", (*Replay)["tick_count"]},
-            {"unrepeated_changes", (*Replay)["unrepeated_changes"]},
+            {"TickCount", (*Replay)["TickCount"]},
+            {"UnrepeatedChanges", (*Replay)["UnrepeatedChanges"]},
         };
     }
 }

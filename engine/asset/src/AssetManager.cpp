@@ -817,23 +817,23 @@ u32 AssetManager::GetPendingAsyncCount() const noexcept {
 
 core::Json AssetManager::Inspect() const {
     if (!Impl) {
-        return core::Json{{"subsystem", "plana::asset::AssetManager"}, {"initialized", false}};
+        return core::Json{{"Subsystem", "plana::asset::AssetManager"}, {"Initialized", false}};
     }
 
     std::shared_lock Lock(Impl->TableMutex);
     return core::Json{
-        {"subsystem", "plana::asset::AssetManager"},
-        {"initialized", Impl->Initialized.load(std::memory_order_acquire)},
-        {"manifest_routes", Impl->LogicalToCookedPath.size()},
-        {"model_prefabs", Impl->CookedModels.size()},
-        {"alive_meshes", Impl->Meshes.CountAlive()},
-        {"alive_textures", Impl->Textures.CountAlive()},
-        {"alive_materials", Impl->Materials.CountAlive()},
-        {"alive_skeletons", Impl->Skeletons.CountAlive()},
-        {"alive_animations", Impl->Animations.CountAlive()},
-        {"pending_async_loads", Impl->PendingAsyncLoads.load(std::memory_order_relaxed)},
-        {"completed_async_loads", Impl->CompletedAsyncLoads.load(std::memory_order_relaxed)},
-        {"failed_loads", Impl->FailedLoads.load(std::memory_order_relaxed)},
+        {"Subsystem", "plana::asset::AssetManager"},
+        {"Initialized", Impl->Initialized.load(std::memory_order_acquire)},
+        {"ManifestRoutes", Impl->LogicalToCookedPath.size()},
+        {"ModelPrefabs", Impl->CookedModels.size()},
+        {"AliveMeshes", Impl->Meshes.CountAlive()},
+        {"AliveTextures", Impl->Textures.CountAlive()},
+        {"AliveMaterials", Impl->Materials.CountAlive()},
+        {"AliveSkeletons", Impl->Skeletons.CountAlive()},
+        {"AliveAnimations", Impl->Animations.CountAlive()},
+        {"PendingAsyncLoads", Impl->PendingAsyncLoads.load(std::memory_order_relaxed)},
+        {"CompletedAsyncLoads", Impl->CompletedAsyncLoads.load(std::memory_order_relaxed)},
+        {"FailedLoads", Impl->FailedLoads.load(std::memory_order_relaxed)},
     };
 }
 

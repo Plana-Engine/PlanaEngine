@@ -1,16 +1,16 @@
 {
-  "schema_version": 1,
-  "locomotion_blend_space_2d": [
+  "SchemaVersion": 1,
+  "LocomotionBlendSpace2d": [
     {
-      "clip": "game://models/avatar_mora/avatar_mora.vrm/anim_Presence",
-      "velocity": [0.0, 0.0]
+      "Clip": "game://models/avatar_mora/avatar_mora.vrm/anim_Presence",
+      "Velocity": [0.0, 0.0]
     }
   ],
-  "states": {
+  "States": {
     "Greeting": {
-      "clip": "game://models/avatar_mora/avatar_mora.vrm/anim_Greeting",
-      "enter_half_life_sec": 0.12,
-      "looping": false
+      "Clip": "game://models/avatar_mora/avatar_mora.vrm/anim_Greeting",
+      "EnterHalfLifeSec": 0.12,
+      "Looping": false
     }
   }
 }

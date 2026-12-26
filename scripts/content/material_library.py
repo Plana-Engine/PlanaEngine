@@ -17,7 +17,7 @@ build cooks them. The rest writes a showroom, all of it gitignored (AGENTS.md ru
 
 content/shaders/LayeredSurface.slang makes the variants; content/shaders/CeramicTile.slang needs no scan at all.
 The scans come from Poly Haven, which publishes under CC0 1.0. `tile_m` is the size of one repeat in meters: a surface W
-meters wide takes a MaterialOverride uv_scale of W / tile_m.
+meters wide takes a MaterialOverride UvScale of W / tile_m.
 """
 
 import argparse
@@ -203,24 +203,24 @@ def write_maps_glb(path, images):
 def material_of(base, variant, library_key):
     kind = base.kind if variant.kind is None else variant.kind
     material = {
-        "schema_version": 1,
-        "base_color": [*variant.color, 1.0],
-        "roughness": 1.0,
-        "custom_params": [variant.wet, variant.dirt, variant.wear, float(kind)],
+        "SchemaVersion": 1,
+        "BaseColor": [*variant.color, 1.0],
+        "Roughness": 1.0,
+        "CustomParams": [variant.wet, variant.dirt, variant.wear, float(kind)],
     }
     if base.scan is None:
         return material | {
-            "custom_shader": "engine://shaders/CeramicTile.slang",
-            "custom_params": [variant.wet, variant.dirt, variant.wear, 0.0],
+            "CustomShader": "engine://shaders/CeramicTile.slang",
+            "CustomParams": [variant.wet, variant.dirt, variant.wear, 0.0],
         }
     maps = f"{library_key}/{base.name}/maps.glb"
     return material | {
-        "custom_shader": "engine://shaders/LayeredSurface.slang",
-        "metallic": 1.0,
-        "albedo_texture": f"{maps}/tex_0_albedo",
-        "normal_texture": f"{maps}/tex_1_normal",
-        "orm_texture": f"{maps}/orm_mat_0",
-        "custom_texture": f"{library_key}/layer_noise.png",
+        "CustomShader": "engine://shaders/LayeredSurface.slang",
+        "Metallic": 1.0,
+        "AlbedoTexture": f"{maps}/tex_0_albedo",
+        "NormalTexture": f"{maps}/tex_1_normal",
+        "OrmTexture": f"{maps}/orm_mat_0",
+        "CustomTexture": f"{library_key}/layer_noise.png",
     }
 
 
@@ -283,7 +283,7 @@ BALL_UV_M = 1.9  # meters of surface under one UV unit of the shader ball at sca
 
 
 def entity(name, **components):
-    return {"name": name, "components": components}
+    return {"Name": name, "Components": components}
 
 
 def sample(base, variant, x):
@@ -292,18 +292,18 @@ def sample(base, variant, x):
     width, height = PANEL_M
 
     def material(u_m, v_m):
-        return {"material_asset_path": key, "uv_scale": [round(u_m / base.tile_m, 4), round(v_m / base.tile_m, 4)]}
+        return {"MaterialAssetPath": key, "UvScale": [round(u_m / base.tile_m, 4), round(v_m / base.tile_m, 4)]}
 
     label = f"{base.name}_{variant.name}"
-    box = {"mesh_asset_path": "engine://primitives/box"}
+    box = {"MeshAssetPath": "engine://primitives/box"}
     ball_m = BALL_UV_M * BALL_SCALE
     return [
         entity(f"Wall_{label}", Mesh=box, MaterialOverride=material(width, height),
-               Transform={"position": [x, height * 0.5, 0.05], "scale": [width, height, 0.1]}),
+               Transform={"Position": [x, height * 0.5, 0.05], "Scale": [width, height, 0.1]}),
         entity(f"Floor_{label}", Mesh=box, MaterialOverride=material(width, SLAB_DEPTH_M),
-               Transform={"position": [x, 0.0, -0.5 * SLAB_DEPTH_M], "scale": [width, 0.06, SLAB_DEPTH_M]}),
-        entity(f"Ball_{label}", Mesh={"mesh_asset_path": BALL_KEY}, MaterialOverride=material(ball_m, ball_m),
-               Transform={"position": [x, 0.03, -0.62], "scale": [BALL_SCALE] * 3}),
+               Transform={"Position": [x, 0.0, -0.5 * SLAB_DEPTH_M], "Scale": [width, 0.06, SLAB_DEPTH_M]}),
+        entity(f"Ball_{label}", Mesh={"MeshAssetPath": BALL_KEY}, MaterialOverride=material(ball_m, ball_m),
+               Transform={"Position": [x, 0.03, -0.62], "Scale": [BALL_SCALE] * 3}),
     ]  # fmt: skip
 
 
@@ -315,15 +315,15 @@ def shot(name, position, target, ev100, is_active, fov_y_deg):
     offset = [t - p for t, p in zip(target, position, strict=True)]
     camera = entity(
         f"Shot_{name}",
-        Camera={} if is_active else {"is_active": False},
-        DepthOfField={"aperture_f_stop": 64.0, "focus_distance_m": round(math.hypot(*offset), 4)},
-        Exposure={"ev100": ev100},
-        PostProcess={"ao_enabled": True, "bloom_enabled": True, "bloom_intensity_scale": 0.03},
-        Projection={"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
-        Transform={"position": position, "rotation": look_rotation(position, target)},
+        Camera={} if is_active else {"IsActive": False},
+        DepthOfField={"ApertureFStop": 64.0, "FocusDistanceM": round(math.hypot(*offset), 4)},
+        Exposure={"Ev100": ev100},
+        PostProcess={"Ao.Enabled": True, "Bloom.Enabled": True, "Bloom.IntensityScale": 0.03},
+        Projection={"FarPlaneM": 300.0, "FovYDeg": fov_y_deg, "NearPlaneM": 0.05},
+        Transform={"Position": position, "Rotation": look_rotation(position, target)},
     )
     if is_active:
-        camera["components"]["FreeFlyCamera"] = {}
+        camera["Components"]["FreeFlyCamera"] = {}
     return camera
 
 
@@ -331,31 +331,31 @@ def day_lights():
     # The sun stands where the panorama shows it, as in fetch_material_samples.py.
     return [entity(
         "SunAndSky",
-        DirectionalLight={"color": [1.0, 0.96, 0.9], "contact_shadow_length_m": 0.15, "illuminance_lux": 94000.0,
-                          "shadow_max_distance_m": 30.0, "shadow_normal_bias_m": 0.012},
-        Environment={"sky_luminance_nits": 15000.0,
-                     "sky_texture_path": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
-                     "sky_yaw_deg": 79.5},
-        Transform={"rotation": [-45.44, -136.52, 0.0]},
+        DirectionalLight={"Color": [1.0, 0.96, 0.9], "ContactShadowLengthM": 0.15, "IlluminanceLux": 94000.0,
+                          "ShadowMaxDistanceM": 30.0, "ShadowNormalBiasM": 0.012},
+        Environment={"SkyLuminanceNits": 15000.0,
+                     "SkyTexturePath": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
+                     "SkyYawDeg": 79.5},
+        Transform={"Rotation": [-45.44, -136.52, 0.0]},
     )]  # fmt: skip
 
 
 def night_lights():
     lights = [entity(
         "MoonAndSky",
-        DirectionalLight={"color": [0.62, 0.72, 1.0], "illuminance_lux": 6.0, "shadow_max_distance_m": 30.0},
-        Environment={"ground_color": [0.05, 0.05, 0.06], "sky_horizon_color": [0.08, 0.1, 0.2],
-                     "sky_luminance_nits": 0.6, "sky_zenith_color": [0.02, 0.04, 0.12]},
-        Transform={"rotation": [-37.0, -150.0, 0.0]},
+        DirectionalLight={"Color": [0.62, 0.72, 1.0], "IlluminanceLux": 6.0, "ShadowMaxDistanceM": 30.0},
+        Environment={"GroundColor": [0.05, 0.05, 0.06], "SkyHorizonColor": [0.08, 0.1, 0.2],
+                     "SkyLuminanceNits": 0.6, "SkyZenithColor": [0.02, 0.04, 0.12]},
+        Transform={"Rotation": [-37.0, -150.0, 0.0]},
     )]  # fmt: skip
     for index, base in enumerate(LIBRARY_BASES):
         position = [station_x(index) + 2.6, 2.7, -2.4]
         lights.append(entity(
             f"StreetLamp_{base.name}",
-            SpotLight={"cast_shadows": True, "color": [1.0, 0.78, 0.52], "inner_cone_deg": 40.0,
-                       "intensity_lm": 9000.0, "outer_cone_deg": 65.0, "volumetric_scale": 0.0},
-            Transform={"position": position,
-                       "rotation": look_rotation(position, [station_x(index) - 0.6, 0.5, -0.2])},
+            SpotLight={"CastShadows": True, "Color": [1.0, 0.78, 0.52], "InnerConeDeg": 40.0,
+                       "IntensityLm": 9000.0, "OuterConeDeg": 65.0, "VolumetricScale": 0.0},
+            Transform={"Position": position,
+                       "Rotation": look_rotation(position, [station_x(index) - 0.6, 0.5, -0.2])},
         ))  # fmt: skip
     return lights
 
@@ -363,8 +363,8 @@ def night_lights():
 def indoor_lights():
     lights = [entity(
         "Room",
-        Environment={"ground_color": [0.25, 0.22, 0.19], "sky_horizon_color": [0.62, 0.6, 0.56],
-                     "sky_luminance_nits": 25.0, "sky_zenith_color": [0.5, 0.5, 0.5]},
+        Environment={"GroundColor": [0.25, 0.22, 0.19], "SkyHorizonColor": [0.62, 0.6, 0.56],
+                     "SkyLuminanceNits": 25.0, "SkyZenithColor": [0.5, 0.5, 0.5]},
         Transform={},
     )]  # fmt: skip
     for index, base in enumerate(LIBRARY_BASES):
@@ -372,9 +372,9 @@ def indoor_lights():
         position = [station_x(index), 2.9, -0.75]
         lights.append(entity(
             f"CeilingLamp_{base.name}",
-            SpotLight={"cast_shadows": True, "color": [1.0, 0.95, 0.88], "inner_cone_deg": 55.0,
-                       "intensity_lm": 9000.0, "outer_cone_deg": 78.0, "volumetric_scale": 0.0},
-            Transform={"position": position, "rotation": [-90.0, 0.0, 0.0]},
+            SpotLight={"CastShadows": True, "Color": [1.0, 0.95, 0.88], "InnerConeDeg": 55.0,
+                       "IntensityLm": 9000.0, "OuterConeDeg": 78.0, "VolumetricScale": 0.0},
+            Transform={"Position": position, "Rotation": [-90.0, 0.0, 0.0]},
         ))  # fmt: skip
     return lights
 
@@ -388,9 +388,9 @@ def write_scene(name, ev100, lights):
         entities.append(shot(f"{base.name}_near", near, [near[0], 0.55, -0.1], ev100, False, 30.0))
     entities += lights
     entities.append(entity(
-        "Ground", Mesh={"mesh_asset_path": "engine://primitives/box"},
-        MaterialOverride={"tint_color": [0.16, 0.16, 0.16, 1.0]},
-        Transform={"position": [station_x(len(LIBRARY_BASES) // 2), -0.06, 0.0], "scale": [300.0, 0.1, 60.0]},
+        "Ground", Mesh={"MeshAssetPath": "engine://primitives/box"},
+        MaterialOverride={"TintColor": [0.16, 0.16, 0.16, 1.0]},
+        Transform={"Position": [station_x(len(LIBRARY_BASES) // 2), -0.06, 0.0], "Scale": [300.0, 0.1, 60.0]},
     ))  # fmt: skip
     for index, base in enumerate(LIBRARY_BASES):
         for column, variant in enumerate(base.variants):
@@ -399,7 +399,7 @@ def write_scene(name, ev100, lights):
             entities += sample(base, variant, round(x, 4))
     SCENES.mkdir(parents=True, exist_ok=True)
     write_canonical(SCENES / f"lookdev_{name}.scene.json", {
-        "schema_version": 5, "scene_name": f"material_library_{name}", "entities": entities})  # fmt: skip
+        "SchemaVersion": 5, "SceneName": f"material_library_{name}", "Entities": entities})  # fmt: skip
 
 
 def main():
@@ -422,7 +422,7 @@ def main():
         for base, variants in chosen:
             for variant in variants:
                 key = f"game://{GAME_LIBRARY}/{base.name}/{variant.name}.material.json"
-                print(f"{key}  (uv_scale = meters / {base.tile_m})")
+                print(f"{key}  (UvScale = meters / {base.tile_m})")
         return
 
     cooker = args.cooker or default_cooker()

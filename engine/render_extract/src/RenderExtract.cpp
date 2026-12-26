@@ -132,7 +132,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     }
     const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
     PLANA_LOG_ERROR(
-        "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
+        "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its SkeletonAssetPath) "
         "to pose it; it is not drawn until then",
         (Name != nullptr) ? Name->Name : std::string{},
         MeshAssetPath
@@ -313,7 +313,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
         if (Context.ReportedLightSources.insert(Light.Pack64()).second) {
             const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Light);
             PLANA_LOG_ERROR(
-                "Light '{}' ignores its source_mesh: {}",
+                "Light '{}' ignores its SourceMesh: {}",
                 (Name != nullptr) ? Name->Name : std::string{},
                 Emission.error().Message
             );

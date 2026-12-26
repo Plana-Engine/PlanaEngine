@@ -247,7 +247,7 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
     CHECK(Parse({"--frames", "abc"}).Code == plana::core::ErrorCode::InvalidData);
 }
 
-TEST_CASE("The tick-rate option replaces the game's fixed_tick_hz", "[launch][tick_rate]") {
+TEST_CASE("The tick-rate option replaces the game's FixedTickHz", "[launch][tick_rate]") {
     const plana::runtime::GameProjectConfig Game{.FixedTickHz = 60u};
     const ParseOutcome Plain = Parse({});
     REQUIRE(Plain.Ok);

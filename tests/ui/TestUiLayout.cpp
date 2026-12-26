@@ -120,11 +120,11 @@ TEST_CASE("UiLength reads and writes auto, pixels and percentages as strings onl
 TEST_CASE("Node JSON keys come from the C++ names and lengths patch as UiLength strings", "[ui]") {
     ui::NodeComponent Node{};
     core::Json Patch = core::Json::MakeObject();
-    Patch["width"] = std::string("25%");
-    Patch["padding_left"] = std::string("8px");
-    Patch["border_top_pixels"] = 2.0;
-    Patch["flex_direction"] = std::string("Column");
-    Patch["flex_grow_factor"] = 1.0;
+    Patch["Width"] = std::string("25%");
+    Patch["Padding.Left"] = std::string("8px");
+    Patch["Border.TopPixels"] = 2.0;
+    Patch["FlexDirection"] = std::string("Column");
+    Patch["FlexGrowFactor"] = 1.0;
     REQUIRE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Patch, core::FieldFilter::All));
     CHECK(Node.Width == ui::UiLength::Percent(25.0f));
     CHECK(Node.Padding.Left == ui::UiLength::Px(8.0f));
@@ -133,7 +133,7 @@ TEST_CASE("Node JSON keys come from the C++ names and lengths patch as UiLength 
     CHECK(Node.FlexGrowFactor == 1.0f);
 
     core::Json Negative = core::Json::MakeObject();
-    Negative["flex_grow_factor"] = -1.0;
+    Negative["FlexGrowFactor"] = -1.0;
     CHECK_FALSE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Negative, core::FieldFilter::All));
 }
 
@@ -347,13 +347,13 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     const world::EntityId Panel = Test.Spawn(Side, Root);
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels.y == Approx(100.0f));
-    CHECK(Test.Ui.Inspect()["layout_nodes"] == 4u);
+    CHECK(Test.Ui.Inspect()["LayoutNodes"] == 4u);
 
     REQUIRE(Entities.IsAlive(First));
     Entities.Despawn(First);
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels.y == Approx(0.0f));
-    CHECK(Test.Ui.Inspect()["layout_nodes"] == 3u);
+    CHECK(Test.Ui.Inspect()["LayoutNodes"] == 3u);
 
     Entities.AddOrReplace<world::ChildOfComponent>(Second, world::ChildOfComponent{.Parent = Entities.MakeRef(Panel)});
     Test.Update(1920, 1080);
@@ -366,7 +366,7 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     REQUIRE(Entities.IsAlive(Root));
     Entities.Despawn(Root);
     Test.Update(1920, 1080);
-    CHECK(Test.Ui.Inspect()["layout_nodes"] == 1u);
+    CHECK(Test.Ui.Inspect()["LayoutNodes"] == 1u);
 }
 
 TEST_CASE("UI components need a Node", "[ui]") {
@@ -414,9 +414,9 @@ TEST_CASE("The UI clock advances every frame and Inspect reports the UI", "[ui]"
     CHECK(Time->Frame == 2u);
     CHECK(Time->ElapsedSec == Approx(2.0 / 60.0));
     const core::Json Report = Test.Ui.Inspect();
-    CHECK(Report["frame"] == 2u);
-    CHECK(test::ValueOf(Report["scale_factor"].AsF64()) == Approx(1.0));
-    CHECK(Report["systems"].IsObject());
+    CHECK(Report["Frame"] == 2u);
+    CHECK(test::ValueOf(Report["ScaleFactor"].AsF64()) == Approx(1.0));
+    CHECK(Report["Systems"].IsObject());
 }
 
 TEST_CASE("A runtime without graphics lays out its screens and takes their input", "[ui][runtime]") {
@@ -427,13 +427,13 @@ TEST_CASE("A runtime without graphics lays out its screens and takes their input
     ui::UiWorld* const Ui = Engine.TryGetUi();
     REQUIRE(Ui != nullptr);
     const core::Result<core::Json> Screen = core::Json::Parse(
-        R"({"schema_version": 5, "screen": "headless_box", "entities": [
-            {"name": "Box", "components": {"Node": {"width": "200px", "height": "100px"}}}]})"
+        R"({"SchemaVersion": 5, "Screen": "headless_box", "Entities": [
+            {"Name": "Box", "Components": {"Node": {"Width": "200px", "Height": "100px"}}}]})"
     );
     REQUIRE(Screen);
     REQUIRE(Ui->LoadScreen("engine://ui/headless_box.ui.json", *Screen));
     REQUIRE(Engine.StepFrame());
     CHECK(test::ValueOf(Ui->FindNodeRect("Box")).SizePixels.x > 0.0f);
-    CHECK(Engine.Inspect().Contains("ui"));
+    CHECK(Engine.Inspect().Contains("Ui"));
     Engine.Shutdown();
 }

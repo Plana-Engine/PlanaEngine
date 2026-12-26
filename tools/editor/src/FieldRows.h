@@ -244,7 +244,7 @@ struct NameAndUnit {
     std::string Name;
     std::string Unit;
 };
-[[nodiscard]] NameAndUnit SplitUnit(std::string_view CppName);
+[[nodiscard]] NameAndUnit SplitUnit(std::string_view FieldName);
 
 // The shortest text that reads back as the same f32 (0.05, not 0.0500000007).
 [[nodiscard]] std::string ShowNumber(f32 Value);

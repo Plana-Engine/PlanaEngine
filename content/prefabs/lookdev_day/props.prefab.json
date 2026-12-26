@@ -1,41 +1,41 @@
 {
-  "schema_version": 5,
-  "scene_name": "props",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "props",
+  "Entities": [
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "Floor",
-      "components": {
+      "Name": "Floor",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "MaterialOverride": {
-          "tint_color": [0.18, 0.18, 0.18, 1.0]
+          "TintColor": [0.18, 0.18, 0.18, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         },
         "Transform": {
-          "scale": [24.0, 1.0, 24.0]
+          "Scale": [24.0, 1.0, 24.0]
         }
       }
     },
     {
-      "name": "LookDevKit",
-      "components": {
+      "Name": "LookDevKit",
+      "Components": {
         "ChildOf": {
-          "parent": "Props"
+          "Parent": "Props"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/lookdev_kit/lookdev_kit.gltf"
+          "MeshAssetPath": "engine://models/lookdev_kit/lookdev_kit.gltf"
         },
         "Transform": {
-          "position": [-0.62, 0.0, -0.1]
+          "Position": [-0.62, 0.0, -0.1]
         }
       }
     }

@@ -40,8 +40,8 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     plana::render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const plana::core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
-    REQUIRE(GraphJson.Contains("scheduled_passes"));
-    REQUIRE(GraphJson["scheduled_passes"].Size() >= 9u);
+    REQUIRE(GraphJson.Contains("ScheduledPasses"));
+    REQUIRE(GraphJson["ScheduledPasses"].Size() >= 9u);
 
     const auto& LastStats = TargetRenderer->GetLastFrameStats();
     REQUIRE(LastStats.ShadowCascadesRendered == 4u);
@@ -64,10 +64,10 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     REQUIRE(Engine.PatchTuning(
         "render",
         plana::core::Json{
-            {"tone_mapper", "Aces"},
-            {"anti_aliasing", "None"},
-            {"auto_exposure_enabled", false},
-            {"visualization_mode", "Lit"},
+            {"ToneMapper", "Aces"},
+            {"AntiAliasing", "None"},
+            {"AutoExposureEnabled", false},
+            {"VisualizationMode", "Lit"},
         }
     ));
     plana::render::ImageRgba8 ImageNone{};
@@ -76,14 +76,14 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     const double MeanNone = ComputeMeanRgb(ImageNone, OpaqueNone);
     REQUIRE(OpaqueNone);
 
-    REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"anti_aliasing", "Fxaa"}}));
+    REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"AntiAliasing", "Fxaa"}}));
     plana::render::ImageRgba8 ImageFxaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageFxaa, true));
     bool OpaqueFxaa = false;
     const double MeanFxaa = ComputeMeanRgb(ImageFxaa, OpaqueFxaa);
     REQUIRE(OpaqueFxaa);
 
-    REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"anti_aliasing", "Taa"}}));
+    REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"AntiAliasing", "Taa"}}));
     REQUIRE(Engine.StepFrames(3) == 3);
     plana::render::ImageRgba8 ImageTaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageTaa, true));
@@ -97,8 +97,8 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     REQUIRE(Engine.PatchTuning(
         "render",
         plana::core::Json{
-            {"tone_mapper", "Agx"},
-            {"visualization_mode", "WorldNormal"},
+            {"ToneMapper", "Agx"},
+            {"VisualizationMode", "WorldNormal"},
         }
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
@@ -106,22 +106,22 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     REQUIRE(Engine.PatchTuning(
         "render",
         plana::core::Json{
-            {"tone_mapper", "Neutral"},
-            {"anti_aliasing", "None"},
-            {"auto_exposure_enabled", true},
-            {"visualization_mode", "Lit"},
+            {"ToneMapper", "Neutral"},
+            {"AntiAliasing", "None"},
+            {"AutoExposureEnabled", true},
+            {"VisualizationMode", "Lit"},
         }
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
-    REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"AutoExposureEnabled", false}}));
     plana::render::ImageRgba8 ImageNeutral{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNeutral, true));
     bool OpaqueNeutral = false;
     const double MeanNeutral = ComputeMeanRgb(ImageNeutral, OpaqueNeutral);
     REQUIRE(OpaqueNeutral);
     for (const char* Mapper : {"Aces", "Agx", "AgxPunchy", "Gt", "Gt7", "TonyMcMapface"}) {
-        REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"tone_mapper", Mapper}}));
+        REQUIRE(Engine.PatchTuning("render", plana::core::Json{{"ToneMapper", Mapper}}));
         plana::render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         bool Opaque = false;
@@ -130,7 +130,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         REQUIRE(Opaque);
         REQUIRE(std::abs(Mean - MeanNeutral) < 40.0);
         if (std::string_view{Mapper} == "TonyMcMapface") {
-            REQUIRE(TargetRenderer->Inspect()["exposure"]["tony_lut_loaded"] == true);
+            REQUIRE(TargetRenderer->Inspect()["Exposure"]["TonyLutLoaded"] == true);
             REQUIRE(Image.Pixels != ImageNeutral.Pixels);
         }
     }

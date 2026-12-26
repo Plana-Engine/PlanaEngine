@@ -212,7 +212,7 @@ std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
     if (!Report) {
         return core::Fail(std::move(Report).error().WithContext("plana_cooker's report is not JSON"));
     }
-    for (const core::Json& Warning : std::as_const(*Report)["warnings"].Elements()) {
+    for (const core::Json& Warning : std::as_const(*Report)["Warnings"].Elements()) {
         PLANA_LOG_WARN("Cooking '{}': {}", Key, Warning.AsString() != nullptr ? *Warning.AsString() : std::string());
     }
     return Report;

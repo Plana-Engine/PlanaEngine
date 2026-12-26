@@ -1,73 +1,73 @@
 {
-  "schema_version": 5,
-  "screen": "editor_help_topic",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_help_topic",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "flex_direction": "Row",
-          "flex_shrink_factor": 0,
-          "height": "26px"
+          "FlexDirection": "Row",
+          "FlexShrinkFactor": 0,
+          "Height": "26px"
         },
         "Panel": {
-          "style": "row"
+          "Style": "row"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.style",
-              "to": "Panel.style"
+              "From": "item.Style",
+              "To": "Panel.Style"
             }
           ]
         }
       }
     },
     {
-      "name": "button",
-      "components": {
+      "Name": "button",
+      "Components": {
         "Button": {
-          "style": "editor_item"
+          "Style": "editor_item"
         },
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "align_items": "Center",
-          "flex_grow_factor": 1,
-          "flex_shrink_factor": 1,
-          "justify_content": "FlexStart",
-          "overflow_x": "Clip",
-          "padding_left": "8px"
+          "AlignItems": "Center",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "JustifyContent": "FlexStart",
+          "OverflowX": "Clip",
+          "Padding.Left": "8px"
         },
         "Panel": {
-          "style": "row"
+          "Style": "row"
         },
         "UiAction": {
-          "name": "editor.help_topic"
+          "Name": "editor.help_topic"
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "ChildOf": {
-          "parent": "button"
+          "Parent": "button"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.text"
+          "Key": "editor.text"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.label",
-              "to": "Text.args.text"
+              "From": "item.Label",
+              "To": "Text.Args.text"
             }
           ]
         }

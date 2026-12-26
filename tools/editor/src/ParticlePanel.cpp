@@ -18,9 +18,9 @@ using core::Json;
 // A wider range than this cannot be set finely with a slider that spans it.
 constexpr f64 WidestSliderRange = 1000.0;
 constexpr f32 IdleDragFraction = 0.5f;
-constexpr std::string_view LifeKeys = "over_life";
-constexpr std::string_view ColorKeys = "gradient";
-constexpr std::string_view RandomEnds = "random";
+constexpr std::string_view LifeKeys = "OverLife";
+constexpr std::string_view ColorKeys = "Gradient";
+constexpr std::string_view RandomEnds = "Random";
 
 [[nodiscard]] bool IsColor(const core::FieldDescriptor& Field) {
     return core::HasFieldFlag(Field.Flags, core::FieldFlags::LinearColor);
@@ -124,7 +124,7 @@ constexpr std::string_view RandomEnds = "random";
     for (const std::string& Name : Place.Section | std::views::reverse) {
         Patch = Wrap(Name, std::move(Patch));
     }
-    return Wrap("emitters", Wrap(Place.Emitter, std::move(Patch)));
+    return Wrap("Emitters", Wrap(Place.Emitter, std::move(Patch)));
 }
 
 [[nodiscard]] const core::FieldDescriptor& DescribeEnds() {
@@ -145,7 +145,7 @@ constexpr std::string_view RandomEnds = "random";
 
 ParticlePanel::Section ParticlePanel::ReadSection(const Json& Schema, const std::vector<std::string>& Textures) {
     Section Read;
-    for (const Json& Renderer : Schema["renderers"].Elements()) {
+    for (const Json& Renderer : Schema["Renderers"].Elements()) {
         Read.Renderers.push_back(Renderer.IsString() ? *Renderer.AsString() : std::string());
     }
     for (const auto& [Key, Property] : Schema["properties"].Members()) {
@@ -154,8 +154,7 @@ ParticlePanel::Section ParticlePanel::ReadSection(const Json& Schema, const std:
         Value Entry{
             .Field =
                 core::FieldDescriptor{
-                    .JsonKey = Key,
-                    .CppName = Key,
+                    .Name = Key,
                     .Description = Property.StringOr("description"),
                     .Kind = ReadKind(Alone),
                     .Flags =
@@ -175,7 +174,7 @@ ParticlePanel::Section ParticlePanel::ReadSection(const Json& Schema, const std:
         for (const Json& Option : Alone["enum"].Elements()) {
             Entry.Field.EnumOptions.push_back(core::EnumEntry{.Name = Option.IsString() ? *Option.AsString() : ""});
         }
-        if (Key == "texture" || Key == "alpha_mask" || Key == "emission_texture") {
+        if (Key == "Texture" || Key == "AlphaMask" || Key == "EmissionTexture") {
             Entry.Field.Kind = core::FieldKind::Enum;
             for (const std::string& Texture : Textures) {
                 Entry.Field.EnumOptions.push_back(core::EnumEntry{.Name = Texture});
@@ -190,17 +189,16 @@ void ParticlePanel::Open(const Json& Schema, std::vector<std::string> Textures) 
     Textures.insert(Textures.begin(), std::string());
     Sections.clear();
     Drag.reset();
-    for (const std::string_view Alone : {"emitter", "spawn"}) {
+    for (const std::string_view Alone : {"Emitter", "Spawn"}) {
         Sections.emplace(Alone, ReadSection(Schema[Alone], Textures));
     }
-    for (const std::string_view List : {"init", "update", "render", "render_options"}) {
+    for (const std::string_view List : {"Init", "Update", "Render", "RenderOptions"}) {
         for (const auto& [Name, Described] : Schema[List].Members()) {
             Section Read = ReadSection(Described, Textures);
-            if (List == "render") {
+            if (List == "Render") {
                 Value Type{
                     .Field = core::FieldDescriptor{
-                        .JsonKey = "type",
-                        .CppName = "type",
+                        .Name = "Type",
                         .Description = "What each particle is drawn as",
                         .Kind = core::FieldKind::Enum,
                     },
@@ -232,7 +230,7 @@ void ParticlePanel::AddSectionRows(
     }
     for (const Value& Entry : Found->second.Values) {
         const core::FieldDescriptor& Field = Entry.Field;
-        const Json* const Set = Values.Find(Field.JsonKey);
+        const Json* const Set = Values.Find(Field.Name);
         const Json& Written = Set != nullptr ? *Set : Entry.Default;
         FieldRowSource Source{
             .OwnerKind = FieldOwnerKind::Particle,
@@ -259,7 +257,7 @@ void ParticlePanel::AddSectionRows(
                     EditorFieldItem Shown =
                         FieldRows{}.AddValue(FieldRowSource{.Field = &DescribeEnds(), .Current = Ends});
                     Shown.Template = FieldRowFile("spread");
-                    Shown.Label = Field.JsonKey;
+                    Shown.Label = Field.Name;
                     Shown.Tip = std::format("{} (random between the two)", Field.Description);
                     Shown.Fraction = IdleDragFraction;
                     Rows.Items.push_back(std::move(Shown));
@@ -270,7 +268,7 @@ void ParticlePanel::AddSectionRows(
                     FieldRowSource Part = Source;
                     Part.Particle->Part = End;
                     EditorFieldItem Shown = FieldRows{}.AddValue(FieldRowSource{.Field = &Field, .Current = Ends[End]});
-                    Shown.Label = std::format("{} {}", Field.JsonKey, End == 0u ? "from" : "to");
+                    Shown.Label = std::format("{} {}", Field.Name, End == 0u ? "from" : "to");
                     Rows.Items.push_back(std::move(Shown));
                     Rows.Sources.push_back(std::move(Part));
                 }
@@ -280,7 +278,7 @@ void ParticlePanel::AddSectionRows(
                 Rows.Items.push_back(
                     EditorFieldItem{
                         .Template = FieldRowFile("life_keys"),
-                        .Label = Field.JsonKey,
+                        .Label = Field.Name,
                         .Tip = std::format("{} (over the particle's life; click to edit)", Field.Description),
                     }
                 );
@@ -297,13 +295,13 @@ void ParticlePanel::AddModuleRows(
     const FieldSections& Shown,
     FieldRows& Rows
 ) const {
-    const bool Options = List == "render_options";
+    const bool Options = List == "RenderOptions";
     for (const auto& [Name, Module] : Values.Members()) {
         const std::string Key = std::format("{}/{}", List, Name);
         if (!Sections.contains(Key)) {
             continue;
         }
-        const ParticleValuePlace Place{.Emitter = Emitter, .Section = {Options ? "render" : std::string(List), Name}};
+        const ParticleValuePlace Place{.Emitter = Emitter, .Section = {Options ? "Render" : std::string(List), Name}};
         const bool Open = Rows.AddGroup(std::format("{}/{}", Emitter, Key), Name, Shown);
         Rows.Items.back().Checked = true;
         Rows.Sources.back().OwnerKind = FieldOwnerKind::Particle;
@@ -320,35 +318,35 @@ void ParticlePanel::AddRows(
     const FieldSections& Shown,
     FieldRows& Rows
 ) const {
-    for (const Json& Ordered : Effect["emitter_order"].Elements()) {
+    for (const Json& Ordered : Effect["EmitterOrder"].Elements()) {
         const std::string Name = Ordered.IsString() ? *Ordered.AsString() : std::string();
         if (!Only.empty() && Only != Name) {
             continue;
         }
-        const Json& Emitter = Effect["emitters"][Name];
+        const Json& Emitter = Effect["Emitters"][Name];
         const bool Open = Rows.AddHeader(std::format("Emitter/{}", Name), Name, Shown);
-        Rows.Items.back().Checked = Effect["emitter_order"].Size() > 1u;
+        Rows.Items.back().Checked = Effect["EmitterOrder"].Size() > 1u;
         Rows.Sources.back().OwnerKind = FieldOwnerKind::Particle;
         Rows.Sources.back().Particle = ParticleValuePlace{.Emitter = Name};
         if (!Open) {
             continue;
         }
-        AddSectionRows("emitter", ParticleValuePlace{.Emitter = Name}, Emitter, Rows);
+        AddSectionRows("Emitter", ParticleValuePlace{.Emitter = Name}, Emitter, Rows);
         if (Rows.AddGroup(std::format("{}/spawn", Name), "Spawn", Shown)) {
-            AddSectionRows("spawn", ParticleValuePlace{.Emitter = Name, .Section = {"spawn"}}, Emitter["spawn"], Rows);
+            AddSectionRows("Spawn", ParticleValuePlace{.Emitter = Name, .Section = {"Spawn"}}, Emitter["Spawn"], Rows);
         }
-        AddModuleRows("init", Name, Emitter["init"], Shown, Rows);
-        AddModuleRows("update", Name, Emitter["update"], Shown, Rows);
-        const std::string Renderer = Emitter["render"].StringOr("type");
+        AddModuleRows("Init", Name, Emitter["Init"], Shown, Rows);
+        AddModuleRows("Update", Name, Emitter["Update"], Shown, Rows);
+        const std::string Renderer = Emitter["Render"].StringOr("Type");
         if (Rows.AddGroup(std::format("{}/render", Name), std::format("Render: {}", Renderer), Shown)) {
             AddSectionRows(
-                std::format("render/{}", Renderer),
-                ParticleValuePlace{.Emitter = Name, .Section = {"render"}},
-                Emitter["render"],
+                std::format("Render/{}", Renderer),
+                ParticleValuePlace{.Emitter = Name, .Section = {"Render"}},
+                Emitter["Render"],
                 Rows
             );
         }
-        AddModuleRows("render_options", Name, Emitter["render"], Shown, Rows);
+        AddModuleRows("RenderOptions", Name, Emitter["Render"], Shown, Rows);
         Rows.AddButton(
             FieldOwnerKind::Particle,
             Name,
@@ -399,7 +397,7 @@ Json ParticlePanel::MakeEdit(const FieldRowSource& Row, Json Shown) {
             Shown = WriteKeys(*Row.Field, Shown);
             break;
     }
-    return MakePatch(Place, Row.Field->JsonKey, std::move(Shown));
+    return MakePatch(Place, Row.Field->Name, std::move(Shown));
 }
 
 std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
@@ -436,7 +434,7 @@ Json ParticlePanel::MakeRemoval(const ParticleValuePlace& Place) {
         Json Emitters = Json::MakeObject();
         Emitters[Place.Emitter] = Json();
         Json Patch = Json::MakeObject();
-        Patch["emitters"] = std::move(Emitters);
+        Patch["Emitters"] = std::move(Emitters);
         return Patch;
     }
     ParticleValuePlace Parent = Place;
@@ -445,27 +443,27 @@ Json ParticlePanel::MakeRemoval(const ParticleValuePlace& Place) {
 }
 
 std::vector<ParticlePanel::Addition> ParticlePanel::ListAdditions(const Json& Effect, std::string_view Emitter) const {
-    const Json& Values = Effect["emitters"][Emitter];
-    const std::string Renderer = Values["render"].StringOr("type");
+    const Json& Values = Effect["Emitters"][Emitter];
+    const std::string Renderer = Values["Render"].StringOr("Type");
     std::vector<Addition> Additions;
     for (const auto& [Name, Entry] : Sections) {
         const usize Slash = Name.find('/');
         const std::string_view List = std::string_view(Name).substr(0, Slash);
-        if (Slash == std::string::npos || List == "render" || !std::ranges::contains(Entry.Renderers, Renderer)) {
+        if (Slash == std::string::npos || List == "Render" || !std::ranges::contains(Entry.Renderers, Renderer)) {
             continue;
         }
         const std::string Module = Name.substr(Slash + 1u);
-        const std::string Parent = List == "render_options" ? "render" : std::string(List);
+        const std::string Parent = List == "RenderOptions" ? "Render" : std::string(List);
         if (Values[Parent].Contains(Module)) {
             continue;
         }
         std::string Detail = Shell.Translate(
-            List == "init"         ? "editor.effect.at_birth"
-                : List == "update" ? "editor.effect.over_life"
+            List == "Init"         ? "editor.effect.at_birth"
+                : List == "Update" ? "editor.effect.over_life"
                                    : "editor.effect.render"
         );
         for (const Value& Held : Entry.Values) {
-            Detail += std::format("{}{}", &Held == &Entry.Values.front() ? ": " : ", ", Held.Field.JsonKey);
+            Detail += std::format("{}{}", &Held == &Entry.Values.front() ? ": " : ", ", Held.Field.Name);
         }
         Additions.push_back(
             Addition{
@@ -485,13 +483,13 @@ std::vector<ParticlePanel::Addition> ParticlePanel::ListAdditions(const Json& Ef
 
 ParticlePanel::Addition ParticlePanel::MakeNewEmitter(const Json& Effect) {
     std::string Name = "emitter";
-    for (u32 Number = 2; Effect["emitters"].Contains(Name); ++Number) {
+    for (u32 Number = 2; Effect["Emitters"].Contains(Name); ++Number) {
         Name = std::format("emitter_{}", Number);
     }
     Json Emitters = Json::MakeObject();
     Emitters[Name] = Json::MakeObject();
     Json Patch = Json::MakeObject();
-    Patch["emitters"] = std::move(Emitters);
+    Patch["Emitters"] = std::move(Emitters);
     return Addition{.Detail = Name, .Patch = std::move(Patch)};
 }
 

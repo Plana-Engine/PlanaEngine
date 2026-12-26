@@ -31,18 +31,18 @@ struct PromptResource {
 };
 
 constexpr const char* PromptScreen = R"({
-  "schema_version": 5,
-  "screen": "prompt",
-  "entities": [
-    {"name": "prompt", "components": {
-      "Node": {"position_type": "Absolute", "width": "100px", "height": "40px"},
-      "Panel": {"style": "panel"},
-      "UiWorldAnchor": {"max_distance_m": 10.0},
-      "UiBind": {"bindings": [{"to": "UiWorldAnchor.position", "from": "Prompt.position"}]}}},
-    {"name": "icon", "components": {
-      "Node": {"position_type": "Absolute", "left": "10px", "top": "10px", "width": "20px", "height": "20px"},
-      "Panel": {"style": "button"},
-      "ChildOf": {"parent": "prompt"}}}
+  "SchemaVersion": 5,
+  "Screen": "prompt",
+  "Entities": [
+    {"Name": "prompt", "Components": {
+      "Node": {"PositionType": "Absolute", "Width": "100px", "Height": "40px"},
+      "Panel": {"Style": "panel"},
+      "UiWorldAnchor": {"MaxDistanceM": 10.0},
+      "UiBind": {"Bindings": [{"To": "UiWorldAnchor.Position", "From": "Prompt.Position"}]}}},
+    {"Name": "icon", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "10px", "Top": "10px", "Width": "20px", "Height": "20px"},
+      "Panel": {"Style": "button"},
+      "ChildOf": {"Parent": "prompt"}}}
   ]
 })";
 
@@ -156,13 +156,13 @@ TEST_CASE("A world-anchored node hides behind the camera, past its distance, and
 TEST_CASE("A world anchor binds only a position", "[ui][anchor][bind]") {
     AnchorWorld Test;
     constexpr const char* BoolAnchor = R"({
-      "schema_version": 5,
-      "screen": "prompt",
-      "entities": [
-        {"name": "prompt", "components": {
-          "Node": {"position_type": "Absolute"},
+      "SchemaVersion": 5,
+      "Screen": "prompt",
+      "Entities": [
+        {"Name": "prompt", "Components": {
+          "Node": {"PositionType": "Absolute"},
           "UiWorldAnchor": {},
-          "UiBind": {"bindings": [{"to": "UiWorldAnchor.position", "from": "Prompt.open"}]}}}
+          "UiBind": {"Bindings": [{"To": "UiWorldAnchor.Position", "From": "Prompt.Open"}]}}}
       ]
     })";
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/other.ui.json", Parse(BoolAnchor)));

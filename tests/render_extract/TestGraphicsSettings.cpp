@@ -114,7 +114,7 @@ TEST_CASE(
     "[render_extract]"
 ) {
     const core::Json Written = world::GraphicsSettingsToJson({.Quality = GraphicsQuality::Medium});
-    CHECK(Written == core::Json{{"quality", "Medium"}});
+    CHECK(Written == core::Json{{"Quality", "Medium"}});
     const core::Result<world::GraphicsSettingsResource> Read = world::GraphicsSettingsFromJson(Written);
     REQUIRE(Read);
     CHECK(Read->Quality == GraphicsQuality::Medium);
@@ -124,9 +124,9 @@ TEST_CASE(
     REQUIRE(Empty);
     CHECK(Empty->Quality == GraphicsQuality::High);
 
-    CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"quality", "Ultra"}}));
-    CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"quality", 1}}));
-    CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"quality", "Low"}, {"unknown", true}}));
+    CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"Quality", "Ultra"}}));
+    CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"Quality", 1}}));
+    CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json{{"Quality", "Low"}, {"Unknown", true}}));
     CHECK_FALSE(world::GraphicsSettingsFromJson(core::Json("Low")));
 }
 
@@ -135,30 +135,30 @@ TEST_CASE(
     "[render_extract]"
 ) {
     constexpr core::SchemaUpgradeStep WrapFlatQualityV1ToV2 = [](core::Json& Root) -> core::Result<void> {
-        const core::Json* const Quality = Root.Find("graphics_quality");
+        const core::Json* const Quality = Root.Find("GraphicsQuality");
         if (Quality == nullptr) {
             return core::Fail(core::ErrorCode::InvalidData, "graphics_quality: missing");
         }
-        Root["graphics"] = core::Json{{"quality", *Quality}};
-        Root.Erase("graphics_quality");
+        Root["Graphics"] = core::Json{{"Quality", *Quality}};
+        Root.Erase("GraphicsQuality");
         return {};
     };
     constexpr std::array<core::SchemaUpgradeStep, 1> Steps = {WrapFlatQualityV1ToV2};
 
     const core::Result<world::PlayerSettings> Upgraded =
-        world::PlayerSettingsFromJson(core::Json{{"schema_version", 1}, {"graphics_quality", "Low"}}, Steps);
+        world::PlayerSettingsFromJson(core::Json{{"SchemaVersion", 1}, {"GraphicsQuality", "Low"}}, Steps);
     REQUIRE(Upgraded);
     CHECK(Upgraded->Graphics.Quality == GraphicsQuality::Low);
 
     const core::Result<world::PlayerSettings> Newer =
-        world::PlayerSettingsFromJson(core::Json{{"schema_version", 2}, {"graphics", {{"quality", "Low"}}}});
+        world::PlayerSettingsFromJson(core::Json{{"SchemaVersion", 2}, {"Graphics", {{"Quality", "Low"}}}});
     REQUIRE_FALSE(Newer);
     CHECK(Newer.error().Code == core::ErrorCode::Unsupported);
 
-    CHECK_FALSE(world::PlayerSettingsFromJson(core::Json{{"graphics", {{"quality", "Low"}}}}));
+    CHECK_FALSE(world::PlayerSettingsFromJson(core::Json{{"Graphics", {{"Quality", "Low"}}}}));
     CHECK_FALSE(
         world::PlayerSettingsFromJson(
-            core::Json{{"schema_version", 1}, {"graphics", {{"quality", "Low"}}}, {"extra", 1}}
+            core::Json{{"SchemaVersion", 1}, {"Graphics", {{"Quality", "Low"}}}, {"Extra", 1}}
         )
     );
 }
@@ -181,7 +181,7 @@ TEST_CASE("GraphicsSettingsRequest changes the quality and the next run starts w
         Engine.GetWorld().SendRequest(world::GraphicsSettingsRequest{.Quality = GraphicsQuality::Low});
         REQUIRE(Engine.StepFrame());
         CHECK(QualityOf(Engine) == GraphicsQuality::Low);
-        CHECK(ReadJsonFile(SettingsFile) == core::Json{{"schema_version", 1}, {"graphics", {{"quality", "Low"}}}});
+        CHECK(ReadJsonFile(SettingsFile) == core::Json{{"SchemaVersion", 1}, {"Graphics", {{"Quality", "Low"}}}});
     }
     {
         runtime::Runtime Engine;
@@ -189,10 +189,10 @@ TEST_CASE("GraphicsSettingsRequest changes the quality and the next run starts w
         CHECK(QualityOf(Engine) == GraphicsQuality::Low);
     }
     for (const char* Broken :
-         {R"({"schema_version": 1, "graphics": {"quality": "Ultra"}})",
-          R"({"schema_version": 1})",
-          R"({"schema_version": 2, "graphics": {"quality": "Low"}})",
-          R"({"graphics": {"quality": "Low"}})",
+         {R"({"SchemaVersion": 1, "Graphics": {"Quality": "Ultra"}})",
+          R"({"SchemaVersion": 1})",
+          R"({"SchemaVersion": 2, "Graphics": {"Quality": "Low"}})",
+          R"({"Graphics": {"Quality": "Low"}})",
           "not json"}) {
         INFO(Broken);
         std::ofstream(SettingsFile) << Broken;
@@ -212,7 +212,7 @@ TEST_CASE("Rewinding keeps the graphics quality the player chose last", "[render
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     const auto Choose = [&Engine](const char* Quality) {
-        REQUIRE(Engine.SendRecordedRequest("GraphicsSettingsRequest", {{"quality", Quality}}));
+        REQUIRE(Engine.SendRecordedRequest("GraphicsSettingsRequest", {{"Quality", Quality}}));
     };
     const f64 TickSec = Config.GetFixedTimestepSec();
     REQUIRE(Engine.StepFrames(140) == 140u);
@@ -229,6 +229,6 @@ TEST_CASE("Rewinding keeps the graphics quality the player chose last", "[render
         }
         REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
         CHECK(QualityOf(Engine) == GraphicsQuality::Medium);
-        CHECK(ReadJsonFile(Saves.Path / "settings.json")["graphics"]["quality"] == "Medium");
+        CHECK(ReadJsonFile(Saves.Path / "settings.json")["Graphics"]["Quality"] == "Medium");
     }
 }

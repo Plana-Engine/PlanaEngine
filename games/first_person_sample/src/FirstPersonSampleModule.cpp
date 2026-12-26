@@ -301,7 +301,7 @@ const core::TypeDescriptor& FirstPersonModelComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<FirstPersonModelComponent>(
             "What a first-person camera shows of the weapon its character has equipped; looks only, spawned under the "
-            "camera from the weapon's first_person_model prefab."
+            "camera from the weapon's FirstPersonModel prefab."
         )
             .Field("Weapon", &FirstPersonModelComponent::Weapon)
             .Field("MuzzleFlash", &FirstPersonModelComponent::MuzzleFlash)

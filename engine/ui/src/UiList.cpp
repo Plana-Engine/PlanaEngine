@@ -202,7 +202,7 @@ std::vector<u32> ReadDepths(const ListArray& Array) {
     std::vector<u32> Depths;
     Depths.reserve(Array.Count);
     for (u32 Index = 0; Index < Array.Count; ++Index) {
-        const core::Json* Depth = Array.At(Index).Find("depth");
+        const core::Json* Depth = Array.At(Index).Find("Depth");
         const f64 Value = Depth != nullptr ? Depth->AsF64().value_or(0.0) : 0.0;
         Depths.push_back(static_cast<u32>(std::max(Value, 0.0)));
     }
@@ -257,7 +257,7 @@ void WriteTree(world::World& Ui, world::EntityId List, const UiListRuntimeCompon
 }
 
 u32 PickTemplate(const UiListComponent& List, const core::Json& Item) {
-    const std::string* Named = Item.IsObject() ? Item["template"].AsString() : nullptr;
+    const std::string* Named = Item.IsObject() ? Item["Template"].AsString() : nullptr;
     if (Named == nullptr) {
         return 0u;
     }
@@ -268,13 +268,13 @@ u32 PickTemplate(const UiListComponent& List, const core::Json& Item) {
 }  // namespace
 
 std::optional<f32> FindTemplateRowHeight(const core::Json& Template) {
-    for (const core::Json& Entity : Template["entities"].Elements()) {
-        const core::Json& Components = Entity["components"];
+    for (const core::Json& Entity : Template["Entities"].Elements()) {
+        const core::Json& Components = Entity["Components"];
         if (Components.Contains(world::ChildOfComponent::DescribeType().Name)) {
             continue;
         }
         const core::Result<UiLength> Height =
-            core::FieldCodec<UiLength>::FromJson(Components[NodeComponent::DescribeType().Name]["height"]);
+            core::FieldCodec<UiLength>::FromJson(Components[NodeComponent::DescribeType().Name]["Height"]);
         if (Height && Height->Kind == UiLength::Unit::Px && Height->Value > 0.0f) {
             return Height->Value;
         }
@@ -444,10 +444,10 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBinding
 world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent) {
     std::unordered_map<std::string, world::EntityId> Spawned;
     std::vector<std::pair<world::EntityId, const core::Json*>> Pending;
-    for (const core::Json& Entry : Template["entities"].Elements()) {
-        const std::string* Name = Entry["name"].AsString();
+    for (const core::Json& Entry : Template["Entities"].Elements()) {
+        const std::string* Name = Entry["Name"].AsString();
         const world::EntityId Entity = Ui.Spawn(Name != nullptr ? *Name : "");
-        if (const std::string* Uuid = Entry["uuid"].AsString(); Uuid != nullptr) {
+        if (const std::string* Uuid = Entry["Uuid"].AsString(); Uuid != nullptr) {
             Spawned.emplace(*Uuid, Entity);
         }
         Pending.emplace_back(Entity, &Entry);
@@ -455,10 +455,10 @@ world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, worl
     world::EntityId Root{};
     const std::string_view ChildOfName = world::ChildOfComponent::DescribeType().Name;
     for (const auto& [Entity, Entry] : Pending) {
-        core::Json Components = (*Entry)["components"];
+        core::Json Components = (*Entry)["Components"];
         world::EntityId ParentEntity = Parent;
         if (Components.Contains(ChildOfName)) {
-            if (const std::string* ParentUuid = Components[ChildOfName]["parent"].AsString(); ParentUuid != nullptr) {
+            if (const std::string* ParentUuid = Components[ChildOfName]["Parent"].AsString(); ParentUuid != nullptr) {
                 const auto Found = Spawned.find(*ParentUuid);
                 ParentEntity = Found != Spawned.end() ? Found->second : Parent;
             }

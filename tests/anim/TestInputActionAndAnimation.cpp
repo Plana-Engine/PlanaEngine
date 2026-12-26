@@ -240,23 +240,23 @@ TEST_CASE("A bad bindings patch changes nothing, and a valid one adds a context"
     Bindings.Contexts["CustomMount"_id] = MakeMountContext();
     const core::Json BeforeBadPatch = BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved);
     const plana::core::Json BadPatch = {
-        {"contexts", core::Json::MakeObject()},
-        {"gamepad", {{"radial_deadzone", 2.0f}}}
+        {"Contexts", core::Json::MakeObject()},
+        {"Gamepad", {{"RadialDeadzone", 2.0f}}}
     };
     CHECK_FALSE(BindingsDescriptor.PatchFromJson(&Bindings, BadPatch, core::FieldFilter::All));
     CHECK(BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved) == BeforeBadPatch);
 
-    core::Json Contexts = BeforeBadPatch["contexts"];
+    core::Json Contexts = BeforeBadPatch["Contexts"];
     Contexts["RpgMenu"] = core::Json{
-        {"camera_look", false},
-        {"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}, {"quick_menu", {"Tab", "KeyM"}}}},
-        {"axes",
+        {"CameraLook", false},
+        {"Actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}, {"quick_menu", {"Tab", "KeyM"}}}},
+        {"Axes",
          {{"zoom",
-           {{"positive_keys", {"Equals"}}, {"negative_keys", {"Minus"}}, {"min_value", -1.0f}, {"max_value", 1.0f}}}}},
+           {{"PositiveKeys", {"Equals"}}, {"NegativeKeys", {"Minus"}}, {"MinValue", -1.0f}, {"MaxValue", 1.0f}}}}},
     };
     const plana::core::Json ValidPatch = {
-        {"gamepad", {{"radial_deadzone", 0.18f}}},
-        {"contexts", std::move(Contexts)},
+        {"Gamepad", {{"RadialDeadzone", 0.18f}}},
+        {"Contexts", std::move(Contexts)},
     };
     REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, ValidPatch, core::FieldFilter::All));
     CHECK(Bindings.Gamepad.RadialDeadzone == Catch::Approx(0.18f));
@@ -340,8 +340,8 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Resolved.IsActionDown("handbrake"_id));
     CHECK(Resolved.GetAxis("throttle"_id) == Catch::Approx(0.4f));
     const plana::core::Json Last = ActionMap.InspectLastResolved();
-    CHECK(Last["active_context"] == "Vehicle");
-    CHECK(test::ValueOf(Last["axes"]["throttle"].AsF32()) == Catch::Approx(0.4f));
+    CHECK(Last["ActiveContext"] == "Vehicle");
+    CHECK(test::ValueOf(Last["Axes"]["throttle"].AsF32()) == Catch::Approx(0.4f));
 
     platform::InputFrame Untouched{};
     const core::Result<core::StringId> UnknownAction =
@@ -519,8 +519,8 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
         World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = "aim_rifel"_id;
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
-        CHECK(Warnings.Count("custom_state_name 'RunOverride'", test::BlendSpaceGraph) == 1);
-        CHECK(Warnings.Count("upper_body_action 'aim_rifel'", test::BlendSpaceGraph) == 1);
+        CHECK(Warnings.Count("CustomStateName 'RunOverride'", test::BlendSpaceGraph) == 1);
+        CHECK(Warnings.Count("UpperBodyAction 'aim_rifel'", test::BlendSpaceGraph) == 1);
         World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = {};
     }
 
@@ -529,7 +529,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
     CHECK(
-        AnimationEngine.InspectEntity(World, Player).StringOr("active_clip") == GraphPlayer.OverrideClipPath.GetPath()
+        AnimationEngine.InspectEntity(World, Player).StringOr("ActiveClip") == GraphPlayer.OverrideClipPath.GetPath()
     );
 
     const auto IdleClip = Assets.GetAnimation(IdleH.Get());
@@ -848,26 +848,26 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
                 core::AnimationGraphPath(test::BlendSpaceGraph);
         }
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-        CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
+        CHECK(Animation.Inspect(World)["LastThrottledEntities"] == 0u);
 
         u32 ThrottledSum = 0;
         for (i32 Tick = 0; Tick < 4; ++Tick) {
             test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-            ThrottledSum += Animation.Inspect(World)["last_throttled_entities"].AsU32().value_or(99u);
+            ThrottledSum += Animation.Inspect(World)["LastThrottledEntities"].AsU32().value_or(99u);
         }
         CHECK(ThrottledSum == 5u);
-        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 5ULL);
 
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
-        CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
-        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["LastThrottledEntities"] == 0u);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 5ULL);
 
         const core::Result<world::World::Snapshot> AfterFiveSteps = World.CaptureSnapshot();
         REQUIRE(AfterFiveSteps);
         World.SetResource(anim::AnimationWorldState{});
-        CHECK(Animation.Inspect(World)["steps_executed"] == 0ULL);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 0ULL);
         REQUIRE(World.RestoreSnapshot(*AfterFiveSteps));
-        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 5ULL);
     }
 
     SECTION("stage order") {
