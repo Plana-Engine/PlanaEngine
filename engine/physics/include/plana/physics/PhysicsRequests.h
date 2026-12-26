@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -76,8 +78,9 @@ struct TeleportRequest {
 
 struct SetBodyVelocityRequest {
     world::EntityRef Target{};
-    core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
-    core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
+    // Left out, the body keeps the one it has.
+    std::optional<core::Vec3> LinearVelocityMps;
+    std::optional<core::Vec3> AngularVelocityRadPerSec;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

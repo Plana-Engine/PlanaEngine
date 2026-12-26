@@ -124,9 +124,9 @@ const core::TypeDescriptor& SetBodyVelocityRequest::DescribeType() {
             .Field("Target", &SetBodyVelocityRequest::Target)
             .Describe("Body entity")
             .Field("LinearVelocityMps", &SetBodyVelocityRequest::LinearVelocityMps)
-            .Describe("World-space linear velocity")
+            .Describe("World-space linear velocity; left out, the body keeps its own")
             .Field("AngularVelocityRadPerSec", &SetBodyVelocityRequest::AngularVelocityRadPerSec)
-            .Describe("World-space angular velocity")
+            .Describe("World-space angular velocity; left out, the body keeps its own")
             .Build();
     return Descriptor;
 }
