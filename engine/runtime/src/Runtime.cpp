@@ -15,6 +15,7 @@
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/cloth/Cloth.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/CameraShake.h"
@@ -37,6 +38,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     RegisterSoundTypes(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
+    cloth::RegisterClothTypes(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);
     gameplay::RegisterCameraShakeTypes(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);

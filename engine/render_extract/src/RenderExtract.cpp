@@ -1102,7 +1102,8 @@ void ExtractBonePalettes(
     PLANA_PROFILE_SCOPE("RenderExtract::ExtractBonePalettes");
     struct Blend {
         std::span<const core::Mat4> From;
-        std::span<const core::Mat4> To;
+        std::span<const core::Mat4> Joints;
+        std::span<const core::Mat4> Cloth;
     };
     std::vector<Blend> Blends;
     Blends.reserve(PoseOwners.size());
@@ -1110,10 +1111,15 @@ void ExtractBonePalettes(
     Palettes->Slices.clear();
     u32 MatrixCount = 0;
     for (const world::EntityId Owner : PoseOwners) {
-        const std::span<const core::Mat4> Latest = anim::FindSkinningPalette(Context.ActiveWorld, Owner);
-        const auto Count = static_cast<u32>(Latest.size());
+        const std::span<const core::Mat4> Joints = anim::FindSkinningPalette(Context.ActiveWorld, Owner);
+        const std::span<const core::Mat4> Cloth = cloth::FindClothMatrices(Context.ActiveWorld, Owner);
+        const auto Count = static_cast<u32>(Joints.size() + Cloth.size());
         Palettes->Slices.push_back({.PoseKey = Owner.Pack64(), .Offset = MatrixCount, .Count = Count});
-        Blends.push_back({.From = FindTickStartMatrices(Context, Owner, Count), .To = Latest});
+        Blends.push_back({
+            .From = FindTickStartMatrices(Context, Owner, Count),
+            .Joints = Joints,
+            .Cloth = Cloth,
+        });
         MatrixCount += Count;
     }
     Palettes->Matrices.resize(MatrixCount);
@@ -1121,14 +1127,13 @@ void ExtractBonePalettes(
     const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
     const auto WriteRange = [&](u32 Begin, u32 End) {
         for (u32 Pose = Begin; Pose < End; ++Pose) {
-            const auto& [From, To] = Blends[Pose];
-            const auto Out = std::span(Palettes->Matrices).subspan(Palettes->Slices[Pose].Offset, To.size());
-            if (From.empty()) {
-                std::ranges::copy(To, Out.begin());
-                continue;
-            }
-            for (usize Joint = 0; Joint < To.size(); ++Joint) {
-                Out[Joint] = BlendSkinningMatrix(From[Joint], To[Joint], Alpha);
+            const auto& [From, Joints, Cloth] = Blends[Pose];
+            const auto [Offset, Count] = std::pair(Palettes->Slices[Pose].Offset, Palettes->Slices[Pose].Count);
+            const auto Out = std::span(Palettes->Matrices).subspan(Offset, Count);
+            std::ranges::copy(Joints, Out.begin());
+            std::ranges::copy(Cloth, Out.subspan(Joints.size()).begin());
+            for (usize Joint = 0; Joint < From.size(); ++Joint) {
+                Out[Joint] = BlendSkinningMatrix(From[Joint], Out[Joint], Alpha);
             }
         }
     };

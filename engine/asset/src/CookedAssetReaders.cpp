@@ -535,6 +535,27 @@ core::Result<SkeletonAssetData> ReadCookedSkeleton(
         Reader.Array<SkeletonJointBinaryDescription>(ChunkSkeletonJoints, SkeletonHdr.JointCount);
     const std::span<const u8> NameBytes = Reader.OptionalBytes(ChunkSkeletonNames);
     const std::span<const u8> RigBytes = Reader.OptionalBytes(ChunkSkeletonMmdRig);
+    ClothAssetData Cloth{
+        .Vertices = Reader.OptionalArray<ClothVertexBinary>(ChunkClothVertices),
+        .Indices = Reader.OptionalArray<u32>(ChunkClothIndices),
+    };
+    const auto NamesJoint = [&SkeletonHdr](u16 Joint) {
+        return Joint < SkeletonHdr.JointCount;
+    };
+    Reader.Check(
+        std::ranges::all_of(
+            Cloth.Vertices,
+            [&NamesJoint](const ClothVertexBinary& Vertex) {
+                return std::ranges::all_of(Vertex.Skin.JointIndices, NamesJoint);
+            }
+        ),
+        "a cloth vertex names a joint past the skeleton"
+    );
+    Reader.Check(
+        Cloth.Indices.size() % 3u == 0u &&
+            (Cloth.Indices.empty() || std::ranges::max(Cloth.Indices) < Cloth.Vertices.size()),
+        "the cloth triangles are malformed"
+    );
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
     }
@@ -542,6 +563,7 @@ core::Result<SkeletonAssetData> ReadCookedSkeleton(
     SkeletonAssetData Skeleton{};
     Skeleton.LogicalPath = std::string(LogicalKey);
     Skeleton.ContentHash = Container->ContentHash();
+    Skeleton.Cloth = std::move(Cloth);
     Skeleton.RootJointIndex = std::min(SkeletonHdr.RootJointIndex, SkeletonHdr.JointCount - 1u);
     Skeleton.Joints.reserve(SkeletonHdr.JointCount);
     for (u32 Index = 0; Index < SkeletonHdr.JointCount; ++Index) {

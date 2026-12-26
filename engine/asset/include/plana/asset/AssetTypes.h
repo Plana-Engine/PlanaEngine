@@ -185,12 +185,23 @@ struct MmdRigData {
     }
 };
 
+// The hanging cloth of a model. Its vertices move the drawn mesh as joints that stand after the skeleton's own.
+struct ClothAssetData {
+    std::vector<ClothVertexBinary> Vertices;
+    std::vector<u32> Indices;
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return Vertices.empty();
+    }
+};
+
 struct SkeletonAssetData {
     std::string LogicalPath;
     core::Uuid ContentHash{};
     u32 RootJointIndex = 0;
     std::vector<SkeletonJointDescription> Joints;
     MmdRigData MmdRig;
+    ClothAssetData Cloth;
 
     [[nodiscard]] i32 FindJointIndexByName(std::string_view JointName) const noexcept {
         for (usize Index = 0; Index < Joints.size(); ++Index) {
