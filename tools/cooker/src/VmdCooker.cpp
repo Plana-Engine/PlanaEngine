@@ -32,6 +32,7 @@ namespace plana::cooker {
 namespace {
 
 constexpr f32 VmdFramesPerSecond = 30.0f;
+constexpr u32 MostFrames = 24u * 60u * 60u * 30u;
 constexpr usize VmdBoneNameBytes = 15;
 constexpr usize VmdIkNameBytes = 20;
 constexpr usize MaxReducedSpan = 120;
@@ -99,11 +100,21 @@ public:
         return Value;
     }
 
+    f32 ReadNumber() {
+        const f32 Value = Read<f32>();
+        AllFinite &= std::isfinite(Value);
+        return Value;
+    }
+
     template <usize N>
     void ReadInto(std::array<f32, N>& Out) {
         for (f32& Value : Out) {
-            Value = Read<f32>();
+            Value = ReadNumber();
         }
+    }
+
+    [[nodiscard]] bool AllNumbersFinite() const noexcept {
+        return AllFinite;
     }
 
     template <usize N>
@@ -132,6 +143,7 @@ public:
 private:
     std::span<const u8> Bytes;
     usize Offset = 0;
+    bool AllFinite = true;
 };
 
 // A section is its record count and that many records of RecordBytes. Older files end before the last sections, so a
@@ -179,12 +191,12 @@ void ReadBoneKey(ByteReader& Reader, VmdBoneKey& Key) {
 void ReadMorphKey(ByteReader& Reader, VmdMorphKey& Key) {
     Key.Name = Reader.ReadName(VmdBoneNameBytes);
     Key.Frame = Reader.Read<u32>();
-    Key.Weight = Reader.Read<f32>();
+    Key.Weight = Reader.ReadNumber();
 }
 
 void ReadCameraKey(ByteReader& Reader, VmdCameraKey& Key) {
     Key.Frame = Reader.Read<u32>();
-    Key.Distance = Reader.Read<f32>();
+    Key.Distance = Reader.ReadNumber();
     Reader.ReadInto(Key.Target);
     Reader.ReadInto(Key.Rotation);
     Reader.ReadBytes(Key.Interp);
@@ -280,6 +292,9 @@ constexpr usize VmdVisibilityKeyBytes = 9;
     }
     if (!Read) {
         return core::Fail(std::move(Read).error());
+    }
+    if (!Reader.AllNumbersFinite()) {
+        return core::Fail(core::ErrorCode::InvalidData, "a key holds a value that is not a number");
     }
     return Motion;
 }
@@ -907,10 +922,11 @@ void BakeCamera(
     const auto KeyValues = [](const VmdCameraKey& Key) {
         return CameraValues(Key.Target, Key.Rotation, Key.Distance, static_cast<f32>(Key.FovDegrees));
     };
-    std::vector<f32> Cuts;
+    std::vector<usize> Cuts;  // The key after each cut.
     for (usize Index = 1; Index < Keys.size(); ++Index) {
         if (Keys[Index]->Frame == Keys[Index - 1u]->Frame + 1u) {
-            Cuts.push_back(static_cast<f32>(Keys[Index]->Frame) / VmdFramesPerSecond);
+            Cuts.push_back(Index);
+            Clip.CutTimes.push_back(static_cast<f32>(Keys[Index]->Frame) / VmdFramesPerSecond);
         }
     }
 
@@ -919,14 +935,11 @@ void BakeCamera(
     for (const f32 Time : Times) {
         const f32 Frame = Time * VmdFramesPerSecond;
         const auto [Previous, Next, Alpha] = FindSegment(Keys, Frame);
-        if (NextCut < Cuts.size() && Time >= Cuts[NextCut] - CutTimeEpsilon) {
-            const f32 CutTime = Cuts[NextCut];
-            const auto CutFrame = static_cast<u32>(std::lround(CutTime * VmdFramesPerSecond));
-            const auto After = std::ranges::find_if(Keys, [&](const VmdCameraKey* Key) {
-                return Key->Frame == CutFrame;
-            });
-            Track.Push(CutTime, KeyValues(**std::prev(After)), true);
-            Track.Push(CutTime, KeyValues(**After), true);
+        if (NextCut < Cuts.size() && Time >= Clip.CutTimes[NextCut] - CutTimeEpsilon) {
+            const usize After = Cuts[NextCut];
+            const f32 CutTime = Clip.CutTimes[NextCut];
+            Track.Push(CutTime, KeyValues(*Keys[After - 1u]), true);
+            Track.Push(CutTime, KeyValues(*Keys[After]), true);
             ++NextCut;
             if (std::abs(Time - CutTime) <= CutTimeEpsilon) {
                 continue;
@@ -961,7 +974,6 @@ void BakeCamera(
         0u,
         "camera"
     );
-    Clip.CutTimes = std::move(Cuts);
 }
 
 void BakeLights(const VmdMotion& Motion, ClipBuilder& Builder, VmdCookStats& Stats) {
@@ -1070,6 +1082,12 @@ core::Result<BakedVmdMotion> BakeVmdMotion(
     }
     for (const VmdIkKey& Key : Motion.Iks) {
         LastFrame = std::max(LastFrame, Key.Frame);
+    }
+    if (LastFrame > MostFrames) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("the motion has a key at frame {}; it can last {} frames, a day", LastFrame, MostFrames)
+        );
     }
     const std::vector<f32> Times = TickTimes(LastFrame, Options.SampleRateHz);
 
