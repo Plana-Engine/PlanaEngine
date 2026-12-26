@@ -1,7 +1,7 @@
 //! The same frame straight on Vulkan 1.3, the way the engine's RHI does it: dynamic rendering, synchronization2,
 //! one descriptor set per kind, one queue, two frames in flight, persistently mapped frame data.
 use crate::gpu::{Kind, Mode};
-use crate::scene::{DrawCommand, Frame, Rays, SHADOW_SIZE, SKINNED, Scene};
+use crate::scene::{DrawCommand, Frame, Rays, SHADOW_SIZE, SKINNED, SPANS, Scene, TIMES};
 use ash::{Device, vk};
 
 const FRAMES: usize = 2;
@@ -574,7 +574,7 @@ impl Renderer {
                     .create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(family), None)?;
                 let info = vk::CommandBufferAllocateInfo::default().command_pool(pool).command_buffer_count(1);
                 let queries =
-                    vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(5);
+                    vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(TIMES as u32);
                 slots.push(Slot {
                     pool,
                     command: device.allocate_command_buffers(&info)?[0],
@@ -1085,14 +1085,14 @@ impl Renderer {
     }
 
     /// Waits until the slot of the next frame is free and returns the GPU milliseconds of the frame that used it:
-    /// all of it, building the ray tracing structures, the light pass.
-    pub fn wait(&mut self) -> Option<[f64; 3]> {
-        let count = if self.traced.is_some() { 5 } else { 2 };
+    /// all of it, building the ray tracing structures, the light pass, the other passes.
+    pub fn wait(&mut self) -> Option<[f64; SPANS.len()]> {
+        let count = if self.traced.is_some() { TIMES } else { 2 };
         let slot = &mut self.slots[self.frame_index % FRAMES];
         if !std::mem::take(&mut slot.used) {
             return None;
         }
-        let mut times = [0u64; 5];
+        let mut times = [0u64; TIMES];
         unsafe {
             self.device.wait_for_fences(&[slot.fence], true, u64::MAX).unwrap();
             self.device.reset_fences(&[slot.fence]).unwrap();
@@ -1100,7 +1100,7 @@ impl Renderer {
             self.device.get_query_pool_results(slot.queries, 0, &mut times[..count], flags).unwrap();
         }
         let between = |a: usize, b: usize| times[b].saturating_sub(times[a]) as f64 * self.period as f64 / 1e6;
-        Some([between(0, 1), between(0, 2), between(3, 4)])
+        Some(SPANS.map(|(a, b)| between(a, b)))
     }
 
     pub fn render(&mut self, frame: &Frame, copy_out: bool) {
@@ -1118,7 +1118,7 @@ impl Renderer {
             device.reset_command_pool(pool, Default::default())?;
             let info = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
             device.begin_command_buffer(command, &info)?;
-            device.reset_query_pool(queries, 0, 5);
+            device.reset_query_pool(queries, 0, TIMES as u32);
             device.cmd_write_timestamp2(command, vk::PipelineStageFlags2::TOP_OF_PIPE, queries, 0);
             let stamp = |at| {
                 if self.traced.is_some() {
@@ -1164,6 +1164,7 @@ impl Renderer {
                     device.cmd_dispatch(command, (self.direct.len() as u32).div_ceil(64), 1, 1);
                 }
                 memory((shader, read_write), use_draws);
+                stamp(5);
             }
 
             barrier(device, command, &self.shadow, UNDEFINED, DEPTH);
@@ -1172,11 +1173,13 @@ impl Renderer {
             device.cmd_bind_pipeline(command, graphics, self.shadow_pipeline);
             self.draw(command, &self.light, index);
             device.cmd_end_rendering(command);
+            stamp(6);
 
             self.begin(command, None, Some((&self.depth, Some(0.0))));
             device.cmd_bind_pipeline(command, graphics, self.depth_pipeline);
             self.draw(command, &self.camera, index);
             device.cmd_end_rendering(command);
+            stamp(7);
 
             barrier(device, command, &self.shadow, DEPTH, SAMPLED);
             barrier(device, command, &self.depth, DEPTH, SAMPLED);
@@ -1206,6 +1209,7 @@ impl Renderer {
             device.cmd_bind_pipeline(command, graphics, self.sky_pipeline);
             device.cmd_draw(command, 3, 1, 0, 0);
             device.cmd_end_rendering(command);
+            stamp(8);
 
             barrier(device, command, &self.hdr, COLOR, SAMPLED);
             barrier(device, command, &self.output, UNDEFINED, COLOR);

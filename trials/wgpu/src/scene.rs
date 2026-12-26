@@ -8,6 +8,12 @@ pub const NEAR: f32 = 0.1;
 /// How many animated characters `Rays::Skinned` stands for: each one is a copy of the first mesh, 29,353 triangles.
 pub const SKINNED: usize = 20;
 
+/// Times the GPU writes in a frame, two without rays: start, end, structures built, light pass started, light pass
+/// ended, and the ends of culling, shadow map, depth and surfaces.
+pub const TIMES: usize = 9;
+/// Pairs of `TIMES` to print: the whole frame, the structures, the light pass, then the other passes in order.
+pub const SPANS: [(usize, usize); 8] = [(0, 1), (0, 2), (3, 4), (2, 5), (5, 6), (6, 7), (4, 8), (8, 1)];
+
 /// What of the ray tracing structures is made anew in every frame.
 #[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
 pub enum Rays {

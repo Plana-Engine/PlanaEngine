@@ -3,7 +3,7 @@
 //! Prints one JSON line: medians over the measured frames, in milliseconds.
 use std::time::Instant;
 use trial::gpu::{self, Kind, Mode};
-use trial::scene::{Rays, Scene, camera};
+use trial::scene::{Rays, SPANS, Scene, camera};
 use trial::vk;
 
 struct Options {
@@ -106,7 +106,7 @@ fn main() {
     if let Some(path) = &o.picture {
         image::save_buffer(path, &picture.unwrap(), o.size.0, o.size.1, image::ColorType::Rgba8).unwrap();
     }
-    let [mut cpu, mut gpu, mut wall, thread, mut builds, mut light] = result;
+    let [mut cpu, mut gpu, mut wall, thread, mut builds, mut light, passes @ ..] = result;
     println!(
         "{}",
         serde_json::json!({
@@ -115,6 +115,7 @@ fn main() {
             "cpu_ms": percentile(&mut cpu, 0.5), "cpu_p95_ms": percentile(&mut cpu, 0.95),
             "gpu_ms": percentile(&mut gpu, 0.5), "gpu_p95_ms": percentile(&mut gpu, 0.95),
             "build_ms": percentile(&mut builds, 0.5), "light_ms": percentile(&mut light, 0.5),
+            "cull_shadow_depth_surface_output_ms": passes.map(|mut p| percentile(&mut p, 0.5)),
             "thread_ms": thread.first().map_or(f64::NAN, |t| t / wall.len() as f64),
             "wall_ms": percentile(&mut wall, 0.5),
         })
@@ -122,8 +123,8 @@ fn main() {
 }
 
 /// Record and submit, GPU, whole frame, the CPU time of this thread over all measured frames, and on the GPU the
-/// building of the ray tracing structures and the light pass.
-type Times = [Vec<f64>; 6];
+/// building of the ray tracing structures, the light pass and the other passes.
+type Times = [Vec<f64>; 11];
 
 fn run_vulkan(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
     let mut renderer = vk::Renderer::new(o.kind, o.mode, o.rays, scene, o.size);
@@ -141,10 +142,9 @@ fn run_vulkan(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
         }
         if index >= o.warm_up {
             times[0].push((end - start).as_secs_f64() * 1e3);
-            if let Some([all, builds, light]) = gpu {
-                times[1].push(all);
-                times[4].push(builds);
-                times[5].push(light);
+            if let Some(spans) = gpu {
+                times[1].push(spans[0]);
+                times[4..].iter_mut().zip(&spans[1..]).for_each(|(to, span)| to.push(*span));
             }
             times[2].push((end - last).as_secs_f64() * 1e3);
         }
@@ -231,7 +231,7 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
                 buffer.unmap();
                 let ticks: Vec<u64> = bytes.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
                 let between = |a: usize, b: usize| ticks[b].saturating_sub(ticks[a]) as f64 * period / 1e6;
-                gpu = Some([between(0, 1), between(0, 2), between(3, 4)]);
+                gpu = Some(SPANS.map(|(a, b)| between(a, b)));
             }
         }
         let start = Instant::now();
@@ -244,10 +244,9 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
         }
         if index >= o.warm_up {
             times[0].push((end - start).as_secs_f64() * 1e3);
-            if let Some([all, builds, light]) = gpu {
-                times[1].push(all);
-                times[4].push(builds);
-                times[5].push(light);
+            if let Some(spans) = gpu {
+                times[1].push(spans[0]);
+                times[4..].iter_mut().zip(&spans[1..]).for_each(|(to, span)| to.push(*span));
             }
             times[2].push((end - last).as_secs_f64() * 1e3);
         }

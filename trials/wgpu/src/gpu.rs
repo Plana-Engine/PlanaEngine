@@ -1,6 +1,6 @@
 //! The trial renderer on wgpu. `Kind::Portable` uses only what a browser has; `Kind::Native` uses the engine's way:
 //! SPIR-V as it is, bindless textures and a draw count written by the GPU.
-use crate::scene::{DrawCommand, Frame, Rays, SHADOW_SIZE, SKINNED, Scene};
+use crate::scene::{DrawCommand, Frame, Rays, SHADOW_SIZE, SKINNED, Scene, TIMES};
 use wgpu::util::DeviceExt;
 use wgpu::*;
 
@@ -24,8 +24,6 @@ pub const NATIVE_FEATURES: Features = Features::TEXTURE_BINDING_ARRAY
 
 pub const RAY_FEATURES: Features =
     Features::EXPERIMENTAL_RAY_QUERY.union(Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
-/// Start, end, and with rays also: structures built, light pass started, light pass ended.
-pub const TIMES: u64 = 5;
 
 struct Traced {
     rays: Rays,
@@ -34,6 +32,8 @@ struct Traced {
     transforms: Vec<[f32; 12]>,
     skinned: Vec<Blas>,
     skinned_size: BlasTriangleGeometrySizeDescriptor,
+    vertices: Buffer,
+    indices: Buffer,
 }
 
 struct View {
@@ -206,7 +206,8 @@ fn build_entry<'a>(
 }
 
 impl Traced {
-    fn build(&mut self, encoder: &mut CommandEncoder, vertices: &Buffer, indices: &Buffer) {
+    fn build(&mut self, encoder: &mut CommandEncoder) {
+        let (vertices, indices) = (&self.vertices, &self.indices);
         if self.rays < Rays::Objects {
             return;
         }
@@ -244,6 +245,9 @@ impl Renderer {
             Rays::Off => BufferUsages::empty(),
             _ => BufferUsages::STORAGE | BufferUsages::BLAS_INPUT,
         };
+        let apart = std::env::var_os("TRIAL_APART").is_some();
+        let traced_copy = traced_input;
+        let traced_input = if apart { BufferUsages::empty() } else { traced_input };
         let vertices = make("vertices", &scene.vertices, BufferUsages::VERTEX | traced_input);
         let indices = make("indices", &scene.indices, BufferUsages::INDEX | traced_input);
         let instances = make("instances", bytemuck::cast_slice(&scene.instances), BufferUsages::STORAGE);
@@ -438,8 +442,13 @@ impl Renderer {
         let mut surface_sets = vec![Some(&draw_layout), Some(&surface_inputs)];
         surface_sets.extend(bindless.iter().map(|b| Some(&b.0)));
         let surface_layout = layout_of(&surface_sets);
+        let (ray_vertices, ray_indices) = if apart {
+            (make("ray vertices", &scene.vertices, traced_copy), make("ray indices", &scene.indices, traced_copy))
+        } else {
+            (vertices.clone(), indices.clone())
+        };
         #[cfg(not(target_arch = "wasm32"))]
-        let traced = (rays != Rays::Off).then(|| Self::trace(&device, &queue, rays, scene, &vertices, &indices, &meshes));
+        let traced = (rays != Rays::Off).then(|| Self::trace(&device, &queue, rays, scene, &ray_vertices, &ray_indices, &meshes));
         #[cfg(target_arch = "wasm32")]
         let traced: Option<(BindGroupLayout, Traced)> = None;
         let mut depth_sets = vec![Some(&draw_layout), Some(&depth_input)];
@@ -578,8 +587,8 @@ impl Renderer {
             .collect();
         let timing = device.features().contains(Features::TIMESTAMP_QUERY).then(|| Timing {
             queries: device.create_query_set(&QuerySetDescriptor { label: None, ty: QueryType::Timestamp, count: TIMES as u32 }),
-            resolve: empty_buffer("resolve", TIMES as usize * 8, BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC),
-            readback: (0..4).map(|_| empty_buffer("times", TIMES as usize * 8, BufferUsages::COPY_DST | BufferUsages::MAP_READ)).collect(),
+            resolve: empty_buffer("resolve", TIMES * 8, BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC),
+            readback: (0..4).map(|_| empty_buffer("times", TIMES * 8, BufferUsages::COPY_DST | BufferUsages::MAP_READ)).collect(),
             next: 0,
         });
         Renderer {
@@ -690,7 +699,7 @@ impl Renderer {
                 BindGroupEntry { binding: 3, resource: meshes.as_entire_binding() },
             ],
         });
-        (layout, Traced { rays, set, top, transforms, skinned, skinned_size: sizes[0].clone() })
+        (layout, Traced { rays, set, top, transforms, skinned, skinned_size: sizes[0].clone(), vertices: vertices.clone(), indices: indices.clone() })
     }
 
     fn make_targets(
@@ -769,7 +778,7 @@ impl Renderer {
         let set = self.timing.as_ref().filter(|_| self.times_wanted).map(|t| &t.queries);
         if let Some(traced) = &mut self.traced {
             set.inspect(|s| encoder.write_timestamp(s, 0));
-            traced.build(&mut encoder, &self.vertices, &self.indices);
+            traced.build(&mut encoder);
             set.inspect(|s| encoder.write_timestamp(s, 2));
         }
         let traces = self.traced.is_some();
@@ -796,6 +805,7 @@ impl Renderer {
                 pass.dispatch_workgroups((self.direct.len() as u32).div_ceil(64), 1, 1);
             }
         }
+        set.filter(|_| traces).inspect(|s| encoder.write_timestamp(s, 5));
         let depth_attachment = |view, clear: Option<f32>| {
             Some(RenderPassDepthStencilAttachment {
                 view,
@@ -826,6 +836,7 @@ impl Renderer {
             pass.set_bind_group(1, &self.empty, &[]);
             self.draw(&mut pass, &self.light);
         }
+        set.filter(|_| traces).inspect(|s| encoder.write_timestamp(s, 6));
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("depth"),
@@ -836,6 +847,7 @@ impl Renderer {
             pass.set_bind_group(1, &self.empty, &[]);
             self.draw(&mut pass, &self.camera);
         }
+        set.filter(|_| traces).inspect(|s| encoder.write_timestamp(s, 7));
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("occlusion"),
@@ -872,6 +884,7 @@ impl Renderer {
             pass.set_pipeline(&self.sky_pipeline);
             pass.draw(0..3, 0..1);
         }
+        set.filter(|_| traces).inspect(|s| encoder.write_timestamp(s, 8));
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("output"),
@@ -892,7 +905,7 @@ impl Renderer {
             encoder.resolve_query_set(&t.queries, 0..if traces { TIMES as u32 } else { 2 }, &t.resolve, 0);
             let to = t.readback[t.next].clone();
             t.next = (t.next + 1) % t.readback.len();
-            encoder.copy_buffer_to_buffer(&t.resolve, 0, &to, 0, TIMES * 8);
+            encoder.copy_buffer_to_buffer(&t.resolve, 0, &to, 0, TIMES as u64 * 8);
             to
         });
         (self.queue.submit([encoder.finish()]), times)
