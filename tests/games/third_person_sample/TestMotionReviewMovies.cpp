@@ -233,6 +233,15 @@ void PlayScenarios(ReviewRun& Run) {
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = true});
     Run.Hold({.Ticks = 120, .MoveAxis = StickBack, .Sprint = true});
 
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f, {"sprint_turn90"});
+    Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = true});
+    Run.Hold({.Ticks = 120, .MoveAxis = StickRight, .Sprint = true});
+
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f, {"sprint_start180", "sprint_stop"});
+    Run.Hold({.Ticks = 30});
+    Run.Hold({.Ticks = 120, .MoveAxis = StickBack, .Sprint = true});
+    Run.Hold({.Ticks = 90});
+
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f, {});
     Run.Hold({.Ticks = 30});
     Run.Mark({"jump_stand"});
