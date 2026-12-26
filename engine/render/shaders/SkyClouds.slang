@@ -27,8 +27,8 @@ SkyLightOnClouds GatherSkyLight(uint SkyTable, float RadiusKm, float3 LightDirec
 // Coarser clouds from the pattern itself and the wisps at their edges from a smaller copy of it.
 float LayerDepthAt(GpuClouds Clouds, float2 Place, float Lod) {
     const uint Noise = NonUniformResourceIndex(Clouds.NoiseBindless);
-    const float Shape = BindlessTextures[Noise].SampleLevel(Place, Lod).r;
-    const float Wisps = BindlessTextures[Noise].SampleLevel(Place * 5.0 + 0.37, Lod + 2.32).r;
+    const float Shape = BindlessTextures[Noise].SampleLevel(Place, max(Lod, 0.0)).r;
+    const float Wisps = BindlessTextures[Noise].SampleLevel(Place * 5.0 + 0.37, max(Lod + 2.32, 0.0)).r;
     const float Density = saturate((lerp(Shape, Wisps, 0.3) - lerp(0.72, 0.3, Clouds.Cover)) * 4.0);
     return 5.0 * Density * Density;
 }
@@ -41,7 +41,7 @@ float4 LayerBefore(GpuClouds Clouds, float RadiusKm, float3 Direction, float3 Li
     const float CosView = max((RadiusKm * Direction.y + DistanceKm) / ShellKm, 0.05);
     const float2 Place = Direction.xz * DistanceKm / CloudTileKm + Clouds.PatternOffset;
     const float TexelKm = CloudTileKm / float(CloudNoiseDimension);
-    const float Lod = log2(max(DistanceKm * PixelAngle / (CosView * TexelKm), 1.0));
+    const float Lod = log2(DistanceKm * PixelAngle / (CosView * TexelKm));
     const float Depth = LayerDepthAt(Clouds, Place, Lod);
     if (Depth <= 0.0) {
         return NoClouds;
@@ -77,10 +77,11 @@ float4 TowersBefore(GpuClouds Clouds, float RadiusKm, float3 Direction, float3 L
     }
     const float Column = atan2(Flat.x, -Flat.y) / (2.0 * Pi) * float(CloudTowerRepeats);
     const float TexelAngle = RowsAngle / float(CloudTowersHeight);
-    const float HalfTexel = 0.5 / float(CloudTowersHeight);
+    const float Lod = log2(max(PixelAngle / TexelAngle, 1.0));
+    // Half a texel of the coarsest mip read, so that the top never mixes with the feet on the other end.
+    const float HalfTexel = 0.5 * exp2(ceil(Lod)) / float(CloudTowersHeight);
     const float2 Uv = float2(Column, clamp(1.0 - Row, HalfTexel, 1.0 - HalfTexel));
-    const float4 Tower = BindlessTextures[NonUniformResourceIndex(Clouds.TowersBindless)].SampleLevel(
-        Uv, log2(max(PixelAngle / TexelAngle, 1.0)));
+    const float4 Tower = BindlessTextures[NonUniformResourceIndex(Clouds.TowersBindless)].SampleLevel(Uv, Lod);
     const float Hidden = Tower.a * Shown;
     if (Hidden <= 0.0) {
         return NoClouds;
@@ -93,7 +94,8 @@ float4 TowersBefore(GpuClouds Clouds, float RadiusKm, float3 Direction, float3 L
     const float3 Sun = SkyTableLight * lerp(Clouds.SunOnTowerFeet, Clouds.SunOnTowerTops, saturate(Row));
     // Droplets carry some light around the edge between day and shade.
     const float Facing01 = saturate((dot(Normal, LightDirection) + 0.25) / 1.25);
-    const float Lit = Facing01 * lerp(0.45, 1.0, Open) / Pi;
+    // Light that wandered through the tower leaves on its shaded side too.
+    const float Lit = lerp(0.3, 1.0, Facing01) * lerp(0.55, 1.0, Open) / Pi;
     // The thin rim lets the light of a sun behind the cloud through, which draws it as a bright line.
     const float Depth = -log(max(1.0 - Tower.a, 0.01));
     const float Rim = min(Depth, 1.0) * exp(-Depth) * MiePhase(dot(Direction, LightDirection));
