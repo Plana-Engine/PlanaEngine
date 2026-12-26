@@ -205,39 +205,3 @@ TEST_CASE("The light of a sky follows a moving sun and ends where a fresh start 
         Fresh.Shutdown();
     }
 }
-
-TEST_CASE("Clouds cover a part of the sky and move with the wind", "[render][sky]") {
-    runtime::Runtime Engine;
-    if (!StartEngine(Engine, "plana-sky-clouds")) {
-        PLANA_TEST_GPU_UNAVAILABLE("offscreen rendering unavailable");
-    }
-    const world::EntityId Sun = SpawnView(Engine, true, 14.0f, 60.0f);
-    const render::ImageRgba8 Clear = DrawFrame(Engine);
-    const auto DrawWithClouds = [&](core::Vec2 WindMps) {
-        Engine.GetWorld().AddOrReplace<render_extract::SkyAtmosphereComponent>(
-            Sun,
-            render_extract::SkyAtmosphereComponent{.CloudCoverRatio = 0.5f, .CloudWindMps = WindMps}
-        );
-        for (u32 Frame = 0; Frame < 10u; ++Frame) {
-            StepFrame(Engine);
-        }
-        return DrawFrame(Engine);
-    };
-    const render::ImageRgba8 Still = DrawWithClouds({0.0f, 0.0f});
-    test::SaveTestImage("sky_atmosphere_clouds", Still);
-    // Rows above the horizon only.
-    const u32 SkyRows = Still.Height * 2u / 5u;
-    u32 Covered = 0;
-    for (u32 Y = 0; Y < SkyRows; ++Y) {
-        for (u32 X = 0; X < Still.Width; ++X) {
-            Covered += PixelAt(Still, X, Y)[0] > PixelAt(Clear, X, Y)[0] + 20 ? 1u : 0u;
-        }
-    }
-    const f32 Share = static_cast<f32>(Covered) / static_cast<f32>(SkyRows * Still.Width);
-    INFO("covered share of the sky " << Share);
-    CHECK(Share > 0.1f);
-    CHECK(Share < 0.9f);
-    CHECK(test::MeanAbsoluteDifference(DrawFrame(Engine), Still) < 0.0005);
-    CHECK(test::MeanAbsoluteDifference(DrawWithClouds({3000.0f, 0.0f}), Still) > 0.005);
-    Engine.Shutdown();
-}

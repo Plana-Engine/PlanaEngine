@@ -40,14 +40,6 @@ constexpr f32 SkyChangeTolerance = 0.0005f;
 // The tables with the sky cube, the irradiance, then the mips of the prefiltered cube.
 constexpr u32 SkyRefreshSteps = 2u + PrefilterCubeMips;
 
-// The light of the sky follows the clouds in steps of half a kilometer.
-bool AreCloudsClose(const GpuCloudLayer& A, const GpuCloudLayer& B) {
-    constexpr f32 StepKm = 0.5f;
-    const core::Vec2 Apart = A.PatternOffset - B.PatternOffset;
-    const core::Vec2 Shortest = Apart - glm::round(Apart);
-    return B.Coverage <= 0.0f || glm::length(Shortest) * CloudTileKm <= StepKm;
-}
-
 bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
     const auto Close = [](const core::Vec3& Left, const core::Vec3& Right) {
         return glm::length(Left - Right) <= SkyChangeTolerance;
@@ -55,9 +47,8 @@ bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
     return Close(A.SunDirection, B.SunDirection) && A.SunLit == B.SunLit && Close(A.SkyZenithColor, B.SkyZenithColor) &&
         Close(A.SkyHorizonColor, B.SkyHorizonColor) && Close(A.GroundColor, B.GroundColor) &&
         A.SkyTextureBindless == B.SkyTextureBindless && A.SkyYawRadians == B.SkyYawRadians &&
-        A.SkyAtmosphere == B.SkyAtmosphere && AreCloudsClose(A.Clouds, B.Clouds) &&
-        std::abs(A.CameraRadiusKm - B.CameraRadiusKm) <= SkyHeightToleranceKm && A.SampleCount == B.SampleCount &&
-        A.CubeSizes == B.CubeSizes;
+        A.SkyAtmosphere == B.SkyAtmosphere && std::abs(A.CameraRadiusKm - B.CameraRadiusKm) <= SkyHeightToleranceKm &&
+        A.SampleCount == B.SampleCount && A.CubeSizes == B.CubeSizes;
 }
 
 // A sky that was replaced or set up anew. What moves by itself, such as the sun, is not.
@@ -130,7 +121,7 @@ void DrawBakeOnCubeFaces(
 }
 
 SkyAtmospherePushConstants MakeSkyPush(const IblState& Ibl, const IblBakeInputs& Inputs) {
-    SkyAtmospherePushConstants Push{
+    return SkyAtmospherePushConstants{
         .LightDirection = core::Vec4{Inputs.SunDirection, 0.0f},
         .GroundColor = core::Vec4{Inputs.GroundColor, 1.0f},
         .HazeScale = Inputs.SkyAtmosphere->HazeScale,
@@ -139,14 +130,7 @@ SkyAtmospherePushConstants MakeSkyPush(const IblState& Ibl, const IblBakeInputs&
         .MultiScatteringBindless = Ibl.SkyMultiScattering.BindlessIndex,
         .SkyTableBindless = Ibl.SkyTable.BindlessIndex,
         .AirTableBindless = Ibl.AirTable.BindlessIndex,
-        .Clouds = Inputs.Clouds,
     };
-    // The texture can be newer than the inputs.
-    Push.Clouds.NoiseBindless = Ibl.CloudNoise.BindlessIndex;
-    if (!Ibl.CloudNoise.IsValid()) {
-        Push.Clouds.Coverage = 0.0f;
-    }
-    return Push;
 }
 
 IblBakePushConstants MakeSkyLightPush(
@@ -214,7 +198,6 @@ IblBakeInputs Renderer::ImplState::GatherIblBakeInputs(const core::Vec3& SafeSun
     if (Environment.SkyAtmosphere) {
         Inputs.SkyAtmosphere = Environment.SkyAtmosphere;
         Inputs.CameraRadiusKm = RadiusKmAt(*Environment.SkyAtmosphere, ActiveScene.Camera.WorldOrigin.Y);
-        Inputs.Clouds = MakeCloudLayer(*Environment.SkyAtmosphere, SafeSunDirection);
     } else if (!Environment.SkyTexturePath.empty() && Assets != nullptr) {
         Inputs.SkyTextureBindless = AssetCache.ResolveTexture(*Assets, Environment.SkyTexturePath, true);
     }
@@ -293,72 +276,12 @@ void Renderer::ImplState::DrawSkyRefreshStep(
             BakeSkyTables(Command, Inputs);
             Ibl.TablesRadiusKm = Inputs.CameraRadiusKm;
         }
-        if (Inputs.Clouds.Coverage > 0.0f) {
-            BakeCloudNoiseIfNeeded(Command);
-        }
         BakeSkyCube(Command, Cubes, Inputs);
     } else if (Refresh.Step == 1u) {
         BakeIrradiance(Command, Cubes, Inputs);
     } else {
         BakePrefilteredMip(Command, Cubes, Inputs, Refresh.Step - 2u);
     }
-}
-
-GpuCloudLayer Renderer::ImplState::MakeCloudLayer(
-    const RenderSkyAtmosphereSettings& Atmosphere,
-    const core::Vec3& SunDirection
-) const {
-    const core::WorldPosition64& Camera = ActiveScene.Camera.WorldOrigin;
-    // The pattern moves with the wind, so the camera moves against it.
-    const auto PlaceInPattern = [&](f64 CameraM, f32 WindMps) {
-        const f64 Tiles = (CameraM - static_cast<f64>(WindMps) * static_cast<f64>(ActiveScene.ElapsedSec)) /
-            (static_cast<f64>(CloudTileKm) * 1000.0);
-        return static_cast<f32>(Tiles - std::floor(Tiles));
-    };
-    return GpuCloudLayer{
-        .SunShare = LightThroughAtmosphere(Atmosphere.HazeScale, GroundRadiusKm + CloudHeightKm, SunDirection.y),
-        .Coverage = Atmosphere.CloudCoverRatio,
-        .PatternOffset =
-            {PlaceInPattern(Camera.X, Atmosphere.CloudWindMps.x), PlaceInPattern(Camera.Z, Atmosphere.CloudWindMps.y)},
-        .NoiseBindless = Ibl.CloudNoise.BindlessIndex,
-    };
-}
-
-void Renderer::ImplState::BakeCloudNoiseIfNeeded(rhi::CommandList& Command) {
-    if (Ibl.CloudNoise.IsValid()) {
-        return;
-    }
-    const core::Result<SampledTexture> Created = CreateSampledTexture(
-        RhiDevice,
-        EnsureMaterialSampler(1),
-        rhi::TextureDescription{
-            .Width = CloudNoiseDimension,
-            .Height = CloudNoiseDimension,
-            .MipLevels = CloudNoiseMips,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "CloudNoise",
-        },
-        {}
-    );
-    if (!Created) {
-        PLANA_LOG_ERROR("CloudNoise: {}", Created.error().Message);
-        return;
-    }
-    Ibl.CloudNoise = *Created;
-    const rhi::TextureHandle Noise = Ibl.CloudNoise.Texture;
-    Command.TextureTransition(Noise, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
-    for (u32 Mip = 0; Mip < CloudNoiseMips; ++Mip) {
-        const SkyAtmospherePushConstants Push{.NoiseOctaves = CloudNoiseMips - Mip};
-        const rhi::RenderAttachment Target{
-            .Texture = Noise,
-            .LoadClear = false,
-            .UseSubresource = true,
-            .MipLevel = Mip,
-        };
-        DrawBake(Command, Pipelines.CloudNoisePipeline, Target, CloudNoiseDimension >> Mip, Push);
-    }
-    Command.TextureTransition(Noise, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
 }
 
 void Renderer::ImplState::BakeSkyTables(rhi::CommandList& Command, const IblBakeInputs& Inputs) {

@@ -125,14 +125,6 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
             &Shaders::SkyCubeFs
         ),
         Stage(
-            "SkyAtmosphereTables",
-            "SkyAtmosphereTables.slang",
-            "CloudNoiseMain",
-            ShaderStage::Fragment,
-            "CloudNoiseFS",
-            &Shaders::CloudNoiseFs
-        ),
-        Stage(
             "ReflectionProbeCapture",
             "ReflectionProbeCapture.slang",
             "VertexMain",
@@ -314,15 +306,6 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             rhi::Format::RGBA16Float,
             sizeof(SkyAtmospherePushConstants),
             "SkyCubePipeline"
-        );
-    }));
-    Out.push_back(Graphics("CloudNoisePipeline", &Pipes::CloudNoisePipeline, [](const Shaders& S) {
-        return FullscreenDescription(
-            S.SkyTablesVs,
-            S.CloudNoiseFs,
-            rhi::Format::RGBA16Float,
-            sizeof(SkyAtmospherePushConstants),
-            "CloudNoisePipeline"
         );
     }));
     Out.push_back(Graphics("IblBrdfLutPipeline", &Pipes::IblBrdfLutPipeline, [](const Shaders& S) {

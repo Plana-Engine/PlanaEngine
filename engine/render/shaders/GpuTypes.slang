@@ -60,11 +60,6 @@ static const u32 AirTableWidth = 32u;
 static const u32 AirTableHeight = 48u;
 static const u32 AirTableSlices = 32u;
 static const f32 AirTableReachKm = 32.0f;
-// The cloud layer is flat: a repeating pattern on a shell around the planet.
-static const f32 CloudHeightKm = 5.0f;
-static const f32 CloudTileKm = 36.0f;
-static const u32 CloudNoiseDimension = 512u;
-static const u32 CloudNoiseMips = 6u;
 
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
@@ -167,15 +162,6 @@ struct GpuInstanceData {
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
-};
-
-struct GpuCloudLayer {
-    // The sunlight that reaches the layer, per unit of light above the atmosphere.
-    Vec3 SunShare = {0.0f, 0.0f, 0.0f};
-    f32 Coverage = 0.0f;
-    // Where the camera is in the pattern, from 0 to 1.
-    Vec2 PatternOffset = {0.0f, 0.0f};
-    u32 NoiseBindless = InvalidBindlessIndex;
 };
 
 struct GpuSceneGlobals {
@@ -306,7 +292,6 @@ struct GpuSceneGlobals {
     u32 SkyTableBindless = InvalidBindlessIndex;
     u32 AirTableBindless = InvalidBindlessIndex;
     f32 CameraRadiusKm = GroundRadiusKm;
-    GpuCloudLayer Clouds;
     u32 PanelSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
@@ -500,8 +485,6 @@ struct SkyAtmospherePushConstants {
     u32 SkyTableBindless = InvalidBindlessIndex;
     u32 AirTableBindless = InvalidBindlessIndex;
     u32 FaceIndex = 0;
-    u32 NoiseOctaves = 0;
-    GpuCloudLayer Clouds;
 };
 
 struct SkyboxPushConstants {

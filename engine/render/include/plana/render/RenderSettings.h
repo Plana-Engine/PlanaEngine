@@ -56,8 +56,6 @@ enum class VisualizationMode : u32 {
 struct RenderSkyAtmosphereSettings {
     f32 HazeScale = 1.0f;
     f32 GroundHeightM = 0.0f;
-    f32 CloudCoverRatio = 0.0f;
-    core::Vec2 CloudWindMps{0.0f, 0.0f};
 
     [[nodiscard]] bool operator==(const RenderSkyAtmosphereSettings&) const = default;
 };
