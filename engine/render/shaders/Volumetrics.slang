@@ -5,13 +5,14 @@ static const uint BeamMethodAnalytic = 1u;
 static const uint FogFlagXyJitter = 1u << 2u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
-#include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
+#include "FogVolume.slang"
 [[vk::binding(1, 0)]] RWStructuredBuffer<float4> FroxelWriteBuffers[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
@@ -91,6 +92,17 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
+// The light of the sky that reaches the fog from all around, on average.
+float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
+    if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
+        return Fog.AmbientAndJitter.rgb;
+    }
+    const uint Cube = NonUniformResourceIndex(Globals.IrradianceCubeBindless);
+    const float3 FromAbove = BindlessCubemaps[Cube].SampleLevel(float3(0.0, 1.0, 0.0), 0.0).rgb;
+    const float3 FromBelow = BindlessCubemaps[Cube].SampleLevel(float3(0.0, -1.0, 0.0), 0.0).rgb;
+    return 0.5 * (FromAbove + FromBelow) * Globals.SunColorAndIblIntensity.w;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
@@ -111,7 +123,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
-    float3 Lighting = Fog.AmbientAndJitter.rgb;
+    float3 Lighting = SkyLightInFog(Globals, Fog);
 
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
@@ -288,12 +300,10 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     return Sum * (StepLength * Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-float LoadViewDepth(GpuSceneGlobals Globals, GpuFogParams Fog, float2 Uv) {
-    float Near = Globals.CameraParams.x;
-    float Far = Globals.CameraParams.y;
-    float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
-    float ViewDepth = (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
-    return min(ViewDepth, Fog.DepthParams.y);
+float ViewDepthOf(GpuSceneGlobals Globals, float DeviceDepth) {
+    const float Near = Globals.CameraParams.x;
+    const float Far = Globals.CameraParams.y;
+    return (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
 }
 
 void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, float ViewDepth, out float3 RayDirection,
@@ -444,18 +454,11 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
     return Scatter;
 }
 
-[shader("fragment")]
-float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
-    GpuSceneGlobals Globals = LoadGlobals();
-    GpuFogParams Fog = LoadFogParams();
-
-    float ViewDepth = LoadViewDepth(Globals, Fog, Input.Uv);
-
-    float2 PixelPosition = Input.Position.xy;
-    float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
+float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float SurfaceDepth) {
+    const GpuFogParams Fog = LoadFogParams();
+    const float ViewDepth = min(SurfaceDepth, Fog.DepthParams.y);
+    const float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
     float3 Scatter = max(Volume.rgb, float3(0.0, 0.0, 0.0));
-    float Transmittance = saturate(Volume.a);
-
     if (Fog.BeamCount > 0u && Globals.LocalLightCount > 0u) {
         float3 RayDirection;
         float MaxT;
@@ -471,5 +474,24 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     if (any(isnan(Scatter)) || any(isinf(Scatter))) {
         Scatter = float3(0.0, 0.0, 0.0);
     }
-    return float4(Scatter, Transmittance);
+    return float4(Scatter, saturate(Volume.a));
+}
+
+[shader("fragment")]
+float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
+    const GpuSceneGlobals Globals = LoadGlobals();
+    const float2 PixelPosition = Input.Position.xy;
+    const float DeviceDepth =
+        BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Input.Uv, 0.0).r;
+    const float ViewDepth = ViewDepthOf(Globals, DeviceDepth);
+
+    float4 Volume = float4(0.0, 0.0, 0.0, 1.0);
+    if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
+        Volume = FogAndBeamsInFrontOf(Globals, PixelPosition, ViewDepth);
+    }
+    // The picture of the sky already holds all of its air.
+    if (DeviceDepth < 1.0) {
+        Volume = FogBeforeAir(Volume, AirInFrontOf(Globals, PixelPosition, ViewDepth));
+    }
+    return Volume;
 }

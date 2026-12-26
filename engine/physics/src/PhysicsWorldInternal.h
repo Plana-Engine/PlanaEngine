@@ -504,7 +504,8 @@ using CharacterStepWorld = world::SystemWorld<
         RagdollRuntimeComponent>,
     world::Writes<CharacterControllerRuntimeComponent>,
     world::Sends<>,
-    world::Takes<CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+    world::
+        Takes<CharacterJumpRequest, CharacterLaunchRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 void StepCharacters(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,

@@ -305,6 +305,14 @@ GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(
     return Slice;
 }
 
+std::optional<u32> GpuAssetCache::UploadIndices(std::span<const u32> Indices) {
+    ArenaRange Range;
+    if (!IsInitialized() || !Impl->IndexArena.Upload(*Impl->Device, std::as_bytes(Indices), Range)) {
+        return std::nullopt;
+    }
+    return Range.Offset;
+}
+
 void GpuAssetCache::MarkAllUnused() {
     if (IsInitialized()) {
         ++Impl->UseMark;

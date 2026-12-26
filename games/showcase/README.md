@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI, 재질, 연기, 폭발, 모닥불, 마법이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI, 재질, 연기, 폭발, 모닥불, 마법, 물이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -127,3 +127,22 @@
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.
 - `magic_showcase/`에서 `SpellCast`가 마법 한 번을, `TimedEffects`가 빛과 조각의 시간차 동작을, `FilmShots`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`games/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
+
+## Water Showcase
+
+이끼 낀 바위 사이로 떨어지는 작은 폭포가 맑은 연못에 고였다가 개울로 흘러 내려갑니다.
+
+| 입력 | 동작 |
+| --- | --- |
+| 오른쪽 마우스 버튼을 누른 채 마우스와 `W` `A` `S` `D` | 둘러보기 |
+
+- 개울의 흐름은 `games/showcase/content/water/water_showcase/stream.water.json`을 쿠커가 지형 모델 위에서 계산한 것입니다.
+  통나무와 돌은 그 흐름을 타고 뜨거나 가라앉고, 물결과 물보라를 만듭니다.
+- 물 표면은 메시 하나(`pool`)와 셰이더 하나(`games/showcase/content/shaders/water_showcase/WaterPool.slang`)입니다.
+  정점 색의 빨강과 초록이 흐름, 파랑이 거품입니다.
+  `Input.Behind`로 바닥을 읽어 굴절과 물빛을 그리고, `Input.Ripples`로 물결을 더합니다.
+- 물줄기는 바위 위로 물 입자를 흘려 본 유체 시뮬레이션의 2.2초(64장면)를 텍스처에 구워 재생합니다(`SimulatedFall.slang`).
+  게임 중에는 시뮬레이션을 돌리지 않습니다.
+  셰이더는 앞뒤 두 장면을 Uv1에 적힌 흐름만큼 옮겨 섞어서, 장면 사이에서도 물이 흐릅니다.
+- 바위와 땅(`WetStone.slang`)은 정점 색의 알파가 젖은 정도이고, 이끼는 위를 보는 면에 셰이더가 입힙니다.
+- 바위, 식물, 땅, 하늘은 Poly Haven의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.

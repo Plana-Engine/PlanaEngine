@@ -121,6 +121,15 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
             if (Index == 70) {
                 SimWorld.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
             }
+            if (Index == 90) {
+                SimWorld.SendRequest(
+                    physics::CharacterLaunchRequest{
+                        .Target = SimWorld.MakeRef(Walker),
+                        .VelocityMps = core::Vec3{0.0f, 5.0f, 0.0f},
+                        .KeepHorizontal = true,
+                    }
+                );
+            }
             Tick();
             Record(SimWorld, Out);
         }

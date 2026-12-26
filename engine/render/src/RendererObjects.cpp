@@ -1,3 +1,5 @@
+#include <limits>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -407,6 +409,10 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         .Morphs = std::nullopt,
         .ShadowCharacterId = std::nullopt,
     };
+    if (Object.IsSea) {
+        AppendSliceInstance(F, Prepared, MakeSeaSlice(Object), 0);
+        return;
+    }
     const MeshWinding Winding = Prepared.Frame.Winding;
     if (Object.CookedMeshPath.IsEmpty() || Assets == nullptr) {
         const GpuSubmeshDrawSlice Slice = ResolveProceduralSlice(
@@ -486,6 +492,11 @@ void Renderer::ImplState::AppendSliceInstance(
             // It keeps its place among the instances but draws nothing, as its vertices are not up to date.
             Instance.IndexCount = 0u;
         }
+    } else if (Object.IsSea) {
+        Flags |= interop::InstanceFlagDeformed;
+        Instance.DeformedVertexBase = F.DeformedVertexCount;
+        Sea.DeformedVertexBase = F.DeformedVertexCount;
+        F.DeformedVertexCount += Slice.Lods[Lod].DeformedVertexCount;
     }
     Instance.Flags = Flags;
     Instance.FaceForward.w = static_cast<f32>(Prepared.ShadowCharacterId.value_or(0u));
@@ -512,7 +523,9 @@ void Renderer::ImplState::AppendSliceInstance(
                 (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
             .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
             .Toon = Shading.IsToon,
-            .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
+            // What floats on the sea or flies over it is drawn on top.
+            .CameraDistanceSquared =
+                Object.IsSea ? std::numeric_limits<f32>::max() : glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
         }

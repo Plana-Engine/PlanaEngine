@@ -14,11 +14,41 @@ core::Vec4 ScaledAxis(const core::Vec3& Axis, f32 HalfExtent) {
 
 }  // namespace
 
+void Renderer::ImplState::UpdateRiverBanks() {
+    std::erase_if(Decals.Banks, [this](DecalState::BanksTexture& Old) {
+        const bool Unused =
+            std::ranges::find(ActiveScene.Decals, Old.Banks, &RenderDecal::Banks) == ActiveScene.Decals.end();
+        if (Unused) {
+            DestroySampledTexture(RhiDevice, Old.WetHeights);
+        }
+        return Unused;
+    });
+    for (const RenderDecal& Decal : ActiveScene.Decals) {
+        if (Decal.Banks == nullptr ||
+            std::ranges::find(Decals.Banks, Decal.Banks, &DecalState::BanksTexture::Banks) != Decals.Banks.end()) {
+            continue;
+        }
+        const core::Result<SampledTexture> Created = CreateSampledTexture2D(
+            RhiDevice,
+            LinearClampSampler,
+            Decal.Banks->CellCount,
+            rhi::Format::R32Float,
+            std::as_bytes(std::span(Decal.Banks->WetHeights)),
+            "RiverBanks"
+        );
+        if (!Created) {
+            PLANA_LOG_ERROR("The banks of a river stay dry: {}", Created.error().Message);
+        }
+        Decals.Banks.push_back({.Banks = Decal.Banks, .WetHeights = Created.value_or(SampledTexture{})});
+    }
+}
+
 bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
     const std::vector<RenderDecal>& SceneDecals = ActiveScene.Decals;
     Decals.CpuDecals.clear();
     Decals.CpuBoxes.clear();
     Globals.DecalCount = 0;
+    UpdateRiverBanks();
     if (SceneDecals.empty()) {
         return true;
     }
@@ -31,10 +61,18 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
         const core::Vec3 Center = Decal.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
         core::Vec4 Right = ScaledAxis(Decal.Right, Decal.HalfExtentsM.x);
         Right.w = ResolveTextureSlot(Decal.BaseColorTexturePath);
+        core::Vec4 Up = ScaledAxis(Decal.Up, Decal.HalfExtentsM.y);
+        if (Decal.Banks != nullptr) {
+            const auto Found = std::ranges::find(Decals.Banks, Decal.Banks, &DecalState::BanksTexture::Banks);
+            if (Found == Decals.Banks.end() || !Found->WetHeights.IsValid()) {
+                continue;
+            }
+            Up.w = static_cast<f32>(Found->WetHeights.BindlessIndex + 1u);
+        }
         Decals.CpuDecals.push_back(
             GpuDecal{
                 .RightAndTexture = Right,
-                .Up = ScaledAxis(Decal.Up, Decal.HalfExtentsM.y),
+                .UpAndBanks = Up,
                 .Forward = ScaledAxis(Decal.Forward, Decal.HalfExtentsM.z),
                 .CenterAndWetness = core::Vec4{Center, Decal.WetnessRatio},
                 .ColorAndOpacity = core::Vec4{Decal.Color, Decal.Opacity},
