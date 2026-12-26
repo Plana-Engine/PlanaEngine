@@ -37,6 +37,7 @@ class BuildReleaseTest(unittest.TestCase):
         self.folder = Path(folder.name)
         self.root = self.folder / "repo"
         write(self.root / "content/scenes/a.scene.json", "{}")
+        write(self.root / "scripts/content/make_model.py", "import bpy")
         write(self.root / "games/sample/content/a.scene.json", "{}")
         write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
         for name in build_release.GAMES_FOR_ALL:
