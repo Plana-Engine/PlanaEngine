@@ -3882,6 +3882,10 @@
               "to": "Text.key"
             },
             {
+              "from": "EditorChat.status_text",
+              "to": "Text.args.text"
+            },
+            {
               "from": "EditorChat.status_style",
               "to": "Text.style"
             }

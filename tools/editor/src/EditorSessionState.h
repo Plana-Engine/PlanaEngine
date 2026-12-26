@@ -160,6 +160,8 @@ struct EditorSession::ImplState {
     bool HadWindowFocus = true;
     f64 NextGitReadInSec = 0.0;
     bool ViewportFocused = false;
+    bool PersonPlays = false;
+    EditorPlayState ShownPlay = EditorPlayState::Editing;
     // Of the open window from its usual place, in the shell's units, and where the pointer holds it.
     core::Vec2 WindowOffset{0.0f, 0.0f};
     std::optional<core::Vec2> WindowGrab;

@@ -398,7 +398,13 @@ bool EditorSession::ImplState::OpenDroppedFile(std::string File) {
 
 void EditorSession::ImplState::UpdateImports() {
     platform::Platform& Window = Editor.RuntimePtr->GetPlatform();
-    Imports.Add(Window.TakeOpenedFiles());
+    Imports.Add(Window.TakePickedFiles());
+    if (std::vector<std::string> Dropped = Window.TakeOpenedFiles();
+        ChatPanel != nullptr && Editor.Shell.IsPointerOn("page_ai_chat")) {
+        ChatPanel->TypeFilePaths(Dropped);
+    } else {
+        Imports.Add(std::move(Dropped));
+    }
     if (const std::optional<std::string> Failed = Window.TakeOpenFileDialogError()) {
         Editor.ShowError(Editor.Translate("editor.status.file_dialog_failed", {{"reason", *Failed}}));
     }

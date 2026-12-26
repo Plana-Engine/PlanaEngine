@@ -35,6 +35,7 @@ void EditorSession::ImplState::ShowFailure(const core::Result<void>& Done) {
 }
 
 void EditorSession::ImplState::SetPaused(bool Paused) {
+    PersonPlays = !Paused;
     Editor.RunAsPerson("sim_set_paused", {{"paused", Paused}});
 }
 

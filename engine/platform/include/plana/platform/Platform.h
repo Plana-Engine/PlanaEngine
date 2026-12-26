@@ -113,6 +113,8 @@ public:
     [[nodiscard]] bool HasWindowFocus() const noexcept;
     // In front of the other windows, also from the task bar.
     void RaiseWindow() noexcept;
+    // Asks for attention in the taskbar until the window gets the focus.
+    void FlashWindow() noexcept;
     // Family of the gamepad used last (Xbox when none is connected or SDL cannot tell).
     [[nodiscard]] GamepadFamily GetGamepadFamily() const noexcept;
 
@@ -141,7 +143,10 @@ public:
     void InjectTextInput(std::string_view Typed);
     void InjectTextEditKey(KeyCode Key, bool Shift = false);
     void SetTextInput(const TextInputRequest& Request) noexcept;
+    // Dropped on the window or given at the start.
     [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
+    // From the dialog of ShowOpenFileDialog.
+    [[nodiscard]] std::vector<std::string> TakePickedFiles();
     void InjectOpenedFile(std::string_view Path);
     // False without a window; a dialog that does not open shows later in TakeOpenFileDialogError.
     [[nodiscard]] bool ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions);

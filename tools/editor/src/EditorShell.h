@@ -200,6 +200,7 @@ public:
     void EditText(std::string_view Name, std::optional<std::string> Text);
     // Adds a line to the text field named Name; the focus and the caret stay where they are.
     void AddFieldLine(std::string_view Name, std::string_view Line);
+    [[nodiscard]] std::string GetFieldText(std::string_view Name) const;
     // True when the scrolling node named Name shows its end (or has nothing to scroll), as last laid out.
     [[nodiscard]] bool IsScrolledToEnd(std::string_view Name) const;
     // Makes the node named Name a child of Parent; the order of children is that of the screen file.

@@ -238,6 +238,20 @@ TEST_CASE("The AI chat takes several lines and brings sent messages back with Up
     });
 }
 
+TEST_CASE("A file dropped on the AI chat goes into the message, not to Import", "[editor][ai_chat]") {
+    ChatEditor Editor;
+    Editor.Open();
+    Editor.Click("chat_input");
+    Editor.Type("look at this");
+    Editor.Yard.GetEngine().GetPlatform().InjectOpenedFile("/art/rock.png");
+    Editor.Step(2);
+    CHECK_FALSE(Editor.HasDialog());
+    Editor.Enter();
+    Editor.StepUntil([&] {
+        return Editor.Reached("look at this\\n/art/rock.png");
+    });
+}
+
 TEST_CASE("The AI agent is chosen from a list and changes only after a yes", "[editor][ai_chat]") {
     ChatEditor Editor;
     Editor.Open();

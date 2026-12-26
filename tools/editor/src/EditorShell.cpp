@@ -436,12 +436,25 @@ void EditorShell::EditText(std::string_view Name, std::optional<std::string> Tex
     }
 }
 
-void EditorShell::AddFieldLine(std::string_view Name, std::string_view Line) {
-    world::World* const Shell = Self->Ui != nullptr ? &Self->Ui->GetWorld() : nullptr;
+namespace {
+
+[[nodiscard]] ui::TextInputComponent* FindField(ui::UiWorld* Ui, std::string_view Name) {
+    world::World* const Shell = Ui != nullptr ? &Ui->GetWorld() : nullptr;
     const world::EntityId Field = Shell != nullptr ? Shell->FindEntityByName(Name) : world::EntityId{};
-    if (auto* const Input = Field.IsValid() ? Shell->TryGet<ui::TextInputComponent>(Field) : nullptr) {
+    return Field.IsValid() ? Shell->TryGet<ui::TextInputComponent>(Field) : nullptr;
+}
+
+}  // namespace
+
+void EditorShell::AddFieldLine(std::string_view Name, std::string_view Line) {
+    if (ui::TextInputComponent* const Input = FindField(Self->Ui.get(), Name)) {
         Input->Text += (Input->Text.empty() ? "" : "\n") + std::string(Line);
     }
+}
+
+std::string EditorShell::GetFieldText(std::string_view Name) const {
+    const ui::TextInputComponent* const Input = FindField(Self->Ui.get(), Name);
+    return Input != nullptr ? Input->Text : std::string();
 }
 
 namespace {

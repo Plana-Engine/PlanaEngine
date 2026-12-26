@@ -386,6 +386,7 @@ struct Platform::ImplState {
 
     std::mutex OpenedFilesMutex;
     std::vector<std::string> OpenedFiles;
+    std::vector<std::string> PickedFiles;
     std::optional<std::string> OpenDialogError;
     std::string OpenDialogFilterName;
     std::string OpenDialogExtensions;
@@ -935,6 +936,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
                 case SDL_EVENT_DROP_FILE:
                     if (Event.drop.data != nullptr) {
+                        // The system holds back the motion while a file is dragged.
+                        Impl->PointerPosition = core::Vec2{Event.drop.x, Event.drop.y};
                         Impl->AddOpenedFile(Event.drop.data);
                     }
                     break;
@@ -1150,6 +1153,14 @@ void Platform::RaiseWindow() noexcept {
         SDL_RestoreWindow(Impl->SdlWindow);
     }
     SDL_RaiseWindow(Impl->SdlWindow);
+#endif
+}
+
+void Platform::FlashWindow() noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow != nullptr) {
+        SDL_FlashWindow(Impl->SdlWindow, SDL_FLASH_UNTIL_FOCUSED);
+    }
 #endif
 }
 
@@ -1369,6 +1380,11 @@ std::vector<std::string> Platform::TakeOpenedFiles() {
     return std::exchange(Impl->OpenedFiles, {});
 }
 
+std::vector<std::string> Platform::TakePickedFiles() {
+    std::scoped_lock Lock(Impl->OpenedFilesMutex);
+    return std::exchange(Impl->PickedFiles, {});
+}
+
 std::optional<std::string> Platform::TakeOpenFileDialogError() {
     std::scoped_lock Lock(Impl->OpenedFilesMutex);
     return std::exchange(Impl->OpenDialogError, std::nullopt);
@@ -1396,7 +1412,8 @@ bool Platform::ShowOpenFileDialog(
             return;
         }
         for (const char* const* File = Files; *File != nullptr; ++File) {
-            Self->AddOpenedFile(*File);
+            std::scoped_lock Lock(Self->OpenedFilesMutex);
+            Self->PickedFiles.emplace_back(*File);
         }
     };
     Impl->OpenDialogFilter = SDL_DialogFileFilter{

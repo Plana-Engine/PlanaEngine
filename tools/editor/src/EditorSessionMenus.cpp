@@ -507,6 +507,11 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
 
     const EditorPlayState Play = CurrentPlayState();
     const bool Running = Play == EditorPlayState::Playing;
+    const bool Begins = Running && std::exchange(ShownPlay, Play) != Play;
+    ShownPlay = Play;
+    if (Begins && !PersonPlays && ChatPanel != nullptr && ChatPanel->GetSession().IsAnswering()) {
+        Editor.ShowStatus(Editor.Translate("editor.status.ai_plays"));
+    }
     State.PlayIcon = Running ? "editor.icon.pause" : "editor.icon.play";
     State.PlayTip = Running ? "editor.tip.pause" : "editor.tip.play";
     State.PlayKeys = Editor.DescribeKey(ShortcutCommand::TogglePause);
