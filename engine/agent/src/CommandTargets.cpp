@@ -30,7 +30,7 @@ core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorl
     if (NameOrUuid.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "'uuid' is empty; give the entity's uuid or name");
     }
-    const core::Result<core::Uuid> Id = ReadEntityLink(TargetWorld, NameOrUuid);
+    const core::Result<core::Uuid> Id = ResolveEntityLink(TargetWorld, NameOrUuid);
     if (!Id) {
         return core::Fail(Id.error());
     }
@@ -42,8 +42,8 @@ core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorl
 }
 
 core::Result<std::string> ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath) {
-    std::string Physical = Engine.GetVfs().MountedLooseFilePath(LogicalPath);
-    if (Physical.empty()) {
+    std::optional<std::string> Physical = Engine.GetVfs().FindMountedLooseFile(LogicalPath);
+    if (!Physical.has_value()) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -54,7 +54,7 @@ core::Result<std::string> ResolveAgentReadPath(const runtime::Runtime& Engine, s
             )
         );
     }
-    return Physical;
+    return *std::move(Physical);
 }
 
 core::Result<std::string> ResolveAgentWritePath(const runtime::Runtime& Engine, std::string_view LogicalPath) {

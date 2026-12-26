@@ -436,7 +436,7 @@ bool Json::operator==(const Json& Other) const {
             return AsBool() == Other.AsBool();
         case Kind::Integer:
         case Kind::Unsigned:
-        case Kind::Number:
+        case Kind::Float:
             return NumbersEqual(*this, Other);
         case Kind::String:
             return *AsString() == *Other.AsString();

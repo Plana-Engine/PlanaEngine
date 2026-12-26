@@ -43,7 +43,7 @@ void EndAxisView(render_extract::ViewerCameraState& Viewer) noexcept {
     ++Viewer.CutSerial;
 }
 
-struct FreeCameraInput {
+struct FreeFlyCameraInput {
     core::Vec2 Move{0.0f, 0.0f};
     f32 Climb = 0.0f;
     core::Vec2 LookPixels{0.0f, 0.0f};
@@ -54,15 +54,20 @@ struct FreeCameraInput {
     }
 };
 
-[[nodiscard]] FreeCameraInput ReadFreeCameraInput(
+[[nodiscard]] FreeFlyCameraInput ReadFreeCameraInput(
     const platform::InputBindingsParams& Bindings,
     const platform::InputFrame& Input,
     bool MovesOnlyWhileLooking
 ) {
     const auto IsDown = [&](core::StringId Action) {
-        return platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, Action, Input);
+        return platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            platform::FreeFlyCameraInputContext,
+            Action,
+            Input
+        );
     };
-    FreeCameraInput Out{.Fast = IsDown("fly_fast"_id)};
+    FreeFlyCameraInput Out{.Fast = IsDown("fly_fast"_id)};
     const bool Looking = IsDown("fly_look"_id);
     if (Looking) {
         Out.LookPixels = Input.LookDelta;
@@ -70,7 +75,7 @@ struct FreeCameraInput {
     }
     if (Looking || !MovesOnlyWhileLooking) {
         Out.Move =
-            platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeCameraInputContext, Input);
+            platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeFlyCameraInputContext, Input);
     }
     return Out;
 }
@@ -80,7 +85,7 @@ struct FreeCameraInput {
     const core::Vec3 Forward = Pose.GetForward();
     const core::Vec3 Right = Pose.GetRight();
     const bool LooksStraightUpOrDown = glm::length(core::Vec2{Forward.x, Forward.z}) <= 1e-3f;
-    const f32 YawRad = LooksStraightUpOrDown ? std::atan2(-Right.z, Right.x) : core::YawOf(Forward);
+    const f32 YawRad = LooksStraightUpOrDown ? std::atan2(-Right.z, Right.x) : core::YawRadOf(Forward);
     const f32 PitchRad = std::asin(std::clamp(Forward.y, -1.0f, 1.0f));
     return glm::normalize(
         glm::angleAxis(YawRad - TurnRad.x, core::Axis::Up) *
@@ -88,10 +93,10 @@ struct FreeCameraInput {
     );
 }
 
-void MoveFreeCamera(
+void MoveFreeFlyCamera(
     world::TransformComponent& InOutPose,
     const world::FreeFlyCameraComponent& Controls,
-    const FreeCameraInput& Input,
+    const FreeFlyCameraInput& Input,
     f64 DeltaSec
 ) {
     if (Input.LookPixels != core::Vec2{0.0f, 0.0f}) {
@@ -220,10 +225,10 @@ void Runtime::OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 M
     Viewer.Pose.Rotation = Turned;
 }
 
-void Runtime::Impl::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
+void Runtime::Impl::ApplyFreeFlyCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
     render_extract::ViewerCameraState& Viewer = ViewerCamera;
     // Without the right button the Editor's own keys use W, E and R.
-    const FreeCameraInput Wanted = ReadFreeCameraInput(
+    const FreeFlyCameraInput Wanted = ReadFreeCameraInput(
         ActiveWorld.GetTuning<platform::InputBindingsParams>(),
         Input,
         /*MovesOnlyWhileLooking=*/Viewer.Enabled || SimulationPaused
@@ -236,7 +241,7 @@ void Runtime::Impl::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 
             if (Wanted.LookPixels != core::Vec2{0.0f, 0.0f}) {
                 EndAxisView(Viewer);
             }
-            MoveFreeCamera(Viewer.Pose, Viewer.Controls, Wanted, DeltaSec);
+            MoveFreeFlyCamera(Viewer.Pose, Viewer.Controls, Wanted, DeltaSec);
         }
         return;
     }
@@ -246,7 +251,7 @@ void Runtime::Impl::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 
     const auto* const Controls = World.TryGet<world::FreeFlyCameraComponent>(Camera);
     if (Current != nullptr && Controls != nullptr) {
         world::TransformComponent Pose = *Current;
-        MoveFreeCamera(Pose, *Controls, Wanted, DeltaSec);
+        MoveFreeFlyCamera(Pose, *Controls, Wanted, DeltaSec);
         ActiveWorld.Set(Camera, Pose);
     }
 }

@@ -92,7 +92,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
 void Renderer::ImplState::AddImagePasses(FrameState& F) {
     AddPrepassAndOcclusionPasses(F);
     AddSunVisibilityPasses(F);
-    AddPanelVisibilityPasses(F);
+    AddRectLightVisibilityPasses(F);
     AddGiLookupPass(F);
     AddScreenReflectionPasses(F);
     AddOpaquePass(F);

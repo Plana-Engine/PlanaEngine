@@ -87,7 +87,7 @@ struct RenderEnvironmentSettings {
     f32 SkyYawRadians = 0.0f;
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
     f32 SunIntensity = 0.0f;
-    f32 IblIntensity = 1.0f;
+    f32 SkyIntensity = 1.0f;
     // The share of the sky that clouds hide, and the share of the light that comes through them.
     f32 CloudCover = 0.0f;
     f32 CloudTransmittance = 1.0f;
@@ -307,7 +307,7 @@ struct RenderPostProcessSettings {
     f32 ExposureCompensationEv = 0.0f;
     f32 AutoExposureMinCompensationEv = -2.737f;
     f32 AutoExposureMaxCompensationEv = 2.0f;
-    f32 AdaptationSpeed = 3.0f;
+    f32 ExposureAdaptationPerSec = 3.0f;
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;

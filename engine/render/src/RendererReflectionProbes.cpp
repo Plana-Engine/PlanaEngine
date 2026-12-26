@@ -91,16 +91,16 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
     return true;
 }
 
-void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
+void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& DirectionToSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
     const std::array Values{
-        SafeSun.x,
-        SafeSun.y,
-        SafeSun.z,
+        DirectionToSun.x,
+        DirectionToSun.y,
+        DirectionToSun.z,
         Environment.SunColor.x * Environment.SunIntensity,
         Environment.SunColor.y * Environment.SunIntensity,
         Environment.SunColor.z * Environment.SunIntensity,
-        Environment.IblIntensity,
+        Environment.SkyIntensity,
         // In steps, or every frame of a change in the weather would start the captures over.
         std::round(Environment.CloudCover * 8.0f),
         std::round(Environment.CloudTransmittance * 16.0f),
@@ -152,7 +152,7 @@ u32 Renderer::ImplState::ComputeGiSettleStep(u32 QuietFrames) const {
 void Renderer::ImplState::PrepareReflectionProbes(
     const CameraData& Camera,
     u32 RingSlot,
-    const core::Vec3& SafeSun,
+    const core::Vec3& DirectionToSun,
     GpuSceneGlobals& Globals
 ) {
     Probes.Capture = ReflectionProbeCapturePlan{};
@@ -161,7 +161,7 @@ void Renderer::ImplState::PrepareReflectionProbes(
     if (SceneProbes.empty() || !EnsureReflectionProbeTargets(ActiveScene.PostProcess.ReflectionProbeResolution)) {
         return;
     }
-    UpdateReflectionProbeContentRevision(SafeSun);
+    UpdateReflectionProbeContentRevision(DirectionToSun);
     const std::vector<u32> Order = OrderReflectionProbes(SceneProbes);
     const std::vector<u32> SlotOfOrder = AssignReflectionProbeSlots(SceneProbes, Order, Probes.SlotEntityIds);
     CaptureChosenProbe(Camera, RingSlot, Globals);
@@ -226,7 +226,7 @@ void Renderer::ImplState::CaptureChosenProbe(const CameraData& Camera, u32 RingS
     ++Probes.CapturesDone;
     Slot.CapturedKey = ComputeReflectionProbeCaptureKey(*Probe, Probes.ContentRevision);
     Slot.CapturedEntityId = Probe->EntityId;
-    Slot.CapturedAt = Probes.CapturesDone;
+    Slot.LastCaptureNumber = Probes.CapturesDone;
     Slot.CapturedEv100 = ActiveScene.PostProcess.CameraExposureEv100;
 }
 
@@ -243,12 +243,12 @@ void Renderer::ImplState::ChooseMostOutdatedProbe(std::span<const u32> Order, st
         const RenderReflectionProbe& Probe = ActiveScene.ReflectionProbes[Order[OrderIndex]];
         const ReflectionProbeSlot& Slot = Probes.Slots[SlotOfOrder[OrderIndex]];
         const bool Captured = Slot.CapturedEntityId == Probe.EntityId;
-        const u32 CapturedAt = Captured ? Slot.CapturedAt : 0u;
+        const u32 LastCaptureNumber = Captured ? Slot.LastCaptureNumber : 0u;
         const bool OutOfDate =
             !Captured || Slot.CapturedKey != ComputeReflectionProbeCaptureKey(Probe, Probes.ContentRevision);
-        if (OutOfDate && CapturedAt < OldestCapture) {
+        if (OutOfDate && LastCaptureNumber < OldestCapture) {
             Probes.EntityIdToCapture = Probe.EntityId;
-            OldestCapture = CapturedAt;
+            OldestCapture = LastCaptureNumber;
         }
     }
     if (!Probes.EntityIdToCapture) {
@@ -333,8 +333,8 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             },
             [this, &F, Face](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
                 PassCommand.SetSceneViewport(Probes.Resolution, Probes.Resolution);
-                const u32 ViewSlot = interop::IndirectViewProbeFace0 + Face;
-                DrawIndirectView(PassCommand, F, Pipelines.ReflectionProbeFacePipeline, Push, ViewSlot);
+                const u32 BucketIndex = interop::IndirectBucketProbeFace0 + Face;
+                DrawIndirectBucket(PassCommand, F, Pipelines.ReflectionProbeFacePipeline, Push, BucketIndex);
                 SkyboxPushConstants SkyPush{};
                 SkyPush.GlobalsBufferBindless = Push.GlobalsBufferBindless;
                 DrawFullscreen(PassCommand, Pipelines.SkyboxPipeline, Probes.Resolution, Probes.Resolution, SkyPush);

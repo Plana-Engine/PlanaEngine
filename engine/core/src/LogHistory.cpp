@@ -81,7 +81,7 @@ LogHistoryReadResult LogHistory::Read(u64 AfterSequence, LogLevel MinLevel, usiz
     }
     const u64 OldestKept = Entries.front().Sequence;
     if (OldestKept > AfterSequence + 1u) {
-        Result.DroppedCount = OldestKept - (AfterSequence + 1u);
+        Result.EvictedCount = OldestKept - (AfterSequence + 1u);
     }
     for (auto Iterator = Entries.rbegin(); Iterator != Entries.rend() && Iterator->Sequence > AfterSequence;
          ++Iterator) {
@@ -91,7 +91,7 @@ LogHistoryReadResult LogHistory::Read(u64 AfterSequence, LogLevel MinLevel, usiz
         if (Result.Entries.size() < Limit) {
             Result.Entries.push_back(*Iterator);
         } else {
-            ++Result.OmittedCount;
+            ++Result.OverLimitCount;
         }
     }
     std::ranges::reverse(Result.Entries);

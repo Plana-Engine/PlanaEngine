@@ -5,6 +5,7 @@
     {
       "name": "bench_part",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "bench_row"
         },
@@ -16,9 +17,6 @@
           "padding_right": "20px",
           "row_gap": "16px",
           "width": "560px"
-        },
-        "Panel": {
-          "style": "bench_clear"
         },
         "UiAction": {
           "name": "ui_showcase.select_part"

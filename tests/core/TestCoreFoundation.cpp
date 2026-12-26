@@ -156,13 +156,13 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(All.Entries.front().Message == "three");
     CHECK(All.Entries.back().Sequence == 5u);
     CHECK(All.LastSequence == 5u);
-    CHECK(All.DroppedCount == 2u);
+    CHECK(All.EvictedCount == 2u);
     CHECK(All.Entries.front().Source.empty());  // no source location given
 
     const plana::core::LogHistoryReadResult Problems = History.Read(0, LogLevel::Warn, 1);
     REQUIRE(Problems.Entries.size() == 1u);
     CHECK(Problems.Entries.front().Message == "five");
-    CHECK(Problems.OmittedCount == 1u);
+    CHECK(Problems.OverLimitCount == 1u);
 
     CHECK(History.Read(All.LastSequence, LogLevel::Debug, 10).Entries.empty());
     CHECK(History.CountOfLevelAfter(3, LogLevel::Warn) == 1u);

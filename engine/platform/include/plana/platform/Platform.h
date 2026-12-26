@@ -96,12 +96,12 @@ public:
     // The next injected game frame, or else what the devices gave.
     [[nodiscard]] InputFrame TakeGameInput(const InputFrame& Devices);
     // With more than one, InputFrame::PlayerGamepads holds each player's own gamepad.
-    void SetLocalPlayers(u32 Count);
+    void SetLocalPlayerCount(u32 Count);
 
     void RequestQuit() noexcept;
     // While on, closing the window does not quit: TakeCloseRequest tells the Editor, which asks and then calls
     // RequestQuit.
-    void SetCloseAsks(bool Asks) noexcept;
+    void SetConfirmOnClose(bool Asks) noexcept;
     [[nodiscard]] bool TakeCloseRequest() noexcept;
     [[nodiscard]] bool ShouldQuit() const noexcept;
 

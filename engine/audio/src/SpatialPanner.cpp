@@ -24,7 +24,7 @@ void SpatialPanner::SetDirection(const core::Vec3& InDirection) {
     BlocksToTarget = Heard ? SmoothingBlocks : 1u;
 }
 
-void SpatialPanner::SetHeadphones(const HeadphoneFilters* InFilters) {
+void SpatialPanner::SetHrtfFilters(const HeadphoneFilters* InFilters) {
     if (InFilters == Filters) {
         return;
     }

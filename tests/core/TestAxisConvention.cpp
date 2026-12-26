@@ -35,11 +35,11 @@ TEST_CASE("Yaw 0 faces forward and a positive yaw turns left, like a rotation ab
         const core::Quat Turn = glm::angleAxis(YawRad, core::Axis::Up);
         CheckNear(core::YawForward(YawRad), Turn * core::Axis::Forward);
         CheckNear(core::YawRight(YawRad), Turn * core::Axis::Right);
-        CHECK(core::YawOf(core::YawForward(YawRad) * 3.0f) == Catch::Approx(YawRad).margin(1e-5f));
+        CHECK(core::YawRadOf(core::YawForward(YawRad) * 3.0f) == Catch::Approx(YawRad).margin(1e-5f));
         const core::Vec2 Xz = core::YawForwardXz(YawRad);
         CHECK(Xz.x == Catch::Approx(core::YawForward(YawRad).x).margin(1e-6f));
         CHECK(Xz.y == Catch::Approx(core::YawForward(YawRad).z).margin(1e-6f));
-        CHECK(core::YawOfXz(Xz * 2.0f) == Catch::Approx(YawRad).margin(1e-5f));
+        CHECK(core::YawRadOfXz(Xz * 2.0f) == Catch::Approx(YawRad).margin(1e-5f));
     }
 }
 

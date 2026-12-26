@@ -1,5 +1,5 @@
 // A sequence preview shows a cutscene while editing. The simulation stays paused, so the game does not start, and the
-// sequence jumps to any time with the same request a game sends. While it plays, FixedTime::PreviewsSequence lets only
+// sequence jumps to any time with the same request a game sends. While it plays, TimePause::SequencePreview lets only
 // the sequence's clock, sound and animation move on. What it moved leaves with the world that StopPlay loads again.
 
 #include <algorithm>

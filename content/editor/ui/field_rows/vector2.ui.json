@@ -53,6 +53,7 @@
     {
       "name": "label",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -66,15 +67,13 @@
           "overflow_x": "Clip",
           "padding_left": "18px",
           "width": "44%"
-        },
-        "Panel": {
-          "style": "row"
         }
       }
     },
     {
       "name": "set",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -89,9 +88,6 @@
           "height": "22px",
           "margin_right": "2px",
           "width": "22px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.field_set"
@@ -154,6 +150,7 @@
     {
       "name": "reset",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_icon_tool"
         },
@@ -170,9 +167,6 @@
           "right": "2px",
           "top": "1px",
           "width": "22px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.field_reset"
@@ -211,11 +205,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "padding_bottom": "4px",
           "padding_left": "8px",
           "padding_right": "8px",
@@ -256,11 +247,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",
@@ -299,6 +287,7 @@
     {
       "name": "axis_x",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_axis_x"
         },
@@ -312,9 +301,6 @@
           "margin_left": "4px",
           "width": "8px"
         },
-        "Panel": {
-          "style": "editor_axis_x"
-        },
         "Slider": {
           "endless": true,
           "value": 0.5
@@ -327,6 +313,7 @@
     {
       "name": "value_x",
       "components": {
+        "Panel": {},
         "ScrollPosition": {},
         "Button": {
           "style": "editor_field"
@@ -336,11 +323,8 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [0, 3, 3, 0],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "flex_basis": "0px",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
@@ -349,9 +333,6 @@
           "overflow_x": "Scroll",
           "padding_left": "6px",
           "padding_right": "6px"
-        },
-        "Panel": {
-          "style": "editor_field"
         },
         "TextInput": {
           "max_characters": 4096,
@@ -391,6 +372,7 @@
     {
       "name": "axis_y",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_axis_y"
         },
@@ -404,9 +386,6 @@
           "margin_left": "4px",
           "width": "8px"
         },
-        "Panel": {
-          "style": "editor_axis_y"
-        },
         "Slider": {
           "endless": true,
           "value": 0.5
@@ -419,6 +398,7 @@
     {
       "name": "value_y",
       "components": {
+        "Panel": {},
         "ScrollPosition": {},
         "Button": {
           "style": "editor_field"
@@ -428,11 +408,8 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [0, 3, 3, 0],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "flex_basis": "0px",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
@@ -441,9 +418,6 @@
           "overflow_x": "Scroll",
           "padding_left": "6px",
           "padding_right": "6px"
-        },
-        "Panel": {
-          "style": "editor_field"
         },
         "TextInput": {
           "max_characters": 4096,

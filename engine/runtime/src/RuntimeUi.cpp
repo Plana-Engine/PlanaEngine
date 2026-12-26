@@ -100,13 +100,13 @@ ui::UiInput MakeUiPointerInput(const platform::InputFrame& Input, const std::opt
     };
 }
 
-platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow) {
+platform::TextInputRequest MakeTextInputRequest(const ui::UiInputResult& Used, core::Vec2 ToWindow) {
     return platform::TextInputRequest{
         .On = Used.TextEditing,
         .AreaMinPixels = Used.TextAreaMinPixels * ToWindow,
         .AreaSizePixels = Used.TextAreaSizePixels * ToWindow,
         .CaretOffsetPixels = Used.TextCaretOffsetPixels * ToWindow.x,
-        .DropComposition = Used.CompositionKept,
+        .DropComposition = Used.CompositionCommitted,
     };
 }
 
@@ -157,7 +157,7 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     UiFrameInput.GamepadInUse = LastInputDevice == platform::InputDeviceKind::Gamepad;
     TakeUiTextInput(PlatformLayer, UiFrameInput);
     AddUiTextInput(PlatformLayer, Input.Text, UiFrameInput);
-    const ui::UiInputUse Used = Ui->HandleInput(UiFrameInput);
+    const ui::UiInputResult Used = Ui->HandleInput(UiFrameInput);
     SetUiTextInput(MakeTextInputRequest(Used, core::Vec2{1.0f, 1.0f}));
     if (Used.CopiedText.has_value()) {
         PlatformLayer.SetClipboardText(*Used.CopiedText);
@@ -228,7 +228,7 @@ void Runtime::Impl::RunUiFrame(f64 DeltaSec) {
     }
     if (const std::optional<render::CameraData> Camera = FindDrawnCamera()) {
         Options.WorldView = ui::UiWorldView{
-            .Present = true,
+            .HasCamera = true,
             .CameraPosition = Camera->WorldOrigin,
             .CameraRelativeViewProjection = Camera->ComputeCameraRelativeViewProj(),
         };

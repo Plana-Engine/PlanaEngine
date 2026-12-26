@@ -16,7 +16,7 @@ uint2 LocalLightsNear(GpuSceneGlobals Globals, float3 P) {
 }
 
 float3 LightAtPoint(GpuSceneGlobals Globals, float3 P) {
-    float3 SunIrradiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    float3 SunIrradiance = Globals.SunColorAndIblIntensity.rgb * Globals.DirectionToSunAndIntensity.w;
     float3 Light = SunIrradiance * SampleSunShadowAtPoint(Globals, P);
     uint2 OffsetCount = LocalLightsNear(Globals, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {

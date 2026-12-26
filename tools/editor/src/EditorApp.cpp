@@ -246,7 +246,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         Renderer->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
     }
     ++BuiltFrames;
-    KeepUnsavedEdits(std::chrono::steady_clock::now());
+    AutosaveUnsavedEdits(std::chrono::steady_clock::now());
     RestInBackground();
 }
 
@@ -266,7 +266,7 @@ void EditorSession::ImplState::RestInBackground() {
 }
 
 // A window that opened another file keeps that one's edits under its own name, so they come back with it.
-void EditorSession::ImplState::KeepUnsavedEdits(std::chrono::steady_clock::time_point Now) {
+void EditorSession::ImplState::AutosaveUnsavedEdits(std::chrono::steady_clock::time_point Now) {
     agent::UnsavedEditsFile& UnsavedEdits = Editor.Commands->GetUnsavedEditsFile();
     if (UnsavedEditsDirectory.has_value()) {
         std::filesystem::path OwnFile =
@@ -276,7 +276,7 @@ void EditorSession::ImplState::KeepUnsavedEdits(std::chrono::steady_clock::time_
             UnsavedEdits.Open(std::move(OwnFile));
         }
     }
-    Editor.Commands->KeepUnsavedEdits(Now);
+    Editor.Commands->AutosaveUnsavedEdits(Now);
 }
 
 std::string_view EditorSession::ImplState::GetUnsavedEditsGame() const {
@@ -292,7 +292,7 @@ AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
     }
     Info.ParticleEffectOpen = !Effect.Path.empty();
     Info.SelectedEmitter = Effect.SelectedEmitter;
-    Info.SimTick = Editor.RuntimePtr->GetStats().SimTicksExecuted;
+    Info.SimTick = Editor.RuntimePtr->GetSimTick();
     Info.SimulationPaused = Editor.RuntimePtr->IsSimulationPaused();
     Info.PlaySpeed = Editor.RuntimePtr->GetPlaySpeed();
     const world::World& WorldRef = Editor.RuntimePtr->GetWorld();
@@ -313,7 +313,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     }
     // Before the ticks, so an edit that makes one crash is already kept.
     const auto Now = std::chrono::steady_clock::now();
-    KeepUnsavedEdits(Now);
+    AutosaveUnsavedEdits(Now);
     Relaunch.Update(Editor.RuntimePtr->GetLoadedScenePath(), Now);
     // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
     // and shortcuts run with the frame's UI (OnBeforeRender).
@@ -391,7 +391,6 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || Dialog.IsOpen() || EditorChordHeld;
     Editor.RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
     Editor.RuntimePtr->SetMouseLockedWithoutClick(GameHasInput());
-    Editor.RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
     Editor.RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
     MarkUndrawnEntities(Editor.RuntimePtr->GetWorld(), ListMarkedEntities(), Editor.RuntimePtr->FindOpenPrefabRoot());
 }
@@ -425,7 +424,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     }
     Impl->Editor.Commands = &Commands;
     Impl->Editor.RuntimePtr = &TargetRuntime;
-    TargetRuntime.GetPlatform().SetCloseAsks(true);
+    TargetRuntime.GetPlatform().SetConfirmOnClose(true);
     Impl->PauseIfEditorStart();
     ShowEditorGuides(TargetRuntime, true, true);
     Impl->PreferencesWindow.Start(platform::Utf8ToPath(Config.PreferencesFile), Config.OsLanguages);
@@ -439,11 +438,11 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Impl->Relaunch.Start(
             platform::PathToUtf8(StateDirectory.Directory),
             Config.AgentPort,
-            Config.CrashedProcess.has_value(),
+            Config.CrashedProcessId.has_value(),
             std::chrono::steady_clock::now()
         );
     }
-    Impl->ReturnsFromCrash = Config.CrashedProcess.has_value();
+    Impl->ReturnsFromCrash = Config.CrashedProcessId.has_value();
     const std::filesystem::path ChatDirectory = StateDirectory.Directory;
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         Commands,
@@ -452,12 +451,12 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.ConnectAiChatAtStart,
         Config.AiAgents,
         Config.GameLibrary,
-        Config.CrashedProcess,
+        Config.CrashedProcessId,
         Config.StoppedRestartedProcess,
         Impl->Editor.Shell
     );
     // After the chat, which goes on in the scene the Editor restarted in.
-    if (Config.KeepUnsavedEdits) {
+    if (Config.AutosaveUnsavedEdits) {
         agent::UnsavedEditsFile& UnsavedEdits = Commands.GetUnsavedEditsFile();
         const std::string_view Game = Impl->GetUnsavedEditsGame();
         const std::filesystem::path OwnFile = GetUnsavedEditsPath(ChatDirectory, Game, TargetRuntime);
@@ -465,7 +464,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Impl->UnsavedEditsDirectory = ChatDirectory;
         if (Impl->ChatPanel->WentOnAfterRestart()) {
             UnsavedEdits.TakeLeftoverAsLive();
-        } else if (!Config.CrashedProcess.has_value() && !TargetRuntime.IsPreviewStageShown()) {
+        } else if (!Config.CrashedProcessId.has_value() && !TargetRuntime.IsPreviewStageShown()) {
             // After a crash the other Editors start again by themselves, each with its own edits.
             OfferEditsOfOtherEditors(UnsavedEdits, PreferredChatDirectory, OwnFile);
             if (const std::string Paths = ListWaitingWindowEdits(ChatDirectory, Game, TargetRuntime); !Paths.empty()) {
@@ -542,7 +541,7 @@ void EditorSession::Shutdown() {
     Impl->Dialog.StopPictures();
 
     if (Impl->Editor.RuntimePtr != nullptr) {
-        Impl->Editor.RuntimePtr->GetPlatform().SetCloseAsks(false);
+        Impl->Editor.RuntimePtr->GetPlatform().SetConfirmOnClose(false);
         Impl->Editor.RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
         Impl->Editor.RuntimePtr->UnregisterFrameHook(Impl->BeforeRenderCallbackId);
         Impl->Editor.RuntimePtr->UnregisterFrameBoundaryHook(Impl->BetweenFramesCallbackId);
@@ -552,7 +551,6 @@ void EditorSession::Shutdown() {
         Impl->Editor.Shell.Shutdown();
         Impl->SetImmersive(false);
         Impl->Editor.RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);
-        Impl->Editor.RuntimePtr->SetFreeCameraEnabled(true);
         Impl->Editor.RuntimePtr->SetViewerCameraEnabled(false);
         Impl->Editor.RuntimePtr->SetSimulationInputSuppressed(false);
         Impl->Editor.RuntimePtr->SetGameViewArea(runtime::GameViewArea{});

@@ -59,7 +59,7 @@ struct WorkEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit WorkEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Disabled) {
+    explicit WorkEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Off) {
         std::filesystem::create_directories(GameRoot / "scenes");
         std::filesystem::create_directories(ChatDirectory);
         // An agent that never starts, so a test never reaches a real one.
@@ -113,7 +113,7 @@ struct WorkEditor {
     void Run(
         std::string_view Command,
         const core::Json& Params,
-        const agent::EditSource& Source = agent::EditSource::Human()
+        const agent::EditSource& Source = agent::EditSource::Person()
     ) {
         const core::Result<core::Json> Done = Commands.Invoke(Command, Params, Source);
         INFO(Command << ": " << (Done ? "" : Done.error().Message));
@@ -245,7 +245,7 @@ TEST_CASE("plana::editor closing asks about every kind of unsaved edit", "[edito
 }
 
 TEST_CASE("plana::editor the status bar tells about a scene file that is gone", "[editor][shell]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor test");
     }
@@ -265,7 +265,7 @@ TEST_CASE("plana::editor the status bar tells about a scene file that is gone", 
 }
 
 TEST_CASE("plana::editor Changes lists settings and materials too", "[editor][shell][unsaved_edits]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -299,7 +299,7 @@ TEST_CASE("plana::editor Changes lists settings and materials too", "[editor][sh
 }
 
 TEST_CASE("plana::editor Changes shows the change made after an undo", "[editor][shell][unsaved_edits]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -315,7 +315,7 @@ TEST_CASE("plana::editor Changes shows the change made after an undo", "[editor]
 }
 
 TEST_CASE("plana::editor a question takes the mouse in the full 3D view and over a window", "[editor][shell]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -336,7 +336,7 @@ TEST_CASE("plana::editor a question takes the mouse in the full 3D view and over
 }
 
 TEST_CASE("plana::editor Alt+Enter does not answer a question", "[editor][shell]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -349,7 +349,7 @@ TEST_CASE("plana::editor Alt+Enter does not answer a question", "[editor][shell]
 }
 
 TEST_CASE("plana::editor F6 shows and hides colliders and leaves the Editor's guides", "[editor][shell]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -452,7 +452,7 @@ TEST_CASE("plana::editor saving to a new name asks before it replaces another sc
 }
 
 TEST_CASE("plana::editor Play, a rewind and Stop keep the selection", "[editor][shell][rewind]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -513,7 +513,7 @@ TEST_CASE("plana::editor a restart loses no unsaved work", "[editor][unsaved_edi
     const editor::EditorConfig Config{
         .StartPaused = true,
         .AiChatStateDirectory = platform::PathToUtf8(Test.ChatDirectory),
-        .KeepUnsavedEdits = true,
+        .AutosaveUnsavedEdits = true,
     };
     Test.OpenEditor(Config);
     const std::filesystem::path Kept = Test.ChatDirectory / "fast_restart.json";
@@ -551,21 +551,21 @@ TEST_CASE("plana::editor a restart loses no unsaved work", "[editor][unsaved_edi
 }
 
 TEST_CASE("plana::editor offers the edits of another Editor that stopped, and later is an answer", "[editor][crash]") {
-    WorkEditor Test(runtime::GraphicsMode::Enabled);
+    WorkEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor test");
     }
     const std::filesystem::path Kept = Test.Folder.Path / "ai_chat_2" / "unsaved_edits_engine.json";
     Test.Commands.GetUnsavedEditsFile().Open(Kept);
     Test.MovePost(3.0);
-    Test.Commands.KeepUnsavedEdits({});
+    Test.Commands.AutosaveUnsavedEdits({});
     REQUIRE(std::filesystem::exists(Kept));
     REQUIRE(Test.Engine.LoadScene("game://scenes/room.scene.json"));
 
     Test.OpenEditor({
         .StartPaused = true,
         .AiChatStateDirectory = platform::PathToUtf8(Test.ChatDirectory),
-        .KeepUnsavedEdits = true,
+        .AutosaveUnsavedEdits = true,
     });
     REQUIRE(Test.Asks());
 

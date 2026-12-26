@@ -27,7 +27,7 @@ struct CompareFixture {
     CompareFixture() {
         runtime::RuntimeConfig Config{};
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.CaptureDirectory = CaptureRoot.generic_string();
         REQUIRE(Engine.Initialize(Config));

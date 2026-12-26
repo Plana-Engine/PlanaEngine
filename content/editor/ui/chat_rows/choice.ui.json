@@ -18,6 +18,7 @@
     {
       "name": "choice",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -33,9 +34,6 @@
           "margin_right": "4px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.chat_choice"

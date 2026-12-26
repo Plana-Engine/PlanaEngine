@@ -538,7 +538,7 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-action-chain";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -666,7 +666,7 @@ struct HumanoidShowcase {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-humanoid-showcase";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -1120,7 +1120,7 @@ TEST_CASE(
         runtime::RuntimeConfig Config{};
         Config.InstanceName = Name;
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();

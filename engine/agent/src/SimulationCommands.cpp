@@ -75,6 +75,7 @@ struct SimGamepadParams {
                                                            .Field("LeftStick", &SimGamepadParams::LeftStick)
                                                            .Describe("[right, up], each -1 to 1, before the deadzone")
                                                            .Field("RightStick", &SimGamepadParams::RightStick)
+                                                           .Describe("[right, up], each -1 to 1, before the deadzone")
                                                            .Field("LeftTrigger", &SimGamepadParams::LeftTrigger)
                                                            .Range(0.0, 1.0)
                                                            .Field("RightTrigger", &SimGamepadParams::RightTrigger)
@@ -244,7 +245,7 @@ struct SimStopParams {
         platform::GamepadFrame& Gamepad = Frame.PlayerGamepads[Player];
         Gamepad.Connected = true;
         Gamepad.RawLeftStick += Given.LeftStick;
-        Gamepad.RawRightStick += Given.RightStick;
+        Gamepad.RawRightStick += core::Vec2{Given.RightStick.x, -Given.RightStick.y};  // raw is down
         Gamepad.RawLeftTrigger = Given.LeftTrigger;
         Gamepad.RawRightTrigger = Given.RightTrigger;
         if (core::Result<void> Held = HoldKeys(Given.Keys, "inputs.gamepads", Gamepad.KeysDown); !Held) {
@@ -289,7 +290,7 @@ struct SequencePreviewParams {
     const auto& Bindings = Engine.GetWorld().GetTuning<platform::InputBindingsParams>();
     const core::StringId PlayerContext = Engine.GetInputContext();
     platform::InputFrame Frame;
-    Frame.MoveAxis = Input.MoveAxis;
+    Frame.InjectedMove = Input.MoveAxis;
     Frame.LookDelta = Input.LookDelta;
     if (Input.Pointer.has_value()) {
         Frame.PointerPosition = Engine.GameViewToWindow(*Input.Pointer);
@@ -486,7 +487,7 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
         {"frames_requested", Frames},
         {"frames_executed", *Executed},
         {"total_frames", RStats.FramesExecuted},
-        {"sim_ticks", RStats.SimTicksExecuted},
+        {"sim_ticks", TargetRuntime.GetSimTick()},
         {"simulation_paused", Paused},
         {"game_paused", TargetRuntime.IsGamePaused()},
     };

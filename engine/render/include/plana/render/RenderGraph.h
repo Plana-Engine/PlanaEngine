@@ -212,7 +212,7 @@ private:
 
     struct ColorAttachmentBinding {
         rhi::TextureHandle Target{};
-        bool LoadClear = true;
+        bool ClearOnLoad = true;
         core::Vec4 ClearColor{0.0f};
         bool UseSubresource = false;
         u32 MipLevel = 0;
@@ -221,7 +221,7 @@ private:
 
     struct DepthAttachmentBinding {
         rhi::TextureHandle Target{};
-        bool LoadClear = true;
+        bool ClearOnLoad = true;
         f32 ClearDepth = 1.0f;
         bool UseSubresource = false;
         u32 MipLevel = 0;
@@ -246,8 +246,8 @@ private:
     struct PassEdges;
 
     [[nodiscard]] u32 BeginPass(std::string Name);
-    [[nodiscard]] u32 IndexOfTexture(GraphTexture& Texture);
-    [[nodiscard]] u32 IndexOfBuffer(GraphBuffer& Buffer);
+    [[nodiscard]] u32 FindOrAddTexture(GraphTexture& Texture);
+    [[nodiscard]] u32 FindOrAddBuffer(GraphBuffer& Buffer);
 
     [[nodiscard]] std::vector<u32> TextureSubresourceOffsets() const;
     [[nodiscard]] PassEdges BuildPassEdges(std::span<const u32> TextureSubOffsets) const;

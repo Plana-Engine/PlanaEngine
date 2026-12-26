@@ -483,7 +483,7 @@ void OutlinerPanel::SetVisibility(world::EntityId Entity, bool Shown) {
               core::Json{{"value", core::FieldCodec<world::Visibility>::ToJson(Value)}}}
          }},
     };
-    if (core::Result<core::Json> Patched = Editor.Commands->Invoke("entity_patch", Params, agent::EditSource::Human());
+    if (core::Result<core::Json> Patched = Editor.Commands->Invoke("entity_patch", Params, agent::EditSource::Person());
         !Patched) {
         Editor.ShowError(Editor.Translate("editor.status.visibility_failed", {{"reason", Patched.error().Message}}));
         return;

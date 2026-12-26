@@ -24,11 +24,8 @@
           "parent": "storage_drawer"
         },
         "Node": {
-          "border_bottom_pixels": 3,
-          "border_left_pixels": 3,
+          "border_pixels": 3,
           "border_radius_pixels": [4, 4, 4, 4],
-          "border_right_pixels": 3,
-          "border_top_pixels": 3,
           "height": "182px",
           "left": "4px",
           "position_type": "Absolute",
@@ -52,6 +49,7 @@
       "name": "thing",
       "components": {
         "DragSource": {},
+        "Panel": {},
         "Visibility": {},
         "Button": {
           "style": "wood_drawer"
@@ -66,9 +64,6 @@
           "border_radius_pixels": [4, 4, 4, 4],
           "height": "172px",
           "width": "172px"
-        },
-        "Panel": {
-          "style": "wood_none"
         },
         "UiAction": {
           "name": "ui_showcase.pick_drawer"

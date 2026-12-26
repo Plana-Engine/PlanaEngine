@@ -22,6 +22,7 @@
 #include "TestRecordedLog.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -134,6 +135,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
             {"outline", false},
             {"eye_parallax", true},
             {"custom_params", {0.1, 0.9}},
+            {"shading_shift", -0.25},
             {"toon_params", {0.5}},
             {"shade_color", {0.2, 0.3, 0.4}},
             {"ior", 1.33},
@@ -166,6 +168,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
     CHECK(Description.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
+    CHECK(Description.ShadingShift == -0.25f);
     CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
 
     const plana::core::Json Described = plana::asset::DescribeMaterialRuleFields(Description);
@@ -656,8 +659,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(CookedModel != nullptr);
     REQUIRE(CookedModel->Nodes.size() == 2);
 
-    const std::string ResolvedMeshFile = Assets.ResolveCookedPath("engine://models/test_kit/mesh_1");
-    REQUIRE(!ResolvedMeshFile.empty());
+    const std::string ResolvedMeshFile = plana::test::ValueOf(Assets.FindCookedPath("engine://models/test_kit/mesh_1"));
 
     auto AsyncDone = std::make_shared<std::atomic<bool>>(false);
     auto ReadMagic = std::make_shared<plana::u32>(0u);
@@ -1176,8 +1178,8 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     REQUIRE(Manifest["schema_version"] == plana::asset::AssetManifestSchemaVersion);
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Manifest)));
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
-    CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
-    CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
+    CHECK(Assets.FindCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
+    CHECK(Assets.FindCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
     const plana::asset::CookedModelEntry* Kit = Assets.FindCookedModel("engine://models/kit");
     REQUIRE(Kit != nullptr);
     CHECK(Kit->AnimationLogicalPaths == std::vector<std::string>{"engine://models/kit/anim_Idle"});
@@ -1218,7 +1220,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     NoNodes["models"]["engine://models/kit"].Erase("nodes");
     REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", plana::core::ToCompactJsonText(NoNodes)));
     CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
-    CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
+    CHECK(Assets.FindCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
 
     plana::core::Json Recooked = Manifest;
     Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";

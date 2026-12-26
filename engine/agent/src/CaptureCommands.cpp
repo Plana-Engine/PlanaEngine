@@ -485,31 +485,16 @@ struct CaptureRestoreParams {
     return TargetRuntime.RenderAndCaptureFromView(OutImage, *Pose);
 }
 
-struct PixelSummary {
-    u64 NonBackground = 0;
-    f64 MeanLuminance = 0.0;
-};
-
-[[nodiscard]] PixelSummary SummarizePixels(const render::ImageRgba8& Image) {
-    constexpr std::array<i32, 3> BackgroundRgb{13, 18, 28};
-    constexpr i32 BackgroundTolerance = 4;
-    PixelSummary Summary;
+[[nodiscard]] f64 MeasureMeanLuminance(const render::ImageRgba8& Image) {
     f64 LuminanceSum = 0.0;
     const usize PixelCount = static_cast<usize>(Image.Width) * Image.Height;
     for (usize Pixel = 0; Pixel < PixelCount; ++Pixel) {
         const std::span<const u8> Rgb = std::span(Image.Pixels).subspan(Pixel * 4u, 3u);
-        bool IsBackground = true;
-        for (usize Channel = 0; Channel < Rgb.size(); ++Channel) {
-            IsBackground = IsBackground &&
-                std::abs(static_cast<i32>(Rgb[Channel]) - BackgroundRgb[Channel]) <= BackgroundTolerance;
-        }
-        Summary.NonBackground += IsBackground ? 0u : 1u;
         LuminanceSum += (0.2126 * static_cast<f64>(Rgb[0]) + 0.7152 * static_cast<f64>(Rgb[1]) +
                          0.0722 * static_cast<f64>(Rgb[2])) /
             255.0;
     }
-    Summary.MeanLuminance = PixelCount > 0 ? LuminanceSum / static_cast<f64>(PixelCount) : 0.0;
-    return Summary;
+    return PixelCount > 0 ? LuminanceSum / static_cast<f64>(PixelCount) : 0.0;
 }
 
 [[nodiscard]] core::Json ReadCenterPixel(const render::ImageRgba8& Image) {
@@ -640,13 +625,11 @@ core::Result<core::Json> HandleRenderCapture(EditorCommandRegistry& Commands, co
         }
     }
 
-    const PixelSummary Pixels = SummarizePixels(Captured);
     core::Json Response{
         {"width", Captured.Width},
         {"height", Captured.Height},
         {"path", ResolvedOutputPath},
-        {"non_background_pixels", Pixels.NonBackground},
-        {"mean_luminance", Pixels.MeanLuminance},
+        {"mean_luminance", MeasureMeanLuminance(Captured)},
         {"center_pixel_rgba", ReadCenterPixel(Captured)},
         {"visualization_mode",
          TargetRuntime.GetWorld().TuningToJson(
@@ -690,7 +673,7 @@ core::Result<core::Json> HandleRenderTurnaround(EditorCommandRegistry& Commands,
         return core::Fail(core::ErrorCode::Refused, "the entity has no Transform, so there is nothing to look at");
     }
     const auto* const Projection =
-        WorldRef.TryGet<world::ProjectionComponent>(world::SelectActiveCamera(WorldRef).Entity);
+        WorldRef.TryGet<world::ProjectionComponent>(world::ChooseActiveCamera(WorldRef).Entity);
     if (Projection != nullptr && Projection->Kind != world::ProjectionKind::Perspective) {
         return core::Fail(
             core::ErrorCode::Unsupported,

@@ -35,17 +35,17 @@ struct LaunchOptions {
     runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;
     bool LaunchEditor = false;
     std::string AiChatDirectory;
-    std::optional<u32> CrashedProcess;
+    std::optional<u32> CrashedProcessId;
     std::optional<u32> RestartedProcess;
     std::optional<u32> ReplacedProcess;
-    bool Render = false;
+    bool RenderHeadless = false;
     bool EnableValidation = true;
     runtime::InputRecordingMode InputRecording = runtime::InputRecordingMode::InputAndKeyframes;
     bool Maximized = false;
     u32 Width = 1280;
     u32 Height = 720;
 
-    std::string SceneFilePath;
+    std::string ScenePath;
     std::string UiScreenPath;
     std::string ContentRootDirectory;
     std::string GameContentRootDirectory;
@@ -74,7 +74,7 @@ struct LaunchOptions {
 
     std::optional<u16> AgentPort;
     bool RunMcpStdio = false;
-    std::vector<std::string> InlineRpcCommands;
+    std::vector<std::string> InlineRpcRequests;
     std::string RpcFilePath;
 
     bool ShowHelp = false;
@@ -110,12 +110,12 @@ struct LaunchFlag {
 );
 [[nodiscard]] std::string GetUsageText(LaunchBuild Build = LaunchBuild::Development);
 
-[[nodiscard]] std::vector<std::string> ComposeArgs(
+[[nodiscard]] std::vector<std::string> AddDefaultArgs(
     std::span<const std::string_view> Args,
     std::string_view DefaultScene,
     bool BareRunOpensWindow
 );
-[[nodiscard]] std::vector<std::string> ComposeArgs(
+[[nodiscard]] std::vector<std::string> AddDefaultArgs(
     i32 Argc,
     char** Argv,
     std::string_view DefaultScene,

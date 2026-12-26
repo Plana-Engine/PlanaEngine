@@ -66,7 +66,7 @@ using plana::games::horror_sample::KeyRingComponent;
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-horror-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/horror_sample.scene.json";
     Config.DeterministicClock = true;
@@ -292,7 +292,7 @@ void PressInteract(SampleSession& Session) {
     const core::Vec3 Forward = CameraView(World).GetForward();
     const core::Vec3 Wanted = glm::normalize(Direction);
     const f32 TurnDeg =
-        core::ToDegrees(core::WrapSigned(core::Radians{core::YawOf(Wanted) - core::YawOf(Forward)})).Value;
+        core::ToDegrees(core::WrapSigned(core::Radians{core::YawRadOf(Wanted) - core::YawRadOf(Forward)})).Value;
     const f32 DownDeg = core::ToDegrees(core::Radians{std::asin(-Wanted.y) - std::asin(-Forward.y)}).Value;
     const f32 Units = LookUnitsPerDeg(World);
     return core::Json{{"look_delta", {-TurnDeg * Units, DownDeg * Units}}};
@@ -494,7 +494,7 @@ TEST_CASE(
     const core::Json* OpenedBefore = FindByName(Before["doors"], "LobbyDoor");
     REQUIRE(OpenedBefore != nullptr);
     REQUIRE((*OpenedBefore)["open"] == true);
-    const u64 TickBefore = Session.Engine.GetStats().SimTicksExecuted;
+    const u64 TickBefore = Session.Engine.GetSimTick();
     const u64 GenerationBefore = Session.Engine.GetSceneGeneration();
 
     const gameplay::IGameModule* const Module = Session.Engine.TryGetGameModule();
@@ -508,7 +508,7 @@ TEST_CASE(
     CHECK(Dropped->empty());
     CHECK(&Session.Engine.GetWorld() == &World);
     CHECK(Session.Engine.GetSceneGeneration() > GenerationBefore);
-    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore);
+    CHECK(Session.Engine.GetSimTick() == TickBefore);
     CHECK(Session.GameState() == Before);
 
     Session.Step(30);
@@ -516,7 +516,7 @@ TEST_CASE(
     const core::Json* OpenedAfter = FindByName(After["doors"], "LobbyDoor");
     REQUIRE(OpenedAfter != nullptr);
     CHECK((*OpenedAfter)["open"] == true);
-    CHECK(Session.Engine.GetStats().SimTicksExecuted == TickBefore + 30u);
+    CHECK(Session.Engine.GetSimTick() == TickBefore + 30u);
 }
 
 TEST_CASE(

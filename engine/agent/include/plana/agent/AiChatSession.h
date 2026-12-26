@@ -81,7 +81,7 @@ struct AiChatEntry {
     std::string AnswerName;
     // The finished turn this entry was only a step of (tool calls, what the agent said between them); 0: worth showing
     // by itself.
-    u32 StepOfTurn = 0;
+    u32 FoldedIntoTurn = 0;
 };
 
 // How full the agent's context window is.

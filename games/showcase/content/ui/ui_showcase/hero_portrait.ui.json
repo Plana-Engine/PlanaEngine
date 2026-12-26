@@ -5,6 +5,7 @@
     {
       "name": "hero_portrait",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "hero_round"
         },
@@ -14,9 +15,6 @@
           "height": "96px",
           "justify_content": "Center",
           "width": "96px"
-        },
-        "Panel": {
-          "style": "hero_clear"
         },
         "UiAction": {
           "name": "ui_showcase.select_hero"

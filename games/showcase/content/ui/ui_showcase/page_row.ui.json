@@ -5,6 +5,7 @@
     {
       "name": "page_row",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "poster_page"
         },
@@ -13,9 +14,6 @@
           "column_gap": "26px",
           "height": "72px",
           "padding_left": "110px"
-        },
-        "Panel": {
-          "style": "clear"
         },
         "UiAction": {
           "name": "ui_showcase.choose_page"

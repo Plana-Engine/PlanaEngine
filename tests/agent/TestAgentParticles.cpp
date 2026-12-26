@@ -126,7 +126,7 @@ TEST_CASE("scene_load opens a particle effect by itself and plays it toward up",
     CHECK(World.IsSpawnedAtRuntime(Effect));
     CHECK(World.Get<world::ParticleEffectComponent>(Effect).Playback == core::ParticlePlayback::Continuous);
     CHECK(World.Get<world::GlobalTransformComponent>(Effect).GetForward().y == Approx(1.0f));
-    CHECK(World.IsSpawnedAtRuntime(world::SelectActiveCamera(World).Entity));
+    CHECK(World.IsSpawnedAtRuntime(world::ChooseActiveCamera(World).Entity));
 
     CHECK(Game.Engine.StepFrames(5) == 5u);
     CHECK(Game.Playing().GetSpawnedTotal() > 0u);
@@ -366,7 +366,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     );
     CHECK(test::ValueOf(Recorded["frames"].AsU64()) == 20u);
     REQUIRE(Recorded["stills"].Size() == 4u);
-    CHECK(test::ValueOf(Recorded["stills"][3]["time_sec"].AsF64()) == Approx(1.0));
+    CHECK(test::ValueOf(Recorded["stills"][3]["at_sec"].AsF64()) == Approx(0.95));
     CHECK(Game.Engine.IsSimulationPaused());
 
     const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Game.GameRoot.Path / "captures" / "sparks.png");

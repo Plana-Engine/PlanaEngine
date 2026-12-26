@@ -77,7 +77,7 @@ struct UiViewport {
 struct UiWorldView {
     static constexpr std::string_view ResourceName = "UiWorldView";
 
-    bool Present = false;
+    bool HasCamera = false;
     core::WorldPosition64 CameraPosition{};
     core::Mat4 CameraRelativeViewProjection{1.0f};
 };
@@ -189,8 +189,8 @@ struct UiRequestedAction {
     bool operator==(const UiRequestedAction&) const = default;
 };
 
-struct UiInputUse {
-    static constexpr std::string_view ResourceName = "UiInputUse";
+struct UiInputResult {
+    static constexpr std::string_view ResourceName = "UiInputResult";
 
     bool PointerUsed = false;
     // The payload of the DragSource being dragged; nothing while none is.
@@ -207,7 +207,7 @@ struct UiInputUse {
     core::Vec2 TextAreaSizePixels{0.0f, 0.0f};
     f32 TextCaretOffsetPixels = 0.0f;
     // The field took the IME's unfinished text as typed, so the IME must drop its copy.
-    bool CompositionKept = false;
+    bool CompositionCommitted = false;
     std::optional<std::string> CopiedText;
 };
 
@@ -276,7 +276,7 @@ struct UiNodeRect {
 
 using UiImageResolver = std::function<std::optional<UiImageInfo>(std::string_view Path)>;
 
-struct UiVideoShow {
+struct UiVideoPlayOptions {
     u64 NodeKey = 0;
     std::string_view Video;
     bool Loop = false;
@@ -288,7 +288,7 @@ struct UiVideoFrame {
     core::UiVideoPlanes Chroma{};
 };
 
-using UiVideoPlayer = std::function<std::optional<UiVideoFrame>(const UiVideoShow& Show)>;
+using UiVideoPlayer = std::function<std::optional<UiVideoFrame>(const UiVideoPlayOptions& Show)>;
 
 inline constexpr std::string_view EngineContentLanguage = "ko";
 
@@ -361,7 +361,7 @@ public:
     [[nodiscard]] const world::World& GetWorld() const noexcept;
     [[nodiscard]] UiScheduler& GetSystems() noexcept;
 
-    UiInputUse HandleInput(const UiInput& Input);
+    UiInputResult HandleInput(const UiInput& Input);
 
     [[nodiscard]] bool Update(const UiFrameOptions& Options);
 
@@ -376,7 +376,9 @@ public:
     [[nodiscard]] std::vector<std::string> GetOpenScreens() const;
     [[nodiscard]] bool IsScreenOpen(std::string_view Path) const;
 
-    [[nodiscard]] core::Result<void> LoadStyles();
+    // An error means the old styles stay. Otherwise the text says which single styles were wrong and so did not change;
+    // it is empty when all are right.
+    [[nodiscard]] core::Result<std::string> LoadStyles();
     [[nodiscard]] core::Result<void> CheckStyles() const;
 
     void SetActionNames(std::vector<core::StringId> Names);

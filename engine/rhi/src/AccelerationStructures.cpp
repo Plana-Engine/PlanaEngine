@@ -92,7 +92,7 @@ constexpr std::array<f32, 12>
     return Info;
 }
 
-[[nodiscard]] bool CreateStructureStorage(
+[[nodiscard]] bool CreateStructureWithBuffers(
     DeviceImplState& State,
     AccelerationStructureObject& Structure,
     VkAccelerationStructureTypeKHR Type,
@@ -201,7 +201,7 @@ AccelerationStructureHandle Device::CreateBottomLevelAccelerationStructure(const
     for (const BottomLevelGeometry& Geometry : Description.Geometries) {
         TriangleCounts.push_back(Geometry.IndexCount / 3u);
     }
-    if (!CreateStructureStorage(
+    if (!CreateStructureWithBuffers(
             *Impl,
             Structure,
             VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
@@ -242,7 +242,7 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
     const VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
         MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, {&Geometry, 1u}, false);
     if (!Created ||
-        !CreateStructureStorage(
+        !CreateStructureWithBuffers(
             *Impl,
             Structure,
             VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
@@ -283,7 +283,7 @@ void Device::MoveBottomLevelVertices(AccelerationStructureHandle BottomLevel, st
     }
 }
 
-u32 Device::GetBindlessInstances(AccelerationStructureHandle TopLevel) const {
+u32 Device::GetInstanceBufferBindlessIndex(AccelerationStructureHandle TopLevel) const {
     const AccelerationStructureObject* Structure = Impl->AccelerationStructures.Find(TopLevel);
     return Structure != nullptr
         ? Structure->BindlessInstances[Impl->CurrentFrameSlot % Structure->BindlessInstances.size()]

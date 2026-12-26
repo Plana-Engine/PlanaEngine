@@ -85,7 +85,7 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-visualization-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.CaptureDirectory = CaptureRoot.generic_string();

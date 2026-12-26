@@ -21,7 +21,7 @@ TEST_CASE("Template 3D: the player's character spawns at the PlayerStart and wal
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-template-3d";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/main.scene.json";
     Config.DeterministicClock = true;

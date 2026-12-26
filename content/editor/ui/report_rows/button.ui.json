@@ -15,6 +15,7 @@
     {
       "name": "report_button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -29,9 +30,6 @@
           "justify_content": "Center",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.report_button"

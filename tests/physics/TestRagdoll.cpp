@@ -57,15 +57,15 @@ const plana::physics::CharacterControllerRuntimeComponent& CharacterRunOf(
         Frame.DeltaSec = 1.0f / 60.0f;
 
         if (Index < 120u) {
-            Frame.MoveAxis = core::Vec2{0.75f, 0.85f};
+            Frame.InjectedMove = core::Vec2{0.75f, 0.85f};
             Frame.LookDelta = core::Vec2{0.25f, 0.0f};
         } else if (Index >= 120u && Index < 210u) {
-            Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
+            Frame.InjectedMove = core::Vec2{-0.65f, -0.80f};
             if (Index == 140u) {
                 Frame.SetKeyDown(platform::KeyCode::Space, true);
             }
         } else if (Index >= 620u && Index < 910u) {
-            Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
+            Frame.InjectedMove = core::Vec2{0.35f, 1.0f};
             Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
         } else if (Index >= 910u) {
             Frame.SetKeyDown(platform::KeyCode::LeftControl, true);
@@ -83,9 +83,9 @@ TEST_CASE("A ragdoll widens the drawn mesh's culling bounds only while it moves 
     CHECK(Ragdoll.GetDrawBoundsRadiusM() == 0.0f);
     Ragdoll.State = RagdollState::ActivePhysics;
     CHECK(Ragdoll.GetDrawBoundsRadiusM() == 1.4f);
-    Ragdoll.State = RagdollState::RecoveringBack;
+    Ragdoll.State = RagdollState::GettingUpFaceUp;
     CHECK(Ragdoll.GetDrawBoundsRadiusM() == plana::physics::RagdollRecoveringBoundsRadiusM);
-    Ragdoll.State = RagdollState::RecoveringFront;
+    Ragdoll.State = RagdollState::GettingUpFaceDown;
     Ragdoll.CurrentBoundsRadiusM = 2.5f;
     CHECK(Ragdoll.GetDrawBoundsRadiusM() == 2.5f);
 }
@@ -101,7 +101,7 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-ragdoll-axes";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
@@ -208,7 +208,7 @@ TEST_CASE(
         CHECK(MaxLeftBendRad <= MaxElbowRad + glm::radians(8.0f));
         CHECK(MaxOutOfPlaneDeflection < 0.18f);
         CHECK(MaxForearmTwistSin < 0.20f);
-        CHECK(ObservedRecoveryA == physics::RagdollState::RecoveringFront);
+        CHECK(ObservedRecoveryA == physics::RagdollState::GettingUpFaceDown);
 
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         W.SendRequest(
@@ -242,7 +242,7 @@ TEST_CASE(
                 break;
             }
         }
-        CHECK(ObservedRecoveryB == physics::RagdollState::RecoveringBack);
+        CHECK(ObservedRecoveryB == physics::RagdollState::GettingUpFaceUp);
     };
 
     VerifyElbowLimitsAndProneSupine(Hero, 4.0);
@@ -261,7 +261,7 @@ TEST_CASE("Ragdoll joints swing loosely, and a tuning change reaches a falling r
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-ragdoll-looseness";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.DeterministicClock = true;
@@ -311,7 +311,7 @@ TEST_CASE("A character stands on its own in the tick its ragdoll ends getting up
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-ragdoll-get-up";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
@@ -358,7 +358,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-ragdoll";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
@@ -480,10 +480,10 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     REQUIRE(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
     const core::WorldPosition64 LyingPosition = Physics.FindRagdollLimbPoses(Hero).front().WorldPosition;
     REQUIRE(LyingPosition.Y < FloorPosition.Y + 0.5);
-    const f32 SettledSec = RagdollRunOf(WorldRef, Hero).SettledTimerSec;
+    const f32 SettledSec = RagdollRunOf(WorldRef, Hero).SettledElapsedSec;
     test::SyncPhysicsFromWorld(Physics, WorldRef, 0.0);
     test::SyncPhysicsToWorld(Physics, WorldRef);
-    CHECK(RagdollRunOf(WorldRef, Hero).SettledTimerSec == SettledSec);
+    CHECK(RagdollRunOf(WorldRef, Hero).SettledElapsedSec == SettledSec);
     WorldRef.SendRequest(
         physics::CharacterLaunchRequest{
             .Target = WorldRef.MakeRef(Hero),
@@ -562,7 +562,7 @@ TEST_CASE(
         runtime::RuntimeConfig Config{};
         Config.InstanceName = InstanceName;
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.RandomSeed = 0x504C414E415F4D35ULL;
@@ -657,8 +657,8 @@ TEST_CASE(
         const auto* RagdollB = WorldB.TryGet<physics::RagdollRuntimeComponent>(EntityB);
         if (RagdollA != nullptr && RagdollB != nullptr) {
             CHECK(RagdollA->State == RagdollB->State);
-            CHECK(RagdollA->ActiveTimerSec == RagdollB->ActiveTimerSec);
-            CHECK(RagdollA->SettledTimerSec == RagdollB->SettledTimerSec);
+            CHECK(RagdollA->ActiveElapsedSec == RagdollB->ActiveElapsedSec);
+            CHECK(RagdollA->SettledElapsedSec == RagdollB->SettledElapsedSec);
         }
 
         const auto* RunA = WorldA.TryGet<anim::AnimatorRuntimeComponent>(EntityA);
@@ -703,7 +703,7 @@ TEST_CASE("One limb that tips over late does not keep a lying ragdoll from settl
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-ragdoll-settling";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
@@ -743,7 +743,7 @@ TEST_CASE("One limb that tips over late does not keep a lying ragdoll from settl
             // At this speed every limb moves less than 2 mm in a tick, however fast a forearm turns.
             if (RagdollRunOf(W, Hero).MaxLimbLinearSpeedMps < 0.1f) {
                 ++SlowTicks;
-                CHECK(RagdollRunOf(W, Hero).SettledTimerSec > 0.0f);
+                CHECK(RagdollRunOf(W, Hero).SettledElapsedSec > 0.0f);
             }
         }
         CHECK(SlowTicks > 30);

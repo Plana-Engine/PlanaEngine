@@ -63,7 +63,12 @@ struct DrawPlace {
     f32 Opacity = 1.0f;
 
     [[nodiscard]] core::UiDrawTransform Transform() const {
-        return core::UiDrawTransform{.From = LayoutCenter, .To = DrawCenter, .Scale = Scale, .Rotation = Rotation};
+        return core::UiDrawTransform{
+            .Pivot = LayoutCenter,
+            .PivotPosition = DrawCenter,
+            .Scale = Scale,
+            .Rotation = Rotation
+        };
     }
     [[nodiscard]] f32 UniformScale() const {
         return std::min(Scale.x, Scale.y);
@@ -448,8 +453,8 @@ void AddDrawing(
     core::UiDrawList& Out
 ) {
     const core::UiDrawTransform Stretch{
-        .From = Drawing.SizePixels * 0.5f,
-        .To = Rect.Min + (Rect.Size * 0.5f),
+        .Pivot = Drawing.SizePixels * 0.5f,
+        .PivotPosition = Rect.Min + (Rect.Size * 0.5f),
         .Scale = Rect.Size / Drawing.SizePixels,
         .Rotation = Rect.Rotation,
     };
@@ -524,9 +529,7 @@ void DrawPanel(
     const auto* Panel = World.TryGet<PanelComponent>(Entity);
     const UiPanelStyle* Style = Panel != nullptr ? World.GetResource<UiStyles>().FindPanel(Panel->Style) : nullptr;
     core::UiRect Rect = PlaceRect(Placed.PositionPixels, Placed.SizePixels, Placed.BorderRadiusPixels, Place);
-    Rect.BorderWidth =
-        std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
-        Place.UniformScale();
+    Rect.BorderWidth = Placed.BorderPixels * Place.UniformScale();
     ApplyRadialFill(World, Entity, Rect);
     DrawPanelRect(Style, Colors, Rect, Place.Opacity, Scissor, Out);
     DrawPanelImage(World, Style, Placed.PositionPixels, Placed.SizePixels, Place, Scissor, Out);
@@ -572,7 +575,7 @@ void DrawPictures(
     }
     if (const auto* Video = World.TryGet<VideoNodeComponent>(Entity); Video != nullptr && !Video->Video.empty()) {
         const std::optional<UiVideoFrame> Frame = World.GetResource<UiVideoService>().Show(
-            UiVideoShow{
+            UiVideoPlayOptions{
                 .NodeKey = Entity.Pack64(),
                 .Video = Video->Video,
                 .Loop = Video->Loop,

@@ -141,6 +141,7 @@
     {
       "name": "leave",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_view"
         },
@@ -155,9 +156,6 @@
           "position_type": "Absolute",
           "right": "48px",
           "top": "44px"
-        },
-        "Panel": {
-          "style": "material_bar"
         },
         "UiAction": {
           "name": "showcase.quit"

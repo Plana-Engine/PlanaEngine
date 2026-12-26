@@ -73,7 +73,7 @@ struct ImportFixture {
     if (!Target.empty()) {
         Params["target"] = Target;
     }
-    return Commands.Invoke("asset_import", Params, plana::agent::EditSource::Human());
+    return Commands.Invoke("asset_import", Params, plana::agent::EditSource::Person());
 }
 
 }  // namespace
@@ -155,7 +155,10 @@ TEST_CASE("asset_import cooks a sound under the path its cue names", "[agent][co
     CHECK((*Imported)["asset"] == "game://audio/blip_sound.wav");
     CHECK(std::filesystem::is_regular_file(Fixture.GameRoot.Path / "audio" / "blip_sound.wav"));
     CHECK(Imported->Contains("cooked"));
-    CHECK(Fixture.Engine.GetAssetManager().ResolveCookedPath("game://audio/blip_sound.wav").ends_with(".passet"));
+    CHECK(
+        plana::test::ValueOf(Fixture.Engine.GetAssetManager().FindCookedPath("game://audio/blip_sound.wav"))
+            .ends_with(".passet")
+    );
 
     SECTION("an existing target is refused and left alone") {
         const auto Again = Import(Commands, Blip);
@@ -178,7 +181,7 @@ TEST_CASE("asset_import with replace takes a changed file and keeps the prefab a
     CHECK_FALSE(Import(Commands, Model));
     CHECK(std::filesystem::file_size(Copied) == 10u);
     const plana::core::Json Params{{"source_path", Model.string()}, {"replace", true}};
-    REQUIRE(Commands.Invoke("asset_import", Params, plana::agent::EditSource::Human()));
+    REQUIRE(Commands.Invoke("asset_import", Params, plana::agent::EditSource::Person()));
     CHECK(std::filesystem::file_size(Copied) == std::filesystem::file_size(Model));
     CHECK(plana::test::ReadJsonFile(Prefab) == plana::test::ValueOf(plana::core::Json::Parse(Changed)));
 }
@@ -309,14 +312,15 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     CHECK(std::filesystem::is_regular_file(Fixture.GameRoot.Path / "cooked" / "asset_manifest.json"));
 
     // The game had no cooked manifest when the runtime started; the import read the new one.
-    CHECK(Fixture.Engine.GetAssetManager()
-              .ResolveCookedPath("game://models/props/camera/camera.gltf")
-              .ends_with(".passet"));
+    CHECK(
+        plana::test::ValueOf(Fixture.Engine.GetAssetManager().FindCookedPath("game://models/props/camera/camera.gltf"))
+            .ends_with(".passet")
+    );
 
     const plana::core::Result<plana::core::Json> Spawned = Commands.Invoke(
         "prefab_spawn",
         {{"prefab", "game://prefabs/props/camera.prefab.json"}, {"position", {0.0, 0.0, 0.0}}},
-        plana::agent::EditSource::Human()
+        plana::agent::EditSource::Person()
     );
     REQUIRE(Spawned);
     plana::world::World& WorldRef = Fixture.Engine.GetWorld();
@@ -382,7 +386,7 @@ TEST_CASE("humanoid_save corrects a character's bones for the next cook", "[agen
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     const auto Run = [&](const char* Name, const plana::core::Json& Params) {
-        return Commands.Invoke(Name, Params, plana::agent::EditSource::Human());
+        return Commands.Invoke(Name, Params, plana::agent::EditSource::Person());
     };
     const auto Save = [&](const plana::core::Json& Bones) {
         return Run("humanoid_save", {{"model", "game://models/dummy.glb"}, {"bones", Bones}});
@@ -505,7 +509,7 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
         plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
         const auto Run = [&](const char* Name, const plana::core::Json& Params) {
             plana::core::Result<plana::core::Json> Done =
-                Commands.Invoke(Name, Params, plana::agent::EditSource::Human());
+                Commands.Invoke(Name, Params, plana::agent::EditSource::Person());
             INFO(Name << ": " << (Done ? "" : Done.error().Message));
             REQUIRE(Done);
             return *std::move(Done);

@@ -85,7 +85,7 @@ struct SampleEngine {
         plana::core::Logger::SetConsoleEnabled(false);
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
-        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Config.Graphics = plana::runtime::GraphicsMode::Off;
 #if defined(PLANA_TEST_CONTENT_DIR)
         Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #endif

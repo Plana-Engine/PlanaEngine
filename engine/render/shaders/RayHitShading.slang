@@ -11,11 +11,11 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     const float ShadowRayBias = 0.02;
     float3 Origin = P + N * ShadowRayBias;
     float3 Sum = float3(0.0, 0.0, 0.0);
-    float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
+    float3 SunL = normalize(Globals.DirectionToSunAndIntensity.xyz);
     float SunNdotL = dot(N, SunL);
-    if (Globals.SunDirectionAndIntensity.w > 0.0 && SunNdotL > 0.0 &&
+    if (Globals.DirectionToSunAndIntensity.w > 0.0 && SunNdotL > 0.0 &&
         !TraceBlocker(Globals, Origin, SunL, GiMissDistance, SceneRayMask).hasValue) {
-        Sum += Globals.SunColorAndIblIntensity.rgb * (Globals.SunDirectionAndIntensity.w * SunNdotL);
+        Sum += Globals.SunColorAndIblIntensity.rgb * (Globals.DirectionToSunAndIntensity.w * SunNdotL);
     }
     for (uint LightIndex = 0u; LightIndex < Globals.LocalLightCount; ++LightIndex) {
         GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);

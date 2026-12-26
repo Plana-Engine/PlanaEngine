@@ -241,7 +241,7 @@ struct EntityFilter {
     }
     for (const world::GameResourceSlot& Slot : Source.GetGameResources()) {
         core::Json Fields = Slot.Descriptor->ToJson(Slot.Find(Source), core::FieldFilter::All);
-        ShowEntityLinks(Source, *Slot.Descriptor, Fields);
+        ExpandEntityLinks(Source, *Slot.Descriptor, Fields);
         Resources[Slot.Descriptor->Name] = std::move(Fields);
     }
     return Resources;
@@ -310,12 +310,12 @@ core::Result<core::Json> HandleEngineState(EditorCommandRegistry& Commands, cons
     if (Target == "agent") {
         return Commands.Inspect();
     }
-    if (std::optional<core::Json> State = Commands.GetRuntime().InspectEngineState(Target)) {
+    if (std::optional<core::Json> State = Commands.GetRuntime().InspectSubsystem(Target)) {
         return *std::move(State);
     }
 
     std::vector<std::string_view> Known{"all", "agent"};
-    std::ranges::copy(runtime::Runtime::GetEngineStateNames(), std::back_inserter(Known));
+    std::ranges::copy(runtime::Runtime::GetSubsystemNames(), std::back_inserter(Known));
     return core::Fail(core::ErrorCode::InvalidData, core::DescribeUnknownName("subsystem", Target, Known));
 }
 
@@ -351,7 +351,7 @@ core::Result<core::Json> HandleWorldSendRequest(EditorCommandRegistry& Commands,
             )
         );
     }
-    core::Result<core::Json> Fields = ReadEntityLinks(WorldRef, *Type, Params.Fields);
+    core::Result<core::Json> Fields = ResolveEntityLinks(WorldRef, *Type, Params.Fields);
     if (!Fields) {
         return core::Fail(std::move(Fields).error());
     }
@@ -383,7 +383,7 @@ core::Result<core::Json> HandleWorldReadMessages(
         return core::Fail(std::move(Messages).error());
     }
     for (core::Json& Fields : Messages->Elements()) {
-        ShowEntityLinks(WorldRef, *Type, Fields);
+        ExpandEntityLinks(WorldRef, *Type, Fields);
     }
     return core::Json{{"type", TypeName}, {"messages", std::move(Messages).value()}};
 }
@@ -400,7 +400,7 @@ core::Result<core::Json> HandleWorldReadMessages(
 
 std::vector<EditorCommand> ListWorldCommands(const world::World& SourceWorld) {
     core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
-    for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
+    for (const std::string_view Name : runtime::Runtime::GetSubsystemNames()) {
         EngineStateTargets.PushBack(Name);
     }
     return {

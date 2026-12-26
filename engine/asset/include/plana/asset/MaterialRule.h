@@ -30,6 +30,7 @@ struct MaterialLook {
     bool FabricSheen = false;
     bool FaceFeatureMap = false;
     core::Vec4 CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    f32 ShadingShift = 0.0f;
     core::Vec4 ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec3 ShadeColor{1.0f, 1.0f, 1.0f};
     core::Vec4 OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};

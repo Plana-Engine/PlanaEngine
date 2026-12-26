@@ -49,7 +49,7 @@ float2 TraceMain(FullscreenOutput Input) : SV_Target0 {
         const float3 ViewN = ReconstructScreenViewNormal(Uv, P, Push.DepthInverseResolution);
         const float3 N = CameraRelativeFromScreenView(Globals, ViewN);
         const float3 Origin = CameraRelativeFromScreenView(Globals, P) + N * RayStartOffsetM(P.z);
-        const float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
+        const float3 L = normalize(Globals.DirectionToSunAndIntensity.xyz);
         const float3 Side = normalize(cross(L, abs(L.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
         const float2 Noise = SunNoise(Pixel);
         const float Radius = sqrt(Noise.x) * SunHalfAngleTangent;

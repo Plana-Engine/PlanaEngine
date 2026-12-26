@@ -5,15 +5,13 @@
     {
       "name": "document_row",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_row"
         },
         "Node": {
           "height": "62px",
           "width": "700px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiAction": {
           "name": "ui_showcase.select_item"

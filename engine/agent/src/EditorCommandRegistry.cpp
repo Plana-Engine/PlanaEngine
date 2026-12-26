@@ -51,10 +51,10 @@ constexpr std::array CommandGroups = {
                 Command.Description += ". [query: reads only]";
                 break;
             case EditorCommandKind::Edit:
-                Command.Description += ". [edit: recorded for scene_save]";
+                Command.Description += ". [edit: changes the scene]";
                 break;
             case EditorCommandKind::Control:
-                Command.Description += ". [control: drives the running engine; scene_save never keeps it]";
+                Command.Description += ". [control: drives the engine]";
                 break;
         }
     }
@@ -202,7 +202,7 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
     const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
     const u64 WritesBefore = Vfs.GetWriteCount();
     core::Result<core::Json> Result = Command->Run(*this, Params);
-    if (Source.GetKind() == EditSource::Kind::Human) {
+    if (Source.GetKind() == EditSource::Kind::Person) {
         for (std::string& File : Vfs.ListFilesWrittenSince(WritesBefore)) {
             PersonsFiles.insert(std::move(File));
         }
@@ -228,7 +228,6 @@ core::Result<runtime::FrameEnd> EditorCommandRegistry::StepFrame() {
 }
 
 core::Json EditorCommandRegistry::Inspect() const {
-    Recorder->UpdateEncoding();
     return core::Json{
         {"subsystem", "plana::agent::EditorCommandRegistry"},
         {"commands_run", CommandsRun},

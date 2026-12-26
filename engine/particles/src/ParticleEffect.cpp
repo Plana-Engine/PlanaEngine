@@ -37,7 +37,7 @@ bool Require(Reader& Object, std::string_view Key) {
 void ReadFields(Reader& Object, const ParticleSection& Section, ParticleEmitterDescription& Emitter) {
     void* const Values = Section.GetValues(Emitter);
     for (const core::FieldDescriptor& Field : Section.Fields.Fields) {
-        const core::Json* const Value = Object.Find(Field.JsonKey);
+        const core::Json* const Value = Object.Take(Field.JsonKey);
         if (Value == nullptr) {
             if (core::HasFieldFlag(Field.Flags, core::FieldFlags::Required)) {
                 Object.Fail(Field.JsonKey, "is required");
@@ -128,7 +128,7 @@ void CheckKeysFitRenderer(Reader& Render, ParticleRendererType Renderer) {
 }
 
 [[nodiscard]] bool IsText(Reader& Object, std::string_view Key, std::string_view Wanted) {
-    const core::Json* const Value = Object.Find(Key);
+    const core::Json* const Value = Object.Take(Key);
     const std::string* const Text = Value != nullptr ? Value->AsString() : nullptr;
     return Text != nullptr && *Text == Wanted;
 }
@@ -152,7 +152,7 @@ void CheckDistortion(Reader& Render, ParticleRendererType Renderer) {
     if (!Require(Render, Strength)) {
         return;
     }
-    const std::optional<f32> Value = Render.Find(Strength)->AsF32();
+    const std::optional<f32> Value = Render.Take(Strength)->AsF32();
     if (!Value.has_value() || !(*Value > 0.0f && *Value <= ParticleMaxRefractionStrength)) {
         Render.Fail(
             Strength,

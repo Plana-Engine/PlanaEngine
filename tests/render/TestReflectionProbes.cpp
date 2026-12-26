@@ -198,7 +198,7 @@ TEST_CASE("A reflection probe lights a room with a lamp the same under a black s
 
     const auto RenderRoom = [&TargetRenderer](bool WithProbe, f32 SkyIntensity) {
         render::RenderScene Scene = MakeClosedRoom(WithProbe);
-        Scene.Environment.IblIntensity = SkyIntensity;
+        Scene.Environment.SkyIntensity = SkyIntensity;
         render::RenderLocalLight Lamp{};
         Lamp.Type = render::RenderLocalLightType::Point;
         Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
@@ -239,7 +239,7 @@ TEST_CASE("A reflection probe captures the same room under an orthographic camer
 
     const auto DrawRoom = [&TargetRenderer](bool Orthographic, u32 RecaptureSerial) {
         render::RenderScene Scene = MakeClosedRoom(true);
-        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Environment.SkyIntensity = 0.0f;
         Scene.Camera.Orthographic = Orthographic;
         Scene.Camera.OrthographicHeight = 2.0f;
         Scene.ReflectionProbes.front().RecaptureSerial = RecaptureSerial;
@@ -287,7 +287,7 @@ TEST_CASE("A reflection probe sees the shadow of a lamp that the camera does not
 
     const auto DrawRoom = [&TargetRenderer](const core::Vec3& Forward, u32 RecaptureSerial) {
         render::RenderScene Scene = MakeClosedRoom(true);
-        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Environment.SkyIntensity = 0.0f;
         Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, -1.0};
         Scene.Camera.Forward = Forward;
         Scene.ReflectionProbes.front().RecaptureSerial = RecaptureSerial;
@@ -411,7 +411,7 @@ TEST_CASE("Every reflection probe is captured while the sun keeps turning", "[re
     Scene.ReflectionProbes.push_back(MakeProbe(43u, core::Vec3{4.0f, 2.0f, 4.0f}));
     Scene.Environment.SunIntensity = 1.0f;
     for (u32 Frame = 0; Frame < 70u; ++Frame) {
-        Scene.SunDirection = glm::normalize(core::Vec3{0.5f, 0.8f, 0.001f * static_cast<f32>(Frame)});
+        Scene.DirectionToSun = glm::normalize(core::Vec3{0.5f, 0.8f, 0.001f * static_cast<f32>(Frame)});
         TargetRenderer.SetRenderScene(Scene);
         REQUIRE(TargetRenderer.RenderFrame(false));
     }
@@ -446,7 +446,7 @@ TEST_CASE("A captured reflection probe follows the exposure of the camera at onc
     const auto RenderAt = [&](u64 ProbeId, f32 Ev100, u32 Frames) {
         render::RenderScene Scene = MakeClosedRoom(false);
         Scene.ReflectionProbes.push_back(MakeProbe(ProbeId, core::Vec3{4.0f, 2.0f, 4.0f}));
-        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Environment.SkyIntensity = 0.0f;
         Scene.PostProcess.CameraExposureEv100 = Ev100;
         render::RenderLocalLight Lamp{};
         Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
@@ -506,7 +506,7 @@ TEST_CASE("A reflection probe shows the light that probe GI brings into the room
 
     // The lamp lights only the floor under it, so the upper walls have nothing but the light of the GI.
     render::RenderScene Scene = MakeClosedRoom(true);
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.PostProcess.Gi.Enabled = true;
     for (render::RenderObject& Wall : Scene.Objects) {
         Wall.TintColor = core::Vec4{0.8f, 0.8f, 0.8f, 1.0f};

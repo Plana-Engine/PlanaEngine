@@ -101,13 +101,13 @@ struct CharacterControllerRuntimeComponent {
     // How far that ground has carried the character since it was made; only the change between two ticks has a meaning.
     core::DVec3 GroundTravelM{0.0, 0.0, 0.0};
     // Over that ground: zero for a character that stands on a moving platform.
-    f32 HorizontalSpeedMps = 0.0f;
+    f32 SpeedOverGroundMps = 0.0f;
     bool IsGrounded = false;
     SurfaceType GroundSurface = SurfaceType::Default;
 
-    f32 CoyoteTimerSec = 0.0f;
-    f32 JumpBufferTimerSec = 0.0f;
-    f32 JumpTakeoffTimerSec = 0.0f;
+    f32 CoyoteRemainingSec = 0.0f;
+    f32 JumpBufferRemainingSec = 0.0f;
+    f32 JumpTakeoffRemainingSec = 0.0f;
     bool UsingCrouchShape = false;
     bool IsLaunched = false;  // from a CharacterLaunchRequest until it lands
     core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};

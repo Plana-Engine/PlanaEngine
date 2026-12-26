@@ -76,7 +76,7 @@ struct PrefabTestEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-prefab-window-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = (OtherGameRoot.empty() ? GameRoot.Path : OtherGameRoot).string();
         Config.CaptureDirectory = (GameRoot.Path / "captures").string();

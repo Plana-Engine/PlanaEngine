@@ -36,7 +36,7 @@ TEST_CASE("Later players get the gamepads first, because player 0 has the keyboa
 TEST_CASE("A local player's input holds their own gamepad, and the keyboard only for player 0", "[input][gamepad]") {
     InputFrame All{};
     All.SetKeyDown(KeyCode::KeyW, true);
-    All.MoveAxis = core::Vec2{0.0f, 1.0f};
+    All.InjectedMove = core::Vec2{0.0f, 1.0f};
     // What the gamepads do together: player 1 pressed South.
     All.SetKeyDown(KeyCode::GamepadSouth, true);
     All.HasGamepadAnalog = true;
@@ -49,14 +49,14 @@ TEST_CASE("A local player's input holds their own gamepad, and the keyboard only
 
     const InputFrame Player0 = All.ForLocalPlayer(0u);
     CHECK(Player0.IsKeyDown(KeyCode::KeyW));
-    CHECK(Player0.MoveAxis.y == 1.0f);
+    CHECK(Player0.InjectedMove.y == 1.0f);
     CHECK_FALSE(Player0.IsKeyDown(KeyCode::GamepadSouth));
     CHECK_FALSE(Player0.HasGamepadAnalog);
     CHECK(Player0.RawLeftStick.x == 0.0f);
 
     const InputFrame Player1 = All.ForLocalPlayer(1u);
     CHECK_FALSE(Player1.IsKeyDown(KeyCode::KeyW));
-    CHECK(Player1.MoveAxis.y == 0.0f);
+    CHECK(Player1.InjectedMove.y == 0.0f);
     CHECK(Player1.WasKeyPressed(KeyCode::GamepadSouth));
     CHECK(Player1.HasGamepadAnalog);
     CHECK(Player1.RawLeftStick.x == 1.0f);

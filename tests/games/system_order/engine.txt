@@ -47,7 +47,7 @@ Gameplay gameplay.interaction_candidates
     <- world.sync_camera_transforms (reads GlobalTransform)
 Gameplay weather.update
 Gameplay world.sync_camera_transforms
-    <- gameplay.camera_rig (reads Transform, FollowLagRuntime)
+    <- gameplay.camera_rig (Before in gameplay.camera_rig)
 Animation anim.adjust
     <- anim.pose (After in anim.adjust)
 Animation anim.finish
@@ -72,9 +72,9 @@ Animation audio.weather_sounds
     <- audio.play_sounds (After in audio.weather_sounds)
 Animation render_extract.particles_step
     <- water.raise_spray (reads WaterSpray)
-Animation water.find_contacts
-    <- world.sync_animated_transforms (reads GlobalTransform)
 Animation water.raise_spray
+    <- world.sync_animated_transforms (reads GlobalTransform)
+Animation water.record_contacts
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation world.sync_animated_transforms
     <- anim.finish (Before in anim.finish)

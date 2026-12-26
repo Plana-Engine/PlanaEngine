@@ -119,7 +119,7 @@ struct FastRestartRun {
     core::Json PlayStartSceneEdits;
     core::Json UnsavedTuning;  // changed fields by domain
     core::Json UnsavedParticleEffects;  // file path -> the effect as edited
-    core::Json UnsavedMaterials;  // material path -> its fields as edited
+    core::Json MaterialOverrides;  // material path -> its fields as edited
 };
 
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene);

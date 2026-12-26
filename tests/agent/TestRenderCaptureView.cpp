@@ -86,7 +86,7 @@ struct ViewCaptureFixture {
 TEST_CASE("render_capture looks from a chosen view and leaves the camera alone", "[agent][render][capture]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ViewCaptureFixture Fixture;
-    if (!Fixture.Start(runtime::GraphicsMode::Enabled)) {
+    if (!Fixture.Start(runtime::GraphicsMode::Required)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture view test");
     }
     runtime::Runtime& Engine = Fixture.Engine;
@@ -188,7 +188,7 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
     ViewCaptureFixture Fixture;
-    if (!Fixture.Start(runtime::GraphicsMode::Enabled)) {
+    if (!Fixture.Start(runtime::GraphicsMode::Required)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping UI capture test");
     }
     runtime::Runtime& Engine = Fixture.Engine;
@@ -223,7 +223,7 @@ TEST_CASE(
 TEST_CASE("A scene extracted to hold still has no object motion", "[render_extract][capture]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ViewCaptureFixture Fixture;
-    if (!Fixture.Start(runtime::GraphicsMode::Enabled)) {
+    if (!Fixture.Start(runtime::GraphicsMode::Required)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping hold still test");
     }
     REQUIRE(Fixture.Engine.StepFrames(3) == 3ULL);
@@ -242,7 +242,7 @@ TEST_CASE("A scene extracted to hold still has no object motion", "[render_extra
 TEST_CASE("capture_compare takes two captures of one moment and refuses a later one", "[agent][render][capture]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ViewCaptureFixture Fixture;
-    if (!Fixture.Start(runtime::GraphicsMode::Enabled)) {
+    if (!Fixture.Start(runtime::GraphicsMode::Required)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture compare test");
     }
     agent::EditorCommandRegistry Commands(Fixture.Engine);

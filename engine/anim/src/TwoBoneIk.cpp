@@ -208,7 +208,7 @@ struct LookAtAim {
 };
 
 [[nodiscard]] LookAtAim ComputeLookAtAim(const LookAtIkTarget& Target, const core::Vec3& Direction) {
-    const f32 YawRad = core::YawOf(Direction);
+    const f32 YawRad = core::YawRadOf(Direction);
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
     const f32 PitchRad = std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
     const f32 MaxYawRad = std::clamp(Target.MaxYawRad, 0.05f, 2.4f);

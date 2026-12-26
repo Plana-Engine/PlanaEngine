@@ -25,8 +25,8 @@ struct LogHistoryEntry {
 struct LogHistoryReadResult {
     std::vector<LogHistoryEntry> Entries;
     u64 LastSequence = 0;
-    u64 DroppedCount = 0;
-    u64 OmittedCount = 0;
+    u64 EvictedCount = 0;
+    u64 OverLimitCount = 0;
 };
 
 class LogHistory {

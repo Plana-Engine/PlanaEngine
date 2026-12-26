@@ -95,7 +95,7 @@ void WeatherSounds::Step(WeatherSoundsWorld& World) {
         return;
     }
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
-    Hold(Audio, Time.PausedByGame);
+    Hold(Audio, Time.IsPausedByGame());
     const auto& Weather = World.Get<weather::WeatherRuntimeComponent>(Entity);
     const f32 RainPerHourMm = Weather.Now.RainPerHourMm * Weather.SpellScale;
     const f32 WindSpeedMps = Weather.Now.WindSpeedMps * Weather.GustScale;

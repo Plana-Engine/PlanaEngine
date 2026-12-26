@@ -13,7 +13,7 @@ inline constexpr f64 SilenceDb = -60.0;
 
 struct SoundLevel {
     f64 StartSec = 0.0;
-    f64 LoudnessDb = 0.0;
+    f64 RmsDb = 0.0;
     // -1 is all left, 1 all right.
     f64 Balance = 0.0;
 };
@@ -21,7 +21,7 @@ struct SoundLevel {
 // What a stretch of stereo sound is like, in numbers, for someone who cannot listen to it.
 struct SoundSummary {
     f64 PeakDb = 0.0;
-    f64 LoudnessDb = 0.0;
+    f64 RmsDb = 0.0;
     f64 Balance = 0.0;
     // Samples past full scale: they are cut off, which is heard as crackling.
     u64 ClippedSamples = 0;

@@ -399,7 +399,7 @@ TEST_CASE("AI chat gives its instructions as the system prompt to an agent that 
 
 TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context use", "[agent][ai_chat]") {
     const auto StepsOf = [](const plana::agent::AiChatSession& Session, plana::u32 Turn) {
-        return std::ranges::count(Session.GetEntries(), Turn, &AiChatEntry::StepOfTurn);
+        return std::ranges::count(Session.GetEntries(), Turn, &AiChatEntry::FoldedIntoTurn);
     };
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
@@ -411,10 +411,10 @@ TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context
     CHECK(StepsOf(Session, 1u) == 6);  // two calls, two results and what was said before each
     const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
     REQUIRE(Replies.size() == 3u);
-    CHECK(Replies[1].StepOfTurn == 1u);
-    CHECK(Replies[2].StepOfTurn == 0u);
+    CHECK(Replies[1].FoldedIntoTurn == 1u);
+    CHECK(Replies[2].FoldedIntoTurn == 0u);
     CHECK(Replies[2].Text == "The box is gone from the scene, so nothing was moved.");
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::User)[0].StepOfTurn == 0u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User)[0].FoldedIntoTurn == 0u);
     const plana::agent::AiChatContextUse Use = plana::test::ValueOf(Session.TryGetContextUse());
     CHECK(Use.UsedTokens == 90000u);
     CHECK(Use.WindowTokens == 200000u);
@@ -569,7 +569,7 @@ TEST_CASE("AI chat continues a saved conversation or says that it cannot", "[age
     REQUIRE(Users.size() == 1u);
     CHECK(Users[0].Text == "earlier question");  // replayed, context header hidden
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[0].Text == "earlier answer");
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].StepOfTurn == 1u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].FoldedIntoTurn == 1u);
     CHECK(Session.GetSessionId() == "fake-session-1");
     Session.Stop();
 
@@ -887,9 +887,9 @@ TEST_CASE("AI chat restart keeps the arguments but reopens the current scene", "
         std::vector<std::string>{"--editor", "--ai-chat-dir", "b"}
     );
 
-    CHECK(plana::agent::RebuildTargetsForExecutable("plana") == std::vector<std::string>{"plana_cli"});
+    CHECK(plana::agent::ListRebuildTargets("plana") == std::vector<std::string>{"plana_cli"});
     CHECK(
-        plana::agent::RebuildTargetsForExecutable("third_person_sample") ==
+        plana::agent::ListRebuildTargets("third_person_sample") ==
         std::vector<std::string>{"third_person_sample", "plana_cli"}
     );
 
@@ -1208,11 +1208,11 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
         REQUIRE(Found != Checkpoint.Changed.end());
         return Found->Origin;
     };
-    CHECK(OriginOf("committed.txt") == plana::agent::AiChatFileOrigin::Committed);
-    CHECK(OriginOf("gone.txt") == plana::agent::AiChatFileOrigin::Committed);
-    CHECK(OriginOf("dirty.txt") == plana::agent::AiChatFileOrigin::Saved);
-    CHECK(OriginOf("new.txt") == plana::agent::AiChatFileOrigin::Missing);
-    CHECK(OriginOf("src/Added.cpp") == plana::agent::AiChatFileOrigin::Missing);
+    CHECK(OriginOf("committed.txt") == plana::agent::AiChatFileBefore::Committed);
+    CHECK(OriginOf("gone.txt") == plana::agent::AiChatFileBefore::Committed);
+    CHECK(OriginOf("dirty.txt") == plana::agent::AiChatFileBefore::SavedCopy);
+    CHECK(OriginOf("new.txt") == plana::agent::AiChatFileBefore::DidNotExist);
+    CHECK(OriginOf("src/Added.cpp") == plana::agent::AiChatFileBefore::DidNotExist);
 
     REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}));
     const std::vector<plana::agent::AiChatCodeCheckpoint> Loaded =

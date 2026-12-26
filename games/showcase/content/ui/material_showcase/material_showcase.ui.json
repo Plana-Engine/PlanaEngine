@@ -168,6 +168,7 @@
     {
       "name": "leave",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_view"
         },
@@ -182,9 +183,6 @@
           "position_type": "Absolute",
           "right": "48px",
           "top": "44px"
-        },
-        "Panel": {
-          "style": "material_bar"
         },
         "UiAction": {
           "name": "showcase.quit"
@@ -364,6 +362,7 @@
     {
       "name": "wetness",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_slider"
         },
@@ -373,9 +372,6 @@
         "Node": {
           "height": "40px",
           "width": "310px"
-        },
-        "Panel": {
-          "style": "material_none"
         },
         "Slider": {
           "max": 100.0,
@@ -462,6 +458,7 @@
     {
       "name": "dirt",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_slider"
         },
@@ -471,9 +468,6 @@
         "Node": {
           "height": "40px",
           "width": "310px"
-        },
-        "Panel": {
-          "style": "material_none"
         },
         "Slider": {
           "max": 100.0,
@@ -560,6 +554,7 @@
     {
       "name": "wear",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_slider"
         },
@@ -569,9 +564,6 @@
         "Node": {
           "height": "40px",
           "width": "310px"
-        },
-        "Panel": {
-          "style": "material_none"
         },
         "Slider": {
           "max": 100.0,
@@ -628,6 +620,7 @@
     {
       "name": "reset",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "material_view"
         },
@@ -642,9 +635,6 @@
           "position_type": "Absolute",
           "right": "48px",
           "top": "60px"
-        },
-        "Panel": {
-          "style": "material_none"
         },
         "UiAction": {
           "name": "material_showcase.reset_unit"

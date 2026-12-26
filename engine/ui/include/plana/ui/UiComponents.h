@@ -51,15 +51,6 @@ struct UiEdges {
     constexpr bool operator==(const UiEdges&) const noexcept = default;
 };
 
-struct UiBorder {
-    f32 LeftPixels = 0.0f;
-    f32 RightPixels = 0.0f;
-    f32 TopPixels = 0.0f;
-    f32 BottomPixels = 0.0f;
-
-    constexpr bool operator==(const UiBorder&) const noexcept = default;
-};
-
 enum class UiDisplay : u8 {
     Flex,
     None,
@@ -149,7 +140,7 @@ struct NodeComponent {
     UiJustifyContent JustifyContent = UiJustifyContent::FlexStart;
     UiEdges Margin{};
     UiEdges Padding{};
-    UiBorder Border{};
+    f32 BorderPixels = 0.0f;
     UiLength RowGap = UiLength::Px(0.0f);
     UiLength ColumnGap = UiLength::Px(0.0f);
     core::Vec4 BorderRadiusPixels{0.0f};
@@ -176,7 +167,7 @@ struct NodeRuntimeComponent {
 
     core::Vec2 PositionPixels{0.0f, 0.0f};
     core::Vec2 SizePixels{0.0f, 0.0f};
-    core::Vec4 BorderPixels{0.0f};
+    f32 BorderPixels = 0.0f;
     core::Vec4 PaddingPixels{0.0f};
     core::Vec4 BorderRadiusPixels{0.0f};
     bool Shown = true;
@@ -315,6 +306,7 @@ struct UiClipKey {
     std::optional<core::Vec4> FillColor;
     std::optional<core::Vec4> BorderColor;
     std::optional<core::Vec4> TextColor;
+    // How it moves from this key to the next.
     UiEasing Easing = UiEasing::Linear;
 };
 
@@ -482,8 +474,8 @@ struct SplitterRuntimeComponent {
 
     bool Dragging = false;
     f32 StartPointerPixels = 0.0f;
-    f32 StartSizePixels = 0.0f;
-    f32 LargestPixels = 0.0f;
+    f32 StartSizeReferencePixels = 0.0f;
+    f32 LargestReferencePixels = 0.0f;
     f32 Direction = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -712,13 +704,13 @@ struct UiListRuntimeComponent {
     using RuntimeOf = UiListComponent;
     using WriteKey = UiWriteKey;
 
-    std::vector<world::EntityRef> Items;
-    std::vector<u32> ItemIndexes;
+    std::vector<world::EntityRef> RowEntities;
+    std::vector<u32> RowItemIndexes;
     std::vector<u32> TemplateIndexes;
     // Each row's item key, or its index in the array.
     std::vector<std::string> Keys;
-    u32 ItemCount = 0;
-    f32 RowHeightPixels = 0.0f;
+    u32 ShownItemCount = 0;
+    f32 RowHeightReferencePixels = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

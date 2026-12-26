@@ -194,13 +194,13 @@ constexpr std::array ImportKinds = {
     };
 }
 
-class ImportedFiles {
+class ImportRollback {
 public:
-    ImportedFiles() = default;
-    ImportedFiles(const ImportedFiles&) = delete;
-    ImportedFiles& operator=(const ImportedFiles&) = delete;
-    ~ImportedFiles() {
-        if (Kept) {
+    ImportRollback() = default;
+    ImportRollback(const ImportRollback&) = delete;
+    ImportRollback& operator=(const ImportRollback&) = delete;
+    ~ImportRollback() {
+        if (Committed) {
             return;
         }
         std::error_code Error;
@@ -218,13 +218,13 @@ public:
         }
     }
 
-    void Add(std::filesystem::path Path) {
+    void RemoveOnFailure(std::filesystem::path Path) {
         Written.push_back(std::move(Path));
     }
-    [[nodiscard]] core::Result<void> KeepContentOf(std::filesystem::path Path) {
+    [[nodiscard]] core::Result<void> RestoreOnFailure(std::filesystem::path Path) {
         std::error_code Error;
         if (!std::filesystem::exists(Path, Error)) {
-            Add(std::move(Path));
+            RemoveOnFailure(std::move(Path));
             return {};
         }
         core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
@@ -234,14 +234,14 @@ public:
         Overwritten.emplace_back(std::move(Path), *std::move(Bytes));
         return {};
     }
-    void Keep() noexcept {
-        Kept = true;
+    void Commit() noexcept {
+        Committed = true;
     }
 
 private:
     std::vector<std::filesystem::path> Written;
     std::vector<std::pair<std::filesystem::path, std::vector<u8>>> Overwritten;
-    bool Kept = false;
+    bool Committed = false;
 };
 
 struct AssetImportJob {
@@ -377,11 +377,11 @@ core::Result<void> CheckImportFiles(const AssetImportJob& Job) {
     return {};
 }
 
-core::Result<core::Json> CopyImportFiles(const AssetImportJob& Job, ImportedFiles& Written) {
+core::Result<core::Json> CopyImportFiles(const AssetImportJob& Job, ImportRollback& Rollback) {
     std::error_code Error;
     core::Json Files = core::Json::MakeArray();
     for (const auto& [From, To] : Job.Copies) {
-        if (core::Result<void> Noted = Written.KeepContentOf(To); !Noted) {
+        if (core::Result<void> Noted = Rollback.RestoreOnFailure(To); !Noted) {
             return core::Fail(std::move(Noted).error());
         }
         std::filesystem::create_directories(To.parent_path(), Error);
@@ -430,7 +430,7 @@ void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Coo
 core::Result<void> WriteModelPrefab(
     const AssetImportJob& Job,
     runtime::Runtime& TargetRuntime,
-    ImportedFiles& Written
+    ImportRollback& Rollback
 ) {
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
     if (Vfs.Exists(Job.PrefabPath)) {
@@ -440,7 +440,7 @@ core::Result<void> WriteModelPrefab(
     std::string Name = LastSegment(Job.PrefabPath);
     Name.resize(Name.size() - core::PrefabFileSuffix.size());
     const core::Json Prefab = MakeModelPrefab(Name, Job.Key, Model != nullptr ? *Model : asset::CookedModelEntry{});
-    Written.Add(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(Job.PrefabPath)));
+    Rollback.RemoveOnFailure(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(Job.PrefabPath)));
     if (core::Result<void> Saved = Vfs.WriteTextAtomic(Job.PrefabPath, core::ToCanonicalJsonText(Prefab)); !Saved) {
         return core::Fail(std::move(Saved).error().WithContext("prefab"));
     }
@@ -458,7 +458,7 @@ core::Result<void> WriteModelPrefab(
 struct AssetImport::State {
     runtime::Runtime& TargetRuntime;
     AssetImportJob Job;
-    ImportedFiles Written{};
+    ImportRollback Rollback{};
     core::Json Files = core::Json::MakeArray();
     std::optional<runtime::CookProcess> Cook{};
 
@@ -474,14 +474,14 @@ struct AssetImport::State {
         };
         // A file of motion alone has nothing to place in a scene.
         if (!Job.PrefabPath.empty() && Cooked["meshes_cooked"].AsU64().value_or(0) > 0) {
-            if (core::Result<void> Prefab = WriteModelPrefab(Job, TargetRuntime, Written); !Prefab) {
+            if (core::Result<void> Prefab = WriteModelPrefab(Job, TargetRuntime, Rollback); !Prefab) {
                 return core::Fail(std::move(Prefab).error());
             }
             Result["prefab"] = Job.PrefabPath;
         }
         WarnOfMissingHumanoidBones(Job, Cooked);
         Result["cooked"] = std::move(Cooked);
-        Written.Keep();
+        Rollback.Commit();
         PLANA_LOG_INFO("Imported '{}' as {}", Job.SourcePath, Job.Key);
         return Result;
     }
@@ -502,10 +502,10 @@ core::Result<AssetImport> AssetImport::Start(runtime::Runtime& TargetRuntime, co
         return core::Fail(std::move(Checked).error());
     }
     auto Self = std::make_unique<State>(TargetRuntime, *std::move(Planned));
-    if (core::Result<void> Noted = Self->Written.KeepContentOf(Self->Job.CookedManifest); !Noted) {
+    if (core::Result<void> Noted = Self->Rollback.RestoreOnFailure(Self->Job.CookedManifest); !Noted) {
         return core::Fail(std::move(Noted).error());
     }
-    core::Result<core::Json> Files = CopyImportFiles(Self->Job, Self->Written);
+    core::Result<core::Json> Files = CopyImportFiles(Self->Job, Self->Rollback);
     if (!Files) {
         return core::Fail(std::move(Files).error());
     }
@@ -656,9 +656,9 @@ std::string MakeDefaultImportTarget(std::string_view SourcePath, AssetImportKind
     const std::string Stem = platform::PathToUtf8(platform::Utf8ToPath(SourcePath).stem());
     std::string Name;
     for (const char Character : core::ToLowerAscii(Stem)) {
-        const char Kept = IsNameCharacter(Character) ? Character : '_';
-        if (Kept != '_' || (!Name.empty() && Name.back() != '_')) {
-            Name.push_back(Kept);
+        const char Committed = IsNameCharacter(Character) ? Character : '_';
+        if (Committed != '_' || (!Name.empty() && Name.back() != '_')) {
+            Name.push_back(Committed);
         }
     }
     while (!Name.empty() && Name.back() == '_') {

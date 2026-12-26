@@ -88,7 +88,7 @@ struct YardRun {
     YardRun& operator=(const YardRun&) = delete;
 
     core::Json Run(std::string_view Name, const core::Json& Params) {
-        core::Result<core::Json> Done = Commands.Invoke(Name, Params, agent::EditSource::Human());
+        core::Result<core::Json> Done = Commands.Invoke(Name, Params, agent::EditSource::Person());
         INFO(Name << ": " << (Done ? "" : Done.error().Message));
         REQUIRE(Done.has_value());
         return *std::move(Done);
@@ -101,7 +101,7 @@ struct YardRun {
     }
     void Keep() {
         Now += agent::UnsavedEditsFile::WriteInterval;
-        Commands.KeepUnsavedEdits(Now);
+        Commands.AutosaveUnsavedEdits(Now);
     }
     [[nodiscard]] f64 GetPostX() const {
         const core::Uuid Id = test::ValueOf(core::Uuid::Parse(PostUuid));
@@ -180,7 +180,7 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
     CHECK(Yard.ReadKept()["scene_edits"] == Edits);
     CHECK(Yard.ReadKept()["tunings"].Contains("spring_bone"));
     CHECK_FALSE(
-        Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
+        Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Person()).has_value()
     );
 }
 
@@ -231,7 +231,7 @@ TEST_CASE("Edits are kept at once, then at most once per interval", "[agent][uns
     Run.Keep();
     const core::Json First = KeptEdits();
     Run.MovePost(2.0);
-    Run.Commands.KeepUnsavedEdits(Run.Now + std::chrono::milliseconds(1));
+    Run.Commands.AutosaveUnsavedEdits(Run.Now + std::chrono::milliseconds(1));
     CHECK(KeptEdits() == First);
     // The edit held back is written later without another one.
     Run.Keep();
@@ -262,7 +262,7 @@ TEST_CASE("Leftover edits can be discarded, and wait when their scene cannot ope
         YardRun Next(Yard);
         std::ofstream(Yard.GameRoot / "scenes" / "yard.scene.json") << "{";
         CHECK_FALSE(
-            Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
+            Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Person()).has_value()
         );
         CHECK(Next.Kept.GetLeftover().has_value());
         CHECK(std::filesystem::exists(Yard.KeptFile));

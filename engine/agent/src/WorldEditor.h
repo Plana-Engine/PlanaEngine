@@ -101,19 +101,18 @@ private:
         const std::function<core::Result<void>(const std::string&)>& Change
     );
     [[nodiscard]] world::World& MutableWorld() const noexcept;
-    [[nodiscard]] UndoStep& RecordStep();
+    [[nodiscard]] UndoStep& OpenStep();
     // The physical path for a prefab file that does not exist yet.
     [[nodiscard]] core::Result<std::string> FindNewPrefabFile(const core::PrefabPath& Path) const;
     // The prefab as it reads back from the new file.
     [[nodiscard]] core::Result<std::shared_ptr<const world::PrefabTemplate>> WriteNewPrefabFile(
-        UndoStep& Step,
         const core::PrefabPath& Path,
         const std::string& Physical,
         const core::Json& File
     );
-    [[nodiscard]] core::Result<void> CheckHoldsEntities() const;
-    [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
-    [[nodiscard]] core::Result<void> CheckNotHeld(std::string_view Edited, std::string_view ShownName) const;
+    [[nodiscard]] core::Result<void> CheckNoParticleEffectOpen() const;
+    [[nodiscard]] core::Result<void> CheckNotDraggedByPerson(world::EntityId Entity) const;
+    [[nodiscard]] core::Result<void> CheckNotDraggedByPerson(std::string_view Edited, std::string_view ShownName) const;
     [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const;
     [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;

@@ -83,7 +83,7 @@ constexpr std::string_view ExitCodeHelp =
 
 // The --rpc commands, then the lines of --rpc-file without blank lines and # comments.
 [[nodiscard]] core::Result<std::vector<std::string>> ReadRpcCommands(const launch::LaunchOptions& Options) {
-    std::vector<std::string> Commands = Options.InlineRpcCommands;
+    std::vector<std::string> Commands = Options.InlineRpcRequests;
     if (Options.RpcFilePath.empty()) {
         return Commands;
     }
@@ -296,10 +296,10 @@ constexpr std::string_view ExitCodeHelp =
     editor::EditorConfig Config{};
     Config.ConnectAiChatAtStart = true;
     Config.StartPaused = true;
-    Config.KeepUnsavedEdits = true;
+    Config.AutosaveUnsavedEdits = true;
     // A run with an end of its own (--frames, --rpc) reports the crash and stops.
     Config.RelaunchAfterCrash = Options.GetFrames() == 0 && !HasRpcCommands;
-    Config.CrashedProcess = Options.CrashedProcess;
+    Config.CrashedProcessId = Options.CrashedProcessId;
     Config.GameLibrary = Library;
     Config.AiChatStateDirectory = Options.AiChatDirectory;
     Config.PreferencesFile = editor::GetDefaultPreferencesFile();
@@ -384,9 +384,9 @@ constexpr std::string_view ExitCodeHelp =
         PLANA_LOG_ERROR("{}", RpcCommands.error().Message);
         return ExitCode::BadArguments;
     }
-    if (Options.CrashedProcess.has_value() &&
-        !platform::WaitForProcessExit(*Options.CrashedProcess, std::chrono::seconds(30))) {
-        PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcess);
+    if (Options.CrashedProcessId.has_value() &&
+        !platform::WaitForProcessExit(*Options.CrashedProcessId, std::chrono::seconds(30))) {
+        PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcessId);
     }
 
     if (Options.LaunchEditor) {
@@ -470,7 +470,7 @@ i32 RunMain(
 #else
     constexpr bool BareRunOpensWindow = true;
 #endif
-    const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
+    const std::vector<std::string> Args = launch::AddDefaultArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
     return RunCli(ArgViews, GameModule, Project, Library);
 }

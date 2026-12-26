@@ -101,7 +101,7 @@ core::Result<void> ReadScene(LaunchOptions& Options, std::string_view Value) {
             )
         );
     }
-    Options.SceneFilePath = std::string(Value);
+    Options.ScenePath = std::string(Value);
     return {};
 }
 
@@ -191,7 +191,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
             if (core::Result<void> Read = ReadNumber("--after-crash", Value, Process); !Read) {
                 return Read;
             }
-            Options.CrashedProcess = Process;
+            Options.CrashedProcessId = Process;
             return {};
         },
     },
@@ -233,7 +233,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Render headless frames offscreen (a window always renders)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply = TurnOn<&LaunchOptions::Render>,
+        .Apply = TurnOn<&LaunchOptions::RenderHeadless>,
     },
     LaunchFlag{
         .Name = "--no-validation",
@@ -529,7 +529,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Group = Agent,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.InlineRpcCommands.emplace_back(Value);
+            Options.InlineRpcRequests.emplace_back(Value);
             return {};
         },
     },
@@ -601,15 +601,15 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
     if (Options.CheckContent) {
         Options.Mode = runtime::RuntimeMode::Headless;
         // A wrong start scene is one of the files to report, not a reason to stop before the check.
-        Options.SceneFilePath.clear();
+        Options.ScenePath.clear();
         Options.UiScreenPath.clear();
     }
     const bool WritesImages = !Options.CapturePath.empty() || !Options.MovieDirectory.empty();
     if (WritesImages) {
-        Options.Render = true;
+        Options.RenderHeadless = true;
     }
     const bool HasWindow = Options.Mode == runtime::RuntimeMode::Window;
-    if (!Options.UiScreenPath.empty() && !HasWindow && !Options.Render) {
+    if (!Options.UiScreenPath.empty() && !HasWindow && !Options.RenderHeadless) {
         return core::Fail(core::ErrorCode::Refused, "--ui-screen needs --window or --render to show the screen");
     }
     if (Options.Maximized && !HasWindow) {
@@ -637,7 +637,7 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
     }
     if (!Options.Frames.has_value() && Options.MovieDirectory.empty()) {
         const bool RunsRequests = Options.RunMcpStdio || Options.AgentPort.has_value() ||
-            !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
+            !Options.InlineRpcRequests.empty() || !Options.RpcFilePath.empty();
         const bool PlaysWithOthers = Options.HostPort.has_value() || !Options.JoinAddress.empty();
         const bool RunsOneFrame = Options.Mode == runtime::RuntimeMode::Headless && !RunsRequests && !PlaysWithOthers;
         Options.Frames = RunsOneFrame ? 1u : 0u;
@@ -741,7 +741,7 @@ std::string GetUsageText(LaunchBuild Build) {
     return Text;
 }
 
-std::vector<std::string> ComposeArgs(
+std::vector<std::string> AddDefaultArgs(
     std::span<const std::string_view> Args,
     std::string_view DefaultScene,
     bool BareRunOpensWindow
@@ -763,12 +763,12 @@ std::vector<std::string> ComposeArgs(
     return Out;
 }
 
-std::vector<std::string> ComposeArgs(i32 Argc, char** Argv, std::string_view DefaultScene, bool BareRunOpensWindow) {
+std::vector<std::string> AddDefaultArgs(i32 Argc, char** Argv, std::string_view DefaultScene, bool BareRunOpensWindow) {
     std::vector<std::string_view> Args;
     for (i32 Index = 1; Index < Argc; ++Index) {
         Args.emplace_back(Argv[Index]);
     }
-    return ComposeArgs(Args, DefaultScene, BareRunOpensWindow);
+    return AddDefaultArgs(Args, DefaultScene, BareRunOpensWindow);
 }
 
 void ApplyLogLevels(const LaunchOptions& Options) {
@@ -785,7 +785,7 @@ namespace {
 
 [[nodiscard]] bool IsPlayedByPerson(const LaunchOptions& Options) {
     const bool TakesRequests =
-        Options.RunMcpStdio || !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
+        Options.RunMcpStdio || !Options.InlineRpcRequests.empty() || !Options.RpcFilePath.empty();
     return Options.Mode == runtime::RuntimeMode::Window && Options.GetFrames() == 0u && !TakesRequests;
 }
 
@@ -799,12 +799,12 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, const ru
     }
     Config.Mode = Options.Mode;
     // Without a picture the Editor is of no use to a person, so it does not start.
-    Config.Graphics =
-        Options.Render || Options.LaunchEditor ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Auto;
+    Config.Graphics = Options.RenderHeadless || Options.LaunchEditor ? runtime::GraphicsMode::Required
+                                                                     : runtime::GraphicsMode::WindowOnly;
     Config.EnableGpuValidation = Options.EnableValidation;
     Config.ContentRootDirectory = Options.ContentRootDirectory;
     Config.GameContentRootDirectory = Options.GameContentRootDirectory;
-    Config.InitialScenePath = Options.SceneFilePath;
+    Config.InitialScenePath = Options.ScenePath;
     Config.StartEmptyWithoutInitialScene = Options.LaunchEditor;
     Config.InitialUiScreenPath = Options.UiScreenPath;
     Config.CaptureDirectory = Options.CaptureDirectory;
@@ -851,7 +851,7 @@ core::Result<void> StartRuntime(
         !Started) {
         return Started;
     }
-    if (Options.SceneFilePath.empty()) {
+    if (Options.ScenePath.empty()) {
         EngineRuntime.ClearWorldScene("empty");
     }
     if (Options.HostPort.has_value()) {

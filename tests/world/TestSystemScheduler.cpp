@@ -169,8 +169,11 @@ TEST_CASE("SystemScheduler stops a tick system in a pause unless it says it runs
     };
 
     CHECK(RunWith({}) == std::vector<std::string>{"play", "menu", "sync", "draw"});
-    CHECK(RunWith({.DeltaSec = 0.0f, .PausedByGame = true}) == std::vector<std::string>{"menu", "sync", "draw"});
-    CHECK(RunWith({.DeltaSec = 0.0f}) == std::vector<std::string>{"sync", "draw"});
+    CHECK(
+        RunWith({.DeltaSec = 0.0f, .Pause = world::TimePause::ByGame}) ==
+        std::vector<std::string>{"menu", "sync", "draw"}
+    );
+    CHECK(RunWith({.DeltaSec = 0.0f, .Pause = world::TimePause::ByTools}) == std::vector<std::string>{"sync", "draw"});
 }
 
 TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedules", "[world][ecs][scheduler]") {

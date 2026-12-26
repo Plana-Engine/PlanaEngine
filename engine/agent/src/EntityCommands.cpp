@@ -274,7 +274,7 @@ core::Result<core::Json> HandlePrefabSpawn(WorldEditor& Editor, const PrefabSpaw
     }
     Spawn.Options.Name = Params.Name;
     if (!Params.Parent.empty()) {
-        core::Result<core::Uuid> Parent = ReadEntityLink(Editor.GetWorld(), Params.Parent);
+        core::Result<core::Uuid> Parent = ResolveEntityLink(Editor.GetWorld(), Params.Parent);
         if (!Parent) {
             return core::Fail(std::move(Parent).error().WithContext("parent"));
         }
@@ -323,7 +323,7 @@ core::Result<core::Json> HandlePrefabThumbnail(EditorCommandRegistry& Commands, 
             "prefab_thumbnail needs rendering; start the engine with --render"
         );
     }
-    const world::EntityId Camera = world::SelectActiveCamera(WorldRef).Entity;
+    const world::EntityId Camera = world::ChooseActiveCamera(WorldRef).Entity;
     if (!Camera.IsValid()) {
         return core::Fail(
             core::ErrorCode::Refused,

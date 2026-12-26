@@ -165,8 +165,8 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float Density = FogDensityAt(Fog, P);
     float3 Lighting = SkyLightInFog(Globals, Fog);
 
-    float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
-    float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
+    float3 SunL = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    float SunScale = Fog.LightScales.x * Globals.DirectionToSunAndIntensity.w;
     if (SunScale > 0.0) {
         float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunScale;
         Lighting +=

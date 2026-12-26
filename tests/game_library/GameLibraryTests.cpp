@@ -66,7 +66,7 @@ constexpr std::string_view LoadedBy = "loaded by ";
 ) {
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = Scene;
     Config.DeterministicClock = true;
@@ -102,7 +102,7 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
     for (i32 Swap = 0; Swap < 3; ++Swap) {
         const core::Json DoorBefore = ReadDoor();
         REQUIRE(DoorBefore["open"] == true);
-        const u64 TickBefore = Engine.GetStats().SimTicksExecuted;
+        const u64 TickBefore = Engine.GetSimTick();
         const gameplay::IGameModule* const OldModule = Engine.TryGetGameModule();
 
         const core::Result<std::vector<std::string>> Dropped = Library->Reload(Engine);
@@ -112,11 +112,11 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
         CHECK(Engine.TryGetGameModule() != OldModule);
         CHECK(CountLoadedCopies() == 1u);
         CHECK(ReadDoor() == DoorBefore);
-        CHECK(Engine.GetStats().SimTicksExecuted == TickBefore);
+        CHECK(Engine.GetSimTick() == TickBefore);
         for (u64 Frame = 0; Frame < FramesPastARewindKeyframe; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
-        CHECK(Engine.GetStats().SimTicksExecuted == TickBefore + FramesPastARewindKeyframe);
+        CHECK(Engine.GetSimTick() == TickBefore + FramesPastARewindKeyframe);
         CHECK(ReadDoor()["open"] == true);
     }
     Engine.Shutdown();

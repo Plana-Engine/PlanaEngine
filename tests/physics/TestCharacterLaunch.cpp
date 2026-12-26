@@ -179,7 +179,7 @@ TEST_CASE("No jump is left over after a launch", "[physics][character]") {
     Scene.Jump();
     if (Scene.Controller().JumpTakeoffDelaySec > 0.0f) {
         Scene.Step(2);
-        REQUIRE(Scene.Run().JumpTakeoffTimerSec > 0.0f);
+        REQUIRE(Scene.Run().JumpTakeoffRemainingSec > 0.0f);
     }
     Scene.Launch(core::Vec3{0.0f, 2.0f, 0.0f}, false);
     Scene.Step(1);
@@ -237,7 +237,7 @@ TEST_CASE("A push without an upward part leaves the character on the ground", "[
     CHECK(Scene.Run().IsGrounded);
     CHECK(Scene.Run().State == physics::CharacterMovementState::Grounded);
     Scene.Step(60);
-    CHECK(Scene.Run().HorizontalSpeedMps < 0.01f);
+    CHECK(Scene.Run().SpeedOverGroundMps < 0.01f);
 }
 
 TEST_CASE("A launch is lost while physics does not move the character", "[physics][character]") {
@@ -263,6 +263,6 @@ TEST_CASE("A launch is lost while physics does not move the character", "[physic
     for (i32 Tick = 0; Tick < 10; ++Tick) {
         Scene.Step(1);
         CHECK(Scene.HeightM() - GroundM < 0.01);
-        CHECK(Scene.Run().HorizontalSpeedMps < 0.01f);
+        CHECK(Scene.Run().SpeedOverGroundMps < 0.01f);
     }
 }

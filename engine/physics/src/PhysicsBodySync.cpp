@@ -611,7 +611,7 @@ bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId En
     return IsMovedByPhysics(TargetWorld, Entity);
 }
 
-void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
+void TeleportToEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
     if (!TransformMovedByPhysics(TargetWorld, Entity)) {
         if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
             auto Edited = *Transform;
@@ -637,9 +637,9 @@ void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWor
     for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
         if (auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
             RagdollRun->State = RagdollState::ActivePhysics;
-            RagdollRun->ActiveTimerSec = 0.0f;
-            RagdollRun->SettledTimerSec = 0.0f;
-            RagdollRun->RecoveryTimerSec = 0.0f;
+            RagdollRun->ActiveElapsedSec = 0.0f;
+            RagdollRun->SettledElapsedSec = 0.0f;
+            RagdollRun->RecoveryElapsedSec = 0.0f;
             RagdollRun->MaxLimbLinearSpeedMps = glm::length(InheritedVelocity);
         }
         if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {

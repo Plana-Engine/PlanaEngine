@@ -151,12 +151,12 @@ public:
         NewlyReadPaths.clear();
     }
 
-    // OutLifted: the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
+    // OutReparented: the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
     [[nodiscard]] core::Result<void> Reload(
         World& Target,
         const core::PrefabPath& Path,
         const core::Json& RootJson,
-        std::vector<EntityId>* OutLifted = nullptr
+        std::vector<EntityId>* OutReparented = nullptr
     );
     // Also true for the base of a variant read before.
     [[nodiscard]] bool Contains(std::string_view Path) const;

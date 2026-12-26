@@ -383,6 +383,7 @@
     {
       "name": "music",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_plain"
         },
@@ -395,9 +396,6 @@
           "position_type": "Absolute",
           "top": "214px",
           "width": "644px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "Slider": {
           "max": 100.0,
@@ -459,6 +457,7 @@
     {
       "name": "effects",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_plain"
         },
@@ -471,9 +470,6 @@
           "position_type": "Absolute",
           "top": "318px",
           "width": "644px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "Slider": {
           "max": 100.0,
@@ -550,6 +546,7 @@
     {
       "name": "subtitles",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_plain"
         },
@@ -564,9 +561,6 @@
           "height": "64px",
           "padding_left": "68px",
           "padding_right": "14px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiAction": {
           "name": "ui_showcase.set_subtitles"
@@ -602,6 +596,7 @@
     {
       "name": "invert_look",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_plain"
         },
@@ -616,9 +611,6 @@
           "height": "64px",
           "padding_left": "68px",
           "padding_right": "14px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiAction": {
           "name": "ui_showcase.set_invert_look"
@@ -655,6 +647,7 @@
       "name": "quality",
       "components": {
         "Dropdown": {},
+        "Panel": {},
         "Button": {
           "style": "doc_plain"
         },
@@ -669,9 +662,6 @@
           "position_type": "Absolute",
           "top": "508px",
           "width": "300px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiAction": {
           "name": "ui_showcase.set_quality"
@@ -757,6 +747,7 @@
     {
       "name": "quality_high",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_row"
         },
@@ -767,9 +758,6 @@
           "align_items": "Center",
           "height": "60px",
           "justify_content": "Center"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -794,6 +782,7 @@
     {
       "name": "quality_medium",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_row"
         },
@@ -804,9 +793,6 @@
           "align_items": "Center",
           "height": "60px",
           "justify_content": "Center"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -831,6 +817,7 @@
     {
       "name": "quality_low",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_row"
         },
@@ -841,9 +828,6 @@
           "align_items": "Center",
           "height": "60px",
           "justify_content": "Center"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -868,6 +852,7 @@
     {
       "name": "name",
       "components": {
+        "Panel": {},
         "ScrollPosition": {},
         "Button": {
           "style": "doc_plain"
@@ -884,9 +869,6 @@
           "position_type": "Absolute",
           "top": "612px",
           "width": "600px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "TextInput": {
           "max_characters": 12,
@@ -928,6 +910,7 @@
     {
       "name": "save",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_submit"
         },
@@ -942,9 +925,6 @@
           "position_type": "Absolute",
           "top": "724px",
           "width": "280px"
-        },
-        "Panel": {
-          "style": "doc_press"
         },
         "UiAction": {
           "name": "ui_showcase.save_settings"
@@ -975,6 +955,7 @@
     {
       "name": "reset",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "doc_words"
         },
@@ -989,9 +970,6 @@
           "position_type": "Absolute",
           "top": "734px",
           "width": "220px"
-        },
-        "Panel": {
-          "style": "doc_none"
         },
         "UiAction": {
           "name": "ui_showcase.reset_settings"

@@ -169,49 +169,49 @@ void AddShadowPipelines(std::vector<PipelineRecipe>& Out) {
         std::string_view Name;
         rhi::GraphicsPipelineHandle Pipes::* Slot;
         bool DepthClamp;
-        bool CasterMap;
+        bool CasterCharacterMap;
         bool DepthOnly;
     };
     constexpr std::array<ShadowDraw, 8> ShadowDraws{{
         {.Name = "CsmShadowPipeline",
          .Slot = &Pipes::CsmShadowPipeline,
          .DepthClamp = true,
-         .CasterMap = false,
+         .CasterCharacterMap = false,
          .DepthOnly = false},
         {.Name = "CsmShadowDepthOnlyPipeline",
          .Slot = &Pipes::CsmShadowDepthOnlyPipeline,
          .DepthClamp = true,
-         .CasterMap = false,
+         .CasterCharacterMap = false,
          .DepthOnly = true},
         {.Name = "CsmShadowWithCasterPipeline",
          .Slot = &Pipes::CsmShadowWithCasterPipeline,
          .DepthClamp = true,
-         .CasterMap = true,
+         .CasterCharacterMap = true,
          .DepthOnly = false},
         {.Name = "CsmShadowWithCasterDepthOnlyPipeline",
          .Slot = &Pipes::CsmShadowWithCasterDepthOnlyPipeline,
          .DepthClamp = true,
-         .CasterMap = true,
+         .CasterCharacterMap = true,
          .DepthOnly = true},
         {.Name = "LocalShadowPipeline",
          .Slot = &Pipes::LocalShadowPipeline,
          .DepthClamp = false,
-         .CasterMap = false,
+         .CasterCharacterMap = false,
          .DepthOnly = false},
         {.Name = "LocalShadowDepthOnlyPipeline",
          .Slot = &Pipes::LocalShadowDepthOnlyPipeline,
          .DepthClamp = false,
-         .CasterMap = false,
+         .CasterCharacterMap = false,
          .DepthOnly = true},
         {.Name = "LocalShadowWithCasterPipeline",
          .Slot = &Pipes::LocalShadowWithCasterPipeline,
          .DepthClamp = false,
-         .CasterMap = true,
+         .CasterCharacterMap = true,
          .DepthOnly = false},
         {.Name = "LocalShadowWithCasterDepthOnlyPipeline",
          .Slot = &Pipes::LocalShadowWithCasterDepthOnlyPipeline,
          .DepthClamp = false,
-         .CasterMap = true,
+         .CasterCharacterMap = true,
          .DepthOnly = true},
     }};
     for (const ShadowDraw& Draw : ShadowDraws) {
@@ -232,12 +232,12 @@ void AddShadowPipelines(std::vector<PipelineRecipe>& Out) {
                 .PushConstantBytes = sizeof(ShadowPushConstants),
                 .DebugName = std::string(Draw.Name),
             };
-            if (Draw.CasterMap) {
+            if (Draw.CasterCharacterMap) {
                 Description.ColorAttachmentFormats = {CasterMapFormat};
             }
             if (!Draw.DepthOnly) {
-                Description.VertexShader = Draw.CasterMap ? S.ShadowWithCasterVs : S.ShadowVs;
-                Description.FragmentShader = Draw.CasterMap ? S.ShadowWithCasterFs : S.ShadowFs;
+                Description.VertexShader = Draw.CasterCharacterMap ? S.ShadowWithCasterVs : S.ShadowVs;
+                Description.FragmentShader = Draw.CasterCharacterMap ? S.ShadowWithCasterFs : S.ShadowFs;
             }
             return Description;
         }));

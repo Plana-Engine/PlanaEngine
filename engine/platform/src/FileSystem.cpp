@@ -28,7 +28,7 @@ namespace {
 
 // Where several folders hold the same path, the highest priority wins.
 enum MountPriority : i32 {
-    AboveExecutable = 20,
+    ExecutableParents = 20,
     BesideExecutable = 50,
     Package = 55,
     SourceTree = 60,
@@ -55,7 +55,7 @@ struct FileLocation {
     bool InPak = false;
 };
 
-std::optional<FileLocation> FindLooseFile(const std::filesystem::path& Path) {
+std::optional<FileLocation> LocateLooseFile(const std::filesystem::path& Path) {
     std::error_code Ec;
     if (!std::filesystem::exists(Path, Ec) || std::filesystem::is_directory(Path, Ec)) {
         return std::nullopt;
@@ -72,7 +72,7 @@ std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_vie
         return std::nullopt;
     }
     if (Entry.Pak == nullptr) {
-        return FindLooseFile(Entry.PhysicalRoot / Utf8ToPath(Subpath));
+        return LocateLooseFile(Entry.PhysicalRoot / Utf8ToPath(Subpath));
     }
     const auto Found = Entry.Pak->Files.find(Entry.Alias + "://" + std::string(Subpath));
     if (Found == Entry.Pak->Files.end()) {
@@ -236,7 +236,7 @@ struct VirtualFileSystem::ImplState {
             return std::nullopt;
         }
         const auto* Physical = std::get_if<PhysicalPath>(&Parsed);
-        return Physical != nullptr && AllowPhysical ? FindLooseFile(Physical->Path) : std::nullopt;
+        return Physical != nullptr && AllowPhysical ? LocateLooseFile(Physical->Path) : std::nullopt;
     }
 
     [[nodiscard]] std::string PathForWriting(std::string_view Path, bool AllowPhysical) const {
@@ -263,9 +263,12 @@ struct VirtualFileSystem::ImplState {
         return *Location;
     }
 
-    [[nodiscard]] std::string LooseFilePath(std::string_view Path, bool AllowPhysical) const {
+    [[nodiscard]] std::optional<std::string> FindLooseFile(std::string_view Path, bool AllowPhysical) const {
         const std::optional<FileLocation> Location = Locate(Path, AllowPhysical);
-        return Location && !Location->InPak ? PathToUtf8(Location->PhysicalPath) : std::string{};
+        if (!Location || Location->InPak) {
+            return std::nullopt;
+        }
+        return PathToUtf8(Location->PhysicalPath);
     }
 
     core::Result<void> MountPakLocked(std::string_view PakPath, i32 Priority) {
@@ -329,7 +332,7 @@ struct VirtualFileSystem::ImplState {
         std::filesystem::path Folder = ExecutableDirectory;
         for (i32 Level = 0; Level < SearchedLevels && !Folder.empty(); ++Level) {
             const bool IsRepoRoot = std::filesystem::exists(Folder / "CMakeLists.txt", Ec);
-            const i32 Priority = IsRepoRoot ? MountPriority::SourceTree : MountPriority::AboveExecutable;
+            const i32 Priority = IsRepoRoot ? MountPriority::SourceTree : MountPriority::ExecutableParents;
             if (std::filesystem::exists(Folder / "content", Ec)) {
                 MountContentOfLocked(Folder, Priority);
                 if (IsRepoRoot && RepoRoot.empty()) {
@@ -507,12 +510,12 @@ core::Result<void> VirtualFileSystem::MountPak(std::string_view PakFilePath, i32
     return Impl->MountPakLocked(PakFilePath, Priority);
 }
 
-std::string VirtualFileSystem::LooseFilePath(std::string_view LogicalOrPhysicalPath) const {
-    return Impl->LooseFilePath(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+std::optional<std::string> VirtualFileSystem::FindLooseFile(std::string_view LogicalOrPhysicalPath) const {
+    return Impl->FindLooseFile(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
 }
 
-std::string VirtualFileSystem::MountedLooseFilePath(std::string_view LogicalPath) const {
-    return Impl->LooseFilePath(LogicalPath, false);
+std::optional<std::string> VirtualFileSystem::FindMountedLooseFile(std::string_view LogicalPath) const {
+    return Impl->FindLooseFile(LogicalPath, false);
 }
 
 std::optional<std::string> VirtualFileSystem::FindContentPath(std::string_view FilePath) const {
@@ -806,7 +809,7 @@ core::Result<void> VirtualFileSystem::RemoveFile(std::string_view LogicalPath) {
         return core::Fail(core::ErrorCode::Refused, std::format("'{}' resolves to no writable location", LogicalPath));
     }
     const std::filesystem::path Path = Utf8ToPath(Physical);
-    if (!FindLooseFile(Path)) {
+    if (!LocateLooseFile(Path)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalPath));
     }
     std::error_code Ec;

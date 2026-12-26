@@ -39,11 +39,8 @@
           "parent": "ring_area"
         },
         "Node": {
-          "border_bottom_pixels": 8,
-          "border_left_pixels": 8,
+          "border_pixels": 8,
           "border_radius_pixels": [48, 48, 48, 48],
-          "border_right_pixels": 8,
-          "border_top_pixels": 8,
           "height": "96px",
           "left": "0px",
           "position_type": "Absolute",
@@ -62,11 +59,8 @@
           "parent": "ring_area"
         },
         "Node": {
-          "border_bottom_pixels": 8,
-          "border_left_pixels": 8,
+          "border_pixels": 8,
           "border_radius_pixels": [48, 48, 48, 48],
-          "border_right_pixels": 8,
-          "border_top_pixels": 8,
           "height": "96px",
           "left": "0px",
           "position_type": "Absolute",

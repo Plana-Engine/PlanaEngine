@@ -272,7 +272,7 @@ TEST_CASE("A game's input_bindings.json adds its own context and keeps the engin
     REQUIRE(Default != nullptr);
     CHECK(Default->Actions.contains("rotate"_id));
     CHECK_FALSE(Default->Actions.contains("jump"_id));
-    CHECK(Bindings.FindContext(platform::FreeCameraInputContext) != nullptr);
+    CHECK(Bindings.FindContext(platform::FreeFlyCameraInputContext) != nullptr);
     CHECK(Bindings.FindContext(platform::UiInputContext) != nullptr);
     Engine.Shutdown();
 }

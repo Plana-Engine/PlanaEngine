@@ -244,7 +244,7 @@ std::vector<std::string> AiChatUndo::ListFiles() const {
     }
     for (const agent::AiChatChangedFile& File : Next->Code->Changed) {
         Files.push_back(
-            File.Origin == agent::AiChatFileOrigin::Missing
+            File.Origin == agent::AiChatFileBefore::DidNotExist
                 ? Shell.Translate("editor.dialog.undo_reply_deletes", {{"path", File.Path}})
                 : File.Path
         );
@@ -306,7 +306,7 @@ std::string AiChatUndo::Describe() const {
 void AiChatUndo::TakeBackWorldEdits(Reply& Of, std::vector<std::string>& Done, std::vector<std::string>& Problems) {
     const std::vector<agent::UndoStep>& Steps = Commands.GetUndoStack().GetSteps();
     const auto Run = [&](std::string_view Command, const core::Json& Params) {
-        const core::Result<core::Json> Step = Commands.Invoke(Command, Params, agent::EditSource::Human());
+        const core::Result<core::Json> Step = Commands.Invoke(Command, Params, agent::EditSource::Person());
         if (!Step) {
             Problems.push_back(Step.error().Message);
             return false;

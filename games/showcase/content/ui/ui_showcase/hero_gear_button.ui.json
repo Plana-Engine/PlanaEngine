@@ -5,6 +5,7 @@
     {
       "name": "hero_gear_button",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "hero_round"
         },
@@ -15,9 +16,6 @@
           "padding_right": "6px",
           "padding_top": "6px",
           "width": "118px"
-        },
-        "Panel": {
-          "style": "hero_clear"
         },
         "UiAction": {
           "name": "ui_showcase.select_hero_gear"

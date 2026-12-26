@@ -32,7 +32,7 @@ struct DeviceConfig {
     std::filesystem::path PipelineCacheFile;
 };
 
-[[nodiscard]] constexpr u32 GetSwapchainImageCount(
+[[nodiscard]] constexpr u32 ChooseSwapchainImageCount(
     bool Fifo,
     u32 MinimumImages,
     u32 MaximumImages,
@@ -90,13 +90,13 @@ public:
     void DestroyBuffer(BufferHandle Handle);
     [[nodiscard]] void* MapBuffer(BufferHandle Handle);
     void UnmapBuffer(BufferHandle Handle);
-    [[nodiscard]] bool UploadBufferData(
+    [[nodiscard]] bool UploadBufferBeforeFrame(
         BufferHandle DestinationBuffer,
         const void* Data,
         usize SizeBytes,
         usize DestinationOffsetBytes = 0
     );
-    [[nodiscard]] bool ReadbackBufferData(
+    [[nodiscard]] bool ReadMappedBuffer(
         BufferHandle SourceBuffer,
         void* OutData,
         usize SizeBytes,
@@ -163,7 +163,7 @@ public:
     void MoveBottomLevelVertices(AccelerationStructureHandle BottomLevel, std::span<const u32> FirstVertices);
     // The instances this frame builds the structure from, as a storage buffer: 16 words each, the first 12 a row-major
     // 3x4 transform. A compute shader may write those transforms before the build.
-    [[nodiscard]] u32 GetBindlessInstances(AccelerationStructureHandle TopLevel) const;
+    [[nodiscard]] u32 GetInstanceBufferBindlessIndex(AccelerationStructureHandle TopLevel) const;
     void SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel);
 
     u32 CollectGarbage();
@@ -196,7 +196,7 @@ public:
 
 private:
     friend class CommandList;
-    void LimitPendingStaging(u64 AddedBytes);
+    void AddStagingBytesAndWaitIfOverLimit(u64 AddedBytes);
 
     struct ImplState;
     std::unique_ptr<ImplState> Impl;

@@ -17,6 +17,7 @@
     {
       "name": "header",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -27,9 +28,6 @@
           "align_items": "FlexStart",
           "flex_direction": "Column",
           "padding_left": "2px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.chat_toggle"

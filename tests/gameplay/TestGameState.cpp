@@ -563,7 +563,7 @@ TEST_CASE("A paused game state stops the game while its own systems and the fram
     const auto* Tick = std::as_const(Engine.GetWorld()).TryGetResource<world::FixedTime>();
     REQUIRE(Tick != nullptr);
     CHECK(Tick->IsPaused());
-    CHECK(Tick->PausedByGame);
+    CHECK(Tick->IsPausedByGame());
     CHECK(Tick->RealTime);
     const auto* Frame = std::as_const(Engine.GetWorld()).TryGetResource<world::FrameTime>();
     REQUIRE(Frame != nullptr);
@@ -578,7 +578,7 @@ TEST_CASE("A paused game state stops the game while its own systems and the fram
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(Session.CrateY() < HeldY);
     CHECK(Session.Log().PlayTicks > PlayTicks);
-    CHECK_FALSE(Tick->PausedByGame);
+    CHECK_FALSE(Tick->IsPausedByGame());
     Engine.Shutdown();
 }
 
@@ -637,7 +637,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(5) == 5);
     const u32 RecordedPlayTicks = Session.Log().PlayTicks;
     const u32 RecordedMenuTicks = Session.Log().MenuTicks;
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
     CHECK((*Recording)["start_game_state"] == "Playing");
     const u64 Ticks = (*Recording)["tick_count"].AsU64().value_or(0);
@@ -646,7 +646,7 @@ TEST_CASE(
     REQUIRE(Engine.IsGamePaused());
     Session.Log().PlayTicks = 0;
     Session.Log().MenuTicks = 0;
-    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StartReplay(*Recording));
     REQUIRE(Engine.StepFrames(Ticks) == Ticks);
     CHECK(Engine.InspectReplay()["phase"] == "finished");
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);
@@ -660,13 +660,13 @@ TEST_CASE(
     REQUIRE(Engine.LoadScene(PauseScenePath));
     CHECK_FALSE(Engine.IsGamePaused());
     REQUIRE(Engine.StepFrames(4) == 4);
-    const core::Result<core::Json> FreshRecording = Engine.BuildInputRecording();
+    const core::Result<core::Json> FreshRecording = Engine.BuildReplay();
     REQUIRE(FreshRecording);
     CHECK((*FreshRecording)["start_game_state"] == "");
     const u64 FreshTicks = (*FreshRecording)["tick_count"].AsU64().value_or(0);
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.IsGamePaused());
-    REQUIRE(Engine.StartReplay(*FreshRecording, -1.0));
+    REQUIRE(Engine.StartReplay(*FreshRecording));
     REQUIRE(Engine.StepFrames(FreshTicks) == FreshTicks);
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);
     CHECK_FALSE(Engine.IsGamePaused());

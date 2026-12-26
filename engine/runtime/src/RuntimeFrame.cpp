@@ -94,7 +94,7 @@ core::Result<FrameEnd> Runtime::StepFrame() {
         PLANA_LOG_ERROR(
             "Frame {} (tick {}) failed: {}",
             Self->Stats.FramesExecuted,
-            Self->Stats.SimTicksExecuted,
+            Self->SimTick,
             Ended.error().Message
         );
     }
@@ -151,7 +151,7 @@ bool Runtime::Impl::RunBoundaryHooks() {
 
 Runtime::Impl::FrameClock Runtime::Impl::AdvanceFrameClock() {
     const f64 MeasuredDeltaSec = FrameTimer.LapSec();
-    const bool Deterministic = Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
+    const bool Deterministic = Config.UsesDeterministicClock();
     const bool UsePacer = !Deterministic && Config.Mode == RuntimeMode::Window && Config.EnableVSync;
     f64 FrameDeltaSec = MeasuredDeltaSec;
     if (Audio.IsDeviceRunning() && !Audio.IsOutputSuspended()) {
@@ -185,8 +185,7 @@ Runtime::Impl::FrameClock Runtime::Impl::AdvanceFrameClock() {
 std::optional<FrameContext> Runtime::Impl::BeginFrame(const FrameClock& Clock, StageTimes& Stages) {
     Stages.Restart();
     PollHotReloadIfDue();
-    const platform::InputFrame Input =
-        PlatformLayer.PollEvents(Stats.SimTicksExecuted, static_cast<f32>(Clock.FrameDeltaSec));
+    const platform::InputFrame Input = PlatformLayer.PollEvents(SimTick, static_cast<f32>(Clock.FrameDeltaSec));
     if (Input.QuitRequested) {
         return std::nullopt;
     }
@@ -204,7 +203,7 @@ std::optional<FrameContext> Runtime::Impl::BeginFrame(const FrameClock& Clock, S
 
     FrameContext Context{
         .FrameIndex = Stats.FramesExecuted,
-        .SimTick = Stats.SimTicksExecuted,
+        .SimTick = SimTick,
         .FixedDeltaSec = Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Clock.FrameDeltaSec,
         .InterpolationAlpha = 0.0,
@@ -296,11 +295,10 @@ void Runtime::Impl::LatchViewerFrameInput(
 ) {
     UpdateFlightMouseLock(Devices);
     UpdateActiveCamera();
-    if (!Clock.Deterministic && FreeCameraEnabled) {
-        ApplyFreeCameraInput(Devices, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
+    if (!Clock.Deterministic && !SimulationInputSuppressed) {
+        ApplyFreeFlyCameraInput(Devices, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
     }
-    AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
-    RightMouseLooking = false;
+    Latch.FreeFlyLookDelta = core::Vec2{0.0f, 0.0f};
     if (!Input.Injected) {
         Input.ClearControls();
         Latch.Reset();
@@ -328,30 +326,24 @@ void Runtime::Impl::LatchFrameInput(
     Input.HideHeldKeys(TakenKeys);
     const bool MouseLocked = PlatformLayer.IsMouseLocked();
     const world::EntityId Camera = UpdateActiveCamera();
-    const bool FreeCameraLooking = FreeCameraEnabled && ActiveWorld.Has<world::FreeFlyCameraComponent>(Camera) &&
+    const bool FreeFlyLooking = ActiveWorld.Has<world::FreeFlyCameraComponent>(Camera) &&
         platform::InputActionMap::IsContextActionDown(
-                                       ActiveWorld.GetTuning<platform::InputBindingsParams>(),
-                                       platform::FreeCameraInputContext,
-                                       "fly_look"_id,
-                                       Input
+                                    ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+                                    platform::FreeFlyCameraInputContext,
+                                    "fly_look"_id,
+                                    Input
         );
     Latch.Accumulate(Input, !InputSuppressed && (Input.Injected || MouseLocked));
 
-    if (FreeCameraLooking) {
-        AccumulatedLookDelta += Input.LookDelta;
-        RightMouseLooking = true;
-    } else {
-        AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
-        RightMouseLooking = false;
-    }
-
-    if (!Clock.Deterministic && FreeCameraEnabled && !InputSuppressed) {
+    if (Clock.Deterministic) {
+        // The next tick moves the camera, so its frames add up until then.
+        Latch.FreeFlyLookDelta = FreeFlyLooking ? Latch.FreeFlyLookDelta + Input.LookDelta : core::Vec2{0.0f, 0.0f};
+    } else if (!InputSuppressed) {
         platform::InputFrame CameraInput = Input;
-        if (!RightMouseLooking) {
+        if (!FreeFlyLooking) {
             CameraInput.LookDelta = core::Vec2{0.0f, 0.0f};
         }
-        AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
-        ApplyFreeCameraInput(CameraInput, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
+        ApplyFreeFlyCameraInput(CameraInput, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
     }
 }
 
@@ -416,9 +408,9 @@ core::Result<Runtime::Impl::FixedTicksResult> Runtime::Impl::RunFixedTicks(
 
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
-        .GameDeltaSec = CatchingUp      ? LastTickSec
-            : Replaying || IsTimeHeld() ? TickGameTimeSec
-                                        : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
+        .GameDeltaSec = CatchingUp        ? LastTickSec
+            : Replaying || IsInAnyPause() ? TickGameTimeSec
+                                          : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
     };
 }
 
@@ -445,7 +437,7 @@ core::Result<void> Runtime::Impl::RunUndrawnFrameUpdate(u64 FrameIndex, f64 Tick
             .Frame = FrameIndex,
             .DeltaSec = TickSec,
             .GameDeltaSec = TickSec,
-            .LatestTick = Stats.SimTicksExecuted,
+            .LatestTick = SimTick,
             .SceneStarted = SceneStarted,
         }
     );
@@ -471,13 +463,31 @@ core::Result<f64> Runtime::Impl::RunFixedTick(
         .Speed = Speed,
     };
     BeginSceneTick();
-    Context.SimTick = Stats.SimTicksExecuted;
+    Context.SimTick = SimTick;
     Context.Input.Tick = Context.SimTick;
     Context.Input.DeltaSec = static_cast<f32>(Config.GetFixedTimestepSec());
 
     Stages.Restart();
     BeginMultiplayerTick();
-    gameplay::PlayerInputs TickInputs = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
+    gameplay::PlayerInputs TickInputs = ReadPlayerInputs(Context.Input, Clock, TickOffset);
+    if (Pace.Replaying) {
+        Time.ReplayCatchingUp = IsReplayCatchingUp();
+        ReplayNextTick(TickInputs, Time.DeltaSec);
+        Time.Speed = Time.DeltaSec / Config.GetFixedTimestepSec();
+    }
+    const bool TimePasses = Time.DeltaSec > 0.0;
+    if (!SceneStarted) {
+        PrepareFirstTick(TimePasses);
+    }
+    if (TimePasses) {
+        StartPlayIfWaiting();
+        SceneStarted = true;
+    }
+    RecordTickInput(TickInputs, Time.DeltaSec);
+    if (TimePasses && Owner.IsGamePaused()) {
+        Time.DeltaSec = 0.0;
+        Time.PausedByGame = true;
+    }
 
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     if (const std::string RuleErrors = ActiveWorld.RecheckComponentRules(); !RuleErrors.empty()) {
@@ -499,18 +509,21 @@ core::Result<f64> Runtime::Impl::RunFixedTick(
     ApplyPendingUiScreens();
 
     Context.Input.ClearKeyTransitions();
-    ++Stats.SimTicksExecuted;
+    ++SimTick;
     CaptureKeyframeIfDue();
     return Time.DeltaSec;
 }
 
-gameplay::PlayerInputs Runtime::Impl::EvaluatePlayerInputs(const platform::InputFrame& Input, core::Vec2 RigLookDelta) {
+gameplay::PlayerInputs Runtime::Impl::EvaluatePlayerInputs(
+    const platform::InputFrame& Input,
+    core::Vec2 PlayerLookDelta
+) {
     const auto& Bindings = ActiveWorld.GetTuning<platform::InputBindingsParams>();
     const u64 Revision = ActiveWorld.GetTuningRevision<platform::InputBindingsParams>();
     gameplay::PlayerInputs Inputs;
-    for (u32 Slot = 0; Slot < LocalPlayers; ++Slot) {
-        platform::InputFrame Own = LocalPlayers > 1u ? Input.ForLocalPlayer(Slot) : Input;
-        Own.LookDelta = Slot == 0u ? RigLookDelta : core::Vec2{0.0f, 0.0f};
+    for (u32 Slot = 0; Slot < LocalPlayerCount; ++Slot) {
+        platform::InputFrame Own = LocalPlayerCount > 1u ? Input.ForLocalPlayer(Slot) : Input;
+        Own.LookDelta = Slot == 0u ? PlayerLookDelta : core::Vec2{0.0f, 0.0f};
         Inputs.Slots[Slot] = InputActions[Slot].Evaluate(
             Bindings,
             Revision,
@@ -523,52 +536,25 @@ gameplay::PlayerInputs Runtime::Impl::EvaluatePlayerInputs(const platform::Input
     return Inputs;
 }
 
-gameplay::PlayerInputs Runtime::Impl::ResolveTickInput(
+gameplay::PlayerInputs Runtime::Impl::ReadPlayerInputs(
     platform::InputFrame& Input,
     const FrameClock& Clock,
-    const TickPace& Pace,
-    u32 TickOffset,
-    TickTime& InOutTime
+    u32 TickOffset
 ) {
-    core::Vec2 TickRigLookDelta{0.0f, 0.0f};
+    core::Vec2 TickPlayerLookDelta{0.0f, 0.0f};
     if (TickOffset == 0) {
-        TickRigLookDelta = Latch.ConsumeInto(Input);
+        TickPlayerLookDelta = Latch.ConsumeInto(Input);
     } else {
         Input.ClearKeyTransitions();
         Input.ScrollDelta = 0.0f;
     }
 
     UpdateActiveCamera();
+    Input.LookDelta = std::exchange(Latch.FreeFlyLookDelta, core::Vec2{0.0f, 0.0f});
     if (Clock.Deterministic) {
-        if (TickOffset == 0 && RightMouseLooking) {
-            Input.LookDelta = AccumulatedLookDelta;
-            AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
-        } else {
-            Input.LookDelta = core::Vec2{0.0f, 0.0f};
-        }
-        if (FreeCameraEnabled) {
-            ApplyFreeCameraInput(Input, Config.GetFixedTimestepSec());
-        }
-    } else {
-        Input.LookDelta = core::Vec2{0.0f, 0.0f};
+        ApplyFreeFlyCameraInput(Input, Config.GetFixedTimestepSec());
     }
-
-    gameplay::PlayerInputs TickInputs = EvaluatePlayerInputs(Input, TickRigLookDelta);
-    if (Pace.Replaying) {
-        InOutTime.ReplayCatchingUp = IsReplayCatchingUp();
-        ReadReplayTick(TickInputs, InOutTime.DeltaSec);
-        InOutTime.Speed = InOutTime.DeltaSec / Config.GetFixedTimestepSec();
-    }
-    if (!SceneStarted) {
-        PrepareFirstTick(InOutTime.DeltaSec > 0.0);
-    }
-    RecordTickInput(TickInputs, InOutTime.DeltaSec);
-    if (Owner.IsGamePaused() && InOutTime.DeltaSec > 0.0) {
-        InOutTime.DeltaSec = 0.0;
-        InOutTime.PausedByGame = true;
-    }
-    SceneStarted = SceneStarted || InOutTime.DeltaSec > 0.0 || InOutTime.PausedByGame;
-    return TickInputs;
+    return EvaluatePlayerInputs(Input, TickPlayerLookDelta);
 }
 
 void Runtime::Impl::PublishTickResources(
@@ -604,8 +590,10 @@ void Runtime::Impl::PublishTickResources(
                 std::abs(Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 && !Time.ReplayCatchingUp,
             // The first tick poses what it spawns, so it waits for the animations of those.
             .Deterministic = Clock.Deterministic || IsSceneLoading(),
-            .PausedByGame = Time.PausedByGame,
-            .PreviewsSequence = PreviewPlays,
+            .Pause = PreviewPlays     ? world::TimePause::SequencePreview
+                : Time.PausedByGame   ? world::TimePause::ByGame
+                : Time.DeltaSec > 0.0 ? world::TimePause::None
+                                      : world::TimePause::ByTools,
             .SceneStarted = SceneStarted,
         }
     );
@@ -615,6 +603,7 @@ core::Result<void> Runtime::Impl::RerunAnimationStage(bool WaitForAssets) {
     const world::FixedTime LatestTick = *std::as_const(ActiveWorld).TryGetResource<world::FixedTime>();
     world::FixedTime Still = LatestTick;
     Still.DeltaSec = 0.0f;
+    Still.Pause = world::TimePause::ByTools;
     Still.Speed = 0.0;
     Still.RealTime = false;
     Still.Deterministic = WaitForAssets;
@@ -677,12 +666,12 @@ void Runtime::Impl::SetRenderInterpolation(
             .DeltaSec = Clock.FrameDeltaSec,
             .GameDeltaSec = Ticks.GameDeltaSec,
             .InterpolationAlpha = Ticks.InterpolationAlpha,
-            .LatestTick = Stats.SimTicksExecuted,
+            .LatestTick = SimTick,
             .SceneStarted = SceneStarted,
         }
     );
     UpdateDrawnCameraInput(Context.Input, Ticks.InterpolationAlpha);
-    Context.SimTick = Stats.SimTicksExecuted;
+    Context.SimTick = SimTick;
     Context.InterpolationAlpha = Ticks.InterpolationAlpha;
 }
 
@@ -690,7 +679,7 @@ void Runtime::Impl::UpdateDrawnCameraInput(const platform::InputFrame& Input, f6
     gameplay::DrawnCameraInput Drawn{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()};
     if (InterpolationAlpha < 1.0 && !Sequences.LocksPlayerInput(ActiveWorld)) {
         platform::InputFrame LookInput = Input;
-        LookInput.LookDelta = Latch.RigLookDelta;
+        LookInput.LookDelta = Latch.PlayerLookDelta;
         LookInput.DeltaSec = static_cast<f32>(Config.GetFixedTimestepSec() * InterpolationAlpha);
         LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
         Drawn.PendingLook = platform::InputActionMap::ResolveLookDelta(
@@ -703,14 +692,18 @@ void Runtime::Impl::UpdateDrawnCameraInput(const platform::InputFrame& Input, f6
 }
 
 bool Runtime::Impl::FreeFlyMovesPerFrame() const noexcept {
-    return FreeCameraEnabled && !ExtractConfig.DeterministicClock;
+    return !SimulationInputSuppressed && !ExtractConfig.DeterministicClock;
 }
 
 void Runtime::Impl::RecordFrameImage() {
+    if (!Owner.IsGraphicsActive() || !FrameRecording.has_value()) {
+        return;
+    }
+    // A copy, because the hook may stop the recording that holds it.
+    const FrameImageHook OnImage = FrameRecording->OnImage;
     render::ImageRgba8 Image;
-    if (Owner.IsGraphicsActive() && FrameRecording.has_value() && RendererLayer->ReadLastFrameImage(Image)) {
-        // A copy, because the hook may stop the recording that holds it.
-        const FrameImageHook OnImage = FrameRecording->OnImage;
+    // A recording may begin while the frames show a picture drawn before it.
+    if (RendererLayer->ReadLastFrameImage(Image) || CaptureDrawnFrame(Image, render::CaptureSource::Viewport)) {
         OnImage(Image);
     }
 }
@@ -839,7 +832,7 @@ void Runtime::Impl::RecordDroppedSimTime(f64 DroppedSec) {
 }
 
 f64 Runtime::Impl::ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept {
-    if (IsTimeHeld() && !(Preview.has_value() && Preview->Playing)) {
+    if (IsInAnyPause() && !(Preview.has_value() && Preview->Playing)) {
         return 1.0;
     }
     if (DeterministicClock && !(Config.DeterministicFrameDeltaSec > 0.0)) {

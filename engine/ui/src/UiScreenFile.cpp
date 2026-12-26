@@ -715,6 +715,12 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
             if (Fields == nullptr) {
                 continue;
             }
+            if (Rule.Component == PanelComponent::DescribeType().Name && Has<ButtonComponent>(Entity)) {
+                if (Fields->Contains("style")) {
+                    return Refuse("'Panel' on a Button takes no 'style': the Button's style names its panels");
+                }
+                continue;
+            }
             const bool InButton = Buttons.contains(TextOf(FieldsOf<world::ChildOfComponent>(Entity)["parent"]));
             if (Rule.Component == TextComponent::DescribeType().Name && InButton && !Fields->Contains("style")) {
                 continue;
