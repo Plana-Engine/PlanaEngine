@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -27,6 +28,8 @@ constexpr f32 TouchedShare = 0.02f;
 constexpr f32 StrandShare = 0.3f;
 constexpr f32 LiningDistanceM = 0.03f;
 constexpr f32 TrimDistanceM = 0.06f;
+// Thin steps, such as the thickness of a hem or of a pocket, are one place of the cloth.
+constexpr f32 StepM = 0.02f;
 constexpr f32 UnderlayDepthM = 0.08f;
 constexpr f32 UnderlaySpacingM = 0.025f;
 constexpr u32 NoVertex = std::numeric_limits<u32>::max();
@@ -336,6 +339,35 @@ ClothBinding BindToCloth(const asset::ClothAssetData& Cloth, const core::Vec3& P
 
 namespace {
 
+// For each point the one that stands for it.
+[[nodiscard]] std::vector<u32> MergeSteps(const Surface& Joined, std::span<const Triangle> Triangles) {
+    std::vector<std::pair<f32, std::pair<u32, u32>>> Steps;
+    for (const Triangle& Corners : Triangles) {
+        for (usize Side = 0; Side < 3; ++Side) {
+            const auto [First, Second] = std::minmax(Corners[Side], Corners[(Side + 1u) % 3u]);
+            const f32 LengthM = glm::distance(Joined.Points[First].PositionM, Joined.Points[Second].PositionM);
+            if (LengthM < StepM) {
+                Steps.push_back({LengthM, {First, Second}});
+            }
+        }
+    }
+    std::ranges::sort(Steps);
+    std::vector<u32> StandsFor(Joined.Points.size());
+    std::ranges::iota(StandsFor, 0u);
+    std::vector<bool> HasOthers(Joined.Points.size(), false);
+    for (const auto& [LengthM, Ends] : Steps) {
+        const auto [First, Second] = Ends;
+        const bool KeepsFirst = Joined.Points[First].HangingShare <= Joined.Points[Second].HangingShare;
+        const u32 Kept = KeepsFirst ? First : Second;
+        const u32 Dropped = KeepsFirst ? Second : First;
+        if (StandsFor[Kept] == Kept && StandsFor[Dropped] == Dropped && !HasOthers[Dropped]) {
+            StandsFor[Dropped] = Kept;
+            HasOthers[Kept] = true;
+        }
+    }
+    return StandsFor;
+}
+
 [[nodiscard]] asset::ClothAssetData BuildCloth(
     const Surface& Joined,
     const std::vector<u32>& PieceOfPoint,
@@ -350,18 +382,28 @@ namespace {
     }
     const std::vector<bool> IsLining = FindLining(Joined, HangingPoints, MiddleM);
 
-    asset::ClothAssetData Cloth;
-    std::vector<u32> VertexOfPoint(Joined.Points.size(), NoVertex);
-    std::vector<core::Vec3> PositionsM;
-    std::vector<bool> IsSewn;
-    for (const Triangle& Corners : Joined.Triangles) {
+    std::vector<Triangle> Triangles;
+    std::ranges::copy_if(Joined.Triangles, std::back_inserter(Triangles), [&](const Triangle& Corners) {
         const bool Hangs = std::ranges::any_of(Corners, [&](u32 At) {
             return Joined.Points[At].HangingShare > TouchedShare;
         });
         const bool HasLining = std::ranges::any_of(Corners, [&](u32 At) {
             return IsLining[At];
         });
-        if (!ClothPieces.contains(PieceOfPoint[Corners[0]]) || !Hangs || HasLining) {
+        return ClothPieces.contains(PieceOfPoint[Corners[0]]) && Hangs && !HasLining;
+    });
+    const std::vector<u32> StandsFor = MergeSteps(Joined, Triangles);
+
+    asset::ClothAssetData Cloth;
+    std::set<Triangle> Added;
+    std::vector<u32> VertexOfPoint(Joined.Points.size(), NoVertex);
+    std::vector<core::Vec3> PositionsM;
+    std::vector<bool> IsSewn;
+    for (const Triangle& Original : Triangles) {
+        const Triangle Corners{StandsFor[Original[0]], StandsFor[Original[1]], StandsFor[Original[2]]};
+        Triangle Sorted = Corners;
+        std::ranges::sort(Sorted);
+        if (Sorted[0] == Sorted[1] || Sorted[1] == Sorted[2] || !Added.insert(Sorted).second) {
             continue;
         }
         for (const u32 At : Corners) {

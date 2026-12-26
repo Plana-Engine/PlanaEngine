@@ -19,7 +19,7 @@ constexpr f32 ClothThicknessM = 0.006f;
 constexpr f32 ClothMassKg = 0.6f;
 constexpr f32 StretchCompliance = 1.0e-6f;
 constexpr f32 ShearCompliance = 1.0e-5f;
-constexpr f32 BendCompliance = 3000.0f;
+constexpr f32 BendCompliance = 100.0f;
 constexpr f32 MaxStretch = 1.03f;
 constexpr u32 SolverIterations = 6;
 // How far a vertex may leave its place on the bones, as a share of the cloth it hangs by.
@@ -342,14 +342,25 @@ struct ClothSolver::ImplState {
                 Turns[Corner] += glm::dot(Turns[Corner], Turn) < 0.0f ? -Turn : Turn;
             }
         }
+        // A sharp fold would push what lies off the cloth, such as its lining, through it.
+        std::vector<core::Quat> Smooth(Turns.size(), core::Quat{0.0f, 0.0f, 0.0f, 0.0f});
+        for (usize First = 0; First < Cloth.Indices.size(); First += 3) {
+            const std::span Corners = std::span(Cloth.Indices).subspan(First, 3u);
+            for (const u32 To : Corners) {
+                for (const u32 From : Corners) {
+                    const core::Quat Turn = core::SafeNormalizeQuat(Turns[From]);
+                    Smooth[To] += glm::dot(Smooth[To], Turn) < 0.0f ? -Turn : Turn;
+                }
+            }
+        }
         const core::Quat ToModel = glm::conjugate(Input.EntityRotation);
         for (usize Index = 0; Index < Cloth.Vertices.size(); ++Index) {
             const asset::ClothVertexBinary& Vertex = Cloth.Vertices[Index];
-            if (Vertex.HangingLengthM <= 0.0f || glm::dot(Turns[Index], Turns[Index]) < 1e-16f) {
+            if (Vertex.HangingLengthM <= 0.0f || glm::dot(Smooth[Index], Smooth[Index]) < 1e-16f) {
                 Out[Index] = BlendJoints(Vertex.Skin, Input.SkinningMatrices);
                 continue;
             }
-            const core::Mat3 Turn = glm::mat3_cast(ToModel * glm::normalize(Turns[Index]));
+            const core::Mat3 Turn = glm::mat3_cast(ToModel * glm::normalize(Smooth[Index]));
             const core::Vec3 PlaceM = ToModel * State.PositionsM[Index] - Turn * BindPositionM(Vertex);
             Out[Index] = core::Mat4{Turn};
             Out[Index][3] = core::Vec4{PlaceM, 1.0f};
