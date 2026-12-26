@@ -428,7 +428,7 @@ void ClothSolver::Step(
     for (usize Index = 0; Index < VertexCount; ++Index) {
         JPH::SoftBodyVertex& Vertex = Motion.GetVertices()[Index];
         if (Vertex.mInvMass > 0.0f) {
-            const JPH::Vec3 Normal = Normals[static_cast<int>(Index)];
+            const JPH::Vec3 Normal = Normals[static_cast<i32>(Index)];
             const JPH::Vec3 Against = ToJolt(Input.WindMps) - Vertex.mVelocity;
             Vertex.mVelocity += Normal * (Normal.Dot(Against) * Dragged) + Against * (0.2f * Dragged);
         }

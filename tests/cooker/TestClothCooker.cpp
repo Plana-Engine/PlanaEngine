@@ -19,7 +19,7 @@ TEST_CASE("A skirt that spring bone strands move all around becomes cloth", "[co
     REQUIRE(Cloth.Vertices.size() == Skirt.Vertices.size());
     CHECK(Cloth.Indices.size() == Skirt.Indices.size());
 
-    const auto FirstClothJoint = Skirt.Skeleton.Joints.size();
+    const usize FirstClothJoint = Skirt.Skeleton.Joints.size();
     for (usize Vertex = 0; Vertex < Skirt.Vertices.size(); ++Vertex) {
         const asset::SkinnedVertexBinary& Skin = Skirt.Skin[Vertex];
         const f32 HeightM = Skirt.Vertices[Vertex].Position[1];
@@ -27,7 +27,7 @@ TEST_CASE("A skirt that spring bone strands move all around becomes cloth", "[co
             CHECK(Skin.JointIndices == BoneSkin[Vertex].JointIndices);
             continue;
         }
-        const auto Heaviest = std::ranges::max_element(Skin.WeightsUnorm16) - Skin.WeightsUnorm16.begin();
+        const std::ptrdiff_t Heaviest = std::ranges::max_element(Skin.WeightsUnorm16) - Skin.WeightsUnorm16.begin();
         CHECK(Skin.WeightsUnorm16[static_cast<usize>(Heaviest)] > 65000u);
         const usize Follows = Skin.JointIndices[static_cast<usize>(Heaviest)];
         REQUIRE(Follows >= FirstClothJoint);
@@ -77,7 +77,7 @@ TEST_CASE("A lining and a pocket follow the cloth beside them", "[cooker][cloth]
     }
     const asset::ClothAssetData Cloth = Skirt.Cook();
     CHECK(Cloth.Vertices.size() == OuterCount);
-    const auto FirstClothJoint = Skirt.Skeleton.Joints.size();
+    const usize FirstClothJoint = Skirt.Skeleton.Joints.size();
     for (usize Vertex = OuterCount; Vertex < Skirt.Vertices.size(); ++Vertex) {
         if (Skirt.Vertices[Vertex].Position[1] < test::Skirt::TopM) {
             CHECK(Skirt.Skin[Vertex].JointIndices[0] >= FirstClothJoint);

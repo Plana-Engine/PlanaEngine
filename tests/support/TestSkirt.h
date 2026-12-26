@@ -49,7 +49,7 @@ struct Skirt {
                 const f32 Down = static_cast<f32>(Row) / static_cast<f32>(Rows - 1u);
                 const core::Vec3 At = Out * RadiusM + core::Vec3{0.0f, glm::mix(TopM, HemM, Down), 0.0f};
                 Vertices.push_back({.Position = {At.x, At.y, At.z}, .Normal = {Out.x, Out.y, Out.z}});
-                const auto Joint = Row == 0u ? 0u : 2u + 2u * (((Column + 2u) / 4u) % StrandCount);
+                const u32 Joint = Row == 0u ? 0u : 2u + 2u * (((Column + 2u) / 4u) % StrandCount);
                 Skin.push_back({.JointIndices = {static_cast<u16>(Joint), 0, 0, 0}});
                 if (Row > 0u) {
                     const u32 Next = (Column + 1u) % Columns;
