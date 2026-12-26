@@ -18,12 +18,16 @@ MAX_SWING_RAD = 1.75  # core::GroundMaxSwingRad
 
 def _step_velocity(velocity, desired, yaw, controller):
     """core::StepGroundVelocity over STEP_SEC; velocity and desired are (left, forward)."""
+    full_speed_sec = controller["ground_full_speed_sec"]
+    acceleration = (
+        np.linalg.norm(desired) / full_speed_sec if full_speed_sec > 0.0 else controller["ground_acceleration_mps2"]
+    )
     if controller["face_before_accelerating"] and np.any(desired):
         facing = np.array([np.sin(yaw), np.cos(yaw)])
         desired = desired * np.clip(facing @ desired / np.linalg.norm(desired), 0.0, 1.0)
     goal_mps, speed_mps = float(np.linalg.norm(desired)), float(np.linalg.norm(velocity))
     slowing = goal_mps == 0.0 or (goal_mps < speed_mps and desired @ velocity > 0.0)
-    limit = controller["ground_deceleration_mps2" if slowing else "ground_acceleration_mps2"] * STEP_SEC
+    limit = (controller["ground_deceleration_mps2"] if slowing else acceleration) * STEP_SEC
     friction = controller["ground_turn_friction_per_sec"]
     turn_rate = np.radians(controller["turn_speed_deg_per_sec"])
     if friction > 0.0 and turn_rate > 0.0 and goal_mps > 1e-4 and speed_mps > 1e-4:
@@ -87,27 +91,26 @@ def _smooth(values, frames):
     return (sums[frames:] - sums[:-frames]) / frames
 
 
-def take_paths(reference, body_path):
-    """Returns (paths [moments, path point, (left, forward, yaw)], speed before [moments], performance [moments])."""
-    paths, speeds, performances = [], [], []
-    for take, bones in enumerate(reference.bones):
-        hz = reference.hz[take]
-        lead = round(LEAD_SEC * hz)
-        ahead = np.round(PATH_SEC * hz).astype(int)
-        window = round(SWAY_WINDOW_SEC * hz)
-        ground = _smooth(bones["Hips"][:, [0, 2]], window)
-        yaw = _smooth(body_path(bones)[1][:, None], window)[:, 0]
-        moments = np.arange(lead, len(ground) - ahead[-1])
-        if len(moments) == 0:
-            continue
-        cos, sin = np.cos(yaw[moments]), np.sin(yaw[moments])
-        steps = ground[moments[:, None] + ahead] - ground[moments][:, None]
-        left = cos[:, None] * steps[..., 0] - sin[:, None] * steps[..., 1]
-        forward = sin[:, None] * steps[..., 0] + cos[:, None] * steps[..., 1]
-        paths.append(np.stack([left, forward, yaw[moments[:, None] + ahead] - yaw[moments][:, None]], axis=2))
-        speeds.append(np.linalg.norm(ground[moments] - ground[moments - lead], axis=1) / LEAD_SEC)
-        performances.append(np.full(len(moments), reference.performances[take], dtype=object))
-    return np.concatenate(paths), np.concatenate(speeds), np.concatenate(performances)
+def paths_of(bones, hz, body_path):
+    """Returns (moments [frame], paths [moments, path point, (left, forward, yaw)], speed before [moments])."""
+    lead, ahead, window = round(LEAD_SEC * hz), np.round(PATH_SEC * hz).astype(int), round(SWAY_WINDOW_SEC * hz)
+    ground = _smooth(bones["Hips"][:, [0, 2]], window)
+    yaw = _smooth(body_path(bones)[1][:, None], window)[:, 0]
+    moments = np.arange(lead, len(ground) - ahead[-1])
+    cos, sin = np.cos(yaw[moments]), np.sin(yaw[moments])
+    steps = ground[moments[:, None] + ahead] - ground[moments][:, None]
+    left = cos[:, None] * steps[..., 0] - sin[:, None] * steps[..., 1]
+    forward = sin[:, None] * steps[..., 0] + cos[:, None] * steps[..., 1]
+    paths = np.stack([left, forward, yaw[moments[:, None] + ahead] - yaw[moments][:, None]], axis=2)
+    return moments, paths, np.linalg.norm(ground[moments] - ground[moments - lead], axis=1) / LEAD_SEC
+
+
+def misfit(paths, speeds, wanted, speed_mps):
+    """Returns (misfit: up to 1.0 is the same move, path distance m, facing difference rad) of every moment."""
+    path_m = np.linalg.norm(paths[..., :2] - wanted[None, :, :2], axis=2).mean(axis=1)
+    path_m = path_m + np.abs(speeds - speed_mps) * LEAD_SEC
+    facing = np.abs(paths[..., 2] - wanted[None, :, 2]).mean(axis=1)
+    return np.maximum(path_m / CLOSE_PATH_M, facing / CLOSE_FACING_RAD), path_m, facing
 
 
 class Coverage:
@@ -115,20 +118,22 @@ class Coverage:
 
     def __init__(self, reference, body_path):
         self.body_path = body_path
-        self.paths, self.speeds, self.performances = take_paths(reference, body_path)
+        takes = [paths_of(bones, hz, body_path) for bones, hz in zip(reference.bones, reference.hz, strict=True)]
+        self.paths = np.concatenate([paths for _, paths, _ in takes])
+        self.speeds = np.concatenate([speeds for _, _, speeds in takes])
+        self.performances = np.repeat(
+            np.array(reference.performances, dtype=object), [len(moments) for moments, _, _ in takes]
+        )
 
     def fit(self, wanted, speed_mps):
         """wanted: [path point, (left m, forward m, yaw)] at PATH_SEC, after moving at speed_mps."""
-        path_m = np.linalg.norm(self.paths[..., :2] - wanted[None, :, :2], axis=2).mean(axis=1)
-        path_m = path_m + np.abs(self.speeds - speed_mps) * LEAD_SEC
-        facing = np.abs(self.paths[..., 2] - wanted[None, :, 2]).mean(axis=1)
-        misfit = np.maximum(path_m / CLOSE_PATH_M, facing / CLOSE_FACING_RAD)
-        best = int(np.argmin(misfit))
+        misfits, path_m, facing = misfit(self.paths, self.speeds, wanted, speed_mps)
+        best = int(np.argmin(misfits))
         return {
             "closest_path_cm": round(float(100.0 * path_m[best]), 1),
             "closest_facing_deg": round(float(np.degrees(facing[best])), 1),
-            "misfit": round(float(misfit[best]), 2),
-            "recordings": len(set(self.performances[misfit <= 1.0])),
+            "misfit": round(float(misfits[best]), 2),
+            "recordings": len(set(self.performances[misfits <= 1.0])),
             "closest_recording": str(self.performances[best]),
         }
 

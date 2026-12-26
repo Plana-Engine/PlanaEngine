@@ -218,6 +218,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **트랜스폼 계층**: `Transform`은 부모(`ChildOf`) 기준이고, 월드 포즈 `GlobalTransform`은 저장하지 않으며 `World::SyncTransforms`만 씁니다.
   본을 따라가는 엔티티도 `ChildOf` + `BoneSocket`입니다.
   물리 바디, 캐릭터, `Animator`, 카메라 리그는 부모를 가질 수 없습니다.
+- **따라가는 지연**: 대상을 조금 늦게 따라가는 움직임은 모두 `FollowLag` 하나입니다(자식은 부모를, 3인칭·고정 각도 카메라는 대상을 따라감).
+  시스템 하나가 틱마다 뒤처진 거리를 계산하고, 자식은 `World::SyncTransforms`가, 카메라는 리그가 벽 검사 전에 더합니다.
 - **카메라**: 화면 카메라는 `world::SelectActiveCamera` 한 곳이 골라 `ActiveCamera` 리소스에 둡니다.
   전환은 활성 카메라를 바꾸는 것이고, 블렌드(`Camera.BlendInSec`)와 흔들림(`CameraShake`, 게임은 `CameraShakeRequest`만 보냄)은 그린 시점에만 적용됩니다.
   그래서 카메라의 `Transform`을 읽는 조준이나 판정은 흔들리지 않습니다.
@@ -237,6 +239,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai`
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
   충돌 여부는 `ColliderComponent::Layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
+  AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `is_wall`이 정합니다.
   플레이어, AI, 네트워크 모두 `CharacterMoveInputComponent`를 써서 캐릭터를 움직입니다(Unreal `AddMovementInput`).
 - **애니메이션**: GPU·물리와 무관한 CPU 계층이라 서버에서도 같은 결과를 냅니다.
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.
@@ -406,6 +409,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
   FBX는 쿠커 안에서 메모리의 glTF로 바꿔 glTF와 같은 코드로 쿠킹합니다.
   빌드는 원본 파일마다 쿠킹 명령을 따로 두어(`cmake/PlanaCook.cmake`) 바뀐 것만 동시에 쿠킹하고, 쿠커 프로그램의 내용이 달라졌을 때만 전부 다시 쿠킹합니다.
+  모델의 텍스처나 재질의 부모처럼 쿠킹이 읽은 파일은 쿠커가 스탬프 옆에 적어(`--stamp`), 그 파일이 바뀌면 읽은 에셋만 다시 쿠킹합니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   쿠킹한 에셋의 경로는 확장자까지 원본 파일의 경로와 같고(`game://ui/hero.png`), 모델 안의 메시나 클립은 그 뒤에 이어 적습니다(`game://models/hero.glb/mesh_0`).
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.
@@ -461,6 +465,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
 | 캡처 PNG의 재현 정보 | `scripts/capture/capture_info.py` |
 | 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `plana_tests "[motion_quality]"` / `scripts/capture/motion_variants.py measure <폴더>` |
+| 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |

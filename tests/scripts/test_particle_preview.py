@@ -139,7 +139,7 @@ class EffectContentTest(unittest.TestCase):
         self.assertEqual(root, os.path.abspath(os.path.join("scratch", "fx")))
 
     def test_an_engine_path_needs_no_game_content_root(self):
-        source = "engine://particles/showcase/campfire.particle.json"
+        source = "engine://particles/campfire.particle.json"
         self.assertEqual(particle_preview.effect_content(source), (source, None))
 
 

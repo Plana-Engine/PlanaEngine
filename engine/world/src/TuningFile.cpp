@@ -45,16 +45,24 @@ const TuningSlot* FindTuningByFilePath(const World& Source, std::string_view Log
     return nullptr;
 }
 
+namespace {
+
+[[nodiscard]] std::vector<std::string> ListKeysWithDefaultValue(const TuningSlot& Slot, const core::Json& Values) {
+    std::vector<std::string> Keys;
+    for (const auto& [Key, Value] : Values.Members()) {
+        if (const core::Json* const Default = Slot.Defaults.Find(Key); Default != nullptr && *Default == Value) {
+            Keys.push_back(Key);
+        }
+    }
+    return Keys;
+}
+
+}  // namespace
+
 core::Json TuningFileJson(const World& Source, std::string_view Name) {
     core::Json Values = Source.TuningToJson(Name, core::FieldFilter::Saved);
     if (const TuningSlot* const Slot = Source.FindTuning(Name); Slot != nullptr && Values.IsObject()) {
-        std::vector<std::string> DefaultKeys;
-        for (const auto& [Key, Value] : std::as_const(Values).Members()) {
-            if (const core::Json* const Default = Slot->Defaults.Find(Key); Default != nullptr && *Default == Value) {
-                DefaultKeys.push_back(Key);
-            }
-        }
-        for (const std::string& Key : DefaultKeys) {
+        for (const std::string& Key : ListKeysWithDefaultValue(*Slot, Values)) {
             Values.Erase(Key);
         }
     }
@@ -89,7 +97,19 @@ namespace {
 core::Result<void> CheckTuningFileJson(const TuningSlot& Slot, core::Json FileJson) {
     const core::Result<core::Json> Values =
         ReadTuningValues(Slot.Name, std::move(FileJson), GetTuningFileUpgradeSteps());
-    return Values ? Slot.Check(*Values) : core::Fail(Values.error());
+    if (!Values) {
+        return core::Fail(Values.error());
+    }
+    if (core::Result<void> Checked = Slot.Check(*Values); !Checked) {
+        return Checked;
+    }
+    if (const std::vector<std::string> Repeated = ListKeysWithDefaultValue(Slot, *Values); !Repeated.empty()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' repeats its default; a tuning file holds only changed values", Repeated.front())
+        );
+    }
+    return {};
 }
 
 core::Result<void> ReplaceTuningFromFileJson(

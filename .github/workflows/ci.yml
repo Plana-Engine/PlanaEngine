@@ -28,11 +28,12 @@ permissions:
 # run is in progress, only the newest waiting push runs and the ones in between are cancelled. The tip of main is
 # always tested.
 # The nightly run has its own group, so a waiting main push never replaces it.
+# So has a re-run: main_health.py runs the failed jobs of a main run once more, and the next push must not replace them.
 # A merge queue run gets a group of its own (its run id): a pull request queued again on the same main commit gets the
 # same temporary branch name (gh-readonly-queue/main/pr-<n>-<sha>), and sharing a group made its new run wait until the
 # removed entry's old run ended (a queue timeout removes the entry but leaves its run going).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'merge_group' && github.run_id || github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || (github.event_name == 'merge_group' || github.event_name == 'push' && github.run_attempt != '1') && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # One required check: branch protection requires only "CI" (the last job), which passes when every other required
@@ -743,8 +744,7 @@ jobs:
           cmake --preset "$PRESET"
           cmake --build --preset "$PRESET"
 
-      # What the test shards need to run this build: everything but the objects and libraries that went into it, and but
-      # the build's copies of the games' cooked content, which the shards make again.
+      # What the test shards need to run this build: everything but the objects and libraries that went into it.
       - name: Pack the build
         if: matrix.name == 'build'
         env:
@@ -752,7 +752,7 @@ jobs:
         run: |
           mapfile -t cooked < <(find content games tests -type d -name cooked)
           # --long finds what the game executables, 700 MB each, have in common.
-          tar --exclude='*.o' --exclude='*.a' --exclude="build/$PRESET/bin/games/*/content/cooked" \
+          tar --exclude='*.o' --exclude='*.a' \
             --use-compress-program='zstd -T0 -3 --long=30' \
             -cf "$RUNNER_TEMP/$PRESET.tar.zst" "build/$PRESET" "${cooked[@]}"
           ls -lh "$RUNNER_TEMP/$PRESET.tar.zst"
@@ -1007,9 +1007,6 @@ jobs:
           SHARDS: ${{ matrix.shards }}
         run: |
           tar --use-compress-program='zstd -d --long=30' -xf "$RUNNER_TEMP/$PRESET.tar.zst"
-          for cooked in games/*/content/cooked; do
-            cp -al "$cooked" "build/$PRESET/bin/$cooked"
-          done
           numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
           mine=$({
             numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'

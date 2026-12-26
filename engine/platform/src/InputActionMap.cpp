@@ -148,6 +148,17 @@ template <typename BoundType>
     return Joined;
 }
 
+[[nodiscard]] core::Error UnknownAction(const InputBindingsParams& Bindings, core::StringId Action) {
+    return core::Error{
+        .Code = core::ErrorCode::NotFound,
+        .Message = std::format(
+            "unknown input action '{}' (available: {})",
+            Action.GetText(),
+            ListNamesForError(Bindings, &InputContextBindings::Actions)
+        ),
+    };
+}
+
 }  // namespace
 
 const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
@@ -303,6 +314,13 @@ std::vector<KeyCode> InputBindingsParams::ListActionKeys(core::StringId ContextN
         }
     }
     return {};
+}
+
+core::Result<void> InputBindingsParams::CheckActionName(core::StringId Action) const {
+    const bool Known = std::ranges::any_of(Contexts, [Action](const auto& Context) {
+        return Context.second.Actions.contains(Action);
+    });
+    return Known ? core::Result<void>{} : core::Fail(UnknownAction(*this, Action));
 }
 
 std::vector<core::StringId> InputBindingsParams::ListContextNames() const {
@@ -559,14 +577,7 @@ core::Result<core::StringId> InputActionMap::ApplyActionToFrame(
             return Name;
         }
     }
-    return core::Fail(
-        core::ErrorCode::NotFound,
-        std::format(
-            "unknown input action '{}' (available: {})",
-            ActionName.GetText(),
-            ListNamesForError(Bindings, &InputContextBindings::Actions)
-        )
-    );
+    return core::Fail(UnknownAction(Bindings, ActionName));
 }
 
 namespace {

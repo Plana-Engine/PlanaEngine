@@ -14,6 +14,10 @@
 #include "plana/world/EntityRef.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
+namespace plana::platform {
+struct InputBindingsParams;
+}  // namespace plana::platform
+
 namespace plana::world {
 class World;
 }  // namespace plana::world
@@ -257,6 +261,12 @@ void SetInteractionActionAvailability(
     const InteractableComponent& Interactable,
     core::StringId Slot
 ) noexcept;
+
+// Every action's slot is one of Interactable's own, and its input action is in Bindings.
+[[nodiscard]] core::Result<void> CheckInteractionActions(
+    const InteractableComponent& Interactable,
+    const platform::InputBindingsParams& Bindings
+);
 
 [[nodiscard]] const InteractionSlotStateItem* FindInteractionSlotState(
     const InteractableRuntimeComponent& Runtime,

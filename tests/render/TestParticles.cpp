@@ -1080,52 +1080,6 @@ TEST_CASE("Particles: emitters draw between transparent surfaces by priority, th
     }
 }
 
-TEST_CASE("Particles: the sample effect files load", "[render][particles][world][game_project]") {
-    for (const char* Relative : {
-             "games/first_person_sample/content/particles/muzzle_flash.particle.json",
-             "games/first_person_sample/content/particles/impact_debris.particle.json",
-             "content/particles/showcase/campfire.particle.json",
-             "content/particles/showcase/welding_sparks.particle.json",
-             "content/particles/showcase/magic_aura.particle.json",
-             "content/particles/showcase/steam_vent.particle.json",
-             "content/particles/showcase/dust_motes.particle.json",
-             "content/particles/showcase/water_fountain.particle.json",
-             "content/particles/showcase/fire_pillar.particle.json",
-             "content/particles/showcase/metal_shards.particle.json",
-             "content/particles/showcase/falling_leaves.particle.json",
-             "content/particles/showcase/earth_rubble.particle.json",
-             "content/particles/showcase/smoke_plume.particle.json",
-             "content/particles/smoke_column.particle.json",
-             "content/particles/showcase/explosion.particle.json",
-             "content/particles/showcase/blood_splatter.particle.json",
-             "content/particles/showcase/light_ribbons.particle.json",
-             "content/particles/showcase/mesh_debris.particle.json",
-             "content/particles/showcase/fireworks.particle.json",
-         }) {
-        INFO(Relative);
-        const core::Json Root = test::ReadJsonFile(test::GetContentDirectory().parent_path() / Relative);
-        REQUIRE(Root.IsObject());
-        const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
-        for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
-            for (const core::TexturePath& Texture : {
-                     Emitter.Render.Texture,
-                     Emitter.Render.Flipbook.MotionTexture,
-                     Emitter.Render.SixWayLight.PositiveTexture,
-                     Emitter.Render.SixWayLight.NegativeTexture,
-                 }) {
-                const std::string& TexturePath = Texture.GetPath();
-                if (TexturePath.empty()) {
-                    continue;
-                }
-                INFO(TexturePath);
-                constexpr std::string_view EngineRoot = "engine://";
-                REQUIRE(TexturePath.starts_with(EngineRoot));
-                CHECK(std::filesystem::exists(test::GetContentDirectory() / TexturePath.substr(EngineRoot.size())));
-            }
-        }
-    }
-}
-
 namespace {
 
 template <typename ModuleType>
@@ -1935,39 +1889,117 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
 
 namespace {
 
-[[nodiscard]] runtime::RuntimeConfig ParticleShowcaseConfig() {
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-particle-showcase";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
-    Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = "engine://scenes/particle_showcase.scene.json";
-    Config.Window.Width = 640;
-    Config.Window.Height = 360;
-    Config.DeterministicClock = true;
-    Config.WorkerThreads = 2;
-    Config.EnableHotReload = false;
-    return Config;
-}
+// Smoke of sprites that live long, boxes that burst again and again, and a ribbon, side by side.
+class ThreeEffectsGame {
+public:
+    ThreeEffectsGame() {
+        std::filesystem::create_directories(Root.Path / "particles");
+        std::filesystem::create_directories(Root.Path / "scenes");
+        core::Json Entities = core::Json::MakeArray({
+            {{"name", "Camera"},
+             {"components",
+              {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_camera.prefab.json"}}},
+               {"Transform", {{"position", {0.0, 1.0, 4.0}}}}}}},
+            {{"name", "Stage"},
+             {"components",
+              {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_stage.prefab.json"}}},
+               {"Transform", core::Json::MakeObject()}}}},
+        });
+        const core::Json FadeOut = {
+            {"type", "ColorOverLife"},
+            {"color", {{"gradient", {{0.0, {1.0, 1.0, 1.0, 0.8}}, {1.0, {1.0, 1.0, 1.0, 0.0}}}}}},
+        };
+        const auto Add = [&](const char* Name, f64 X, const core::Json& Effect) {
+            const std::string File = std::string("particles/") + Name + ".particle.json";
+            std::ofstream(Root.Path / File) << core::ToCanonicalJsonText(Effect);
+            Entities.PushBack({
+                {"name", Name},
+                {"components",
+                 {{"ParticleEffect", {{"effect_path", "game://" + File}}},
+                  {"Transform", {{"position", {X, 0.4, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}},
+            });
+        };
+        Add("smoke",
+            -1.2,
+            OneEmitterEffect(
+                {{"rate_per_sec", 20.0}},
+                core::Json::MakeArray({
+                    {{"type", "Lifetime"}, {"sec", {{"random", {5.0, 7.0}}}}},
+                    {{"type", "ConeVelocity"}, {"angle_deg", 30.0}, {"speed_mps", {{"random", {0.1, 0.4}}}}},
+                    {{"type", "Size"}, {"m", 0.3}},
+                }),
+                core::Json::MakeArray({FadeOut}),
+                {{"type", "Sprite"}, {"texture", "engine://particles/textures/soft_circle.png"}, {"lighting", "Lit"}}
+            ));
+        Add("boxes",
+            0.0,
+            OneEmitterEffect(
+                {{"burst_count", 30}, {"burst_interval_sec", 1.5}},
+                core::Json::MakeArray({
+                    {{"type", "Lifetime"}, {"sec", {{"random", {1.6, 2.2}}}}},
+                    {{"type", "ConeVelocity"}, {"angle_deg", 25.0}, {"speed_mps", {{"random", {2.0, 4.0}}}}},
+                    {{"type", "Size"}, {"m", {{"random", {0.06, 0.15}}}}},
+                    {{"type", "Rotation"}, {"angle_deg", {{"random", {0.0, 360.0}}}}, {"speed_deg_per_sec", 360.0}},
+                }),
+                core::Json::MakeArray({{{"type", "Acceleration"}, {"mps2", {0.0, -6.0, 0.0}}}}),
+                {{"type", "Mesh"}, {"mesh", "engine://primitives/box"}}
+            ));
+        Add("ribbon",
+            1.2,
+            OneEmitterEffect(
+                {{"rate_per_sec", 40.0}},
+                core::Json::MakeArray({
+                    {{"type", "Lifetime"}, {"sec", 1.3}},
+                    {{"type", "ConeVelocity"}, {"angle_deg", 0.0}, {"speed_mps", 3.0}},
+                    {{"type", "Size"}, {"m", 0.14}},
+                }),
+                core::Json::MakeArray({{{"type", "Acceleration"}, {"mps2", {1.0, -4.0, 0.0}}}, FadeOut}),
+                {{"type", "Ribbon"}, {"blend_mode", "Additive"}, {"emissive_nits", 3000.0}}
+            ));
+        std::ofstream(Root.Path / "scenes" / "three_effects.scene.json") << core::ToCanonicalJsonText(
+            core::Json{{"schema_version", 5}, {"scene_name", "three_effects"}, {"entities", std::move(Entities)}}
+        );
+    }
+
+    [[nodiscard]] runtime::RuntimeConfig Config() const {
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-three-effects";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.EnableGpuValidation = true;
+        Config.ContentRootDirectory = test::GetContentDirectory().string();
+        Config.GameContentRootDirectory = Root.Path.string();
+        Config.InitialScenePath = "game://scenes/three_effects.scene.json";
+        Config.Window.Width = 640;
+        Config.Window.Height = 360;
+        Config.DeterministicClock = true;
+        Config.WorkerThreads = 2;
+        Config.EnableHotReload = false;
+        return Config;
+    }
+
+private:
+    test::ScopedTemporaryDirectory Root{"plana_particle_three_effects"};
+};
 
 }  // namespace
 
-TEST_CASE("Particles: the particle showcase scene draws every effect", "[render][particles][gpu]") {
+TEST_CASE("Particles: a scene draws sprites, meshes and a ribbon side by side", "[render][particles][gpu]") {
     const test::ScopedConsoleSilence ConsoleSilence;
+    const ThreeEffectsGame Game;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(ParticleShowcaseConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle showcase test");
+    if (!Engine.Initialize(Game.Config())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle scene test");
     }
     for (i32 Frame = 0; Frame < 120; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
     render::ImageRgba8 Image{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-    test::SaveTestImage("particle_showcase", Image);
+    test::SaveTestImage("particles_three_effects", Image);
 
     const core::Json Particles = Engine.Inspect()["particles"];
-    CHECK(Particles["instances"].Size() == 16u);
+    CHECK(Particles["instances"].Size() == 3u);
     for (const core::Json& Instance : Particles["instances"].Elements()) {
         INFO(*Instance["effect_path"].AsString());
         CHECK(test::ValueOf(Instance["live_particles"].AsU64()) > 0u);
@@ -1977,8 +2009,9 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
 
 TEST_CASE("Particles: a rewind shows the particles the first play showed", "[render][particles][rewind][gpu][slow]") {
     const test::ScopedConsoleSilence ConsoleSilence;
+    const ThreeEffectsGame Game;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(ParticleShowcaseConfig())) {
+    if (!Engine.Initialize(Game.Config())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle rewind test");
     }
     constexpr u64 ShownTicks = 90;
@@ -2010,8 +2043,9 @@ TEST_CASE(
     "[render][particles][rewind][slow]"
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
+    const ThreeEffectsGame Game;
     runtime::Runtime Engine;
-    runtime::RuntimeConfig Config = ParticleShowcaseConfig();
+    runtime::RuntimeConfig Config = Game.Config();
     Config.Graphics = runtime::GraphicsMode::Disabled;
     REQUIRE(Engine.Initialize(Config));
     constexpr u64 ShownTicks = 600;
@@ -2019,7 +2053,7 @@ TEST_CASE(
     const f64 ShownSec = static_cast<f64>(ShownTicks) * Engine.GetConfig().GetFixedTimestepSec();
     REQUIRE(Engine.StepFrames(ShownTicks) == ShownTicks);
     const core::Json First = Engine.Inspect()["particles"]["instances"];
-    REQUIRE(First.Size() == 16u);
+    REQUIRE(First.Size() == 3u);
     REQUIRE(Engine.StepFrames(30) == 30u);
 
     const core::Result<core::Json> Started = Engine.RewindTo(ShownSec);
@@ -2035,8 +2069,9 @@ TEST_CASE(
 
 TEST_CASE("Particles: captures of one moment are the same image", "[render][particles][capture][gpu]") {
     const test::ScopedConsoleSilence ConsoleSilence;
+    const ThreeEffectsGame Game;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(ParticleShowcaseConfig())) {
+    if (!Engine.Initialize(Game.Config())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping repeated capture test");
     }
     REQUIRE(Engine.StepFrames(60) == 60u);
@@ -2468,6 +2503,36 @@ TEST_CASE("Particles: an aligned dissolve mask lies exactly over its sprite", "[
     CHECK(BrightPixelCount(Aligned, 120u, 0u) < BrightPixelCount(Whole, 120u, 0u));
     CHECK(AlignedOffset < 2.0f);
     CHECK(ShiftedOffset > AlignedOffset + 3.0f);
+}
+
+TEST_CASE("Particles: a flying spark leaves no line behind it", "[render][particles][antialiasing][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_spark");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageScene());
+    // About 5 pixels a frame across the view. Temporal anti-aliasing remembers a thin line for 16 frames.
+    const core::Json Spark = OneEmitterEffect(
+        {{"burst_count", 1}, {"burst_interval_sec", 100.0}},
+        core::Json::MakeArray({
+            {{"type", "Lifetime"}, {"sec", 100.0}},
+            {{"type", "Size"}, {"m", 0.005}},
+            {{"type", "ConeVelocity"}, {"angle_deg", 90.0}, {"inner_angle_deg", 90.0}, {"speed_mps", 3.0}},
+        }),
+        core::Json::MakeArray(),
+        {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 500.0}, {"velocity_stretch_sec", 0.03}}
+    );
+    render::ImageRgba8 Image{};
+    if (!RenderMaterialEffect(GameRoot.Path, Spark, Image)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping flying spark test");
+    }
+    test::SaveTestImage("particles_flying_spark", Image);
+    const u32 Bright = BrightPixelCount(Image, 120u, 0u);
+    CAPTURE(Bright);
+    // The spark alone covers about 25 pixels, and 66 with the line that remembering it draws.
+    CHECK(Bright >= 10u);
+    CHECK(Bright <= 40u);
 }
 
 TEST_CASE(

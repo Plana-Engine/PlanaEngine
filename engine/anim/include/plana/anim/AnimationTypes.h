@@ -45,6 +45,8 @@ struct TwoBoneIkTarget {
     i32 EndJointIndex = -1;
     core::Vec3 TargetModelPosition{0.0f, 0.0f, 0.0f};
     core::Vec3 PoleVectorModelDirection = core::Axis::Forward;
+    // The limb bends where its pose bends. The pole vector is where its bind pose bends, for a straight limb.
+    bool KeepsPosedBend = false;
     f32 Weight = 1.0f;
 
     bool AlignEndNormal = false;

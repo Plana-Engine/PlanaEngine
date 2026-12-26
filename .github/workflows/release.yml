@@ -136,7 +136,8 @@ jobs:
           $repository = "https://github.com/$env:GH_REPO"
           New-Item -ItemType Directory $engine | Out-Null
           $manifest = Get-Content "$release/manifest.json" -Raw -Encoding utf8 | ConvertFrom-Json
-          foreach ($pack in $manifest.packs) {
+          $optional = @($manifest.products.packs)
+          function Install-Pack($pack) {
             $archive = Join-Path $release $pack.archive.file_name
             if (-not (Test-Path $archive)) {
               $archive = Join-Path $env:RUNNER_TEMP $pack.archive.file_name
@@ -146,12 +147,18 @@ jobs:
             & "$env:WINDIR\System32\tar.exe" -xf $archive -C $engine
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+          foreach ($pack in $manifest.packs | Where-Object name -notin $optional) { Install-Pack $pack }
           foreach ($product in $manifest.products) {
-            & "$engine/$($product.executable)" --scene $product.default_scene --frames 2
-            if ($LASTEXITCODE) {
-              Write-Output "::error::$($product.name) does not start from the release"
-              exit $LASTEXITCODE
+            # A game starts with its own packs only, as for somebody who chose nothing else.
+            $chosen = @($manifest.packs | Where-Object name -in $product.packs)
+            foreach ($pack in $chosen) { Install-Pack $pack }
+            & "$engine/$($product.executable)" --scene $product.default_scene --frames 2 2>&1 | Tee-Object -Variable log
+            # A missing prefab or scene file is only logged.
+            if ($LASTEXITCODE -or $log -match "\[ERROR\]") {
+              Write-Output "::error::$($product.name) does not run from the release"
+              exit 1
             }
+            foreach ($file in $chosen.files) { Remove-Item -LiteralPath (Join-Path $engine $file.path) }
           }
 
       - name: Upload the release

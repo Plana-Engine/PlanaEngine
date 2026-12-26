@@ -20,6 +20,9 @@ struct RuntimeWriteKey;
 namespace plana::render_extract {
 struct RenderExtractWriteKey;
 }  // namespace plana::render_extract
+namespace plana::gameplay {
+struct GameplayWriteKey;
+}  // namespace plana::gameplay
 
 namespace plana::world {
 
@@ -72,6 +75,34 @@ struct BoneSocketRuntimeComponent {
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
     bool operator==(const BoneSocketRuntimeComponent&) const = default;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct FollowLagComponent {
+    f32 CatchUpRatePerSec = 10.0f;
+    f32 MaxDistanceM = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct FollowLagRuntimeComponent {
+    using WriteByValue = void;
+    using WriteKey = gameplay::GameplayWriteKey;
+    using RuntimeOf = FollowLagComponent;
+
+    core::Vec3 BehindM{0.0f, 0.0f, 0.0f};
+    core::Vec3 PreviousBehindM{0.0f, 0.0f, 0.0f};
+    EntityRef Followed{};
+    core::WorldPosition64 FollowedPoint{};
+    u32 CutSerial = 0;
+    bool FollowsNothing = false;
+
+    bool operator==(const FollowLagRuntimeComponent& Other) const noexcept {
+        return BehindM == Other.BehindM && PreviousBehindM == Other.PreviousBehindM &&
+            Followed.Id == Other.Followed.Id && FollowedPoint == Other.FollowedPoint && CutSerial == Other.CutSerial &&
+            FollowsNothing == Other.FollowsNothing;
+    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

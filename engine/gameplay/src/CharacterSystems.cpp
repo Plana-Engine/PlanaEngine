@@ -136,9 +136,11 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
         Input.LocomotionSpeedMps = CharacterRun.HorizontalSpeedMps;
         Input.GroundTravelM = CharacterRun.GroundTravelM;
         Input.LocalMoveInput = core::Vec2{0.0f, 0.0f};
+        Input.AskedSpeedMps = 0.0f;
         if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
             const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * MoveIntent->WorldMoveInput();
             Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+            Input.AskedSpeedMps = MoveIntent->MoveSpeedMps * std::min(1.0f, glm::length(Input.LocalMoveInput));
         }
         Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character);
         Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
@@ -206,7 +208,7 @@ void SolveFootPlacement(
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
 ) {
-    const u32 IkGroundMask = Physics.LayerBit(physics::DefaultPhysicsLayer);
+    const u32 IkGroundMask = Physics.WallLayerMask();
     world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
     world::EntityId ProbedEntity{};
     const anim::FootGroundProbe ProbeGround = [&](const core::WorldPosition64& Origin, f64 DistanceM) {

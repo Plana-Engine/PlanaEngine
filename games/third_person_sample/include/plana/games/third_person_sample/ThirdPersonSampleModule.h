@@ -1,31 +1,12 @@
 #pragma once
 
-#include <string>
 #include <string_view>
 
-#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/gameplay/GameModule.h"
-#include "plana/world/EntityRef.h"
 
 namespace plana::games::third_person_sample {
-
-struct CourseGoalComponent {
-    bool Enabled = true;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-struct CourseRunnerComponent {
-    bool Enabled = true;
-
-    bool Finished = false;
-    u64 FinishedSimTick = 0;
-    world::EntityRef FinishedGoal{};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
 
 struct FallRespawnComponent {
     f64 MinHeightM = -20.0;
