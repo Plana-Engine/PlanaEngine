@@ -69,6 +69,13 @@
         },
         "Panel": {
           "style": "row"
+        },
+        "Slider": {
+          "endless": true,
+          "value": 0.5
+        },
+        "UiAction": {
+          "name": "editor.field_drag"
         }
       }
     },

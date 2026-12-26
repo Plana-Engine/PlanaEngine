@@ -60,14 +60,26 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     }
     ShowNotice(CheckTypedValue(*Row, Action));
     // Each entity's own value with this edit: typing X leaves every entity's Y and Z.
-    EditField(*Row, Action.Action == "editor.field_slider"_id, [this, &Action](const FieldRowSource& Edited) {
-        std::optional<core::Json> Value = Particles.ReadEdit(Edited, Action);
-        if (Value.has_value() && *Value != ParticlePanel::ReadShown(Edited) && IsAxisAction(Action.Action) &&
+    const bool Drags = IsNumberDrag(Action.Action);
+    EditField(*Row, Drags || Action.Action == "editor.field_slider"_id, [&](const FieldRowSource& Edited) {
+        std::optional<core::Json> Value = Drags ? ReadDrag(Edited, Action) : Particles.ReadEdit(Edited, Action);
+        if (Value.has_value() && *Value != ParticlePanel::ReadShown(Edited) && (Drags || IsAxisAction(Action.Action)) &&
             Edited.OwnerKind == FieldOwnerKind::Component && Edited.Kind == FieldRowKind::Field) {
             Value = KeepOtherNumbers(Edited.Current, *std::move(Value));
         }
         return Value;
     });
+}
+
+std::optional<core::Json> EditorSession::ImplState::ReadDrag(
+    const FieldRowSource& Row,
+    const ui::UiRequestedAction& Action
+) {
+    if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr || Row.Unset) {
+        return std::nullopt;
+    }
+    const auto Start = DragStarts.try_emplace(Row.Entity.value_or(core::Uuid{}), ParticlePanel::ReadShown(Row)).first;
+    return ReadNumberDrag(*Row.Field, Start->second, Action);
 }
 
 void EditorSession::ImplState::EditField(
@@ -274,6 +286,7 @@ bool EditorSession::ImplState::CancelPointerDrag() {
 
 void EditorSession::ImplState::EndPointerDrag() {
     Particles.EndDrag();
+    DragStarts.clear();
     if (PointerDragging) {
         PointerDragging = false;
         Editor.Commands->EndUndoGroup(agent::EditSource::Human());

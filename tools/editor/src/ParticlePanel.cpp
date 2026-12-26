@@ -223,6 +223,11 @@ void ParticlePanel::Close() {
     Drag.reset();
 }
 
+// An endless slider's handle leaves the middle only while it is dragged.
+f32 ParticlePanel::FindDragFraction(const FieldRowSource& Row) const {
+    return Drag.has_value() && Drag->Row.IsSameField(Row) ? Drag->Fraction : IdleDragFraction;
+}
+
 void ParticlePanel::AddSectionRows(
     const std::string& Name,
     const ParticleValuePlace& Place,
@@ -246,10 +251,12 @@ void ParticlePanel::AddSectionRows(
         Source.Particle->Shape = Entry.Shape;
         switch (Entry.Shape) {
             case ParticleValueShape::Single: {
+                const f32 Dragged = FindDragFraction(Source);
                 EditorFieldItem& Item = Rows.AddValue(std::move(Source));
                 if (DragScales(Field)) {
                     Item.Template = FieldRowFile("range");
-                    Item.Fraction = IdleDragFraction;
+                    Item.Endless = true;
+                    Item.Fraction = Dragged;
                 } else if (Field.Kind == core::FieldKind::Enum && !std::ranges::contains(Item.Options, Item.Value)) {
                     Item.Selected = static_cast<u32>(Item.Options.size());
                     Item.Options.push_back(Item.Value);
@@ -264,7 +271,7 @@ void ParticlePanel::AddSectionRows(
                     Shown.Template = FieldRowFile("spread");
                     Shown.Label = Field.JsonKey;
                     Shown.Tip = std::format("{} (random between the two)", Field.Description);
-                    Shown.Fraction = IdleDragFraction;
+                    Shown.Fraction = FindDragFraction(Source);
                     Rows.Items.push_back(std::move(Shown));
                     Rows.Sources.push_back(std::move(Source));
                     break;
@@ -414,8 +421,9 @@ std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui:
     const Json Shown = ReadShown(Row);
     if (Action.Action == "editor.field_slider"_id && (Shape == ParticleValueShape::Range || DragScales(Field))) {
         if (!Drag.has_value()) {
-            Drag = ScaleDrag{.StartFraction = Action.Input, .Start = Shown};
+            Drag = ScaleDrag{.Row = Row, .StartFraction = Action.Input, .Start = Shown};
         }
+        Drag->Fraction = Action.Input;
         const auto Scale = [&](const Json& Start) {
             return ScaleNumber(Field, Start, Action.Input - Drag->StartFraction);
         };

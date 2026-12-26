@@ -291,7 +291,7 @@ struct UiPointer {
     std::optional<core::Vec2> LastPixels;
     bool Moved = false;
     core::Vec2 MovedPixels{0.0f, 0.0f};
-    // Where the held slider's thumb was taken, from its middle.
+    // Where the held slider's thumb was taken, from its middle; for an endless slider, where it was pressed.
     f32 ThumbOffsetPixels = 0.0f;
 };
 

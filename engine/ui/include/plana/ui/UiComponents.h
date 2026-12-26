@@ -398,6 +398,8 @@ struct SliderComponent {
     f32 Max = 1.0f;
     f32 Step = 0.0f;
     f32 Value = 0.0f;
+    // A drag goes on past both ends, so its numbers may lie outside Min and Max.
+    bool Endless = false;
     core::StringId Style;
 
     [[nodiscard]] f32 Clamp(f32 Asked) const noexcept;

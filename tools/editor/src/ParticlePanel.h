@@ -87,11 +87,14 @@ private:
         std::vector<std::string> Renderers;
     };
     struct ScaleDrag {
+        FieldRowSource Row;
         f32 StartFraction = 0.0f;
+        f32 Fraction = 0.0f;
         core::Json Start;
     };
 
     [[nodiscard]] static Section ReadSection(const core::Json& Schema, const std::vector<std::string>& Textures);
+    [[nodiscard]] f32 FindDragFraction(const FieldRowSource& Row) const;
     void AddSectionRows(
         const std::string& Name,
         const ParticleValuePlace& Place,

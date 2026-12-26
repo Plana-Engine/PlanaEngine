@@ -382,6 +382,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field("ApertureFStop", &DepthOfFieldComponent::ApertureFStop)
             .Describe("Lens aperture f-number (smaller = shallower depth of field)")
             .Range(0.5, 64.0)
+            .SliderRange(0.5, 22.0)
             .Step(0.1)
             .Field("SensorHeightMm", &DepthOfFieldComponent::SensorHeightMm)
             .Describe("Sensor height in millimeters (24 = full frame)")

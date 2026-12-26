@@ -1,5 +1,6 @@
 // What a person types into the Editor: numbers, paths, searches and keys, without a window.
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
@@ -72,6 +73,38 @@ TEST_CASE("A field says why it does not take what was typed", "[editor][fields]"
     const core::FieldDescriptor Place{.JsonKey = "place", .CppName = "Place", .Kind = core::FieldKind::Vector3};
     const editor::FieldRowSource Row{.Field = &Place, .Current = core::Json::MakeArray({1.0, 2.0, 3.0})};
     CHECK(editor::CheckTypedValue(Row, Type("up", "editor.field_y"_id)).Key == "editor.value.not_a_number");
+}
+
+TEST_CASE("Up and Down in a number's field change it by one step", "[editor][fields]") {
+    const core::FieldDescriptor Real{.Kind = core::FieldKind::Float32};
+    const core::FieldDescriptor Whole{.Kind = core::FieldKind::UInt32};
+    const auto Press = [](const core::FieldDescriptor& Field, std::string Text, f32 Key) {
+        const editor::FieldRowSource Row{.Field = &Field, .Current = core::Json(1.0)};
+        return editor::ReadFieldEdit(Row, {.Action = "editor.field_text"_id, .Input = Key, .Text = std::move(Text)});
+    };
+    CHECK(test::ValueOf(Press(Real, "1.5", ui::TextInputAbove)).AsF64().value_or(0.0) == Catch::Approx(1.6));
+    CHECK(test::ValueOf(Press(Real, "0", ui::TextInputBelow)).AsF64().value_or(0.0) == Catch::Approx(-0.1));
+    CHECK(Press(Whole, "3", ui::TextInputAbove) == core::Json(4u));
+}
+
+TEST_CASE("Dragging a number's label changes it from where the drag began", "[editor][fields]") {
+    const core::FieldDescriptor Position{.Kind = core::FieldKind::Vector3};
+    const core::Json Start = core::Json::MakeArray({1.0, 0.0, -5.0});
+    const auto Drag = [&](core::StringId Axis, f32 To) {
+        return editor::ReadNumberDrag(Position, Start, {.Action = Axis, .Input = To});
+    };
+    CHECK(Drag("editor.field_drag_x"_id, 0.5f) == Start);
+    CHECK(Drag("editor.field_drag_x"_id, 1.0f) == core::Json::MakeArray({2.0, 0.0, -5.0}));
+    CHECK(Drag("editor.field_drag_y"_id, -0.5f) == core::Json::MakeArray({1.0, -2.0, -5.0}));
+    CHECK(Drag("editor.field_drag_z"_id, 1.5f) == core::Json::MakeArray({1.0, 0.0, 5.0}));
+
+    core::FieldDescriptor Limited{.Kind = core::FieldKind::Float32};
+    Limited.Minimum = 0.0;
+    Limited.Maximum = 2.0;
+    CHECK(
+        editor::ReadNumberDrag(Limited, core::Json(1.0), {.Action = "editor.field_drag"_id, .Input = 9.0f}) ==
+        core::Json(2.0)
+    );
 }
 
 TEST_CASE("Large round numbers show without an exponent", "[editor][fields]") {

@@ -233,6 +233,10 @@
             {
               "from": "item.fraction",
               "to": "Slider.value"
+            },
+            {
+              "from": "item.endless",
+              "to": "Slider.endless"
             }
           ]
         }

@@ -721,6 +721,9 @@ f32 SliderComponent::Clamp(f32 Asked) const noexcept {
     if (!(Max > Min) || !std::isfinite(Asked)) {
         return Min;
     }
+    if (Endless) {
+        return Asked;
+    }
     f32 Clamped = std::clamp(Asked, Min, Max);
     if (Step > 0.0f) {
         Clamped = std::min(Min + (std::round((Clamped - Min) / Step) * Step), Max);
@@ -745,6 +748,10 @@ const core::TypeDescriptor& SliderComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("Value", &SliderComponent::Value)
             .Describe("Bind it to the game's value")
+            .Field("Endless", &SliderComponent::Endless)
+            .Describe(
+                "A drag goes on past both ends: bind Value to the middle and use how far the action's number is from it"
+            )
             .Field("Style", &SliderComponent::Style)
             .Describe("A slider style name")
             .Build();

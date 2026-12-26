@@ -94,6 +94,9 @@ struct EditorSession::ImplState {
     void ShowNotice(const ValueNotice& Notice);
     bool PointerDown = false;
     bool PointerDragging = false;
+    // What the dragged number was on each entity the drag edits.
+    std::map<core::Uuid, core::Json> DragStarts;
+    [[nodiscard]] std::optional<core::Json> ReadDrag(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
     // Undo in the middle of a drag takes the drag back; the pointer then does nothing until it is released.
     bool PointerDragCancelled = false;
     // The gizmo over the selected entity, and what it moves in while snapping.

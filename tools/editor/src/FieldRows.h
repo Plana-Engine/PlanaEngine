@@ -50,6 +50,8 @@ struct EditorFieldItem {
     bool IsOptional = false;
     bool IsSet = false;
     f32 Fraction = 0.0f;
+    // No limits: the slider scales the number by how far it is dragged from its middle.
+    bool Endless = false;
     // The name of the drawing that shows a color or keys; a click on it opens the value editor.
     std::string Drawing;
     std::vector<std::string> Options;
@@ -185,22 +187,13 @@ private:
 
 // The actions of the row files.
 inline constexpr std::array FieldRowActions = {
-    "editor.field_header"_id,
-    "editor.field_text"_id,
-    "editor.field_bool"_id,
-    "editor.field_set"_id,
-    "editor.field_slider"_id,
-    "editor.field_x"_id,
-    "editor.field_y"_id,
-    "editor.field_z"_id,
-    "editor.field_w"_id,
-    "editor.field_enum"_id,
-    "editor.field_button"_id,
-    "editor.field_remove"_id,
-    "editor.field_open"_id,
-    "editor.field_key_add"_id,
-    "editor.field_pick"_id,
-    "editor.field_pick_in_viewport"_id,
+    "editor.field_header"_id,  "editor.field_text"_id,   "editor.field_bool"_id,
+    "editor.field_set"_id,     "editor.field_slider"_id, "editor.field_drag"_id,
+    "editor.field_drag_x"_id,  "editor.field_drag_y"_id, "editor.field_drag_z"_id,
+    "editor.field_drag_w"_id,  "editor.field_x"_id,      "editor.field_y"_id,
+    "editor.field_z"_id,       "editor.field_w"_id,      "editor.field_enum"_id,
+    "editor.field_button"_id,  "editor.field_remove"_id, "editor.field_open"_id,
+    "editor.field_key_add"_id, "editor.field_pick"_id,   "editor.field_pick_in_viewport"_id,
 };
 
 struct FieldRows {
@@ -286,6 +279,16 @@ struct NameAndUnit {
 
 // The box of one number of a vector.
 [[nodiscard]] bool IsAxisAction(core::StringId Action) noexcept;
+
+// A number's name, or the bar before one number of a vector, dragged sideways.
+[[nodiscard]] bool IsNumberDrag(core::StringId Action) noexcept;
+
+// The field's value after a drag that began at Start; nothing for a field that is no number.
+[[nodiscard]] std::optional<core::Json> ReadNumberDrag(
+    const core::FieldDescriptor& Field,
+    const core::Json& Start,
+    const ui::UiRequestedAction& Action
+);
 // After with null for every number it shares with Before, which entity_patch reads as "as it is".
 [[nodiscard]] core::Json KeepOtherNumbers(const core::Json& Before, core::Json After);
 // Why a typed value was not taken as it stands; Low, High and Names are the {low}, {high} and {names} of the text

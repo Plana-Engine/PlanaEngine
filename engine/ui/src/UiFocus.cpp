@@ -623,6 +623,9 @@ f32 SliderValueAt(FocusWorld& World, world::EntityId Entity, const SliderCompone
     return Slider.Min + (Fraction * (Slider.Max - Slider.Min));
 }
 
+// How far the pointer goes for the whole of an endless slider, however wide that is drawn.
+constexpr f32 EndlessTravelUnits = 200.0f;
+
 // Taken by its thumb, a slider moves only with the pointer; elsewhere the thumb jumps to it.
 f32 FindThumbOffset(FocusWorld& World, world::EntityId Entity, const SliderComponent& Slider, f32 PointerX) {
     const UiSliderStyle* Style = World.GetResource<UiStyles>().FindSlider(Slider.Style);
@@ -824,7 +827,8 @@ void FollowSplitterDrag(FocusWorld& World, world::EntityId Splitter, core::Vec2 
 
 void StartHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, UiInputUse& Use) {
     if (const auto* Slider = World.TryGet<SliderComponent>(Held); Slider != nullptr) {
-        World.GetResource<UiPointer>().ThumbOffsetPixels = FindThumbOffset(World, Held, *Slider, Input.PointerPixels.x);
+        World.GetResource<UiPointer>().ThumbOffsetPixels =
+            Slider->Endless ? Input.PointerPixels.x : FindThumbOffset(World, Held, *Slider, Input.PointerPixels.x);
         PlayClick(World, Held, Use);
     }
     if (World.Has<SplitterComponent>(Held)) {
@@ -839,7 +843,14 @@ void StartHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, Ui
 void FollowHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, UiInputUse& Use) {
     if (const auto* Slider = World.TryGet<SliderComponent>(Held); Slider != nullptr) {
         const f32 ThumbX = Input.PointerPixels.x - World.GetResource<UiPointer>().ThumbOffsetPixels;
-        SetSliderValue(World, Held, SliderValueAt(World, Held, *Slider, ThumbX), Use);
+        const f32 Middle = 0.5f * (Slider->Min + Slider->Max);
+        const f32 PerPixel = (Slider->Max - Slider->Min) / (EndlessTravelUnits * PixelsPerUnit(World));
+        SetSliderValue(
+            World,
+            Held,
+            Slider->Endless ? Middle + (ThumbX * PerPixel) : SliderValueAt(World, Held, *Slider, ThumbX),
+            Use
+        );
     }
     if (World.Has<SplitterComponent>(Held) && World.Has<SplitterRuntimeComponent>(Held)) {
         FollowSplitterDrag(World, Held, Input.PointerPixels);
