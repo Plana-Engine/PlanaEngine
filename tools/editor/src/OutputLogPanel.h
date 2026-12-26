@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -7,6 +8,7 @@
 #include "PanelRows.h"
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -34,11 +36,15 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.output_log_clear"_id,
+        "editor.output_log_pick"_id,
+        "editor.output_log_problems"_id,
+    };
 
     // Rewrites the page's rows when there are new lines.
     void Update();
-    // editor.output_log_clear, editor.output_log_pick and editor.output_log_problems; false for any other action.
-    [[nodiscard]] bool RunAction(const ui::UiRequestedAction& Action);
+    void RunAction(const ui::UiRequestedAction& Action);
 
 private:
     void ShowDetail(std::string Text);

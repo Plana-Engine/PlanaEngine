@@ -35,20 +35,10 @@ const core::TypeDescriptor& EditorValueResource::DescribeType() {
 }
 
 ShellPanel ValueEditor::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.value_close"_id,
-        "editor.value_remove_key"_id,
-        "editor.value_restore"_id,
-        "editor.value_life"_id,
-        "editor.value_number"_id,
-        "editor.value_hex"_id,
-        "editor.value_brightness"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/value_editor.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorValueResource>,
-        .Actions = Actions,
     };
 }
 

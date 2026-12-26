@@ -123,19 +123,10 @@ std::string_view PickKindIcon(const world::World& WorldRef, world::EntityId Enti
 }  // namespace
 
 ShellPanel OutlinerPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.attach_entity"_id,
-        "editor.deselect"_id,
-        "editor.select_entity"_id,
-        "editor.toggle_children"_id,
-        "editor.toggle_visibility"_id,
-        "editor.outliner_search"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/outliner.ui.json",
         .Parent = "outliner",
         .RegisterResource = &RegisterPanelResource<EditorOutlinerResource>,
-        .Actions = Actions,
     };
 }
 
@@ -355,15 +346,12 @@ void OutlinerPanel::ToggleVisibility(const EditorEntityItem& Row) {
     }
 }
 
-bool OutlinerPanel::RunAction(const ui::UiRequestedAction& Action) {
+void OutlinerPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.outliner_search"_id) {
         Search = Action.Text;
     } else if (Action.Action == "editor.toggle_children"_id) {
         ToggleChildren(Action);
-    } else {
-        return false;
     }
-    return true;
 }
 
 }  // namespace plana::editor
