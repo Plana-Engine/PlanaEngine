@@ -490,48 +490,24 @@ core::Result<MaterialAssetData> ReadCookedMaterial(
     }
 
     ContainerChunkReader Reader(*Container);
-    const std::span<const u8> HdrBytes = Reader.RequiredBytes(ChunkMaterialHeader);
+    MaterialAssetData Material{
+        .LogicalPath = std::string(LogicalKey),
+        .ContentHash = Container->ContentHash(),
+        .Description = Reader.Header<MaterialBinaryDescription>(ChunkMaterialHeader),
+    };
     const std::span<const u8> MetaBytes = Reader.OptionalBytes(ChunkJsonMetadata);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
     }
 
-    MaterialAssetData Material{};
-    if (!DecodeMaterialBinaryDescription(HdrBytes, Material.Description)) {
-        return Malformed(std::format("a material header of {} bytes", HdrBytes.size()));
-    }
-    Material.LogicalPath = std::string(LogicalKey);
-    Material.ContentHash = Container->ContentHash();
-
-    const auto HashToStringIfValid = [](const std::array<u64, 2>& RawHash) -> std::string {
-        const core::Uuid Id{RawHash[0], RawHash[1]};
-        return Id.IsValid() ? Id.ToString() : std::string{};
-    };
-
-    Material.AlbedoTexturePath = HashToStringIfValid(Material.Description.AlbedoTextureHash);
-    Material.NormalTexturePath = HashToStringIfValid(Material.Description.NormalTextureHash);
-    Material.OrmTexturePath = HashToStringIfValid(Material.Description.OrmTextureHash);
-    Material.EmissiveTexturePath = HashToStringIfValid(Material.Description.EmissiveTextureHash);
-    Material.CustomTexturePath = HashToStringIfValid(Material.Description.CustomTextureHash);
-    Material.RampTexturePath = HashToStringIfValid(Material.Description.RampTextureHash);
-    Material.FaceSdfTexturePath = HashToStringIfValid(Material.Description.FaceSdfTextureHash);
-    Material.MatCapTexturePath = HashToStringIfValid(Material.Description.MatCapTextureHash);
-    Material.DetailNormalTexturePath = HashToStringIfValid(Material.Description.DetailNormalTextureHash);
-    Material.ToonControlTexturePath = HashToStringIfValid(Material.Description.ToonControlTextureHash);
-
     if (!MetaBytes.empty()) {
         const auto ReadFields = [&Material](core::JsonObjectReader& Meta) {
             Meta.Read("source_name", Material.SourceName);
-            Meta.Read("albedo_path", Material.AlbedoTexturePath);
-            Meta.Read("normal_path", Material.NormalTexturePath);
-            Meta.Read("orm_path", Material.OrmTexturePath);
-            Meta.Read("emissive_path", Material.EmissiveTexturePath);
-            Meta.Read("custom_path", Material.CustomTexturePath);
-            Meta.Read("ramp_path", Material.RampTexturePath);
-            Meta.Read("face_sdf_path", Material.FaceSdfTexturePath);
-            Meta.Read("matcap_path", Material.MatCapTexturePath);
-            Meta.Read("detail_normal_path", Material.DetailNormalTexturePath);
-            Meta.Read("toon_control_path", Material.ToonControlTexturePath);
+            Meta.ReadObject("textures", [&Material](core::JsonObjectReader& Textures) {
+                for (const MaterialTextureSlot Slot : core::EnumValues<MaterialTextureSlot>) {
+                    Textures.Read(GetMaterialTextureSlotName(Slot), Material.TexturePaths[Slot]);
+                }
+            });
             Meta.Read("custom_shader_path", Material.CustomShaderPath);
         };
         if (core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {

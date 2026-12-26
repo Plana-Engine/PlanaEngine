@@ -10,7 +10,6 @@
 #include <latch>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,6 +19,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestRecordedWarnings.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
@@ -236,69 +236,6 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK_FALSE(plana::asset::IsMaterialRuleField("match"));
 }
 
-TEST_CASE("Material header chunks from older, shorter layouts still decode", "[asset]") {
-    using plana::asset::MaterialBinaryDescription;
-    using plana::asset::MaterialBinaryDescriptionFirstLayoutBytes;
-
-    MaterialBinaryDescription Cooked{};
-    Cooked.BaseColorFactor = {0.25f, 0.5f, 0.75f, 1.0f};
-    Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
-    Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
-    Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
-    Cooked.ToonControlTextureHash = {0x9ABCu, 0xDEF0u};
-    Cooked.Ior = 1.33f;
-    Cooked.ClearcoatFactor = 0.8f;
-    std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDescription));
-    std::memcpy(Bytes.data(), &Cooked, sizeof(MaterialBinaryDescription));
-
-    SECTION("the current layout round-trips") {
-        MaterialBinaryDescription Decoded{};
-        REQUIRE(plana::asset::DecodeMaterialBinaryDescription(Bytes, Decoded));
-        CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
-        CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
-        CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
-        CHECK(Decoded.ToonControlTextureHash == Cooked.ToonControlTextureHash);
-        CHECK(Decoded.Ior == Cooked.Ior);
-        CHECK(Decoded.ClearcoatFactor == Cooked.ClearcoatFactor);
-    }
-
-    SECTION("the first cooked layout decodes with later fields at their defaults") {
-        MaterialBinaryDescription Decoded{};
-        Decoded.BaseColorFactor = {9.0f, 9.0f, 9.0f, 9.0f};
-        REQUIRE(
-            plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes),
-                Decoded
-            )
-        );
-        CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
-        CHECK(Decoded.ShadingModel == plana::asset::ShadingModelId::Toon);
-        CHECK(Decoded.PartRole == plana::asset::MaterialPartRole::Hair);
-        CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
-        const MaterialBinaryDescription Defaults{};
-        CHECK(Decoded.Ior == Defaults.Ior);
-        CHECK(Decoded.SpecularFactor == Defaults.SpecularFactor);
-        CHECK(Decoded.SpecularColorFactor == Defaults.SpecularColorFactor);
-        CHECK(Decoded.ClearcoatFactor == Defaults.ClearcoatFactor);
-        CHECK(Decoded.ClearcoatRoughnessFactor == Defaults.ClearcoatRoughnessFactor);
-        CHECK(Decoded.DetailNormalTextureHash == Defaults.DetailNormalTextureHash);
-        CHECK(Decoded.DetailUvScale == Defaults.DetailUvScale);
-        CHECK(Decoded.ToonControlTextureHash == Defaults.ToonControlTextureHash);
-    }
-
-    SECTION("too short or larger than this build's layout is rejected") {
-        MaterialBinaryDescription Decoded{};
-        CHECK_FALSE(
-            plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes - 8u),
-                Decoded
-            )
-        );
-        Bytes.resize(sizeof(MaterialBinaryDescription) + 8u, 0u);
-        CHECK_FALSE(plana::asset::DecodeMaterialBinaryDescription(Bytes, Decoded));
-    }
-}
-
 TEST_CASE("Asset binary format preserves extension headers and Content-Addressed round-trip", "[asset]") {
     using namespace plana::asset;
 
@@ -390,40 +327,6 @@ TEST_CASE("Asset containers say why they cannot be written or read", "[asset]") 
 
 namespace {
 
-// The warnings of the Asset log category while it lives; job threads log too, hence the lock.
-class AssetWarnings final {
-public:
-    AssetWarnings() {
-        SinkId = plana::core::Logger::AddSink([this](const plana::core::LogRecord& Record) {
-            if (Record.Category == plana::core::LogCategory::Asset && Record.Level == plana::core::LogLevel::Warn) {
-                const std::scoped_lock Lock(Mutex);
-                Lines.emplace_back(Record.Message);
-            }
-        });
-    }
-    ~AssetWarnings() {
-        plana::core::Logger::RemoveSink(SinkId);
-    }
-    AssetWarnings(const AssetWarnings&) = delete;
-    AssetWarnings& operator=(const AssetWarnings&) = delete;
-
-    [[nodiscard]] bool Logged(std::string_view Key, std::string_view Reason) {
-        const std::scoped_lock Lock(Mutex);
-        return std::ranges::any_of(Lines, [&](const std::string& Line) {
-            return Line.find(Key) != std::string::npos && Line.find(Reason) != std::string::npos;
-        });
-    }
-
-private:
-    std::mutex Mutex;
-    std::vector<std::string> Lines;
-    plana::u64 SinkId = 0;
-};
-
-}  // namespace
-
-namespace {
-
 class CookedFiles {
 public:
     CookedFiles() {
@@ -483,7 +386,7 @@ TEST_CASE("A cooked file that is missing, cut off or of another kind logs why", 
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     const std::string Missing = Files.AddToManifest("missing");
     const MeshLease MissingLease = Assets.LoadMeshSync(Missing);
     CHECK_FALSE(Assets.GetMesh(MissingLease.Get()));
@@ -511,7 +414,7 @@ TEST_CASE("A broken cooked mesh logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     MeshHeaderBinaryDescription MeshHdr{};
     MeshHdr.TotalVertexCount = 3u;
     MeshHdr.TotalIndexCount = 3u;
@@ -583,7 +486,7 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     TextureHeaderBinaryDescription TextureHdr{};
     TextureHdr.Width = 2u;
     TextureHdr.Height = 2u;
@@ -609,7 +512,7 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     const std::string MaterialKey = Files.Write("short_material", AssetKind::Material, MaterialChunks);
     const MaterialLease ShortMaterialLease = Assets.LoadMaterialSync(MaterialKey);
     CHECK_FALSE(Assets.GetMaterial(ShortMaterialLease.Get()));
-    CHECK(Warnings.Logged(MaterialKey, "a material header of 8 bytes"));
+    CHECK(Warnings.Logged(MaterialKey, "chunk 'MTHD' is shorter than its header"));
 }
 
 TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
@@ -617,7 +520,7 @@ TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
     SkeletonJointBinaryDescription Joint{};
     const auto WriteSkeleton = [&](const std::string& Name) {
@@ -663,7 +566,7 @@ TEST_CASE("A broken cooked animation logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    AssetWarnings Warnings;
+    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
     AnimationHeaderBinaryDescription AnimationHdr{
         .DurationSec = 1.0f,
         .ChannelCount = 1u,

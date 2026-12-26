@@ -37,7 +37,8 @@ using CameraRigWorld = world::SystemWorld<
         world::TransformComponent,
         world::ProjectionComponent,
         ThirdPersonCameraRuntimeComponent,
-        FirstPersonCameraRuntimeComponent>,
+        FirstPersonCameraRuntimeComponent,
+        world::FollowLagRuntimeComponent>,
     world::Sends<>,
     world::Takes<CameraAimRequest>>;
 
@@ -122,8 +123,14 @@ void StepThirdPersonCamera(
     const world::EntityId PivotEntity = FindOrbitPivot(World, Rig);
     const std::array Ignored{Followed, PivotEntity};
     const auto& Physics = World.GetResource<physics::PhysicsWorld>();
-    const core::WorldPosition64 Center =
+    core::WorldPosition64 Center =
         World.Get<world::TransformComponent>(PivotEntity).Position.Translated(Rig.PivotOffsetM);
+    if (const auto* Lag = std::as_const(World).TryGet<world::FollowLagRuntimeComponent>(Camera)) {
+        world::FollowLagRuntimeComponent Free = *Lag;
+        Free.BehindM *= FreeFraction(Physics, Rig, Center, Free.BehindM, Ignored);
+        Center = Center.Translated(Free.BehindM);
+        World.Set(Camera, Free);
+    }
     const f32 Recovered =
         core::SmoothingBlend(Rig.CollisionRecoverRatePerSec, World.GetResource<world::FixedTime>().DeltaSec);
     // In at once, so the camera never enters a wall; back out smoothly.
@@ -177,7 +184,9 @@ void StepFixedAngleCamera(
     if (!Rig.Enabled || Body == nullptr) {
         return;
     }
-    const core::WorldPosition64 Pivot = Body->Position.Translated(Rig.PivotOffsetM);
+    const auto* Lag = std::as_const(World).TryGet<world::FollowLagRuntimeComponent>(Camera);
+    const core::WorldPosition64 Pivot = Body->Position.Translated(Rig.PivotOffsetM)
+                                            .Translated(Lag != nullptr ? Lag->BehindM : core::Vec3{0.0f, 0.0f, 0.0f});
     Transform.Rotation = RigLook{.YawDeg = Rig.YawDeg, .PitchDeg = Rig.PitchDeg}.Rotation();
     Transform.Position = Pivot.Translated(-Transform.GetForward() * Rig.DistanceM);
     PlaceCamera(World, Camera, Rig, Transform);

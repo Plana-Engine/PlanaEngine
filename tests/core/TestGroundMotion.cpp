@@ -75,6 +75,18 @@ TEST_CASE("Without turn friction the acceleration alone bends the velocity", "[c
     CHECK(Next.y == Catch::Approx(1.5f - StepMps * std::numbers::sqrt2_v<f32> * 0.5f));
 }
 
+TEST_CASE("A time to full speed takes as long to walk as to run", "[core][character]") {
+    core::GroundMoveLimits Limits = WalkerLimits();
+    Limits.FullSpeedSec = 0.5f;
+    for (const f32 SpeedMps : {1.25f, 3.2f}) {
+        core::Vec2 Velocity{0.0f, 0.0f};
+        for (i32 Tick = 0; Tick < 15; ++Tick) {
+            Velocity = core::StepGroundVelocity(Velocity, Ahead * SpeedMps, Ahead, true, Limits, TickSec);
+        }
+        CHECK(glm::length(Velocity) == Catch::Approx(SpeedMps * 0.5f));
+    }
+}
+
 TEST_CASE("Facing eases toward the target, never faster than the turn rate", "[core][character]") {
     constexpr f32 RateRadPerSec = std::numbers::pi_v<f32>;
     const f32 MaxStepRad = RateRadPerSec * TickSec;

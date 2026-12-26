@@ -63,22 +63,22 @@ namespace {
     return Inputs;
 }
 
-[[nodiscard]] std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> CaptureWallBlocks(
+[[nodiscard]] std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> CaptureCrates(
     plana::world::World& World
 ) {
-    std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> Blocks;
+    std::vector<std::pair<plana::world::EntityId, plana::core::WorldPosition64>> Crates;
     World.Each<plana::world::NameComponent, plana::world::TransformComponent>(
-        [&Blocks](
+        [&Crates](
             plana::world::EntityId Entity,
             const plana::world::NameComponent& Name,
             const plana::world::TransformComponent& Transform
         ) {
-            if (Name.Name.starts_with("WallBlock")) {
-                Blocks.emplace_back(Entity, Transform.Position);
+            if (Name.Name.starts_with("Crate")) {
+                Crates.emplace_back(Entity, Transform.Position);
             }
         }
     );
-    return Blocks;
+    return Crates;
 }
 
 class SampleSession {
@@ -158,10 +158,7 @@ private:
 
 }  // namespace
 
-TEST_CASE(
-    "First Person Sample: an agent fires a ball that knocks the block wall",
-    "[first_person_sample][game_project]"
-) {
+TEST_CASE("First Person Sample: an agent fires a ball that knocks the crates", "[first_person_sample][game_project]") {
     using namespace plana;
     SampleSession Session;
     REQUIRE(Session.Initialized);
@@ -177,8 +174,8 @@ TEST_CASE(
     CHECK(StartState["projectiles"].IsEmpty());
 
     REQUIRE(Session.Call("sim_step", {{"frames", 60}}).Contains("result"));
-    const auto WallBefore = CaptureWallBlocks(World);
-    REQUIRE(WallBefore.size() == 24u);
+    const auto CratesBefore = CaptureCrates(World);
+    REQUIRE(CratesBefore.size() == 3u);
 
     const core::Json Shot = Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}});
     REQUIRE(Shot.Contains("result"));
@@ -202,10 +199,10 @@ TEST_CASE(
     const core::Json FlightState = Session.GameState();
     INFO("game state after the flight: " << core::ToCompactJsonText(FlightState));
     REQUIRE(FlightState["projectiles"].Size() == 1u);
-    CHECK(FlightState["projectiles"][0]["first_hit"].AsString()->starts_with("WallBlock"));
+    CHECK(FlightState["projectiles"][0]["first_hit"].AsString()->starts_with("Crate"));
 
     f64 LargestMoveM = 0.0;
-    for (const auto& [Entity, Before] : WallBefore) {
+    for (const auto& [Entity, Before] : CratesBefore) {
         const auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         REQUIRE(Transform != nullptr);
         LargestMoveM = std::max(LargestMoveM, std::sqrt(Transform->Position.DistanceSquaredTo(Before)));
