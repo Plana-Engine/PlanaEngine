@@ -139,6 +139,8 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("Local move input")
             .Field("AskedSpeedMps", &LocomotionInputRuntimeComponent::AskedSpeedMps)
             .Describe("Speed that the move input asks for")
+            .Field("LocalFacingYawRad", &LocomotionInputRuntimeComponent::LocalFacingYawRad)
+            .Describe("Turn left to the asked facing; empty when the mover faces its move")
             .Field("Crouching", &LocomotionInputRuntimeComponent::Crouching)
             .Describe("The mover crouches")
             .Build();

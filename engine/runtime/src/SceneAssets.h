@@ -44,7 +44,8 @@ private:
         asset::TextureLease,
         asset::MaterialLease,
         asset::SkeletonLease,
-        asset::AnimationLease>;
+        asset::AnimationLease,
+        asset::TerrainLease>;
 
     void Add(std::string_view Path);
     void AddModel(const asset::CookedModelEntry& Model);

@@ -673,6 +673,22 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
+TEST_CASE(
+    "A state screen needs a registered state, a file, and is the only one of its state",
+    "[gameplay][guardrails]"
+) {
+    world::World TargetWorld;
+    const core::UiScreenPath Screen("game://ui/title.ui.json");
+    CHECK(
+        test::FailureMessage(gameplay::SetStateScreen(TargetWorld, "Title"_id, Screen)).contains("RegisterGameState")
+    );
+    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Playing"_id, "Title"_id}, "Playing"_id));
+    CHECK(test::FailureMessage(gameplay::SetStateScreen(TargetWorld, "Titel"_id, Screen)).contains("'Titel'"));
+    CHECK_FALSE(gameplay::SetStateScreen(TargetWorld, "Title"_id, {}));
+    REQUIRE(gameplay::SetStateScreen(TargetWorld, "Title"_id, Screen));
+    CHECK(test::FailureMessage(gameplay::SetStateScreen(TargetWorld, "Title"_id, Screen)).contains("already"));
+}
+
 TEST_CASE("Pause states need a game state and names of their own", "[gameplay][guardrails]") {
     world::World TargetWorld;
     CHECK(

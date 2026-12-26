@@ -1,10 +1,9 @@
 #pragma once
 
-// Hud: what the player sees on screen. Each game state has one screen (ScreenOf), opened when the game enters the
-// state and closed when it leaves it: the title, the HUD while playing, and the caught and escaped screens. The game
-// never touches UI entities: horror_sample.update_hud writes HorrorHudResource each tick, and the screens' bindings
-// (content/ui/*.ui.json) copy its fields. Every string players read is a string-table key
-// (content/localization/ko.json).
+// Hud: what the player sees on screen. Each game state has one screen, which the engine opens and closes with the
+// state: the title, the HUD while playing, and the caught and escaped screens. The game never touches UI entities:
+// horror_sample.update_hud writes HorrorHudResource each tick, and the screens' bindings (content/ui/*.ui.json) copy
+// its fields. Every string players read is a string-table key (content/localization/ko.json).
 //   prompt   the selected option's prompt (or disabled reason) from InteractorRuntimeComponent, over the object
 //            (UiWorldAnchor)
 //   memo     what a memo says (MemoTextKey), while the player keeps looking at a memo they read
@@ -14,7 +13,6 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
@@ -46,13 +44,10 @@ struct HorrorHudResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The screen of State ("game://ui/hud.ui.json" for Playing).
-[[nodiscard]] core::UiScreenPath ScreenOf(HorrorState State);
 // The string-table key of the name of Key: "item.<Key>".
 [[nodiscard]] std::string KeyTextKey(core::StringId Key);
 
-// Registers HorrorHudResource, horror_sample.update_hud (Gameplay, while Playing) and, for each state,
-// horror_sample.open_<state>_screen (OnEnter) and horror_sample.close_<state>_screen (OnExit).
+// Registers HorrorHudResource, the screen of each state and horror_sample.update_hud (Gameplay, while Playing).
 void RegisterHudComponents(gameplay::GameComponentRegistrar& Components);
 void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems);
 

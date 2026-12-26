@@ -10,6 +10,7 @@
     "CharacterController": {
       "air_control_acceleration_mps2": 2.0,
       "face_before_accelerating": true,
+      "facing_response_scale": 2.0,
       "gravity_scale": 1.4,
       "ground_acceleration_mps2": 2.5,
       "ground_deceleration_mps2": 3.0,

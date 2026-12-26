@@ -99,7 +99,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"CullFilterWithoutLightSources", interop::CullFilterWithoutLightSources},
         {"CullFilterDepthOnlyCasters", interop::CullFilterDepthOnlyCasters},
         {"CullFilterShadedCasters", interop::CullFilterShadedCasters},
-        {"CullFilterWithGlass", interop::CullFilterWithGlass},
+        {"CullFilterStopsRain", interop::CullFilterStopsRain},
         {"MainViewDoubleSidedBit", interop::MainViewDoubleSidedBit},
         {"MainViewToonBit", interop::MainViewToonBit},
         {"ToonFlagDisableOutline", plana::asset::MaterialToonFlags::DisableOutline},

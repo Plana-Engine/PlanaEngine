@@ -278,6 +278,9 @@ struct EnvironmentComponent {
     f32 SkyLuminanceNits = 28000.0f;
     core::TexturePath SkyTexturePath;
     core::Degrees SkyYawDeg{0.0f};
+    f32 WindSpeedMps = 3.0f;
+    core::Degrees WindYawDeg{0.0f};
+    f32 WindGustStrength = 0.6f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

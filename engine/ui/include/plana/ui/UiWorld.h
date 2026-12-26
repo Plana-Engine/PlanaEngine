@@ -349,8 +349,9 @@ public:
     [[nodiscard]] core::Result<void> CloseScreen(std::string_view Path);
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
     [[nodiscard]] core::Result<void> ReloadScreen(std::string_view Path, const core::Json& Screen);
-    // Reads it as OpenScreen would and opens nothing.
+    // Reads it as OpenScreen would, also compares its texts with the default language, and opens nothing.
     [[nodiscard]] core::Result<void> CheckScreen(std::string_view Path, const core::Json& Screen) const;
+    [[nodiscard]] core::Result<void> CheckStringTable(std::string_view Path, const core::Json& Table) const;
     void ClearScreens();
     [[nodiscard]] std::vector<std::string> GetOpenScreens() const;
     [[nodiscard]] bool IsScreenOpen(std::string_view Path) const;

@@ -582,6 +582,11 @@ struct UiLayerDraws {
     u32 IndexCount = 0;
 };
 
+struct WindState {
+    core::Vec2 TravelM{0.0f, 0.0f};
+    f32 TimeSec = 0.0f;
+};
+
 struct CameraHistoryState {
     core::WorldPosition64 PreviousCameraOrigin{0.0, 1.6, 3.6};
     core::Mat4 PreviousUnjitteredViewProj{1.0f};
@@ -612,6 +617,8 @@ struct FrameState {
     core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
+    u32 MeshCopiesDrawn{0};
+    bool CopiesCastShadows{false};
     std::array<bool, interop::MainViewCount> MainViewHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};

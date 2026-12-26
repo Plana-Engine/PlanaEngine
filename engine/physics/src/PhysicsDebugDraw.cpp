@@ -130,8 +130,8 @@ void DrawShapeBounds(world::DebugDrawBuffer& OutDebug, const JPH::TransformedSha
     );
 }
 
-// A collider made from a mesh, as Jolt holds it: a convex hull by its edges, a triangle mesh (too many lines) or the
-// box that stands in for a mesh that did not load by its bounds.
+// A collider made from a mesh, as Jolt holds it: a convex hull by its edges, a triangle mesh or a terrain (too many
+// lines) or the box that stands in for a mesh that did not load by its bounds.
 void DrawMeshCollider(
     world::DebugDrawBuffer& OutDebug,
     const JoltSimulationState& Sim,
@@ -191,6 +191,7 @@ void DrawCollider(
             return;
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh:
+        case ColliderShapeKind::Terrain:
             DrawMeshCollider(OutDebug, Sim, Entity, Color);
             return;
     }
