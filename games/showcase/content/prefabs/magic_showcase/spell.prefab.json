@@ -1,0 +1,44 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "spell",
+  "entities": [
+    {
+      "name": "SpellHand",
+      "components": {
+        "Transform": {},
+        "SpellCaster": {
+          "bolt": "game://prefabs/magic_showcase/bolt.prefab.json",
+          "bolt_arc_m": 0.25,
+          "bolt_speed_mps": 30.0,
+          "cast": "game://prefabs/magic_showcase/cast.prefab.json",
+          "first_cast_sec": 1.0,
+          "hand_draw_m": 0.12,
+          "hand_lower_delay_sec": 0.55,
+          "hand_lower_sec": 0.7,
+          "hand_push_m": 0.14,
+          "hand_push_sec": 0.12,
+          "hand_raise_sec": 0.5,
+          "impact": "game://prefabs/magic_showcase/blast.prefab.json",
+          "left_hand_m": [-0.085, 1.24, -0.37],
+          "release_sec": 3.6,
+          "right_hand_m": [0.085, 1.3, -0.4],
+          "target": "SpellTarget"
+        }
+      }
+    },
+    {
+      "name": "SpellTarget",
+      "components": {
+        "ChildOf": {
+          "parent": "SpellHand"
+        },
+        "Transform": {
+          "position": [0, 3.85, -26.6],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    }
+  ]
+}

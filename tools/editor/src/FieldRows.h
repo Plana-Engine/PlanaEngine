@@ -27,6 +27,8 @@ namespace plana::editor {
 // pick row: it can be picked in the viewport), X to W a vector's parts, Fraction a ranged number's place between its
 // limits, Options and Selected an enum's names and the index of its value.
 struct EditorFieldItem {
+    // The UiList keeps the row while other rows come and go around it.
+    std::string Key;
     std::string Template;
     std::string Label;
     std::string LabelStyle = "editor_body";
@@ -154,6 +156,7 @@ struct FieldRowSource {
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
 
+    void ReadField(const core::FieldDescriptor& Shown, const void* Instance);
     // A click on the row shows or hides the rows under it.
     [[nodiscard]] bool OpensRows() const noexcept;
     [[nodiscard]] bool IsColor() const noexcept;
@@ -223,6 +226,8 @@ struct FieldRows {
     // Keeps the rows that match Search (MatchesSearch): a section or group whose name matches keeps all its rows, any
     // other keeps its matching rows and its header only if one is left. An empty Search keeps everything.
     void KeepMatching(std::string_view Search);
+    // Gives each row its key (EditorFieldItem::Key); needed once all rows are in.
+    void WriteKeys();
 
     [[nodiscard]] const FieldRowSource* Find(const ui::UiRequestedAction& Action) const;
 };
@@ -260,6 +265,10 @@ struct NameAndUnit {
     core::Json Value
 );
 
+// The box of one number of a vector.
+[[nodiscard]] bool IsAxisAction(core::StringId Action) noexcept;
+// After with null for every number it shares with Before, which entity_patch reads as "as it is".
+[[nodiscard]] core::Json KeepOtherNumbers(const core::Json& Before, core::Json After);
 // The field's new value that Action asks for, or nothing: a text field applies its text when editing ends, and text
 // that is not a value of the field's kind is ignored.
 [[nodiscard]] std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action);

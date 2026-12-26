@@ -33,9 +33,11 @@ namespace {
 
 using ContactsWorld = world::SystemWorld<
     world::Reads<
-        RiverComponent,
+        RiverRuntimeComponent,
         StillWaterComponent,
-        WaterService,
+        SeaComponent,
+        SeaRuntimeComponent,
+        SeaShoreRuntimeComponent,
         WaterSplashComponent,
         world::GlobalTransformComponent,
         physics::RigidBodyComponent,

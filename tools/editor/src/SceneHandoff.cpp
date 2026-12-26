@@ -1,11 +1,16 @@
 #include "plana/editor/SceneHandoff.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <format>
 #include <iterator>
 
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/platform/Process.h"
 
 namespace plana::editor {
 
@@ -91,6 +96,20 @@ std::vector<std::string> BuildSceneHandoffArguments(const runtime::RuntimeConfig
         Args.emplace_back("--no-validation");
     }
     return Args;
+}
+
+std::filesystem::path GetTakeOverMark(u32 Process) {
+    std::error_code Error;
+    return std::filesystem::temp_directory_path(Error) / "plana_take_over" / std::format("{}.up", Process);
+}
+
+void TakeOver(u32 Process) {
+    if (const core::Result<void> Marked = platform::WriteFileAtomic(GetTakeOverMark(Process), {}); !Marked) {
+        PLANA_LOG_WARN("The Editor before this one does not know that it can close: {}", Marked.error().Message);
+    }
+    if (!platform::WaitForProcessExit(Process, std::chrono::seconds(30))) {
+        PLANA_LOG_WARN("The Editor before this one (process {}) still runs; its agent port may be taken", Process);
+    }
 }
 
 }  // namespace plana::editor

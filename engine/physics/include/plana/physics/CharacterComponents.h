@@ -95,13 +95,12 @@ struct CharacterControllerRuntimeComponent {
     f32 HorizontalSpeedMps = 0.0f;
     bool IsGrounded = false;
     SurfaceType GroundSurface = SurfaceType::Default;
-    f32 StateTimerSec = 0.0f;
-    f32 RecoveryDurationSec = 0.85f;
 
     f32 CoyoteTimerSec = 0.0f;
     f32 JumpBufferTimerSec = 0.0f;
     f32 JumpTakeoffTimerSec = 0.0f;
     bool UsingCrouchShape = false;
+    bool IsLaunched = false;  // from a CharacterLaunchRequest until it lands
     core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};
 
     // The velocity it moves with over the ground, without what carries it.
