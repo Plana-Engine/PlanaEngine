@@ -68,6 +68,13 @@ enum class CookedFileWrite : u8 {
     const std::function<void(core::Json& Manifest)>& Change
 );
 
+// What a build system reads after a cook: the empty file Stamp, and <Stamp>.d, a Makefile rule that names the files the
+// cook read.
+[[nodiscard]] core::Result<void> WriteCookStamp(
+    const std::filesystem::path& Stamp,
+    std::span<const std::string> SourceFiles
+);
+
 struct CookedFile {
     bool SkippedUpToDate = false;
     std::string CookedRelativePath;
