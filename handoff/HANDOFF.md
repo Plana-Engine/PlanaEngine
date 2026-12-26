@@ -5,7 +5,24 @@ This folder never goes into a pull request.
 Written on the PC (RTX 5080) before it is turned off.
 All work sits in local commits that are not in main; the commit that holds this branch as a parent keeps them alive.
 
-## State of 2026-12-26 15:45 KST (newest)
+## State of 2026-12-26 17:30 KST (newest)
+
+- `claude/cascade-casters` (on main 7ffe3543, NOT built): 4be3f80b5 reads the finest sun cascade that holds a point (one function,
+  `SunCascadeShare` in PbrCommon.slang, for every reader) and leaves casters wholly inside the finer cascade out of the next one.
+  25b7d174d draws no cascades when the sun is 0. Keep the first only if it saves 0.1 ms in one of alley and crowd; it moves the
+  borders between cascades, so it needs before/after pictures and the owner's yes. After #1235 the sun test should use
+  `GetSunIntensityBelowClouds()`.
+- Counted, not timed: caster change 55 to 64 % of the cascade triangles remain. Dropped: cascade levels by texel size, finer light lists.
+- Exposure passes with a fixed exposure: at most 0.02 ms (histogram), left alone.
+- Async compute, estimate from the old night table (5.3 ms): 0.74 ms of compute could move (RayScene 0.22, probe GI 0.23, fog 0.29); AO is a
+  fullscreen graphics pass. The best partner is the shadow passes (0.70 ms); guess of the gain 0.2 to 0.3 ms.
+- Depth-first: Slang writes no `Invariant` decoration, `precise` included. Both passes use `VertexMain`, as the color pass on main does.
+  Texts: pr_clouds_ko.md (@CHECKS@), pr_depth_ko.md (@RESULT@, @COST@, @CHECKS@).
+- To do on the PC, on the coordinator's word: rebuild lightbase and rerun [sky] and [gi], cover 0.75 to 1 by eye, depth-first pictures
+  and timing, build and time cascade-casters. Order of the pull requests: clouds after #1235, then depth-first if it pays.
+- The clouds' newest local work is on `tmp-sky-weather2`, never pushed, kept in the bundle of the backup folder.
+
+## State of 2026-12-26 15:45 KST
 
 - In main: #1218 (computed sky, e6287be5) and #1234 (levels of flat-colored meshes, 7ffe3543). Local branches gone.
 - Crowd of 2,000 mannequins, RTX 5080, Release, 1080p: 10.86 -> 4.25 ms GPU. Clouds add 0.02 to 0.03 ms (noon 0.706 / 0.725 / 0.731,
