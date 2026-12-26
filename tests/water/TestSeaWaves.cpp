@@ -34,11 +34,11 @@ f64 WaveHeightM(const water::SeaSurface& Surface) {
 
 TEST_CASE("Wind over a long way raises waves as high as measured at sea", "[water]") {
     // JONSWAP measured 0.0016 * sqrt(g * fetch) * wind / g for the height of the waves.
-    const water::SeaComponent Breeze{.DepthM = 200.0f, .WindSpeedMps = 6.0f, .FetchKm = 20.0f};
+    const water::SeaComponent Breeze{.DepthM = 200.0f, .WindSpeedMps = 6.0f, .FetchM = 20000.0f};
     const f64 ExpectedM = 0.0016 * std::sqrt(9.81 * 20000.0) * 6.0 / 9.81;
     CHECK(WaveHeightM(SurfaceAt(water::SeaWaves(Breeze), 0.0)) == Approx(ExpectedM).epsilon(0.25));
 
-    const water::SeaComponent Gale{.DepthM = 200.0f, .WindSpeedMps = 12.0f, .FetchKm = 20.0f};
+    const water::SeaComponent Gale{.DepthM = 200.0f, .WindSpeedMps = 12.0f, .FetchM = 20000.0f};
     CHECK(WaveHeightM(SurfaceAt(water::SeaWaves(Gale), 0.0)) > ExpectedM * 1.5);
 }
 

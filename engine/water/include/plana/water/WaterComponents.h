@@ -65,7 +65,7 @@ struct SeaComponent {
     core::Vec2 HalfExtentsXzM{2000.0f, 2000.0f};
     f32 DepthM = 20.0f;
     f32 WindSpeedMps = 8.5f;
-    f32 FetchKm = 45.0f;
+    f32 FetchM = 45000.0f;
     core::MaterialPath Material;  // unset: the sea moves things but is not seen
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

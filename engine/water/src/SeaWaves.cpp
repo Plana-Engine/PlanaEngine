@@ -36,10 +36,9 @@ struct WindSea {
 
     explicit WindSea(SeaComponent InSea)
         : Sea(std::move(InSea)) {
-        const f32 FetchM = Sea.FetchKm * 1000.0f;
         const f32 Wind = Sea.WindSpeedMps;
-        PeakSpeed = 22.0f * std::cbrt(GravityMps2 * GravityMps2 / (Wind * FetchM));
-        Energy = 0.076f * std::pow(Wind * Wind / (FetchM * GravityMps2), 0.22f);
+        PeakSpeed = 22.0f * std::cbrt(GravityMps2 * GravityMps2 / (Wind * Sea.FetchM));
+        Energy = 0.076f * std::pow(Wind * Wind / (Sea.FetchM * GravityMps2), 0.22f);
     }
 
     // JONSWAP, lowered in shallow water as Kitaigorodskii found.
@@ -207,9 +206,9 @@ const core::TypeDescriptor& SeaComponent::DescribeType() {
             .Field("WindSpeedMps", &SeaComponent::WindSpeedMps)
             .Describe("Wind that raised the waves: 4 is a light breeze, 8 fresh, 15 near a gale")
             .AtLeast(0.5)
-            .Field("FetchKm", &SeaComponent::FetchKm)
+            .Field("FetchM", &SeaComponent::FetchM)
             .Describe("How far the wind blew over open water; a longer way makes higher and longer waves")
-            .AtLeast(0.1)
+            .AtLeast(100.0)
             .Field("Material", &SeaComponent::Material)
             .Describe("Cooked material key; its shader reads the waves. Empty: the sea moves things but is not seen")
             .Build();
