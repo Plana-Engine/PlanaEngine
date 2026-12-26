@@ -1,0 +1,10 @@
+[package]
+name = "game"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+bevy = { path = "../../src", features = ["bevy_remote", "bevy_dev_tools", "bevy_feathers", "bevy_camera_controller", "free_camera"] }
+rand = "0.10"
+chacha20 = "0.10"
+argh = "0.1.12"
+thiserror = "2.0"
