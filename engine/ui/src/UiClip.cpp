@@ -14,8 +14,12 @@ namespace {
 
 using ClipWorld = world::SystemWorld<world::Reads<UiClipComponent, UiTime>, world::Writes<UiClipRuntimeComponent>>;
 
-f64 ClipTime(const UiClipComponent& Clip, f64 Elapsed) {
+f64 ClipTime(const UiClipComponent& Clip, const UiClipRuntimeComponent& State, f64 NowSec) {
     const f64 Length = Clip.Keys.empty() ? 0.0 : static_cast<f64>(Clip.Keys.back().TimeSec);
+    if (!State.Played) {
+        return Length;
+    }
+    const f64 Elapsed = NowSec - State.StartSec;
     if (Clip.Loop && Length > 0.0) {
         return std::fmod(std::max(0.0, Elapsed), Length);
     }
@@ -104,12 +108,12 @@ void ClipSystem(ClipWorld& World) {
             return;
         }
         if (!State->Started || State->PlayCount != Clip.PlayCount) {
-            const bool Waits = !State->Started && !Clip.Autoplay && !Clip.Keys.empty();
+            State->Played = State->Started || Clip.Autoplay;
             State->Started = true;
             State->PlayCount = Clip.PlayCount;
-            State->StartSec = Waits ? Now - static_cast<f64>(Clip.Keys.back().TimeSec) : Now;
+            State->StartSec = Now;
         }
-        Evaluate(*State, Clip.Keys, ClipTime(Clip, Now - State->StartSec));
+        Evaluate(*State, Clip.Keys, ClipTime(Clip, *State, Now));
     });
 }
 

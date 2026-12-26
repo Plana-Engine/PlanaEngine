@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -146,6 +147,30 @@ TEST_CASE("SpawnAtPlayerStart spawns the prefab on the free start, facing its wa
     const auto& Place = Scene.World.Get<world::TransformComponent>(Character);
     CHECK(Place.Position.DistanceTo(core::WorldPosition64{4.0, 0.0, 2.0}) < 1e-6);
     CHECK(std::abs(glm::dot(Place.Rotation, Turned)) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("Players who join in one tick start on different PlayerStarts", "[gameplay][player]") {
+    const test::ScopedConsoleSilence Silence;
+    SpawnWorld Scene;
+    gameplay::PlayerStartWorld View(Scene.World);
+    const core::PrefabPath Hero("game://prefabs/hero.prefab.json");
+    const std::vector<core::WorldPosition64> Starts{{0.0, 0.0, 0.0}, {5.0, 0.0, 0.0}, {10.0, 0.0, 0.0}};
+    for (const core::WorldPosition64& Start : Starts) {
+        Scene.AddStart(Start);
+    }
+    std::vector<world::EntityRef> Characters;
+    for (u32 Slot = 0; Slot < 3; ++Slot) {
+        Characters.push_back(gameplay::SpawnAtPlayerStart(View, Hero));
+        Scene.World.AddOrReplace<gameplay::PlayerComponent>(Scene.World.Spawn("Player")) =
+            gameplay::PlayerComponent{.Slot = Slot, .Controlled = Characters.back()};
+    }
+    Scene.World.ApplyCommands();
+    std::vector<f64> StoodAtX;
+    for (const world::EntityRef& Character : Characters) {
+        StoodAtX.push_back(Scene.World.Get<world::TransformComponent>(Scene.World.Resolve(Character)).Position.X);
+    }
+    std::ranges::sort(StoodAtX);
+    CHECK(StoodAtX == std::vector<f64>{0.0, 5.0, 10.0});
 }
 
 namespace {
