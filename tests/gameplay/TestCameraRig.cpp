@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <utility>
 
 #include "TestRuntimeConfig.h"
 #include "plana/core/Angle.h"
@@ -301,4 +302,111 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
         core::Json{{"FixedAngleCamera", {{"pitch_deg", 95.0}}}},
         core::FieldFilter::All
     ));
+}
+
+TEST_CASE("A camera with a lag trails a moving target, catches up and never enters a wall", "[gameplay][camera]") {
+    using namespace plana;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-follow-lag")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Target = World.Spawn("RigTarget");
+    World.AddOrReplace<world::TransformComponent>(Target);
+    const world::EntityId Camera = World.Spawn("RigCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    auto& Lag = World.AddOrReplace<world::FollowLagComponent>(Camera);
+    const auto CameraX = [&] {
+        return World.Get<world::TransformComponent>(Camera).Position.X;
+    };
+    const auto TargetX = [&] {
+        return World.Get<world::TransformComponent>(Target).Position.X;
+    };
+    const auto MoveTarget = [&](f64 MovedXM, bool Teleported = false) {
+        auto Moved = World.Get<world::TransformComponent>(Target);
+        Moved.Position.X += MovedXM;
+        if (Teleported) {
+            Moved.MarkTeleported();
+        }
+        World.Set(Target, Moved);
+        REQUIRE(Engine.StepFrame());
+    };
+    constexpr f64 SpeedMps = 3.0;
+    constexpr f64 StepM = SpeedMps / 60.0;
+    const auto Run = [&](u32 Ticks) {
+        for (u32 Tick = 0; Tick < Ticks; ++Tick) {
+            MoveTarget(StepM);
+        }
+    };
+    const auto CheckTrails = [&](f64 OffsetXM) {
+        REQUIRE(Engine.StepFrame());
+        CHECK(CameraX() - TargetX() == Catch::Approx(OffsetXM).margin(1e-4));
+
+        Run(120);
+        const f64 BehindM = TargetX() + OffsetXM - CameraX();
+        CHECK(BehindM == Catch::Approx(SpeedMps / Lag.CatchUpRatePerSec).epsilon(0.1));
+
+        SECTION("the camera catches up once the target stops") {
+            REQUIRE(Engine.StepFrames(90) == 90u);
+            CHECK(CameraX() - TargetX() == Catch::Approx(OffsetXM).margin(1e-3));
+        }
+        SECTION("a fast target does not get farther away than the limit") {
+            Lag.MaxDistanceM = 0.1f;
+            Run(2);
+            CHECK(TargetX() + OffsetXM - CameraX() == Catch::Approx(0.1).margin(1e-4));
+        }
+        SECTION("a teleport takes the camera along at once") {
+            MoveTarget(100.0, true);
+            CHECK(CameraX() - TargetX() == Catch::Approx(OffsetXM).margin(1e-4));
+        }
+        SECTION("a camera cut starts at the target") {
+            World.Get<world::CameraComponent>(Camera).MarkCut();
+            MoveTarget(StepM);
+            CHECK(CameraX() - TargetX() == Catch::Approx(OffsetXM).margin(1e-4));
+        }
+        SECTION("a pause holds it still") {
+            Engine.SetSimulationPaused(true);
+            const f64 PausedX = CameraX();
+            REQUIRE(Engine.StepFrames(5) == 5u);
+            CHECK(CameraX() == Catch::Approx(PausedX).margin(1e-6));
+        }
+        SECTION("taking the lag off ends it") {
+            World.Remove<world::FollowLagComponent>(Camera);
+            MoveTarget(StepM);
+            CHECK(CameraX() - TargetX() == Catch::Approx(OffsetXM).margin(1e-4));
+        }
+    };
+
+    SECTION("behind the shoulder") {
+        auto& Rig = World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
+        Rig.Target = World.MakeRef(Target);
+        CheckTrails(static_cast<f64>(Rig.ShoulderOffsetM.x));
+    }
+    SECTION("from a fixed angle") {
+        World.AddOrReplace<gameplay::FixedAngleCameraComponent>(Camera).Target = World.MakeRef(Target);
+        CheckTrails(0.0);
+    }
+    SECTION("around the corner of a wall") {
+        auto& Rig = World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
+        Rig.Target = World.MakeRef(Target);
+        Rig.StartPitchDeg = core::Degrees{0.0f};
+        Lag.CatchUpRatePerSec = 2.0f;
+        Run(60);
+        // The target has just passed the wall that the point 1 m behind it is still in.
+        constexpr f64 TouchingM = 0.37;
+        const f64 WallFaceX = TargetX() - TouchingM;
+        const world::EntityId Wall = World.Spawn("PassedWall");
+        World.AddOrReplace<world::TransformComponent>(
+            Wall,
+            world::TransformComponent{.Position = core::WorldPosition64{WallFaceX - 0.5, 0.0, 0.0}}
+        );
+        World.AddOrReplace<physics::ColliderComponent>(Wall) =
+            physics::ColliderComponent{.Shape = physics::ColliderShapeKind::Box, .HalfExtentsM = {0.5f, 5.0f, 20.0f}};
+        REQUIRE(Engine.StepFrames(2) == 2u);
+        const auto& Trailing = std::as_const(World).Get<world::FollowLagRuntimeComponent>(Camera);
+        const f64 PivotX = TargetX() + static_cast<f64>(Trailing.BehindM.x);
+        CHECK(PivotX > WallFaceX + static_cast<f64>(Rig.ProbeSphereRadiusM));
+        CHECK(PivotX < TargetX());
+        CHECK(CameraX() > WallFaceX);
+    }
 }

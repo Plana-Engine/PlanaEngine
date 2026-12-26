@@ -346,6 +346,28 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     CHECK_FALSE(Airborne.LeftFoot.Locked);
 }
 
+TEST_CASE("A foot that stands in the clip stays put while a clip change moves it fast", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{};
+    const f32 DeltaSec = 1.0f / 60.0f;
+    for (const bool Stands : {true, false}) {
+        CAPTURE(Stands);
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        for (i32 Tick = 0; Tick < 10; ++Tick) {
+            const f32 ChangeSec = static_cast<f32>(std::max(0, Tick - 6)) * DeltaSec;
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            Pose[0].Translation.z = 3.0f * ChangeSec;
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+            const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec, .ClipContacts = {Stands, false}};
+            anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning);
+        }
+        CHECK(State.LeftFoot.Locked == Stands);
+        CHECK_FALSE(State.RightFoot.Locked);
+    }
+}
+
 TEST_CASE("A foot that just landed keeps a minimum stance across a motion matching jump", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::LocomotionJointIndices Joints = LegJoints();
@@ -604,6 +626,57 @@ TEST_CASE("The hips sink so the legs reach feet pinned while the body stands", "
     CHECK(State.PinnedHipsDropM > 0.01f);
     CHECK(ModelPosition(Model, 5).y == Catch::Approx(PlantedAnkleM).margin(0.005));
     CHECK(ModelPosition(Model, 8).y == Catch::Approx(PlantedAnkleM).margin(0.005));
+}
+
+TEST_CASE("A planted foot the leg cannot reach lifts its heel and keeps its ball on the floor", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeletonWithToes();
+    const anim::FootLockComponent Settings{.UnlockDistanceM = 0.4f};
+    anim::LocomotionAdjustmentState State;
+    State.HasPreviousVelocity = true;
+    State.PreviousVelocityMps = core::Vec3{0.0f, 0.0f, -1.0f};
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    const f32 DeltaSec = 1.0f / 60.0f;
+
+    core::Vec3 PlantedBall{0.0f};
+    f32 PlantedAnkleM = 0.0f;
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
+        const f32 TravelM = 0.6f * DeltaSec * static_cast<f32>(Tick);
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+        const anim::LocomotionFrameInfo Frame{
+            .EntityWorldPosition = core::WorldPosition64{0.0, 0.0, static_cast<f64>(-TravelM)},
+            .DeltaSec = DeltaSec,
+        };
+        anim::ApplyFootLock(Skeleton, LegJointsWithToes(), Settings, Frame, State, Pose, Model, Skinning);
+        const core::Vec3 Ball = ModelPosition(Model, 9) - core::Vec3{0.0f, 0.0f, TravelM};
+        if (Tick == 2) {
+            PlantedBall = Ball;
+            PlantedAnkleM = ModelPosition(Model, 5).y;
+        } else if (Tick > 2) {
+            CHECK(glm::distance(Ball, PlantedBall) < 0.005f);
+        }
+    }
+    REQUIRE(State.LeftFoot.Locked);
+    CHECK(ModelPosition(Model, 5).y > PlantedAnkleM + 0.02f);
+}
+
+TEST_CASE("A standing body rises until its legs are as straight as in the clip", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeletonWithToes();
+    const anim::FootLockComponent Settings{.SettleStepDistanceM = 0.0f, .PinnedReachRatio = 0.9f};
+    anim::LocomotionAdjustmentState State;
+    State.HasPreviousVelocity = true;
+    State.PinnedHipsDropM = 0.02f;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+        const anim::LocomotionFrameInfo Frame{.DeltaSec = 1.0f / 60.0f};
+        anim::ApplyFootLock(Skeleton, LegJointsWithToes(), Settings, Frame, State, Pose, Model, Skinning);
+    }
+    REQUIRE(State.LeftFoot.Locked);
+    CHECK(State.PinnedHipsDropM < 0.001f);
 }
 
 TEST_CASE("A released foot catching up with the clip lifts off the floor", "[anim][footlock]") {
@@ -1264,6 +1337,109 @@ TEST_CASE(
         MaxDragM = std::max(MaxDragM, std::hypot(Delta.x, Delta.z));
     }
     CHECK(MaxDragM < 0.02f);
+}
+
+namespace {
+
+struct LandingRun {
+    std::vector<f32> HipsM;
+    f32 HandMoveM = 0.0f;
+};
+
+LandingRun RunFallThenLand(bool GroundFoot, f32 UpperBodyHalfLifeSec) {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationEngine Animation;
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    REQUIRE(
+        test::LoadPatchedGraph(
+            Animation.GetAnimationGraphs(),
+            Vfs,
+            test::BasicMotionMatchingGraph,
+            core::Json{
+                {"motion_matching", {{"upper_body_jump_half_life_sec", UpperBodyHalfLifeSec}}},
+                {"states", {{"Jumping", {{"enter_half_life_sec", 0.03}}}}},
+            }
+        )
+    );
+
+    world::World World;
+    anim::AnimationEngine::RegisterComponents(World);
+    const world::EntityId Entity = World.Spawn("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    World.AddOrReplace<world::MeshComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/mpfb2_human.glb/avatar");
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(test::BasicMotionMatchingGraph);
+    if (GroundFoot) {
+        World.AddOrReplace<anim::FootPlacementComponent>(Entity);
+    }
+
+    constexpr i32 JumpTick = 30;
+    constexpr i32 LandTick = 50;
+    constexpr f64 FallSpeedMps = 5.0;
+    LandingRun Result;
+    core::Vec3 HandBefore{0.0f};
+    for (i32 Tick = 0; Tick < LandTick + 10; ++Tick) {
+        const bool InAir = Tick >= JumpTick && Tick < LandTick;
+        world::TransformComponent Transform = World.Get<world::TransformComponent>(Entity);
+        Transform.Position.Y = InAir ? FallSpeedMps * static_cast<f64>(LandTick - Tick) / 60.0 : 0.0;
+        World.Set(Entity, Transform);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
+        Motion.Posture = InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
+        if (GroundFoot) {
+            auto& Foot = World.GetOrAdd<anim::FootPlacementRuntimeComponent>(gameplay::GameplayWrite, Entity);
+            Foot.Active = true;
+            Foot.Weight = 1.0f;
+        }
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+        const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
+        const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);
+        REQUIRE(Avatar != nullptr);
+        const auto JointM = [&](asset::HumanoidBoneId Bone) {
+            return core::Vec3{Model[static_cast<usize>(Avatar->FindJointIndex(Bone))][3]};
+        };
+        Result.HipsM.push_back(JointM(asset::HumanoidBoneId::Hips).y);
+        const core::Vec3 Hand = JointM(asset::HumanoidBoneId::LeftHand) - JointM(asset::HumanoidBoneId::LeftUpperArm);
+        if (Tick == JumpTick - 1) {
+            HandBefore = Hand;
+        } else if (Tick == JumpTick + 3) {
+            Result.HandMoveM = glm::length(Hand - HandBefore);
+        }
+    }
+    return Result;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Standard animation skeleton: the fall is not taken for a step down on landing",
+    "[anim][landing][mannequin]"
+) {
+    const LandingRun Plain = RunFallThenLand(false, 0.0f);
+    const LandingRun Placed = RunFallThenLand(true, 0.0f);
+    REQUIRE(Plain.HipsM.size() == Placed.HipsM.size());
+    for (usize Tick = 0; Tick < Plain.HipsM.size(); ++Tick) {
+        INFO("tick " << Tick);
+        CHECK(std::abs(Placed.HipsM[Tick] - Plain.HipsM[Tick]) < 5e-3f);
+    }
+}
+
+TEST_CASE(
+    "Standard animation skeleton: slow arms also stay slow when a state starts",
+    "[anim][inertialization][mannequin]"
+) {
+    const f32 FastM = RunFallThenLand(false, 0.0f).HandMoveM;
+    const f32 SlowM = RunFallThenLand(false, 0.4f).HandMoveM;
+    REQUIRE(FastM > 0.05f);
+    CHECK(SlowM < FastM * 0.8f);
 }
 
 TEST_CASE(

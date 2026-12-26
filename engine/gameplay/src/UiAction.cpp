@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <format>
 #include <string>
+#include <vector>
 
+#include "plana/core/Log.h"
+#include "plana/core/UnknownName.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
@@ -74,11 +77,26 @@ core::Result<void> AddUiActionName(world::World& TargetWorld, std::string_view N
 
 namespace {
 
-using UiActionWorld =
-    world::SystemWorld<world::Reads<>, world::Writes<UiActionMessage>, world::Sends<>, world::Takes<UiActionRequest>>;
+using UiActionWorld = world::SystemWorld<
+    world::Reads<UiActionNames>,
+    world::Writes<UiActionMessage>,
+    world::Sends<>,
+    world::Takes<UiActionRequest>>;
+
+void WarnUnknownAction(const UiActionNames& Actions, core::StringId Action) {
+    std::vector<std::string_view> Known;
+    Known.reserve(Actions.Names.size());
+    for (const core::StringId Name : Actions.Names) {
+        Known.push_back(Name.GetText());
+    }
+    PLANA_LOG_WARN("UiActionRequest: {}", core::DescribeUnknownName("UI action", Action.GetText(), Known));
+}
 
 void RelayUiActions(UiActionWorld& World) {
     for (const UiActionRequest& Request : World.TakeRequests<UiActionRequest>()) {
+        if (const auto& Actions = World.GetResource<UiActionNames>(); !Actions.Has(Request.Action)) {
+            WarnUnknownAction(Actions, Request.Action);
+        }
         World.WriteMessage(
             UiActionMessage{
                 .Action = Request.Action,
