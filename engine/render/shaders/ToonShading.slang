@@ -700,9 +700,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float BandLow = clamp(0.15 - ThresholdBias, 0.02, 0.65);
         float BandHigh = max(BandLow + 0.25, clamp(0.45 - ThresholdBias, 0.12, 0.90));
         float Band = smoothstep(BandLow, BandHigh, Lobe);
-        Specular = FresnelSchlick(VdotH, F0) *
-                   (Band * (1.0 - S.Roughness) * Globals.ToonSpecularParams.x * RampLit * 4.0 *
-                    Control.SpecularAndRimMask);
+        if (IsFabric) {
+            // One clean-edged patch by the large form of the cloth: a lobe turns to smears on dark, folded cloth.
+            const float TowardLight = dot(S.GeomN, normalize(S.V + S.L * 0.6));
+            Specular = ToonHighlightTint(S.BaseColor) * (smoothstep(0.915, 0.925, TowardLight) * FabricSmoothness *
+                                                         Globals.GetFabricSheenStrength() * 0.3 * RampLit);
+        } else {
+            Specular = FresnelSchlick(VdotH, F0) *
+                       (Band * (1.0 - S.Roughness) * Globals.ToonSpecularParams.x * RampLit * 4.0 *
+                        Control.SpecularAndRimMask);
+        }
 
         float MetalWeight = ((Role == PartRoleMetal) ? max(S.Metallic, 0.85) : S.Metallic) * Control.SubResponseMask;
         uint MatCapIndex = (Material.MatCapBindlessIndex != 0xFFFFFFFFu) ? Material.MatCapBindlessIndex
