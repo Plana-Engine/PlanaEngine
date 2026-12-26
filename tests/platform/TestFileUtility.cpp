@@ -100,9 +100,11 @@ TEST_CASE("Everyone who waits for an exclusive file lock gets it", "[platform][f
     {
         plana::core::Result<ExclusiveFileLock> Held = ExclusiveFileLock::TryAcquire(Path);
         REQUIRE(Held);
+        constexpr plana::usize WaitingCount = 8;
         std::vector<std::jthread> Waiting;
+        Waiting.reserve(WaitingCount);
         const ExclusiveFileLock Released(std::move(*Held));
-        for (plana::i32 Index = 0; Index < 8; ++Index) {
+        for (plana::usize Index = 0; Index < WaitingCount; ++Index) {
             Waiting.emplace_back([&] {
                 for (plana::i32 Turn = 0; Turn < 50; ++Turn) {
                     const plana::core::Result<ExclusiveFileLock> Lock = ExclusiveFileLock::Acquire(Path);
