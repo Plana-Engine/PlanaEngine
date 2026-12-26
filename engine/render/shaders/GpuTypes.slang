@@ -66,7 +66,7 @@ static const u32 AirTableSlices = 32u;
 static const f32 AirTableReachKm = 32.0f;
 // The high clouds are flat: a repeating pattern on a shell around the planet.
 static const f32 CloudHeightKm = 8.0f;
-static const f32 CloudTileKm = 36.0f;
+static const u32 CloudTileKm = 36u;
 static const u32 CloudNoiseDimension = 512u;
 static const u32 CloudNoiseMips = 6u;
 // Clouds that stand near the horizon, drawn from one texture that goes around the camera a few times.

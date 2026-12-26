@@ -40,15 +40,15 @@ float4 LayerBefore(GpuClouds Clouds, float RadiusKm, float3 Direction, float3 Li
     const float ShellKm = GroundRadiusKm + CloudHeightKm;
     const float DistanceKm = DistanceToSphereKm(RadiusKm, Direction.y, ShellKm);
     const float CosView = max((RadiusKm * Direction.y + DistanceKm) / ShellKm, 0.05);
-    const float2 Place = Direction.xz * DistanceKm / CloudTileKm + Clouds.PatternOffset;
-    const float TexelKm = CloudTileKm / float(CloudNoiseDimension);
+    const float2 Place = Direction.xz * DistanceKm / float(CloudTileKm) + Clouds.PatternOffset;
+    const float TexelKm = float(CloudTileKm) / float(CloudNoiseDimension);
     const float Lod = log2(DistanceKm * PixelAngle / (CosView * TexelKm));
     const float Depth = LayerDepthAt(Clouds, Place, Lod);
     if (Depth <= 0.0) {
         return NoClouds;
     }
     // The cloud between this place and the sun: about as far aside as the layer is thick.
-    const float2 TowardLight = LightDirection.xz * 0.5 / CloudTileKm;
+    const float2 TowardLight = LightDirection.xz * 0.5 / float(CloudTileKm);
     const float LightDepth = 0.5 * (Depth + LayerDepthAt(Clouds, Place + TowardLight, Lod));
     const float CosToLight = dot(Direction, LightDirection);
     // Light that scattered once keeps its direction. The rest spreads evenly, and droplets that throw most of it on

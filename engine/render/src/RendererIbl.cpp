@@ -50,8 +50,8 @@ bool AreCloudsClose(const GpuClouds& A, const GpuClouds& B) {
     if (A.Cover <= 0.0f && B.Cover <= 0.0f) {
         return true;
     }
-    return std::abs(A.Cover - B.Cover) <= CoverStep && glm::length(Shortest) * CloudTileKm <= StepKm &&
-        A.TowersBindless == B.TowersBindless;
+    return std::abs(A.Cover - B.Cover) <= CoverStep &&
+        glm::length(Shortest) * static_cast<f32>(CloudTileKm) <= StepKm && A.TowersBindless == B.TowersBindless;
 }
 
 bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
@@ -343,7 +343,7 @@ GpuClouds Renderer::ImplState::MakeClouds(
     }
     const RenderSkyAtmosphereSettings& Atmosphere = *Environment.SkyAtmosphere;
     const core::WorldPosition64& Camera = ActiveScene.Camera.WorldOrigin;
-    static_assert(static_cast<u32>(CloudTileKm * 1000.0f) == interop::CloudPatternPeriodM);
+    static_assert(CloudTileKm * 1000u == interop::CloudPatternPeriodM);
     // The pattern moves with the wind, so the camera moves against it.
     const auto PlaceInPattern = [](f64 CameraM, f32 TravelM) {
         const f64 Tiles = (CameraM - static_cast<f64>(TravelM)) * 0.001 / static_cast<f64>(CloudTileKm);

@@ -52,50 +52,50 @@ BENDS = ((0.030, 3.0), (0.009, 14.0))
 FACING_MIX = ((0.20, 0.0025), (0.35, 0.011), (0.45, 0.045))
 
 
-def add_puffs(rng, puffs, center, radius, generation):
+def add_puffs(random, puffs, center, radius, generation):
     """A puff and the smaller ones on the side of it that faces the viewer and the sky."""
     puffs.append((*center, radius))
     if generation == len(CHILDREN):
         return
     for _ in range(CHILDREN[generation]):
-        around = rng.uniform(-0.25 * np.pi, 1.25 * np.pi)
-        toward_viewer = rng.uniform(-0.2, 0.9)
+        around = random.uniform(-0.25 * np.pi, 1.25 * np.pi)
+        toward_viewer = random.uniform(-0.2, 0.9)
         flat = np.sqrt(1.0 - toward_viewer**2)
         offset = np.array([np.cos(around) * flat, np.sin(around) * flat, toward_viewer]) * radius * 0.85
-        size = radius * CHILD_SHRINK[generation] * rng.uniform(0.7, 1.25)
-        add_puffs(rng, puffs, center + offset, size, generation + 1)
+        size = radius * CHILD_SHRINK[generation] * random.uniform(0.7, 1.25)
+        add_puffs(random, puffs, center + offset, size, generation + 1)
 
 
-def pile_tower(rng, foot, half_width, height):
+def pile_tower(random, foot, half_width, height):
     """Broad at the foot, with a few heads of different heights that lean together."""
     puffs = []
-    lean = rng.uniform(-0.12, 0.12)
+    lean = random.uniform(-0.12, 0.12)
     heads = [(0.0, 1.0)]
     for side in (-1.0, 1.0):
-        heads.append((side * rng.uniform(0.3, 0.55), rng.uniform(0.4, 0.75)))
+        heads.append((side * random.uniform(0.3, 0.55), random.uniform(0.4, 0.75)))
     for side, share in heads:
         top = height * share
         up = 0.0
         while up < top:
             grown = up / height
-            radius = half_width * (0.42 - 0.20 * grown) * rng.uniform(0.8, 1.15) * (1.0 if side == 0.0 else 0.8)
+            radius = half_width * (0.42 - 0.20 * grown) * random.uniform(0.8, 1.15) * (1.0 if side == 0.0 else 0.8)
             radius = min(radius, max(top - up, 0.25 * radius))
-            x = foot + half_width * side * (1.0 - 0.4 * grown) + lean * up + rng.uniform(-0.12, 0.12) * half_width
-            add_puffs(rng, puffs, np.array([x, up, rng.uniform(-0.1, 0.1) * half_width]), radius, 0)
+            x = foot + half_width * side * (1.0 - 0.4 * grown) + lean * up + random.uniform(-0.12, 0.12) * half_width
+            add_puffs(random, puffs, np.array([x, up, random.uniform(-0.1, 0.1) * half_width]), radius, 0)
             up += radius * 0.75
     return puffs
 
 
-def pile_bank(rng, strip_width):
+def pile_bank(random, strip_width):
     """Small flat clouds between the towers."""
     puffs = []
     for _ in range(LOW_BANK_CLOUDS):
-        foot = rng.uniform(0.0, strip_width)
-        length = rng.uniform(0.10, 0.34)
-        base = rng.uniform(0.02, 0.16)
+        foot = random.uniform(0.0, strip_width)
+        length = random.uniform(0.10, 0.34)
+        base = random.uniform(0.02, 0.16)
         for _ in range(4):
-            x = foot + rng.uniform(-1.0, 1.0) * length
-            add_puffs(rng, puffs, np.array([x, base, -0.5]), rng.uniform(0.02, 0.05), 1)
+            x = foot + random.uniform(-1.0, 1.0) * length
+            add_puffs(random, puffs, np.array([x, base, -0.5]), random.uniform(0.02, 0.05), 1)
     return puffs
 
 
@@ -120,13 +120,13 @@ def draw_puffs(puffs, width, height):
     return front, depth
 
 
-def make_noise(rng, width, height, waves, roughness=1.6):
+def make_noise(random, width, height, waves, roughness=1.6):
     """Noise around 0 with a spread of about 1 that wraps sideways. waves: how many large bumps fit the height."""
     across = np.fft.rfftfreq(width) * height
     up = np.fft.fftfreq(2 * height)[:, None] * height
     waves_here = np.sqrt(across**2 + up**2)
     spectrum = np.where(waves_here >= waves, np.maximum(waves_here, 1e-6) ** -(1.0 + roughness * 0.5), 0.0)
-    phases = np.exp(2j * np.pi * rng.random(spectrum.shape))
+    phases = np.exp(2j * np.pi * random.random(spectrum.shape))
     field = np.fft.irfft2(spectrum * phases, s=(2 * height, width))[:height]
     return (field / field.std()).astype(np.float32)
 
@@ -193,24 +193,24 @@ def to_srgb(linear):
 
 
 def build_strip(width, height):
-    rng = np.random.default_rng(SEED)
-    puffs = pile_bank(rng, width / height)
+    random = np.random.default_rng(SEED)
+    puffs = pile_bank(random, width / height)
     for foot, half_width, tower_height in TOWERS:
-        puffs += pile_tower(rng, foot, half_width, tower_height)
+        puffs += pile_tower(random, foot, half_width, tower_height)
     front, depth = draw_puffs(puffs, width, height)
     weight = (depth > 0.0).astype(np.float32)
     surface = np.where(depth > 0.0, front, float(front[depth > 0.0].min()))
     rows, columns = np.meshgrid(np.arange(height), np.arange(width), indexing="ij")
     bent_rows, bent_columns = rows.astype(np.float64), columns.astype(np.float64)
     for strength, waves in BENDS:
-        bent_rows += make_noise(rng, width, height, waves) * strength * 0.5 * height
-        bent_columns += make_noise(rng, width, height, waves) * strength * 0.5 * height
+        bent_rows += make_noise(random, width, height, waves) * strength * 0.5 * height
+        bent_columns += make_noise(random, width, height, waves) * strength * 0.5 * height
     surface, depth, weight = (sample(image, bent_rows, bent_columns) for image in (surface, depth, weight))
     up = ((np.arange(height) + 0.5) / height)[:, None]
-    fray = 0.5 + 0.35 * make_noise(rng, width, height, 9.0, 1.2)
+    fray = 0.5 + 0.35 * make_noise(random, width, height, 9.0, 1.2)
     depth = np.maximum(blur(depth, 0.0015 * height) - FRAYED_DEPTH * np.clip(fray, 0.0, 1.5), 0.0)
     opacity = 1.0 - np.exp(-depth / SOFT_DEPTH)
-    surface += 0.004 * make_noise(rng, width, height, 12.0)
+    surface += 0.004 * make_noise(random, width, height, 12.0)
     facing = surface_facing(surface, weight, height)
     open_sky = openness(surface, weight, height) * (0.55 + 0.45 * np.clip(up / 0.35, 0.0, 1.0))
     # The top row stays empty: from there on up the sky has no towers.

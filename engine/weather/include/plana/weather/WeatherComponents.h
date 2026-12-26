@@ -94,7 +94,7 @@ struct WeatherTuningParams {
         .WindSpeedMps = 9.0f,
     };
     WeatherConditions Sandstorm{
-        .CloudCoverRatio = 0.6f,
+        .CloudCoverRatio = 0.89f,
         .CloudTransmittanceRatio = 0.4f,
         .CloudColor = {1.55f, 0.95f, 0.42f},
         .DustDensityPerM = 0.07f,
