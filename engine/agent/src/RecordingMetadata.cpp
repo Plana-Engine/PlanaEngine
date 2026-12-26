@@ -262,15 +262,18 @@ core::Result<core::Json> ReadCaptureMetadata(
             )
         );
     }
-    core::Json Metadata = core::Json::Parse(*Text).value_or(core::Json());
-    if (!Metadata.IsObject()) {
+    core::Result<core::Json> Metadata = core::Json::Parse(*Text);
+    if (!Metadata) {
+        return core::Fail(std::move(Metadata).error().WithContext(std::format("'{}' capture metadata", Path)));
+    }
+    if (!Metadata->IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("'{}' capture metadata is not a JSON object", Path)
         );
     }
     if (AtSec.has_value()) {
-        return SelectRecordedMoment(std::move(Metadata), *AtSec);
+        return SelectRecordedMoment(*std::move(Metadata), *AtSec);
     }
     return Metadata;
 }

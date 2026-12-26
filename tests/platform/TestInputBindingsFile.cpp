@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "TestJsonText.h"
+#include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -21,7 +22,7 @@ namespace {
     const plana::core::Json Before = Descriptor.ToJson(&Bindings, plana::core::FieldFilter::Saved);
     const plana::core::Result<void> Patched = Descriptor.PatchFromJson(
         &Bindings,
-        plana::core::Json::Parse(Text).value_or(plana::core::Json()),
+        test::ValueOf(plana::core::Json::Parse(Text)),
         plana::core::FieldFilter::All
     );
     if (Patched) {

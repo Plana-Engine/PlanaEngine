@@ -496,7 +496,7 @@ TEST_CASE("A cook with --stamp names every file it read, so a build cooks again 
         };
         REQUIRE(cooker::RunCookerCli(Args) == 0);
         CHECK(std::filesystem::is_regular_file(Stamp));
-        std::string Rule = platform::ReadFileText(Stamp + ".d").value_or("");
+        std::string Rule = test::ValueOf(platform::ReadFileText(Stamp + ".d"));
         CHECK(Rule.starts_with(Stamp + ":"));
         return Rule;
     };

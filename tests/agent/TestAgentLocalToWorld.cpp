@@ -36,7 +36,7 @@ core::DVec3 PositionOf(const core::Json& Point) {
 }
 
 core::Quat RotationOf(const core::Json& Point) {
-    return core::FieldCodec<core::Quat>::FromJson(Point["rotation"]).value_or(core::Quat{0.0f, 0.0f, 0.0f, 0.0f});
+    return test::ValueOf(core::FieldCodec<core::Quat>::FromJson(Point["rotation"]));
 }
 
 void CheckNear(const core::DVec3& Actual, const core::DVec3& Expected) {

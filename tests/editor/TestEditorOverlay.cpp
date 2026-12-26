@@ -19,6 +19,7 @@
 #if defined(PLANA_BUILD_EDITOR)
 
 #include "FakeAiAgentSource.h"
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -29,6 +30,8 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UnsavedEditsFile.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/FileUtility.h"
@@ -788,7 +791,7 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
 [[nodiscard]] std::string ReadSavedAiChatSessionId(const std::filesystem::path& StateDirectory) {
     std::ifstream Stream(StateDirectory / "session.json");
     const std::string Text((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
-    return plana::core::Json::Parse(Text).value_or(plana::core::Json()).StringOr("session_id");
+    return plana::test::ValueOf(plana::core::Json::Parse(Text)).StringOr("session_id");
 }
 
 [[nodiscard]] std::string ConnectAiChatAndReadSessionId(
@@ -849,6 +852,42 @@ TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and 
         << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});
 
     CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE("plana::editor AI chat says which of the files it kept over a restart is broken", "[editor][ai_chat]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-broken-files-test")));
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_editor_ai_chat_broken_files", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    WriteSavedAiChat(StateDirectory, "earlier-session");
+    std::filesystem::create_directories(StateDirectory / "undo");
+    std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
+        plana::core::Json{
+            {"result_path", (StateDirectory / "restart_result.json").string()},
+            {"log_path", (StateDirectory / "rebuild.log").string()}
+        }
+    );
+    std::string Broken;
+    SECTION("the undo of its replies") {
+        std::ofstream(StateDirectory / "restart_result.json")
+            << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});
+        Broken = "checkpoints.json";
+        std::ofstream(StateDirectory / "undo" / Broken) << "{ half written";
+    }
+    SECTION("the result of the build") {
+        Broken = "restart_result.json";
+        std::ofstream(StateDirectory / Broken) << "{ half written";
+    }
+
+    CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
+    CHECK(std::filesystem::exists(StateDirectory / "undo"));
+    const plana::core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(0, plana::core::LogLevel::Warn, 256);
+    CHECK(std::ranges::any_of(Logs.Entries, [&Broken](const plana::core::LogHistoryEntry& Entry) {
+        return Entry.Message.contains(Broken);
+    }));
     Engine.Shutdown();
     std::filesystem::remove_all(StateDirectory);
 }

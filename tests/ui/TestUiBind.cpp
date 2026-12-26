@@ -12,6 +12,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -112,7 +113,7 @@ constexpr const char* SlotTemplate = R"({
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(std::move(Parsed));
 }
 
 struct BindTestWorld {
@@ -626,7 +627,7 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
 
     Previewed["preview_item"] = 3;
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
-    Previewed["preview_item"] = core::Json::Parse("[1, 2]").value_or(core::Json());
+    Previewed["preview_item"] = test::ValueOf(core::Json::Parse("[1, 2]"));
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
 
     Previewed["preview_item"] = "sword";

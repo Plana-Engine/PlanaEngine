@@ -102,7 +102,7 @@ struct AiChatRestartInfo {
     std::vector<std::string> PersonMessages;
 };
 
-[[nodiscard]] std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPath);
+[[nodiscard]] core::Result<std::optional<AiChatRestartInfo>> TakeAiChatRestartResult(std::string_view PlanPath);
 
 [[nodiscard]] std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info);
 

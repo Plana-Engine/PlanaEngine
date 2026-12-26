@@ -215,13 +215,14 @@ UiInputUse UiWorld::HandleInput(const UiInput& Input) {
     *Use = UiInputUse{};
     Entities.ApplyCommands();
     world::BasicSystemContext<UiStage> Context{.TargetWorld = &Entities, .Stage = UiStage::Focus};
-    if (!Self->Systems.RunStage(UiStage::Focus, Context)) {
+    if (const core::Result<void> Ran = Self->Systems.RunStage(UiStage::Focus, Context); !Ran) {
+        PLANA_LOG_ERROR("UI input: {}", Ran.error().Message);
         return {};
     }
     return std::move(*Use);
 }
 
-bool UiWorld::Update(const UiFrameOptions& Options) {
+core::Result<void> UiWorld::Update(const UiFrameOptions& Options) {
     PLANA_PROFILE_SCOPE("UiWorld::Update");
     world::World& Entities = Self->Entities;
     Self->Images.ForgetSwapped(Options.ImageRevision);
@@ -256,11 +257,11 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
             continue;
         }
         world::BasicSystemContext<UiStage> Context{.TargetWorld = &Entities, .Stage = Stage};
-        if (!Self->Systems.RunStage(Stage, Context)) {
-            return false;
+        if (core::Result<void> Ran = Self->Systems.RunStage(Stage, Context); !Ran) {
+            return Ran;
         }
     }
-    return true;
+    return {};
 }
 
 core::Result<void> UiWorld::OpenScreen(std::string_view Path, const core::Json& Screen) {

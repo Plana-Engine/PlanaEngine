@@ -149,6 +149,9 @@ TEST_CASE(
         plana::agent::LoadAiChatAgents(Path.string());
     REQUIRE(Missing);
     CHECK(Missing->size() == 3u);  // no file: built-in agents only
+
+    const plana::test::ScopedTemporaryDirectory Folder("ai_chat_agents_unreadable");
+    CHECK_FALSE(plana::agent::LoadAiChatAgents(Folder.Path.string()));
 }
 
 TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[agent][ai_chat]") {
@@ -828,11 +831,12 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     CHECK(Written["argument_line"] == R"(--editor --scene "game://scenes/a b.scene.json")");
     CHECK(Written["arguments"].Size() == 3u);
 
-    CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());
+    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath)).has_value());
 
     std::ofstream(Plan.LogPath) << "[1/2] Building\nGameModule.cpp(12): error C2065: 'Speed': undeclared identifier\n";
     std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 1})";
-    const std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
+    const std::optional<plana::agent::AiChatRestartInfo> Taken =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
     REQUIRE(Taken.has_value());
     const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
     CHECK(Info.BuildExitCode == 1);
@@ -844,11 +848,12 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     CHECK(Message.find("FAILED") != std::string::npos);
     CHECK(Message.find("error C2065") != std::string::npos);
     CHECK(Message.find("stopped it") == std::string::npos);
-    CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());  // taken once
+    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath)).has_value());  // taken once
 
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
     std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 0, "engine_stopped": true})";
-    const std::optional<plana::agent::AiChatRestartInfo> Stopped = plana::agent::TakeAiChatRestartResult(PlanPath);
+    const std::optional<plana::agent::AiChatRestartInfo> Stopped =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
     REQUIRE(Stopped.has_value());
     CHECK(plana::test::ValueOf(Stopped).EngineStopped);
     const std::string Success =
@@ -882,7 +887,8 @@ TEST_CASE("A Fast Restart goes through the restart plan and its outcome reaches 
     std::ofstream(
         Plan.ResultPath
     ) << R"({"build_exit_code": 0, "engine_stopped": false, "build_sec": 12.4, "launched_unix_ms": 1797000000000})";
-    std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
+    std::optional<plana::agent::AiChatRestartInfo> Taken =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
     REQUIRE(Taken.has_value());
     plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
     CHECK(Info.FastRestartPath == Plan.FastRestartPath);
@@ -1099,7 +1105,8 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     }
     CHECK(std::filesystem::exists(Marker));
 
-    const std::optional<plana::agent::AiChatRestartInfo> Taken = plana::agent::TakeAiChatRestartResult(PlanPath);
+    const std::optional<plana::agent::AiChatRestartInfo> Taken =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestartResult(PlanPath));
     REQUIRE(Taken.has_value());
     const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
     CHECK(Info.BuildExitCode == 2);
@@ -1206,7 +1213,7 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
 
     REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}));
     const std::vector<plana::agent::AiChatCodeCheckpoint> Loaded =
-        plana::agent::ReadAiChatCodeCheckpoints(Storage.string());
+        plana::test::ValueOf(plana::agent::ReadAiChatCodeCheckpoints(Storage.string()));
     REQUIRE(Loaded.size() == 1u);
     REQUIRE(Loaded.front().Changed.size() == 5u);
 

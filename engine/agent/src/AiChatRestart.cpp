@@ -3,12 +3,12 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
@@ -22,16 +22,24 @@ namespace {
 constexpr std::size_t MaxLogTailLines = 60;
 constexpr std::size_t MaxLogTailCharacters = 6000;
 
-[[nodiscard]] std::optional<core::Json> ReadJsonFile(const std::filesystem::path& Path) {
-    core::Json Root = core::Json::Parse(platform::ReadFileText(Path).value_or(std::string())).value_or(core::Json());
-    if (!Root.IsObject()) {
-        return std::nullopt;
+// Nothing when there is no such file.
+[[nodiscard]] core::Result<std::optional<core::Json>> ReadKeptJson(const std::filesystem::path& Path) {
+    core::Result<core::Json> Root = platform::ReadJsonFile(Path);
+    if (!Root) {
+        if (Root.error().Code == core::ErrorCode::NotFound) {
+            return std::optional<core::Json>{};
+        }
+        return core::Fail(std::move(Root).error());
     }
-    return std::optional<core::Json>{std::in_place, std::move(Root)};
+    return std::optional<core::Json>{std::in_place, *std::move(Root)};
 }
 
 [[nodiscard]] std::string ReadLogTail(const std::filesystem::path& Path) {
-    const std::string Data = platform::ReadFileText(Path).value_or(std::string());
+    const core::Result<std::string> Text = platform::ReadFileText(Path);
+    if (!Text) {
+        return Text.error().Message;
+    }
+    const std::string& Data = *Text;
     std::size_t Start = Data.size();
     std::size_t Lines = 0;
     while (Start > 0 && Lines <= MaxLogTailLines && Data.size() - Start < MaxLogTailCharacters) {
@@ -278,21 +286,9 @@ core::Result<void> WriteAiChatRestartPlan(std::string_view PlanPath, const AiCha
         {"fast_restart_path", Plan.FastRestartPath},
         {"person_messages", Plan.PersonMessages},
     };
-    const std::filesystem::path Path(PlanPath);
     std::error_code Error;
-    if (Path.has_parent_path()) {
-        std::filesystem::create_directories(Path.parent_path(), Error);
-    }
     std::filesystem::remove(Plan.ResultPath, Error);
-    std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
-    if (!Stream.is_open()) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write restart plan '{}'", Path.string()));
-    }
-    Stream << core::ToCanonicalJsonText(Root);
-    if (!Stream) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("failed writing restart plan '{}'", Path.string()));
-    }
-    return {};
+    return platform::WriteFileAtomic(std::filesystem::path(PlanPath), core::TextBytes(core::ToCanonicalJsonText(Root)));
 }
 
 platform::ProcessLaunchRequest BuildRebuildRestartLaunchRequest(
@@ -319,39 +315,46 @@ platform::ProcessLaunchRequest BuildRebuildRestartLaunchRequest(
     return Request;
 }
 
-std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPath) {
-    const std::optional<core::Json> Plan = ReadJsonFile(std::filesystem::path(PlanPath));
-    if (!Plan.has_value()) {
-        return std::nullopt;
+namespace {
+
+[[nodiscard]] core::Result<std::optional<AiChatRestartInfo>> ReadRestartResult(const std::filesystem::path& PlanPath) {
+    const core::Result<std::optional<core::Json>> Plan = ReadKeptJson(PlanPath);
+    if (!Plan) {
+        return core::Fail(Plan.error());
     }
-    core::JsonObjectReader PlanReader(*Plan, "restart plan", core::JsonObjectReader::UnknownKeys::Allow);
+    if (!Plan->has_value()) {
+        return std::optional<AiChatRestartInfo>{};
+    }
+    core::JsonObjectReader PlanReader(**Plan, "restart plan", core::JsonObjectReader::UnknownKeys::Allow);
     std::string ResultPathText;
     std::string ScenePath;
     std::string FastRestartPath;
     std::string LogPath;
     std::vector<std::string> PersonMessages;
-    PlanReader.Read("result_path", ResultPathText);
+    PlanReader.ReadRequired("result_path", ResultPathText);
     PlanReader.Read("scene_path", ScenePath);
     PlanReader.Read("fast_restart_path", FastRestartPath);
     PlanReader.Read("log_path", LogPath);
     PlanReader.Read("person_messages", PersonMessages);
-    if (!PlanReader.Finish() || ResultPathText.empty()) {
-        return std::nullopt;
+    if (core::Result<void> Read = PlanReader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    const std::filesystem::path ResultPath(ResultPathText);
-    const std::optional<core::Json> Result = ReadJsonFile(ResultPath);
-    if (!Result.has_value()) {
-        return std::nullopt;
+    const core::Result<std::optional<core::Json>> Result = ReadKeptJson(std::filesystem::path(ResultPathText));
+    if (!Result) {
+        return core::Fail(Result.error());
+    }
+    if (!Result->has_value()) {
+        return std::optional<AiChatRestartInfo>{};
     }
     AiChatRestartInfo Info;
     Info.BuildExitCode = -1;
-    core::JsonObjectReader ResultReader(*Result, "restart result");
+    core::JsonObjectReader ResultReader(**Result, "restart result");
     ResultReader.Read("build_exit_code", Info.BuildExitCode);
     ResultReader.Read("engine_stopped", Info.EngineStopped);
     ResultReader.Read("build_sec", Info.BuildSec);
     ResultReader.Read("launched_unix_ms", Info.LaunchedUnixMs);
-    if (!ResultReader.Finish()) {
-        Info.BuildExitCode = -1;
+    if (core::Result<void> Read = ResultReader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     Info.ScenePath = std::move(ScenePath);
     Info.FastRestartPath = std::move(FastRestartPath);
@@ -359,10 +362,19 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     if (Info.BuildExitCode != 0) {
         Info.BuildLogTail = ReadLogTail(std::filesystem::path(LogPath));
     }
-    std::error_code Error;
-    std::filesystem::remove(ResultPath, Error);
-    std::filesystem::remove(std::filesystem::path(PlanPath), Error);
-    return Info;
+    return std::optional(std::move(Info));
+}
+
+}  // namespace
+
+core::Result<std::optional<AiChatRestartInfo>> TakeAiChatRestartResult(std::string_view PlanPath) {
+    const std::filesystem::path Plan(PlanPath);
+    core::Result<std::optional<AiChatRestartInfo>> Taken = ReadRestartResult(Plan);
+    if (!Taken || Taken->has_value()) {
+        std::error_code Error;
+        std::filesystem::remove(Plan, Error);
+    }
+    return Taken;
 }
 
 std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info) {

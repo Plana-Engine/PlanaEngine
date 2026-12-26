@@ -184,3 +184,15 @@ TEST_CASE("Only what a person's command wrote counts as the person's file", "[ag
     CHECK(Commands.TakeFilesWrittenByPerson().size() == 1u);
     CHECK(Commands.TakeFilesWrittenByPerson().empty());
 }
+
+#if defined(__linux__)
+TEST_CASE("What a reply's undo needs is on disk when writing it worked", "[agent][ai_chat][undo]") {
+    const test::ScopedTemporaryDirectory Folder("plana_checkpoints_written");
+    const std::filesystem::path File = Folder.Path / "checkpoints.json";
+    // Opens like a file and has no room, like a full disk.
+    std::filesystem::create_symlink("/dev/full", File);
+    const core::Result<void> Written = agent::WriteAiChatCodeCheckpoints(Folder.Path.string(), {{.HeadBefore = "abc"}});
+    INFO(test::WhyFailed(Written));
+    CHECK(Written.has_value() == ReadText(File).contains("abc"));
+}
+#endif

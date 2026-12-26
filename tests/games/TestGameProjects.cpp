@@ -18,6 +18,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/launch/Launch.h"
 #if defined(PLANA_BUILD_EDITOR)
 #include "plana/agent/EditorCommandRegistry.h"
@@ -28,6 +29,7 @@
 #include "plana/games/AllGameModules.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
@@ -322,6 +324,31 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         CHECK(Parsed->LaunchEditor);
         CHECK(Parsed->SceneFilePath == "game://scenes/third_person_sample.scene.json");
         CHECK(Parsed->AgentPort == 19777);
+    }
+
+    SECTION("a broken list of projects is told, a missing one is not") {
+        const plana::test::ScopedConsoleSilence ConsoleSilence;
+        const plana::test::ScopedTemporaryDirectory Folder("plana_broken_projects");
+        const auto CountProblems = [&Folder] {
+            runtime::Runtime Engine;
+            REQUIRE(Engine.Initialize(MakeHeadlessSceneConfig("plana-broken-projects")));
+            agent::EditorCommandRegistry Commands(Engine);
+            editor::EditorSession Session;
+            REQUIRE(Session.Initialize(
+                Commands,
+                {.ProjectRegistryPath = platform::PathToUtf8(Folder.Path / "projects.json")}
+            ));
+            CHECK(Session.ListOtherProjectScenes().empty());
+            const core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(0, core::LogLevel::Warn, 256);
+            Session.Shutdown();
+            Engine.Shutdown();
+            return std::ranges::count_if(Logs.Entries, [](const core::LogHistoryEntry& Entry) {
+                return Entry.Message.contains("projects.json");
+            });
+        };
+        CHECK(CountProblems() == 0);
+        std::ofstream(Folder.Path / "projects.json") << "{ half written";
+        CHECK(CountProblems() == 1);
     }
 
     SECTION("engine-only Editor quits for a game scene only once the Editor of that game is up") {

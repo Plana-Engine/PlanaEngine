@@ -314,7 +314,7 @@ TEST_CASE(
 
         std::ifstream File(KitFolder / "toon_test_kit.gltf.cook.json");
         const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-        const core::Json Sidecar = core::Json::Parse(Text).value_or(core::Json());
+        const core::Json Sidecar = test::ValueOf(core::Json::Parse(Text));
         REQUIRE(Sidecar.IsObject());
         const core::Json& Rules = Sidecar["materials"];
         const core::Json& Last = Rules[Rules.Size() - 1u];

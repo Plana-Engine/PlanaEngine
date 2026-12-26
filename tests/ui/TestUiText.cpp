@@ -10,6 +10,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
@@ -24,7 +25,7 @@ namespace {
 core::Json ParseJson(std::string_view Text) {
     const core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return Parsed.value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 struct TextTestWorld {

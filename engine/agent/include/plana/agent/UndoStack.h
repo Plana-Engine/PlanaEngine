@@ -128,8 +128,8 @@ private:
     };
     // The bytes of the file; nothing where there was no file.
     struct PrefabFileEdit {
-        std::optional<std::vector<u8>> Before;
-        std::optional<std::vector<u8>> After;
+        core::Result<std::optional<std::vector<u8>>> Before;
+        core::Result<std::optional<std::vector<u8>>> After = std::optional<std::vector<u8>>{};
     };
 
     [[nodiscard]] bool ChangesScene() const noexcept {

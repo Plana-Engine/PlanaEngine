@@ -16,6 +16,7 @@
 #include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
@@ -946,8 +947,7 @@ TEST_CASE("Two textures of one model with the same texels are one cooked file, t
         const std::string File = Assets["game://twins.gltf/tex_0_albedo"].StringOr("cooked_path");
         CHECK(Assets["game://twins.gltf/tex_1_albedo"].StringOr("cooked_path") == File);
         CookedBytes.push_back(
-            platform::ReadFileText(Temporary.Path / Folder / std::filesystem::path(File).filename())
-                .value_or(std::string(Folder))
+            test::ValueOf(platform::ReadFileText(Temporary.Path / Folder / std::filesystem::path(File).filename()))
         );
     }
     CHECK(CookedBytes[0] == CookedBytes[1]);

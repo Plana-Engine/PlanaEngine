@@ -20,7 +20,7 @@ namespace {
 core::Json ParseJson(const char* Text) {
     const core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return Parsed.value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 std::string RefusalOf(const char* KeyJson) {

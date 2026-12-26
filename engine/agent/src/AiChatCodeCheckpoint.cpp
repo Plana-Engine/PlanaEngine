@@ -10,6 +10,7 @@
 #include <stop_token>
 #include <utility>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -420,15 +421,23 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
     return Result;
 }
 
-std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Directory) {
+core::Result<std::vector<AiChatCodeCheckpoint>> ReadAiChatCodeCheckpoints(std::string_view Directory) {
     std::vector<AiChatCodeCheckpoint> Checkpoints;
-    const std::string Text =
-        platform::ReadFileText(platform::Utf8ToPath(Directory) / "checkpoints.json").value_or(std::string());
-    const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
-    if (!Root.IsObject() || !Root.Contains("checkpoints") || !Root["checkpoints"].IsArray()) {
-        return Checkpoints;
+    const std::filesystem::path ListFile = platform::Utf8ToPath(Directory) / "checkpoints.json";
+    const core::Result<core::Json> Root = platform::ReadJsonFile(ListFile);
+    if (!Root) {
+        if (Root.error().Code == core::ErrorCode::NotFound) {
+            return Checkpoints;
+        }
+        return core::Fail(Root.error());
     }
-    for (const core::Json& Entry : Root["checkpoints"].Elements()) {
+    if (!Root->IsObject() || !(*Root)["checkpoints"].IsArray()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' needs a \"checkpoints\" array", platform::PathToUtf8(ListFile))
+        );
+    }
+    for (const core::Json& Entry : (*Root)["checkpoints"].Elements()) {
         if (!Entry.IsObject()) {
             continue;
         }
@@ -494,15 +503,10 @@ core::Result<void> WriteAiChatCodeCheckpoints(
             {"changed", std::move(Changed)},
         });
     }
-    std::error_code FileError;
-    const std::filesystem::path Root = platform::Utf8ToPath(Directory);
-    std::filesystem::create_directories(Root, FileError);
-    std::ofstream Stream(Root / "checkpoints.json", std::ios::binary | std::ios::trunc);
-    if (!Stream.is_open()) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write checkpoints.json in '{}'", Directory));
-    }
-    Stream << core::ToCanonicalJsonText(core::Json{{"checkpoints", std::move(List)}});
-    return {};
+    return platform::WriteFileAtomic(
+        platform::Utf8ToPath(Directory) / "checkpoints.json",
+        core::TextBytes(core::ToCanonicalJsonText(core::Json{{"checkpoints", std::move(List)}}))
+    );
 }
 
 }  // namespace plana::agent

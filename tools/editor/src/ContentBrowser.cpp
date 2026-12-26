@@ -75,11 +75,17 @@ constexpr f64 ScanIntervalSec = 0.5;
 [[nodiscard]] std::optional<u64> HashFile(runtime::Runtime& Engine, const std::string& Path) {
     if (IsParticleEffect(Path)) {
         const core::Result<std::string> Text = Engine.GetVfs().ReadText(Path);
-        return Text ? std::optional(core::HashString64(*Text)) : std::nullopt;
+        if (!Text) {
+            return std::nullopt;
+        }
+        return core::HashString64(*Text);
     }
     world::World& World = Engine.GetWorld();
     const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(core::PathText{Path}));
-    return Template ? std::optional((*Template)->ContentHash) : std::nullopt;
+    if (!Template) {
+        return std::nullopt;
+    }
+    return (*Template)->ContentHash;
 }
 
 // Half the life of the emitter whose particles end first, so every emitter of the effect shows.

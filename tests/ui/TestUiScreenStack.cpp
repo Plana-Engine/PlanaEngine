@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/StringId.h"
 #include "plana/ui/UiComponents.h"
@@ -80,7 +81,7 @@ constexpr core::Vec2 OnFirstButton{300.0f, 150.0f};
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(std::move(Parsed));
 }
 
 struct StackWorld {

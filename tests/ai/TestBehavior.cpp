@@ -10,6 +10,7 @@
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
 #include "plana/core/Json.h"
@@ -87,7 +88,7 @@ struct WatcherScene {
 core::Result<ai::BehaviorDescription> ParseBehavior(std::string_view Text) {
     const core::Result<core::Json> Root = core::Json::Parse(Text);
     REQUIRE(Root.has_value());
-    return ai::BehaviorFormat::Parse(Root.value_or(core::Json{}), "test.behavior.json");
+    return ai::BehaviorFormat::Parse(test::ValueOf(Root), "test.behavior.json");
 }
 
 void CheckRefused(std::string_view Text, std::string_view Reason) {

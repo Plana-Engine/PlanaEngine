@@ -143,7 +143,7 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     const plana::core::Result<Json> ParsedText =
         Json::Parse(R"({"b": [1, -2, 3.5, null, true, "s"], "a": {"c": 18446744073709551615}})");
     REQUIRE(ParsedText.has_value());
-    const Json Document = ParsedText.value_or(Json());
+    const Json Document = test::ValueOf(ParsedText);
     const Json* Parsed = &Document;
     CHECK(Parsed->Members().begin()->first == "a");
     CHECK(Parsed->Find("b")->Element(0)->GetKind() == Json::Kind::Unsigned);
@@ -154,14 +154,14 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(Parsed->Find("b")->Element(5)->IsString());
     CHECK(Parsed->Find("a")->Find("c")->AsU64() == std::numeric_limits<u64>::max());
     CHECK(plana::test::ValueOf(Json::Parse("[1, [2, [3]]]")) == Json{1, Json{2, Json::MakeArray({3})}});
-    const Json Duplicates = Json::Parse(R"({"k": 1, "k": 2})").value_or(Json());
+    const Json Duplicates = test::ValueOf(Json::Parse(R"({"k": 1, "k": 2})"));
     CHECK(Duplicates.Find("k")->AsI32() == 2);
 
     const std::string Error = plana::test::FailureMessage(Json::Parse("{\n  \"a\": }"));
     CHECK(Error == R"(parse error at line 2, column 8 near '"a": }')");
     CHECK_FALSE(Json::Parse("[1] trailing").has_value());
     CHECK_FALSE(Json::Parse("").has_value());
-    const Json Commented = Json::Parse("// header\n{\"a\": 1 /* inline */}").value_or(Json());
+    const Json Commented = test::ValueOf(Json::Parse("// header\n{\"a\": 1 /* inline */}"));
     CHECK(Commented.Find("a")->AsI32() == 1);
 
     CHECK(
@@ -205,7 +205,7 @@ TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite f
     const plana::core::Result<Json> ParsedText =
         Json::Parse(R"({"a": [1, -2, 2.5, "s", true, null], "o": {"k": 18446744073709551615}})");
     REQUIRE(ParsedText.has_value());
-    const Json Parsed = ParsedText.value_or(Json());
+    const Json Parsed = test::ValueOf(ParsedText);
     CHECK(Parsed.Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
     CHECK(Parsed.Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
     CHECK(core::ToCompactJsonText(Parsed) == "{\"a\":[1,-2,2.5,\"s\",true,null],\"o\":{\"k\":18446744073709551615}}");

@@ -191,7 +191,13 @@ std::vector<u32> ShaderLoader::LoadCustomSurface(
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
-    return platform::ReadFileBytes(Impl->ShaderDirectory / platform::Utf8ToPath(FileName)).value_or(std::vector<u8>{});
+    core::Result<std::vector<u8>> Bytes =
+        platform::ReadFileBytes(Impl->ShaderDirectory / platform::Utf8ToPath(FileName));
+    if (!Bytes) {
+        PLANA_LOG_ERROR("Shader data: {}", Bytes.error().Message);
+        return {};
+    }
+    return *std::move(Bytes);
 }
 
 const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {

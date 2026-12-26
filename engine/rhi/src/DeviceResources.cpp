@@ -160,15 +160,21 @@ BufferHandle CreateBufferWithUsage(
 
     BufferObject Buffer{.Description = Description};
     VmaAllocationInfo AllocationInfo{};
-    if (vmaCreateBuffer(
-            State.Allocator,
-            &BufferInfo,
-            &AllocationCreateInfo,
-            &Buffer.Buffer,
-            &Buffer.Allocation,
-            &AllocationInfo
-        ) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("vmaCreateBuffer failed for '{}' ({} bytes)", Description.DebugName, Description.SizeBytes);
+    const VkResult Created = vmaCreateBuffer(
+        State.Allocator,
+        &BufferInfo,
+        &AllocationCreateInfo,
+        &Buffer.Buffer,
+        &Buffer.Allocation,
+        &AllocationInfo
+    );
+    if (Created != VK_SUCCESS) {
+        PLANA_LOG_ERROR(
+            "vmaCreateBuffer failed for '{}' ({} bytes): VkResult {}",
+            Description.DebugName,
+            Description.SizeBytes,
+            static_cast<i32>(Created)
+        );
         return {};
     }
     Buffer.MappedData = AllocationInfo.pMappedData;
@@ -272,14 +278,16 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
     };
     const VkImageCreateInfo ImageInfo = MakeImageInfo(Texture.Description);
     const VmaAllocationCreateInfo AllocationInfo = MakeAllocationInfo(MemoryUsage::GpuOnly);
-    if (vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Texture.Image, &Texture.Allocation, nullptr) !=
-        VK_SUCCESS) {
+    const VkResult Created =
+        vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Texture.Image, &Texture.Allocation, nullptr);
+    if (Created != VK_SUCCESS) {
         PLANA_LOG_ERROR(
-            "vmaCreateImage failed for '{}' ({}x{}x{})",
+            "vmaCreateImage failed for '{}' ({}x{}x{}): VkResult {}",
             Description.DebugName,
             Description.Width,
             Description.Height,
-            Texture.Description.ArrayLayers
+            Texture.Description.ArrayLayers,
+            static_cast<i32>(Created)
         );
         return {};
     }
@@ -425,7 +433,13 @@ SamplerHandle Device::CreateSampler(const SamplerDescription& Description) {
     }
 
     VkSampler Sampler = VK_NULL_HANDLE;
-    if (vkCreateSampler(Impl->LogicalDevice, &SamplerInfo, nullptr, &Sampler) != VK_SUCCESS) {
+    if (const VkResult Created = vkCreateSampler(Impl->LogicalDevice, &SamplerInfo, nullptr, &Sampler);
+        Created != VK_SUCCESS) {
+        PLANA_LOG_ERROR(
+            "vkCreateSampler failed for '{}': VkResult {}",
+            Description.DebugName,
+            static_cast<i32>(Created)
+        );
         return {};
     }
 

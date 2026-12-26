@@ -205,10 +205,10 @@ struct AgentIpcServer::ImplState {
         const std::filesystem::path Directory =
             ConfiguredDirectory.empty() ? GetDefaultAgentTokenDirectory() : std::filesystem::path(ConfiguredDirectory);
         const std::filesystem::path TokenFile = GetAgentTokenFilePath(Directory, BoundPort);
-        if (!WriteAgentTokenFile(TokenFile, AuthToken)) {
+        if (const core::Result<void> Written = WriteAgentTokenFile(TokenFile, AuthToken); !Written) {
             return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("the agent token file '{}' cannot be written", TokenFile.string())
+                Written.error().Code,
+                std::format("{}: the agent token file cannot be written", Written.error().Message)
             );
         }
         TokenFilePath = TokenFile;

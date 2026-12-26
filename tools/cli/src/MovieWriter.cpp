@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <system_error>
 #include <utility>
@@ -11,9 +10,12 @@
 
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/SoundFile.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Result.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -58,7 +60,12 @@ core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory)
 namespace {
 
 core::Json ParseCaptureMetadata(const std::string& Text) {
-    return core::Json::Parse(Text).value_or(core::Json::MakeObject());
+    core::Result<core::Json> Metadata = core::Json::Parse(Text);
+    if (!Metadata) {
+        PLANA_LOG_WARN("movie.json has no capture metadata: {}", Metadata.error().Message);
+        return core::Json::MakeObject();
+    }
+    return *std::move(Metadata);
 }
 
 u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {
@@ -231,11 +238,12 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
         {"audio_frame_count", Result.AudioFramesWritten},
         {"capture_metadata", ParseCaptureMetadata(CaptureMetadataText)},
     };
-    std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
-    DescriptionStream << core::ToCanonicalJsonText(Description);
-    DescriptionStream.close();
-    if (!DescriptionStream) {
-        return core::Fail(core::ErrorCode::IoFailed, "Saving movie.json failed");
+    if (core::Result<void> Saved = platform::WriteFileAtomic(
+            Directory / "movie.json",
+            core::TextBytes(core::ToCanonicalJsonText(Description))
+        );
+        !Saved) {
+        return core::Fail(std::move(Saved).error());
     }
     return Result;
 }

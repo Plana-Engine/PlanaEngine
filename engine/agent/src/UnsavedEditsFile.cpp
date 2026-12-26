@@ -28,14 +28,6 @@ namespace {
 // "unsaved_edits_engine.json" -> "unsaved_edits_engine.put_off_1.json"
 constexpr const char* PutOffMark = ".put_off_";
 
-[[nodiscard]] core::Result<std::string> ReadText(const std::filesystem::path& File) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(File);
-    if (!Bytes) {
-        return core::Fail(Bytes.error());
-    }
-    return std::string(Bytes->begin(), Bytes->end());
-}
-
 [[nodiscard]] core::Result<UnsavedEditsFile::Leftover> ParseLeftover(std::string_view Text) {
     const core::Result<core::Json> Root = core::Json::Parse(Text);
     if (!Root) {
@@ -87,7 +79,7 @@ usize UnsavedEditsFile::Leftover::CountEntities() const {
 }
 
 core::Result<UnsavedEditsFile::Leftover> UnsavedEditsFile::Read(const std::filesystem::path& File) {
-    const core::Result<std::string> Text = ReadText(File);
+    const core::Result<std::string> Text = platform::ReadFileText(File);
     if (!Text) {
         return core::Fail(Text.error());
     }
@@ -272,7 +264,10 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
             Error.message()
         );
     }
-    Written = ReadText(File).value_or(std::string());
+    Written.clear();
+    if (core::Result<std::string> Now = platform::ReadFileText(File)) {
+        Written = *std::move(Now);
+    }
     Others.clear();
     OfferNext();
     return Result;

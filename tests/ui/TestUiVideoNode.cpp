@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/StringId.h"
 #include "plana/core/UiDrawList.h"
@@ -26,7 +27,7 @@ constexpr const char* Popup = R"({
 core::Json Parse(const char* Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(std::move(Parsed));
 }
 
 struct VideoNodeWorld {

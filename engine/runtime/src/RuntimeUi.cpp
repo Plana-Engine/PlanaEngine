@@ -210,7 +210,8 @@ void Runtime::Impl::RunUiFrame(f64 DeltaSec) {
             .CameraRelativeViewProjection = Camera->ComputeCameraRelativeViewProj(),
         };
     }
-    if (!Ui->Update(Options)) {
+    if (const core::Result<void> Updated = Ui->Update(Options); !Updated) {
+        PLANA_LOG_ERROR("UI: {}", Updated.error().Message);
         return;
     }
     for (const core::StringId Action : UiVideos->EndFrame()) {

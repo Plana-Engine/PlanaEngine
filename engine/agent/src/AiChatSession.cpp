@@ -306,13 +306,12 @@ std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChat
 
 core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath) {
     std::vector<AiChatAgentConfig> Agents = GetBuiltinAiChatAgents();
-    const core::Result<std::string> Text = platform::ReadFileText(platform::Utf8ToPath(AgentsFilePath));
-    if (!Text) {
-        return Agents;
-    }
-    const core::Result<core::Json> ParsedText = core::Json::Parse(*Text);
+    const core::Result<core::Json> ParsedText = platform::ReadJsonFile(platform::Utf8ToPath(AgentsFilePath));
     if (!ParsedText) {
-        return core::Fail(ParsedText.error().WithContext(std::format("'{}' is not valid JSON", AgentsFilePath)));
+        if (ParsedText.error().Code == core::ErrorCode::NotFound) {
+            return Agents;
+        }
+        return core::Fail(ParsedText.error());
     }
     const core::Json& Root = *ParsedText;
     if (!Root.IsObject() || !Root.Contains("agents") || !Root["agents"].IsArray()) {
@@ -1280,14 +1279,15 @@ void AiChatSession::ApplyOutputLine(std::string_view Line) {
     if (Line.empty()) {
         return;
     }
-    const core::Json Message = core::Json::Parse(Line).value_or(core::Json());
-    if (!Message.IsObject()) {
+    const core::Result<core::Json> Parsed = core::Json::Parse(Line);
+    if (!Parsed || !Parsed->IsObject()) {
         Impl->StderrTail.emplace_back(Line);
         if (Impl->StderrTail.size() > MaxStderrLines) {
             Impl->StderrTail.pop_front();
         }
         return;
     }
+    const core::Json& Message = *Parsed;
     const bool HasId = Message.Contains("id") && !Message["id"].IsNull();
     if (Message.Contains("method")) {
         if (HasId) {

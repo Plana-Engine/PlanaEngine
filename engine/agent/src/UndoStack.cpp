@@ -70,13 +70,19 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     return Value != nullptr ? core::ToCompactJsonText(*Value) : "-";
 }
 
-[[nodiscard]] std::optional<std::vector<u8>> ReadPrefabFileBytes(
+[[nodiscard]] core::Result<std::optional<std::vector<u8>>> ReadPrefabFileBytes(
     const platform::VirtualFileSystem& Vfs,
     const std::string& LogicalPath
 ) {
     core::Result<std::vector<u8>> Bytes =
         platform::ReadFileBytes(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(LogicalPath)));
-    return Bytes ? std::optional(*std::move(Bytes)) : std::nullopt;
+    if (!Bytes) {
+        if (Bytes.error().Code == core::ErrorCode::NotFound) {
+            return std::optional<std::vector<u8>>{};
+        }
+        return core::Fail(std::move(Bytes).error());
+    }
+    return std::optional(*std::move(Bytes));
 }
 
 core::Result<void> RestoreFile(const std::filesystem::path& Physical, const std::optional<std::vector<u8>>& Before) {
@@ -411,7 +417,7 @@ std::vector<UndoChange> UndoStep::ListChanges(runtime::Runtime& TargetRuntime) c
         Changes.push_back(
             {.Target = "prefab file",
              .What = Path,
-             .Before = Edit.Before.has_value() ? "written" : "-",
+             .Before = !Edit.Before || Edit.Before->has_value() ? "written" : "-",
              .Now = "changed"}
         );
     }
@@ -705,20 +711,27 @@ core::Result<void> UndoStep::RestorePrefabFile(
     const PrefabFileEdit& Edit
 ) const {
     const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    if (ReadPrefabFileBytes(Vfs, Path) != Edit.After) {
+    const core::Result<std::optional<std::vector<u8>>> Now = ReadPrefabFileBytes(Vfs, Path);
+    for (const core::Result<std::optional<std::vector<u8>>>* const Read : {&Edit.Before, &Edit.After, &Now}) {
+        if (!*Read) {
+            return core::Fail(Read->error());
+        }
+    }
+    if (*Now != *Edit.After) {
         return core::Fail(core::ErrorCode::Refused, "it was changed since, so it stays as it is");
     }
     const bool SavedSince = SceneEditsBefore.GetFileRevision() != TargetRuntime.GetSceneEdits().GetFileRevision();
-    if (!Edit.Before.has_value() && SavedSince) {
+    if (!Edit.Before->has_value() && SavedSince) {
         return core::Fail(core::ErrorCode::Refused, "it stays, because a scene saved since may use it");
     }
-    if (core::Result<void> Restored = RestoreFile(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(Path)), Edit.Before);
+    if (core::Result<void> Restored =
+            RestoreFile(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(Path)), *Edit.Before);
         !Restored) {
         return Restored;
     }
     world::World& TargetWorld = TargetRuntime.GetWorld();
     const core::PrefabPath Prefab(core::PathText{Path});
-    if (!Edit.Before.has_value()) {
+    if (!Edit.Before->has_value()) {
         TargetWorld.GetPrefabs().Forget(Prefab);
         return {};
     }
@@ -735,7 +748,8 @@ void UndoStep::RestorePrefabFiles(
     UndoResult& Result
 ) const {
     for (const auto& [Path, Edit] : PrefabFileEdits) {
-        if (Edit.Before.has_value() != ExistedBefore) {
+        const bool Existed = !Edit.Before || Edit.Before->has_value();
+        if (Existed != ExistedBefore) {
             continue;
         }
         if (const core::Result<void> Restored = RestorePrefabFile(TargetRuntime, Path, Edit); Restored) {

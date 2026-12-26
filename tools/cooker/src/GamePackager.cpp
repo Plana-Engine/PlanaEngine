@@ -2,7 +2,6 @@
 
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <set>
 #include <string>
@@ -13,6 +12,7 @@
 #include "CookerFiles.h"
 #include "UsedEngineAssets.h"
 #include "plana/core/AssetPath.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/PakFile.h"
 
@@ -156,13 +156,7 @@ core::Result<void> WriteThirdPartyNotices(const fs::path& To, std::vector<ThirdP
         }
         Text += std::format("\n{}\n{}\n{}\n\n{}\n", Rule, Notice.Title, Rule, *License);
     }
-    std::ofstream Stream(To, std::ios::binary);
-    Stream << Text;
-    Stream.close();
-    if (!Stream) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write {}", PathToUtf8(To)));
-    }
-    return {};
+    return platform::WriteFileAtomic(To, core::TextBytes(Text));
 }
 
 core::Result<void> CopyExecutable(const fs::path& From, const fs::path& To) {

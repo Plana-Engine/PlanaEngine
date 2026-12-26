@@ -47,8 +47,8 @@ using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
 }
 
 [[nodiscard]] bool HasParentMaterial(const std::filesystem::path& Material) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Material);
-    return Bytes && core::Json::Parse(core::AsText(*Bytes)).value_or(core::Json()).Contains("parent");
+    const core::Result<core::Json> Root = platform::ReadJsonFile(Material);
+    return Root && Root->Contains("parent");
 }
 
 [[nodiscard]] bool GltfNames(const std::filesystem::path& Root, const std::string& Gltf, const std::string& File) {

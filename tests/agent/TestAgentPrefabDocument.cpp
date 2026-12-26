@@ -309,6 +309,13 @@ TEST_CASE("An open prefab variant shows its base's parts and saves only what dif
         CHECK(Game.Engine.PollHotReload() == 1u);
         CHECK(LidPlace(Game).Position.Y == Approx(5.0));
     }
+    SECTION("a change of the base file while the variant's file is gone says that it is gone") {
+        std::filesystem::remove(Game.GameRoot.Path / "prefabs" / "tall_crate.prefab.json");
+        RaiseLidOfBase(Game, 4.0);
+        CHECK(Game.Engine.PollHotReload() == 0u);
+        CHECK(Game.Engine.GetFileProblems().at(std::string(CratePath)).contains("not found"));
+        CHECK(LidPlace(Game).Scale.y == Approx(2.0f));
+    }
     SECTION("Stop brings back the whole variant with its unsaved edit") {
         Game.Run("sim_step", {{"frames", 5}});
         Game.Run("sim_stop", core::Json::MakeObject());

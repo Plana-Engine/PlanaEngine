@@ -44,8 +44,14 @@ AiChatUndo::~AiChatUndo() {
 }
 
 void AiChatUndo::ContinueSaved() {
+    core::Result<std::vector<agent::AiChatCodeCheckpoint>> Saved =
+        agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(Directory));
+    if (!Saved) {
+        PLANA_LOG_WARN("AI chat: the earlier replies cannot be undone: {}", Saved.error().Message);
+        return;
+    }
     std::optional<agent::AiChatCodeCheckpoint> CutOff;
-    for (agent::AiChatCodeCheckpoint& Checkpoint : agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(Directory))) {
+    for (agent::AiChatCodeCheckpoint& Checkpoint : *Saved) {
         const std::string Name = platform::PathToUtf8(platform::Utf8ToPath(Checkpoint.StorageDirectory).filename());
         if (Name.starts_with(CopiesPrefix)) {
             const u64 Number = std::strtoull(Name.c_str() + CopiesPrefix.size(), nullptr, 10);

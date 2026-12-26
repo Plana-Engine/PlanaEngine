@@ -41,6 +41,21 @@ TEST_CASE("Atomic file writes say which step failed", "[platform][file]") {
     CHECK(std::filesystem::is_directory(EmptyFolder));
 }
 
+TEST_CASE("A file only its owner reads and an addition to a file say when they fail", "[platform][file]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_file_owner");
+    const std::filesystem::path File = Temporary.Path / "secret";
+    REQUIRE(plana::platform::WriteFileAtomic(File, plana::core::TextBytes("ab"), plana::platform::FileReaders::Owner));
+#if !defined(_WIN32)
+    CHECK(
+        std::filesystem::status(File).permissions() ==
+        (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write)
+    );
+#endif
+    REQUIRE(plana::platform::AppendToFile(File, plana::core::TextBytes("c")));
+    CHECK(*plana::platform::ReadFileText(File) == "abc");
+    CHECK_FALSE(plana::platform::AppendToFile(Temporary.Path, plana::core::TextBytes("c")));
+}
+
 TEST_CASE("Reading a file returns its exact bytes or says why it cannot", "[platform][file]") {
     plana::test::ScopedTemporaryDirectory Temporary("plana_file_read");
     const std::vector<plana::u8> Bytes = {0x00, 0x0D, 0x0A, 0x1A, 0xFF};
@@ -60,7 +75,9 @@ TEST_CASE("Reading a file returns its exact bytes or says why it cannot", "[plat
         plana::test::FailureMessage(plana::platform::ReadFileBytes(Temporary.Path / "missing"))
             .ends_with("cannot be opened")
     );
-    CHECK_FALSE(plana::platform::ReadFileBytes(Temporary.Path));
+    CHECK(plana::platform::ReadFileBytes(Temporary.Path / "missing").error().Code == plana::core::ErrorCode::NotFound);
+    REQUIRE_FALSE(plana::platform::ReadFileBytes(Temporary.Path));
+    CHECK(plana::platform::ReadFileBytes(Temporary.Path).error().Code == plana::core::ErrorCode::IoFailed);
 }
 
 TEST_CASE("A file name time stamp sorts by time", "[platform][file]") {

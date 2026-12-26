@@ -43,6 +43,7 @@ void Runtime::Impl::CaptureKeyframeIfDue() {
     }
     core::Result<world::World::Snapshot> World = ActiveWorld.CaptureSnapshot();
     if (!World) {
+        PLANA_LOG_WARN("No point to rewind to at {:.1f} s: {}", Recording.SimTimeSec, World.error().Message);
         return;
     }
     const auto* const Effects = std::as_const(ActiveWorld).TryGetResource<particles::ParticleInstances>();
