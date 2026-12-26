@@ -1693,18 +1693,16 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = AddGraphicsSettingsSystems(Systems); !Added) {
         return Added;
     }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "render_extract.view", .Stage = world::SystemStage::Extract, .Before = {"physics.debug_draw"}},
-                &ResolveFrameView
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
-        world::MakeSystem({.Name = "render_extract.extract", .Stage = world::SystemStage::Extract}, &ExtractForRenderer)
-    );
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "render_extract.view", .Stage = world::SystemStage::Extract, .Before = {"physics.debug_draw"}},
+            &ResolveFrameView
+        ),
+        world::MakeSystem(
+            {.Name = "render_extract.extract", .Stage = world::SystemStage::Extract},
+            &ExtractForRenderer
+        ),
+    });
 }
 
 namespace {

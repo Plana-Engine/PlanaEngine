@@ -190,11 +190,10 @@ jobs:
       - name: Check formatting
         run: CLANG_FORMAT=clang-format scripts/check/format.sh --check
 
-      # Here too because docs-only pull requests skip the build jobs, where CTest runs these checks.
+      # Only here: the test jobs leave the CTest label repo_checks out.
       - name: Repository checks
         run: bash scripts/ci/repository_checks.sh
 
-      # Also the CTest test plana_coding_style_check, which a pull request meets only in the merge queue.
       - name: Coding style
         run: python3 -B scripts/check/check_style.py --source-root .
 
@@ -425,7 +424,7 @@ jobs:
           PRESET: ${{ matrix.preset }}
         run: |
           $part = if ($env:TEST_SHARD) { @('--no-tests=error', '-I', "$env:TEST_SHARD,,$env:SHARDS", '--timeout', '1200') } else { @() }
-          ctest --preset $env:PRESET @part
+          ctest --preset $env:PRESET -LE '^repo_checks$' @part
           exit $LASTEXITCODE
 
       # The sample games as Windows shipping games, packaged (package_game.py) outside the checkout, like the
@@ -720,8 +719,6 @@ jobs:
 
       # Pinned to major 22 like clang-format: Ubuntu's apt clang-tidy is too old for --experimental-custom-checks,
       # so the AGENTS.md auto rule (cmake/ClangTidyCustomChecks.yaml) would be skipped. 22.1.3 is not on PyPI.
-      # clang-format is not installed here: the `Lint` job already checks every file, so the
-      # CTest style check skips only its clang-format part (file names and spelled-out words still run).
       - name: Install clang-tidy 22
         if: matrix.tidy
         run: python3 -m pip install clang-tidy==22.1.8
@@ -1064,7 +1061,7 @@ jobs:
         run: |
           numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
           mine=$({
-            numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
+            numbers -LE '^(slow|repo_checks)$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
             numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
           } | paste -sd, -)
           if [ -z "$mine" ]; then

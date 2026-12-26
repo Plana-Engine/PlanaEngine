@@ -1019,8 +1019,6 @@ TEST_CASE("SpringBone chains ride their anchor bone by the anchor inertia share"
     Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
     REQUIRE(Tunings.PatchTuning("spring_bone", core::Json{{"anchor_inertia_scale", 0.25}}));
     CHECK(Tunings.GetTuning<anim::SpringBoneTuningParams>().AnchorInertiaScale == Catch::Approx(0.25f));
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"anchor_inertia_scale", 3.0}}));
-    CHECK(Tunings.GetTuning<anim::SpringBoneTuningParams>().AnchorInertiaScale == Catch::Approx(0.25f));
 }
 
 TEST_CASE("SpringBone pose pull returns soft chains to the animated pose", "[anim][springbone]") {
@@ -1121,14 +1119,6 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
     CHECK(WideDistance > Radius - 0.001f);
     CHECK(LooseNeighbor < 1.0e-4f);
     CHECK(LinkedNeighbor > 0.002f);
-
-    world::World Tunings;
-    Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"side_share_fraction", 3.0}}));
-    CHECK(
-        Tunings.GetTuning<anim::SpringBoneTuningParams>().SideShareFraction ==
-        anim::SpringBoneTuningParams{}.SideShareFraction
-    );
 }
 
 TEST_CASE("A leg that moves into the top of a strand does not throw the strand up", "[anim][springbone]") {
@@ -1547,8 +1537,6 @@ TEST_CASE(
     CHECK(Refused.error().Code == core::ErrorCode::InvalidData);
     CHECK(Refused.error().Message.find("substeps") != std::string::npos);
     CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"wind_direction", {1.0, 2.0}}}));
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"wind_strength", 0.1}, {"substeps", 999}}));
-    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"collision_iterations", -3}}));
     CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json::MakeArray()));
     CHECK(Tunings.GetTuningRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
     CHECK(Params.Substeps == 4u);

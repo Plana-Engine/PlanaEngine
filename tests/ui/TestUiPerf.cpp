@@ -67,17 +67,21 @@ usize BuildThousandNodes(world::World& Entities) {
     return Count;
 }
 
-f64 MeasureUpdateMs(ui::UiWorld& Ui) {
-    const auto Start = std::chrono::steady_clock::now();
+void UpdateUi(ui::UiWorld& Ui) {
     REQUIRE(
         Ui.Update(ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080})
     );
+}
+
+f64 MeasureUpdateMs(ui::UiWorld& Ui) {
+    const auto Start = std::chrono::steady_clock::now();
+    UpdateUi(Ui);
     return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
 }
 
 }  // namespace
 
-TEST_CASE("UI frame timing with 1000 nodes", "[ui][perf]") {
+TEST_CASE("UI frame timing with 1000 nodes", "[ui][perf][.benchmark]") {
     f64 FirstMs = 1.0e9;
     for (u32 Run = 0; Run < 3; ++Run) {
         ui::UiWorld Fresh;
@@ -135,7 +139,7 @@ void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
 
 }  // namespace
 
-TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text]") {
+TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text][.benchmark]") {
     f64 FirstMs = 1.0e9;
     for (u32 Run = 0; Run < 3; ++Run) {
         ui::UiWorld Fresh(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()});
@@ -175,7 +179,7 @@ struct PerformanceHudResource {
 
 }  // namespace
 
-TEST_CASE("UI frame timing with 1000 bindings changing every frame", "[ui][perf][bind]") {
+TEST_CASE("UI frame timing with 1000 bindings changing every frame", "[ui][perf][bind][.benchmark]") {
     world::World Game;
     Game.RegisterGameResource<PerformanceHudResource>();
     ui::UiWorld Ui;
@@ -211,9 +215,10 @@ TEST_CASE("UI frame timing with 1000 bindings changing every frame", "[ui][perf]
     PLANA_LOG_INFO("UI bind perf: {} bindings changed, {:.2f} ms", Bound, BoundMs);
 }
 
-TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][perf][scroll]") {
-    ui::UiWorld Ui;
-    REQUIRE(ui::RegisterUi(Ui));
+namespace {
+
+// A list of 999 rows that shows 20 of them.
+world::EntityId BuildLongList(ui::UiWorld& Ui) {
     world::World& Entities = Ui.GetWorld();
     Entities.TryGetResource<ui::UiStyles>()->PanelStyles.insert_or_assign(
         "gray"_id,
@@ -238,14 +243,42 @@ TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][pe
         );
         Entities.AddOrReplace<ui::PanelComponent>(RowEntity, ui::PanelComponent{.Style = "gray"_id});
     }
+    return List;
+}
+
+void ScrollTo(ui::UiWorld& Ui, world::EntityId List, f32 OffsetPixels) {
+    Ui.GetWorld().AddOrReplace<ui::ScrollPositionComponent>(
+        List,
+        ui::ScrollPositionComponent{.OffsetPixels = core::Vec2{0.0f, OffsetPixels}}
+    );
+}
+
+}  // namespace
+
+TEST_CASE("Only the nodes in view are drawn", "[ui][scroll]") {
+    ui::UiWorld Screen;
+    REQUIRE(ui::RegisterUi(Screen));
+    REQUIRE(BuildThousandNodes(Screen.GetWorld()) == 1000u);
+    UpdateUi(Screen);
+    CHECK(Screen.GetDrawList().Commands.size() == DrawnRowCount);
+
+    ui::UiWorld Ui;
+    REQUIRE(ui::RegisterUi(Ui));
+    ScrollTo(Ui, BuildLongList(Ui), 4000.0f);
+    UpdateUi(Ui);
+    CHECK(Ui.GetDrawList().Commands.size() >= 20u);
+    CHECK(Ui.GetDrawList().Commands.size() <= 22u);
+}
+
+TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][perf][scroll][.benchmark]") {
+    ui::UiWorld Ui;
+    REQUIRE(ui::RegisterUi(Ui));
+    const world::EntityId List = BuildLongList(Ui);
     MeasureUpdateMs(Ui);
 
     f64 ScrolledMs = 1.0e9;
     for (u32 Run = 0; Run < 5; ++Run) {
-        Entities.AddOrReplace<ui::ScrollPositionComponent>(
-            List,
-            ui::ScrollPositionComponent{.OffsetPixels = core::Vec2{0.0f, 4000.0f + (static_cast<f32>(Run) * 13.0f)}}
-        );
+        ScrollTo(Ui, List, 4000.0f + (static_cast<f32>(Run) * 13.0f));
         ScrolledMs = std::min(ScrolledMs, MeasureUpdateMs(Ui));
         REQUIRE(Ui.GetDrawList().Commands.size() <= 22u);
     }

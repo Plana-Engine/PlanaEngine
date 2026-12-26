@@ -3,7 +3,6 @@
 #include <atomic>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <concepts>
 #include <cstring>
 #include <filesystem>
 #include <initializer_list>
@@ -13,7 +12,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -1314,22 +1312,4 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
     ReleaseBlocker.count_down();
     Assets.WaitAllPending();
     CHECK(UnrelatedChunkJob.IsComplete());
-}
-
-TEST_CASE("AssetLease and glm vectors reject accidental implicit conversions", "[asset][guardrails]") {
-    using plana::asset::MeshAssetHandle;
-    using plana::asset::MeshLease;
-    static_assert(!std::is_convertible_v<MeshLease, MeshAssetHandle>);
-    static_assert(!std::is_convertible_v<const MeshLease&, MeshAssetHandle>);
-    static_assert(requires(const MeshLease& Lease) {
-        { Lease.Get() } -> std::same_as<MeshAssetHandle>;
-    });
-    constexpr auto CanGetFromRvalue = []<typename LeaseType>() {
-        return requires(LeaseType&& Lease) { std::move(Lease).Get(); };
-    };
-    static_assert(!CanGetFromRvalue.template operator()<MeshLease>());
-
-    static_assert(!std::is_convertible_v<plana::core::Vec2, plana::core::DVec2>);
-    static_assert(!std::is_convertible_v<plana::core::DVec3, plana::core::Vec3>);
-    SUCCEED();
 }

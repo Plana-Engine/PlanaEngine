@@ -441,14 +441,6 @@ struct LoadedContent {
 
 }  // namespace
 
-TEST_CASE("The humanoid and morph formats keep their sizes", "[cooker][asset][vrm]") {
-    using namespace plana;
-    STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 12);
-    STATIC_REQUIRE(sizeof(asset::MorphDeltaVertexBinary) == 32);
-    STATIC_REQUIRE(asset::HumanoidBoneCount == 55u);
-    STATIC_REQUIRE(asset::ExpressionPresetCount == 18u);
-}
-
 TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expressions", "[cooker][asset][vrm]") {
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;

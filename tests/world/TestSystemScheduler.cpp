@@ -196,6 +196,20 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         CHECK(Scheduler.GetSystemCount() == 1);
     }
 
+    SECTION("AddSystems stops at the first refused system and returns its error") {
+        SystemScheduler Scheduler;
+        const plana::core::Result<void> Added = Scheduler.AddSystems({
+            MakeLoggingSystem("a.one", SystemStage::Input, Log),
+            MakeLoggingSystem("a.one", SystemStage::Input, Log),
+            MakeLoggingSystem("", SystemStage::Input, Log),
+            MakeLoggingSystem("a.two", SystemStage::Input, Log),
+        });
+        REQUIRE_FALSE(Added);
+        CHECK(Added.error().Code == plana::core::ErrorCode::Refused);
+        CHECK(Added.error().Message == "system 'a.one' is already registered");
+        CHECK(Scheduler.GetSystemCount() == 1);
+    }
+
     SECTION("unknown references fail the build and RunStage runs nothing") {
         SystemScheduler Scheduler;
         REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Input, Log, {"a.typo"})));

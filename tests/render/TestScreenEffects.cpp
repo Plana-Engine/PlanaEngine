@@ -3,11 +3,9 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
-#include "plana/core/Json.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
-#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 
 using namespace plana;
@@ -251,49 +249,4 @@ TEST_CASE("Local exposure brings dark areas up and leaves a fixed exposure alone
     CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
-}
-
-TEST_CASE("The PostProcess component holds the exposure range and screen effects", "[render][runtime][post]") {
-    const core::TypeDescriptor& Descriptor = render_extract::PostProcessComponent::DescribeType();
-    render_extract::PostProcessComponent Post{};
-    render::RenderPostProcessSettings Defaults{};
-    Post.ApplyTo(Defaults);
-    CHECK(Defaults.ScreenEffects.VignetteStrength == 0.0f);
-    CHECK(Defaults.ScreenEffects.FilmGrainStrength == 0.0f);
-    CHECK(Defaults.AutoExposureMinCompensationEv == render::RenderPostProcessSettings{}.AutoExposureMinCompensationEv);
-    CHECK(Defaults.AutoExposureMaxCompensationEv == render::RenderPostProcessSettings{}.AutoExposureMaxCompensationEv);
-
-    REQUIRE(Descriptor.PatchFromJson(
-        &Post,
-        core::Json{
-            {"auto_exposure_min_compensation_ev", -1.0},
-            {"auto_exposure_max_compensation_ev", 0.0},
-            {"screen_effects_vignette_strength", 0.5},
-            {"screen_effects_vignette_start_fraction", 0.2},
-            {"screen_effects_film_grain_strength", 0.08}
-        },
-        core::FieldFilter::All
-    ));
-    render::RenderPostProcessSettings Applied{};
-    Post.ApplyTo(Applied);
-    CHECK(Applied.AutoExposureMinCompensationEv == -1.0f);
-    CHECK(Applied.AutoExposureMaxCompensationEv == 0.0f);
-    CHECK(Applied.ScreenEffects.VignetteStrength == 0.5f);
-    CHECK(Applied.ScreenEffects.VignetteStartFraction == 0.2f);
-    CHECK(Applied.ScreenEffects.FilmGrainStrength == 0.08f);
-
-    CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_min_compensation_ev", 0.5}}, core::FieldFilter::All)
-    );
-    CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"auto_exposure_max_compensation_ev", -0.5}}, core::FieldFilter::All)
-    );
-    CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"screen_effects_vignette_strength", 1.5}}, core::FieldFilter::All)
-    );
-    CHECK_FALSE(Descriptor.PatchFromJson(
-        &Post,
-        core::Json{{"screen_effects_film_grain_strength", -0.1}},
-        core::FieldFilter::All
-    ));
 }

@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
@@ -71,6 +72,8 @@ private:
 };
 
 using MeshLease = AssetLease<MeshAssetHandle>;
+// A handle taken by accident would outlive its lease.
+static_assert(!std::is_convertible_v<const MeshLease&, MeshAssetHandle>);
 using TextureLease = AssetLease<TextureAssetHandle>;
 using MaterialLease = AssetLease<MaterialAssetHandle>;
 using SkeletonLease = AssetLease<SkeletonAssetHandle>;

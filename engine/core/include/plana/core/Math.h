@@ -7,6 +7,7 @@
 #include <plana/core/detail/glm/gtc/matrix_transform.hpp>
 #include <plana/core/detail/glm/gtc/packing.hpp>
 #include <plana/core/detail/glm/gtc/quaternion.hpp>
+#include <type_traits>
 
 #include "plana/core/Angle.h"
 #include "plana/core/Types.h"
@@ -18,6 +19,7 @@ using Vec3 = glm::vec3;
 using Vec4 = glm::vec4;
 using DVec2 = glm::dvec2;
 using DVec3 = glm::dvec3;
+static_assert(!std::is_convertible_v<Vec2, DVec2> && !std::is_convertible_v<DVec3, Vec3>);
 
 using IVec2 = glm::ivec2;
 using UVec2 = glm::uvec2;

@@ -134,6 +134,8 @@ struct RenderDepthOfFieldSettings {
     f32 SensorHeightMm = 24.0f;
     f32 MaxCocRadiusPixels = 14.0f;
     f32 ReferenceHeightPixels = 1080.0f;
+
+    [[nodiscard]] bool operator==(const RenderDepthOfFieldSettings&) const = default;
 };
 
 struct RenderMotionBlurSettings {
@@ -142,6 +144,8 @@ struct RenderMotionBlurSettings {
     f32 MaxRadiusPixels = 24.0f;
     u32 SampleCount = 12;
     f32 ReferenceHeightPixels = 1080.0f;
+
+    [[nodiscard]] bool operator==(const RenderMotionBlurSettings&) const = default;
 };
 
 struct RenderBloomSettings {
@@ -153,6 +157,8 @@ struct RenderBloomSettings {
     u32 MipCount = 5;
     f32 DiffusionStrength = 0.0f;
     f32 DiffusionScatterFraction = 0.8f;
+
+    [[nodiscard]] bool operator==(const RenderBloomSettings&) const = default;
 };
 
 struct RenderColorGradingSettings {
@@ -168,6 +174,8 @@ struct RenderColorGradingSettings {
     u32 LutSize = 0;
     u64 LutRevision = 0;
     std::shared_ptr<const std::vector<u8>> LutStripRgba8;
+
+    [[nodiscard]] bool operator==(const RenderColorGradingSettings&) const = default;
 };
 
 struct RenderAmbientOcclusionSettings {
@@ -177,6 +185,8 @@ struct RenderAmbientOcclusionSettings {
     f32 PowerExponent = 1.6f;
     u32 SliceCount = 4;
     u32 StepsPerSlice = 4;
+
+    [[nodiscard]] bool operator==(const RenderAmbientOcclusionSettings&) const = default;
 };
 
 enum class ScreenReflectionQuality : u8 {
@@ -191,6 +201,8 @@ struct RenderScreenReflectionSettings {
     f32 MaxRoughness = 0.5f;
     f32 MaxDistanceM = 30.0f;
     f32 ThicknessM = 0.15f;
+
+    [[nodiscard]] bool operator==(const RenderScreenReflectionSettings&) const = default;
 };
 
 struct RenderGiSettings {
@@ -205,6 +217,8 @@ struct RenderScreenEffectSettings {
     f32 VignetteStrength = 0.0f;
     f32 VignetteStartFraction = 0.4f;
     f32 FilmGrainStrength = 0.0f;
+
+    [[nodiscard]] bool operator==(const RenderScreenEffectSettings&) const = default;
 };
 
 struct RenderAdvancedSettings {
@@ -271,6 +285,8 @@ struct RenderToneCurveSettings {
     f32 Gt7ChromaBlend = 0.6f;
     f32 Gt7ChromaFadeStartRatio = 0.98f;
     f32 Gt7ChromaFadeEndRatio = 1.16f;
+
+    [[nodiscard]] bool operator==(const RenderToneCurveSettings&) const = default;
 };
 
 struct RenderPostProcessSettings {
@@ -300,6 +316,8 @@ struct RenderPostProcessSettings {
     RenderScreenEffectSettings ScreenEffects{};
     RenderAdvancedSettings Advanced{};
     RenderToneCurveSettings ToneCurve{};
+
+    [[nodiscard]] bool operator==(const RenderPostProcessSettings&) const = default;
 };
 
 struct RenderToonRampRow {
