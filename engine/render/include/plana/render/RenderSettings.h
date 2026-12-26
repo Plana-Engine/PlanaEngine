@@ -67,6 +67,8 @@ struct RenderEnvironmentSettings {
     f32 ShadowCascadeSplitBlend = 0.65f;
     u32 ShadowMapResolution = 2048;
     f32 ContactShadowLengthM = 0.0f;
+
+    [[nodiscard]] bool operator==(const RenderEnvironmentSettings&) const = default;
 };
 
 struct RenderDepthOfFieldSettings {
@@ -139,6 +141,8 @@ struct RenderGiSettings {
     bool Enabled = true;
     u32 ProbesPerFrame = 2048;
     f32 HistoryWeight = 0.98f;
+
+    [[nodiscard]] bool operator==(const RenderGiSettings&) const = default;
 };
 
 struct RenderScreenEffectSettings {
@@ -186,6 +190,8 @@ struct RenderAdvancedSettings {
     u32 SkyGradientCubeResolution = 128;
     u32 SkyPanoramaCubeResolution = 1024;
     u32 SkyLightSampleCount = 64;
+
+    [[nodiscard]] bool operator==(const RenderAdvancedSettings&) const = default;
 };
 
 struct RenderToneCurveSettings {

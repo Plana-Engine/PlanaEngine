@@ -3,14 +3,17 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <format>
+#include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
@@ -262,6 +265,102 @@ TEST_CASE("A settled frame does not keep the light of a lamp that was dimmed bef
     const f64 Change = plana::test::MeanAbsoluteDifference(BeforeDimming, Later);
     INFO("left " << Left << " of a change of " << Change);
     CHECK(Left < Change * 0.15);
+}
+
+TEST_CASE("A settled image waits for the light again only when the light changed", "[render][gi][capture]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping kept GI light test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+    Rooms.RegisterMaterial("engine://test/wall", asset::MaterialAssetData{});
+    render::Renderer& Target = Rooms.TargetRenderer;
+    struct SettledImage {
+        render::ImageRgba8 Image;
+        u64 Frames = 0;
+    };
+    u64 CutKey = 0;
+    const auto Settle = [&](render::RenderScene Scene) {
+        const auto CountFrames = [&Target] {
+            return test::ValueOf(Target.Inspect()["rendered_frames"].AsU64());
+        };
+        Scene.CameraCutKey = ++CutKey;
+        Target.SetRenderScene(std::move(Scene));
+        const u64 FramesBefore = CountFrames();
+        REQUIRE(Target.RenderUntilSettled());
+        REQUIRE(Target.RenderFrame(true));
+        SettledImage Result{.Image = {}, .Frames = CountFrames() - FramesBefore};
+        REQUIRE(Target.ReadLastFrameImage(Result.Image));
+        return Result;
+    };
+    // Every pass in every frame, from the light another scene left.
+    const auto DrawAllFrames = [&](const render::RenderScene& Before, const render::RenderScene& Scene) {
+        std::ignore = Settle(Before);
+        Target.SetRenderScene(Scene);
+        REQUIRE(Target.RenderFrame(true));
+        for (u32 Left = Target.CountSettleFrames(); Left > 1u; --Left) {
+            REQUIRE(Target.RenderFrame(true));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(Target.ReadLastFrameImage(Image));
+        return Image;
+    };
+
+    render::RenderScene Scene = MakeTwoRooms(0.0, true);
+    Scene.PostProcess.Gi.HistoryWeight = 0.9f;
+    for (render::RenderObject& Object : Scene.Objects) {
+        Object.MaterialOverridePath = core::StringId::FromText("engine://test/wall");
+        Object.TintColor = core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};
+        Object.WaitForAssetLoad = true;
+    }
+    const SettledImage First = Settle(Scene);
+    const u64 WaitsForLight = Target.CountSettleFrames();
+    CHECK(First.Frames >= WaitsForLight);
+
+    const SettledImage Again = Settle(Scene);
+    CHECK(Again.Frames < WaitsForLight / 2u);
+    CHECK(plana::test::MeanAbsoluteDifference(First.Image, Again.Image) < 0.0005);
+
+    render::RenderScene Moved = Scene;
+    Moved.Camera.WorldOrigin.Z += 0.7;
+    Moved.Camera.Forward = glm::normalize(core::Vec3{0.5f, 1.0f, -0.3f});
+    const SettledImage OtherView = Settle(Moved);
+    CHECK(OtherView.Frames < WaitsForLight / 2u);
+    render::RenderScene Dimmed = Scene;
+    Dimmed.LocalLights.front().Intensity *= 0.6f;
+    CHECK(plana::test::MeanAbsoluteDifference(OtherView.Image, DrawAllFrames(Dimmed, Moved)) < 0.002);
+
+    const auto CheckWaits = [&](const char* Change, const render::RenderScene& Changed) {
+        INFO(Change);
+        std::ignore = Settle(Scene);
+        const SettledImage Result = Settle(Changed);
+        CHECK(Result.Frames >= WaitsForLight);
+        CHECK(plana::test::MeanAbsoluteDifference(Result.Image, DrawAllFrames(Scene, Changed)) < 0.002);
+    };
+    CheckWaits("a dimmed lamp", Dimmed);
+
+    render::RenderScene WithBox = Scene;
+    WithBox.Objects.push_back(MakeBox({-2.0f, 1.0f, 2.0f}, {0.6f, 2.0f, 0.6f}));
+    CheckWaits("a new object", WithBox);
+    WithBox.Objects.back().WorldPosition.X = 2.0;
+    CheckWaits("a moved object", WithBox);
+
+    render::RenderScene Glowing = Scene;
+    asset::MaterialBinaryDescription Glow{};
+    Glow.EmissiveNits = {0.4f, 0.1f, 0.0f};
+    Glowing.MaterialOverrides =
+        std::make_shared<const render::MaterialOverrideMap>(render::MaterialOverrideMap{{"engine://test/wall", Glow}});
+    CheckWaits("a glowing material", Glowing);
+
+    // A frame between two captures, as in the running game.
+    std::ignore = Settle(Scene);
+    Target.SetRenderScene(Dimmed);
+    REQUIRE(Target.RenderFrame(false));
+    CHECK(Settle(Scene).Frames >= WaitsForLight);
+    Rooms.ShutdownCleanly();
 }
 
 TEST_CASE("Probe GI runs only on a device with ray queries", "[render][gi]") {

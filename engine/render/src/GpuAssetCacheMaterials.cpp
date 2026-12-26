@@ -213,6 +213,7 @@ void GpuAssetCache::SyncMaterialBuffer() {
         return;
     }
     PLANA_PROFILE_SCOPE("GpuAssetCache::SyncMaterialBuffer");
+    ++Impl->ContentRevision;
     Impl->MaterialsDirty = !Impl->MaterialBuffer.Upload(
         *Impl->Device,
         Impl->MaterialTable.data(),

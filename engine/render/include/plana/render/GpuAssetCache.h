@@ -119,6 +119,8 @@ public:
     [[nodiscard]] u32 GetVertexCapacity() const noexcept;
     // Changes when an address inside the vertex or the index buffer may no longer hold what it held.
     [[nodiscard]] u64 GetGeometryRevision() const noexcept;
+    // Changes when a mesh, a texture or a material on the GPU may look different.
+    [[nodiscard]] u64 GetContentRevision() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;
 

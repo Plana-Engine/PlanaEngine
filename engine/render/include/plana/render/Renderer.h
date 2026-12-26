@@ -167,6 +167,8 @@ public:
     // Frames after which the image of an unchanging scene no longer shows what was drawn before. Known once one frame
     // of the scene is drawn.
     [[nodiscard]] u32 CountSettleFrames() const noexcept;
+    // Leaves out the frames for light that the last call has already settled.
+    [[nodiscard]] core::Result<void> RenderUntilSettled();
 
     [[nodiscard]] rhi::Device& GetDevice() noexcept;
     [[nodiscard]] const rhi::Device& GetDevice() const noexcept;
