@@ -1,10 +1,12 @@
 #include "InterpolationSystems.h"
 
 #include <limits>
+#include <span>
 #include <vector>
 
 #include "RuntimeWriteKey.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
+#include "plana/cloth/Cloth.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
@@ -22,13 +24,15 @@ using TickStartPoseWorld = world::SystemWorld<
         world::GlobalVisibilityComponent,
         world::CameraComponent,
         anim::SkinnedMeshRuntimeComponent,
+        cloth::ClothRuntimeComponent,
         world::FixedTime>,
     world::Writes<world::PreviousGlobalTransformRuntimeComponent, core::JobSystem>>;
 
 void RecordTickStartPoses(TickStartPoseWorld& World) {
     const u64 Tick = World.GetResource<world::FixedTime>().Tick;
     struct PoseCopy {
-        const std::vector<core::Mat4>* From = nullptr;
+        std::span<const core::Mat4> Joints;
+        std::span<const core::Mat4> Cloth;
         std::vector<core::Mat4>* To = nullptr;
     };
     std::vector<PoseCopy> Poses;
@@ -49,7 +53,13 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
             Previous.Shown = world::IsShown(World, Entity);
             const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
             if (Shown != nullptr && !Shown->ShowsLeaderPose) {
-                Poses.push_back({.From = &Shown->SkinningMatrices, .To = &Previous.SkinningMatrices});
+                const auto* Cloth = World.TryGet<cloth::ClothRuntimeComponent>(Entity);
+                Poses.push_back({
+                    .Joints = Shown->SkinningMatrices,
+                    .Cloth =
+                        Cloth != nullptr ? std::span<const core::Mat4>(Cloth->Matrices) : std::span<const core::Mat4>{},
+                    .To = &Previous.SkinningMatrices,
+                });
             } else {
                 Previous.SkinningMatrices.clear();
             }
@@ -59,7 +69,9 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
     core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
     Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
         for (u32 Pose = Begin; Pose < End; ++Pose) {
-            *Poses[Pose].To = *Poses[Pose].From;
+            const auto& [Joints, Cloth, To] = Poses[Pose];
+            To->assign(Joints.begin(), Joints.end());
+            To->insert(To->end(), Cloth.begin(), Cloth.end());
         }
     }));
 }

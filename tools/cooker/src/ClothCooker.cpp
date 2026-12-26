@@ -1,0 +1,415 @@
+#include "plana/cooker/ClothCooker.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <numeric>
+#include <optional>
+#include <queue>
+#include <ranges>
+#include <utility>
+#include <vector>
+
+#include "plana/core/Math.h"
+
+namespace plana::cooker {
+
+namespace {
+
+constexpr usize MinStrands = 3;
+// A vertex with less of its weight on the strands is sewn on.
+constexpr f32 SewnShare = 0.15f;
+constexpr f32 TouchedShare = 0.02f;
+constexpr f32 StrandShare = 0.3f;
+constexpr f32 LiningDistanceM = 0.03f;
+constexpr f32 TrimDistanceM = 0.06f;
+constexpr u32 NoVertex = std::numeric_limits<u32>::max();
+
+using Triangle = std::array<u32, 3>;
+
+struct Strands {
+    // Per joint: the strand that it is in and the bone that the strand hangs from.
+    std::vector<i32> StrandOfJoint;
+    std::vector<i32> BoneOfStrand;
+};
+
+// A point where mesh vertices meet.
+struct Point {
+    core::Vec3 PositionM{0.0f, 0.0f, 0.0f};
+    core::Vec3 Normal{0.0f, 0.0f, 0.0f};
+    asset::SkinnedVertexBinary Skin{};
+    f32 HangingShare = 0.0f;
+    i32 MainStrand = -1;
+};
+
+struct Surface {
+    std::vector<Point> Points;
+    std::vector<Triangle> Triangles;
+    // Per mesh and vertex.
+    std::vector<std::vector<u32>> PointOfVertex;
+};
+
+[[nodiscard]] core::Vec3 ToVec3(const std::array<f32, 3>& Xyz) noexcept {
+    return core::Vec3{Xyz[0], Xyz[1], Xyz[2]};
+}
+
+[[nodiscard]] bool IsBelow(const asset::SkeletonAssetData& Skeleton, i32 Joint, i32 Ancestor) {
+    while (Joint >= 0 && Joint != Ancestor) {
+        Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
+    }
+    return Joint >= 0 && Ancestor >= 0;
+}
+
+// Hair is left to the spring bones.
+[[nodiscard]] Strands ListStrands(const asset::SkeletonAssetData& Skeleton, const asset::HumanoidAvatarData& Avatar) {
+    Strands Found{.StrandOfJoint = std::vector<i32>(Skeleton.Joints.size(), -1), .BoneOfStrand = {}};
+    const i32 Neck = Avatar.FindJointIndex(asset::HumanoidBoneId::Neck);
+    const i32 Head = Avatar.FindJointIndex(asset::HumanoidBoneId::Head);
+    for (const asset::SpringBoneSpringDescription& Spring : Avatar.SpringBones.Springs) {
+        const i32 Root = Spring.Joints.empty() ? -1 : Spring.Joints.front().JointIndex;
+        if (Root < 0 || IsBelow(Skeleton, Root, Neck) || IsBelow(Skeleton, Root, Head)) {
+            continue;
+        }
+        for (const asset::SpringBoneJointDescription& Joint : Spring.Joints) {
+            Found.StrandOfJoint[static_cast<usize>(Joint.JointIndex)] = static_cast<i32>(Found.BoneOfStrand.size());
+        }
+        Found.BoneOfStrand.push_back(Skeleton.Joints[static_cast<usize>(Root)].ParentIndex);
+    }
+    return Found;
+}
+
+void MeasureHanging(const Strands& Hanging, Point& InOut) {
+    std::map<i32, f32> ShareOfStrand;
+    for (usize Influence = 0; Influence < InOut.Skin.JointIndices.size(); ++Influence) {
+        const usize Joint = InOut.Skin.JointIndices[Influence];
+        if (Joint < Hanging.StrandOfJoint.size() && Hanging.StrandOfJoint[Joint] >= 0) {
+            const f32 Share = static_cast<f32>(InOut.Skin.WeightsUnorm16[Influence]) / 65535.0f;
+            ShareOfStrand[Hanging.StrandOfJoint[Joint]] += Share;
+            InOut.HangingShare += Share;
+        }
+    }
+    f32 Most = StrandShare;
+    for (const auto& [Strand, Share] : ShareOfStrand) {
+        if (Share > Most) {
+            Most = Share;
+            InOut.MainStrand = Strand;
+        }
+    }
+}
+
+[[nodiscard]] Surface JoinMeshes(std::span<const ClothSourceMesh> Meshes, const Strands& Hanging) {
+    Surface Joined;
+    std::map<std::array<i32, 3>, u32> PointAt;
+    for (const ClothSourceMesh& Mesh : Meshes) {
+        std::vector<u32>& PointOfVertex = Joined.PointOfVertex.emplace_back();
+        for (usize Vertex = 0; Vertex < Mesh.Vertices.size(); ++Vertex) {
+            const core::Vec3 PositionM = ToVec3(Mesh.Vertices[Vertex].Position);
+            const auto Grid = [](f32 Meters) {
+                return static_cast<i32>(std::lround(Meters * 1e5f));
+            };
+            const auto [Place, IsNew] = PointAt.try_emplace(
+                {Grid(PositionM.x), Grid(PositionM.y), Grid(PositionM.z)},
+                static_cast<u32>(Joined.Points.size())
+            );
+            if (IsNew) {
+                Point& Added = Joined.Points.emplace_back(Point{.PositionM = PositionM, .Skin = Mesh.Skin[Vertex]});
+                MeasureHanging(Hanging, Added);
+            }
+            Joined.Points[Place->second].Normal += ToVec3(Mesh.Vertices[Vertex].Normal);
+            PointOfVertex.push_back(Place->second);
+        }
+        for (usize First = 0; First + 2 < Mesh.Indices.size(); First += 3) {
+            const Triangle Corners{
+                PointOfVertex[Mesh.Indices[First]],
+                PointOfVertex[Mesh.Indices[First + 1]],
+                PointOfVertex[Mesh.Indices[First + 2]],
+            };
+            if (Corners[0] != Corners[1] && Corners[1] != Corners[2] && Corners[0] != Corners[2]) {
+                Joined.Triangles.push_back(Corners);
+            }
+        }
+    }
+    for (Point& Each : Joined.Points) {
+        Each.Normal = core::SafeNormalize(Each.Normal, core::Axis::Up);
+    }
+    return Joined;
+}
+
+// The piece that each point belongs to, named by one of its points.
+[[nodiscard]] std::vector<u32> FindPieces(const Surface& Joined) {
+    std::vector<u32> Parent(Joined.Points.size());
+    std::iota(Parent.begin(), Parent.end(), 0u);
+    const auto Root = [&Parent](u32 At) {
+        while (Parent[At] != At) {
+            Parent[At] = Parent[Parent[At]];
+            At = Parent[At];
+        }
+        return At;
+    };
+    for (const Triangle& Corners : Joined.Triangles) {
+        Parent[Root(Corners[1])] = Root(Corners[0]);
+        Parent[Root(Corners[2])] = Root(Corners[0]);
+    }
+    for (u32 At = 0; At < Parent.size(); ++At) {
+        Parent[At] = Root(At);
+    }
+    return Parent;
+}
+
+// The bone that a piece hangs from when enough strands of that bone move it.
+[[nodiscard]] std::map<u32, i32> FindClothPieces(
+    const Surface& Joined,
+    const std::vector<u32>& PieceOfPoint,
+    const Strands& Hanging
+) {
+    std::map<std::pair<u32, i32>, std::vector<i32>> StrandsOnPiece;
+    for (usize At = 0; At < Joined.Points.size(); ++At) {
+        const i32 Strand = Joined.Points[At].MainStrand;
+        if (Strand >= 0) {
+            const i32 Bone = Hanging.BoneOfStrand[static_cast<usize>(Strand)];
+            std::vector<i32>& Seen = StrandsOnPiece[{PieceOfPoint[At], Bone}];
+            if (std::ranges::find(Seen, Strand) == Seen.end()) {
+                Seen.push_back(Strand);
+            }
+        }
+    }
+    std::map<u32, i32> BoneOfPiece;
+    for (const auto& [Where, Seen] : StrandsOnPiece) {
+        if (Seen.size() >= MinStrands) {
+            BoneOfPiece[Where.first] = Where.second;
+        }
+    }
+    return BoneOfPiece;
+}
+
+// Of two layers back to back, the one that faces the middle of the body only follows the other.
+[[nodiscard]] std::vector<bool> FindLining(
+    const Surface& Joined,
+    std::span<const u32> Cloth,
+    const core::Vec3& MiddleM
+) {
+    std::vector<bool> IsLining(Joined.Points.size(), false);
+    for (const u32 At : Cloth) {
+        const Point& Inside = Joined.Points[At];
+        const core::Vec3 FromMiddle = (Inside.PositionM - MiddleM) * core::Vec3{1.0f, 0.0f, 1.0f};
+        if (glm::dot(Inside.Normal, FromMiddle) >= 0.0f) {
+            continue;
+        }
+        IsLining[At] = std::ranges::any_of(Cloth, [&](u32 Other) {
+            const Point& Outside = Joined.Points[Other];
+            return glm::distance(Outside.PositionM, Inside.PositionM) < LiningDistanceM &&
+                glm::dot(Outside.Normal, Inside.Normal) < -0.4f;
+        });
+    }
+    return IsLining;
+}
+
+[[nodiscard]] std::vector<f32> MeasureHangingLengths(
+    std::span<const core::Vec3> PositionsM,
+    std::span<const u32> Indices,
+    const std::vector<bool>& IsSewn
+) {
+    std::vector<std::vector<u32>> Neighbors(PositionsM.size());
+    for (usize First = 0; First < Indices.size(); First += 3) {
+        for (usize Side = 0; Side < 3; ++Side) {
+            const u32 From = Indices[First + Side];
+            const u32 To = Indices[First + (Side + 1u) % 3u];
+            Neighbors[From].push_back(To);
+            Neighbors[To].push_back(From);
+        }
+    }
+    constexpr f32 Unreached = std::numeric_limits<f32>::max();
+    std::vector<f32> LengthsM(PositionsM.size(), Unreached);
+    using Step = std::pair<f32, u32>;
+    std::priority_queue<Step, std::vector<Step>, std::greater<>> Next;
+    for (u32 At = 0; At < PositionsM.size(); ++At) {
+        if (IsSewn[At]) {
+            LengthsM[At] = 0.0f;
+            Next.emplace(0.0f, At);
+        }
+    }
+    while (!Next.empty()) {
+        const auto [LengthM, At] = Next.top();
+        Next.pop();
+        if (LengthM > LengthsM[At]) {
+            continue;
+        }
+        for (const u32 To : Neighbors[At]) {
+            const f32 ThroughM = LengthM + glm::distance(PositionsM[At], PositionsM[To]);
+            if (ThroughM < LengthsM[To]) {
+                LengthsM[To] = ThroughM;
+                Next.emplace(ThroughM, To);
+            }
+        }
+    }
+    // A part that nothing holds stays with the bones.
+    std::ranges::replace(LengthsM, Unreached, 0.0f);
+    return LengthsM;
+}
+
+// The weights of a triangle's corners at its point nearest to a place.
+[[nodiscard]] core::Vec3 NearestCornerWeights(
+    const core::Vec3& Place,
+    const core::Vec3& A,
+    const core::Vec3& B,
+    const core::Vec3& C
+) {
+    const core::Vec3 Ab = B - A;
+    const core::Vec3 Ac = C - A;
+    const auto OnEdge = [&Place](const core::Vec3& From, const core::Vec3& To) {
+        const core::Vec3 Along = To - From;
+        return std::clamp(glm::dot(Place - From, Along) / std::max(glm::dot(Along, Along), 1e-12f), 0.0f, 1.0f);
+    };
+    const core::Vec3 Normal = glm::cross(Ab, Ac);
+    const f32 AreaSquared = std::max(glm::dot(Normal, Normal), 1e-16f);
+    const f32 WeightC = glm::dot(glm::cross(Ab, Place - A), Normal) / AreaSquared;
+    const f32 WeightB = glm::dot(glm::cross(Place - A, Ac), Normal) / AreaSquared;
+    if (WeightB >= 0.0f && WeightC >= 0.0f && WeightB + WeightC <= 1.0f) {
+        return {1.0f - WeightB - WeightC, WeightB, WeightC};
+    }
+    const f32 OnAb = OnEdge(A, B);
+    const f32 OnBc = OnEdge(B, C);
+    const f32 OnCa = OnEdge(C, A);
+    const std::array Candidates{
+        core::Vec3{1.0f - OnAb, OnAb, 0.0f},
+        core::Vec3{0.0f, 1.0f - OnBc, OnBc},
+        core::Vec3{OnCa, 0.0f, 1.0f - OnCa},
+    };
+    return *std::ranges::min_element(Candidates, {}, [&](const core::Vec3& Weights) {
+        return glm::distance(Place, A * Weights.x + B * Weights.y + C * Weights.z);
+    });
+}
+
+[[nodiscard]] asset::SkinnedVertexBinary BindToTriangle(const Triangle& ClothJoints, const core::Vec3& Weights) {
+    asset::SkinnedVertexBinary Skin{};
+    u32 Left = 65535u;
+    for (usize Corner = 0; Corner < 3; ++Corner) {
+        const auto Share = static_cast<u32>(std::lround(Weights[static_cast<i32>(Corner)] * 65535.0f));
+        const u32 Given = std::min(Share, Left);
+        Skin.JointIndices[Corner] = static_cast<u16>(ClothJoints[Corner]);
+        Skin.WeightsUnorm16[Corner] = static_cast<u16>(Given);
+        Left -= Given;
+    }
+    const auto Heaviest = std::ranges::max_element(Skin.WeightsUnorm16);
+    *Heaviest = static_cast<u16>(*Heaviest + Left);
+    return Skin;
+}
+
+struct Binding {
+    f32 DistanceM = std::numeric_limits<f32>::max();
+    asset::SkinnedVertexBinary Skin{};
+};
+
+[[nodiscard]] Binding BindToNearest(const asset::ClothAssetData& Cloth, const core::Vec3& PlaceM, u32 FirstJoint) {
+    Binding Nearest;
+    for (usize First = 0; First < Cloth.Indices.size(); First += 3) {
+        const Triangle Corners{Cloth.Indices[First], Cloth.Indices[First + 1], Cloth.Indices[First + 2]};
+        const core::Vec3 A = ToVec3(Cloth.Vertices[Corners[0]].PositionM);
+        const core::Vec3 B = ToVec3(Cloth.Vertices[Corners[1]].PositionM);
+        const core::Vec3 C = ToVec3(Cloth.Vertices[Corners[2]].PositionM);
+        const core::Vec3 Weights = NearestCornerWeights(PlaceM, A, B, C);
+        const f32 DistanceM = glm::distance(PlaceM, A * Weights.x + B * Weights.y + C * Weights.z);
+        if (DistanceM < Nearest.DistanceM) {
+            Nearest.DistanceM = DistanceM;
+            Nearest.Skin =
+                BindToTriangle({FirstJoint + Corners[0], FirstJoint + Corners[1], FirstJoint + Corners[2]}, Weights);
+        }
+    }
+    return Nearest;
+}
+
+[[nodiscard]] asset::ClothAssetData BuildCloth(
+    const Surface& Joined,
+    const std::vector<u32>& PieceOfPoint,
+    const std::map<u32, i32>& BoneOfPiece,
+    const core::Vec3& MiddleM
+) {
+    std::vector<u32> HangingPoints;
+    for (u32 At = 0; At < Joined.Points.size(); ++At) {
+        if (BoneOfPiece.contains(PieceOfPoint[At]) && Joined.Points[At].HangingShare > TouchedShare) {
+            HangingPoints.push_back(At);
+        }
+    }
+    const std::vector<bool> IsLining = FindLining(Joined, HangingPoints, MiddleM);
+
+    asset::ClothAssetData Cloth;
+    std::vector<u32> VertexOfPoint(Joined.Points.size(), NoVertex);
+    std::vector<core::Vec3> PositionsM;
+    std::vector<bool> IsSewn;
+    for (const Triangle& Corners : Joined.Triangles) {
+        const bool Hangs = std::ranges::any_of(Corners, [&](u32 At) {
+            return Joined.Points[At].HangingShare > TouchedShare;
+        });
+        const bool HasLining = std::ranges::any_of(Corners, [&](u32 At) {
+            return IsLining[At];
+        });
+        if (!BoneOfPiece.contains(PieceOfPoint[Corners[0]]) || !Hangs || HasLining) {
+            continue;
+        }
+        for (const u32 At : Corners) {
+            if (VertexOfPoint[At] == NoVertex) {
+                VertexOfPoint[At] = static_cast<u32>(Cloth.Vertices.size());
+                const Point& Source = Joined.Points[At];
+                Cloth.Vertices.push_back({
+                    .PositionM = {Source.PositionM.x, Source.PositionM.y, Source.PositionM.z},
+                    .Skin = Source.Skin,
+                });
+                PositionsM.push_back(Source.PositionM);
+                IsSewn.push_back(Source.HangingShare < SewnShare);
+            }
+            Cloth.Indices.push_back(VertexOfPoint[At]);
+        }
+    }
+    const std::vector<f32> LengthsM = MeasureHangingLengths(PositionsM, Cloth.Indices, IsSewn);
+    for (usize Vertex = 0; Vertex < Cloth.Vertices.size(); ++Vertex) {
+        Cloth.Vertices[Vertex].HangingLengthM = LengthsM[Vertex];
+    }
+    return Cloth;
+}
+
+}  // namespace
+
+asset::ClothAssetData CookCloth(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::HumanoidAvatarData& Avatar,
+    std::span<const ClothSourceMesh> Meshes
+) {
+    const Strands Hanging = ListStrands(Skeleton, Avatar);
+    if (Hanging.BoneOfStrand.size() < MinStrands) {
+        return {};
+    }
+    const Surface Joined = JoinMeshes(Meshes, Hanging);
+    const std::vector<u32> PieceOfPoint = FindPieces(Joined);
+    const std::map<u32, i32> BoneOfPiece = FindClothPieces(Joined, PieceOfPoint, Hanging);
+    if (BoneOfPiece.empty()) {
+        return {};
+    }
+    std::vector<core::Mat4> BindMatrices;
+    asset::ComputeSkeletonBindModelMatrices(Skeleton, BindMatrices);
+    const auto Bone = static_cast<usize>(std::max(BoneOfPiece.begin()->second, 0));
+    asset::ClothAssetData Cloth = BuildCloth(Joined, PieceOfPoint, BoneOfPiece, core::Vec3{BindMatrices[Bone][3]});
+
+    const auto FirstJoint = static_cast<u32>(Skeleton.Joints.size());
+    std::vector<std::optional<asset::SkinnedVertexBinary>> SkinOfPoint(Joined.Points.size());
+    for (usize At = 0; At < Joined.Points.size(); ++At) {
+        if (Joined.Points[At].HangingShare <= TouchedShare) {
+            continue;
+        }
+        const Binding Nearest = BindToNearest(Cloth, Joined.Points[At].PositionM, FirstJoint);
+        if (BoneOfPiece.contains(PieceOfPoint[At]) || Nearest.DistanceM < TrimDistanceM) {
+            SkinOfPoint[At] = Nearest.Skin;
+        }
+    }
+    for (usize Mesh = 0; Mesh < Meshes.size(); ++Mesh) {
+        for (usize Vertex = 0; Vertex < Meshes[Mesh].Skin.size(); ++Vertex) {
+            if (const auto& Skin = SkinOfPoint[Joined.PointOfVertex[Mesh][Vertex]]) {
+                Meshes[Mesh].Skin[Vertex] = *Skin;
+            }
+        }
+    }
+    return Cloth;
+}
+
+}  // namespace plana::cooker

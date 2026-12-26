@@ -4,6 +4,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/cloth/Cloth.h"
 #include "plana/core/JobSystem.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/RagdollComponents.h"
@@ -42,6 +43,7 @@ using RenderExtractWorld = world::SystemWorld<
         anim::LeaderPoseComponent,
         anim::ExpressionComponent,
         anim::SkinnedMeshRuntimeComponent,
+        cloth::ClothRuntimeComponent,
         world::DirectionalLightComponent,
         world::DirectionalLightRuntimeComponent,
         world::EnvironmentComponent,

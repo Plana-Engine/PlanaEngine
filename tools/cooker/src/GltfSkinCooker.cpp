@@ -13,6 +13,7 @@
 #include "GltfCookJob.h"
 #include "SkeletonJointOrder.h"
 #include "plana/asset/MmdRig.h"
+#include "plana/cooker/ClothCooker.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/MmdRigCooker.h"
@@ -134,6 +135,20 @@ core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Sk
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkSkeletonMmdRig,
                 .Payload = core::TextBytes(RigText),
+            }
+        );
+    }
+    if (!Skeleton.Cloth.IsEmpty()) {
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkClothVertices,
+                .Payload = core::BytesOfArray(Skeleton.Cloth.Vertices),
+            }
+        );
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkClothIndices,
+                .Payload = core::BytesOfArray(Skeleton.Cloth.Indices),
             }
         );
     }
@@ -340,7 +355,7 @@ asset::SkeletonJointDescription GltfCookJob::MakeJoint(usize NodeIndex) const {
     return Joint;
 }
 
-core::Result<asset::SkeletonAssetData> GltfCookJob::CookSkeleton() {
+core::Result<asset::SkeletonAssetData> GltfCookJob::BuildSkeleton() {
     for (const usize NodeIndex : UnifiedJointNodes) {
         const i32 Parent = Nodes.Parents[NodeIndex];
         if (Parent < 0) {
@@ -351,7 +366,7 @@ core::Result<asset::SkeletonAssetData> GltfCookJob::CookSkeleton() {
     }
 
     asset::SkeletonAssetData Skeleton{};
-    Skeleton.LogicalPath = Prefix + "/skeleton_0";
+    Skeleton.LogicalPath = Prefix + "/skeleton";
     for (const usize NodeIndex : UnifiedJointNodes) {
         Skeleton.Joints.push_back(MakeJoint(NodeIndex));
     }
@@ -370,33 +385,41 @@ core::Result<asset::SkeletonAssetData> GltfCookJob::CookSkeleton() {
         return core::Fail(std::move(MmdRig).error().WithContext(PathToUtf8(GltfPath)));
     }
     Skeleton.MmdRig = *std::move(MmdRig);
+    return Skeleton;
+}
 
-    const core::Result<CookedSkeleton> Cooked = CookSkeletonData(Skeleton, core::Uuid::FromName(Skeleton.LogicalPath));
+void GltfCookJob::MakeCloth(asset::SkeletonAssetData& InOutSkeleton) {
+    std::vector<ClothSourceMesh> SkinnedMeshes;
+    for (RawMeshCookInput& Mesh : RawMeshes) {
+        if (!Mesh.SkinVertices.empty()) {
+            SkinnedMeshes.push_back({.Vertices = Mesh.Vertices, .Indices = Mesh.Indices, .Skin = Mesh.SkinVertices});
+        }
+    }
+    InOutSkeleton.Cloth = CookCloth(InOutSkeleton, CookedAvatar, SkinnedMeshes);
+}
+
+core::Result<void> GltfCookJob::SaveSkeleton(const asset::SkeletonAssetData& Skeleton) {
+    const std::string SavedKey = Skeleton.LogicalPath + "_0";
+    const core::Result<CookedSkeleton> Cooked = CookSkeletonData(Skeleton, core::Uuid::FromName(SavedKey));
     if (!Cooked) {
         return core::Fail(Cooked.error());
     }
-    if (core::Result<void> Saved = SaveCookedContainer(
-            Skeleton.LogicalPath,
-            asset::AssetKind::Skeleton,
-            Cooked->ContentHash,
-            Cooked->ContainerBytes
-        );
+    if (core::Result<void> Saved =
+            SaveCookedContainer(SavedKey, asset::AssetKind::Skeleton, Cooked->ContentHash, Cooked->ContainerBytes);
         !Saved) {
-        return core::Fail(std::move(Saved).error());
+        return Saved;
     }
     ++Summary.SkeletonsCooked;
 
     // Every skin of the model names the one merged skeleton.
     core::Json& Assets = CookedEntries["assets"];
-    const core::Json SkeletonEntry = Assets[Skeleton.LogicalPath];
-    const std::string PrimaryKey = Prefix + "/skeleton";
-    Assets[PrimaryKey] = SkeletonEntry;
+    const core::Json SkeletonEntry = Assets[SavedKey];
+    Assets[Skeleton.LogicalPath] = SkeletonEntry;
     for (usize SkinIndex = 0; SkinIndex < Gltf.skins.size(); ++SkinIndex) {
         Assets[std::format("{}/skeleton_{}", Prefix, SkinIndex)] = SkeletonEntry;
     }
-    Summary.Model.SkeletonLogicalPath = PrimaryKey;
-    Skeleton.LogicalPath = PrimaryKey;
-    return Skeleton;
+    Summary.Model.SkeletonLogicalPath = Skeleton.LogicalPath;
+    return {};
 }
 
 core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skeleton) {
@@ -413,7 +436,6 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
         return core::Fail(std::move(Avatar).error().WithContext(PathToUtf8(GltfPath)));
     }
     CookedAvatar = *std::move(Avatar);
-    CookedAvatar.ArmSpreadDeg = Sidecar.ArmSpreadDeg;
     Summary.Humanoid = HumanoidCookSummary{
         .Model = Prefix,
         .MappedBones = CookedAvatar.MappedBoneCount(),
@@ -455,11 +477,15 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
         }
         return {};
     }
-    const core::Result<asset::SkeletonAssetData> Skeleton = CookSkeleton();
+    core::Result<asset::SkeletonAssetData> Skeleton = BuildSkeleton();
     if (!Skeleton) {
         return core::Fail(Skeleton.error());
     }
-    return CookAvatar(*Skeleton);
+    if (core::Result<void> Step = CookAvatar(*Skeleton); !Step) {
+        return Step;
+    }
+    MakeCloth(*Skeleton);
+    return SaveSkeleton(*Skeleton);
 }
 
 }  // namespace plana::cooker

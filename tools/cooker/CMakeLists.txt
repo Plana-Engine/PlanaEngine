@@ -20,6 +20,9 @@ endif()
 add_library(plana_cooker_lib STATIC
     src/AssetFollower.cpp
     src/AudioCooker.cpp
+    src/BodyShapes.cpp
+    src/CapsuleFit.cpp
+    src/ClothCooker.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
     src/BodyShapes.cpp

@@ -161,8 +161,11 @@ private:
     );
     [[nodiscard]] core::Result<std::string> EnsureDefaultMaterialPath();
 
-    [[nodiscard]] core::Result<void> CookMeshes();
-    [[nodiscard]] core::Result<void> CookMesh(usize MeshIndex);
+    // Read before the skeleton and saved after it: the avatar and the cloth are measured from the meshes, and the cloth
+    // changes what moves their vertices.
+    [[nodiscard]] core::Result<void> ReadMeshes();
+    [[nodiscard]] core::Result<void> ReadMesh(usize MeshIndex);
+    [[nodiscard]] core::Result<void> SaveMeshes();
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] bool IsIris(const fastgltf::Primitive& Primitive) const;
@@ -175,7 +178,9 @@ private:
     );
 
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
-    [[nodiscard]] core::Result<asset::SkeletonAssetData> CookSkeleton();
+    [[nodiscard]] core::Result<asset::SkeletonAssetData> BuildSkeleton();
+    void MakeCloth(asset::SkeletonAssetData& InOutSkeleton);
+    [[nodiscard]] core::Result<void> SaveSkeleton(const asset::SkeletonAssetData& Skeleton);
     [[nodiscard]] asset::SkeletonJointDescription MakeJoint(usize NodeIndex) const;
     [[nodiscard]] core::Result<void> CookAvatar(const asset::SkeletonAssetData& Skeleton);
     [[nodiscard]] core::Result<void> CookAnimations();
@@ -241,6 +246,7 @@ private:
     std::string DefaultMaterialPath;
 
     std::vector<CookedGltfMesh> CookedMeshes;
+    std::vector<RawMeshCookInput> RawMeshes;
     std::vector<BodyPoint> BodyPoints;
 
     // For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
