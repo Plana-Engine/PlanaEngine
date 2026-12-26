@@ -112,6 +112,10 @@ struct ReflectionProbeState {
     u32 FramesSinceCapture = 0;
     u32 CapturesDone = 0;
     ReflectionProbeCapturePlan Capture{};
+    std::optional<u64> EntityIdToCapture;
+    // The lights as a capture sees them: with the shadows of the lamps around the probe.
+    std::vector<GpuLocalLight> CpuLocalLights;
+    FrameRingBuffer LocalLightRing{"ReflectionProbeLocalLights"};
 };
 
 struct OcclusionCullState {
