@@ -5,6 +5,7 @@
 #include <limits>
 #include <utility>
 
+#include "NetWriteKey.h"
 #include "plana/core/Assert.h"
 #include "plana/core/BinaryCodec.h"
 #include "plana/core/EnumNames.h"
@@ -474,10 +475,11 @@ std::optional<std::string> NetSession::TakeSceneToLoad() noexcept {
     return std::exchange(SceneIsNew, false) ? std::optional(ScenePath) : std::nullopt;
 }
 
-void NetSession::EnterScene(const world::World& Source, const std::string& Path) {
+void NetSession::EnterScene(world::World& Source, const std::string& Path) {
     if (State == NetSessionState::Closed) {
         return;
     }
+    Source.ShareAllWithPeers(NetWriteKey{});
     if (Hosting) {
         ++SceneSerial;
         ScenePath = Path;
@@ -510,10 +512,17 @@ void NetSession::BeginTick(world::World& Target) {
     }
 }
 
-void NetSession::EndTick(const world::World& Source) {
+void NetSession::EndTick(world::World& Source) {
     ++TickCount;
-    if (Replication == nullptr || TickCount % TicksPerState != 0u) {
+    if (Replication == nullptr) {
         return;
+    }
+    Replication->RestoreDecisions(Source);
+    if (TickCount % TicksPerState != 0u) {
+        return;
+    }
+    if (Hosting) {
+        Source.ShareAllWithPeers(NetWriteKey{});
     }
     Replication->Collect(Source);
     if (!Hosting) {

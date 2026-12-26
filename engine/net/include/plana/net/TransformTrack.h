@@ -20,7 +20,7 @@ public:
     void Add(const ReplicatedTypes& Types, u32 Field, const FieldBits& Value, u32 PacketNumber, u64 Tick);
     void Clear() noexcept;
 
-    // The place at a tick of the sender, where nothing has come yet: Current. Empty when it would not change.
+    // The place at a tick of the sender. Empty when that is Current already, or when nothing has come yet.
     [[nodiscard]] std::optional<world::TransformComponent> Follow(f64 Tick, const world::TransformComponent& Current);
 
 private:
@@ -47,7 +47,6 @@ private:
     std::array<u32, PartCount> LatestPacket{};
     std::vector<ReceivedPart> NotYetPlaced;
     std::deque<Place> Places;
-    bool Arrived = true;
 };
 
 }  // namespace plana::net

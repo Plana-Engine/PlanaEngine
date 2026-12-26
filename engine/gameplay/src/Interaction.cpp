@@ -365,6 +365,13 @@ void CompleteInteraction(
         }
     );
     ResetProgress(Focus);
+    if (!World.IsSteeredElsewhere(Interactor)) {
+        ++Focus.CompletedCount;
+        Focus.CompletedTarget = World.MakeRef(Target);
+        Focus.CompletedAction = Chosen.Option.Action;
+        Focus.CompletedSlot = Chosen.Option.Slot;
+    }
+    Focus.AnnouncedCount = Focus.CompletedCount;
 }
 
 // Adds DeltaSec to the held action and completes it at its duration.
@@ -620,6 +627,27 @@ void ShowCandidateOptions(
     return true;
 }
 
+// The machine that steers the interactor checked the reach. Here the interaction happens too, if the target still
+// allows it.
+void RepeatInteractionOfOther(
+    InteractionWorld& World,
+    const InteractorBody& Interactor,
+    InteractorRuntimeComponent& Focus
+) {
+    const u32 Announced = Focus.AnnouncedCount.value_or(Focus.CompletedCount);
+    Focus.AnnouncedCount = Focus.CompletedCount;
+    if (Announced == Focus.CompletedCount) {
+        return;
+    }
+    const world::EntityId Target = World.Resolve(Focus.CompletedTarget);
+    const EvaluatedActions Options = EvaluateOptions(World, Interactor, Target);
+    const std::optional<usize> Chosen = FindOption(Options, Focus.CompletedAction, Focus.CompletedSlot);
+    if (Chosen && Options[*Chosen].IsAvailable()) {
+        const world::EntityRef Player = World.MakeRef(FindControllingPlayer(World, Interactor.Entity));
+        CompleteInteraction(World, Interactor.Entity, Target, Options[*Chosen], Player, Focus);
+    }
+}
+
 void StepInteractor(
     InteractionWorld& World,
     const InteractorBody& Interactor,
@@ -704,7 +732,12 @@ void StepInteraction(InteractionWorld& World) {
             .Settings = World.Get<InteractorComponent>(Entity),
             .Transform = World.Get<world::GlobalTransformComponent>(Entity),
         };
-        StepInteractor(World, Interactor, Requests, World.Get<InteractorRuntimeComponent>(Entity));
+        auto& Focus = World.Get<InteractorRuntimeComponent>(Entity);
+        if (World.IsSteeredElsewhere(Entity)) {
+            RepeatInteractionOfOther(World, Interactor, Focus);
+        } else {
+            StepInteractor(World, Interactor, Requests, Focus);
+        }
     }
 }
 

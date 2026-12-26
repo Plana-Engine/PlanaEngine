@@ -21,7 +21,8 @@ struct ReceivedField {
     u32 PacketNumber = 0;
     // Not yet in the World.
     bool Waiting = true;
-    bool WasApplied = false;
+    // Does not fit its field here, so the World keeps what it has.
+    bool IsRefused = false;
 };
 
 // An item of the other machine as far as it is known here.
@@ -33,8 +34,9 @@ struct ReceivedItem {
     TransformTrack Track;
     // The entity was found or made here once. When it is missing later, it is not made again.
     bool WasInWorld = false;
-    // This machine made the entity because the other one did.
-    bool MadeForPeer = false;
+    // The other machine despawned it. The rules here see its last values for one tick before it goes.
+    bool IsLeaving = false;
+    bool ShowedLastValues = false;
 };
 
 // What one other machine said about its items. Packets are taken whenever they come, also while a level loads, and
@@ -58,7 +60,6 @@ public:
     [[nodiscard]] std::map<u32, ReceivedItem>& GetItems() noexcept {
         return Items;
     }
-    [[nodiscard]] std::vector<core::Uuid> TakeRemoved() noexcept;
 
 private:
     struct Entry {
@@ -75,7 +76,6 @@ private:
     const ReplicatedTypes& Types;
     u32 SceneSerial = 0;
     std::map<u32, ReceivedItem> Items;
-    std::vector<core::Uuid> Removed;
     // The packet that ended an item, kept until no earlier packet can come and bring it back.
     std::map<u32, u32> EndedByPacket;
     u64 LatestTick = 0;

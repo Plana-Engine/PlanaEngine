@@ -47,9 +47,6 @@ namespace {
     return Made != nullptr && Source.IsSpawnedAtRuntime(Entity) ? Made->Path.GetPath() : std::string{};
 }
 
-// The epoch of an entity that the machine that steers it made itself.
-constexpr u32 MakersEpoch = 0;
-
 [[nodiscard]] u32 GetOwner(const world::World& Source, world::EntityId Entity) {
     return Source.Get<world::ReplicatedComponent>(Entity).OwnerPeer;
 }
@@ -66,7 +63,6 @@ constexpr u32 MakersEpoch = 0;
 void MarkApplied(std::span<ReceivedField* const> Values) {
     for (ReceivedField* const Field : Values) {
         Field->Waiting = false;
-        Field->WasApplied = true;
     }
 }
 
@@ -148,15 +144,41 @@ void WorldReplication::RemoveItem(const core::Uuid& Id, bool EntityIsGone) {
     if (Found == NetIds.end()) {
         return;
     }
+    const FieldBits Farewell = EntityIsGone ? WriteFarewell(Items.at(Found->second)) : FieldBits{};
     for (auto& [Number, To] : Peers) {
         if (EntityIsGone) {
-            To.Sender.Remove(Found->second);
+            To.Sender.Remove(Found->second, Farewell);
         } else {
             To.Sender.Forget(Found->second);
         }
     }
     Items.erase(Found->second);
     NetIds.erase(Found);
+}
+
+FieldBits WorldReplication::WriteFarewell(const SharedItem& Item) {
+    // Leaves room in a packet for what comes with it.
+    constexpr usize LargestFarewellBits = MaxStateBytes * 4u;
+    core::BitWriter Writer;
+    const auto Last = std::ranges::find(Ended, Item.Announcement.Id, &world::LastValues::Entity);
+    for (u32 Index = 0; Last != Ended.end() && Index < Types.GetFieldCount(); ++Index) {
+        const auto Value =
+            std::ranges::find(Last->Values, Types.GetField(Index).Descriptor, &world::LastValues::Value::Field);
+        if (Value == Last->Values.end()) {
+            continue;
+        }
+        const FieldBits Bits = FieldBits::CopyOf(Value->Bits);
+        const auto Told = std::ranges::find(Item.Fields, Index, &SharedField::Index);
+        const bool IsNews = Told == Item.Fields.end() || Told->Value != Bits;
+        if (IsNews && Writer.GetBitCount() + Bits.BitCount < LargestFarewellBits) {
+            Writer.WriteBool(true);
+            Writer.WriteBits(Index, core::BitsFor(Types.GetFieldCount()));
+            Writer.WriteUnsigned(Bits.BitCount);
+            Writer.Append(Bits.Bytes, Bits.BitCount);
+        }
+    }
+    Writer.WriteBool(false);
+    return FieldBits::CopyOf(Writer);
 }
 
 void WorldReplication::SetField(SharedItem& Item, u32 Index, std::span<const u8> Bytes, usize BitCount) {
@@ -241,12 +263,14 @@ void WorldReplication::CollectEntity(const world::World& Source, world::EntityId
             return;
         }
         const auto Handed = HandedOver.find(Id);
-        const bool MadeHere = Handed == HandedOver.end();
+        if (Handed == HandedOver.end()) {
+            return;
+        }
         const bool IsNew = Item == nullptr;
         if (IsNew) {
             Item = &AddItem(Source, Entity, Id);
             Item->Owner.Peer = LocalPeer;
-            Item->Announcement.Epoch = MadeHere ? MakersEpoch : Handed->second;
+            Item->Announcement.Epoch = Handed->second;
         }
         ReadFields(Entity, *Item, true);
     }
@@ -299,6 +323,7 @@ void WorldReplication::Collect(const world::World& Source) {
             HandedOver.erase(Id);
         }
     }
+    Ended.clear();
 }
 
 void WorldReplication::SendTo(u32 Peer, u64 Tick, NetConnection& Connection) {
@@ -312,17 +337,42 @@ void WorldReplication::SendTo(u32 Peer, u64 Tick, NetConnection& Connection) {
 void WorldReplication::ApplyReceived(world::World& Target) {
     for (auto& [Number, From] : Peers) {
         From.Receiver.AdvancePlayback();
-        for (const core::Uuid& Id : From.Receiver.TakeRemoved()) {
-            const world::EntityId Entity = FindReplicated(Target, Id);
-            if (Entity.IsValid() && (!Target.IsHost() || GetOwner(Target, Entity) == Number)) {
-                Target.Despawn(Entity);
-            }
-        }
-        std::map<u32, ReceivedItem>& Received = From.Receiver.GetItems();
-        for (auto Item = Received.begin(); Item != Received.end();) {
-            Item = ApplyItem(Target, Number, From, Item->second) ? std::next(Item) : Received.erase(Item);
-        }
+        std::erase_if(From.Receiver.GetItems(), [&](auto& Received) {
+            return IsGoneNow(Target, Received.second) || !ApplyItem(Target, Number, From, Received.second);
+        });
     }
+    if (Target.IsHost()) {
+        Target.KeepLastValues(NetWriteKey{});
+    } else {
+        Target.ShareAllWithPeers(NetWriteKey{});
+    }
+}
+
+bool WorldReplication::IsGoneNow(world::World& Target, ReceivedItem& Item) {
+    if (!Item.IsLeaving) {
+        return false;
+    }
+    const world::EntityId Entity =
+        Item.Announcement && !Target.IsHost() ? FindReplicated(Target, Item.Announcement->Id) : world::EntityId{};
+    if (!Entity.IsValid()) {
+        return true;
+    }
+    // A rule that already despawned it here has seen its end.
+    const bool SawEnd =
+        std::exchange(Item.ShowedLastValues, true) || Target.Get<world::ReplicatedComponent>(Entity).DespawnedHere;
+    if (SawEnd) {
+        Target.Despawn(Entity);
+    }
+    return SawEnd;
+}
+
+void WorldReplication::RestoreDecisions(world::World& Target) {
+    for (auto& [Number, From] : Peers) {
+        std::erase_if(From.Receiver.GetItems(), [&](auto& Received) {
+            return !ApplyItem(Target, Number, From, Received.second);
+        });
+    }
+    std::ranges::move(Target.TakeLastValues(NetWriteKey{}), std::back_inserter(Ended));
 }
 
 bool WorldReplication::ApplyItem(world::World& Target, u32 PeerNumber, const PeerLink& From, ReceivedItem& Item) {
@@ -335,7 +385,7 @@ bool WorldReplication::ApplyItem(world::World& Target, u32 PeerNumber, const Pee
         }
         return true;
     }
-    const world::EntityId Entity = FindOrMake(Target, PeerNumber, Item);
+    const world::EntityId Entity = FindOrMake(Target, Item);
     if (!Entity.IsValid()) {
         return true;
     }
@@ -366,43 +416,34 @@ bool WorldReplication::ApplyItem(world::World& Target, u32 PeerNumber, const Pee
     return true;
 }
 
-world::EntityId WorldReplication::FindOrMake(world::World& Target, u32 PeerNumber, ReceivedItem& Item) {
+world::EntityId WorldReplication::FindOrMake(world::World& Target, ReceivedItem& Item) {
     if (!Item.Announcement) {
         return world::EntityId{};
     }
     const ItemAnnouncement& Announcement = *Item.Announcement;
-    const world::EntityId Known = FindReplicated(Target, Announcement.Id);
-    const bool MayMake = !Target.IsHost() || Announcement.Epoch == MakersEpoch;
-    if (Known.IsValid() || Item.WasInWorld || Announcement.Prefab.empty() || !MayMake) {
-        Item.WasInWorld = Item.WasInWorld || Known.IsValid();
-        return Known;
-    }
-    Item.WasInWorld = true;
-    const core::Result<void> Spawned = Target.SpawnFromPeer(
-        NetWriteKey{},
-        world::PendingPrefabSpawn{
-            .Prefab = core::PrefabPath(core::PathText{Announcement.Prefab}),
-            .RootUuid = Announcement.Id,
-            .Options = {},
-        },
-        PeerNumber
-    );
-    if (!Spawned) {
-        PLANA_LOG_ERROR("peer {} has an entity that cannot be made here: {}", PeerNumber, Spawned.error().Message);
-        return world::EntityId{};
-    }
-    Item.MadeForPeer = true;
     if (Target.IsHost()) {
-        std::vector<core::Uuid> Made =
-            world::ListPrefabInstanceMembers(Target, Target.FindEntityByUuid(Announcement.Id));
-        Made.push_back(Announcement.Id);
-        for (const core::Uuid& Id : Made) {
-            if (const world::EntityId Entity = FindReplicated(Target, Id); Entity.IsValid()) {
-                HandOver(Entity, AddItem(Target, Entity, Id), PeerNumber, MakersEpoch);
+        return FindReplicated(Target, Announcement.Id);
+    }
+    if (!Item.WasInWorld && !Announcement.Prefab.empty() && !Target.FindEntityByUuid(Announcement.Id).IsValid()) {
+        const core::Result<void> Spawned = Target.SpawnFromPeer(
+            NetWriteKey{},
+            world::PendingPrefabSpawn{
+                .Prefab = core::PrefabPath(core::PathText{Announcement.Prefab}),
+                .RootUuid = Announcement.Id,
+                .Options = {},
             }
+        );
+        if (!Spawned) {
+            PLANA_LOG_ERROR("the host has an entity that cannot be made here: {}", Spawned.error().Message);
+            Item.WasInWorld = true;
         }
     }
-    return FindReplicated(Target, Announcement.Id);
+    const world::EntityId Entity = Target.FindEntityByUuid(Announcement.Id);
+    if (Entity.IsValid()) {
+        Item.WasInWorld = true;
+        Target.ShareWithPeers(NetWriteKey{}, Entity);
+    }
+    return Entity;
 }
 
 void WorldReplication::ApplyOwner(world::World& Target, world::EntityId Entity, ReceivedItem& Item) {
@@ -413,9 +454,6 @@ void WorldReplication::ApplyOwner(world::World& Target, world::EntityId Entity, 
     core::BitReader Reader(Item.Owner->Value.Bytes);
     const auto OwnerPeer = static_cast<u32>(Reader.ReadUnsigned());
     const auto Epoch = static_cast<u32>(Reader.ReadUnsigned());
-    if (OwnerPeer == LocalPeer && Epoch == MakersEpoch) {
-        return;
-    }
     const core::Uuid& Id = Item.Announcement->Id;
     Target.Get<world::ReplicatedComponent>(Entity).OwnerPeer = OwnerPeer;
     RemoveItem(Id, false);
@@ -457,6 +495,25 @@ bool WorldReplication::IsOfRemovedComponent(const ReceivedItem& Item, u32 Index)
         !IsPresent(Presence->Value);
 }
 
+bool WorldReplication::HoldsValue(const void* Instance, const ReceivedField& Field) {
+    Scratch.Clear();
+    Types.GetField(Field.Index).Replication->Write(Instance, Scratch);
+    return Scratch.GetBitCount() == Field.Value.BitCount && std::ranges::equal(Scratch.GetBytes(), Field.Value.Bytes);
+}
+
+bool WorldReplication::DiffersHere(const world::World& Target, world::EntityId Entity, const ReceivedField& Field) {
+    if (Field.IsRefused) {
+        return false;
+    }
+    const ReplicatedTypes::Field& Known = Types.GetField(Field.Index);
+    const ReplicatedTypes::Group& Group = Types.GetGroup(Known.Group);
+    const void* const Component = Target.IsAlive(Entity) ? Group.Pool->GetRaw(Entity) : nullptr;
+    if (Known.Descriptor == nullptr) {
+        return IsPresent(Field.Value) != (Component != nullptr);
+    }
+    return Component != nullptr ? !HoldsValue(Component, Field) : Group.HasPresence;
+}
+
 void WorldReplication::ApplyFields(
     world::World& Target,
     world::EntityId Entity,
@@ -465,18 +522,13 @@ void WorldReplication::ApplyFields(
 ) {
     std::vector<ReceivedField*> Values;
     for (ReceivedField& Field : Item.Fields) {
-        if (!Field.Waiting) {
-            continue;
-        }
         const bool IsOwnerField = Types.GetField(Field.Index).DecidedBy == core::FieldDecider::Owner;
-        // The machine that made the entity also says how it starts.
-        const bool IsStartValue = Item.MadeForPeer && !Field.WasApplied;
-        const bool IsTaken = IsOwnerField ? FromOwner == OwnerFields::Taken : !Target.IsHost() || IsStartValue;
-        if (IsTaken && !IsOfRemovedComponent(Item, Field.Index) && !Types.GetTransform().Contain(Field.Index)) {
-            Values.push_back(&Field);
-        } else {
+        const bool IsTaken = (IsOwnerField ? FromOwner == OwnerFields::Taken : !Target.IsHost()) &&
+            !IsOfRemovedComponent(Item, Field.Index) && !Types.GetTransform().Contain(Field.Index);
+        if (!IsTaken) {
             Field.Waiting = false;
-            Field.WasApplied = true;
+        } else if (Field.Waiting || DiffersHere(Target, Entity, Field)) {
+            Values.push_back(&Field);
         }
     }
     ApplyValues(Target, Entity, Values);
@@ -531,32 +583,40 @@ void WorldReplication::ApplyComponent(
             Pool.GetTypeDescriptor().Name,
             Target.GetUuid(Entity).ToString()
         );
+        for (ReceivedField* const Field : Values) {
+            Field->IsRefused = true;
+        }
     }
     MarkApplied(Values);
 }
 
-void WorldReplication::ApplyResources(world::World& Target, ReceivedItem& Item) const {
+void WorldReplication::ApplyResources(world::World& Target, ReceivedItem& Item) {
     for (ReceivedField& Received : Item.Fields) {
-        if (!Received.Waiting) {
+        const ReplicatedTypes::Field& Field = Types.GetField(Received.Index);
+        const ReplicatedTypes::Group& Group = Types.GetGroup(Field.Group);
+        const std::span<const world::GameResourceSlot> Slots = Target.GetGameResources();
+        const auto Slot = std::ranges::find_if(Slots, [&Group](const world::GameResourceSlot& Candidate) {
+            return Group.Pool == nullptr && Candidate.Descriptor->Name == Group.Name;
+        });
+        const bool IsKept = !Received.Waiting &&
+            (Received.IsRefused || Slot == Slots.end() || HoldsValue(Slot->Find(Target), Received));
+        if (IsKept) {
             continue;
         }
         Received.Waiting = false;
-        const ReplicatedTypes::Field& Field = Types.GetField(Received.Index);
-        const ReplicatedTypes::Group& Group = Types.GetGroup(Field.Group);
-        for (const world::GameResourceSlot& Slot : Target.GetGameResources()) {
-            if (Group.Pool != nullptr || Slot.Descriptor->Name != Group.Name) {
-                continue;
-            }
-            const core::Result<void> Stored =
-                Slot.Descriptor->EditCopyThenCommit(Slot.FindToEdit(Target), [&](void* Resource) -> core::Result<void> {
-                    if (!ReadChecked(Field, Received.Value, Resource)) {
-                        return core::Fail(core::ErrorCode::InvalidData, Field.Descriptor->CppName);
-                    }
-                    return {};
-                });
-            if (!Stored) {
-                PLANA_LOG_WARN("{}: the host sent a value that does not fit {}", Group.Name, Stored.error().Message);
-            }
+        if (Slot == Slots.end()) {
+            continue;
+        }
+        const core::Result<void> Stored =
+            Slot->Descriptor->EditCopyThenCommit(Slot->FindToEdit(Target), [&](void* Resource) -> core::Result<void> {
+                if (!ReadChecked(Field, Received.Value, Resource)) {
+                    return core::Fail(core::ErrorCode::InvalidData, Field.Descriptor->CppName);
+                }
+                return {};
+            });
+        if (!Stored) {
+            Received.IsRefused = true;
+            PLANA_LOG_WARN("{}: the host sent a value that does not fit {}", Group.Name, Stored.error().Message);
         }
     }
 }

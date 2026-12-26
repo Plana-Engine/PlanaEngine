@@ -11,20 +11,14 @@ namespace plana::net {
 
 namespace {
 
-[[nodiscard]] bool HasReplicatedField(const core::TypeDescriptor& Type) {
-    return std::ranges::any_of(Type.Fields, [](const core::FieldDescriptor& Field) {
-        return Field.Replication.has_value();
-    });
-}
-
 // Bumped whenever the layout of a packet changes.
-constexpr u32 ProtocolVersion = 1;
+constexpr u32 ProtocolVersion = 2;
 
 }  // namespace
 
 ReplicatedTypes::ReplicatedTypes(const world::World& Source) {
     for (const core::TypeDescriptor* const Type : Source.GetRegisteredComponents()) {
-        if (HasReplicatedField(*Type)) {
+        if (Type->HasReplicatedField()) {
             AddGroup(*Type, Source.FindPoolByName(Type->Name));
         }
     }
@@ -34,7 +28,7 @@ ReplicatedTypes::ReplicatedTypes(const world::World& Source) {
     }
     std::ranges::sort(Resources, {}, &core::TypeDescriptor::Name);
     for (const core::TypeDescriptor* const Type : Resources) {
-        if (HasReplicatedField(*Type)) {
+        if (Type->HasReplicatedField()) {
             AddGroup(*Type, nullptr);
         }
     }

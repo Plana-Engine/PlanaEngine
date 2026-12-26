@@ -554,6 +554,8 @@ public:
     // Runtime state a save game keeps; a scene file never holds it.
     bool SavedInGame = false;
     bool RootOnly = false;
+    // Set by MarkMovesEntity.
+    std::function<bool(const void*)> MovesEntity;
     // Says how the entity came to be, so no edit adds, changes or removes it.
     bool FixedAtSpawn = false;
     std::vector<std::string> RequiredComponents;
@@ -563,6 +565,11 @@ public:
     std::function<Result<void>(void*, const std::function<Result<void>(void*)>&)> EditCopyThenCommit;
 
     [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
+    [[nodiscard]] bool HasReplicatedField() const noexcept {
+        return std::ranges::any_of(Fields, [](const FieldDescriptor& Field) {
+            return Field.Replication.has_value();
+        });
+    }
 
     [[nodiscard]] Json ToJson(const void* Instance, FieldFilter Filter) const;
 
@@ -622,6 +629,16 @@ public:
 
     TypeBuilder& MarkFixedAtSpawn() {
         Descriptor.FixedAtSpawn = true;
+        return *this;
+    }
+
+    // What holds the component moves by itself, so a multiplayer game shows it in the same place on every machine.
+    TypeBuilder& MarkMovesEntity(bool (*IsMoving)(const ClassType&) = [](const ClassType&) {
+        return true;
+    }) {
+        Descriptor.MovesEntity = [IsMoving](const void* Instance) {
+            return IsMoving(*static_cast<const ClassType*>(Instance));
+        };
         return *this;
     }
 

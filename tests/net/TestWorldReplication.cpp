@@ -197,6 +197,7 @@ struct Session {
             One.EachTick();
         }
         One.World.ApplyCommands();
+        One.Replication->RestoreDecisions(One.World);
         if (TickNumber % 2u == 0u) {
             One.Replication->Collect(One.World);
             for (const net::NetConnectionId Id : One.Connections.List()) {
@@ -331,30 +332,44 @@ TEST_CASE("The host can still move and take back an entity that another machine 
     CHECK(Steering.Place(Character).Position.X == Catch::Approx(-5.0));
 }
 
-TEST_CASE("What a joined machine spawns appears everywhere and stays its own", "[net][replication]") {
-    Session Game(BadLine(5u));
-    Machine& Shooting = Game.Join();
-    Machine& Watching = Game.Join();
-    Game.Tick(60);
-    world::PrefabSpawnOptions Options{.Position = core::WorldPosition64{1.0, 0.0, 0.0}};
-    const core::Uuid Crate = Shooting.SpawnCrate(Options.SetRootField(&LifeComponent::Points, 33.0f)).Id;
-    Shooting.EachTick = [&Shooting, &Crate]() {
-        Shooting.MoveTo(Crate, Shooting.Place(Crate).Position.X + 0.1);
-    };
-    Game.Tick(60);
-    Shooting.EachTick = nullptr;
-    Game.Tick(60);
-    for (Machine* const Other : {&Game.Host, &Watching}) {
-        REQUIRE(Other->Has(Crate));
-        CHECK(Other->Place(Crate).Position.X == Catch::Approx(7.0));
-        CHECK(Other->Life(Crate).Points == 33.0f);
-    }
-    CHECK(Shooting.Place(Crate).Position.X == Catch::Approx(7.0));
+TEST_CASE("The rules of the game run on a joined machine too, and there they decide nothing", "[net][replication]") {
+    Session Game;
+    const world::EntityId AtHost = Game.Host.SpawnShared(SceneCrate, 3.0);
+    Machine& Guest = Game.Join();
+    REQUIRE(Guest.SpawnShared(SceneCrate).IsValid());
+    Game.Host.World.AddOrReplace<BurningComponent>(AtHost);
+    const core::Uuid Crate = Game.Host.SpawnCrate().Id;
+    Game.Tick(30);
+    REQUIRE(Guest.Has(Crate));
+    const u64 EntitiesBefore = Guest.World.GetAliveEntityCount();
 
-    Shooting.World.Despawn(Shooting.World.FindEntityByUuid(Crate));
-    Game.Tick(60);
-    CHECK_FALSE(Game.Host.Has(Crate));
-    CHECK_FALSE(Watching.Has(Crate));
+    Guest.EachTick = [&Guest]() {
+        world::World& World = Guest.World;
+        const world::EntityId Shared = World.FindEntityByUuid(SceneCrate);
+        Guest.Life(SceneCrate).Points -= 10.0f;
+        Guest.Life(SceneCrate).Fatigue = 3.0f;
+        Guest.Life(SceneCrate).OnlyHere = 7;
+        Guest.MoveTo(SceneCrate, 50.0);
+        World.TryGetResource<ScoreResource>()->Wave = 9u;
+        World.GetCommands().Remove<BurningComponent>(Shared);
+        World.GetCommands().Insert(World.FindEntityByName("Lid"), BurningComponent{});
+        World.GetCommands().Despawn(Shared);
+        World.GetCommands().SpawnPrefab(core::PrefabPath::InGame("prefabs/crate.prefab.json"));
+    };
+    for (u32 Tick = 0; Tick < 30; ++Tick) {
+        Game.Tick();
+        REQUIRE(Guest.Has(SceneCrate));
+        CHECK(Guest.Life(SceneCrate).Points == 100.0f);
+        CHECK(Guest.Life(SceneCrate).Fatigue == 0.0f);
+        CHECK(Guest.Place(SceneCrate).Position.X == Catch::Approx(3.0));
+        CHECK(Guest.World.TryGetResource<ScoreResource>()->Wave == 0u);
+    }
+    CHECK(Guest.World.GetAliveEntityCount() == EntitiesBefore);
+    CHECK(Guest.World.Has<BurningComponent>(Guest.World.FindEntityByUuid(SceneCrate)));
+    CHECK_FALSE(Guest.World.Has<BurningComponent>(Guest.World.FindEntityByName("Lid")));
+    CHECK(Guest.Life(SceneCrate).OnlyHere == 7);
+    CHECK(Game.Host.World.GetAliveEntityCount() == EntitiesBefore);
+    CHECK(Game.Host.Life(SceneCrate).Points == 100.0f);
 }
 
 TEST_CASE("Machines agree in the end however bad the line is", "[net][replication]") {

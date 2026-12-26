@@ -19,6 +19,7 @@ const core::TypeDescriptor& KinematicMoverComponent::DescribeType() {
         core::TypeBuilder<KinematicMoverComponent>(
             "Moves the entity between poses when the game sends a MoverMoveRequest (doors, lifts, platforms)"
         )
+            .MarkMovesEntity()
             .Field("MoveDurationSec", &KinematicMoverComponent::MoveDurationSec)
             .Describe("How long one move takes, whatever its length")
             .AtLeast(0.0f)

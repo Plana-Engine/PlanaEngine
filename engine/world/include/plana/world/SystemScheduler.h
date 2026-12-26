@@ -180,14 +180,6 @@ enum class WhilePaused : u8 {
     RunsInAnyPause,
 };
 
-// HostOnly: a system that decides what happens to everyone, such as spawning a wave or ending the match. The others see
-// what it changed in replicated entities and resources. A system that moves entities or draws them runs on every
-// machine and leaves alone what another machine steers (IsSteeredElsewhere).
-enum class RunsOn : u8 {
-    EveryMachine,
-    HostOnly,
-};
-
 template <SchedulerStage StageType>
 struct BasicSystemDescription {
     std::string Name{};
@@ -201,7 +193,6 @@ struct BasicSystemDescription {
     WriteScope WritesOnly{};
     SystemCase OnlyIn{};
     WhilePaused InPause = WhilePaused::Stops;
-    RunsOn Machines = RunsOn::EveryMachine;
     std::function<void(BasicSystemContext<StageType>&)> Run{};
 };
 using SystemDescription = BasicSystemDescription<SystemStage>;
