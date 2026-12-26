@@ -42,6 +42,7 @@ using SteerWorld = gameplay::GameWorld<
         world::SequencePlayerRuntimeComponent,
         ChaserPatrolPointComponent,
         world::TransformComponent,
+        world::GlobalTransformComponent,
         ai::BehaviorRuntimeComponent,
         ai::PerceptionRuntimeComponent,
         navigation::NavigationAgentRuntimeComponent>,
@@ -137,15 +138,17 @@ constexpr u32 SearchSpotsAround = 4;
 [[nodiscard]] world::EntityId NearestPatrolStop(SteerWorld& World, const core::WorldPosition64& From) {
     world::EntityId Nearest{};
     f64 NearestM = 0.0;
-    World.Each<ChaserPatrolPointComponent, world::TransformComponent>([&](world::EntityId Entity,
-                                                                          const ChaserPatrolPointComponent& /*Point*/,
-                                                                          const world::TransformComponent& Place) {
-        const f64 DistanceM = From.DistanceTo(Place.Position);
-        if (!Nearest.IsValid() || DistanceM < NearestM) {
-            Nearest = Entity;
-            NearestM = DistanceM;
+    World.Each<ChaserPatrolPointComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId Entity,
+            const ChaserPatrolPointComponent& /*Point*/,
+            const world::GlobalTransformComponent& Place) {
+            const f64 DistanceM = From.DistanceTo(Place.Position);
+            if (!Nearest.IsValid() || DistanceM < NearestM) {
+                Nearest = Entity;
+                NearestM = DistanceM;
+            }
         }
-    });
+    );
     return Nearest;
 }
 
@@ -174,13 +177,13 @@ void UpdateLastKnownPosition(SteerWorld& World, world::EntityId Body, ChaserComp
     if (!Stop.IsValid()) {
         Stop = NearestPatrolStop(World, From);
     }
-    const auto* Place = World.TryGet<world::TransformComponent>(Stop);
+    const auto* Place = World.TryGet<world::GlobalTransformComponent>(Stop);
     if (Place != nullptr && HasWalkEndedAt(Chaser, Walk, Place->Position)) {
         const auto* Point = World.TryGet<ChaserPatrolPointComponent>(Stop);
         const world::EntityId Next = Point != nullptr ? World.Resolve(Point->Next) : world::EntityId{};
         if (Next.IsValid()) {
             Stop = Next;
-            Place = World.TryGet<world::TransformComponent>(Stop);
+            Place = World.TryGet<world::GlobalTransformComponent>(Stop);
         }
     }
     if (Place == nullptr) {

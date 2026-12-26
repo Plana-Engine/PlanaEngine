@@ -29,7 +29,7 @@ void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 // One line every later crash report holds.
 void SetCrashReportNote(std::string Note);
 
-// What to start once a crash is reported; nullopt: nothing. Not started under a debugger.
+// What to start once a crash is reported; nullopt: nothing. On Windows not started under a debugger.
 void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request);
 
 // The report a crashed process of this program left in the report directory; empty when it left none.
