@@ -297,19 +297,23 @@ TEST_CASE("Baked aging decides where the layered surface wears", "[render][shade
     world::World& World = Engine.GetWorld();
     const world::EntityId Box = World.FindEntityByName("CenterBox");
     REQUIRE(Box.IsValid());
-    const auto CaptureWorn = [&](const std::string& Name, f32 Wear) {
+    const auto CaptureWorn = [&](const core::MaterialPath& Path, f32 Wear) {
         auto& Material = World.Get<world::MaterialOverrideComponent>(Box);
-        Material.MaterialAssetPath = core::MaterialPath("game://materials/" + Name);
+        Material.MaterialAssetPath = Path;
         Material.ShaderParams = core::Vec4{0.0f, 0.0f, Wear, 0.0f};
         REQUIRE(Engine.StepFrames(4) == 4ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         return Image;
     };
-    const f64 CleanDifference =
-        plana::test::MeanAbsoluteDifference(CaptureWorn("wears_first", 0.0f), CaptureWorn("wears_last", 0.0f));
-    const f64 WornDifference =
-        plana::test::MeanAbsoluteDifference(CaptureWorn("wears_first", 0.5f), CaptureWorn("wears_last", 0.5f));
+    const f64 CleanDifference = plana::test::MeanAbsoluteDifference(
+        CaptureWorn(core::MaterialPath("game://materials/wears_first"), 0.0f),
+        CaptureWorn(core::MaterialPath("game://materials/wears_last"), 0.0f)
+    );
+    const f64 WornDifference = plana::test::MeanAbsoluteDifference(
+        CaptureWorn(core::MaterialPath("game://materials/wears_first"), 0.5f),
+        CaptureWorn(core::MaterialPath("game://materials/wears_last"), 0.5f)
+    );
     CAPTURE(CleanDifference, WornDifference);
     CHECK(CleanDifference < 0.00001);
     CHECK(WornDifference > 0.0002);

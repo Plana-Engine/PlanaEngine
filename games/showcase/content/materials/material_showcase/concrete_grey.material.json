@@ -2,6 +2,7 @@
   "schema_version": 1,
   "albedo_texture": "game://materials/library/painted_floor/maps.glb/tex_0_albedo",
   "base_color": [1, 1, 1, 1.0],
+  "custom_mask_texture": "game://materials/material_showcase/front_aging.png",
   "custom_params": [0, 0.08, 0, 0.0],
   "custom_shader": "engine://shaders/LayeredSurface.slang",
   "custom_texture": "game://materials/library/layer_noise.png",
