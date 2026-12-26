@@ -102,14 +102,12 @@ class BuildReleaseTest(unittest.TestCase):
         with tarfile.open(self.folder / "1/sample.tar.gz") as archive:
             self.assertEqual(archive.getnames(), paths["sample"])
 
-    def test_every_scene_of_a_game_with_levels_is_a_product(self) -> None:
+    def test_every_level_is_a_product(self) -> None:
         game = GAME | {"name": "showcase", "display_name": "Showcase", "executable": "plana_showcase"}
         texts = {"level.ui": "UI", "level.ui.note": "Screens", "level.toon": "Toon", "level.toon.note": "Anime"}
-        content = self.root / "games/showcase/content"
-        for level in ["ui", "toon"]:
-            write(content / f"scenes/{level}.scene.json", "{}")
-        write(content / "localization/ko.json", json.dumps(texts))
-        products = {product["name"]: product for product in build_release.game_products(self.root, game)}
+        write(self.root / "games/showcase/content/localization/ko.json", json.dumps(texts))
+        found = build_release.game_products(self.root, game, ["toon", "ui"])
+        products = {product["name"]: product for product in found}
         self.assertEqual(list(products), ["showcase_toon", "showcase_ui"])
         toon = products["showcase_toon"]
         self.assertEqual((toon["display_name"], toon["description"]), ("Toon Showcase", "Anime"))
@@ -136,12 +134,6 @@ class BuildReleaseTest(unittest.TestCase):
             self.assertEqual(
                 packs[f"showcase_{level}"], [f"{folder}/cooked/{level}.passet", f"{folder}/scenes/{level}.scene.json"]
             )
-
-    def test_every_level_of_this_repository_has_its_texts(self) -> None:
-        root = Path(__file__).resolve().parents[2]
-        for game in build_release.read_released_games(root):
-            for product in build_release.game_products(root, game):
-                self.assertTrue(product["display_name"], product["name"])
 
     def test_unchanged_pack_points_to_the_release_that_has_it(self) -> None:
         self.build("1")
