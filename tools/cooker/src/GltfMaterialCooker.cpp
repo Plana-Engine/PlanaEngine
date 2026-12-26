@@ -282,8 +282,7 @@ core::Result<void> GltfCookJob::CookGltfTexture(
 }
 
 core::Result<void> GltfCookJob::LoadCookSidecar() {
-    std::filesystem::path SidecarPath = GltfPath;
-    SidecarPath.replace_extension(".cook.json");
+    const std::filesystem::path SidecarPath = SidecarPathOf(GltfPath);
     std::error_code Ec;
     if (!std::filesystem::exists(SidecarPath, Ec)) {
         return {};

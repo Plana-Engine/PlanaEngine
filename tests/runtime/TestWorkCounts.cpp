@@ -27,19 +27,19 @@ namespace {
 
 constexpr std::string_view CapsuleBody = R"("Mesh": {"mesh_asset_path": "engine://primitives/capsule"})";
 constexpr std::string_view AnimatedBody = R"(
-        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
+        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         },
         "Animator": {},
-        "AnimationClipPlayer": {"clip_asset_path": "engine://models/mpfb2_human/anim_WalkFast"})";
+        "AnimationClipPlayer": {"clip_asset_path": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFast"})";
 
 constexpr std::string_view GraphBody = R"(
-        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
+        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         },
         "Animator": {},
         "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"})";

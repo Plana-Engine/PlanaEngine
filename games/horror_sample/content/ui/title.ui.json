@@ -60,7 +60,7 @@
         },
         "VideoNode": {
           "loop": true,
-          "video": "game://videos/tutorial"
+          "video": "game://videos/tutorial.mp4"
         }
       }
     },

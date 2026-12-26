@@ -491,7 +491,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     asset::AssetManager& Assets = Engine.GetAssetManager();
-    const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair");
+    const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair.png");
     const asset::TextureAssetPtr Image = Assets.GetTexture(Crosshair.Get());
     REQUIRE(Image != nullptr);
     CHECK(Image->Header.Width == 64u);

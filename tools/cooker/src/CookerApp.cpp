@@ -45,12 +45,12 @@ std::string GetCookerUsageText() {
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
-           "  --prefix <LOGICAL_PREFIX>  Asset key prefix naming its content root (default: engine://models/<stem>,\n"
-           "                             engine://music/<stem> for audio, engine://motions/<stem> for .vmd,\n"
-           "                             engine://videos/<stem> for a video,\n"
-           "                             engine://textures/<stem> for an image)\n"
+           "  --prefix <LOGICAL_PREFIX>  Asset key prefix naming its content root (default: engine://models/<file>,\n"
+           "                             engine://music/<file> for audio, engine://motions/<file> for .vmd,\n"
+           "                             engine://videos/<file> for a video,\n"
+           "                             engine://textures/<file> for an image)\n"
            "  --model <GLTF>             .vmd only: model converted by scripts/content/convert_pmx_to_gltf.py\n"
-           "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model stem>)\n"
+           "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model file>)\n"
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
            "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
@@ -461,8 +461,6 @@ i32 RunNameCheck(const CookerCliOptions& Options) {
     return 0;
 }
 
-constexpr std::array<std::string_view, 4> ModelExtensions{".gltf", ".glb", ".vrm", ".fbx"};
-
 struct GltfSource {
     std::filesystem::path File;
     std::string LogicalPrefix;
@@ -482,7 +480,7 @@ struct GltfSource {
         if (!Entry.is_regular_file(EntryEc) || !std::ranges::contains(ModelExtensions, Extension)) {
             continue;
         }
-        const std::filesystem::path Name = Entry.path().lexically_relative(Directory).replace_extension();
+        const std::filesystem::path Name = Entry.path().lexically_relative(Directory);
         Sources.push_back(
             GltfSource{.File = Entry.path(), .LogicalPrefix = std::format("{}/{}", BasePrefix, PathToUtf8(Name))}
         );

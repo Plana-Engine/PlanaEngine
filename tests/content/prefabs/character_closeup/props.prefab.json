@@ -70,7 +70,7 @@
           "parent": "Props"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/toon_test_kit"
+          "mesh_asset_path": "engine://models/toon_test_kit/toon_test_kit.gltf"
         },
         "Transform": {
           "position": [-0.42, 1.43, 0.0]

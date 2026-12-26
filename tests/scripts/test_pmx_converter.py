@@ -253,7 +253,7 @@ class PmxRoundTripTest(unittest.TestCase):
             convert_pmx_to_gltf.convert(cls.pmx_path, cls.output_directory, "test_model", set())
         with open(os.path.join(cls.output_directory, "test_model.gltf"), encoding="utf-8") as handle:
             cls.gltf = json.load(handle)
-        with open(os.path.join(cls.output_directory, "test_model.cook.json"), encoding="utf-8") as handle:
+        with open(os.path.join(cls.output_directory, "test_model.gltf.cook.json"), encoding="utf-8") as handle:
             cls.sidecar = json.load(handle)
         cls.rig = cls.gltf["extras"]["mmd"]
 

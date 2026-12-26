@@ -148,7 +148,8 @@ TEST_CASE(
 
             std::vector<std::string> HairPaths;
             for (i32 Slot = 0; Slot < 64; ++Slot) {
-                const std::string Path = "engine://models/vroid_sample_a/mat_" + std::to_string(Slot);
+                const std::string Path =
+                    "engine://models/vroid_sample_a/vroid_sample_a.vrm/mat_" + std::to_string(Slot);
                 const core::Result<core::Json> Inspected = agent::InspectMaterials(Engine, Path);
                 if (!Inspected) {
                     break;
@@ -405,28 +406,28 @@ TEST_CASE(
         return Assets.GetMaterial(Lease.Get());
     };
 
-    const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/mat_0");
+    const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_0");
     REQUIRE(Face != nullptr);
     CHECK(Face->Description.ShadingModel == asset::ShadingModelId::Toon);
     CHECK(Face->Description.PartRole == asset::MaterialPartRole::Face);
     CHECK((Face->Description.ToonFlags & asset::MaterialToonFlags::FaceFeatureMap) != 0u);
     CHECK_FALSE(Face->FaceSdfTexturePath.empty());
 
-    const asset::MaterialAssetPtr Hair = LoadMaterial("engine://models/toon_test_kit/mat_2");
+    const asset::MaterialAssetPtr Hair = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_2");
     REQUIRE(Hair != nullptr);
     CHECK(Hair->Description.PartRole == asset::MaterialPartRole::Hair);
 
-    const asset::MaterialAssetPtr Eye = LoadMaterial("engine://models/toon_test_kit/mat_3");
+    const asset::MaterialAssetPtr Eye = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_3");
     REQUIRE(Eye != nullptr);
     CHECK(Eye->Description.PartRole == asset::MaterialPartRole::Eye);
     CHECK((Eye->Description.ToonFlags & asset::MaterialToonFlags::EyeParallax) != 0u);
 
-    const asset::MaterialAssetPtr Brow = LoadMaterial("engine://models/toon_test_kit/mat_4");
+    const asset::MaterialAssetPtr Brow = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_4");
     REQUIRE(Brow != nullptr);
     CHECK(Brow->Description.PartRole == asset::MaterialPartRole::Brow);
     CHECK(Brow->Description.AlphaMode == asset::MaterialAlphaMode::Blend);
 
-    const asset::MaterialAssetPtr Cloth = LoadMaterial("engine://models/toon_test_kit/mat_5");
+    const asset::MaterialAssetPtr Cloth = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_5");
     REQUIRE(Cloth != nullptr);
     CHECK(Cloth->Description.PartRole == asset::MaterialPartRole::Cloth);
     CHECK((Cloth->Description.ToonFlags & asset::MaterialToonFlags::FabricSheen) != 0u);
@@ -434,13 +435,14 @@ TEST_CASE(
     CHECK_FALSE(Cloth->ToonControlTexturePath.empty());
     CHECK(Cloth->Description.OutlineColor[3] == Catch::Approx(1.0f));
 
-    const asset::MaterialAssetPtr Metal = LoadMaterial("engine://models/toon_test_kit/mat_6");
+    const asset::MaterialAssetPtr Metal = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_6");
     REQUIRE(Metal != nullptr);
     CHECK(Metal->Description.PartRole == asset::MaterialPartRole::Metal);
     CHECK_FALSE(Metal->MatCapTexturePath.empty());
     CHECK(Metal->Description.ToonParams[0] == Catch::Approx(0.6f));
 
-    const asset::MeshLease HairMeshLease = Assets.LoadMeshSync("engine://models/toon_test_kit/mesh_2");
+    const asset::MeshLease HairMeshLease =
+        Assets.LoadMeshSync("engine://models/toon_test_kit/toon_test_kit.gltf/mesh_2");
     const asset::MeshAssetPtr HairMesh = Assets.GetMesh(HairMeshLease.Get());
     REQUIRE(HairMesh != nullptr);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u);
@@ -454,7 +456,7 @@ TEST_CASE(
     u32 VroidShadeColor = 0;
     for (u32 MaterialIndex = 0; MaterialIndex < 17u; ++MaterialIndex) {
         const asset::MaterialAssetPtr Material =
-            LoadMaterial("engine://models/vroid_sample_a/mat_" + std::to_string(MaterialIndex));
+            LoadMaterial("engine://models/vroid_sample_a/vroid_sample_a.vrm/mat_" + std::to_string(MaterialIndex));
         REQUIRE(Material != nullptr);
         CHECK(Material->Description.ShadingModel == asset::ShadingModelId::Toon);
         VroidHair += (Material->Description.PartRole == asset::MaterialPartRole::Hair) ? 1u : 0u;
@@ -797,14 +799,17 @@ TEST_CASE(
 
     // Turning the bust's bangs material into Cloth keeps the exact same geometry in PrepassDepth while VrmHeroine's
     // hair keeps ToonHairDepthPass active, verifying that non-hair geometry casts zero bangs shadow onto the face.
-    REQUIRE(agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_2", {{"role", "Cloth"}}).has_value());
+    REQUIRE(
+        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/toon_test_kit.gltf/mat_2", {{"role", "Cloth"}})
+            .has_value()
+    );
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     CHECK(Engine.TryGetRenderer()->GetLastFrameStats().HairDepthRendered);
     render::ImageRgba8 WithClothOccluder{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(WithClothOccluder, true));
     CHECK(CountBangsPixels(WithClothOccluder) == 0u);
 
-    REQUIRE(runtime::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_2") == 1u);
+    REQUIRE(runtime::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/toon_test_kit.gltf/mat_2") == 1u);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "ToonRamp"}}));
     render::ImageRgba8 RampWithBangs{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(RampWithBangs, true));
@@ -871,7 +876,7 @@ TEST_CASE(
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         HairSheet,
         core::Json{
-            {"MaterialOverride", {{"material_asset_path", "engine://models/toon_test_kit/mat_2"}}},
+            {"MaterialOverride", {{"material_asset_path", "engine://models/toon_test_kit/toon_test_kit.gltf/mat_2"}}},
             {"Mesh", {{"cast_shadows", false}, {"mesh_asset_path", "engine://primitives/box"}}},
             {"Transform", {{"position", {-0.42, 1.434, -0.128}}, {"scale", {0.14, 0.05, 0.004}}}},
         },
@@ -929,7 +934,7 @@ TEST_CASE(
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         FaceSheet,
         core::Json{
-            {"MaterialOverride", {{"material_asset_path", "engine://models/toon_test_kit/mat_0"}}},
+            {"MaterialOverride", {{"material_asset_path", "engine://models/toon_test_kit/toon_test_kit.gltf/mat_0"}}},
             {"Mesh", {{"cast_shadows", false}, {"mesh_asset_path", "engine://primitives/box"}}},
             {"Transform", {{"position", {-0.42, 1.434, -0.120}}, {"scale", {0.14, 0.05, 0.004}}}},
         },
@@ -987,7 +992,7 @@ TEST_CASE(
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         TargetSphere,
         core::Json{
-            {"MaterialOverride", {{"material_asset_path", "engine://models/toon_test_kit/mat_1"}}},
+            {"MaterialOverride", {{"material_asset_path", "engine://models/toon_test_kit/toon_test_kit.gltf/mat_1"}}},
             {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
             {"Transform", {{"position", {-0.42, 3.0, 0.0}}, {"scale", {0.25, 0.25, 0.25}}}},
         },

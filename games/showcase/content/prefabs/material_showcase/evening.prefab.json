@@ -16,7 +16,7 @@
         },
         "Environment": {
           "sky_luminance_nits": 270.0,
-          "sky_texture_path": "game://materials/material_showcase/cedar_bridge_sunset/cedar_bridge_sunset",
+          "sky_texture_path": "game://materials/material_showcase/cedar_bridge_sunset/cedar_bridge_sunset.hdr",
           "sky_yaw_deg": -75.0
         }
       }

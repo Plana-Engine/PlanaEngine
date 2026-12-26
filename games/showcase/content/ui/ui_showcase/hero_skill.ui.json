@@ -34,7 +34,7 @@
           "parent": "hero_skill"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/node_here"
+          "image": "game://ui/ui_showcase/hero/node_here.png"
         },
         "Node": {
           "height": "144px",
@@ -103,7 +103,7 @@
           "parent": "node"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/node_known"
+          "image": "game://ui/ui_showcase/hero/node_known.png"
         },
         "Node": {
           "height": "92px",
@@ -129,7 +129,7 @@
           "parent": "node"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/moonlight"
+          "image": "game://ui/ui_showcase/icons/moonlight.png"
         },
         "Node": {
           "height": "48px",
@@ -192,7 +192,7 @@
   ],
   "preview_item": {
     "current": true,
-    "icon": "game://ui/ui_showcase/icons/moonlight",
+    "icon": "game://ui/ui_showcase/icons/moonlight.png",
     "known": true,
     "left": "0px",
     "level": "1/3",

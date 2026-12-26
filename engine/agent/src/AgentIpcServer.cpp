@@ -26,6 +26,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Thread.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
@@ -180,10 +181,10 @@ struct AgentIpcServer::ImplState {
     u64 FrameHookId = 0;
 
     NativeSocket ListenSocket = InvalidSocket;
-    std::thread AcceptThread;
+    std::jthread AcceptThread;
 
     struct ClientWorker {
-        std::thread Thread;
+        std::jthread Thread;
         std::shared_ptr<std::atomic<bool>> Finished;
     };
 
@@ -340,7 +341,7 @@ struct AgentIpcServer::ImplState {
                 continue;
             }
             auto Finished = std::make_shared<std::atomic<bool>>(false);
-            std::thread Thread([this, Accepted, Finished] {
+            std::jthread Thread = core::StartThread([this, Accepted, Finished] {
                 ServeClient(Accepted);
                 Finished->store(true, std::memory_order_release);
             });
@@ -397,7 +398,9 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             ProcessPendingRequests();
         });
     }
-    Impl->AcceptThread = std::thread(&ImplState::AcceptConnections, Impl.get(), Impl->ListenSocket);
+    Impl->AcceptThread = core::StartThread([State = Impl.get(), Listener = NativeSocket{Impl->ListenSocket}] {
+        State->AcceptConnections(Listener);
+    });
     PLANA_LOG_INFO(
         "Listening on 127.0.0.1:{} (instance='{}')",
         Impl->BoundPort,
