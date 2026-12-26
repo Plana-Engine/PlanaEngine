@@ -111,7 +111,8 @@ public:
     [[nodiscard]] core::Result<void> Start(const AiChatConfig& Config);
     void Stop();
 
-    // What is sent while the chat is not running goes nowhere, and the chat says so.
+    // What a person sends while the chat is not running goes nowhere, and the chat says so; an engine notice waits for
+    // the next start.
     void Send(std::string_view UserText, std::string_view ContextHeader = {});
     void SendEngineNotice(
         std::string_view NoticeText,
@@ -125,6 +126,9 @@ public:
     std::size_t AddQuestion(std::string Text, std::vector<AiChatChoice> Choices);
     // The question was settled another way.
     void CloseQuestion(std::size_t EntryIndex, std::string AnswerName);
+    // What a person had sent before a restart and the AI did not get yet.
+    void QueuePersonMessages(const std::vector<std::string>& Messages, std::string_view ContextHeader = {});
+    // Ends the answer that runs; the messages after it stay in line. Without one it takes back what waits.
     void Interrupt();
     // Answers a permission request or a question. False when it was answered before or has no such choice.
     [[nodiscard]] bool Answer(std::size_t EntryIndex, std::string_view ChoiceId);
@@ -141,7 +145,12 @@ public:
     [[nodiscard]] bool IsAnswering() const noexcept;
     // The agent waits for the person to finish signing in outside the chat, in the browser.
     [[nodiscard]] bool IsSigningIn() const noexcept;
+    // Answers begun so far: a waiting message can begin the next one in the moment the last one ends.
+    [[nodiscard]] u64 GetAnswerCount() const noexcept;
     void SetHoldQueuedTurns(bool Hold);
+    // A message that could be sent now, were the queue not held.
+    [[nodiscard]] bool HasHeldTurn() const noexcept;
+    void SendHeldTurn();
     [[nodiscard]] std::vector<std::string> GetQueuedPersonMessages() const;
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;
     [[nodiscard]] u64 GetEntriesRevision() const noexcept;
@@ -152,6 +161,7 @@ public:
     [[nodiscard]] const std::string& GetCurrentModeId() const noexcept;
     // Nothing until the agent reports it.
     [[nodiscard]] std::optional<AiChatContextUse> TryGetContextUse() const noexcept;
+    // Forgets the conversation, so that the next start begins a new one.
     void ClearEntries() noexcept;
 
 private:

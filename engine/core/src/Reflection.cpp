@@ -133,6 +133,8 @@ bool FieldDescriptor::PassesFilter(FieldFilter Filter) const noexcept {
             return true;
         case FieldFilter::Saved:
             return !HasFieldFlag(Flags, FieldFlags::Transient);
+        case FieldFilter::InFile:
+            return !HasFieldFlag(Flags, FieldFlags::Transient) && !HasFieldFlag(Flags, FieldFlags::ViewOption);
         case FieldFilter::Editable:
             return !HasFieldFlag(Flags, FieldFlags::ReadOnly);
     }

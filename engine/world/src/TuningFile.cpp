@@ -60,7 +60,7 @@ namespace {
 }  // namespace
 
 core::Json TuningFileJson(const World& Source, std::string_view Name) {
-    core::Json Values = Source.TuningToJson(Name, core::FieldFilter::Saved);
+    core::Json Values = Source.TuningToJson(Name, core::FieldFilter::InFile);
     if (const TuningSlot* const Slot = Source.FindTuning(Name); Slot != nullptr && Values.IsObject()) {
         for (const std::string& Key : ListKeysWithDefaultValue(*Slot, Values)) {
             Values.Erase(Key);
@@ -139,10 +139,10 @@ core::Result<void> LoadTuningFile(
     std::string_view Path
 ) {
     const core::Result<core::Json> Parsed = Vfs.ReadJson(Path);
-    if (!Parsed) {
-        return core::Fail(Parsed.error().WithContext("tuning"));
-    }
-    if (core::Result<void> Replaced = ReplaceTuningFromFileJson(Target, Name, *Parsed); !Replaced) {
+    core::Result<void> Replaced =
+        Parsed ? ReplaceTuningFromFileJson(Target, Name, *Parsed) : core::Fail(Parsed.error().WithContext("tuning"));
+    if (!Replaced) {
+        Target.NoteTuningFileError(Name, Replaced.error().Message);
         return Replaced;
     }
     Target.NoteTuningIsAsInFile(Name);
@@ -155,6 +155,18 @@ core::Result<void> SaveTuningFile(
     platform::VirtualFileSystem& Vfs,
     std::string_view Path
 ) {
+    if (const TuningSlot* const Slot = Source.FindTuning(Name);
+        Slot != nullptr && !Slot->FileError.empty() && TuningFilePath(*Slot) == Path && Vfs.Exists(Path)) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "nothing was written, because '{}' could not be read and a save would lose what it holds; repair or "
+                "delete it: {}",
+                Path,
+                Slot->FileError
+            )
+        );
+    }
     if (core::Result<void> Written = Vfs.WriteTextAtomic(Path, core::ToCanonicalJsonText(TuningFileJson(Source, Name)));
         !Written) {
         return Written;
@@ -165,12 +177,8 @@ core::Result<void> SaveTuningFile(
 
 core::Json FindUnsavedTuningFields(const World& Source, const TuningSlot& Slot) {
     core::Json Unsaved = core::Json::MakeObject();
-    const core::Json Live = Source.TuningToJson(Slot.Name, core::FieldFilter::Saved);
+    const core::Json Live = Source.TuningToJson(Slot.Name, core::FieldFilter::InFile);
     for (const auto& [Key, Value] : Live.Members()) {
-        const core::FieldDescriptor* const Field = Slot.Descriptor->FindField(Key);
-        if (Field != nullptr && core::HasFieldFlag(Field->Flags, core::FieldFlags::ViewOption)) {
-            continue;
-        }
         if (const core::Json* const InFile = Slot.Saved.Find(Key); InFile == nullptr || *InFile != Value) {
             Unsaved[Key] = Value;
         }

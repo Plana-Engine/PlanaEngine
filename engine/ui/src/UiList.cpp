@@ -336,10 +336,36 @@ std::vector<const core::Json*> FindListTemplates(const UiListTemplates& Template
 }
 
 struct WantedRow {
+    std::string Key;
     u32 Item = 0;
     u32 TemplateIndex = 0;
     usize Position = 0;
 };
+
+std::string ReadRowKey(const core::Json& Item, u32 Index) {
+    const core::Json* const Key = Item.IsObject() ? Item.Find("key") : nullptr;
+    const std::string* const Text = Key != nullptr ? Key->AsString() : nullptr;
+    return Text != nullptr && !Text->empty() ? *Text : std::to_string(Index);
+}
+
+// The key of the row whose text is being typed; empty when there is none.
+std::string FindTypedRow(const world::World& Ui, const UiListRuntimeComponent& Rows) {
+    const auto* const Focus = Ui.TryGetResource<InputFocus>();
+    const world::EntityId Focused = Focus != nullptr ? Ui.Resolve(Focus->Focused) : world::EntityId{};
+    const auto* const Typing = Ui.TryGet<TextInputRuntimeComponent>(Focused);
+    if (Typing == nullptr || !Typing->Editing) {
+        return {};
+    }
+    for (const auto& [Row, Key] : std::views::zip(Rows.Items, Rows.Keys)) {
+        const world::EntityId Entity = Ui.Resolve(Row);
+        if (Entity.IsValid() && FindUp(Ui, Focused, [Entity](world::EntityId At) {
+                                    return At == Entity;
+                                }).IsValid()) {
+            return Key;
+        }
+    }
+    return {};
+}
 
 // The rows that still show the same item with the same template, by item.
 std::unordered_map<u32, world::EntityId> KeepWantedRows(
@@ -348,15 +374,19 @@ std::unordered_map<u32, world::EntityId> KeepWantedRows(
     const std::vector<WantedRow>& Wanted
 ) {
     std::unordered_map<u32, world::EntityId> Kept;
-    for (const auto& [Row, Item, TemplateIndex] : std::views::zip(Old.Items, Old.ItemIndexes, Old.TemplateIndexes)) {
+    std::unordered_map<std::string_view, const WantedRow*> WantedByKey;
+    for (const WantedRow& Row : Wanted) {
+        WantedByKey.emplace(Row.Key, &Row);
+    }
+    for (const auto& [Row, Key, TemplateIndex] : std::views::zip(Old.Items, Old.Keys, Old.TemplateIndexes)) {
         const world::EntityId Entity = Ui.Resolve(Row);
         if (!Entity.IsValid()) {
             continue;
         }
-        const auto Same = std::ranges::lower_bound(Wanted, Item, {}, &WantedRow::Item);
-        if (Same != Wanted.end() && Same->Item == Item && Same->TemplateIndex == TemplateIndex) {
-            Kept.emplace(Item, Entity);
-        } else {
+        const auto Same = WantedByKey.find(Key);
+        const bool Keeps = Same != WantedByKey.end() && Same->second->TemplateIndex == TemplateIndex &&
+            Kept.emplace(Same->second->Item, Entity).second;
+        if (!Keeps) {
             Ui.Despawn(Entity);
         }
     }
@@ -383,11 +413,30 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         RowHeight.has_value() ? FindRowsInView(Ui, List, *RowHeight, Shown) : RowRange{.First = 0, .End = Shown};
 
     std::vector<WantedRow> Wanted;
-    for (usize Position = View.First; Position < View.End; ++Position) {
+    const auto Want = [&](usize Position) {
         const u32 Item = Tree.has_value() ? Tree->ShownItems[Position] : static_cast<u32>(Position);
         Wanted.push_back(
-            WantedRow{.Item = Item, .TemplateIndex = PickTemplate(Source, Array->At(Item)), .Position = Position}
+            WantedRow{
+                .Key = RowHeight.has_value() ? ReadRowKey(Array->At(Item), Item) : std::to_string(Item),
+                .Item = Item,
+                .TemplateIndex = PickTemplate(Source, Array->At(Item)),
+                .Position = Position,
+            }
         );
+    };
+    for (usize Position = View.First; Position < View.End; ++Position) {
+        Want(Position);
+    }
+    // The row being typed in stays when it is scrolled out of view.
+    if (const std::string Typed = FindTypedRow(Ui, Old);
+        !Typed.empty() && !std::ranges::contains(Wanted, Typed, &WantedRow::Key)) {
+        for (usize Position = 0; Position < Shown; ++Position) {
+            Want(Position);
+            if (Wanted.back().Key == Typed) {
+                break;
+            }
+            Wanted.pop_back();
+        }
     }
     const std::unordered_map<u32, world::EntityId> Kept = KeepWantedRows(Ui, Old, Wanted);
 
@@ -395,6 +444,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         .Items = {},
         .ItemIndexes = {},
         .TemplateIndexes = {},
+        .Keys = {},
         .ItemCount = Shown,
         .RowHeightPixels = RowHeight.value_or(0.0f),
     };
@@ -410,6 +460,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         Rows.Items.push_back(Ui.MakeRef(Entity));
         Rows.ItemIndexes.push_back(Row.Item);
         Rows.TemplateIndexes.push_back(Row.TemplateIndex);
+        Rows.Keys.push_back(Row.Key);
     }
     if (Tree.has_value()) {
         WriteTree(Ui, List, Rows, *std::move(Tree));

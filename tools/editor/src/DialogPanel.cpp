@@ -41,6 +41,7 @@ const core::TypeDescriptor& EditorDialogResource::DescribeType() {
             .Field("ShowDiscard", &EditorDialogResource::ShowDiscard)
             .Field("Discard", &EditorDialogResource::Discard)
             .Field("ShowCancel", &EditorDialogResource::ShowCancel)
+            .Field("Cancel", &EditorDialogResource::Cancel)
             .Build();
     return Descriptor;
 }

@@ -1293,6 +1293,39 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     Jobs.Shutdown();
 }
 
+TEST_CASE("The first step uses the initial velocity set last, also after the body was made", "[physics]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::world::World World;
+    plana::physics::PhysicsWorld::RegisterComponents(World);
+    plana::physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs);
+    const auto Entity = World.Spawn();
+    World.AddOrReplace<plana::world::TransformComponent>(Entity);
+    World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
+    auto& Body = World.AddOrReplace<plana::physics::RigidBodyComponent>(Entity);
+    Body.GravityFactor = 0.0f;
+    Body.LinearDampingPerSec = 0.0f;
+    Body.InitialLinearVelocityMps.x = 1.0f;
+    plana::test::SyncPhysicsFromWorld(Physics, World, 0.0);
+
+    SECTION("only the velocity changes") {}
+    SECTION("the body was of another kind meanwhile") {
+        Body.MotionKind = plana::physics::BodyMotionKind::Kinematic;
+        plana::test::SyncPhysicsFromWorld(Physics, World, 0.0);
+        Body.MotionKind = plana::physics::BodyMotionKind::Dynamic;
+    }
+    Body.InitialLinearVelocityMps.x = 9.0f;
+    constexpr plana::f64 DeltaSec = 0.01;
+    plana::test::SyncPhysicsFromWorld(Physics, World, DeltaSec);
+    plana::test::StepPhysics(Physics, World, DeltaSec);
+    plana::test::SyncPhysicsToWorld(Physics, World);
+    CHECK(World.Get<plana::physics::RigidBodyRuntimeComponent>(Entity).LinearVelocityMps.x == Catch::Approx(9.0f));
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][debug-draw]") {
     using namespace plana;
 

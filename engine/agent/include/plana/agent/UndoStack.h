@@ -84,6 +84,8 @@ public:
     }
     [[nodiscard]] bool IsEmpty() const noexcept;
     [[nodiscard]] bool IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept;
+    // The game is in another scene, and Stop goes back to the one this step changed.
+    [[nodiscard]] bool WaitsForStop(const runtime::Runtime& TargetRuntime) const noexcept;
     [[nodiscard]] UndoSummary Summarize(const runtime::Runtime& TargetRuntime) const;
     [[nodiscard]] std::vector<UndoChange> ListChanges(runtime::Runtime& TargetRuntime) const;
     // The files of prefabs are part of the scene: its saved form points to them.
@@ -98,7 +100,8 @@ public:
 
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
 
-    [[nodiscard]] UndoStep Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
+    // Newest: every later step is taken back already.
+    [[nodiscard]] UndoStep Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, bool Newest) const;
 
 private:
     friend class UndoStack;
@@ -154,6 +157,13 @@ private:
     ) const;
     void RemoveWithDescendants(runtime::Runtime& TargetRuntime, world::EntityId Root, UndoResult& Result) const;
     void RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
+    // The scene was loaded again since (Play, Stop, a rewind), so what the entities were like then is no guide: the
+    // scene goes back to the edits it had.
+    [[nodiscard]] bool CanGoBackByEdits(const runtime::Runtime& TargetRuntime) const noexcept;
+    void GoBackByEdits(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
+    [[nodiscard]] bool SharesTargetWith(const UndoStep& Other) const;
+    // The scene edits of Before, but those of this step's entities as they were before this step.
+    [[nodiscard]] world::SceneEditSet WithoutThisStep(world::SceneEditSet Before) const;
     static void SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result);
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);
     static void RestoreComponent(
@@ -194,6 +204,7 @@ public:
     u64 BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities = {});
     void EndGroup(const EditSource& Source);
     [[nodiscard]] bool HasOpenGroup(const EditSource& Source) const;
+    [[nodiscard]] bool IsStillRecordedByOther(const UndoStep& Step, const EditSource& Source) const;
     [[nodiscard]] bool IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const;
 
     [[nodiscard]] UndoStep& RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime);
@@ -234,6 +245,8 @@ private:
         std::vector<core::Uuid> HeldEntities;
     };
 
+    // Puts a step the person is still making on top again, over what an agent changed elsewhere meanwhile.
+    void MoveOpenStepToTop(u64 Group, const runtime::Runtime& SourceRuntime);
     [[nodiscard]] static UndoResult RestoreNewest(
         std::vector<UndoStep>& From,
         std::vector<UndoStep>& To,

@@ -5,10 +5,19 @@
     {
       "name": "log_line",
       "components": {
+        "Button": {
+          "style": "editor_item"
+        },
         "Node": {
           "align_items": "Center",
           "flex_direction": "Row",
           "height": "20px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.output_log_pick"
         }
       }
     },

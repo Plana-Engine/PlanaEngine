@@ -637,7 +637,7 @@ std::optional<core::Vec2> NodePosition(
         }
         Position = *Seen - (SizePixels * 0.5f);
     }
-    if (World.Has<TooltipComponent>(Item.Entity)) {
+    if (World.Has<TooltipComponent>(Item.Entity) || World.Has<PopupComponent>(Item.Entity)) {
         Position = glm::max(glm::min(Position, DisplayPixels - SizePixels), core::Vec2{0.0f, 0.0f});
     }
     return Position;
