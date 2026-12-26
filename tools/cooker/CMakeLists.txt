@@ -53,6 +53,7 @@ add_library(plana_cooker_lib STATIC
     src/UsedEngineAssets.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
+    src/TerrainCooker.cpp
     src/WaterFlowCooker.cpp
     src/WaterFlowSimulation.cpp
     src/WaterSurface.cpp

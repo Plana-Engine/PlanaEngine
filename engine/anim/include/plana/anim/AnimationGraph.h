@@ -102,6 +102,10 @@ struct MotionMatchingDescription {
     f32 SteerDegPerSec = 90.0f;
     f32 MinSteerSec = 0.6f;
     f32 MaxSpeedChangeRatio = 0.12f;
+    // Holds the share of its own turn that a standing turn clip may add to reach the asked facing.
+    f32 StandingSteerRatio = 0.5f;
+    // One flag for each of Clips, or empty. An aim clip plays only while the character is asked to face a yaw.
+    std::vector<u8> AimClips;
     std::vector<std::string> TurnClips;
     f32 TurnClipMinDeg = 90.0f;
     bool SteadyGaitBlend = false;

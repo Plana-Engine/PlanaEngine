@@ -5,7 +5,9 @@
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/landscape/LandscapeComponents.h"
 #include "plana/particles/ParticleSimulation.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/render_extract/GraphicsSettings.h"
 #include "plana/render_extract/PostProcessVolume.h"
@@ -40,6 +42,8 @@ using RenderExtractWorld = world::SystemWorld<
         PostProcessVolumeComponent,
         world::MeshComponent,
         world::MaterialOverrideComponent,
+        landscape::GroundCoverComponent,
+        landscape::TerrainComponent,
         anim::SkinnedMeshComponent,
         anim::LeaderPoseComponent,
         anim::SkinnedMeshRuntimeComponent,
@@ -57,6 +61,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::DecalComponent,
         world::ReflectionProbeComponent,
         world::GiVolumeComponent,
+        physics::ColliderComponent,
         physics::RagdollRuntimeComponent,
         world::FrameTime,
         world::ActiveCamera,

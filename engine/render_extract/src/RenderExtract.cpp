@@ -15,9 +15,12 @@
 #include <vector>
 
 #include "CameraLensSystems.h"
+#include "GroundCoverPlacement.h"
 #include "RenderExtractWorld.h"
 #include "SceneToon.h"
+#include "TerrainTiles.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/asset/Terrain.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/JobSystem.h"
@@ -116,6 +119,8 @@ struct RenderExtractContext {
     std::unordered_set<std::string>& ReportedUnskinnedModels;
     std::unordered_set<u64>& ReportedLightSources;
     std::unordered_map<std::string, asset::MeshLease>& LightSourceMeshes;
+    std::unordered_map<u64, DrawnTerrain>& Terrains;
+    std::unordered_map<u64, DrawnGroundCover>& GroundCovers;
     std::unordered_map<u64, LightSourceMesh> LightSources;
 };
 
@@ -748,6 +753,126 @@ void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts
     }
 }
 
+std::shared_ptr<const render::RenderMeshCopies> MakeMeshCopies(
+    const landscape::GroundCoverComponent& Cover,
+    const GroundUnderCover* Ground
+) {
+    const GroundCoverPlacement Placement = PlaceGroundCover(Cover, Ground);
+    auto Copies = std::make_shared<render::RenderMeshCopies>();
+    Copies->Copies.reserve(Placement.Copies.size());
+    for (const GroundCoverCopy& Copy : Placement.Copies) {
+        Copies->Copies.push_back(
+            render::RenderMeshCopy{
+                .Position = Copy.Position,
+                .Scale = Copy.Scale,
+                .Rotation = Copy.Rotation,
+                .VisibleDistanceM = Copy.VisibleDistanceM,
+            }
+        );
+    }
+    for (const GroundCoverPatch& Patch : Placement.Patches) {
+        Copies->Groups.push_back(
+            render::RenderMeshCopyGroup{
+                .First = Patch.First,
+                .Count = Patch.Count,
+                .Center = Patch.Center,
+                .RadiusM = Patch.RadiusM,
+                .MaxScale = std::max(Cover.MinScale, Cover.MaxScale),
+            }
+        );
+    }
+    return Copies;
+}
+
+// The terrain that has the middle of an entity's GroundCover above, on or below it.
+void FindGround(
+    const RenderExtractContext& Context,
+    const world::GlobalTransformComponent& Place,
+    DrawnGroundCover& OutFound
+) {
+    for (const auto& [Id, Terrain] : Context.Terrains) {
+        if (Terrain.Shown == nullptr) {
+            continue;
+        }
+        const core::Mat4 Between =
+            glm::translate(core::Mat4{1.0f}, Place.Position.ToCameraRelative(Terrain.Place.Position));
+        const core::Mat4 CoverToWorld =
+            Between * glm::mat4_cast(Place.Rotation) * glm::scale(core::Mat4{1.0f}, Place.Scale);
+        const core::Mat4 TerrainToWorld =
+            glm::mat4_cast(Terrain.Place.Rotation) * glm::scale(core::Mat4{1.0f}, Terrain.Place.Scale);
+        const core::Mat4 ToGround = glm::inverse(TerrainToWorld) * CoverToWorld;
+        if (asset::SampleTerrain(*Terrain.Shown, {ToGround[3].x, ToGround[3].z})) {
+            OutFound.Ground = Terrain.Shown;
+            OutFound.ToGround = ToGround;
+            return;
+        }
+    }
+}
+
+// The index in RenderScene::MeshCopies; none for an entity without a GroundCover.
+std::optional<u32> AddMeshCopies(
+    RenderExtractContext& Context,
+    world::EntityId Entity,
+    const world::GlobalTransformComponent& Place
+) {
+    const auto* const Cover = Context.ActiveWorld.TryGet<landscape::GroundCoverComponent>(Entity);
+    if (Cover == nullptr) {
+        return std::nullopt;
+    }
+    DrawnGroundCover& Drawn = Context.GroundCovers[Entity.Pack64()];
+    DrawnGroundCover Wanted{.MadeFrom = *Cover};
+    FindGround(Context, Place, Wanted);
+    if (Drawn.Copies == nullptr || Drawn.MadeFrom != Wanted.MadeFrom || Drawn.Ground != Wanted.Ground ||
+        Drawn.ToGround != Wanted.ToGround) {
+        Drawn = std::move(Wanted);
+        if (Drawn.Ground != nullptr) {
+            const GroundUnderCover Ground{.Terrain = *Drawn.Ground, .CoverToTerrain = Drawn.ToGround};
+            Drawn.Copies = MakeMeshCopies(*Cover, &Ground);
+        } else {
+            Drawn.Copies = MakeMeshCopies(*Cover, nullptr);
+        }
+    }
+    Context.Scene.MeshCopies.push_back(Drawn.Copies);
+    return static_cast<u32>(Context.Scene.MeshCopies.size() - 1u);
+}
+
+void ExtractTerrains(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
+    EachVisible<landscape::TerrainComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const landscape::TerrainComponent& Terrain) {
+            const auto* const Collider = Context.ActiveWorld.TryGet<physics::ColliderComponent>(Entity);
+            if (Collider == nullptr || Collider->Shape != physics::ColliderShapeKind::Terrain ||
+                !Collider->TerrainAssetPath.IsSet()) {
+                return;
+            }
+            const std::string& Path = Collider->TerrainAssetPath.GetPath();
+            const std::string Name = std::format("{}/drawn_{}", Path, Entity.Pack64());
+            DrawnTerrain& Drawn = Context.Terrains[Entity.Pack64()];
+            Drawn.Place = TickTransform;
+            UpdateDrawnTerrain(Context.Assets, Path, Terrain, Name, Context.WaitForAssets, Drawn);
+
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            for (u32 Tile = 0; Tile < Drawn.Tiles.size(); ++Tile) {
+                render::RenderObject Object{};
+                Object.EntityId = Entity.Pack64();
+                Object.CookedMeshPath = Drawn.Tiles[Tile].Name;
+                Object.WorldPosition = Transform.Position;
+                Object.Rotation = Transform.Rotation;
+                Object.Scale = Transform.Scale;
+                Object.UseBindlessChecker = false;
+                Object.CastShadows = Terrain.CastShadows;
+                Object.WaitForAssetLoad = Context.WaitForAssets;
+                Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
+                Object.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
+                Motion.TrackObject(Object, Tile);
+                Context.Scene.Objects.push_back(Object);
+            }
+        }
+    );
+}
+
 [[nodiscard]] render::RenderSeaPoint BlendSeaPoints(const water::SeaPoint& A, const water::SeaPoint& B, f32 Alpha) {
     return {
         .OffsetM = glm::mix(A.OffsetM, B.OffsetM, Alpha),
@@ -883,6 +1008,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.ShaderParams = Material.ShaderParams;
             Object.UvScale = Material.UvScale;
             Object.CastShadows = Mesh.CastShadows;
+            Object.MeshCopiesIndex = AddMeshCopies(Context, Entity, TickTransform);
             if (const auto Found = Context.LightSources.find(Object.EntityId); Found != Context.LightSources.end()) {
                 Object.EmissionScale = Found->second.EmissionScale;
                 Object.SourceOfLight = Found->second.LightIndex;
@@ -1549,6 +1675,7 @@ void ExtractWeather(RenderExtractContext& Context) {
         .LightningDistanceM = Weather.LightningDistanceM,
         .LightningSeed = Weather.LightningSeed,
     };
+    Context.Scene.Wind.VelocityMps += core::Vec2{Weather.WindVelocityMps.x, Weather.WindVelocityMps.z};
 }
 
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
@@ -1683,15 +1810,31 @@ namespace {
     return PostProcess != nullptr ? *PostProcess : PostProcessComponent{};
 }
 
+render::RenderWind MakeWind(const RenderExtractContext& Context, const world::EnvironmentComponent& Environment) {
+    const f64 DrawnTick = std::max(
+        static_cast<f64>(Context.Scene.SimTick) - 1.0 + std::clamp(Context.Time.InterpolationAlpha, 0.0, 1.0),
+        0.0
+    );
+    const core::Vec3 Toward =
+        glm::angleAxis(core::ToRadians(Environment.WindYawDeg).Value, core::Axis::Up) * core::Axis::Forward;
+    return render::RenderWind{
+        .VelocityMps = core::Vec2{Toward.x, Toward.z} * std::max(Environment.WindSpeedMps, 0.0f),
+        .Gustiness = std::clamp(Environment.WindGustStrength, 0.0f, 1.0f),
+        .TimeSec = static_cast<f32>(DrawnTick * static_cast<f64>(Context.Scene.DeltaSec)),
+    };
+}
+
 // Returns the fog of the environment; defaults when there is none.
 [[nodiscard]] FogComponent SetUpEnvironment(RenderExtractContext& Context, f32 Exposure) {
     render::RenderEnvironmentSettings& Drawn = Context.Scene.Environment;
     const world::EntityId Entity = Context.ActiveWorld.Find<world::EnvironmentComponent>();
     if (!Entity.IsValid()) {
         Drawn.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
+        Context.Scene.Wind = MakeWind(Context, world::EnvironmentComponent{});
         return {};
     }
     const auto& Environment = Context.ActiveWorld.Get<world::EnvironmentComponent>(Entity);
+    Context.Scene.Wind = MakeWind(Context, Environment);
     Drawn.SkyZenithColor = Environment.SkyZenithColor;
     Drawn.SkyHorizonColor = Environment.SkyHorizonColor;
     Drawn.GroundColor = Environment.GroundColor;
@@ -1748,6 +1891,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
         .ReportedLightSources = Extractor.ReportedLightSources,
         .LightSourceMeshes = Extractor.LightSourceMeshes,
+        .Terrains = Extractor.Terrains,
+        .GroundCovers = Extractor.GroundCovers,
     };
 
     PostProcessComponent Look = SetUpCamera(Context);
@@ -1776,6 +1921,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Motion.BeginExtraction(Options.CommitMotionHistory);
     Scene.Objects.reserve(Motion.PreviousObjectCount());
 
+    ExtractTerrains(Context, Motion);
     ExtractRigidMeshes(Context, Motion);
     ExtractRiverBanks(Context);
     ExtractSea(Context, Motion);
@@ -1783,6 +1929,12 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled);
 
     Motion.Commit();
+    std::erase_if(Extractor.Terrains, [&World](const auto& Entry) {
+        return !World.Has<landscape::TerrainComponent>(world::EntityId::Unpack64(Entry.first));
+    });
+    std::erase_if(Extractor.GroundCovers, [&World](const auto& Entry) {
+        return !World.Has<landscape::GroundCoverComponent>(world::EntityId::Unpack64(Entry.first));
+    });
 
     AppendDebugLines(Context, Options);
     return Scene;

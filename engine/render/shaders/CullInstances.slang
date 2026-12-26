@@ -11,7 +11,7 @@ static const uint CullFilterWithoutToon = 128u;
 static const uint CullFilterWithoutLightSources = 256u;
 static const uint CullFilterDepthOnlyCasters = 512u;
 static const uint CullFilterShadedCasters = 1024u;
-static const uint CullFilterWithGlass = 2048u;
+static const uint CullFilterStopsRain = 2048u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
@@ -48,9 +48,14 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     const bool ForShadows = (Push.FilterFlags & CullFilterShadowCasters) != 0u;
     // Light passes through glass, rain does not.
     const uint CasterFlags = InstanceFlagCastShadow |
-                             ((Push.FilterFlags & CullFilterWithGlass) != 0u ? 0u : InstanceFlagAlphaBlend);
+                             ((Push.FilterFlags & CullFilterStopsRain) != 0u ? 0u : InstanceFlagAlphaBlend);
     if (ForShadows ? (Instance.Flags & CasterFlags) != InstanceFlagCastShadow
                    : (Instance.Flags & InstanceFlagsDrawnOneByOne) != 0u) {
+        return;
+    }
+
+    // Rain runs through grass to the ground.
+    if ((Push.FilterFlags & CullFilterStopsRain) != 0u && Instance.FirstCopy != 0xFFFFFFFFu) {
         return;
     }
 
@@ -106,7 +111,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     GpuIndirectDrawCommand Command;
     Command.IndexCount = Instance.IndexCount;
-    Command.InstanceCount = 1u;
+    Command.InstanceCount = Instance.CopyCount;
     Command.FirstIndex = Instance.FirstIndex;
     Command.VertexOffset = Instance.BaseVertex;
     Command.FirstInstance = InstanceIndex;

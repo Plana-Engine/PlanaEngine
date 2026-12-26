@@ -15,6 +15,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
@@ -24,6 +25,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
@@ -36,6 +38,7 @@ using namespace plana;
 enum class RoundState : u8 {
     Title,
     Playing,
+    Over,
 };
 enum class RoundPause : u8 {
     Paused,
@@ -128,6 +131,10 @@ public:
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
         Components.RegisterGameState(RoundState::Title);
         Components.RegisterPauseState<RoundPause>();
+        Components.RegisterStateScreen(RoundState::Title, core::UiScreenPath("game://ui/title.ui.json"));
+        Components.RegisterStateScreen(RoundState::Playing, core::UiScreenPath("game://ui/hud.ui.json"));
+        Components.RegisterStateScreen(RoundState::Over, core::UiScreenPath("game://ui/hud.ui.json"));
+        Components.RegisterStateScreen(RoundPause::Paused, core::UiScreenPath("game://ui/menu.ui.json"));
         Components.RegisterGameResource<FlowEventsResource>();
         Components.RegisterGameResource<SlotEventsResource>();
         Components.RegisterGameResource<RoundScoreResource>();
@@ -166,6 +173,11 @@ struct RoundSession {
     explicit RoundSession(std::string_view Name) {
         std::filesystem::create_directories(GameRoot.Path / "scenes");
         std::ofstream(GameRoot.Path / "scenes" / "round.scene.json", std::ios::binary) << RoundScene;
+        std::filesystem::create_directories(GameRoot.Path / "ui");
+        for (const std::string_view Screen : {"title", "hud", "menu"}) {
+            std::ofstream(GameRoot.Path / "ui" / std::format("{}.ui.json", Screen), std::ios::binary)
+                << std::format(R"({{"schema_version": 5, "screen": "{}", "entities": []}})", Screen);
+        }
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig(Name);
         Config.InitialScenePath = RoundScenePath;
         Config.GameContentRootDirectory = GameRoot.Path.string();
@@ -186,6 +198,10 @@ struct RoundSession {
         auto* const Found = World().TryGetResource<ResourceType>();
         REQUIRE(Found != nullptr);
         return *Found;
+    }
+
+    [[nodiscard]] std::vector<std::string> OpenScreens() {
+        return Engine.TryGetUi()->GetOpenScreens();
     }
 
     [[nodiscard]] std::string TakeFlowEvents() {
@@ -279,6 +295,44 @@ TEST_CASE("Pausing does not leave the state: only the pause's own OnEnter and On
         CHECK(Session.TakeFlowEvents() == "-Playing+Playing");
         CHECK_FALSE(Session.World().IsAlive(Enemy));
     }
+}
+
+TEST_CASE("The screen of a state or pause is open exactly while the game is in it", "[gameplay][runtime][ui]") {
+    using Screens = std::vector<std::string>;
+    constexpr const char* Title = "game://ui/title.ui.json";
+    constexpr const char* Hud = "game://ui/hud.ui.json";
+    constexpr const char* Menu = "game://ui/menu.ui.json";
+    RoundSession Session("plana-state-screens");
+    CHECK(Session.OpenScreens() == Screens{Title});
+    Session.GoTo(RoundState::Playing);
+    CHECK(Session.OpenScreens() == Screens{Hud});
+
+    SECTION("a pause opens its own over the state's") {
+        Session.Pause(RoundPause::Paused);
+        CHECK(Session.OpenScreens() == Screens{Hud, Menu});
+        Session.Pause(RoundPause::Settings);
+        CHECK(Session.OpenScreens() == Screens{Hud});
+        Session.Pause(RoundPause::Paused);
+        Session.Resume();
+        CHECK(Session.OpenScreens() == Screens{Hud});
+        Session.Pause(RoundPause::Paused);
+        Session.GoTo(RoundState::Title);
+        CHECK(Session.OpenScreens() == Screens{Title});
+    }
+    SECTION("a state with the same screen keeps it, and a restart opens it once") {
+        Session.GoTo(RoundState::Over);
+        CHECK(Session.OpenScreens() == Screens{Hud});
+        Session.GoTo(RoundState::Over);
+        CHECK(Session.OpenScreens() == Screens{Hud});
+        Session.GoTo(RoundState::Title);
+        CHECK(Session.OpenScreens() == Screens{Title});
+    }
+    SECTION("a scene loaded with a next state") {
+        Session.Send("SceneLoadRequest", {{"next_state", "Title"}});
+        REQUIRE(Session.Engine.StepFrames(2) == 2u);
+        CHECK(Session.OpenScreens() == Screens{Title});
+    }
+    CHECK(Session.Get<gameplay::GameStateResource>().Screens.size() == 4u);
 }
 
 TEST_CASE("A replay and a rebuilt world start in the pause the game was in", "[gameplay][runtime][replay]") {

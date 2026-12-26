@@ -24,6 +24,13 @@ template <typename StateEnum>
     return core::StringId::FromText(core::EnumName(State));
 }
 
+struct StateScreenItem {
+    core::StringId State;
+    core::UiScreenPath Screen;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Two states side by side: the flow state the game is in, and the pause over it (its menu, settings or bag), if any. A
 // paused game is still in its flow state, so pausing and resuming run only the pause's own OnEnter and OnExit. A pause
 // lives inside a flow state and ends when that state changes.
@@ -41,8 +48,11 @@ struct GameStateResource {
     core::StringId PauseExited;
     core::StringId PauseEntered;
 
+    std::vector<StateScreenItem> Screens;
+
     [[nodiscard]] bool Has(core::StringId State) const;
     [[nodiscard]] bool HasPause(core::StringId State) const;
+    [[nodiscard]] core::UiScreenPath ScreenOf(core::StringId State) const;  // not set: the state has none
     [[nodiscard]] bool IsPaused() const noexcept {
         return !Pause.IsEmpty();
     }
@@ -114,6 +124,12 @@ void RegisterGameStateTypes(world::World& TargetWorld);
 );
 
 [[nodiscard]] core::Result<void> SetPauseStates(world::World& TargetWorld, std::vector<core::StringId> StateNames);
+
+[[nodiscard]] core::Result<void> SetStateScreen(
+    world::World& TargetWorld,
+    core::StringId StateOrPause,
+    core::UiScreenPath Screen
+);
 
 [[nodiscard]] core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems);
 

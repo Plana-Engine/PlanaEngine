@@ -63,6 +63,12 @@ struct RenderSkyColorFactors {
     [[nodiscard]] bool operator==(const RenderSkyColorFactors&) const = default;
 };
 
+struct RenderWind {
+    core::Vec2 VelocityMps{0.0f, 0.0f};  // along x and z
+    f32 Gustiness = 0.0f;  // how much gusts add to the speed and take from it, as a share of it
+    f32 TimeSec = 0.0f;
+};
+
 struct RenderSkyAtmosphereSettings {
     f32 HazeScale = 1.0f;
     f32 GroundHeightM = 0.0f;

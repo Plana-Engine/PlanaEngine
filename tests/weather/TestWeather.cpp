@@ -126,6 +126,7 @@ TEST_CASE("Weather reaches the render scene, and a scene without it draws none",
     const render::RenderScene Calm = Game.Engine.BuildWorldRenderScene();
     CHECK(Calm.Environment.CloudCover == 0.0f);
     CHECK_FALSE(Calm.Weather.StopsAtRoofs());
+    CHECK(glm::length(Stormy.Wind.VelocityMps) > glm::length(Calm.Wind.VelocityMps));
 }
 
 TEST_CASE("Clouds drift on a calm day, faster in wind, and do not jump at the start", "[weather][runtime]") {

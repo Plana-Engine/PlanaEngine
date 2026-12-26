@@ -40,6 +40,9 @@ struct MaterialLook {
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
     f32 ReliefDepthM = 0.0f;
+    f32 WindBend = 0.0f;
+    f32 WindFlutterM = 0.0f;
+    f32 Translucency = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/anim/AnimationComponents.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
@@ -26,19 +27,16 @@ namespace plana::games::first_person_sample {
 namespace {
 
 constexpr core::StringId FireAction = "primary_action"_id;
+// A shot is the word of the player who fired it.
+constexpr core::Replicated OwnerDecides{.DecidedBy = core::FieldDecider::Owner};
 constexpr std::string_view CrosshairScreen = "game://ui/crosshair.ui.json";
 
 using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
-    world::Writes<gameplay::PlayerComponent>,
-    world::Sends<gameplay::OpenScreenRequest>>;
+    world::Writes<gameplay::PlayerComponent>>;
 
 void SpawnPlayer(SpawnPlayersWorld& World, gameplay::PlayerComponent& Player) {
     Player.Controlled = gameplay::SpawnAtPlayerStart(World, prefabs::FirstPersonCharacter());
-    if (!Player.Controlled.IsSet()) {
-        return;
-    }
-    World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(CrosshairScreen)});
 }
 
 using FirstPersonModelsWorld = gameplay::GameWorld<
@@ -49,11 +47,14 @@ using FirstPersonModelsWorld = gameplay::GameWorld<
         ProjectileLauncherComponent,
         FirstPersonModelComponent,
         world::ChildOfComponent>,
-    world::Writes<>>;
+    world::Writes<>,
+    world::Sends<gameplay::OpenScreenRequest>>;
+using HideOwnBodyWorld = gameplay::GameWorld<
+    world::Reads<gameplay::FirstPersonCameraComponent, gameplay::PlayerComponent, anim::LeaderPoseComponent>,
+    world::Writes<world::VisibilityComponent>>;
 using FireWorld = gameplay::GameWorld<
     world::Reads<
         world::FixedTime,
-        gameplay::GamePhysics,
         gameplay::PlayerInputs,
         gameplay::FirstPersonCameraComponent,
         gameplay::PlayerComponent,
@@ -61,12 +62,13 @@ using FireWorld = gameplay::GameWorld<
         WeaponHolderComponent,
         FirstPersonModelComponent,
         world::TransformComponent>,
-    world::Writes<ProjectileLauncherComponent, ProjectileComponent>,
+    world::Writes<ProjectileLauncherComponent>,
     world::Sends<world::ParticleBurstRequest>>;
-using HitsWorld = gameplay::GameWorld<
-    world::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
-    world::Writes<ProjectileComponent>,
-    world::Sends<>>;
+using LaunchWorld = gameplay::GameWorld<
+    world::Reads<world::FixedTime, gameplay::GamePhysics, world::ChildOfComponent>,
+    world::Writes<ProjectileLauncherComponent, ProjectileComponent>>;
+using HitsWorld = gameplay::GameWorld<world::Reads<physics::CollisionMessage>, world::Writes<ProjectileComponent>>;
+using ImpactsWorld = gameplay::GameWorld<world::Reads<ProjectileLauncherComponent>, world::Writes<ProjectileComponent>>;
 
 struct LauncherBalls {
     world::EntityId Launcher{};
@@ -75,7 +77,7 @@ struct LauncherBalls {
     u32 OldestShotNumber = 0;
 };
 
-[[nodiscard]] std::vector<LauncherBalls> AgeProjectiles(FireWorld& World, f32 DeltaSec) {
+[[nodiscard]] std::vector<LauncherBalls> AgeProjectiles(LaunchWorld& World, f32 DeltaSec) {
     std::vector<LauncherBalls> Balls;
     World.Each<ProjectileComponent>([&](world::EntityId Entity, ProjectileComponent& Projectile) {
         if (Projectile.RemainingLifetimeSec <= 0.0f) {
@@ -132,7 +134,24 @@ void ShowFirstPersonModels(FirstPersonModelsWorld& World) {
         world::PrefabSpawnOptions Options{.Parent = World.MakeRef(CameraEntity)};
         Options.SetRootField(&FirstPersonModelComponent::Weapon, World.MakeRef(Weapon));
         World.GetCommands().SpawnPrefab(Launcher->FirstPersonModel, std::move(Options));
+        World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(CrosshairScreen)});
     });
+}
+
+// Only the others see a player's body.
+void HideOwnBody(HideOwnBodyWorld& World) {
+    World.Each<anim::LeaderPoseComponent, world::VisibilityComponent>(
+        [&](world::EntityId Entity, const anim::LeaderPoseComponent& Body, const world::VisibilityComponent&) {
+            const world::EntityId Character = World.Resolve(Body.Leader);
+            const world::EntityId OwnCamera = World.Find<gameplay::FirstPersonCameraComponent>(
+                [&](world::EntityId, const gameplay::FirstPersonCameraComponent& Camera) {
+                    return Camera.Enabled && gameplay::FindFollowedEntity(World, Camera) == Character;
+                }
+            );
+            const auto Shown = OwnCamera.IsValid() ? world::Visibility::Hidden : world::Visibility::Inherited;
+            World.Set(Entity, world::VisibilityComponent{.Value = Shown});
+        }
+    );
 }
 
 [[nodiscard]] world::EntityId FindFirstPersonCamera(const FireWorld& World, world::EntityId Character) {
@@ -151,52 +170,8 @@ void FlashMuzzle(const FireWorld& World, world::EntityId Weapon) {
     });
 }
 
-// The muzzle, or where the ball meets something on its way there: a wall can stand closer than the muzzle reaches.
-[[nodiscard]] core::WorldPosition64 FindBallStart(
-    const FireWorld& World,
-    world::EntityId Shooter,
-    const ProjectileLauncherComponent& Launcher,
-    const world::TransformComponent& Aim
-) {
-    const core::WorldPosition64 Muzzle = Aim.Position.Translated(Aim.GetForward() * Launcher.MuzzleDistanceM);
-    const physics::SweepHit Obstacle = World.GetResource<gameplay::GamePhysics>().SweepSphereClosest({
-        .Start = Aim.Position,
-        .End = Muzzle,
-        .Radius = Launcher.ProjectileRadiusM,
-        .Filter = {.IgnoreSensors = true, .IgnoreEntities = std::span(&Shooter, 1)},
-    });
-    return Obstacle.Hit ? Obstacle.CentroidAtHit : Muzzle;
-}
-
-void SpawnBall(
-    FireWorld& World,
-    world::EntityId LauncherEntity,
-    const ProjectileLauncherComponent& Launcher,
-    const core::WorldPosition64& Start,
-    const core::Vec3& Forward
-) {
-    const f32 DiameterM = Launcher.ProjectileRadiusM * 2.0f;
-    world::PrefabSpawnOptions Options{
-        .Position = Start,
-        .Scale = core::Vec3{DiameterM, DiameterM, DiameterM},
-        .Name = std::format("Projectile{}", Launcher.ShotsFired),
-    };
-    Options.SetRootField(&physics::RigidBodyComponent::MassKg, Launcher.ProjectileMassKg)
-        .SetRootField(&physics::RigidBodyComponent::InitialLinearVelocityMps, Forward * Launcher.LaunchSpeedMps)
-        .SetRootComponent(
-            ProjectileComponent{
-                .Launcher = World.MakeRef(LauncherEntity),
-                .RemainingLifetimeSec = Launcher.ProjectileLifetimeSec,
-                .ShotNumber = Launcher.ShotsFired,
-            }
-        );
-    World.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
-}
-
 void FireProjectiles(FireWorld& World) {
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
-    std::vector<LauncherBalls> Balls = AgeProjectiles(World, DeltaSec);
-
     World.Each<ProjectileLauncherComponent>([&](world::EntityId, ProjectileLauncherComponent& Launcher) {
         Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
     });
@@ -215,19 +190,77 @@ void FireProjectiles(FireWorld& World) {
         if (Aim == nullptr) {
             return;
         }
+        ++Launcher->ShotsFired;
+        Launcher->AimPosition = Aim->Position;
+        Launcher->AimDirection = Aim->GetForward();
+        Launcher->CooldownRemainingSec = Launcher->FireIntervalSec;
+        FlashMuzzle(World, Weapon);
+    });
+}
+
+// The muzzle, or where the ball meets something on its way there: a wall can stand closer than the muzzle reaches.
+[[nodiscard]] core::WorldPosition64 FindBallStart(
+    const LaunchWorld& World,
+    world::EntityId Shooter,
+    const ProjectileLauncherComponent& Launcher
+) {
+    const core::WorldPosition64 Muzzle =
+        Launcher.AimPosition.Translated(Launcher.AimDirection * Launcher.MuzzleDistanceM);
+    const physics::SweepHit Obstacle = World.GetResource<gameplay::GamePhysics>().SweepSphereClosest({
+        .Start = Launcher.AimPosition,
+        .End = Muzzle,
+        .Radius = Launcher.ProjectileRadiusM,
+        .Filter = {.IgnoreSensors = true, .IgnoreEntities = std::span(&Shooter, 1)},
+    });
+    return Obstacle.Hit ? Obstacle.CentroidAtHit : Muzzle;
+}
+
+void SpawnBall(
+    LaunchWorld& World,
+    world::EntityId LauncherEntity,
+    const ProjectileLauncherComponent& Launcher,
+    const core::WorldPosition64& Start
+) {
+    const f32 DiameterM = Launcher.ProjectileRadiusM * 2.0f;
+    world::PrefabSpawnOptions Options{
+        .Position = Start,
+        .Scale = core::Vec3{DiameterM, DiameterM, DiameterM},
+        .Name = std::format("Projectile{}", Launcher.ShotsLaunched),
+    };
+    Options.SetRootField(&physics::RigidBodyComponent::MassKg, Launcher.ProjectileMassKg)
+        .SetRootField(
+            &physics::RigidBodyComponent::InitialLinearVelocityMps,
+            Launcher.AimDirection * Launcher.LaunchSpeedMps
+        )
+        .SetRootComponent(
+            ProjectileComponent{
+                .Launcher = World.MakeRef(LauncherEntity),
+                .RemainingLifetimeSec = Launcher.ProjectileLifetimeSec,
+                .ShotNumber = Launcher.ShotsLaunched,
+            }
+        );
+    World.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
+}
+
+// The balls push the crates, so the host makes them, also for a shot that another machine fired.
+void LaunchProjectiles(LaunchWorld& World) {
+    const std::vector<LauncherBalls> Balls = AgeProjectiles(World, World.GetResource<world::FixedTime>().DeltaSec);
+
+    World.Each<ProjectileLauncherComponent, world::ChildOfComponent>([&](world::EntityId Weapon,
+                                                                         ProjectileLauncherComponent& Launcher,
+                                                                         const world::ChildOfComponent& ChildOf) {
+        if (Launcher.ShotsLaunched == Launcher.ShotsFired) {
+            return;
+        }
+        Launcher.ShotsLaunched = Launcher.ShotsFired;
         const auto Live = std::ranges::find(Balls, Weapon, &LauncherBalls::Launcher);
-        if (Live != Balls.end() && Launcher->MaxLiveProjectiles > 0u &&
-            Live->LiveCount >= Launcher->MaxLiveProjectiles) {
+        if (Live != Balls.end() && Launcher.MaxLiveProjectiles > 0u && Live->LiveCount >= Launcher.MaxLiveProjectiles) {
             if (auto* Oldest = World.TryGet<ProjectileComponent>(Live->Oldest)) {
                 Oldest->RemainingLifetimeSec = 0.0f;
             }
             World.GetCommands().Despawn(Live->Oldest);
         }
-
-        ++Launcher->ShotsFired;
-        Launcher->CooldownRemainingSec = Launcher->FireIntervalSec;
-        FlashMuzzle(World, Weapon);
-        SpawnBall(World, Weapon, *Launcher, FindBallStart(World, Character, *Launcher, *Aim), Aim->GetForward());
+        SpawnBall(World, Weapon, Launcher, FindBallStart(World, World.Resolve(ChildOf.Parent), Launcher));
     });
 }
 
@@ -242,20 +275,29 @@ void RecordProjectileHits(HitsWorld& World) {
                 continue;
             }
             Projectile->FirstHit = World.MakeRef(OtherEntity);
-            const core::Vec3 AwayFromSurface = -Side.NormalToOther;
-            const world::EntityId LauncherEntity = World.Resolve(Projectile->Launcher);
-            const auto* Launcher = World.TryGet<ProjectileLauncherComponent>(LauncherEntity);
-            if (Launcher != nullptr && Launcher->ImpactEffect.IsSet()) {
-                World.GetCommands().SpawnPrefab(
-                    Launcher->ImpactEffect,
-                    world::PrefabSpawnOptions{
-                        .Position = Contact.ContactPoint,
-                        .Rotation = core::RotationFacing(AwayFromSurface),
-                    }
-                );
-            }
+            Projectile->HitPosition = Contact.ContactPoint;
+            Projectile->HitNormal = -Side.NormalToOther;
         }
     }
+}
+
+void ShowImpacts(ImpactsWorld& World) {
+    World.Each<ProjectileComponent>([&](world::EntityId, ProjectileComponent& Projectile) {
+        if (Projectile.ShowedImpact || !Projectile.FirstHit.IsSet()) {
+            return;
+        }
+        Projectile.ShowedImpact = true;
+        const auto* const Launcher = World.TryGet<ProjectileLauncherComponent>(World.Resolve(Projectile.Launcher));
+        if (Launcher != nullptr && Launcher->ImpactEffect.IsSet()) {
+            World.GetCommands().SpawnPrefab(
+                Launcher->ImpactEffect,
+                world::PrefabSpawnOptions{
+                    .Position = Projectile.HitPosition,
+                    .Rotation = core::RotationFacing(Projectile.HitNormal),
+                }
+            );
+        }
+    });
 }
 
 }  // namespace
@@ -291,7 +333,16 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
             .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec)
             .ReadOnlyNotSaved()
-            .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired)
+            .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired, OwnerDecides)
+            .ReadOnlyNotSaved()
+            .Field("AimPosition", &ProjectileLauncherComponent::AimPosition, OwnerDecides)
+            .Describe("Eye position at the last shot")
+            .ReadOnlyNotSaved()
+            .Field("AimDirection", &ProjectileLauncherComponent::AimDirection, OwnerDecides)
+            .Describe("Direction of the last shot")
+            .ReadOnlyNotSaved()
+            .Field("ShotsLaunched", &ProjectileLauncherComponent::ShotsLaunched)
+            .Describe("Shots the host has made a ball for; it catches up with ShotsFired")
             .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
@@ -314,10 +365,18 @@ const core::TypeDescriptor& ProjectileComponent::DescribeType() {
         core::TypeBuilder<ProjectileComponent>(
             "First-person sample ball fired by a ProjectileLauncher; removed when its lifetime runs out."
         )
-            .Field("Launcher", &ProjectileComponent::Launcher)
+            .Field("Launcher", &ProjectileComponent::Launcher, core::Replicated{})
             .Field("RemainingLifetimeSec", &ProjectileComponent::RemainingLifetimeSec)
             .Field("ShotNumber", &ProjectileComponent::ShotNumber)
-            .Field("FirstHit", &ProjectileComponent::FirstHit)
+            .Field("FirstHit", &ProjectileComponent::FirstHit, core::Replicated{})
+            .ReadOnlyNotSaved()
+            .Field("HitPosition", &ProjectileComponent::HitPosition, core::Replicated{})
+            .ReadOnlyNotSaved()
+            .Field("HitNormal", &ProjectileComponent::HitNormal, core::Replicated{})
+            .Describe("Away from what it hit")
+            .ReadOnlyNotSaved()
+            .Field("ShowedImpact", &ProjectileComponent::ShowedImpact)
+            .Describe("This machine has shown the impact effect")
             .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
@@ -343,14 +402,33 @@ void FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
         ShowFirstPersonModels
     );
 
+    Systems.Add({.Name = "first_person_sample.hide_own_body", .Stage = world::SystemStage::PrePhysics}, HideOwnBody);
+
     Systems.Add(
         {.Name = "first_person_sample.fire_projectiles", .Stage = world::SystemStage::PrePhysics},
         FireProjectiles
     );
 
     Systems.Add(
-        {.Name = "first_person_sample.record_projectile_hits", .Stage = world::SystemStage::PostPhysics},
+        {.Name = "first_person_sample.launch_projectiles",
+         .Stage = world::SystemStage::PrePhysics,
+         .After = {"first_person_sample.fire_projectiles"},
+         .Machines = world::RunsOn::HostOnly},
+        LaunchProjectiles
+    );
+
+    Systems.Add(
+        {.Name = "first_person_sample.record_projectile_hits",
+         .Stage = world::SystemStage::PostPhysics,
+         .Machines = world::RunsOn::HostOnly},
         RecordProjectileHits
+    );
+
+    Systems.Add(
+        {.Name = "first_person_sample.show_impacts",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"first_person_sample.record_projectile_hits"}},
+        ShowImpacts
     );
 }
 

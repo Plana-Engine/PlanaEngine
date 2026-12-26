@@ -72,6 +72,11 @@ struct CachedGpuMesh {
 
 [[nodiscard]] std::vector<u32> ReverseTriangles(std::span<const u32> Indices);
 
+struct CachedMeshCopies {
+    std::shared_ptr<const RenderMeshCopies> Source;
+    ArenaRange Range;
+};
+
 // Points a slice of the range From at the same place in the range To.
 void MoveIndices(GpuSubmeshDrawSlice& Slice, ArenaRange From, ArenaRange To) noexcept;
 
@@ -140,6 +145,15 @@ struct GpuAssetCache::ImplState {
         .LimitToStorageRange = true,
         .DebugName = "GlobalMorphDeltaArena",
     }};
+    GpuArena MeshCopyArena{ArenaDescription{
+        .InitialCapacity = 1024,
+        .MinSpareAfterGrowth = 32768,
+        .ElementBytes = sizeof(GpuMeshCopy),
+        .Usage = StorageArenaUsage,
+        .LimitToStorageRange = true,
+        .DebugName = "GlobalMeshCopyArena",
+    }};
+    std::vector<CachedMeshCopies> MeshCopies;
     std::vector<PendingArenaFree> PendingArenaFrees;
     ArenaRange DeformedVertices;
     // Changes when a vertex or index range is given back, because another mesh may get it next.
@@ -175,6 +189,7 @@ struct GpuAssetCache::ImplState {
     [[nodiscard]] bool UploadProceduralGeometry();
 
     void RetireArenaRange(GpuArena& Arena, ArenaRange Range);
+    void RetireUnheldMeshCopies();
     void FreeRetiredArenaRanges();
     void RetireMeshRanges(const CachedGpuMesh& Mesh);
     void RetireMaterial(const CachedGpuMaterial& Material);

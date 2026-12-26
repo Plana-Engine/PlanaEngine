@@ -10,6 +10,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
@@ -23,6 +24,22 @@ bool GameStateResource::Has(core::StringId State) const {
 
 bool GameStateResource::HasPause(core::StringId State) const {
     return std::ranges::contains(PauseStates, State);
+}
+
+core::UiScreenPath GameStateResource::ScreenOf(core::StringId State) const {
+    const auto Found = std::ranges::find(Screens, State, &StateScreenItem::State);
+    return Found == Screens.end() ? core::UiScreenPath{} : Found->Screen;
+}
+
+const core::TypeDescriptor& StateScreenItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<StateScreenItem>("The UI screen that is open while the game is in a state or pause")
+            .Field("State", &StateScreenItem::State)
+            .Describe("Game state or pause")
+            .Field("Screen", &StateScreenItem::Screen)
+            .Describe("The screen file (.ui.json)")
+            .Build();
+    return Descriptor;
 }
 
 const core::TypeDescriptor& GameStateResource::DescribeType() {
@@ -46,6 +63,8 @@ const core::TypeDescriptor& GameStateResource::DescribeType() {
             .Describe("Pause left this tick")
             .Field("PauseEntered", &GameStateResource::PauseEntered)
             .Describe("Pause entered this tick")
+            .Field("Screens", &GameStateResource::Screens)
+            .Describe("The UI screen of each state and pause that has one")
             .Build();
     return Descriptor;
 }
@@ -186,6 +205,34 @@ core::Result<void> SetPauseStates(world::World& TargetWorld, std::vector<core::S
     return {};
 }
 
+core::Result<void> SetStateScreen(world::World& TargetWorld, core::StringId StateOrPause, core::UiScreenPath Screen) {
+    auto* const State = TargetWorld.TryGetResource<GameStateResource>();
+    if (State == nullptr || (!State->Has(StateOrPause) && !State->HasPause(StateOrPause))) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "'{}' is no state or pause of the game; register its enum (RegisterGameState, RegisterPauseState) "
+                "first",
+                StateOrPause.GetText()
+            )
+        );
+    }
+    if (!Screen.IsSet()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("the screen of '{}' names no file", StateOrPause.GetText())
+        );
+    }
+    if (State->ScreenOf(StateOrPause).IsSet()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("'{}' already has a screen; a state has one", StateOrPause.GetText())
+        );
+    }
+    State->Screens.push_back(StateScreenItem{.State = StateOrPause, .Screen = std::move(Screen)});
+    return {};
+}
+
 namespace {
 
 using StateTransitionWorld = world::SystemWorld<
@@ -273,6 +320,36 @@ void DespawnOnExit(DespawnOnExitWorld& World) {
     });
 }
 
+using StateScreensWorld = world::
+    SystemWorld<world::Reads<GameStateResource>, world::Writes<>, world::Sends<OpenScreenRequest, CloseScreenRequest>>;
+
+// A screen that the next state also has stays as it is; a state entered again opens its screen anew.
+void ChangeScreen(
+    StateScreensWorld& World,
+    const GameStateResource& State,
+    core::StringId Exited,
+    core::StringId Entered
+) {
+    core::UiScreenPath Closed = State.ScreenOf(Exited);
+    core::UiScreenPath Opened = State.ScreenOf(Entered);
+    if (Exited != Entered && Closed == Opened) {
+        return;
+    }
+    if (Closed.IsSet()) {
+        World.SendRequest(CloseScreenRequest{.Path = std::move(Closed)});
+    }
+    if (Opened.IsSet()) {
+        World.SendRequest(OpenScreenRequest{.Path = std::move(Opened)});
+    }
+}
+
+void ChangeStateScreens(StateScreensWorld& World) {
+    if (const GameStateResource* const State = World.TryGetResource<GameStateResource>()) {
+        ChangeScreen(World, *State, State->Exited, State->Entered);
+        ChangeScreen(World, *State, State->PauseExited, State->PauseEntered);
+    }
+}
+
 }  // namespace
 
 core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
@@ -289,6 +366,12 @@ core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
              .Before = {"gameplay.apply_state_exit"},
              .InPause = world::WhilePaused::RunsInGamePause},
             &DespawnOnExit
+        ),
+        world::MakeSystem(
+            {.Name = "gameplay.state_screens",
+             .Stage = world::SystemStage::StateTransition,
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &ChangeStateScreens
         ),
     });
     if (!Added) {

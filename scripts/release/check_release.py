@@ -2,7 +2,7 @@
 """Runs each product of a release as somebody who chose only that one gets it: with its own packs and those for all.
 
     python -B scripts/release/check_release.py --release ../release --repository https://github.com/<owner>/<name>
-    python -B scripts/release/check_release.py --bin build/headless-debug/bin
+    python -B scripts/release/check_release.py --bin build/headless-debug/bin  # Linux
 
 --release checks what build_release.py wrote, before it goes out (.github/workflows/release.yml). --bin checks the same
 products and packs of a finished build without writing them, and the package of every game: CTest
@@ -60,15 +60,6 @@ def link(source: Path, target: Path) -> None:
     os.link(source, target)
 
 
-def take_program(source: Path, target: Path) -> None:
-    """Links it, but not on Windows: a link to a file that another test runs cannot be deleted there."""
-    if sys.platform != "win32":
-        link(source, target)
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, target)
-
-
 def check_release(release: Path, repository: str, engine: Path) -> None:
     manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
     packs = {pack["name"]: pack for pack in manifest["packs"]}
@@ -88,19 +79,13 @@ def check_release(release: Path, repository: str, engine: Path) -> None:
     check_products(manifest["products"], list(packs), unpack, engine)
 
 
-def find_libraries(folder: Path) -> list[Path]:
-    """Those the programs load; a debug build keeps each game's own code in one."""
-    return [*folder.glob("*.dll"), *folder.glob("*.so")]
-
-
 def check_build(root: Path, bin_folder: Path, work: Path) -> None:
     programs = work / "bin"  # the build's files, with the programs named as in a release
-    for file in [*find_libraries(bin_folder), *build_release.files_below(bin_folder / "shaders")]:
-        take_program(file, programs / file.relative_to(bin_folder))
-    suffix = ".exe" if sys.platform == "win32" else ""
+    for file in [*bin_folder.glob("*.so"), *build_release.files_below(bin_folder / "shaders")]:
+        link(file, programs / file.relative_to(bin_folder))
     games = package_game.find_games(root / "games")
     for name in ["plana", "plana_cooker", *(game.executable for game in games.values())]:
-        take_program(bin_folder / f"{name}{suffix}", programs / f"{name}.exe")
+        link(bin_folder / name, programs / f"{name}.exe")
     products, packs = build_release.collect_products_and_packs(
         root, programs, work / "no_libraries", work / "no_runtime"
     )
@@ -110,7 +95,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
             link(source, folder / path)
         return list(packs[name])
 
-    for library in programs.glob("*.so"):  # a release, being for Windows, has only the .dll files
+    for library in programs.glob("*.so"):  # a debug game's code, which no pack names
         link(library, work / "engine" / library.name)
     check_products(products, list(packs), unpack, work / "engine")
     for name, game in games.items():
@@ -146,7 +131,7 @@ def check_game_package(root: Path, name: str, game: package_game.Game, programs:
     command = [programs / "plana_cooker.exe", "--package", name, "--game-source", game.source]
     run([*command, "--input", shipping, "--output", work / "game"], work)
     (work / "game" / executable).unlink()
-    for file in [programs / executable, *find_libraries(programs)]:
+    for file in [programs / executable, *programs.glob("*.so")]:
         link(file, work / "game" / file.name)
     run([work / "game" / executable, "--check-content"], work)
     shutil.rmtree(work)
@@ -157,7 +142,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     checked = parser.add_mutually_exclusive_group(required=True)
     checked.add_argument("--release", type=Path, help="folder that build_release.py wrote")
-    checked.add_argument("--bin", type=Path, help="bin folder of a build")
+    checked.add_argument("--bin", type=Path, help="bin folder of a Linux build")
     parser.add_argument("--repository", default="", help="with --release: where the packs of earlier releases are")
     arguments = parser.parse_args()
     # Beside what is checked, for hard links; so deep that no game finds the content of the checkout above it.
