@@ -3,15 +3,16 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Log.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 
@@ -22,16 +23,7 @@ namespace {
 constexpr std::size_t MaxLogTailLines = 60;
 constexpr std::size_t MaxLogTailCharacters = 6000;
 
-[[nodiscard]] std::optional<core::Json> ReadJsonFile(const std::filesystem::path& Path) {
-    core::Json Root = core::Json::Parse(platform::ReadFileText(Path).value_or(std::string())).value_or(core::Json());
-    if (!Root.IsObject()) {
-        return std::nullopt;
-    }
-    return std::optional<core::Json>{std::in_place, std::move(Root)};
-}
-
-[[nodiscard]] std::string ReadLogTail(const std::filesystem::path& Path) {
-    const std::string Data = platform::ReadFileText(Path).value_or(std::string());
+[[nodiscard]] std::string TailOf(std::string_view Data) {
     std::size_t Start = Data.size();
     std::size_t Lines = 0;
     while (Start > 0 && Lines <= MaxLogTailLines && Data.size() - Start < MaxLogTailCharacters) {
@@ -43,7 +35,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
     if (Start > 0) {
         ++Start;
     }
-    std::string Tail = Data.substr(Start);
+    std::string Tail(Data.substr(Start));
     std::erase(Tail, '\r');
     return Tail;
 }
@@ -94,8 +86,7 @@ core::Result<void> AiChatRebuild::Start(
 ) {
     LogPath = InLogPath;
     StartTime = std::chrono::steady_clock::now();
-    std::error_code Error;
-    std::filesystem::create_directories(LogPath.parent_path(), Error);
+    Output.clear();
     core::Result<platform::ProcessLaunchOptions> Request =
         ReadRebuildCommand(platform::Utf8ToPath(BuildDirectory) / "rebuild_command.txt");
     if (!Request) {
@@ -104,7 +95,6 @@ core::Result<void> AiChatRebuild::Start(
     for (std::string& Target : ListRebuildTargets(platform::PathToUtf8(RunningExecutable.stem()))) {
         Request->Arguments.push_back(std::move(Target));
     }
-    Log = std::ofstream(LogPath, std::ios::binary | std::ios::trunc);
     return Build.Start(*Request, platform::PathToUtf8(RepositoryRoot));
 }
 
@@ -113,20 +103,23 @@ std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
     const std::optional<i32> ExitCode = Build.TryGetExitCode();
     for (const std::vector<std::string>& Lines : {Build.TakeOutputLines(), Build.TakeErrorLines()}) {
         for (const std::string& Line : Lines) {
-            Log << platform::SystemTextToUtf8(Line) << '\n';
+            Output += platform::SystemTextToUtf8(Line);
+            Output += '\n';
         }
     }
     if (!ExitCode.has_value()) {
         return std::nullopt;
     }
     Build.Terminate();
-    Log.close();
+    if (const core::Result<void> Kept = platform::WriteFileAtomic(LogPath, core::TextBytes(Output)); !Kept) {
+        PLANA_LOG_WARN("The output of the rebuild is not kept: {}", Kept.error().Message);
+    }
     std::error_code Error;
     return AiChatRebuildResult{
         .ExitCode = *ExitCode,
         .BuildSec = std::chrono::duration<f64>(std::chrono::steady_clock::now() - StartTime).count(),
         .EngineChanged = std::filesystem::last_write_time(RunningExecutable, Error) != RunningExecutableTime,
-        .LogTail = ReadLogTail(LogPath),
+        .LogTail = TailOf(Output),
     };
 }
 
@@ -173,11 +166,9 @@ std::string BuildAiChatCrashMessage(std::string_view ReportPath) {
     constexpr usize MaxReportCharacters = 12000;
     std::string Report;
     if (!ReportPath.empty()) {
-        if (const auto Bytes = platform::ReadFileBytes(platform::Utf8ToPath(ReportPath)); Bytes) {
-            // The top of the callstack comes first.
-            Report.assign(Bytes->begin(), Bytes->end());
-            Report.resize(std::min(Report.size(), MaxReportCharacters));
-        }
+        const core::Result<std::string> Text = platform::ReadFileText(platform::Utf8ToPath(ReportPath));
+        // The top of the callstack comes first.
+        Report = Text ? Text->substr(0, MaxReportCharacters) : Text.error().Message;
     }
     return std::format(
         "The Editor crashed and started again by itself; a reply of yours that was running was cut off. Find the "
@@ -231,8 +222,6 @@ std::string FindBuildDirectory(std::string_view Start) {
 }
 
 core::Result<void> WriteAiChatRestart(const std::filesystem::path& File, const AiChatRestart& Restart) {
-    std::error_code Error;
-    std::filesystem::create_directories(File.parent_path(), Error);
     const core::Json Root = {
         {"scene_path", Restart.ScenePath},
         {"fast_restart_path", Restart.FastRestartPath},
@@ -240,36 +229,30 @@ core::Result<void> WriteAiChatRestart(const std::filesystem::path& File, const A
         {"launched_unix_ms", Restart.LaunchedUnixMs},
         {"person_messages", Restart.PersonMessages},
     };
-    std::ofstream Stream(File, std::ios::binary | std::ios::trunc);
-    Stream << core::ToCanonicalJsonText(Root);
-    Stream.close();
-    if (!Stream) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("cannot write the restart '{}'", platform::PathToUtf8(File))
-        );
-    }
-    return {};
+    return platform::WriteFileAtomic(File, core::TextBytes(core::ToCanonicalJsonText(Root)));
 }
 
-std::optional<AiChatRestart> TakeAiChatRestart(const std::filesystem::path& File) {
-    const std::optional<core::Json> Root = ReadJsonFile(File);
+core::Result<std::optional<AiChatRestart>> TakeAiChatRestart(const std::filesystem::path& File) {
+    const core::Result<core::Json> Root = platform::ReadJsonFile(File);
+    if (!Root && Root.error().Code == core::ErrorCode::NotFound) {
+        return std::optional<AiChatRestart>{};
+    }
     std::error_code Error;
     std::filesystem::remove(File, Error);
-    if (!Root.has_value()) {
-        return std::nullopt;
+    if (!Root) {
+        return core::Fail(Root.error());
     }
     AiChatRestart Restart;
-    core::JsonObjectReader Reader(*Root, "restart");
+    core::JsonObjectReader Reader(*Root, platform::PathToUtf8(File));
     Reader.Read("scene_path", Restart.ScenePath);
     Reader.Read("fast_restart_path", Restart.FastRestartPath);
     Reader.Read("build_sec", Restart.BuildSec);
     Reader.Read("launched_unix_ms", Restart.LaunchedUnixMs);
     Reader.Read("person_messages", Restart.PersonMessages);
-    if (!Reader.Finish()) {
-        return std::nullopt;
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    return Restart;
+    return std::optional(std::move(Restart));
 }
 
 std::string BuildAiChatRestartMessage(const AiChatRestart& Restart) {

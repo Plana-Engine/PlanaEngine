@@ -133,7 +133,7 @@ void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
 [[nodiscard]] core::Json ReadJsonFile(const std::filesystem::path& Path) {
     std::ifstream Stream(Path, std::ios::binary);
     const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-    return core::Json::Parse(Text).value_or(core::Json());
+    return test::ValueOf(core::Json::Parse(Text));
 }
 
 [[nodiscard]] usize CountErrors(const runtime::Runtime& Engine, u64 After, std::string_view Text) {

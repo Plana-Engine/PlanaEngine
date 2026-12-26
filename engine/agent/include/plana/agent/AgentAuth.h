@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
@@ -21,7 +22,7 @@ inline constexpr std::string_view AgentTokenDirectoryEnvironmentVar = "PLANA_AGE
 
 [[nodiscard]] bool AgentTokensEqual(std::string_view Expected, std::string_view Provided) noexcept;
 
-[[nodiscard]] bool WriteAgentTokenFile(const std::filesystem::path& FilePath, std::string_view Token);
+[[nodiscard]] core::Result<void> WriteAgentTokenFile(const std::filesystem::path& FilePath, std::string_view Token);
 [[nodiscard]] std::string ReadAgentTokenFile(const std::filesystem::path& FilePath);
 
 [[nodiscard]] std::string ResolveClientAgentToken(

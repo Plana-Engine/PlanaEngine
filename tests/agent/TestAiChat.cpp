@@ -149,6 +149,9 @@ TEST_CASE(
         plana::agent::LoadAiChatAgents(Path.string());
     REQUIRE(Missing);
     CHECK(Missing->size() == 3u);  // no file: built-in agents only
+
+    const plana::test::ScopedTemporaryDirectory Folder("ai_chat_agents_unreadable");
+    CHECK_FALSE(plana::agent::LoadAiChatAgents(Folder.Path.string()));
 }
 
 TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[agent][ai_chat]") {
@@ -903,19 +906,20 @@ TEST_CASE("AI chat restart keeps the arguments but reopens the current scene", "
 TEST_CASE("What a restart hands over reaches the next engine once", "[agent][ai_chat]") {
     const plana::test::ScopedTemporaryDirectory Directory("ai_chat_restart_프라나");
     const std::filesystem::path File = Directory.Path / "restart.json";
-    CHECK_FALSE(plana::agent::TakeAiChatRestart(File).has_value());
+    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestart(File)).has_value());
 
     plana::agent::AiChatRestart Quitting;
     Quitting.ScenePath = "game://scenes/a b.scene.json";
     Quitting.PersonMessages = {"총 쏴 봐", "고마워"};
     REQUIRE(plana::agent::WriteAiChatRestart(File, Quitting));
-    const std::optional<plana::agent::AiChatRestart> Taken = plana::agent::TakeAiChatRestart(File);
+    const std::optional<plana::agent::AiChatRestart> Taken =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestart(File));
     REQUIRE(Taken.has_value());
     plana::agent::AiChatRestart Next = Taken.value_or(plana::agent::AiChatRestart{});
     CHECK(Next.ScenePath == "game://scenes/a b.scene.json");
     CHECK_FALSE(Next.EngineStopped);
     CHECK(Next.PersonMessages == Quitting.PersonMessages);  // the person's queued messages go out after the result
-    CHECK_FALSE(plana::agent::TakeAiChatRestart(File).has_value());  // taken once
+    CHECK_FALSE(plana::test::ValueOf(plana::agent::TakeAiChatRestart(File)).has_value());  // taken once
 
     CHECK(plana::agent::BuildAiChatRestartMessage(Next).find("stopped it") == std::string::npos);
     Next.EngineStopped = true;
@@ -940,7 +944,8 @@ TEST_CASE("The AI reads how a Fast Restart came back", "[agent][ai_chat]") {
     Quitting.BuildSec = 12.4;
     Quitting.LaunchedUnixMs = 1797000000000;
     REQUIRE(plana::agent::WriteAiChatRestart(File, Quitting));
-    const std::optional<plana::agent::AiChatRestart> Taken = plana::agent::TakeAiChatRestart(File);
+    const std::optional<plana::agent::AiChatRestart> Taken =
+        plana::test::ValueOf(plana::agent::TakeAiChatRestart(File));
     REQUIRE(Taken.has_value());
     plana::agent::AiChatRestart Next = Taken.value_or(plana::agent::AiChatRestart{});
     CHECK(Next.FastRestartPath == Quitting.FastRestartPath);
@@ -1216,7 +1221,7 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
 
     REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}));
     const std::vector<plana::agent::AiChatCodeCheckpoint> Loaded =
-        plana::agent::ReadAiChatCodeCheckpoints(Storage.string());
+        plana::test::ValueOf(plana::agent::ReadAiChatCodeCheckpoints(Storage.string()));
     REQUIRE(Loaded.size() == 1u);
     REQUIRE(Loaded.front().Changed.size() == 5u);
 

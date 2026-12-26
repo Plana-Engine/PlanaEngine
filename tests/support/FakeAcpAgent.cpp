@@ -279,7 +279,8 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
         if (!Line.empty() && Line.back() == '\r') {
             Line.pop_back();
         }
-        const plana::core::Json Message = plana::core::Json::Parse(Line).value_or(plana::core::Json());
+        const plana::core::Result<plana::core::Json> Parsed = plana::core::Json::Parse(Line);
+        const plana::core::Json Message = Parsed ? *Parsed : plana::core::Json();
         if (!Message.IsObject()) {
             std::cerr << "fake agent: input is not JSON\n" << std::flush;
             continue;

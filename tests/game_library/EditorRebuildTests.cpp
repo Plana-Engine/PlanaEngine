@@ -70,7 +70,7 @@ void WriteText(const fs::path& Path, std::string_view Text) {
 }
 
 [[nodiscard]] core::Json ReadJson(const fs::path& Path) {
-    return core::Json::Parse(ReadText(Path)).value_or(core::Json());
+    return test::ValueOf(core::Json::Parse(ReadText(Path)));
 }
 
 // The program's text and exit code.

@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "TestValueOf.h"
 #include "plana/audio/SoundCue.h"
 #include "plana/core/Json.h"
 
@@ -9,7 +10,7 @@ using namespace plana;
 namespace {
 
 [[nodiscard]] core::Result<audio::SoundCueDescription> ParseCue(const char* Text) {
-    const core::Json Root = core::Json::Parse(Text).value_or(core::Json{});
+    const core::Json Root = test::ValueOf(core::Json::Parse(Text));
     return audio::SoundCueFormat::Parse(Root, "game://audio/test.soundcue.json");
 }
 

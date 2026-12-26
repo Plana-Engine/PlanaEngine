@@ -155,8 +155,8 @@ private:
     };
     // The bytes of the file; nothing where there was no file.
     struct PrefabFileEdit {
-        std::optional<std::vector<u8>> Before;
-        std::optional<std::vector<u8>> After;
+        core::Result<std::optional<std::vector<u8>>> Before = std::optional<std::vector<u8>>{};
+        core::Result<std::optional<std::vector<u8>>> After = std::optional<std::vector<u8>>{};
         // The folders the write had to make, the deepest first.
         std::vector<std::filesystem::path> NewFolders;
     };

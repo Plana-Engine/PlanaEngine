@@ -94,21 +94,25 @@ std::filesystem::path EntryPath(
     return Directory / std::format("{:016x}.shader", HashText(Key));
 }
 
-const SourceText* SourceTexts::Find(const std::string& Path) {
+const core::Result<SourceText>& SourceTexts::Read(const std::string& Path) {
     const std::scoped_lock Lock(Mutex);
-    const auto [Found, IsNew] = Texts.try_emplace(Path);
-    if (IsNew) {
-        if (core::Result<std::string> Content = platform::ReadFileText(platform::Utf8ToPath(Path))) {
-            const u64 Hash = HashText(*Content);
-            Found->second = SourceText{.Content = std::move(*Content), .Hash = Hash};
-        }
+    if (const auto Known = Texts.find(Path); Known != Texts.end()) {
+        return Known->second;
     }
-    return Found->second ? &*Found->second : nullptr;
+    core::Result<std::string> Content = platform::ReadFileText(platform::Utf8ToPath(Path));
+    if (!Content) {
+        return Texts.emplace(Path, core::Fail(std::move(Content).error())).first->second;
+    }
+    const u64 Hash = HashText(*Content);
+    return Texts.emplace(Path, SourceText{.Content = std::move(*Content), .Hash = Hash}).first->second;
 }
 
 std::optional<Entry> Load(const std::filesystem::path& Path) {
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
-    return Bytes ? ParseEntry(*Bytes) : std::nullopt;
+    if (!Bytes) {
+        return std::nullopt;
+    }
+    return ParseEntry(*Bytes);
 }
 
 bool IsCurrent(const Entry& Value, const SourceFile& MainSource, SourceTexts& Files) {
@@ -116,8 +120,8 @@ bool IsCurrent(const Entry& Value, const SourceFile& MainSource, SourceTexts& Fi
         return false;
     }
     return std::ranges::all_of(Value.Sources | std::views::drop(1), [&Files](const SourceFile& Source) {
-        const SourceText* Current = Files.Find(Source.Path);
-        return Current != nullptr && Current->Hash == Source.ContentHash;
+        const core::Result<SourceText>& Current = Files.Read(Source.Path);
+        return Current && Current->Hash == Source.ContentHash;
     });
 }
 

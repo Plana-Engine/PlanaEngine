@@ -318,7 +318,7 @@ TEST_CASE("Panel style images read from the style files", "[ui][image][style]") 
             std::string(R"({"palette": {"gold": [1, 0.8, 0, 1]}, "panel_styles": {"framed": )") + Panel + "}}"
         );
         REQUIRE(File.has_value());
-        const std::vector<core::Json> Files = {std::move(File).value_or(core::Json())};
+        const std::vector<core::Json> Files = {test::ValueOf(File)};
         return test::ReadUiStyles(Files);
     };
     const core::Result<ui::UiStyles> Styles =
@@ -338,7 +338,7 @@ TEST_CASE("Panel style images read from the style files", "[ui][image][style]") 
 
 TEST_CASE("A binding sets an ImageNode's image", "[ui][image][bind]") {
     const auto Binding = core::FieldCodec<ui::UiBinding>::FromJson(
-        core::Json::Parse(R"({"to": "ImageNode.image", "from": "item.icon"})").value_or(core::Json())
+        test::ValueOf(core::Json::Parse(R"({"to": "ImageNode.image", "from": "item.icon"})"))
     );
     REQUIRE(Binding);
     CHECK(Binding->To == ui::UiBindTarget::Image);

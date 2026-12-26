@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "MotionVariant.h"
+#include "TestValueOf.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/SpringBoneSolver.h"
@@ -20,7 +21,7 @@ using namespace plana;
 [[nodiscard]] core::Json ParseText(std::string_view Text) {
     core::Result<core::Json> Root = core::Json::Parse(Text);
     REQUIRE(Root.has_value());
-    return Root.value_or(core::Json{});
+    return test::ValueOf(Root);
 }
 
 }  // namespace

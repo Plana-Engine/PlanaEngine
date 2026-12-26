@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <ranges>
 #include <string_view>
@@ -20,6 +19,7 @@
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AsciiText.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -171,10 +171,16 @@ void KeepText(const std::filesystem::path& Path, const std::string& Text) {
 }
 
 [[nodiscard]] std::string TakeKeptText(const std::filesystem::path& Path) {
-    std::string Text = platform::ReadFileText(Path).value_or(std::string());
+    core::Result<std::string> Text = platform::ReadFileText(Path);
+    if (!Text) {
+        if (Text.error().Code != core::ErrorCode::NotFound) {
+            PLANA_LOG_WARN("AI chat: a text kept from the last run was lost: {}", Text.error().Message);
+        }
+        return {};
+    }
     std::error_code Error;
     std::filesystem::remove(Path, Error);
-    return Text;
+    return *std::move(Text);
 }
 
 struct SavedChat {
@@ -184,13 +190,11 @@ struct SavedChat {
 };
 
 [[nodiscard]] SavedChat ReadSavedChat(const std::filesystem::path& StateDirectory) {
-    const core::Result<std::string> Text = platform::ReadFileText(StateDirectory / "session.json");
-    if (!Text) {
-        return {};
-    }
-    const core::Result<core::Json> Root = core::Json::Parse(*Text);
+    const core::Result<core::Json> Root = platform::ReadJsonFile(StateDirectory / "session.json");
     if (!Root) {
-        PLANA_LOG_WARN("The last AI chat cannot be continued, session.json is damaged: {}", Root.error().Message);
+        if (Root.error().Code != core::ErrorCode::NotFound) {
+            PLANA_LOG_WARN("The last AI chat cannot be continued: {}", Root.error().Message);
+        }
         return {};
     }
     return SavedChat{
@@ -345,7 +349,13 @@ AiChatPanel::AiChatPanel(
     , Undo(InCommands, InShell, FindRepositoryRoot(GetExecutableDirectory()), GetUndoDirectory(StateDirectory))
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
-    PendingRestart = agent::TakeAiChatRestart(GetRestartPath(StateDirectory));
+    const core::Result<std::optional<agent::AiChatRestart>> Restarted =
+        agent::TakeAiChatRestart(GetRestartPath(StateDirectory));
+    if (Restarted) {
+        PendingRestart = *Restarted;
+    } else {
+        PLANA_LOG_WARN("AI chat: how the restart went is not known: {}", Restarted.error().Message);
+    }
     if (PendingRestart.has_value()) {
         PendingRestart->EngineStopped = StoppedRestartedProcess;
         LoadRestartedGame(*PendingRestart);
@@ -353,7 +363,7 @@ AiChatPanel::AiChatPanel(
     if (CrashedProcessId.has_value()) {
         EngineNotice = agent::BuildAiChatCrashMessage(platform::FindCrashReport(*CrashedProcessId));
     }
-    ContinueSavedChat = PendingRestart.has_value() || CrashedProcessId.has_value();
+    ContinueSavedChat = !Restarted || PendingRestart.has_value() || CrashedProcessId.has_value();
     if (!ContinueSavedChat) {
         Undo.Forget();
         return;

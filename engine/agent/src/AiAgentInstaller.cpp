@@ -105,19 +105,6 @@ public:
     return Folder / Path;
 }
 
-[[nodiscard]] core::Result<core::Json> ReadJsonFile(const fs::path& Path) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
-    if (!Bytes) {
-        return core::Fail(Bytes.error());
-    }
-    core::Result<core::Json> Parsed =
-        core::Json::Parse(std::string_view(reinterpret_cast<const char*>(Bytes->data()), Bytes->size()));
-    if (!Parsed) {
-        return core::Fail(std::move(Parsed).error().WithContext(platform::PathToUtf8(Path)));
-    }
-    return Parsed;
-}
-
 [[nodiscard]] u64 GetFolderSize(const fs::path& Folder) {
     u64 Size = 0;
     std::error_code Error;
@@ -266,8 +253,11 @@ struct AiAgentInstaller::ImplState {
     }
 
     [[nodiscard]] std::optional<InstalledProgram> ReadInstalled(std::string_view Id) const {
-        const core::Result<core::Json> Read = ReadJsonFile(Folder / Id / "installed.json");
+        const core::Result<core::Json> Read = platform::ReadJsonFile(Folder / Id / "installed.json");
         if (!Read) {
+            if (Read.error().Code != core::ErrorCode::NotFound) {
+                PLANA_LOG_WARN("The AI agent '{}' counts as not installed: {}", Id, Read.error().Message);
+            }
             return std::nullopt;
         }
         InstalledProgram Installed{
@@ -455,7 +445,7 @@ struct AiAgentInstaller::ImplState {
         if (core::Result<void> Locked = RunNpm({"install", "--package-lock-only", Release.NpmPackage}, {}); !Locked) {
             return core::Fail(std::move(Locked).error());
         }
-        const core::Result<core::Json> Lock = ReadJsonFile(Target / "package-lock.json");
+        const core::Result<core::Json> Lock = platform::ReadJsonFile(Target / "package-lock.json");
         if (!Lock) {
             return core::Fail(Lock.error());
         }
@@ -482,7 +472,7 @@ struct AiAgentInstaller::ImplState {
 
         const std::string PackageFolder = std::format("{}/node_modules/{}", Inside, GetPackageName(Release.NpmPackage));
         const fs::path PackagePath = Folder / platform::Utf8ToPath(PackageFolder);
-        const core::Result<core::Json> Package = ReadJsonFile(PackagePath / "package.json");
+        const core::Result<core::Json> Package = platform::ReadJsonFile(PackagePath / "package.json");
         if (!Package) {
             return core::Fail(Package.error());
         }

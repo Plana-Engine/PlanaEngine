@@ -375,6 +375,27 @@ if(OUT_ERROR_ERRORS)
         "${OUT_ERROR_TEXT}")
 endif()
 
+set(FILE_WRITE_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(REL_PATH MATCHES "^(tests|engine/platform)/|/tests/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" FILE_WRITE_LINES REGEX "std::ofstream")
+    foreach(BAD_LINE IN LISTS FILE_WRITE_LINES)
+        string(STRIP "${BAD_LINE}" BAD_LINE)
+        list(APPEND FILE_WRITE_ERRORS "  - ${REL_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+if(FILE_WRITE_ERRORS)
+    string(JOIN "\n" FILE_WRITE_TEXT ${FILE_WRITE_ERRORS})
+    message(FATAL_ERROR
+        "A std::ofstream does not say that a write failed unless every caller asks. Write files with "
+        "platform::WriteFileAtomic or AppendToFile (plana/platform/FileUtility.h), which return core::Result "
+        "(AGENTS.md rule `exception-boundary`):\n"
+        "${FILE_WRITE_TEXT}")
+endif()
+
 # AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines, and no comment may turn that off.
 set(FUNCTION_SIZE_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)

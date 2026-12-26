@@ -43,11 +43,12 @@ std::string EditorSession::ImplState::ReadSceneRequiredModule(std::string_view S
     if (Editor.RuntimePtr == nullptr) {
         return {};
     }
-    const core::Json Root = Editor.RuntimePtr->GetVfs().ReadJson(ScenePath).value_or(core::Json());
-    if (Root.IsObject() && Root.Contains("required_game_module") && Root["required_game_module"].IsString()) {
-        return *Root["required_game_module"].AsString();
+    const core::Result<core::Json> Root = Editor.RuntimePtr->GetVfs().ReadJson(ScenePath);
+    if (!Root) {
+        PLANA_LOG_WARN("Which game a scene needs is not known: {}", Root.error().Message);
+        return {};
     }
-    return {};
+    return Root->StringOr("required_game_module");
 }
 
 std::filesystem::path EditorSession::ImplState::ResolveProjectRegistryPath() const {
@@ -59,18 +60,25 @@ std::filesystem::path EditorSession::ImplState::ResolveProjectRegistryPath() con
 
 core::Result<core::Json> EditorSession::ImplState::ReadProjectRegistry() const {
     const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-    const core::Result<std::string> Text = platform::ReadFileText(RegistryPath);
-    if (!Text) {
+    core::Result<core::Json> Registry = platform::ReadJsonFile(RegistryPath);
+    if (!Registry && Registry.error().Code == core::ErrorCode::NotFound) {
         return core::Fail(
             core::ErrorCode::NotFound,
             Editor.Translate("editor.handoff.no_registry", {{"path", RegistryPath.string()}})
         );
     }
-    return core::Json::Parse(*Text);
+    return Registry;
 }
 
 std::vector<GameProjectScene> EditorSession::ImplState::ListOtherProjectScenes() const {
-    return ListRegisteredGameScenes(ReadProjectRegistry().value_or(core::Json()), GetActiveGameName());
+    const core::Result<core::Json> Registry = ReadProjectRegistry();
+    if (!Registry) {
+        if (Registry.error().Code != core::ErrorCode::NotFound) {
+            PLANA_LOG_WARN("The scenes of the other games are not listed: {}", Registry.error().Message);
+        }
+        return {};
+    }
+    return ListRegisteredGameScenes(*Registry, GetActiveGameName());
 }
 
 core::Result<std::filesystem::path> EditorSession::ImplState::FindHandoffExecutable(std::string_view GameModule) const {
@@ -207,7 +215,10 @@ std::vector<DialogChoice> EditorSession::ImplState::ListSceneChoices() {
     const std::string GameGroup = Editor.Translate("editor.dialog.group_game");
     // The picture is what the scene's own camera sees when it opens.
     const auto MakeChoice = [&](const std::string& Path, const std::string& Scene, const std::string& File) {
-        const core::Result<std::string> Text = Vfs.ReadText(File);
+        std::optional<u64> ContentHash;
+        if (const core::Result<std::string> Text = Vfs.ReadText(File)) {
+            ContentHash = core::HashString64(*Text);
+        }
         return DialogChoice{
             .Label = Path,
             .Tile = DialogTile{
@@ -215,7 +226,7 @@ std::vector<DialogChoice> EditorSession::ImplState::ListSceneChoices() {
                 .Name = DescribeFileName(Scene),
                 .Picture = {
                     .Name = Path,
-                    .ContentHash = Text ? std::optional(core::HashString64(*Text)) : std::nullopt,
+                    .ContentHash = ContentHash,
                     .Scene = Scene,
                     .Command = "render_capture",
                 },

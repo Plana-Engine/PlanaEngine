@@ -7,6 +7,7 @@
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
@@ -71,7 +72,7 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {})
     const plana::core::Result<std::string> TextRead = Engine.GetVfs().ReadText(Path);
     REQUIRE(TextRead);
     const std::string& Text = *TextRead;
-    return core::Json::Parse(Text).value_or(core::Json());
+    return test::ValueOf(core::Json::Parse(Text));
 }
 
 }  // namespace

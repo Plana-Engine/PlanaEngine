@@ -160,7 +160,7 @@ core::Result<u32> PipelineRegistry::Update(
     std::ranges::copy_if(Shaders, std::back_inserter(Supported), [&Device](const ShaderRecipe& Recipe) {
         return Meets(Device.GetProperties(), Recipe.Needs);
     });
-    const std::vector<LoadedShader> Loaded = Loader.Load(Supported);
+    const std::vector<core::Result<LoadedShader>> Loaded = Loader.Load(Supported);
 
     RendererShaders FreshShaders = InOutShaders;
     RendererPipelines FreshPipelines = InOutPipelines;
@@ -182,26 +182,27 @@ core::Result<u32> PipelineRegistry::Update(
 core::Result<void> PipelineRegistry::CreateChangedShaders(
     rhi::Device& Device,
     std::span<const ShaderRecipe> Recipes,
-    std::span<const LoadedShader> Loaded,
+    std::span<const core::Result<LoadedShader>> Loaded,
     RendererShaders& InOutShaders
 ) const {
     std::string Failures;
     InOutShaders.CodeHashes.resize(Recipes.size());
     for (usize Index = 0; Index < Recipes.size(); ++Index) {
         const ShaderRecipe& Recipe = Recipes[Index];
-        const LoadedShader& Shader = Loaded[Index];
-        if (Shader.Spirv.empty()) {
-            PLANA_LOG_ERROR("Shader load failed ({}:{}): {}", Recipe.FileName, Recipe.EntryPoint, Shader.Diagnostics);
-            Failures += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Shader.Diagnostics);
+        const core::Result<LoadedShader>& Shader = Loaded[Index];
+        if (!Shader) {
+            const std::string& Reason = Shader.error().Message;
+            PLANA_LOG_ERROR("Shader load failed ({}:{}): {}", Recipe.FileName, Recipe.EntryPoint, Reason);
+            Failures += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Reason);
             continue;
         }
-        const u64 CodeHash = Shader.HashCode();
+        const u64 CodeHash = Shader->HashCode();
         rhi::ShaderHandle& Slot = InOutShaders.*Recipe.Slot;
         if (Slot.IsValid() && CodeHash == InOutShaders.CodeHashes[Index]) {
             continue;
         }
         InOutShaders.CodeHashes[Index] = CodeHash;
-        Slot = Device.CreateShader(Shader.Spirv, Recipe.Stage, Recipe.EntryPoint, Recipe.DebugName);
+        Slot = Device.CreateShader(Shader->Spirv, Recipe.Stage, Recipe.EntryPoint, Recipe.DebugName);
         if (!Slot.IsValid()) {
             Failures +=
                 std::format("{}:{}: the GPU shader module was not created\n", Recipe.FileName, Recipe.EntryPoint);

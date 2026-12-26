@@ -2,7 +2,6 @@
 
 #include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -41,7 +40,7 @@ private:
     std::filesystem::path RunningExecutable;
     std::filesystem::file_time_type RunningExecutableTime;
     std::filesystem::path LogPath;
-    std::ofstream Log;
+    std::string Output;
     std::chrono::steady_clock::time_point StartTime;
 };
 
@@ -83,8 +82,8 @@ struct AiChatRestart {
 
 [[nodiscard]] core::Result<void> WriteAiChatRestart(const std::filesystem::path& File, const AiChatRestart& Restart);
 
-// Taken once: removes the file.
-[[nodiscard]] std::optional<AiChatRestart> TakeAiChatRestart(const std::filesystem::path& File);
+// Nothing without a file. Taken once: removes the file.
+[[nodiscard]] core::Result<std::optional<AiChatRestart>> TakeAiChatRestart(const std::filesystem::path& File);
 
 [[nodiscard]] std::string BuildAiChatRestartMessage(const AiChatRestart& Restart);
 

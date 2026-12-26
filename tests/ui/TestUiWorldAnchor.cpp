@@ -2,9 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string_view>
-#include <utility>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -49,7 +49,7 @@ constexpr const char* PromptScreen = R"({
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 // A camera at the origin looking down -Z with a 90 degree vertical field of view, on a 1920 x 1080 display.

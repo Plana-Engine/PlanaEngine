@@ -469,6 +469,16 @@ TEST_CASE("A damaged download is refused and downloaded again", "[launcher]") {
     CHECK(Engine.Session.GetState().Phase == LauncherPhase::Ready);
 }
 
+TEST_CASE("A broken list of installed files is told, not taken for no installation", "[launcher]") {
+    InstalledEngine Engine("launcher_broken_list");
+    Engine.Update();
+    REQUIRE_FALSE(Engine.Session.GetState().Failure.has_value());
+    WriteText(Engine.Folder.Path / "install" / "installed.json", "{ half written");
+    Engine.Session.CheckForUpdate();
+    Engine.Session.WaitUntilIdle();
+    CHECK(test::ValueOf(Engine.Session.GetState().Failure).Message.contains("installed.json"));
+}
+
 TEST_CASE("Repair brings back missing files and keeps changed ones aside", "[launcher]") {
     InstalledEngine Engine("launcher_repair");
     Engine.Update();

@@ -355,7 +355,7 @@ public:
 
     UiInputResult HandleInput(const UiInput& Input);
 
-    [[nodiscard]] bool Update(const UiFrameOptions& Options);
+    [[nodiscard]] core::Result<void> Update(const UiFrameOptions& Options);
 
     [[nodiscard]] core::Result<void> OpenScreen(std::string_view Path, const core::Json& Screen);
     [[nodiscard]] core::Result<void> CloseScreen(std::string_view Path);

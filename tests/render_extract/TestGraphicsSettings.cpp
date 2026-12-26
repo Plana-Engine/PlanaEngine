@@ -9,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/render_extract/GraphicsSettings.h"
 #include "plana/runtime/Runtime.h"
@@ -24,7 +25,7 @@ namespace {
 [[nodiscard]] core::Json ReadJsonFile(const std::filesystem::path& Path) {
     std::ifstream Stream(Path, std::ios::binary);
     const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-    return core::Json::Parse(Text).value_or(core::Json());
+    return test::ValueOf(core::Json::Parse(Text));
 }
 
 [[nodiscard]] GraphicsQuality QualityOf(runtime::Runtime& Engine) {

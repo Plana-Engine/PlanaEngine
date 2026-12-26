@@ -257,9 +257,7 @@ struct PipelineRecipe {
 class ShaderLoader;
 
 struct LoadedShader {
-    // Empty when it could not be loaded; Diagnostics says why.
     std::vector<u32> Spirv;
-    std::string Diagnostics;
 
     [[nodiscard]] u64 HashCode() const;
 };
@@ -297,7 +295,7 @@ private:
     [[nodiscard]] core::Result<void> CreateChangedShaders(
         rhi::Device& Device,
         std::span<const ShaderRecipe> Recipes,
-        std::span<const LoadedShader> Loaded,
+        std::span<const core::Result<LoadedShader>> Loaded,
         RendererShaders& InOutShaders
     ) const;
     [[nodiscard]] core::Result<u32> CreateChangedPipelines(

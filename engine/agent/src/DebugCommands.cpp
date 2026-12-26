@@ -329,7 +329,11 @@ core::Json EditorCommandRegistry::ReadNewProblems(u64 AfterSequence) {
     constexpr u32 MaxLines = 5;
     core::Result<core::Json> Read =
         HandleLogRead(*this, LogReadParams{.AfterSequence = AfterSequence, .Limit = MaxLines});
-    return Read ? *std::move(Read) : core::Json{};
+    if (!Read) {
+        PLANA_LOG_WARN("New log lines cannot be told: {}", Read.error().Message);
+        return {};
+    }
+    return *std::move(Read);
 }
 
 std::vector<EditorCommand> ListDebugCommands(const world::World&) {

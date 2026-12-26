@@ -121,8 +121,12 @@ void AddNamedFiles(const platform::VirtualFileSystem& Vfs, const core::Json& Val
         }
         Hash = (*Template)->ContentHash;
     }
+    const core::Result<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root) {
+        return std::nullopt;
+    }
     std::set<std::string> Named;
-    AddNamedFiles(Vfs, core::Json::Parse(*Text).value_or(core::Json()), Named);
+    AddNamedFiles(Vfs, *Root, Named);
     for (const std::string& File : Named) {
         const std::filesystem::path Loose =
             platform::Utf8ToPath(Vfs.FindMountedLooseFile(File).value_or(std::string()));

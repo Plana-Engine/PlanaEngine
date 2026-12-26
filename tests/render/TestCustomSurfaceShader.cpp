@@ -180,7 +180,7 @@ public struct CustomSurface : ISurfaceMaterial {
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
     const render::ImageRgba8 BaseColorImage = CaptureWithParams(GlowNits);
     CHECK(CenterRegionBrightness(BaseColorImage) < BrightBrightness - 0.25);
-    REQUIRE(Engine.TryGetRenderer()->ReloadShaders().Success);
+    REQUIRE(Engine.TryGetRenderer()->ReloadShaders());
     const render::ImageRgba8 ReloadedImage = CaptureWithParams(GlowNits);
     CHECK(plana::test::MeanAbsoluteDifference(BaseColorImage, ReloadedImage) < 1.0 / 255.0);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));

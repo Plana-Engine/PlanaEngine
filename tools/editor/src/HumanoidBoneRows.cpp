@@ -12,6 +12,7 @@
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/Log.h"
 #include "plana/core/Result.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -98,7 +99,12 @@ void HumanoidBoneRows::Inspect(const std::string& Model) {
         {{"model", Model}, {"include_joints", true}},
         agent::EditSource::Person()
     );
-    Bones = Found ? *std::move(Found) : core::Json::MakeObject();
+    Bones = core::Json::MakeObject();
+    if (Found) {
+        Bones = *std::move(Found);
+    } else if (Found.error().Code != core::ErrorCode::NotFound) {
+        PLANA_LOG_WARN("The bones of '{}' cannot be shown: {}", Model, Found.error().Message);
+    }
 }
 
 std::string HumanoidBoneRows::FindJoint(asset::HumanoidBoneId Bone) const {

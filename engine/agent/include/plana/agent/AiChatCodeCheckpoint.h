@@ -61,7 +61,7 @@ struct AiChatCodeUndoResult {
 
 [[nodiscard]] AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkpoint);
 
-[[nodiscard]] std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Directory);
+[[nodiscard]] core::Result<std::vector<AiChatCodeCheckpoint>> ReadAiChatCodeCheckpoints(std::string_view Directory);
 [[nodiscard]] core::Result<void> WriteAiChatCodeCheckpoints(
     std::string_view Directory,
     const std::vector<AiChatCodeCheckpoint>& Checkpoints

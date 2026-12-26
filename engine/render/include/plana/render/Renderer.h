@@ -87,11 +87,6 @@ struct RenderParticleLiveCount {
     u32 Live = 0;
 };
 
-struct ShaderReloadResult {
-    bool Success = false;
-    std::string Diagnostics{};
-};
-
 struct RendererConfig {
     u32 Width = 1280;
     u32 Height = 720;
@@ -185,7 +180,7 @@ public:
     [[nodiscard]] const RenderGraph& GetLastRenderGraph() const noexcept;
 
     [[nodiscard]] std::string GetShaderDirectory() const;
-    ShaderReloadResult ReloadShaders();
+    [[nodiscard]] core::Result<void> ReloadShaders();
     // The content paths of those drawn since the renderer started.
     [[nodiscard]] std::vector<std::string> ListCustomSurfaceShaders() const;
 

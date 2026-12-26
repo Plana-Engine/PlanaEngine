@@ -25,8 +25,7 @@ struct Renderer::ImplState {
     std::array<std::map<std::string, CustomSurfacePipelineSet, std::less<>>, 2> CustomSurfacePipelines;
     u64 ShaderReloadAttempts = 0;
     u64 ShaderReloadsApplied = 0;
-    bool LastShaderReloadOk = true;
-    std::string LastShaderReloadDiagnostics;
+    core::Result<void> LastShaderReload;
     u32 LastShaderReloadPipelinesMade = 0;
     GpuAssetCache AssetCache;
     RenderGraph Graph;
@@ -149,10 +148,10 @@ struct Renderer::ImplState {
     [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
         std::string_view ShaderPath,
         bool HasDebugViews,
-        std::span<const LoadedShader> Loaded
+        std::span<const core::Result<LoadedShader>> Loaded
     );
     // Returns why shaders could not be reloaded; their previous pipelines go on drawing.
-    [[nodiscard]] std::string ReloadCustomSurfacePipelines();
+    [[nodiscard]] core::Result<void> ReloadCustomSurfacePipelines();
     void DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set);
     [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw);

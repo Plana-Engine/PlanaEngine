@@ -66,12 +66,12 @@ public:
     void Shutdown();
 
     // In the order of the recipes.
-    [[nodiscard]] std::vector<LoadedShader> Load(std::span<const ShaderRecipe> Recipes);
+    [[nodiscard]] std::vector<core::Result<LoadedShader>> Load(std::span<const ShaderRecipe> Recipes);
 
     // In the order of CustomSurfaceEntryPoints.
-    [[nodiscard]] std::vector<LoadedShader> LoadCustomSurface(std::string_view CustomShaderPath);
+    [[nodiscard]] std::vector<core::Result<LoadedShader>> LoadCustomSurface(std::string_view CustomShaderPath);
 
-    [[nodiscard]] std::vector<u8> ReadDataFile(std::string_view FileName) const;
+    [[nodiscard]] core::Result<std::vector<u8>> ReadDataFile(std::string_view FileName) const;
 
     [[nodiscard]] const std::filesystem::path& GetShaderDirectory() const noexcept;
 

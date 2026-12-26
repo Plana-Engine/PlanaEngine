@@ -80,10 +80,8 @@ struct ShaderCompileOptions {
 };
 
 struct CompiledShaderBlob {
-    bool Success = false;
     std::vector<u32> SpirvWords;
     ShaderReflection Reflection;
-    std::string Diagnostics;
 };
 
 struct ShaderCompilerConfig {
@@ -103,9 +101,9 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    [[nodiscard]] CompiledShaderBlob Compile(const ShaderCompileOptions& Options);
+    [[nodiscard]] core::Result<CompiledShaderBlob> Compile(const ShaderCompileOptions& Options);
     // On all processor cores, each file read once. The results are in the order of the shaders.
-    [[nodiscard]] std::vector<CompiledShaderBlob> Compile(std::span<const ShaderCompileOptions> Shaders);
+    [[nodiscard]] std::vector<core::Result<CompiledShaderBlob>> Compile(std::span<const ShaderCompileOptions> Shaders);
 
     [[nodiscard]] core::Json Inspect() const;
 

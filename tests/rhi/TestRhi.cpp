@@ -52,7 +52,7 @@ TEST_CASE("Compiled pipelines are kept in a file, and a damaged file is not used
     const std::filesystem::path File = Temporary.Path / "folder" / "pipelines.cache";
     plana::rhi::ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
-    const plana::rhi::CompiledShaderBlob Blob = Compiler.Compile(
+    const plana::rhi::CompiledShaderBlob Blob = plana::test::ValueOf(Compiler.Compile(
         plana::rhi::ShaderCompileOptions{
             .ModuleName = "PipelineCacheTest",
             .SourceCode = R"(
@@ -64,8 +64,7 @@ TEST_CASE("Compiled pipelines are kept in a file, and a damaged file is not used
             .EntryPoint = "ComputeMain",
             .Stage = plana::rhi::ShaderStage::Compute,
         }
-    );
-    REQUIRE(Blob.Success);
+    ));
 
     const auto StartAndMakePipeline = [&]() -> std::optional<plana::u64> {
         plana::rhi::Device Device;
@@ -169,17 +168,17 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
         }
     );
 
-    REQUIRE(Compiled.Success);
-    REQUIRE(Compiled.SpirvWords.size() > 16);
-    REQUIRE(Compiled.SpirvWords[0] == 0x07230203u);
-    REQUIRE(Compiled.Reflection.SpirvEntryPoint == "ComputeMain");
-    REQUIRE(Compiled.Reflection.PushConstantBytes >= 24);
-    REQUIRE(Compiled.Reflection.PushConstantFields.size() == 3);
-    REQUIRE(Compiled.Reflection.ThreadGroupSize == std::array<plana::u32, 3>{16, 4, 1});
-    REQUIRE(!Compiled.Reflection.Bindings.empty());
-    REQUIRE(Compiled.Reflection.Bindings[0].Set == 0);
-    REQUIRE(Compiled.Reflection.Bindings[0].Binding == 1);
-    const plana::core::Json ReflectionJson = Compiled.Reflection.ToJson();
+    REQUIRE(Compiled);
+    REQUIRE(Compiled->SpirvWords.size() > 16);
+    REQUIRE(Compiled->SpirvWords[0] == 0x07230203u);
+    REQUIRE(Compiled->Reflection.SpirvEntryPoint == "ComputeMain");
+    REQUIRE(Compiled->Reflection.PushConstantBytes >= 24);
+    REQUIRE(Compiled->Reflection.PushConstantFields.size() == 3);
+    REQUIRE(Compiled->Reflection.ThreadGroupSize == std::array<plana::u32, 3>{16, 4, 1});
+    REQUIRE(!Compiled->Reflection.Bindings.empty());
+    REQUIRE(Compiled->Reflection.Bindings[0].Set == 0);
+    REQUIRE(Compiled->Reflection.Bindings[0].Binding == 1);
+    const plana::core::Json ReflectionJson = Compiled->Reflection.ToJson();
     CHECK(ReflectionJson["stage"] == "Compute");
     CHECK(ReflectionJson["bindings"][0]["kind"] == "StorageBuffer");
 
@@ -191,8 +190,8 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
             .Stage = plana::rhi::ShaderStage::Compute,
         }
     );
-    REQUIRE_FALSE(Invalid.Success);
-    REQUIRE_FALSE(Invalid.Diagnostics.empty());
+    REQUIRE_FALSE(Invalid);
+    REQUIRE_FALSE(Invalid.error().Message.empty());
 
     Compiler.Shutdown();
 }
@@ -627,11 +626,11 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
             .Stage = plana::rhi::ShaderStage::Compute,
         }
     );
-    INFO("Compute diagnostics: " << CsBlob.Diagnostics);
-    REQUIRE(CsBlob.Success);
+    INFO("Compute diagnostics: " << plana::test::WhyFailed(CsBlob));
+    REQUIRE(CsBlob);
 
     const plana::rhi::ShaderHandle CsShader =
-        Device.CreateShader(CsBlob.SpirvWords, plana::rhi::ShaderStage::Compute, CsBlob.Reflection.SpirvEntryPoint);
+        Device.CreateShader(CsBlob->SpirvWords, plana::rhi::ShaderStage::Compute, CsBlob->Reflection.SpirvEntryPoint);
     const plana::rhi::ComputePipelineDescription InlinePipe{
         .ComputeShader = CsShader,
         .PushConstantBytes = 8,

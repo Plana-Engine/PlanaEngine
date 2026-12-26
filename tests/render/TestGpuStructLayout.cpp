@@ -5,6 +5,7 @@
 
 #include "RendererGpuTypes.h"
 #include "TestConsoleSilence.h"
+#include "TestValueOf.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/render/GpuAssetCache.h"
@@ -101,7 +102,7 @@ TEST_CASE("Slang and C++ lay out the shared GPU structs alike", "[render][guardr
         }
     )";
 
-    const plana::rhi::CompiledShaderBlob Compiled = Compiler.Compile(
+    const plana::core::Result<plana::rhi::CompiledShaderBlob> Compiled = Compiler.Compile(
         plana::rhi::ShaderCompileOptions{
             .ModuleName = "GpuStructLayoutProbe",
             .SourceCode = ProbeSource,
@@ -110,9 +111,9 @@ TEST_CASE("Slang and C++ lay out the shared GPU structs alike", "[render][guardr
             .SearchPaths = {ShaderDirectory.string()},
         }
     );
-    INFO("Slang diagnostics: " << Compiled.Diagnostics);
-    REQUIRE(Compiled.Success);
-    const plana::rhi::ShaderReflection& Reflection = Compiled.Reflection;
+    INFO("Slang diagnostics: " << plana::test::WhyFailed(Compiled));
+    REQUIRE(Compiled);
+    const plana::rhi::ShaderReflection& Reflection = Compiled->Reflection;
 
     for (const BufferStruct& Cpp : {
              PLANA_BUFFER_STRUCT("SceneGlobalsBuffers", GpuSceneGlobals, CloudTravelKm),

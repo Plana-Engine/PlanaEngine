@@ -138,11 +138,11 @@ void Renderer::ImplState::EnsureTonyLut() {
 }
 
 core::Result<SampledTexture> Renderer::ImplState::LoadTonyLut() {
-    const std::vector<u8> Bytes = ShaderFiles.ReadDataFile(TonyMcMapfaceLutFileName);
-    if (Bytes.empty()) {
-        return core::Fail(core::ErrorCode::NotFound, "file not found");
+    const core::Result<std::vector<u8>> Bytes = ShaderFiles.ReadDataFile(TonyMcMapfaceLutFileName);
+    if (!Bytes) {
+        return core::Fail(Bytes.error());
     }
-    const core::Result<DecodedLut3D> Lut = DecodeRgb9e5DdsLut(Bytes);
+    const core::Result<DecodedLut3D> Lut = DecodeRgb9e5DdsLut(*Bytes);
     if (!Lut) {
         return core::Fail(Lut.error());
     }
@@ -164,9 +164,13 @@ bool Renderer::ImplState::EnsureAreaLightTable() {
     constexpr u32 TableSize = 64;
     constexpr usize HeaderBytes = 148;
     constexpr usize TexelBytes = static_cast<usize>(TableSize) * 3u * TableSize * sizeof(u16) * 4u;
-    const std::vector<u8> Bytes = ShaderFiles.ReadDataFile("AreaLightGgx.dds");
-    if (Bytes.size() != HeaderBytes + TexelBytes) {
-        PLANA_LOG_ERROR("AreaLightGgx.dds is missing or not the table fit_area_light_table.py writes");
+    const core::Result<std::vector<u8>> Bytes = ShaderFiles.ReadDataFile("AreaLightGgx.dds");
+    if (!Bytes) {
+        PLANA_LOG_ERROR("The table of the area lights was not read: {}", Bytes.error().Message);
+        return false;
+    }
+    if (Bytes->size() != HeaderBytes + TexelBytes) {
+        PLANA_LOG_ERROR("AreaLightGgx.dds is not the table fit_area_light_table.py writes");
         return false;
     }
     const core::Result<SampledTexture> Table = CreateSampledTexture2D(
@@ -174,7 +178,7 @@ bool Renderer::ImplState::EnsureAreaLightTable() {
         LinearClampSampler,
         core::UVec2{TableSize * 3u, TableSize},
         rhi::Format::RGBA16Float,
-        std::as_bytes(std::span(Bytes)).subspan(HeaderBytes),
+        std::as_bytes(std::span(*Bytes)).subspan(HeaderBytes),
         "AreaLightTable"
     );
     if (!Table) {

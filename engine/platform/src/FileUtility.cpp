@@ -121,6 +121,9 @@ core::Result<ContentType> ReadWholeFile(const std::filesystem::path& Path) {
     if (!std::filesystem::is_directory(Path, Ec)) {
         Stream.open(Path, std::ios::binary | std::ios::ate);
     }
+    if (!std::filesystem::exists(Path, Ec) && !Ec) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' cannot be opened", PathToUtf8(Path)));
+    }
     const std::streamoff Length = Stream.is_open() ? static_cast<std::streamoff>(Stream.tellg()) : -1;
     if (Length < 0) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' cannot be opened", PathToUtf8(Path)));
@@ -143,7 +146,23 @@ core::Result<std::string> ReadFileText(const std::filesystem::path& Path) {
     return ReadWholeFile<std::string>(Path);
 }
 
-core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
+core::Result<core::Json> ReadJsonFile(const std::filesystem::path& Path) {
+    const core::Result<std::string> Text = ReadFileText(Path);
+    if (!Text) {
+        return core::Fail(Text.error());
+    }
+    core::Result<core::Json> Parsed = core::Json::Parse(*Text);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error().WithContext(PathToUtf8(Path)));
+    }
+    return Parsed;
+}
+
+core::Result<void> WriteFileAtomic(
+    const std::filesystem::path& TargetPath,
+    std::span<const u8> Bytes,
+    FileReaders Readers
+) {
     std::error_code Ec;
     if (TargetPath.has_parent_path()) {
         std::filesystem::create_directories(TargetPath.parent_path(), Ec);
@@ -160,11 +179,16 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
                 std::format("'{}' cannot be created", PathToUtf8(TemporaryPath))
             );
         }
-        if (!Bytes.empty()) {
+        std::error_code Unprotected;
+        if (Readers == FileReaders::Owner) {
+            using std::filesystem::perms;
+            std::filesystem::permissions(TemporaryPath, perms::owner_read | perms::owner_write, Unprotected);
+        }
+        if (!Unprotected && !Bytes.empty()) {
             Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
         }
         Out.flush();
-        if (!Out.good()) {
+        if (Unprotected || !Out.good()) {
             Out.close();
             std::filesystem::remove(TemporaryPath, Ec);
             return core::Fail(
@@ -180,6 +204,16 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
             core::ErrorCode::IoFailed,
             std::format("'{}' cannot be replaced: {}", PathToUtf8(TargetPath), Failed.message())
         );
+    }
+    return {};
+}
+
+core::Result<void> AppendToFile(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
+    std::ofstream Out(TargetPath, std::ios::binary | std::ios::app);
+    Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
+    Out.close();
+    if (!Out) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be written", PathToUtf8(TargetPath)));
     }
     return {};
 }

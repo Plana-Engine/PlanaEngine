@@ -401,14 +401,16 @@ void EditorShell::Update(f64 DeltaSec) {
         Scale->ReferenceHeightPixels = std::max(DisplayPixels.y, 1.0f);
         Scale->UserScale = Self->Engine->GetPlatform().GetDisplayScale();
     }
-    if (!Ui.Update(
-            ui::UiFrameOptions{
-                .DeltaSec = DeltaSec,
-                .DisplayWidthPixels = static_cast<u32>(DisplayPixels.x),
-                .DisplayHeightPixels = static_cast<u32>(DisplayPixels.y),
-                .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
-            }
-        )) {
+    const core::Result<void> Updated = Ui.Update(
+        ui::UiFrameOptions{
+            .DeltaSec = DeltaSec,
+            .DisplayWidthPixels = static_cast<u32>(DisplayPixels.x),
+            .DisplayHeightPixels = static_cast<u32>(DisplayPixels.y),
+            .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
+        }
+    );
+    if (!Updated) {
+        PLANA_LOG_ERROR("Editor UI: {}", Updated.error().Message);
         return;
     }
     render::Renderer* const Renderer = Self->Engine->TryGetRenderer();

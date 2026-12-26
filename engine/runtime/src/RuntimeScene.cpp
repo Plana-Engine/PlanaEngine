@@ -727,15 +727,15 @@ constexpr std::string_view PlayerProfilePath = "save://player_profile.json";
 core::PersonId Runtime::Impl::ReadOrMakePlayerProfile() {
     if (Vfs.Exists(PlayerProfilePath)) {
         const core::Result<core::Json> Root = Vfs.ReadJson(PlayerProfilePath);
-        std::string PersonText;
         if (Root) {
-            core::JsonObjectReader Reader(*Root, std::string(PlayerProfilePath));
-            Reader.ReadRequired("person", PersonText);
+            if (const std::optional<core::PersonId> Person = core::PersonId::Parse(Root->StringOr("person"))) {
+                return *Person;
+            }
         }
-        if (const std::optional<core::PersonId> Person = core::PersonId::Parse(PersonText)) {
-            return *Person;
-        }
-        PLANA_LOG_WARN("'{}' names no person; this machine's player gets a new id", PlayerProfilePath);
+        PLANA_LOG_WARN(
+            "This machine's player gets a new id: {}",
+            Root ? std::format("'{}' names no person", PlayerProfilePath) : Root.error().Message
+        );
     }
     const core::PersonId Person{core::Uuid::NewRandom()};
     if (const core::Result<void> Written = Vfs.WriteTextAtomic(
@@ -890,8 +890,9 @@ core::Result<std::vector<std::string>> Runtime::Impl::RestoreFastRestart(core::J
         core::Result<world::SceneEditSet> Edits = world::SceneEditSet::FromJson(EditsJson);
         if (!Edits) {
             Dropped.push_back(std::format("unsaved scene edits: {}", Edits.error().Message));
+            return world::SceneEditSet{};
         }
-        return std::move(Edits).value_or(world::SceneEditSet{});
+        return *std::move(Edits);
     };
     world::SceneEditSet Edits = ReadEdits(Contents->Run.SceneEdits);
     world::SceneEditSet PlayStartEdits = ReadEdits(Contents->Run.PlayStartSceneEdits);
@@ -1574,7 +1575,11 @@ void Runtime::Impl::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhys
     if (!IsLoadedSceneFile(LogicalOrPhysicalPath)) {
         return;
     }
-    OpenSceneText = ReadSceneText(ActiveWorld, Vfs, OpenScenePath).value_or(std::string{});
+    if (core::Result<std::string> Text = ReadSceneText(ActiveWorld, Vfs, OpenScenePath)) {
+        OpenSceneText = *std::move(Text);
+    } else {
+        PLANA_LOG_WARN("'{}' cannot be read back after it was saved: {}", OpenScenePath, Text.error().Message);
+    }
     if (Config.EnableHotReload) {
         WatchForHotReload(Watcher, Vfs, OpenScenePath);
     }
@@ -1704,21 +1709,16 @@ u32 Runtime::PollShaderHotReload() {
     if (Events.empty()) {
         return 0;
     }
-    const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
+    const core::Result<void> Reloaded = Self->RendererLayer->ReloadShaders();
     // A reload compiles every shader, so its result replaces the last one.
     std::erase_if(Self->FileProblems, [](const auto& Problem) {
         return Problem.first.ends_with(".slang");
     });
-    if (!Result.Success) {
-        Self->ReportReload(
-            "shader",
-            Events.front().LogicalPath,
-            core::Fail(core::ErrorCode::InvalidData, Result.Diagnostics)
-        );
+    Self->ReportReload("shader", Events.front().LogicalPath, Reloaded);
+    if (!Reloaded) {
         return 0;
     }
     ++Self->Stats.ShaderHotReloadsApplied;
-    Self->ReportReload("shader", Events.front().LogicalPath, {});
     return 1;
 }
 
@@ -1916,11 +1916,14 @@ core::Result<void> Runtime::Impl::ReloadLoadedScene(std::string FileText) {
         if (!Next) {
             return core::Fail(Next.error());
         }
-        if (core::Result<void> Applied = world::SceneSerializer::HotReloadFromJson(
-                ActiveWorld,
-                Next->Scene,
-                Previous ? &Previous->Scene : nullptr
-            );
+        const core::Json* PreviousScene = nullptr;
+        if (Previous) {
+            PreviousScene = &Previous->Scene;
+        } else {
+            PLANA_LOG_INFO("'{}' is read as a whole: {}", Path, Previous.error().Message);
+        }
+        if (core::Result<void> Applied =
+                world::SceneSerializer::HotReloadFromJson(ActiveWorld, Next->Scene, PreviousScene);
             !Applied) {
             return Applied;
         }
@@ -1962,7 +1965,11 @@ bool Runtime::Impl::ReloadChangedFile(const std::string& Path, const std::string
         return Report("scene", Loaded);
     }
     if (std::ranges::contains(ListBasesOfOpenPrefab(), Path, &core::PrefabPath::GetPath)) {
-        core::Result<void> Loaded = ReloadLoadedScene(Vfs.ReadText(OpenScenePath).value_or(std::string{}));
+        core::Result<std::string> SceneText = Vfs.ReadText(OpenScenePath);
+        if (!SceneText) {
+            return Report("base prefab", core::Fail(std::move(SceneText).error()));
+        }
+        core::Result<void> Loaded = ReloadLoadedScene(*std::move(SceneText));
         if (Loaded) {
             Loaded = RefreshCachedPrefab(Path, *Root);
         }

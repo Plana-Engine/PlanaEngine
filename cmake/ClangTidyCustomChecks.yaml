@@ -176,3 +176,60 @@ CustomChecks:
       - BindName: Call
         Message: "a check reads a value with value_or, so a missing value can pass; compare the JSON field itself or read it with test::ValueOf (tests/support/TestValueOf.h), which fails when there is none (AGENTS.md rule `absence-in-type`)"
         Level: Warning
+  # custom-result-fallback (AGENTS.md rule `exception-boundary`): `Read ? *Read : Fallback` goes on as if a failed call
+  # had given the fallback, and nobody learns why it failed. core::Result has no `value_or` for the same reason. Test
+  # the Result with `if` and return, report or log its error there.
+  - Name: result-fallback
+    Query: |
+      match conditionalOperator(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\][^/\\\\]+[/\\\\](src|include)[/\\\\]"),
+          hasCondition(anyOf(
+              ignoringParenImpCasts(cxxMemberCallExpr(callee(cxxMethodDecl(ofClass(hasName("::plana::core::Result")))))),
+              hasDescendant(cxxMemberCallExpr(callee(cxxMethodDecl(ofClass(hasName("::plana::core::Result"))))))
+          )),
+          anyOf(
+              hasTrueExpression(expr(anyOf(
+                  ignoringImplicit(cxxOperatorCallExpr(callee(cxxMethodDecl(ofClass(hasName("::plana::core::Result")))))),
+                  ignoringImplicit(cxxMemberCallExpr(callee(cxxMethodDecl(hasName("value"), ofClass(hasName("::plana::core::Result")))))),
+                  hasDescendant(cxxOperatorCallExpr(callee(cxxMethodDecl(ofClass(hasName("::plana::core::Result")))))),
+                  hasDescendant(cxxMemberCallExpr(callee(cxxMethodDecl(hasName("value"), ofClass(hasName("::plana::core::Result"))))))
+              ))),
+              hasFalseExpression(expr(anyOf(
+                  ignoringImplicit(cxxOperatorCallExpr(callee(cxxMethodDecl(ofClass(hasName("::plana::core::Result")))))),
+                  ignoringImplicit(cxxMemberCallExpr(callee(cxxMethodDecl(hasName("value"), ofClass(hasName("::plana::core::Result")))))),
+                  hasDescendant(cxxOperatorCallExpr(callee(cxxMethodDecl(ofClass(hasName("::plana::core::Result")))))),
+                  hasDescendant(cxxMemberCallExpr(callee(cxxMethodDecl(hasName("value"), ofClass(hasName("::plana::core::Result"))))))
+              )))
+          ),
+          unless(hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(namedDecl(hasName("::plana::core::Result"))))))),
+          unless(hasDescendant(declRefExpr(to(functionDecl(hasAnyName("error", "::plana::core::Fail"))))))
+      ).bind("Choice")
+    Diagnostic:
+      - BindName: Choice
+        Message: "a failed core::Result becomes a fallback value here and its reason is lost; test it with if and return, report or log its error (AGENTS.md rule `exception-boundary`)"
+        Level: Warning
+  # custom-error-text-parameter (AGENTS.md rule `exception-boundary`): a function that returns something other than
+  # core::Result and writes a text of its own, or an error's message, into a `std::string&` parameter reports a failure
+  # beside its result, whatever the parameter is called. `void` functions that build text for the caller pass.
+  - Name: error-text-parameter
+    Query: |
+      match functionDecl(
+          isExpansionInFileMatching("(^|[/\\\\])(engine|tools|games)[/\\\\]"),
+          unless(isInstantiated()),
+          unless(returns(voidType())),
+          unless(returns(hasDeclaration(namedDecl(hasName("::plana::core::Result"))))),
+          forEachDescendant(cxxOperatorCallExpr(
+              hasAnyOperatorName("=", "+="),
+              hasArgument(0, ignoringParenImpCasts(declRefExpr(to(parmVarDecl(hasType(references(qualType(unless(isConstQualified()), hasUnqualifiedDesugaredType(recordType(hasDeclaration(namedDecl(hasName("::std::basic_string"))))))))))))),
+              hasArgument(1, expr(anyOf(
+                  ignoringImplicit(stringLiteral()),
+                  hasDescendant(stringLiteral()),
+                  hasDescendant(memberExpr(member(hasName("::plana::core::Error::Message")))),
+                  ignoringImplicit(memberExpr(member(hasName("::plana::core::Error::Message"))))
+              )))
+          ).bind("Text"))
+      )
+    Diagnostic:
+      - BindName: Text
+        Message: "a function that can fail writes why into a std::string& parameter, so a caller can forget to read it; return core::Result and core::Fail (AGENTS.md rule `exception-boundary`)"
+        Level: Warning

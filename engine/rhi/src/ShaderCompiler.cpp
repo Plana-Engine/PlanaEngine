@@ -89,15 +89,11 @@ std::string ExtractSpirvOpEntryPointName(const std::vector<u32>& Words) {
     return {};
 }
 
-void AppendBlobText(slang::IBlob* Blob, std::string& OutDiagnostics) {
-    if (Blob == nullptr || Blob->getBufferSize() == 0) {
-        return;
-    }
-    const auto* Ptr = static_cast<const char*>(Blob->getBufferPointer());
-    if (!OutDiagnostics.empty()) {
-        OutDiagnostics.push_back('\n');
-    }
-    OutDiagnostics.append(Ptr, Blob->getBufferSize());
+[[nodiscard]] core::Unexpected FailWith(std::string_view Step, slang::IBlob* Diagnostics) {
+    const std::string_view Reason = Diagnostics == nullptr
+        ? std::string_view()
+        : std::string_view(static_cast<const char*>(Diagnostics->getBufferPointer()), Diagnostics->getBufferSize());
+    return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Step, Reason));
 }
 
 void ExtractStructFields(slang::TypeLayoutReflection* StructLayout, std::vector<ReflectedStructField>& OutFields) {
@@ -211,8 +207,8 @@ public:
         return Known ? static_cast<ISlangFileSystem*>(this) : nullptr;
     }
     SLANG_NO_THROW SlangResult SLANG_MCALL loadFile(const char* Path, ISlangBlob** OutBlob) override {
-        const shader_cache::SourceText* Text = Files.Find(Path);
-        if (Text == nullptr) {
+        const core::Result<shader_cache::SourceText>& Text = Files.Read(Path);
+        if (!Text) {
             return SLANG_E_NOT_FOUND;
         }
         Sources.push_back({.Path = Path, .ContentHash = Text->Hash});
@@ -442,7 +438,7 @@ namespace {
 // A shader that is not in the cache.
 struct PendingCompile {
     const ShaderCompileOptions* Options = nullptr;
-    CompiledShaderBlob* Result = nullptr;
+    core::Result<CompiledShaderBlob>* Result = nullptr;
     std::string VirtualPath;
     std::string_view SourceText;
     u64 SourceHash = 0;
@@ -463,10 +459,9 @@ struct LoadedModule {
     SourceReader Imported;
     Slang::ComPtr<slang::ISession> Session;
     slang::IModule* Module = nullptr;
-    std::string Diagnostics;
 };
 
-[[nodiscard]] std::unique_ptr<LoadedModule> LoadModule(
+[[nodiscard]] core::Result<std::unique_ptr<LoadedModule>> LoadModule(
     slang::IGlobalSession& GlobalSession,
     const PendingCompile& Compile,
     shader_cache::SourceTexts& Files
@@ -474,8 +469,7 @@ struct LoadedModule {
     auto Loaded = std::make_unique<LoadedModule>(Files);
     Loaded->Session = CreateSpirvSession(GlobalSession, Compile.SearchPaths, Loaded->Imported);
     if (Loaded->Session == nullptr) {
-        Loaded->Diagnostics = "Failed to create Slang compilation session";
-        return Loaded;
+        return core::Fail(core::ErrorCode::Internal, "Failed to create Slang compilation session");
     }
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
     Loaded->Module = Loaded->Session->loadModuleFromSourceString(
@@ -484,18 +478,16 @@ struct LoadedModule {
         std::string(Compile.SourceText).c_str(),
         DiagnosticsBlob.writeRef()
     );
-    AppendBlobText(DiagnosticsBlob.get(), Loaded->Diagnostics);
     if (Loaded->Module == nullptr) {
-        PLANA_LOG_ERROR("Slang module load failed ({}): {}", Compile.Options->ModuleName, Loaded->Diagnostics);
+        return FailWith("Slang module load failed", DiagnosticsBlob.get());
     }
     return Loaded;
 }
 
-[[nodiscard]] Slang::ComPtr<slang::IComponentType> LinkProgram(
+[[nodiscard]] core::Result<Slang::ComPtr<slang::IComponentType>> LinkProgram(
     slang::ISession& Session,
     slang::IModule& Module,
-    const ShaderCompileOptions& Options,
-    std::string& Diagnostics
+    const ShaderCompileOptions& Options
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
     Slang::ComPtr<slang::IEntryPoint> EntryPoint;
@@ -505,15 +497,8 @@ struct LoadedModule {
         EntryPoint.writeRef(),
         DiagnosticsBlob.writeRef()
     );
-    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
     if (SLANG_FAILED(EntryPointResult) || EntryPoint == nullptr) {
-        PLANA_LOG_ERROR(
-            "Slang entry point '{}' not found in '{}': {}",
-            Options.EntryPoint,
-            Options.ModuleName,
-            Diagnostics
-        );
-        return nullptr;
+        return FailWith(std::format("Slang entry point '{}' not found", Options.EntryPoint), DiagnosticsBlob.get());
     }
 
     const std::array<slang::IComponentType*, 2> Components = {&Module, EntryPoint.get()};
@@ -525,45 +510,40 @@ struct LoadedModule {
         Composite.writeRef(),
         DiagnosticsBlob.writeRef()
     );
-    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
     if (SLANG_FAILED(ComponentResult) || Composite == nullptr) {
-        return nullptr;
+        return FailWith("Slang program was not put together", DiagnosticsBlob.get());
     }
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> LinkedProgram;
     const SlangResult LinkResult = Composite->link(LinkedProgram.writeRef(), DiagnosticsBlob.writeRef());
-    AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
     if (SLANG_FAILED(LinkResult) || LinkedProgram == nullptr) {
-        PLANA_LOG_ERROR("Slang link failed ({}): {}", Options.ModuleName, Diagnostics);
-        return nullptr;
+        return FailWith("Slang link failed", DiagnosticsBlob.get());
     }
     return LinkedProgram;
 }
 
-[[nodiscard]] bool ExtractSpirv(
+[[nodiscard]] core::Result<CompiledShaderBlob> ExtractSpirv(
     slang::IComponentType& LinkedProgram,
-    const ShaderCompileOptions& Options,
-    CompiledShaderBlob& Result
+    const ShaderCompileOptions& Options
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
     Slang::ComPtr<slang::IBlob> SpirvBlob;
     const SlangResult CodeResult =
         LinkedProgram.getEntryPointCode(0, 0, SpirvBlob.writeRef(), DiagnosticsBlob.writeRef());
-    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (SLANG_FAILED(CodeResult) || SpirvBlob == nullptr || SpirvBlob->getBufferSize() == 0 ||
         (SpirvBlob->getBufferSize() % sizeof(u32)) != 0) {
-        PLANA_LOG_ERROR("Slang SPIR-V codegen failed ({}): {}", Options.ModuleName, Result.Diagnostics);
-        return false;
+        return FailWith("Slang SPIR-V codegen failed", DiagnosticsBlob.get());
     }
 
+    CompiledShaderBlob Result{.Reflection = {.EntryPoint = Options.EntryPoint, .Stage = Options.Stage}};
     const usize WordCount = SpirvBlob->getBufferSize() / sizeof(u32);
     Result.SpirvWords.resize(WordCount);
     std::memcpy(Result.SpirvWords.data(), SpirvBlob->getBufferPointer(), SpirvBlob->getBufferSize());
 
     const std::string ParsedEntryName = ExtractSpirvOpEntryPointName(Result.SpirvWords);
     Result.Reflection.SpirvEntryPoint = ParsedEntryName.empty() ? Options.EntryPoint : ParsedEntryName;
-    return true;
+    return Result;
 }
 
 void CollectVertexInput(slang::VariableLayoutReflection* Var, usize BaseLocation, ShaderReflection& Reflection) {
@@ -603,16 +583,15 @@ void CollectVertexInputs(slang::VariableLayoutReflection* EntryPointParam, Shade
     }
 }
 
-void ReflectProgramLayout(
+[[nodiscard]] core::Result<void> ReflectProgramLayout(
     slang::IComponentType& LinkedProgram,
     const ShaderCompileOptions& Options,
     CompiledShaderBlob& Result
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
     slang::ProgramLayout* Layout = LinkedProgram.getLayout(0, DiagnosticsBlob.writeRef());
-    AppendBlobText(DiagnosticsBlob.get(), Result.Diagnostics);
     if (Layout == nullptr) {
-        return;
+        return FailWith("Slang gave no layout", DiagnosticsBlob.get());
     }
     const u32 GlobalParamCount = Layout->getParameterCount();
     for (u32 Index = 0; Index < GlobalParamCount; ++Index) {
@@ -622,7 +601,7 @@ void ReflectProgramLayout(
     slang::EntryPointReflection* EntryPointLayout =
         Layout->getEntryPointCount() > 0 ? Layout->getEntryPointByIndex(0) : nullptr;
     if (EntryPointLayout == nullptr) {
-        return;
+        return core::Fail(core::ErrorCode::InvalidData, "Slang gave no layout for the entry point");
     }
     if (Options.Stage == ShaderStage::Compute) {
         std::array<SlangUInt, 3> GroupDimensions{1, 1, 1};
@@ -644,35 +623,44 @@ void ReflectProgramLayout(
             CollectVertexInputs(EntryPointParam, Result.Reflection);
         }
     }
+    return {};
 }
 
 struct CompileWorker {
     Slang::ComPtr<slang::IGlobalSession> GlobalSession;
-    std::unique_ptr<LoadedModule> Module;
+    core::Result<std::unique_ptr<LoadedModule>> Module = nullptr;
     const PendingCompile* ModuleOf = nullptr;
     core::Result<void> Stored;
 };
 
-[[nodiscard]] core::Result<void> CompileInto(LoadedModule& Loaded, PendingCompile& Compile) {
-    CompiledShaderBlob& Result = *Compile.Result;
-    Result.Diagnostics = Loaded.Diagnostics;
-    if (Loaded.Module == nullptr) {
-        return {};
+[[nodiscard]] core::Result<CompiledShaderBlob> CompileIn(LoadedModule& Loaded, const ShaderCompileOptions& Options) {
+    const core::Result<Slang::ComPtr<slang::IComponentType>> LinkedProgram =
+        LinkProgram(*Loaded.Session, *Loaded.Module, Options);
+    if (!LinkedProgram) {
+        return core::Fail(LinkedProgram.error());
     }
-    Slang::ComPtr<slang::IComponentType> LinkedProgram =
-        LinkProgram(*Loaded.Session, *Loaded.Module, *Compile.Options, Result.Diagnostics);
-    if (LinkedProgram == nullptr || !ExtractSpirv(*LinkedProgram, *Compile.Options, Result)) {
-        return {};
+    core::Result<CompiledShaderBlob> Compiled = ExtractSpirv(**LinkedProgram, Options);
+    if (!Compiled) {
+        return Compiled;
     }
-    ReflectProgramLayout(*LinkedProgram, *Compile.Options, Result);
-    Result.Success = true;
+    if (core::Result<void> Reflected = ReflectProgramLayout(**LinkedProgram, Options, *Compiled); !Reflected) {
+        return core::Fail(std::move(Reflected).error());
+    }
+    return Compiled;
+}
+
+[[nodiscard]] core::Result<void> KeepInCache(
+    const LoadedModule& Loaded,
+    const CompiledShaderBlob& Compiled,
+    PendingCompile& Compile
+) {
     if (Compile.CachePath.empty()) {
         return {};
     }
     auto Entry = std::make_shared<shader_cache::Entry>(shader_cache::Entry{
         .Sources = {{.Path = Compile.VirtualPath, .ContentHash = Compile.SourceHash}},
-        .SpirvWords = Result.SpirvWords,
-        .Reflection = Result.Reflection,
+        .SpirvWords = Compiled.SpirvWords,
+        .Reflection = Compiled.Reflection,
     });
     std::ranges::copy(Loaded.Imported.GetSources(), std::back_inserter(Entry->Sources));
     Compile.Entry = Entry;
@@ -699,12 +687,18 @@ void ForEachOnWorkers(usize WorkerCount, usize Count, const Function& Body) {
 
 }  // namespace
 
-CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileOptions& Options) {
+core::Result<CompiledShaderBlob> ShaderCompiler::Compile(const ShaderCompileOptions& Options) {
     return std::move(Compile(std::span(&Options, 1)).front());
 }
 
-std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCompileOptions> Shaders) {
-    std::vector<CompiledShaderBlob> Results(Shaders.size());
+std::vector<core::Result<CompiledShaderBlob>> ShaderCompiler::Compile(std::span<const ShaderCompileOptions> Shaders) {
+    std::vector<core::Result<CompiledShaderBlob>> Results(
+        Shaders.size(),
+        core::Fail(core::ErrorCode::Internal, "ShaderCompiler is not initialized")
+    );
+    if (!IsInitialized()) {
+        return Results;
+    }
     shader_cache::SourceTexts Files;
     std::vector<PendingCompile> Asked(Shaders.size());
 
@@ -712,16 +706,9 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
     constexpr usize CacheReaders = 4;
     ForEachOnWorkers(CacheReaders, Shaders.size(), [&](usize, usize Index) {
         const ShaderCompileOptions& Options = Shaders[Index];
-        CompiledShaderBlob& Result = Results[Index];
-        Result.Reflection.EntryPoint = Options.EntryPoint;
-        Result.Reflection.Stage = Options.Stage;
-        if (!IsInitialized()) {
-            Result.Diagnostics = "ShaderCompiler is not initialized";
-            return;
-        }
         PendingCompile Compile{
             .Options = &Options,
-            .Result = &Result,
+            .Result = &Results[Index],
             .VirtualPath = Options.SourcePath.empty() ? (Options.ModuleName + ".slang") : Options.SourcePath,
             .SourceText = Options.SourceCode,
             .SearchPaths = Options.SearchPaths,
@@ -729,10 +716,9 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
         if (!Options.SourceCode.empty() || Options.SourcePath.empty()) {
             Compile.SourceHash = shader_cache::HashText(Options.SourceCode);
         } else {
-            const shader_cache::SourceText* Source = Files.Find(Options.SourcePath);
-            if (Source == nullptr) {
-                Result.Diagnostics = std::format("Failed to open shader source file '{}'", Options.SourcePath);
-                PLANA_LOG_ERROR("{}", Result.Diagnostics);
+            const core::Result<shader_cache::SourceText>& Source = Files.Read(Options.SourcePath);
+            if (!Source) {
+                Results[Index] = core::Fail(Source.error());
                 return;
             }
             Compile.SourceText = Source->Content;
@@ -753,9 +739,10 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
         if (Compile.Entry != nullptr) {
             const shader_cache::SourceFile MainSource{.Path = Compile.VirtualPath, .ContentHash = Compile.SourceHash};
             if (shader_cache::IsCurrent(*Compile.Entry, MainSource, Files)) {
-                Result.SpirvWords = Compile.Entry->SpirvWords;
-                Result.Reflection = Compile.Entry->Reflection;
-                Result.Success = true;
+                Results[Index] = CompiledShaderBlob{
+                    .SpirvWords = Compile.Entry->SpirvWords,
+                    .Reflection = Compile.Entry->Reflection,
+                };
             }
         }
         Asked[Index] = std::move(Compile);
@@ -763,7 +750,7 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
 
     std::vector<PendingCompile*> Compiles;
     for (PendingCompile& Compile : Asked) {
-        if (Compile.Result != nullptr && !Compile.Result->Success) {
+        if (Compile.Result != nullptr && !*Compile.Result) {
             Compiles.push_back(&Compile);
         }
     }
@@ -780,14 +767,22 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
             State.GlobalSession = CreateGlobalSession();
         }
         if (State.GlobalSession == nullptr) {
-            Compile.Result->Diagnostics = "slang::createGlobalSession failed";
+            *Compile.Result = core::Fail(core::ErrorCode::Internal, "slang::createGlobalSession failed");
             return;
         }
         if (State.ModuleOf == nullptr || State.ModuleOf->ModuleKey() != Compile.ModuleKey()) {
             State.Module = LoadModule(*State.GlobalSession, Compile, Files);
             State.ModuleOf = &Compile;
         }
-        if (core::Result<void> Stored = CompileInto(*State.Module, Compile); !Stored) {
+        if (!State.Module) {
+            *Compile.Result = core::Fail(State.Module.error());
+            return;
+        }
+        *Compile.Result = CompileIn(**State.Module, *Compile.Options);
+        if (!*Compile.Result) {
+            return;
+        }
+        if (core::Result<void> Stored = KeepInCache(**State.Module, **Compile.Result, Compile); !Stored) {
             State.Stored = std::move(Stored);
         }
     });
@@ -806,9 +801,10 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
             Impl->Entries.insert_or_assign(std::move(Compile.CachePath), std::move(Compile.Entry));
         }
     }
-    const u64 Failed = static_cast<u64>(std::ranges::count(Results, false, &CompiledShaderBlob::Success));
+    const u64 Failed =
+        static_cast<u64>(std::ranges::count(Results, false, &core::Result<CompiledShaderBlob>::has_value));
     const u64 Compiled = static_cast<u64>(std::ranges::count_if(Compiles, [](const PendingCompile* Compile) {
-        return Compile->Result->Success;
+        return Compile->Result->has_value();
     }));
     Impl->FailedCount += Failed;
     Impl->CompiledCount += Compiled;

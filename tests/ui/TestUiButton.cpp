@@ -12,6 +12,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
@@ -62,7 +63,7 @@ constexpr const char* Menu = R"({
 core::Json Parse(const char* Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 // The same buttons over a running game, where input beside them stays the game's.

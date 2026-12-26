@@ -411,7 +411,10 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
         case core::FieldKind::Array:
         case core::FieldKind::Object: {
             core::Result<core::Json> Parsed = core::Json::Parse(Text);
-            return Parsed ? std::optional(*std::move(Parsed)) : std::nullopt;
+            if (!Parsed) {
+                return std::nullopt;
+            }
+            return *std::move(Parsed);
         }
         case core::FieldKind::Bool:
         case core::FieldKind::Int32:

@@ -128,12 +128,13 @@ TEST_CASE("Cooking keeps every custom shader a game can name apart and finds it 
     plana::render::ShaderLoader Loader;
     REQUIRE(Loader.Initialize({}, &Files));
     for (const std::string& Path : Packaged) {
-        const std::vector<plana::render::LoadedShader> Loaded = Loader.LoadCustomSurface(Path);
+        const std::vector<plana::core::Result<plana::render::LoadedShader>> Loaded = Loader.LoadCustomSurface(Path);
         REQUIRE(Loaded.size() == plana::render::CustomSurfaceEntryPoints.size());
         for (plana::usize Index = 0; Index < Loaded.size(); ++Index) {
             const std::string_view EntryPoint = plana::render::CustomSurfaceEntryPoints[Index];
-            const std::vector<plana::u32>& FromSource = Loaded[Index].Spirv;
             CAPTURE(Path, EntryPoint);
+            REQUIRE(Loaded[Index]);
+            const std::vector<plana::u32>& FromSource = Loaded[Index]->Spirv;
             REQUIRE_FALSE(FromSource.empty());
             const plana::core::Result<std::vector<plana::u8>> Shipped = plana::platform::ReadFileBytes(
                 Output / plana::platform::Utf8ToPath(plana::render::CookedCustomShaderFileName(Path, EntryPoint))
@@ -169,10 +170,10 @@ TEST_CASE("A custom surface shader that is missing or does not compile says why"
     }
 
     const auto CheckAllFail = [](plana::render::ShaderLoader& Loader, std::string_view Path, std::string_view Reason) {
-        for (const plana::render::LoadedShader& Shader : Loader.LoadCustomSurface(Path)) {
-            CHECK(Shader.Spirv.empty());
-            CHECK_FALSE(Shader.Diagnostics.empty());
-            CHECK(Shader.Diagnostics.contains(Reason));
+        for (const plana::core::Result<plana::render::LoadedShader>& Shader : Loader.LoadCustomSurface(Path)) {
+            REQUIRE_FALSE(Shader);
+            CHECK_FALSE(Shader.error().Message.empty());
+            CHECK(Shader.error().Message.contains(Reason));
         }
     };
     plana::render::ShaderLoader WithoutFiles;

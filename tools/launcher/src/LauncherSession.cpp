@@ -156,8 +156,10 @@ void LauncherSession::CheckForUpdate() {
     StartJob([this](const std::stop_token& Stop) {
         core::Result<void> Fetched = FetchLatest();
         // An old launcher still installs and starts the engine, so failing to replace it stops nothing.
-        if (Fetched && !UpdateLauncherProgram(Stop)) {
-            PLANA_LOG_WARN("the launcher could not update itself");
+        if (Fetched) {
+            if (const core::Result<void> Replaced = UpdateLauncherProgram(Stop); !Replaced) {
+                PLANA_LOG_WARN("the launcher could not update itself: {}", Replaced.error().Message);
+            }
         }
         SettlePhase(std::move(Fetched));
     });
@@ -274,7 +276,12 @@ void LauncherSession::Pause() {
 void LauncherSession::SettlePhase(core::Result<void> Outcome) {
     core::Result<std::optional<ReleaseManifest>> Installed = Install.ReadInstalled();
     ChangeState([&Installed, &Outcome](LauncherState& Changed) {
-        Changed.Installed = Installed ? *std::move(Installed) : std::optional<ReleaseManifest>{};
+        Changed.Installed.reset();
+        if (Installed) {
+            Changed.Installed = *std::move(Installed);
+        } else {
+            Changed.Failure = std::move(Installed).error();
+        }
         // installed.json has packs but no version while the first install is unfinished.
         Changed.InstalledVersion = Changed.Installed.has_value() ? Changed.Installed->Version : std::string{};
         // A paused download is not a failure.

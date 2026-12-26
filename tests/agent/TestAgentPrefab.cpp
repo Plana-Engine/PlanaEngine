@@ -425,6 +425,15 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "prefabs" / "a"));
         CHECK(std::filesystem::exists(GameRoot.Path / "prefabs"));
     }
+    SECTION("undo of a file that cannot be read says so and leaves it") {
+        const std::filesystem::path File = GameRoot.Path / "prefabs" / "tower.prefab.json";
+        std::filesystem::remove(File);
+        std::filesystem::create_directory(File);
+        const agent::UndoResult Undone = Undo.Undo(Engine);
+        REQUIRE_FALSE(Undone.Problems.empty());
+        CHECK(Undone.Problems.front().contains("cannot be opened"));
+        CHECK(std::filesystem::is_directory(File));
+    }
     SECTION("undo deletes the file and brings back the tower and its flag") {
         const agent::UndoResult Undone = Undo.Undo(Engine);
         CHECK(Undone.Problems.empty());

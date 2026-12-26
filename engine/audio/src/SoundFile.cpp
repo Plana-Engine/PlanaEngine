@@ -3,16 +3,18 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <fstream>
+#include <string>
+
+#include "plana/core/ByteIo.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::audio {
 
 namespace {
 
-void WriteLittleEndian(std::ofstream& Stream, u32 Value, u32 ByteCount) {
+void AppendLittleEndian(std::string& Bytes, u32 Value, u32 ByteCount) {
     for (u32 Index = 0; Index < ByteCount; ++Index) {
-        const char Byte = static_cast<char>((Value >> (8u * Index)) & 0xFFu);
-        Stream.write(&Byte, 1);
+        Bytes.push_back(static_cast<char>((Value >> (8u * Index)) & 0xFFu));
     }
 }
 
@@ -40,35 +42,25 @@ core::Result<void> WriteWavPcm16(
     if (DataBytes > 0xFFFFFFFFull - 36u) {
         return core::Fail(core::ErrorCode::Unsupported, std::format("WAV: {} bytes of audio is over 4 GB", DataBytes));
     }
-    std::ofstream Stream(FilePath, std::ios::binary | std::ios::trunc);
-    if (!Stream) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("'{}' could not be opened for writing", FilePath.string())
-        );
-    }
-    Stream.write("RIFF", 4);
-    WriteLittleEndian(Stream, static_cast<u32>(36u + DataBytes), 4);
-    Stream.write("WAVEfmt ", 8);
-    WriteLittleEndian(Stream, 16u, 4);
-    WriteLittleEndian(Stream, 1u, 2);  // PCM
-    WriteLittleEndian(Stream, Channels, 2);
-    WriteLittleEndian(Stream, SampleRate, 4);
-    WriteLittleEndian(Stream, SampleRate * Channels * BytesPerSample, 4);
-    WriteLittleEndian(Stream, Channels * BytesPerSample, 2);
-    WriteLittleEndian(Stream, BytesPerSample * 8u, 2);
-    Stream.write("data", 4);
-    WriteLittleEndian(Stream, static_cast<u32>(DataBytes), 4);
+    std::string Bytes = "RIFF";
+    Bytes.reserve(44u + static_cast<usize>(DataBytes));
+    AppendLittleEndian(Bytes, static_cast<u32>(36u + DataBytes), 4);
+    Bytes += "WAVEfmt ";
+    AppendLittleEndian(Bytes, 16u, 4);
+    AppendLittleEndian(Bytes, 1u, 2);  // PCM
+    AppendLittleEndian(Bytes, Channels, 2);
+    AppendLittleEndian(Bytes, SampleRate, 4);
+    AppendLittleEndian(Bytes, SampleRate * Channels * BytesPerSample, 4);
+    AppendLittleEndian(Bytes, Channels * BytesPerSample, 2);
+    AppendLittleEndian(Bytes, BytesPerSample * 8u, 2);
+    Bytes += "data";
+    AppendLittleEndian(Bytes, static_cast<u32>(DataBytes), 4);
     for (const f32 Sample : InterleavedSamples) {
         const f32 Clamped = std::clamp(Sample, -1.0f, 1.0f);
         const auto Quantized = static_cast<i16>(std::lround(Clamped * 32767.0f));
-        WriteLittleEndian(Stream, static_cast<u32>(static_cast<u16>(Quantized)), 2);
+        AppendLittleEndian(Bytes, static_cast<u32>(static_cast<u16>(Quantized)), 2);
     }
-    Stream.close();
-    if (!Stream) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}': writing the audio failed", FilePath.string()));
-    }
-    return {};
+    return platform::WriteFileAtomic(FilePath, core::TextBytes(Bytes));
 }
 
 }  // namespace plana::audio

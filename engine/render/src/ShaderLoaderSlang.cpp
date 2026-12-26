@@ -115,33 +115,38 @@ float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace 
 }
 )";
 
-[[nodiscard]] std::vector<LoadedShader> CompileAll(
+[[nodiscard]] core::Result<LoadedShader> TakeSpirv(
+    core::Result<rhi::CompiledShaderBlob> Compiled,
+    std::string_view EntryPoint
+) {
+    if (!Compiled) {
+        return core::Fail(std::move(Compiled).error());
+    }
+    if (Compiled->Reflection.SpirvEntryPoint != EntryPoint) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("SPIR-V entry point is '{}', not '{}'", Compiled->Reflection.SpirvEntryPoint, EntryPoint)
+        );
+    }
+    return LoadedShader{.Spirv = std::move(Compiled->SpirvWords)};
+}
+
+[[nodiscard]] std::vector<core::Result<LoadedShader>> CompileAll(
     rhi::ShaderCompiler& Compiler,
     std::span<const rhi::ShaderCompileOptions> Shaders
 ) {
-    std::vector<rhi::CompiledShaderBlob> Blobs = Compiler.Compile(Shaders);
-    std::vector<LoadedShader> Loaded(Blobs.size());
-    for (usize Index = 0; Index < Blobs.size(); ++Index) {
-        rhi::CompiledShaderBlob& Blob = Blobs[Index];
-        LoadedShader& Shader = Loaded[Index];
-        if (!Blob.Success) {
-            Shader.Diagnostics = std::move(Blob.Diagnostics);
-        } else if (Blob.Reflection.SpirvEntryPoint != Shaders[Index].EntryPoint) {
-            Shader.Diagnostics = std::format(
-                "SPIR-V entry point is '{}', not '{}'",
-                Blob.Reflection.SpirvEntryPoint,
-                Shaders[Index].EntryPoint
-            );
-        } else {
-            Shader.Spirv = std::move(Blob.SpirvWords);
-        }
+    std::vector<core::Result<rhi::CompiledShaderBlob>> Compiled = Compiler.Compile(Shaders);
+    std::vector<core::Result<LoadedShader>> Loaded;
+    Loaded.reserve(Compiled.size());
+    for (usize Index = 0; Index < Compiled.size(); ++Index) {
+        Loaded.push_back(TakeSpirv(std::move(Compiled[Index]), Shaders[Index].EntryPoint));
     }
     return Loaded;
 }
 
 }  // namespace
 
-std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
+std::vector<core::Result<LoadedShader>> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
     std::vector<rhi::ShaderCompileOptions> Shaders;
     Shaders.reserve(Recipes.size());
     for (const ShaderRecipe& Recipe : Recipes) {
@@ -156,16 +161,19 @@ std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recip
     return CompileAll(Impl->Compiler, Shaders);
 }
 
-std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
-    const auto FailAll = [](std::string Diagnostics) {
-        return std::vector(CustomSurfaceEntryPoints.size(), LoadedShader{.Diagnostics = std::move(Diagnostics)});
+std::vector<core::Result<LoadedShader>> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
+    const auto FailAll = [](const core::Error& Failure) {
+        return std::vector<core::Result<LoadedShader>>(CustomSurfaceEntryPoints.size(), core::Fail(Failure));
     };
     if (Impl->Files == nullptr) {
-        return FailAll(std::format("Cannot read custom shader '{}' without a VirtualFileSystem", CustomShaderPath));
+        return FailAll({
+            .Code = core::ErrorCode::Refused,
+            .Message = std::format("Cannot read custom shader '{}' without a VirtualFileSystem", CustomShaderPath),
+        });
     }
     const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(CustomShaderPath);
-    if (!Bytes || Bytes->empty()) {
-        return FailAll(std::format("Custom shader '{}' was not found or is empty", CustomShaderPath));
+    if (!Bytes) {
+        return FailAll(Bytes.error().WithContext("Custom shader was not found or could not be read"));
     }
     const std::string Source = std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
     std::vector<rhi::ShaderCompileOptions> Shaders;
@@ -182,8 +190,8 @@ std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view Custo
     return CompileAll(Impl->Compiler, Shaders);
 }
 
-std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
-    return platform::ReadFileBytes(Impl->ShaderDirectory / platform::Utf8ToPath(FileName)).value_or(std::vector<u8>{});
+core::Result<std::vector<u8>> ShaderLoader::ReadDataFile(std::string_view FileName) const {
+    return platform::ReadFileBytes(Impl->ShaderDirectory / platform::Utf8ToPath(FileName));
 }
 
 const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
@@ -202,15 +210,12 @@ namespace {
 [[nodiscard]] core::Result<void> WriteCookedShader(
     const std::filesystem::path& File,
     std::string_view Source,
-    const LoadedShader& Shader
+    const core::Result<LoadedShader>& Shader
 ) {
-    if (Shader.Spirv.empty()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("{} did not compile: {}", Source, Shader.Diagnostics)
-        );
+    if (!Shader) {
+        return core::Fail(Shader.error().WithContext(std::format("{} did not compile", Source)));
     }
-    return platform::WriteFileAtomic(File, core::BytesOfArray(Shader.Spirv));
+    return platform::WriteFileAtomic(File, core::BytesOfArray(Shader->Spirv));
 }
 
 // Every custom shader a packaged game can name: a material may name a .slang file in any content folder, but packages
@@ -238,7 +243,7 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const platform::Vir
     const std::filesystem::path Output = platform::Utf8ToPath(OutDirectory);
     u32 Written = 0;
     const PipelineRegistry Recipes;
-    const std::vector<LoadedShader> EngineShaders = Loader.Load(Recipes.GetShaderRecipes());
+    const std::vector<core::Result<LoadedShader>> EngineShaders = Loader.Load(Recipes.GetShaderRecipes());
     for (usize Index = 0; Index < EngineShaders.size(); ++Index) {
         const ShaderRecipe& Recipe = Recipes.GetShaderRecipes()[Index];
         if (core::Result<void> Stored = WriteCookedShader(
@@ -252,7 +257,7 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const platform::Vir
         ++Written;
     }
     for (const std::string& Path : ListPackagedCustomShaders(Files)) {
-        const std::vector<LoadedShader> Shaders = Loader.LoadCustomSurface(Path);
+        const std::vector<core::Result<LoadedShader>> Shaders = Loader.LoadCustomSurface(Path);
         for (usize Index = 0; Index < Shaders.size(); ++Index) {
             const std::string_view EntryPoint = CustomSurfaceEntryPoints[Index];
             if (core::Result<void> Stored = WriteCookedShader(

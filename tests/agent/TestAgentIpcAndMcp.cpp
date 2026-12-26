@@ -1065,18 +1065,17 @@ TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[a
         Body += '\n';  // SendRawRequest ends with one
         plana::agent::AgentIpcClient Client;
         REQUIRE(Client.ConnectUnauthenticated(Server.GetBoundPort()));
-        std::string Line = Client
-                               .SendRawRequest(
-                                   std::format(
-                                       "{} HTTP/1.1\r\nHost: 127.0.0.1\r\nauthorization: Bearer {}\r\nContent-Length: "
-                                       "{}\r\n\r\n{}",
-                                       FirstLine,
-                                       Token,
-                                       Body.size(),
-                                       Body
-                                   )
-                               )
-                               .value_or("");
+        const plana::core::Result<std::string> Answer = Client.SendRawRequest(
+            std::format(
+                "{} HTTP/1.1\r\nHost: 127.0.0.1\r\nauthorization: Bearer {}\r\nContent-Length: "
+                "{}\r\n\r\n{}",
+                FirstLine,
+                Token,
+                Body.size(),
+                Body
+            )
+        );
+        std::string Line = Answer ? *Answer : std::string();
         while (Line.ends_with('\r') || Line.ends_with('\n')) {
             Line.pop_back();
         }

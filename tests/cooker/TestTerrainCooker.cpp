@@ -14,6 +14,7 @@
 #include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
 #include "TestTerrain.h"
+#include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/Terrain.h"
 #include "plana/cooker/CookerApp.h"
@@ -75,7 +76,7 @@ TEST_CASE("A cooked terrain keeps the heights and layers of its images", "[cooke
     const std::array<std::string_view, 8>
         Arguments{"--input", Input, "--output", Output, "--prefix", "engine://hills.terrain.json", "--stamp", Stamp};
     REQUIRE(cooker::RunCookerCli(Arguments) == 0);
-    const std::string FilesRead = platform::ReadFileText(Stamp + ".d").value_or("");
+    const std::string FilesRead = test::ValueOf(platform::ReadFileText(Stamp + ".d"));
     CHECK(FilesRead.contains("hills.terrain.heights.png"));
     CHECK(FilesRead.contains("hills.terrain.layers.png"));
 

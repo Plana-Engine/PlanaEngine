@@ -72,7 +72,7 @@ struct ShaderFolder {
 };
 
 struct CompileRun {
-    CompiledShaderBlob Blob;
+    plana::core::Result<CompiledShaderBlob> Blob;
     plana::u64 Compiled = 0;
     plana::u64 CacheHits = 0;
 };
@@ -95,14 +95,14 @@ TEST_CASE("Shader reflection reads back from its JSON unchanged", "[rhi][slang][
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const ShaderFolder Folder;
     const CompileRun Run = CompileOnce({}, Folder.Options());
-    REQUIRE(Run.Blob.Success);
-    REQUIRE_FALSE(Run.Blob.Reflection.Bindings.empty());
-    REQUIRE_FALSE(Run.Blob.Reflection.Bindings.front().ElementFields.empty());
+    REQUIRE(Run.Blob);
+    REQUIRE_FALSE(Run.Blob->Reflection.Bindings.empty());
+    REQUIRE_FALSE(Run.Blob->Reflection.Bindings.front().ElementFields.empty());
 
     const plana::core::Result<plana::rhi::ShaderReflection> ReadBack =
-        plana::rhi::ShaderReflection::FromJson(Run.Blob.Reflection.ToJson());
+        plana::rhi::ShaderReflection::FromJson(Run.Blob->Reflection.ToJson());
     REQUIRE(ReadBack);
-    CHECK(*ReadBack == Run.Blob.Reflection);
+    CHECK(*ReadBack == Run.Blob->Reflection);
 }
 
 TEST_CASE("A cached shader is used until a file it imports or includes changes", "[rhi][slang][shader_cache]") {
@@ -110,23 +110,23 @@ TEST_CASE("A cached shader is used until a file it imports or includes changes",
     const ShaderFolder Folder;
 
     const CompileRun First = CompileOnce(Folder.Cache.Path, Folder.Options());
-    REQUIRE(First.Blob.Success);
+    REQUIRE(First.Blob);
     CHECK(First.Compiled == 1u);
     CHECK(First.CacheHits == 0u);
 
     const CompileRun Second = CompileOnce(Folder.Cache.Path, Folder.Options());
-    REQUIRE(Second.Blob.Success);
+    REQUIRE(Second.Blob);
     CHECK(Second.CacheHits == 1u);
     CHECK(Second.Compiled == 0u);
-    CHECK(Second.Blob.SpirvWords == First.Blob.SpirvWords);
-    CHECK(Second.Blob.Reflection == First.Blob.Reflection);
+    CHECK(Second.Blob->SpirvWords == First.Blob->SpirvWords);
+    CHECK(Second.Blob->Reflection == First.Blob->Reflection);
 
     SECTION("an included file") {
         WriteText(Folder.Sources.Path / "CacheIncluded.slang", "static const uint GroupWidth = 32;\n");
         const CompileRun Changed = CompileOnce(Folder.Cache.Path, Folder.Options());
-        REQUIRE(Changed.Blob.Success);
+        REQUIRE(Changed.Blob);
         CHECK(Changed.Compiled == 1u);
-        CHECK(Changed.Blob.Reflection.ThreadGroupSize[0] == 32u);
+        CHECK(Changed.Blob->Reflection.ThreadGroupSize[0] == 32u);
         CHECK(CompileOnce(Folder.Cache.Path, Folder.Options()).CacheHits == 1u);
     }
     SECTION("an imported module") {
@@ -142,9 +142,9 @@ TEST_CASE("A cached shader is used until a file it imports or includes changes",
             WriteText(Entry.path(), "damaged");
         }
         const CompileRun Repaired = CompileOnce(Folder.Cache.Path, Folder.Options());
-        REQUIRE(Repaired.Blob.Success);
+        REQUIRE(Repaired.Blob);
         CHECK(Repaired.Compiled == 1u);
-        CHECK(Repaired.Blob.SpirvWords == First.Blob.SpirvWords);
+        CHECK(Repaired.Blob->SpirvWords == First.Blob->SpirvWords);
     }
 }
 
@@ -181,7 +181,7 @@ TEST_CASE(
         // Windows can refuse to open a file that is being replaced. Such a compile fails and must keep nothing.
         plana::usize Succeeded = 0;
         for (const ShaderCompileOptions& Options : Shaders) {
-            if (CompileOnce(Folder.Cache.Path, Options).Blob.Success) {
+            if (CompileOnce(Folder.Cache.Path, Options).Blob) {
                 ++Succeeded;
             }
         }
@@ -192,7 +192,7 @@ TEST_CASE(
     SaveImport("2.0");
 
     for (const ShaderCompileOptions& Options : Shaders) {
-        CHECK(CompileOnce(Folder.Cache.Path, Options).Blob.SpirvWords == CompileOnce({}, Options).Blob.SpirvWords);
+        CHECK(CompileOnce(Folder.Cache.Path, Options).Blob->SpirvWords == CompileOnce({}, Options).Blob->SpirvWords);
     }
 }
 
@@ -211,7 +211,7 @@ TEST_CASE("A shader compiled from text is cached by its text", "[rhi][slang][sha
     Options.SourceCode = "[shader(\"compute\")] [numthreads(16, 1, 1)] void Main() {}\n";
     const CompileRun Changed = CompileOnce(Cache.Path, Options);
     CHECK(Changed.Compiled == 1u);
-    CHECK(Changed.Blob.Reflection.ThreadGroupSize[0] == 16u);
+    CHECK(Changed.Blob->Reflection.ThreadGroupSize[0] == 16u);
 }
 
 TEST_CASE("Shaders compiled together come out as when compiled alone", "[rhi][slang]") {
@@ -237,15 +237,17 @@ TEST_CASE("Shaders compiled together come out as when compiled alone", "[rhi][sl
 
     ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize({}));
-    const std::vector<CompiledShaderBlob> Together = Compiler.Compile(Shaders);
+    const std::vector<plana::core::Result<CompiledShaderBlob>> Together = Compiler.Compile(Shaders);
     REQUIRE(Together.size() == Shaders.size());
     for (plana::usize Index = 0; Index < Shaders.size(); ++Index) {
         CAPTURE(Index);
-        const CompiledShaderBlob Alone = Compiler.Compile(Shaders[Index]);
-        CHECK(Together[Index].Success == (Shaders[Index].EntryPoint != "Missing"));
-        CHECK(Together[Index].Success == Alone.Success);
-        CHECK(Together[Index].SpirvWords == Alone.SpirvWords);
-        CHECK(Together[Index].Reflection == Alone.Reflection);
+        const plana::core::Result<CompiledShaderBlob> Alone = Compiler.Compile(Shaders[Index]);
+        CHECK(Together[Index].has_value() == (Shaders[Index].EntryPoint != "Missing"));
+        REQUIRE(Together[Index].has_value() == Alone.has_value());
+        if (Alone) {
+            CHECK(Together[Index]->SpirvWords == Alone->SpirvWords);
+            CHECK(Together[Index]->Reflection == Alone->Reflection);
+        }
     }
     CHECK(Compiler.Compile(std::vector<ShaderCompileOptions>{}).empty());
 }

@@ -400,38 +400,33 @@ std::string Renderer::GetShaderDirectory() const {
     return Impl->ShaderFiles.GetShaderDirectory().string();
 }
 
-ShaderReloadResult Renderer::ReloadShaders() {
-    ShaderReloadResult Result{};
+core::Result<void> Renderer::ReloadShaders() {
     if (!Impl->Initialized) {
-        Result.Diagnostics = "renderer is not initialized";
-        return Result;
+        return core::Fail(core::ErrorCode::Refused, "renderer is not initialized");
     }
     ++Impl->ShaderReloadAttempts;
 
     const std::vector<u64> PreviousCode = Impl->Shaders.CodeHashes;
-    if (const core::Result<u32> Updated =
+    if (core::Result<u32> Updated =
             Impl->PipelineRecipes.Update(Impl->RhiDevice, Impl->ShaderFiles, Impl->Shaders, Impl->Pipelines);
         !Updated) {
-        Result.Diagnostics = Updated.error().Message;
+        Impl->LastShaderReload = core::Fail(std::move(Updated).error());
     } else {
         Impl->LastShaderReloadPipelinesMade = *Updated;
         if (Impl->Shaders.CodeHashes != PreviousCode) {
             Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->DebugViewPipelines);
             Impl->DebugViewPipelinesReady.reset();
         }
-        Result.Diagnostics = Impl->ReloadCustomSurfacePipelines();
+        Impl->LastShaderReload = Impl->ReloadCustomSurfacePipelines();
         Impl->ProbeGi.ForgetSettledLight();
     }
-    Result.Success = Result.Diagnostics.empty();
-    Impl->LastShaderReloadOk = Result.Success;
-    Impl->LastShaderReloadDiagnostics = Result.Diagnostics;
-    if (!Result.Success) {
+    if (!Impl->LastShaderReload) {
         PLANA_LOG_WARN("Shader Hot Reload failed; keeping the previous shaders");
-        return Result;
+        return Impl->LastShaderReload;
     }
     ++Impl->ShaderReloadsApplied;
     PLANA_LOG_INFO("Shader Hot Reload applied");
-    return Result;
+    return {};
 }
 
 std::vector<std::string> Renderer::ListCustomSurfaceShaders() const {
@@ -515,8 +510,8 @@ core::Json Renderer::Inspect() const {
              {"shader_dir", Impl->ShaderFiles.GetShaderDirectory().generic_string()},
              {"attempts", Impl->ShaderReloadAttempts},
              {"applied", Impl->ShaderReloadsApplied},
-             {"last_result", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReloadOk ? "ok" : "failed")},
-             {"last_diagnostics", Impl->LastShaderReloadDiagnostics},
+             {"last_result", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReload ? "ok" : "failed")},
+             {"last_diagnostics", Impl->LastShaderReload ? "" : Impl->LastShaderReload.error().Message},
              {"last_pipelines_made", Impl->LastShaderReloadPipelinesMade},
              {"shader_recipes", Impl->PipelineRecipes.GetShaderRecipes().size()},
              {"pipeline_recipes", Impl->PipelineRecipes.GetPipelineRecipes().size()},

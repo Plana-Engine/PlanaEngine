@@ -353,7 +353,14 @@ struct GraphicsPipelineArrays {
 [[nodiscard]] std::vector<u8> ReadPipelineCacheFile(const std::filesystem::path& File) {
     // Old shaders and drivers leave entries behind that nothing removes, so a file this large starts over.
     constexpr usize MaxFileBytes = usize{256} * 1024u * 1024u;
-    std::vector<u8> Bytes = platform::ReadFileBytes(File).value_or(std::vector<u8>{});
+    core::Result<std::vector<u8>> Read = platform::ReadFileBytes(File);
+    if (!Read) {
+        if (Read.error().Code != core::ErrorCode::NotFound) {
+            PLANA_LOG_WARN("The GPU pipelines are compiled again: {}", Read.error().Message);
+        }
+        return {};
+    }
+    std::vector<u8> Bytes = *std::move(Read);
     if (Bytes.size() < sizeof(u64) || Bytes.size() > MaxFileBytes) {
         return {};
     }

@@ -35,12 +35,11 @@ struct SourceText {
 // The files as they were when first asked for, so that shaders compiled together all see the same text.
 class SourceTexts {
 public:
-    // Null when the file cannot be read.
-    [[nodiscard]] const SourceText* Find(const std::string& Path);
+    [[nodiscard]] const core::Result<SourceText>& Read(const std::string& Path);
 
 private:
     std::mutex Mutex;
-    std::map<std::string, std::optional<SourceText>> Texts;
+    std::map<std::string, core::Result<SourceText>> Texts;
 };
 
 [[nodiscard]] u64 HashText(std::string_view Text) noexcept;

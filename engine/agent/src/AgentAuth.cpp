@@ -4,13 +4,14 @@
 #include <array>
 #include <charconv>
 #include <cstdlib>
-#include <fstream>
 #include <random>
 #include <string>
 #include <system_error>
 #include <utility>
 
 #include "plana/core/AsciiText.h"
+#include "plana/core/ByteIo.h"
+#include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 
@@ -89,31 +90,19 @@ bool AgentTokensEqual(std::string_view Expected, std::string_view Provided) noex
     return Diff == 0u;
 }
 
-bool WriteAgentTokenFile(const std::filesystem::path& FilePath, std::string_view Token) {
-    std::error_code Ec;
-    std::filesystem::create_directories(FilePath.parent_path(), Ec);
-    std::filesystem::remove(FilePath, Ec);
-    {
-        std::ofstream Out(FilePath, std::ios::binary | std::ios::trunc);
-        if (!Out) {
-            return false;
-        }
-        std::filesystem::permissions(
-            FilePath,
-            std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
-            std::filesystem::perm_options::replace,
-            Ec
-        );
-        Out.write(Token.data(), static_cast<std::streamsize>(Token.size()));
-        if (!Out) {
-            return false;
-        }
-    }
-    return true;
+core::Result<void> WriteAgentTokenFile(const std::filesystem::path& FilePath, std::string_view Token) {
+    return platform::WriteFileAtomic(FilePath, core::TextBytes(Token), platform::FileReaders::Owner);
 }
 
 std::string ReadAgentTokenFile(const std::filesystem::path& FilePath) {
-    return std::string(core::TrimAscii(platform::ReadFileText(FilePath).value_or(std::string())));
+    const core::Result<std::string> Text = platform::ReadFileText(FilePath);
+    if (!Text) {
+        if (Text.error().Code != core::ErrorCode::NotFound) {
+            PLANA_LOG_WARN("The agent token: {}", Text.error().Message);
+        }
+        return {};
+    }
+    return std::string(core::TrimAscii(*Text));
 }
 
 std::string ResolveClientAgentToken(

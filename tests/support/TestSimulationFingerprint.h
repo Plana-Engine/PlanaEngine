@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestValueOf.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -79,13 +80,7 @@ inline void CheckFingerprintsEqual(const std::string& Expected, const std::strin
     const bool Identical = (Expected == Actual);
     if (!Identical) {
         std::vector<std::string> Lines;
-        AppendJsonDifferences(
-            core::Json::Parse(Expected).value_or(core::Json{}),
-            core::Json::Parse(Actual).value_or(core::Json{}),
-            "",
-            20,
-            Lines
-        );
+        AppendJsonDifferences(ValueOf(core::Json::Parse(Expected)), ValueOf(core::Json::Parse(Actual)), "", 20, Lines);
         std::string Differences;
         for (const std::string& Line : Lines) {
             Differences += Line;
