@@ -62,7 +62,8 @@ PLANA_TEST_NO_INLINE void CrashProbeBreakHeap() {
     for (plana::usize Index = 0; Index < 16; ++Index) {
         Header[Index] = 'A';
     }
-    HeapFree(GetProcessHeap(), 0, Block);
+    // Volatile: without work after it, an optimizer turns this call into a jump and the callstack loses this function.
+    [[maybe_unused]] const volatile BOOL Freed = HeapFree(GetProcessHeap(), 0, Block);
 #else
     // glibc takes its lock only once a second thread runs.
     std::latch Never(1);

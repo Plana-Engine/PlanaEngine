@@ -16,7 +16,6 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputPrompt.h"
 #include "plana/render_extract/RenderLookTuning.h"
-#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
@@ -47,7 +46,6 @@ constexpr std::array<EngineTuning, 7> EngineTunings = {{
     {.Category = "editor.project_category.physics", .Name = physics::PhysicsLayersTuningParams::TuningName},
     {.Category = "editor.project_category.physics", .Name = physics::SurfaceMaterialsTuningParams::TuningName},
     {.Category = "editor.project_category.animation", .Name = anim::SpringBoneTuningParams::TuningName},
-    {.Category = "editor.project_category.debug", .Name = world::DebugDrawParams::TuningName},
 }};
 
 }  // namespace
@@ -126,11 +124,13 @@ void ProjectSettingsPanel::Update() {
         }
     }
     for (const world::TuningSlot& Slot : Slots) {
-        if (!std::ranges::contains(EngineTunings, Slot.Name, &EngineTuning::Name)) {
+        // A tuning of view options only, as debug drawing, is the View menu's.
+        if (!Slot.Saved.IsEmpty() && !std::ranges::contains(EngineTunings, Slot.Name, &EngineTuning::Name)) {
             AddTuning("editor.project_category.game", Slot);
         }
     }
     Rows.KeepMatching(Search);
+    Rows.WriteKeys();
     DrawValuePreviews("project_settings", Rows, Editor.Shell);
     State.Rows = Rows.Items;
 }

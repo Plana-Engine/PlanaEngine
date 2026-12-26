@@ -236,69 +236,6 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK_FALSE(plana::asset::IsMaterialRuleField("match"));
 }
 
-TEST_CASE("Material header chunks from older, shorter layouts still decode", "[asset]") {
-    using plana::asset::MaterialBinaryDescription;
-    using plana::asset::MaterialBinaryDescriptionFirstLayoutBytes;
-
-    MaterialBinaryDescription Cooked{};
-    Cooked.BaseColorFactor = {0.25f, 0.5f, 0.75f, 1.0f};
-    Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
-    Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
-    Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
-    Cooked.ToonControlTextureHash = {0x9ABCu, 0xDEF0u};
-    Cooked.Ior = 1.33f;
-    Cooked.ClearcoatFactor = 0.8f;
-    std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDescription));
-    std::memcpy(Bytes.data(), &Cooked, sizeof(MaterialBinaryDescription));
-
-    SECTION("the current layout round-trips") {
-        MaterialBinaryDescription Decoded{};
-        REQUIRE(plana::asset::DecodeMaterialBinaryDescription(Bytes, Decoded));
-        CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
-        CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
-        CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
-        CHECK(Decoded.ToonControlTextureHash == Cooked.ToonControlTextureHash);
-        CHECK(Decoded.Ior == Cooked.Ior);
-        CHECK(Decoded.ClearcoatFactor == Cooked.ClearcoatFactor);
-    }
-
-    SECTION("the first cooked layout decodes with later fields at their defaults") {
-        MaterialBinaryDescription Decoded{};
-        Decoded.BaseColorFactor = {9.0f, 9.0f, 9.0f, 9.0f};
-        REQUIRE(
-            plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes),
-                Decoded
-            )
-        );
-        CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
-        CHECK(Decoded.ShadingModel == plana::asset::ShadingModelId::Toon);
-        CHECK(Decoded.PartRole == plana::asset::MaterialPartRole::Hair);
-        CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
-        const MaterialBinaryDescription Defaults{};
-        CHECK(Decoded.Ior == Defaults.Ior);
-        CHECK(Decoded.SpecularFactor == Defaults.SpecularFactor);
-        CHECK(Decoded.SpecularColorFactor == Defaults.SpecularColorFactor);
-        CHECK(Decoded.ClearcoatFactor == Defaults.ClearcoatFactor);
-        CHECK(Decoded.ClearcoatRoughnessFactor == Defaults.ClearcoatRoughnessFactor);
-        CHECK(Decoded.DetailNormalTextureHash == Defaults.DetailNormalTextureHash);
-        CHECK(Decoded.DetailUvScale == Defaults.DetailUvScale);
-        CHECK(Decoded.ToonControlTextureHash == Defaults.ToonControlTextureHash);
-    }
-
-    SECTION("too short or larger than this build's layout is rejected") {
-        MaterialBinaryDescription Decoded{};
-        CHECK_FALSE(
-            plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes - 8u),
-                Decoded
-            )
-        );
-        Bytes.resize(sizeof(MaterialBinaryDescription) + 8u, 0u);
-        CHECK_FALSE(plana::asset::DecodeMaterialBinaryDescription(Bytes, Decoded));
-    }
-}
-
 TEST_CASE("Asset binary format preserves extension headers and Content-Addressed round-trip", "[asset]") {
     using namespace plana::asset;
 
@@ -575,7 +512,7 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     const std::string MaterialKey = Files.Write("short_material", AssetKind::Material, MaterialChunks);
     const MaterialLease ShortMaterialLease = Assets.LoadMaterialSync(MaterialKey);
     CHECK_FALSE(Assets.GetMaterial(ShortMaterialLease.Get()));
-    CHECK(Warnings.Logged(MaterialKey, "a material header of 8 bytes"));
+    CHECK(Warnings.Logged(MaterialKey, "chunk 'MTHD' is shorter than its header"));
 }
 
 TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {

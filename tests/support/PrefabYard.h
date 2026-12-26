@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -23,6 +24,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -91,10 +93,13 @@ public:
     }
 
     // Starts the engine on the game folder and opens the yard.
-    [[nodiscard]] core::Result<void> Open(runtime::RuntimeConfig Config = MakeHeadlessConfig("plana-prefab-yard")) {
+    [[nodiscard]] core::Result<void> Open(
+        runtime::RuntimeConfig Config = MakeHeadlessConfig("plana-prefab-yard"),
+        gameplay::IGameModule* GameModule = nullptr
+    ) {
         Config.GameContentRootDirectory = GameRoot.Path.string();
         Run = std::make_unique<EngineRun>();
-        if (core::Result<void> Started = Run->Engine.Initialize(Config); !Started) {
+        if (core::Result<void> Started = Run->Engine.Initialize(Config, GameModule); !Started) {
             return Started;
         }
         Run->Engine.SetSimulationPaused(true);
@@ -145,6 +150,31 @@ public:
     void Play(u64 Frames = 3) {
         Run->Engine.SetSimulationPaused(false);
         Run->Engine.StepFrames(Frames);
+    }
+    [[nodiscard]] bool HasEdits() {
+        return !GetEngine().GetSceneEdits().IsEmpty();
+    }
+    [[nodiscard]] bool HasEntity(std::string_view Uuid) const {
+        return GetWorld().IsAlive(Find(Uuid));
+    }
+    core::Json Undo() {
+        return Do("edit_undo");
+    }
+    void PlayAndPause(u64 Frames) {
+        Play(Frames);
+        GetEngine().SetSimulationPaused(true);
+    }
+    void RewindTo(f64 TimeSec) {
+        const core::Result<core::Json> Started = GetEngine().RewindTo(TimeSec);
+        INFO(WhyFailed(Started));
+        REQUIRE(Started.has_value());
+        for (u32 Frame = 0; Frame < 200 && GetEngine().IsReplayActive(); ++Frame) {
+            REQUIRE(GetEngine().StepFrame());
+        }
+    }
+    void MoveAsAgent(std::string_view Uuid, f64 X) {
+        const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}};
+        REQUIRE(GetCommands().Invoke("entity_patch", Params, agent::EditSource::Agent("ai")));
     }
 
     [[nodiscard]] world::EntityId Find(std::string_view UuidText) const {
@@ -197,11 +227,5 @@ private:
     ScopedConsoleSilence ConsoleSilence;
     std::unique_ptr<EngineRun> Run;
 };
-
-// Why a step failed, for a test's message; empty when it did not.
-template <typename Value>
-[[nodiscard]] std::string WhyFailed(const core::Result<Value>& Outcome) {
-    return Outcome ? std::string() : Outcome.error().Message;
-}
 
 }  // namespace plana::test

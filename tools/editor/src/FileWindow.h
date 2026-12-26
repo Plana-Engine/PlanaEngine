@@ -27,6 +27,8 @@ class EditorShell;
 
 // Prefabs and particle effects open by themselves, each in one Editor window at a time across every Editor on this
 // computer.
+[[nodiscard]] bool IsOpenInAWindow(const runtime::Runtime& Engine, std::string_view FilePath);
+
 class FileWindows {
 public:
     explicit FileWindows(const EditorShell& InShell)

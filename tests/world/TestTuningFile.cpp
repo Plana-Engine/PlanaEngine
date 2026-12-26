@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/anim/SpringBoneSolver.h"
@@ -70,6 +71,18 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
         CHECK(Target.GetTuningRevision<SpringBoneTuningParams>() > Revision);
         CHECK(ReferenceRate() == Approx(60.0f));
+
+        const auto CheckFile = [Domain](plana::f64 RateHz) {
+            return plana::world::CheckTuningFileJson(
+                *Domain,
+                Json{{"schema_version", 1}, {"values", {{"reference_rate_hz", RateHz}}}}
+            );
+        };
+        CHECK(CheckFile(10.0));
+        CHECK(
+            plana::test::FailureMessage(CheckFile(60.0)) ==
+            "'reference_rate_hz' repeats its default; a tuning file holds only changed values"
+        );
 
         const plana::test::ScopedTemporaryDirectory Folder("tuning_files");
         plana::platform::VirtualFileSystem Vfs;

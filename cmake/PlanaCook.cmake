@@ -4,7 +4,9 @@
 # Adds the command that cooks SOURCE to KEY in COOKED_DIR and appends its stamp to OUT_STAMPS. Each source has a command of
 # its own, so Ninja cooks only what changed and several at once (the cooker locks the shared manifest).
 # STAMP_DIR lies in COOKED_DIR where people may delete that folder, so that deleting it cooks everything again.
-# DEPENDS lists the other files the cook reads, such as a model's buffers and textures.
+# The cooker writes which other files it read, such as a model's textures and a material's parents, beside the stamp.
+# DEPENDS lists only what it cannot know: files that a cook made by another command reads, or that would be read if they
+# existed.
 function(plana_cook_asset OUT_STAMPS)
     cmake_parse_arguments(PARSE_ARGV 1 _cook "" "SOURCE;KEY;COOKED_DIR;STAMP_DIR" "DEPENDS")
     string(REGEX REPLACE "[^A-Za-z0-9_.-]+" "_" _stamp_name "${_cook_KEY}")
@@ -24,14 +26,14 @@ function(plana_cook_asset OUT_STAMPS)
     endif()
     add_custom_command(
         OUTPUT "${_stamp}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_cook_COOKED_DIR}" "${_cook_STAMP_DIR}"
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_cook_SOURCE}"
             --output "${_cook_COOKED_DIR}"
             --prefix "${_cook_KEY}"
+            --stamp "${_stamp}"
             ${_compression}
-        COMMAND "${CMAKE_COMMAND}" -E touch "${_stamp}"
         DEPENDS "${PLANA_COOKER_STAMP}" "${_cook_SOURCE}" ${_cook_DEPENDS}
+        DEPFILE "${_stamp}.d"
         COMMENT "Cooking ${_cook_KEY}"
         VERBATIM
     )

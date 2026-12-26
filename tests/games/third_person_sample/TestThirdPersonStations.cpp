@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "TestGpu.h"
+#include "ThirdPersonMovementStations.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/physics/CharacterComponents.h"
@@ -96,6 +97,7 @@ TEST_CASE(
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
+    test::SpawnMovementStations(Session.Engine.GetWorld());
     Session.Step(10);
     constexpr f64 WalkToLedgeM = 3.5;
     world::World& World = Session.Engine.GetWorld();
@@ -130,6 +132,7 @@ TEST_CASE(
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
+    test::SpawnMovementStations(Session.Engine.GetWorld());
     Session.Step(10);
     const f64 LedgeX = LedgeXM(1);
     const f64 LedgeTopM = LedgeHeightsM[1];
@@ -167,6 +170,7 @@ TEST_CASE(
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
+    test::SpawnMovementStations(Session.Engine.GetWorld());
     Session.Step(10);
 
     Session.PlacePlayer(core::WorldPosition64{SteepSlopeXM, 0.05, SteepSlopeStartZM + 1.5}, 0.0f);
@@ -199,6 +203,7 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping movement station capture");
         return;
     }
+    test::SpawnMovementStations(Session.Engine.GetWorld());
     REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     Session.Step(10);
     const auto Capture = [&Session](const char* Name) {

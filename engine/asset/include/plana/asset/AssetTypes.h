@@ -1,10 +1,12 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
@@ -119,21 +121,24 @@ struct TextureAssetData {
     std::vector<TextureMipPayload> Mips;
 };
 
+// The texture of each slot; empty where the material has none.
+struct MaterialTexturePaths {
+    std::array<std::string, core::EnumValues<MaterialTextureSlot>.size()> BySlot;
+
+    [[nodiscard]] std::string& operator[](MaterialTextureSlot Slot) noexcept {
+        return BySlot[static_cast<usize>(Slot)];
+    }
+    [[nodiscard]] const std::string& operator[](MaterialTextureSlot Slot) const noexcept {
+        return BySlot[static_cast<usize>(Slot)];
+    }
+};
+
 struct MaterialAssetData {
     std::string LogicalPath;
     std::string SourceName;
     core::Uuid ContentHash{};
     MaterialBinaryDescription Description{};
-    std::string AlbedoTexturePath;
-    std::string NormalTexturePath;
-    std::string OrmTexturePath;
-    std::string EmissiveTexturePath;
-    std::string CustomTexturePath;
-    std::string RampTexturePath;
-    std::string FaceSdfTexturePath;
-    std::string MatCapTexturePath;
-    std::string DetailNormalTexturePath;
-    std::string ToonControlTexturePath;
+    MaterialTexturePaths TexturePaths;
     std::string CustomShaderPath;
 };
 

@@ -5,7 +5,6 @@
 #include "PlayerInputGameModule.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
-#include "ThirdPersonCourseState.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
@@ -148,15 +147,9 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
         });
     };
 
-    const auto WorldQuery = [&Call](const core::Json& Params) {
-        return Call("world_query", Params)["result"];
-    };
     const core::Json Game = Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Game.Contains("result"));
     CHECK(Game["result"]["active"] == "third_person_sample");
-    const core::Json Course = test::ReadCourseState(WorldQuery);
-    REQUIRE(Course["runners"].Size() >= 1u);
-    CHECK(Course["runners"][0]["finished"] == false);
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
@@ -184,7 +177,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
              })},
             {"observe",
              {
-                 {"query", {{"with_components", {"CourseRunner"}}}},
+                 {"query", {{"with_components", {"CharacterController"}}}},
                  {"input", true},
                  {"entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
                  {"engine_state", {"physics"}},

@@ -26,7 +26,12 @@ struct EditorEntityItem {
     world::EntityRef Target;
     std::string Name;
     std::string Text;
+    std::string TextStyle = "editor_body";
     std::string Style = "row";
+    // What a drag of the row carries: the entity's uuid.
+    std::string Dragged;
+    // False for a row that a search lists only because a match is under it.
+    bool Matches = true;
     std::string Indent = "0px";
     bool HasChildren = false;
     std::string Arrow = "editor.icon.closed";
