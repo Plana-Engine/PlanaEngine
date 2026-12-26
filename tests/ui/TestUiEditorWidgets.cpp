@@ -563,7 +563,7 @@ TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitt
     const auto Loads = [&](std::string_view Old, std::string_view New) {
         return Test.Ui.LoadScreen(ScreenPath, Edited(Old, New)).has_value();
     };
-    CHECK(Loads(R"("Tooltip": {},)", R"("Tooltip": {},)"));
+    CHECK(Loads(R"("Tooltip": {"delay_sec": 0},)", R"("Tooltip": {},)"));
     CHECK_FALSE(Loads(
         R"("Menu": {}, "ChildOf": {"parent": "bar"}}},
     {"name": "scene_popup")",

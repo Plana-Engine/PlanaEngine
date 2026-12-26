@@ -372,6 +372,7 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
     if (!Source.GetRequiredGameModule().empty()) {
         Prefab["required_game_module"] = Source.GetRequiredGameModule();
     }
+    SceneSerializer::DropDefaultFields(Source, Prefab);
     return Prefab;
 }
 

@@ -1042,8 +1042,7 @@ world::EntityId FollowPointer(
     if (Input.MenuPressed && !Held.IsValid()) {
         OpenRowMenu(World, Targets, Pointed, Input, Focus, Use);
     } else if (Input.PointerPressed) {
-        const world::EntityId Pressed = PressPointer(World, Targets, Pointed, Input, Focus, Use);
-        Held = Pointed.IsValid() ? Pressed : Held;
+        Held = PressPointer(World, Targets, Pointed, Input, Focus, Use);
     } else if (World.GetResource<UiPointer>().Moved) {
         // A pointer at rest leaves the menus to the keys.
         FollowPointerThroughMenus(World, Targets, Pointed);
