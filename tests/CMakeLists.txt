@@ -174,8 +174,8 @@ if(Python3_Interpreter_FOUND)
     if(TARGET plana_cooker)
         set_property(TEST plana_cook_rebuild_test APPEND PROPERTY ENVIRONMENT "PLANA_COOKER=$<TARGET_FILE:plana_cooker>")
     endif()
-    # Not in the sanitizer builds: it checks files, and those games start slowly.
-    if(PLANA_SANITIZER STREQUAL "")
+    # Linux only: it checks files, which are the same on Windows, and takes minutes there. The sanitizers slow it too.
+    if(NOT WIN32 AND PLANA_SANITIZER STREQUAL "")
         add_test(
             NAME plana_release_check
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/release/check_release.py"
