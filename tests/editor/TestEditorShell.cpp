@@ -22,6 +22,7 @@
 
 #include "FieldRows.h"
 #include "InputRows.h"
+#include "TestContentFiles.h"
 #include "TestDetailsRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
@@ -1611,6 +1612,7 @@ TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns i
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     // Engine prefabs are listed once the page's checkbox is ticked.
     Test.Click(ShellTestEditor::Center(Test.Node("content_engine")));
+    test::WaitForContentFiles(Test.Engine, Test.Session);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click(ShellTestEditor::Center(Test.Node("content_search")));
     Test.Engine.GetPlatform().InjectTextInput("character");
@@ -1637,6 +1639,7 @@ TEST_CASE("plana::editor a prefab dropped on a surface without a collider lands 
     Test.Session.BringContentBrowserToFront();
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click(ShellTestEditor::Center(Test.Node("content_engine")));
+    test::WaitForContentFiles(Test.Engine, Test.Session);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click(ShellTestEditor::Center(Test.Node("content_search")));
     Test.Engine.GetPlatform().InjectTextInput("character");

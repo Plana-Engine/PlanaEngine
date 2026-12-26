@@ -15,6 +15,7 @@
 
 #include "AiChatPanel.h"
 #include "FileWindow.h"
+#include "TestContentFiles.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -213,6 +214,7 @@ TEST_CASE("A double click on a prefab tile opens it in one window", "[editor][pr
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping prefab window test");
     }
     Test.Session.BringContentBrowserToFront();
+    test::WaitForContentFiles(Test.Engine, Test.Session);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     const ui::UiNodeRect Tile = Test.Node("tile");
     const core::Vec2 At = Tile.MinPixels + Tile.SizePixels * 0.5f;

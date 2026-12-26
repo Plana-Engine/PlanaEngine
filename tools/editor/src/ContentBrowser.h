@@ -122,6 +122,10 @@ public:
         return Thumbnails.CountReady();
     }
     [[nodiscard]] bool IsShowingContents() const noexcept;
+    // False from the start, and from a change of "Show engine content", until the files were looked up.
+    [[nodiscard]] bool HasListedFiles() const noexcept {
+        return ListedEngineContent == ShowEngineContent;
+    }
     // The file clicked last while nothing outside the page was clicked since; empty = none.
     [[nodiscard]] const std::string& GetPicked() const noexcept {
         return Picked;
@@ -161,6 +165,7 @@ private:
     // On the NowSec clock.
     f64 NextScanSec = 0.0;
     bool ShowEngineContent;
+    std::optional<bool> ListedEngineContent;
     bool ShowingContents = false;
     std::string StatusLine;
     FileWindows Windows{Shell};

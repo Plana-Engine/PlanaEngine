@@ -266,6 +266,7 @@ void ContentBrowserPanel::UpdateFiles(bool Shown) {
     if (ScanJob.IsValid()) {
         ScanJob = {};
         ShowFoundFiles();
+        ListedEngineContent = Scan->WithEngineContent;
     }
     const bool First = NextScanSec == 0.0;
     if ((Shown || First) && NowSec >= NextScanSec) {

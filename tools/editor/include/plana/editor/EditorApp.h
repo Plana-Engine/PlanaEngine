@@ -118,6 +118,7 @@ public:
     [[nodiscard]] usize CountShownPrefabThumbnails() const noexcept;
     void BringContentBrowserToFront() noexcept;
     [[nodiscard]] bool IsContentBrowserShown() const noexcept;
+    [[nodiscard]] bool HasListedContentFiles() const noexcept;
     [[nodiscard]] u64 GetSavedOperationsCount() const noexcept;
     [[nodiscard]] bool IsAiChatConnected() const noexcept;
 
