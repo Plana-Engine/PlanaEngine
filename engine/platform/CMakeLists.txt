@@ -4,6 +4,7 @@ add_library(plana_platform STATIC
     src/FileSystem.cpp
     src/FileUtility.cpp
     src/FileWatcher.cpp
+    src/FolderWatcher.cpp
     src/GamepadSeats.cpp
     src/HttpDownload.cpp
     src/InputActionMap.cpp
@@ -11,6 +12,7 @@ add_library(plana_platform STATIC
     src/InputPrompt.cpp
     src/PakFile.cpp
     src/Platform.cpp
+    src/BuildInfo.cpp
     src/ChildProcess.cpp
     src/CrashHandler.cpp
     src/Process.cpp
@@ -45,3 +47,5 @@ if(WIN32)
             wtsapi32
     )
 endif()
+
+target_compile_definitions(plana_platform PRIVATE "PLANA_BUILD_CONFIG=\"$<CONFIG>\"")

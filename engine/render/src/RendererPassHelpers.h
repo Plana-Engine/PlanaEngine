@@ -116,7 +116,7 @@ struct ExplicitDraw {
 };
 
 inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Instance) {
-    Command.DrawIndexed(Instance.IndexCount, 1, Instance.FirstIndex, Instance.BaseVertex, 0);
+    Command.DrawIndexed(Instance.IndexCount, Instance.CopyCount, Instance.FirstIndex, Instance.BaseVertex, 0);
 }
 
 [[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {
@@ -140,7 +140,10 @@ struct CustomSurfacePipelineSet {
     CustomSurfacePassPipelines Transparent;
     CustomSurfacePassPipelines NormalRoughness;
     CustomSurfacePassPipelines GlassNormalRoughness;
-    bool Failed = false;
+    // What they were made of: the SPIR-V in the order of CustomSurfaceEntryPoints.
+    std::vector<u64> CodeHashes;
+    rhi::ShaderHandle VertexShader{};
+    std::string Failures;
 };
 
 [[nodiscard]] inline bool IsSphereInCpuFrustum(

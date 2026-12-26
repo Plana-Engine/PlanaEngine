@@ -306,7 +306,14 @@ TEST_CASE(
             Warned = true;
         }
     });
-    std::filesystem::remove(Session.Game.Path / "materials" / "paint.tga");
+    const std::filesystem::path Materials = Session.Game.Path / "materials";
+    SECTION("the file alone") {
+        std::filesystem::remove(Materials / "paint.tga");
+    }
+    SECTION("with its folder, moved elsewhere") {
+        const test::ScopedTemporaryDirectory Elsewhere("plana-recook-elsewhere");
+        std::filesystem::rename(Materials, Elsewhere.Path / "materials");
+    }
     CHECK(Session.StepUntil([&Warned] {
         return Warned.load();
     }));

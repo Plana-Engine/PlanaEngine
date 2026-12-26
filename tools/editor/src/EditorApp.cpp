@@ -453,6 +453,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.AiAgents,
         Config.GameLibrary,
         Config.CrashedProcess,
+        Config.StoppedRestartedProcess,
         Impl->Editor.Shell
     );
     // After the chat, which goes on in the scene the Editor restarted in.

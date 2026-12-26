@@ -42,6 +42,26 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
 // everything else too dark and too colourful.
 static const float RoughSpecularShare = 0.45;
 
+// The mean colour of the materials that a layered material mixes at Uv: a hit is seen from too far for their detail.
+float3 MixedLayerColor(GpuSceneGlobals Globals, GpuMaterialData Material, float2 Uv) {
+    static const float SmallestMip = 16.0;
+    float4 Weights =
+        BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].SampleLevel(Uv, 0.0);
+    float3 Color = float3(0.0, 0.0, 0.0);
+    float Total = 1e-4;
+    for (uint Layer = 0u; Layer < 4u; ++Layer) {
+        if (Weights[Layer] <= 0.0 || Material.LayerMaterials[Layer] == InvalidBindlessIndex) {
+            continue;
+        }
+        const GpuMaterialData Mixed =
+            MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Material.LayerMaterials[Layer]];
+        Color += Weights[Layer] * Mixed.BaseColorFactor.rgb *
+                 BindlessTextures[NonUniformResourceIndex(Mixed.AlbedoBindlessIndex)].SampleLevel(Uv, SmallestMip).rgb;
+        Total += Weights[Layer];
+    }
+    return Color / Total;
+}
+
 // LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance, float TextureLod,
                 uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare,
@@ -83,6 +103,9 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
                            .SampleLevel(Uv, TextureLod)
                            .rgb *
                        Material.BaseColorFactor.rgb * HitTint(Globals, Instance, Corners).rgb;
+    if (Material.LayerMaterials[0] != InvalidBindlessIndex) {
+        BaseColor = MixedLayerColor(Globals, Material, Uv);
+    }
     float3 Emissive = BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
                           .SampleLevel(Uv, TextureLod)
                           .rgb *

@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <csignal>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -198,6 +199,26 @@ std::string WideToUtf8(std::wstring_view Text) {
     return Out;
 }
 
+std::string SystemTextToUtf8(std::string_view Text) {
+    const auto Length = static_cast<i32>(Text.size());
+    if (Text.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), Length, nullptr, 0) > 0) {
+        return std::string(Text);
+    }
+    // The engine's own code page (CP_ACP) is UTF-8, by its manifest.
+    DWORD SystemCodePage = CP_ACP;
+    GetLocaleInfoEx(
+        LOCALE_NAME_SYSTEM_DEFAULT,
+        LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+        reinterpret_cast<LPWSTR>(&SystemCodePage),
+        sizeof(SystemCodePage) / sizeof(wchar_t)
+    );
+    std::wstring Wide(Text.size(), L'\0');
+    Wide.resize(
+        static_cast<std::size_t>(MultiByteToWideChar(SystemCodePage, 0, Text.data(), Length, Wide.data(), Length))
+    );
+    return WideToUtf8(Wide);
+}
+
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(GetCurrentProcessId());
 }
@@ -210,6 +231,15 @@ bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::millisecon
     const DWORD Waited = WaitForSingleObject(Process, static_cast<DWORD>(Timeout.count()));
     CloseHandle(Process);
     return Waited == WAIT_OBJECT_0;
+}
+
+bool StopProcess(std::uint32_t ProcessIdentifier) {
+    HANDLE Process = OpenProcess(PROCESS_TERMINATE, FALSE, ProcessIdentifier);
+    if (Process != nullptr) {
+        TerminateProcess(Process, 1);
+        CloseHandle(Process);
+    }
+    return WaitForProcessExit(ProcessIdentifier, std::chrono::seconds(10));
 }
 
 std::string GetCurrentExecutablePath() {
@@ -271,6 +301,10 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutPr
 
 #else
 
+std::string SystemTextToUtf8(std::string_view Text) {
+    return std::string(Text);
+}
+
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(getpid());
 }
@@ -297,6 +331,11 @@ bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::millisecon
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     return true;
+}
+
+bool StopProcess(std::uint32_t ProcessIdentifier) {
+    kill(static_cast<pid_t>(ProcessIdentifier), SIGKILL);
+    return WaitForProcessExit(ProcessIdentifier, std::chrono::seconds(10));
 }
 
 std::string GetCurrentExecutablePath() {

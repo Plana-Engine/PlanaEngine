@@ -9,8 +9,8 @@
 #include <string_view>
 
 #include "plana/core/JobSystem.h"
-#include "plana/core/Timer.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FolderWatcher.h"
 #include "plana/runtime/AssetCooking.h"
 
 namespace plana::runtime {
@@ -25,7 +25,7 @@ public:
     // Files changed since the last run count as changed; without a last run the build cooked them as they are.
     // ContentRoot is what names the folder in keys, engine:// or game://.
     AssetRecooker(
-        std::filesystem::path InContentDirectory,
+        const std::filesystem::path& InContentDirectory,
         std::string_view InContentRoot,
         IsCookedFunction InIsCooked,
         core::JobSystem& InJobs
@@ -36,7 +36,7 @@ public:
         core::Result<void> Cooked;
     };
 
-    // Looks for changes from time to time and cooks one file at a time. Set when a cook just ended.
+    // Cooks one file at a time. Set when a cook just ended.
     [[nodiscard]] std::optional<Outcome> Update();
 
     // Cooks the files again whose last cook failed: what was wrong may be outside them.
@@ -55,10 +55,10 @@ private:
     std::string ContentRoot;
     IsCookedFunction IsCooked;
     core::JobSystem& Jobs;
+    platform::FolderWatcher Folder;
     // The scan job alone touches this until ScanJob is complete.
     std::shared_ptr<SourceScan> Scan;
     core::JobHandle ScanJob;
-    core::Timer ScanTimer;
     std::set<std::string> Waiting;
     std::string CookingSource;
     // The next run cooks them again.

@@ -188,7 +188,7 @@ std::vector<SurfaceHit> ListDrawnSurfaces(runtime::Runtime& Engine, const WorldR
         ) {
             if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get()); Mesh != nullptr) {
                 const auto Bones = Object.HasSkinning
-                    ? Scene.GetBoneMatrices().subspan(Object.BonePaletteOffset, Object.BoneCount)
+                    ? std::span(Scene.Poses.To->Matrices).subspan(Object.BonePaletteOffset, Object.BoneCount)
                     : std::span<const core::Mat4>{};
                 Distance = FindMeshHit(Local, *Mesh, Bones, Assets, Object.MaterialOverridePath.GetText());
             }

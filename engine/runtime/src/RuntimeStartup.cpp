@@ -17,6 +17,7 @@
 #include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/JobPools.h"
 #include "plana/runtime/Runtime.h"
@@ -135,6 +136,13 @@ core::Result<void> Runtime::Impl::StartFileServices(StartedServices& Started) {
     Vfs.Initialize(VfsConfig);
     Started.VfsUp = true;
     Watcher.Clear();
+    if (Config.EnableHotReload) {
+        for (const std::string_view AnyFile : {"engine://any", "game://any"}) {
+            if (const std::string Path = Vfs.ResolveMountedWritePath(AnyFile); !Path.empty()) {
+                Watcher.WatchFolder(platform::Utf8ToPath(Path).parent_path());
+            }
+        }
+    }
     Particles.GetEffects().Clear();
     Particles.GetEffects().SetFileSystem(&Vfs);
     Sounds.GetCues().Clear();

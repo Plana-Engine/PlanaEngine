@@ -311,6 +311,7 @@ struct TrackedBodyRecord {
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
     std::vector<asset::MeshLease> ShapeMeshes;
+    asset::TerrainLease ShapeTerrain{};
     ColliderComponent LastCollider{};
     AppliedBodySettings LastSettings{};
     core::WorldPosition64 LastPosition{};

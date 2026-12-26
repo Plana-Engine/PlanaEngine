@@ -22,6 +22,9 @@ struct ProcessLaunchRequest {
 [[nodiscard]] std::string QuoteWindowsCommandLineArgument(std::string_view Argument);
 [[nodiscard]] std::string BuildWindowsCommandLine(const ProcessLaunchRequest& Request);
 
+// Many Windows programs write in the code page of the system. Text that is UTF-8 already stays as it is.
+[[nodiscard]] std::string SystemTextToUtf8(std::string_view Text);
+
 [[nodiscard]] std::uint32_t GetCurrentProcessIdentifier() noexcept;
 [[nodiscard]] std::string GetCurrentExecutablePath();
 [[nodiscard]] std::vector<std::string> GetCurrentProcessArguments();
@@ -32,6 +35,9 @@ struct ProcessLaunchRequest {
 
 // False when the process still runs after Timeout.
 [[nodiscard]] bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::milliseconds Timeout);
+
+// Whether the process is gone.
+[[nodiscard]] bool StopProcess(std::uint32_t ProcessIdentifier);
 
 [[nodiscard]] core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutProcess = nullptr);
 

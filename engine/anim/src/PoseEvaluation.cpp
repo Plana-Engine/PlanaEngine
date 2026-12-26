@@ -339,7 +339,7 @@ void MakeMatricesCurrent(EvaluationWorkItem& Item) {
         *Item.Skeleton,
         Item.MeshRun->LocalPoses,
         Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices
+        Item.MeshRun->SkinningMatrices.Edit()
     );
     Item.MatricesCurrent = true;
 }
@@ -375,7 +375,7 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
                 },
                 Item.MeshRun->LocalPoses,
                 Item.MeshRun->ModelSpaceMatrices,
-                Item.MeshRun->SkinningMatrices,
+                Item.MeshRun->SkinningMatrices.Edit(),
                 State.SpringRig,
                 Item.SpringRun->Simulation
             );
@@ -515,7 +515,12 @@ void RunPoseStage(EvaluationWorkItem& Item) {
     if (Item.Animator == nullptr || Shown.LocalPoses.size() != Skeleton.Joints.size()) {
         InitializeBindPose(Skeleton, Shown.LocalPoses);
     }
-    ComputeModelAndSkinningMatrices(Skeleton, Shown.LocalPoses, Shown.ModelSpaceMatrices, Shown.SkinningMatrices);
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        Shown.LocalPoses,
+        Shown.ModelSpaceMatrices,
+        Shown.SkinningMatrices.Edit()
+    );
     Item.MatricesCurrent = true;
 }
 
@@ -525,7 +530,7 @@ void RunAdjustStage(EvaluationWorkItem& Item) {
     }
     ApplyLocomotionAdjustments(Item);
     ApplyLookAtAndHandIk(Item);
-    ComputeSkinningMatrices(*Item.Skeleton, Item.MeshRun->ModelSpaceMatrices, Item.MeshRun->SkinningMatrices);
+    ComputeSkinningMatrices(*Item.Skeleton, Item.MeshRun->ModelSpaceMatrices, Item.MeshRun->SkinningMatrices.Edit());
     Item.MatricesCurrent = true;
 }
 
@@ -561,7 +566,12 @@ void ReplaceBrokenPose(EvaluationWorkItem& Item) {
         ResetSpringBoneSimulation(Item.SpringRun->Simulation);
     }
     InitializeBindPose(Skeleton, Shown.LocalPoses);
-    ComputeModelAndSkinningMatrices(Skeleton, Shown.LocalPoses, Shown.ModelSpaceMatrices, Shown.SkinningMatrices);
+    ComputeModelAndSkinningMatrices(
+        Skeleton,
+        Shown.LocalPoses,
+        Shown.ModelSpaceMatrices,
+        Shown.SkinningMatrices.Edit()
+    );
 }
 
 }  // namespace

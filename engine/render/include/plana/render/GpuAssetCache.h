@@ -105,6 +105,9 @@ public:
         bool WaitIfLoading
     );
 
+    // Where the copies start in the mesh copy buffer; uploads them on their first use. Empty when they do not fit.
+    [[nodiscard]] std::optional<u32> ResolveMeshCopies(const std::shared_ptr<const RenderMeshCopies>& Copies);
+
     void SyncMaterialBuffer();
 
     void MarkAllUnused();
@@ -116,6 +119,7 @@ public:
     [[nodiscard]] GraphBuffer& GetSkinVertexBuffer() noexcept;
     [[nodiscard]] GraphBuffer& GetMorphDeltaBuffer() noexcept;
     [[nodiscard]] GraphBuffer& GetMaterialBuffer() noexcept;
+    [[nodiscard]] GraphBuffer& GetMeshCopyBuffer() noexcept;
     // Reserves room in the vertex buffer for this frame's deformed vertices and returns its first vertex. The room is
     // shared by all callers and moves when it grows. Empty when the vertex buffer cannot grow.
     [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);

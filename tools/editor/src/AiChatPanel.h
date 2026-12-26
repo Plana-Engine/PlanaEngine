@@ -145,6 +145,7 @@ public:
         std::shared_ptr<agent::AiAgentInstaller> AiAgents,
         runtime::GameLibrary* GameLibrary,
         std::optional<u32> CrashedProcess,
+        bool StoppedRestartedProcess,
         EditorShell& InShell
     );
     ~AiChatPanel();
@@ -159,8 +160,8 @@ public:
     void RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info);
     // This run took over where the one before the restart was, with its unsaved edits.
     [[nodiscard]] bool WentOnAfterRestart() const noexcept {
-        return PendingRestartResult.has_value() && !PendingRestartResult->FastRestartPath.empty() &&
-            PendingRestartResult->RestoreError.empty();
+        return PendingRestart.has_value() && !PendingRestart->FastRestartPath.empty() &&
+            PendingRestart->RestoreError.empty();
     }
     // New game code is built and waits for SwapGameCode, which the Editor calls between frames.
     [[nodiscard]] bool IsSwapReady() const noexcept {
@@ -247,6 +248,7 @@ private:
     [[nodiscard]] EditorChatItem MakeRow(const ChatRow& Source) const;
     [[nodiscard]] EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Toggled) const;
     void UpdateRows(EditorChatResource& State);
+    void RequestRebuild(agent::RebuildRestartOptions Options, std::string_view Note);
     // The AI's new code is waiting for its reply to end, being built or about to be taken over.
     [[nodiscard]] bool IsRebuildPending() const noexcept {
         return RestartRequested.has_value() || Rebuilding.has_value() || SwapBuild.has_value();
@@ -256,9 +258,9 @@ private:
     [[nodiscard]] bool StartRebuild();
     void FinishRebuild(agent::AiChatRebuildResult Build);
     // The chat says why when no restart could start, and the engine keeps running.
-    void RestartEngine(agent::RebuildRestartOptions Options);
-    void LoadRestartedGame(agent::AiChatRestartInfo& Info);
-    void SendRestartResult(const AiChatContextInfo& Info);
+    void RestartEngine(agent::RebuildRestartOptions Options, f64 BuildSec);
+    void LoadRestartedGame(agent::AiChatRestart& Restart);
+    void SendRestart(const AiChatContextInfo& Info);
     void SendEngineNotice(const AiChatContextInfo& Info);
     void SendReloadNotice(const AiChatContextInfo& Info);
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);
@@ -304,7 +306,7 @@ private:
     std::optional<agent::AiChatRebuildResult> SwapBuild;
     std::string EngineNotice;
     agent::AiChatReloadNotice ReloadNotice;
-    std::optional<agent::AiChatRestartInfo> PendingRestartResult;
+    std::optional<agent::AiChatRestart> PendingRestart;
     // Entry indexes whose details were opened (of an unanswered question: closed), and finished turns whose steps are.
     std::set<std::size_t> OpenDetails;
     std::set<std::size_t> OpenTurns;
