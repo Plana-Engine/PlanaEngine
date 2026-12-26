@@ -8,8 +8,9 @@ constexpr f32 WeatherFroxelRangeM = 160.0f;
 constexpr f32 WeatherCeilingM = 400.0f;
 constexpr core::Vec3 FogDropAlbedo{0.98f, 0.98f, 0.98f};
 constexpr core::Vec3 BlownSandAlbedo{0.86f, 0.66f, 0.42f};
-constexpr f32 FogUnevenness = 0.35f;
-constexpr f32 BlownSandUnevenness = 0.85f;
+constexpr f32 CalmUnevenness = 0.35f;
+constexpr f32 GustyUnevenness = 0.9f;
+constexpr f32 GustyWindMps = 9.0f;
 
 }  // namespace
 
@@ -121,11 +122,12 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f
     };
     if (WeatherDensityPerM > 0.0f) {
+        const f32 Gustiness = std::min(glm::length(Air.WindVelocityMps) / GustyWindMps, 1.0f);
         const f32 DustShare = Air.DustDensityPerM / WeatherDensityPerM;
         VolumetricFog.CpuFogParams.WeatherAlbedoAndDensity =
             core::Vec4{glm::mix(FogDropAlbedo, BlownSandAlbedo, DustShare), WeatherDensityPerM};
         VolumetricFog.CpuFogParams.WeatherTravelM =
-            core::Vec4{Air.AirTravelM, glm::mix(FogUnevenness, BlownSandUnevenness, DustShare)};
+            core::Vec4{Air.AirTravelM, glm::mix(CalmUnevenness, GustyUnevenness, Gustiness)};
         VolumetricFog.CpuFogParams.WeatherCeilingM = WeatherCeilingM;
     } else {
         VolumetricFog.CpuFogParams.WeatherAlbedoAndDensity = core::Vec4{0.0f};

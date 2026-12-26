@@ -34,6 +34,43 @@ ClosedClouds EvaluateClosedClouds(GpuSceneGlobals Globals) {
     return Clouds;
 }
 
+float CloudNoise(float2 Place) {
+    const float2 Cell = floor(Place);
+    const float2 F = Place - Cell;
+    const float2 S = F * F * (3.0 - 2.0 * F);
+    float Corners[4];
+    [unroll]
+    for (uint Index = 0u; Index < 4u; ++Index) {
+        const float2 Corner = Cell + float2(float(Index & 1u), float(Index >> 1u));
+        const float3 Mixed = frac(Corner.xyx * float3(0.1031, 0.1030, 0.0973));
+        const float3 Folded = Mixed + dot(Mixed, Mixed.yzx + 33.33);
+        Corners[Index] = frac((Folded.x + Folded.y) * Folded.z);
+    }
+    return lerp(lerp(Corners[0], Corners[1], S.x), lerp(Corners[2], Corners[3], S.x), S.y);
+}
+
+// How bright the underside of closed clouds is toward Direction, about 1 on average.
+float CloudRelief(GpuSceneGlobals Globals, float3 Direction) {
+    const float Closed = smoothstep(0.75, 1.0, Globals.CloudSunlightAndCover.w);
+    const float Seen = Closed * smoothstep(0.0, 0.18, Direction.y);
+    if (Seen <= 0.0) {
+        return 1.0;
+    }
+    const float Drift = Globals.PatternOriginAndTime.w * 0.01;
+    const float2 Place = Direction.xz / (Direction.y + 0.12) * 1.1 + float2(Drift, 0.4 * Drift);
+    const float2 Bent = Place + 0.9 * float2(CloudNoise(Place * 0.8 + 7.0), CloudNoise(Place * 0.8 + 31.0));
+    float Height = 0.0;
+    float Share = 0.52;
+    float2 Octave = Bent;
+    [unroll]
+    for (uint Index = 0u; Index < 5u; ++Index) {
+        Height += CloudNoise(Octave) * Share;
+        Octave = float2(0.8 * Octave.x - 0.6 * Octave.y, 0.6 * Octave.x + 0.8 * Octave.y) * 2.07 + 11.0;
+        Share *= 0.5;
+    }
+    return lerp(1.0, lerp(0.68, 1.34, smoothstep(0.28, 0.76, Height)), Seen);
+}
+
 // A closed sky glows where it meets the land, as light comes in below the edge of the clouds. Below the horizon the
 // picture of the sky stays, in the light that is left.
 float3 DimByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
@@ -71,7 +108,9 @@ float3 SampleSkyIrradiance(GpuSceneGlobals Globals, float3 N) {
 }
 
 float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod) {
-    return DimByClouds(Globals,
+    const float Relief = lerp(CloudRelief(Globals, Direction), 1.0, saturate(0.5 * Lod));
+    return Relief *
+           DimByClouds(Globals,
                        BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)]
                                .SampleLevel(Direction, Lod)
                                .rgb *

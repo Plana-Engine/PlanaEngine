@@ -119,7 +119,7 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
             const float Hollow = GroundNoise(WrappedXzM, 4.0, 1u) * 0.7 + GroundNoise(WrappedXzM, 1.0, 2u) * 0.24 +
                                  GroundNoise(WrappedXzM, 0.25, 3u) * 0.06;
             const float Shore = lerp(0.85, 0.57, Globals.PuddleFill);
-            Out.Wetness = lerp(Out.Wetness, 1.0, smoothstep(Shore - 0.05, Shore, Hollow));
+            Out.Wetness = lerp(Out.Wetness, 1.0, smoothstep(Shore - 0.13, Shore, Hollow));
             if (Globals.RainMmPerHour > 0.0 && Hollow > Shore - 0.02) {
                 const float Visible = saturate(1.5 - PixelM / 0.012);
                 const float2 Slope =
@@ -133,7 +133,8 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
         const float Upward = smoothstep(0.35, 0.8, lerp(GeomN.y, N.y, 0.35));
         const float Bare = GroundNoise(WrappedXzM, 2.0, 4u) * 0.5 + GroundNoise(WrappedXzM, 0.25, 5u) * 0.35 +
                            GroundNoise(WrappedXzM, 0.03125, 6u) * 0.15;
-        Out.Snow = smoothstep(0.0, 0.18, Globals.SnowCover * Upward * 1.25 - Bare) * smoothstep(0.35, 0.65, Open);
+        Out.Snow = smoothstep(0.0, 0.18, Globals.SnowCover * Upward * 1.25 - Bare) *
+                   smoothstep(0.3, 0.7, Open + 0.6 * (0.5 - Bare));
         if (Out.Snow > 0.0) {
             Out.SnowNormal = SnowReliefNormal(WrappedXzM, GeomN, PixelM);
         }

@@ -1008,6 +1008,7 @@ static const u32 PrecipitationRain = 0u;
 static const u32 PrecipitationSnow = 1u;
 static const u32 PrecipitationSplash = 2u;
 static const u32 PrecipitationLightning = 3u;
+static const u32 PrecipitationSand = 4u;
 
 struct PrecipitationPushConstants {
     Vec4 TravelAndBoxM = {0.0f, 0.0f, 0.0f, 16.0f};

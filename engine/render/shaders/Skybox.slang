@@ -79,6 +79,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
 
     SkyboxFragmentOutput Out;
     Out.Color = float4(DimByClouds(Globals, SkyColor * Globals.SunColorAndIblIntensity.w, RayDirection), 1.0);
+    Out.Color.rgb *= CloudRelief(Globals, RayDirection);
     if (Push.ShowsSunDisc != 0u && Globals.SkyTableBindless != 0xFFFFFFFFu) {
         Out.Color.rgb += SunDisc(Globals, RayDirection) * (1.0 - Globals.CloudSunlightAndCover.w);
     }

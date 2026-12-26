@@ -227,7 +227,9 @@ DropVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     DropVertexOutput Out;
     Out.Position = mul(Globals.CameraRelativeViewProj, float4(Position, 1.0));
     Out.Corner = Corner;
-    Out.RadianceAndOpacity = float4(LightAtPoint(Globals, Center), Push.Opacity * Coverage * Fade);
+    static const float3 SandAlbedo = float3(0.86, 0.66, 0.42);
+    const float3 Albedo = Push.Shape == PrecipitationSand ? SandAlbedo : float3(1.0, 1.0, 1.0);
+    Out.RadianceAndOpacity = float4(LightAtPoint(Globals, Center) * Albedo, Push.Opacity * Coverage * Fade);
     Out.ViewDepth = ViewDepth;
     Out.SeedAndAge = float4(More, 0.0);
     return Out;

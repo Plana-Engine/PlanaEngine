@@ -45,7 +45,7 @@ constexpr std::array<DropLayer, 2> DropLayers{{
      .MostDrops = 16000,
      .NearestRainM = 0.3f,
      .NearestSnowM = 1.2f},
-    {.PassName = "PrecipitationFarPass", .BoxM = 64.0f, .MostDrops = 32000, .NearestRainM = 7.0f, .NearestSnowM = 7.0f},
+    {.PassName = "PrecipitationFarPass", .BoxM = 64.0f, .MostDrops = 48000, .NearestRainM = 7.0f, .NearestSnowM = 7.0f},
 }};
 // As Precipitation.slang draws them: the bolt itself and its branches.
 constexpr u32 LightningSegments = 64 + (5 * 16);
@@ -53,11 +53,10 @@ constexpr f32 SplashBoxM = 24.0f;
 constexpr u32 MostSplashes = 5000;
 constexpr f32 MostRainMmPerHour = 40.0f;
 constexpr f32 MostSnowMmPerHour = 8.0f;
+constexpr f32 MostDustPerM = 0.07f;
 
-[[nodiscard]] u32 DropCountFor(u32 MostDrops, f32 AmountMmPerHour, f32 MostMmPerHour) {
-    return static_cast<u32>(
-        static_cast<f32>(MostDrops) * std::sqrt(std::clamp(AmountMmPerHour / MostMmPerHour, 0.0f, 1.0f))
-    );
+[[nodiscard]] u32 DropCountFor(u32 MostDrops, f32 Amount, f32 MostAmount) {
+    return static_cast<u32>(static_cast<f32>(MostDrops) * std::sqrt(std::clamp(Amount / MostAmount, 0.0f, 1.0f)));
 }
 
 }  // namespace
@@ -219,6 +218,19 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
                 .NearestM = Layer.NearestSnowM,
             },
             DropCountFor(Layer.MostDrops, Falling.SnowMmPerHour, MostSnowMmPerHour)
+        );
+        AddPrecipitationPass(
+            F,
+            Layer.PassName,
+            PrecipitationPushConstants{
+                .TravelAndBoxM = core::Vec4{Falling.AirTravelM, Layer.BoxM},
+                .VelocityAndStreakSec = core::Vec4{Falling.WindVelocityMps, 1.0f / 60.0f},
+                .Shape = PrecipitationSand,
+                .RadiusM = 0.0016f,
+                .Opacity = 0.7f,
+                .NearestM = Layer.NearestSnowM,
+            },
+            DropCountFor(Layer.MostDrops, Falling.DustDensityPerM, MostDustPerM)
         );
     }
 }
