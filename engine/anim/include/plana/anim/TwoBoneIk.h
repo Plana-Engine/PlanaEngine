@@ -15,6 +15,12 @@ void ComputeModelMatrices(
     std::vector<core::Mat4>& OutModelMatrices
 );
 
+void ComputeSkinningMatrices(
+    const asset::SkeletonAssetData& Skeleton,
+    std::span<const core::Mat4> ModelMatrices,
+    std::vector<core::Mat4>& OutSkinningMatrices
+);
+
 void ComputeModelAndSkinningMatrices(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const JointLocalTransform> LocalPoses,
@@ -26,7 +32,6 @@ void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
     const TwoBoneIkTarget& Target
 );
 
@@ -34,7 +39,6 @@ void SolveLookAtIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
     const LookAtIkTarget& Target
 );
 

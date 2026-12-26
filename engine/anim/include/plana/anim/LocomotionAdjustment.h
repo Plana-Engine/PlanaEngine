@@ -7,25 +7,23 @@
 #include "plana/asset/AssetTypes.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
-#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 
 namespace plana::anim {
 
-struct FootLockComponent {
-    bool Enabled = true;
+struct FootLockParams {
     f32 BallContactHeightM = 0.05f;
     f32 ContactHeightM = 0.13f;
     f32 ContactSpeedMps = 0.9f;
     f32 UnlockDistanceM = 0.16f;
     f32 ReleaseHalfLifeSec = 0.06f;
     f32 SwingClearanceM = 0.06f;
-    f32 SettleStepDistanceM = 0.05f;
+    f32 SettleStepDistanceM = 0.12f;
 
     f32 LockedSpeedRatio = 1.5f;
     f32 ClipContactReachRatio = 2.5f;
 
-    f32 FullSwingSpeedRatio = 3.0f;
+    f32 FullSwingSpeedRatio = 1.4f;
     f32 LiftHalfLifeSec = 0.025f;
     f32 OutOfFloorHalfLifeSec = 0.008f;
     f32 LiftLookaheadSec = 0.05f;
@@ -43,14 +41,11 @@ struct FootLockComponent {
     f32 PinStopHalfLifeSec = 0.025f;
 
     f32 MinStanceSec = 0.1f;
-    f32 JumpHoldSec = 0.1f;
-    f32 JumpHoldReachM = 0.08f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+    f32 PoseJumpHoldSec = 0.1f;
+    f32 PoseJumpHoldReachM = 0.08f;
 };
 
-struct LocomotionLeanComponent {
-    bool Enabled = true;
+struct LocomotionLeanParams {
     f32 LeanDegPerMps2 = 1.6f;
     core::Degrees MaxLeanDeg{9.0f};
     f32 LeanHalfLifeSec = 0.12f;
@@ -59,52 +54,41 @@ struct LocomotionLeanComponent {
     core::Degrees MaxUphillDeg{40.0f};
     f32 UphillFullSpeedMps = 1.0f;
     f32 SpineFraction = 0.6f;
-    f32 BodyFraction = 0.0f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+    f32 BodyFraction = 0.5f;
 };
 
-struct StrideWarpingComponent {
-    bool Enabled = true;
+struct StrideWarpingParams {
     f32 MinStrideRatio = 0.7f;
     f32 MaxStrideRatio = 1.5f;
     f32 MinSpeedMps = 0.3f;
     f32 HalfLifeSec = 0.06f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct LandingAbsorptionComponent {
-    bool Enabled = true;
+struct LandingAbsorptionParams {
     f32 FallSpeedFraction = 1.0f;
     f32 RunningSpeedMps = 4.0f;
-    f32 RunningScale = 0.5f;
+    f32 RunningScale = 0.7f;
     f32 HardLandingSpeedMps = 9.0f;
     f32 MaxDropM = 0.32f;
-    f32 RecoverHalfLifeSec = 0.13f;
+    f32 RecoverHalfLifeSec = 0.09f;
     core::Degrees SpineBendDegPerM{70.0f};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct CrouchPoseComponent {
-    bool Enabled = true;
+struct CrouchPoseParams {
     f32 HipsDropM = 0.24f;
     f32 HipsBackM = 0.08f;
     core::Degrees SpineBendDeg{32.0f};
     f32 HeadUpFraction = 0.75f;
     f32 ArmHangRatio = 1.3f;
     f32 HalfLifeSec = 0.07f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct FootLockFootState {
     bool Locked = false;
     f32 LockedSec = 0.0f;
     u32 LockPoseJumpCount = 0;
-    f32 JumpHoldSec = 0.0f;
-    f32 JumpHoldReachM = 0.0f;
+    f32 PoseJumpHoldSec = 0.0f;
+    f32 PoseJumpHoldReachM = 0.0f;
     bool HasPrevious = false;
     core::WorldPosition64 LockWorld{0.0, 0.0, 0.0};
     f64 LockFloorWorldY = 0.0;
@@ -128,10 +112,10 @@ struct FootLockFootState {
 struct LocomotionAdjustmentState {
     FootLockFootState LeftFoot;
     FootLockFootState RightFoot;
-    bool HasPreviousEntity = false;
-    core::WorldPosition64 PreviousEntityWorld{0.0, 0.0, 0.0};
-    bool HasPreviousVelocity = false;
-    core::Vec3 PreviousVelocityMps{0.0f, 0.0f, 0.0f};
+    bool HasLastEntity = false;
+    core::WorldPosition64 LastEntityWorld{0.0, 0.0, 0.0};
+    bool HasLastVelocity = false;
+    core::Vec3 LastVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec2 LeanRad{0.0f, 0.0f};
     core::Vec2 LeanVelocityPerSec{0.0f, 0.0f};
     core::Vec3 ClimbVelocityMps{0.0f, 0.0f, 0.0f};
@@ -152,6 +136,7 @@ struct LocomotionAdjustmentState {
     f32 CrouchVelocityPerSec = 0.0f;
     f32 PinnedHipsDropM = 0.0f;
     f32 PinnedHipsDropVelocityMps = 0.0f;
+    f32 PinnedHipsGoalM = 0.0f;
 };
 
 struct LocomotionPoseOutput {
@@ -160,7 +145,7 @@ struct LocomotionPoseOutput {
     bool UsesClipContacts = false;
     std::array<bool, 2> ClipContacts{false, false};
     u32 PoseJumpCount = 0;
-    bool CapturedTurnLean = false;
+    bool PlaysRecordedGait = false;
 };
 
 struct LocomotionJointIndices {
@@ -193,6 +178,7 @@ struct LocomotionFrameInfo {
     std::array<bool, 2> ClipContacts{false, false};
     std::array<f32, 2> FootFloorM{0.0f, 0.0f};
     u32 PoseJumpCount = 0;
+    bool PlaysRecordedGait = false;
 };
 
 void TrackLocomotionVelocity(
@@ -205,7 +191,7 @@ void TrackLocomotionVelocity(
 void ApplyLocomotionLean(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const LocomotionLeanComponent& Settings,
+    const LocomotionLeanParams& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
     const core::Vec3& AccelerationMps2,
@@ -216,48 +202,44 @@ void ApplyLocomotionLean(
 void ApplyCrouchPose(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const CrouchPoseComponent& Settings,
+    const CrouchPoseParams& Settings,
     const LocomotionFrameInfo& Frame,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 );
 
 void ApplyLandingAbsorption(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const LandingAbsorptionComponent& Settings,
+    const LandingAbsorptionParams& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 );
 
 void ApplyStrideWarping(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const StrideWarpingComponent& Settings,
+    const StrideWarpingParams& Settings,
     const LocomotionFrameInfo& Frame,
     const core::Vec3& VelocityMps,
     const core::Vec2& ClipVelocityMps,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 );
 
 void ApplyFootLock(
     const asset::SkeletonAssetData& Skeleton,
     const LocomotionJointIndices& Joints,
-    const FootLockComponent& Settings,
+    const FootLockParams& Settings,
     const LocomotionFrameInfo& Frame,
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
-    std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices
+    std::vector<core::Mat4>& InOutModelMatrices
 );
 
 void ResetLocomotionAdjustment(LocomotionAdjustmentState& State);

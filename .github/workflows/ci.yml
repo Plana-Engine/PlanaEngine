@@ -160,6 +160,10 @@ jobs:
       - name: Repository checks
         run: bash scripts/ci/repository_checks.sh
 
+      # Also the CTest test plana_coding_style_check, which a pull request meets only in the merge queue.
+      - name: Coding style
+        run: python3 -B scripts/check/check_style.py --source-root .
+
       # Report only: lists copy-pasted blocks in the job summary and never fails.
       - name: Report copy-pasted code (jscpd)
         if: ${{ !cancelled() }}

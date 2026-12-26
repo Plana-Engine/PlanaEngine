@@ -30,6 +30,10 @@ float3 LoadColor(int2 Texel) {
 float SharpnessAt(int2 Texel) {
     const float2 Velocity =
         BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(Texel, 0)).xy;
+    // No previous position, so no history was resampled.
+    if (any(abs(Velocity) > 1.0)) {
+        return 0.0;
+    }
     const float LengthPixels = length(Velocity / Push.InverseResolution);
     return Push.Sharpness * saturate(LengthPixels * 4.0);
 }
