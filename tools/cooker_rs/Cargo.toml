@@ -1,0 +1,39 @@
+[package]
+name = "plana_cooker_rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[workspace]
+
+[lib]
+name = "plana_cooker"
+path = "src/lib.rs"
+
+[[bin]]
+name = "plana_cooker_rs"
+path = "src/main.rs"
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+
+[build-dependencies]
+cc = "1"
+
+# Every arithmetic overflow stops the cook instead of writing a wrong file.
+[profile.release]
+overflow-checks = true
+debug = "line-tables-only"
+
+[profile.dev]
+opt-level = 1
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+too_many_lines = "allow"

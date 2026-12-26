@@ -1,0 +1,123 @@
+//! `<model file>.cook.json`: what a model's cook needs that the model file cannot say.
+
+use std::collections::BTreeMap;
+
+use crate::error::{Result, ResultContext};
+use crate::format::{MaterialRecord, TextureSlot};
+use crate::humanoid::BoneId;
+use crate::json::Json;
+use crate::material_rule::{apply_material_rule, is_material_rule_field};
+use crate::reader::JsonObjectReader;
+use crate::texture::TextureSemantic;
+
+pub struct SidecarTexture {
+    pub slot: TextureSlot,
+    pub semantic: TextureSemantic,
+    pub allow_mipmaps: bool,
+}
+
+/// The textures a sidecar can give a material, because glTF has no slot for them.
+pub const SIDECAR_TEXTURES: [SidecarTexture; 5] = [
+    SidecarTexture { slot: TextureSlot::Ramp, semantic: TextureSemantic::BaseColorSrgb, allow_mipmaps: false },
+    SidecarTexture { slot: TextureSlot::FaceSdf, semantic: TextureSemantic::LinearData, allow_mipmaps: false },
+    SidecarTexture { slot: TextureSlot::MatCap, semantic: TextureSemantic::BaseColorSrgb, allow_mipmaps: false },
+    SidecarTexture { slot: TextureSlot::DetailNormal, semantic: TextureSemantic::NormalMapLinear, allow_mipmaps: true },
+    SidecarTexture { slot: TextureSlot::ToonControl, semantic: TextureSemantic::LinearData, allow_mipmaps: true },
+];
+
+#[derive(Clone)]
+pub struct MaterialRule {
+    pub name: Option<String>,
+    pub pattern: String,
+    /// Image files beside the model, only for the slots of `SIDECAR_TEXTURES`.
+    pub texture_files: BTreeMap<TextureSlot, String>,
+    pub look_fields: Json,
+}
+
+impl MaterialRule {
+    /// Whether the material has the rule's name, or contains its pattern when it has no name ("*" fits all).
+    pub fn fits(&self, material_name: &str) -> bool {
+        match &self.name {
+            Some(name) => name.eq_ignore_ascii_case(material_name),
+            None => {
+                self.pattern == "*"
+                    || material_name.to_ascii_lowercase().contains(&self.pattern.to_ascii_lowercase())
+            }
+        }
+    }
+}
+
+/// The model's own joint for a standard bone; an empty name leaves the bone out.
+#[derive(Clone, Debug)]
+pub struct BoneOverride {
+    pub bone: BoneId,
+    pub joint_name: String,
+}
+
+#[derive(Clone, Default)]
+pub struct CookSidecar {
+    pub outline_normals: bool,
+    pub materials: Vec<MaterialRule>,
+    pub humanoid_bones: Vec<BoneOverride>,
+}
+
+fn read_rule(reader: &mut JsonObjectReader) -> MaterialRule {
+    let mut rule = MaterialRule {
+        name: reader.read_optional("name"),
+        pattern: "*".to_owned(),
+        texture_files: BTreeMap::new(),
+        look_fields: Json::object(),
+    };
+    reader.read("match", &mut rule.pattern);
+    if rule.name.is_some() && reader.has("match") {
+        reader.fail("match", "cannot be used together with name");
+    }
+    for texture in &SIDECAR_TEXTURES {
+        let mut file = String::new();
+        reader.read(texture.slot.key(), &mut file);
+        if !file.is_empty() {
+            rule.texture_files.insert(texture.slot, file);
+        }
+    }
+    for key in reader.keys().filter(|key| is_material_rule_field(key)) {
+        if let Some(value) = reader.find(key) {
+            rule.look_fields.set(key, value.clone());
+        }
+    }
+    rule
+}
+
+fn read_humanoid_bones(reader: &mut JsonObjectReader, out: &mut Vec<BoneOverride>) {
+    for key in reader.keys() {
+        let Some(bone) = BoneId::parse(key) else {
+            reader.fail(key, "is not a humanoid bone name (VRM 1.0, such as leftUpperArm)");
+            return;
+        };
+        let mut joint_name = String::new();
+        reader.read(key, &mut joint_name);
+        if out.iter().any(|other| other.bone == bone) {
+            reader.fail(key, "names a bone given twice");
+        }
+        if !joint_name.is_empty() && out.iter().any(|other| other.joint_name == joint_name) {
+            reader.fail(key, "uses the joint of another bone");
+        }
+        out.push(BoneOverride { bone, joint_name });
+    }
+}
+
+pub fn parse_cook_sidecar(text: &[u8]) -> Result<CookSidecar> {
+    let root = Json::parse(text).context("not valid JSON")?;
+    let mut reader = JsonObjectReader::new(&root, "cook sidecar");
+    let mut parsed = CookSidecar::default();
+    reader.read("outline_normals", &mut parsed.outline_normals);
+    // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
+    reader.skip("mmd");
+    reader.read_array("materials", |rule| parsed.materials.push(read_rule(rule)));
+    reader.read_object("humanoid_bones", |bones| read_humanoid_bones(bones, &mut parsed.humanoid_bones));
+    let rule_paths: Vec<_> = (0..parsed.materials.len()).map(|index| reader.element_path("materials", index)).collect();
+    reader.finish()?;
+    for (rule, path) in parsed.materials.iter().zip(rule_paths) {
+        apply_material_rule(&rule.look_fields, &MaterialRecord::default(), &path)?;
+    }
+    Ok(parsed)
+}
