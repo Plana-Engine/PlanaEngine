@@ -44,6 +44,7 @@ target_link_libraries(plana_gameplay
         plana::navigation
         plana::ai
         plana::water
+        plana::weather
     PRIVATE
         plana::compiler_options
 )

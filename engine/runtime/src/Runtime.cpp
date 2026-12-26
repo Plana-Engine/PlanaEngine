@@ -26,6 +26,7 @@
 #include "plana/gameplay/SceneLoading.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/water/Water.h"
+#include "plana/weather/Weather.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
@@ -54,6 +55,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     ai::RegisterPerceptionTypes(TargetWorld);
     ai::RegisterBehaviorTypes(TargetWorld);
     water::RegisterWaterTypes(TargetWorld);
+    weather::RegisterWeatherTypes(TargetWorld);
 }
 
 Runtime::Runtime()

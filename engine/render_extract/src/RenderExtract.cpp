@@ -1507,6 +1507,45 @@ void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessCom
     }
 }
 
+void ExtractWeather(RenderExtractContext& Context) {
+    static_assert(
+        static_cast<u32>(weather::WeatherRuntimeComponent::TravelPeriodM) == render::interop::WorldPatternPeriodM
+    );
+    const world::EntityId Entity = Context.ActiveWorld.Find<weather::WeatherRuntimeComponent>();
+    if (!Entity.IsValid()) {
+        return;
+    }
+    const auto& Weather = Context.ActiveWorld.Get<weather::WeatherRuntimeComponent>(Entity);
+    Context.Scene.Environment.CloudCover = Weather.Now.CloudCoverRatio;
+    Context.Scene.Environment.CloudTransmittance = Weather.Now.CloudTransmittanceRatio;
+    Context.Scene.Environment.CloudColor = Weather.Now.CloudColor;
+    // The picture shows a moment between the last two ticks.
+    const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
+    constexpr f32 LightningLuxAtOneKm = 9000.0f;
+    const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
+    const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
+        weather::LightningBrightness(Weather.LightningAgeSec - BehindSec, Weather.LightningSeed);
+    Context.Scene.Weather = render::RenderWeatherSettings{
+        .RainMmPerHour = Weather.Now.RainPerHourMm,
+        .SnowMmPerHour = Weather.Now.SnowPerHourMm,
+        .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
+        .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
+        .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
+        .RainVelocityMps = Weather.RainVelocityMps,
+        .SnowVelocityMps = Weather.SnowVelocityMps,
+        .WindVelocityMps = Weather.WindVelocityMps,
+        .FogDensityPerM = Weather.Now.FogDensityPerM,
+        .DustDensityPerM = Weather.Now.DustDensityPerM,
+        .GroundWetness = Weather.GroundWetnessRatio,
+        .PuddleFill = Weather.PuddleFillRatio,
+        .SnowCover = Weather.SnowCoverRatio,
+        .LightningIlluminance = LightningLux * Context.Scene.CameraExposure,
+        .LightningDirection = glm::angleAxis(Weather.LightningBearingRad, core::Axis::Up) * core::Axis::Forward,
+        .LightningDistanceM = Weather.LightningDistanceM,
+        .LightningSeed = Weather.LightningSeed,
+    };
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
@@ -1714,6 +1753,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
+    ExtractWeather(Context);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
     Look.ApplyTo(Scene.PostProcess);

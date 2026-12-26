@@ -303,8 +303,8 @@
           "top": "104px"
         },
         "UiList": {
-          "from": "AgedUnits.views",
-          "template": "game://ui/material_showcase/view_tab.ui.json"
+          "from": "ViewCamera.views",
+          "template": "game://ui/view_tab.ui.json"
         }
       }
     },
