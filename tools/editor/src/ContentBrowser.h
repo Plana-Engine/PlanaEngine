@@ -14,7 +14,7 @@
 #include "FileWindow.h"
 #include "ShellPanel.h"
 #include "ThumbnailCache.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"

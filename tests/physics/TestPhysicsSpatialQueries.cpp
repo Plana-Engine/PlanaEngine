@@ -15,7 +15,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/asset/Terrain.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/PathText.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
@@ -38,7 +38,7 @@ using plana::operator""_id;
 
 struct PhysicsTestHarness {
     plana::test::ScopedConsoleSilence Silence;
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     plana::platform::VirtualFileSystem Vfs;
     plana::asset::AssetManager Assets;
     plana::world::World World;

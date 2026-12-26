@@ -11,7 +11,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -68,7 +68,7 @@ constexpr const char* DarkMaterial = "engine://test/dark";
 struct CopyStage {
     test::ScopedTemporaryDirectory Temporary{"plana_mesh_copies_test"};
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
     std::vector<asset::MaterialLease> Materials;

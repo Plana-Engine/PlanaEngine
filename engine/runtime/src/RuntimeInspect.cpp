@@ -431,7 +431,7 @@ core::Json Runtime::Inspect() const {
     };
     core::Json Json = InspectOne("runtime");
     Json["hot_reload"] = InspectOne("hot_reload");
-    Json["job_system"] = InspectOne("jobs");
+    Json["job_pool"] = InspectOne("jobs");
     Json["platform"] = Self->PlatformLayer.Inspect();
     Json["vfs"] = Self->Vfs.Inspect();
     Json["file_watcher"] = Self->Watcher.Inspect();

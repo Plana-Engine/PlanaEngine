@@ -30,7 +30,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -375,7 +375,7 @@ private:
 
     plana::test::ScopedTemporaryDirectory Temporary{"plana_asset_load_errors_test"};
     plana::platform::VirtualFileSystem Vfs;
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     plana::core::Json Manifest = {
         {"schema_version", plana::asset::AssetManifestSchemaVersion},
         {"assets", plana::core::Json::MakeObject()},
@@ -649,7 +649,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(4);
 
     plana::asset::AssetManager Assets;
@@ -735,7 +735,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(4);
 
     plana::asset::AssetManager Assets;
@@ -998,7 +998,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -1057,7 +1057,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     Vfs.Shutdown();
 }
 
-TEST_CASE("AssetManager fails the requests its job system refuses and still shuts down", "[asset]") {
+TEST_CASE("AssetManager fails the requests its job pool refuses and still shuts down", "[asset]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     plana::u32 RefusedDispatches = 0;
     plana::core::SetAssertionHandler([&RefusedDispatches](const plana::core::AssertionInfo&) {
@@ -1073,7 +1073,7 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -1122,7 +1122,7 @@ TEST_CASE("AssetManager says why a manifest does not load", "[asset]") {
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     CHECK(plana::test::FailureMessage(Assets.ReloadManifest()).find("only once initialized") != std::string::npos);
@@ -1152,7 +1152,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -1246,7 +1246,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
     plana::test::ScopedTemporaryDirectory Temporary("plana_asset_single_wait_test");
     plana::platform::VirtualFileSystem Vfs;
     Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()});
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));

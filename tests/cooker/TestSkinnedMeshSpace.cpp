@@ -12,7 +12,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
@@ -176,7 +176,7 @@ public:
 
 private:
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     std::vector<asset::MeshLease> MeshLeases;
     std::vector<asset::SkeletonLease> SkeletonLeases;

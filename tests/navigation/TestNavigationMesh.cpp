@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/navigation/Navigation.h"
 #include "plana/navigation/NavigationMesh.h"
@@ -287,7 +287,7 @@ TEST_CASE("Navigation obstacles leave the floor above them connected", "[navigat
 }
 
 TEST_CASE("A covered tile cannot hide the removal of another island", "[navigation][navmesh]") {
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(1);
     plana::navigation::NavigationState Service;
     std::vector<Vec3> One;
@@ -316,7 +316,7 @@ TEST_CASE(
     "Rebuilding identical local tiles at a new origin publishes a new mesh only on finish",
     "[navigation][navmesh]"
 ) {
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(1);
     plana::navigation::NavigationState Service;
     std::vector<Vec3> Level;
@@ -335,7 +335,7 @@ TEST_CASE(
 }
 
 TEST_CASE("A copy made during a navigation rebuild finishes it the same way", "[navigation][navmesh][snapshot]") {
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(1);
     plana::navigation::NavigationState Played;
     std::vector<Vec3> Level;

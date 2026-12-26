@@ -782,7 +782,7 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     CHECK(TickX > 0.5f);
     CHECK(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
 
-    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
+    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobPool(), 0.0f);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
 
     // A seek while the simulation is paused holds as well.
@@ -790,7 +790,7 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     S.Play(3.0f, true);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK(HipsX() == Catch::Approx(3.0f).margin(1e-4f));
-    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
+    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobPool(), 0.0f);
     CHECK(HipsX() == Catch::Approx(3.0f).margin(1e-4f));
     S.Engine.SetSimulationPaused(false);
 
@@ -798,7 +798,7 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
-    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
+    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobPool(), 0.0f);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
 }
 

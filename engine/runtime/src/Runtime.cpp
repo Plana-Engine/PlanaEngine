@@ -253,11 +253,11 @@ const std::string& Runtime::GetLoadedScenePath() const noexcept {
     return Self->OpenScenePath;
 }
 
-core::JobSystem& Runtime::GetJobSystem() noexcept {
+core::JobPool& Runtime::GetJobPool() noexcept {
     return Self->Jobs;
 }
 
-const core::JobSystem& Runtime::GetJobSystem() const noexcept {
+const core::JobPool& Runtime::GetJobPool() const noexcept {
     return Self->Jobs;
 }
 

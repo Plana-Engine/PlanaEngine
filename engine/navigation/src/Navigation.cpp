@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "NavigationWriteKey.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -128,7 +128,7 @@ void NavigationState::SetCookedTiles(std::vector<u8> Bytes) {
 void NavigationState::Build(
     const core::WorldPosition64& InOrigin,
     std::span<const core::Vec3> Triangles,
-    core::JobSystem* Jobs
+    core::JobPool* Jobs
 ) {
     const auto Cooked = std::exchange(CookedTiles, {});
     Reset();
@@ -149,7 +149,7 @@ void NavigationState::Build(
 void NavigationState::BeginRebuild(
     const core::WorldPosition64& InOrigin,
     std::vector<core::Vec3> Triangles,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     Pending = std::make_shared<PendingBuild>();
     Pending->Origin = InOrigin;
@@ -159,7 +159,7 @@ void NavigationState::BeginRebuild(
     });
 }
 
-void NavigationState::FinishRebuild(core::JobSystem& Jobs) {
+void NavigationState::FinishRebuild(core::JobPool& Jobs) {
     if (!Pending) {
         return;
     }
@@ -222,7 +222,7 @@ using BuildNavigationMeshWorld = world::SystemWorld<
         NavigationSurfaceComponent,
         NavigationObstacleComponent,
         world::GlobalTransformComponent>,
-    world::Writes<NavigationState, core::JobSystem>,
+    world::Writes<NavigationState, core::JobPool>,
     world::Sends<>,
     world::Takes<NavigationRebuildRequest>>;
 
@@ -247,7 +247,7 @@ void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
         }
         return;
     }
-    auto& Jobs = World.GetResource<core::JobSystem>();
+    auto& Jobs = World.GetResource<core::JobPool>();
     Navigation.FinishRebuild(Jobs);
     if (!Navigation.IsBuilt() || Rebuild) {
         physics::NavigationGeometry Level = World.GetResource<physics::PhysicsWorld>().CollectNavigationGeometry();

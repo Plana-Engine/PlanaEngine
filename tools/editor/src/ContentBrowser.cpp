@@ -258,7 +258,7 @@ ContentBrowserPanel::ContentBrowserPanel(
     , ShowEngineContent(InShowEngineContent) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
-    RuntimePtr->GetJobSystem().Wait(ScanJob);
+    RuntimePtr->GetJobPool().Wait(ScanJob);
 }
 
 void ContentBrowserPanel::UpdateFiles(bool Shown) {
@@ -274,7 +274,7 @@ void ContentBrowserPanel::UpdateFiles(bool Shown) {
     if ((Shown || First) && NowSec >= NextScanSec) {
         NextScanSec = NowSec + ScanIntervalSec;
         Scan->WithEngineContent = ShowEngineContent;
-        ScanJob = RuntimePtr->GetJobSystem().Dispatch([Shared = Scan] {
+        ScanJob = RuntimePtr->GetJobPool().Dispatch([Shared = Scan] {
             Shared->Run();
         });
     }

@@ -98,12 +98,12 @@ public:
     void Build(
         const core::WorldPosition64& InOrigin,
         std::span<const core::Vec3> Triangles,
-        core::JobSystem* Jobs = nullptr
+        core::JobPool* Jobs = nullptr
     );
     void UpdateObstacles(std::vector<NavigationObstacle> Boxes);
     void SetCookedTiles(std::vector<u8> Bytes);
-    void BeginRebuild(const core::WorldPosition64& InOrigin, std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
-    void FinishRebuild(core::JobSystem& Jobs);
+    void BeginRebuild(const core::WorldPosition64& InOrigin, std::vector<core::Vec3> Triangles, core::JobPool& Jobs);
+    void FinishRebuild(core::JobPool& Jobs);
     void Reset() noexcept;
 
 private:

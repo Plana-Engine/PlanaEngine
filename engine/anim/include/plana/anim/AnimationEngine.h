@@ -18,7 +18,7 @@
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -200,8 +200,8 @@ public:
         asset::AssetManager& Assets,
         const AnimationPrepareOptions& Options
     ) const;
-    void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const;
-    void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs) const;
+    void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobPool& Jobs) const;
+    void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobPool& Jobs) const;
 
     void ApplyRagdollWorldPoses(
         AnimationRagdollPoseWorld TargetWorld,
@@ -216,7 +216,7 @@ public:
 
 private:
     [[nodiscard]] bool CanRunItems(AnimationStage Stage) const;
-    void RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const;
+    void RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobPool& Jobs) const;
 
     struct ImplState;
     std::unique_ptr<const ImplState> Impl;

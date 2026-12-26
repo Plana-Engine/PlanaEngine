@@ -23,7 +23,7 @@
 #include "plana/asset/Terrain.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
@@ -1280,7 +1280,7 @@ std::vector<world::EntityId> ListPoseOwners(std::span<const SkinnedDraw> Draws) 
 
 // Frames between the same ticks get the same list, and the poses a tick starts from are the list of the tick before.
 std::shared_ptr<const render::BonePaletteList> ShareBonePalettes(
-    core::JobSystem& Jobs,
+    core::JobPool& Jobs,
     render::MotionHistoryCache& Motion,
     std::span<const world::EntityId> PoseOwners,
     std::span<const world::SkinningPalette* const> Palettes
@@ -1334,7 +1334,7 @@ void ExtractPoses(
         From.push_back(FindTickStartPalette(Context, Owner, Latest));
         To.push_back(Latest);
     }
-    core::JobSystem& Jobs = Context.ActiveWorld.GetResource<core::JobSystem>();
+    core::JobPool& Jobs = Context.ActiveWorld.GetResource<core::JobPool>();
     Context.Scene.Poses.From = ShareBonePalettes(Jobs, Motion, PoseOwners, From);
     Context.Scene.Poses.To = ShareBonePalettes(Jobs, Motion, PoseOwners, To);
     Context.Scene.Poses.Alpha = static_cast<f32>(std::clamp(Context.Time.InterpolationAlpha, 0.0, 1.0));

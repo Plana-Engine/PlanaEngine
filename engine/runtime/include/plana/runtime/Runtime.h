@@ -31,7 +31,7 @@
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::core {
-class JobSystem;
+class JobPool;
 class LogHistory;
 }  // namespace plana::core
 
@@ -460,8 +460,8 @@ public:
     // Runs until the game or the person quits, or MaxFrames is reached. A frame that fails ends it with the reason.
     [[nodiscard]] core::Result<RuntimeStats> Run();
 
-    [[nodiscard]] core::JobSystem& GetJobSystem() noexcept;
-    [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept;
+    [[nodiscard]] core::JobPool& GetJobPool() noexcept;
+    [[nodiscard]] const core::JobPool& GetJobPool() const noexcept;
 
     [[nodiscard]] platform::Platform& GetPlatform() noexcept;
     [[nodiscard]] const platform::Platform& GetPlatform() const noexcept;

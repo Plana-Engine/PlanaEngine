@@ -9,7 +9,7 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
@@ -478,7 +478,7 @@ TEST_CASE("A reflection probe shows the light that probe GI brings into the room
     plana::test::ScopedTemporaryDirectory Temporary{"plana_probe_gi_reflection_test"};
     platform::VirtualFileSystem Files;
     Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Files, Jobs));

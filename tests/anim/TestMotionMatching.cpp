@@ -25,7 +25,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Angle.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -996,7 +996,7 @@ MatchedWalk RunMatchedWalk(
     std::string_view Graph = test::BasicMotionMatchingGraph,
     f32 StandFirstSec = 0.0f
 ) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -1311,7 +1311,7 @@ struct JumpLanding {
 };
 
 JumpLanding LandFromJump(f32 SpeedMps) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -1433,7 +1433,7 @@ TEST_CASE(
 namespace {
 
 anim::MotionMatchingState TurnBackWhileWalking(f32 SideInput) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
