@@ -468,11 +468,8 @@ namespace {
             };
         }
     }
-    std::vector<asset::ClothUnderlayBinary> Underlay;
-    for (const auto& [Cell, Nearest] : NearestInCell) {
-        Underlay.push_back(Nearest);
-    }
-    return Underlay;
+    const auto Underlay = std::views::values(NearestInCell);
+    return {Underlay.begin(), Underlay.end()};
 }
 
 }  // namespace

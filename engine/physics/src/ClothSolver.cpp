@@ -299,7 +299,7 @@ struct ClothSolver::ImplState {
                 Input.EntityRotation * core::SafeNormalize(core::Vec3{Placed * BindNormal}, core::Axis::Up);
             const f32 GapM = std::min(Under.GapM, UnderlayGapM);
             for (const u32 Face : Shape.FacesOverUnderlay[Index]) {
-                const std::span Corners = std::span(Cloth.Indices).subspan(Face * 3u, 3u);
+                const std::span Corners = std::span(Cloth.Indices).subspan(static_cast<usize>(Face) * 3u, 3u);
                 const core::Vec3& A = InOut.PositionsM[Corners[0]];
                 const core::Vec3& B = InOut.PositionsM[Corners[1]];
                 const core::Vec3& C = InOut.PositionsM[Corners[2]];
@@ -331,7 +331,7 @@ struct ClothSolver::ImplState {
         const asset::ClothAssetData& Cloth = Skeleton->Cloth;
         std::vector<core::Quat> Turns(Cloth.Vertices.size(), core::Quat{0.0f, 0.0f, 0.0f, 0.0f});
         for (usize Face = 0; Face < Shape.InverseTriangleAxes.size(); ++Face) {
-            const std::span Corners = std::span(Cloth.Indices).subspan(Face * 3u, 3u);
+            const std::span Corners = std::span(Cloth.Indices).subspan(static_cast<usize>(Face) * 3u, 3u);
             const core::Vec3& A = State.PositionsM[Corners[0]];
             const core::Vec3& B = State.PositionsM[Corners[1]];
             const core::Vec3& C = State.PositionsM[Corners[2]];
