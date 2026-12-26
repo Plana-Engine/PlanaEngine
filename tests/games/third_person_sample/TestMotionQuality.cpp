@@ -26,6 +26,7 @@
 #include "TestGpu.h"
 #include "TestJsonText.h"
 #include "ThirdPersonMotionScenarios.h"
+#include "ThirdPersonMovementStations.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -783,6 +784,7 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
 [[nodiscard]] MotionResults MeasureAll(const test::MotionVariant& Variant) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
+    test::SpawnMovementStations(Session.Engine.GetWorld());
     REQUIRE(Session.Player.IsValid());
     Session.Step(10);
     const RestHeights Rest = MeasureRestHeights(Session);

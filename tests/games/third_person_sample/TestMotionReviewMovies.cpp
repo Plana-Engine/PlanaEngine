@@ -17,6 +17,7 @@
 #include "MotionVariant.h"
 #include "TestGpu.h"
 #include "ThirdPersonMotionScenarios.h"
+#include "ThirdPersonMovementStations.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/cli/MovieWriter.h"
@@ -260,6 +261,7 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the motion review movies");
     }
     REQUIRE(Session.Player.IsValid());
+    test::SpawnMovementStations(Session.Engine.GetWorld());
     if (std::string Error; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error)) {
         FAIL(Error);
     }
