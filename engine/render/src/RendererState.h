@@ -294,10 +294,15 @@ struct Renderer::ImplState {
         const ActiveMorphRange& Morphs
     ) const;
     [[nodiscard]] bool IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const;
-    [[nodiscard]] bool EnsureRoomToGrow(GraphBuffer& Buffer, usize SizeBytes, const char* Name);
+    [[nodiscard]] bool EnsureRoomToGrow(
+        GraphBuffer& Buffer,
+        usize SizeBytes,
+        const char* Name,
+        rhi::MemoryUsage Memory = rhi::MemoryUsage::GpuOnly
+    );
     [[nodiscard]] bool PlaceDeformedVertices(FrameState& F);
     [[nodiscard]] bool UploadDeformJobs(FrameState& F);
-    [[nodiscard]] bool UploadPoses(const RenderPoses& Poses);
+    [[nodiscard]] bool UploadPoses(const RenderPoses& Poses, u32 RingSlot);
     [[nodiscard]] GraphBuffer& GetTickPalette(const std::shared_ptr<const BonePaletteList>& Palettes);
     void AddBlendPosesPass(const RenderPoses& Poses, u32 OutputBase);
     void AddDeformPass(const FrameState& F);

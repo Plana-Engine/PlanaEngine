@@ -8,8 +8,13 @@
 namespace plana::render {
 
 // A crowd that grows by one character a tick does not make a new buffer every tick.
-bool Renderer::ImplState::EnsureRoomToGrow(GraphBuffer& Buffer, usize SizeBytes, const char* Name) {
-    return Buffer.GetSizeBytes() >= SizeBytes || EnsureStorageBuffer(Buffer, SizeBytes + SizeBytes / 2u, Name);
+bool Renderer::ImplState::EnsureRoomToGrow(
+    GraphBuffer& Buffer,
+    usize SizeBytes,
+    const char* Name,
+    rhi::MemoryUsage Memory
+) {
+    return Buffer.GetSizeBytes() >= SizeBytes || EnsureStorageBuffer(Buffer, SizeBytes + SizeBytes / 2u, Name, Memory);
 }
 
 bool Renderer::ImplState::PlaceDeformedVertices(FrameState& F) {
@@ -41,22 +46,27 @@ bool Renderer::ImplState::PlaceDeformedVertices(FrameState& F) {
 }
 
 // A tick's palettes stay on the GPU for as long as frames need them.
-bool Renderer::ImplState::UploadPoses(const RenderPoses& Poses) {
+bool Renderer::ImplState::UploadPoses(const RenderPoses& Poses, u32 RingSlot) {
     if (Poses.GetMatrixCount() == 0u) {
         return true;
     }
     for (const std::shared_ptr<const BonePaletteList>& Palettes : {Poses.From, Poses.To}) {
-        if (std::ranges::contains(Deform.TickPalettes, Palettes, &TickPaletteBuffer::Palettes)) {
+        const auto Uploaded = std::ranges::find(Deform.TickPalettes, Palettes, &TickPaletteBuffer::Palettes);
+        if (Uploaded != Deform.TickPalettes.end()) {
+            Uploaded->ReadByRingSlot = RingSlot;
             continue;
         }
-        const auto Free = std::ranges::find(Deform.TickPalettes, nullptr, &TickPaletteBuffer::Palettes);
+        const auto Free = std::ranges::find_if(Deform.TickPalettes, [](const TickPaletteBuffer& Buffer) {
+            return Buffer.Palettes == nullptr && !Buffer.ReadByRingSlot;
+        });
         const usize SizeBytes = Palettes->Matrices.size() * sizeof(core::Mat4);
-        if (!EnsureRoomToGrow(Free->Matrices, SizeBytes, "TickPalette") ||
+        if (!EnsureRoomToGrow(Free->Matrices, SizeBytes, "TickPalette", rhi::MemoryUsage::CpuToGpu) ||
             !Free->Matrices.Upload(RhiDevice, Palettes->Matrices.data(), SizeBytes)) {
             PLANA_LOG_ERROR("The {} bones of this frame could not be uploaded", Palettes->Matrices.size());
             return false;
         }
         Free->Palettes = Palettes;
+        Free->ReadByRingSlot = RingSlot;
     }
     return true;
 }
@@ -68,6 +78,9 @@ bool Renderer::ImplState::UploadDeformJobs(FrameState& F) {
         if (!std::ranges::contains(std::array{Current.From, Current.To, Previous.From, Previous.To}, Buffer.Palettes)) {
             Buffer.Palettes.reset();
         }
+        if (Buffer.ReadByRingSlot == F.RingSlot) {
+            Buffer.ReadByRingSlot.reset();
+        }
     }
     if (F.DeformJobs.empty()) {
         return true;
@@ -76,7 +89,7 @@ bool Renderer::ImplState::UploadDeformJobs(FrameState& F) {
     std::ranges::stable_sort(F.DeformJobs, {}, &GpuDeformJob::VertexCount);
     const usize PaletteBytes =
         (static_cast<usize>(Current.GetMatrixCount()) + Previous.GetMatrixCount()) * sizeof(core::Mat4);
-    return UploadPoses(Current) && UploadPoses(Previous) &&
+    return UploadPoses(Current, F.RingSlot) && UploadPoses(Previous, F.RingSlot) &&
         EnsureRoomToGrow(Deform.BonePalette, PaletteBytes, "BonePalette") &&
         Deform.Jobs.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(F.DeformJobs)));
 }

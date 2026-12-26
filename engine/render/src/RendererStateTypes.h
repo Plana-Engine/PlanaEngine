@@ -541,11 +541,14 @@ struct RaySceneState {
 struct TickPaletteBuffer {
     std::shared_ptr<const BonePaletteList> Palettes;
     GraphBuffer Matrices;
+    // The CPU writes into the memory the GPU reads, so nothing new is written while a frame may still read it.
+    std::optional<u32> ReadByRingSlot;  // the last frame that read them, until it is finished
 };
 
 struct DeformState {
     // A frame blends between two ticks, and so did the frame before it.
-    std::array<TickPaletteBuffer, 4> TickPalettes;
+    static constexpr usize PalettesPerFrame = 4;
+    std::array<TickPaletteBuffer, PalettesPerFrame * FrameRingSlots> TickPalettes;
     GraphBuffer BonePalette;  // blended: the current poses, then the previous ones
     FrameRingBuffer Jobs{"DeformJobs"};
     GraphBuffer DeformedVertexBuffer;
