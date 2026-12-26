@@ -207,10 +207,12 @@ void RunInOwnRepository(const std::function<void(const fs::path& Repository)>& T
         RemovedAtEnd(const RemovedAtEnd&) = delete;
         RemovedAtEnd& operator=(const RemovedAtEnd&) = delete;
     };
-    // Beside the program's folder, on the same disk.
+    // Beside the program's folder, on the same disk. Each test has a folder of its own, because Windows does not remove
+    // a program that is still ending.
+    static u32 MadeRepositories = 0;
     const RemovedAtEnd Repository(
         OwnExecutable().parent_path().parent_path() /
-        std::format("editor_rebuild_{}", platform::GetCurrentProcessIdentifier())
+        std::format("editor_rebuild_{}_{}", platform::GetCurrentProcessIdentifier(), ++MadeRepositories)
     );
     MakeRepository(Repository.Path);
     const ProgramRun Inner = RunProgram(
