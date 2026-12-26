@@ -29,11 +29,16 @@ public:
 
     void TrackObject(RenderObject& Object, u32 SubNodeIndex);
 
-    // The list to fill with this extraction's palettes; it holds old ones until then.
+    // The list of a recent extraction with these slices, or null.
+    [[nodiscard]] std::shared_ptr<const BonePaletteList> FindBonePalettes(
+        std::span<const BonePaletteSlice> Slices
+    ) const;
+    // A list to fill; it holds old palettes until then.
     [[nodiscard]] std::shared_ptr<BonePaletteList> TakeBonePalettes();
-    // Null before the first committed extraction.
-    [[nodiscard]] const std::shared_ptr<const BonePaletteList>& GetPreviousBonePalettes() const noexcept {
-        return PreviousBonePalettes;
+    void RecordPoses(const RenderPoses& Poses);
+    // Without lists before the first committed extraction.
+    [[nodiscard]] const RenderPoses& GetPreviousPoses() const noexcept {
+        return PreviousPoses;
     }
 
     [[nodiscard]] const std::vector<MotionMorphWeight>* FindPreviousMorphWeights(u64 PoseKey) const;
@@ -68,8 +73,8 @@ private:
     std::vector<TrackedTransform> NextTransforms;
     std::vector<TrackedMorphs> PreviousMorphs;
     std::vector<TrackedMorphs> NextMorphs;
-    std::shared_ptr<const BonePaletteList> PreviousBonePalettes;
-    std::shared_ptr<const BonePaletteList> NextBonePalettes;
+    RenderPoses PreviousPoses;
+    RenderPoses NextPoses;
     // Scenes share these lists. One that no scene holds any more is filled again.
     std::vector<std::shared_ptr<BonePaletteList>> BonePaletteLists;
 };

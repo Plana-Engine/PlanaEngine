@@ -183,6 +183,8 @@ public:
 
     [[nodiscard]] std::string GetShaderDirectory() const;
     ShaderReloadResult ReloadShaders();
+    // The content paths of those drawn since the renderer started.
+    [[nodiscard]] std::vector<std::string> ListCustomSurfaceShaders() const;
 
     [[nodiscard]] core::Json Inspect() const;
 

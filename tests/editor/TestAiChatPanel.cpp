@@ -22,6 +22,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/agent/AiChatRestart.h"
 #include "plana/agent/EditSource.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -159,12 +160,7 @@ struct ChatEditor {
 
 TEST_CASE("The result of a restart does not take the keyboard to the AI Chat", "[editor][ai_chat]") {
     ChatEditor Editor;
-    std::ofstream(Editor.StateDirectory / "restart_plan.json") << core::ToCompactJsonText({
-        {"result_path", platform::PathToUtf8(Editor.StateDirectory / "restart_result.json")},
-        {"log_path", platform::PathToUtf8(Editor.StateDirectory / "rebuild.log")},
-    });
-    std::ofstream(Editor.StateDirectory / "restart_result.json")
-        << core::ToCompactJsonText({{"build_exit_code", 0}, {"engine_stopped", false}});
+    REQUIRE(agent::WriteAiChatRestart(Editor.StateDirectory / "restart.json", {}));
     Editor.Open(true);
     Editor.StepUntil([&] {
         return Editor.Reached("The rebuild succeeded");

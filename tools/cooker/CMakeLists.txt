@@ -34,6 +34,7 @@ add_library(plana_cooker_lib STATIC
     src/SkeletonJointOrder.cpp
     src/CookerApp.cpp
     src/GltfAnimationCooker.cpp
+    src/GltfBufferData.cpp
     src/GltfCooker.cpp
     src/GltfMaterialCooker.cpp
     src/GltfMeshCooker.cpp
@@ -88,6 +89,7 @@ add_executable(plana_cooker
 )
 
 plana_add_windows_exe_resources(plana_cooker)
+plana_link_while_running(plana_cooker)
 
 set_target_properties(plana_cooker PROPERTIES
     OUTPUT_NAME "plana_cooker"
