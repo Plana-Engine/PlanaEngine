@@ -5,18 +5,20 @@ This folder never goes into a pull request.
 Written on the PC (RTX 5080) before it is turned off.
 All work sits in local commits that are not in main; the commit that holds this branch as a parent keeps them alive.
 
-## State of 2026-12-26 13:55 KST (newest)
+## State of 2026-12-26 15:45 KST (newest)
 
-- #1218 (the computed sky) is in main (e6287be5), its local branches are gone.
-- `claude/flat-color-lods` FIRST: the mannequin's levels stuck near 8,600 triangles, because all its texture coordinates lie
-  on one point and the texture weight became a million. Fix and test committed. To do: build, see that the mannequin recooks by
-  itself (then AssetSchemaVersion stays 5, else it becomes 7), pictures at 4 to 64 m (scratch/lodpics/shots.py), goldens, open
-  the pull request (standing yes for graphics), tell the coordinator the number.
-- `claude/sky-clouds`: the owner said "put it in as it is" on 12-26 13:51 KST. Main is merged in. No change of look. To do: full
-  suites on Windows and Linux, GPU time on our turn, Korean text with the page
-  https://claude.ai/artifact/D3gY3XK3xp3Dhdf2Ej16gz. It opens after the weather pull request is in main. Then cherry-pick 1c8700ee9
-  and 111d2e1d5 (the link to the weather) from the local trial branch `tmp-sky-weather`.
-- `claude/depth-first`: main merged in, never built or measured. After the two above. Then cascade levels by texel size.
+- In main: #1218 (computed sky, e6287be5) and #1234 (levels of flat-colored meshes, 7ffe3543). Local branches gone.
+- Crowd of 2,000 mannequins, RTX 5080, Release, 1080p: 10.86 -> 4.25 ms GPU. Clouds add 0.02 to 0.03 ms (noon 0.706 / 0.725 / 0.731,
+  sunset 0.830 / 0.852 / 0.856 at cover 0 / 0.4 / 0.7), measured before the weather pull request was merged in.
+- `claude/sky-clouds` (main merged in): the owner said "put it in as it is" on 12-26 13:51 KST, so no change of look. It opens after
+  the weather pull request #1235 is in main. The link to the weather is on the local trial branch `tmp-sky-weather2`, never pushed:
+  857936427, 6a69ff7c6 and 8afcb83a8 (closed clouds drift with the wind, travel wraps around 0, test that draws clouds). NOT built.
+  To do: build, look at cover 0.75 to 1 (no doubled clouds, no dip in brightness, 0.85 as in the approved picture), full suites on
+  Windows and Linux, open with pr_clouds_ko.md. Page: https://claude.ai/artifact/D3gY3XK3xp3Dhdf2Ej16gz
+- `claude/depth-first`: main of 14:38 merged in, build paused at 766 of 861. scratch/timing/prep.sh does the rest (build, alley models,
+  build without the change), then scratch/timing/timing.py depth. Same picture required. It lacks #1234, so merge main first.
+  Then cascade levels by texel size.
+- One job at a time times or builds on the PC; the coordinator gives the turns.
 
 ## State of 2026-12-25 22:00 KST
 
