@@ -491,13 +491,9 @@ core::Result<void> Runtime::Impl::CaptureSettled(
         Scene->PostProcess.ForceInstantExposure = true;
     }
     Target.SetRenderScene(std::move(Still));
-    u32 FramesDrawn = 0;
-    do {
-        if (core::Result<render::FrameDraw> Settled = Target.RenderSettlingFrame(); !Settled) {
-            return core::Fail(std::move(Settled).error());
-        }
-        ++FramesDrawn;
-    } while (FramesDrawn + 1u < Target.CountSettleFrames());
+    if (core::Result<void> Settled = Target.RenderUntilSettled(); !Settled) {
+        return Settled;
+    }
     Target.SetRenderScene(std::move(Shown));
     // Every frame uses up the UI it is given, so the UI is drawn for the captured frame, after the settling ones.
     if (UiInImage == CaptureUi::Shown) {
