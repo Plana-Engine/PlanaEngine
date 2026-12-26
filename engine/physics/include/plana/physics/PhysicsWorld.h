@@ -230,6 +230,6 @@ private:
 
 [[nodiscard]] bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity);
 
-void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity);
+void TeleportToEditedTransform(world::World& TargetWorld, world::EntityId Entity);
 
 }  // namespace plana::physics

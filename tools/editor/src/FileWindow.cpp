@@ -37,7 +37,8 @@ struct WindowNotes {
 [[nodiscard]] WindowNotes FindWindowNotes(const runtime::Runtime& Engine, std::string_view FilePath) {
     std::error_code Error;
     const std::filesystem::path Folder = std::filesystem::temp_directory_path(Error) / "plana_open_files";
-    const std::string Name = std::format("{:016x}", core::HashString64(Engine.GetVfs().LooseFilePath(FilePath)));
+    const std::string Name =
+        std::format("{:016x}", core::HashString64(Engine.GetVfs().FindLooseFile(FilePath).value_or(std::string())));
     return {
         .Lock = Folder / (Name + ".lock"),
         .Loaded = Folder / (Name + ".loaded"),

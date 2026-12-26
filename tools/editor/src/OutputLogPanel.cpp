@@ -80,7 +80,7 @@ void OutputLogPanel::Update() {
                                                                  : "editor_body";
         State.Rows.push_back(EditorReportItem{.Label = std::move(Line), .Style = Style});
     }
-    const u64 Older = Read.OmittedCount + Read.DroppedCount;
+    const u64 Older = Read.OverLimitCount + Read.EvictedCount;
     State.Note =
         Older > 0u ? Editor.Translate("editor.output_log.newest", {{"count", State.Rows.size()}}) : std::string();
 }

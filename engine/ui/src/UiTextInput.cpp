@@ -225,7 +225,7 @@ using TextInputWorld = world::SystemWorld<
         UiScreens,
         UiScale,
         UiTime>,
-    world::Writes<TextInputComponent, TextInputRuntimeComponent, ScrollPositionComponent, InputFocus, UiInputUse>>;
+    world::Writes<TextInputComponent, TextInputRuntimeComponent, ScrollPositionComponent, InputFocus, UiInputResult>>;
 
 template <typename WorldType>
 world::EntityId FindValueText(WorldType& World, world::EntityId Field) {
@@ -335,7 +335,7 @@ EditEnd ApplyKey(
     const UiEdit& Press,
     std::span<const UiCaretStop> Stops,
     std::string_view ClipboardText,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     const std::string_view Text = Edit.Field.Text;
     const u32 Caret = Edit.State.CaretByte;
@@ -404,7 +404,7 @@ EditEnd ApplyKey(
     return EditEnd::StillEditing;
 }
 
-EditEnd ApplyEdits(Editor& Edit, std::span<const UiCaretStop> Stops, const UiInput& Input, UiInputUse& Use) {
+EditEnd ApplyEdits(Editor& Edit, std::span<const UiCaretStop> Stops, const UiInput& Input, UiInputResult& Use) {
     if (!Input.ComposingText.empty() && Edit.HasSelection()) {
         Edit.EraseSelection();
     }
@@ -426,7 +426,7 @@ EditEnd ApplyEdits(Editor& Edit, std::span<const UiCaretStop> Stops, const UiInp
 }
 
 // With the syllable the IME has not finished yet, as the field shows it.
-void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputUse& Use) {
+void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputResult& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Field); Action != nullptr) {
         std::string Text = World.Get<TextInputComponent>(Field).Text;
         if (const auto& State = World.Get<TextInputRuntimeComponent>(Field); !State.Composition.empty()) {
@@ -442,14 +442,14 @@ void KeepComposition(
     world::EntityId Entity,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     if (!State.Editing || State.Composition.empty()) {
         return;
     }
     Editor Edit{.Field = Field, .State = State};
     Edit.Insert(std::exchange(State.Composition, {}));
-    Use.CompositionKept = true;
+    Use.CompositionCommitted = true;
     if (Edit.Changed) {
         State.Typed = true;
         AskAction(World, Entity, TextInputTyped, Use);
@@ -462,7 +462,7 @@ void LeaveField(
     bool IsFocused,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     KeepComposition(World, Entity, Field, State, Use);
     if (State.Editing && State.Typed && !IsFocused) {
@@ -498,7 +498,7 @@ EditEnd EditField(
     world::EntityId Entity,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     Editor Edit{.Field = Field, .State = State};
     const auto CaretBefore = std::tuple(State.CaretByte, State.AnchorByte, State.Composition);
@@ -550,7 +550,7 @@ void PlaceCaretWithPointer(
     world::EntityId Entity,
     TextInputComponent& Field,
     TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     const UiInput& Input = World.GetResource<UiInput>();
     const f64 Now = World.GetResource<UiTime>().ElapsedSec;
@@ -590,7 +590,7 @@ void ReportEditing(
     world::EntityId Entity,
     const TextInputComponent& Field,
     const TextInputRuntimeComponent& State,
-    UiInputUse& Use
+    UiInputResult& Use
 ) {
     Use.TextEditing = true;
     Use.AllInputUsed = true;
@@ -607,7 +607,7 @@ world::EntityId FindFieldBeside(TextInputWorld& World, world::EntityId From, boo
     const auto IsList = [&World](world::EntityId At) {
         return World.Has<UiListRuntimeComponent>(At);
     };
-    const world::EntityId List = FindUp(World, ParentOf(World, From), IsList);
+    const world::EntityId List = FindSelfOrAncestor(World, ParentOf(World, From), IsList);
     const world::EntityId Around = List.IsValid() ? List : ParentOf(World, From);
     const auto PlaceOf = [](const NodeRuntimeComponent& Placed) {
         return std::pair(Placed.PositionPixels.y, Placed.PositionPixels.x);
@@ -622,7 +622,7 @@ world::EntityId FindFieldBeside(TextInputWorld& World, world::EntityId From, boo
         const auto Place = PlaceOf(Placed);
         const bool Ahead = Before ? Place < Start : Place > Start;
         const bool Nearer = !Found.IsValid() || (Before ? Place > FoundPlace : Place < FoundPlace);
-        const bool Beside = FindUp(World, Entity, [Around](world::EntityId At) {
+        const bool Beside = FindSelfOrAncestor(World, Entity, [Around](world::EntityId At) {
                                 return At == Around;
                             }).IsValid();
         if (Ahead && Nearer && Beside && Placed.Shown && !Button.Disabled) {
@@ -634,7 +634,7 @@ world::EntityId FindFieldBeside(TextInputWorld& World, world::EntityId From, boo
 }
 
 // Typing in the field replaces all of its text.
-void MoveEditing(TextInputWorld& World, world::EntityId From, bool Before, InputFocus& Focus, UiInputUse& Use) {
+void MoveEditing(TextInputWorld& World, world::EntityId From, bool Before, InputFocus& Focus, UiInputResult& Use) {
     const world::EntityId Next = FindFieldBeside(World, From, Before);
     Focus.Focused = Next.IsValid() ? World.MakeRef(Next) : world::EntityRef{};
     if (!Next.IsValid()) {
@@ -652,9 +652,9 @@ void MoveEditing(TextInputWorld& World, world::EntityId From, bool Before, Input
 void TextInputSystem(TextInputWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_input");
     InputFocus& Focus = World.GetResource<InputFocus>();
-    UiInputUse& Use = World.GetResource<UiInputUse>();
+    UiInputResult& Use = World.GetResource<UiInputResult>();
     const world::EntityId Focused = World.Resolve(Focus.Focused);
-    const bool InMenu =
+    const bool HasModalScreen =
         std::ranges::contains(World.GetResource<UiScreens>().Layers, UiInputMode::Menu, &UiScreenLayer::InputMode);
     EditEnd End = EditEnd::StillEditing;
     World.Each<TextInputComponent, TextInputRuntimeComponent>(
@@ -676,7 +676,7 @@ void TextInputSystem(TextInputWorld& World) {
             }
             if (State.Editing) {
                 ReportEditing(World, Entity, Field, State, Use);
-            } else if (!InMenu || (WasEditing && State.ByPointer)) {
+            } else if (!HasModalScreen || (WasEditing && State.ByPointer)) {
                 Focus.Focused = {};
             }
         }

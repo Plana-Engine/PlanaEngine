@@ -167,8 +167,8 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     const GiLightInAir Air = SampleGiLightInAir(Globals, P);
     float3 DirectLight = float3(0.0, 0.0, 0.0);
 
-    float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
-    float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
+    float3 SunL = normalize(Globals.DirectionToSunAndIntensity.xyz);
+    float SunScale = Fog.LightScales.x * Globals.DirectionToSunAndIntensity.w;
     if (SunScale > 0.0) {
         float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunScale;
         DirectLight +=

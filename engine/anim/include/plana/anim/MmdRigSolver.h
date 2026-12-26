@@ -5,6 +5,7 @@
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
+#include "plana/asset/HumanoidTypes.h"
 
 namespace plana::anim {
 
@@ -29,9 +30,16 @@ struct MmdSolveStats {
 void SolveMmdRig(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const u8> IkEnabled,
+    std::span<const u32> SkippedAppends,
     std::span<JointLocalTransform> Poses,
     MmdSolveScratch& Scratch,
     MmdSolveStats* OutStats = nullptr
+);
+
+// The appends on a joint above a humanoid bone: a retargeted pose already gives that bone its place in the model.
+[[nodiscard]] std::vector<u32> FindAppendsAboveHumanoidBones(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::HumanoidAvatarData& Avatar
 );
 
 void SampleMmdIkEnabled(

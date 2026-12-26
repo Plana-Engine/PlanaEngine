@@ -17,6 +17,7 @@
 #include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
@@ -440,8 +441,8 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     REQUIRE(Assets.ReloadManifest("game://cooked/asset_manifest.json"));
 
-    CHECK(Assets.ResolveCookedPath("game://ui/star").starts_with("game://cooked/"));
-    CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf.png").starts_with("cooked/"));
+    CHECK(plana::test::ValueOf(Assets.FindCookedPath("game://ui/star")).starts_with("game://cooked/"));
+    CHECK(plana::test::ValueOf(Assets.FindCookedPath("engine://particles/textures/leaf.png")).starts_with("cooked/"));
     for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf.png"}) {
         const plana::asset::TextureLease Texture = Assets.LoadTextureSync(Key);
         CHECK(Assets.GetTexture(Texture.Get()) != nullptr);

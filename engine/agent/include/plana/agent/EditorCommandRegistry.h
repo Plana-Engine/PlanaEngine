@@ -194,7 +194,7 @@ public:
         return UnsavedEdits;
     }
     // Called every frame by the Editor.
-    void KeepUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
+    void AutosaveUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
         UnsavedEdits.Update(TargetRuntime, CommandsRun, Now);
     }
     // The run ends without asking the person about their edits, so the next Editor offers them.

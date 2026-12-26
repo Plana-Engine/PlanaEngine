@@ -124,7 +124,8 @@ void AddNamedFiles(const platform::VirtualFileSystem& Vfs, const core::Json& Val
     std::set<std::string> Named;
     AddNamedFiles(Vfs, core::Json::Parse(*Text).value_or(core::Json()), Named);
     for (const std::string& File : Named) {
-        const std::filesystem::path Loose = platform::Utf8ToPath(Vfs.MountedLooseFilePath(File));
+        const std::filesystem::path Loose =
+            platform::Utf8ToPath(Vfs.FindMountedLooseFile(File).value_or(std::string()));
         if (const std::optional<platform::FileStamp> Stamp = platform::ReadFileStamp(Loose)) {
             Hash = core::HashString64(
                 std::format("{:016x} {} {}", Hash, Stamp->WriteTime.time_since_epoch().count(), Stamp->SizeBytes)
@@ -194,7 +195,8 @@ struct ContentBrowserPanel::FileScan {
                 const std::string_view Below = std::string_view(Path).substr(Root.size());
                 if (FindContentKind(Path) != nullptr && !Below.starts_with("cooked/") &&
                     !Below.starts_with("editor/")) {
-                    const std::filesystem::path Loose = platform::Utf8ToPath(Vfs.MountedLooseFilePath(Path));
+                    const std::filesystem::path Loose =
+                        platform::Utf8ToPath(Vfs.FindMountedLooseFile(Path).value_or(std::string()));
                     Found.push_back(
                         {.Path = Path, .Stamp = platform::ReadFileStamp(Loose).value_or(platform::FileStamp{})}
                     );
@@ -446,7 +448,7 @@ std::optional<core::Uuid> ContentBrowserPanel::SpawnAt(const std::string& Path, 
     const core::Result<core::Json> Spawned = Commands.Invoke(
         Path.ends_with(core::PrefabFileSuffix) ? "prefab_spawn" : "entity_spawn",
         DescribeSpawn(Path, Point),
-        agent::EditSource::Human()
+        agent::EditSource::Person()
     );
     if (!Spawned) {
         StatusLine = Shell.Translate("editor.content.spawn_failed", {{"reason", Spawned.error().Message}});

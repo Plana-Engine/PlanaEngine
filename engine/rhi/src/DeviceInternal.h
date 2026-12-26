@@ -327,7 +327,7 @@ void SetDebugName(const DeviceImplState& State, VkObjectType Type, VulkanHandle 
 
 void DestroySwapchain(DeviceImplState& State);
 // The one place that gives the device up: after it the device submits no more work.
-core::Error LoseDevice(DeviceImplState& State, std::string_view FailedCall, VkResult Reason);
+core::Error MarkDeviceLost(DeviceImplState& State, std::string_view FailedCall, VkResult Reason);
 
 enum class SwapchainBuild : u8 {
     Ready,

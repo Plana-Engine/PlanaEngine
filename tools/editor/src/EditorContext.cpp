@@ -36,7 +36,7 @@ std::string EditorContext::DescribeKey(ShortcutCommand Command) const {
 }
 
 core::Result<core::Json> EditorContext::InvokeAsPerson(std::string_view CommandName, const core::Json& Params) {
-    core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
+    core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Person());
     if (!Done) {
         ShowError(Done.error().Message);
     }
@@ -128,13 +128,13 @@ std::string EditorContext::DescribeTakenBack(const core::Json& Answer) const {
 
 void EditorContext::RunAsOneStep(const std::function<void()>& Edits) {
     agent::UndoStack& Undo = Commands->GetUndoStack();
-    if (Undo.HasOpenGroup(agent::EditSource::Human())) {
+    if (Undo.HasOpenGroup(agent::EditSource::Person())) {
         Edits();
         return;
     }
-    Undo.BeginGroup(agent::EditSource::Human());
+    Undo.BeginGroup(agent::EditSource::Person());
     Edits();
-    Commands->EndUndoGroup(agent::EditSource::Human());
+    Commands->EndUndoGroup(agent::EditSource::Person());
 }
 
 void EditorContext::EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value) {

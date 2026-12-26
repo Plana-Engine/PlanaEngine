@@ -87,7 +87,7 @@ struct InputMoveBinding {
 };
 
 inline constexpr core::StringId DefaultInputContext = "Default"_id;
-inline constexpr core::StringId FreeCameraInputContext = "FreeCamera"_id;
+inline constexpr core::StringId FreeFlyCameraInputContext = "FreeCamera"_id;
 inline constexpr core::StringId UiInputContext = "Ui"_id;
 inline constexpr core::StringId UiUpAction = "ui_up"_id;
 inline constexpr core::StringId UiDownAction = "ui_down"_id;

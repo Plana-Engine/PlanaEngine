@@ -102,7 +102,7 @@ namespace {
     core::JsonObjectReader Reader(FileJson, std::format("{} tuning", Name));
     i32 SchemaVersion = 0;
     Reader.Read("schema_version", SchemaVersion);
-    const core::Json* Values = Reader.Find("values");
+    const core::Json* Values = Reader.Take("values");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -162,7 +162,7 @@ core::Result<void> LoadTuningFile(
         Target.NoteTuningFileError(Name, Replaced.error().Message);
         return Replaced;
     }
-    Target.NoteTuningIsAsInFile(Name);
+    Target.MarkTuningSaved(Name);
     return {};
 }
 
@@ -188,7 +188,7 @@ core::Result<void> SaveTuningFile(
         !Written) {
         return Written;
     }
-    Source.NoteTuningIsAsInFile(Name);
+    Source.MarkTuningSaved(Name);
     return {};
 }
 

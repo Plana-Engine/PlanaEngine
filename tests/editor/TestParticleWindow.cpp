@@ -131,7 +131,7 @@ struct FireEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-particle-window-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = GameRoot.Path.string();
         Config.CaptureDirectory = (GameRoot.Path / "captures").string();
@@ -186,7 +186,7 @@ struct FireEditor {
 
     [[nodiscard]] core::Json Inspect() {
         const core::Result<core::Json> Read =
-            Commands.Invoke("particle_inspect", core::Json::MakeObject(), agent::EditSource::Human());
+            Commands.Invoke("particle_inspect", core::Json::MakeObject(), agent::EditSource::Person());
         REQUIRE(Read);
         return *Read;
     }
@@ -341,7 +341,7 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     REQUIRE(Test.Commands.Invoke(
         "particle_patch",
         {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 90.0}}}}}}}}}},
-        agent::EditSource::Human()
+        agent::EditSource::Person()
     ));
     CHECK(test::ValueOf(Test.Inspect()["unsaved"].AsBool()));
     Test.Click(Test.MiddleOf("toolbar_save"));
@@ -351,7 +351,7 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     REQUIRE(Test.Commands.Invoke(
         "particle_patch",
         {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 20.0}}}}}}}}}},
-        agent::EditSource::Human()
+        agent::EditSource::Person()
     ));
     platform::InputFrame Close{};
     Close.QuitRequested = true;

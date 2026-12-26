@@ -245,7 +245,7 @@ struct SolverHarness {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = InstanceName;
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.RandomSeed = 0x504C414E415F4D36ULL;
@@ -1586,7 +1586,7 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-springbone-tuning";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.EnableHotReload = true;
     REQUIRE(Engine.Initialize(Config));
@@ -1812,16 +1812,16 @@ world::EntityId SpawnSpringDancer(world::World& W, i32 Index) {
     Frame.Tick = Tick;
     Frame.DeltaSec = 1.0f / 60.0f;
     if (Tick < 200u) {
-        Frame.MoveAxis = core::Vec2{0.75f, 0.85f};
+        Frame.InjectedMove = core::Vec2{0.75f, 0.85f};
         Frame.LookDelta = core::Vec2{0.35f, 0.0f};
     } else if (Tick < 420u) {
-        Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
+        Frame.InjectedMove = core::Vec2{-0.65f, -0.80f};
         Frame.LookDelta = core::Vec2{-0.5f, 0.0f};
         if (Tick == 260u) {
             Frame.SetKeyDown(platform::KeyCode::Space, true);
         }
     } else if (Tick >= 700u) {
-        Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
+        Frame.InjectedMove = core::Vec2{0.35f, 1.0f};
         Frame.LookDelta = core::Vec2{0.6f, 0.0f};
         Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
     }

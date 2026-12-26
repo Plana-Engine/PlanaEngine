@@ -222,7 +222,7 @@ void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat
     std::size_t Messages = 0;
     std::size_t Failed = 0;
     for (const agent::AiChatEntry& Entry : Entries) {
-        if (Entry.StepOfTurn == Turn) {
+        if (Entry.FoldedIntoTurn == Turn) {
             Calls += Entry.Kind == agent::AiChatEntryKind::ToolCall ? 1u : 0u;
             Messages += Entry.Kind == agent::AiChatEntryKind::Assistant ? 1u : 0u;
             Failed += Entry.IsError ? 1u : 0u;
@@ -322,7 +322,7 @@ AiChatPanel::AiChatPanel(
     bool ConnectAtStart,
     std::shared_ptr<agent::AiAgentInstaller> AiAgents,
     runtime::GameLibrary* GameLibrary,
-    std::optional<u32> CrashedProcess,
+    std::optional<u32> CrashedProcessId,
     bool StoppedRestartedProcess,
     EditorShell& InShell
 )
@@ -350,10 +350,10 @@ AiChatPanel::AiChatPanel(
         PendingRestart->EngineStopped = StoppedRestartedProcess;
         LoadRestartedGame(*PendingRestart);
     }
-    if (CrashedProcess.has_value()) {
-        EngineNotice = agent::BuildAiChatCrashMessage(platform::FindCrashReport(*CrashedProcess));
+    if (CrashedProcessId.has_value()) {
+        EngineNotice = agent::BuildAiChatCrashMessage(platform::FindCrashReport(*CrashedProcessId));
     }
-    ContinueSavedChat = PendingRestart.has_value() || CrashedProcess.has_value();
+    ContinueSavedChat = PendingRestart.has_value() || CrashedProcessId.has_value();
     if (!ContinueSavedChat) {
         Undo.Forget();
         return;
@@ -1031,7 +1031,7 @@ std::vector<AiChatPanel::ChatRow> AiChatPanel::ListRows() const {
     std::vector<ChatRow> Closed;
     u32 LastTurn = 0;
     for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
-        const u32 Turn = Entries[Index].StepOfTurn;
+        const u32 Turn = Entries[Index].FoldedIntoTurn;
         if (Turn == 0u) {
             Closed.push_back(ChatRow{.Kind = ChatRowKind::Entry, .Index = Index});
             for (std::size_t Choice = 0; Choice < Entries[Index].Choices.size() && !Entries[Index].Answered; ++Choice) {
@@ -1052,7 +1052,7 @@ std::vector<AiChatPanel::ChatRow> AiChatPanel::ListRows() const {
         }
         std::vector<ChatRow> Steps;
         for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
-            if (Entries[Index].StepOfTurn == Row.Index) {
+            if (Entries[Index].FoldedIntoTurn == Row.Index) {
                 Steps.push_back(ChatRow{.Kind = ChatRowKind::Entry, .Index = Index});
             }
         }

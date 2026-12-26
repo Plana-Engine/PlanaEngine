@@ -101,7 +101,7 @@ core::Result<void> AiChatRebuild::Start(
     if (!Request) {
         return core::Fail(std::move(Request).error());
     }
-    for (std::string& Target : RebuildTargetsForExecutable(platform::PathToUtf8(RunningExecutable.stem()))) {
+    for (std::string& Target : ListRebuildTargets(platform::PathToUtf8(RunningExecutable.stem()))) {
         Request->Arguments.push_back(std::move(Target));
     }
     Log = std::ofstream(LogPath, std::ios::binary | std::ios::trunc);
@@ -209,7 +209,7 @@ std::vector<std::string> ReplaceFlagArgument(
     return Out;
 }
 
-std::vector<std::string> RebuildTargetsForExecutable(std::string_view ExecutableStem) {
+std::vector<std::string> ListRebuildTargets(std::string_view ExecutableStem) {
     std::vector<std::string> Targets{"plana_cli"};
     if (!ExecutableStem.empty() && ExecutableStem != "plana") {
         Targets.insert(Targets.begin(), std::string(ExecutableStem));

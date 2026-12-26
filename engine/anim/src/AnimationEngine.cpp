@@ -261,10 +261,9 @@ void BindPoseSettings(const WorldType& TargetWorld, EvaluationWorkItem& Item) {
     if (!Mesh.SkeletonAssetPath.IsSet() || LeaderMesh == nullptr || !LeaderMesh->SkeletonAssetPath.IsSet()) {
         return Leader;
     }
-    const std::string Cooked = Assets.ResolveCookedPath(Mesh.SkeletonAssetPath.GetPath());
-    const std::string LeaderCooked = Assets.ResolveCookedPath(LeaderMesh->SkeletonAssetPath.GetPath());
-    const bool Differ = !Cooked.empty() && !LeaderCooked.empty() && Cooked != LeaderCooked;
-    return Differ ? world::EntityId{} : Leader;
+    return Assets.IsSameAsset(Mesh.SkeletonAssetPath.GetPath(), LeaderMesh->SkeletonAssetPath.GetPath())
+        ? Leader
+        : world::EntityId{};
 }
 
 [[nodiscard]] f32 MeasureSkeletonSize(const asset::SkeletonAssetData& Skeleton) {
@@ -893,6 +892,8 @@ struct AnimationEngine::ImplState {
         }
         if (!Cache.Joints.Resolved) {
             CacheHumanoidJointIndices(*Skeleton, Cache.Avatar.get(), Cache.Joints);
+            Cache.AppendsAboveHumanoidBones =
+                Cache.Avatar != nullptr ? FindAppendsAboveHumanoidBones(*Skeleton, *Cache.Avatar) : std::vector<u32>{};
             Cache.RootYawBaseValid = false;
         }
         return true;

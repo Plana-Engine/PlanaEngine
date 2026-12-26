@@ -75,7 +75,7 @@ public static const uint InstanceFlagCustomShader = 131072u;
 public static const uint InstanceFlagToon = 262144u;
 public static const uint InstanceFlagLightSource = 524288u;
 // Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
-public static const uint InstanceFlagShadedCaster = 1048576u;
+public static const uint InstanceFlagCasterNeedsFragment = 1048576u;
 // The CPU draws these one by one, so the GPU culling leaves them out of every view a camera sees.
 public static const uint InstanceFlagsDrawnOneByOne = InstanceFlagAlphaBlend | InstanceFlagCustomShader;
 
@@ -123,7 +123,6 @@ public extension GpuMaterialData {
     public float GetRimScale() { return ToonParams.y; }
     public float GetSpecularScale() { return ToonParams.z; }
     public float GetShadowScale() { return ToonParams.w; }
-    public float GetShadingShift() { return CustomParams.x; }
     public float GetClearcoatFactor() { return ClearcoatAndRelief.x; }
     public float GetClearcoatRoughness() { return ClearcoatAndRelief.y; }
     public float GetReliefDepthM() { return ClearcoatAndRelief.z; }
@@ -162,7 +161,7 @@ public extension GpuSceneGlobals {
 public struct GpuExtraVertex {
     public uint Color0Rgba8;
     public float2 Uv1;
-    public uint CustomFlags;
+    public uint OutlineNormalOctahedral;
 };
 
 public struct GpuIndirectDrawCommand {
@@ -455,10 +454,10 @@ public float3 LargestSkyRadiance(uint SkyTableBindless, float InTexture) {
     return float3(Largest, Largest, Largest);
 }
 
-public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool SunLit,
+public float3 EvaluateAnalyticalSky(float3 Direction, float3 DirectionToSun, bool SunLit,
                                     float3 ZenithColor, float3 HorizonColor, float3 GroundColor) {
     float3 V = normalize(Direction);
-    float3 L = normalize(SunDirection);
+    float3 L = normalize(DirectionToSun);
     float UpFactor = saturate(V.y);
     float3 SkyGrad = lerp(HorizonColor, ZenithColor, pow(UpFactor, 0.65));
 

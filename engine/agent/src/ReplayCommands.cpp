@@ -150,27 +150,27 @@ core::Result<core::Json> HandleReplaySave(EditorCommandRegistry& Commands, const
             )
         );
     }
-    core::Result<core::Json> Built = TargetRuntime.BuildInputRecording();
+    core::Result<core::Json> Built = TargetRuntime.BuildReplay();
     if (!Built) {
         return core::Fail(std::move(Built).error());
     }
-    const core::Json Recording = *std::move(Built);
-    if (core::Result<void> Written = TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording));
+    const core::Json Replay = *std::move(Built);
+    if (core::Result<void> Written = TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Replay));
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("input recording"));
     }
-    const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
-    const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
+    const u64 TickCount = Replay["tick_count"].AsU64().value_or(0);
+    const f64 TimestepSec = Replay["fixed_timestep_sec"].AsF64().value_or(0.0);
     PLANA_LOG_INFO("Saved {} recorded ticks to '{}'", TickCount, Path);
     return core::Json{
         {"path", Path},
-        {"scene_path", Recording["scene_path"]},
-        {"start_tick", Recording["start_tick"]},
+        {"scene_path", Replay["scene_path"]},
+        {"start_tick", Replay["start_tick"]},
         {"tick_count", TickCount},
         {"duration_sec", static_cast<f64>(TickCount) * TimestepSec},
-        {"end_state_hash", Recording["end_state_hash"]},
-        {"unrepeated_changes", Recording["unrepeated_changes"]},
-        {"truncated", Recording["truncated"].AsBool().value_or(false)},
+        {"end_state_hash", Replay["end_state_hash"]},
+        {"unrepeated_changes", Replay["unrepeated_changes"]},
+        {"truncated", Replay["truncated"].AsBool().value_or(false)},
     };
 }
 
@@ -184,7 +184,7 @@ core::Result<core::Json> HandleReplayPlay(EditorCommandRegistry& Commands, const
             "use either run_to_end (no watching) or watch_last_sec, not both"
         );
     }
-    if (TargetRuntime.GetVfs().MountedLooseFilePath(Path).empty()) {
+    if (!TargetRuntime.GetVfs().FindMountedLooseFile(Path).has_value()) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -201,9 +201,9 @@ core::Result<core::Json> HandleReplayPlay(EditorCommandRegistry& Commands, const
     if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
         return core::Fail(std::move(Kept).error());
     }
-    const core::Json& Recording = *Read;
-    const f64 WatchLastSec = RunToEnd ? 0.0 : Params.WatchLastSec.value_or(-1.0);
-    core::Result<core::Json> Started = TargetRuntime.StartReplay(Recording, WatchLastSec);
+    const core::Json& Replay = *Read;
+    const std::optional<f64> WatchLastSec = RunToEnd ? std::optional(0.0) : Params.WatchLastSec;
+    core::Result<core::Json> Started = TargetRuntime.StartReplay(Replay, WatchLastSec);
     if (!Started) {
         return core::Fail(std::move(Started).error());
     }

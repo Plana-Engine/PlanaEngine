@@ -255,7 +255,7 @@ struct EditorSession::ImplState {
 
     // Where unsaved edits wait for a run after a crash; nothing while they are not kept.
     std::optional<std::filesystem::path> UnsavedEditsDirectory;
-    void KeepUnsavedEdits(std::chrono::steady_clock::time_point Now);
+    void AutosaveUnsavedEdits(std::chrono::steady_clock::time_point Now);
     [[nodiscard]] std::string_view GetUnsavedEditsGame() const;
 
     // Scene files and reopening in another game (EditorSessionScenes.cpp).

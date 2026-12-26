@@ -187,7 +187,7 @@ struct CollisionMessage {
     world::EntityRef EntityA{};
     world::EntityRef EntityB{};
     core::WorldPosition64 ContactPoint{};
-    core::Vec3 WorldNormal = core::Axis::Up;
+    core::Vec3 AToBNormal = core::Axis::Up;
     f32 NormalImpulseNs = 0.0f;
     f32 RelativeSpeedMps = 0.0f;
     SurfaceType SurfaceA = SurfaceType::Default;
@@ -207,8 +207,8 @@ template <typename SourceType>
     const world::EntityId EntityA = SourceWorld.Resolve(Contact.EntityA);
     const world::EntityId EntityB = SourceWorld.Resolve(Contact.EntityB);
     return {{
-        {.Mine = EntityA, .Other = EntityB, .NormalToOther = Contact.WorldNormal},
-        {.Mine = EntityB, .Other = EntityA, .NormalToOther = -Contact.WorldNormal},
+        {.Mine = EntityA, .Other = EntityB, .NormalToOther = Contact.AToBNormal},
+        {.Mine = EntityB, .Other = EntityA, .NormalToOther = -Contact.AToBNormal},
     }};
 }
 
@@ -234,8 +234,8 @@ struct PhysicsWorldConfig {
     core::Vec3 Gravity{0.0f, -9.81f, 0.0f};
     u32 MaxBodies = 16384;
     u32 MaxContactConstraints = 16384;
-    u32 VelocitySteps = 10;
-    u32 PositionSteps = 2;
+    u32 SolverVelocityIterations = 10;
+    u32 SolverPositionIterations = 2;
 };
 
 }  // namespace plana::physics

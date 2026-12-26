@@ -56,7 +56,7 @@ namespace {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Gi.Enabled = GiEnabled;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.Objects.push_back(MakeBox({3.1f, -0.1f, 0.0f}, {12.6f, 0.2f, 6.4f}));
     Scene.Objects.push_back(MakeBox({3.1f, 3.1f, 0.0f}, {12.6f, 0.2f, 6.4f}));
     Scene.Objects.push_back(MakeBox({-3.1f, 1.5f, 0.0f}, {0.2f, 3.4f, 6.4f}));
@@ -570,7 +570,7 @@ TEST_CASE("A rough or smooth surface in a dark closed room does not reflect the 
         Rooms.RegisterMaterial(MaterialPath.c_str(), std::move(Metal));
         const auto DarkRoomLuma = [&](bool GiEnabled) {
             render::RenderScene Scene = MakeTwoRooms(6.2, GiEnabled);
-            Scene.Environment.IblIntensity = 1.0f;
+            Scene.Environment.SkyIntensity = 1.0f;
             for (render::RenderObject& Object : Scene.Objects) {
                 Object.MaterialOverridePath = core::StringId::FromText(MaterialPath);
             }
@@ -598,7 +598,7 @@ TEST_CASE("A dark closed room under a bright sky is dark from the first frames",
 
     render::RenderScene Scene = MakeTwoRooms(6.2, true);
     Scene.LocalLights.clear();
-    Scene.Environment.IblIntensity = 50.0f;
+    Scene.Environment.SkyIntensity = 50.0f;
     Rooms.TargetRenderer.SetRenderScene(Scene);
     for (const u32 FrameCount : {1u, 9u}) {
         for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
@@ -656,7 +656,7 @@ TEST_CASE("The edges of a dark closed room do not reflect the sky outside", "[re
 
     render::RenderScene Scene = MakeTwoRooms(6.2, true);
     Scene.LocalLights.clear();
-    Scene.Environment.IblIntensity = 50.0f;
+    Scene.Environment.SkyIntensity = 50.0f;
     // The boxes of the walls and the ceiling overlap, and a rare ray that starts right at an edge ends between them.
     for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
         Volume.HalfExtentsM += core::Vec3{0.1f};
@@ -851,7 +851,7 @@ TEST_CASE("Probe GI follows light that changes for good", "[render][gi]") {
     render::RenderScene Dark = Lit;
     Dark.LocalLights.clear();
     render::RenderScene Closed = Dark;
-    Closed.SunDirection = glm::normalize(core::Vec3{0.0f, 1.0f, 1.0f});
+    Closed.DirectionToSun = glm::normalize(core::Vec3{0.0f, 1.0f, 1.0f});
     Closed.Environment.SunIntensity = 10.0f;
     render::RenderScene Open = Closed;
     constexpr usize DaylightWallIndex = 5;

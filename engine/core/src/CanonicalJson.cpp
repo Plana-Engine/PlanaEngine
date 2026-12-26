@@ -85,7 +85,7 @@ void WriteScalar(const Json& Value, bool Canonical, std::string& Out) {
         case Json::Kind::Unsigned:
             Out += std::to_string(Value.AsU64().value_or(0));
             return;
-        case Json::Kind::Number: {
+        case Json::Kind::Float: {
             const std::optional<f64> Number = Value.AsF64();
             if (!Number.has_value()) {
                 Out += "null";

@@ -80,7 +80,7 @@ namespace {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = ScenePath.generic_string();
     Config.DeterministicClock = true;
@@ -317,14 +317,14 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
             FAIL(Parsed.error().Message);
         }
         CHECK(Parsed->LaunchEditor);
-        CHECK(Parsed->SceneFilePath == "game://scenes/third_person_sample.scene.json");
+        CHECK(Parsed->ScenePath == "game://scenes/third_person_sample.scene.json");
         CHECK(Parsed->AgentPort == 19777);
     }
 
     SECTION("engine-only Editor quits for a game scene only once the Editor of that game is up") {
         const plana::test::ScopedConsoleSilence ConsoleSilence;
         runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-editor-handoff");
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         runtime::Runtime Engine;
         if (!Engine.Initialize(Config)) {

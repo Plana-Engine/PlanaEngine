@@ -62,7 +62,7 @@ constexpr std::string_view RowTemplate = R"({
   "entities": [
     {"name": "field", "components": {
       "Node": {"height": "40px", "overflow_x": "Scroll"},
-      "Panel": {"style": "text_input"},
+      "Panel": {},
       "Button": {"style": "text_input"},
       "TextInput": {"style": "text_input", "max_characters": 20},
       "ScrollPosition": {},
@@ -115,7 +115,7 @@ struct ValuesWorld {
         ));
     }
     void Input(const ui::UiInput& Frame) {
-        const ui::UiInputUse Used = Ui.HandleInput(Frame);
+        const ui::UiInputResult Used = Ui.HandleInput(Frame);
         Actions.insert(Actions.end(), Used.Actions.begin(), Used.Actions.end());
         Update();
     }

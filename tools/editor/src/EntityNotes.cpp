@@ -63,7 +63,7 @@ private:
             }
         }
         if (World.Has<world::CameraComponent>(Entity)) {
-            AddOther(world::SelectActiveCamera(World).Entity, "editor.note.other_camera");
+            AddOther(world::ChooseActiveCamera(World).Entity, "editor.note.other_camera");
         }
     }
 
@@ -127,8 +127,9 @@ private:
         }
         const platform::VirtualFileSystem& Vfs = Editor.RuntimePtr->GetVfs();
         const asset::AssetManager& Assets = Editor.RuntimePtr->GetAssetManager();
-        const std::string Cooked = Assets.ResolveCookedPath(Path);
-        return !Vfs.Exists(Path) && Assets.FindCookedModel(Path) == nullptr && (Cooked.empty() || !Vfs.Exists(Cooked));
+        const std::optional<std::string> Cooked = Assets.FindCookedPath(Path);
+        return !Vfs.Exists(Path) && Assets.FindCookedModel(Path) == nullptr &&
+            !(Cooked.has_value() && Vfs.Exists(*Cooked));
     }
 
     const EditorContext& Editor;

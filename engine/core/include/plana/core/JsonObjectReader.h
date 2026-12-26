@@ -153,7 +153,8 @@ public:
         ReadArray(Key, OutValue, std::forward<ParseFunction>(Parse));
     }
 
-    [[nodiscard]] const Json* Find(std::string_view Key);
+    // Also counts the key as read; Has does not.
+    [[nodiscard]] const Json* Take(std::string_view Key);
 
     // Accepts a key that is read somewhere else, so Finish does not report it as unknown.
     void Skip(std::string_view Key);
@@ -170,7 +171,6 @@ public:
     [[nodiscard]] Result<void> Finish();
 
 private:
-    [[nodiscard]] const Json* Take(std::string_view Key);
     [[nodiscard]] const std::string* TakeString(std::string_view Key);
     [[nodiscard]] const Json* TakeObject(std::string_view Key);
     [[nodiscard]] const Json* TakeArray(std::string_view Key);

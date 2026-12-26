@@ -26,6 +26,8 @@ namespace {
 using CameraRigWorld = world::SystemWorld<
     world::Reads<
         world::CameraComponent,
+        world::ChildOfComponent,
+        world::GlobalTransformComponent,
         ThirdPersonCameraComponent,
         FirstPersonCameraComponent,
         FixedAngleCameraComponent,
@@ -43,6 +45,25 @@ using CameraRigWorld = world::SystemWorld<
     world::Takes<CameraAimRequest>>;
 
 using AimByCamera = std::map<world::EntityId, CameraAimRequest>;
+
+// This tick's global transforms are not made yet: a child is where it was, moved by what its topmost parent moved.
+[[nodiscard]] core::WorldPosition64 FindWorldPosition(const CameraRigWorld& World, world::EntityId Entity) {
+    world::EntityId Root = Entity;
+    for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth; ++Depth) {
+        const auto* const Child = World.TryGet<world::ChildOfComponent>(Root);
+        const world::EntityId Parent = Child != nullptr ? World.Resolve(Child->Parent) : world::EntityId{};
+        if (!World.Has<world::TransformComponent>(Parent)) {
+            break;
+        }
+        Root = Parent;
+    }
+    const core::WorldPosition64 RootPosition = World.Get<world::TransformComponent>(Root).Position;
+    if (Root == Entity) {
+        return RootPosition;
+    }
+    const core::DVec3 RootMovedM = RootPosition.OffsetFrom(World.Get<world::GlobalTransformComponent>(Root).Position);
+    return World.Get<world::GlobalTransformComponent>(Entity).Position.Translated(core::Vec3{RootMovedM});
+}
 
 // Starts the look over when the camera follows a new entity; the first one it follows is no cut.
 template <typename RigRuntime>
@@ -127,8 +148,7 @@ void StepThirdPersonCamera(
     const world::EntityId PivotEntity = FindOrbitPivot(World, Rig);
     const std::array Ignored{Followed, PivotEntity};
     const auto& Physics = World.GetResource<physics::PhysicsWorld>();
-    core::WorldPosition64 Center =
-        World.Get<world::TransformComponent>(PivotEntity).Position.Translated(Rig.PivotOffsetM);
+    core::WorldPosition64 Center = FindWorldPosition(World, PivotEntity).Translated(Rig.PivotOffsetM);
     if (const auto* Lag = std::as_const(World).TryGet<world::FollowLagRuntimeComponent>(Camera)) {
         world::FollowLagRuntimeComponent Free = *Lag;
         Free.BehindM *= FreeFraction(Physics, Rig, Center, Free.BehindM, Ignored);
@@ -160,8 +180,7 @@ void StepFirstPersonCamera(
     FirstPersonCameraRuntimeComponent& Run
 ) {
     const world::EntityId Followed = FindFollowedEntity(World, Rig);
-    const auto* Body = std::as_const(World).TryGet<world::TransformComponent>(Followed);
-    if (!Rig.Enabled || Body == nullptr) {
+    if (!Rig.Enabled || !World.Has<world::TransformComponent>(Followed)) {
         return;
     }
     FollowEntity(World, Followed, Run, Transform);
@@ -173,7 +192,7 @@ void StepFirstPersonCamera(
     const RigLook Look = StepLook(World, Aims, Camera, Rig, Followed, {.YawDeg = Run.YawDeg, .PitchDeg = Run.PitchDeg});
     Run.YawDeg = Look.YawDeg;
     Run.PitchDeg = Look.PitchDeg;
-    Transform.Position = Body->Position.Translated(Rig.EyeOffsetM);
+    Transform.Position = FindWorldPosition(World, Followed).Translated(Rig.EyeOffsetM);
     Transform.Rotation = Look.Rotation();
     PlaceCamera(World, Camera, Rig, Transform);
 }
@@ -184,12 +203,13 @@ void StepFixedAngleCamera(
     world::TransformComponent Transform,
     const FixedAngleCameraComponent& Rig
 ) {
-    const auto* Body = World.TryGet<world::TransformComponent>(FindFollowedEntity(World, Rig));
-    if (!Rig.Enabled || Body == nullptr) {
+    const world::EntityId Followed = FindFollowedEntity(World, Rig);
+    if (!Rig.Enabled || !World.Has<world::TransformComponent>(Followed)) {
         return;
     }
     const auto* Lag = std::as_const(World).TryGet<world::FollowLagRuntimeComponent>(Camera);
-    const core::WorldPosition64 Pivot = Body->Position.Translated(Rig.PivotOffsetM)
+    const core::WorldPosition64 Pivot = FindWorldPosition(World, Followed)
+                                            .Translated(Rig.PivotOffsetM)
                                             .Translated(Lag != nullptr ? Lag->BehindM : core::Vec3{0.0f, 0.0f, 0.0f});
     Transform.Rotation = RigLook{.YawDeg = Rig.YawDeg, .PitchDeg = Rig.PitchDeg}.Rotation();
     Transform.Position = Pivot.Translated(-Transform.GetForward() * Rig.DistanceM);
@@ -240,6 +260,7 @@ world::SystemDescription DescribeCameraRigSystem() {
     return world::MakeSystem(
         {.Name = "gameplay.camera_rig",
          .Stage = world::SystemStage::Gameplay,
+         .Before = {"world.sync_camera_transforms"},
          .WritesOnly =
              {.OnlyWith = world::Access<
                   world::CameraComponent,

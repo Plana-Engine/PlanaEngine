@@ -127,29 +127,39 @@ namespace {
     };
 }
 
+struct MmdRigRules {
+    std::span<const u8> IkEnabled;
+    std::span<const u32> SkippedAppends;
+};
+
 // The base pose decides: a clip of the model's own rig has keys that turn IK on and off, and a clip of another rig
 // already put the legs where they belong.
-void FindMmdIkEnabled(const EvaluationWorkItem& Item, std::vector<u8>& OutEnabled) {
+[[nodiscard]] MmdRigRules FindMmdRigRules(const EvaluationWorkItem& Item) {
     const asset::MmdRigData& Rig = Item.Skeleton->MmdRig;
     const AnimatorRuntimeComponent& Run = *Item.Run;
-    OutEnabled.assign(Rig.IkChains.size(), 1u);
+    std::vector<u8>& IkEnabled = MmdIkEnabledScratch();
+    IkEnabled.assign(Rig.IkChains.size(), 1u);
+    bool IsRetargeted = false;
     const auto FollowClip = [&](const ResolvedClipRef& Ref, f32 TimeSec, bool Looping) {
-        if (Ref.IsRetargeted()) {
-            OutEnabled.assign(Rig.IkChains.size(), 0u);
-        } else if (Ref.Clip) {
-            SampleMmdIkEnabled(Rig, *Ref.Clip, ResolveClipTime(*Ref.Clip, TimeSec, Looping), OutEnabled);
+        IsRetargeted = Ref.IsRetargeted();
+        if (!IsRetargeted && Ref.Clip) {
+            SampleMmdIkEnabled(Rig, *Ref.Clip, ResolveClipTime(*Ref.Clip, TimeSec, Looping), IkEnabled);
         }
     };
     if (Item.ClipPlayer != nullptr) {
         FollowClip(Item.PlayerClip, Run.CurrentTimeSec, Item.ClipPlayer->Looping);
     } else if (Item.Graph != nullptr && PlaysStateClip(Item)) {
         FollowClip(Item.ActiveStateClip, Run.StateLocalTimeSec, Item.StateSettings->Looping);
-    } else if (
-        std::ranges::any_of(Item.GraphSamples2D, &ResolvedClipRef::IsRetargeted, &EvaluateSampleInput::Ref) ||
-        std::ranges::any_of(Item.MotionClips, &ResolvedClipRef::IsRetargeted)
-    ) {
-        OutEnabled.assign(Rig.IkChains.size(), 0u);
+    } else {
+        IsRetargeted =
+            std::ranges::any_of(Item.GraphSamples2D, &ResolvedClipRef::IsRetargeted, &EvaluateSampleInput::Ref) ||
+            std::ranges::any_of(Item.MotionClips, &ResolvedClipRef::IsRetargeted);
     }
+    if (!IsRetargeted) {
+        return MmdRigRules{.IkEnabled = IkEnabled};
+    }
+    IkEnabled.assign(Rig.IkChains.size(), 0u);
+    return MmdRigRules{.IkEnabled = IkEnabled, .SkippedAppends = Item.Cache->AppendsAboveHumanoidBones};
 }
 
 void FinishActionState(EvaluationWorkItem& Item) {
@@ -217,8 +227,15 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     ApplyUpperBodyLayer(Item, PlaybackDeltaSec);
 
     if (!Skeleton.MmdRig.IsEmpty()) {
-        FindMmdIkEnabled(Item, MmdIkEnabledScratch());
-        SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Item.MeshRun->LocalPoses, MmdWorkerScratch(), &Cache.MmdStats);
+        const MmdRigRules Rules = FindMmdRigRules(Item);
+        SolveMmdRig(
+            Skeleton,
+            Rules.IkEnabled,
+            Rules.SkippedAppends,
+            Item.MeshRun->LocalPoses,
+            MmdWorkerScratch(),
+            &Cache.MmdStats
+        );
     }
     Run.PoseOutput.UsesClipContacts = Run.TurnAround.Active;
     Run.PoseOutput.PoseJumpCount = Run.MotionMatching.JumpCount + Run.MotionMatching.SourceSwitchCount;

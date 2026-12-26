@@ -40,7 +40,7 @@ TEST_CASE("plana::editor Content Browser shows added, changed and deleted files 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-content-browser-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.GameContentRootDirectory = GameRoot.Path.string();
     Config.CaptureDirectory = (GameRoot.Path / "captures").string();

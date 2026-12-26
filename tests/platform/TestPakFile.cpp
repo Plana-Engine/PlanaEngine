@@ -71,7 +71,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
         Catch::Matchers::ContainsSubstring("'engine://pak_test/broken.json' is not valid JSON: ") &&
             Catch::Matchers::ContainsSubstring("line 2")
     );
-    CHECK(Vfs.LooseFilePath("engine://pak_test/a.scene.json").empty());
+    CHECK_FALSE(Vfs.FindLooseFile("engine://pak_test/a.scene.json").has_value());
 
     CHECK(Vfs.FindFileSizeBytes("engine://pak_test/notes.txt") == 10u);
 

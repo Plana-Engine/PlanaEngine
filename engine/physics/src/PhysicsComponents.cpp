@@ -178,7 +178,7 @@ const core::TypeDescriptor& CollisionMessage::DescribeType() {
             .Describe("The other entity")
             .Field("ContactPoint", &CollisionMessage::ContactPoint)
             .Describe("World contact point")
-            .Field("WorldNormal", &CollisionMessage::WorldNormal)
+            .Field("AToBNormal", &CollisionMessage::AToBNormal)
             .Describe("Normal from A to B")
             .Field("NormalImpulseNs", &CollisionMessage::NormalImpulseNs)
             .Describe("Estimated impulse along the normal")

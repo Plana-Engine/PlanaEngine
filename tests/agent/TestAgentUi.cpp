@@ -30,7 +30,7 @@ constexpr const char* Menu = R"({
   "entities": [
     {"name": "resume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
+      "Panel": {},
       "Button": {"style": "button"},
       "UiAction": {"name": "menu.resume"}}}
   ]
@@ -181,7 +181,7 @@ TEST_CASE("The agent types into the game's text field through sim_step", "[agent
         {"name": "name", "components": {
           "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
                    "overflow_x": "Scroll"},
-          "Panel": {"style": "text_input"},
+          "Panel": {},
           "Button": {"style": "text_input"},
           "TextInput": {"style": "text_input", "max_characters": 20},
           "ScrollPosition": {}}},

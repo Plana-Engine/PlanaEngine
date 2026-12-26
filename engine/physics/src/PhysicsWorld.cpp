@@ -140,7 +140,7 @@ void WorldContactListener::OnContactAdded(
         .EntityA = world::EntityRef{.Id = {}, .Entity = EntityA},
         .EntityB = world::EntityRef{.Id = {}, .Entity = EntityB},
         .ContactPoint = FromJoltRVec3(ContactPosition),
-        .WorldNormal = Normal,
+        .AToBNormal = Normal,
         .NormalImpulseNs = EstimatedImpulse,
         .RelativeSpeedMps = glm::length(RelativeVelocity),
         .SurfaceA = SurfA,
@@ -327,8 +327,8 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     );
 
     JPH::PhysicsSettings Settings = NewSim->JoltSystem.GetPhysicsSettings();
-    Settings.mNumVelocitySteps = std::max(2u, Impl->Config.VelocitySteps);
-    Settings.mNumPositionSteps = std::max(1u, Impl->Config.PositionSteps);
+    Settings.mNumVelocitySteps = std::max(2u, Impl->Config.SolverVelocityIterations);
+    Settings.mNumPositionSteps = std::max(1u, Impl->Config.SolverPositionIterations);
     NewSim->JoltSystem.SetPhysicsSettings(Settings);
     NewSim->JoltSystem.SetGravity(ToJoltVec3(Impl->Config.Gravity));
     NewSim->JoltSystem.SetContactListener(&NewSim->ContactCollector);
@@ -562,7 +562,7 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         Out["ragdoll"] = {
             {"active_physics", false},
             {"state", core::EnumName(RagdollRun != nullptr ? RagdollRun->State : RagdollState::Inactive)},
-            {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryTimerSec : 0.0f},
+            {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryElapsedSec : 0.0f},
         };
     }
 

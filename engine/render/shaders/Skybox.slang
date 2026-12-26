@@ -19,10 +19,10 @@ float3 SunDisc(GpuSceneGlobals Globals, float3 Direction) {
     if (Direction.y < cos(HorizonZenithAngle(Globals.CameraRadiusKm))) {
         return float3(0.0, 0.0, 0.0);
     }
-    const float Distance = length(Direction - normalize(Globals.SunDirectionAndIntensity.xyz));
+    const float Distance = length(Direction - normalize(Globals.DirectionToSunAndIntensity.xyz));
     const float PixelWidth = 2.0 * Globals.CameraParams.z * Globals.ViewportSizeAndInverse.w;
     const float Share = saturate((SunDiscRadius - Distance) / PixelWidth + 0.5);
-    const float3 Light = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    const float3 Light = Globals.SunColorAndIblIntensity.rgb * Globals.DirectionToSunAndIntensity.w;
     return Share * min(Light / SunDiscSolidAngle, LargestDiscLight);
 }
 
@@ -56,7 +56,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     float3 SkyColor;
     float CloudOpening = 1.0;
     if (Globals.SkyTableBindless != 0xFFFFFFFFu) {
-        const float3 LightDirection = normalize(Globals.SunDirectionAndIntensity.xyz);
+        const float3 LightDirection = normalize(Globals.DirectionToSunAndIntensity.xyz);
         const float PixelAngle = 2.0 * Globals.CameraParams.z * Globals.ViewportSizeAndInverse.w;
         const float4 Clouds = CloudsBefore(Globals.Clouds, Globals.SkyTableBindless, Globals.CameraRadiusKm,
                                            RayDirection, LightDirection, PixelAngle);
@@ -68,8 +68,8 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
         SkyColor =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(RayDirection, 0.0).rgb;
     } else {
-        SkyColor = EvaluateAnalyticalSky(RayDirection, Globals.SunDirectionAndIntensity.xyz,
-                                         Globals.SunDirectionAndIntensity.w > 0.0,
+        SkyColor = EvaluateAnalyticalSky(RayDirection, Globals.DirectionToSunAndIntensity.xyz,
+                                         Globals.DirectionToSunAndIntensity.w > 0.0,
                                          Globals.SkyZenithColor.rgb, Globals.SkyHorizonColor.rgb,
                                          Globals.GroundAlbedoColor.rgb);
     }

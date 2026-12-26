@@ -117,8 +117,8 @@ enum class BufferUsage : u32 {
     Index = 1u << 1,
     Uniform = 1u << 2,
     Storage = 1u << 3,
-    StagingSource = 1u << 4,
-    StagingDestination = 1u << 5,
+    TransferSource = 1u << 4,
+    TransferDestination = 1u << 5,
     ShaderDeviceAddress = 1u << 6,
     Indirect = 1u << 7,
     AccelerationStructureInput = 1u << 8,
@@ -244,7 +244,7 @@ struct BufferDescription {
     std::string DebugName;
 };
 
-// The state Device::UploadBufferData leaves a buffer in.
+// The state Device::UploadBufferBeforeFrame leaves a buffer in.
 [[nodiscard]] constexpr ResourceState StateAfterUpload(BufferUsage Usage) noexcept {
     return HasBufferUsage(Usage, BufferUsage::Vertex | BufferUsage::Index) ? ResourceState::VertexAndIndexBuffer
                                                                            : ResourceState::ShaderRead;
@@ -373,7 +373,7 @@ struct TextureBarrier {
 
 struct RenderAttachment {
     TextureHandle Texture{};
-    bool LoadClear = true;
+    bool ClearOnLoad = true;
     bool Store = true;
     core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
     f32 ClearDepth = 1.0f;

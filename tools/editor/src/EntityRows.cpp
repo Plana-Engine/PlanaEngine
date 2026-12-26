@@ -79,13 +79,13 @@ void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First
         }
         const world::SceneEditSet::EntityEdits* const Edits = SceneEdits.FindEntityEdits(*Source.Entity);
         // Every field of a new entity is unsaved, which its title says once.
-        if (Edits == nullptr || Edits->Spawned) {
+        if (Edits == nullptr || Edits->Kind == world::EntityEditKind::Spawned) {
             continue;
         }
         const bool IsName = Source.Owner == world::NameComponent::DescribeType().Name;
         const auto Changed = Edits->ChangedFields.find(Source.Owner);
         const bool Unsaved = IsName
-            ? Edits->Header.Contains("name")
+            ? Edits->Name.has_value()
             : Changed != Edits->ChangedFields.end() && Changed->second.Contains(Source.Field->JsonKey);
         if (!Unsaved) {
             continue;

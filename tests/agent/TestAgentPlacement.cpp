@@ -194,7 +194,7 @@ TEST_CASE("A thing that falls by itself does not float", "[agent][placement]") {
 TEST_CASE("A person's edits are not checked, because the person sees them", "[agent][placement]") {
     Room Yard;
     Yard.SpawnFloor();
-    Yard.Source = agent::EditSource::Human();
+    Yard.Source = agent::EditSource::Person();
     CHECK(Yard.Spawn({.Name = "Chair", .Position = {0.0, 0.62, 0.0}}).empty());
 }
 

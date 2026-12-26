@@ -125,7 +125,7 @@ void SceneRecorder::DrawStill(const render::ImageRgba8& Image, u32 Still) {
         {.Left = Column * CellWidth, .Top = Row * CellHeight, .Width = CellWidth, .Height = CellHeight}
     );
     Stills.PushBack({
-        {"time_sec", static_cast<f64>(FramesTaken + 1u) / static_cast<f64>(Current.FramesPerSec)},
+        {"at_sec", static_cast<f64>(FramesTaken) / static_cast<f64>(Current.FramesPerSec)},
         {"column", Column},
         {"row", Row},
     });

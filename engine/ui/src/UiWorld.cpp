@@ -193,16 +193,16 @@ UiScheduler& UiWorld::GetSystems() noexcept {
     return Self->Systems;
 }
 
-UiInputUse UiWorld::HandleInput(const UiInput& Input) {
+UiInputResult UiWorld::HandleInput(const UiInput& Input) {
     PLANA_PROFILE_SCOPE("UiWorld::HandleInput");
     world::World& Entities = Self->Entities;
     auto* const Current = Entities.TryGetResource<UiInput>();
-    auto* const Use = Entities.TryGetResource<UiInputUse>();
+    auto* const Use = Entities.TryGetResource<UiInputResult>();
     if (Current == nullptr || Use == nullptr) {
         return {};
     }
     *Current = Input;
-    *Use = UiInputUse{};
+    *Use = UiInputResult{};
     Entities.ApplyCommands();
     world::BasicSystemContext<UiStage> Context{.TargetWorld = &Entities, .Stage = UiStage::Focus};
     if (!Self->Systems.RunStage(UiStage::Focus, Context)) {
@@ -214,7 +214,7 @@ UiInputUse UiWorld::HandleInput(const UiInput& Input) {
 bool UiWorld::Update(const UiFrameOptions& Options) {
     PLANA_PROFILE_SCOPE("UiWorld::Update");
     world::World& Entities = Self->Entities;
-    Self->Images.ForgetSwapped(Options.ImageRevision);
+    Self->Images.ClearIfRevisionChanged(Options.ImageRevision);
     if (auto* Time = Entities.TryGetResource<UiTime>(); Time != nullptr) {
         Time->DeltaSec = std::max(0.0, Options.DeltaSec);
         Time->ElapsedSec += Time->DeltaSec;
@@ -498,7 +498,7 @@ core::Result<void> UiWorld::CheckStyles() const {
     return Read ? JoinProblems(Read->Problems) : core::Fail(Read.error());
 }
 
-core::Result<void> UiWorld::LoadStyles() {
+core::Result<std::string> UiWorld::LoadStyles() {
     auto* Current = Self->Entities.TryGetResource<UiStyles>();
     if (Current == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "the UI world has no UI (RegisterUi)");
@@ -527,7 +527,8 @@ core::Result<void> UiWorld::LoadStyles() {
         }
     }
     *Current = std::move(Loaded->Styles);
-    return JoinProblems(Loaded->Problems);
+    const core::Result<void> Joined = JoinProblems(Loaded->Problems);
+    return Joined ? std::string() : Joined.error().Message;
 }
 
 UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options) {
@@ -807,7 +808,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetResource(UiDrawOutput{});
     Entities.SetResource(UiInput{});
     Entities.SetResource(InputFocus{});
-    Entities.SetResource(UiInputUse{});
+    Entities.SetResource(UiInputResult{});
     Entities.SetResource(UiStringTable{});
     Entities.SetResource(UiStyles{});
     Entities.SetResource(UiFileOrder{});

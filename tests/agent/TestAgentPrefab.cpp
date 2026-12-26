@@ -241,7 +241,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     agent::AgentDispatcher Dispatcher(Commands, "test");
     world::World& WorldRef = Engine.GetWorld();
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
-    const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
+    const world::EntityId Camera = world::ChooseActiveCamera(Engine.GetWorld()).Entity;
     REQUIRE(Camera.IsValid());
     const plana::core::WorldPosition64 CameraBefore = WorldRef.Get<world::TransformComponent>(Camera).Position;
 
@@ -404,9 +404,9 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         const auto* const TowerEdits = Engine.GetSceneEdits().FindEntityEdits(TowerUuid);
         const auto* const PartEdits = Engine.GetSceneEdits().FindEntityEdits(Part);
         REQUIRE((TowerEdits != nullptr && PartEdits != nullptr));
-        CHECK_FALSE(TowerEdits->Header["components"].Contains("Prefab"));
-        CHECK(PartEdits->Header["name"] == "Flag");
-        CHECK(PartEdits->Header["components"]["ChildOf"]["parent"] == TowerUuid.ToString());
+        CHECK_FALSE(TowerEdits->SpawnedEntry["components"].Contains("Prefab"));
+        CHECK(PartEdits->SpawnedEntry["name"] == "Flag");
+        CHECK(PartEdits->SpawnedEntry["components"]["ChildOf"]["parent"] == TowerUuid.ToString());
 
         CHECK(Undo.Undo(Engine).Problems.empty());
         CHECK(WorldRef.Has<world::PrefabComponent>(Instance));
@@ -607,7 +607,7 @@ TEST_CASE("entity_duplicate makes another instance of a prefab and refuses a par
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("duplicate");
     agent::EditorCommandRegistry Commands(Engine);
-    const agent::EditSource Person = agent::EditSource::Human();
+    const agent::EditSource Person = agent::EditSource::Person();
     const world::World& WorldRef = Engine.GetWorld();
 
     const core::Result<core::Json> Spawned =
@@ -647,7 +647,7 @@ TEST_CASE("One prefab instance's edit is saved or discarded without the other in
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("one_change");
     agent::EditorCommandRegistry Commands(Engine);
-    const agent::EditSource Person = agent::EditSource::Human();
+    const agent::EditSource Person = agent::EditSource::Person();
     const auto Run = [&](const char* Name, const plana::core::Json& Params) {
         plana::core::Result<plana::core::Json> Done = Commands.Invoke(Name, Params, Person);
         INFO(Name << ": " << (Done ? "" : Done.error().Message));

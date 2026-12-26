@@ -119,9 +119,9 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
     Command.DrawIndexed(Instance.IndexCount, Instance.CopyCount, Instance.FirstIndex, Instance.BaseVertex, 0);
 }
 
-[[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {
-    return ((InstanceFlags & interop::InstanceFlagDoubleSided) != 0u ? interop::MainViewDoubleSidedBit : 0u) |
-        ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
+[[nodiscard]] constexpr u32 MainBucketOf(u32 InstanceFlags) noexcept {
+    return ((InstanceFlags & interop::InstanceFlagDoubleSided) != 0u ? interop::MainBucketDoubleSidedBit : 0u) |
+        ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainBucketToonBit : 0u);
 }
 
 struct CustomSurfacePassPipelines {

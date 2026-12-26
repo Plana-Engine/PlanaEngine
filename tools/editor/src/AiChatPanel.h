@@ -144,7 +144,7 @@ public:
         bool ConnectAtStart,
         std::shared_ptr<agent::AiAgentInstaller> AiAgents,
         runtime::GameLibrary* GameLibrary,
-        std::optional<u32> CrashedProcess,
+        std::optional<u32> CrashedProcessId,
         bool StoppedRestartedProcess,
         EditorShell& InShell
     );

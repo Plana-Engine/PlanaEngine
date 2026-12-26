@@ -51,7 +51,7 @@ struct PreferencesTestEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-preferences-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.Window.Width = 1280;

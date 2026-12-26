@@ -120,7 +120,7 @@ struct RenderExtractContext {
     std::unordered_map<u64, LightSourceMesh> LightSources;
 };
 
-const world::MaterialOverrideComponent& FindMaterialOverride(
+const world::MaterialOverrideComponent& GetMaterialOverrideOrDefault(
     const RenderExtractWorld& ActiveWorld,
     world::EntityId Entity
 ) {
@@ -180,15 +180,7 @@ bool IsPartMeshCompatibleWithSkeleton(
         return true;
     }
     const std::string PartSkeletonKey = LookupExpectedSkeletonForMesh(Assets, PartMeshLogicalPath);
-    if (PartSkeletonKey.empty()) {
-        return true;
-    }
-    const std::string PartSkeletonCooked = Assets.ResolveCookedPath(PartSkeletonKey);
-    const std::string OwnerSkeletonCooked = Assets.ResolveCookedPath(OwnerSkeletonLogicalPath);
-    if (PartSkeletonCooked.empty() || OwnerSkeletonCooked.empty()) {
-        return true;
-    }
-    return PartSkeletonCooked == OwnerSkeletonCooked;
+    return PartSkeletonKey.empty() || Assets.IsSameAsset(PartSkeletonKey, OwnerSkeletonLogicalPath);
 }
 
 world::GlobalTransformComponent DrawTransformOf(
@@ -271,7 +263,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     if (Mesh == nullptr || Transform == nullptr) {
         return Refuse("the source has no Mesh");
     }
-    if (FindMaterialOverride(Context.ActiveWorld, Source).MaterialAssetPath.IsSet()) {
+    if (GetMaterialOverrideOrDefault(Context.ActiveWorld, Source).MaterialAssetPath.IsSet()) {
         return Refuse("the source replaces its material, so its cooked emission is not what it shows");
     }
     const core::Vec3 Scale = glm::abs(Transform->Scale);
@@ -351,7 +343,7 @@ void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
         ? Keyed->Rotation
         : Context.ActiveWorld.Get<world::GlobalTransformComponent>(Sun).Rotation;
     const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
-    Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
+    Scene.DirectionToSun = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
     Scene.Environment.SunColor = SunColor;
     Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
     Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
@@ -984,7 +976,8 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity)) {
                 return;
             }
-            const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
+            const world::MaterialOverrideComponent& Material =
+                GetMaterialOverrideOrDefault(Context.ActiveWorld, Entity);
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
 
             render::RenderObject Object{};
@@ -1087,8 +1080,7 @@ struct PoseSource {
     }
     const std::string_view LeaderSkeleton = LeaderMesh->SkeletonAssetPath.GetPath();
     if (SkeletonMesh.SkeletonAssetPath.IsSet()) {
-        return Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath.GetPath()) ==
-            Context.Assets.ResolveCookedPath(LeaderSkeleton);
+        return Context.Assets.IsSameAsset(SkeletonMesh.SkeletonAssetPath.GetPath(), LeaderSkeleton);
     }
     return IsPartMeshCompatibleWithSkeleton(Context.Assets, Mesh.MeshAssetPath.GetPath(), LeaderSkeleton);
 }
@@ -1390,7 +1382,7 @@ void AppendSkinnedMeshObjects(
 ) {
     const PoseSource& Pose = Draw.Pose;
     const u64 PoseKey = Pose.Owner.Pack64();
-    const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Draw.Entity);
+    const world::MaterialOverrideComponent& Material = GetMaterialOverrideOrDefault(Context.ActiveWorld, Draw.Entity);
     const auto* const Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Pose.Owner);
 
     render::RenderObject Part{};
@@ -1722,7 +1714,7 @@ namespace {
 }
 
 // The tracked distance to the focus target, or the lens's own distance without a target in view.
-[[nodiscard]] f32 FindFocusDistanceM(const RenderExtractContext& Context, const world::DepthOfFieldComponent& Lens) {
+[[nodiscard]] f32 ComputeFocusDistanceM(const RenderExtractContext& Context, const world::DepthOfFieldComponent& Lens) {
     if (!Lens.FocusTarget.IsSet()) {
         return Lens.FocusDistanceM;
     }
@@ -1734,7 +1726,7 @@ namespace {
                Context.ActiveWorld,
                Context.Camera.Pose,
                Lens,
-               FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM
+               GetSceneToonOrDefault(Context.ActiveWorld).Shading.FaceCenterHeightM
     )
         .value_or(Lens.FocusDistanceM);
 }
@@ -1759,7 +1751,7 @@ render::CameraData MakeCameraData(const world::DrawnCamera& Drawn, f32 AspectRat
 namespace {
 
 // Returns the camera's own post-process settings; defaults when there is no camera or it has none.
-[[nodiscard]] PostProcessComponent SetUpCamera(RenderExtractContext& Context) {
+[[nodiscard]] PostProcessComponent ExtractCamera(RenderExtractContext& Context) {
     render::RenderScene& Scene = Context.Scene;
     const world::EntityId Entity = Context.Camera.Entity;
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
@@ -1770,7 +1762,7 @@ namespace {
     Scene.Camera = MakeCameraData(Context.Camera, Scene.Camera.AspectRatio);
     if (const auto* const Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(Entity)) {
         Scene.PostProcess.DepthOfField.Enabled = true;
-        Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FindFocusDistanceM(Context, *Lens));
+        Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, ComputeFocusDistanceM(Context, *Lens));
         Scene.PostProcess.DepthOfField.ApertureFStop = Lens->ApertureFStop;
         Scene.PostProcess.DepthOfField.SensorHeightMm = Lens->SensorHeightMm;
     }
@@ -1795,11 +1787,11 @@ render::RenderWind MakeWind(const RenderExtractContext& Context, const world::En
 }
 
 // Returns the fog of the environment; defaults when there is none.
-[[nodiscard]] FogComponent SetUpEnvironment(RenderExtractContext& Context, f32 Exposure) {
+[[nodiscard]] FogComponent ExtractEnvironment(RenderExtractContext& Context, f32 Exposure) {
     render::RenderEnvironmentSettings& Drawn = Context.Scene.Environment;
     const world::EntityId Entity = Context.ActiveWorld.Find<world::EnvironmentComponent>();
     if (!Entity.IsValid()) {
-        Drawn.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
+        Drawn.SkyIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
         Context.Scene.Wind = MakeWind(Context, world::EnvironmentComponent{});
         return {};
     }
@@ -1808,13 +1800,13 @@ render::RenderWind MakeWind(const RenderExtractContext& Context, const world::En
     Drawn.SkyZenithColor = Environment.SkyZenithColor;
     Drawn.SkyHorizonColor = Environment.SkyHorizonColor;
     Drawn.GroundColor = Environment.GroundColor;
-    Drawn.IblIntensity = Environment.SkyLuminanceNits * Exposure;
+    Drawn.SkyIntensity = Environment.SkyLuminanceNits * Exposure;
     Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
     Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
     if (const auto* const Atmosphere = Context.ActiveWorld.TryGet<SkyAtmosphereComponent>(Entity)) {
         const auto* const Colors = Context.ActiveWorld.TryGet<SkyColorsComponent>(Entity);
         const core::Degrees SunHeight =
-            core::ToDegrees(core::Radians{std::asin(std::clamp(Context.Scene.SunDirection.y, -1.0f, 1.0f))});
+            core::ToDegrees(core::Radians{std::asin(std::clamp(Context.Scene.DirectionToSun.y, -1.0f, 1.0f))});
         const render::RenderSkyAtmosphereSettings Air{
             .HazeScale = Atmosphere->HazeScale,
             .GroundHeightM = Atmosphere->GroundHeightM,
@@ -1822,9 +1814,9 @@ render::RenderWind MakeWind(const RenderExtractContext& Context, const world::En
         };
         Drawn.SkyAtmosphere = Air;
         // The sky is lit by the same sun as the ground, but from above the air.
-        Drawn.IblIntensity = Drawn.SunIntensity;
+        Drawn.SkyIntensity = Drawn.SunIntensity;
         Drawn.SunColor *= Air.Colors.SunlightFactor *
-            render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
+            render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.DirectionToSun.y);
     }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);
     return Fog != nullptr ? *Fog : FogComponent{};
@@ -1841,7 +1833,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     );
 
     render::RenderScene Scene{};
-    Scene.SimTick = From.SimTicksExecuted;
+    Scene.SimTick = From.SimTick;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     Scene.ElapsedSec = static_cast<f32>(static_cast<f64>(Scene.SimTick) * From.Config.FixedTimestepSec);
     RenderParams.ApplyTo(Scene.PostProcess);
@@ -1865,7 +1857,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .GroundCovers = Extractor.GroundCovers,
     };
 
-    PostProcessComponent Look = SetUpCamera(Context);
+    PostProcessComponent Look = ExtractCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
@@ -1877,9 +1869,9 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
     ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
-    const FogComponent Fog = SetUpEnvironment(Context, Exposure);
+    const FogComponent Fog = ExtractEnvironment(Context, Exposure);
     ExtractWeather(Context);
-    const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
+    const ToonComponent SceneToon = GetSceneToonOrDefault(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
     Look.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);

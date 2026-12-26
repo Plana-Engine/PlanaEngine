@@ -5,6 +5,7 @@
     {
       "name": "tile",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tile"
         },
@@ -19,9 +20,6 @@
           "margin_bottom": "8px",
           "margin_right": "8px",
           "width": "112px"
-        },
-        "Panel": {
-          "style": "editor_card"
         },
         "UiAction": {
           "name": "editor.content_tile"
@@ -238,11 +236,8 @@
           "value": 100
         },
         "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
+          "border_pixels": 1,
           "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
           "left": "0px",
           "max_width": "420px",
           "padding_bottom": "4px",

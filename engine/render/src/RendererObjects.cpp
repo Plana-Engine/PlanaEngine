@@ -410,9 +410,9 @@ ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
     return Range;
 }
 
-// Itself or its shadow. Rays to mirrors and light panels go anywhere, so then everything counts as seen.
-bool Renderer::ImplState::IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const {
-    if (!ActiveScene.PostProcess.GpuCullingEnabled || WantsScreenReflections() || WantsTracedPanelShadows() ||
+// Itself or its shadow. Rays to mirrors and rect lights go anywhere, so then everything counts as seen.
+bool Renderer::ImplState::NeedsDeform(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const {
+    if (!ActiveScene.PostProcess.GpuCullingEnabled || WantsScreenReflections() || WantsTracedRectLightShadows() ||
         IsSphereInCpuFrustum(F.CameraPlanes, Sphere)) {
         return true;
     }
@@ -420,7 +420,7 @@ bool Renderer::ImplState::IsSeenThisFrame(const FrameState& F, const core::Vec4&
         return IsSphereInCpuFrustum(Light.Planes, Sphere);
     };
     return CastsShadow &&
-        (IsSunShadowInCpuFrustum(F.CameraPlanes, Sphere, F.SafeSun) ||
+        (IsSunShadowInCpuFrustum(F.CameraPlanes, Sphere, F.DirectionToSun) ||
          std::ranges::any_of(Shadows.LocalShadowViews, IsInLocalLight));
 }
 
@@ -586,7 +586,7 @@ void Renderer::ImplState::AppendSliceInstance(
         Prepared.ShadowCharacterId = AssignShadowCharacterId(F, Object);
     }
     if (Prepared.ShadowCharacterId || AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex)) {
-        Flags |= interop::InstanceFlagShadedCaster;
+        Flags |= interop::InstanceFlagCasterNeedsFragment;
     }
 
     const bool HasPalette = Object.HasSkinning && Object.BoneCount > 0u &&
@@ -603,7 +603,7 @@ void Renderer::ImplState::AppendSliceInstance(
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
     if (UseSkinning || Morphs.Count > 0u) {
         Flags |= interop::InstanceFlagDeformed;
-        if (IsSeenThisFrame(F, Instance.BoundingSphere, Object.CastShadows && !Slice.AlphaBlend)) {
+        if (NeedsDeform(F, Instance.BoundingSphere, Object.CastShadows && !Slice.AlphaBlend)) {
             Instance.DeformedVertexBase = F.DeformedVertexCount;
             AppendDeformJob(F, Slice, Lod, UseSkinning ? &Object : nullptr, Morphs);
         } else {
@@ -630,12 +630,12 @@ void Renderer::ImplState::AppendSliceInstance(
     F.OutlineInstanceCount += (Flags & interop::InstanceFlagOutline) != 0u ? 1u : 0u;
     F.HairStencilInstanceCount += (Flags & interop::InstanceFlagHairStencil) != 0u ? 1u : 0u;
     if (!Slice.AlphaBlend) {
-        F.MainViewHasInstances[MainViewOf(Flags)] = true;
+        F.MainBucketHasInstances[MainBucketOf(Flags)] = true;
     }
 
     const auto InstanceIndex = static_cast<u32>(F.CpuInstances.size());
     F.CpuInstances.push_back(Instance);
-    AppendCpuDraws(
+    AppendExplicitDraw(
         F,
         ExplicitDraw{
             .InstanceIndex = InstanceIndex,
@@ -665,7 +665,7 @@ void Renderer::ImplState::AppendSliceInstance(
 }
 
 // The GPU culls and draws ordinary opaque instances. The rest is culled here and drawn one by one.
-void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const {
+void Renderer::ImplState::AppendExplicitDraw(FrameState& F, const ExplicitDraw& Draw) const {
     const GpuInstanceData& Instance = F.CpuInstances[Draw.InstanceIndex];
     if (ActiveScene.PostProcess.GpuCullingEnabled && !IsSphereInCpuFrustum(F.CameraPlanes, Instance.BoundingSphere)) {
         return;

@@ -16,6 +16,7 @@
     {
       "name": "changes_pick",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_item"
         },
@@ -30,9 +31,6 @@
           "height": "22px",
           "overflow_x": "Clip",
           "padding_left": "4px"
-        },
-        "Panel": {
-          "style": "row"
         },
         "UiAction": {
           "name": "editor.changes_pick"
@@ -142,6 +140,7 @@
     {
       "name": "changes_save",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -157,9 +156,6 @@
           "margin_left": "4px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.changes_save"
@@ -184,6 +180,7 @@
     {
       "name": "changes_discard",
       "components": {
+        "Panel": {},
         "Button": {
           "style": "editor_tool"
         },
@@ -199,9 +196,6 @@
           "margin_left": "4px",
           "padding_left": "10px",
           "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
         },
         "UiAction": {
           "name": "editor.changes_discard"

@@ -141,7 +141,7 @@ bool FieldDescriptor::PassesFilter(FieldFilter Filter) const noexcept {
     return false;
 }
 
-Result<void> FieldDescriptor::WriteJson(void* Instance, const Json& Value) const {
+Result<void> FieldDescriptor::WriteJson(void* Instance, const Json& Value, FieldFilter Filter) const {
     const std::string* Text = Value.AsString();
     if (!AllowedStrings.empty() && Text != nullptr &&
         std::ranges::find(AllowedStrings, *Text) == AllowedStrings.end()) {
@@ -151,7 +151,7 @@ Result<void> FieldDescriptor::WriteJson(void* Instance, const Json& Value) const
     if (Result<void> Within = CheckLimits(Minimum, Maximum, Value); !Within) {
         return Within;
     }
-    return AssignJson(Instance, Value);
+    return AssignJson(Instance, Value, Filter);
 }
 
 bool FieldDescriptor::SupportsRange() const noexcept {
@@ -278,7 +278,7 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
 
     const auto ApplyWrites = [&](void* TargetInstance) -> Result<void> {
         for (const ResolvedFieldWrite& Item : Writes) {
-            if (Result<void> Written = Item.Field->WriteJson(TargetInstance, *Item.Value); !Written) {
+            if (Result<void> Written = Item.Field->WriteJson(TargetInstance, *Item.Value, Filter); !Written) {
                 return Fail(std::move(Written).error().WithContext(std::format("{}.{}", Name, Item.Key)));
             }
         }

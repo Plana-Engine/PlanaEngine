@@ -100,7 +100,7 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     Builder.Add(Side, Body, core::Vec4{0.1f, 0.6f, 0.2f, 1.0f});
     ui::NodeComponent Main{};
     Main.FlexGrowFactor = 1.0f;
-    Main.Border = {.LeftPixels = 16.0f, .RightPixels = 16.0f, .TopPixels = 16.0f, .BottomPixels = 16.0f};
+    Main.BorderPixels = 16.0f;
     Main.BorderRadiusPixels = core::Vec4{32.0f};
     Builder.Add(Main, Body, core::Vec4{0.2f, 0.2f, 0.25f, 1.0f}, core::Vec4{0.9f, 0.9f, 0.9f, 1.0f});
 
@@ -506,7 +506,7 @@ TEST_CASE(
     CardNode.Height = ui::UiLength::Px(320.0f);
     CardNode.FlexShrinkFactor = 0.0f;
     CardNode.Padding = AllEdges(40.0f);
-    CardNode.Border = {.LeftPixels = 12.0f, .RightPixels = 12.0f, .TopPixels = 12.0f, .BottomPixels = 12.0f};
+    CardNode.BorderPixels = 12.0f;
     CardNode.BorderRadiusPixels = core::Vec4{48.0f};
     const world::EntityId Card =
         Builder.Add(CardNode, Screen, core::Vec4{0.2f, 0.35f, 0.7f, 1.0f}, core::Vec4{0.9f, 0.9f, 1.0f, 1.0f});

@@ -144,7 +144,7 @@ void RecordFullBarrier(VkCommandBuffer Command) {
     State.OpenPreFrameStagingBytes = 0;
     Batch.RetireTimelineValue = State.NextTimelineValue + 1ULL;
     if (const VkResult Ended = vkEndCommandBuffer(Batch.Command); Ended != VK_SUCCESS) {
-        return core::Fail(LoseDevice(State, "vkEndCommandBuffer of the work before a frame", Ended));
+        return core::Fail(MarkDeviceLost(State, "vkEndCommandBuffer of the work before a frame", Ended));
     }
     return Batch.Command;
 }
@@ -193,7 +193,7 @@ void RecordFullBarrier(VkCommandBuffer Command) {
         .pSignalSemaphoreInfos = Signals.data(),
     };
     if (const VkResult Submitted = vkQueueSubmit2(State.GraphicsQueue, 1, &Submit, Fence); Submitted != VK_SUCCESS) {
-        return core::Fail(LoseDevice(State, "vkQueueSubmit2", Submitted));
+        return core::Fail(MarkDeviceLost(State, "vkQueueSubmit2", Submitted));
     }
     State.NextTimelineValue = TimelineValue;
     return {};
@@ -229,7 +229,7 @@ void RecordFullBarrier(VkCommandBuffer Command) {
         return FrameStart::Skipped;
     }
     if (Result != VK_SUCCESS && Result != VK_SUBOPTIMAL_KHR) {
-        return core::Fail(LoseDevice(State, "vkAcquireNextImageKHR", Result));
+        return core::Fail(MarkDeviceLost(State, "vkAcquireNextImageKHR", Result));
     }
     State.AcquiredSwapchainImage = ImageIndex;
     State.AcquiredImageReadyToPresent = false;
@@ -261,14 +261,14 @@ void BeginFrameTimestamps(const DeviceImplState& State, FrameSyncSlot& Frame) {
     if (Result == VK_ERROR_OUT_OF_DATE_KHR || Result == VK_SUBOPTIMAL_KHR) {
         State.SwapchainNeedsRecreate = true;
     } else if (Result != VK_SUCCESS) {
-        return core::Fail(LoseDevice(State, "vkQueuePresentKHR", Result));
+        return core::Fail(MarkDeviceLost(State, "vkQueuePresentKHR", Result));
     }
     return {};
 }
 
 }  // namespace
 
-core::Error LoseDevice(DeviceImplState& State, std::string_view FailedCall, VkResult Reason) {
+core::Error MarkDeviceLost(DeviceImplState& State, std::string_view FailedCall, VkResult Reason) {
     State.DeviceLost = true;
     std::string Message =
         std::format("{} failed (VkResult {}); the device submits no more work", FailedCall, static_cast<i32>(Reason));
@@ -325,7 +325,7 @@ core::Result<FrameStart> Device::BeginFrame(CommandList& OutCommand, FramePurpos
         PLANA_PROFILE_SCOPE("Rhi::WaitInFlightFence");
         if (const VkResult Waited = vkWaitForFences(Impl->LogicalDevice, 1, &Frame.InFlightFence, VK_TRUE, UINT64_MAX);
             Waited != VK_SUCCESS) {
-            return core::Fail(LoseDevice(*Impl, "vkWaitForFences in BeginFrame", Waited));
+            return core::Fail(MarkDeviceLost(*Impl, "vkWaitForFences in BeginFrame", Waited));
         }
     }
     HarvestFrameTimestamps(*Impl, Frame);
@@ -340,7 +340,7 @@ core::Result<FrameStart> Device::BeginFrame(CommandList& OutCommand, FramePurpos
     vkResetCommandPool(Impl->LogicalDevice, Frame.CommandPool, 0);
     if (const VkResult Begun = BeginOneTimeCommands(Frame.CommandBuffer); Begun != VK_SUCCESS) {
         AbandonAcquiredSwapchainImage(*Impl);
-        return core::Fail(LoseDevice(*Impl, "vkBeginCommandBuffer in BeginFrame", Begun));
+        return core::Fail(MarkDeviceLost(*Impl, "vkBeginCommandBuffer in BeginFrame", Begun));
     }
     BeginFrameTimestamps(*Impl, Frame);
     Impl->FrameActive = true;
@@ -378,7 +378,7 @@ core::Result<void> Device::EndFrame(CommandList& Command) {
     if (const VkResult Ended = vkEndCommandBuffer(Frame.CommandBuffer); Ended != VK_SUCCESS) {
         Frame.HasUnreadTimestamps = false;
         AbandonAcquiredSwapchainImage(*Impl);
-        return core::Fail(LoseDevice(*Impl, "vkEndCommandBuffer in EndFrame", Ended));
+        return core::Fail(MarkDeviceLost(*Impl, "vkEndCommandBuffer in EndFrame", Ended));
     }
     const std::optional<u32> PresentedImage = std::exchange(Impl->AcquiredSwapchainImage, std::nullopt);
     vkResetFences(Impl->LogicalDevice, 1, &Frame.InFlightFence);

@@ -265,7 +265,7 @@ public:
         requires CanRead<FixedTime>
     {
         return core::RandomStream::FromKeys(
-            {Target->GetDeterministicSeed(), GetResource<FixedTime>().Tick, Entity.High, Entity.Low, Salt}
+            {Target->GetRandomSeed(), GetResource<FixedTime>().Tick, Entity.High, Entity.Low, Salt}
         );
     }
 

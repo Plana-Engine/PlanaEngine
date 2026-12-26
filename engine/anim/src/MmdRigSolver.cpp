@@ -215,6 +215,7 @@ void ApplyAppend(
 void SolveMmdRig(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const u8> IkEnabled,
+    std::span<const u32> SkippedAppends,
     std::span<JointLocalTransform> Poses,
     MmdSolveScratch& Scratch,
     MmdSolveStats* OutStats
@@ -247,6 +248,9 @@ void SolveMmdRig(
     for (usize Index = 0; Index < Rig.Appends.size(); ++Index) {
         Scratch.AppendOf[Rig.Appends[Index].Joint] = static_cast<i32>(Index);
     }
+    for (const u32 Index : SkippedAppends) {
+        Scratch.AppendOf[Rig.Appends[Index].Joint] = -1;
+    }
     for (usize Index = 0; Index < Rig.IkChains.size(); ++Index) {
         Scratch.ChainOf[Rig.IkChains[Index].IkJoint] = static_cast<i32>(Index);
     }
@@ -272,6 +276,30 @@ void SolveMmdRig(
     if (OutStats != nullptr) {
         *OutStats = Stats;
     }
+}
+
+std::vector<u32> FindAppendsAboveHumanoidBones(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::HumanoidAvatarData& Avatar
+) {
+    std::vector<bool> IsAbove(Skeleton.Joints.size(), false);
+    for (const asset::HumanoidBoneMapping& Bone : Avatar.Bones) {
+        if (!Bone.IsMapped()) {
+            continue;
+        }
+        i32 Joint = Skeleton.Joints[static_cast<usize>(Bone.JointIndex)].ParentIndex;
+        while (Joint >= 0 && !IsAbove[static_cast<usize>(Joint)]) {
+            IsAbove[static_cast<usize>(Joint)] = true;
+            Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
+        }
+    }
+    std::vector<u32> Found;
+    for (usize Index = 0; Index < Skeleton.MmdRig.Appends.size(); ++Index) {
+        if (IsAbove[Skeleton.MmdRig.Appends[Index].Joint]) {
+            Found.push_back(static_cast<u32>(Index));
+        }
+    }
+    return Found;
 }
 
 void SampleMmdIkEnabled(

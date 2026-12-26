@@ -106,7 +106,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     plana::runtime::RuntimeConfig ConfigA{};
     ConfigA.InstanceName = "instance-alpha";
     ConfigA.Mode = plana::runtime::RuntimeMode::Headless;
-    ConfigA.Graphics = plana::runtime::GraphicsMode::Disabled;
+    ConfigA.Graphics = plana::runtime::GraphicsMode::Off;
     ConfigA.AgentIpcPort = 0;
 
     plana::runtime::Runtime RuntimeB;
@@ -208,7 +208,7 @@ TEST_CASE("AgentIpcServer and AgentIpcClient say why they cannot start or connec
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "ipc-errors";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     plana::test::ScopedTemporaryDirectory Tokens("plana_agent_tokens_errors");
 
@@ -247,7 +247,7 @@ TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list sch
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(EngineRuntime.Initialize(Config));
 
     plana::agent::EditorCommandRegistry Commands(EngineRuntime);
@@ -327,7 +327,7 @@ TEST_CASE("An MCP answer carries the warnings logged since the last answer", "[a
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     plana::agent::EditorCommandRegistry Commands(Engine);
     plana::agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -438,7 +438,7 @@ TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(EngineRuntime.Initialize(Config));
 
     plana::agent::EditorCommandRegistry Commands(EngineRuntime);
@@ -610,7 +610,7 @@ TEST_CASE(
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "agent-e2e";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.Window.Width = 320;
     Config.Window.Height = 240;
@@ -650,7 +650,7 @@ TEST_CASE(
     REQUIRE(CapBefore["isError"] == false);
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
-    REQUIRE(plana::test::ValueOf(CapBefore["structuredContent"]["non_background_pixels"].AsU64()) > 5000);
+    REQUIRE(plana::test::ValueOf(CapBefore["structuredContent"]["mean_luminance"].AsF64()) > 0.02);
 
     CheckCaptureRefusesPathsOutsideItsFolder(Mcp);
     const plana::core::Json MoveCamera = CallMcpTool(
@@ -674,7 +674,6 @@ TEST_CASE(
         "debug_draw",
         {
             {"axes", {{"origin", {0.0, 0.05, 0.0}}, {"length", 1.8}}},
-            {"duration_frames", 0},
         }
     );
     REQUIRE(DrawAxes["isError"] == false);
@@ -755,7 +754,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.WorkerThreads = 1;
     REQUIRE(EngineRuntime.Initialize(Config));
     EngineRuntime.ClearWorldScene("tx_test");
@@ -931,7 +930,7 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "ipc-auth";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
 
     const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_tokens_auth");
@@ -1051,7 +1050,7 @@ TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[a
     REQUIRE(Engine.Initialize({
         .InstanceName = "ipc-http",
         .Mode = plana::runtime::RuntimeMode::Headless,
-        .Graphics = plana::runtime::GraphicsMode::Disabled,
+        .Graphics = plana::runtime::GraphicsMode::Off,
     }));
     const plana::test::ScopedTemporaryDirectory Tokens("plana_agent_tokens_http");
     plana::agent::EditorCommandRegistry Commands(Engine);
@@ -1123,7 +1122,7 @@ TEST_CASE("Agent IPC stops while another client stays connected and idle", "[age
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "ipc-idle-client";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
 
     const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_tokens_idle");
@@ -1172,7 +1171,7 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("vfs_paths");
@@ -1259,7 +1258,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.InitialScenePath = "engine://scenes/edits.scene.json";
     Config.DeterministicClock = true;
@@ -1356,7 +1355,7 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("parenting");
 
@@ -1449,7 +1448,7 @@ TEST_CASE("Agent entity targets are a uuid, never a name or an EntityId", "[agen
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("targets");
 
@@ -1494,7 +1493,7 @@ TEST_CASE("entity_spawn without a uuid gives a random one, not the game's seeded
         plana::runtime::Runtime Engine;
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
-        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Config.Graphics = plana::runtime::GraphicsMode::Off;
         REQUIRE(Engine.Initialize(Config));
         Engine.ClearWorldScene("random_uuid");
 
@@ -1506,7 +1505,7 @@ TEST_CASE("entity_spawn without a uuid gives a random one, not the game's seeded
         REQUIRE(plana::test::InvokeTool(Dispatcher, "entity_spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
         const std::string Spawned = Result.StringOr("uuid");
         const plana::core::Uuid Parsed = plana::test::ValueOf(plana::core::Uuid::Parse(Spawned));
-        CHECK(Parsed != plana::core::Uuid::FromSeed(Engine.GetWorld().GetDeterministicSeed(), 1u));
+        CHECK(Parsed != plana::core::Uuid::FromSeed(Engine.GetWorld().GetRandomSeed(), 1u));
         SpawnedUuids.push_back(Spawned);
         Engine.Shutdown();
     }
@@ -1519,7 +1518,7 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("params");
 
@@ -1602,7 +1601,7 @@ struct AgentSceneFixture {
     [[nodiscard]] bool Start() {
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
-        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Config.Graphics = plana::runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = TemporaryContent.generic_string();
         Config.InitialScenePath = "engine://scenes/agent.scene.json";
         Config.DeterministicClock = true;
@@ -1987,7 +1986,7 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
         REQUIRE(
             plana::test::InvokeTool(Dispatcher, "world_query", plana::core::Json::MakeObject(), Final, ErrorCode, Error)
         );
-        return std::make_pair(plana::core::ToCompactJsonText(Final), Fixture.Engine.GetStats().SimTicksExecuted);
+        return std::make_pair(plana::core::ToCompactJsonText(Final), Fixture.Engine.GetSimTick());
     };
 
     const auto First = Run("plana_agent_replay_a");
@@ -2149,7 +2148,7 @@ TEST_CASE("The Editor and agent sessions share one command registry that tells t
     const plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
 
     plana::u64 Turn = Undo.BeginGroup(Session);
-    REQUIRE(Commands.Invoke("entity_spawn", {{"name", "ByPerson"}}, plana::agent::EditSource::Human()));
+    REQUIRE(Commands.Invoke("entity_spawn", {{"name", "ByPerson"}}, plana::agent::EditSource::Person()));
     plana::agent::AgentDispatcher Other(Commands, "other");
     REQUIRE(Other.InvokeMethod("entity_spawn", {{"name", "ByOther"}}));
     Undo.EndGroup(Session);

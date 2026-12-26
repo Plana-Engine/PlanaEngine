@@ -78,7 +78,7 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     const world::SceneEditSet::EntityEdits& Edits
 ) {
     core::Json Fields = core::Json::MakeObject();
-    if (Edits.Spawned || Edits.RemovedComponents.contains(std::string(Component))) {
+    if (Edits.Kind == world::EntityEditKind::Spawned || Edits.RemovedComponents.contains(std::string(Component))) {
         return Fields;
     }
     const world::World* const Saved = SourceRuntime.FindSavedScene();
@@ -104,16 +104,6 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     return Bytes ? std::optional(*std::move(Bytes)) : std::nullopt;
 }
 
-[[nodiscard]] std::vector<std::filesystem::path> ListMissingFolders(const std::filesystem::path& File) {
-    std::vector<std::filesystem::path> Missing;
-    std::error_code Error;
-    for (std::filesystem::path Folder = File.parent_path(); !Folder.empty() && !std::filesystem::exists(Folder, Error);
-         Folder = Folder.parent_path()) {
-        Missing.push_back(Folder);
-    }
-    return Missing;
-}
-
 core::Result<void> RestoreFile(const std::filesystem::path& Physical, const std::optional<std::vector<u8>>& Before) {
     if (Before.has_value()) {
         return platform::WriteFileAtomic(Physical, *Before);
@@ -127,6 +117,16 @@ core::Result<void> RestoreFile(const std::filesystem::path& Physical, const std:
 }
 
 }  // namespace
+
+std::vector<std::filesystem::path> ListMissingFolders(const std::filesystem::path& File) {
+    std::vector<std::filesystem::path> Missing;
+    std::error_code Error;
+    for (std::filesystem::path Folder = File.parent_path(); !Folder.empty() && !std::filesystem::exists(Folder, Error);
+         Folder = Folder.parent_path()) {
+        Missing.push_back(Folder);
+    }
+    return Missing;
+}
 
 std::string UndoResult::Describe() const {
     std::vector<std::string> Done;
@@ -162,18 +162,18 @@ UndoStep::UndoStep(EditSource InSource, u64 InGroup, const runtime::Runtime& Sou
     , Opening(SourceRuntime.GetSceneEdits().GetOpening())
     , FileRevision(SourceRuntime.GetSceneEdits().GetFileRevision()) {}
 
-void UndoStep::BeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id) {
+void UndoStep::RecordBeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id) {
     const world::SceneEditSet::EntityEdits* const Edits = SourceRuntime.GetSceneEdits().FindEntityEdits(Id);
     SceneEditsBefore.try_emplace(Id, Edits != nullptr ? *Edits : world::SceneEditSet::EntityEdits{});
 }
 
 UndoStep::EntityBefore& UndoStep::Touch(const runtime::Runtime& SourceRuntime, const core::Uuid& Id) {
-    BeforeSceneEditsChange(SourceRuntime, Id);
+    RecordBeforeSceneEditsChange(SourceRuntime, Id);
     const auto Found = std::ranges::find(Entities, Id, &EntityBefore::Id);
     return Found != Entities.end() ? *Found : Entities.emplace_back(EntityBefore{.Id = Id});
 }
 
-void UndoStep::BeforeComponentFields(
+void UndoStep::RecordBeforeComponentFields(
     const runtime::Runtime& SourceRuntime,
     world::EntityId Entity,
     std::string_view Component,
@@ -181,16 +181,16 @@ void UndoStep::BeforeComponentFields(
 ) {
     const world::World& SourceWorld = SourceRuntime.GetWorld();
     EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
-    if (!Record.Existed) {
+    if (Record.Kind == ChangeKind::Added) {
         return;
     }
     auto [Iterator, Inserted] = Record.Components.try_emplace(std::string(Component));
     ComponentBefore& Before = Iterator->second;
     const core::Json Value = ReadComponent(SourceWorld, Entity, Component);
     if (Inserted) {
-        Before.Existed = !Value.IsNull();
+        Before.Kind = Value.IsNull() ? ChangeKind::Added : ChangeKind::Edited;
     }
-    if (!Before.Existed || !Before.Removed.IsNull()) {
+    if (Before.Kind != ChangeKind::Edited) {
         return;
     }
     core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
@@ -220,41 +220,42 @@ void UndoStep::ForgetUnchanged(runtime::Runtime& TargetRuntime) const {
     }
 }
 
-void UndoStep::BeforeComponentRemoved(
+void UndoStep::RecordBeforeComponentRemoved(
     const runtime::Runtime& SourceRuntime,
     world::EntityId Entity,
     std::string_view Component
 ) {
     const world::World& SourceWorld = SourceRuntime.GetWorld();
     EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
-    if (!Record.Existed) {
+    if (Record.Kind == ChangeKind::Added) {
         return;
     }
     auto [Iterator, Inserted] = Record.Components.try_emplace(std::string(Component));
     ComponentBefore& Before = Iterator->second;
     const core::Json Value = ReadComponent(SourceWorld, Entity, Component);
     if (Inserted) {
-        Before.Existed = !Value.IsNull();
+        Before.Kind = Value.IsNull() ? ChangeKind::Added : ChangeKind::Edited;
     }
-    if (Before.Existed && Before.Removed.IsNull() && !Value.IsNull()) {
-        Before.Removed = Value;
+    if (Before.Kind == ChangeKind::Edited && !Value.IsNull()) {
+        Before.Kind = ChangeKind::Removed;
+        Before.Whole = Value;
     }
 }
 
-void UndoStep::BeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
+void UndoStep::RecordBeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
     const world::World& SourceWorld = SourceRuntime.GetWorld();
     EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
-    if (!Record.Existed || Record.Name.has_value()) {
+    if (Record.Kind == ChangeKind::Added || Record.Name.has_value()) {
         return;
     }
     const auto* Name = SourceWorld.TryGet<world::NameComponent>(Entity);
     Record.Name = Name != nullptr ? Name->Name : std::string();
 }
 
-void UndoStep::BeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
+void UndoStep::RecordBeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
     const world::World& SourceWorld = SourceRuntime.GetWorld();
     EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
-    if (!Record.Existed || !Record.Destroyed.IsNull()) {
+    if (Record.Kind != ChangeKind::Edited) {
         return;
     }
     core::Json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
@@ -273,7 +274,8 @@ void UndoStep::BeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, worl
             }
         }
     }
-    Record.Destroyed = std::move(Whole);
+    Record.Kind = ChangeKind::Removed;
+    Record.Whole = std::move(Whole);
     Record.DestroyedSlot = Entity.Index;
     if (const auto Instance = world::FindPrefabInstanceOf(SourceWorld, Entity); Instance && Instance->Root != Entity) {
         Record.PrefabLocalUuid = Instance->LocalUuid;
@@ -281,28 +283,36 @@ void UndoStep::BeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, worl
     Record.SpawnedAtRuntime = SourceWorld.IsSpawnedAtRuntime(Entity);
 }
 
-void UndoStep::BeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime) {
-    BeforeSceneEditsChange(SourceRuntime, Id);
+void UndoStep::RecordBeforeEntitySpawned(
+    const runtime::Runtime& SourceRuntime,
+    const core::Uuid& Id,
+    bool SpawnedAtRuntime
+) {
+    RecordBeforeSceneEditsChange(SourceRuntime, Id);
     if (std::ranges::find(Entities, Id, &EntityBefore::Id) == Entities.end()) {
-        Entities.push_back(EntityBefore{.Id = Id, .Existed = false, .SpawnedAtRuntime = SpawnedAtRuntime});
+        Entities.push_back(EntityBefore{.Id = Id, .Kind = ChangeKind::Added, .SpawnedAtRuntime = SpawnedAtRuntime});
     }
 }
 
-void UndoStep::AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now) {
+void UndoStep::RecordAfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now) {
     const auto Fields = TuningFieldsBefore.try_emplace(std::string(Domain), core::Json::MakeObject()).first;
     KeepFirstValueOfChanged(Fields->second, Before, Now);
 }
 
-void UndoStep::AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow) {
+void UndoStep::RecordAfterMaterialChange(
+    std::string_view Path,
+    const core::Json& LookBefore,
+    const core::Json& LookNow
+) {
     const auto Fields = LookFieldsBefore.try_emplace(std::string(Path), core::Json::MakeObject()).first;
     KeepFirstValueOfChanged(Fields->second, LookBefore, LookNow);
 }
 
-void UndoStep::AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now) {
+void UndoStep::RecordAfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now) {
     ParticleEffectEdits.try_emplace(std::string(Path), ParticleEffectEdit{.Before = Before}).first->second.After = Now;
 }
 
-void UndoStep::BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
+void UndoStep::RecordBeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
     if (!PrefabFileEdits.contains(LogicalPath)) {
         PrefabFileEdits.emplace(
             LogicalPath,
@@ -314,7 +324,16 @@ void UndoStep::BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, con
     }
 }
 
-void UndoStep::AfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
+void UndoStep::RecordNewPrefabFile(
+    const platform::VirtualFileSystem& Vfs,
+    const std::string& LogicalPath,
+    std::vector<std::filesystem::path> NewFolders
+) {
+    PrefabFileEdits.try_emplace(LogicalPath, PrefabFileEdit{.NewFolders = std::move(NewFolders)});
+    RecordAfterPrefabFileWrite(Vfs, LogicalPath);
+}
+
+void UndoStep::RecordAfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
     PrefabFileEdits.at(LogicalPath).After = ReadPrefabFileBytes(Vfs, LogicalPath);
 }
 
@@ -346,7 +365,7 @@ void UndoStep::GoBackByEdits(runtime::Runtime& TargetRuntime, UndoResult& Result
     }
     const world::World& World = TargetRuntime.GetWorld();
     for (const EntityBefore& Before : Entities) {
-        if (!Before.Existed) {
+        if (Before.Kind == ChangeKind::Added) {
             ++Result.EntitiesRemoved;
         } else if (World.IsAlive(World.FindEntityByUuid(Before.Id))) {
             ++Result.EntitiesRestored;
@@ -375,7 +394,7 @@ bool UndoStep::Changed(const core::Uuid& Entity, std::string_view Component, std
     if (Found == Entities.end()) {
         return false;
     }
-    if (!Found->Existed || !Found->Destroyed.IsNull()) {
+    if (Found->Kind != ChangeKind::Edited) {
         return true;
     }
     if (Component.empty()) {
@@ -383,7 +402,7 @@ bool UndoStep::Changed(const core::Uuid& Entity, std::string_view Component, std
     }
     const auto Before = Found->Components.find(Component);
     return Before != Found->Components.end() &&
-        (!Before->second.Existed || !Before->second.Removed.IsNull() || Before->second.Fields.Contains(Field));
+        (Before->second.Kind != ChangeKind::Edited || Before->second.Fields.Contains(Field));
 }
 
 UndoSummary UndoStep::Summarize(const runtime::Runtime& TargetRuntime) const {
@@ -405,13 +424,13 @@ std::vector<UndoChange> UndoStep::ListEntityChanges(
     const bool Alive = SourceWorld.IsAlive(Entity);
     const auto* const Name = Alive ? SourceWorld.TryGet<world::NameComponent>(Entity) : nullptr;
     std::string Target = Name != nullptr && !Name->Name.empty() ? Name->Name : Before.Id.ToString();
-    if (!Alive && !Before.Destroyed.IsNull()) {
-        Target = Before.Destroyed.StringOr("name", Target);
+    if (!Alive && Before.Kind == ChangeKind::Removed) {
+        Target = Before.Whole.StringOr("name", Target);
     }
-    if (!Before.Existed) {
+    if (Before.Kind == ChangeKind::Added) {
         return {{.Target = Target, .What = "spawned", .Before = "-", .Now = Alive ? "exists" : "gone"}};
     }
-    if (!Before.Destroyed.IsNull()) {
+    if (Before.Kind == ChangeKind::Removed) {
         return {{.Target = Target, .What = "removed", .Before = "exists", .Now = Alive ? "exists" : "gone"}};
     }
     std::vector<UndoChange> Changes;
@@ -422,11 +441,11 @@ std::vector<UndoChange> UndoStep::ListEntityChanges(
     }
     for (const auto& [Component, Values] : Before.Components) {
         const core::Json Now = Alive ? ReadComponent(SourceWorld, Entity, Component) : core::Json{};
-        if (!Values.Existed) {
+        if (Values.Kind == ChangeKind::Added) {
             Changes.push_back(
                 {.Target = Target, .What = Component, .Before = "-", .Now = Now.IsNull() ? "-" : "added"}
             );
-        } else if (!Values.Removed.IsNull()) {
+        } else if (Values.Kind == ChangeKind::Removed) {
             Changes.push_back(
                 {.Target = Target, .What = Component, .Before = "present", .Now = Now.IsNull() ? "removed" : "present"}
             );
@@ -486,30 +505,30 @@ void UndoStep::RecordPresentOf(const runtime::Runtime& SourceRuntime, const Enti
     const world::World& SourceWorld = SourceRuntime.GetWorld();
     const world::EntityId Entity = SourceWorld.FindEntityByUuid(Before.Id);
     if (!SourceWorld.IsAlive(Entity)) {
-        if (!Before.Destroyed.IsNull()) {
-            BeforeEntitySpawned(SourceRuntime, Before.Id, Before.SpawnedAtRuntime);
+        if (Before.Kind == ChangeKind::Removed) {
+            RecordBeforeEntitySpawned(SourceRuntime, Before.Id, Before.SpawnedAtRuntime);
         }
         return;
     }
-    if (!Before.Existed || !Before.Destroyed.IsNull()) {
+    if (Before.Kind != ChangeKind::Edited) {
         for (const world::EntityId Member : SourceWorld.CollectWithDescendants(Entity)) {
-            BeforeEntityDestroyed(SourceRuntime, Member);
+            RecordBeforeEntityDestroyed(SourceRuntime, Member);
         }
         return;
     }
     for (const auto& [Component, Values] : Before.Components) {
-        if (!Values.Existed || !Values.Removed.IsNull()) {
-            BeforeComponentRemoved(SourceRuntime, Entity, Component);
+        if (Values.Kind != ChangeKind::Edited) {
+            RecordBeforeComponentRemoved(SourceRuntime, Entity, Component);
             continue;
         }
         std::vector<std::string> Fields;
         for (const auto& [Field, Value] : Values.Fields.Members()) {
             Fields.push_back(Field);
         }
-        BeforeComponentFields(SourceRuntime, Entity, Component, Fields);
+        RecordBeforeComponentFields(SourceRuntime, Entity, Component, Fields);
     }
     if (Before.Name.has_value()) {
-        BeforeName(SourceRuntime, Entity);
+        RecordBeforeName(SourceRuntime, Entity);
     }
 }
 
@@ -517,7 +536,7 @@ UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
     UndoStep Inverse(Source, Group, TargetRuntime);
     for (const auto& [Id, Edits] : SceneEditsBefore) {
-        Inverse.BeforeSceneEditsChange(TargetRuntime, Id);
+        Inverse.RecordBeforeSceneEditsChange(TargetRuntime, Id);
     }
     for (const EntityBefore& Before : Entities) {
         Inverse.RecordPresentOf(TargetRuntime, Before);
@@ -537,7 +556,7 @@ UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
         );
     }
     for (const auto& [Path, Edit] : PrefabFileEdits) {
-        Inverse.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path);
+        Inverse.RecordBeforePrefabFileWrite(TargetRuntime.GetVfs(), Path);
     }
     return Inverse;
 }
@@ -555,7 +574,7 @@ void UndoStep::RestoreComponent(
     if (Pool == nullptr) {
         return;
     }
-    if (!Before.Existed) {
+    if (Before.Kind == ChangeKind::Added) {
         if (Pool->Contains(Entity)) {
             const std::vector<std::string> Names{Component};
             if (const core::Result<void> Removed = TargetWorld.RemoveEntityComponentsByName(Entity, Names); !Removed) {
@@ -571,7 +590,7 @@ void UndoStep::RestoreComponent(
         }
         return;
     }
-    core::Json Patch = Before.Removed.IsNull() ? core::Json::MakeObject() : Before.Removed;
+    core::Json Patch = Before.Kind == ChangeKind::Removed ? Before.Whole : core::Json::MakeObject();
     if (!Pool->Contains(Entity) && Patch.IsEmpty()) {
         Result.Problems.push_back(std::format("{} of entity {} is gone", Component, EntityText));
         return;
@@ -591,7 +610,7 @@ void UndoStep::RestoreComponent(
 }
 
 void UndoStep::SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result) {
-    core::JsonObjectReader DestroyedReader(Before.Destroyed, "entity", core::JsonObjectReader::UnknownKeys::Allow);
+    core::JsonObjectReader DestroyedReader(Before.Whole, "entity", core::JsonObjectReader::UnknownKeys::Allow);
     std::string Name;
     core::Json Components;
     DestroyedReader.Read("name", Name);
@@ -619,7 +638,7 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
     world::World& TargetWorld = TargetRuntime.GetWorld();
     const world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
     if (!TargetWorld.IsAlive(Entity)) {
-        if (Before.Destroyed.IsNull()) {
+        if (Before.Kind != ChangeKind::Removed) {
             Result.Problems.push_back(
                 std::format("Entity {} is gone (the game removed it), so its changes stay undone", Before.Id.ToString())
             );
@@ -664,19 +683,19 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
     world::World& TargetWorld = TargetRuntime.GetWorld();
     for (const EntityBefore& Before : Entities) {
         const bool GameRemovedIt = !TargetWorld.IsAlive(TargetWorld.FindEntityByUuid(Before.Id));
-        if (GameRemovedIt && !Before.Existed && !Before.SpawnedAtRuntime) {
+        if (GameRemovedIt && Before.Kind == ChangeKind::Added && !Before.SpawnedAtRuntime) {
             TargetRuntime.GetSceneEdits().RecordDestroyed(Before.Id, {});
         }
     }
     for (const EntityBefore& Before : Entities) {
         const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
-        if (!Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
+        if (Before.Kind == ChangeKind::Removed && TargetWorld.IsAlive(Replacement)) {
             RemoveWithDescendants(TargetRuntime, Replacement, Result);
         }
     }
     std::vector<const EntityBefore*> Gone;
     for (const EntityBefore& Before : Entities) {
-        if (!Before.Destroyed.IsNull()) {
+        if (Before.Kind == ChangeKind::Removed) {
             Gone.push_back(&Before);
         }
     }
@@ -685,13 +704,13 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
         SpawnDestroyedAgain(TargetWorld, *Before, Result);
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
-        if (Before.Existed) {
+        if (Before.Kind != ChangeKind::Added) {
             RestoreEntity(TargetRuntime, Before, Result);
         }
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
         const world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
-        if (!Before.Existed && TargetWorld.IsAlive(Entity)) {
+        if (Before.Kind == ChangeKind::Added && TargetWorld.IsAlive(Entity)) {
             RemoveWithDescendants(TargetRuntime, Entity, Result);
             ++Result.EntitiesRemoved;
         }
@@ -707,7 +726,8 @@ void UndoStep::RecordRevivedAsSceneEdit(
     const core::Uuid& Id = Revived.Id;
     const world::EntityId Entity = RestoredWorld.FindEntityByUuid(Id);
     const world::SceneEditSet::EntityEdits* const Now = SceneEdits.FindEntityEdits(Id);
-    const bool RemovalIsUnsaved = (Now != nullptr && Now->Destroyed) || FileRevision == SceneEdits.GetFileRevision();
+    const bool RemovalIsUnsaved = (Now != nullptr && Now->Kind == world::EntityEditKind::Destroyed) ||
+        FileRevision == SceneEdits.GetFileRevision();
     // The scene file never lists the parts of a prefab instance, so none of them is a new entity of the scene.
     if (!RemovalIsUnsaved && !world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
         SceneEdits.RecordSpawn(RestoredWorld, Entity, Revived.PrefabLocalUuid);
@@ -724,17 +744,17 @@ void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const
         if (!RestoredWorld.IsAlive(Entity)) {
             continue;
         }
-        if (!Before.Destroyed.IsNull()) {
+        if (Before.Kind == ChangeKind::Removed) {
             RecordRevivedAsSceneEdit(RestoredWorld, Before, SceneEdits);
             continue;
         }
         for (const auto& [Component, Values] : Before.Components) {
-            if (!Values.Existed) {
+            if (Values.Kind == ChangeKind::Added) {
                 SceneEdits.RecordComponentRemoved(RestoredWorld, Entity, Component);
                 continue;
             }
             std::vector<std::string> Fields;
-            for (const core::Json* const Changed : {&Values.Fields, &Values.Removed}) {
+            for (const core::Json* const Changed : {&Values.Fields, &Values.Whole}) {
                 if (Changed->IsObject()) {
                     for (const auto& [Field, Value] : Changed->Members()) {
                         Fields.push_back(Field);
@@ -770,7 +790,7 @@ core::Result<void> UndoStep::RevertParticleEffect(
     if (!Now) {
         return core::Fail(Now.error());
     }
-    Inverse.AfterParticleEffectEdit(Path, Before->Root, Now->Root);
+    Inverse.RecordAfterParticleEffectEdit(Path, Before->Root, Now->Root);
     return {};
 }
 
@@ -822,7 +842,7 @@ void UndoStep::RestorePrefabFiles(
         } else {
             Result.Problems.push_back(std::format("Prefab file '{}': {}", Path, Restored.error().Message));
         }
-        Inverse.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path);
+        Inverse.RecordAfterPrefabFileWrite(TargetRuntime.GetVfs(), Path);
     }
 }
 
@@ -862,7 +882,7 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, 
     }
     const world::World& RestoredWorld = TargetRuntime.GetWorld();
     for (const EntityBefore& Before : Entities) {
-        if (!Before.Destroyed.IsNull() && RestoredWorld.IsAlive(RestoredWorld.FindEntityByUuid(Before.Id))) {
+        if (Before.Kind == ChangeKind::Removed && RestoredWorld.IsAlive(RestoredWorld.FindEntityByUuid(Before.Id))) {
             Result.Revived.push_back(Before.Id);
         }
     }
@@ -925,10 +945,10 @@ void UndoStack::DropRedo(const EditSource& By) {
     }
 }
 
-UndoStep& UndoStack::RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime) {
+UndoStep& UndoStack::OpenStep(const EditSource& Source, const runtime::Runtime& SourceRuntime) {
     DropRedo(Source);
     const auto Recording = std::ranges::find(OpenGroups, Source, &OpenGroup::Source);
-    if (Source.GetKind() == EditSource::Kind::Human && Recording != OpenGroups.end()) {
+    if (Source.GetKind() == EditSource::Kind::Person && Recording != OpenGroups.end()) {
         MoveOpenStepToTop(Recording->Id, SourceRuntime);
     }
     if (UndoStep* const Open = TryGetOpenStep(Source); Open != nullptr && Open->IsOfCurrentScene(SourceRuntime)) {

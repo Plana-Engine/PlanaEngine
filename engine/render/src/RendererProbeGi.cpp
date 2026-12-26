@@ -79,7 +79,7 @@ bool Renderer::ImplState::WantsProbeGi() const {
 
 ProbeGiLightInputs Renderer::ImplState::GatherProbeGiLightInputs() const {
     ProbeGiLightInputs Inputs{
-        .SunDirection = ActiveScene.SunDirection,
+        .DirectionToSun = ActiveScene.DirectionToSun,
         .CameraExposure = ActiveScene.CameraExposure,
         .CameraExposureEv100 = ActiveScene.PostProcess.CameraExposureEv100,
         .Environment = ActiveScene.Environment,

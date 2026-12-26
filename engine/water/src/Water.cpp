@@ -196,11 +196,11 @@ core::Result<MapType> ReadCooked(
     const std::string& Path,
     core::Result<MapType> (*Read)(std::span<const u8>)
 ) {
-    const std::string Cooked = Assets.ResolveCookedPath(Path);
-    if (Cooked.empty()) {
+    const std::optional<std::string> Cooked = Assets.FindCookedPath(Path);
+    if (!Cooked) {
         return core::Fail(core::ErrorCode::NotFound, "it is not cooked");
     }
-    const core::Result<std::vector<u8>> Bytes = Files.ReadBytes(Cooked);
+    const core::Result<std::vector<u8>> Bytes = Files.ReadBytes(*Cooked);
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }

@@ -261,7 +261,7 @@ struct AudioEngine::Impl {
             )) {
             return;
         }
-        NewPanner->Panner.SetHeadphones(FiltersInUse());
+        NewPanner->Panner.SetHrtfFilters(FiltersInUse());
         Stream.Panner = std::move(NewPanner);
         ConnectNodes(Stream);
     }
@@ -561,7 +561,7 @@ void AudioEngine::SetHeadphones(bool Headphones) {
     Self->Headphones = Headphones;
     for (const auto& [Id, Stream] : Self->Streams) {
         if (Stream->Panner != nullptr) {
-            Stream->Panner->Panner.SetHeadphones(Self->FiltersInUse());
+            Stream->Panner->Panner.SetHrtfFilters(Self->FiltersInUse());
         }
     }
 }

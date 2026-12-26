@@ -128,7 +128,8 @@ bool Renderer::ImplState::PrepareSkyCover(const FrameState& F, GpuSceneGlobals& 
 
 bool Renderer::ImplState::PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const f32 LevelSunlight = Environment.SunIntensity * std::max(F.SafeSun.y, 0.0f) * std::numbers::inv_pi_v<f32>;
+    const f32 LevelSunlight =
+        Environment.SunIntensity * std::max(F.DirectionToSun.y, 0.0f) * std::numbers::inv_pi_v<f32>;
     Globals.CloudSunlightAndCover = core::Vec4{Environment.SunColor * LevelSunlight, Environment.GetClosedCloudShare()};
     Globals.CloudTransmittance = Environment.CloudTransmittance;
     const f32 CloudLuminance = glm::dot(Environment.CloudColor, core::Vec3{0.2126f, 0.7152f, 0.0722f});
@@ -175,8 +176,20 @@ void Renderer::ImplState::AddSkyCoverPass(const FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
             PassCommand.SetSceneViewport(SkyCoverTexels, SkyCoverTexels);
-            DrawIndirectView(PassCommand, F, Pipelines.CsmShadowDepthOnlyPipeline, Push, interop::IndirectViewSkyCover);
-            DrawIndirectView(PassCommand, F, Pipelines.CsmShadowPipeline, Push, interop::IndirectViewShadedSkyCover);
+            DrawIndirectBucket(
+                PassCommand,
+                F,
+                Pipelines.CsmShadowDepthOnlyPipeline,
+                Push,
+                interop::IndirectBucketSkyCover
+            );
+            DrawIndirectBucket(
+                PassCommand,
+                F,
+                Pipelines.CsmShadowPipeline,
+                Push,
+                interop::IndirectBucketFragmentSkyCover
+            );
         }
     );
 }

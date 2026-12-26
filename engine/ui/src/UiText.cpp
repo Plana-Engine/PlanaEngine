@@ -496,7 +496,7 @@ void UiTextService::SetAtlasTexture(u32 BindlessTextureIndex) noexcept {
     Self->AtlasTexture = BindlessTextureIndex;
 }
 
-bool UiTextService::ReportOnce(std::string_view Scope, core::StringId Name) {
+bool UiTextService::MarkReported(std::string_view Scope, core::StringId Name) {
     return Self->ReportedKeys.emplace(std::string(Scope), Name).second;
 }
 
@@ -607,7 +607,7 @@ const std::string* FindKeyString(
         return &Found->second;
     }
     if (const auto Found = Table.FallbackStrings.find(Key); Found != Table.FallbackStrings.end()) {
-        if (Service.ReportOnce(Locale.Language, Key)) {
+        if (Service.MarkReported(Locale.Language, Key)) {
             PLANA_LOG_WARN(
                 "Text key '{}' has no '{}' string; showing the default language's ('{}')",
                 Key.GetText(),
@@ -617,7 +617,7 @@ const std::string* FindKeyString(
         }
         return &Found->second;
     }
-    if (!Locale.Language.empty() && Service.ReportOnce(Locale.DefaultLanguage, Key)) {
+    if (!Locale.Language.empty() && Service.MarkReported(Locale.DefaultLanguage, Key)) {
         PLANA_LOG_ERROR(
             "Text key '{}' has no string in the default language '{}'; add it to its localization table",
             Key.GetText(),
@@ -663,7 +663,7 @@ void PseudoLocalize(std::string& Text) {
 }
 
 // The text of an edited field with the IME's unfinished text at the caret; empty when nothing was typed.
-std::string TypedText(TextResolveWorld& World, world::EntityId Entity) {
+std::string FieldTextWithComposition(TextResolveWorld& World, world::EntityId Entity) {
     const world::EntityId Field = ParentOf(World, Entity);
     const auto* Input = World.TryGet<TextInputComponent>(Field);
     const auto* State = World.TryGet<TextInputRuntimeComponent>(Field);
@@ -718,7 +718,7 @@ void TextResolveSystem(TextResolveWorld& World) {
     UiTextService& Service = World.GetResource<UiTextService>();
     World.Each<TextComponent, TextRuntimeComponent>(
         [&](world::EntityId Entity, const TextComponent& Text, TextRuntimeComponent& Runtime) {
-            Runtime.String = TypedText(World, Entity);
+            Runtime.String = FieldTextWithComposition(World, Entity);
             if (Runtime.String.empty()) {
                 Runtime.String = LocalizedText(Text.Key, Text.Args, Table, Locale, Service);
             }
@@ -751,15 +751,15 @@ enum class WhenAtlasFull : u8 {
 bool PlaceGlyphs(
     UiTextService& Service,
     const UiTextService::Entry& Item,
-    const UiTextService::Placement& Placed,
+    const UiTextService::PlacementKey& Placed,
     WhenAtlasFull Full,
     TextRuntimeComponent& Out
 ) {
-    const f32 Em = Placed.Measured.EmPixels;
-    const u32 BakeEmPixels = BakeEmPixelsFor(Em, Placed.Measured.OutlinePixels);
-    const f32 LineHeight = Placed.Measured.LineHeightPixels;
+    const f32 Em = Placed.Measure.EmPixels;
+    const u32 BakeEmPixels = BakeEmPixelsFor(Em, Placed.Measure.OutlinePixels);
+    const f32 LineHeight = Placed.Measure.LineHeightPixels;
     const f32 MaxWidthEm = Em > 0.0f ? (Placed.WidthPixels + 1.0f) / Em : 0.0f;
-    const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Placed.Measured.LineBreak);
+    const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Placed.Measure.LineBreak);
     const f32 FirstBaseline =
         (LineHeight - (Item.Shaped.AscenderEm + Item.Shaped.DescenderEm) * Em) * 0.5f + Item.Shaped.AscenderEm * Em;
     bool AllFit = true;
@@ -823,19 +823,19 @@ bool PlaceTexts(TextLayoutWorld& World, UiTextService& Service, WhenAtlasFull Fu
                 return;
             }
             const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
-            const UiTextService::Placement Wanted{
-                .Measured = Item->Measured,
+            const UiTextService::PlacementKey Wanted{
+                .Measure = Item->LastMeasure,
                 .AtlasGeneration = Service.GetAtlasGeneration(),
                 .WidthPixels = Node.InsidePadding().SizePixels.x,
                 .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
             };
-            if (Item->Placed == Wanted) {
+            if (Item->LastPlacement == Wanted) {
                 return;
             }
             if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
                 AllFit = false;
             }
-            Item->Placed = Wanted;
+            Item->LastPlacement = Wanted;
         }
     );
     return AllFit;

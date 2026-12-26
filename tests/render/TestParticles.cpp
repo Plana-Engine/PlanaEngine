@@ -118,7 +118,12 @@ void StepFrames(
     f32 FrameDeltaSec = TickSec
 ) {
     for (i32 Index = 0; Index < Count; ++Index) {
-        SimWorld.SetResource(world::FixedTime{.DeltaSec = FrameDeltaSec});
+        SimWorld.SetResource(
+            world::FixedTime{
+                .DeltaSec = FrameDeltaSec,
+                .Pause = FrameDeltaSec > 0.0f ? world::TimePause::None : world::TimePause::ByTools
+            }
+        );
         SimWorld.SyncTransforms();
         render_extract::StepWorldParticles(SimWorld, Simulation);
         SimWorld.ApplyCommands();
@@ -1091,7 +1096,7 @@ public:
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-particles";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
+        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Required : runtime::GraphicsMode::Off;
         Config.EnableGpuValidation = WithGraphics;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = ScenePath;
@@ -1371,7 +1376,7 @@ namespace {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.3f;
+    Scene.Environment.SkyIntensity = 0.3f;
     Scene.ParticleSteps = {StepSpawning(Emitters, 1u, Axis)};
     Scene.ParticleEmitters = std::move(Emitters);
     Scene.LocalLights = std::move(Lights);
@@ -1492,7 +1497,7 @@ struct LitRows {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.ParticleEmitters = {Emitter};
     for (u32 Tick = 1; Tick <= Ticks; ++Tick) {
         if (Tick == 1u) {
@@ -1671,7 +1676,7 @@ namespace {
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
-    Scene.Environment.IblIntensity = 0.3f;
+    Scene.Environment.SkyIntensity = 0.3f;
     for (i32 Frame = 0; Frame < Frames; ++Frame) {
         const f32 Along = static_cast<f32>(Frame) / static_cast<f32>(std::max(Frames - 1, 1));
         const core::Vec3 Position = glm::mix(From, To, Along);
@@ -1965,7 +1970,7 @@ public:
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-three-effects";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.EnableGpuValidation = true;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = Root.Path.string();
@@ -2046,7 +2051,7 @@ TEST_CASE(
     const ThreeEffectsGame Game;
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config = Game.Config();
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     REQUIRE(Engine.Initialize(Config));
     constexpr u64 ShownTicks = 600;
     constexpr f64 LongestLifetimeSec = 7.0;
@@ -2201,7 +2206,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-particle-depth-collision";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Required;
         Config.EnableGpuValidation = true;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.GameContentRootDirectory = GameRoot.Path.string();
@@ -2370,7 +2375,7 @@ namespace {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-particle-material";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.GameContentRootDirectory = GameRoot.string();

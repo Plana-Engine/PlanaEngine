@@ -85,7 +85,7 @@ void JobSystem::Shutdown() {
         Stopping.store(true, std::memory_order_release);
     }
     WorkerWakeCondition.notify_all();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
 
     for (auto& Worker : Workers) {
         if (Worker.joinable()) {
@@ -107,7 +107,7 @@ bool JobSystem::TryReserveInFlight(u32 JobCount, std::string_view Caller) {
     }
     InFlightJobs.fetch_sub(JobCount, std::memory_order_seq_cst);
     LetWaitersSeeNewState();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
     PLANA_VERIFY(Accepting, "{} called before Initialize() or during Shutdown()", Caller);
     return false;
 }
@@ -133,7 +133,7 @@ JobHandle JobSystem::Dispatch(std::function<void()> Job) {
     Enqueue(QueueForNextJobs(1), JobItem{.Task = std::move(Job), .Counter = Counter});
     LetWaitersSeeNewState();
     WorkerWakeCondition.notify_one();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
     return JobHandle{std::move(Counter)};
 }
 
@@ -163,7 +163,7 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
     }
     LetWaitersSeeNewState();
     WorkerWakeCondition.notify_all();
-    CompletionCondition.notify_all();
+    WaiterWakeCondition.notify_all();
     return JobHandle{std::move(Counter)};
 }
 
@@ -216,7 +216,7 @@ void JobSystem::Wait(const JobHandle& Handle) {
         }
 
         std::unique_lock Lock(WakeMutex);
-        CompletionCondition.wait(Lock, [this, &Handle]() {
+        WaiterWakeCondition.wait(Lock, [this, &Handle]() {
             return Handle.IsComplete() || QueuedJobs.load(std::memory_order_acquire) > 0 ||
                 Stopping.load(std::memory_order_acquire);
         });
@@ -245,7 +245,7 @@ void JobSystem::WaitIdle() {
         }
 
         std::unique_lock Lock(WakeMutex);
-        CompletionCondition.wait(Lock, [this, TargetInFlight]() {
+        WaiterWakeCondition.wait(Lock, [this, TargetInFlight]() {
             return InFlightJobs.load(std::memory_order_seq_cst) <= TargetInFlight ||
                 QueuedJobs.load(std::memory_order_acquire) > 0 || Stopping.load(std::memory_order_acquire);
         });
@@ -358,7 +358,7 @@ void JobSystem::ExecuteJob(JobItem& Job) {
 
         if (PreviousCounter == 1 || HasIdleWaiters) {
             LetWaitersSeeNewState();
-            CompletionCondition.notify_all();
+            WaiterWakeCondition.notify_all();
         }
     });
 

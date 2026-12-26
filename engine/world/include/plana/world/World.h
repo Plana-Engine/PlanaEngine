@@ -126,15 +126,15 @@ private:
 
 class World {
 public:
-    explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
+    explicit World(u64 InRandomSeed = 0x504C414E415F5732ULL);
     ~World() noexcept;
 
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
-    void SetDeterministicSeed(u64 InSeed) noexcept;
-    [[nodiscard]] u64 GetDeterministicSeed() const noexcept {
-        return DeterministicSeed;
+    void SetRandomSeed(u64 InSeed) noexcept;
+    [[nodiscard]] u64 GetRandomSeed() const noexcept {
+        return RandomSeed;
     }
 
     // Which machine of a multiplayer game this is. The Uuids of what it spawns differ from every other machine's.
@@ -579,7 +579,7 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
-    void NoteTuningIsAsInFile(std::string_view Name);
+    void MarkTuningSaved(std::string_view Name);
     void NoteTuningFileError(std::string_view Name, std::string Error);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
@@ -1038,7 +1038,7 @@ private:
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
     std::vector<u64> CheckedMembershipRevisions;
-    u64 DeterministicSeed = 0x504C414E415F5732ULL;
+    u64 RandomSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
     u32 LocalPeer = HostPeer;
 

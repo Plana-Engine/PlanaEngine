@@ -33,11 +33,11 @@ struct EditorConfig {
     // Downloads the AI chat's agents; null = from the internet into ai_agents beside the program.
     std::shared_ptr<agent::AiAgentInstaller> AiAgents;
     // Keep the edits not saved yet in a file beside the AI chat's state, for the next start after a crash.
-    bool KeepUnsavedEdits = false;
+    bool AutosaveUnsavedEdits = false;
     // Start this program again when it crashes, once per crash: a restarted run that crashes soon stays closed.
     bool RelaunchAfterCrash = false;
     // The run this one was started for by RelaunchAfterCrash.
-    std::optional<u32> CrashedProcess;
+    std::optional<u32> CrashedProcessId;
     // The run before a rebuild and restart hung while it quit and had to be stopped.
     bool StoppedRestartedProcess = false;
     // Where this person's Editor Preferences are kept, outside any project; empty = they last for this session only.

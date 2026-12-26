@@ -58,9 +58,9 @@ struct RendererShaders {
     rhi::ShaderHandle SunVisibilityVs{};
     rhi::ShaderHandle SunVisibilityTraceFs{};
     rhi::ShaderHandle SunVisibilityFilterFs{};
-    rhi::ShaderHandle PanelVisibilityVs{};
-    rhi::ShaderHandle PanelVisibilityTraceFs{};
-    rhi::ShaderHandle PanelVisibilityFilterFs{};
+    rhi::ShaderHandle RectLightVisibilityVs{};
+    rhi::ShaderHandle RectLightVisibilityTraceFs{};
+    rhi::ShaderHandle RectLightVisibilityFilterFs{};
     rhi::ShaderHandle GiLookupVs{};
     rhi::ShaderHandle GiLookupFs{};
     rhi::ShaderHandle BloomVs{};
@@ -183,8 +183,8 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle ScreenReflectionResolveRaysPipeline{};
     rhi::GraphicsPipelineHandle SunVisibilityTracePipeline{};
     rhi::GraphicsPipelineHandle SunVisibilityFilterPipeline{};
-    rhi::GraphicsPipelineHandle PanelVisibilityTracePipeline{};
-    rhi::GraphicsPipelineHandle PanelVisibilityFilterPipeline{};
+    rhi::GraphicsPipelineHandle RectLightVisibilityTracePipeline{};
+    rhi::GraphicsPipelineHandle RectLightVisibilityFilterPipeline{};
     rhi::GraphicsPipelineHandle GiLookupPipeline{};
     rhi::GraphicsPipelineHandle BloomPipeline{};
     rhi::GraphicsPipelineHandle SkyboxPipeline{};

@@ -117,7 +117,7 @@ void Renderer::ClearRenderScene() {
     Active = RenderScene{
         .Camera = Active.Camera,
         .CameraCutKey = Active.CameraCutKey,
-        .SunDirection = Active.SunDirection,
+        .DirectionToSun = Active.DirectionToSun,
         .Environment = std::move(Active.Environment),
         .CameraExposure = Active.CameraExposure,
         .PostProcess = std::move(Active.PostProcess),
@@ -257,8 +257,8 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
     Impl->ResizeViewportTargetsIfNeeded();
     Impl->ApplyCameraCutIfNeeded();
 
-    F.SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
-        ? glm::normalize(Impl->ActiveScene.SunDirection)
+    F.DirectionToSun = (glm::dot(Impl->ActiveScene.DirectionToSun, Impl->ActiveScene.DirectionToSun) > 1e-8f)
+        ? glm::normalize(Impl->ActiveScene.DirectionToSun)
         : core::Axis::Up;
     F.ToonConfig = Impl->ActiveScene.Toon;
     Impl->SetUpFrameView(F);
@@ -312,14 +312,8 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
 
 bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage = ImageRgba8{};
-    if (!IsInitialized()) {
+    if (!IsInitialized() || !Impl->LastFrameCaptured) {
         return false;
-    }
-
-    if (!Impl->LastFrameCaptured) {
-        if (const core::Result<FrameDraw> Frame = RenderFrame(true); !Frame || *Frame == FrameDraw::Skipped) {
-            return false;
-        }
     }
 
     const usize ByteCount = static_cast<usize>(Impl->CapturedWidth) * static_cast<usize>(Impl->CapturedHeight) * 4ULL;
@@ -328,7 +322,7 @@ bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage.Pixels.resize(ByteCount);
 
     if (!Impl->RhiDevice
-             .ReadbackBufferData(Impl->Targets.ReadbackBuffer.GetHandle(), OutImage.Pixels.data(), ByteCount)) {
+             .ReadMappedBuffer(Impl->Targets.ReadbackBuffer.GetHandle(), OutImage.Pixels.data(), ByteCount)) {
         OutImage = ImageRgba8{};
         return false;
     }
@@ -472,7 +466,7 @@ core::Json Renderer::Inspect() const {
              {"auto_min_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMinCompensationEv},
              {"auto_max_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMaxCompensationEv},
              {"sun_pre_exposed", Impl->ActiveScene.Environment.SunIntensity},
-             {"sky_pre_exposed", Impl->ActiveScene.Environment.IblIntensity},
+             {"sky_pre_exposed", Impl->ActiveScene.Environment.SkyIntensity},
              {"tone_mapper", static_cast<u32>(Impl->ActiveScene.PostProcess.ToneMapper)},
              {"tony_lut_loaded", Impl->LookTextures.TonyLut.IsValid()},
          }},

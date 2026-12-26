@@ -99,7 +99,7 @@ struct SampledClip {
 f32 ShouldersYaw(const std::vector<core::Mat4>& Model, const MotionFeatureJoints& Joints) {
     const core::Vec3 ToRight = MatrixPosition(Model[static_cast<usize>(Joints.RightUpperArm)]) -
         MatrixPosition(Model[static_cast<usize>(Joints.LeftUpperArm)]);
-    return core::YawOf(glm::cross(core::Axis::Up, ToRight));
+    return core::YawRadOf(glm::cross(core::Axis::Up, ToRight));
 }
 
 SampledClip SampleClipTrack(
@@ -393,7 +393,7 @@ MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat
     const core::Vec3 Position = MatrixPosition(HipsModelMatrix);
     MotionRoot Root;
     Root.PositionM = core::Vec3{Position.x, 0.0f, Position.z};
-    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? core::YawOf(Forward) : 0.0f;
+    Root.YawRad = (std::abs(Forward.x) + std::abs(Forward.z) > 1e-5f) ? core::YawRadOf(Forward) : 0.0f;
     return Root;
 }
 
@@ -650,7 +650,7 @@ MotionTrajectoryQuery PredictGroundTrajectory(
     const f32 IntentLength = glm::length(Intent);
     const bool HasInput = IntentLength > 0.1f;
     const core::Vec2 Desired = HasInput ? Intent / IntentLength * GoalSpeedMps : core::Vec2{0.0f, 0.0f};
-    const f32 MoveYawRad = HasInput ? core::YawOfXz(Intent) : 0.0f;
+    const f32 MoveYawRad = HasInput ? core::YawRadOfXz(Intent) : 0.0f;
     const f32 TargetYawRad = FacingYawRad.value_or(core::Radians{MoveYawRad}).Value;
     core::Vec2 PositionM{0.0f, 0.0f};
     f32 YawRad = 0.0f;
@@ -817,7 +817,7 @@ std::optional<MotionArrival> FindMotionArrival(
             std::abs(core::WrapSignedRad(To.YawRad - From.YawRad)) < SteadyTurnRad;
         f32 TravelLeftRad = 0.0f;
         if (Goal.TravelRad.has_value() && !Stands) {
-            const f32 ClipTravelRad = core::YawOfXz(core::Vec2{TravelM.x, TravelM.z}) - To.YawRad;
+            const f32 ClipTravelRad = core::YawRadOfXz(core::Vec2{TravelM.x, TravelM.z}) - To.YawRad;
             TravelLeftRad = core::WrapSignedRad(*Goal.TravelRad - Goal.TurnRad - ClipTravelRad);
         }
         const bool GoesThere = std::abs(TravelLeftRad) < MaxTurnErrorRad;

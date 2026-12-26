@@ -565,7 +565,7 @@ TEST_CASE("Characters are deformed only when they or their shadows can be seen",
     const core::WorldPosition64 BehindCamera{0.0, 0.0, 11.0};
     const auto MakeSunnyScene = [](const core::Vec3& ToSun) {
         render::RenderScene Scene = ColumnStage::MakeScene();
-        Scene.SunDirection = glm::normalize(ToSun);
+        Scene.DirectionToSun = glm::normalize(ToSun);
         Scene.Environment.SunIntensity = 3.0f;
         render::RenderObject Floor{};
         Floor.MeshKind = render::RenderMeshKind::Box;

@@ -418,7 +418,7 @@ struct JoltSimulationState {
     ObjectVsBroadPhaseFilter ObjectVsBroadPhaseLayerFilterInstance;
     ObjectLayerPairCollisionFilter ObjectPairFilter;
     WorldContactListener ContactCollector;
-    CharacterPushContactListener CharacterContactCollector;
+    CharacterPushContactListener CharacterPushListener;
     JPH::CharacterVsCharacterCollisionSimple CharacterVsCharacter;
 
     explicit JoltSimulationState(const CompiledPhysicsLayers* InCompiledLayers) noexcept
@@ -483,7 +483,7 @@ void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record);
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
 // Makes the Jolt character of a record a snapshot saved, with the ids it had.
-[[nodiscard]] bool MakeTrackedCharacterAgain(
+[[nodiscard]] bool RecreateTrackedCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Saved,
     JPH::CharacterID Id,

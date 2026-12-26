@@ -45,7 +45,7 @@ bool Renderer::ImplState::EnsureInstanceAndIndirectCapacity(usize NeededInstance
             !FrameBuffers.IndirectBuffers[Slot].Create(
                 RhiDevice,
                 rhi::BufferDescription{
-                    .SizeBytes = NewCap * interop::IndirectViewCount * sizeof(rhi::DrawIndexedIndirectCommand),
+                    .SizeBytes = NewCap * interop::IndirectBucketCount * sizeof(rhi::DrawIndexedIndirectCommand),
                     .Usage =
                         rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::ShaderDeviceAddress,
                     .Memory = rhi::MemoryUsage::GpuOnly,
@@ -99,11 +99,11 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
     Create(Targets.TracedSunVisibility, rhi::Format::RG8Unorm, NearestClampSampler, "TracedSunVisibilityTarget");
     Create(Targets.SunVisibility, rhi::Format::R8Unorm, NearestClampSampler, "SunVisibilityTarget");
-    for (GraphTexture& Traced : Targets.TracedPanelBlocked) {
-        Create(Traced, rhi::Format::RGBA8Unorm, NearestClampSampler, "TracedPanelBlockedTarget");
+    for (GraphTexture& Traced : Targets.TracedRectLightBlocked) {
+        Create(Traced, rhi::Format::RGBA8Unorm, NearestClampSampler, "TracedRectLightBlockedTarget");
     }
-    for (GraphTexture& Filtered : Targets.PanelVisibility) {
-        Create(Filtered, rhi::Format::RGBA8Unorm, NearestClampSampler, "PanelVisibilityTarget");
+    for (GraphTexture& Filtered : Targets.RectLightVisibility) {
+        Create(Filtered, rhi::Format::RGBA8Unorm, NearestClampSampler, "RectLightVisibilityTarget");
     }
     Create(Targets.GiLookup, rhi::Format::RGBA16Float, NearestClampSampler, "GiLookupTarget");
     Create(Targets.DofColor, rhi::Format::RGBA16Float, LinearClampSampler, "BokehDofColorTarget");
@@ -154,7 +154,7 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
         RhiDevice,
         rhi::BufferDescription{
             .SizeBytes = ReadbackBytes,
-            .Usage = rhi::BufferUsage::StagingDestination,
+            .Usage = rhi::BufferUsage::TransferDestination,
             .Memory = rhi::MemoryUsage::GpuToCpu,
             .DebugName = "SceneReadbackBuffer",
         }
@@ -187,7 +187,7 @@ bool Renderer::ImplState::EnsureStorageBuffer(
         RhiDevice,
         rhi::BufferDescription{
             .SizeBytes = SizeBytes,
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
+            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::TransferDestination |
                 rhi::BufferUsage::ShaderDeviceAddress,
             .Memory = Memory,
             .DebugName = Name,

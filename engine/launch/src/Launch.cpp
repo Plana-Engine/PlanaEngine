@@ -23,7 +23,7 @@ i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runt
 #else
     constexpr bool BareRunOpensWindow = true;
 #endif
-    const std::vector<std::string> Args = ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
+    const std::vector<std::string> Args = AddDefaultArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
     const core::Result<LaunchOptions> Parsed = ParseArgs(ArgViews, LaunchBuild::Shipping);
     if (!Parsed) {

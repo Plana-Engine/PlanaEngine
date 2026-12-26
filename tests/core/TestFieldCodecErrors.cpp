@@ -8,6 +8,7 @@
 #include "TestResult.h"
 #include "TestValueOf.h"
 #include "plana/core/Angle.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -239,6 +240,54 @@ struct LimbProbe {
 using LimbMap = std::unordered_map<plana::core::StringId, LimbProbe, plana::core::StringIdHasher>;
 
 }  // namespace
+
+namespace {
+
+struct WheelProbe {
+    f32 RadiusM = 0.5f;
+    f32 SpinRadPerSec = 0.0f;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<WheelProbe>("probe")
+                                                                  .Field("RadiusM", &WheelProbe::RadiusM)
+                                                                  .Field("SpinRadPerSec", &WheelProbe::SpinRadPerSec)
+                                                                  .Transient()
+                                                                  .Build();
+        return Descriptor;
+    }
+};
+
+struct CartProbe {
+    WheelProbe Front;
+    std::vector<WheelProbe> Others;
+    std::optional<WheelProbe> Spare;
+    std::unordered_map<plana::core::StringId, WheelProbe, plana::core::StringIdHasher> ByName;
+};
+
+}  // namespace
+
+TEST_CASE("A file cannot set a transient field of a value inside another", "[core][reflection]") {
+    const plana::core::TypeDescriptor Cart = plana::core::TypeBuilder<CartProbe>("probe")
+                                                 .Field("Front", &CartProbe::Front)
+                                                 .Field("Others", &CartProbe::Others)
+                                                 .Field("Spare", &CartProbe::Spare)
+                                                 .Field("ByName", &CartProbe::ByName)
+                                                 .Build();
+    const Json Spinning{{"spin_rad_per_sec", 3.0}};
+    const std::vector<Json> Files = {
+        Json{{"front", Spinning}},
+        Json{{"others", Json::MakeArray({Spinning})}},
+        Json{{"spare", Spinning}},
+        Json{{"by_name", {{"left", Spinning}}}},
+    };
+    for (const Json& File : Files) {
+        CAPTURE(plana::core::ToCompactJsonText(File));
+        CartProbe Probe{};
+        CHECK(FailureMessage(Cart.PatchFromJson(&Probe, File, plana::core::FieldFilter::Saved))
+                  .contains("spin_rad_per_sec: transient field"));
+        CHECK(Cart.PatchFromJson(&Probe, File, plana::core::FieldFilter::All));
+    }
+}
 
 TEST_CASE("Nested, name-map and optional field codecs read, write and refuse whole values", "[core][reflection]") {
     using plana::operator""_id;

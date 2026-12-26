@@ -45,7 +45,7 @@ public:
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-third-person-stations";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
+        Config.Graphics = WithGraphics ? runtime::GraphicsMode::Required : runtime::GraphicsMode::Off;
         Config.EnableGpuValidation = WithGraphics;
 #if defined(PLANA_TEST_CONTENT_DIR)
         Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;

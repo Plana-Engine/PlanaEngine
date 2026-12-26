@@ -176,7 +176,7 @@ TEST_CASE("Bound keys and sticks give actions and a move vector", "[input]") {
     platform::InputFrame Frame1{};
     Frame1.Tick = 1;
     Frame1.DeltaSec = 1.0f / 60.0f;
-    Frame1.MoveAxis = plana::core::Vec2{0.0f, 1.0f};
+    Frame1.InjectedMove = plana::core::Vec2{0.0f, 1.0f};
     Frame1.SetKeyDown(platform::KeyCode::Space, true);
     Frame1.SetKeyDown(platform::KeyCode::GamepadWest, true);
     Frame1.AddKeyDownChanges({});
@@ -327,10 +327,10 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "Default"_id, "throttle"_id, 0.4f, Frame));
-    CHECK(Frame.RightTrigger == Catch::Approx(0.4f));
+    CHECK(Frame.InjectedRightTrigger == Catch::Approx(0.4f));
     platform::InputFrame Clamped{};
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "Default"_id, "throttle"_id, 3.0f, Clamped));
-    CHECK(Clamped.RightTrigger == Catch::Approx(1.0f));
+    CHECK(Clamped.InjectedRightTrigger == Catch::Approx(1.0f));
 
     platform::InputFrame SteerFrame{};
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "Default"_id, "steer"_id, -0.7f, SteerFrame));
@@ -370,7 +370,7 @@ TEST_CASE("Moving takes the longest of the injected axis, the stick and the keys
     Frame.SetKeyDown(platform::KeyCode::KeyW, true);
     CHECK(Map.Evaluate(Bindings, 1, "Default"_id, Frame).MoveVector == core::Vec2{0.0f, 1.0f});
     Frame.SetKeyDown(platform::KeyCode::KeyW, false);
-    Frame.MoveAxis = core::Vec2{-1.0f, 0.0f};
+    Frame.InjectedMove = core::Vec2{-1.0f, 0.0f};
     CHECK(Map.Evaluate(Bindings, 1, "Default"_id, Frame).MoveVector == core::Vec2{-1.0f, 0.0f});
 }
 

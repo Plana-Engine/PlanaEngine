@@ -87,11 +87,11 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
 }
 
 // What the scene itself put under parts that go away hangs under the nearest part that stays, at the same place.
-void LiftSceneChildren(
+void ReparentSceneChildren(
     World& Target,
     const std::vector<PrefabInstanceEntity>& OldEntities,
     const std::vector<core::Uuid>& Dropped,
-    std::vector<EntityId>& OutLifted
+    std::vector<EntityId>& OutReparented
 ) {
     std::vector<EntityId> Children;
     std::as_const(Target).Each<ChildOfComponent>([&](EntityId Entity, const ChildOfComponent& ChildOf) {
@@ -116,7 +116,7 @@ void LiftSceneChildren(
         }
         Target.AddOrReplace<ChildOfComponent>(Child, ChildOfComponent{.Parent = Parent});
         Target.AddOrReplace<TransformComponent>(Child, Placed);
-        OutLifted.push_back(Child);
+        OutReparented.push_back(Child);
     }
 }
 
@@ -125,7 +125,7 @@ void LiftSceneChildren(
     const PrefabTemplate& Old,
     const PrefabTemplate& New,
     const core::Uuid& InstanceRoot,
-    std::vector<EntityId>& OutLifted
+    std::vector<EntityId>& OutReparented
 ) {
     const std::vector<PrefabInstanceEntity> OldEntities = MakePrefabInstanceEntities(Target, Old, InstanceRoot);
     const std::vector<PrefabInstanceEntity> NewEntities = MakePrefabInstanceEntities(Target, New, InstanceRoot);
@@ -150,7 +150,7 @@ void LiftSceneChildren(
             Dropped.push_back(OldEntity.Id);
         }
     }
-    LiftSceneChildren(Target, OldEntities, Dropped, OutLifted);
+    ReparentSceneChildren(Target, OldEntities, Dropped, OutReparented);
     for (const core::Uuid& Id : Dropped) {
         if (const EntityId Live = Target.FindEntityByUuid(Id); Live.IsValid()) {
             Target.Despawn(Live);
@@ -163,7 +163,7 @@ void LiftSceneChildren(
     World& Target,
     const PrefabTemplate& Old,
     const PrefabTemplate& New,
-    std::vector<EntityId>& OutLifted
+    std::vector<EntityId>& OutReparented
 ) {
     std::vector<core::Uuid> InstanceRoots;
     std::as_const(Target).Each<PrefabComponent>([&](EntityId Entity, const PrefabComponent& Marker) {
@@ -172,7 +172,8 @@ void LiftSceneChildren(
         }
     });
     for (const core::Uuid& InstanceRoot : InstanceRoots) {
-        if (const core::Result<void> Reloaded = ReloadInstance(Target, Old, New, InstanceRoot, OutLifted); !Reloaded) {
+        if (const core::Result<void> Reloaded = ReloadInstance(Target, Old, New, InstanceRoot, OutReparented);
+            !Reloaded) {
             return core::Fail(Reloaded.error().WithContext(
                 std::format("prefab '{}': instance {}", New.Path.GetPath(), InstanceRoot.ToString())
             ));
@@ -187,7 +188,7 @@ core::Result<void> PrefabLibrary::Reload(
     World& Target,
     const core::PrefabPath& Path,
     const core::Json& RootJson,
-    std::vector<EntityId>* OutLifted
+    std::vector<EntityId>* OutReparented
 ) {
     if (Files == nullptr) {
         return core::Fail(core::ErrorCode::Unsupported, "this world has no file system to read prefabs from");
@@ -227,18 +228,18 @@ core::Result<void> PrefabLibrary::Reload(
             return Fits;
         }
     }
-    std::vector<EntityId> Lifted;
+    std::vector<EntityId> Reparented;
     for (const std::shared_ptr<const PrefabTemplate>& New : Updated) {
         const std::shared_ptr<const PrefabTemplate> Old = std::exchange(Templates[New->Path.GetPath()], New);
         if (Old == nullptr) {
             continue;
         }
-        if (core::Result<void> Reloaded = ReloadInstancesOf(Target, *Old, *New, Lifted); !Reloaded) {
+        if (core::Result<void> Reloaded = ReloadInstancesOf(Target, *Old, *New, Reparented); !Reloaded) {
             return Reloaded;
         }
     }
-    if (OutLifted != nullptr) {
-        *OutLifted = std::move(Lifted);
+    if (OutReparented != nullptr) {
+        *OutReparented = std::move(Reparented);
     }
     return {};
 }

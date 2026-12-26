@@ -223,7 +223,7 @@ GiLight SampleGiLight(GpuSceneGlobals Globals, float3 P, float3 N, float3 Reflec
     Light.ReflectedLuminance = 0.0;
     for (uint VolumeIndex = 0u; VolumeIndex < Globals.GiVolumeCount; ++VolumeIndex) {
         const GpuGiVolume Volume = LoadGiVolume(Globals, VolumeIndex);
-        const float3 LookupP = GiLookupPoint(Volume, Globals.GiSurfaceBias, P, N, V, SeenDistance);
+        const float3 LookupP = GiLookupPoint(Volume, Globals.GiSurfaceBiasFraction, P, N, V, SeenDistance);
         if (!IsInGiVolume(Volume, LookupP)) {
             continue;
         }

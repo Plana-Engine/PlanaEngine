@@ -47,7 +47,7 @@ struct YardEditor {
     runtime::Runtime Engine;
     agent::EditorCommandRegistry Commands{Engine};
     agent::UndoStack& Undo = Commands.GetUndoStack();
-    const agent::EditSource Person = agent::EditSource::Human();
+    const agent::EditSource Person = agent::EditSource::Person();
     const agent::EditSource Chat = agent::EditSource::Agent("chat");
 
     YardEditor() {

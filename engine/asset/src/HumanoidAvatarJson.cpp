@@ -297,7 +297,7 @@ void ReadBones(core::JsonObjectReader& Bones, std::array<HumanoidBoneMapping, Hu
             return;
         }
         HumanoidBoneMapping& Entry = OutBones[static_cast<usize>(BoneId)];
-        const core::Json* Value = Bones.Find(Key);
+        const core::Json* Value = Bones.Take(Key);
         if (Value != nullptr && Value->IsString()) {
             Bones.Read(Key, Entry.JointName);
             continue;

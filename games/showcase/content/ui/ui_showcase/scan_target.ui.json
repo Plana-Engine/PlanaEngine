@@ -210,10 +210,7 @@
           "parent": "frame"
         },
         "Node": {
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
+          "border_pixels": 2,
           "bottom": "8px",
           "left": "8px",
           "position_type": "Absolute",

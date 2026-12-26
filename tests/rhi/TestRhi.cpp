@@ -38,13 +38,13 @@ TEST_CASE("Format region sizes: texel formats by texel, block-compressed formats
 }
 
 TEST_CASE("FIFO presentation asks only for the frames in flight; unlocked presentation keeps a spare", "[rhi]") {
-    using plana::rhi::GetSwapchainImageCount;
-    CHECK(GetSwapchainImageCount(true, 2, 0, 2) == 2u);
-    CHECK(GetSwapchainImageCount(true, 3, 4, 2) == 3u);
-    CHECK(GetSwapchainImageCount(true, 1, 8, 2) == 2u);
-    CHECK(GetSwapchainImageCount(false, 2, 0, 2) == 3u);
-    CHECK(GetSwapchainImageCount(false, 2, 2, 2) == 2u);
-    CHECK(GetSwapchainImageCount(false, 3, 8, 2) == 4u);
+    using plana::rhi::ChooseSwapchainImageCount;
+    CHECK(ChooseSwapchainImageCount(true, 2, 0, 2) == 2u);
+    CHECK(ChooseSwapchainImageCount(true, 3, 4, 2) == 3u);
+    CHECK(ChooseSwapchainImageCount(true, 1, 8, 2) == 2u);
+    CHECK(ChooseSwapchainImageCount(false, 2, 0, 2) == 3u);
+    CHECK(ChooseSwapchainImageCount(false, 2, 2, 2) == 2u);
+    CHECK(ChooseSwapchainImageCount(false, 3, 8, 2) == 4u);
 }
 
 TEST_CASE("Compiled pipelines are kept in a file, and a damaged file is not used", "[rhi]") {
@@ -330,7 +330,7 @@ TEST_CASE(
         plana::runtime::Runtime WindowRuntime;
         plana::runtime::RuntimeConfig WindowConfig{};
         WindowConfig.Mode = plana::runtime::RuntimeMode::Window;
-        WindowConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
+        WindowConfig.Graphics = plana::runtime::GraphicsMode::Required;
         WindowConfig.EnableGpuValidation = true;
         WindowConfig.EnableVSync = EnableVSync;
         WindowConfig.Window.Title = "PlanaEngine Vulkan 1.3 Window Test";
@@ -431,7 +431,7 @@ TEST_CASE("RHI uploads go out with the next frame without a wait, in the order t
     const plana::rhi::BufferHandle Destination = Device.CreateBuffer(
         plana::rhi::BufferDescription{
             .SizeBytes = SizeBytes,
-            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::StagingSource,
+            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::TransferSource,
             .Memory = plana::rhi::MemoryUsage::GpuOnly,
             .DebugName = "UploadDestination",
         }
@@ -439,7 +439,7 @@ TEST_CASE("RHI uploads go out with the next frame without a wait, in the order t
     const plana::rhi::BufferHandle Readback = Device.CreateBuffer(
         plana::rhi::BufferDescription{
             .SizeBytes = SizeBytes,
-            .Usage = plana::rhi::BufferUsage::StagingDestination,
+            .Usage = plana::rhi::BufferUsage::TransferDestination,
             .Memory = plana::rhi::MemoryUsage::GpuToCpu,
             .DebugName = "UploadReadback",
         }
@@ -451,8 +451,8 @@ TEST_CASE("RHI uploads go out with the next frame without a wait, in the order t
         // The second upload covers half of the first.
         const std::vector<plana::u32> Whole(WordCount, Frame);
         const std::vector<plana::u32> Half(WordCount / 2u, Frame + 100u);
-        REQUIRE(Device.UploadBufferData(Destination, Whole.data(), SizeBytes));
-        REQUIRE(Device.UploadBufferData(Destination, Half.data(), SizeBytes / 2u));
+        REQUIRE(Device.UploadBufferBeforeFrame(Destination, Whole.data(), SizeBytes));
+        REQUIRE(Device.UploadBufferBeforeFrame(Destination, Half.data(), SizeBytes / 2u));
         plana::rhi::CommandList Command;
         REQUIRE(Device.BeginFrame(Command));
         Command.BufferTransition(
@@ -469,7 +469,7 @@ TEST_CASE("RHI uploads go out with the next frame without a wait, in the order t
     Device.WaitIdle();
     REQUIRE(Device.GetPendingDeletionCount() == 0u);
     std::vector<plana::u32> Output(WordCount, 0u);
-    REQUIRE(Device.ReadbackBufferData(Readback, Output.data(), SizeBytes));
+    REQUIRE(Device.ReadMappedBuffer(Readback, Output.data(), SizeBytes));
     REQUIRE(Output.front() == 107u);
     REQUIRE(Output[WordCount / 2u - 1u] == 107u);
     REQUIRE(Output[WordCount / 2u] == 7u);
@@ -485,9 +485,9 @@ TEST_CASE("RHI uploads go out with the next frame without a wait, in the order t
             .DebugName = "LargeUploadDestination",
         }
     );
-    REQUIRE(Device.UploadBufferData(LargeDestination, Large.data(), Large.size()));
+    REQUIRE(Device.UploadBufferBeforeFrame(LargeDestination, Large.data(), Large.size()));
     REQUIRE(Device.GetPendingDeletionCount() == 1u);
-    REQUIRE(Device.UploadBufferData(LargeDestination, Large.data(), Large.size()));
+    REQUIRE(Device.UploadBufferBeforeFrame(LargeDestination, Large.data(), Large.size()));
     REQUIRE(Device.GetPendingDeletionCount() == 0u);
 
     Device.DestroyBuffer(LargeDestination);
@@ -652,7 +652,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
     const plana::rhi::BufferHandle GpuStorage = Device.CreateBuffer(
         plana::rhi::BufferDescription{
             .SizeBytes = ElementCount * sizeof(plana::u32),
-            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::StagingSource |
+            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::TransferSource |
                 plana::rhi::BufferUsage::ShaderDeviceAddress,
             .Memory = plana::rhi::MemoryUsage::GpuOnly,
             .DebugName = "ComputeOutputBuffer",
@@ -661,7 +661,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
     const plana::rhi::BufferHandle Readback = Device.CreateBuffer(
         plana::rhi::BufferDescription{
             .SizeBytes = ElementCount * sizeof(plana::u32),
-            .Usage = plana::rhi::BufferUsage::StagingDestination,
+            .Usage = plana::rhi::BufferUsage::TransferDestination,
             .Memory = plana::rhi::MemoryUsage::GpuToCpu,
             .DebugName = "ComputeReadbackBuffer",
         }
@@ -693,7 +693,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
     Device.WaitIdle();
 
     std::vector<plana::u32> Output(ElementCount, 0u);
-    REQUIRE(Device.ReadbackBufferData(Readback, Output.data(), Output.size() * sizeof(plana::u32)));
+    REQUIRE(Device.ReadMappedBuffer(Readback, Output.data(), Output.size() * sizeof(plana::u32)));
     for (plana::u32 Index = 0; Index < ElementCount; ++Index) {
         REQUIRE(Output[Index] == Index * 7u + 3u);
     }

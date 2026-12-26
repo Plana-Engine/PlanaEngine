@@ -114,7 +114,7 @@ private:
 
     mutable std::mutex WakeMutex;
     std::condition_variable WorkerWakeCondition;
-    std::condition_variable CompletionCondition;
+    std::condition_variable WaiterWakeCondition;
 
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingJobs{false};

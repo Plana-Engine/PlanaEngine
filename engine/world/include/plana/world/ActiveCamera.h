@@ -21,7 +21,7 @@ struct ActiveCameraChoice {
     bool Ambiguous = false;
 };
 
-[[nodiscard]] ActiveCameraChoice SelectActiveCamera(const World& TargetWorld);
+[[nodiscard]] ActiveCameraChoice ChooseActiveCamera(const World& TargetWorld);
 
 EntityId UpdateActiveCamera(World& TargetWorld);
 

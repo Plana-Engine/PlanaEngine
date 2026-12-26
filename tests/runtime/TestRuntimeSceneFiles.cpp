@@ -67,7 +67,7 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
         "JSON"
     );
 
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE_FALSE(Recording);
     CHECK(Recording.error().Code == core::ErrorCode::Refused);
 
@@ -146,7 +146,7 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
     CHECK(Reloaded.IsAlive(Reloaded.FindEntityByUuid(UuidB)));
 
     REQUIRE(Engine.StepFrame());
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
     CHECK(core::ToCompactJsonText((*Recording)["start_scene"]).find("Renamed") != std::string::npos);
     Engine.Shutdown();

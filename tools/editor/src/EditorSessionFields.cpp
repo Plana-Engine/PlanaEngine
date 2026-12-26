@@ -306,11 +306,11 @@ void EditorSession::ImplState::BeginPointerDrag(std::vector<std::string> Held) {
         return;
     }
     PointerDragging = true;
-    Editor.Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), std::move(Held));
+    Editor.Commands->GetUndoStack().BeginGroup(agent::EditSource::Person(), std::move(Held));
 }
 
 bool EditorSession::ImplState::CancelPointerDrag() {
-    const bool Changed = Editor.Commands->GetUndoStack().TryGetOpenStep(agent::EditSource::Human()) != nullptr;
+    const bool Changed = Editor.Commands->GetUndoStack().TryGetOpenStep(agent::EditSource::Person()) != nullptr;
     Gizmo.EndDrag();
     EndPointerDrag();
     PointerDragCancelled = true;
@@ -322,7 +322,7 @@ void EditorSession::ImplState::EndPointerDrag() {
     DragStarts.clear();
     if (PointerDragging) {
         PointerDragging = false;
-        Editor.Commands->EndUndoGroup(agent::EditSource::Human());
+        Editor.Commands->EndUndoGroup(agent::EditSource::Person());
     }
 }
 

@@ -232,7 +232,7 @@ struct RoundSession {
     }
 
     void Replay(const core::Json& Recording) {
-        REQUIRE(Engine.StartReplay(Recording, -1.0));
+        REQUIRE(Engine.StartReplay(Recording));
         for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
@@ -240,7 +240,7 @@ struct RoundSession {
     }
 
     [[nodiscard]] core::Json Record() {
-        const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+        const core::Result<core::Json> Recording = Engine.BuildReplay();
         REQUIRE(Recording);
         return *Recording;
     }

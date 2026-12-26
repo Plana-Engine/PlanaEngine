@@ -157,7 +157,7 @@ struct ProximityScore {
     return First.Uuid < Second.Uuid;
 }
 
-[[nodiscard]] std::vector<world::EntityId> ListNearbyEntities(
+[[nodiscard]] std::vector<world::EntityId> ListCandidateEntities(
     const InteractionCandidatesWorld& World,
     const InteractorBody& Interactor
 ) {
@@ -237,7 +237,7 @@ struct ProximityScore {
 ) {
     world::EntityId Best{};
     ProximityScore BestScore;
-    for (const world::EntityId Entity : ListNearbyEntities(World, Interactor)) {
+    for (const world::EntityId Entity : ListCandidateEntities(World, Interactor)) {
         const std::optional<InteractionTarget> Target = FindEnabledTarget(World, Entity);
         std::optional<ProximityScore> Score =
             Target ? ScoreTarget(World, Interactor, AimForward, *Target) : std::nullopt;

@@ -380,7 +380,7 @@ TEST_CASE(
         CHECK(Session.Engine.ComputeSimulationStateHash() == RecordedHash);
         CHECK(Session.Engine.IsSimulationPaused());
         REQUIRE(Saved["start_tick"].IsNumber());
-        CHECK(Session.Engine.GetStats().SimTicksExecuted == test::ValueOf(Saved["start_tick"].AsU64()) + Frames);
+        CHECK(Session.Engine.GetSimTick() == test::ValueOf(Saved["start_tick"].AsU64()) + Frames);
 
         Session.Engine.SetSimulationPaused(false);
         const core::Json Watched = Invoke(Dispatcher, "replay_play", {{"path", File.Logical}, {"watch_last_sec", 0.5}});
@@ -474,10 +474,10 @@ TEST_CASE("A scene opened paused plays like one opened running, and its replay m
         CHECK(Actual->Rotation == Expected->Rotation);
     }
 
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
     CHECK((*Recording)["tick_count"] == Frames);
-    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StartReplay(*Recording));
     REQUIRE(Engine.StepFrames(Frames) == Frames);
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);
 }
@@ -504,10 +504,10 @@ TEST_CASE(
         Engine.SetSimulationPaused(Case.PausedFrames > 0u);
         REQUIRE(Engine.StepFrames(Case.PausedFrames) == Case.PausedFrames);
         Engine.SetSimulationPaused(false);
-        while (Engine.GetStats().SimTicksExecuted < Case.PausedFrames + Ticks) {
+        while (Engine.GetSimTick() < Case.PausedFrames + Ticks) {
             REQUIRE(Engine.StepFrame());
         }
-        const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+        const core::Result<core::Json> Recording = Engine.BuildReplay();
         REQUIRE(Recording);
         REQUIRE(Engine.StartReplay(*Recording, 0.0));
         REQUIRE(Engine.StepFrames(Ticks * 4u) == Ticks * 4u);
@@ -536,8 +536,8 @@ TEST_CASE(
     REQUIRE(Unrecorded.Initialized);
     CHECK(Play(Unrecorded.Engine) == Play(Recorded.Engine));
 
-    CHECK(plana::test::ValueOf(Recorded.Engine.BuildInputRecording())["tick_count"] == Frames);
-    CHECK_FALSE(Unrecorded.Engine.BuildInputRecording().has_value());
+    CHECK(plana::test::ValueOf(Recorded.Engine.BuildReplay())["tick_count"] == Frames);
+    CHECK_FALSE(Unrecorded.Engine.BuildReplay().has_value());
     CHECK_FALSE(Unrecorded.Engine.RewindTo(0.5).has_value());
     CHECK(Unrecorded.Engine.GetRewindTimeline().LengthSec == 0.0);
 }
@@ -548,9 +548,9 @@ TEST_CASE("Loading or clearing the scene stops a running replay", "[runtime][rep
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     PlayScript(Engine, 20);
-    const core::Json Recording = plana::test::ValueOf(Engine.BuildInputRecording());
+    const core::Json Recording = plana::test::ValueOf(Engine.BuildReplay());
 
-    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    REQUIRE(Engine.StartReplay(Recording));
     REQUIRE(Engine.StepFrame());
     Engine.SetPlaySpeed(0.5);
     REQUIRE(Engine.StepFrame());
@@ -562,7 +562,7 @@ TEST_CASE("Loading or clearing the scene stops a running replay", "[runtime][rep
     REQUIRE(Engine.LoadScene("engine://scenes/default_sandbox.scene.json"));
     CHECK_FALSE(Engine.IsReplayActive());
 
-    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    REQUIRE(Engine.StartReplay(Recording));
     REQUIRE(Engine.IsReplayActive());
     Engine.ClearWorldScene("empty");
     CHECK_FALSE(Engine.IsReplayActive());
@@ -581,14 +581,14 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     PlayScript(Engine, 10);
     REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", StartRate + 12.0}}));
     PlayScript(Engine, 10);
-    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    core::Result<core::Json> Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
     REQUIRE(Recording["repeated_changes"].Size() == 1u);
     CHECK(Recording["repeated_changes"][0]["tick"] == 10u);
 
     REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", StartRate + 30.0}}));
-    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    REQUIRE(Engine.StartReplay(Recording));
     CHECK(ReferenceRate() == StartRate);
     for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
         REQUIRE(Engine.StepFrame());
@@ -605,10 +605,10 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
 
     core::Json Broken = Recording;
     Broken["repeated_changes"] = "none";
-    CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken, -1.0)).find("repeated_changes") != std::string::npos);
+    CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken)).find("repeated_changes") != std::string::npos);
     Broken = Recording;
     Broken["start_scene"] = core::Json{{"entities", "none"}};
-    CHECK_FALSE(Engine.StartReplay(Broken, -1.0));
+    CHECK_FALSE(Engine.StartReplay(Broken));
     CHECK(ReferenceRate() == StartRate + 12.0f);
 }
 
@@ -625,7 +625,7 @@ TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[
     PlayScript(Engine, 10);
     REQUIRE(Engine.SendRecordedRequest("TeleportRequest", Teleport));
     PlayScript(Engine, 10);
-    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    core::Result<core::Json> Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
     REQUIRE(Recording["repeated_changes"].Size() == 1u);
@@ -633,7 +633,7 @@ TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[
     CHECK(Recording["repeated_changes"][0]["request"] == "TeleportRequest");
     CHECK(Recording["unrepeated_changes"].IsEmpty());
 
-    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    REQUIRE(Engine.StartReplay(Recording));
     for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
@@ -643,7 +643,7 @@ TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[
     SecondPlayer.MoveVector = core::Vec2{0.0f, 1.0f};
     REQUIRE(Engine.SubmitPlayerInput(1u, SecondPlayer));
     PlayScript(Engine, 1);
-    Built = Engine.BuildInputRecording();
+    Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json& Unrepeated = (*Built)["unrepeated_changes"];
     REQUIRE(Unrepeated.Size() == 1u);
@@ -662,7 +662,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Engine.GetSceneEdits().RecordComponentRemoved(World, World.FindEntityByName("Crate1"), "Transform");
     PlayScript(Engine, 10);
 
-    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    core::Result<core::Json> Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
     const core::Json& Changes = Recording["unrepeated_changes"];
@@ -673,7 +673,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     REQUIRE(Recording["repeated_changes"].Size() == 1u);
     CHECK(Recording["repeated_changes"][0]["domain"] == "spring_bone");
 
-    core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);
+    core::Result<core::Json> Started = Engine.StartReplay(Recording);
     REQUIRE(Started);
     core::Json Result = *std::move(Started);
     CHECK_FALSE(Result["warnings"].IsEmpty());
@@ -681,7 +681,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Engine.StopReplay();
 
     const auto RefusalFor = [&](const core::Json& File) {
-        return plana::test::FailureMessage(Engine.StartReplay(File, -1.0));
+        return plana::test::FailureMessage(Engine.StartReplay(File));
     };
     CHECK(RefusalFor(core::Json::MakeArray()).find("JSON object") != std::string::npos);
     core::Json Broken = Recording;
@@ -759,19 +759,19 @@ TEST_CASE("Replay records the prefabs it used and warns when one changed since",
     );
     REQUIRE(Engine.StepFrames(3) == 3);
 
-    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    core::Result<core::Json> Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
     REQUIRE(Recording["prefabs"].Contains("game://prefabs/post.prefab.json"));
 
-    core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);
+    core::Result<core::Json> Started = Engine.StartReplay(Recording);
     REQUIRE(Started);
     CHECK(core::ToCompactJsonText((*Started)["warnings"]).find("post.prefab.json") == std::string::npos);
     Engine.StopReplay();
 
     WritePrefab(2.0);
     WorldRef.GetPrefabs().Clear();
-    Started = Engine.StartReplay(Recording, -1.0);
+    Started = Engine.StartReplay(Recording);
     REQUIRE(Started);
     const std::string Warnings = core::ToCompactJsonText((*Started)["warnings"]);
     CHECK(Warnings.find("post.prefab.json") != std::string::npos);

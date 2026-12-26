@@ -32,7 +32,7 @@ std::vector<f32> MakeTone(f64 Hz, f64 LeftGain, f64 RightGain, f64 DurationSec) 
 TEST_CASE("A sound summary tells how loud a tone is and which side it comes from", "[audio][summary]") {
     const audio::SoundSummary Both = audio::SummarizeSound(MakeTone(1000.0, 1.0, 1.0, 1.0), SampleRate);
     CHECK(Both.PeakDb == Approx(0.0).margin(0.01));
-    CHECK(Both.LoudnessDb == Approx(-3.01).margin(0.02));
+    CHECK(Both.RmsDb == Approx(-3.01).margin(0.02));
     CHECK(Both.Balance == Approx(0.0).margin(1e-6));
     CHECK(Both.SilentSec == Approx(0.0));
     CHECK(Both.ClippedSamples == 0u);
@@ -55,9 +55,9 @@ TEST_CASE("A sound summary finds the silent part and when it starts", "[audio][s
     const audio::SoundSummary Half = audio::SummarizeSound(Samples, SampleRate);
     CHECK(Half.SilentSec == Approx(0.5));
     REQUIRE(Half.Levels.size() == 4u);
-    CHECK(Half.Levels[1].LoudnessDb > audio::SilenceDb);
+    CHECK(Half.Levels[1].RmsDb > audio::SilenceDb);
     CHECK(Half.Levels[2].StartSec == Approx(0.5));
-    CHECK(Half.Levels[2].LoudnessDb < audio::SilenceDb);
+    CHECK(Half.Levels[2].RmsDb < audio::SilenceDb);
 
     const audio::SoundSummary Nothing = audio::SummarizeSound({}, SampleRate);
     CHECK(Nothing.Levels.empty());

@@ -238,14 +238,15 @@ struct InputFrame {
     u64 Tick = 0;
     f32 DeltaSec = 0.0f;
 
-    core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
     // In window points; empty while the pointer is outside the window.
     std::optional<core::Vec2> PointerPosition;
     f32 ScrollDelta = 0.0f;
 
-    f32 LeftTrigger = 0.0f;
-    f32 RightTrigger = 0.0f;
+    // Only an agent or a test sets these; a device fills the raw values below.
+    core::Vec2 InjectedMove{0.0f, 0.0f};
+    f32 InjectedLeftTrigger = 0.0f;
+    f32 InjectedRightTrigger = 0.0f;
 
     core::Vec2 RawLeftStick{0.0f, 0.0f};
     core::Vec2 RawRightStick{0.0f, 0.0f};
@@ -262,8 +263,8 @@ struct InputFrame {
     // within one slow frame.
     std::optional<KeySet> KeysDownAtPress;
 
-    // Each local player's own gamepad, while more than one person plays (Platform::SetLocalPlayers). Everything above
-    // is what all devices do together: menus and a single player take any of them.
+    // Each local player's own gamepad, while more than one person plays (Platform::SetLocalPlayerCount). Everything
+    // above is what all devices do together: menus and a single player take any of them.
     std::array<GamepadFrame, MaxLocalPlayers> PlayerGamepads{};
 
     bool QuitRequested = false;
@@ -341,11 +342,11 @@ struct InputFrame {
     [[nodiscard]] InputFrame ForLocalPlayer(u32 Player) const noexcept;
 
     constexpr void ClearControls() noexcept {
-        MoveAxis = core::Vec2{0.0f, 0.0f};
+        InjectedMove = core::Vec2{0.0f, 0.0f};
         LookDelta = core::Vec2{0.0f, 0.0f};
         ScrollDelta = 0.0f;
-        LeftTrigger = 0.0f;
-        RightTrigger = 0.0f;
+        InjectedLeftTrigger = 0.0f;
+        InjectedRightTrigger = 0.0f;
         RawLeftStick = core::Vec2{0.0f, 0.0f};
         RawRightStick = core::Vec2{0.0f, 0.0f};
         RawLeftTrigger = 0.0f;

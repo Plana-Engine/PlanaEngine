@@ -127,7 +127,7 @@ public:
     }
 
     [[nodiscard]] core::Result<core::Json> Try(std::string_view Command, const core::Json& Params) {
-        return Run->Commands.Invoke(Command, Params, agent::EditSource::Human());
+        return Run->Commands.Invoke(Command, Params, agent::EditSource::Person());
     }
     core::Json Do(std::string_view Command, const core::Json& Params = core::Json::MakeObject()) {
         return ValueOf(Try(Command, Params));
