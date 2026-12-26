@@ -253,8 +253,10 @@
     {
       "name": "output_log_detail_text",
       "components": {
-        "Button": {},
         "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
         "ChildOf": {
           "parent": "output_log_detail"
         },

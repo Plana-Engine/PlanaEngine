@@ -715,6 +715,10 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
             if (Rule.Component == TextComponent::DescribeType().Name && InButton && !Fields->Contains("style")) {
                 continue;
             }
+            // An endless slider has no track or thumb to draw.
+            if (Rule.Component == SliderComponent::DescribeType().Name && (*Fields)["endless"] == true) {
+                continue;
+            }
             if (core::Result<void> Checked = CheckStyleName(*Fields, Rule, Styles); !Checked) {
                 return Checked;
             }

@@ -47,8 +47,10 @@
     {
       "name": "text",
       "components": {
-        "Button": {},
         "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
         "ChildOf": {
           "parent": "row"
         },

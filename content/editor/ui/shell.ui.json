@@ -3774,8 +3774,10 @@
     {
       "name": "status",
       "components": {
-        "Button": {},
         "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
         "ChildOf": {
           "parent": "status_bar"
         },

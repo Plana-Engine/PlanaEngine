@@ -299,7 +299,9 @@
     {
       "name": "axis_x",
       "components": {
-        "Button": {},
+        "Button": {
+          "style": "editor_axis_x"
+        },
         "ChildOf": {
           "parent": "row"
         },
@@ -389,7 +391,9 @@
     {
       "name": "axis_y",
       "components": {
-        "Button": {},
+        "Button": {
+          "style": "editor_axis_y"
+        },
         "ChildOf": {
           "parent": "row"
         },

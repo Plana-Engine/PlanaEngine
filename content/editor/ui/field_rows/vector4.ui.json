@@ -299,7 +299,9 @@
     {
       "name": "axis_x",
       "components": {
-        "Button": {},
+        "Button": {
+          "style": "editor_axis_x"
+        },
         "ChildOf": {
           "parent": "row"
         },
@@ -389,7 +391,9 @@
     {
       "name": "axis_y",
       "components": {
-        "Button": {},
+        "Button": {
+          "style": "editor_axis_y"
+        },
         "ChildOf": {
           "parent": "row"
         },
@@ -479,7 +483,9 @@
     {
       "name": "axis_z",
       "components": {
-        "Button": {},
+        "Button": {
+          "style": "editor_axis_z"
+        },
         "ChildOf": {
           "parent": "row"
         },
@@ -569,7 +575,9 @@
     {
       "name": "axis_w",
       "components": {
-        "Button": {},
+        "Button": {
+          "style": "editor_axis_w"
+        },
         "ChildOf": {
           "parent": "row"
         },

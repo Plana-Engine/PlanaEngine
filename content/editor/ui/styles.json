@@ -1,5 +1,77 @@
 {
   "button_styles": {
+    "editor_axis_w": {
+      "disabled": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_w",
+        "text": "editor_body"
+      }
+    },
+    "editor_axis_x": {
+      "disabled": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_x",
+        "text": "editor_body"
+      }
+    },
+    "editor_axis_y": {
+      "disabled": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_y",
+        "text": "editor_body"
+      }
+    },
+    "editor_axis_z": {
+      "disabled": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      },
+      "hovered": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_axis_z",
+        "text": "editor_body"
+      }
+    },
     "editor_dim": {
       "disabled": {
         "panel": "editor_dim",
