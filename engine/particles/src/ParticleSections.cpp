@@ -263,7 +263,7 @@ template <typename ValuesType, typename GetValuesType>
                         .Field("PerSec", &ParticleDrag::PerSec)
                         .Required()
                         .AtLeast(0.0)
-                        .Describe("Share of the speed lost each second")
+                        .Describe("How fast the speed dies away: each second leaves exp(-this) of it (1 leaves 37 %)")
                 ),
                 Emitter{.Drag = {.PerSec = 1.0f}}
             );
