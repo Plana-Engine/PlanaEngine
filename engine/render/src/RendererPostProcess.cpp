@@ -37,12 +37,12 @@ void Renderer::ImplState::CreateBloomChain(
 
 void Renderer::ImplState::AddTaaPass(FrameState& F) {
     if (F.PostConfig.AntiAliasing != AntiAliasingMode::Taa) {
-        Targets.TaaHistoryFrames = 0;
+        Targets.TaaHistoryValid = false;
         return;
     }
     const u32 CurrentIndex = static_cast<u32>(RenderedFrames % 2ULL);
     const u32 PreviousIndex = 1u - CurrentIndex;
-    const u32 HistoryFrames = Targets.TaaHistoryFrames;
+    const bool ResetHistory = !Targets.TaaHistoryValid;
 
     AddFullscreenPass(
         "TaaResolvePass",
@@ -55,7 +55,7 @@ void Renderer::ImplState::AddTaaPass(FrameState& F) {
             Push.PreviousHistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
             Push.DepthBindless = Builder.ReadTexture(*F.ViewportDepth);
-            Push.HistoryFrames = HistoryFrames;
+            Push.ResetHistory = ResetHistory ? 1u : 0u;
             Push.InverseResolution = F.InverseViewSize;
             Push.BlendFactor = F.PostConfig.Advanced.TaaCurrentWeight;
             Push.MotionCurrentWeight = F.PostConfig.Advanced.TaaMotionCurrentWeight;
@@ -68,7 +68,7 @@ void Renderer::ImplState::AddTaaPass(FrameState& F) {
         }
     );
 
-    ++Targets.TaaHistoryFrames;
+    Targets.TaaHistoryValid = true;
     F.ResolvedHdr = &Targets.TaaHistory[CurrentIndex];
 }
 

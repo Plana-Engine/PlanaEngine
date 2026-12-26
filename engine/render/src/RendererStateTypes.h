@@ -247,7 +247,7 @@ struct RenderTargetState {
     GraphTexture ParticleRefractionShift;
     GraphTexture RefractedHdrColor;
     std::array<GraphTexture, 2> TaaHistory{};
-    u32 TaaHistoryFrames = 0;
+    bool TaaHistoryValid = false;
     GraphTexture PrepassDepth;
     GraphTexture PrepassNormalRoughness;
     GraphTexture ReflectionDepth;
