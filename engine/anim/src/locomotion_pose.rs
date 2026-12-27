@@ -121,7 +121,7 @@ fn clip_foot_pose(
 }
 
 /// `shown` as it was one step earlier, for a clip that moved from `before` to `now`.
-pub(crate) fn step_pose_back(
+pub fn step_pose_back(
     now: &[JointTransform],
     before: &[JointTransform],
     shown: &[JointTransform],
@@ -164,7 +164,7 @@ pub fn land_clip_starts_to_fade(item: &WorkItem) -> bool {
 }
 
 /// None before a landing and once its clip has faded out.
-fn land_pose_weight(
+pub fn land_pose_weight(
     landing_time_sec: f32,
     clip_duration_sec: f32,
     blend_out_sec: f32,
@@ -208,14 +208,14 @@ pub fn blend_land_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct AirPose {
-    weight: f32,
+pub struct AirPose {
+    pub weight: f32,
     /// From the start to the end of the clip.
-    clip_fraction: f32,
+    pub clip_fraction: f32,
 }
 
 /// The clip of the air shows the rise at its start and the fall at its end.
-fn air_pose(
+pub fn air_pose(
     since_air_start_sec: f32,
     blend_sec: f32,
     vertical_speed_mps: f32,
