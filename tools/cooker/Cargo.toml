@@ -12,6 +12,7 @@ doc = false
 
 [dependencies]
 bytemuck.workspace = true
+half = "2.7"
 image = { version = "0.25", default-features = false, features = ["hdr"] }
 log.workspace = true
 maudio = { version = "0.1.16", default-features = false, features = ["engine"] }
