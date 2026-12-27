@@ -117,7 +117,7 @@ pub fn assert_replays_are_equal_at_every_frame_rate(
             let first_other_tick = states.iter().find(|state| !is_same(*state));
             assert_eq!(first_other_tick, None, "{what}");
             let ended = replay.inspect_replay();
-            let matches = ended.get("Result").get("Matches");
+            let matches = &ended["Result"]["Matches"];
             assert_eq!(matches, &Json::from(true), "{what}");
         }
     }
