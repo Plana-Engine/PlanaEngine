@@ -183,7 +183,8 @@ void WriteTwoEyesGltf(const std::filesystem::path& Directory) {
     std::vector<plana::u32> Indices;
     for (const float MiddleX : {-0.04f, 0.04f}) {
         const auto First = static_cast<plana::u32>(Positions.size() / 3u);
-        for (const auto& [X, Y] : std::to_array<std::pair<float, float>>({{-1, -1}, {1, -1}, {1, 1}, {-1, 1}})) {
+        for (const auto& [X, Y] :
+             std::to_array<std::pair<float, float>>({{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}})) {
             Positions.insert(Positions.end(), {MiddleX + X * 0.01f, 1.4f + Y * 0.02f, 0.0f});
         }
         for (const plana::u32 Corner : {0u, 1u, 2u, 0u, 2u, 3u}) {
