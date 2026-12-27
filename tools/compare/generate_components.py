@@ -56,7 +56,7 @@ def is_zero(value: Any) -> bool:
 class Writer:
     def __init__(self, engines: Engines):
         described = {game: engines.types(game) for game in GAMES}
-        self.ported = {kind["name"] for kind in engines.rust_types("world")["types"]}
+        self.ported = {kind["name"] for kind in engines.rust_types("ported")["types"]}
         self.types: dict[str, dict] = {}
         self.elements: dict[str, dict] = {}
         self.order: dict[str, list[str]] = {}

@@ -81,8 +81,7 @@ if(VCPKG_MANIFEST_FEATURES)
     list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
 endif()
 
-# vcpkg reads the compiler of the ports from CC and CXX. Clang and GCC pass Jolt's DVec3 differently, so engine code
-# that calls a Jolt built by the other one crashes.
+# vcpkg reads the compiler of the ports from CC and CXX.
 if(NOT CMAKE_HOST_WIN32)
     if(CMAKE_C_COMPILER)
         set(ENV{CC} "${CMAKE_C_COMPILER}")
@@ -290,7 +289,7 @@ endfunction()
 # target through plana_compiler_options for every other target.
 # Marked targets also get /Ob3 and GLM_FORCE_INLINE: a header function the optimizer leaves out of line is linked
 # from whichever object file the linker meets first, usually an unoptimized one, which kept the tick at 8.6 ms.
-# Physics, world, runtime, render and core are marked too, and the Jolt overlay port optimizes its Debug library:
+# World, runtime, render and core are marked too:
 # a Debug frame with 1000 moving boxes (headless, 1080p) went from 17.9 ms to 4.9 ms.
 define_property(TARGET PROPERTY PLANA_OPTIMIZE_IN_DEBUG
     BRIEF_DOCS "Compile this target with optimization in Debug"
@@ -419,7 +418,6 @@ if(NOT PLANA_MULL_PLUGIN STREQUAL "")
 endif()
 
 find_package(glm CONFIG REQUIRED)
-find_package(Jolt CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(VulkanHeaders CONFIG REQUIRED)
 find_package(volk CONFIG REQUIRED)
@@ -551,13 +549,9 @@ endif()
 add_subdirectory(engine/core)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
-add_subdirectory(engine/physics)
-add_subdirectory(engine/cloth)
 add_subdirectory(engine/audio)
 add_subdirectory(engine/video)
 add_subdirectory(engine/ui)
-add_subdirectory(engine/water)
-add_subdirectory(engine/landscape)
 add_subdirectory(engine/gameplay)
 add_subdirectory(engine/render_extract)
 add_subdirectory(engine/runtime)
