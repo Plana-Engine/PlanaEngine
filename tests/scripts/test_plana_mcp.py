@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/plana_mcp.py (CTest `plana_plana_mcp_test`): the relay finds the newest running engine by its
+"""Test for scripts/dev/plana_mcp.py: the relay finds the newest running engine by its
 token file, authenticates, passes lines through, finds an engine again after a restart, and answers from the catalog
 while none runs. A session holds its engine, and starts its own when every running one is held or built elsewhere.
 Engines here are fake agent servers; tools/agent/tests/all/server.rs checks that the real one answers MCP.
@@ -144,10 +144,10 @@ class PlanaMcpTest(unittest.TestCase):
 
     def test_the_idle_time_is_read_as_the_editor_writes_it(self):
         with open(os.path.join(ROOT, "tools", "editor", "src", "preferences.rs"), encoding="utf-8") as handle:
-            source = handle.read()
-        default = re.search(r"FIRST_IDLE_MINUTES: Option<u32> = Some\((\d+)\);", source)
+            preferences = handle.read()
+        default = re.search(r"FIRST_IDLE_MINUTES: Option<u32> = Some\((\d+)\);", preferences)
         self.assertEqual(int(default.group(1)), plana_mcp.DEFAULT_IDLE_EXIT_MINUTES)
-        self.assertIn(f'"{plana_mcp.IDLE_EXIT_KEY}"', source)
+        self.assertIn(f'"{plana_mcp.IDLE_EXIT_KEY}"', preferences)
         file = os.path.join("plana", "editor_preferences.json")
         if os.name == "nt":
             expected = os.path.join("local", file)

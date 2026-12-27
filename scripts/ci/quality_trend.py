@@ -23,9 +23,8 @@ Columns, per period (a pull request counts in the period it was opened):
 - Failed main runs: CI runs on main pushes that failed (main was red).
 - Hotspots (below the table): source files ranked by main commits touching them in the last 28 days x their
   current line count, the change-frequency-times-size hotspot measure that tools like CodeScene build on.
-- Slowest tests (below the table): of the last passing merge queue run (scripts/ci/slow_tests.py).
-- Code columns: the last main commit of the period. Source = C++ under engine/, games/, tools/ (tests/ apart);
-  tests = TEST_CASE count under tests/; exemptions = NOLINT markers for readability-function-size.
+- Code columns: the last main commit of the period. Source = Rust under engine/, games/, tools/ (tests/ apart);
+  tests = `#[test]` functions.
 """
 
 import argparse
@@ -47,12 +46,11 @@ ROOT = Path(__file__).resolve().parents[2]
 KST = datetime.timezone(datetime.timedelta(hours=9))
 CI_WORKFLOW = "ci.yml"
 SOURCE_DIRS = ("engine", "games", "tools")
-SOURCE_SUFFIXES = (".cpp", ".h", ".hpp", ".inl")
+SOURCE_SUFFIXES = (".rs",)
 LARGE_FILE_LINES = 2000
 DOCS_ONLY_MINUTES = 5  # a merge queue run that ends sooner built nothing
 REGRESSION_LINE = re.compile(r"^\s*Fixes-regression-from:\s*((?:#\d+[\s,]*)+)$", re.IGNORECASE | re.MULTILINE)
-TEST_CASE = re.compile(r"^\s*TEST_CASE\s*\(", re.MULTILINE)
-FUNCTION_SIZE_EXEMPTION = re.compile(r"NOLINT\w*\([^)]*readability-function-size")
+TEST_CASE = re.compile(r"^\s*#\[test\]", re.MULTILINE)
 
 
 def parse_time(text: str) -> datetime.datetime:
@@ -119,7 +117,6 @@ def flaky_commits(runs: list[dict], earlier_attempt_failed) -> set[str]:
 def code_metrics(root: Path) -> dict:
     source_lines = 0
     test_cases = 0
-    exemptions = 0
     largest = ("", 0)
     large_files = 0
     for top in (*SOURCE_DIRS, "tests"):
@@ -130,7 +127,6 @@ def code_metrics(root: Path) -> dict:
             if path.suffix not in SOURCE_SUFFIXES or not path.is_file():
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
-            exemptions += len(FUNCTION_SIZE_EXEMPTION.findall(text))
             if top == "tests" or "tests" in path.relative_to(folder).parts:
                 test_cases += len(TEST_CASE.findall(text))
                 continue
@@ -146,7 +142,6 @@ def code_metrics(root: Path) -> dict:
         "largest_file": largest[0],
         "largest_file_lines": largest[1],
         "files_over_2000_lines": large_files,
-        "function_size_exemptions": exemptions,
     }
 
 
@@ -448,22 +443,10 @@ COLUMNS = (
     ("duplicated_percent", "Duplicated %"),
     ("largest_file_lines", "Largest file lines"),
     ("files_over_2000_lines", "Files over 2000 lines"),
-    ("function_size_exemptions", "Function-size exemptions"),
 )
 
 
-def slowest_tests() -> str:
-    """The table of the last passing merge queue run that ran the tests."""
-    slow_tests = load_script("slow_tests")
-    repo = repository_name()
-    path = f"repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs?event=merge_group&status=success&per_page=20"
-    for run in json.loads(slow_tests.github(path))["workflow_runs"]:
-        if times := slow_tests.test_times(repo, run["id"]):
-            return slow_tests.table(times[: slow_tests.SHOWN])
-    return "None found."
-
-
-def build_markdown(periods: list[Period], bucket: str, hot: list[dict] | None = None, slowest: str = "") -> str:
+def build_markdown(periods: list[Period], bucket: str, hot: list[dict] | None = None) -> str:
     rows = [p.row() for p in periods]
     lines = [
         f"## Code quality trend (per {bucket}, KST, report only)",
@@ -492,8 +475,6 @@ def build_markdown(periods: list[Period], bucket: str, hot: list[dict] | None = 
             "|---|---:|---:|---:|",
         ]
         lines += [f"| `{h['file']}` | {h['commits']} | {h['lines']} | {h['score']} |" for h in hot]
-    if slowest:
-        lines += ["", "### Slowest tests (last passing merge queue run)", "", slowest]
     lines += [
         "",
         "A PR counts in the period it was opened. Code columns read the last main commit of the period. "
@@ -516,13 +497,12 @@ def main() -> int:
 
     try:
         periods = collect(args.bucket, args.count, not args.no_duplicates)
-        slowest = slowest_tests()
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
         stderr = getattr(error, "stderr", "") or ""
         print(f"quality trend: could not read git or GitHub data: {error}\n{stderr}")
         return 0
     hot = hotspots()
-    text = build_markdown(periods, args.bucket, hot, slowest)
+    text = build_markdown(periods, args.bucket, hot)
     print(text)
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as f:

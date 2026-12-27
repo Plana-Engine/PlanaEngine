@@ -196,7 +196,7 @@ pub fn engine_content() -> PathBuf {
 /// Cooks a model of the engine's content into this game.
 pub fn cook_model(game: &Path, name: &str, key: &str) {
     let options = GltfCookOptions {
-        key: key.to_owned(),
+        key: Some(key.to_owned()),
         ..GltfCookOptions::default()
     };
     let source = engine_content().join(format!("models/{name}/{name}.gltf"));

@@ -35,7 +35,7 @@ impl Kit {
             let folder = content.join("models/toon_test_kit");
             copy_kit(&folder);
             let options = GltfCookOptions {
-                key: KIT.to_owned(),
+                key: Some(KIT.to_owned()),
                 ..GltfCookOptions::default()
             };
             let gltf = folder.join("toon_test_kit.gltf");

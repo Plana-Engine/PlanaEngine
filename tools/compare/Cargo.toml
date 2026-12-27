@@ -36,6 +36,8 @@ plana_agent.workspace = true
 plana_audio.workspace = true
 plana_runtime.workspace = true
 png = "0.18"
+showcase = { path = "../../games/showcase" }
+template_3d = { path = "../../games/template_3d" }
 third_person_sample = { path = "../../games/third_person_sample" }
 
 [lints]

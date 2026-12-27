@@ -1,14 +1,9 @@
-# Build & package outputs
+# Package outputs, and the builds of the C++ engine that old checkouts still have
 /build/
-# Outputs (captures, lookdev, videos, logs, temporary files); may be emptied at any time. build/ holds builds only.
+# Outputs (captures, lookdev, videos, logs, temporary files); may be emptied at any time.
 /scratch/
 /out/
 /install/
-/vcpkg_installed/
-compile_commands.json
-.cache/
-.ninja_deps
-.ninja_log
 
 # OS
 .DS_Store
@@ -26,7 +21,6 @@ Thumbs.db
 # Logs & crash artifacts
 *.log
 *.dmp
-*.tracy
 
 # Raw downloads that scripts read again (motion capture, source models; scripts/content/downloads_directory.py). Never commit.
 /downloads/

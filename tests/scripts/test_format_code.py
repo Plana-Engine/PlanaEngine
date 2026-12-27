@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Test for scripts/check/format_code.py (CTest `plana_format_code_test`): each kind of file goes to its own formatter,
-a file that needs formatting fails --check unchanged, and formatting it makes the check pass. Kinds whose formatter
-(the pinned clang-format, ruff) is not installed are skipped."""
+"""Test for scripts/check/format_code.py: each kind of file goes to its own formatter, a file that needs formatting
+fails --check unchanged, and formatting it makes the check pass. Python is skipped where ruff is not installed."""
 
 import contextlib
 import io
@@ -17,18 +16,10 @@ sys.path.insert(0, str(ROOT / "scripts" / "check"))
 import format_code  # noqa: E402
 
 UNFORMATTED = {
-    "engine/wide.cpp": "int   Value=1;\n",
     "content/scenes/flat.scene.json": '{"b":1,"a":[1,2]}',
     "docs/two_sentences.md": "One sentence. Another one.\n",
     "scripts/spaced.py": "value   =  1\n",
 }
-
-
-def installed_clang_format() -> str | None:
-    """The clang-format .clang-format is written for; an older one does not know all of its options."""
-    clang_format = format_code.find_clang_format()
-    pinned_major = format_code.CLANG_FORMAT_VERSION.split(".")[0]
-    return clang_format if format_code.clang_format_major(clang_format) == pinned_major else None
 
 
 class FormatCodeTest(unittest.TestCase):
@@ -37,8 +28,7 @@ class FormatCodeTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         shutil.copytree(ROOT / "scripts" / "check", self.root / "scripts" / "check")
-        for name in (".clang-format", "pyproject.toml"):
-            shutil.copy2(ROOT / name, self.root / name)
+        shutil.copy2(ROOT / "pyproject.toml", self.root / "pyproject.toml")
         for name, text in UNFORMATTED.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -49,7 +39,7 @@ class FormatCodeTest(unittest.TestCase):
 
     def format(self, file: str, check: bool) -> bool:
         with contextlib.redirect_stdout(io.StringIO()):
-            return format_code.format_files([file], check, installed_clang_format() or "", "ruff")
+            return format_code.format_files([file], check, "ruff")
 
     def assert_check_fails_until_formatted(self, file: str) -> None:
         self.assertFalse(self.format(file, check=True))
@@ -58,9 +48,16 @@ class FormatCodeTest(unittest.TestCase):
         self.assertNotEqual((self.root / file).read_text(encoding="utf-8"), UNFORMATTED[file])
         self.assertTrue(self.format(file, check=True))
 
-    @unittest.skipUnless(installed_clang_format(), "the pinned clang-format is not installed")
-    def test_cpp(self):
-        self.assert_check_fails_until_formatted("engine/wide.cpp")
+    def test_rust(self):
+        with mock.patch.object(format_code.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertTrue(self.format("engine/core/src/lib.rs", check=True))
+        run.assert_called_once_with(["cargo", "fmt", "--all", "--check"], cwd=self.root, check=False)
+
+    def test_slang(self):
+        (self.root / "engine").mkdir()
+        (self.root / "engine/Mesh.slang").write_text("int Idx;\n", encoding="utf-8")
+        self.assertFalse(self.format("engine/Mesh.slang", check=True))
 
     def test_json_data(self):
         self.assert_check_fails_until_formatted("content/scenes/flat.scene.json")
@@ -73,7 +70,7 @@ class FormatCodeTest(unittest.TestCase):
         self.assert_check_fails_until_formatted("scripts/spaced.py")
 
     def test_other_files_are_left_out(self):
-        for name in ("CMakePresets.json", "engine/shader.slang"):
+        for name in ("package.json",):
             path = self.root / name
             path.write_text('{"b":1,   "a":2}', encoding="utf-8")
             self.assertTrue(self.format(name, check=False))

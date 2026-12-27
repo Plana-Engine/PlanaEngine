@@ -43,6 +43,9 @@ fn every_game_has_a_project_with_the_name_of_its_folder() {
     let mut count = 0;
     for game in games.read_dir().unwrap() {
         let game = game.unwrap();
+        if !game.path().is_dir() {
+            continue;
+        }
         let project = GameProject::read(&game.path()).unwrap();
         assert_eq!(*project.name, *game.file_name());
         let scene = project.default_scene.strip_prefix("game://").unwrap();

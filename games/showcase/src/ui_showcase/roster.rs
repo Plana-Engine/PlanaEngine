@@ -45,8 +45,8 @@ pub struct HeroSkill {
     pub name: StringId,
     /// Picture icons/<Icon>
     pub icon: StringId,
-    /// The skill that has to be learned first; empty = open from the start
-    pub after: StringId,
+    /// The skill that has to be learned first
+    pub after: Option<StringId>,
     /// Middle of its button in the tree, in pixels
     pub place: Vec2,
     pub level: u32,
@@ -341,8 +341,8 @@ impl Hero {
         self.skills.iter().find(|skill| skill.name == name)
     }
     fn is_open(&self, skill: &HeroSkill) -> bool {
-        self.find_skill(skill.after)
-            .is_none_or(|before| before.level > 0)
+        let before = skill.after.and_then(|name| self.find_skill(name));
+        before.is_none_or(|before| before.level > 0)
     }
     fn can_learn(&self, skill: &HeroSkill) -> bool {
         self.skill_points > 0 && skill.level < skill.max_level && self.is_open(skill)
@@ -650,7 +650,7 @@ impl shown::Roster {
             })
             .collect();
         let links = hero.skills.iter().filter_map(|skill| {
-            let before = hero.find_skill(skill.after)?;
+            let before = hero.find_skill(skill.after?)?;
             Some(link_between(before, skill))
         });
         self.links = links.collect();
