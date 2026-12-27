@@ -8,6 +8,7 @@ mod graph_files;
 mod inertialization;
 mod locomotion_adjustment;
 mod locomotion_layers;
+mod look_and_reach;
 mod mannequin;
 mod mmd_rig;
 mod motion_database;

@@ -702,7 +702,7 @@ impl Session {
             Some(json_object! {
                 "Peer": peer_of(connection).unwrap_or(HOST_PEER),
                 "Address": self.connections.describe_address(*connection),
-                "RoundTripSec": stats.round_trip_sec,
+                "RoundTripSec": stats.round_trip.map(|round_trip| round_trip.smoothed_sec),
                 "SentBytes": stats.sent_bytes,
                 "ReceivedBytes": stats.received_bytes,
                 "LostPackets": stats.lost_packets,

@@ -199,10 +199,7 @@ impl Field<'_, '_> {
         };
         let mut text = self.input.text.clone();
         text.insert_str(self.caret().min(text.len()), &self.state.composition);
-        let value = UiControlValue {
-            text_edit: Some(edit),
-            ..UiControlValue::default()
-        };
+        let value = UiControlValue::TextEdit(edit);
         let links = &self.view.links;
         let action = links.make_action(self.entity, action.name, value, text);
         self.result.actions.push(action);

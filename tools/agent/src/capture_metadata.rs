@@ -59,7 +59,7 @@ fn select_moment(mut metadata: Json, at_sec: f64) -> Result<Json> {
     let mut state = moments[chosen].clone();
     let places = places_of_movers(moments, chosen);
     state.set("Entities", places);
-    state.erase("EntitiesGone");
+    state.remove("EntitiesGone");
     metadata
         .members_mut()
         .extend(std::mem::take(state.members_mut()));

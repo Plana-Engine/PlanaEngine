@@ -4,7 +4,7 @@ mod item;
 mod receiver;
 mod sender;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
@@ -46,6 +46,15 @@ struct PeerLink {
     receiver: Receiver,
 }
 
+/// Values of some fields of one group.
+type GroupValues<'a> = (&'a Group, Vec<(u32, &'a BitWriter)>);
+
+fn removes_component(group: &Group, sent: &[(u32, &BitWriter)]) -> bool {
+    sent.first().is_some_and(|&(field, presence)| {
+        group.presence_field() == Some(field) && !is_present(presence)
+    })
+}
+
 /// The host tells everyone about all shared entities. The machine that owns an entity decides its owner fields: it
 /// tells the host, which passes them on. A machine that joined knows only the host.
 pub struct WorldReplication {
@@ -53,13 +62,16 @@ pub struct WorldReplication {
     scene_serial: u32,
     local_peer: u32,
     items: BTreeMap<u32, SharedItem>,
-    net_ids: FastMap<Uuid, u32>,
+    /// Of the entities, and under `None` of the game resources.
+    net_ids: FastMap<Option<Uuid>, u32>,
     next_net_id: u32,
     /// On a machine that joined: the entities the host handed to it, with the number of the hand-over.
     handed_over: FastMap<Uuid, u32>,
     peers: BTreeMap<u32, PeerLink>,
     /// Of the entities that were despawned here since the last `collect`.
     ended: Vec<LastValues>,
+    /// Components that wait for one that no machine sends, so that each pair is logged once.
+    reported: BTreeSet<(&'static str, &'static str)>,
     scratch: BitWriter,
 }
 
@@ -76,6 +88,7 @@ impl WorldReplication {
             handed_over: FastMap::default(),
             peers: BTreeMap::new(),
             ended: Vec::new(),
+            reported: BTreeSet::new(),
             scratch: BitWriter::default(),
         }
     }
@@ -133,7 +146,7 @@ impl WorldReplication {
             .items
             .values()
             .filter(|item| !item.seen)
-            .map(|item| item.announcement.id)
+            .filter_map(|item| item.announcement.entity)
             .collect();
         for id in unseen {
             if find_replicated(world, id).is_none() {
@@ -153,23 +166,24 @@ impl WorldReplication {
     }
 
     fn add_item(&mut self, announcement: ItemAnnouncement) -> SharedItem {
-        self.net_ids.insert(announcement.id, self.next_net_id);
+        self.net_ids.insert(announcement.entity, self.next_net_id);
         self.next_net_id += 1;
         SharedItem {
             announcement,
             ..SharedItem::default()
         }
     }
-    fn take_item(&mut self, id: Uuid) -> Option<SharedItem> {
-        self.items.remove(self.net_ids.get(&id)?)
+    fn take_item(&mut self, entity: Option<Uuid>) -> Option<SharedItem> {
+        self.items.remove(self.net_ids.get(&entity)?)
     }
     fn put_item(&mut self, mut item: SharedItem) {
         item.seen = true;
-        self.items.insert(self.net_ids[&item.announcement.id], item);
+        self.items
+            .insert(self.net_ids[&item.announcement.entity], item);
     }
 
     fn remove_item(&mut self, id: Uuid) -> Option<(u32, SharedItem)> {
-        let net_id = self.net_ids.remove(&id)?;
+        let net_id = self.net_ids.remove(&Some(id))?;
         Some((net_id, self.items.remove(&net_id)?))
     }
     /// The entity is gone, and the others learn that.
@@ -196,7 +210,7 @@ impl WorldReplication {
         let last = self
             .ended
             .iter()
-            .find(|last| last.entity == item.announcement.id);
+            .find(|last| Some(last.entity) == item.announcement.entity);
         for value in last.iter().flat_map(|last| &last.values) {
             let found = (0..self.types.field_count()).find(|&field| {
                 let info = self.types.group_of(field).info;
@@ -237,11 +251,11 @@ impl WorldReplication {
         if !is_host && (!steers || handed.is_none()) {
             return;
         }
-        let known = self.take_item(id);
+        let known = self.take_item(Some(id));
         let is_new = known.is_none();
         let mut item = known.unwrap_or_else(|| {
             self.add_item(ItemAnnouncement {
-                id,
+                entity: Some(id),
                 prefab: prefab_that_makes(world, entity),
                 epoch: handed.unwrap_or_default(),
             })
@@ -300,7 +314,7 @@ impl WorldReplication {
 
     fn collect_resources(&mut self, world: &World) {
         let mut item = self
-            .take_item(Uuid::default())
+            .take_item(None)
             .unwrap_or_else(|| self.add_item(ItemAnnouncement::default()));
         for group in self.types.groups() {
             if group.kind != GroupKind::Resource {
@@ -366,15 +380,15 @@ impl WorldReplication {
         item: &mut ReceivedItem,
     ) -> bool {
         let is_host = world.entities().is_host();
-        let Some(ItemAnnouncement { id, epoch, .. }) = item.announcement else {
+        let Some(ItemAnnouncement { entity, epoch, .. }) = item.announcement else {
             return true;
         };
-        if !id.is_valid() {
+        let Some(id) = entity else {
             if !is_host {
                 self.apply_resources(world, item);
             }
             return true;
-        }
+        };
         if !is_host {
             let Some(entity) = find_or_make(world, item) else {
                 return true;
@@ -394,7 +408,7 @@ impl WorldReplication {
         };
         let shared = self
             .net_ids
-            .get(&id)
+            .get(&Some(id))
             .and_then(|net_id| self.items.get_mut(net_id));
         let Some(shared) =
             shared.filter(|shared| shared.teleport_serial == teleport_serial(world, entity))
@@ -411,7 +425,7 @@ impl WorldReplication {
         }
         self.apply_fields(world, entity, item, OwnerFields::Include);
         apply_track(world, entity, playback_tick, item);
-        if let Some(shared) = self.items.get_mut(&self.net_ids[&id]) {
+        if let Some(shared) = self.items.get_mut(&self.net_ids[&Some(id)]) {
             shared.teleport_serial = teleport_serial(world, entity);
         }
         true
@@ -442,15 +456,20 @@ impl WorldReplication {
         }
         self.handed_over.insert(id, epoch);
         if let Some(values) = read_taken_over(&mut reader, &self.types) {
-            for group in self.types.groups() {
-                let sent: Vec<_> = values
-                    .range(group.fields.clone())
-                    .map(|(&field, value)| (field, value))
-                    .collect();
-                if !sent.is_empty() {
-                    self.apply_component(world, entity, group, &sent);
-                }
-            }
+            let types = self.types.clone();
+            let sent: Vec<_> = types
+                .groups()
+                .iter()
+                .map(|group| {
+                    let values = values.range(group.fields.clone());
+                    (
+                        group,
+                        values.map(|(&field, value)| (field, value)).collect(),
+                    )
+                })
+                .filter(|(_, values): &GroupValues| !values.is_empty())
+                .collect();
+            self.apply_components(world, entity, &sent);
         }
     }
 
@@ -462,10 +481,12 @@ impl WorldReplication {
         owner_fields: OwnerFields,
     ) {
         let mut scratch = std::mem::take(&mut self.scratch);
+        let types = self.types.clone();
         let is_host = world.entities().is_host();
+        let mut changes: Vec<(&Group, Vec<u32>)> = Vec::new();
         let mut next = 0;
         while let Some((&first, _)) = item.fields.range(next..).next() {
-            let group = self.types.group_of(first);
+            let group = types.group_of(first);
             next = group.fields.end;
             // Packets overtake each other, so a value may come after the news that its component is gone.
             let is_removed = group
@@ -503,25 +524,85 @@ impl WorldReplication {
                     changed.push(field);
                 }
             }
-            if changed.is_empty() {
-                continue;
+            if !changed.is_empty() {
+                changes.push((group, changed));
             }
-            let sent: Vec<_> = changed
-                .iter()
-                .map(|&field| (field, &item.fields[&field].value))
-                .collect();
-            let edit = self.apply_component(world, entity, group, &sent);
-            if edit == PeerEdit::WaitsForParent {
+        }
+        self.scratch = scratch;
+        if changes.is_empty() {
+            return;
+        }
+        let sent: Vec<GroupValues> = changes
+            .iter()
+            .map(|(group, changed)| {
+                let values = changed
+                    .iter()
+                    .map(|field| (*field, &item.fields[field].value));
+                (*group, values.collect())
+            })
+            .collect();
+        let edits = self.apply_components(world, entity, &sent);
+        for ((_, changed), edit) in changes.iter().zip(edits) {
+            if edit == PeerEdit::Waits {
                 continue;
             }
             for field in changed {
-                if let Some(received) = item.fields.get_mut(&field) {
+                if let Some(received) = item.fields.get_mut(field) {
                     received.waiting = false;
                     received.is_refused |= edit == PeerEdit::DoesNotFit;
                 }
             }
         }
-        self.scratch = scratch;
+    }
+
+    /// What became of each group's values.
+    fn apply_components(
+        &mut self,
+        world: &mut World,
+        entity: EntityId,
+        sent: &[GroupValues],
+    ) -> Vec<PeerEdit> {
+        let mut added = BTreeSet::new();
+        let mut removed = BTreeSet::new();
+        for (group, values) in sent {
+            let name = group.info.name;
+            let is_here = world
+                .pool_by_name(name)
+                .is_some_and(|pool| pool.contains(entity));
+            if removes_component(group, values) {
+                if is_here {
+                    removed.insert(name);
+                }
+            } else if !is_here
+                && group.kind == GroupKind::Component
+                && world.fits_from_peer(entity, name, &self.peer_values(values))
+            {
+                added.insert(name);
+            }
+        }
+        let held_back = if added.is_empty() && removed.is_empty() {
+            BTreeMap::new()
+        } else {
+            world.find_held_back(entity, added, removed)
+        };
+        for (&name, &other) in &held_back {
+            if !self.types.shares_component(other) && self.reported.insert((name, other)) {
+                log::warn!(
+                    "{name} of entity {}: another machine added or removed it, which the component rules do not allow \
+                     here because of {other}; no machine tells the others about {other}, so change it on all of them",
+                    world.entities().uuid(entity).unwrap_or_default()
+                );
+            }
+        }
+        sent.iter()
+            .map(|(group, values)| {
+                if held_back.contains_key(group.info.name) {
+                    PeerEdit::Waits
+                } else {
+                    self.apply_component(world, entity, group, values)
+                }
+            })
+            .collect()
     }
 
     fn apply_component(
@@ -532,10 +613,7 @@ impl WorldReplication {
         sent: &[(u32, &BitWriter)],
     ) -> PeerEdit {
         let component = group.info.name;
-        if let &[(field, presence), ..] = sent
-            && group.presence_field() == Some(field)
-            && !is_present(presence)
-        {
+        if removes_component(group, sent) {
             world.remove_from_peer(&NET_WRITE, entity, component);
             return PeerEdit::Stored;
         }
@@ -611,11 +689,11 @@ fn find_replicated(world: &World, id: Uuid) -> Option<EntityId> {
         .filter(|&entity| world.has::<Replicated>(entity))
 }
 
-fn prefab_that_makes(world: &World, entity: EntityId) -> String {
+fn prefab_that_makes(world: &World, entity: EntityId) -> Option<PrefabPath> {
     world
         .get::<Prefab>(entity)
         .filter(|_| world.is_spawned_at_runtime(entity))
-        .map_or_else(String::new, |made| made.path.as_str().to_owned())
+        .map(|made| made.path.clone())
 }
 
 fn owner_of(world: &World, entity: EntityId) -> u32 {
@@ -676,7 +754,7 @@ fn is_gone_now(world: &mut World, item: &mut ReceivedItem) -> bool {
         .announcement
         .as_ref()
         .filter(|_| !world.entities().is_host())
-        .and_then(|announcement| find_replicated(world, announcement.id));
+        .and_then(|announcement| find_replicated(world, announcement.entity?));
     let Some(entity) = entity else {
         return true;
     };
@@ -693,12 +771,16 @@ fn is_gone_now(world: &mut World, item: &mut ReceivedItem) -> bool {
 }
 
 fn find_or_make(world: &mut World, item: &mut ReceivedItem) -> Option<EntityId> {
-    let ItemAnnouncement { id, prefab, .. } = item.announcement.as_ref()?;
-    let is_missing = world.entities().find_by_uuid(*id).is_none();
-    if is_missing && !item.was_in_world && !prefab.is_empty() {
+    let ItemAnnouncement { entity, prefab, .. } = item.announcement.as_ref()?;
+    let id = (*entity)?;
+    let is_missing = world.entities().find_by_uuid(id).is_none();
+    if is_missing
+        && !item.was_in_world
+        && let Some(prefab) = prefab
+    {
         let spawn = PendingSpawn {
-            prefab: PrefabPath::from_text(prefab),
-            root: *id,
+            prefab: prefab.clone(),
+            root: id,
             options: SpawnOptions::default(),
         };
         if let Err(error) = world.spawn_from_peer(&NET_WRITE, spawn) {
@@ -706,7 +788,7 @@ fn find_or_make(world: &mut World, item: &mut ReceivedItem) -> Option<EntityId> 
             item.was_in_world = true;
         }
     }
-    let entity = world.entities().find_by_uuid(*id)?;
+    let entity = world.entities().find_by_uuid(id)?;
     item.was_in_world = true;
     world.share_with_peers(&NET_WRITE, entity);
     Some(entity)

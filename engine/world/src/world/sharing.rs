@@ -2,6 +2,7 @@
 //! every machine, so what it asks for on a machine that joined comes from the host too.
 
 use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::World;
 use crate::components::{BoneSocket, ChildOf, NetKey, Replicated, Transform, Visibility};
@@ -43,8 +44,8 @@ pub enum PeerEdit {
     Stored,
     /// Nothing changed: a value is not one that the field may hold.
     DoesNotFit,
-    /// Nothing changed: the parent it names is not here yet.
-    WaitsForParent,
+    /// Nothing changed: the parent it names, or a component it needs, is not here yet.
+    Waits,
 }
 
 /// Checks each value as one from a file is checked.
@@ -135,6 +136,69 @@ impl World {
         self.spawn_prefab_at_runtime(spawn).map(|_| ())
     }
 
+    /// Whether `edit_from_peer` would take the values, apart from the component rules and the parent.
+    pub fn fits_from_peer(&self, entity: EntityId, component: &str, sent: &[PeerValue]) -> bool {
+        self.pool_by_name(component)
+            .is_some_and(|pool| pool.with_peer_values(entity, sent).is_some())
+    }
+
+    /// Of the components that another machine adds to an entity and removes from it, those that must wait for the
+    /// entity to keep the component rules, each with the component that it waits for.
+    pub fn find_held_back(
+        &self,
+        entity: EntityId,
+        mut added: BTreeSet<&'static str>,
+        mut removed: BTreeSet<&'static str>,
+    ) -> BTreeMap<&'static str, &'static str> {
+        let present = self.component_names(entity);
+        added.retain(|name| !present.contains(name));
+        let mut held_back = BTreeMap::new();
+        loop {
+            let after: BTreeSet<_> = present
+                .iter()
+                .filter(|name| !removed.contains(*name))
+                .chain(&added)
+                .copied()
+                .collect();
+            let Some((name, waits_for)) = after
+                .iter()
+                .filter_map(|&name| self.pool_by_name(name))
+                .find_map(|pool| {
+                    let info = pool.info();
+                    let lacking = info
+                        .required_components
+                        .iter()
+                        .filter(|&required| !after.contains(required))
+                        .find_map(|&required| {
+                            if added.contains(info.name) {
+                                Some((info.name, required))
+                            } else {
+                                removed.contains(required).then_some((required, info.name))
+                            }
+                        });
+                    let conflicting = || {
+                        let others = info.conflicting_components.iter();
+                        others
+                            .filter(|&other| after.contains(other))
+                            .find_map(|&other| {
+                                if added.contains(info.name) {
+                                    Some((info.name, other))
+                                } else {
+                                    added.contains(other).then_some((other, info.name))
+                                }
+                            })
+                    };
+                    lacking.or_else(conflicting)
+                })
+            else {
+                return held_back;
+            };
+            added.remove(name);
+            removed.remove(name);
+            held_back.insert(name, waits_for);
+        }
+    }
+
     /// Writes the values that another machine decides, and adds the component when it is missing.
     pub fn edit_from_peer(
         &mut self,
@@ -156,7 +220,7 @@ impl World {
         if let Some(link) = <dyn Any>::downcast_ref::<ChildOf>(&*value)
             && self.check_parent(entity, link.parent.id).is_err()
         {
-            return PeerEdit::WaitsForParent;
+            return PeerEdit::Waits;
         }
         self.pools.at_mut(place).store(entity, value);
         self.after_change(place, entity);

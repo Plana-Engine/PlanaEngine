@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use plana_core::asset_path::PrefabPath;
 use plana_core::bits::{BitReader, BitWriter};
 use plana_core::uuid::Uuid;
 
@@ -9,10 +10,10 @@ use crate::transform_track::TransformTrack;
 /// How a machine learns which entity an item is, or that it has to make it.
 #[derive(Clone, Debug, Default)]
 pub struct ItemAnnouncement {
-    /// Invalid for the item that holds the game resources.
-    pub id: Uuid,
-    /// Empty for an entity that comes with the scene or with another entity's prefab.
-    pub prefab: String,
+    /// `None` for the item that holds the game resources.
+    pub entity: Option<Uuid>,
+    /// `None` for an entity that comes with the scene or with another entity's prefab.
+    pub prefab: Option<PrefabPath>,
     pub epoch: u32,
 }
 

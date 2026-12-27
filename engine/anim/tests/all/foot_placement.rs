@@ -1,8 +1,10 @@
+use std::f32::consts::FRAC_PI_2;
+
 use plana_anim::components::{FootPlacementRuntime, LocomotionInputRuntime};
 use plana_anim::foot_placement::{
     FootPlacementSettings, GroundHit, ShownCharacter, update_foot_placement,
 };
-use plana_core::math::{Vec3, WorldPosition};
+use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_world::components::Transform;
 
 use crate::{TICK_SEC, assert_near};
@@ -113,4 +115,33 @@ fn without_any_ground_it_lets_go_at_once() {
     update_foot_placement(&settings, &character, TICK_SEC, |_, _| None, &mut run);
     assert_near(run.weight, 0.0, 0.0);
     assert_near(run.pelvis_height_offset_m, 0.0, 0.0);
+}
+
+#[test]
+fn a_foot_on_a_slope_gets_its_normal_as_the_turned_character_sees_it() {
+    let uphill = Vec3::new(0.0, 14_f32.to_radians().cos(), 14_f32.to_radians().sin());
+    let transform = Transform {
+        rotation: Quat::from_axis_angle(Vec3::UP, FRAC_PI_2),
+        ..Transform::default()
+    };
+    let character = ShownCharacter {
+        transform: &transform,
+        avatar: None,
+        model_matrices: &[],
+        input: Some(&LocomotionInputRuntime::default()),
+        only_seen_small: false,
+    };
+    let mut run = FootPlacementRuntime::default();
+    let slope = |origin, _| {
+        Some(GroundHit {
+            position: WorldPosition { y: 0.0, ..origin },
+            normal: uphill,
+        })
+    };
+    let settings = FootPlacementSettings::DEFAULT;
+    update_foot_placement(&settings, &character, TICK_SEC, slope, &mut run);
+    let expected = transform.rotation.inverse() * uphill;
+    for normal in [run.left_foot_model_normal, run.right_foot_model_normal] {
+        assert!((normal - expected).length() < 1e-5, "{normal:?}");
+    }
 }

@@ -47,3 +47,4 @@ Thumbs.db
 
 # Cargo
 /target/
+*system_order.new.txt

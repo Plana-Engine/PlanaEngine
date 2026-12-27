@@ -152,7 +152,7 @@ pub fn is_instance_root_component(component: &str) -> bool {
 pub(crate) fn erase_placement(transform: &mut Json) {
     ["Position", "Rotation", "Scale"]
         .iter()
-        .for_each(|key| transform.erase(key));
+        .for_each(|key| transform.remove(key));
 }
 
 pub(crate) fn take_scene_references(components: &mut Json) -> Json {
@@ -332,7 +332,7 @@ impl World {
         }
         let mut entities = template.instance_entities(self, root_uuid);
         let root_components = &mut entities[0].components;
-        root_components.erase("ChildOf");
+        root_components.remove("ChildOf");
         if let Some(transform) = root_components.find_mut("Transform") {
             erase_placement(transform);
         }

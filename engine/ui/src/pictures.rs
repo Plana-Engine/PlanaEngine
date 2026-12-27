@@ -27,7 +27,7 @@ pub struct UiShownVideo {
     pub node: EntityId,
     pub video: String,
     pub r#loop: bool,
-    pub finished_action: StringId,
+    pub finished_action: Option<StringId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

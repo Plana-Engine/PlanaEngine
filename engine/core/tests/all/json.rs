@@ -186,13 +186,13 @@ fn values_are_built_changed_and_erased() {
     let mut built = Json::Null;
     built.entry("A").set("B", 1);
     assert_eq!(built, json_object! { "A": json_object! { "B": 1 } });
-    built.erase("Other");
-    built.erase("A");
+    built.remove("Other");
+    built.remove("A");
     assert!(built.is_object() && built.is_empty());
     let mut list = Json::Null;
     list.push(1);
     list.push("two");
-    list.erase("A");
+    list.remove("A");
     assert_eq!(list, parse(r#"[1, "two"]"#));
     *list.at_mut(0) = Json::from("one");
     assert_eq!(list.at(0).as_str(), Some("one"));

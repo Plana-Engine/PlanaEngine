@@ -4,15 +4,15 @@
 use bytemuck::{Pod, Zeroable};
 use std::ops::{Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, Neg, Sub, SubAssign};
 
-/// The smaller one as C++ `std::min(a, b)` finds it: `a` when either is NaN.
+/// The smaller one, and `a` when either is NaN.
 pub fn min<T: PartialOrd>(a: T, b: T) -> T {
     if b < a { b } else { a }
 }
-/// The larger one as C++ `std::max(a, b)` finds it: `a` when either is NaN.
+/// The larger one, and `a` when either is NaN.
 pub fn max<T: PartialOrd>(a: T, b: T) -> T {
     if a < b { b } else { a }
 }
-/// As C++ `std::clamp` does it: a NaN stays a NaN, and NaN limits do not limit.
+/// A NaN stays a NaN, and NaN limits do not limit.
 pub fn clamp(value: f32, low: f32, high: f32) -> f32 {
     if value < low {
         low
@@ -548,7 +548,7 @@ pub fn smoothing_blend(rate_per_sec: f32, delta_sec: f32) -> f32 {
     1.0 - (-rate_per_sec * delta_sec).exp()
 }
 
-/// The mix of both, exactly `a` at 0 and `b` at 1 (as `std::lerp` of C++).
+/// The mix of both, exactly `a` at 0 and `b` at 1.
 pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     if (a <= 0.0 && b >= 0.0) || (a >= 0.0 && b <= 0.0) {
         return t * b + (1.0 - t) * a;

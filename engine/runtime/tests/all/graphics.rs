@@ -38,7 +38,7 @@ fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
     let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()?;
-    let mut play = Play::of(runtime, disk);
+    let mut play = Play { runtime, disk };
     let camera = play.world.spawn("Eye");
     play.world.insert(camera, at(0.0, 1.0, 5.0));
     play.world.insert(camera, Camera::default());

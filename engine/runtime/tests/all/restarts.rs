@@ -166,3 +166,13 @@ fn a_restart_file_with_a_tick_past_the_last_one_is_refused() {
         play.walk(20, 1);
     }
 }
+
+#[test]
+fn a_swapped_game_goes_on_in_a_world_that_no_file_holds() {
+    let mut play = Play::new();
+    play.open_empty_scene("yard").unwrap();
+    play.swap_game(Some(Box::new(NextBuild))).unwrap();
+    assert_eq!(play.world.scene_name, "yard");
+    assert_eq!(play.scene_path(), None);
+    play.frames(1);
+}

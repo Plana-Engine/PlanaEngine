@@ -128,6 +128,8 @@ struct Simulation {
     /// Ticks to run although it is paused.
     pending_steps: u32,
     play_speed: f64,
+    /// Until then there is nothing to draw.
+    ticked_since_load: bool,
     /// Time has passed in the scene.
     started: bool,
     /// How many edits the scene had when its navigation mesh was built.
@@ -221,6 +223,7 @@ impl Runtime {
                 started: false,
                 navigation_edits: 0,
                 moved_ticks: 0,
+                ticked_since_load: false,
             },
             config,
             game,

@@ -191,7 +191,7 @@ impl AssetRecooker {
     pub fn inspect(&self) -> Json {
         let cooking = self.cooking.as_ref().map(|(source, _)| source.as_str());
         json_object! {
-            "Cooking": cooking.map_or(Json::Null, Json::from),
+            "Cooking": cooking,
             "Waiting": self.waiting.len() as u64,
             "Cooked": self.cooked_count,
         }

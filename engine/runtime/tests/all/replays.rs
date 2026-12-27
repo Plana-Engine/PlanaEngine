@@ -33,7 +33,7 @@ fn a_replay_ends_in_the_recorded_state() {
     assert!(hash.starts_with("fnv1a64:"));
     assert_eq!(play.phase(), "idle");
     let recording = play.build_replay().unwrap();
-    assert_eq!(recording.get("SchemaVersion").as_i64(), Some(5));
+    assert_eq!(recording.get("SchemaVersion").as_i64(), Some(6));
     assert_eq!(recording.get("TickCount").as_u64(), Some(150));
     assert_eq!(recording.str_or("EndStateHash", ""), hash);
     assert!(recording.get("UnreplayableChanges").is_empty());
@@ -245,7 +245,7 @@ fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
     for (key, value, problem) in broken {
         let file = with(&recording, |file| match value {
             Some(value) => file.set(key, value),
-            None => file.erase(key),
+            None => file.remove(key),
         });
         refused(play.start_replay(&file, None), problem);
     }

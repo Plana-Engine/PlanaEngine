@@ -81,7 +81,7 @@ fn with_primitive(mesh_path: &str, components: Json) -> Json {
     }
     for (component, fields) in components.members() {
         if fields.is_null() {
-            whole.erase(component);
+            whole.remove(component);
         } else if !fields.is_object() {
             whole.set(component, fields.clone());
         } else {
