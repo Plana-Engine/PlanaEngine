@@ -1,6 +1,7 @@
 //! The commands with which people and AI agents edit and drive the engine, and the ways an agent reaches them: MCP over
 //! stdio, a socket or HTTP, and JSON-RPC.
 
+pub mod ai_chat;
 pub mod asset_import;
 pub mod auth;
 pub mod capture_metadata;

@@ -1943,6 +1943,7 @@ name = "plana_agent"
 version = "0.1.0"
 dependencies = [
  "first_person_sample",
+ "flate2",
  "getrandom 0.4.4",
  "horror_sample",
  "http",
@@ -1964,6 +1965,7 @@ dependencies = [
  "png",
  "rmcp",
  "serde_json",
+ "tar",
  "tempfile",
  "third_person_sample",
  "tokio",

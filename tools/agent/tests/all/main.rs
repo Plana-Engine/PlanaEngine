@@ -1,5 +1,9 @@
 //! Commands as agents send them, on an engine without a window.
 
+mod ai_agent_installer;
+mod ai_chat;
+mod ai_chat_code_undo;
+mod ai_chat_engine;
 mod capture_compare;
 mod captures;
 mod content_check;
