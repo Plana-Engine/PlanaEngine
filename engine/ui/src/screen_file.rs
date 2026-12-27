@@ -40,7 +40,7 @@ pub(crate) struct ScreenFile {
     /// The entities, as a scene file has them.
     pub scene: Json,
     pub input_mode: UiInputMode,
-    pub cancel_action: StringId,
+    pub cancel_action: Option<StringId>,
     pub preview_item: Option<Rc<Json>>,
     pub templates: ListTemplates,
 }
@@ -329,9 +329,9 @@ fn read_cancel_action(
     file: &Json,
     input_mode: UiInputMode,
     action_names: &BTreeSet<StringId>,
-) -> Result<StringId> {
+) -> Result<Option<StringId>> {
     if file.get(CANCEL_ACTION).is_null() {
-        return Ok(StringId::default());
+        return Ok(None);
     }
     let action = StringId::new(file.str_or(CANCEL_ACTION, ""));
     if input_mode != UiInputMode::Menu || !action_names.contains(&action) {
@@ -339,7 +339,7 @@ fn read_cancel_action(
             r#"CancelAction is a UI action the game handles, and only a menu ("InputMode": "menu") has one"#
         );
     }
-    Ok(action)
+    Ok(Some(action))
 }
 
 /// A list in a row lists a field of the row's item.

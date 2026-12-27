@@ -53,10 +53,19 @@ impl UiDrag {
 
 #[derive(Clone, Copy, Debug, Default, Resource)]
 #[resource(key = UiKey)]
-pub(crate) struct UiScrollBarDrag {
+pub(crate) struct UiScrollBarDrag(Option<HeldScrollBar>);
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HeldScrollBar {
     pub node: EntityRef,
     /// From the top of the thumb.
     grab_pixels: f32,
+}
+
+impl UiScrollBarDrag {
+    pub fn held(&self) -> Option<&HeldScrollBar> {
+        self.0.as_ref()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Resource)]
@@ -105,11 +114,16 @@ pub(crate) struct Controls<'w> {
     pointer: ResMut<'w, UiPointer>,
 }
 
+#[derive(Clone, Copy)]
+struct MenuScreen {
+    cancel_action: Option<StringId>,
+}
+
 /// What input can reach.
 #[derive(Default)]
 struct Targets {
-    /// The highest screen that takes all input, with its cancel action.
-    menu_screen: Option<StringId>,
+    /// The highest screen that takes all input.
+    menu_screen: Option<MenuScreen>,
     roots: FastSet<EntityId>,
     buttons: FastSet<EntityId>,
     /// The dropdowns and menus that are open, each in the list of the one before.
@@ -483,7 +497,9 @@ impl Targets {
         let menu = layers
             .iter()
             .rposition(|layer| layer.input_mode == UiInputMode::Menu);
-        self.menu_screen = menu.map(|menu| layers[menu].cancel_action);
+        self.menu_screen = menu.map(|menu| MenuScreen {
+            cancel_action: layers[menu].cancel_action,
+        });
         let links = &ui.popups.links;
         let reached = &layers[menu.unwrap_or(0)..];
         let roots = reached.iter().flat_map(|layer| &layer.roots);
@@ -643,14 +659,14 @@ impl Focusing<'_> {
         let bar = self.ui.scroll_bar(node)?;
         let on_thumb = pointer_pixels.y - bar.thumb_min.y;
         let hits_thumb = (0.0..=bar.thumb_size.y).contains(&on_thumb);
-        *self.ui.scroll_bar_drag = UiScrollBarDrag {
+        self.ui.scroll_bar_drag.0 = Some(HeldScrollBar {
             node: self.ui.popups.links.entities.make_ref(node),
             grab_pixels: if hits_thumb {
                 on_thumb
             } else {
                 bar.thumb_size.y * 0.5
             },
-        };
+        });
         self.ui.set_focus(None);
         Some(())
     }
@@ -658,12 +674,14 @@ impl Focusing<'_> {
     /// Returns whether a scroll bar is or was held in this frame.
     fn follow_scroll_bar(&mut self) -> bool {
         let ui = &mut self.ui;
-        let drag = *ui.scroll_bar_drag;
+        let Some(drag) = ui.scroll_bar_drag.0 else {
+            return false;
+        };
         let Some(node) = ui.popups.links.entities.resolve(&drag.node) else {
             return false;
         };
         if !ui.input.pointer_down {
-            *ui.scroll_bar_drag = UiScrollBarDrag::default();
+            ui.scroll_bar_drag.0 = None;
             return true;
         }
         if let Some(bar) = ui.scroll_bar(node)
@@ -776,6 +794,7 @@ impl Focusing<'_> {
         let is_in_menu = self.is_menu_open() && ui.popups.owner_of(button).is_some();
         let is_submenu = is_in_menu && ui.is_menu(button);
         if self.choose_option(button, keeps_focus) {
+            // The dropdown took it.
         } else if is_submenu {
             self.open_popup(button);
         } else if is_dropdown || self.ui.is_menu(button) {
@@ -1025,7 +1044,7 @@ impl Focusing<'_> {
             self.ui.set_focus(Some(inner));
             return true;
         }
-        let action = self.targets.menu_screen.filter(|name| !name.is_empty());
+        let action = self.targets.menu_screen.and_then(|menu| menu.cancel_action);
         if let Some(action) = action {
             self.ui.result.actions.push(UiRequestedAction {
                 action,
