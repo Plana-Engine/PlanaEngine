@@ -60,6 +60,8 @@ pub struct LocomotionPoseOutput {
 #[derive(Clone, Copy, Debug)]
 pub struct Landing {
     pub time_sec: f32,
+    /// Never later than the end of the clip.
+    pub end_sec: f32,
     pub state: StringId,
     pub moving_clip: Option<usize>,
 }

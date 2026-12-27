@@ -183,7 +183,7 @@ fn predict_entity_trajectory(
     )
 }
 
-fn motion_goal(input: &LocomotionInputRuntime) -> Goal {
+pub fn motion_goal(input: &LocomotionInputRuntime) -> Goal {
     let moves = input.local_move_input.length() > 0.1;
     let travel_rad = if moves {
         yaw_rad_of_xz(input.local_move_input)

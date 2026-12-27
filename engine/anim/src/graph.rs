@@ -60,6 +60,9 @@ pub struct StateClip {
     pub air_fall_speed_mps: f32,
     pub land_clip_path: AnimationClipPath,
     pub moving_land_clips: Vec<AnimationClipPath>,
+    /// A character asked to go slower than this leaves the landing clip of a running jump early.
+    pub moving_land_min_speed_mps: f32,
+    pub moving_land_leave_sec: f32,
     pub land_contact_sec: f32,
     pub land_blend_out_sec: f32,
 }
@@ -82,6 +85,8 @@ impl StateClip {
         air_fall_speed_mps: 6.0,
         land_clip_path: AnimationClipPath::new(""),
         moving_land_clips: Vec::new(),
+        moving_land_min_speed_mps: 0.0,
+        moving_land_leave_sec: 0.0,
         land_contact_sec: 0.0,
         land_blend_out_sec: 0.2,
     };
@@ -406,6 +411,16 @@ fn read_state(reader: &Reader) -> Result<StateClip> {
 
         land_clip_path: reader.get_or_default("LandClip")?,
         moving_land_clips: reader.get_or_default("MovingLandClips")?,
+        moving_land_min_speed_mps: not_negative(
+            reader,
+            "MovingLandMinSpeedMps",
+            DEFAULT.moving_land_min_speed_mps,
+        )?,
+        moving_land_leave_sec: not_negative(
+            reader,
+            "MovingLandLeaveSec",
+            DEFAULT.moving_land_leave_sec,
+        )?,
         land_contact_sec: not_negative(reader, "LandContactSec", DEFAULT.land_contact_sec)?,
         land_blend_out_sec: positive(reader, "LandBlendOutSec", DEFAULT.land_blend_out_sec)?,
     };

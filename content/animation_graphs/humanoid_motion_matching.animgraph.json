@@ -431,6 +431,8 @@
       "MovingAirClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpLeap_k119071_00_Air", "engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpLeap_k119071_00_AirMirror"],
       "MovingClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpLeap_k119071_00_Takeoff", "engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpLeap_k119071_00_TakeoffMirror"],
       "MovingLandClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpLeap_k119071_00_Land", "engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpLeap_k119071_00_LandMirror"],
+      "MovingLandLeaveSec": 0.1,
+      "MovingLandMinSpeedMps": 2.5,
       "MovingSpeedMps": 1.0
     },
     "Rolling": {

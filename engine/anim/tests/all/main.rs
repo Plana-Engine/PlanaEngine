@@ -11,12 +11,15 @@ mod locomotion_layers;
 mod mannequin;
 mod mmd_rig;
 mod motion_database;
+mod motion_matching;
 mod players;
 mod retargeting;
 mod spring_bone;
 mod stage;
 mod turn_around;
 mod two_bone_ik;
+mod visibility;
+mod walking;
 
 use plana_anim::locomotion_adjustment::{Leg, LocomotionJoints};
 use plana_anim::pose::{JointTransform, compute_model_matrices};

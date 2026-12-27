@@ -11,7 +11,7 @@ use crate::graph::blend_space_weights;
 use crate::inertialization::share_left;
 use crate::motion::RootHistory;
 use crate::motion_matching_pose::{
-    Matching, fade_root_offset, sample_motion_matching_pose, steady_gait_starts,
+    Matching, fade_root_offset, motion_goal, sample_motion_matching_pose, steady_gait_starts,
 };
 use crate::pose::{JointTransform, compute_model_matrices};
 use crate::runtime::AnimatorRuntime;
@@ -152,13 +152,29 @@ fn playing_land_clip<'i>(item: &'i WorkItem) -> Option<&'i ClipRef> {
         .filter(|land_clip| land_clip.clip.is_some())
 }
 
+/// The landing clip of a running jump runs on after the jump. A character asked to stop or to walk does not.
+pub fn leave_landing_early(item: &mut WorkItem) {
+    let Some(played) = item.graph() else {
+        return;
+    };
+    let state = &played.landing_state;
+    let slows_down = motion_goal(item.input).speed_mps < state.moving_land_min_speed_mps;
+    let (leave_sec, blend_out_sec) = (state.moving_land_leave_sec, state.land_blend_out_sec);
+    let landing = item.run.landing.as_mut();
+    if let Some(landing) = landing.filter(|landing| slows_down && landing.moving_clip.is_some()) {
+        let end_sec = landing.time_sec.max(leave_sec) + blend_out_sec;
+        landing.end_sec = landing.end_sec.min(end_sec);
+    }
+}
+
 pub fn land_clip_starts_to_fade(item: &WorkItem) -> bool {
     let (Some(played), Some(landing), Some(clip)) =
         (item.graph(), item.run.landing, playing_land_clip(item))
     else {
         return false;
     };
-    let fade_start_sec = clip.duration_sec() - played.landing_state.land_blend_out_sec;
+    let fade_start_sec =
+        landing.end_sec.min(clip.duration_sec()) - played.landing_state.land_blend_out_sec;
     landing.time_sec >= fade_start_sec
         && landing.time_sec - item.playback_delta_sec < fade_start_sec
 }
@@ -166,10 +182,10 @@ pub fn land_clip_starts_to_fade(item: &WorkItem) -> bool {
 /// None before a landing and once its clip has faded out.
 pub fn land_pose_weight(
     landing_time_sec: f32,
-    clip_duration_sec: f32,
+    landing_end_sec: f32,
     blend_out_sec: f32,
 ) -> Option<f32> {
-    let weight = ((clip_duration_sec - landing_time_sec) / blend_out_sec).clamp(0.0, 1.0);
+    let weight = ((landing_end_sec - landing_time_sec) / blend_out_sec).clamp(0.0, 1.0);
     (weight > 0.0).then_some(weight)
 }
 
@@ -181,7 +197,8 @@ pub fn blend_land_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let playing = landing.zip(item.graph()).and_then(|(landing, played)| {
         let clip = playing_land_clip(item)?;
         let blend_out_sec = played.landing_state.land_blend_out_sec;
-        let weight = land_pose_weight(landing.time_sec, clip.duration_sec(), blend_out_sec)?;
+        let end_sec = landing.end_sec.min(clip.duration_sec());
+        let weight = land_pose_weight(landing.time_sec, end_sec, blend_out_sec)?;
         Some((clip.clone(), landing.time_sec, weight))
     });
     let Some((clip, time_sec, weight)) = playing else {

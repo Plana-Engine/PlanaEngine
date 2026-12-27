@@ -36,6 +36,11 @@ use crate::TICK_SEC;
 pub const HUMAN: &str = "engine://models/mpfb2_human/mpfb2_human.glb";
 pub const VROID: &str = "engine://models/vroid_sample_a/vroid_sample_a.vrm";
 pub const BLEND_SPACE_GRAPH: &str = "engine://animation_graphs/humanoid_blend_space.animgraph.json";
+pub const HYBRID_GRAPH: &str = "engine://animation_graphs/humanoid_hybrid.animgraph.json";
+pub const MOTION_MATCHING_GRAPH: &str =
+    "engine://animation_graphs/humanoid_motion_matching.animgraph.json";
+pub const BASIC_MOTION_MATCHING_GRAPH: &str =
+    "engine://animation_graphs/humanoid_motion_matching_basic.animgraph.json";
 
 fn content() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")

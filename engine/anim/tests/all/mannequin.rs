@@ -5,7 +5,7 @@ use std::f32::consts::PI;
 use plana_anim::components::{LocomotionInputRuntime, Posture};
 use plana_anim::runtime::AnimatorRuntime;
 use plana_asset::humanoid::BoneId;
-use plana_core::math::{Vec2, Vec3, WorldPosition};
+use plana_core::math::{Quat, Vec2, Vec3, WorldPosition};
 use plana_world::entity::EntityId;
 
 use crate::TICK_SEC;
@@ -40,6 +40,20 @@ impl Mannequin {
     }
     pub fn take_posture(&mut self, posture: Posture) {
         self.steer(|input| input.posture = posture);
+    }
+
+    /// Moves on to where the character is after one tick of going forward, and tells the animation.
+    pub fn walk_on(&mut self, speed_mps: f32) {
+        let forward = Quat::angle_axis(self.yaw_rad, Vec3::UP) * Vec3::FORWARD;
+        self.position = self.position.translated(forward * (speed_mps * TICK_SEC));
+        self.stage.place(self.entity, self.position, self.yaw_rad);
+        self.steer(|input| {
+            input.local_move_velocity_xz_mps = Vec2::new(0.0, -speed_mps);
+            input.locomotion_speed_mps = speed_mps;
+        });
+    }
+    pub fn rise_to(&mut self, height_m: f64) {
+        self.position.y = height_m;
     }
 
     /// A speed below zero runs back.
@@ -83,6 +97,13 @@ impl Mannequin {
     }
     pub fn bone(&self, bone: BoneId) -> Vec3 {
         self.stage.bone_position(self.entity, bone)
+    }
+    pub fn bone_in_world(&self, bone: BoneId) -> Vec3 {
+        let turned = Quat::angle_axis(self.yaw_rad, Vec3::UP) * self.bone(bone);
+        self.position
+            .translated(turned)
+            .offset_from(WorldPosition::default())
+            .to_f32()
     }
     pub fn pelvis_yaw_rad(&self) -> f32 {
         let to_left = self.bone(BoneId::LeftUpperLeg) - self.bone(BoneId::RightUpperLeg);

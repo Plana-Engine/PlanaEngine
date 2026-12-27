@@ -12,8 +12,9 @@ use crate::graph::upper_body_mask;
 use crate::inertialization::PoseChange;
 use crate::locomotion_adjustment::LocomotionAdjustmentState;
 use crate::locomotion_pose::{
-    blend_land_pose, choose_moving_state_clip, land_clip_starts_to_fade, match_phase_to_shown_pose,
-    plays_state_clip, sample_graph_pose, state_start_sec, update_steady_gait_blend,
+    blend_land_pose, choose_moving_state_clip, land_clip_starts_to_fade, leave_landing_early,
+    match_phase_to_shown_pose, plays_state_clip, sample_graph_pose, state_start_sec,
+    update_steady_gait_blend,
 };
 use crate::mmd_rig_solver::{sample_mmd_ik_enabled, solve_mmd_rig};
 use crate::motion::{MotionRoot, RootHistory, TrajectoryState};
@@ -138,6 +139,7 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
                 precise_loop_time_sec(item.run.state_local_time_sec, clip.duration_sec);
         }
     }
+    leave_landing_early(item);
     use_moving_state_clip(item);
     // A body moved by physics or by a timeline shows that pose alone: nothing of the walk before it blends in.
     if item.run.active_state == Posture::Ragdoll || item.external_drive {
@@ -203,6 +205,7 @@ fn switch_to_target_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         .map(|graph| graph.landing_state.land_contact_sec);
     item.run.landing = contact_sec.map(|time_sec| Landing {
         time_sec,
+        end_sec: f32::INFINITY,
         state: item.run.active_state_key(),
         moving_clip: item.run.state_moving_clip,
     });

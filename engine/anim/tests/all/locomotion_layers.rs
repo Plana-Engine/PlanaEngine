@@ -1,5 +1,6 @@
 use std::f32::consts::FRAC_PI_2;
 
+use plana_anim::clip_channels::{KeySegment, clip_time_sec};
 use plana_anim::graph::AnimationGraph;
 use plana_anim::locomotion_pose::{air_pose, land_pose_weight, step_pose_back};
 use plana_anim::motion::Trajectory;
@@ -138,6 +139,59 @@ fn a_clip_stays_on_its_keys_line_in_a_short_span_between_two_long_ones() {
     assert_near(middle, 1.125, 1e-3);
     let start = sample_x(&even([0.0, 1.0, 3.0, 0.0]), SHORT_SEC * 0.5);
     assert_near(start, 0.375, 1e-3);
+}
+
+#[test]
+fn only_keys_as_far_apart_as_a_capture_has_them_are_joined_by_a_curve() {
+    let parabola = |spacing_sec: f32, time_sec| {
+        let keys: Vec<_> = (0_u8..=60)
+            .map(|key| f32::from(key) * spacing_sec)
+            .take_while(|key_sec| *key_sec < 1.001)
+            .map(|key_sec| (key_sec, key_sec * key_sec))
+            .collect();
+        sample_x(&keys, time_sec)
+    };
+    const CAPTURED_SEC: f32 = 1.0 / 30.0;
+    let between_sec = 0.5 + CAPTURED_SEC * 0.5;
+    assert_near(
+        parabola(CAPTURED_SEC, between_sec),
+        between_sec * between_sec,
+        1e-5,
+    );
+    assert_near(parabola(CAPTURED_SEC, 0.5), 0.25, 1e-5);
+    for spacing_sec in [1.0 / 60.0, 1.0 / 10.0] {
+        let straight = f32::midpoint(0.25, (0.5 + spacing_sec) * (0.5 + spacing_sec));
+        assert_near(
+            parabola(spacing_sec, 0.5 + spacing_sec * 0.5),
+            straight,
+            1e-5,
+        );
+    }
+}
+
+#[test]
+fn a_time_outside_the_keys_holds_the_last_one_and_a_cut_shows_what_comes_after_it() {
+    let times = [0.0, 1.0, 1.0, 3.0];
+    let segment = |time_sec, interpolation| {
+        let found = KeySegment::find(&times, time_sec, interpolation);
+        (found.from, found.to, found.alpha)
+    };
+    assert_eq!(segment(-1.0, Interpolation::Linear), (0, 0, 0.0));
+    assert_eq!(segment(5.0, Interpolation::Linear), (3, 3, 0.0));
+    assert_eq!(segment(0.25, Interpolation::Linear), (0, 1, 0.25));
+    assert_eq!(segment(0.25, Interpolation::Step), (0, 1, 0.0));
+    assert_eq!(segment(1.0, Interpolation::Linear), (2, 3, 0.0));
+    assert_eq!(KeySegment::find(&[2.0], 9.0, Interpolation::Linear).to, 0);
+
+    let mut clip = AnimationClip {
+        duration_sec: 2.0,
+        ..AnimationClip::default()
+    };
+    assert_eq!(clip_time_sec(&clip, 5.0, true), 1.0);
+    assert_eq!(clip_time_sec(&clip, -0.5, true), 1.5);
+    assert_eq!(clip_time_sec(&clip, 5.0, false), 2.0);
+    clip.duration_sec = 0.0;
+    assert_eq!(clip_time_sec(&clip, 5.0, true), 0.0);
 }
 
 fn joint(translation: Vec3, rotation: Quat) -> JointTransform {

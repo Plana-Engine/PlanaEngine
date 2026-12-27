@@ -248,6 +248,8 @@ fn a_bad_state_is_refused_with_its_key() {
     for (value, key) in [
         (r#""LandContactSec": -0.1"#, "LandContactSec"),
         (r#""LandBlendOutSec": 0"#, "LandBlendOutSec"),
+        (r#""MovingLandMinSpeedMps": -1"#, "MovingLandMinSpeedMps"),
+        (r#""MovingLandLeaveSec": -1"#, "MovingLandLeaveSec"),
     ] {
         refuses_jump(
             &format!(r#""LandClip": "engine://a/land", {value}"#),
@@ -298,7 +300,7 @@ fn a_graph_reads_its_states() {
                 "AirClip": "engine://a/air", "MovingAirClips": ["engine://a/run_air"], "AirStartSec": 0.1,
                 "AirBlendSec": 0.2, "AirRiseSpeedMps": 4, "AirFallSpeedMps": 7,
                 "LandClip": "engine://a/land", "MovingLandClips": ["engine://a/run_land"],
-                "LandContactSec": 0.05, "LandBlendOutSec": 0.3}}}"#,
+                "LandContactSec": 0.05, "LandBlendOutSec": 0.3, "MovingLandMinSpeedMps": 2.5, "MovingLandLeaveSec": 0.1}}}"#,
     )
     .unwrap();
     let state = |name| &graph.states[&StringId::new(name)];
@@ -317,4 +319,6 @@ fn a_graph_reads_its_states() {
     assert_eq!(jump.moving_land_clips[0].as_str(), "engine://a/run_land");
     assert_eq!(jump.land_contact_sec, 0.05);
     assert_eq!(jump.land_blend_out_sec, 0.3);
+    assert_eq!(jump.moving_land_min_speed_mps, 2.5);
+    assert_eq!(jump.moving_land_leave_sec, 0.1);
 }
