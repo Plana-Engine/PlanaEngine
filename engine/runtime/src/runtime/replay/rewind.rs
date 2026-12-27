@@ -1,0 +1,298 @@
+//! Going back, and forth again, in a play.
+
+use std::rc::Rc;
+
+use log::{info, warn};
+use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_world::prefab::authoring::apply_instance_edits;
+use plana_world::scene::edits::SceneEditSet;
+use plana_world::scene::{apply_world_difference, load_scene_with};
+use plana_world::time::FixedTime;
+use plana_world::world::World;
+
+use super::{
+    InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindPosition,
+    RewindTimeline, RunningReplay, StartedRewind, refused,
+};
+use crate::config::InputRecording;
+use crate::recording::{OutsideChange, PlayRecording, RecordedStart};
+use crate::runtime::Runtime;
+use crate::runtime::tunings::all_tuning_files;
+
+impl Runtime {
+    pub(in crate::runtime) fn capture_keyframe_if_due(&mut self) {
+        if self.config.input_recording != InputRecording::InputAndKeyframes
+            || self.replay.is_rewinding()
+        {
+            return;
+        }
+        let Some(recording) = &mut self.recorder.recording else {
+            return;
+        };
+        let time_sec = recording.time_sec;
+        if !recording.keyframes.is_due(time_sec) {
+            return;
+        }
+        match self.world.capture_snapshot() {
+            Ok(world) => recording.keyframes.add(Keyframe {
+                recorded_ticks: recording.play.ticks.tick_count(),
+                replayed_changes: recording.play.replayed_changes.len(),
+                time_sec,
+                tick: self.simulation.tick,
+                local_players: self.local_players,
+                world,
+                open_screens: self.open_screens.clone(),
+            }),
+            Err(error) => warn!(
+                "No point to rewind to at {time_sec:.1} s: {}",
+                error.message
+            ),
+        }
+    }
+
+    fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
+        self.world.restore_snapshot(&saved.world)?;
+        self.drop_drawn_particles();
+        self.open_screens.clone_from(&saved.open_screens);
+        self.input.forget_waiting();
+        self.pace.restart(&self.config);
+        self.simulation.tick = saved.tick;
+        self.set_local_players(saved.local_players);
+        // The keyframe was taken before the FrameUpdate stage of its tick ran.
+        let time = self.world.resource::<FixedTime>();
+        let tick_sec = time.map_or(0.0, |time| f64::from(time.delta_sec));
+        self.run_undrawn_frame_update(tick_sec)
+    }
+
+    /// The timeline of the play so far, or the one that was rewound before if no time has passed since.
+    fn rewind_timeline(&self) -> Option<&RewindTimeline> {
+        let generation = self.scene.generation;
+        self.rewind
+            .as_ref()
+            .filter(|rewind| rewind.scene_generation == generation)
+    }
+
+    /// Goes back, or forth again, to a time of the play. The game is paused there once the ticks up to it ran.
+    pub fn rewind_to(&mut self, time_sec: f64) -> Result<StartedRewind> {
+        self.replay.check_not_playing("a rewind")?;
+        if self.is_in_multiplayer_game() {
+            return refused("other machines play along; leave the multiplayer game to rewind");
+        }
+        if self.rewind_timeline().is_none() {
+            self.rewind = Some(self.make_rewind_timeline()?);
+        }
+        let rewind = self
+            .rewind
+            .as_ref()
+            .expect("the timeline that was just made");
+        let recorded = rewind.recorded.clone();
+        let length_sec = rewind.length_sec;
+        let wanted_sec = time_sec.clamp(0.0, length_sec);
+        let recorded_sec = recorded.ticks.length_sec();
+        if recorded.ticks.is_full() && wanted_sec > recorded_sec {
+            return refused(format!(
+                "only the first {recorded_sec:.0} s of this play were recorded; rewind to a time in them"
+            ));
+        }
+        let end_tick = recorded.ticks.count_ticks_until(wanted_sec);
+        let live_tuning = match self.replay.live_tuning_mut() {
+            Some(live) => live.clone(),
+            None => all_tuning_files(&self.world),
+        };
+
+        let mut warnings = Vec::new();
+        let keyframe = self.restore_keyframe_before(end_tick);
+        if keyframe.is_none() {
+            let edits = self.scene.edits.clone();
+            let text = self.scene.text.clone();
+            let restored = self.restore_recorded_start(&recorded);
+            self.scene.edits = edits;
+            self.scene.text = text;
+            match restored {
+                Ok(problems) => warnings = problems,
+                Err(error) => {
+                    self.rewind = None;
+                    self.restore_live_tuning(&live_tuning);
+                    return Err(error);
+                }
+            }
+            if let Some(rewind) = &mut self.rewind {
+                rewind.scene_generation = self.scene.generation;
+            }
+        }
+        let next_tick = keyframe.as_ref().map_or(0, |from| from.recorded_ticks);
+        self.run_replay(RunningReplay {
+            next_tick,
+            next_change: keyframe.as_ref().map_or(0, |from| from.replayed_changes),
+            fast_until_tick: end_tick,
+            end_tick,
+            live_tuning: Some(live_tuning),
+            recorded: recorded.clone(),
+        });
+        Ok(StartedRewind {
+            tick_count: end_tick - next_tick,
+            time_sec: recorded.ticks.time_sec(end_tick),
+            length_sec,
+            from_keyframe_sec: keyframe.map(|from| from.time_sec),
+            warnings,
+        })
+    }
+
+    fn make_rewind_timeline(&self) -> Result<RewindTimeline> {
+        let length_sec = self.recorder.played_sec();
+        let (Some(recording), true) = (&self.recorder.recording, length_sec > 0.0) else {
+            return refused("nothing to rewind: no game time has passed since the scene started");
+        };
+        Ok(RewindTimeline {
+            recorded: Rc::new(self.finish_recording()?),
+            keyframes: recording.keyframes.clone(),
+            length_sec,
+            scene_generation: self.scene.generation,
+        })
+    }
+
+    /// Restores the last keyframe before the tick, and the recording as it was then.
+    fn restore_keyframe_before(&mut self, end_tick: u64) -> Option<Rc<Keyframe>> {
+        let rewind = self.rewind.as_ref()?;
+        let is_before = |keyframe: &Rc<Keyframe>| keyframe.recorded_ticks <= end_tick;
+        let count = rewind.keyframes.kept.partition_point(is_before);
+        let mut keyframes = rewind.keyframes.clone();
+        keyframes.kept.truncate(count);
+        let from = keyframes.kept.last()?.clone();
+        let mut play = PlayRecording::clone(&rewind.recorded);
+        if let Err(error) = self.restore_keyframe(&from) {
+            let problem = error.message;
+            warn!("Rewind replays from the scene start: a keyframe did not restore: {problem}");
+            return None;
+        }
+        play.ticks.keep_first(from.recorded_ticks);
+        play.other_players.keep_first(from.recorded_ticks);
+        play.replayed_changes.truncate(from.replayed_changes);
+        play.unreplayable_changes
+            .retain(|change| change.tick < from.recorded_ticks);
+        self.recorder = InputRecorder {
+            starts_with_next_tick: false,
+            recording: Some(Recording {
+                time_sec: from.time_sec,
+                keyframes,
+                ..Recording::new(play, self.scene.edits.record_count())
+            }),
+        };
+        Some(from)
+    }
+
+    pub(super) fn finish_rewind(&mut self, running: &RunningReplay, live_tuning: &Json) -> Json {
+        if let (Some(rewind), Some(recording)) = (&self.rewind, &mut self.recorder.recording) {
+            let mut keyframes = rewind.keyframes.clone();
+            keyframes
+                .kept
+                .retain(|keyframe| keyframe.recorded_ticks <= running.end_tick);
+            recording.keyframes = keyframes;
+        }
+        self.restore_live_tuning(live_tuning);
+        if let Err(error) = self.put_later_edits_into_world(&running.recorded.start) {
+            let problem = error.message;
+            warn!("The rewound world lacks the edits made since the play began: {problem}");
+        }
+        let time_sec = running.recorded.ticks.time_sec(running.end_tick);
+        info!("Rewound to {time_sec:.2} s of game time");
+        json_object! { "EndTick": self.simulation.tick }
+    }
+
+    /// A rewind goes back to a world without the edits made since the recording began, but the scene keeps them.
+    fn put_later_edits_into_world(&mut self, start: &RecordedStart) -> Result<()> {
+        let now = self.scene_with_edits(&self.scene.edits)?;
+        if now.scene == start.scene
+            && now.instance_edits.to_json() == start.instance_edits.to_json()
+        {
+            return Ok(());
+        }
+        // Replaying from the start does not make these edits.
+        if let Some(recording) = &mut self.recorder.recording {
+            recording.note_unreplayable("scene_edit");
+        }
+        let before = self.make_scratch_world(&start.scene, &start.instance_edits)?;
+        let after = self.make_scratch_world(&now.scene, &now.instance_edits)?;
+        apply_world_difference(&mut self.world, &before, &after)?;
+        self.world.sync_transforms();
+        Ok(())
+    }
+
+    pub(in crate::runtime) fn make_scratch_world(
+        &self,
+        scene: &Json,
+        instance_edits: &SceneEditSet,
+    ) -> Result<World> {
+        let mut world = World::new(self.world.entities().seed());
+        self.world.register_components_in(&mut world);
+        world.prefabs = self.world.prefabs.clone();
+        load_scene_with(&mut world, scene, &|world| {
+            apply_instance_edits(world, instance_edits)
+        })?;
+        Ok(world)
+    }
+
+    pub fn rewind_position(&self) -> RewindPosition {
+        let played_sec = self.recorder.played_sec();
+        let recording = self
+            .recorder
+            .recording
+            .as_ref()
+            .map(|recording| &recording.play);
+        let timeline = self.rewind_timeline();
+        let seeking = self
+            .replay
+            .running()
+            .filter(|run| run.live_tuning.is_some());
+        let current_sec =
+            seeking.map_or(played_sec, |run| run.recorded.ticks.time_sec(run.end_tick));
+        let play = timeline.map(|timeline| &*timeline.recorded).or(recording);
+        let ticks = play.map(|play| &play.ticks);
+        let play_start = self.play_start.as_ref();
+        RewindPosition {
+            length_sec: timeline.map_or(played_sec, |timeline| timeline.length_sec.max(played_sec)),
+            current_sec,
+            previous_tick_sec: ticks.map_or(0.0, |ticks| ticks.previous_tick_sec(current_sec)),
+            next_tick_sec: ticks.and_then(|ticks| ticks.next_tick_sec(current_sec)),
+            seeking: seeking.is_some(),
+            past_recording: ticks
+                .is_some_and(|ticks| ticks.is_full() && current_sec > ticks.length_sec()),
+            since_scene_load: recording
+                .zip(play_start)
+                .is_some_and(|(play, start)| play.start.tick > start.tick),
+        }
+    }
+
+    pub fn recorded_play(&self) -> RecordedPlay {
+        let timeline = self.rewind_timeline().map(|timeline| &*timeline.recorded);
+        let recording = self.recorder.recording.as_ref();
+        let Some(play) = timeline.or(recording.map(|recording| &recording.play)) else {
+            return RecordedPlay::default();
+        };
+        let replayed = play.replayed_changes.iter().map(|change| {
+            let label = match &change.what {
+                OutsideChange::Request { name, .. } => format!("request {name}"),
+                OutsideChange::Tuning { name, .. } => format!("tuning {name}"),
+            };
+            (change.tick, label)
+        });
+        let unreplayable = play.unreplayable_changes.iter();
+        let unreplayable =
+            unreplayable.map(|change| (change.tick, format!("{} (not replayed)", change.what)));
+        let mut changes: Vec<_> = replayed
+            .chain(unreplayable)
+            .map(|(tick, label)| RecordedChange {
+                time_sec: play.ticks.time_sec(tick),
+                label,
+            })
+            .collect();
+        changes.sort_by(|a, b| a.time_sec.total_cmp(&b.time_sec));
+        RecordedPlay {
+            length_sec: play.ticks.length_sec(),
+            inputs: play.ticks.list_action_spans(),
+            changes,
+        }
+    }
+}

@@ -9,7 +9,7 @@ use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
 use plana_gameplay::save_game::{
-    FastRestartRun, SaveScope, fast_restart_to_json, save_game_from_json,
+    FastRestartRun, SaveScope, SavedPlayStart, fast_restart_to_json, save_game_from_json,
 };
 use plana_platform::files::Files;
 use plana_world::prefab::authoring::EditedScene;
@@ -50,26 +50,20 @@ impl Runtime {
 
     /// Everything the game needs to go on in another world or process.
     pub fn fast_restart_to_json(&self) -> Result<Json> {
-        let start = self.play_start.as_ref();
-        let edits_to_json = |edits: &SceneEditSet| edits.to_json();
         let run = FastRestartRun {
             tick: self.simulation.tick,
             random_seed: self.world.entities().seed(),
             paused: self.simulation.paused,
-            played: start.is_some(),
+            play_start: self.play_start.as_ref().map(|start| SavedPlayStart {
+                scene: start.scene.clone(),
+                tick: start.tick,
+                scene_edits: start.scene_edits.to_json(),
+            }),
             new_scene_name: match self.scene_path() {
-                Some(_) => String::new(),
-                None => self.world.scene_name.clone(),
+                Some(_) => None,
+                None => Some(self.world.scene_name.clone()),
             },
-            scene_edits: edits_to_json(&self.scene.edits),
-            play_start_scene: start
-                .and_then(|start| start.scene.clone())
-                .unwrap_or_default(),
-            play_start_tick: start.map_or(0, |start| start.tick),
-            play_start_scene_edits: start.map_or_else(
-                || edits_to_json(&SceneEditSet::default()),
-                |start| edits_to_json(&start.scene_edits),
-            ),
+            scene_edits: self.scene.edits.to_json(),
             unsaved_tuning: self.unsaved_tuning(),
             unsaved_particle_effects: json_of(self.unsaved_effects()),
             unsaved_materials: json_of(self.changed_material_looks()),
@@ -99,7 +93,11 @@ impl Runtime {
             })
         };
         let edits = read_edits(&run.scene_edits);
-        let play_start_edits = read_edits(&run.play_start_scene_edits);
+        let play_start = run.play_start.map(|start| PlayStart {
+            scene: start.scene,
+            tick: start.tick,
+            scene_edits: read_edits(&start.scene_edits),
+        });
         // The entities of the save already have the edits.
         let SceneFile {
             path,
@@ -111,7 +109,7 @@ impl Runtime {
             SceneFile {
                 path: None,
                 text: String::new(),
-                root: empty_scene(&run.new_scene_name, ""),
+                root: empty_scene(&run.new_scene_name.unwrap_or_default(), ""),
             }
         };
         let unedited = EditedScene {
@@ -137,11 +135,7 @@ impl Runtime {
         self.simulation.tick = run.tick;
         self.set_random_seed(run.random_seed);
         self.set_paused(run.paused);
-        self.play_start = run.played.then(|| PlayStart {
-            scene: Some(run.play_start_scene).filter(|scene| !scene.is_empty()),
-            tick: run.play_start_tick,
-            scene_edits: play_start_edits,
-        });
+        self.play_start = play_start;
         Ok(dropped)
     }
 

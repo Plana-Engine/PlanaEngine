@@ -233,7 +233,7 @@ fn load_engine_resources(world: &mut World, state: &State) {
     if let Some(values) = state.get("engine/Multiplayer") {
         world.set_resource(Multiplayer {
             state: MultiplayerState::from_name(values.str_or("State", "")).unwrap_or_default(),
-            end_reason: StringId::new(values.str_or("EndReason", "")),
+            end_reason: StringId::named(values.str_or("EndReason", "")),
         });
     }
     if let Some(slots) = state.get("engine/SaveSlots") {
