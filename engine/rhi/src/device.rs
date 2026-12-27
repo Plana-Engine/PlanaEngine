@@ -152,6 +152,11 @@ impl Gpu {
             .clear();
     }
 
+    /// Makes a shader of code that is not in the shader folder. The title tells it from others.
+    pub fn write_shader(&self, title: &str, code: &str) -> Result<ShaderName> {
+        self.shaders.write_code(title, code)
+    }
+
     pub(crate) fn shader(&self, name: &ShaderName) -> Result<Arc<ShaderModule>> {
         let modules = || self.modules.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(module) = modules().get(name) {

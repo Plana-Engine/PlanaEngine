@@ -192,6 +192,10 @@ impl AssetManager {
         checked
     }
 
+    pub fn files(&self) -> &SharedFiles {
+        &self.files
+    }
+
     /// Reads a manifest for the first time or again. An asset in use whose cooked file changed is swapped: its old
     /// leases are `Unloaded`, and the new one is ready. Without an error a manifest that failed changes nothing.
     pub fn load_manifest(&self, path: &str) -> Result<()> {

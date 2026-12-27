@@ -20,7 +20,6 @@ use crate::passes::culling::{CullView, Culling};
 use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
 use crate::passes::local_shadows::LocalShadows;
-use crate::passes::normal_roughness::NormalRoughness;
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
@@ -30,7 +29,7 @@ use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
 use crate::passes::sun_visibility::{SunVisibility, SunVisibilityTargets};
-use crate::passes::surfaces::{SurfaceTargets, Surfaces};
+use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
 use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::passes::ui_overlay::UiOverlay;
@@ -45,7 +44,6 @@ struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
     sun_visibility: SunVisibilityTargets,
-    normal_roughness: TargetTexture,
     occlusion: ScreenOcclusionTargets,
     reflections: ScreenReflectionTargets,
     post_process: PostProcessTargets,
@@ -57,7 +55,6 @@ impl Targets {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
             sun_visibility: SunVisibilityTargets::new(gpu, size),
-            normal_roughness: NormalRoughness::target(gpu, size),
             occlusion: ScreenOcclusionTargets::new(gpu, size),
             reflections: ScreenReflectionTargets::new(size),
             post_process: PostProcessTargets::new(gpu, size),
@@ -120,7 +117,6 @@ pub struct Renderer {
     local_shadows: LocalShadows,
     surfaces: Surfaces,
     rays: Option<RayPasses>,
-    normal_roughness: NormalRoughness,
     occlusion: ScreenOcclusion,
     reflections: ScreenReflections,
     post_process: PostProcess,
@@ -153,7 +149,6 @@ impl Renderer {
                 RayTracing::Supported => Some(RayPasses::new(&gpu)?),
                 RayTracing::Unsupported => None,
             },
-            normal_roughness: NormalRoughness::new(&gpu)?,
             occlusion: ScreenOcclusion::new(&gpu)?,
             reflections: ScreenReflections::new(&gpu)?,
             post_process: PostProcess::new(&gpu)?,
@@ -263,7 +258,11 @@ impl Renderer {
         instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
         self.deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
+        self.surfaces
+            .prepare(gpu, manager.files().as_ref(), &instances);
         lights.order.apply_to(&mut instances.data);
+        let transparent = instances.transparent();
+        let looks_behind = transparent.iter().any(|draw| draw.custom_shader.is_some());
         let traces_sun = traces_sun && !instances.data.is_empty();
         let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
         globals.has_sun_visibility = u32::from(traces_sun);
@@ -277,6 +276,8 @@ impl Renderer {
             .last_picture()
             .filter(|_| ScreenReflections::is_wanted(scene));
         globals.has_screen_reflection = u32::from(reflected_picture.is_some());
+        globals.has_prepass_depth = 1;
+        globals.has_scene_behind_color = u32::from(looks_behind);
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
 
@@ -349,14 +350,14 @@ impl Renderer {
             &self.culling,
             &lights.shadow_views,
         );
-        self.surfaces.record_depth(
-            &mut encoder,
-            &before_view,
-            &self.assets.geometry,
-            &self.culling,
-            &self.targets.surfaces,
-            instances.has_kind,
-        );
+        let draws = SurfaceDraws {
+            geometry: &self.assets.geometry,
+            culling: &self.culling,
+            instances: &instances,
+        };
+        let targets = &self.targets.surfaces;
+        self.surfaces
+            .record_depth(&mut encoder, &before_view, &draws, targets);
         let mut commands = Vec::new();
         if let Some(rays) = self.rays.as_mut().filter(|_| traces_sun) {
             let built = rays.scene.record(
@@ -390,25 +391,17 @@ impl Renderer {
             ));
         }
         if has_occlusion {
-            let targets = &self.targets.occlusion;
+            let own = &self.targets.occlusion;
             self.occlusion
-                .record(gpu, &mut encoder, scene, &view, depth, targets)?;
-            lighting.push(("ScreenOcclusion", (&targets.finished.read_view).into()));
+                .record(gpu, &mut encoder, scene, &view, depth, own)?;
+            lighting.push(("ScreenOcclusion", (&own.finished.read_view).into()));
         }
         if let Some(last_picture) = reflected_picture {
-            let target = &self.targets.normal_roughness;
-            self.normal_roughness.record(
-                &mut encoder,
-                &before_view,
-                &self.assets.geometry,
-                &self.culling,
-                &self.targets.surfaces,
-                instances.has_kind,
-                target,
-            );
+            self.surfaces
+                .record_normal_roughness(&mut encoder, &before_view, &draws, targets);
             let inputs = ReflectionInputs {
                 depth,
-                normal_roughness: &target.read_view,
+                normal_roughness: &targets.normal_roughness.read_view,
                 last_picture,
             };
             self.reflections.record(
@@ -424,29 +417,29 @@ impl Renderer {
         } else {
             self.targets.reflections.forget();
         }
+        let behind = &self.targets.surfaces.behind.view;
+        lighting.push(("SceneBehindColor", behind.into()));
         let of_view = shared(&lighting)?;
-        self.surfaces.record_lit(
-            &mut encoder,
-            &of_view,
-            &self.assets.geometry,
-            &self.culling,
-            &self.targets.surfaces,
-            instances.has_kind,
-        );
-        let surfaces = &self.targets.surfaces;
+        self.surfaces
+            .record_lit(&mut encoder, &of_view, &draws, targets);
+        if !transparent.is_empty() {
+            targets.start_transparent(&mut encoder, looks_behind);
+            self.surfaces
+                .record_transparent(&mut encoder, &of_view, &draws, targets, &transparent);
+        }
         let inputs = PictureInputs {
             view: &view,
             delta_sec: scene.delta_sec,
-            depth: &surfaces.depth.read_view,
-            velocity: &surfaces.velocity.read_view,
-            reactive: None,
+            depth: &targets.depth.read_view,
+            velocity: &targets.velocity.read_view,
+            reactive: (!transparent.is_empty()).then_some(&targets.reactive.view),
         };
         self.post_process.record(
             &self.gpu,
             &mut encoder,
             &scene.post_process,
             &inputs,
-            &surfaces.color.read_view,
+            &targets.color.read_view,
             &mut self.targets.post_process,
         )?;
         let display = self.targets.post_process.display();
@@ -464,7 +457,7 @@ impl Renderer {
             &mut encoder,
             &scene.debug_lines,
             &view,
-            &surfaces.depth,
+            &targets.depth,
             display,
         );
         self.ui_overlay.record(

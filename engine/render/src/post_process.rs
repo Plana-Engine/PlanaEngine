@@ -12,10 +12,10 @@ use crate::passes::bloom::{Bloom, BloomChain, Glow};
 use crate::passes::depth_of_field::DepthOfField;
 use crate::passes::exposure::{Exposure, LocalExposure};
 use crate::passes::motion_blur::MotionBlur;
-use crate::passes::surfaces::HDR_FORMAT;
 use crate::passes::taa::{Taa, TaaHistory};
 use crate::passes::tone_mapping::{Diffusion, ToneMapping, ToneMappingInputs, ToneMappingTargets};
 use crate::settings::{AntiAliasingMode, PostProcessSettings, ToneCurveSettings, ToneMapOperator};
+use crate::surface_pipelines::HDR_FORMAT;
 
 /// What the passes read beside the picture itself.
 pub struct PictureInputs<'a> {

@@ -4,12 +4,12 @@ use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
-use super::surfaces::HDR_FORMAT;
 use super::{draw_fullscreen, fullscreen_light_pipeline};
 use crate::color_luts::ColorLuts;
 use crate::gpu_types::{DisplayOutputPushConstants, FxaaPushConstants, ToneMapPushConstants};
 use crate::post_process::PictureInputs;
 use crate::settings::{AntiAliasingMode, PostProcessSettings};
+use crate::surface_pipelines::HDR_FORMAT;
 
 pub const DISPLAY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 

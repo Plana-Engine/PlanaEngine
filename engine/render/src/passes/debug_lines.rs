@@ -6,11 +6,11 @@ use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, StorageBuffer, TargetTexture};
 
 use super::color_attachment;
-use super::surfaces::depth_state;
 use super::tone_mapping::DISPLAY_FORMAT;
 use crate::globals::FrameView;
 use crate::gpu_types::{LinePushConstants, columns};
 use crate::scene::DebugLine;
+use crate::surface_pipelines::depth_state;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
