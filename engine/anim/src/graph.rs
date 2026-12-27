@@ -9,7 +9,7 @@ use plana_core::asset_path::AnimationClipPath;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::string_id::StringId;
 use plana_platform::json_library::{JsonDocument, JsonLibrary};
 
@@ -253,11 +253,7 @@ impl JsonDocument for AnimationGraph {
     const NAME: &str = "Animation graph";
 
     fn parse(root: &Json, path: &str) -> Result<Self> {
-        let mut reader = JsonObjectReader::new(root, "");
-        let mut graph = Self::default();
-        read_graph(&mut reader, &mut graph);
-        reader.finish().map_err(|error| error.context(path))?;
-        Ok(graph)
+        read_object(root, "", read_graph).map_err(|error| error.context(path))
     }
 
     fn inspect(&self, out: &mut Json) {
@@ -281,154 +277,138 @@ impl JsonDocument for AnimationGraph {
     }
 }
 
-fn check(reader: &mut JsonObjectReader, key: &str, is_right: bool, message: &str) {
-    if !is_right {
-        reader.fail(key, message);
+type Reader<'a> = JsonObjectReader<'a>;
+
+fn read_checked(
+    reader: &Reader,
+    key: &str,
+    default: f32,
+    is_right: impl Fn(f32) -> bool,
+    message: &str,
+) -> Result<f32> {
+    let value = reader.get_or(key, default)?;
+    check(reader, key, is_right(value), message)?;
+    Ok(value)
+}
+fn check(reader: &Reader, key: &str, is_right: bool, message: &str) -> Result<()> {
+    if is_right {
+        Ok(())
+    } else {
+        Err(reader.error(key, message))
     }
 }
-
-fn read_not_negative(reader: &mut JsonObjectReader, key: &str, value: &mut f32) {
-    reader.read(key, value);
-    check(reader, key, *value >= 0.0, "must be >= 0");
+fn not_negative(reader: &Reader, key: &str, default: f32) -> Result<f32> {
+    read_checked(reader, key, default, |value| value >= 0.0, "must be >= 0")
+}
+fn positive(reader: &Reader, key: &str, default: f32) -> Result<f32> {
+    read_checked(reader, key, default, |value| value > 0.0, "must be > 0")
+}
+fn fraction(reader: &Reader, key: &str, default: f32) -> Result<f32> {
+    let is_right = |value| (0.0..=1.0).contains(&value);
+    read_checked(reader, key, default, is_right, "must be from 0 to 1")
 }
 
-fn read_positive(reader: &mut JsonObjectReader, key: &str, value: &mut f32) {
-    reader.read(key, value);
-    check(reader, key, *value > 0.0, "must be > 0");
+fn read_graph(reader: &Reader) -> Result<AnimationGraph> {
+    let schema_version = reader.get_or("SchemaVersion", 1_i64)?;
+    check(reader, "SchemaVersion", schema_version == 1, "must be 1")?;
+    let default = AnimationGraph::default();
+    let states = read_named(reader, "States", read_state)?;
+    for (name, state) in &states {
+        let next = &state.on_finish_state;
+        check(
+            reader,
+            &format!("States.{}.OnFinish", name.text()),
+            next.is_empty() || states.contains_key(next),
+            "must be a state of this graph (leave it out to end the action)",
+        )?;
+    }
+    Ok(AnimationGraph {
+        blend_weight_half_life_sec: not_negative(
+            reader,
+            "BlendWeightHalfLifeSec",
+            default.blend_weight_half_life_sec,
+        )?,
+        first_step_turn_deg: Degrees(not_negative(
+            reader,
+            "FirstStepTurnDeg",
+            default.first_step_turn_deg.0,
+        )?),
+        locomotion_samples: reader.array("LocomotionBlendSpace2d", read_blend_sample)?,
+        locomotion_notifies: reader.array("LocomotionNotifies", read_notify)?,
+        states,
+        upper_body_layers: read_named(reader, "UpperBodyLayers", read_upper_body_layer)?,
+        motion_matching: reader
+            .object("MotionMatching", read_motion_matching)?
+            .unwrap_or_default(),
+        turn_around: reader
+            .object("TurnAround", read_turn_around)?
+            .unwrap_or_default(),
+    })
 }
 
-fn read_fraction(reader: &mut JsonObjectReader, key: &str, value: &mut f32) {
-    reader.read(key, value);
-    check(
-        reader,
-        key,
-        (0.0..=1.0).contains(value),
-        "must be from 0 to 1",
-    );
+/// The objects of an object, by their names.
+fn read_named<T>(
+    reader: &Reader,
+    key: &str,
+    read: impl Fn(&Reader) -> Result<T>,
+) -> Result<BTreeMap<StringId, T>> {
+    let named = reader.object(key, |named| {
+        let entries = named.keys().map(|name| {
+            let entry = named.object(name, &read)?;
+            Ok(entry.map(|entry| (StringId::new(name), entry)))
+        });
+        entries.filter_map(Result::transpose).collect()
+    })?;
+    Ok(named.unwrap_or_default())
 }
 
-fn read_name(reader: &mut JsonObjectReader, key: &str, name: &mut StringId) {
-    let mut text = String::new();
-    reader.read(key, &mut text);
-    *name = StringId::new(&text);
+fn read_blend_sample(reader: &Reader) -> Result<BlendSample> {
+    Ok(BlendSample {
+        clip_path: reader.required("Clip")?,
+        velocity: reader.get_or("Velocity", Vec2::ZERO)?,
+        playback_scale: reader.get_or("PlaybackScale", 1.0)?,
+    })
 }
 
-fn read_graph(reader: &mut JsonObjectReader, graph: &mut AnimationGraph) {
-    let mut schema_version = 1_i64;
-    reader.read("SchemaVersion", &mut schema_version);
-    check(reader, "SchemaVersion", schema_version == 1, "must be 1");
-    read_not_negative(
-        reader,
-        "BlendWeightHalfLifeSec",
-        &mut graph.blend_weight_half_life_sec,
-    );
-    read_not_negative(reader, "FirstStepTurnDeg", &mut graph.first_step_turn_deg.0);
-    reader.read_array("LocomotionBlendSpace2d", |reader| {
-        graph.locomotion_samples.push(read_blend_sample(reader));
-    });
-    reader.read_array("LocomotionNotifies", |reader| {
-        graph.locomotion_notifies.push(read_notify(reader));
-    });
-    reader.read_object("States", |states| {
-        for name in states.keys() {
-            let state = graph
-                .states
-                .entry(StringId::new(name))
-                .or_insert(StateClip::DEFAULT);
-            let mut has_next = true;
-            let names: Vec<&String> = states.keys().collect();
-            states.read_object(name, |reader| {
-                read_state(reader, state);
-                if !state.on_finish_state.is_empty() {
-                    has_next = names
-                        .iter()
-                        .any(|name| *name == state.on_finish_state.text());
-                }
-                check(
-                    reader,
-                    "OnFinish",
-                    has_next,
-                    "must be a state of this graph (leave it out to end the action)",
-                );
-            });
-        }
-    });
-    reader.read_object("UpperBodyLayers", |layers| {
-        for name in layers.keys() {
-            let layer = graph
-                .upper_body_layers
-                .entry(StringId::new(name))
-                .or_insert(UpperBodyLayer::DEFAULT);
-            layers.read_object(name, |reader| read_upper_body_layer(reader, layer));
-        }
-    });
-    reader.read_object("MotionMatching", |reader| {
-        read_motion_matching(reader, &mut graph.motion_matching);
-    });
-    reader.read_object("TurnAround", |reader| {
-        read_turn_around(reader, &mut graph.turn_around);
-    });
+fn read_notify(reader: &Reader) -> Result<NotifyTrigger> {
+    let foot: Option<String> = reader.get("Foot")?;
+    Ok(NotifyTrigger {
+        event_name: reader.required("Event")?,
+        normalized_phase: fraction(reader, "Phase", 0.0)?,
+        min_speed_mps: not_negative(reader, "MinSpeedMps", 0.25)?,
+        foot: match foot.as_deref() {
+            None | Some("") => None,
+            Some("left") => Some(Foot::Left),
+            Some("right") => Some(Foot::Right),
+            Some(_) => return Err(reader.error("Foot", "must be left or right")),
+        },
+    })
 }
 
-fn read_blend_sample(reader: &mut JsonObjectReader) -> BlendSample {
-    let mut sample = BlendSample {
-        clip_path: AnimationClipPath::default(),
-        velocity: Vec2::ZERO,
-        playback_scale: 1.0,
+fn read_state(reader: &Reader) -> Result<StateClip> {
+    const DEFAULT: StateClip = StateClip::DEFAULT;
+    let state = StateClip {
+        clip_path: reader.required("Clip")?,
+        looping: reader.get_or("Looping", DEFAULT.looping)?,
+        extract_root_motion: reader.get_or("ExtractRootMotion", DEFAULT.extract_root_motion)?,
+        on_finish_state: reader.get_or_default("OnFinish")?,
+        enter_half_life_sec: not_negative(reader, "EnterHalfLifeSec", DEFAULT.enter_half_life_sec)?,
+        moving_clips: reader.get_or_default("MovingClips")?,
+        moving_speed_mps: reader.get_or("MovingSpeedMps", DEFAULT.moving_speed_mps)?,
+        fall_start_sec: not_negative(reader, "FallStartSec", DEFAULT.fall_start_sec)?,
+
+        air_clip_path: reader.get_or_default("AirClip")?,
+        moving_air_clips: reader.get_or_default("MovingAirClips")?,
+        air_start_sec: not_negative(reader, "AirStartSec", DEFAULT.air_start_sec)?,
+        air_blend_sec: positive(reader, "AirBlendSec", DEFAULT.air_blend_sec)?,
+        air_rise_speed_mps: positive(reader, "AirRiseSpeedMps", DEFAULT.air_rise_speed_mps)?,
+        air_fall_speed_mps: positive(reader, "AirFallSpeedMps", DEFAULT.air_fall_speed_mps)?,
+
+        land_clip_path: reader.get_or_default("LandClip")?,
+        moving_land_clips: reader.get_or_default("MovingLandClips")?,
+        land_contact_sec: not_negative(reader, "LandContactSec", DEFAULT.land_contact_sec)?,
+        land_blend_out_sec: positive(reader, "LandBlendOutSec", DEFAULT.land_blend_out_sec)?,
     };
-    reader.read_required("Clip", &mut sample.clip_path);
-    reader.read("Velocity", &mut sample.velocity);
-    reader.read("PlaybackScale", &mut sample.playback_scale);
-    sample
-}
-
-fn read_notify(reader: &mut JsonObjectReader) -> NotifyTrigger {
-    let mut notify = NotifyTrigger {
-        event_name: StringId::EMPTY,
-        normalized_phase: 0.0,
-        min_speed_mps: 0.25,
-        foot: None,
-    };
-    let mut event = String::new();
-    reader.read_required("Event", &mut event);
-    notify.event_name = StringId::new(&event);
-    read_fraction(reader, "Phase", &mut notify.normalized_phase);
-    read_not_negative(reader, "MinSpeedMps", &mut notify.min_speed_mps);
-    let mut foot = String::new();
-    reader.read("Foot", &mut foot);
-    notify.foot = match foot.as_str() {
-        "left" => Some(Foot::Left),
-        "right" => Some(Foot::Right),
-        other => {
-            check(reader, "Foot", other.is_empty(), "must be left or right");
-            None
-        }
-    };
-    notify
-}
-
-fn read_state(reader: &mut JsonObjectReader, state: &mut StateClip) {
-    reader.read_required("Clip", &mut state.clip_path);
-    reader.read("Looping", &mut state.looping);
-    reader.read("ExtractRootMotion", &mut state.extract_root_motion);
-    read_name(reader, "OnFinish", &mut state.on_finish_state);
-    read_not_negative(reader, "EnterHalfLifeSec", &mut state.enter_half_life_sec);
-    reader.read("MovingClips", &mut state.moving_clips);
-    reader.read("MovingSpeedMps", &mut state.moving_speed_mps);
-    read_not_negative(reader, "FallStartSec", &mut state.fall_start_sec);
-
-    reader.read("AirClip", &mut state.air_clip_path);
-    reader.read("MovingAirClips", &mut state.moving_air_clips);
-    read_not_negative(reader, "AirStartSec", &mut state.air_start_sec);
-    read_positive(reader, "AirBlendSec", &mut state.air_blend_sec);
-    reader.read("AirRiseSpeedMps", &mut state.air_rise_speed_mps);
-    reader.read("AirFallSpeedMps", &mut state.air_fall_speed_mps);
-    check(
-        reader,
-        "AirRiseSpeedMps",
-        state.air_rise_speed_mps > 0.0 && state.air_fall_speed_mps > 0.0,
-        "AirRiseSpeedMps and AirFallSpeedMps must be > 0",
-    );
     let fits = |main: &AnimationClipPath, moving: &[AnimationClipPath]| {
         moving.is_empty() || (main.is_set() && moving.len() == state.moving_clips.len())
     };
@@ -437,168 +417,183 @@ fn read_state(reader: &mut JsonObjectReader, state: &mut StateClip) {
         "MovingAirClips",
         fits(&state.air_clip_path, &state.moving_air_clips),
         "needs AirClip and one entry for each of MovingClips",
-    );
-
-    reader.read("LandClip", &mut state.land_clip_path);
-    reader.read("MovingLandClips", &mut state.moving_land_clips);
-    read_not_negative(reader, "LandContactSec", &mut state.land_contact_sec);
-    read_positive(reader, "LandBlendOutSec", &mut state.land_blend_out_sec);
-    let fits = |main: &AnimationClipPath, moving: &[AnimationClipPath]| {
-        moving.is_empty() || (main.is_set() && moving.len() == state.moving_clips.len())
-    };
+    )?;
     check(
         reader,
         "MovingLandClips",
         fits(&state.land_clip_path, &state.moving_land_clips),
         "needs LandClip and one entry for each of MovingClips",
-    );
+    )?;
+    Ok(state)
 }
 
-fn read_upper_body_layer(reader: &mut JsonObjectReader, layer: &mut UpperBodyLayer) {
-    reader.read_required("Clip", &mut layer.clip_path);
-    reader.read("Additive", &mut layer.additive);
-    reader.read("Looping", &mut layer.looping);
-    read_fraction(reader, "SpineFeather", &mut layer.spine_feather_weight);
-    read_fraction(reader, "ChestFeather", &mut layer.chest_feather_weight);
+fn read_upper_body_layer(reader: &Reader) -> Result<UpperBodyLayer> {
+    const DEFAULT: UpperBodyLayer = UpperBodyLayer::DEFAULT;
+    Ok(UpperBodyLayer {
+        clip_path: reader.required("Clip")?,
+        additive: reader.get_or("Additive", DEFAULT.additive)?,
+        looping: reader.get_or("Looping", DEFAULT.looping)?,
+        spine_feather_weight: fraction(reader, "SpineFeather", DEFAULT.spine_feather_weight)?,
+        chest_feather_weight: fraction(reader, "ChestFeather", DEFAULT.chest_feather_weight)?,
+    })
 }
 
 /// A flag for each of `clips` that says whether the list at `key` names it, or nothing without a list.
-fn read_clip_flags(reader: &mut JsonObjectReader, key: &str, clips: &[String]) -> Vec<bool> {
-    let mut named = Vec::<String>::new();
-    reader.read(key, &mut named);
-    check(
-        reader,
-        key,
-        named.iter().all(|clip| clips.contains(clip)),
-        "every clip must also be in clips",
-    );
+fn read_clip_flags(reader: &Reader, key: &str, clips: &[String]) -> Result<Vec<bool>> {
+    let named: Vec<String> = reader.get_or_default(key)?;
+    let are_known = named.iter().all(|clip| clips.contains(clip));
+    check(reader, key, are_known, "every clip must also be in Clips")?;
     if named.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    clips.iter().map(|clip| named.contains(clip)).collect()
+    Ok(clips.iter().map(|clip| named.contains(clip)).collect())
 }
 
-fn read_motion_matching(reader: &mut JsonObjectReader, out: &mut MotionMatchingDescription) {
-    reader.read("Clips", &mut out.clips);
-    out.turn_clips = read_clip_flags(reader, "TurnClips", &out.clips);
-    reader.read_object("ClipCosts", |costs| {
-        out.clip_costs = vec![0.0; out.clips.len()];
-        for clip in costs.keys() {
-            let mut cost = 0.0;
-            read_not_negative(costs, clip, &mut cost);
-            match out.clips.iter().position(|known| known == clip) {
-                Some(index) => out.clip_costs[index] = cost,
-                None => costs.fail(clip, "must also be in clips"),
-            }
-        }
-    });
-    out.aim_clips = read_clip_flags(reader, "AimClips", &out.clips);
+fn read_clip_costs(costs: &Reader, clips: &[String]) -> Result<Vec<f32>> {
+    for clip in costs.keys() {
+        check(costs, clip, clips.contains(clip), "must also be in Clips")?;
+    }
+    let cost = |clip: &String| not_negative(costs, clip, 0.0);
+    clips.iter().map(cost).collect()
+}
+
+fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
+    let default = MotionMatchingDescription::default();
+    let number = |key, default| not_negative(reader, key, default);
+    let clips: Vec<String> = reader.get_or_default("Clips")?;
+    let aim_clips = read_clip_flags(reader, "AimClips", &clips)?;
     check(
         reader,
         "AimClips",
-        out.aim_clips.is_empty() || out.aim_clips.contains(&false),
-        "clips needs one that is not an aim clip",
-    );
-    reader.read("ClipMovesCapsule", &mut out.clip_moves_capsule);
-    read_positive(reader, "MinSteerSec", &mut out.min_steer_sec);
-    read_fraction(
-        reader,
-        "MaxSpeedChangeRatio",
-        &mut out.max_speed_change_ratio,
-    );
-    reader.read_array("Variants", |reader| {
-        let mut variant = PlaybackVariant::default();
-        read_positive(reader, "PlaybackScale", &mut variant.playback_scale);
-        read_positive(reader, "TravelSpeedScale", &mut variant.travel_speed_scale);
-        out.variants.push(variant);
-    });
-    reader.read("PredictFromIntent", &mut out.predict_from_intent);
-    reader.read("SteadyGaitBlend", &mut out.steady_gait_blend);
-    reader.read("GaitFromSpeed", &mut out.gait_from_speed);
-    reader.read("GaitFlightAlsoRuns", &mut out.gait_flight_also_runs);
-    let (weights, activities, arrival) = (&mut out.weights, &mut out.activities, &mut out.arrival);
-    for (key, value) in [
-        ("SearchIntervalSec", &mut out.search_interval_sec),
-        ("MinCostImprovement", &mut out.min_cost_improvement),
-        (
+        aim_clips.is_empty() || aim_clips.contains(&false),
+        "Clips needs one that is not an aim clip",
+    )?;
+    let (weights, activities, arrival) = (&default.weights, &default.activities, &default.arrival);
+    Ok(MotionMatchingDescription {
+        turn_clips: read_clip_flags(reader, "TurnClips", &clips)?,
+        aim_clips,
+        clip_costs: reader
+            .object("ClipCosts", |costs| read_clip_costs(costs, &clips))?
+            .unwrap_or_default(),
+        clips,
+        clip_moves_capsule: reader.get_or("ClipMovesCapsule", default.clip_moves_capsule)?,
+        min_steer_sec: positive(reader, "MinSteerSec", default.min_steer_sec)?,
+        max_speed_change_ratio: fraction(
+            reader,
+            "MaxSpeedChangeRatio",
+            default.max_speed_change_ratio,
+        )?,
+        variants: reader.array("Variants", |reader| {
+            let default = PlaybackVariant::default();
+            Ok(PlaybackVariant {
+                playback_scale: positive(reader, "PlaybackScale", default.playback_scale)?,
+                travel_speed_scale: positive(
+                    reader,
+                    "TravelSpeedScale",
+                    default.travel_speed_scale,
+                )?,
+            })
+        })?,
+        predict_from_intent: reader.get_or("PredictFromIntent", default.predict_from_intent)?,
+        steady_gait_blend: reader.get_or("SteadyGaitBlend", default.steady_gait_blend)?,
+        gait_from_speed: reader.get_or("GaitFromSpeed", default.gait_from_speed)?,
+        gait_flight_also_runs: reader
+            .get_or("GaitFlightAlsoRuns", default.gait_flight_also_runs)?,
+        search_interval_sec: number("SearchIntervalSec", default.search_interval_sec)?,
+        min_cost_improvement: number("MinCostImprovement", default.min_cost_improvement)?,
+        upper_body_pose_jump_half_life_sec: number(
             "UpperBodyPoseJumpHalfLifeSec",
-            &mut out.upper_body_pose_jump_half_life_sec,
-        ),
-        ("VelocityHalfLifeSec", &mut out.velocity_half_life_sec),
-        ("TurnHalfLifeSec", &mut out.turn_half_life_sec),
-        (
+            default.upper_body_pose_jump_half_life_sec,
+        )?,
+        velocity_half_life_sec: number("VelocityHalfLifeSec", default.velocity_half_life_sec)?,
+        turn_half_life_sec: number("TurnHalfLifeSec", default.turn_half_life_sec)?,
+        acceleration_lookahead_sec: number(
             "AccelerationLookaheadSec",
-            &mut out.acceleration_lookahead_sec,
-        ),
-        ("RootFollowHalfLifeSec", &mut out.root_follow_half_life_sec),
-        (
+            default.acceleration_lookahead_sec,
+        )?,
+        root_follow_half_life_sec: number(
+            "RootFollowHalfLifeSec",
+            default.root_follow_half_life_sec,
+        )?,
+        root_yaw_follow_half_life_sec: number(
             "RootYawFollowHalfLifeSec",
-            &mut out.root_yaw_follow_half_life_sec,
-        ),
-        ("MaxRootOffsetM", &mut out.max_root_offset_m),
-        ("MaxRootYawOffsetDeg", &mut out.max_root_yaw_offset_deg),
-        ("TorsoLeadRatio", &mut out.torso_lead_ratio),
-        ("MaxTorsoLeadDeg", &mut out.max_torso_lead_deg),
-        ("RootPullRatio", &mut out.root_pull_ratio),
-        ("IdlePullSpeedMps", &mut out.idle_pull_speed_mps),
-        ("IdleYawPullDegPerSec", &mut out.idle_yaw_pull_deg_per_sec),
-        ("RunSpeedMps", &mut out.run_speed_mps),
-        ("GaitMismatchCost", &mut out.gait_mismatch_cost),
-        ("ActivityMismatchCost", &mut out.activity_mismatch_cost),
-        ("MinRemainingSec", &mut out.min_remaining_sec),
-        ("TurnClipMinDeg", &mut out.turn_clip_min_deg),
-        ("SteadyGaitHoldSec", &mut out.steady_gait_hold_sec),
-        ("SteadyGaitMaxTurnDeg", &mut out.steady_gait_max_turn_deg),
-        (
+            default.root_yaw_follow_half_life_sec,
+        )?,
+        max_root_offset_m: number("MaxRootOffsetM", default.max_root_offset_m)?,
+        max_root_yaw_offset_deg: number("MaxRootYawOffsetDeg", default.max_root_yaw_offset_deg)?,
+        torso_lead_ratio: number("TorsoLeadRatio", default.torso_lead_ratio)?,
+        max_torso_lead_deg: number("MaxTorsoLeadDeg", default.max_torso_lead_deg)?,
+        root_pull_ratio: number("RootPullRatio", default.root_pull_ratio)?,
+        idle_pull_speed_mps: number("IdlePullSpeedMps", default.idle_pull_speed_mps)?,
+        idle_yaw_pull_deg_per_sec: number(
+            "IdleYawPullDegPerSec",
+            default.idle_yaw_pull_deg_per_sec,
+        )?,
+        run_speed_mps: number("RunSpeedMps", default.run_speed_mps)?,
+        gait_mismatch_cost: number("GaitMismatchCost", default.gait_mismatch_cost)?,
+        activity_mismatch_cost: number("ActivityMismatchCost", default.activity_mismatch_cost)?,
+        min_remaining_sec: number("MinRemainingSec", default.min_remaining_sec)?,
+        turn_clip_min_deg: number("TurnClipMinDeg", default.turn_clip_min_deg)?,
+        steady_gait_hold_sec: number("SteadyGaitHoldSec", default.steady_gait_hold_sec)?,
+        steady_gait_max_turn_deg: number("SteadyGaitMaxTurnDeg", default.steady_gait_max_turn_deg)?,
+        steady_gait_max_root_offset_m: number(
             "SteadyGaitMaxRootOffsetM",
-            &mut out.steady_gait_max_root_offset_m,
-        ),
-        ("FootPositionWeight", &mut weights.foot_position),
-        ("FootVelocityWeight", &mut weights.foot_velocity),
-        ("HipsVelocityWeight", &mut weights.hips_velocity),
-        ("TrajectoryPositionWeight", &mut weights.trajectory_position),
-        (
-            "TrajectoryDirectionWeight",
-            &mut weights.trajectory_direction,
-        ),
-        ("PastTrajectoryWeight", &mut weights.past_trajectory),
-        ("StandingSpeedMps", &mut activities.standing_speed_mps),
-        ("ActivityWindowSec", &mut activities.window_sec),
-        ("StartingSpeedRatio", &mut activities.starting_speed_ratio),
-        ("RestingTravelM", &mut out.resting_travel_m),
-        ("FootstepMarginM", &mut out.footstep_margin_m),
-        ("SteerDegPerSec", &mut out.steer_deg_per_sec),
-        ("StandingSteerRatio", &mut out.standing_steer_ratio),
-        ("MissGoalCost", &mut arrival.miss_cost),
-        ("SteerCostPerDeg", &mut arrival.steer_cost_per_deg),
-        ("LeaveArrivingClipCost", &mut arrival.leave_cost),
-        ("MaxGoalTurnErrorDeg", &mut arrival.max_turn_error_deg),
-        ("MinGoalSpeedRatio", &mut arrival.min_speed_ratio),
-        ("MaxGoalSpeedRatio", &mut arrival.max_speed_ratio),
-    ] {
-        read_not_negative(reader, key, value);
-    }
+            default.steady_gait_max_root_offset_m,
+        )?,
+        resting_travel_m: number("RestingTravelM", default.resting_travel_m)?,
+        footstep_margin_m: number("FootstepMarginM", default.footstep_margin_m)?,
+        steer_deg_per_sec: number("SteerDegPerSec", default.steer_deg_per_sec)?,
+        standing_steer_ratio: number("StandingSteerRatio", default.standing_steer_ratio)?,
+        weights: FeatureWeights {
+            foot_position: number("FootPositionWeight", weights.foot_position)?,
+            foot_velocity: number("FootVelocityWeight", weights.foot_velocity)?,
+            hips_velocity: number("HipsVelocityWeight", weights.hips_velocity)?,
+            trajectory_position: number("TrajectoryPositionWeight", weights.trajectory_position)?,
+            trajectory_direction: number(
+                "TrajectoryDirectionWeight",
+                weights.trajectory_direction,
+            )?,
+            past_trajectory: number("PastTrajectoryWeight", weights.past_trajectory)?,
+        },
+        activities: ActivityRules {
+            standing_speed_mps: number("StandingSpeedMps", activities.standing_speed_mps)?,
+            window_sec: number("ActivityWindowSec", activities.window_sec)?,
+            starting_speed_ratio: number("StartingSpeedRatio", activities.starting_speed_ratio)?,
+        },
+        arrival: ArrivalRules {
+            miss_cost: number("MissGoalCost", arrival.miss_cost)?,
+            steer_cost_per_deg: number("SteerCostPerDeg", arrival.steer_cost_per_deg)?,
+            leave_cost: number("LeaveArrivingClipCost", arrival.leave_cost)?,
+            max_turn_error_deg: number("MaxGoalTurnErrorDeg", arrival.max_turn_error_deg)?,
+            min_speed_ratio: number("MinGoalSpeedRatio", arrival.min_speed_ratio)?,
+            max_speed_ratio: number("MaxGoalSpeedRatio", arrival.max_speed_ratio)?,
+        },
+    })
 }
 
-fn read_turn_around(reader: &mut JsonObjectReader, out: &mut TurnAroundDescription) {
-    reader.read("Clips", &mut out.clips);
-    reader.read("RunClips", &mut out.run_clips);
-    reader.read("RunSpeedMps", &mut out.run_speed_mps);
-    reader.read("DurationSec", &mut out.duration_sec);
-    check(
-        reader,
-        "DurationSec",
-        out.duration_sec >= 0.05,
-        "must be >= 0.05",
-    );
-    read_not_negative(reader, "MinSpeedMps", &mut out.min_speed_mps);
-    read_positive(reader, "MinAngleDeg", &mut out.min_angle_deg.0);
-    read_not_negative(reader, "BlendHalfLifeSec", &mut out.blend_half_life_sec);
-    read_positive(reader, "EntryWindowSec", &mut out.entry_window_sec);
-    read_positive(reader, "CancelAngleDeg", &mut out.cancel_angle_deg.0);
-    read_positive(reader, "ContactSpeedMps", &mut out.contact_speed_mps);
-    read_positive(reader, "ContactHeightM", &mut out.contact_height_m);
-    read_positive(reader, "StrideReturnSec", &mut out.stride_return_sec);
+fn read_turn_around(reader: &Reader) -> Result<TurnAroundDescription> {
+    let default = TurnAroundDescription::default();
+    let positive = |key, default| positive(reader, key, default);
+    Ok(TurnAroundDescription {
+        clips: reader.get_or_default("Clips")?,
+        run_clips: reader.get_or_default("RunClips")?,
+        run_speed_mps: reader.get_or("RunSpeedMps", default.run_speed_mps)?,
+        duration_sec: read_checked(
+            reader,
+            "DurationSec",
+            default.duration_sec,
+            |value| value >= 0.05,
+            "must be >= 0.05",
+        )?,
+        min_speed_mps: not_negative(reader, "MinSpeedMps", default.min_speed_mps)?,
+        min_angle_deg: Degrees(positive("MinAngleDeg", default.min_angle_deg.0)?),
+        blend_half_life_sec: not_negative(reader, "BlendHalfLifeSec", default.blend_half_life_sec)?,
+        entry_window_sec: positive("EntryWindowSec", default.entry_window_sec)?,
+        cancel_angle_deg: Degrees(positive("CancelAngleDeg", default.cancel_angle_deg.0)?),
+        contact_speed_mps: positive("ContactSpeedMps", default.contact_speed_mps)?,
+        contact_height_m: positive("ContactHeightM", default.contact_height_m)?,
+        stride_return_sec: positive("StrideReturnSec", default.stride_return_sec)?,
+    })
 }
 
 /// How much of each sample to show at a velocity; they add up to 1. Gradient bands: each sample loses its weight on the

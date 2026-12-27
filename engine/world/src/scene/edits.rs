@@ -10,7 +10,7 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 
@@ -546,63 +546,89 @@ impl SceneEditSet {
     }
 
     pub fn from_json(root: &Json) -> Result<Self> {
-        let root_reader = JsonObjectReader::new(root, "SceneEdits");
-        let list = root_reader
-            .find("Entities")
-            .cloned()
-            .unwrap_or_else(Json::array);
-        root_reader.finish()?;
-        if !list.is_array() {
-            bail!("SceneEdits.Entities: expected an array");
-        }
+        let entities = read_object(root, "SceneEdits", |root| Ok(root.find("Entities")))?;
+        let entities = match entities {
+            None => &[],
+            Some(Json::Array(entities)) => entities.as_slice(),
+            Some(_) => bail!("SceneEdits.Entities: expected an array"),
+        };
         let mut set = Self::default();
-        for (index, item) in list.elements().iter().enumerate() {
+        for (index, item) in entities.iter().enumerate() {
             let path = format!("SceneEdits.Entities[{index}]");
-            let mut edits = EntityEdits::default();
-            let mut uuid = String::new();
-            let mut local_uuid = String::new();
-            let mut removed = Vec::<String>::new();
-            let (mut spawned, mut despawned) = (false, false);
-            let mut reader = JsonObjectReader::new(item, &*path);
-            reader.read_required("Uuid", &mut uuid);
-            reader.read("Spawned", &mut spawned);
-            reader.read("Despawned", &mut despawned);
-            reader.read("ReplacesFileEntry", &mut edits.replaces_file_entry);
-            reader.read("RemovedComponents", &mut removed);
-            reader.read("PrefabLocalUuid", &mut local_uuid);
-            let [header, changed, recorded_at] = ["Header", "ChangedFields", "RecordedAt"]
-                .map(|key| reader.find(key).cloned().unwrap_or_else(Json::object));
-            reader.finish()?;
-            let (Some(uuid), Json::Object(_), Json::Object(changed), Json::Object(recorded_at)) =
-                (parse_link(&uuid), &header, changed, recorded_at)
-            else {
+            let entry = read_object(item, &*path, RecordedEdits::read)?;
+            let Some((uuid, edits)) = entry.into_edits() else {
                 bail!("{path}: not a recorded entity edit");
             };
-            edits.kind = match (spawned, despawned) {
-                (true, true) => bail!("{path}: not a recorded entity edit"),
-                (true, false) => EditKind::Spawned,
-                (false, true) => EditKind::Despawned,
-                (false, false) => EditKind::Changed,
-            };
-            if edits.is_spawned() {
-                edits.spawned_entry = header;
-            } else {
-                edits.name = header.get("Name").as_str().map(str::to_owned);
-            }
-            edits.changed_fields = changed;
-            edits.removed_components = removed.into_iter().collect();
-            edits.recorded_at = recorded_at
-                .into_iter()
-                .map(|(key, count)| (key, count.as_u64().unwrap_or(0)))
-                .collect();
             set.record_count = edits
                 .recorded_at
                 .values()
                 .copied()
                 .fold(set.record_count, u64::max);
-            edits.prefab_local_uuid = parse_link(&local_uuid);
             set.set(uuid, edits);
         }
         Ok(set)
+    }
+}
+
+/// An entity's edits as `SceneEdits::to_json` writes them.
+struct RecordedEdits {
+    uuid: String,
+    spawned: bool,
+    despawned: bool,
+    replaces_file_entry: bool,
+    removed_components: Vec<String>,
+    prefab_local_uuid: String,
+    header: Json,
+    changed_fields: Json,
+    recorded_at: Json,
+}
+
+impl RecordedEdits {
+    fn read(entry: &JsonObjectReader) -> Result<Self> {
+        let object = |key| entry.find(key).cloned().unwrap_or_else(Json::object);
+        Ok(Self {
+            uuid: entry.required("Uuid")?,
+            spawned: entry.get_or_default("Spawned")?,
+            despawned: entry.get_or_default("Despawned")?,
+            replaces_file_entry: entry.get_or_default("ReplacesFileEntry")?,
+            removed_components: entry.get_or_default("RemovedComponents")?,
+            prefab_local_uuid: entry.get_or_default("PrefabLocalUuid")?,
+            header: object("Header"),
+            changed_fields: object("ChangedFields"),
+            recorded_at: object("RecordedAt"),
+        })
+    }
+
+    fn into_edits(self) -> Option<(Uuid, EntityEdits)> {
+        let uuid = parse_link(&self.uuid)?;
+        let (Json::Object(_), Json::Object(changed_fields), Json::Object(recorded_at)) =
+            (&self.header, self.changed_fields, self.recorded_at)
+        else {
+            return None;
+        };
+        let kind = match (self.spawned, self.despawned) {
+            (true, true) => return None,
+            (true, false) => EditKind::Spawned,
+            (false, true) => EditKind::Despawned,
+            (false, false) => EditKind::Changed,
+        };
+        let mut edits = EntityEdits {
+            kind,
+            replaces_file_entry: self.replaces_file_entry,
+            changed_fields,
+            removed_components: self.removed_components.into_iter().collect(),
+            recorded_at: recorded_at
+                .into_iter()
+                .map(|(key, count)| (key, count.as_u64().unwrap_or(0)))
+                .collect(),
+            prefab_local_uuid: parse_link(&self.prefab_local_uuid),
+            ..EntityEdits::default()
+        };
+        if edits.is_spawned() {
+            edits.spawned_entry = self.header;
+        } else {
+            edits.name = self.header.get("Name").as_str().map(str::to_owned);
+        }
+        Some((uuid, edits))
     }
 }

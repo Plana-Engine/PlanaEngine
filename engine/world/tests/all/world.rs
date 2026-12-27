@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use plana_core::error::ErrorCode;
+use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldKind};
 use plana_core::uuid::Uuid;
@@ -351,12 +351,19 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     assert!(patched.id == other && !patched.entity.is_valid());
 }
 
+/// Empty when no rule is broken.
+fn rule_errors(checked: Result<()>) -> String {
+    checked
+        .err()
+        .map_or_else(String::new, |error| error.message)
+}
+
 #[test]
 fn edits_that_leave_a_required_component_missing_are_refused() {
     let mut world = World::new(1);
     let missing = |world: &World, entity, adds: &str, removes: &[&str]| {
         let removes: Vec<_> = removes.iter().map(|name| (*name).to_owned()).collect();
-        world.find_rule_errors(entity, &parse(adds), &removes)
+        rule_errors(world.check_rules_after(entity, &parse(adds), &removes))
     };
     let lens = missing(&world, None, r#"{"Projection": {}, "Exposure": {}}"#, &[]);
     assert!(lens.contains("Projection needs Camera") && lens.contains("Exposure needs Camera"));
@@ -372,11 +379,11 @@ fn edits_that_leave_a_required_component_missing_are_refused() {
         ""
     );
 
-    assert_eq!(world.recheck_rules(), "");
+    assert_eq!(rule_errors(world.recheck_rules()), "");
     let lens = world.spawn("Lens");
     world.insert(lens, Projection::default());
-    assert!(world.recheck_rules().contains("Projection needs Camera"));
-    assert_eq!(world.recheck_rules(), "");
+    assert!(rule_errors(world.recheck_rules()).contains("Projection needs Camera"));
+    assert_eq!(rule_errors(world.recheck_rules()), "");
 }
 
 #[test]
@@ -386,15 +393,15 @@ fn the_rule_check_notices_a_component_that_moved_to_another_entity() {
     world.insert(camera, Transform::default());
     world.insert(camera, Camera::default());
     world.insert(camera, Projection::default());
-    assert_eq!(world.recheck_rules(), "");
+    assert_eq!(rule_errors(world.recheck_rules()), "");
     world.remove::<Projection>(camera);
     world.insert(other, Projection::default());
-    assert!(world.recheck_rules().contains("Projection needs Camera"));
+    assert!(rule_errors(world.recheck_rules()).contains("Projection needs Camera"));
     world.insert(camera, Transform::at(1.0, 0.0, 0.0));
-    assert_eq!(world.recheck_rules(), "");
+    assert_eq!(rule_errors(world.recheck_rules()), "");
     world.remove::<Projection>(other);
     world.insert(camera, Projection::default());
-    assert_eq!(world.recheck_rules(), "");
+    assert_eq!(rule_errors(world.recheck_rules()), "");
 }
 
 #[test]

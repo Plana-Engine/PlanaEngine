@@ -25,7 +25,7 @@ pub struct AnimationClip {
 }
 
 /// How many numbers one key of the channel has; none for a channel that no clip can have.
-fn numbers_per_key(channel: &AnimationChannelRecord) -> Option<u32> {
+pub fn numbers_per_key(channel: &AnimationChannelRecord) -> Option<u32> {
     let own_up_to =
         |most: u32| Some(u32::from(channel.value_arity)).filter(|arity| (1..=most).contains(arity));
     match channel.target_property {

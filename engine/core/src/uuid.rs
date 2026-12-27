@@ -13,9 +13,16 @@ pub struct Uuid {
 }
 
 pub fn hash_string64(text: &str) -> u64 {
-    text.bytes().fold(14_695_981_039_346_656_037, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211)
-    })
+    hash_bytes64(text.as_bytes())
+}
+
+/// The same for the same bytes on every machine, so files may hold it.
+pub fn hash_bytes64(bytes: &[u8]) -> u64 {
+    bytes
+        .iter()
+        .fold(14_695_981_039_346_656_037, |hash, &byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211)
+        })
 }
 
 fn split_mix64(state: u64) -> u64 {

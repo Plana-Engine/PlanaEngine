@@ -1,4 +1,16 @@
 //! Reads the known keys of a JSON object and reports the first wrong or unknown one.
+//!
+//! ```
+//! use plana_core::json::Json;
+//! use plana_core::reader::read_object;
+//!
+//! let file = Json::parse(br#"{"Clip": "walk"}"#)?;
+//! let (clip, weight) = read_object(&file, "blend", |blend| {
+//!     Ok((blend.required::<String>("Clip")?, blend.get_or("Weight", 1.0_f32)?))
+//! })?;
+//! assert_eq!((clip.as_str(), weight), ("walk", 1.0));
+//! # Ok::<(), plana_core::error::Error>(())
+//! ```
 
 use std::cell::RefCell;
 
@@ -8,6 +20,7 @@ use crate::json::Json;
 use crate::math::{Vec2, Vec3, Vec4};
 use crate::names::describe_unknown_name;
 use crate::reflect::NamedEnum;
+use crate::string_id::StringId;
 
 pub struct JsonObjectReader<'a> {
     object: &'a Json,
@@ -56,6 +69,7 @@ from_json! {
     u32, "an integer from 0 to 4294967295", Json::as_u32;
     u64, "a non-negative integer", Json::as_u64;
     String, "a string", |v: &Json| v.as_str().map(str::to_owned);
+    StringId, "a string", |v: &Json| v.as_str().map(StringId::new);
     Vec<String>, "an array of strings", vector;
     Vec<f32>, "an array of finite numbers", vector;
     Vec<i32>, "an array of integers from -2147483648 to 2147483647", vector;
@@ -89,7 +103,101 @@ impl<K: PathKind> FromJson for Vec<AssetPath<K>> {
     }
 }
 
+/// Gives `read` the object, then refuses a key that it did not ask for. `path` names the object in errors.
+pub fn read_object<'a, T>(
+    object: &'a Json,
+    path: impl Into<String>,
+    read: impl FnOnce(&JsonObjectReader<'a>) -> Result<T>,
+) -> Result<T> {
+    JsonObjectReader::new(object, path).read_with(read)
+}
+
+/// The same for a file of others, whose unknown keys are left alone.
+pub fn read_object_allowing_unknown<'a, T>(
+    object: &'a Json,
+    path: impl Into<String>,
+    read: impl FnOnce(&JsonObjectReader<'a>) -> Result<T>,
+) -> Result<T> {
+    JsonObjectReader::allowing_unknown(object, path).read_with(read)
+}
+
 impl<'a> JsonObjectReader<'a> {
+    fn read_with<T>(mut self, read: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        if let Some(error) = self.error.take() {
+            return Err(Error::invalid(error));
+        }
+        let value = read(&self)?;
+        self.finish()?;
+        Ok(value)
+    }
+
+    /// The failure of a key whose value is of the right type and still wrong.
+    pub fn error(&self, key: &str, message: impl std::fmt::Display) -> Error {
+        Error::invalid(format!("{}: {message}", self.child_path(key)))
+    }
+
+    /// `None` when the key is missing.
+    pub fn get<T: FromJson>(&self, key: &str) -> Result<Option<T>> {
+        let value = self.find(key).map(T::from_json).transpose();
+        value.map_err(|error| self.error(key, error))
+    }
+
+    pub fn get_or<T: FromJson>(&self, key: &str, default: T) -> Result<T> {
+        Ok(self.get(key)?.unwrap_or(default))
+    }
+
+    pub fn get_or_default<T: FromJson + Default>(&self, key: &str) -> Result<T> {
+        Ok(self.get(key)?.unwrap_or_default())
+    }
+
+    /// `None` when the key is missing or null.
+    pub fn get_nullable<T: FromJson>(&self, key: &str) -> Result<Option<T>> {
+        if self.find(key).is_some_and(Json::is_null) {
+            return Ok(None);
+        }
+        self.get(key)
+    }
+
+    pub fn required<T: FromJson>(&self, key: &str) -> Result<T> {
+        self.get(key)?.ok_or_else(|| self.error(key, "is required"))
+    }
+
+    /// `None` when the key is missing.
+    pub fn object<T>(
+        &self,
+        key: &str,
+        read: impl FnOnce(&JsonObjectReader<'a>) -> Result<T>,
+    ) -> Result<Option<T>> {
+        match self.find(key) {
+            None => Ok(None),
+            Some(value) if value.is_object() => self
+                .child(value, self.child_path(key))
+                .read_with(read)
+                .map(Some),
+            Some(_) => Err(self.error(key, "must be an object")),
+        }
+    }
+
+    /// What `read` makes of each object in the array; nothing when the key is missing.
+    pub fn array<T>(
+        &self,
+        key: &str,
+        mut read: impl FnMut(&JsonObjectReader<'a>) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        match self.find(key) {
+            None => Ok(Vec::new()),
+            Some(Json::Array(elements)) => elements
+                .iter()
+                .enumerate()
+                .map(|(index, element)| {
+                    self.child(element, self.element_path(key, index))
+                        .read_with(&mut read)
+                })
+                .collect(),
+            Some(_) => Err(self.error(key, "must be an array")),
+        }
+    }
+
     pub fn new(object: &'a Json, path: impl Into<String>) -> Self {
         let path = path.into();
         let error = (!object.is_object()).then(|| {
