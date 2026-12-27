@@ -54,7 +54,7 @@ pub fn build_prefab_from_entities(source: &World, root: EntityId) -> Result<Json
     }
     let entities = source.with_descendants(&[root]);
     let in_instances: BTreeSet<_> = source
-        .comp::<Prefab>()
+        .query::<(EntityId, &Prefab)>()
         .iter()
         .flat_map(|(root, _)| {
             source.prefab_instance_members(root).into_iter().chain(std::iter::once(uuid_of(source, root)))
@@ -160,7 +160,7 @@ pub fn find_instance_of(source: &World, entity: EntityId) -> Option<InstanceInfo
     if root != entity && local_uuid.is_none() {
         return None;
     }
-    let live_instance_count = source.comp::<Prefab>().iter().filter(|(_, other)| other.path == marker.path).count();
+    let live_instance_count = source.query::<&Prefab>().iter().filter(|other| other.path == marker.path).count();
     Some(InstanceInfo { root, prefab: marker.path.clone(), local_uuid, live_instance_count })
 }
 
@@ -403,7 +403,7 @@ fn index_instance(source: &World, files: &dyn Files, root: Uuid, prefab: &Prefab
 
 fn index_live_instances(source: &World, files: &dyn Files) -> InstanceIndex {
     let mut index = InstanceIndex::new();
-    for (root, prefab) in source.comp::<Prefab>().iter() {
+    for (root, prefab) in source.query::<(EntityId, &Prefab)>() {
         index_instance(source, files, uuid_of(source, root), &prefab.path, &mut index);
     }
     index

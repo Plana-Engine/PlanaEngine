@@ -6,8 +6,8 @@ use plana_world::components::{
 };
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
+use plana_world::query::With;
 use plana_world::scene::{load_scene, scene_to_json};
-use plana_world::view::each;
 use plana_world::world::World;
 
 use crate::{Content, Mover, MoverRuntime, message, parse, patch};
@@ -93,8 +93,7 @@ fn a_spawned_prefab_has_it() {
 fn a_component_added_during_a_walk_gets_it() {
     let mut world = World::new(1);
     let other = world.spawn("Other");
-    let mut found = Vec::new();
-    each(world.comp::<Name>(), |entity, _| found.push(entity));
+    let found: Vec<_> = world.query_filtered::<EntityId, With<Name>>().iter().collect();
     found.into_iter().for_each(|entity| world.insert(entity, DepthOfField::default()));
     assert!(has_focus(&world, other));
 }

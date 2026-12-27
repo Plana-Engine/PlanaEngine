@@ -7,8 +7,9 @@ use crate::components::{
     VisibilityMode,
 };
 use crate::entity::EntityId;
-use crate::view::{Comp, CompMut};
+use crate::query::Query;
 use plana_core::error::Result;
+use plana_derive::SystemParam;
 
 #[derive(Clone, Copy, Default)]
 enum Visit {
@@ -18,26 +19,28 @@ enum Visit {
     Done,
 }
 
-struct Sync<'w> {
+#[derive(SystemParam)]
+#[system_param(key = WorldKey)]
+pub(crate) struct TransformSync<'w> {
     entities: &'w Entities,
-    locals: Comp<'w, Transform>,
-    parents: Comp<'w, ChildOf>,
-    sockets: Comp<'w, BoneSocketRuntime>,
-    lags: Comp<'w, FollowLagRuntime>,
-    own_visibility: Comp<'w, Visibility>,
-    globals: CompMut<'w, GlobalTransform>,
-    shown: CompMut<'w, GlobalVisibility>,
-    visits: Vec<Visit>,
+    locals: Query<'w, (EntityId, &'static Transform)>,
+    parents: Query<'w, &'static ChildOf>,
+    sockets: Query<'w, &'static BoneSocketRuntime>,
+    lags: Query<'w, &'static FollowLagRuntime>,
+    own_visibility: Query<'w, &'static Visibility>,
+    globals: Query<'w, &'static mut GlobalTransform>,
+    shown: Query<'w, &'static mut GlobalVisibility>,
+    cache: SrvMut<'w, TransformSyncCache>,
 }
 
-impl Sync<'_> {
+impl TransformSync<'_> {
     /// Places the parent first when this pass has not reached it yet.
     fn resolve(&mut self, entity: EntityId, local: &Transform, depth: u32) {
         let index = entity.index as usize;
-        if !matches!(self.visits[index], Visit::Not) {
+        if !matches!(self.cache.visits[index], Visit::Not) {
             return;
         }
-        self.visits[index] = Visit::Going;
+        self.cache.visits[index] = Visit::Going;
         let own = self.own_visibility.get(entity).map_or(VisibilityMode::Inherited, |own| own.value);
         let mut visible = own != VisibilityMode::Hidden;
         let mut global = GlobalTransform::of_root(local);
@@ -56,7 +59,7 @@ impl Sync<'_> {
         if let Some(stored) = self.shown.get_mut(entity) {
             stored.visible = visible;
         }
-        self.visits[index] = Visit::Done;
+        self.cache.visits[index] = Visit::Done;
     }
 
     /// `None` for an entity that nothing places: without a parent, too deep, or in a circle of parents.
@@ -66,18 +69,22 @@ impl Sync<'_> {
             return None;
         }
         let parent = self.entities.resolve(&link.parent)?;
-        if matches!(self.visits[parent.index as usize], Visit::Going) {
+        if matches!(self.cache.visits[parent.index as usize], Visit::Going) {
             return None;
         }
-        let local = self.locals.get(parent)?;
+        let (_, local) = self.locals.find(parent)?;
         self.resolve(parent, local, depth + 1);
         Some((self.globals.get(parent)?.clone(), self.shown.get(parent)?.visible))
     }
 }
 
-/// How often each input had changed at the last sync; the same numbers mean that nothing has moved.
 #[derive(Default)]
-pub struct TransformSyncCache(Option<[u64; 5]>);
+pub struct TransformSyncCache {
+    /// How often each input had changed at the last sync; the same numbers mean that nothing has moved.
+    revisions: Option<[u64; 5]>,
+    /// Of the pass that runs now, by the entity's index.
+    visits: Vec<Visit>,
+}
 impl Service for TransformSyncCache {
     const SERVICE_NAME: &'static str = "TransformSyncCache";
     type Key = WorldKey;
@@ -86,46 +93,38 @@ impl Service for TransformSyncCache {
         Ok(())
     }
     fn restore(&mut self, (): &()) -> Result<()> {
-        self.0 = None;
+        self.revisions = None;
         Ok(())
     }
 }
 
-pub(crate) type TransformAccess<'w> = (
-    &'w Entities,
-    Comp<'w, Transform>,
-    Comp<'w, ChildOf>,
-    Comp<'w, BoneSocketRuntime>,
-    Comp<'w, FollowLagRuntime>,
-    Comp<'w, Visibility>,
-    CompMut<'w, GlobalTransform>,
-    CompMut<'w, GlobalVisibility>,
-    SrvMut<'w, TransformSyncCache>,
-);
-
-pub(crate) fn sync_transforms(access: TransformAccess) {
-    let (entities, locals, parents, sockets, lags, own_visibility, globals, shown, mut cache) = access;
-    let revisions =
-        [locals.revision(), parents.revision(), sockets.revision(), lags.revision(), own_visibility.revision()];
-    if cache.0.replace(revisions) == Some(revisions) {
+pub(crate) fn sync_transforms(mut sync: TransformSync) {
+    let revisions = [
+        sync.locals.revision(),
+        sync.parents.revision(),
+        sync.sockets.revision(),
+        sync.lags.revision(),
+        sync.own_visibility.revision(),
+    ];
+    if sync.cache.revisions.replace(revisions) == Some(revisions) {
         return;
     }
-    let visits = vec![Visit::Not; entities.slot_count()];
-    let mut sync = Sync { entities, locals, parents, sockets, lags, own_visibility, globals, shown, visits };
-    for (entity, local) in locals.iter() {
+    sync.cache.visits.clear();
+    sync.cache.visits.resize(sync.entities.slot_count(), Visit::Not);
+    for (entity, local) in sync.locals.clone() {
         sync.resolve(entity, local, 0);
     }
 }
 
-pub(crate) fn sync_animated_transforms(access: TransformAccess) {
-    if !access.3.is_empty() {
-        sync_transforms(access);
+pub(crate) fn sync_animated_transforms(sync: TransformSync) {
+    if !sync.sockets.is_empty() {
+        sync_transforms(sync);
     }
 }
 
 impl World {
     pub fn sync_transforms(&mut self) {
-        sync_transforms(self.split_with::<_, TransformAccess>(&WORLD_WRITE));
+        sync_transforms(self.split_with::<_, TransformSync>(&WORLD_WRITE));
     }
 
     pub(super) fn forget_synced_transforms(&mut self) {

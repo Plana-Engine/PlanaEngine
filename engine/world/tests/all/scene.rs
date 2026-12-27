@@ -31,13 +31,13 @@ fn malformed_scenes_are_refused_and_leave_the_world_as_it_was() {
         (r#"{"SchemaVersion": 5, "Entities": [3]}"#, "scene.Entities[0] must be an object"),
     ];
     let entities = [
-        (r#"[{"Uuid": "not-a-uuid"}]"#, "scene.Entities[0].uuid: 'not-a-uuid' is not a valid uuid"),
-        (r#"[{"Name": 7}]"#, "scene.Entities[0].name: must be a string"),
-        (r#"[{"Name": "Lamp", "Componets": {}}]"#, "componets"),
+        (r#"[{"Uuid": "not-a-uuid"}]"#, "scene.Entities[0].Uuid: 'not-a-uuid' is not a valid uuid"),
+        (r#"[{"Name": 7}]"#, "scene.Entities[0].Name: must be a string"),
+        (r#"[{"Name": "Lamp", "Componets": {}}]"#, "Componets"),
         (r#"[{"Tag": "Player"}]"#, "migrate_scenes.py"),
         ("[{}]", "has no uuid"),
         (r#"[{"Name": "Twin"}, {"Name": "Twin"}]"#, "has no uuid"),
-        (r#"[{"Components": []}]"#, "scene.Entities[0].components: must be a JSON object"),
+        (r#"[{"Components": []}]"#, "scene.Entities[0].Components: must be a JSON object"),
     ];
     let whole = cases.iter().map(|(text, expected)| (parse(text), *expected));
     for (file, expected) in whole.chain(entities.iter().map(|(text, expected)| (scene_of(text), *expected))) {

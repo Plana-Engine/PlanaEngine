@@ -40,7 +40,7 @@ fn only_a_real_change_advances_the_transform_revision() {
     let mut world = World::new(1);
     let entity = world.spawn("Box");
     world.insert(entity, Transform::default());
-    let revision = |world: &World| world.comp::<Transform>().revision();
+    let revision = |world: &World| world.query::<&Transform>().revision();
     let before = revision(&world);
     world.get_mut::<Transform>(entity).unwrap().set(Transform::default());
     world.insert(entity, Transform::default());
@@ -65,16 +65,16 @@ fn a_refused_batch_changes_nothing() {
 
     world.insert(entity, Transform::default());
     world.sync_transforms();
-    let before = world.comp::<Transform>().revision();
+    let before = world.query::<&Transform>().revision();
     assert!(patch(&mut world, entity, invalid).is_err());
     assert!(patch(&mut world, entity, r#"{"Transform": {"Position": [2.0, 0.0, 0.0]}, "Unknown": {}}"#).is_err());
-    assert_eq!(world.comp::<Transform>().revision(), before);
+    assert_eq!(world.query::<&Transform>().revision(), before);
     assert_eq!(world.expect::<Transform>(entity).position.x, 0.0);
     assert!(!world.has::<Visibility>(entity));
 
     let valid = r#"{"Transform": {"Position": [2.0, 0.0, 0.0]}, "Visibility": {"Value": "Hidden"}}"#;
     patch(&mut world, entity, valid).unwrap();
-    assert_eq!(world.comp::<Transform>().revision(), before + 1);
+    assert_eq!(world.query::<&Transform>().revision(), before + 1);
     world.sync_transforms();
     assert_eq!(world.expect::<GlobalTransform>(entity).position.x, 2.0);
     assert!(!world.is_shown(entity));

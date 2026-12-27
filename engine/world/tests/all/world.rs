@@ -6,8 +6,8 @@ use plana_core::reflect::{FieldFilter, FieldKind};
 use plana_core::uuid::Uuid;
 use plana_world::components::{Camera, ChildOf, DepthOfField, GlobalTransform, Name, Projection, Tag, Transform};
 use plana_world::entity::EntityId;
+use plana_world::query::{Query, With, Without};
 use plana_world::scene::{load_scene, scene_to_json};
-use plana_world::view::{Comp, CompMut, each, find};
 use plana_world::world::World;
 use plana_world::{Component, Reflect};
 
@@ -30,7 +30,7 @@ fn tag(text: &str) -> Tag {
     Tag { tag: text.to_owned() }
 }
 fn with_tag(world: &World) -> Vec<EntityId> {
-    world.comp::<Tag>().iter().map(|(entity, _)| entity).collect()
+    world.query_filtered::<EntityId, With<Tag>>().iter().collect()
 }
 
 #[test]
@@ -91,20 +91,26 @@ fn each_keeps_entity_order_when_the_smallest_pool_is_in_the_middle() {
     [first, second, no_name].into_iter().chain(more).for_each(|entity| world.insert(entity, Camera::default()));
 
     let mut seen = Vec::new();
-    let (names, mut labels, cameras) = world.split::<(Comp<Name>, CompMut<Label>, Comp<Camera>)>();
-    each((names, &mut labels, cameras), |entity, (name, label, _)| {
+    let mut labels = world.split::<Query<(EntityId, &Name, &mut Label), With<Camera>>>();
+    for (entity, name, label) in &mut labels {
         label.text.clone_from(&name.name);
         seen.push(entity);
-    });
+    }
     assert_eq!(seen, [first, second]);
     assert_eq!(world.expect::<Label>(no_camera).text, "");
+    let labels = world.query::<(EntityId, &Camera, &Name, &Label)>();
     seen.clear();
-    each((world.comp::<Camera>(), world.comp::<Name>(), world.comp::<Label>()), |entity, (_, name, label)| {
+    for (entity, _, name, label) in &labels {
         assert_eq!(label.text, name.name);
         seen.push(entity);
-    });
+    }
     assert_eq!(seen, [first, second]);
-    each((world.comp::<Name>(), world.comp::<Mover>()), |_, _| panic!("no Mover is registered"));
+    let unlabelled: Vec<_> = world.query_filtered::<EntityId, (With<Name>, Without<Label>)>().iter().collect();
+    assert_eq!(unlabelled, more);
+    let names = world.query::<(&Camera, Option<&Name>)>();
+    assert_eq!((names.iter().count(), names.iter().filter(|(_, name)| name.is_none()).count()), (5, 1));
+    assert!(labels.contains(first) && labels.get(no_camera).is_none());
+    assert!(world.query::<(&Name, &Mover)>().is_empty(), "no Mover is registered");
 }
 
 #[test]
@@ -117,10 +123,13 @@ fn find_returns_the_first_match() {
             entity
         })
         .collect();
-    let tagged_as = |wanted: &str| find(world.comp::<Tag>(), |_, tag| tag.tag == wanted);
+    let tagged_as = |wanted: &str| {
+        let mut tags = world.query::<(EntityId, &Tag)>().into_iter();
+        tags.find(|(_, tag)| tag.tag == wanted).map(|(entity, _)| entity)
+    };
     assert_eq!(tagged_as("Odd"), Some(tagged[1]));
     assert_eq!(tagged_as("None"), None);
-    assert_eq!(find(world.comp::<Transform>(), |_, _| true), None);
+    assert!(world.query::<&Transform>().first().is_none());
     world.get_mut::<Tag>(tagged[1]).unwrap().tag = "Changed".to_owned();
     assert_eq!(world.expect::<Tag>(tagged[1]).tag, "Changed");
 }
@@ -164,7 +173,7 @@ fn pools_are_found_by_type_in_each_world() {
     target.insert(entity, QuestMarker { quest_stage: 7, ..QuestMarker::default() });
     assert_eq!(target.expect::<QuestMarker>(entity).quest_stage, 7);
     assert!(target.pool_by_name("QuestMarker").unwrap().contains(entity));
-    assert!(source.comp::<QuestMarker>().is_empty());
+    assert!(source.query::<&QuestMarker>().is_empty());
 }
 
 #[test]

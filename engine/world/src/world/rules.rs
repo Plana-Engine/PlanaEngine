@@ -126,7 +126,8 @@ impl World {
         let mut level: HashSet<Uuid> = self.entities.uuid(entity).into_iter().collect();
         let mut height = 0;
         while height <= MAX_PARENT_DEPTH && !level.is_empty() {
-            let children = self.comp::<ChildOf>().iter().filter(|(_, link)| level.contains(&link.parent.id));
+            let children =
+                self.query::<(EntityId, &ChildOf)>().into_iter().filter(|(_, link)| level.contains(&link.parent.id));
             level = children.filter_map(|(child, _)| self.entities.uuid(child)).collect();
             height += u32::from(!level.is_empty());
         }

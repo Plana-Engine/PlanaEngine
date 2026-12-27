@@ -181,7 +181,9 @@ fn spawn_entries(world: &mut World, entries: &[SceneEntry], after: &InstanceEdit
 }
 
 fn check_hierarchy(world: &World) -> Result<()> {
-    for (entity, child_of) in world.comp::<ChildOf>().iter().filter(|(_, child_of)| child_of.parent.is_set()) {
+    for (entity, child_of) in
+        world.query::<(EntityId, &ChildOf)>().into_iter().filter(|(_, child_of)| child_of.parent.is_set())
+    {
         let uuid = world.entities().uuid(entity).unwrap_or_default();
         if let Some(root_only) = world.find_root_only(entity) {
             bail!("entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent");
@@ -194,7 +196,7 @@ fn check_hierarchy(world: &World) -> Result<()> {
 }
 
 fn warn_about_missing_parents(world: &World) {
-    for (entity, child_of) in world.comp::<ChildOf>().iter() {
+    for (entity, child_of) in world.query::<(EntityId, &ChildOf)>() {
         let parent = child_of.parent.id;
         if parent.is_valid() && world.entities().find_by_uuid(parent).is_none() {
             warn!(
@@ -251,7 +253,7 @@ pub fn load_scene_file(world: &mut World, files: &dyn Files, path: &str) -> Resu
 }
 
 fn instance_members(world: &World) -> BTreeSet<Uuid> {
-    world.comp::<Prefab>().iter().flat_map(|(root, _)| world.prefab_instance_members(root)).collect()
+    world.query::<(EntityId, &Prefab)>().into_iter().flat_map(|(root, _)| world.prefab_instance_members(root)).collect()
 }
 
 /// What an instance's prefab says about its root.

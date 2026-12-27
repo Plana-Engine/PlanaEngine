@@ -3,9 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+use crate::pool::Open;
 use crate::system::{ScopeOrder, Stage, System, SystemStage, WhilePaused};
 use crate::time::FixedTime;
 use crate::world::World;
+use crate::world::params::SystemFn;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::random::RandomStream;
@@ -78,51 +80,52 @@ impl<S: Stage> Default for Scheduler<S> {
     }
 }
 
-fn excludes(first: Option<&(String, String)>, second: Option<&(String, String)>) -> bool {
-    matches!((first, second), (Some((switch, case)), Some((other, other_case))) if switch == other && case != other_case)
+fn excludes<S>(first: &System<S>, second: &System<S>) -> bool {
+    matches!((first.only_in, second.only_in), (Some((state, case)), Some((other, other_case))) if state == other && case != other_case)
 }
 
 impl<S: Stage> Scheduler<S> {
-    pub fn add(&mut self, system: System<S>) -> Result<()> {
-        let name = &system.name;
-        if name.is_empty() {
-            bail!("system name must not be empty");
-        }
-        if !system.stage.rules().on_fixed_tick && system.in_pause != WhilePaused::Stops {
-            bail!(
-                "system '{name}' sets in_pause, but it is in the per-frame stage {}, which runs in every pause: leave \
-                 in_pause out",
-                system.stage.name()
-            );
-        }
-        if self.has(name) {
-            return refused(format!("system '{name}' is already registered"));
-        }
-        if !system.access.clashes.is_empty() {
-            bail!(
-                "system '{name}' has two parameters for {}, one of them to write: keep the one that writes",
-                system.access.clashes.join(", ")
-            );
-        }
-        self.entries.push(Entry { system, is_sync_point: false, enabled: true, timing: Timing::default() });
-        self.schedule = None;
-        Ok(())
+    /// Adds a function whose parameters say what it reads and writes, or one that takes `&mut World` and declares
+    /// nothing. What is wrong with it shows in `build`.
+    pub fn add<Params>(&mut self, stage: S, run: impl SystemFn<Open, Params>) -> &mut System<S> {
+        self.add_entry(System::new(stage, run), false)
     }
 
-    /// Adds them in this order and stops at the first one it refuses.
-    pub fn add_all(&mut self, systems: impl IntoIterator<Item = System<S>>) -> Result<()> {
-        systems.into_iter().try_for_each(|system| self.add(system))
+    /// For a system that writes engine state of the module that holds the key.
+    pub fn add_with<K, Params>(&mut self, _key: &K, stage: S, run: impl SystemFn<K, Params>) -> &mut System<S> {
+        self.add_entry(System::new(stage, run), false)
     }
 
     /// The commands apply here, not only at the end of the stage.
-    pub fn add_sync_point(&mut self, name: &str, stage: S) -> Result<()> {
-        if !stage.rules().changes_structure {
-            bail!("sync point '{name}' is in the stage {}, which does not change structure (StageRules)", stage.name());
+    pub fn add_sync_point(&mut self, name: &str, stage: S) -> &mut System<S> {
+        let system = self.add_entry(System::new::<Open, _, _>(stage, World::apply_commands), true).named(name);
+        if stage.rules().on_fixed_tick {
+            system.in_pause(WhilePaused::RunsInAnyPause);
         }
-        let in_pause = if stage.rules().on_fixed_tick { WhilePaused::RunsInAnyPause } else { WhilePaused::Stops };
-        self.add(System::exclusive(name, stage, World::apply_commands).in_pause(in_pause))?;
-        if let Some(added) = self.entries.last_mut() {
-            added.is_sync_point = true;
+        system
+    }
+
+    fn add_entry(&mut self, system: System<S>, is_sync_point: bool) -> &mut System<S> {
+        self.schedule = None;
+        self.entries.push(Entry { system, is_sync_point, enabled: true, timing: Timing::default() });
+        let last = self.entries.len() - 1;
+        &mut self.entries[last].system
+    }
+
+    fn check_systems(&self) -> Result<()> {
+        let mut names = BTreeSet::new();
+        for Entry { system, is_sync_point, .. } in &self.entries {
+            system.check()?;
+            let (name, stage) = (&system.name, system.stage);
+            if *is_sync_point && !stage.rules().changes_structure {
+                bail!(
+                    "sync point '{name}' is in the stage {}, which does not change structure (StageRules)",
+                    stage.name()
+                );
+            }
+            if !names.insert(name) {
+                return refused(format!("two systems are named '{name}': tell them apart with .named(...)"));
+            }
         }
         Ok(())
     }
@@ -208,6 +211,7 @@ impl<S: Stage> Scheduler<S> {
     }
 
     fn find_order(&self) -> Result<Schedule> {
+        self.check_systems()?;
         let mut edges = Vec::new();
         self.add_declared_edges(&mut edges)?;
         self.add_message_edges(&mut edges)?;
@@ -231,7 +235,7 @@ impl<S: Stage> Scheduler<S> {
         for (index, system) in self.systems() {
             let after = system.after.iter().map(|name| (name, true));
             for (name, runs_after) in after.chain(system.before.iter().map(|name| (name, false))) {
-                let relation = if runs_after { "After" } else { "Before" };
+                let relation = if runs_after { "after" } else { "before" };
                 let Some(other) = self.index_of(name) else {
                     bail!("system '{}' runs {relation} unknown system '{name}'", system.name);
                 };
@@ -339,7 +343,7 @@ impl<S: Stage> Scheduler<S> {
                     .any(|name| other.access.reads.contains(name) || other.access.writes.contains(name));
                 if other_index == index
                     || other.stage != scoped.stage
-                    || excludes(scoped.only_in.as_ref(), other.only_in.as_ref())
+                    || excludes(scoped, other)
                     || written_by_both.is_empty()
                     || names_the_scope
                 {
@@ -419,7 +423,7 @@ impl<S: Stage> Scheduler<S> {
         }
         format!(
             "ordering cycle in stage {}: {cycle}. A system runs after the writers of what it reads; to read the value \
-             of the last tick instead, add Before with the writer's name",
+             of the last tick instead, add .before(...) with the writer",
             self.system(current).stage.name()
         )
     }
@@ -448,7 +452,7 @@ impl<S: Stage> Scheduler<S> {
             for (place, &first) in stage.iter().enumerate() {
                 for &second in &stage[place + 1..] {
                     let (one, two) = (self.system(first), self.system(second));
-                    if runs_before[first][second] || excludes(one.only_in.as_ref(), two.only_in.as_ref()) {
+                    if runs_before[first][second] || excludes(one, two) {
                         continue;
                     }
                     let pair = UnorderedPair {
@@ -478,7 +482,7 @@ impl<S: Stage> Scheduler<S> {
                 format!("both write {}", pair.written_by_both.join(", "))
             };
             format!(
-                "systems '{}' and '{}' ({}) have no order, but {conflict}: add After or Before to one of them",
+                "systems '{}' and '{}' ({}) have no order, but {conflict}: add .after(...) or .before(...) to one of them",
                 first.name,
                 self.system(pair.second).name,
                 first.stage.name()
@@ -511,11 +515,9 @@ impl<S: Stage> Scheduler<S> {
                 WhilePaused::RunsInAnyPause => false,
             }
         };
-        let on_host = world.entities().is_host();
         for &index in order {
             let Entry { system, enabled, timing, .. } = &mut self.entries[index];
-            let elsewhere = system.runs_on == crate::system::RunsOn::HostOnly && !on_host;
-            if !*enabled || elsewhere || stops(system.in_pause) {
+            if !*enabled || stops(system.in_pause) {
                 continue;
             }
             let started = Instant::now();
@@ -598,7 +600,6 @@ impl<S: Stage> Scheduler<S> {
                     "Writes": &system.access.writes[..],
                     "Sends": &system.access.sends[..],
                     "Takes": &system.access.takes[..],
-                    "RunsOn": system.runs_on.name(),
                     "RunCount": timing.run_count,
                 };
                 if stage.rules().on_fixed_tick {

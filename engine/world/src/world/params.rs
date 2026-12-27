@@ -12,21 +12,21 @@ use super::table::Loans;
 use super::{Entities, World};
 use crate::components::Replicated;
 use crate::entity::EntityId;
-use crate::pool::{AnyPool, Component, GameReadable, OpenedBy, Pool};
+use crate::pool::{AnyPool, OpenedBy};
+use crate::query::Query;
 use crate::system::Access;
 use crate::time::FixedTime;
-use crate::view::{Comp, CompMut};
 use plana_core::random::RandomStream;
 use plana_core::uuid::Uuid;
 
 /// The world while its parts are lent out.
 pub struct WorldParts<'w> {
-    pub(super) entities: &'w Entities,
-    pub(super) scene_name: &'w str,
-    pub(super) commands: &'w RefCell<CommandQueue>,
-    pub(super) pools: Loans<'w, dyn AnyPool>,
-    pub(super) resources: Loans<'w, dyn AnyResource>,
-    pub(super) events: Loans<'w, dyn AnyQueue>,
+    pub(crate) entities: &'w Entities,
+    pub(crate) scene_name: &'w str,
+    pub(crate) commands: &'w RefCell<CommandQueue>,
+    pub(crate) pools: Loans<'w, dyn AnyPool>,
+    pub(crate) resources: Loans<'w, dyn AnyResource>,
+    pub(crate) events: Loans<'w, dyn AnyQueue>,
 }
 
 /// A parameter of a system of the module that holds a `K`.
@@ -38,29 +38,6 @@ pub trait SystemParam<K> {
     type Item<'w>;
     fn declare(access: &mut Access);
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Item<'w>;
-}
-
-impl<K, T: Component + GameReadable> SystemParam<K> for Comp<'_, T> {
-    type Item<'w> = Comp<'w, T>;
-    fn declare(access: &mut Access) {
-        access.read(T::NAME);
-    }
-    fn take<'w>(parts: &mut WorldParts<'w>) -> Comp<'w, T> {
-        let pool = parts.pools.read(TypeId::of::<T>(), T::NAME);
-        Comp::new(pool.and_then(|pool| (pool as &dyn Any).downcast_ref()), &parts.entities.visited)
-    }
-}
-
-impl<K, T: Component<Key: OpenedBy<K>> + GameReadable> SystemParam<K> for CompMut<'_, T> {
-    type Item<'w> = CompMut<'w, T>;
-    fn declare(access: &mut Access) {
-        access.write(T::NAME);
-    }
-    fn take<'w>(parts: &mut WorldParts<'w>) -> CompMut<'w, T> {
-        let pool = parts.pools.write(TypeId::of::<T>(), T::NAME);
-        let pool = pool.and_then(|pool| (pool as &'w mut dyn Any).downcast_mut::<Pool<T>>());
-        CompMut::new(pool, &parts.entities.visited)
-    }
 }
 
 impl<K> SystemParam<K> for &Entities {
@@ -226,7 +203,7 @@ impl<K, W: 'static> SystemParam<K> for Commands<'_, W> {
 /// Which entities another machine moves; here they only follow. It changes only between ticks, so it needs no order.
 pub struct Steering<'w> {
     local_peer: u32,
-    shared: Comp<'w, Replicated>,
+    shared: Query<'w, &'static Replicated>,
 }
 impl Steering<'_> {
     pub fn is_elsewhere(&self, entity: EntityId) -> bool {
@@ -237,7 +214,7 @@ impl<K> SystemParam<K> for Steering<'_> {
     type Item<'w> = Steering<'w>;
     fn declare(_: &mut Access) {}
     fn take<'w>(parts: &mut WorldParts<'w>) -> Steering<'w> {
-        let shared = <Comp<Replicated> as SystemParam<K>>::take(parts);
+        let shared = <Query<&'static Replicated> as SystemParam<K>>::take(parts);
         Steering { local_peer: parts.entities.local_peer, shared }
     }
 }
@@ -305,8 +282,16 @@ param_tuple!(A B C D E F G H);
 param_tuple!(A B C D E F G H I);
 param_tuple!(A B C D E F G H I J);
 
-/// A function whose parameters are all `SystemParam`s.
+/// A function whose parameters are all `SystemParam`s, or that takes the whole world.
 pub trait SystemFn<K, Params>: 'static {
     fn declare(access: &mut Access);
     fn run(&self, world: &mut World);
+}
+
+pub enum WholeWorld {}
+impl<K, Run: Fn(&mut World) + 'static> SystemFn<K, WholeWorld> for Run {
+    fn declare(_: &mut Access) {}
+    fn run(&self, world: &mut World) {
+        self(world);
+    }
 }

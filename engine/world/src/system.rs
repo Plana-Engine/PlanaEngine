@@ -1,10 +1,13 @@
 //! Systems: functions that run in a stage of each tick or frame, with the access that their parameters declare.
 
+use std::any::type_name;
+
 use crate::NamedEnum;
-use crate::pool::{Component, Open};
+use crate::pool::Component;
 use crate::world::World;
 use crate::world::params::SystemFn;
-use plana_core::reflect;
+use plana_core::error::Result;
+use plana_core::{bail, reflect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StageRules {
@@ -125,102 +128,138 @@ pub enum WhilePaused {
     RunsInAnyPause,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-pub enum RunsOn {
-    #[default]
-    EveryMachine,
-    /// Decides what happens to everyone, such as spawning a wave. The others see what it changed in replicated
-    /// entities. A system that moves entities or draws them runs on every machine and leaves alone what another
-    /// machine steers.
-    HostOnly,
-}
-
 pub(crate) type Run = Box<dyn Fn(&mut World)>;
 
+/// What `Scheduler::add` gives, to say more about the system it added.
+///
 /// Within its stage a system runs after the systems that write what it reads. `after` and `before` order what the
 /// access cannot: both write the same data, each reads what the other writes, or the value of the last tick is wanted.
 pub struct System<S = SystemStage> {
-    pub name: String,
-    pub stage: S,
-    pub after: Vec<String>,
-    pub before: Vec<String>,
+    pub(crate) name: String,
+    pub(crate) stage: S,
+    pub(crate) after: Vec<String>,
+    pub(crate) before: Vec<String>,
     pub access: Access,
-    /// It writes only entities with one of these components.
-    pub writes_only_with: Vec<&'static str>,
-    pub scope_order: ScopeOrder,
-    /// Systems with different cases of one switch never run in the same tick, so they need no order between them.
-    pub only_in: Option<(String, String)>,
-    pub in_pause: WhilePaused,
-    pub runs_on: RunsOn,
+    pub(crate) writes_only_with: Vec<&'static str>,
+    pub(crate) scope_order: ScopeOrder,
+    pub(crate) only_in: Option<(&'static str, &'static str)>,
+    pub(crate) in_pause: WhilePaused,
     pub(crate) run: Run,
 }
 
+/// "horror.use_doors" for `plana_horror::doors::use_doors`, the name of a system that is a function.
+fn name_of_function(path: &str) -> String {
+    let path = path.split('<').next().unwrap_or(path);
+    let crate_name = path.split("::").next().unwrap_or(path);
+    let function = path.rsplit("::").next().unwrap_or(path);
+    format!("{}.{function}", crate_name.strip_prefix("plana_").unwrap_or(crate_name))
+}
+
+/// A system named in `after` and `before`: its function, or its name.
+pub trait SystemRef<Kind> {
+    fn system_name(self) -> String;
+}
+pub enum ByName {}
+impl SystemRef<ByName> for &str {
+    fn system_name(self) -> String {
+        self.to_owned()
+    }
+}
+macro_rules! function_ref {
+    ($($param:ident)*) => {
+        impl<Run: Fn($($param),*), $($param),*> SystemRef<fn($($param),*)> for Run {
+            fn system_name(self) -> String {
+                name_of_function(type_name::<Run>())
+            }
+        }
+    };
+}
+function_ref!(A);
+function_ref!(A B);
+function_ref!(A B C);
+function_ref!(A B C D);
+function_ref!(A B C D E);
+function_ref!(A B C D E F);
+function_ref!(A B C D E F G);
+function_ref!(A B C D E F G H);
+function_ref!(A B C D E F G H I);
+function_ref!(A B C D E F G H I J);
+
 impl<S: Stage> System<S> {
-    pub fn new<Params>(name: impl Into<String>, stage: S, run: impl SystemFn<Open, Params>) -> Self {
-        Self::declared_by(name, stage, run)
-    }
-
-    /// For a system that writes engine state of the module that holds the key.
-    pub fn with_key<K, Params>(name: impl Into<String>, stage: S, _key: &K, run: impl SystemFn<K, Params>) -> Self {
-        Self::declared_by(name, stage, run)
-    }
-
-    fn declared_by<K, Params, F: SystemFn<K, Params>>(name: impl Into<String>, stage: S, run: F) -> Self {
+    pub(crate) fn new<K, Params, F: SystemFn<K, Params>>(stage: S, run: F) -> Self {
         let mut access = Access::default();
         F::declare(&mut access);
         // What a system writes it also reads, and one name is enough.
         access.reads.retain(|name| !access.writes.contains(name));
-        Self { access, ..Self::exclusive(name, stage, move |world| run.run(world)) }
-    }
-
-    /// Gets the whole world and declares nothing, so it takes no part in the order by access.
-    pub fn exclusive(name: impl Into<String>, stage: S, run: impl Fn(&mut World) + 'static) -> Self {
         Self {
-            name: name.into(),
+            name: name_of_function(type_name::<F>()),
             stage,
             after: Vec::new(),
             before: Vec::new(),
-            access: Access::default(),
+            access,
             writes_only_with: Vec::new(),
             scope_order: ScopeOrder::default(),
             only_in: None,
             in_pause: WhilePaused::default(),
-            runs_on: RunsOn::default(),
-            run: Box::new(run),
+            run: Box::new(move |world| run.run(world)),
         }
     }
 
-    #[must_use]
-    pub fn after(mut self, name: impl Into<String>) -> Self {
-        self.after.push(name.into());
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn stage(&self) -> S {
+        self.stage
+    }
+
+    /// For a closure, or a function that is added more than once. Other systems then name it by this text.
+    pub fn named(&mut self, name: impl Into<String>) -> &mut Self {
+        self.name = name.into();
         self
     }
-    #[must_use]
-    pub fn before(mut self, name: impl Into<String>) -> Self {
-        self.before.push(name.into());
+    pub fn after<Kind>(&mut self, system: impl SystemRef<Kind>) -> &mut Self {
+        self.after.push(system.system_name());
+        self
+    }
+    pub fn before<Kind>(&mut self, system: impl SystemRef<Kind>) -> &mut Self {
+        self.before.push(system.system_name());
         self
     }
     /// It writes only entities that have a `T`: the camera rig moves cameras, nothing else. A system that writes the
     /// same data and names no `T` means other entities, so it needs no `after` or `before`.
-    #[must_use]
-    pub fn writes_only_with<T: Component>(mut self, order: ScopeOrder) -> Self {
+    pub fn writes_only_with<T: Component>(&mut self, order: ScopeOrder) -> &mut Self {
         self.writes_only_with.push(T::NAME);
         self.scope_order = order;
         self
     }
-    #[must_use]
-    pub fn only_in(mut self, switch: impl Into<String>, case: impl Into<String>) -> Self {
-        self.only_in = Some((switch.into(), case.into()));
+    /// Systems in different cases of one state never run in the same tick, so they need no order between them.
+    pub fn only_in<State: reflect::NamedEnum>(&mut self, state: State) -> &mut Self {
+        self.only_in = Some((type_name::<State>(), state.name()));
         self
     }
-    #[must_use]
-    pub fn in_pause(mut self, in_pause: WhilePaused) -> Self {
+    pub fn in_pause(&mut self, in_pause: WhilePaused) -> &mut Self {
         self.in_pause = in_pause;
         self
     }
-    #[must_use]
-    pub fn on_host_only(mut self) -> Self {
-        self.runs_on = RunsOn::HostOnly;
-        self
+
+    pub(crate) fn check(&self) -> Result<()> {
+        let name = &self.name;
+        if name.is_empty() || name.ends_with("{{closure}}") {
+            bail!("a system of the stage {} is a closure without a name: add .named(...)", self.stage.name());
+        }
+        if !self.stage.rules().on_fixed_tick && self.in_pause != WhilePaused::Stops {
+            bail!(
+                "system '{name}' sets in_pause, but it is in the per-frame stage {}, which runs in every pause: leave \
+                 in_pause out",
+                self.stage.name()
+            );
+        }
+        if !self.access.clashes.is_empty() {
+            bail!(
+                "system '{name}' has two parameters for {}, one of them to write: keep the one that writes",
+                self.access.clashes.join(", ")
+            );
+        }
+        Ok(())
     }
 }

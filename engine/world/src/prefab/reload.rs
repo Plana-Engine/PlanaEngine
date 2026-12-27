@@ -48,7 +48,8 @@ impl World {
             let Some(old) = self.prefabs.templates.insert(new.path.as_str().to_owned(), new.clone()) else {
                 continue;
             };
-            let instances = self.comp::<Prefab>().iter().filter(|(_, marker)| marker.path == new.path);
+            let instances =
+                self.query::<(EntityId, &Prefab)>().into_iter().filter(|(_, marker)| marker.path == new.path);
             let roots: Vec<_> = instances.filter_map(|(root, _)| self.entities().uuid(root)).collect();
             for root in roots {
                 let context = format!("prefab '{}': instance {root}", new.path.as_str());
@@ -125,7 +126,8 @@ impl World {
             let uuid = self.entities().uuid(entity).unwrap_or_default();
             dropped.contains(&child_of.parent.id) && !has(old, uuid)
         };
-        let children: Vec<_> = self.comp::<ChildOf>().iter().filter(is_scene_child).map(|(child, _)| child).collect();
+        let children: Vec<_> =
+            self.query::<(EntityId, &ChildOf)>().into_iter().filter(is_scene_child).map(|(child, _)| child).collect();
         for child in children {
             let mut parent = self.expect::<ChildOf>(child).parent;
             let mut placed = self.get::<Transform>(child).cloned().unwrap_or_default();

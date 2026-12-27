@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::components::RuntimeSpawned;
+use crate::entity::EntityId;
 use crate::links::change_links;
 use crate::world::World;
 use plana_core::error::{Error, Result};
@@ -119,7 +120,7 @@ pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str
 
 /// Unsets the links to entities that the game spawned: no scene file has them.
 pub fn clear_runtime_links(world: &World, components: &mut Json) {
-    let spawned = world.comp::<RuntimeSpawned>().iter();
+    let spawned = world.query::<(EntityId, &RuntimeSpawned)>().into_iter();
     let uuids: BTreeSet<_> =
         spawned.filter_map(|(entity, _)| Some(world.entities().uuid(entity)?.to_string())).collect();
     if !uuids.is_empty() {

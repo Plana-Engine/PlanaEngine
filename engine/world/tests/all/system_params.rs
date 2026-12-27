@@ -7,13 +7,13 @@ use plana_core::math::WorldPosition;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_world::components::{
-    Camera, DepthOfField, DepthOfFieldRuntime, Name, Projection, RENDER_EXTRACT_WRITE, RenderExtractKey, Transform,
+    Camera, DepthOfField, DepthOfFieldRuntime, Name, Projection, RENDER_EXTRACT_WRITE, Transform,
 };
 use plana_world::pool::Open;
+use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
-use plana_world::system::{System, SystemStage};
+use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::view::{Comp, CompMut, each};
 use plana_world::world::params::{Res, Sender, SrvMut, Taker, TickRandom};
 use plana_world::world::{Commands, GameResource, Request, Service, World};
 use plana_world::{Component, Reflect, resource, tuning};
@@ -42,8 +42,7 @@ struct NudgeRequest {
 impl Request for NudgeRequest {}
 
 fn nudge(
-    names: Comp<Name>,
-    mut transforms: CompMut<Transform>,
+    mut transforms: Query<(&Name, &mut Transform)>,
     counter: SrvMut<Counter>,
     time: Res<FixedTime>,
     mut sender: Sender<NudgeRequest>,
@@ -51,7 +50,9 @@ fn nudge(
 ) {
     counter.calls.set(counter.calls.get() + 1);
     assert_eq!(time.tick, 7);
-    each((names, &mut transforms), |_, (_, mut transform)| transform.edit(|place| place.position.y = 1.0));
+    for (_, mut transform) in &mut transforms {
+        transform.edit(|place| place.position.y = 1.0);
+    }
     sender.send(NudgeRequest { amount: 3 });
     let id = Uuid { high: 1, low: 2 };
     assert_eq!(random.stream(id, 0).next_u64(), random.stream(id, 0).next_u64());
@@ -67,9 +68,9 @@ fn a_system_reaches_what_its_parameters_name() {
     let mover = world.spawn("mover");
     world.insert(mover, Transform::default());
     let mut scheduler = Scheduler::default();
-    scheduler.add(System::new("test.nudge", SystemStage::Input, nudge)).unwrap();
+    scheduler.add(SystemStage::Input, nudge);
     let take = |mut taker: Taker<NudgeRequest>| assert_eq!(taker.take()[0].amount, 3);
-    scheduler.add(System::new("test.take", SystemStage::Input, take)).unwrap();
+    scheduler.add(SystemStage::Input, take).named("test.take");
     scheduler.run_stage(SystemStage::Input, &mut world).unwrap();
     assert_eq!((calls.get(), world.expect::<Transform>(mover).position.y), (1, 1.0));
 
@@ -84,12 +85,13 @@ fn engine_state_is_written_by_a_system_with_the_key() {
     let mut world = World::new(1);
     let camera = world.spawn("camera");
     world.insert(camera, DepthOfField { focus_distance_m: 5.0, ..DepthOfField::default() });
-    let focus = |lenses: Comp<DepthOfField>, mut focused: CompMut<DepthOfFieldRuntime>| {
-        each((lenses, &mut focused), |_, (lens, focused)| focused.focus_distance_m = lens.focus_distance_m);
+    let focus = |mut lenses: Query<(&DepthOfField, &mut DepthOfFieldRuntime)>| {
+        for (lens, focused) in &mut lenses {
+            focused.focus_distance_m = lens.focus_distance_m;
+        }
     };
-    let system = System::with_key::<RenderExtractKey, _>("lens", SystemStage::Extract, &RENDER_EXTRACT_WRITE, focus);
     let mut scheduler = Scheduler::default();
-    scheduler.add(system).unwrap();
+    scheduler.add_with(&RENDER_EXTRACT_WRITE, SystemStage::Extract, focus).named("test.lens");
     scheduler.run_stage(SystemStage::Extract, &mut world).unwrap();
     assert_eq!(world.expect::<DepthOfFieldRuntime>(camera).focus_distance_m, 5.0);
 }
@@ -100,12 +102,12 @@ fn commands_change_components_at_the_sync_point_with_their_engine_state() {
     let camera = world.spawn("camera");
     world.insert(camera, Transform::default());
     world.insert(camera, Camera::default());
-    let edit = move |commands: Commands<(DepthOfField,)>, lenses: Comp<DepthOfField>| {
+    let edit = move |commands: Commands<(DepthOfField,)>, lenses: Query<&DepthOfField>| {
         assert!(!lenses.contains(camera));
         commands.insert(camera, DepthOfField { focus_distance_m: 5.0, ..DepthOfField::default() });
     };
     let mut scheduler = Scheduler::default();
-    scheduler.add(System::new("test.lens", SystemStage::Input, edit)).unwrap();
+    scheduler.add(SystemStage::Input, edit).named("test.lens");
     scheduler.run_stage(SystemStage::Input, &mut world).unwrap();
     assert_eq!(world.expect::<DepthOfField>(camera).focus_distance_m, 5.0);
     assert!(world.has::<DepthOfFieldRuntime>(camera));
@@ -242,8 +244,7 @@ fn the_work_of_a_query_follows_the_smallest_pool() {
         }
     }
     let before = world.visited_entity_count();
-    let mut found = 0;
-    each((world.comp::<Transform>(), world.comp::<CountProbe>()), |_, _| found += 1);
+    let found = world.query::<(&Transform, &CountProbe)>().iter().count();
     assert_eq!((found, world.visited_entity_count() - before), (10, 10));
     let probe = world.spawn("probe");
     patch(&mut world, probe, r#"{"Transform": {}}"#).unwrap();

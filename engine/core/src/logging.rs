@@ -54,7 +54,7 @@ fn category_of(target: &str) -> String {
     let Some(module) = crate_name.strip_prefix("plana_") else { return crate_name.to_owned() };
     let capitalized = |word: &str| {
         let mut letters = word.chars();
-        letters.next().map(|first| first.to_ascii_uppercase().to_string() + letters.as_str()).unwrap_or_default()
+        letters.next().map_or_else(String::new, |first| first.to_ascii_uppercase().to_string() + letters.as_str())
     };
     module.split('_').map(capitalized).collect()
 }

@@ -1,12 +1,12 @@
-//! `#[derive(Reflect)]`, `#[derive(Component)]` and `#[derive(NamedEnum)]`.
+//! `#[derive(Reflect)]`, `#[derive(Component)]`, `#[derive(NamedEnum)]` and `#[derive(SystemParam)]`.
 
 use proc_macro::TokenStream;
-use proc_macro2::TokenStream as Tokens;
-use quote::{format_ident, quote};
+use proc_macro2::{Group, TokenStream as Tokens, TokenTree};
+use quote::{ToTokens, format_ident, quote};
 use syn::punctuated::Punctuated;
 use syn::{
-    Attribute, Data, DeriveInput, Error, Expr, ExprLit, Field, Fields, Ident, Lit, Meta, Path, Result, Token, Type,
-    parse_macro_input,
+    Attribute, Data, DataStruct, DeriveInput, Error, Expr, ExprLit, Field, Fields, GenericParam, Ident, Lifetime, Lit,
+    Meta, Path, Result, Token, Type, parse_macro_input,
 };
 
 #[proc_macro_derive(Reflect, attributes(component, field))]
@@ -22,6 +22,12 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
 #[proc_macro_derive(NamedEnum)]
 pub fn derive_named_enum(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), named_enum)
+}
+
+/// For a struct with one lifetime whose fields are all system parameters.
+#[proc_macro_derive(SystemParam, attributes(system_param))]
+pub fn derive_system_param(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), system_param)
 }
 
 fn expand(input: &DeriveInput, make: fn(&DeriveInput) -> Result<Tokens>) -> TokenStream {
@@ -351,4 +357,68 @@ fn named_enum(input: &DeriveInput) -> Result<Tokens> {
             }
         };
     })
+}
+
+fn system_param(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let Data::Struct(DataStruct { fields: Fields::Named(fields), .. }) = &input.data else {
+        return Err(Error::new_spanned(input, "SystemParam is for structs with named fields"));
+    };
+    let lifetime = match &input.generics.params.iter().collect::<Vec<_>>()[..] {
+        [GenericParam::Lifetime(only)] => &only.lifetime,
+        _ => return Err(Error::new_spanned(name, "a SystemParam has one lifetime: struct Name<'w>")),
+    };
+    let mut key = None;
+    for meta in settings(&input.attrs, "system_param")? {
+        if !meta.path().is_ident("key") {
+            return Err(unknown(&meta));
+        }
+        key = Some(meta.require_name_value()?.value.clone());
+    }
+    let (generics, key) = match key {
+        Some(key) => (quote!(), quote!(#key)),
+        None => (quote!(<Key>), quote!(Key)),
+    };
+    let names: Vec<_> = fields.named.iter().map(|field| &field.ident).collect();
+    let types: Vec<_> = fields.named.iter().map(|field| &field.ty).collect();
+    let declared = types.iter().map(|value| with_lifetime(value, lifetime, "'_"));
+    Ok(quote! {
+        impl #generics ::plana_world::world::params::SystemParam<#key> for #name<'_> {
+            type Item<#lifetime> = #name<#lifetime>;
+            fn declare(access: &mut ::plana_world::system::Access) {
+                #(<#declared as ::plana_world::world::params::SystemParam<#key>>::declare(access);)*
+            }
+            fn take<#lifetime>(parts: &mut ::plana_world::world::params::WorldParts<#lifetime>) -> Self::Item<#lifetime> {
+                #name { #(#names: <#types as ::plana_world::world::params::SystemParam<#key>>::take(parts)),* }
+            }
+        }
+    })
+}
+
+/// `tokens` with another lifetime in place of `from`.
+fn with_lifetime(tokens: &Type, from: &Lifetime, to: &str) -> Tokens {
+    fn replace(tokens: Tokens, from: &str, to: &Lifetime) -> Tokens {
+        let mut result = Tokens::new();
+        let mut tokens = tokens.into_iter().peekable();
+        while let Some(token) = tokens.next() {
+            match token {
+                TokenTree::Punct(tick) if tick.as_char() == '\'' => {
+                    let is_it = matches!(tokens.peek(), Some(TokenTree::Ident(name)) if name == from);
+                    if is_it {
+                        tokens.next();
+                        to.to_tokens(&mut result);
+                    } else {
+                        result.extend([TokenTree::Punct(tick)]);
+                    }
+                }
+                TokenTree::Group(group) => {
+                    let inner = Group::new(group.delimiter(), replace(group.stream(), from, to));
+                    result.extend([TokenTree::Group(inner)]);
+                }
+                other => result.extend([other]),
+            }
+        }
+        result
+    }
+    replace(tokens.to_token_stream(), &from.ident.to_string(), &Lifetime::new(to, from.span()))
 }

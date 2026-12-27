@@ -6,16 +6,16 @@ use plana_core::math::{Quat, Vec3};
 use plana_core::string_id::StringId;
 use plana_world::components::{SoundPlayRequest, Transform};
 use plana_world::entity::EntityRef;
+use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
-use plana_world::system::{System, SystemStage};
-use plana_world::view::{Comp, CompMut, each};
+use plana_world::system::SystemStage::Gameplay;
 use plana_world::world::params::{Messages, Sender};
 use plana_world::world::{Entities, World};
-use plana_world::{Component, Reflect};
+use plana_world::{Component, Reflect, SystemParam};
 
 use crate::engine::{
-    Availability, Interactable, InteractionMessage, InteractionOverrideItem, InteractorAffordances, InteractorRuntime,
-    KeyRing, MoverMoveRequest, NoiseRequest,
+    Availability, HorrorState, Interactable, InteractionMessage, InteractionOverrideItem, InteractorAffordances,
+    InteractorRuntime, KeyRing, MoverMoveRequest, NoiseRequest,
 };
 
 pub const OPEN_DOOR: &str = "open";
@@ -89,16 +89,14 @@ impl Door {
 
 fn evaluate_door_affordances(
     entities: &Entities,
-    doors: Comp<Door>,
-    rings: Comp<KeyRing>,
-    interactors: Comp<InteractorRuntime>,
-    mut affordances: CompMut<InteractorAffordances>,
+    doors: Query<&Door>,
+    mut users: Query<(&KeyRing, &InteractorRuntime, &mut InteractorAffordances)>,
 ) {
-    each((rings, interactors, &mut affordances), |_, (ring, interactor, affordances)| {
+    for (ring, interactor, affordances) in &mut users {
         affordances.target = interactor.candidate;
         affordances.overrides.clear();
         let Some(door) = entities.resolve(&interactor.candidate).and_then(|entity| doors.get(entity)) else {
-            return;
+            continue;
         };
         if !door.open && !door.unlocked && !door.required_key.is_empty() && ring.has(door.required_key) {
             affordances.overrides.push(InteractionOverrideItem {
@@ -107,26 +105,26 @@ fn evaluate_door_affordances(
                 prompt: "prompt.unlock_door".into(),
             });
         }
-    });
+    }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(SystemParam)]
+struct DoorRequests<'w> {
+    moves: Sender<'w, MoverMoveRequest>,
+    sounds: Sender<'w, SoundPlayRequest>,
+    noises: Sender<'w, NoiseRequest>,
+}
+
 fn use_doors(
     entities: &Entities,
     interactions: Messages<InteractionMessage>,
-    rings: Comp<KeyRing>,
-    transforms: Comp<Transform>,
-    mut doors: CompMut<Door>,
-    mut interactables: CompMut<Interactable>,
-    mut moves: Sender<MoverMoveRequest>,
-    mut sounds: Sender<SoundPlayRequest>,
-    mut noises: Sender<NoiseRequest>,
+    rings: Query<&KeyRing>,
+    mut doors: Query<(&mut Door, Option<&mut Interactable>, Option<&Transform>)>,
+    mut requests: DoorRequests,
 ) {
     for &InteractionMessage { interactor: user, target, action } in interactions.iter() {
-        let Some(entity) = entities.resolve(&target) else {
-            continue;
-        };
-        let Some(door) = doors.get_mut(entity) else {
+        let Some((door, interactable, place)) = entities.resolve(&target).and_then(|entity| doors.get_mut(entity))
+        else {
             continue;
         };
         let ring = entities.resolve(&user).and_then(|user| rings.get(user));
@@ -140,18 +138,18 @@ fn use_doors(
             DoorChange::Locked => &door.locked_sound,
         };
         if sound.is_set() {
-            sounds.send(SoundPlayRequest { cue: sound.clone(), emitter: target, ..Default::default() });
+            requests.sounds.send(SoundPlayRequest { cue: sound.clone(), emitter: target, ..Default::default() });
         }
-        if let Some(place) = transforms.get(entity) {
-            noises.send(NoiseRequest { source: user, position: place.position, range_m: door.noise_range_m });
+        if let Some(place) = place {
+            requests.noises.send(NoiseRequest { source: user, position: place.position, range_m: door.noise_range_m });
         }
         if change == DoorChange::Locked {
             continue;
         }
-        if let Some(interactable) = interactables.get_mut(entity) {
+        if let Some(interactable) = interactable {
             door.sync_affordances(interactable);
         }
-        moves.send(door.make_move(target));
+        requests.moves.send(door.make_move(target));
     }
 }
 
@@ -159,12 +157,7 @@ pub fn register_door_components(world: &mut World) {
     world.register::<Door>();
 }
 
-pub fn add_door_systems(systems: &mut Scheduler) -> plana_core::error::Result<()> {
-    systems.add(
-        System::new("horror_sample.evaluate_door_affordances", SystemStage::Gameplay, evaluate_door_affordances)
-            .only_in("HorrorState", "Playing")
-            .before("gameplay.interaction"),
-    )?;
-    systems
-        .add(System::new("horror_sample.use_doors", SystemStage::Gameplay, use_doors).only_in("HorrorState", "Playing"))
+pub fn add_door_systems(systems: &mut Scheduler) {
+    systems.add(Gameplay, evaluate_door_affordances).only_in(HorrorState::Playing).before("gameplay.interaction");
+    systems.add(Gameplay, use_doors).only_in(HorrorState::Playing);
 }

@@ -24,7 +24,7 @@ pub struct Entities {
     pub(super) seed: u64,
     pub(super) local_peer: u32,
     /// Entities looked at so far by queries and searches: work that tests can count.
-    pub(super) visited: Cell<u64>,
+    pub(crate) visited: Cell<u64>,
 }
 
 /// The machine that hosts a multiplayer game. A game nobody else joined is hosted here too.

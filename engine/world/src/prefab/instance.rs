@@ -3,7 +3,6 @@ use crate::components::{ChildOf, Transform};
 use crate::entity::{EntityId, EntityRef};
 use crate::links::{change_links, parse_link};
 use crate::pool::{Component, Open};
-use crate::view::find;
 use crate::world::World;
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
@@ -218,10 +217,9 @@ impl World {
         let Some(root_only) = self.find_root_only_in(root_components) else {
             return Ok(());
         };
-        let parented = find((self.comp::<Prefab>(), self.comp::<ChildOf>()), |_, (marker, child_of)| {
-            marker.path == *prefab && child_of.parent.is_set()
-        });
-        parented.map_or(Ok(()), |root| Err(self.refuse_as_parented(root, prefab, root_only)))
+        let mut instances = self.query::<(EntityId, &Prefab, &ChildOf)>().into_iter();
+        let parented = instances.find(|(_, marker, child_of)| marker.path == *prefab && child_of.parent.is_set());
+        parented.map_or(Ok(()), |(root, ..)| Err(self.refuse_as_parented(root, prefab, root_only)))
     }
 
     /// Gives the root of an instance in a scene what its prefab holds.

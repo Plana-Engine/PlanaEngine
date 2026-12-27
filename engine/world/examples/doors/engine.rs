@@ -7,7 +7,7 @@ use plana_core::string_id::StringId;
 use plana_world::components::{SoundPlayRequest, Transform};
 use plana_world::entity::EntityRef;
 use plana_world::scheduler::Scheduler;
-use plana_world::system::{System, SystemStage};
+use plana_world::system::SystemStage;
 use plana_world::world::{Message, Request, World};
 use plana_world::{Component, NamedEnum, Reflect};
 
@@ -19,6 +19,13 @@ pub enum Availability {
     Available,
     Disabled,
     Hidden,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum HorrorState {
+    #[default]
+    Title,
+    Playing,
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -106,10 +113,8 @@ pub fn try_door() {
     world.insert(user, KeyRing::default());
 
     let mut systems = Scheduler::default();
-    systems
-        .add(System::new("gameplay.interaction", SystemStage::Gameplay, |_: &plana_world::world::Entities| {}))
-        .unwrap();
-    add_door_systems(&mut systems).unwrap();
+    systems.add(SystemStage::Gameplay, |_: &plana_world::world::Entities| {}).named("gameplay.interaction");
+    add_door_systems(&mut systems);
     let mut open = |world: &mut World| {
         let (interactor, target) = (world.entities().make_ref(user), world.entities().make_ref(door));
         world.clear_messages();

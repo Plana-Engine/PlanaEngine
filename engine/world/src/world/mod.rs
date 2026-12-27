@@ -28,7 +28,7 @@ use crate::components::{
 use crate::entity::EntityId;
 use crate::pool::{AnyPool, Component, Open, Pool};
 use crate::prefab::PrefabLibrary;
-use crate::view::Comp;
+use crate::query::{Query, QueryFilter, ReadOnlyQueryData};
 use commands::CommandQueue;
 use params::{SystemParam, WorldParts};
 use plana_core::error::{Error, ErrorCode, Result};
@@ -162,7 +162,7 @@ impl World {
         loop {
             // By index, so that the order does not depend on the order the links were made in.
             let level: Vec<_> = self
-                .comp::<ChildOf>()
+                .query::<(EntityId, &ChildOf)>()
                 .iter()
                 .filter(|(_, child_of)| included.contains(&child_of.parent.id))
                 .filter_map(|(entity, _)| Some((entity, self.entities.uuid(entity)?)))
@@ -193,7 +193,7 @@ impl World {
         if name.is_empty() {
             return None;
         }
-        self.comp::<Name>().iter().find(|(_, stored)| stored.name == name).map(|(entity, _)| entity)
+        self.query::<(EntityId, &Name)>().into_iter().find(|(_, stored)| stored.name == name).map(|(entity, _)| entity)
     }
 
     pub fn name_of(&self, entity: EntityId) -> &str {
@@ -260,12 +260,15 @@ impl World {
         (self.pools.get_mut(TypeId::of::<T>())? as &mut dyn Any).downcast_mut()
     }
 
-    /// All components of one type, to read.
-    pub fn comp<T: Component>(&self) -> Comp<'_, T> {
-        Comp::new(self.pool(), &self.entities.visited)
+    /// To read; a query that writes comes from `split`.
+    pub fn query<D: ReadOnlyQueryData>(&self) -> Query<'_, D> {
+        Query::from_world(self)
+    }
+    pub fn query_filtered<D: ReadOnlyQueryData, F: QueryFilter>(&self) -> Query<'_, D, F> {
+        Query::from_world(self)
     }
 
-    /// Several parts of the world at once, as a system gets them: `world.split::<(Comp<A>, CompMut<B>)>()`.
+    /// Several parts of the world at once, as a system gets them: `world.split::<(Query<&A>, Query<&mut B>)>()`.
     pub fn split<P: SystemParam<Open>>(&mut self) -> P::Item<'_> {
         P::take(&mut self.parts())
     }
