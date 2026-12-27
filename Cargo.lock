@@ -2076,6 +2076,7 @@ version = "0.1.0"
 dependencies = [
  "first_person_sample",
  "horror_sample",
+ "log",
  "plana_agent",
  "plana_ai",
  "plana_anim",
@@ -2089,11 +2090,14 @@ dependencies = [
  "plana_particles",
  "plana_physics",
  "plana_platform",
+ "plana_render",
  "plana_render_extract",
+ "plana_rhi",
  "plana_runtime",
  "plana_water",
  "plana_weather",
  "plana_world",
+ "png",
  "third_person_sample",
 ]
 
@@ -2263,7 +2267,9 @@ dependencies = [
  "bytemuck",
  "log",
  "plana_asset",
+ "plana_cooker",
  "plana_core",
+ "plana_platform",
  "plana_rhi",
  "png",
 ]

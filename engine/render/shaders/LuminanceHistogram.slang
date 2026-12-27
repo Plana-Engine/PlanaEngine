@@ -8,7 +8,7 @@ struct LuminanceHistogramBindings {
     RWStructuredBuffer<uint> Histogram;
     RWStructuredBuffer<float> Exposure;
     StructuredBuffer<ToneCurveSettings> ToneCurve;
-    Texture2D TonyLut;
+    Texture3D TonyLut;
 };
 [[vk::binding(0, 3)]] ParameterBlock<LuminanceHistogramBindings> Pass;
 
@@ -83,7 +83,7 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
 
     if (GroupIndex == 0u) {
         Pass.Exposure[1] = DisplayWhiteLight(
-            Push.ToneMapOperator, Pass.ToneCurve[0], {Pass.TonyLut, Pass.LinearClamp, Push.HasTonyLut != 0u});
+            Push.ToneMapOperator, Pass.ToneCurve[0], {Pass.TonyLut, Pass.LinearClamp, TonyLutSize});
         if (Push.AutoExposureEnabled == 0u) {
             Pass.Exposure[0] =
                 Push.ManualExposureLinear;

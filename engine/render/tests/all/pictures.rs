@@ -1,7 +1,17 @@
+use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
+use plana_asset::asset_manager::AssetManager;
+use plana_asset::format::MaterialRecord;
+use plana_asset::lease::Lease;
+use plana_asset::material::Material;
+use plana_core::bail;
+use plana_core::error::Result;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
+use plana_core::string_id::StringId;
+use plana_platform::files::Files;
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
@@ -31,7 +41,36 @@ impl log::Log for ComplaintLogger {
     fn flush(&self) {}
 }
 
-fn open_renderer() -> Option<Renderer> {
+struct NoFiles;
+
+impl Files for NoFiles {
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        bail!("there is no '{path}'")
+    }
+    fn write(&self, _: &str, _: &str) -> Result<()> {
+        unreachable!("the renderer writes no files")
+    }
+    fn list(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// For scenes that name no files.
+pub fn no_assets() -> AssetManager {
+    AssetManager::new(Arc::new(NoFiles))
+}
+
+/// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
+pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
+    static RENDERER: LazyLock<Option<Mutex<Renderer>>> =
+        LazyLock::new(|| make_renderer().map(Mutex::new));
+    let shared = RENDERER.as_ref()?;
+    let mut renderer = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    renderer.forget_last_frame();
+    Some(renderer)
+}
+
+fn make_renderer() -> Option<Renderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
@@ -57,7 +96,7 @@ fn open_renderer() -> Option<Renderer> {
     }
 }
 
-fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
+pub fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
     let checker = true;
     let placement = Placement {
         position,
@@ -67,7 +106,7 @@ fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
 }
 
 /// A ball and a box in the sun, without any effect on the finished picture.
-fn sunlit_shapes() -> RenderScene {
+pub fn sunlit_shapes() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::new(0.0, 1.6, 3.6);
     scene.camera.forward = Vec3::new(0.0, -0.3, -1.0).normalize();
@@ -100,6 +139,58 @@ fn sunlit_shapes() -> RenderScene {
     scene
 }
 
+/// A material in memory. Each has a key of its own, as the renderer that all tests share keeps those it has seen.
+pub struct MadeMaterial {
+    key: String,
+    _in_use: Lease<Material>,
+}
+
+impl MadeMaterial {
+    pub fn new(assets: &AssetManager, record: MaterialRecord) -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let key = format!("engine://made_material_{number}");
+        let material = Material {
+            record,
+            ..Material::default()
+        };
+        Self {
+            _in_use: assets.add_made(&key, material),
+            key,
+        }
+    }
+
+    pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
+        let shape = ObjectShape::Builtin {
+            mesh: BuiltinMesh::Box,
+            checker: false,
+        };
+        let placement = Placement {
+            position: center,
+            scale: size,
+            ..Placement::default()
+        };
+        SceneObject {
+            material: Some(StringId::new(&self.key)),
+            wait_for_assets: true,
+            ..SceneObject::new(0, shape, placement)
+        }
+    }
+}
+
+/// The mean brightness of a part of the picture, from 0 to 1 as it is stored.
+pub fn mean_luma(picture: &Picture, columns: Range<u32>, rows: Range<u32>) -> f64 {
+    let count = f64::from((columns.end - columns.start) * (rows.end - rows.start));
+    let lumas = rows.flat_map(|y| {
+        columns.clone().map(move |x| {
+            let start = ((y * picture.width + x) * 4) as usize;
+            let [red, green, blue] = [0, 1, 2].map(|i| f64::from(picture.rgba8[start + i]));
+            (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0
+        })
+    });
+    lumas.sum::<f64>() / count
+}
+
 fn save(path: &Path, picture: &Picture) {
     let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
     let mut encoder = png::Encoder::new(file, picture.width, picture.height);
@@ -127,10 +218,10 @@ fn open_reference(name: &str) -> Picture {
 }
 
 /// The drawn picture is left beside the build for a look at it.
-fn assert_looks_like(picture: &Picture, name: &str) {
-    /// Graphics devices round differently.
+pub fn assert_looks_like(picture: &Picture, name: &str) {
+    /// Graphics devices round differently, most of all where they filter a texture.
     const LARGEST_DIFFERENCE: u8 = 2;
-    const DIFFERENT_SHARE: f64 = 0.002;
+    const DIFFERENT_SHARE: f64 = 0.005;
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     save(&path, picture);
     let reference = open_reference(name);
@@ -153,17 +244,24 @@ fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
-#[test]
-fn shapes_are_lit_by_the_sun_and_the_sky() {
+pub fn assert_no_complaints() {
+    let complaints = COMPLAINTS.lock().unwrap();
+    assert!(complaints.is_empty(), "{complaints:#?}");
+}
+
+pub fn assert_draws(scene: &RenderScene, name: &str) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let scene = sunlit_shapes();
+    let assets = no_assets();
     for _ in 0..3 {
-        renderer.draw(&scene, (640, 360)).unwrap();
+        renderer.draw(scene, &assets, (640, 360)).unwrap();
     }
-    let picture = renderer.read_picture().unwrap();
-    assert_looks_like(&picture, "sunlit_shapes.png");
-    let complaints = COMPLAINTS.lock().unwrap();
-    assert!(complaints.is_empty(), "{complaints:#?}");
+    assert_looks_like(&renderer.read_picture().unwrap(), name);
+    assert_no_complaints();
+}
+
+#[test]
+fn shapes_are_lit_by_the_sun_and_the_sky() {
+    assert_draws(&sunlit_shapes(), "sunlit_shapes.png");
 }

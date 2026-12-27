@@ -46,6 +46,15 @@ A strand of hair that just touches the body can turn by a degree from one roundi
 A graph with `MovingLandLeaveSec` leaves the landing of a running jump early when the character is asked to stop or to walk; C++ does not know the field and plays the landing to its end.
 For the comparison, `humanoid_motion_matching.animgraph.json` comes from the C++ checkout.
 
+The pictures of the two renderers, in scenes that `compare_pictures.py` describes; `scratch/compare/drawn` then has the C++ picture, the Rust one and 16 times their difference side by side.
+It needs the C++ checkout configured as headless-release, and cooks what the scenes show into `scratch/compare/content` when that is not there:
+
+```
+python3 -B tools/compare/build_cpp.py --pictures <that checkout>
+cargo build -p plana_cooker && cargo build -p plana_compare --example pictures
+python3 -B tools/compare/compare_pictures.py                                # or only the scenes that are named after it
+```
+
 The sound mixer: every cooked sound, then random commands on several streams, sample by sample (release build of the C++ engine with cooked content):
 
 ```
