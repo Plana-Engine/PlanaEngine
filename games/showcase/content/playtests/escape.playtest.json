@@ -1,43 +1,43 @@
 {
   "SchemaVersion": 1,
-  "Title": "열쇠 둘을 찾아 추적자를 피해 건물에서 나가기",
   "Scene": "game://scenes/escape.scene.json",
+  "Title": "열쇠 둘을 찾아 추적자를 피해 건물에서 나가기",
   "FailIf": [
     {
       "Tool": "engine_state",
+      "Equals": "Caught",
+      "Path": "/GameState",
       "Params": {
         "Part": "game"
-      },
-      "Path": "/GameState",
-      "Equals": "Caught"
+      }
     }
   ],
   "Goal": [
     {
       "Tool": "world_query",
-      "Params": {
-        "Limit": 0
-      },
+      "Equals": "outside",
       "Path": "/SceneName",
-      "Equals": "outside"
+      "Params": {
+        "Limit": 0
+      }
     },
     {
       "Tool": "world_query",
+      "AtLeast": 20,
+      "Path": "/Resources/EscapeRun/PlaySec",
       "Params": {
         "IncludeResources": true,
         "Limit": 0
-      },
-      "Path": "/Resources/EscapeRun/PlaySec",
-      "AtLeast": 20
+      }
     },
     {
       "Tool": "world_query",
+      "AtMost": 120,
+      "Path": "/Resources/EscapeRun/PlaySec",
       "Params": {
         "IncludeResources": true,
         "Limit": 0
-      },
-      "Path": "/Resources/EscapeRun/PlaySec",
-      "AtMost": 120
+      }
     }
   ],
   "Steps": [
@@ -47,17 +47,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -0.9,
-        0,
-        6.2
-      ],
       "MaxSec": 15,
+      "Position": [-0.9, 0, 6.2],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -66,11 +60,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -1.75,
-        0.8,
-        6.3
-      ]
+      "Position": [-1.75, 0.8, 6.3]
     },
     {
       "Do": "Step",
@@ -80,9 +70,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -91,18 +79,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        0,
-        0,
-        5.2
-      ],
       "MaxSec": 15,
+      "Position": [0, 0, 5.2],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
@@ -111,11 +92,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        0,
-        1.1,
-        4
-      ]
+      "Position": [0, 1.1, 4]
     },
     {
       "Do": "Step",
@@ -125,9 +102,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -136,18 +111,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        0,
-        0,
-        3
-      ],
       "MaxSec": 15,
+      "Position": [0, 0, 3],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
@@ -156,11 +124,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        0,
-        1.1,
-        2
-      ]
+      "Position": [0, 1.1, 2]
     },
     {
       "Do": "Step",
@@ -170,9 +134,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -181,33 +143,20 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        0,
-        0,
-        0.4
-      ],
       "MaxSec": 15,
+      "Position": [0, 0, 0.4],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -1.2,
-        0,
-        -0.1
-      ],
       "MaxSec": 15,
+      "Position": [-1.2, 0, -0.1],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -216,11 +165,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -2.25,
-        0.82,
-        -0.2
-      ]
+      "Position": [-2.25, 0.82, -0.2]
     },
     {
       "Do": "Step",
@@ -230,9 +175,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -243,27 +186,21 @@
       "Do": "Check",
       "Check": {
         "Tool": "world_query",
+        "Equals": true,
+        "Path": "/Resources/Checkpoint/Reached",
         "Params": {
           "IncludeResources": true,
           "Limit": 0
-        },
-        "Path": "/Resources/Checkpoint/Reached",
-        "Equals": true
+        }
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        0,
-        0,
-        -0.7
-      ],
       "MaxSec": 15,
+      "Position": [0, 0, -0.7],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -272,11 +209,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        0,
-        1.1,
-        -2
-      ]
+      "Position": [0, 1.1, -2]
     },
     {
       "Do": "Step",
@@ -286,9 +219,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -297,32 +228,20 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        0,
-        0,
-        -3
-      ],
       "MaxSec": 15,
+      "Position": [0, 0, -3],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -5,
-        0,
-        -2.9
-      ],
       "MaxSec": 15,
+      "Position": [-5, 0, -2.9],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -331,11 +250,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -5,
-        1.1,
-        -4
-      ]
+      "Position": [-5, 1.1, -4]
     },
     {
       "Do": "Step",
@@ -345,9 +260,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -356,32 +269,20 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -5,
-        0,
-        -5.4
-      ],
       "MaxSec": 15,
+      "Position": [-5, 0, -5.4],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -6.1,
-        0,
-        -5.8
-      ],
       "MaxSec": 15,
+      "Position": [-6.1, 0, -5.8],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -390,11 +291,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -7.05,
-        0.67,
-        -5.75
-      ]
+      "Position": [-7.05, 0.67, -5.75]
     },
     {
       "Do": "Step",
@@ -404,9 +301,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -419,11 +314,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -7.0,
-        0.76,
-        -5.75
-      ]
+      "Position": [-7.0, 0.76, -5.75]
     },
     {
       "Do": "Step",
@@ -433,9 +324,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -446,72 +335,48 @@
       "Do": "Check",
       "Check": {
         "Tool": "world_query",
+        "AtLeast": 2,
+        "Path": "/Resources/PlayHud/Keys",
         "Params": {
           "IncludeResources": true,
           "Limit": 0
-        },
-        "Path": "/Resources/PlayHud/Keys",
-        "AtLeast": 2
+        }
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -5,
-        0,
-        -5.4
-      ],
       "MaxSec": 15,
+      "Position": [-5, 0, -5.4],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -5,
-        0,
-        -3
-      ],
       "MaxSec": 15,
+      "Position": [-5, 0, -3],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        0,
-        0,
-        -3
-      ],
       "MaxSec": 15,
+      "Position": [0, 0, -3],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        5,
-        0,
-        -2.9
-      ],
       "MaxSec": 15,
+      "Position": [5, 0, -2.9],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -520,11 +385,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        5,
-        1.1,
-        -4
-      ]
+      "Position": [5, 1.1, -4]
     },
     {
       "Do": "Step",
@@ -534,9 +395,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -545,17 +404,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        5,
-        0,
-        -5.6
-      ],
       "MaxSec": 15,
+      "Position": [5, 0, -5.6],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -563,16 +416,14 @@
       "MaxSec": 5,
       "Check": {
         "Tool": "world_query",
+        "Equals": "outside",
+        "Path": "/SceneName",
         "Params": {
           "Limit": 0
-        },
-        "Path": "/SceneName",
-        "Equals": "outside"
+        }
       },
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {

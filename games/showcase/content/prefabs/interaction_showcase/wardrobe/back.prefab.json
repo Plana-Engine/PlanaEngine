@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.55,
-            1.08,
-            0.025
-          ],
-          "LocalOffsetM": [
-            0.0,
-            1.08,
-            0.475
-          ],
+          "HalfExtentsM": [0.55, 1.08, 0.025],
+          "LocalOffsetM": [0.0, 1.08, 0.475],
           "Surface": "Wood"
         }
       }
@@ -28,33 +20,17 @@
         "ChildOf": {
           "Parent": "Back"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.36, 0.2, 0.12, 1.0],
+          "UvScale": [1.1, 2.16]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.36,
-            0.2,
-            0.12,
-            1.0
-          ],
-          "UvScale": [
-            1.1,
-            2.16
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            1.08,
-            0.475
-          ],
-          "Scale": [
-            1.1,
-            2.16,
-            0.05
-          ]
+          "Position": [0.0, 1.08, 0.475],
+          "Scale": [1.1, 2.16, 0.05]
         }
       }
     },
@@ -64,28 +40,16 @@
         "ChildOf": {
           "Parent": "Back"
         },
-        "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
-        },
         "MaterialOverride": {
           "MaterialAssetPath": "game://materials/material_showcase/steel.material.json"
         },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
         "Transform": {
-          "Position": [
-            0.0,
-            1.95,
-            0.05
-          ],
-          "Rotation": [
-            0.0,
-            0.0,
-            90.0
-          ],
-          "Scale": [
-            0.03,
-            1.04,
-            0.03
-          ]
+          "Position": [0.0, 1.95, 0.05],
+          "Rotation": [0.0, 0.0, 90.0],
+          "Scale": [0.03, 1.04, 0.03]
         }
       }
     }

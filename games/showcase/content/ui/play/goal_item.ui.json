@@ -2,37 +2,32 @@
   "SchemaVersion": 5,
   "InputMode": "game",
   "Screen": "goal_item",
-  "PreviewItem": {
-    "TextKey": "goal.read_memo",
-    "Open": true,
-    "Reached": false
-  },
   "Entities": [
     {
       "Name": "goal_row",
       "Components": {
         "Node": {
-          "FlexDirection": "Row",
-          "AlignItems": "Center"
+          "AlignItems": "Center",
+          "FlexDirection": "Row"
         }
       }
     },
     {
       "Name": "goal_open",
       "Components": {
+        "Visibility": {},
         "ChildOf": {
           "Parent": "goal_row"
         },
         "Node": {
-          "Padding.Top": "5px",
-          "Padding.Right": "20px",
           "Padding.Bottom": "7px",
-          "Padding.Left": "24px"
+          "Padding.Left": "24px",
+          "Padding.Right": "20px",
+          "Padding.Top": "5px"
         },
         "Panel": {
           "Style": "play_dim"
         },
-        "Visibility": {},
         "UiBind": {
           "Bindings": [
             {
@@ -46,6 +41,7 @@
     {
       "Name": "goal_open_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "goal_open"
         },
@@ -60,8 +56,7 @@
               "To": "Text.Key"
             }
           ]
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -71,19 +66,16 @@
           "Parent": "goal_row"
         },
         "Node": {
-          "FlexDirection": "Row",
           "AlignItems": "Center",
           "ColumnGap": "14px",
-          "Padding.Top": "5px",
-          "Padding.Right": "20px",
+          "FlexDirection": "Row",
           "Padding.Bottom": "7px",
-          "Padding.Left": "0px"
+          "Padding.Left": "0px",
+          "Padding.Right": "20px",
+          "Padding.Top": "5px"
         },
         "Panel": {
           "Style": "play_dim"
-        },
-        "Visibility": {
-          "Value": "Hidden"
         },
         "UiBind": {
           "Bindings": [
@@ -92,6 +84,9 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
@@ -102,8 +97,8 @@
           "Parent": "goal_done"
         },
         "Node": {
-          "Width": "10px",
-          "Height": "34px"
+          "Height": "34px",
+          "Width": "10px"
         },
         "Panel": {
           "Style": "yellow"
@@ -113,6 +108,7 @@
     {
       "Name": "goal_done_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "goal_done"
         },
@@ -127,9 +123,13 @@
               "To": "Text.Key"
             }
           ]
-        },
-        "Node": {}
+        }
       }
     }
-  ]
+  ],
+  "PreviewItem": {
+    "Open": true,
+    "Reached": false,
+    "TextKey": "goal.read_memo"
+  }
 }

@@ -8,13 +8,13 @@
       "Name": "video_root",
       "Components": {
         "Node": {
-          "Width": "100%",
-          "Height": "100%",
-          "Left": "0px",
-          "Top": "0px",
-          "PositionType": "Absolute",
           "AlignItems": "Center",
-          "JustifyContent": "Center"
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
           "Style": "black"
@@ -28,12 +28,12 @@
           "Parent": "video_root"
         },
         "Node": {
-          "Width": "100%",
-          "Height": "100%"
+          "Height": "100%",
+          "Width": "100%"
         },
         "VideoNode": {
-          "Video": "game://videos/magic_film.mp4",
-          "FinishedAction": "sequence_showcase.close_video"
+          "FinishedAction": "sequence_showcase.close_video",
+          "Video": "game://videos/magic_film.mp4"
         }
       }
     },
@@ -44,38 +44,38 @@
           "Parent": "video_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "Right": "56px",
-          "Bottom": "36px",
-          "FlexDirection": "Row",
           "AlignItems": "Center",
-          "ColumnGap": "12px"
+          "Bottom": "36px",
+          "ColumnGap": "12px",
+          "FlexDirection": "Row",
+          "PositionType": "Absolute",
+          "Right": "56px"
         }
       }
     },
     {
       "Name": "skip_key",
       "Components": {
+        "ImageNode": {},
         "ChildOf": {
           "Parent": "skip"
         },
-        "Node": {
-          "Width": "40px",
-          "Height": "40px"
-        },
-        "ImageNode": {},
         "InputPrompt": {
           "Action": "ui_cancel"
+        },
+        "Node": {
+          "Height": "40px",
+          "Width": "40px"
         }
       }
     },
     {
       "Name": "skip_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "skip"
         },
-        "Node": {},
         "Text": {
           "Key": "hud.skip",
           "Style": "play_note"

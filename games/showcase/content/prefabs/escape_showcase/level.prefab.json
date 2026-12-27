@@ -7,25 +7,17 @@
       "Name": "Level",
       "Components": {
         "Transform": {},
-        "PlayLevel": {
-          "Name": "escape",
-          "Goals": [
-            "take_key",
-            "unlock_door",
-            "leave"
-          ],
-          "SavesOnKey": true
-        },
-        "GiVolume": {
-          "HalfExtentsM": [
-            8.2,
-            1.6,
-            8.2
-          ],
-          "ProbeSpacingM": 1.0
-        },
         "EscapeClock": {
           "Running": true
+        },
+        "GiVolume": {
+          "HalfExtentsM": [8.2, 1.6, 8.2],
+          "ProbeSpacingM": 1.0
+        },
+        "PlayLevel": {
+          "Name": "escape",
+          "Goals": ["take_key", "unlock_door", "leave"],
+          "SavesOnKey": true
         }
       }
     }

@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            2.0,
-            1.5,
-            0.1
-          ],
-          "LocalOffsetM": [
-            0.0,
-            1.5,
-            0.0
-          ],
+          "HalfExtentsM": [2.0, 1.5, 0.1],
+          "LocalOffsetM": [0.0, 1.5, 0.0],
           "Surface": "Concrete"
         }
       }
@@ -28,33 +20,17 @@
         "ChildOf": {
           "Parent": "Wall"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/play/tile.material.json",
+          "ShaderParams": [0, 0.12, 0.05, 0],
+          "UvScale": [4.0, 3.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/tile.material.json",
-          "UvScale": [
-            4.0,
-            3.0
-          ],
-          "ShaderParams": [
-            0,
-            0.12,
-            0.05,
-            0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            1.5,
-            0.0
-          ],
-          "Scale": [
-            4.0,
-            3.0,
-            0.2
-          ]
+          "Position": [0.0, 1.5, 0.0],
+          "Scale": [4.0, 3.0, 0.2]
         }
       }
     }

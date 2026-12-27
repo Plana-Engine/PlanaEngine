@@ -22,19 +22,14 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "Left": "50%",
-          "Top": "50%",
-          "Width": "6px",
+          "BorderRadiusPixels": [3, 3, 3, 3],
           "Height": "6px",
+          "Left": "50%",
           "Margin.Left": "-3px",
           "Margin.Top": "-3px",
-          "BorderRadiusPixels": [
-            3,
-            3,
-            3,
-            3
-          ]
+          "PositionType": "Absolute",
+          "Top": "50%",
+          "Width": "6px"
         },
         "Panel": {
           "Style": "play_crosshair"
@@ -48,11 +43,11 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "Left": "48px",
-          "Top": "44px",
+          "AlignItems": "FlexStart",
           "FlexDirection": "Column",
-          "AlignItems": "FlexStart"
+          "Left": "48px",
+          "PositionType": "Absolute",
+          "Top": "44px"
         }
       }
     },
@@ -63,10 +58,10 @@
           "Parent": "card"
         },
         "Node": {
-          "Padding.Top": "6px",
-          "Padding.Right": "34px",
           "Padding.Bottom": "10px",
-          "Padding.Left": "24px"
+          "Padding.Left": "24px",
+          "Padding.Right": "34px",
+          "Padding.Top": "6px"
         },
         "Panel": {
           "Style": "yellow"
@@ -76,6 +71,7 @@
     {
       "Name": "title",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "title_band"
         },
@@ -90,8 +86,7 @@
               "To": "Text.Key"
             }
           ]
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -101,10 +96,10 @@
           "Parent": "card"
         },
         "Node": {
-          "Padding.Top": "9px",
-          "Padding.Right": "24px",
           "Padding.Bottom": "11px",
-          "Padding.Left": "24px"
+          "Padding.Left": "24px",
+          "Padding.Right": "24px",
+          "Padding.Top": "9px"
         },
         "Panel": {
           "Style": "black"
@@ -114,6 +109,7 @@
     {
       "Name": "note",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "note_band"
         },
@@ -128,8 +124,7 @@
               "To": "Text.Key"
             }
           ]
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -139,10 +134,10 @@
           "Parent": "card"
         },
         "Node": {
-          "FlexDirection": "Column",
           "AlignItems": "FlexStart",
-          "RowGap": "4px",
-          "Margin.Top": "16px"
+          "FlexDirection": "Column",
+          "Margin.Top": "16px",
+          "RowGap": "4px"
         },
         "UiList": {
           "From": "Goals.Items",
@@ -158,16 +153,13 @@
         },
         "Node": {
           "Margin.Top": "14px",
-          "Padding.Top": "6px",
-          "Padding.Right": "24px",
           "Padding.Bottom": "9px",
-          "Padding.Left": "24px"
+          "Padding.Left": "24px",
+          "Padding.Right": "24px",
+          "Padding.Top": "6px"
         },
         "Panel": {
           "Style": "red"
-        },
-        "Visibility": {
-          "Value": "Hidden"
         },
         "UiBind": {
           "Bindings": [
@@ -176,20 +168,23 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
     {
       "Name": "all_reached_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "all_reached"
         },
         "Text": {
           "Key": "hud.all_reached",
           "Style": "play_goal"
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -199,23 +194,17 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "FlexDirection": "Row",
           "AlignItems": "Center",
           "ColumnGap": "12px",
-          "Padding.Top": "7px",
-          "Padding.Right": "20px",
+          "FlexDirection": "Row",
           "Padding.Bottom": "8px",
-          "Padding.Left": "12px"
+          "Padding.Left": "12px",
+          "Padding.Right": "20px",
+          "Padding.Top": "7px",
+          "PositionType": "Absolute"
         },
         "Panel": {
           "Style": "black"
-        },
-        "Visibility": {
-          "Value": "Hidden"
-        },
-        "UiWorldAnchor": {
-          "MaxDistanceM": 4.0
         },
         "UiBind": {
           "Bindings": [
@@ -228,28 +217,35 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 4.0
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
     {
       "Name": "prompt_key",
       "Components": {
+        "ImageNode": {},
         "ChildOf": {
           "Parent": "prompt"
         },
-        "Node": {
-          "Width": "40px",
-          "Height": "40px"
-        },
-        "ImageNode": {},
         "InputPrompt": {
           "Action": "interact"
+        },
+        "Node": {
+          "Height": "40px",
+          "Width": "40px"
         }
       }
     },
     {
       "Name": "prompt_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "prompt"
         },
@@ -264,8 +260,7 @@
               "To": "Text.Key"
             }
           ]
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -275,22 +270,19 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "Left": "30%",
           "Bottom": "12%",
-          "Width": "40%",
-          "Padding.Top": "34px",
-          "Padding.Right": "44px",
+          "FlexDirection": "Column",
+          "Left": "30%",
           "Padding.Bottom": "38px",
           "Padding.Left": "44px",
-          "FlexDirection": "Column",
-          "RowGap": "14px"
+          "Padding.Right": "44px",
+          "Padding.Top": "34px",
+          "PositionType": "Absolute",
+          "RowGap": "14px",
+          "Width": "40%"
         },
         "Panel": {
           "Style": "ivory"
-        },
-        "Visibility": {
-          "Value": "Hidden"
         },
         "UiBind": {
           "Bindings": [
@@ -299,6 +291,9 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
@@ -309,8 +304,8 @@
           "Parent": "memo"
         },
         "Node": {
-          "Width": "72px",
-          "Height": "10px"
+          "Height": "10px",
+          "Width": "72px"
         },
         "Panel": {
           "Style": "red"
@@ -347,22 +342,19 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
+          "JustifyContent": "Center",
           "Left": "50%",
           "Margin.Left": "-90px",
-          "Width": "180px",
-          "Top": "44px",
-          "JustifyContent": "Center",
-          "Padding.Top": "6px",
-          "Padding.Right": "18px",
           "Padding.Bottom": "9px",
-          "Padding.Left": "18px"
+          "Padding.Left": "18px",
+          "Padding.Right": "18px",
+          "Padding.Top": "6px",
+          "PositionType": "Absolute",
+          "Top": "44px",
+          "Width": "180px"
         },
         "Panel": {
           "Style": "black"
-        },
-        "Visibility": {
-          "Value": "Hidden"
         },
         "UiBind": {
           "Bindings": [
@@ -371,12 +363,16 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
     {
       "Name": "run_time_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "run_time"
         },
@@ -399,8 +395,7 @@
               "To": "Text.Args.seconds"
             }
           ]
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -410,12 +405,12 @@
           "Parent": "hud_root"
         },
         "Node": {
+          "AlignItems": "FlexEnd",
+          "FlexDirection": "Column",
           "PositionType": "Absolute",
           "Right": "48px",
-          "Top": "44px",
-          "FlexDirection": "Column",
-          "AlignItems": "FlexEnd",
-          "RowGap": "6px"
+          "RowGap": "6px",
+          "Top": "44px"
         },
         "UiList": {
           "From": "PlayHud.Keys",
@@ -430,20 +425,14 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "Padding.Top": "4px",
-          "Padding.Right": "16px",
           "Padding.Bottom": "6px",
-          "Padding.Left": "16px"
+          "Padding.Left": "16px",
+          "Padding.Right": "16px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
         },
         "Panel": {
           "Style": "black"
-        },
-        "Visibility": {
-          "Value": "Hidden"
-        },
-        "UiWorldAnchor": {
-          "MaxDistanceM": 25
         },
         "UiBind": {
           "Bindings": [
@@ -456,20 +445,26 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 25
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
     {
       "Name": "patrolling_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "patrolling"
         },
         "Text": {
           "Key": "thought.patrolling",
           "Style": "play_thought"
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -479,20 +474,14 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "Padding.Top": "4px",
-          "Padding.Right": "16px",
           "Padding.Bottom": "6px",
-          "Padding.Left": "16px"
+          "Padding.Left": "16px",
+          "Padding.Right": "16px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
         },
         "Panel": {
           "Style": "yellow"
-        },
-        "Visibility": {
-          "Value": "Hidden"
-        },
-        "UiWorldAnchor": {
-          "MaxDistanceM": 25
         },
         "UiBind": {
           "Bindings": [
@@ -505,20 +494,26 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 25
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
     {
       "Name": "searching_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "searching"
         },
         "Text": {
           "Key": "thought.searching",
           "Style": "play_thought_black"
-        },
-        "Node": {}
+        }
       }
     },
     {
@@ -528,20 +523,14 @@
           "Parent": "hud_root"
         },
         "Node": {
-          "PositionType": "Absolute",
-          "Padding.Top": "4px",
-          "Padding.Right": "16px",
           "Padding.Bottom": "6px",
-          "Padding.Left": "16px"
+          "Padding.Left": "16px",
+          "Padding.Right": "16px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
         },
         "Panel": {
           "Style": "red"
-        },
-        "Visibility": {
-          "Value": "Hidden"
-        },
-        "UiWorldAnchor": {
-          "MaxDistanceM": 25
         },
         "UiBind": {
           "Bindings": [
@@ -554,20 +543,26 @@
               "To": "Visibility.Value"
             }
           ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 25
+        },
+        "Visibility": {
+          "Value": "Hidden"
         }
       }
     },
     {
       "Name": "chasing_text",
       "Components": {
+        "Node": {},
         "ChildOf": {
           "Parent": "chasing"
         },
         "Text": {
           "Key": "thought.chasing",
           "Style": "play_thought"
-        },
-        "Node": {}
+        }
       }
     }
   ]

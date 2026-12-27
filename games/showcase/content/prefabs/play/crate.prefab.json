@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.4,
-            0.4,
-            0.4
-          ],
-          "LocalOffsetM": [
-            0.0,
-            0.4,
-            0.0
-          ],
+          "HalfExtentsM": [0.4, 0.4, 0.4],
+          "LocalOffsetM": [0.0, 0.4, 0.0],
           "Surface": "Wood"
         }
       }
@@ -28,33 +20,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.75, 0.55, 0.36, 1.0],
+          "UvScale": [1.0, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.75,
-            0.55,
-            0.36,
-            1.0
-          ],
-          "UvScale": [
-            1.0,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.4,
-            0.0
-          ],
-          "Scale": [
-            0.8,
-            0.8,
-            0.8
-          ]
+          "Position": [0.0, 0.4, 0.0],
+          "Scale": [0.8, 0.8, 0.8]
         }
       }
     },
@@ -64,33 +40,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.08, 0.82]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.08,
-            0.82
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.39,
-            0.4,
-            -0.39
-          ],
-          "Scale": [
-            0.08,
-            0.82,
-            0.08
-          ]
+          "Position": [-0.39, 0.4, -0.39],
+          "Scale": [0.08, 0.82, 0.08]
         }
       }
     },
@@ -100,33 +60,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.08, 0.82]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.08,
-            0.82
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.39,
-            0.4,
-            0.39
-          ],
-          "Scale": [
-            0.08,
-            0.82,
-            0.08
-          ]
+          "Position": [-0.39, 0.4, 0.39],
+          "Scale": [0.08, 0.82, 0.08]
         }
       }
     },
@@ -136,33 +80,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.39,
-            0.04,
-            0.0
-          ],
-          "Scale": [
-            0.08,
-            0.08,
-            0.72
-          ]
+          "Position": [-0.39, 0.04, 0.0],
+          "Scale": [0.08, 0.08, 0.72]
         }
       }
     },
@@ -172,33 +100,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.04,
-            -0.39
-          ],
-          "Scale": [
-            0.72,
-            0.08,
-            0.08
-          ]
+          "Position": [0.0, 0.04, -0.39],
+          "Scale": [0.72, 0.08, 0.08]
         }
       }
     },
@@ -208,33 +120,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.39,
-            0.76,
-            0.0
-          ],
-          "Scale": [
-            0.08,
-            0.08,
-            0.72
-          ]
+          "Position": [-0.39, 0.76, 0.0],
+          "Scale": [0.08, 0.08, 0.72]
         }
       }
     },
@@ -244,33 +140,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.76,
-            -0.39
-          ],
-          "Scale": [
-            0.72,
-            0.08,
-            0.08
-          ]
+          "Position": [0.0, 0.76, -0.39],
+          "Scale": [0.72, 0.08, 0.08]
         }
       }
     },
@@ -280,33 +160,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.08, 0.82]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.08,
-            0.82
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.39,
-            0.4,
-            -0.39
-          ],
-          "Scale": [
-            0.08,
-            0.82,
-            0.08
-          ]
+          "Position": [0.39, 0.4, -0.39],
+          "Scale": [0.08, 0.82, 0.08]
         }
       }
     },
@@ -316,33 +180,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.08, 0.82]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.08,
-            0.82
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.39,
-            0.4,
-            0.39
-          ],
-          "Scale": [
-            0.08,
-            0.82,
-            0.08
-          ]
+          "Position": [0.39, 0.4, 0.39],
+          "Scale": [0.08, 0.82, 0.08]
         }
       }
     },
@@ -352,33 +200,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.39,
-            0.04,
-            0.0
-          ],
-          "Scale": [
-            0.08,
-            0.08,
-            0.72
-          ]
+          "Position": [0.39, 0.04, 0.0],
+          "Scale": [0.08, 0.08, 0.72]
         }
       }
     },
@@ -388,33 +220,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.04,
-            0.39
-          ],
-          "Scale": [
-            0.72,
-            0.08,
-            0.08
-          ]
+          "Position": [0.0, 0.04, 0.39],
+          "Scale": [0.72, 0.08, 0.08]
         }
       }
     },
@@ -424,33 +240,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.39,
-            0.76,
-            0.0
-          ],
-          "Scale": [
-            0.08,
-            0.08,
-            0.72
-          ]
+          "Position": [0.39, 0.76, 0.0],
+          "Scale": [0.08, 0.08, 0.72]
         }
       }
     },
@@ -460,33 +260,17 @@
         "ChildOf": {
           "Parent": "Crate"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.72, 0.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.72,
-            0.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.76,
-            0.39
-          ],
-          "Scale": [
-            0.72,
-            0.08,
-            0.08
-          ]
+          "Position": [0.0, 0.76, 0.39],
+          "Scale": [0.72, 0.08, 0.08]
         }
       }
     }

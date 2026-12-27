@@ -1,7 +1,5 @@
 {
   "SchemaVersion": 1,
   "MaxDistanceM": 30,
-  "Sounds": [
-    "game://audio/bell.wav"
-  ]
+  "Sounds": ["game://audio/bell.wav"]
 }

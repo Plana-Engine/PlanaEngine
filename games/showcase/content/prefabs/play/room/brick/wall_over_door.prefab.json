@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.52,
-            0.94,
-            0.1
-          ],
-          "LocalOffsetM": [
-            0.0,
-            3.06,
-            0.0
-          ],
+          "HalfExtentsM": [0.52, 0.94, 0.1],
+          "LocalOffsetM": [0.0, 3.06, 0.0],
           "Surface": "Concrete"
         }
       }
@@ -28,39 +20,18 @@
         "ChildOf": {
           "Parent": "Wall"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/brick/clean.material.json",
+          "ShaderParams": [0, 0.12, 0.05, 0],
+          "TintColor": [1, 1, 1, 1.0],
+          "UvScale": [0.468, 0.846]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/brick/clean.material.json",
-          "TintColor": [
-            1,
-            1,
-            1,
-            1.0
-          ],
-          "UvScale": [
-            0.468,
-            0.846
-          ],
-          "ShaderParams": [
-            0,
-            0.12,
-            0.05,
-            0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            3.06,
-            0.0
-          ],
-          "Scale": [
-            1.04,
-            1.88,
-            0.2
-          ]
+          "Position": [0.0, 3.06, 0.0],
+          "Scale": [1.04, 1.88, 0.2]
         }
       }
     },
@@ -70,33 +41,17 @@
         "ChildOf": {
           "Parent": "Wall"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.32, 2.12]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.32,
-            2.12
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.54,
-            1.06,
-            0.0
-          ],
-          "Scale": [
-            0.1,
-            2.12,
-            0.32
-          ]
+          "Position": [-0.54, 1.06, 0.0],
+          "Scale": [0.1, 2.12, 0.32]
         }
       }
     },
@@ -106,33 +61,17 @@
         "ChildOf": {
           "Parent": "Wall"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.32, 2.12]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.32,
-            2.12
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.54,
-            1.06,
-            0.0
-          ],
-          "Scale": [
-            0.1,
-            2.12,
-            0.32
-          ]
+          "Position": [0.54, 1.06, 0.0],
+          "Scale": [0.1, 2.12, 0.32]
         }
       }
     },
@@ -142,33 +81,17 @@
         "ChildOf": {
           "Parent": "Wall"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [1.28, 0.34]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            1.28,
-            0.34
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            2.15,
-            0.0
-          ],
-          "Scale": [
-            1.28,
-            0.12,
-            0.34
-          ]
+          "Position": [0.0, 2.15, 0.0],
+          "Scale": [1.28, 0.12, 0.34]
         }
       }
     }

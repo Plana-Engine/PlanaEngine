@@ -15,49 +15,30 @@
         "ChildOf": {
           "Parent": "StageLight"
         },
-        "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
-        },
         "MaterialOverride": {
           "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
         },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.12,
-            0.0
-          ],
-          "Scale": [
-            0.24,
-            0.34,
-            0.24
-          ]
+          "Position": [0.0, 0.12, 0.0],
+          "Scale": [0.24, 0.34, 0.24]
         }
       }
     },
     {
-      "Name": "Lens",
+      "Name": "Bulb",
       "Components": {
         "ChildOf": {
           "Parent": "StageLight"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
-        },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/glow_bulb.material.json"
+          "MeshAssetPath": "game://models/light_bulb/light_bulb.glb"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            -0.06,
-            0.0
-          ],
-          "Scale": [
-            0.2,
-            0.03,
-            0.2
-          ]
+          "Position": [0.0, -0.03, 0.0],
+          "Scale": [0.18, 0.18, 0.18]
         }
       }
     },
@@ -67,30 +48,18 @@
         "ChildOf": {
           "Parent": "StageLight"
         },
-        "Transform": {
-          "Position": [
-            0.0,
-            -0.1,
-            0.0
-          ],
-          "Rotation": [
-            -90.0,
-            0.0,
-            0.0
-          ]
-        },
         "SpotLight": {
           "CastShadows": true,
-          "Color": [
-            1,
-            0.87,
-            0.68
-          ],
+          "Color": [1, 0.87, 0.68],
           "InnerConeDeg": 15,
-          "OuterConeDeg": 25,
           "IntensityLm": 16000,
+          "OuterConeDeg": 25,
           "RangeM": 9,
-          "SourceMesh": "Lens"
+          "SourceMesh": "Bulb"
+        },
+        "Transform": {
+          "Position": [0.0, -0.1, 0.0],
+          "Rotation": [-90.0, 0.0, 0.0]
         }
       }
     }

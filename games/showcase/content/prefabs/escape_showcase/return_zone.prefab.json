@@ -6,24 +6,16 @@
     {
       "Name": "ReturnZone",
       "Components": {
-        "ExitZone": {
-          "Scene": "game://scenes/escape.scene.json",
-          "Goal": "start_again"
-        },
         "Sensor": {},
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.6,
-            1.2,
-            0.4
-          ],
-          "LocalOffsetM": [
-            0,
-            1.2,
-            0
-          ],
+          "HalfExtentsM": [0.6, 1.2, 0.4],
+          "LocalOffsetM": [0, 1.2, 0],
           "Surface": "Concrete"
+        },
+        "ExitZone": {
+          "Goal": "start_again",
+          "Scene": "game://scenes/escape.scene.json"
         }
       }
     }

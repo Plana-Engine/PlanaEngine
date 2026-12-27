@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            4.1,
-            0.1,
-            4.6
-          ],
-          "LocalOffsetM": [
-            0,
-            0.1,
-            0
-          ],
+          "HalfExtentsM": [4.1, 0.1, 4.6],
+          "LocalOffsetM": [0, 0.1, 0],
           "Surface": "Concrete"
         }
       }
@@ -28,33 +20,17 @@
         "ChildOf": {
           "Parent": "Ceiling"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.8, 0.78, 0.74, 1.0],
+          "UvScale": [3.28, 3.68]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.8,
-            0.78,
-            0.74,
-            1.0
-          ],
-          "UvScale": [
-            3.28,
-            3.68
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.1,
-            0.0
-          ],
-          "Scale": [
-            8.2,
-            0.2,
-            9.2
-          ]
+          "Position": [0.0, 0.1, 0.0],
+          "Scale": [8.2, 0.2, 9.2]
         }
       }
     },
@@ -64,33 +40,17 @@
         "ChildOf": {
           "Parent": "Ceiling"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [9.2, 0.18]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            9.2,
-            0.18
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.3667,
-            -0.09,
-            0.0
-          ],
-          "Scale": [
-            0.18,
-            0.18,
-            9.2
-          ]
+          "Position": [-1.3667, -0.09, 0.0],
+          "Scale": [0.18, 0.18, 9.2]
         }
       }
     },
@@ -100,33 +60,17 @@
         "ChildOf": {
           "Parent": "Ceiling"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [9.2, 0.18]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            9.2,
-            0.18
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.3667,
-            -0.09,
-            0.0
-          ],
-          "Scale": [
-            0.18,
-            0.18,
-            9.2
-          ]
+          "Position": [1.3667, -0.09, 0.0],
+          "Scale": [0.18, 0.18, 9.2]
         }
       }
     }

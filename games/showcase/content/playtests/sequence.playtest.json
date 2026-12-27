@@ -1,26 +1,26 @@
 {
   "SchemaVersion": 1,
-  "Title": "컷신과 영상을 끝까지 보기",
   "Scene": "game://scenes/sequence.scene.json",
+  "Title": "컷신과 영상을 끝까지 보기",
   "FailIf": [
     {
       "Tool": "engine_state",
+      "Equals": "Caught",
+      "Path": "/GameState",
       "Params": {
         "Part": "game"
-      },
-      "Path": "/GameState",
-      "Equals": "Caught"
+      }
     }
   ],
   "Goal": [
     {
       "Tool": "world_query",
+      "Equals": true,
+      "Path": "/Resources/Goals/AllReached",
       "Params": {
         "IncludeResources": true,
         "Limit": 0
-      },
-      "Path": "/Resources/Goals/AllReached",
-      "Equals": true
+      }
     }
   ],
   "Steps": [
@@ -30,17 +30,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -1.2,
-        0,
-        -0.2
-      ],
       "MaxSec": 15,
+      "Position": [-1.2, 0, -0.2],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -49,11 +43,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -1.2,
-        1.0,
-        -1.4
-      ]
+      "Position": [-1.2, 1.0, -1.4]
     },
     {
       "Do": "Step",
@@ -63,9 +53,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -77,12 +65,12 @@
       "MaxSec": 15,
       "Check": {
         "Tool": "world_query",
+        "AtLeast": 1,
+        "Path": "/Resources/Goals/Reached",
         "Params": {
           "IncludeResources": true,
           "Limit": 0
-        },
-        "Path": "/Resources/Goals/Reached",
-        "AtLeast": 1
+        }
       }
     },
     {
@@ -91,34 +79,20 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        1.2,
-        0,
-        -0.6
-      ],
       "MaxSec": 15,
+      "Position": [1.2, 0, -0.6],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        3.2,
-        0,
-        -2.0
-      ],
       "MaxSec": 15,
+      "Position": [3.2, 0, -2.0],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
@@ -127,11 +101,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        3.2,
-        1.0,
-        -3.4
-      ]
+      "Position": [3.2, 1.0, -3.4]
     },
     {
       "Do": "Step",
@@ -141,9 +111,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -154,11 +122,11 @@
       "Do": "Check",
       "Check": {
         "Tool": "engine_state",
+        "AtLeast": 2,
+        "Path": "/Screens",
         "Params": {
           "Part": "ui"
-        },
-        "Path": "/Screens",
-        "AtLeast": 2
+        }
       }
     },
     {
@@ -166,12 +134,12 @@
       "MaxSec": 30,
       "Check": {
         "Tool": "world_query",
+        "Equals": true,
+        "Path": "/Resources/Goals/AllReached",
         "Params": {
           "IncludeResources": true,
           "Limit": 0
-        },
-        "Path": "/Resources/Goals/AllReached",
-        "Equals": true
+        }
       }
     },
     {
@@ -179,11 +147,11 @@
       "MaxSec": 3,
       "Check": {
         "Tool": "engine_state",
+        "AtMost": 1,
+        "Path": "/Screens",
         "Params": {
           "Part": "ui"
-        },
-        "Path": "/Screens",
-        "AtMost": 1
+        }
       }
     }
   ]

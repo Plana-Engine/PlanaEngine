@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.8,
-            0.39,
-            0.33
-          ],
-          "LocalOffsetM": [
-            0.0,
-            0.39,
-            0.03
-          ],
+          "HalfExtentsM": [0.8, 0.39, 0.33],
+          "LocalOffsetM": [0.0, 0.39, 0.03],
           "Surface": "Wood"
         }
       }
@@ -28,33 +20,17 @@
         "ChildOf": {
           "Parent": "Desk"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [1.6, 0.72]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            1.6,
-            0.72
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.76,
-            0.0
-          ],
-          "Scale": [
-            1.6,
-            0.04,
-            0.72
-          ]
+          "Position": [0.0, 0.76, 0.0],
+          "Scale": [1.6, 0.04, 0.72]
         }
       }
     },
@@ -64,33 +40,17 @@
         "ChildOf": {
           "Parent": "Desk"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.66, 0.74]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.66,
-            0.74
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.74,
-            0.37,
-            0.0
-          ],
-          "Scale": [
-            0.06,
-            0.74,
-            0.66
-          ]
+          "Position": [-0.74, 0.37, 0.0],
+          "Scale": [0.06, 0.74, 0.66]
         }
       }
     },
@@ -100,33 +60,17 @@
         "ChildOf": {
           "Parent": "Desk"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.66, 0.74]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.66,
-            0.74
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.14,
-            0.37,
-            0.0
-          ],
-          "Scale": [
-            0.04,
-            0.74,
-            0.66
-          ]
+          "Position": [0.14, 0.37, 0.0],
+          "Scale": [0.04, 0.74, 0.66]
         }
       }
     },
@@ -136,33 +80,17 @@
         "ChildOf": {
           "Parent": "Desk"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.66, 0.74]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.66,
-            0.74
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.76,
-            0.37,
-            0.0
-          ],
-          "Scale": [
-            0.06,
-            0.74,
-            0.66
-          ]
+          "Position": [0.76, 0.37, 0.0],
+          "Scale": [0.06, 0.74, 0.66]
         }
       }
     },
@@ -172,33 +100,17 @@
         "ChildOf": {
           "Parent": "Desk"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.336, 0.21600000000000003, 0.136, 1.0],
+          "UvScale": [0.6, 0.64]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.336,
-            0.21600000000000003,
-            0.136,
-            1.0
-          ],
-          "UvScale": [
-            0.6,
-            0.64
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.45,
-            0.29,
-            0.0
-          ],
-          "Scale": [
-            0.6,
-            0.58,
-            0.64
-          ]
+          "Position": [0.45, 0.29, 0.0],
+          "Scale": [0.6, 0.58, 0.64]
         }
       }
     },
@@ -208,33 +120,17 @@
         "ChildOf": {
           "Parent": "Desk"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.86, 0.45]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.42,
-            0.27,
-            0.17,
-            1.0
-          ],
-          "UvScale": [
-            0.86,
-            0.45
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.3,
-            0.5,
-            0.31
-          ],
-          "Scale": [
-            0.86,
-            0.45,
-            0.03
-          ]
+          "Position": [-0.3, 0.5, 0.31],
+          "Scale": [0.86, 0.45, 0.03]
         }
       }
     }

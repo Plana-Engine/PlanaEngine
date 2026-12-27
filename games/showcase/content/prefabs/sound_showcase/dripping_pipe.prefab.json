@@ -10,8 +10,8 @@
         "AmbientSound": {
           "Cue": "game://audio/drip.soundcue.json",
           "Looping": false,
-          "MinIntervalSec": 1.0,
-          "MaxIntervalSec": 3.0
+          "MaxIntervalSec": 3.0,
+          "MinIntervalSec": 1.0
         }
       }
     },
@@ -21,29 +21,16 @@
         "ChildOf": {
           "Parent": "Pipe"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.8, 0.5, 0.3, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            0.8,
-            0.5,
-            0.3,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.25,
-            0.0
-          ],
-          "Scale": [
-            0.07,
-            0.5,
-            0.07
-          ]
+          "Position": [0.0, 0.25, 0.0],
+          "Scale": [0.07, 0.5, 0.07]
         }
       }
     },
@@ -53,24 +40,15 @@
         "ChildOf": {
           "Parent": "Pipe"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.8, 0.5, 0.3, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/sphere"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            0.8,
-            0.5,
-            0.3,
-            1.0
-          ]
-        },
         "Transform": {
-          "Scale": [
-            0.1,
-            0.1,
-            0.1
-          ]
+          "Scale": [0.1, 0.1, 0.1]
         }
       }
     }

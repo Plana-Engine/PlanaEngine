@@ -13,11 +13,7 @@
           "Ev100": 4.3
         },
         "FirstPersonCamera": {
-          "EyeOffsetM": [
-            0,
-            1.6,
-            0
-          ]
+          "EyeOffsetM": [0, 1.6, 0]
         },
         "PostProcess": {
           "Ao.Enabled": true,
@@ -25,16 +21,8 @@
           "Bloom.IntensityScale": 0.05,
           "ColorGrading.Contrast": 1.05,
           "ColorGrading.Enabled": true,
-          "ColorGrading.HighlightTint": [
-            1.03,
-            1.0,
-            0.95
-          ],
-          "ColorGrading.ShadowTint": [
-            0.94,
-            0.98,
-            1.06
-          ]
+          "ColorGrading.HighlightTint": [1.03, 1.0, 0.95],
+          "ColorGrading.ShadowTint": [0.94, 0.98, 1.06]
         },
         "Projection": {
           "FarPlaneM": 120,

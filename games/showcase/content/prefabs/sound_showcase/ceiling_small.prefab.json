@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            2.1,
-            0.1,
-            1.6
-          ],
-          "LocalOffsetM": [
-            0,
-            0.1,
-            0
-          ],
+          "HalfExtentsM": [2.1, 0.1, 1.6],
+          "LocalOffsetM": [0, 0.1, 0],
           "Surface": "Concrete"
         }
       }
@@ -28,33 +20,17 @@
         "ChildOf": {
           "Parent": "Ceiling"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.8, 0.78, 0.74, 1.0],
+          "UvScale": [1.68, 1.28]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.8,
-            0.78,
-            0.74,
-            1.0
-          ],
-          "UvScale": [
-            1.68,
-            1.28
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.1,
-            0.0
-          ],
-          "Scale": [
-            4.2,
-            0.2,
-            3.2
-          ]
+          "Position": [0.0, 0.1, 0.0],
+          "Scale": [4.2, 0.2, 3.2]
         }
       }
     }

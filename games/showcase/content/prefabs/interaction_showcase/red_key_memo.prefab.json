@@ -8,17 +8,12 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.17,
-            0.03,
-            0.2
-          ],
-          "LocalOffsetM": [
-            0,
-            0.03,
-            0
-          ],
+          "HalfExtentsM": [0.17, 0.03, 0.2],
+          "LocalOffsetM": [0, 0.03, 0],
           "Surface": "Wood"
+        },
+        "GoalOnUse": {
+          "Goal": "read_memo"
         },
         "Interactable": {
           "Actions": [
@@ -31,9 +26,6 @@
         "Memo": {
           "Memo": "red_key_note",
           "ReadSound": "game://audio/paper.soundcue.json"
-        },
-        "GoalOnUse": {
-          "Goal": "read_memo"
         }
       }
     },
@@ -43,29 +35,16 @@
         "ChildOf": {
           "Parent": "MemoItem"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.92, 0.9, 0.8, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.92,
-            0.9,
-            0.8,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.004,
-            0.0
-          ],
-          "Scale": [
-            0.21,
-            0.006,
-            0.297
-          ]
+          "Position": [0.0, 0.004, 0.0],
+          "Scale": [0.21, 0.006, 0.297]
         }
       }
     },
@@ -75,29 +54,16 @@
         "ChildOf": {
           "Parent": "MemoItem"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.05, 0.06, 0.12, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.05,
-            0.06,
-            0.12,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.01,
-            0.0075,
-            -0.09
-          ],
-          "Scale": [
-            0.15,
-            0.002,
-            0.006
-          ]
+          "Position": [-0.01, 0.0075, -0.09],
+          "Scale": [0.15, 0.002, 0.006]
         }
       }
     },
@@ -107,29 +73,16 @@
         "ChildOf": {
           "Parent": "MemoItem"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.05, 0.06, 0.12, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.05,
-            0.06,
-            0.12,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.01,
-            0.0075,
-            -0.055
-          ],
-          "Scale": [
-            0.15,
-            0.002,
-            0.006
-          ]
+          "Position": [-0.01, 0.0075, -0.055],
+          "Scale": [0.15, 0.002, 0.006]
         }
       }
     },
@@ -139,29 +92,16 @@
         "ChildOf": {
           "Parent": "MemoItem"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.05, 0.06, 0.12, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.05,
-            0.06,
-            0.12,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.01,
-            0.0075,
-            -0.02
-          ],
-          "Scale": [
-            0.15,
-            0.002,
-            0.006
-          ]
+          "Position": [-0.01, 0.0075, -0.02],
+          "Scale": [0.15, 0.002, 0.006]
         }
       }
     },
@@ -171,29 +111,16 @@
         "ChildOf": {
           "Parent": "MemoItem"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.05, 0.06, 0.12, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.05,
-            0.06,
-            0.12,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.01,
-            0.0075,
-            0.015
-          ],
-          "Scale": [
-            0.15,
-            0.002,
-            0.006
-          ]
+          "Position": [-0.01, 0.0075, 0.015],
+          "Scale": [0.15, 0.002, 0.006]
         }
       }
     },
@@ -203,29 +130,16 @@
         "ChildOf": {
           "Parent": "MemoItem"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.05, 0.06, 0.12, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.05,
-            0.06,
-            0.12,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.04,
-            0.0075,
-            0.05
-          ],
-          "Scale": [
-            0.09,
-            0.002,
-            0.006
-          ]
+          "Position": [-0.04, 0.0075, 0.05],
+          "Scale": [0.09, 0.002, 0.006]
         }
       }
     }

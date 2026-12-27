@@ -7,14 +7,12 @@
       "Name": "Level",
       "Components": {
         "Transform": {},
-        "PlayLevel": {
-          "Name": "escape_outside",
-          "Goals": [
-            "start_again"
-          ]
-        },
         "EscapeClock": {
           "Running": false
+        },
+        "PlayLevel": {
+          "Name": "escape_outside",
+          "Goals": ["start_again"]
         }
       }
     }

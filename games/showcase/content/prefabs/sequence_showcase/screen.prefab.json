@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            2.0,
-            1.1,
-            0.06
-          ],
-          "LocalOffsetM": [
-            0.0,
-            2.1,
-            0.0
-          ],
+          "HalfExtentsM": [2.0, 1.1, 0.06],
+          "LocalOffsetM": [0.0, 2.1, 0.0],
           "Surface": "Metal"
         }
       }
@@ -28,27 +20,16 @@
         "ChildOf": {
           "Parent": "Screen"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "UvScale": [4.0, 2.16]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "UvScale": [
-            4.0,
-            2.16
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            2.1,
-            0.0
-          ],
-          "Scale": [
-            4.0,
-            2.16,
-            0.1
-          ]
+          "Position": [0.0, 2.1, 0.0],
+          "Scale": [4.0, 2.16, 0.1]
         }
       }
     },
@@ -58,27 +39,16 @@
         "ChildOf": {
           "Parent": "Screen"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/play/screen.material.json",
+          "UvScale": [1.0, -1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/screen.material.json",
-          "UvScale": [
-            1.0,
-            -1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            2.1,
-            0.053
-          ],
-          "Scale": [
-            3.84,
-            1.96,
-            0.004
-          ]
+          "Position": [0.0, 2.1, 0.053],
+          "Scale": [3.84, 1.96, 0.004]
         }
       }
     },
@@ -88,24 +58,16 @@
         "ChildOf": {
           "Parent": "Screen"
         },
-        "Transform": {
-          "Position": [
-            0.0,
-            2.1,
-            5.5
-          ]
-        },
         "SpotLight": {
           "CastShadows": false,
-          "Color": [
-            0.8,
-            0.9,
-            1
-          ],
+          "Color": [0.8, 0.9, 1],
           "InnerConeDeg": 17,
-          "OuterConeDeg": 21,
           "IntensityLm": 9000,
+          "OuterConeDeg": 21,
           "RangeM": 9
+        },
+        "Transform": {
+          "Position": [0.0, 2.1, 5.5]
         }
       }
     }

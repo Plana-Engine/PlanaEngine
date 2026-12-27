@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            1.0,
-            0.45,
-            0.3
-          ],
-          "LocalOffsetM": [
-            0.0,
-            0.45,
-            0.0
-          ],
+          "HalfExtentsM": [1.0, 0.45, 0.3],
+          "LocalOffsetM": [0.0, 0.45, 0.0],
           "Surface": "Concrete"
         }
       }
@@ -25,10 +17,10 @@
     {
       "Name": "Model",
       "Components": {
+        "Transform": {},
         "ChildOf": {
           "Parent": "Barrier"
         },
-        "Transform": {},
         "Mesh": {
           "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_0"
         }

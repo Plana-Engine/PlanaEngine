@@ -1,7 +1,7 @@
 {
   "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
   "BasePrefab": "game://prefabs/play/lamp.prefab.json",
+  "RequiredGameModule": "showcase",
   "Entities": [
     {
       "Name": "Light",
@@ -9,14 +9,6 @@
         "PointLight": {
           "IntensityLm": 3600,
           "RangeM": 14
-        }
-      }
-    },
-    {
-      "Name": "Bulb",
-      "Components": {
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/glow_bulb.material.json"
         }
       }
     }

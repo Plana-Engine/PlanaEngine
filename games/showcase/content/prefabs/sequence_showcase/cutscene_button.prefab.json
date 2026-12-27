@@ -6,18 +6,11 @@
     {
       "Name": "CutsceneButton",
       "Components": {
+        "SequenceButton": {},
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.2,
-            0.52,
-            0.2
-          ],
-          "LocalOffsetM": [
-            0.0,
-            0.52,
-            0.0
-          ],
+          "HalfExtentsM": [0.2, 0.52, 0.2],
+          "LocalOffsetM": [0.0, 0.52, 0.0],
           "Surface": "Metal"
         },
         "Interactable": {
@@ -28,8 +21,7 @@
               "Prompt": "prompt.play_cutscene"
             }
           ]
-        },
-        "SequenceButton": {}
+        }
       }
     },
     {
@@ -38,33 +30,17 @@
         "ChildOf": {
           "Parent": "CutsceneButton"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.6, 0.6, 0.6, 1.0],
+          "UvScale": [0.3, 0.96]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [
-            0.6,
-            0.6,
-            0.6,
-            1.0
-          ],
-          "UvScale": [
-            0.3,
-            0.96
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.48,
-            0.0
-          ],
-          "Scale": [
-            0.3,
-            0.96,
-            0.3
-          ]
+          "Position": [0.0, 0.48, 0.0],
+          "Scale": [0.3, 0.96, 0.3]
         }
       }
     },
@@ -74,27 +50,16 @@
         "ChildOf": {
           "Parent": "CutsceneButton"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "UvScale": [0.42, 0.42]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "UvScale": [
-            0.42,
-            0.42
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.02,
-            0.0
-          ],
-          "Scale": [
-            0.42,
-            0.04,
-            0.42
-          ]
+          "Position": [0.0, 0.02, 0.0],
+          "Scale": [0.42, 0.04, 0.42]
         }
       }
     },
@@ -104,33 +69,17 @@
         "ChildOf": {
           "Parent": "CutsceneButton"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [1, 0.75, 0.3, 1.0],
+          "UvScale": [0.36, 0.36]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            1,
-            0.75,
-            0.3,
-            1.0
-          ],
-          "UvScale": [
-            0.36,
-            0.36
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.98,
-            0.0
-          ],
-          "Scale": [
-            0.36,
-            0.05,
-            0.36
-          ]
+          "Position": [0.0, 0.98, 0.0],
+          "Scale": [0.36, 0.05, 0.36]
         }
       }
     },
@@ -140,23 +89,15 @@
         "ChildOf": {
           "Parent": "CutsceneButton"
         },
-        "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
-        },
         "MaterialOverride": {
           "MaterialAssetPath": "game://materials/play/glow_red.material.json"
         },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
         "Transform": {
-          "Position": [
-            0.0,
-            1.02,
-            0.0
-          ],
-          "Scale": [
-            0.17,
-            0.05,
-            0.17
-          ]
+          "Position": [0.0, 1.02, 0.0],
+          "Scale": [0.17, 0.05, 0.17]
         }
       }
     }

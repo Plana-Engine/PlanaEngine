@@ -10,21 +10,17 @@
           "Path": "game://prefabs/ai_showcase/level.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            2.0,
-            2.0
-          ]
+          "Position": [0.0, 2.0, 2.0]
         }
       }
     },
     {
       "Name": "Night",
       "Components": {
+        "Transform": {},
         "Prefab": {
           "Path": "game://prefabs/play/night.prefab.json"
-        },
-        "Transform": {}
+        }
       }
     },
     {
@@ -34,11 +30,7 @@
           "Path": "game://prefabs/play/player_camera.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            1.6,
-            8.4
-          ]
+          "Position": [0.0, 1.6, 8.4]
         }
       }
     },
@@ -49,11 +41,7 @@
           "Path": "game://prefabs/play/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -0.4,
-            0.0,
-            8.4
-          ]
+          "Position": [-0.4, 0.0, 8.4]
         }
       }
     },
@@ -64,11 +52,7 @@
           "Path": "game://prefabs/ai_showcase/floor.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            0.0,
-            2.0
-          ]
+          "Position": [0.0, 0.0, 2.0]
         }
       }
     },
@@ -79,11 +63,7 @@
           "Path": "game://prefabs/ai_showcase/ceiling.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            4.0,
-            2.0
-          ]
+          "Position": [0.0, 4.0, 2.0]
         }
       }
     },
@@ -94,11 +74,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -5.0,
-            0.0,
-            -6.0
-          ]
+          "Position": [-5.0, 0.0, -6.0]
         }
       }
     },
@@ -109,11 +85,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -1.0,
-            0.0,
-            -6.0
-          ]
+          "Position": [-1.0, 0.0, -6.0]
         }
       }
     },
@@ -124,11 +96,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.0,
-            0.0,
-            -6.0
-          ]
+          "Position": [3.0, 0.0, -6.0]
         }
       }
     },
@@ -139,11 +107,7 @@
           "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            6.0,
-            0.0,
-            -6.0
-          ]
+          "Position": [6.0, 0.0, -6.0]
         }
       }
     },
@@ -154,16 +118,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -7.0,
-            0.0,
-            -4.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [-7.0, 0.0, -4.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -174,16 +130,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -7.0,
-            0.0,
-            0.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [-7.0, 0.0, 0.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -194,16 +142,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -7.0,
-            0.0,
-            4.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [-7.0, 0.0, 4.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -214,16 +154,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -7.0,
-            0.0,
-            8.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [-7.0, 0.0, 8.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -234,16 +166,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            7.0,
-            0.0,
-            -4.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [7.0, 0.0, -4.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -254,16 +178,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            7.0,
-            0.0,
-            0.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [7.0, 0.0, 0.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -274,16 +190,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            7.0,
-            0.0,
-            4.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [7.0, 0.0, 4.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -294,16 +202,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            7.0,
-            0.0,
-            8.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [7.0, 0.0, 8.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -314,11 +214,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -5.0,
-            0.0,
-            10.0
-          ]
+          "Position": [-5.0, 0.0, 10.0]
         }
       }
     },
@@ -329,11 +225,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -1.0,
-            0.0,
-            10.0
-          ]
+          "Position": [-1.0, 0.0, 10.0]
         }
       }
     },
@@ -344,11 +236,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.0,
-            0.0,
-            10.0
-          ]
+          "Position": [3.0, 0.0, 10.0]
         }
       }
     },
@@ -359,11 +247,7 @@
           "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            6.0,
-            0.0,
-            10.0
-          ]
+          "Position": [6.0, 0.0, 10.0]
         }
       }
     },
@@ -374,11 +258,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -5.0,
-            0.0,
-            6.0
-          ]
+          "Position": [-5.0, 0.0, 6.0]
         }
       }
     },
@@ -389,11 +269,7 @@
           "Path": "game://prefabs/play/room/brick/wall_beside_door.prefab.json"
         },
         "Transform": {
-          "Position": [
-            1.24,
-            0.0,
-            6.0
-          ]
+          "Position": [1.24, 0.0, 6.0]
         }
       }
     },
@@ -404,11 +280,7 @@
           "Path": "game://prefabs/play/room/brick/wall_over_door.prefab.json"
         },
         "Transform": {
-          "Position": [
-            2.0,
-            0.0,
-            6.0
-          ]
+          "Position": [2.0, 0.0, 6.0]
         }
       }
     },
@@ -419,11 +291,7 @@
           "Path": "game://prefabs/play/room/brick/wall_beside_door.prefab.json"
         },
         "Transform": {
-          "Position": [
-            2.76,
-            0.0,
-            6.0
-          ]
+          "Position": [2.76, 0.0, 6.0]
         }
       }
     },
@@ -434,11 +302,7 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            5.0,
-            0.0,
-            6.0
-          ]
+          "Position": [5.0, 0.0, 6.0]
         }
       }
     },
@@ -449,11 +313,7 @@
           "Path": "game://prefabs/play/room/brick/window_sill.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -2.0,
-            0.0,
-            6.0
-          ]
+          "Position": [-2.0, 0.0, 6.0]
         }
       }
     },
@@ -464,11 +324,7 @@
           "Path": "game://prefabs/play/room/brick/window_over.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -2.0,
-            0.0,
-            6.0
-          ]
+          "Position": [-2.0, 0.0, 6.0]
         }
       }
     },
@@ -479,11 +335,7 @@
           "Path": "game://prefabs/play/room/brick/window_glass.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -2.0,
-            0.0,
-            6.0
-          ]
+          "Position": [-2.0, 0.0, 6.0]
         }
       }
     },
@@ -494,11 +346,7 @@
           "Path": "game://prefabs/play/room/brick/window_sill.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            0.0,
-            6.0
-          ]
+          "Position": [0.0, 0.0, 6.0]
         }
       }
     },
@@ -509,11 +357,7 @@
           "Path": "game://prefabs/play/room/brick/window_over.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            0.0,
-            6.0
-          ]
+          "Position": [0.0, 0.0, 6.0]
         }
       }
     },
@@ -524,11 +368,7 @@
           "Path": "game://prefabs/play/room/brick/window_glass.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            0.0,
-            6.0
-          ]
+          "Position": [0.0, 0.0, 6.0]
         }
       }
     },
@@ -539,16 +379,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -3.0,
-            0.0,
-            8.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [-3.0, 0.0, 8.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -559,16 +391,8 @@
           "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.0,
-            0.0,
-            8.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [3.0, 0.0, 8.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -579,11 +403,7 @@
           "Path": "game://prefabs/ai_showcase/low_wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -6.0,
-            0.0,
-            0.0
-          ]
+          "Position": [-6.0, 0.0, 0.0]
         }
       }
     },
@@ -594,11 +414,7 @@
           "Path": "game://prefabs/ai_showcase/low_wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -1.0,
-            0.0,
-            0.0
-          ]
+          "Position": [-1.0, 0.0, 0.0]
         }
       }
     },
@@ -609,11 +425,7 @@
           "Path": "game://prefabs/ai_showcase/low_wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            2.0,
-            0.0,
-            0.0
-          ]
+          "Position": [2.0, 0.0, 0.0]
         }
       }
     },
@@ -624,11 +436,7 @@
           "Path": "game://prefabs/ai_showcase/low_wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            6.0,
-            0.0,
-            0.0
-          ]
+          "Position": [6.0, 0.0, 0.0]
         }
       }
     },
@@ -639,11 +447,7 @@
           "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            4.0,
-            0.0,
-            -3.0
-          ]
+          "Position": [4.0, 0.0, -3.0]
         }
       }
     },
@@ -654,16 +458,8 @@
           "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.0,
-            0.0,
-            -5.0
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [3.0, 0.0, -5.0],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -674,16 +470,8 @@
           "Path": "game://prefabs/play/room/brick/wall_1m.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.0,
-            0.0,
-            -3.5
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [3.0, 0.0, -3.5],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -694,16 +482,8 @@
           "Path": "game://prefabs/interaction_showcase/door.prefab.json"
         },
         "Transform": {
-          "Position": [
-            2.5,
-            0.0,
-            6.0
-          ],
-          "Rotation": [
-            0.0,
-            180.0,
-            0.0
-          ]
+          "Position": [2.5, 0.0, 6.0],
+          "Rotation": [0.0, 180.0, 0.0]
         }
       }
     },
@@ -714,16 +494,8 @@
           "Path": "game://prefabs/ai_showcase/gate.prefab.json"
         },
         "Transform": {
-          "Position": [
-            6.0,
-            0.0,
-            0.28
-          ],
-          "Rotation": [
-            0.0,
-            90.0,
-            0.0
-          ]
+          "Position": [6.0, 0.0, 0.28],
+          "Rotation": [0.0, 90.0, 0.0]
         }
       }
     },
@@ -734,16 +506,8 @@
           "Path": "game://prefabs/interaction_showcase/wardrobe/back.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.65,
-            0.0,
-            -4.5
-          ],
-          "Rotation": [
-            0.0,
-            -90.0,
-            0.0
-          ]
+          "Position": [3.65, 0.0, -4.5],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
@@ -754,16 +518,8 @@
           "Path": "game://prefabs/interaction_showcase/wardrobe/left.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.65,
-            0.0,
-            -4.5
-          ],
-          "Rotation": [
-            0.0,
-            -90.0,
-            0.0
-          ]
+          "Position": [3.65, 0.0, -4.5],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
@@ -774,16 +530,8 @@
           "Path": "game://prefabs/interaction_showcase/wardrobe/right.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.65,
-            0.0,
-            -4.5
-          ],
-          "Rotation": [
-            0.0,
-            -90.0,
-            0.0
-          ]
+          "Position": [3.65, 0.0, -4.5],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
@@ -794,16 +542,8 @@
           "Path": "game://prefabs/interaction_showcase/wardrobe/top.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.65,
-            0.0,
-            -4.5
-          ],
-          "Rotation": [
-            0.0,
-            -90.0,
-            0.0
-          ]
+          "Position": [3.65, 0.0, -4.5],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
@@ -814,39 +554,23 @@
           "Path": "game://prefabs/interaction_showcase/wardrobe/door.prefab.json"
         },
         "Transform": {
-          "Position": [
-            4.1,
-            0.0,
-            -5.0
-          ],
-          "Rotation": [
-            0.0,
-            -90.0,
-            0.0
-          ]
+          "Position": [4.1, 0.0, -5.0],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
     {
       "Name": "WardrobeInside",
       "Components": {
+        "HidingSpot": {
+          "Door": "WardrobeDoor"
+        },
         "Prefab": {
           "Path": "game://prefabs/interaction_showcase/wardrobe/inside.prefab.json"
         },
         "Transform": {
-          "Position": [
-            3.65,
-            0.0,
-            -4.5
-          ],
-          "Rotation": [
-            0.0,
-            -90.0,
-            0.0
-          ]
-        },
-        "HidingSpot": {
-          "Door": "WardrobeDoor"
+          "Position": [3.65, 0.0, -4.5],
+          "Rotation": [0.0, -90.0, 0.0]
         }
       }
     },
@@ -857,95 +581,75 @@
           "Path": "game://prefabs/ai_showcase/chaser.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -4.5,
-            0.0,
-            1.5
-          ]
+          "Position": [-4.5, 0.0, 1.5]
         }
       }
     },
     {
       "Name": "ChaserController",
       "Components": {
-        "Prefab": {
-          "Path": "game://prefabs/ai_showcase/watched_controller.prefab.json"
-        },
         "Transform": {},
         "AiController": {
           "Controlled": "Chaser"
+        },
+        "Prefab": {
+          "Path": "game://prefabs/ai_showcase/watched_controller.prefab.json"
         }
       }
     },
     {
       "Name": "PatrolPoint0",
       "Components": {
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint1"
+        },
         "Prefab": {
           "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -4.5,
-            0.0,
-            3.0
-          ]
-        },
-        "ChaserPatrolPoint": {
-          "Next": "PatrolPoint1"
+          "Position": [-4.5, 0.0, 3.0]
         }
       }
     },
     {
       "Name": "PatrolPoint1",
       "Components": {
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint2"
+        },
         "Prefab": {
           "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -4.0,
-            0.0,
-            -2.0
-          ]
-        },
-        "ChaserPatrolPoint": {
-          "Next": "PatrolPoint2"
+          "Position": [-4.0, 0.0, -2.0]
         }
       }
     },
     {
       "Name": "PatrolPoint2",
       "Components": {
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint3"
+        },
         "Prefab": {
           "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
         },
         "Transform": {
-          "Position": [
-            4.0,
-            0.0,
-            -2.0
-          ]
-        },
-        "ChaserPatrolPoint": {
-          "Next": "PatrolPoint3"
+          "Position": [4.0, 0.0, -2.0]
         }
       }
     },
     {
       "Name": "PatrolPoint3",
       "Components": {
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint0"
+        },
         "Prefab": {
           "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
         },
         "Transform": {
-          "Position": [
-            4.5,
-            0.0,
-            3.0
-          ]
-        },
-        "ChaserPatrolPoint": {
-          "Next": "PatrolPoint0"
+          "Position": [4.5, 0.0, 3.0]
         }
       }
     },
@@ -956,11 +660,7 @@
           "Path": "game://prefabs/play/high_lamp.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -4.0,
-            4.0,
-            3.0
-          ]
+          "Position": [-4.0, 4.0, 3.0]
         }
       }
     },
@@ -971,11 +671,7 @@
           "Path": "game://prefabs/play/high_lamp.prefab.json"
         },
         "Transform": {
-          "Position": [
-            4.0,
-            4.0,
-            3.0
-          ]
+          "Position": [4.0, 4.0, 3.0]
         }
       }
     },
@@ -986,11 +682,7 @@
           "Path": "game://prefabs/play/high_lamp.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -4.0,
-            4.0,
-            -3.0
-          ]
+          "Position": [-4.0, 4.0, -3.0]
         }
       }
     },
@@ -1001,11 +693,7 @@
           "Path": "game://prefabs/play/high_lamp.prefab.json"
         },
         "Transform": {
-          "Position": [
-            4.0,
-            4.0,
-            -2.0
-          ]
+          "Position": [4.0, 4.0, -2.0]
         }
       }
     },
@@ -1016,11 +704,7 @@
           "Path": "game://prefabs/play/desk_lamp.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -2.2,
-            0.78,
-            9.3
-          ]
+          "Position": [-2.2, 0.78, 9.3]
         }
       }
     },
@@ -1031,11 +715,7 @@
           "Path": "game://prefabs/play/lamp.prefab.json"
         },
         "Transform": {
-          "Position": [
-            1.2,
-            4.0,
-            8.0
-          ]
+          "Position": [1.2, 4.0, 8.0]
         }
       }
     },
@@ -1046,11 +726,7 @@
           "Path": "game://prefabs/play/desk.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -1.6,
-            0.0,
-            9.4
-          ]
+          "Position": [-1.6, 0.0, 9.4]
         }
       }
     },
@@ -1061,16 +737,8 @@
           "Path": "game://prefabs/play/crate.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -6.3,
-            0.0,
-            5.2
-          ],
-          "Rotation": [
-            0.0,
-            8.0,
-            0.0
-          ]
+          "Position": [-6.3, 0.0, 5.2],
+          "Rotation": [0.0, 8.0, 0.0]
         }
       }
     },
@@ -1081,21 +749,9 @@
           "Path": "game://prefabs/play/crate.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -6.35,
-            0.8,
-            5.25
-          ],
-          "Rotation": [
-            0.0,
-            -6.0,
-            0.0
-          ],
-          "Scale": [
-            0.8,
-            0.8,
-            0.8
-          ]
+          "Position": [-6.35, 0.8, 5.25],
+          "Rotation": [0.0, -6.0, 0.0],
+          "Scale": [0.8, 0.8, 0.8]
         }
       }
     },
@@ -1106,16 +762,8 @@
           "Path": "game://prefabs/play/crate.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -1.2,
-            0.0,
-            -5.4
-          ],
-          "Rotation": [
-            0.0,
-            -9.0,
-            0.0
-          ]
+          "Position": [-1.2, 0.0, -5.4],
+          "Rotation": [0.0, -9.0, 0.0]
         }
       }
     },
@@ -1126,16 +774,8 @@
           "Path": "game://prefabs/play/steel_barrel.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -0.2,
-            0.0,
-            -5.4
-          ],
-          "Rotation": [
-            0.0,
-            40.0,
-            0.0
-          ]
+          "Position": [-0.2, 0.0, -5.4],
+          "Rotation": [0.0, 40.0, 0.0]
         }
       }
     },
@@ -1146,11 +786,7 @@
           "Path": "game://prefabs/play/steel_barrel.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.5,
-            0.0,
-            -5.5
-          ]
+          "Position": [0.5, 0.0, -5.5]
         }
       }
     },
@@ -1161,11 +797,7 @@
           "Path": "game://prefabs/play/shelf.prefab.json"
         },
         "Transform": {
-          "Position": [
-            -5.2,
-            0.0,
-            -5.7
-          ]
+          "Position": [-5.2, 0.0, -5.7]
         }
       }
     },
@@ -1176,16 +808,8 @@
           "Path": "game://prefabs/sound_showcase/reverb_room.prefab.json"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            2.0,
-            2.0
-          ],
-          "Scale": [
-            14.0,
-            4.0,
-            16.0
-          ]
+          "Position": [0.0, 2.0, 2.0],
+          "Scale": [14.0, 4.0, 16.0]
         }
       }
     }

@@ -1,7 +1,7 @@
 {
   "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
   "BasePrefab": "game://prefabs/ai_showcase/chaser_controller.prefab.json",
+  "RequiredGameModule": "showcase",
   "Entities": [
     {
       "Name": "ChaserController",

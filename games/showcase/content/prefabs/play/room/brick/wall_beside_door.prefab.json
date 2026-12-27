@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.24,
-            2.0,
-            0.1
-          ],
-          "LocalOffsetM": [
-            0.0,
-            2.0,
-            0.0
-          ],
+          "HalfExtentsM": [0.24, 2.0, 0.1],
+          "LocalOffsetM": [0.0, 2.0, 0.0],
           "Surface": "Concrete"
         }
       }
@@ -28,39 +20,18 @@
         "ChildOf": {
           "Parent": "Wall"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/brick/clean.material.json",
+          "ShaderParams": [0, 0.12, 0.05, 0],
+          "TintColor": [1, 1, 1, 1.0],
+          "UvScale": [0.216, 1.8]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/brick/clean.material.json",
-          "TintColor": [
-            1,
-            1,
-            1,
-            1.0
-          ],
-          "UvScale": [
-            0.216,
-            1.8
-          ],
-          "ShaderParams": [
-            0,
-            0.12,
-            0.05,
-            0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            2.0,
-            0.0
-          ],
-          "Scale": [
-            0.48,
-            4.0,
-            0.2
-          ]
+          "Position": [0.0, 2.0, 0.0],
+          "Scale": [0.48, 4.0, 0.2]
         }
       }
     },
@@ -70,33 +41,17 @@
         "ChildOf": {
           "Parent": "Wall"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/concrete_grey.material.json",
+          "TintColor": [0.5, 0.5, 0.5, 1.0],
+          "UvScale": [0.48, 0.26]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/concrete_grey.material.json",
-          "TintColor": [
-            0.5,
-            0.5,
-            0.5,
-            1.0
-          ],
-          "UvScale": [
-            0.48,
-            0.26
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            0.07,
-            0.0
-          ],
-          "Scale": [
-            0.48,
-            0.14,
-            0.26
-          ]
+          "Position": [0.0, 0.07, 0.0],
+          "Scale": [0.48, 0.14, 0.26]
         }
       }
     }

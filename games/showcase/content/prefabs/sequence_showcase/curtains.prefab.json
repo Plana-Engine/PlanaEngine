@@ -15,33 +15,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.9143,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-2.9143, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -51,33 +35,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.7429,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-2.7429, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -87,33 +55,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.5714,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-2.5714, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -123,33 +75,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.4,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-2.4, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -159,33 +95,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.2286,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-2.2286, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -195,33 +115,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.0571,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-2.0571, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -231,33 +135,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.8857,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-1.8857, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -267,33 +155,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.7143,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-1.7143, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -303,33 +175,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.5429,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-1.5429, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -339,33 +195,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.3714,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-1.3714, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -375,33 +215,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.2,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-1.2, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -411,33 +235,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.0286,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-1.0286, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -447,33 +255,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.8571,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-0.8571, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -483,33 +275,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.6857,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-0.6857, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -519,33 +295,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.5143,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-0.5143, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -555,33 +315,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.3429,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [-0.3429, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -591,33 +335,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.1714,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [-0.1714, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -627,33 +355,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [0.0, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -663,33 +375,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.1714,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [0.1714, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -699,33 +395,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.3429,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [0.3429, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -735,33 +415,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.5143,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [0.5143, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -771,33 +435,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.6857,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [0.6857, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -807,33 +455,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.8571,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [0.8571, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -843,33 +475,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.0286,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [1.0286, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -879,33 +495,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.2,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [1.2, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -915,33 +515,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.3714,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [1.3714, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -951,33 +535,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.5429,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [1.5429, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -987,33 +555,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.7143,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [1.7143, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -1023,33 +575,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.8857,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [1.8857, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -1059,33 +595,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.0571,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [2.0571, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -1095,33 +615,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.2286,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [2.2286, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -1131,33 +635,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.4,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [2.4, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -1167,33 +655,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.5714,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [2.5714, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -1203,33 +675,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.7429,
-            2.4,
-            -1.47
-          ],
-          "Scale": [
-            0.2,
-            3.9,
-            0.2
-          ]
+          "Position": [2.7429, 2.4, -1.47],
+          "Scale": [0.2, 3.9, 0.2]
         }
       }
     },
@@ -1239,33 +695,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.9143,
-            2.4,
-            -1.53
-          ],
-          "Scale": [
-            0.14,
-            3.9,
-            0.2
-          ]
+          "Position": [2.9143, 2.4, -1.53],
+          "Scale": [0.14, 3.9, 0.2]
         }
       }
     },
@@ -1275,33 +715,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -3.01,
-            2.3,
-            1.32
-          ],
-          "Scale": [
-            0.14,
-            3.7,
-            0.2
-          ]
+          "Position": [-3.01, 2.3, 1.32],
+          "Scale": [0.14, 3.7, 0.2]
         }
       }
     },
@@ -1311,33 +735,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.83,
-            2.3,
-            1.38
-          ],
-          "Scale": [
-            0.2,
-            3.7,
-            0.2
-          ]
+          "Position": [-2.83, 2.3, 1.38],
+          "Scale": [0.2, 3.7, 0.2]
         }
       }
     },
@@ -1347,33 +755,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.65,
-            2.3,
-            1.32
-          ],
-          "Scale": [
-            0.14,
-            3.7,
-            0.2
-          ]
+          "Position": [-2.65, 2.3, 1.32],
+          "Scale": [0.14, 3.7, 0.2]
         }
       }
     },
@@ -1383,33 +775,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.47,
-            2.3,
-            1.38
-          ],
-          "Scale": [
-            0.2,
-            3.7,
-            0.2
-          ]
+          "Position": [-2.47, 2.3, 1.38],
+          "Scale": [0.2, 3.7, 0.2]
         }
       }
     },
@@ -1419,33 +795,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.29,
-            2.3,
-            1.32
-          ],
-          "Scale": [
-            0.14,
-            3.7,
-            0.2
-          ]
+          "Position": [-2.29, 2.3, 1.32],
+          "Scale": [0.14, 3.7, 0.2]
         }
       }
     },
@@ -1455,33 +815,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.29,
-            2.3,
-            1.32
-          ],
-          "Scale": [
-            0.14,
-            3.7,
-            0.2
-          ]
+          "Position": [2.29, 2.3, 1.32],
+          "Scale": [0.14, 3.7, 0.2]
         }
       }
     },
@@ -1491,33 +835,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.47,
-            2.3,
-            1.38
-          ],
-          "Scale": [
-            0.2,
-            3.7,
-            0.2
-          ]
+          "Position": [2.47, 2.3, 1.38],
+          "Scale": [0.2, 3.7, 0.2]
         }
       }
     },
@@ -1527,33 +855,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.65,
-            2.3,
-            1.32
-          ],
-          "Scale": [
-            0.14,
-            3.7,
-            0.2
-          ]
+          "Position": [2.65, 2.3, 1.32],
+          "Scale": [0.14, 3.7, 0.2]
         }
       }
     },
@@ -1563,33 +875,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.83,
-            2.3,
-            1.38
-          ],
-          "Scale": [
-            0.2,
-            3.7,
-            0.2
-          ]
+          "Position": [2.83, 2.3, 1.38],
+          "Scale": [0.2, 3.7, 0.2]
         }
       }
     },
@@ -1599,33 +895,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            3.01,
-            2.3,
-            1.32
-          ],
-          "Scale": [
-            0.14,
-            3.7,
-            0.2
-          ]
+          "Position": [3.01, 2.3, 1.32],
+          "Scale": [0.14, 3.7, 0.2]
         }
       }
     },
@@ -1635,33 +915,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -3.0139,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-3.0139, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -1671,33 +935,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.8417,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-2.8417, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -1707,33 +955,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.6694,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-2.6694, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -1743,33 +975,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.4972,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-2.4972, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -1779,33 +995,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.325,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-2.325, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -1815,33 +1015,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -2.1528,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-2.1528, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -1851,33 +1035,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.9806,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-1.9806, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -1887,33 +1055,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.8083,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-1.8083, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -1923,33 +1075,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.6361,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-1.6361, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -1959,33 +1095,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.4639,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-1.4639, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -1995,33 +1115,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.2917,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-1.2917, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2031,33 +1135,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -1.1194,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-1.1194, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2067,33 +1155,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.9472,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-0.9472, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2103,33 +1175,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.775,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-0.775, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2139,33 +1195,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.6028,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-0.6028, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2175,33 +1215,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.4306,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-0.4306, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2211,33 +1235,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.2583,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [-0.2583, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2247,33 +1255,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            -0.0861,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [-0.0861, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2283,33 +1275,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0861,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [0.0861, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2319,33 +1295,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.2583,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [0.2583, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2355,33 +1315,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.4306,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [0.4306, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2391,33 +1335,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.6028,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [0.6028, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2427,33 +1355,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.775,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [0.775, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2463,33 +1375,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.9472,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [0.9472, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2499,33 +1395,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.1194,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [1.1194, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2535,33 +1415,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.2917,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [1.2917, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2571,33 +1435,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.4639,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [1.4639, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2607,33 +1455,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.6361,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [1.6361, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2643,33 +1475,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.8083,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [1.8083, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2679,33 +1495,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            1.9806,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [1.9806, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2715,33 +1515,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.1528,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [2.1528, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2751,33 +1535,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.325,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [2.325, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2787,33 +1555,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.4972,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [2.4972, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2823,33 +1575,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.6694,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [2.6694, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2859,33 +1595,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.434,
-            0.013999999999999999,
-            0.020999999999999998,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            2.8417,
-            3.95,
-            1.47
-          ],
-          "Scale": [
-            0.14,
-            0.6,
-            0.2
-          ]
+          "Position": [2.8417, 3.95, 1.47],
+          "Scale": [0.14, 0.6, 0.2]
         }
       }
     },
@@ -2895,33 +1615,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.02, 0.03, 1.0],
+          "UvScale": [2.0, 6.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cylinder"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [
-            0.62,
-            0.02,
-            0.03,
-            1.0
-          ],
-          "UvScale": [
-            2.0,
-            6.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            3.0139,
-            3.95,
-            1.53
-          ],
-          "Scale": [
-            0.2,
-            0.6,
-            0.2
-          ]
+          "Position": [3.0139, 3.95, 1.53],
+          "Scale": [0.2, 0.6, 0.2]
         }
       }
     },
@@ -2931,33 +1635,17 @@
         "ChildOf": {
           "Parent": "Curtains"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.9, 0.62, 0.2, 1.0],
+          "UvScale": [6.4, 0.36]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            0.9,
-            0.62,
-            0.2,
-            1.0
-          ],
-          "UvScale": [
-            6.4,
-            0.36
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            4.3,
-            1.5
-          ],
-          "Scale": [
-            6.4,
-            0.14,
-            0.36
-          ]
+          "Position": [0.0, 4.3, 1.5],
+          "Scale": [6.4, 0.14, 0.36]
         }
       }
     }

@@ -1,26 +1,26 @@
 {
   "SchemaVersion": 1,
-  "Title": "메모를 읽고 열쇠로 빨간 문을 연 뒤 옷장에 숨기",
   "Scene": "game://scenes/interaction.scene.json",
+  "Title": "메모를 읽고 열쇠로 빨간 문을 연 뒤 옷장에 숨기",
   "FailIf": [
     {
       "Tool": "engine_state",
+      "Equals": "Caught",
+      "Path": "/GameState",
       "Params": {
         "Part": "game"
-      },
-      "Path": "/GameState",
-      "Equals": "Caught"
+      }
     }
   ],
   "Goal": [
     {
       "Tool": "world_query",
+      "Equals": true,
+      "Path": "/Resources/Goals/AllReached",
       "Params": {
         "IncludeResources": true,
         "Limit": 0
-      },
-      "Path": "/Resources/Goals/AllReached",
-      "Equals": true
+      }
     }
   ],
   "Steps": [
@@ -30,18 +30,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -2.3,
-        0,
-        -1.2
-      ],
       "MaxSec": 15,
+      "Position": [-2.3, 0, -1.2],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
@@ -50,11 +43,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -3.35,
-        0.79,
-        -1.35
-      ]
+      "Position": [-3.35, 0.79, -1.35]
     },
     {
       "Do": "Step",
@@ -64,9 +53,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -77,12 +64,12 @@
       "Do": "Check",
       "Check": {
         "Tool": "world_query",
-        "Params": {
-          "IncludeResources": true,
-          "Limit": 0
-        },
+        "Equals": true,
         "Path": "/Resources/PlayHud/MemoShown",
-        "Equals": true
+        "Params": {
+          "IncludeResources": true,
+          "Limit": 0
+        }
       }
     },
     {
@@ -91,11 +78,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -3.16,
-        0.67,
-        -0.85
-      ]
+      "Position": [-3.16, 0.67, -0.85]
     },
     {
       "Do": "Step",
@@ -105,9 +88,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -120,11 +101,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -3.1,
-        0.76,
-        -0.85
-      ]
+      "Position": [-3.1, 0.76, -0.85]
     },
     {
       "Do": "Step",
@@ -134,9 +111,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -147,28 +122,21 @@
       "Do": "Check",
       "Check": {
         "Tool": "world_query",
+        "AtLeast": 1,
+        "Path": "/Resources/PlayHud/Keys",
         "Params": {
           "IncludeResources": true,
           "Limit": 0
-        },
-        "Path": "/Resources/PlayHud/Keys",
-        "AtLeast": 1
+        }
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        -2,
-        0,
-        -2.4
-      ],
       "MaxSec": 15,
+      "Position": [-2, 0, -2.4],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
@@ -177,11 +145,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        -2,
-        1.1,
-        -3.5
-      ]
+      "Position": [-2, 1.1, -3.5]
     },
     {
       "Do": "Step",
@@ -191,9 +155,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -204,27 +166,20 @@
       "Do": "Check",
       "Check": {
         "Tool": "world_query",
+        "Equals": true,
+        "Path": "/Entities/0/Components/Door/Open",
         "Params": {
           "Name": "StoreDoor"
-        },
-        "Path": "/Entities/0/Components/Door/Open",
-        "Equals": true
+        }
       }
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        2,
-        0,
-        -2.4
-      ],
       "MaxSec": 15,
+      "Position": [2, 0, -2.4],
       "WithinM": 0.3,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
@@ -233,11 +188,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        2,
-        1.1,
-        -3.5
-      ]
+      "Position": [2, 1.1, -3.5]
     },
     {
       "Do": "Step",
@@ -247,9 +198,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -258,18 +207,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        2.0,
-        0,
-        -1.45
-      ],
       "MaxSec": 15,
+      "Position": [2.0, 0, -1.45],
       "WithinM": 0.2,
       "Input": {
-        "Keys": [
-          "KeyW",
-          "LeftShift"
-        ]
+        "Keys": ["KeyW", "LeftShift"]
       }
     },
     {
@@ -278,11 +220,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        2.95,
-        1.1,
-        -1.3
-      ]
+      "Position": [2.95, 1.1, -1.3]
     },
     {
       "Do": "Step",
@@ -292,9 +230,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -303,17 +239,11 @@
     },
     {
       "Do": "MoveTo",
-      "Position": [
-        3.35,
-        0,
-        -1.3
-      ],
       "MaxSec": 15,
+      "Position": [3.35, 0, -1.3],
       "WithinM": 0.15,
       "Input": {
-        "Keys": [
-          "KeyW"
-        ]
+        "Keys": ["KeyW"]
       }
     },
     {
@@ -322,11 +252,7 @@
     },
     {
       "Do": "LookAt",
-      "Position": [
-        2.4,
-        1.1,
-        -0.85
-      ]
+      "Position": [2.4, 1.1, -0.85]
     },
     {
       "Do": "Step",
@@ -336,9 +262,7 @@
       "Do": "Step",
       "DurationSec": 0.05,
       "Input": {
-        "Actions": [
-          "interact"
-        ]
+        "Actions": ["interact"]
       }
     },
     {
@@ -349,11 +273,11 @@
       "Do": "Check",
       "Check": {
         "Tool": "world_query",
+        "Equals": false,
+        "Path": "/Entities/0/Components/Door/Open",
         "Params": {
           "Name": "WardrobeDoor"
-        },
-        "Path": "/Entities/0/Components/Door/Open",
-        "Equals": false
+        }
       }
     }
   ]

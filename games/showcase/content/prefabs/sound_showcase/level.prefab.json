@@ -7,21 +7,13 @@
       "Name": "Level",
       "Components": {
         "Transform": {},
+        "GiVolume": {
+          "HalfExtentsM": [8.2, 2.6, 7.2],
+          "ProbeSpacingM": 1.0
+        },
         "PlayLevel": {
           "Name": "sound",
-          "Goals": [
-            "play_in_small_room",
-            "play_in_tiled_room",
-            "play_in_hall"
-          ]
-        },
-        "GiVolume": {
-          "HalfExtentsM": [
-            8.2,
-            2.6,
-            7.2
-          ],
-          "ProbeSpacingM": 1.0
+          "Goals": ["play_in_small_room", "play_in_tiled_room", "play_in_hall"]
         }
       }
     }

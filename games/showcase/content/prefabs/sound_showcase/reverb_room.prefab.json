@@ -8,12 +8,8 @@
       "Components": {
         "Transform": {},
         "ReverbZone": {
-          "HalfExtentsM": [
-            0.5,
-            0.5,
-            0.5
-          ],
           "DecaySec": 0.6,
+          "HalfExtentsM": [0.5, 0.5, 0.5],
           "WetDb": -16
         }
       }

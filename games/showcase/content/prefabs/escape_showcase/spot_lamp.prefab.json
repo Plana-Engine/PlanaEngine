@@ -15,23 +15,15 @@
         "ChildOf": {
           "Parent": "SpotLamp"
         },
-        "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
-        },
         "MaterialOverride": {
           "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
         },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
         "Transform": {
-          "Position": [
-            0.0,
-            -0.2,
-            0.0
-          ],
-          "Scale": [
-            0.02,
-            0.4,
-            0.02
-          ]
+          "Position": [0.0, -0.2, 0.0],
+          "Scale": [0.02, 0.4, 0.02]
         }
       }
     },
@@ -41,29 +33,16 @@
         "ChildOf": {
           "Parent": "SpotLamp"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.05, 0.12, 0.11, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/cone"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [
-            0.05,
-            0.12,
-            0.11,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            -0.5,
-            0.0
-          ],
-          "Scale": [
-            0.44,
-            0.2,
-            0.44
-          ]
+          "Position": [0.0, -0.5, 0.0],
+          "Scale": [0.44, 0.2, 0.44]
         }
       }
     },
@@ -74,22 +53,11 @@
           "Parent": "SpotLamp"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/sphere"
-        },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/glow_bulb.material.json"
+          "MeshAssetPath": "game://models/light_bulb/light_bulb.glb"
         },
         "Transform": {
-          "Position": [
-            0.0,
-            -0.6,
-            0.0
-          ],
-          "Scale": [
-            0.12,
-            0.09,
-            0.12
-          ]
+          "Position": [0.0, -0.6, 0.0],
+          "Scale": [0.11, 0.11, 0.11]
         }
       }
     },
@@ -99,30 +67,18 @@
         "ChildOf": {
           "Parent": "SpotLamp"
         },
-        "Transform": {
-          "Position": [
-            0.0,
-            -0.66,
-            0.0
-          ],
-          "Rotation": [
-            -90.0,
-            0.0,
-            0.0
-          ]
-        },
         "SpotLight": {
           "CastShadows": true,
-          "Color": [
-            1,
-            0.8,
-            0.56
-          ],
+          "Color": [1, 0.8, 0.56],
           "InnerConeDeg": 38,
+          "IntensityLm": 4500,
           "OuterConeDeg": 72,
-          "IntensityLm": 1100,
           "RangeM": 8,
           "SourceMesh": "Bulb"
+        },
+        "Transform": {
+          "Position": [0.0, -0.66, 0.0],
+          "Rotation": [-90.0, 0.0, 0.0]
         }
       }
     }

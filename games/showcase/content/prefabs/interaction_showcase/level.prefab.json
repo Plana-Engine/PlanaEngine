@@ -7,23 +7,13 @@
       "Name": "Level",
       "Components": {
         "Transform": {},
+        "GiVolume": {
+          "HalfExtentsM": [4.2, 1.6, 4.7],
+          "ProbeSpacingM": 1.0
+        },
         "PlayLevel": {
           "Name": "interaction",
-          "Goals": [
-            "read_memo",
-            "open_drawer",
-            "take_key",
-            "unlock_door",
-            "hide"
-          ]
-        },
-        "GiVolume": {
-          "HalfExtentsM": [
-            4.2,
-            1.6,
-            4.7
-          ],
-          "ProbeSpacingM": 1.0
+          "Goals": ["read_memo", "open_drawer", "take_key", "unlock_door", "hide"]
         }
       }
     }

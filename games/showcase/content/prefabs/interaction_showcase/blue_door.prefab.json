@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            0.5,
-            1.05,
-            0.03
-          ],
-          "LocalOffsetM": [
-            0.5,
-            1.05,
-            0
-          ],
+          "HalfExtentsM": [0.5, 1.05, 0.03],
+          "LocalOffsetM": [0.5, 1.05, 0],
           "Surface": "Wood"
         },
         "Door": {
@@ -54,33 +46,17 @@
         "ChildOf": {
           "Parent": "Door"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.03, 0.14, 0.5, 1.0],
+          "UvScale": [1.0, 2.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.03,
-            0.14,
-            0.5,
-            1.0
-          ],
-          "UvScale": [
-            1.0,
-            2.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.5,
-            1.05,
-            0.0
-          ],
-          "Scale": [
-            0.99,
-            2.09,
-            0.05
-          ]
+          "Position": [0.5, 1.05, 0.0],
+          "Scale": [0.99, 2.09, 0.05]
         }
       }
     },
@@ -90,33 +66,17 @@
         "ChildOf": {
           "Parent": "Door"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.021599999999999998, 0.1008, 0.36, 1.0],
+          "UvScale": [0.7, 0.8]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.021599999999999998,
-            0.1008,
-            0.36,
-            1.0
-          ],
-          "UvScale": [
-            0.7,
-            0.8
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.5,
-            0.55,
-            0.0
-          ],
-          "Scale": [
-            0.66,
-            0.72,
-            0.07
-          ]
+          "Position": [0.5, 0.55, 0.0],
+          "Scale": [0.66, 0.72, 0.07]
         }
       }
     },
@@ -126,33 +86,17 @@
         "ChildOf": {
           "Parent": "Door"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.021599999999999998, 0.1008, 0.36, 1.0],
+          "UvScale": [0.7, 0.8]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [
-            0.021599999999999998,
-            0.1008,
-            0.36,
-            1.0
-          ],
-          "UvScale": [
-            0.7,
-            0.8
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.5,
-            1.5,
-            0.0
-          ],
-          "Scale": [
-            0.66,
-            0.86,
-            0.07
-          ]
+          "Position": [0.5, 1.5, 0.0],
+          "Scale": [0.66, 0.86, 0.07]
         }
       }
     },
@@ -162,29 +106,16 @@
         "ChildOf": {
           "Parent": "Door"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.9, 0.7, 0.35, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            0.9,
-            0.7,
-            0.35,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.92,
-            1.02,
-            -0.032
-          ],
-          "Scale": [
-            0.06,
-            0.2,
-            0.015
-          ]
+          "Position": [0.92, 1.02, -0.032],
+          "Scale": [0.06, 0.2, 0.015]
         }
       }
     },
@@ -194,29 +125,16 @@
         "ChildOf": {
           "Parent": "Door"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.9, 0.7, 0.35, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/sphere"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            0.9,
-            0.7,
-            0.35,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.92,
-            1.03,
-            -0.07
-          ],
-          "Scale": [
-            0.06,
-            0.06,
-            0.06
-          ]
+          "Position": [0.92, 1.03, -0.07],
+          "Scale": [0.06, 0.06, 0.06]
         }
       }
     },
@@ -226,29 +144,16 @@
         "ChildOf": {
           "Parent": "Door"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.9, 0.7, 0.35, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            0.9,
-            0.7,
-            0.35,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.92,
-            1.02,
-            0.032
-          ],
-          "Scale": [
-            0.06,
-            0.2,
-            0.015
-          ]
+          "Position": [0.92, 1.02, 0.032],
+          "Scale": [0.06, 0.2, 0.015]
         }
       }
     },
@@ -258,29 +163,16 @@
         "ChildOf": {
           "Parent": "Door"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.9, 0.7, 0.35, 1.0]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/sphere"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [
-            0.9,
-            0.7,
-            0.35,
-            1.0
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.92,
-            1.03,
-            0.07
-          ],
-          "Scale": [
-            0.06,
-            0.06,
-            0.06
-          ]
+          "Position": [0.92, 1.03, 0.07],
+          "Scale": [0.06, 0.06, 0.06]
         }
       }
     }

@@ -8,16 +8,8 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [
-            4.1,
-            0.1,
-            5.1
-          ],
-          "LocalOffsetM": [
-            0,
-            -0.1,
-            0
-          ],
+          "HalfExtentsM": [4.1, 0.1, 5.1],
+          "LocalOffsetM": [0, -0.1, 0],
           "Surface": "Concrete"
         }
       }
@@ -28,33 +20,17 @@
         "ChildOf": {
           "Parent": "Floor"
         },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/concrete_grey.material.json",
+          "TintColor": [0.7, 0.7, 0.72, 1.0],
+          "UvScale": [3.28, 4.08]
+        },
         "Mesh": {
           "MeshAssetPath": "engine://primitives/box"
         },
-        "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/concrete_grey.material.json",
-          "TintColor": [
-            0.7,
-            0.7,
-            0.72,
-            1.0
-          ],
-          "UvScale": [
-            3.28,
-            4.08
-          ]
-        },
         "Transform": {
-          "Position": [
-            0.0,
-            -0.1,
-            0.0
-          ],
-          "Scale": [
-            8.2,
-            0.2,
-            10.2
-          ]
+          "Position": [0.0, -0.1, 0.0],
+          "Scale": [8.2, 0.2, 10.2]
         }
       }
     }
