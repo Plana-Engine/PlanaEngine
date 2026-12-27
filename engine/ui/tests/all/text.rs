@@ -326,3 +326,39 @@ fn every_letter_has_a_place_for_the_caret() {
     assert!(starts_line(&stops[0]) && starts_line(&stops[3]));
     assert!(stops[2].x_pixels > stops[1].x_pixels);
 }
+
+#[test]
+fn a_glyph_holds_the_distance_to_its_edge() {
+    let mut texts = Texts::new(r#"{"disc": "●"}"#);
+    let disc = texts.add("disc");
+    let quad = texts.shown(disc).glyphs[0];
+    let atlas = texts.test.ui.glyph_atlas();
+    let texels = |uv: f32| (uv * atlas.size_pixels as f32).round() as usize;
+    let (left, top) = (texels(quad.uv_min.x), texels(quad.uv_min.y));
+    let size = texels(quad.uv_max.x) - left;
+    let level =
+        |x: usize, y: usize| f32::from(atlas.levels[(top + y) * atlas.size_pixels + left + x]);
+    let inside_pixels = |x, y| (level(x, y) - 128.0) / 16.0;
+
+    // The disc's own place and size, from where its edge crosses the middle row and column.
+    let crossings = |inside: &dyn Fn(usize) -> f32| {
+        let outer = (1..size).find(|&at| inside(at) >= 0.0).unwrap();
+        let first = outer as f32 - inside(outer) / (inside(outer) - inside(outer - 1));
+        let inner = (1..size).rfind(|&at| inside(at - 1) >= 0.0).unwrap();
+        let last = inner as f32 - inside(inner) / (inside(inner) - inside(inner - 1));
+        (f32::midpoint(first, last), (last - first) * 0.5)
+    };
+    let (center_x, radius) = crossings(&|x| inside_pixels(x, size / 2));
+    let (center_y, _) = crossings(&|y| inside_pixels(size / 2, y));
+    for y in 0..size {
+        for x in 0..size {
+            let from_center = (x as f32 - center_x).hypot(y as f32 - center_y);
+            let expected = (radius - from_center).clamp(-8.0, 8.0);
+            let found = inside_pixels(x, y);
+            assert!(
+                (found - expected).abs() < 0.3,
+                "{x}, {y}: {found}, expected {expected}"
+            );
+        }
+    }
+}

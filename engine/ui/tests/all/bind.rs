@@ -1,6 +1,5 @@
 //! Values of the game in the nodes that name them, and lists of its arrays.
 
-use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
 use plana_ui::components::{

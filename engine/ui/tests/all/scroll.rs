@@ -242,3 +242,20 @@ fn a_panel_style_reads_its_image() {
         assert_eq!(read(wrong).1.len(), 1, "{wrong}");
     }
 }
+
+#[test]
+fn only_the_nodes_in_view_are_drawn() {
+    let mut test = TestUi::new();
+    let list = test.spawn(
+        r#"{"Node": {"Width": "600px", "Height": "800px", "FlexDirection": "Column", "OverflowY": "Scroll"},
+            "ScrollPosition": {"OffsetPixels": [0, 4000]}}"#,
+    );
+    for _ in 0..999 {
+        let row =
+            r#"{"Node": {"Height": "40px", "FlexShrinkFactor": 0}, "Panel": {"Style": "panel"}}"#;
+        test.spawn_in(list, row);
+    }
+    test.update();
+    let count = test.commands().len();
+    assert!((20..=22).contains(&count), "{count}");
+}
