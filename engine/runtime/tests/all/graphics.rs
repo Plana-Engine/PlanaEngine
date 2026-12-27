@@ -5,7 +5,8 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use plana_core::asset_path::MeshPath;
+use plana_asset::material::Material;
+use plana_core::asset_path::{MaterialPath, MeshPath};
 use plana_core::error::{Error, ErrorCode};
 use plana_core::math::{Vec4, WorldPosition};
 use plana_platform::file_system::FileSystem;
@@ -53,7 +54,7 @@ pub fn open_with(
     let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()?;
-    let mut play = Play { runtime, disk };
+    let mut play = Play::of(runtime, disk);
     let camera = play.world.spawn("Eye");
     play.world.insert(camera, at(0.0, 1.0, 5.0));
     play.world.insert(camera, Camera::default());
@@ -254,6 +255,62 @@ fn a_changed_shader_draws_from_the_next_frame_on_and_a_mistake_in_it_is_told() {
     assert_eq!(color(&after, 0.5, 0.5), [0, 255, 0]);
 }
 
+fn paint(color: &str) -> String {
+    format!(
+        "import SurfaceMaterial;
+public struct CustomSurface : ISurfaceMaterial {{
+    public __init() {{}}
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {{
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.BaseColor = {color};
+        return Out;
+    }}
+}};"
+    )
+}
+
+#[test]
+fn surface_code_of_the_game_is_drawn_and_so_is_its_next_version() {
+    const CODE: &str = "game/shaders/glow.slang";
+    let disk = Disk::new();
+    disk.write(CODE, paint("float4(0.8, 0.0, 0.0, 1.0)"));
+    let play = open_with(disk, PlatformMode::Headless, |config| {
+        config.hot_reload = true;
+    });
+    let Some(mut play) = play else {
+        return;
+    };
+    const MATERIAL: &str = "game://materials/glow";
+    let material = Material {
+        custom_shader: Some("game://shaders/glow.slang".to_owned()),
+        ..Material::default()
+    };
+    let _material = play.assets().add_made(MATERIAL, material);
+    let ball = play.world.find_by_name("Ball").unwrap();
+    let glowing = MaterialOverride {
+        material_asset_path: MaterialPath::from_text(MATERIAL),
+        ..MaterialOverride::default()
+    };
+    play.world.insert(ball, glowing);
+    play.frames(1);
+    let middle = |play: &mut Play| color(&play.draw_picture(true).unwrap(), 0.5, 0.5);
+    assert!(is_red(middle(&mut play)));
+
+    // From the next frame on the file is watched.
+    play.frames(1);
+    play.disk.write(CODE, paint("float4(0.0, 0.0, 0.8, 1.0)"));
+    play.frames(1);
+    let [red, _, blue] = middle(&mut play);
+    assert!(blue > red, "red {red}, blue {blue}");
+    assert!(play.file_problems().is_empty());
+
+    play.disk.write(CODE, paint("no_color"));
+    play.frames(1);
+    assert_eq!(play.file_problems().len(), 1);
+    let [red, _, blue] = middle(&mut play);
+    assert!(blue > red, "the last code that worked still draws");
+}
+
 #[test]
 fn an_engine_with_cooked_shaders_alone_draws() {
     if find_shader_compiler().is_none() {
@@ -265,11 +322,19 @@ fn an_engine_with_cooked_shaders_alone_draws() {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     config.files.executable_folder = repository.join("target/debug");
     let engine = disk.folder.path().join("bin");
-    cook_shaders(
-        &FileSystem::open(&config.files),
-        &engine.join("shaders/cooked"),
-    )
-    .unwrap();
+    let cook = || {
+        let files = FileSystem::open(&config.files);
+        cook_shaders(&files, &engine.join("shaders/cooked")).unwrap()
+    };
+    let of_engine = cook();
+    disk.write(
+        "game/materials/beside_its_material.slang",
+        paint("float4(1.0)"),
+    );
+    // What packages never hold need not even be Slang.
+    disk.write("engine/editor/preview.slang", "not Slang");
+    disk.write("game/local/mine.slang", "not Slang");
+    assert_eq!(cook(), of_engine + 1);
     let play = open_with(disk, PlatformMode::Headless, |config| {
         config.files.executable_folder = engine;
     });

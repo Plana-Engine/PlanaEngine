@@ -3710,6 +3710,7 @@ dependencies = [
  "plana_water",
  "plana_weather",
  "plana_world",
+ "png",
  "rayon",
  "tempfile",
 ]
