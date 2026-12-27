@@ -71,7 +71,6 @@ impl Runtime {
     fn inspect_run(&self) -> Json {
         let rewind = self.rewind_position();
         json_object! {
-            "Subsystem": "plana_runtime::Runtime",
             "Mode": if self.config.has_window() { "Window" } else { "Headless" },
             "FixedTickHz": 1.0 / self.config.tick_sec(),
             "FixedTimestepSec": self.config.tick_sec(),
@@ -94,11 +93,11 @@ impl Runtime {
     }
 
     fn inspect_game(&self) -> Json {
-        let required = &self.world.required_game_module;
+        let required = self.world.required_game_module.as_deref();
         let mut game = json_object! {
-            "Active": self.game_name().unwrap_or_default(),
-            "SceneRequired": &**required,
-            "SceneMismatch": !required.is_empty() && Some(&**required) != self.game_name(),
+            "Active": self.game_name(),
+            "SceneRequired": required,
+            "SceneMismatch": required.is_some() && required != self.game_name(),
             "GameState": Json::Null,
         };
         if let Some(states) = self.world.resource::<GameState>() {

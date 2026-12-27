@@ -8,6 +8,7 @@ use crate::links::change_links;
 use crate::world::World;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
+use plana_core::reader::JsonObjectReader;
 use plana_core::uuid::Uuid;
 
 fn entries_of(document: &mut Json) -> &mut [Json] {
@@ -32,6 +33,19 @@ fn count_names(entries: &[Json]) -> BTreeMap<String, usize> {
 /// The UUID of an entity whose file entry has none.
 fn uuid_from_name(prefix: &str, name: &str) -> String {
     Uuid::from_name(&format!("{prefix}{name}")).to_string()
+}
+
+const REQUIRED_GAME_MODULE: &str = "RequiredGameModule";
+
+/// Of the file of a scene or a prefab.
+pub(crate) fn required_game_module_of(file: &Json) -> Option<&str> {
+    let module = file.find(REQUIRED_GAME_MODULE)?.as_str()?;
+    (!module.is_empty()).then_some(module)
+}
+
+pub(crate) fn read_required_game_module(file: &JsonObjectReader) -> Result<Option<String>> {
+    let module = file.get::<String>(REQUIRED_GAME_MODULE)?;
+    Ok(module.filter(|module| !module.is_empty()))
 }
 
 pub fn drop_default_fields(source: &World, document: &mut Json) {

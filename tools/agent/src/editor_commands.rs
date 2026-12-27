@@ -344,7 +344,6 @@ impl EditorCommands {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Subsystem": "plana_agent::EditorCommands",
             "CommandsRun": self.commands_run,
             "CommandsFailed": self.commands_failed,
             "QuitRequested": self.quit_requested,
