@@ -10,7 +10,7 @@ use crate::command::EditorCommand;
 pub fn commands() -> Vec<EditorCommand> {
     vec![EditorCommand::control(
         "debug_draw",
-        "Draw debug shapes in WorldPosition64 coordinates: give the shapes to draw (Line, Box, Sphere, Axes), each with \
+        "Draw debug shapes at world positions, in meters: give the shapes to draw (Line, Box, Sphere, Axes), each with \
          its own fields. Returns what is drawn now",
         debug_draw,
     )]

@@ -6,7 +6,10 @@ use super::{PrefabTemplate, list_prefab_paths};
 use crate::links::{
     change_links, find_component_changes, parent_of_entry, parse_link, uuid_of_entry,
 };
-use crate::scene::{SCHEMA_VERSION, drop_default_fields, resolve_file_names, to_file_form};
+use crate::scene::{
+    SCHEMA_VERSION, drop_default_fields, read_required_game_module, required_game_module_of,
+    resolve_file_names, to_file_form,
+};
 use crate::world::World;
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
@@ -39,7 +42,7 @@ struct VariantFile {
     schema_version: i32,
     base: PrefabPath,
     scene_name: String,
-    required_game_module: String,
+    required_game_module: Option<String>,
     entities: Vec<VariantEntity>,
     removed_entities: Vec<String>,
 }
@@ -83,7 +86,7 @@ impl VariantFile {
             let schema_version = root.required("SchemaVersion")?;
             let base = root.required(BASE_PREFAB)?;
             let scene_name = root.get_or_default("SceneName")?;
-            let required_game_module = root.get_or_default("RequiredGameModule")?;
+            let required_game_module = read_required_game_module(root)?;
             if !root.has("Entities") {
                 return Err(root.error("Entities", "is required"));
             }
@@ -251,11 +254,8 @@ fn apply_variant(source: &World, base: &Json, variant: &VariantFile) -> Result<J
     if !variant.scene_name.is_empty() {
         whole.set("SceneName", &variant.scene_name);
     }
-    let module = match &*variant.required_game_module {
-        "" => base.str_or("RequiredGameModule", ""),
-        own => own,
-    };
-    if !module.is_empty() {
+    let own_module = variant.required_game_module.as_deref();
+    if let Some(module) = own_module.or_else(|| required_game_module_of(base)) {
         whole.set("RequiredGameModule", module);
     }
     resolve_file_names(source, &mut whole, "")?;
@@ -488,8 +488,8 @@ pub fn make_prefab_file(
     if !name.is_empty() {
         file.set("SceneName", name);
     }
-    let module = whole.str_or("RequiredGameModule", "");
-    if module != base.str_or("RequiredGameModule", "") {
+    let module = required_game_module_of(&whole);
+    if let Some(module) = module.filter(|_| module != required_game_module_of(&base)) {
         file.set("RequiredGameModule", module);
     }
     Ok(file)

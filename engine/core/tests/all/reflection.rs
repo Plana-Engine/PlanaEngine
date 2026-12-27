@@ -99,6 +99,14 @@ struct BlockProbe {
     length_m: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+#[named_enum(snake_case)]
+enum DoorState {
+    #[default]
+    Shut,
+    HalfOpen,
+}
+
 #[derive(Clone, Debug, Reflect)]
 struct FlagProbe {
     tunable: i32,
@@ -108,8 +116,7 @@ struct FlagProbe {
     telemetry: i32,
     #[field(range(0.0, 1.0))]
     weight: f32,
-    #[field(one_of("on", "off"))]
-    state: String,
+    state: DoorState,
     block: BlockProbe,
     #[field(keeps_unnamed_entries)]
     kept: BlockProbe,
@@ -232,7 +239,7 @@ fn the_schema_says_what_a_field_takes() {
     assert_eq!(property("Weight").get("maximum").as_f64(), Some(1.0));
     assert_eq!(
         property("State").get("enum").to_compact_text(),
-        r#"["on","off"]"#
+        r#"["shut","half_open"]"#
     );
 }
 
