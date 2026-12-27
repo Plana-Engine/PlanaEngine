@@ -67,8 +67,13 @@ Hold every change against these; cite rules by slug.
   - Undo reverts an edit (`UndoStack`), Rewind rolls back simulation, Replay plays recorded input; never a bare `Command` (`EditorCommand`, or `Commands` for ECS structural edits).
 - **Typed Names and Paths** (`string-ids`): Compared names are `StringId`, stored content paths the types in `asset_path`, closed sets enums; `String` is for the rest.
 - **Errors** (`no-panic-on-data`): Functions that can fail return `plana_core::error::Result` with `bail!` and `.context()`; bad files and input never panic. A panic is for a mistake in our own code.
+- **Say it in the type** (`say-it-in-the-type`):
+  - A function returns what it reads; it does not fill a `&mut` target.
+  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty path, `u32::MAX` or `-1`; convert where a file is read or written.
+  - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
+  - No `bool` parameter that a caller cannot read; use an enum or two functions.
 - **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace. Where it cannot be avoided, one small file allows it and says for each use why it is sound.
-- **Comments** say only what the code cannot.
+- **Comments** say only what the code cannot, and never compare with the C++ code.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
 - **Workflow** (`workflow`):
   - Pull requests to `main` wait until the move is done; after that they target it, ready for review (draft only when unfinished or waiting on another).
