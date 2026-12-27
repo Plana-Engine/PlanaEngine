@@ -197,6 +197,11 @@ impl ReflectionProbes {
         self.schedule.next(&scene.reflection_probes)
     }
 
+    /// Whether this frame draws what is around a probe. Known after `prepare`.
+    pub fn is_capturing(&self) -> bool {
+        self.capture.is_some()
+    }
+
     /// Fills in the probes. `globals` are finished but for what only the view of the frame has, and `lights` are those
     /// with the shadows around the probe that is captured.
     pub fn prepare(

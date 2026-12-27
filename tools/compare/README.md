@@ -66,6 +66,8 @@ python3 -B tools/compare/compare_levels.py --cpp <that checkout>            # or
 
 At tick 0 both draw the same scene; later the bodies of physics are elsewhere.
 `--ticks 60` lets the game run before the picture, `--without gi decals` leaves effects out to find the one that differs (the names are in `turn_off_effects`), and `--no-rays` draws as on a graphics card without ray tracing (the C++ checkout needs `cpp/no_rays.patch` for it).
+Both programs print the middle time of each pass on the graphics card; `"settled": true` in a level also draws until its light has settled and prints how long that took.
+On a software driver the speed of the computer changes from minute to minute, so compare times only of two runs side by side, each with its own cores (`taskset -c 0,1`, `LP_NUM_THREADS=2`), and then with the cores swapped.
 Draw both sides with the same graphics driver: between Mesa 25.2 and 26.2 the edges and highlights of hair already differ in 1.4% of the pixels.
 
 Moving scenes, with a camera that moves and cuts or with a player who walks: a picture of every third tick, how far each is apart, and how much each engine changed since the picture before.
