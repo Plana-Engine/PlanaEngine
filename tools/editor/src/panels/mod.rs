@@ -14,6 +14,7 @@ pub(crate) mod environment_mixer;
 mod help;
 mod outliner;
 mod output_log;
+mod performance;
 mod preferences;
 pub(crate) mod project_settings;
 mod timeline;
@@ -32,6 +33,7 @@ pub use help::{EditorHelp, HelpWindow};
 pub use outliner::{EditorEntityItem, EditorOutliner, Outliner};
 pub(crate) use output_log::LOG_ROWS;
 pub use output_log::{EditorOutputLog, OutputLog};
+pub use performance::{EditorBarItem, EditorProfiler, Performance};
 pub use preferences::{EditorKeyItem, EditorPreferences, PreferencesWindow};
 pub use project_settings::{EditorProjectSettings, ProjectSettings};
 pub use timeline::{EditorTimeline, Timeline};
@@ -91,6 +93,7 @@ panels! {
     ai_chat: AiChat,
     output_log: OutputLog,
     timeline: Timeline,
+    performance: Performance,
     environment_mixer: EnvironmentMixer,
     preferences: PreferencesWindow,
     project_settings: ProjectSettings,

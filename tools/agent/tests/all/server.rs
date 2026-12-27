@@ -17,6 +17,15 @@ pub struct Door {
     token: String,
 }
 
+impl Door {
+    pub fn of(server: &AgentServer) -> Self {
+        Self {
+            port: server.port(),
+            token: server.token().to_owned(),
+        }
+    }
+}
+
 /// Quits the engine when the clients are done, or when one of them panicked.
 struct QuitAtEnd(EngineHandle);
 impl Drop for QuitAtEnd {
@@ -36,10 +45,7 @@ pub fn with_server(clients: impl FnOnce(&Door) + Send) -> Json {
         ..AgentServerConfig::default()
     };
     let server = AgentServer::start(&mut engine.commands, config).unwrap();
-    let door = Door {
-        port: server.port(),
-        token: server.token().to_owned(),
-    };
+    let door = Door::of(&server);
     let quit = QuitAtEnd(engine.commands.handle());
     std::thread::scope(|scope| {
         scope.spawn(move || {

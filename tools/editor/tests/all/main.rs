@@ -1,5 +1,6 @@
 mod ai_chat;
 mod ai_chat_undo;
+mod captures;
 mod details;
 mod environment_mixer;
 mod git_checkout;
@@ -7,6 +8,7 @@ mod gizmo;
 mod layout;
 mod outliner;
 mod output_log;
+mod performance;
 mod preferences;
 mod project_settings;
 mod shell;

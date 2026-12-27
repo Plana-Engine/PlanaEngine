@@ -11,7 +11,7 @@ use crate::context::{EditorContext, Window};
 use crate::dialogs::{MakePrefab, MakePrefabVariant, Picker, Rename, SavePath};
 use crate::gizmo::GizmoMode;
 use crate::menus::{list_command_choices, run_menu_row};
-use crate::panels::{FIELD_ACTIONS, Panels, waiting};
+use crate::panels::{FIELD_ACTIONS, Panels};
 use crate::play::can_stop;
 use crate::shell_view::EditorShell;
 use crate::shortcuts::ShortcutCommand;
@@ -55,6 +55,9 @@ const SHELL_ACTIONS: &[(&str, ShellAction)] = &[
     }),
     ("editor.window_close", |cx, _, _| cx.show_window(None)),
     ("editor.gizmo_axes", |cx, _, _| cx.change_gizmo_axes()),
+    ("editor.drop_prefab", |cx, panels, asked| {
+        cx.drop_on_viewport(panels, &asked.text);
+    }),
     ("editor.gizmo_snap", |cx, _, _| {
         let snapping = &mut cx.viewport.snapping;
         snapping.is_on = !snapping.is_on;
@@ -66,11 +69,9 @@ pub(crate) fn list_action_names() -> Vec<&'static str> {
     let buttons = TOOLBAR_BUTTONS.iter().map(|(name, _)| *name);
     let pages = PAGE_BUTTONS.iter().map(|(name, _)| *name);
     let own = SHELL_ACTIONS.iter().map(|(name, _)| *name);
-    let waiting = waiting::ACTIONS.iter().copied();
     buttons
         .chain(pages)
         .chain(own)
-        .chain(waiting)
         .chain(FIELD_ACTIONS)
         .collect()
 }
@@ -138,9 +139,6 @@ pub(crate) fn acts_on_scene(command: ShortcutCommand) -> bool {
 
 /// Whether its menu row and its button can be pressed.
 pub(crate) fn can_run_command(cx: &EditorContext, command: ShortcutCommand) -> bool {
-    if waiting::COMMANDS.contains(&command) {
-        return false;
-    }
     let undo = cx.commands.undo_stack();
     match command {
         ShortcutCommand::Undo => !undo.steps().is_empty(),
@@ -234,14 +232,15 @@ pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: 
         Command::GizmoRotate => cx.viewport.set_gizmo_mode(GizmoMode::Rotate),
         Command::GizmoScale => cx.viewport.set_gizmo_mode(GizmoMode::Scale),
 
+        Command::CaptureViewport => cx.capture_viewport(),
+        Command::ToggleRecording => cx.toggle_recording(),
+
         Command::NewAiChat => {
             cx.set_immersive(false);
             cx.shell.select_page("page_ai_chat");
             cx.desk.viewport_has_focus = false;
             panels.ai_chat.ask_for_new_chat(cx, None);
         }
-
-        Command::CaptureViewport | Command::ToggleRecording => {}
     }
 }
 

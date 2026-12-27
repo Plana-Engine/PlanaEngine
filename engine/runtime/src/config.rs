@@ -111,6 +111,8 @@ pub struct RuntimeConfig {
     pub tick_hz: u32,
     pub max_ticks_per_frame: u32,
     pub headless_clock: HeadlessClock,
+    /// The first frames, which load and build things, are left out of the measured times.
+    pub warmup_frames: u64,
     /// `None` picks another one in each run.
     pub random_seed: Option<u64>,
     /// Who plays; `None` takes the profile of this machine, which only a run with a window makes.
@@ -125,8 +127,6 @@ pub struct RuntimeConfig {
     pub asset_cooker: Option<PathBuf>,
     /// An Editor opens an empty world, so that the person can repair the scene or pick another one.
     pub starts_empty_if_scene_is_broken: bool,
-    /// The first frames, which the frame times leave out because they load and warm up.
-    pub timing_warmup_frames: u64,
 }
 
 impl Default for RuntimeConfig {
@@ -141,6 +141,7 @@ impl Default for RuntimeConfig {
             tick_hz: DEFAULT_TICK_HZ,
             max_ticks_per_frame: FixedStepper::MAX_TICKS_PER_FRAME,
             headless_clock: HeadlessClock::default(),
+            warmup_frames: 0,
             random_seed: Some(DEFAULT_RANDOM_SEED),
             person: None,
             input_recording: InputRecording::default(),
@@ -148,7 +149,6 @@ impl Default for RuntimeConfig {
             hot_reload: true,
             asset_cooker: None,
             starts_empty_if_scene_is_broken: false,
-            timing_warmup_frames: 0,
         }
     }
 }

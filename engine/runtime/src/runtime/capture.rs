@@ -27,7 +27,6 @@ impl Runtime {
         let camera = self.world.update_active_camera();
         let build = BuildInfo::read();
         let world = &self.world;
-        let drawn_camera = self.picture_camera().or_else(|| self.drawn_camera());
         let mut tuning = Json::object();
         for slot in world.tunings() {
             let values = world.tuning_to_json(slot.name, FieldFilter::Editable);
@@ -50,7 +49,7 @@ impl Runtime {
             "FixedTickHz": self.config.tick_hz,
             "SimPaused": self.is_paused(),
             "TimeSec": self.rewind_position().current_sec,
-            "DrawnCamera": drawn_camera.map_or(Json::Null, |camera| view_to_json(&camera)),
+            "DrawnCamera": self.camera_of_last_picture().map_or(Json::Null, |camera| view_to_json(&camera)),
             "Camera": camera.map_or(Json::Null, |camera| self.camera_to_json(camera)),
             "Sequences": self.started_sequences_to_json(),
             "Tuning": tuning,

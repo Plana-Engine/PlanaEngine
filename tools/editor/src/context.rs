@@ -69,6 +69,8 @@ pub struct Desk {
     /// The keys that were down at the last press of a mouse button: a click counts them, also when they are let go
     /// before it ends.
     pub keys_at_press: KeySet,
+    /// The left button is held.
+    pub(crate) is_pointer_down: bool,
     /// The last press of the left button was on the page of the Outliner.
     pub(crate) was_pressed_on_outliner: bool,
     /// A person started the play that runs, not an agent.
