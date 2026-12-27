@@ -2,7 +2,7 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_render::settings::AntiAliasingMode;
 
 use crate::pictures::{
-    assert_looks_like, assert_no_complaints, no_assets, open_renderer, sunlit_shapes,
+    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
 };
 
 #[test]
@@ -22,7 +22,7 @@ fn the_sun_throws_traced_shadows() {
                 mirrored.scale = Vec3::new(-1.0, 1.0, 1.0);
                 mirrored.position.y = 0.5 + moved_m;
             }
-            renderer.draw(&scene, &no_assets(), (320, 180)).unwrap();
+            renderer.draw(&scene, &engine_assets(), (320, 180)).unwrap();
         }
         let name = if moves {
             "traced_sun_moving.png"

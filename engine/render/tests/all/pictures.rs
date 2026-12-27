@@ -7,18 +7,16 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::MaterialRecord;
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
-use plana_core::bail;
-use plana_core::error::Result;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_platform::files::Files;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
-/// What anything logged as an error, and wrong use of Vulkan.
-static COMPLAINTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Everything that the tests of this process logged from warnings on.
+static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 struct ComplaintLogger;
 
@@ -31,33 +29,19 @@ impl log::Log for ComplaintLogger {
         if self.enabled(record.metadata()) {
             let text = format!("{} {}: {}", record.level(), record.target(), record.args());
             println!("{text}");
-            if record.level() != log::Level::Error && !text.contains("VALIDATION") {
-                return;
-            }
-            COMPLAINTS.lock().unwrap().push(text);
+            LOGGED.lock().unwrap().push(text);
         }
     }
 
     fn flush(&self) {}
 }
 
-struct NoFiles;
-
-impl Files for NoFiles {
-    fn read(&self, path: &str) -> Result<Vec<u8>> {
-        bail!("there is no '{path}'")
-    }
-    fn write(&self, _: &str, _: &str) -> Result<()> {
-        unreachable!("the renderer writes no files")
-    }
-    fn list(&self, _: &str, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-}
-
-/// For scenes that name no files.
-pub fn no_assets() -> AssetManager {
-    AssetManager::new(Arc::new(NoFiles))
+/// Of the engine itself, no game.
+pub fn engine_assets() -> AssetManager {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut files = FileSystem::default();
+    files.mount_folder("engine", &content, 0, Access::ReadOnly);
+    AssetManager::new(Arc::new(files))
 }
 
 /// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
@@ -67,6 +51,9 @@ pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
     let shared = RENDERER.as_ref()?;
     let mut renderer = shared.lock().unwrap_or_else(PoisonError::into_inner);
     renderer.forget_last_frame();
+    // Tests give the same names to different materials.
+    renderer.mark_assets_unused();
+    renderer.free_unused_assets(&[]);
     Some(renderer)
 }
 
@@ -86,6 +73,7 @@ fn make_renderer() -> Option<Renderer> {
             shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
             cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
         },
+        pipeline_cache_file: None,
     };
     match Gpu::open(config) {
         Ok(gpu) => Some(Renderer::new(gpu).unwrap()),
@@ -244,8 +232,20 @@ pub fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
+pub fn logged_with(words: &str) -> Vec<String> {
+    let logged = LOGGED.lock().unwrap();
+    logged
+        .iter()
+        .filter(|text| text.contains(words))
+        .cloned()
+        .collect()
+}
+
+/// Nothing logged an error, and Vulkan was used right.
 pub fn assert_no_complaints() {
-    let complaints = COMPLAINTS.lock().unwrap();
+    let logged = LOGGED.lock().unwrap();
+    let is_complaint = |text: &&String| text.starts_with("ERROR") || text.contains("VALIDATION");
+    let complaints: Vec<_> = logged.iter().filter(is_complaint).collect();
     assert!(complaints.is_empty(), "{complaints:#?}");
 }
 
@@ -253,7 +253,7 @@ pub fn assert_draws(scene: &RenderScene, name: &str) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let assets = no_assets();
+    let assets = engine_assets();
     for _ in 0..3 {
         renderer.draw(scene, &assets, (640, 360)).unwrap();
     }

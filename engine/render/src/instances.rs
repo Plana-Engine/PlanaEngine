@@ -1,6 +1,5 @@
 //! What the shaders need to know about each object of a scene, and which of them the GPU cannot draw by itself.
 
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
@@ -23,15 +22,17 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT,
-    MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
+    INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
+    MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
-use crate::materials::BuiltinMaterial;
+use crate::materials::{BuiltinMaterial, MaterialTable};
 use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
     ShadingOverride,
 };
 use crate::settings::{ToonShadingParams, Wind};
+use crate::transparent_order::{Transparent, TransparentItem};
 use crate::uploads::Urgency;
 
 /// Rounded down to what the caster maps can tell apart.
@@ -330,26 +331,11 @@ pub struct SingleDraw {
     /// Of a toon character: the face, the eyes and the brows.
     pub is_face_part: bool,
     /// A face part that can lie over the eyes.
-    #[expect(dead_code, reason = "the toon passes that are being ported read it")]
     pub covers_eyes: bool,
     /// 0 for what does not show through hair.
     pub opacity_through_hair: f32,
     pub custom_shader: Option<Arc<str>>,
     pub distance_squared: f32,
-    /// Orders draws at the same distance: the object, then the part of it.
-    pub order: (u32, u32),
-}
-
-impl SingleDraw {
-    /// What is further away is drawn first.
-    fn compare_order(&self, other: &Self) -> Ordering {
-        let distance = |draw: &Self| {
-            let distance = draw.distance_squared;
-            if distance.is_finite() { distance } else { 0.0 }
-        };
-        let by_distance = distance(other).total_cmp(&distance(self));
-        by_distance.then_with(|| self.order.cmp(&other.order))
-    }
 }
 
 /// What of the scene can show in the picture, for work that is left out when it cannot.
@@ -416,7 +402,6 @@ struct Filler<'a> {
 /// What is the same for all parts of an object, some of it made when the first part needs it.
 struct PreparedObject<'a> {
     object: &'a SceneObject,
-    index: u32,
     frame: ObjectFrame,
     morphs: Option<Range<u32>>,
     character_id: Option<u32>,
@@ -432,8 +417,13 @@ impl Instances {
             character_count: 0,
             shaders: HashMap::new(),
         };
-        for (index, object) in (0..).zip(&source.scene.objects) {
-            filler.add_object(index, object);
+        for object in &source.scene.objects {
+            let first = filler.instances.data.len() as u32;
+            filler.add_object(object);
+            if source.scene.selected_entity_ids.contains(&object.entity_id) {
+                let end = filler.instances.data.len() as u32;
+                filler.instances.selected.extend(first..end);
+            }
         }
         filler.instances
     }
@@ -444,12 +434,54 @@ impl Instances {
         singles.filter(|draw| draw.custom_shader.is_some() && !draw.is_transparent)
     }
 
-    /// Transparent surfaces, the furthest first.
-    pub fn transparent(&self) -> Vec<&SingleDraw> {
-        let singles = self.singles.iter();
-        let mut transparent: Vec<_> = singles.filter(|draw| draw.is_transparent).collect();
-        transparent.sort_by(|a, b| a.compare_order(b));
-        transparent
+    /// For `transparent_runs`.
+    pub fn transparent(&self) -> impl Iterator<Item = TransparentItem> {
+        let singles = self.singles.iter().enumerate();
+        let transparent = singles.filter(|(_, draw)| draw.is_transparent);
+        transparent.map(|(place, draw)| TransparentItem {
+            what: Transparent::Surface(place),
+            sort_priority: 0,
+            distance_squared: draw.distance_squared,
+        })
+    }
+
+    /// Makes room for particles that are meshes. All are alike until the GPU gives each its place, its size and its color.
+    /// Returns the first instance; those of one particle, one for each part, stand next to each other.
+    pub fn add_particles(
+        &mut self,
+        parts: &[MeshPart],
+        materials: &MaterialTable,
+        particle_count: u32,
+    ) -> u32 {
+        let instance_of = |part: &MeshPart| {
+            let material = materials.get(part.material_index);
+            let is_toon = material.shading_model == ShadingModel::Toon as u32;
+            GpuInstanceData {
+                bounding_sphere: part.center.extend(part.radius_m).to_array(),
+                first_index: part.lods[0].first_index,
+                index_count: part.lods[0].index_count,
+                base_vertex: part.base_vertex as i32,
+                extra_vertex_base: part.extra_vertex_base,
+                material_index: part.material_index,
+                flags: INSTANCE_FLAG_CAST_SHADOW
+                    | INSTANCE_FLAG_PARTICLE
+                    | translate_flags(part.vertex_flags, &VERTEX_FLAGS)
+                    | translate_flags(material.material_flags, &MATERIAL_FLAGS)
+                    | if is_toon { INSTANCE_FLAG_TOON } else { 0 },
+                ..Default::default()
+            }
+        };
+        let of_one: Vec<_> = parts.iter().map(instance_of).collect();
+        for instance in &of_one {
+            self.has_kind[SurfaceKind::of_instance(instance.flags).index() as usize] = true;
+        }
+        let first = self.data.len() as u32;
+        for _ in 0..particle_count {
+            self.data.extend_from_slice(&of_one);
+            let vertex_counts = parts.iter().map(|part| part.lods[0].vertex_count);
+            self.vertex_counts.extend(vertex_counts);
+        }
+        first
     }
 
     /// Points the instances with moved vertices at where the frame has room for these.
@@ -464,12 +496,11 @@ impl Instances {
 }
 
 impl Filler<'_> {
-    fn add_object(&mut self, index: u32, object: &SceneObject) {
+    fn add_object(&mut self, object: &SceneObject) {
         let source = self.source;
         let camera = source.camera.world_origin;
         let mut prepared = PreparedObject {
             object,
-            index,
             frame: ObjectFrame::new(object, camera, source.previous_camera),
             morphs: None,
             character_id: None,
@@ -522,8 +553,8 @@ impl Filler<'_> {
 
     fn add_parts(&mut self, prepared: &mut PreparedObject<'_>, parts: &[MeshPart]) {
         let Some(copies) = prepared.object.copies else {
-            for (part_index, part) in (0..).zip(parts) {
-                self.add_part(prepared, part, part_index, ITSELF);
+            for part in parts {
+                self.add_part(prepared, part, ITSELF);
             }
             return;
         };
@@ -545,8 +576,8 @@ impl Filler<'_> {
                     first: first + group.copies.start,
                     count,
                 };
-                for (part_index, part) in (0..).zip(parts) {
-                    self.add_part(prepared, part, part_index, drawn);
+                for part in parts {
+                    self.add_part(prepared, part, drawn);
                 }
             }
         }
@@ -587,7 +618,6 @@ impl Filler<'_> {
         &mut self,
         prepared: &mut PreparedObject<'_>,
         part: &MeshPart,
-        part_index: u32,
         drawn: DrawnCopies<'_>,
     ) {
         let source = self.source;
@@ -703,7 +733,6 @@ impl Filler<'_> {
             opacity_through_hair: shading.opacity_through_hair(&scene.toon.shading),
             custom_shader,
             distance_squared: bounds.center.dot(bounds.center),
-            order: (prepared.index, part_index),
         };
         if drawn.group.is_none() && scene.selected_entity_ids.contains(&object.entity_id) {
             instances.selected.push(draw.instance);
