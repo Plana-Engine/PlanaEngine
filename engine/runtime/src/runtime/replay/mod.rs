@@ -47,6 +47,8 @@ pub(super) struct Keyframe {
     local_players: u32,
     world: Snapshot,
     open_screens: Vec<String>,
+    /// Then no particle that was alive is left. A rewind to an earlier time would lack those, as only the GPU had them.
+    particles_gone_at_sec: f64,
 }
 
 #[derive(Clone)]

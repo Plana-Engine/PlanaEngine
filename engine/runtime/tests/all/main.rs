@@ -17,6 +17,7 @@ mod interpolation;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
+mod particles;
 mod players;
 mod pointer;
 mod preview_stages;
