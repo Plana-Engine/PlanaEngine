@@ -79,7 +79,7 @@ pub struct SpringBoneTuning {
     #[field(default = 15.0, range(0.0, 1e4))]
     pub inertia_clamp_speed_mps: f32,
     /// Rising or falling faster than this is carried too, so a jump or a fall does not turn a skirt inside out
-    #[field(default = 2.0, range(0.0, 1e4))]
+    #[field(default = 1.0, range(0.0, 1e4))]
     pub inertia_clamp_vertical_speed_mps: f32,
     /// Root turning faster than this is carried instead of turning into swing
     #[field(default = 1500.0, range(0.0, 1e5))]
