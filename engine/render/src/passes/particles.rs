@@ -268,11 +268,6 @@ impl Particles {
         &self.live_counts.newest
     }
 
-    /// The next steps are new, whatever the number of their frame is.
-    pub fn forget_last_frame(&mut self) {
-        self.last_particle_frame = None;
-    }
-
     /// Before the instances go to the GPU, as particles that are meshes are among them.
     pub fn prepare(
         &mut self,
