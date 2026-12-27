@@ -8,6 +8,8 @@ pub mod dialogs;
 mod double_click;
 pub mod editor;
 mod entity_edits;
+mod entity_links;
+mod entity_notes;
 pub mod fields;
 pub mod git_checkout;
 pub mod keymap;

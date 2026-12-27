@@ -1,3 +1,4 @@
+mod details;
 mod git_checkout;
 mod layout;
 mod outliner;

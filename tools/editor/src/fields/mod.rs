@@ -1,7 +1,23 @@
 //! The rows that show and edit the values of components, tunings and files.
 
+mod edits;
+mod numbers;
+mod rows;
+mod value;
+
 use plana_core::string_id::StringId;
 use plana_world::Reflect;
+
+pub use edits::{FieldEditing, TypedAngles};
+pub use numbers::{parse_number, show_number, split_unit};
+pub(crate) use rows::is_shown;
+pub use rows::{FieldButton, FieldRow, FieldRows, Level, RowSource, Section, Sections, ShownRows};
+pub use value::{FieldOwner, FieldValue, ValueNotice};
+
+/// A file for `EditorFieldItem::template`.
+pub(crate) fn row_file(name: &str) -> String {
+    format!("engine://editor/ui/field_rows/{name}.ui.json")
+}
 
 /// One row of a list of fields. Its template is one of `engine://editor/ui/field_rows/`; without one it is a text field.
 #[derive(Clone, Debug, PartialEq, Reflect)]

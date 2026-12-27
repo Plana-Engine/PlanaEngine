@@ -20,6 +20,7 @@ use plana_ui::resources::UiRequestedAction;
 use crate::commands::{acts_on_scene, list_action_names, press, run_action, run_command};
 use crate::context::{Desk, EditorContext, EditorTask, Status, WatchedEdits};
 use crate::dialogs::Recover;
+use crate::fields::FieldEditing;
 use crate::layout::Layout;
 use crate::menus::update_menus;
 use crate::panels::Panels;
@@ -64,6 +65,7 @@ pub struct Editor {
     status: Status,
     desk: Desk,
     drag: PointerDrag,
+    fields: FieldEditing,
     watched_edits: WatchedEdits,
     tasks: VecDeque<EditorTask>,
     layout: Layout,
@@ -96,6 +98,7 @@ impl Editor {
             status: Status::default(),
             desk,
             drag: PointerDrag::default(),
+            fields: FieldEditing::default(),
             watched_edits: WatchedEdits::default(),
             tasks: VecDeque::new(),
             layout: Layout::default(),
@@ -141,6 +144,7 @@ impl Editor {
             status: &mut self.status,
             desk: &mut self.desk,
             drag: &mut self.drag,
+            fields: &mut self.fields,
             layout: &mut self.layout,
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
@@ -317,6 +321,8 @@ impl Editor {
             }
         } else if panels.dialog.is_open() {
             panels.dialog.take_keys(&mut cx, input, frame.delta_sec());
+        } else if is_escape && cx.desk.waiting_link.take().is_some() {
+            // Only the picking ends.
         } else if is_escape && !cx.game_has_input() && cx.shell.typed_field().is_none() {
             if cx.desk.open_window.is_some() {
                 cx.later(|cx, panels| run_action(cx, panels, &press("editor.window_close")));

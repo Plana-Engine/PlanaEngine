@@ -9,6 +9,8 @@ use plana_core::json_object;
 use plana_core::logging::{self, History};
 use plana_core::math::Vec2;
 use plana_core::uuid::Uuid;
+use plana_editor::fields::EditorFieldItem;
+use plana_editor::panels::EditorDetails;
 use plana_editor::{EditorOptions, RunningEditor};
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_platform::platform::{PlatformConfig, PlatformMode, WindowDescription};
@@ -225,6 +227,51 @@ impl Yard {
     pub fn outliner_row(&self, row: u32) -> Vec2 {
         let rows = self.node("outliner_rows");
         rows.min_pixels + Vec2::new(90.0, 22.0 * row as f32 + 11.0)
+    }
+
+    pub fn details(&self) -> EditorDetails {
+        let editor = self.editor.borrow();
+        let details = editor.shell().views().resource::<EditorDetails>();
+        details.expect("the Details page has a view").clone()
+    }
+    #[track_caller]
+    fn place_of_row(&self, label: &str) -> usize {
+        let rows = self.details().rows;
+        // A field with an unsaved change has a mark after its name.
+        let name = |row: &EditorFieldItem| row.label.split(" *").next() == Some(label);
+        let place = rows.iter().position(|row| row.label == label || name(row));
+        let labels = || {
+            rows.iter()
+                .map(|row| row.label.as_str())
+                .collect::<Vec<_>>()
+        };
+        place.unwrap_or_else(|| panic!("no row '{label}' in {:?}", labels()))
+    }
+    #[track_caller]
+    pub fn row(&self, label: &str) -> EditorFieldItem {
+        self.details().rows.swap_remove(self.place_of_row(label))
+    }
+    /// A place in the row of Details, by its part of the row's width.
+    #[track_caller]
+    pub fn in_row(&self, label: &str, part: f32) -> Vec2 {
+        let list = self.node("inspector_rows");
+        let y = 24.0 * self.place_of_row(label) as f32 + 12.0;
+        list.min_pixels + Vec2::new(list.size_pixels.x * part, y)
+    }
+    /// Replaces what was searched before.
+    pub fn search_details(&mut self, text: &str) {
+        self.click("details_search");
+        for _ in 0..self.details().search.len() {
+            let platform = self.commands.runtime_mut().platform();
+            platform.inject_text_edit_key(KeyCode::Backspace, false);
+        }
+        self.type_text(text);
+    }
+    /// Replaces the text of the field at `at` and ends the typing.
+    pub fn retype(&mut self, at: Vec2, text: &str) {
+        self.click_at(at, &[]);
+        self.type_text(text);
+        self.submit();
     }
 
     pub fn world(&self) -> &World {
