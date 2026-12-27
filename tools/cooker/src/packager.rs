@@ -5,20 +5,22 @@ use std::path::{Path, PathBuf};
 
 use memchr::memmem;
 
-use crate::files::{self, list_cooked_paths, load_manifest, manifest_path_in};
+use crate::files::{self, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in};
 use crate::used_assets::{EDITOR_CONTENT_PREFIX, GameFolders, find_used_engine_assets};
+use plana_asset::source_files::is_only_read_cooked;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::reader::read_object_allowing_unknown;
 use plana_platform::disk::{path_text, read_file, write_file_atomic};
 use plana_platform::pak::{PACKAGE_DATA_FOLDER_NAME, PakSource, write_pak};
 
 pub struct GamePackageOptions<'a> {
-    pub bin_directory: &'a Path,
-    pub game_name: &'a str,
-    pub game_source_directory: &'a Path,
-    pub output_directory: &'a Path,
+    /// games/<name> of the checkout.
+    pub game: &'a Path,
+    /// What `scripts/dev/package_game.py` built: the program `plana_<name>`, `shaders/`, `licenses/`, and with compressed
+    /// textures `content/cooked/` and `games/<name>/content/cooked/`.
+    pub build: &'a Path,
+    pub output: &'a Path,
 }
 
 pub struct GamePackageSummary {
@@ -38,46 +40,50 @@ fn is_empty(path: &Path) -> std::io::Result<bool> {
     }
 }
 
-fn find_game_executable(bin: &Path, game_name: &str) -> Result<String> {
-    let registry = bin.join("projects.json");
-    let text = read_file(&registry)
-        .map_err(|error| not_found(format!("{error}: is this the bin folder of a build?")))?;
-    let root = Json::parse(&text).context(path_text(&registry))?;
-    let projects = read_object_allowing_unknown(&root, "projects.json", |registry| {
-        registry.array("Projects", |project| {
-            Ok((
-                project.required::<String>("Name")?,
-                project.required("Executable")?,
-            ))
-        })
-    })?;
-    let found = projects.into_iter().find(|(name, _)| name == game_name);
-    found.map(|(_, executable)| executable).ok_or_else(|| {
-        not_found(format!(
-            "{} lists no game '{game_name}'",
-            path_text(&registry)
-        ))
-    })
-}
-
-/// Keeps out of the source the files in <content>/cooked that the used paths ("cooked/<file>") do not name. That folder
-/// also holds what older builds cooked and the build's stamps.
-fn skip_unused_cooked_files(
-    source: &mut PakSource,
-    content: &Path,
+/// Without the files that the manifest does not list for the game: that folder also holds what older builds cooked.
+fn cooked_files(
+    alias: &str,
+    folder: &Path,
+    cooked: &str,
     used_paths: &BTreeSet<String>,
-) -> Result<()> {
-    let cooked = content.join("cooked");
-    let manifest = manifest_path_in(&cooked);
-    let files = files::files_under("cooked", &cooked, &[]).list_files()?;
-    let relative_to =
-        |file: &Path, folder: &Path| path_text(file.strip_prefix(folder).unwrap_or(file));
-    for file in files.values() {
-        if *file != manifest && !used_paths.contains(&relative_to(file, content)) {
-            source.skip_files.insert(relative_to(file, &source.folder));
+) -> Result<PakSource> {
+    let mut source = files::files_under(alias, folder, &[]);
+    let start = format!("{alias}://{cooked}");
+    for logical_path in source.list_files()?.into_keys() {
+        let name = logical_path.strip_prefix(&start).unwrap_or(&logical_path);
+        if name != "asset_manifest.json" && !used_paths.contains(&format!("cooked/{name}")) {
+            source.skip_files.insert(format!("{cooked}{name}"));
         }
     }
-    Ok(())
+    Ok(source)
+}
+
+/// The engine's manifest without the assets that the package leaves out.
+fn write_engine_manifest(
+    to: &Path,
+    mut manifest: Json,
+    used_paths: &BTreeSet<String>,
+) -> Result<()> {
+    let of_the_editor = |key: &String| key.starts_with(EDITOR_CONTENT_PREFIX);
+    let assets = manifest.entry("Assets").members_mut();
+    assets.retain(|key, asset| !of_the_editor(key) && used_paths.contains(cooked_path_of(asset)));
+    let models = manifest.entry("Models").members_mut();
+    models.retain(|key, _| !of_the_editor(key));
+    write_file_atomic(to, manifest.to_canonical_text().as_bytes())
+}
+
+/// Without the sources of cooked assets, which no game reads.
+fn read_as_they_are(alias: &str, content: &Path, skip_folders: &[&str]) -> Result<PakSource> {
+    let mut source = files::files_under(alias, content, skip_folders);
+    let start = format!("{alias}://");
+    for logical_path in source.list_files()?.into_keys() {
+        if is_only_read_cooked(&logical_path) {
+            source
+                .skip_files
+                .insert(logical_path[start.len()..].to_owned());
+        }
+    }
+    Ok(source)
 }
 
 struct ThirdPartyNotice {
@@ -127,10 +133,9 @@ fn read_notice_text(file: &Path) -> Result<Vec<u8>> {
 
 fn write_third_party_notices(to: &Path, mut notices: Vec<ThirdPartyNotice>) -> Result<()> {
     notices.sort_by(|a, b| a.title.cmp(&b.title));
-    // The FreeType license asks for this sentence; every game draws its text with FreeType.
-    let mut text = b"This software contains the third-party works listed here. Their licenses follow.\n\
-        Portions of this software are based in part on the work of the FreeType Team (https://www.freetype.org).\n\n"
-        .to_vec();
+    let mut text =
+        b"This software contains the third-party works listed here. Their licenses follow.\n\n"
+            .to_vec();
     for notice in &notices {
         text.extend_from_slice(format!("- {}\n", notice.title).as_bytes());
     }
@@ -144,7 +149,7 @@ fn write_third_party_notices(to: &Path, mut notices: Vec<ThirdPartyNotice>) -> R
 }
 
 pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> {
-    let (bin, out) = (options.bin_directory, options.output_directory);
+    let (build, out) = (options.build, options.output);
     if out.exists() && !is_empty(out).unwrap_or(false) {
         let message = format!(
             "{} already holds files: package into a new or empty folder",
@@ -152,59 +157,61 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
         );
         return Err(Error::new(ErrorCode::Refused, message));
     }
-    let executable = find_game_executable(bin, options.game_name)?;
-    if !bin.join(&executable).is_file() {
-        return Err(not_found(format!("{} has no {executable}", path_text(bin))));
-    }
-    let cooked_shaders = bin.join("shaders").join("cooked");
-    if is_empty(&cooked_shaders).unwrap_or(true) {
-        return Err(not_found(format!(
-            "{} holds no shaders: make packages with scripts/dev/package_game.py",
-            path_text(&cooked_shaders)
-        )));
-    }
-
-    let engine_content = bin.join("content");
-    let game_content = bin.join("games").join(options.game_name).join("content");
-    for folder in [&engine_content.join("cooked"), &game_content] {
-        if !folder.is_dir() {
+    let game_name = files::file_name_text(options.game);
+    let executable = format!("plana_{game_name}{}", std::env::consts::EXE_SUFFIX);
+    let engine_content = options.game.join("../../content");
+    let game_content = options.game.join("content");
+    let cooked_engine = build.join("content/cooked");
+    let built_game_content = build.join("games").join(&game_name).join("content");
+    for needed in [
+        build.join(&executable),
+        build.join("shaders/cooked"),
+        manifest_path_in(&cooked_engine),
+        manifest_path_in(&built_game_content.join("cooked")),
+    ] {
+        if is_empty(&needed).unwrap_or(true) {
             return Err(not_found(format!(
-                "the content folder {} is missing: make packages with scripts/dev/package_game.py",
-                path_text(folder)
+                "{} is missing: make packages with scripts/dev/package_game.py",
+                path_text(&needed)
             )));
         }
     }
-    let engine_assets = find_used_engine_assets(&GameFolders {
-        engine_content: engine_content.clone(),
-        game_content: game_content.clone(),
-        game_source: options.game_source_directory.to_owned(),
-    })?;
-    let game_manifest = load_manifest(&manifest_path_in(&game_content.join("cooked")))?;
+    let engine_assets = find_used_engine_assets(
+        &GameFolders {
+            engine_content: &engine_content,
+            cooked_engine: &cooked_engine,
+            game: options.game,
+        },
+        &built_game_content.join("cooked"),
+    )?;
+    let game_manifest = load_manifest(&manifest_path_in(&built_game_content.join("cooked")))?;
     let game_assets = list_cooked_paths(&game_manifest);
 
     let mut engine_source =
-        files::files_under("engine", &engine_content, &["local", "cooked", "editor"]);
+        read_as_they_are("engine", &engine_content, &["local", "cooked", "editor"])?;
     let without_assets = engine_assets.files_without_assets.iter();
-    engine_source.skip_files = without_assets
-        .map(|file| file["engine://".len()..].to_owned())
-        .collect();
-    let mut cooked_source = files::files_under("cooked", &engine_content.join("cooked"), &[]);
-    let mut game_source = files::files_under("game", &game_content, &["local"]);
-    skip_unused_cooked_files(
-        &mut cooked_source,
-        &engine_content,
+    let without_assets = without_assets.map(|file| file["engine://".len()..].to_owned());
+    engine_source.skip_files.extend(without_assets);
+    let mut cooked_engine_source =
+        cooked_files("cooked", &cooked_engine, "", &engine_assets.cooked_paths)?;
+    let packed_manifest = tempfile::tempdir()
+        .map_err(|error| Error::new(ErrorCode::IoFailed, format!("temporary folder: {error}")))?;
+    write_engine_manifest(
+        &manifest_path_in(packed_manifest.path()),
+        load_manifest(&manifest_path_in(&cooked_engine))?,
         &engine_assets.cooked_paths,
     )?;
-    if game_content.join("cooked").is_dir() {
-        skip_unused_cooked_files(&mut game_source, &game_content, &game_assets)?;
-    }
+    let manifest_name = files::file_name_text(&manifest_path_in(&cooked_engine));
+    cooked_engine_source.skip_files.insert(manifest_name);
     let sources = [
-        files::files_under("shader", &bin.join("shaders"), &[]),
+        files::files_under("shader", &build.join("shaders"), &[]),
         engine_source,
-        cooked_source,
-        game_source,
+        cooked_engine_source,
+        files::files_under("cooked", packed_manifest.path(), &[]),
+        read_as_they_are("game", &game_content, &["local", "cooked"])?,
+        cooked_files("game", &built_game_content, "cooked/", &game_assets)?,
     ];
-    let mut notices = list_library_notices(&bin.join("licenses"))?;
+    let mut notices = list_library_notices(&build.join("licenses"))?;
     let mut packed_file_count = 0;
     let mut unpacked_references = String::new();
     for source in &sources {
@@ -242,10 +249,10 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     }
 
     let data = out.join(PACKAGE_DATA_FOLDER_NAME);
-    let pak_path = data.join(format!("{}.pak", options.game_name));
+    let pak_path = data.join(format!("{game_name}.pak"));
     write_pak(&pak_path, &sources)?;
     write_third_party_notices(&data.join("ThirdPartyNotices.txt"), notices)?;
-    let (from, to) = (bin.join(&executable), out.join(&executable));
+    let (from, to) = (build.join(&executable), out.join(&executable));
     if std::fs::copy(&from, &to).is_err() {
         bail!("cannot copy {} to {}", path_text(&from), path_text(&to));
     }
