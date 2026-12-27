@@ -30,6 +30,11 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def git(root: Path, *arguments: str) -> None:
+    identity = ["-c", "user.name=test", "-c", "user.email=test"]
+    subprocess.run(["git", *identity, *arguments], cwd=root, check=True, capture_output=True)
+
+
 class BuildReleaseTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
@@ -47,8 +52,9 @@ class BuildReleaseTest(unittest.TestCase):
         for name in build_release.UNRELEASED_GAMES:
             write(self.root / f"games/{name}/plana_project.json", json.dumps(GAME | {"Name": name}))
             write(self.root / f"games/{name}/content/a.scene.json", "{}")
-        subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)
-        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+        git(self.root, "init")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "--message", "Released (#1)")
         write(self.root / "content/untracked.txt", "left behind by someone")
         write(self.root / "content/cooked/a.passet", "cooked")
         write(self.root / "games/sample/content/cooked/b.passet", "cooked")
@@ -146,14 +152,8 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertFalse((self.folder / "2/program.tar.gz").exists())
 
     def test_news_are_the_changes_since_the_last_release(self) -> None:
-        def git(*arguments: str) -> None:
-            identity = ["-c", "user.name=test", "-c", "user.email=test"]
-            subprocess.run(["git", *identity, *arguments], cwd=self.root, check=True, capture_output=True)
-
         self.build("1")
-        git("commit", "--message", "Released (#1)")
-        git("tag", "v1")
-        git("commit", "--allow-empty", "--message", "문 여는 소리 추가 (#2)")
+        git(self.root, "commit", "--allow-empty", "--message", "문 여는 소리 추가 (#2)")
         manifest = self.build("2", self.folder / "1/manifest.json", notes="")
         self.assertEqual(manifest["notes"], ["문 여는 소리 추가"])
 

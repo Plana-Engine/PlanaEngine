@@ -45,9 +45,9 @@ pub enum MultiplayerState {
 #[resource(key = RuntimeKey)]
 pub struct Multiplayer {
     pub state: MultiplayerState,
-    /// Why the last multiplayer game ended or could not start, such as "TimedOut". Empty while one runs and before
+    /// Why the last multiplayer game ended or could not start, such as "TimedOut". `None` while one runs and before
     /// the first.
-    pub end_reason: StringId,
+    pub end_reason: Option<StringId>,
 }
 
 pub fn register_multiplayer_types(world: &mut World) {

@@ -34,6 +34,7 @@ const PICTURED = [
   "showcase_magic",
   "showcase_material",
   "showcase_smoke",
+  "showcase_toon",
   "showcase_ui",
   "showcase_water",
   "showcase_weather",

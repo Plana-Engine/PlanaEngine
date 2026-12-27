@@ -63,11 +63,12 @@ fn handle_settings_actions(
 }
 
 fn show_settings(settings: Res<GraphicsSettings>, mut shown: ResMut<HorrorSettings>) {
-    shown.graphics_quality = match settings.quality {
-        GraphicsQuality::High => 0,
-        GraphicsQuality::Medium => 1,
-        GraphicsQuality::Low => 2,
-    };
+    let row = QUALITY_OF_ROW
+        .iter()
+        .position(|&quality| quality == settings.quality);
+    if let Some(row) = row {
+        shown.graphics_quality = row as u32;
+    }
 }
 
 pub fn register_types(types: &mut GameTypes) {
