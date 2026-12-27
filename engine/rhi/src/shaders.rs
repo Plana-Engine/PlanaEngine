@@ -86,6 +86,23 @@ impl ShaderCompiler {
             .context(format_args!("Shader {title}"))
     }
 
+    pub fn write_code(&self, title: &str, code: &str) -> Result<ShaderName> {
+        let hash = to_hex(&Sha256::digest(title)[..6]);
+        let stem = Path::new(title).file_stem().unwrap_or_default();
+        let name = format!("{}-{hash}.slang", stem.to_string_lossy());
+        let folder = self.cache_folder.join("written");
+        let file = folder.join(name);
+        // The same text again leaves the file as it is, so nothing is built again.
+        if std::fs::read(&file).ok().as_deref() != Some(code.as_bytes()) {
+            std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(&file, code))
+                .map_err(|error| {
+                    Error::new(ErrorCode::IoFailed, format!("{}: {error}", file.display()))
+                })?;
+        }
+        Ok(ShaderName { file, define: None })
+    }
+
     fn files_of(&self, shader: &ShaderName, title: &str) -> PathBuf {
         let mut hash = Sha256::new();
         hash.update(self.program.to_string_lossy().as_bytes());

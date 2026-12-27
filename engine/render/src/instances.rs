@@ -1,5 +1,6 @@
 //! What the shaders need to know about each object of a scene, and which of them the GPU cannot draw by itself.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
@@ -338,6 +339,18 @@ pub struct SingleDraw {
     pub order: (u32, u32),
 }
 
+impl SingleDraw {
+    /// What is further away is drawn first.
+    fn compare_order(&self, other: &Self) -> Ordering {
+        let distance = |draw: &Self| {
+            let distance = draw.distance_squared;
+            if distance.is_finite() { distance } else { 0.0 }
+        };
+        let by_distance = distance(other).total_cmp(&distance(self));
+        by_distance.then_with(|| self.order.cmp(&other.order))
+    }
+}
+
 /// What of the scene can show in the picture, for work that is left out when it cannot.
 pub struct Sight {
     pub camera: Frustum,
@@ -418,6 +431,20 @@ impl Instances {
             filler.add_object(index, object);
         }
         filler.instances
+    }
+
+    /// Opaque surfaces with surface code of their own.
+    pub fn custom_opaque(&self) -> impl Iterator<Item = &SingleDraw> {
+        let singles = self.singles.iter();
+        singles.filter(|draw| draw.custom_shader.is_some() && !draw.is_transparent)
+    }
+
+    /// Transparent surfaces, the furthest first.
+    pub fn transparent(&self) -> Vec<&SingleDraw> {
+        let singles = self.singles.iter();
+        let mut transparent: Vec<_> = singles.filter(|draw| draw.is_transparent).collect();
+        transparent.sort_by(|a, b| a.compare_order(b));
+        transparent
     }
 
     /// Points the instances with moved vertices at where the frame has room for these.

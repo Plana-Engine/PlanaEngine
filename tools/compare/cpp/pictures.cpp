@@ -183,7 +183,7 @@ int main(int Count, char** Arguments) {
 
     platform::VirtualFileSystem Files;
     Files.Initialize();
-    Files.MountDirectory("engine", Arguments[1]);
+    Files.MountDirectory("engine", Arguments[1], 1000);
     core::JobPool Jobs;
     Jobs.Initialize();
     asset::AssetManager Assets;

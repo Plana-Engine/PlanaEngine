@@ -5,9 +5,10 @@ use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, StorageBuffer, TargetTexture};
 
 use super::draw_fullscreen;
-use super::surfaces::{HDR_FORMAT, SurfaceTargets};
+use super::surfaces::SurfaceTargets;
 use crate::gpu_types::{DisplayOutputPushConstants, FxaaPushConstants, ToneMapPushConstants};
 use crate::settings::{AntiAliasingMode, PostProcessSettings, ToneCurveSettings};
+use crate::surface_pipelines::HDR_FORMAT;
 
 pub const DISPLAY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 

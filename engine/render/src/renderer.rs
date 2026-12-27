@@ -15,7 +15,7 @@ use crate::passes::culling::{CullView, Culling};
 use crate::passes::deform::Deform;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
-use crate::passes::surfaces::{SurfaceTargets, Surfaces};
+use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
 use crate::passes::tone_mapping::{ToneMapping, ToneMappingTargets};
 use crate::scene::RenderScene;
 use crate::shadow_cascades::ShadowCascades;
@@ -152,7 +152,13 @@ impl Renderer {
         instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
         self.deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
-        let globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        self.surfaces
+            .prepare(gpu, manager.files().as_ref(), &instances);
+        let transparent = instances.transparent();
+        let looks_behind = transparent.iter().any(|draw| draw.custom_shader.is_some());
+        let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        globals.has_prepass_depth = 1;
+        globals.has_scene_behind_color = u32::from(looks_behind);
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
 
@@ -186,9 +192,13 @@ impl Renderer {
             ("SkyTable", self.sky_light.sky_table().into()),
             ("AirTable", self.sky_light.air_table().into()),
             ("PrepassDepth", depth.into()),
+            (
+                "SceneBehindColor",
+                (&self.targets.surfaces.behind.view).into(),
+            ),
         ];
         let layout = layouts.shared_group(2)?;
-        let images_of_view = 1;
+        let images_of_view = 2;
         let shared = |lighting: &[(&str, BindResource<'_>)]| -> Result<SharedGroups> {
             let lighting = layout.bind(gpu, "lighting", lighting)?;
             Ok(SharedGroups {
@@ -213,22 +223,21 @@ impl Renderer {
             &self.culling,
             &cascades,
         );
-        self.surfaces.record_depth(
-            &mut encoder,
-            &before_view,
-            &self.assets.geometry,
-            &self.culling,
-            &self.targets.surfaces,
-            instances.has_kind,
-        );
-        self.surfaces.record_lit(
-            &mut encoder,
-            &of_view,
-            &self.assets.geometry,
-            &self.culling,
-            &self.targets.surfaces,
-            instances.has_kind,
-        );
+        let draws = SurfaceDraws {
+            geometry: &self.assets.geometry,
+            culling: &self.culling,
+            instances: &instances,
+        };
+        let targets = &self.targets.surfaces;
+        self.surfaces
+            .record_depth(&mut encoder, &before_view, &draws, targets);
+        self.surfaces
+            .record_lit(&mut encoder, &of_view, &draws, targets);
+        if !transparent.is_empty() {
+            targets.start_transparent(&mut encoder, looks_behind);
+            self.surfaces
+                .record_transparent(&mut encoder, &of_view, &draws, targets, transparent);
+        }
         self.tone_mapping.record(
             &self.gpu,
             &mut encoder,

@@ -18,6 +18,7 @@ pub mod scene;
 pub mod settings;
 mod shadow_cascades;
 pub mod sky_atmosphere;
+mod surface_pipelines;
 mod textures;
 mod uploads;
 
