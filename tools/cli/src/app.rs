@@ -1,11 +1,12 @@
 //! One run of the engine, from its options to its exit code.
 
 use std::ffi::OsString;
+use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Parser as _;
 use plana_agent::EditorCommands;
-use plana_agent::launch::RunEnd;
+use plana_agent::launch::{FrameRun, RunEnd};
 use plana_agent::server::AgentServer;
 use plana_core::error::Result;
 use plana_core::logging::History;
@@ -14,6 +15,7 @@ use plana_runtime::runtime::Runtime;
 
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
+use crate::film::Film;
 use crate::game::open_game;
 use crate::options::DevelopmentOptions;
 
@@ -86,7 +88,10 @@ fn do_work(
     let server = agents.start_server(&mut commands, options.mode())?;
     program.agent_port = server.as_ref().map(AgentServer::port);
     let editor = options.edit.start_editor(&mut commands, program)?;
-    let end = agents.run(&mut commands, requests, options.frame_run());
+    let end = match &options.write_movie {
+        None => agents.run(&mut commands, requests, options.frame_run()),
+        Some(folder) => shoot_film(&mut commands, options, requests, folder),
+    };
     drop(server);
     if let Some(editor) = editor {
         editor.stop(&mut commands);
@@ -95,4 +100,19 @@ fn do_work(
         RunEnd::Done => ExitCode::SUCCESS,
         RunEnd::RequestFailed => ExitCode::from(REQUEST_FAILED),
     })
+}
+
+/// The requests set up what it shows.
+fn shoot_film(
+    commands: &mut EditorCommands,
+    options: &DevelopmentOptions,
+    requests: &[String],
+    folder: &Path,
+) -> Result<RunEnd> {
+    let film = Film::new(folder, options.play.frames, commands.runtime().config())?;
+    let end = options.agents.run(commands, requests, FrameRun::Count(0))?;
+    if end == RunEnd::Done {
+        film.shoot(commands)?;
+    }
+    Ok(end)
 }

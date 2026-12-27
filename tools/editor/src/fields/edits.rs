@@ -300,7 +300,7 @@ impl EditorContext<'_> {
         match owner {
             FieldOwner::Component { entity, name } => self.remove_component(*entity, name),
             FieldOwner::EffectPart { path, .. } => self.remove_effect_part(path),
-            FieldOwner::Tuning(_) => {}
+            FieldOwner::Tuning(_) | FieldOwner::Material(_) => {}
         }
     }
     fn remove_component(&mut self, entity: Uuid, name: &str) {

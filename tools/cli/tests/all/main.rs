@@ -1,5 +1,6 @@
 mod agents;
 mod editing;
+mod film;
 
 use std::process::{Command, ExitCode};
 

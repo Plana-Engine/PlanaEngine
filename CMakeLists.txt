@@ -527,7 +527,6 @@ if(NOT PLANA_SHIPPING)
     if(PLANA_BUILD_EDITOR)
         add_subdirectory(tools/editor)
     endif()
-    add_subdirectory(tools/cli)
 endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")

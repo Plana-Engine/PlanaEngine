@@ -319,7 +319,10 @@ impl EditorCommands {
 
     /// Plays until the player or an agent quits.
     pub fn run(&mut self) -> Result<()> {
-        while self.step_frame()? == FrameEnd::Continue {}
+        while self.step_frame()? == FrameEnd::Continue {
+            // The log tells how it went.
+            save_screenshot_on_key_press(&mut self.runtime);
+        }
         Ok(())
     }
 

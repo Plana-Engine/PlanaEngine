@@ -3249,11 +3249,13 @@ dependencies = [
  "clap",
  "log",
  "plana_agent",
+ "plana_audio",
  "plana_core",
  "plana_editor",
  "plana_gameplay",
  "plana_launch",
  "plana_platform",
+ "plana_render",
  "plana_runtime",
  "tempfile",
 ]
