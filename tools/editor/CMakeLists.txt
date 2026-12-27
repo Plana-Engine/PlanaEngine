@@ -41,7 +41,6 @@ add_library(plana_editor_lib STATIC
     src/OutlinerPanel.cpp
     src/PanelRows.cpp
     src/ParticlePanel.cpp
-    src/PerformancePanel.cpp
     src/PreferencesPanel.cpp
     src/ProjectSettingsPanel.cpp
     src/SceneHandoff.cpp

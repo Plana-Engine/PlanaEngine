@@ -380,6 +380,7 @@ impl Editor {
             let asked = self.shell.handle_input(commands.runtime_mut(), input);
             self.tasks.extend(asked.into_iter().map(run_later));
         }
+        self.desk.is_pointer_down = input.is_key_down(KeyCode::MouseLeft);
         let is_left_pressed = input.was_key_pressed(KeyCode::MouseLeft);
         if is_left_pressed || input.was_key_pressed(KeyCode::MouseRight) {
             self.desk.keys_at_press = input.keys.down;

@@ -1,15 +1,22 @@
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_platform::process::process_memory_bytes;
+use plana_world::scheduler::Timing;
+use plana_world::system::System;
 
 use super::Runtime;
-use crate::frame_times::{FrameTimes, describe_systems};
+use crate::frame_times::{FrameTimes, describe_systems, list_systems};
 
 const BYTES_PER_MEGABYTE: f64 = 1024.0 * 1024.0;
 
 impl Runtime {
     pub fn frame_times(&self) -> &FrameTimes {
         &self.times
+    }
+
+    /// The systems that took the most time in all, the slowest first.
+    pub fn slowest_systems(&self, most: usize) -> Vec<(&System, &Timing)> {
+        list_systems(&self.systems, Some(most))
     }
 
     /// Forgets the slowest moments, such as those of loading, and the newest frames.

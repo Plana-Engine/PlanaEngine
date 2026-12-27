@@ -250,13 +250,17 @@ fn find_slowest_systems(systems: &Scheduler) -> Vec<SystemTime> {
 }
 
 /// Those that took the most time in all come first; `None` gives all of them.
-pub(crate) fn describe_systems(systems: &Scheduler, most: Option<usize>) -> Json {
+pub(crate) fn list_systems(systems: &Scheduler, most: Option<usize>) -> Vec<(&System, &Timing)> {
     let mut ran: Vec<_> = systems
         .timings()
         .filter(|(_, timing)| timing.run_count > 0)
         .collect();
     ran.sort_by(|(_, a), (_, b)| b.total_ms.total_cmp(&a.total_ms));
     ran.truncate(most.unwrap_or(usize::MAX));
+    ran
+}
+
+pub(crate) fn describe_systems(systems: &Scheduler, most: Option<usize>) -> Json {
     let describe = |(system, timing): (&System, &Timing)| {
         json_object! {
             "Name": system.name(),
@@ -267,5 +271,6 @@ pub(crate) fn describe_systems(systems: &Scheduler, most: Option<usize>) -> Json
             "MaxMs": timing.max_ms,
         }
     };
-    Json::Array(ran.into_iter().map(describe).collect())
+    let listed = list_systems(systems, most);
+    Json::Array(listed.into_iter().map(describe).collect())
 }

@@ -5,6 +5,7 @@ mod gizmo;
 mod layout;
 mod outliner;
 mod output_log;
+mod performance;
 mod preferences;
 mod project_settings;
 mod shell;
