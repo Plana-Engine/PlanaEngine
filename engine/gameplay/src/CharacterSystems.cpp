@@ -148,6 +148,8 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
         }
         Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character, MoveIntent);
         Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
+        Input.Falling = CharacterRun.State == physics::CharacterMovementState::Falling;
+        Input.VerticalSpeedMps = LocalVelocity.y;
         const BodyPosture Body = DecideBodyPosture(ActiveWorld, Entity, &CharacterRun);
         Input.Posture = Body.Posture;
         Input.OnGround = Body.OnGround;

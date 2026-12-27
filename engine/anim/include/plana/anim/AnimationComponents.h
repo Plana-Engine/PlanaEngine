@@ -136,6 +136,8 @@ struct LocomotionInputRuntimeComponent {
     // How far moving ground, a lift or a platform, has carried the entity so far.
     core::DVec3 GroundTravelM{0.0, 0.0, 0.0};
     bool Crouching = false;
+    bool Falling = false;
+    f32 VerticalSpeedMps = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

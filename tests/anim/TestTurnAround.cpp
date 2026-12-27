@@ -238,6 +238,24 @@ TEST_CASE(
     CHECK(glm::length(After - Before) < 0.02f);
 }
 
+TEST_CASE("Standard animation skeleton: walking off an edge skips the takeoff of a jump", "[anim][jump][mannequin]") {
+    const plana::test::ScopedConsoleSilence Quiet;
+    for (const bool Falling : {false, true}) {
+        MannequinDriver Driver;
+        Driver.Step(1.6f);
+        auto& Input =
+            Driver.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Driver.Entity);
+        Input.Posture = anim::LocomotionAnimationState::Jumping;
+        Input.Falling = Falling;
+        const f32 FallStartSec = Driver.Animation.GetAnimationGraphs()
+                                     .GetOrLoad(test::BlendSpaceGraph)
+                                     ->StateClips.at("Jumping"_id)
+                                     .FallStartSec;
+        REQUIRE(FallStartSec > 0.0f);
+        CHECK(Driver.Step(1.6f).StateLocalTimeSec == (Falling ? FallStartSec : 0.0f));
+    }
+}
+
 TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on the ground", "[anim][jump][mannequin]") {
     const plana::test::ScopedConsoleSilence Quiet;
     std::array<bool, 2> Chosen{};
