@@ -16,6 +16,11 @@ pub fn half_life_to_damping(half_life_sec: f32) -> f32 {
     4.0 * LN_2 / (math::max(0.0, half_life_sec) + 1e-5)
 }
 
+/// The share of an old value that is left after some time.
+pub fn share_left(delta_sec: f32, half_life_sec: f32) -> f32 {
+    (-delta_sec / half_life_sec).exp2()
+}
+
 pub trait Springy:
     Copy + Add<Output = Self> + Sub<Output = Self> + Mul<f32, Output = Self>
 {

@@ -28,7 +28,7 @@ pub const FEATURE_COUNT: usize = 39;
 pub type Features = [f32; FEATURE_COUNT];
 
 /// Where each group of features begins; it ends where the next one begins.
-mod feature {
+pub mod feature {
     pub const FOOT_POSITION: usize = 0;
     pub const FOOT_VELOCITY: usize = 6;
     pub const HIPS_VELOCITY: usize = 12;

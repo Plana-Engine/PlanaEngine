@@ -1,0 +1,263 @@
+use plana_anim::clip_channels::keep_loop_time_precise;
+use plana_anim::components::{
+    AnimationActionRequest, AnimationClipPlayer, AnimationExternalDriveRequest,
+    AnimationGraphPlayer, Animator, LeaderPose, SkinnedMesh, SpringBone,
+};
+use plana_anim::runtime::{SkinnedMeshRuntime, SpringBoneRuntime};
+use plana_anim::shown_pose::ShownPoses;
+use plana_core::asset_path::AnimationClipPath;
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::math::Mat4;
+use plana_core::reflect::FieldFilter;
+use plana_core::string_id::StringId;
+use plana_world::components::{Mesh, Transform};
+use plana_world::entity::EntityId;
+
+use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, Stage, VROID};
+use crate::{TICK_SEC, assert_near};
+
+fn clip(name: &str) -> AnimationClipPlayer {
+    AnimationClipPlayer {
+        clip_asset_path: AnimationClipPath::from_text(format!("{HUMAN}/{name}")),
+        ..AnimationClipPlayer::default()
+    }
+}
+
+#[test]
+fn an_animator_plays_through_one_player() {
+    let mut stage = Stage::without_content();
+    let world = &mut stage.world;
+    let empty = || Json::object();
+    let with = |players: &[&str]| {
+        let mut components = json_object! {
+            "Transform": empty(), "Mesh": empty(), "SkinnedMesh": empty(),
+        };
+        for player in players {
+            components.set(player, empty());
+        }
+        components
+    };
+    const CONFLICT: &str = "AnimationClipPlayer conflicts with AnimationGraphPlayer";
+    let both = with(&["Animator", "AnimationClipPlayer", "AnimationGraphPlayer"]);
+    assert!(world.find_rule_errors(None, &both, &[]).contains(CONFLICT));
+    let clip_only = world.find_rule_errors(None, &with(&["AnimationClipPlayer"]), &[]);
+    assert!(clip_only.contains("AnimationClipPlayer needs Animator"));
+    let graph = with(&["Animator", "AnimationGraphPlayer"]);
+    assert_eq!(world.find_rule_errors(None, &graph, &[]), "");
+
+    let character = world.spawn("Character");
+    world.insert(character, Transform::default());
+    world.insert(character, Mesh::default());
+    world.insert(character, SkinnedMesh::default());
+    world.insert(character, Animator::default());
+    world.insert(character, AnimationGraphPlayer::default());
+    let added = json_object! {"AnimationClipPlayer": empty()};
+    assert_ne!(world.find_rule_errors(Some(character), &added, &[]), "");
+    let removed = ["AnimationGraphPlayer".to_owned()];
+    assert_eq!(
+        world.find_rule_errors(Some(character), &added, &removed),
+        ""
+    );
+
+    assert_eq!(world.recheck_rules(), "");
+    world.insert(character, AnimationClipPlayer::default());
+    assert!(world.recheck_rules().contains(CONFLICT));
+}
+
+#[test]
+fn a_clip_player_poses_the_skeleton_and_an_animator_alone_holds_the_bind_pose() {
+    let mut stage = Stage::new();
+    let still = stage.spawn_animated("Still", HUMAN);
+    let running = stage.spawn_animated("Running", HUMAN);
+    stage.world.insert(running, clip("anim_RunFwd"));
+    stage.ticks(5);
+
+    let shown: &SkinnedMeshRuntime = stage.world.expect(still);
+    assert_eq!(shown.local_poses.len(), shown.model_matrices.len());
+    for skin in shown.skinning_matrices.matrices() {
+        for (column, identity) in skin.0.iter().zip(Mat4::IDENTITY.0) {
+            assert!((*column - identity).length() < 1e-4, "{skin:?}");
+        }
+    }
+    assert!(stage.pose_distance_m(still, running) > 0.1);
+}
+
+#[test]
+fn a_long_running_loop_time_wraps_by_whole_clips() {
+    assert_eq!(keep_loop_time_precise(100.0, 1.5), 100.0);
+    assert_eq!(keep_loop_time_precise(3601.0, 1.5), 1.0);
+    assert_eq!(keep_loop_time_precise(-3601.0, 1.5), -1.0);
+}
+
+#[test]
+fn a_character_that_stood_for_days_still_moves_at_its_normal_speed() {
+    let mut stage = Stage::new();
+    let guard = stage.spawn_with_graph("Guard", HUMAN, BLEND_SPACE_GRAPH);
+    stage
+        .world
+        .get_mut::<Animator>(guard)
+        .unwrap()
+        .start_time_sec = 600_000.0;
+    stage.ticks(1);
+    let start_sec = stage.run(guard).current_time_sec;
+    stage.ticks(60);
+    assert_near(stage.run(guard).current_time_sec - start_sec, 1.0, 0.01);
+}
+
+#[test]
+fn the_swing_state_follows_the_spring_bone_component_and_is_never_saved() {
+    let mut stage = Stage::new();
+    let heroine = stage.spawn_animated("Heroine", VROID);
+    stage.world.insert(heroine, SpringBone::default());
+    stage.ticks(2);
+    let simulation = &stage.world.expect::<SpringBoneRuntime>(heroine).simulation;
+    assert!(simulation.initialized);
+    let has_state = |stage: &Stage, filter| {
+        let entity = stage.world.entity_to_json(heroine, filter);
+        entity.get("Components").contains("SpringBoneRuntime")
+    };
+    assert!(has_state(&stage, FieldFilter::All));
+    assert!(!has_state(&stage, FieldFilter::Saved));
+
+    let resets_before = simulation.reset_count;
+    stage.drop_caches();
+    stage.ticks(1);
+    let simulation = &stage.world.expect::<SpringBoneRuntime>(heroine).simulation;
+    assert_eq!(simulation.reset_count, resets_before);
+    stage.world.remove::<SpringBone>(heroine);
+    stage.ticks(1);
+    assert!(!stage.world.has::<SpringBoneRuntime>(heroine));
+}
+
+#[test]
+fn a_character_driven_by_a_timeline_shows_its_clip_alone() {
+    let mut stage = Stage::new();
+    let rolling = stage.spawn_with_graph("Rolling", HUMAN, BLEND_SPACE_GRAPH);
+    let standing = stage.spawn_with_graph("Standing", HUMAN, BLEND_SPACE_GRAPH);
+    stage.ticks(10);
+    let target = stage.world.entities().make_ref(rolling);
+    stage.world.send_request(AnimationActionRequest {
+        target,
+        state_name: StringId::new("Rolling"),
+    });
+    stage.ticks(3);
+    for tick in 0..5 {
+        for driven in [rolling, standing] {
+            let target = stage.world.entities().make_ref(driven);
+            stage.world.send_request(AnimationExternalDriveRequest {
+                target,
+                clip_path: clip("anim_WaveUpperBody").clip_asset_path,
+                time_sec: 0.5,
+                cut: false,
+            });
+        }
+        stage.ticks(1);
+        let (shown, expected) = (
+            stage.model_matrices(rolling),
+            stage.model_matrices(standing),
+        );
+        for (shown, expected) in shown.iter().zip(expected) {
+            let distance_m = (shown.0[3].xyz() - expected.0[3].xyz()).length();
+            assert!(distance_m < 1e-3, "tick {tick}: {distance_m} m");
+        }
+    }
+}
+
+#[test]
+fn an_edit_of_the_start_time_or_clip_shows_at_once_in_a_paused_scene() {
+    let mut stage = Stage::new();
+    let mut spawn = |name, start_time_sec, clip_name| {
+        let entity = stage.spawn_animated(name, HUMAN);
+        stage.world.insert(
+            entity,
+            Animator {
+                start_time_sec,
+                ..Animator::default()
+            },
+        );
+        stage.world.insert(entity, clip(clip_name));
+        entity
+    };
+    let edited = spawn("Edited", 0.0, "anim_RunFwd");
+    let later = spawn("Later", 0.3, "anim_RunFwd");
+    let walking = spawn("Walking", 0.3, "anim_WalkFwd");
+    let hold = |stage: &mut Stage| (0..3).for_each(|_| stage.tick(0.0));
+
+    hold(&mut stage);
+    assert!(stage.pose_distance_m(edited, later) > 0.1);
+    stage
+        .world
+        .get_mut::<Animator>(edited)
+        .unwrap()
+        .start_time_sec = 0.3;
+    hold(&mut stage);
+    assert_near(stage.pose_distance_m(edited, later), 0.0, 1e-3);
+    stage.world.insert(edited, clip("anim_WalkFwd"));
+    hold(&mut stage);
+    assert_near(stage.pose_distance_m(edited, walking), 0.0, 1e-3);
+}
+
+#[test]
+fn followers_show_the_pose_of_their_leader() {
+    let mut stage = Stage::new();
+    let skeleton = format!("{HUMAN}/skeleton");
+    let leader = stage.spawn_mesh("Leader", &skeleton, "");
+    let follower = stage.spawn_mesh("Follower", &skeleton, "");
+    let extra = stage.spawn_mesh("Extra", &skeleton, "");
+    let follow = |stage: &mut Stage, follower, leader| {
+        let leader = stage.world.entities().make_ref(leader);
+        stage.world.insert(follower, LeaderPose { leader });
+    };
+    let tracked = |stage: &mut Stage| {
+        let inspected = {
+            let world = &stage.world;
+            world
+                .service::<plana_anim::engine::AnimationEngine>()
+                .unwrap()
+                .inspect(world)
+        };
+        inspected.get("TrackedEntities").as_u64()
+    };
+    follow(&mut stage, follower, leader);
+    stage.tick(TICK_SEC);
+
+    let run = |stage: &Stage, entity: EntityId| -> SkinnedMeshRuntime {
+        stage.world.expect::<SkinnedMeshRuntime>(entity).clone()
+    };
+    assert!(!run(&stage, leader).shows_leader_pose);
+    assert!(run(&stage, follower).shows_leader_pose);
+    let shown = ShownPoses::of(&stage.world);
+    assert_eq!(shown.owner(follower), leader);
+    assert!(!shown.skinning_matrices(leader).is_empty());
+    assert!(std::ptr::eq(
+        shown.skinning_matrices(follower),
+        shown.skinning_matrices(leader)
+    ));
+    assert!(std::ptr::eq(
+        shown.avatar(follower).unwrap(),
+        shown.avatar(leader).unwrap()
+    ));
+    assert_eq!(tracked(&mut stage), Some(3));
+
+    follow(&mut stage, extra, follower);
+    stage.tick(TICK_SEC);
+    assert_eq!(ShownPoses::of(&stage.world).owner(extra), leader);
+    stage.world.remove::<LeaderPose>(extra);
+
+    stage.drop_caches();
+    let shown = ShownPoses::of(&stage.world);
+    assert!(shown.avatar(leader).is_some());
+    assert!(!shown.skinning_matrices(leader).is_empty());
+
+    stage.tick(TICK_SEC);
+    stage.world.despawn(extra);
+    stage.world.remove::<LeaderPose>(follower);
+    stage.world.remove::<SkinnedMesh>(follower);
+    stage.tick(TICK_SEC);
+    assert_eq!(tracked(&mut stage), Some(1));
+    assert!(!stage.world.has::<SkinnedMeshRuntime>(follower));
+    let shown = ShownPoses::of(&stage.world);
+    assert_eq!(shown.owner(follower), follower);
+    assert!(shown.skinning_matrices(follower).is_empty());
+}

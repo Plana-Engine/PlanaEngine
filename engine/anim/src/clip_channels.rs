@@ -101,6 +101,16 @@ pub fn clip_time_sec(clip: &AnimationClip, time_sec: f32, looping: bool) -> f32 
     }
 }
 
+/// The same moment of a looping clip a whole number of clip lengths earlier, where an f32 still holds each tick exactly.
+pub fn precise_loop_time_sec(time_sec: f32, clip_duration_sec: f32) -> f32 {
+    const MAX_PRECISE_SEC: f32 = 3600.0;
+    if time_sec.abs() > MAX_PRECISE_SEC && clip_duration_sec > 0.0 {
+        time_sec % clip_duration_sec
+    } else {
+        time_sec
+    }
+}
+
 pub fn target_name<'a>(
     clip: &'a AnimationClip,
     channel: &AnimationChannelRecord,

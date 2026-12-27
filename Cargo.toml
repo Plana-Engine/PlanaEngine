@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 plana_anim = { path = "engine/anim" }
 plana_asset = { path = "engine/asset" }
+plana_cooker = { path = "tools/cooker" }
 plana_core = { path = "engine/core" }
 plana_derive = { path = "engine/core/derive" }
 plana_platform = { path = "engine/platform" }

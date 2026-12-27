@@ -936,6 +936,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "plana_asset",
+ "plana_cooker",
  "plana_core",
  "plana_platform",
  "plana_weather",

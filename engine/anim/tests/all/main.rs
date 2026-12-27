@@ -3,7 +3,10 @@
 mod foot_lock;
 mod locomotion_adjustment;
 mod mmd_rig;
+mod motion_database;
+mod players;
 mod spring_bone;
+mod stage;
 mod two_bone_ik;
 
 use plana_anim::locomotion_adjustment::{Leg, LocomotionJoints};

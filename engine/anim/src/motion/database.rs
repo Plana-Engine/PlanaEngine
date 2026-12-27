@@ -281,6 +281,15 @@ impl MotionDatabase {
         }
     }
 
+    /// Over the ground, as the clip was recorded.
+    pub fn hips_speed_mps(&self, frame: usize) -> f32 {
+        let velocity = |axis: usize| {
+            let column = feature::HIPS_VELOCITY + axis;
+            self.features[frame][column] * self.scale[column] + self.offset[column]
+        };
+        velocity(0).hypot(velocity(2))
+    }
+
     /// Where a clip has brought the character at a time.
     pub fn root_at(&self, source: usize, time_sec: f32) -> MotionRoot {
         let Some(roots) = self
