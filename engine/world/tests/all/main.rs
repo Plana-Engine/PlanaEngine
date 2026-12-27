@@ -3,6 +3,7 @@
 mod component_edits;
 mod conventions;
 mod drawing;
+mod input;
 mod prefab;
 mod prefab_reload;
 mod prefab_scene;

@@ -7,6 +7,7 @@ pub mod components;
 pub mod debug_draw;
 pub mod draw_pose;
 pub mod entity;
+pub mod input;
 pub mod light_units;
 pub mod links;
 pub mod player_settings;
