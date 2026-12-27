@@ -20,6 +20,7 @@ use crate::json::Json;
 use crate::math::{Vec2, Vec3, Vec4};
 use crate::names::describe_unknown_name;
 use crate::reflect::NamedEnum;
+use crate::string_id::StringId;
 
 pub struct JsonObjectReader<'a> {
     object: &'a Json,
@@ -68,6 +69,7 @@ from_json! {
     u32, "an integer from 0 to 4294967295", Json::as_u32;
     u64, "a non-negative integer", Json::as_u64;
     String, "a string", |v: &Json| v.as_str().map(str::to_owned);
+    StringId, "a string", |v: &Json| v.as_str().map(StringId::new);
     Vec<String>, "an array of strings", vector;
     Vec<f32>, "an array of finite numbers", vector;
     Vec<i32>, "an array of integers from -2147483648 to 2147483647", vector;
