@@ -1,5 +1,5 @@
 """Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --pose,
-cpp/pose.cpp; with --speed, cpp/speed.cpp against one that is configured as headless-release."""
+cpp/pose.cpp and cpp/animation.cpp; with --speed, cpp/speed.cpp against one that is configured as headless-release."""
 
 import argparse
 import json
@@ -58,7 +58,8 @@ def main() -> None:
         return
     if options.pose:
         modules = ("anim", "weather", "world", "asset", "platform", "core")
-        build_small(engine, out, "pose", "headless-debug", "anim/src/TwoBoneIk.cpp", modules)
+        for name in ("pose", "animation"):
+            build_small(engine, out, name, "headless-debug", "anim/src/TwoBoneIk.cpp", modules)
         return
 
     libraries = [f"plana_{game}_lib" for game in GAMES]

@@ -21,6 +21,15 @@ python3 -B tools/compare/build_cpp.py --pose <that checkout> && scratch/compare/
 cargo run -p plana_compare --example pose scratch/compare/pose.txt
 ```
 
+Twenty characters that walk, turn, stop, jump, act, look and reach, with every kind of player on a mannequin and on a VRM model, after each tick (both checkouts need the cooked `mpfb2_human` and `vroid_sample_a`):
+
+```
+scratch/compare/animation <that checkout>/content 1200 > scratch/compare/animation.txt
+cargo run --release -p plana_compare --example animation scratch/compare/animation.txt
+```
+
+A strand of hair that just touches the body can turn by a degree from one rounding step in its position, so a few `model` results of the VRM model may be off.
+
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 
 ```
