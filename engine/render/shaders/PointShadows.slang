@@ -1,5 +1,5 @@
 float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
-    if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
+    if (Globals.HasShadowArray == 0u || Globals.CascadeCount == 0u) {
         return 1.0;
     }
     float ViewDistance = length(P);
@@ -19,8 +19,8 @@ float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
     if (Uv.x <= 0.0 || Uv.x >= 1.0 || Uv.y <= 0.0 || Uv.y >= 1.0 || Ndc.z < 0.0 || Ndc.z >= 1.0) {
         return 1.0;
     }
-    return BindlessShadowArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)]
-        .SampleCmpLevelZero(float3(Uv, float(CascadeIndex)), saturate(Ndc.z - 0.0005));
+    return Lighting.ShadowArray
+        .SampleCmpLevelZero(Lighting.ShadowCompare, float3(Uv, float(CascadeIndex)), saturate(Ndc.z - 0.0005));
 }
 
 float SampleLocalShadowAtPoint(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P) {
@@ -28,7 +28,7 @@ float SampleLocalShadowAtPoint(GpuSceneGlobals Globals, GpuLocalLight Light, flo
     if (Tile == 0xFFFFFFFFu) {
         return 1.0;
     }
-    GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
+    GpuLocalShadow Shadow = Scene.LocalShadows[Tile];
     float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(P, 1.0));
     if (Clip.w <= 1e-5) {
         return 1.0;
@@ -41,6 +41,6 @@ float SampleLocalShadowAtPoint(GpuSceneGlobals Globals, GpuLocalLight Light, flo
     float Texel = Globals.LocalShadowAtlasTexel;
     float2 AtlasUv = clamp(Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw, Shadow.AtlasRect.xy + Texel,
                            Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel);
-    return BindlessShadowArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
-        .SampleCmpLevelZero(float3(AtlasUv, 0.0), saturate(Ndc.z - 0.0002));
+    return Lighting.LocalShadowAtlas
+        .SampleCmpLevelZero(Lighting.ShadowCompare, float3(AtlasUv, 0.0), saturate(Ndc.z - 0.0002));
 }

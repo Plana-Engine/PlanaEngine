@@ -12,9 +12,12 @@ struct MeshVertex {
     float Uv0[2];
 };
 
-[[vk::binding(1, 0)]] RWStructuredBuffer<MeshVertex> MeshVertexBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuDeformedVertex> DeformedVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSeaPoint> SeaPointBuffers[];
+struct SeaMeshBindings {
+    StructuredBuffer<GpuSeaPoint> Point;
+    RWStructuredBuffer<MeshVertex> Vertex;
+    RWStructuredBuffer<GpuDeformedVertex> DeformedVertex;
+};
+[[vk::binding(0, 3)]] ParameterBlock<SeaMeshBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<SeaMeshPushConstants> Push;
 
@@ -33,7 +36,7 @@ WaterMove SamplePatch(uint Patch, float2 RestM) {
         const uint2 Step = uint2(Index & 1u, Index >> 1u);
         const uint2 Cell = (uint2(Wrapped) + Step) % SeaPatchCells;
         const float2 Weights = lerp(1.0 - Within, Within, float2(Step));
-        const GpuSeaPoint Point = SeaPointBuffers[Push.PointBufferBindless]
+        const GpuSeaPoint Point = Pass.Point
                                                  [(Patch * SeaPatchCells + Cell.y) * SeaPatchCells + Cell.x];
         Out.OffsetM += Weights.x * Weights.y * Point.OffsetM;
         Out.VelocityMps += Weights.x * Weights.y * Point.VelocityMps;
@@ -102,10 +105,10 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Mesh.Normal = { 0.0, 1.0, 0.0 };
     Mesh.Tangent = { 1.0, 0.0, 0.0, 1.0 };
     Mesh.Uv0 = { RestM.x, RestM.y };
-    MeshVertexBuffers[Push.VertexBufferBindless][Push.OutputVertexBase + Vertex] = Mesh;
+    Pass.Vertex[Push.OutputVertexBase + Vertex] = Mesh;
 
     GpuDeformedVertex Deformed;
     Deformed.PreviousPosition = PreviousPosition;
     Deformed.OutlineNormal = EncodeOctahedralNormal(float3(0.0, 1.0, 0.0));
-    DeformedVertexBuffers[Push.DeformedVertexBufferBindless][Push.DeformedVertexBase + Vertex] = Deformed;
+    Pass.DeformedVertex[Push.DeformedVertexBase + Vertex] = Deformed;
 }

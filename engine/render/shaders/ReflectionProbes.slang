@@ -17,7 +17,7 @@ ProbeBlend ComputeProbeBlend(GpuSceneGlobals Globals, float3 P) {
     uint Used = 0u;
     for (uint ProbeIndex = 0u; ProbeIndex < Globals.ReflectionProbeCount && Used < 2u; ++ProbeIndex) {
         GpuReflectionProbe Probe =
-            ReflectionProbeBuffers[NonUniformResourceIndex(Globals.ReflectionProbeBufferBindless)][ProbeIndex];
+            Scene.ReflectionProbes[ProbeIndex];
         float3 Inside = Probe.HalfExtents.xyz - abs(P - Probe.CenterAndBlendDistance.xyz);
         float Distance = min(Inside.x, min(Inside.y, Inside.z));
         if (Distance <= 0.0) {
@@ -33,7 +33,7 @@ ProbeBlend ComputeProbeBlend(GpuSceneGlobals Globals, float3 P) {
 }
 
 GpuReflectionProbe LoadReflectionProbe(GpuSceneGlobals Globals, uint ProbeIndex) {
-    return ReflectionProbeBuffers[NonUniformResourceIndex(Globals.ReflectionProbeBufferBindless)][ProbeIndex];
+    return Scene.ReflectionProbes[ProbeIndex];
 }
 
 float3 SampleBlendedIrradiance(GpuSceneGlobals Globals, ProbeBlend Blend, float3 Direction) {
@@ -43,8 +43,8 @@ float3 SampleBlendedIrradiance(GpuSceneGlobals Globals, ProbeBlend Blend, float3
     for (uint Slot = 0u; Slot < 2u; ++Slot) {
         if (Blend.ProbeWeights[Slot] > 0.0) {
             GpuReflectionProbe Probe = LoadReflectionProbe(Globals, Blend.ProbeIndices[Slot]);
-            float3 Irradiance = BindlessCubemaps[NonUniformResourceIndex(Probe.IrradianceCubeBindless)]
-                                    .SampleLevel(Direction, 0.0)
+            float3 Irradiance = Lighting.ProbeIrradianceCubes
+                                    .SampleLevel(Lighting.LinearClamp, float4(Direction, float(Probe.CubeIndex)), 0.0)
                                     .rgb;
             Result += Irradiance * Probe.HalfExtents.w * Blend.ProbeWeights[Slot];
         }
@@ -66,7 +66,7 @@ float3 SampleBlendedSpecular(GpuSceneGlobals Globals, ProbeBlend Blend, float3 P
     float3 Result = float3(0.0, 0.0, 0.0);
     if (Blend.SkyWeight > 0.0) {
         float3 Sky = SkyFallback;
-        if (Globals.PrefilteredCubeBindless != 0xFFFFFFFFu) {
+        if (Globals.HasPrefilteredCube != 0u) {
             Sky = SampleSkyReflection(Globals, R, Lod);
         }
         Result += Sky * Blend.SkyWeight;
@@ -76,8 +76,8 @@ float3 SampleBlendedSpecular(GpuSceneGlobals Globals, ProbeBlend Blend, float3 P
         if (Blend.ProbeWeights[Slot] > 0.0) {
             GpuReflectionProbe Probe = LoadReflectionProbe(Globals, Blend.ProbeIndices[Slot]);
             float3 Direction = BoxProjectReflection(Probe, P, R);
-            float3 Radiance = BindlessCubemaps[NonUniformResourceIndex(Probe.PrefilteredCubeBindless)]
-                                  .SampleLevel(Direction, Lod)
+            float3 Radiance = Lighting.ProbePrefilteredCubes
+                                  .SampleLevel(Lighting.LinearClamp, float4(Direction, float(Probe.CubeIndex)), Lod)
                                   .rgb;
             Result += Radiance * Probe.HalfExtents.w * Blend.ProbeWeights[Slot];
         }

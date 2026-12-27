@@ -1,6 +1,19 @@
 //! Draws a scene on the GPU. What it draws and how it looks is plain data that others fill.
 
 pub mod camera;
+mod draw_lists;
+mod frustum;
+mod geometry;
+mod globals;
+pub mod gpu_types;
+mod instances;
+mod materials;
+mod passes;
+mod renderer;
 pub mod scene;
 pub mod settings;
+mod shadow_cascades;
 pub mod sky_atmosphere;
+mod textures;
+
+pub use renderer::{Picture, Renderer};

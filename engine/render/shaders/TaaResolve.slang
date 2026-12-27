@@ -1,22 +1,19 @@
+import Fullscreen;
 import GpuTypes;
+import SceneBindings;
 import PbrCommon;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+struct TaaResolveBindings {
+    SamplerState LinearClamp;
+    Texture2D PreviousHistory;
+    Texture2D Depth;
+    Texture2D Velocity;
+    Texture2D CurrentHdr;
+    Texture2D Reactive;
+};
+[[vk::binding(0, 3)]] ParameterBlock<TaaResolveBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<TaaPushConstants> Push;
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 float3 RgbToYCoCg(float3 C) {
     return float3(0.25 * C.r + 0.5 * C.g + 0.25 * C.b, 0.5 * C.r - 0.5 * C.b,
@@ -61,7 +58,7 @@ float3 SampleHistoryLanczos(float2 Uv) {
         for (int X = 0; X < 2 * LanczosRadius; ++X) {
             const int2 Texel = clamp(Base + int2(X, Y) - LanczosRadius + 1, int2(0, 0), LastTexel);
             const float3 History =
-                BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].Load(int3(Texel, 0)).rgb;
+                Pass.PreviousHistory.Load(int3(Texel, 0)).rgb;
             Sum += History * (Weights[X].x * Weights[Y].y);
             const bool AroundSample =
                 X >= LanczosRadius - 2 && X <= LanczosRadius + 1 && Y >= LanczosRadius - 2 && Y <= LanczosRadius + 1;
@@ -76,7 +73,7 @@ float3 SampleHistoryLanczos(float2 Uv) {
 
 float LoadDepth(int2 Pixel) {
     const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
-    return BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)]
+    return Pass.Depth
         .Load(int3(clamp(Pixel, int2(0, 0), LastTexel), 0))
         .r;
 }
@@ -137,11 +134,9 @@ float ToneLuminance(float3 Color) {
     return Luminance / (1.0 + Luminance);
 }
 
-float LoadToneLuminance(uint TextureIndex, int2 Pixel) {
+float LoadToneLuminance(Texture2D Picture, int2 Pixel) {
     const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
-    return ToneLuminance(BindlessTextures[NonUniformResourceIndex(TextureIndex)]
-                             .Load(int3(clamp(Pixel, int2(0, 0), LastTexel), 0))
-                             .rgb);
+    return ToneLuminance(Picture.Load(int3(clamp(Pixel, int2(0, 0), LastTexel), 0)).rgb);
 }
 
 // Of the tone luminance. In the dark, noise is many times as bright as what lies around it, but nobody sees it.
@@ -158,10 +153,10 @@ bool IsThinHighlight(int2 Pixel) {
     float Near[8];
     float Far[8];
     for (int Index = 0; Index < 8; ++Index) {
-        Near[Index] = LoadToneLuminance(Push.CurrentHdrBindless, Pixel + Ring[Index]);
-        Far[Index] = LoadToneLuminance(Push.CurrentHdrBindless, Pixel + 2 * Ring[Index]);
+        Near[Index] = LoadToneLuminance(Pass.CurrentHdr, Pixel + Ring[Index]);
+        Far[Index] = LoadToneLuminance(Pass.CurrentHdr, Pixel + 2 * Ring[Index]);
     }
-    const float Center = LoadToneLuminance(Push.CurrentHdrBindless, Pixel);
+    const float Center = LoadToneLuminance(Pass.CurrentHdr, Pixel);
     for (int Along = 0; Along < 4; ++Along) {
         const float Ahead = max(Near[Along], max(Near[(Along + 7) % 8], Near[Along + 1]));
         const float Behind = max(Near[Along + 4], max(Near[Along + 3], Near[(Along + 5) % 8]));
@@ -175,11 +170,11 @@ bool IsThinHighlight(int2 Pixel) {
     return false;
 }
 
-float DarkestAround(uint TextureIndex, int2 Pixel) {
+float DarkestAround(Texture2D Picture, int2 Pixel) {
     float Darkest = 1.0;
     for (int Dy = -1; Dy <= 1; ++Dy) {
         for (int Dx = -1; Dx <= 1; ++Dx) {
-            Darkest = min(Darkest, LoadToneLuminance(TextureIndex, Pixel + int2(Dx, Dy)));
+            Darkest = min(Darkest, LoadToneLuminance(Picture, Pixel + int2(Dx, Dy)));
         }
     }
     return Darkest;
@@ -195,15 +190,15 @@ bool IsOtherBrightness(float Now, float Before) {
 bool HasLightChanged(int2 Pixel, float2 PreviousUv) {
     static const int LargestCountBesideALine = 4;
     const int2 PreviousPixel = int2(PreviousUv / Push.InverseResolution);
-    if (!IsOtherBrightness(DarkestAround(Push.CurrentHdrBindless, Pixel),
-                           DarkestAround(Push.PreviousHistoryBindless, PreviousPixel))) {
+    if (!IsOtherBrightness(DarkestAround(Pass.CurrentHdr, Pixel),
+                           DarkestAround(Pass.PreviousHistory, PreviousPixel))) {
         return false;
     }
     int Changed = 0;
     for (int Index = 0; Index < 8; ++Index) {
         const int2 Beside = 2 * Ring[Index];
-        Changed += IsOtherBrightness(LoadToneLuminance(Push.CurrentHdrBindless, Pixel + Beside),
-                                     LoadToneLuminance(Push.PreviousHistoryBindless, PreviousPixel + Beside))
+        Changed += IsOtherBrightness(LoadToneLuminance(Pass.CurrentHdr, Pixel + Beside),
+                                     LoadToneLuminance(Pass.PreviousHistory, PreviousPixel + Beside))
             ? 1
             : 0;
     }
@@ -216,7 +211,7 @@ bool MovesTogether(int2 Pixel, float2 Velocity) {
     const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
     for (int Dy = -2; Dy <= 2; Dy += 2) {
         for (int Dx = -2; Dx <= 2; Dx += 2) {
-            const float2 Other = BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)]
+            const float2 Other = Pass.Velocity
                                      .Load(int3(clamp(Pixel + int2(Dx, Dy), int2(0, 0), LastTexel), 0))
                                      .xy;
             if (length((Other - Velocity) / Push.InverseResolution) > LargestDifferencePixels) {
@@ -230,19 +225,19 @@ bool MovesTogether(int2 Pixel, float2 Velocity) {
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float4 CurrentRaw =
-        BindlessTextures[NonUniformResourceIndex(Push.CurrentHdrBindless)].SampleLevel(Input.Uv, 0.0);
+        Pass.CurrentHdr.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0);
     float3 CurrentRgb = max(CurrentRaw.rgb, float3(0.0, 0.0, 0.0));
     if (any(isnan(CurrentRgb)) || any(isinf(CurrentRgb))) {
         CurrentRgb = float3(0.0, 0.0, 0.0);
     }
 
-    if (Push.HistoryFrames == 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
+    if (Push.HistoryFrames == 0u || Push.HasPreviousHistory == 0u) {
         return float4(CurrentRgb, 0.0);
     }
 
     const int2 NearestSurface = FindNearestSurface(int2(Input.Position.xy));
     float2 Velocity =
-        BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(NearestSurface, 0)).xy;
+        Pass.Velocity.Load(int3(NearestSurface, 0)).xy;
     if (any(isnan(Velocity)) || any(isinf(Velocity))) {
         return float4(CurrentRgb, 0.0);
     }
@@ -260,8 +255,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
             float2 SampleUv = Input.Uv + float2(float(Dx), float(Dy)) * Push.InverseResolution;
-            float3 Neighbor = max(BindlessTextures[NonUniformResourceIndex(Push.CurrentHdrBindless)]
-                                      .SampleLevel(SampleUv, 0.0)
+            float3 Neighbor = max(Pass.CurrentHdr
+                                      .SampleLevel(Pass.LinearClamp, SampleUv, 0.0)
                                       .rgb,
                                   float3(0.0, 0.0, 0.0));
             if (any(isnan(Neighbor)) || any(isinf(Neighbor))) {
@@ -292,8 +287,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     static const float HighlightMemory = 1.0;
     static const float WireMemory = 2.0;
     const int2 Pixel = int2(Input.Position.xy);
-    const float Reactive = Push.ReactiveBindless != 0xFFFFFFFFu
-        ? saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r)
+    const float Reactive = Push.HasReactive != 0u
+        ? saturate(Pass.Reactive.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).r)
         : 0.0;
     // A flying spark is as thin and bright as a line, but the next frame misses it because it has moved on. Haze in
     // front of a line does not count.
@@ -302,8 +297,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float LineMemory = 0.0;
     const bool AmongOtherMotion = !MovesTogether(Pixel, Velocity);
     if (!AmongOtherMotion) {
-        const float Remembered = BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
-                                     .SampleLevel(PreviousUv, 0.0)
+        const float Remembered = Pass.PreviousHistory
+                                     .SampleLevel(Pass.LinearClamp, PreviousUv, 0.0)
                                      .a;
         LineMemory = IsThinWire(Pixel) ? WireMemory : max(Remembered - 1.0 / LineMemoryFrames, 0.0);
         if (LineMemory <= HighlightMemory) {

@@ -10,10 +10,8 @@
 // water runs down; custom_mask_texture, made by scripts/content/bake_surface_aging.py, places wear, stains and dirt.
 // The layers lie in world space: neighbouring walls continue each other, but a moving object slides through them.
 
+import SceneBindings;
 import SurfaceMaterial;
-
-// The engine's texture table; a surface shader cannot see the declaration in PbrLit.slang.
-[[vk::binding(0, 0)]] Sampler2D SurfaceTextures[];
 
 static const float KindMineral = 0.0; // concrete, plaster, brick, stone, soil: wear chips the raised parts pale
 static const float KindPainted = 1.0; // the scan is the rust, BaseColor the paint over it: wear peels the paint
@@ -48,7 +46,7 @@ struct BakedAging {
 BakedAging SampleAging(SurfaceEvaluationInput Input, bool IsAged) {
     BakedAging Aging = {false, 0.0, 0.0, 0.0, 0.0};
     if (IsAged && Input.Material.CustomMaskBindlessIndex != 0xFFFFFFFFu && Input.Uv1.x >= 0.0) {
-        const float3 Baked = SurfaceTextures[NonUniformResourceIndex(Input.Material.CustomMaskBindlessIndex)]
+        const float3 Baked = TableTexture(Input.Material.CustomMaskBindlessIndex)
                                  .Sample(Input.Uv1).rgb;
         Aging.IsBaked = true;
         Aging.Rust = Baked.r;
@@ -70,7 +68,7 @@ struct Layers {
 };
 
 float4 SampleNoise(SurfaceEvaluationInput Input, float2 PositionM, float PeriodM) {
-    return SurfaceTextures[NonUniformResourceIndex(Input.Material.CustomBindlessIndex)].Sample(PositionM / PeriodM);
+    return TableTexture(Input.Material.CustomBindlessIndex).Sample(PositionM / PeriodM);
 }
 
 // A sum of evenly spread values bunches around the middle; this spreads it out again, so that amounts stay coverages.

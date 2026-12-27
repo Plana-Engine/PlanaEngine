@@ -1,15 +1,13 @@
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 #include "FogVolume.slang"
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
-[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
+
+struct PrecipitationBindings {
+    SamplerState NearestClamp;
+    Texture2D Depth;
+};
+[[vk::binding(0, 3)]] ParameterBlock<PrecipitationBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<PrecipitationPushConstants> Push;
 
@@ -69,7 +67,7 @@ DropVertexOutput HiddenDrop() {
 // Where a drop has just hit the scene. Each splash starts anew at another place when its short life ends.
 DropVertexOutput MakeSplash(GpuSceneGlobals Globals, uint Index, float2 Corner) {
     static const float LifeSec = 0.16;
-    if (Globals.SkyCoverBindless == InvalidBindlessIndex) {
+    if (Globals.HasSkyCover == 0u) {
         return HiddenDrop();
     }
     const float Turn = Globals.PatternOriginAndTime.w / LifeSec + HashDrop(Index).x;
@@ -186,7 +184,7 @@ DropVertexOutput MakeLightning(GpuSceneGlobals Globals, uint Segment, float2 Cor
 // follows from its number and how far everything has fallen, and nothing has to be simulated.
 [shader("vertex")]
 DropVertexOutput VertexMain(uint VertexId : SV_VertexID) {
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    const GpuSceneGlobals Globals = Scene.Globals[0];
     const uint DropIndex = VertexId / 6u;
     const float2 Corner = QuadCorners[VertexId % 6u];
     if (Push.Shape == PrecipitationSplash) {
@@ -251,10 +249,10 @@ DropVertexOutput VertexMain(uint VertexId : SV_VertexID) {
 
 [shader("fragment")]
 DropFragmentOutput FragmentMain(DropVertexOutput Input) {
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    const GpuSceneGlobals Globals = Scene.Globals[0];
     const float2 Uv = Input.Position.xy * Globals.ViewportSizeAndInverse.zw;
     const float DeviceDepth =
-        BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
+        Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
     // Lightning strikes beyond everything that is drawn.
     const float HiddenBehindM = min(Input.ViewDepth, 0.99 * Globals.CameraParams.y);
     if (LinearizeSceneDepth(Globals, DeviceDepth) < HiddenBehindM) {
@@ -272,9 +270,9 @@ DropFragmentOutput FragmentMain(DropVertexOutput Input) {
         discard;
     }
     float3 Color = Input.RadianceAndOpacity.rgb;
-    if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
-        const GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
-        const float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, Input.ViewDepth);
+    if (Globals.HasFogParams != 0u) {
+        const GpuFogParams Fog = Scene.FogParams[0];
+        const float4 Volume = FogInFrontOf(Fog, Lighting.FogIntegrated, Input.Position.xy, Input.ViewDepth);
         Color = Color * saturate(Volume.a) + max(Volume.rgb, float3(0.0, 0.0, 0.0));
     }
     DropFragmentOutput Out;

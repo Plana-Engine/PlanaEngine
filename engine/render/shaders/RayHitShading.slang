@@ -46,7 +46,7 @@ static const float RoughSpecularShare = 0.45;
 float3 MixedLayerColor(GpuSceneGlobals Globals, GpuMaterialData Material, float2 Uv) {
     static const float SmallestMip = 16.0;
     float4 Weights =
-        BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].SampleLevel(Uv, 0.0);
+        TableTexture(Material.CustomBindlessIndex).SampleLevel(Uv, 0.0);
     float3 Color = float3(0.0, 0.0, 0.0);
     float Total = 1e-4;
     for (uint Layer = 0u; Layer < 4u; ++Layer) {
@@ -54,9 +54,9 @@ float3 MixedLayerColor(GpuSceneGlobals Globals, GpuMaterialData Material, float2
             continue;
         }
         const GpuMaterialData Mixed =
-            MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Material.LayerMaterials[Layer]];
+            Scene.Materials[Material.LayerMaterials[Layer]];
         Color += Weights[Layer] * Mixed.BaseColorFactor.rgb *
-                 BindlessTextures[NonUniformResourceIndex(Mixed.AlbedoBindlessIndex)].SampleLevel(Uv, SmallestMip).rgb;
+                 TableTexture(Mixed.AlbedoBindlessIndex).SampleLevel(Uv, SmallestMip).rgb;
         Total += Weights[Layer];
     }
     return Color / Total;
@@ -66,9 +66,9 @@ float3 MixedLayerColor(GpuSceneGlobals Globals, GpuMaterialData Material, float2
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance, float TextureLod,
                 uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare,
                 out bool OutBackFace) {
-    GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
+    GpuInstanceData Instance = Scene.Instances[InstanceIndex];
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
 
     const HitCorners Corners = FindHitCorners(Globals, Instance, PrimitiveIndex, Barycentrics);
     const uint3 Vertices = Corners.Vertices;
@@ -99,14 +99,14 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
 
     float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
     float2 Uv = SurfaceUv(Globals, Material, HitUv(Globals, Corners), HitP, GeomN) * Instance.UvScale;
-    float3 BaseColor = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+    float3 BaseColor = TableTexture(Material.AlbedoBindlessIndex)
                            .SampleLevel(Uv, TextureLod)
                            .rgb *
                        Material.BaseColorFactor.rgb * HitTint(Globals, Instance, Corners).rgb;
     if (Material.LayerMaterials[0] != InvalidBindlessIndex) {
         BaseColor = MixedLayerColor(Globals, Material, Uv);
     }
-    float3 Emissive = BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
+    float3 Emissive = TableTexture(Material.EmissiveBindlessIndex)
                           .SampleLevel(Uv, TextureLod)
                           .rgb *
                       Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
@@ -117,7 +117,7 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
         return BaseColor + Emissive;
     }
     const float MetallicTexture =
-        BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].SampleLevel(Uv, TextureLod).b;
+        TableTexture(Material.OrmBindlessIndex).SampleLevel(Uv, TextureLod).b;
     const float Metallic = saturate(MetallicTexture * Material.GetMetallicFactor());
     const float3 ReflectionColor = lerp(Material.DielectricSpecular.rgb, BaseColor, Metallic);
     const float3 DiffuseColor = BaseColor * (1.0 - Metallic) * (1.0 - Material.DielectricSpecular.rgb);
