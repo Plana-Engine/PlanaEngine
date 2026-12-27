@@ -7,12 +7,14 @@ use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 
-use crate::clips::{ClipRef, GraphClips, LocomotionSample};
+use crate::clips::{ClipRef, GraphClips, LocomotionSample, MovingClips, StateClips};
 use crate::components::{
     AnimationNotifyMessage, Animator, Expression, FootPlacementRuntime, HandIk,
     LocomotionInputRuntime, LookAtIk, SpringBone,
 };
-use crate::graph::{AnimationGraph, MotionMatchingDescription, StateClip, UpperBodyLayer};
+use crate::graph::{
+    AnimationGraph, LandingPhase, MotionMatchingDescription, StateClip, UpperBodyLayer,
+};
 use crate::motion::{MotionDatabase, RootFollow};
 use crate::pose::JointTransform;
 use crate::runtime::{
@@ -33,16 +35,26 @@ pub struct PlayedGraph<'a> {
     pub graph: &'a AnimationGraph,
     pub clips: &'a GraphClips,
 
-    /// Entries of the graph, or the defaults when no entry applies.
+    /// An entry of the graph, or the defaults when no entry applies.
     pub state: &'a StateClip,
-    pub landing_state: &'a StateClip,
-
     pub state_clip: ClipRef,
-    pub moving_state_clips: &'a [ClipRef],
     pub air_clip: ClipRef,
-    pub moving_air_clips: &'a [ClipRef],
-    pub land_clip: ClipRef,
-    pub moving_land_clips: &'a [ClipRef],
+    pub moving_clips: &'a [MovingClips],
+    /// None when the last action has no landing clip.
+    pub landing: Option<PlayedLanding<'a>>,
+}
+
+pub struct PlayedLanding<'a> {
+    pub settings: &'a LandingPhase,
+    clips: &'a StateClips,
+}
+
+impl<'a> PlayedLanding<'a> {
+    pub fn clip(&self, moving_clip: Option<usize>) -> &'a ClipRef {
+        moving_clip
+            .and_then(|index| self.clips.moving_clips.get(index)?.land_clip.as_ref())
+            .unwrap_or(&self.clips.land_clip)
+    }
 }
 
 static NO_STATE: StateClip = StateClip::DEFAULT;
@@ -53,13 +65,10 @@ impl<'a> PlayedGraph<'a> {
             graph,
             clips,
             state: &NO_STATE,
-            landing_state: &NO_STATE,
             state_clip: ClipRef::default(),
-            moving_state_clips: &[],
             air_clip: ClipRef::default(),
-            moving_air_clips: &[],
-            land_clip: ClipRef::default(),
-            moving_land_clips: &[],
+            moving_clips: &[],
+            landing: None,
         };
         let find = |name: StringId| Some((graph.states.get(&name)?, clips.states.get(&name)?));
         let target = graph
@@ -69,19 +78,17 @@ impl<'a> PlayedGraph<'a> {
             played.state = state;
             played.state_clip = clips.clip.clone();
             played.air_clip = clips.air_clip.clone();
-            played.moving_state_clips = &clips.moving_clips;
-            played.moving_air_clips = &clips.moving_air_clips;
+            played.moving_clips = &clips.moving_clips;
         }
         let landing = run
             .landing
             .map_or_else(|| run.active_state_key(), |landing| landing.state);
-        if let Some((state, clips)) =
-            find(landing).filter(|(state, _)| state.land_clip_path.is_set())
-        {
-            played.landing_state = state;
-            played.land_clip = clips.land_clip.clone();
-            played.moving_land_clips = &clips.moving_land_clips;
-        }
+        played.landing = find(landing).and_then(|(state, clips)| {
+            Some(PlayedLanding {
+                settings: state.landing.as_ref()?,
+                clips,
+            })
+        });
         played
     }
     pub fn samples(&self) -> &'a [LocomotionSample] {

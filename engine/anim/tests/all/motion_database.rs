@@ -3,8 +3,8 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use plana_anim::motion::{
     Activity, ActivityRules, ArrivalRules, FEATURE_COUNT, FeatureJoints, FeatureWeights, Features,
-    GaitQuery, Goal, MotionClips, MotionDatabase, MotionRoot, PAST_TIMES_SEC, PlaybackVariant,
-    RootHistory, SearchExclusion, ShownPose, TRAJECTORY_TIMES_SEC, Trajectory, feature,
+    GaitQuery, Goal, MotionDatabase, MotionRoot, PAST_TIMES_SEC, PlaybackVariant, RootHistory,
+    SearchExclusion, ShownPose, SourceClip, SourceRule, TRAJECTORY_TIMES_SEC, Trajectory, feature,
     label_activities,
 };
 use plana_anim::pose::JointTransform;
@@ -117,14 +117,17 @@ impl Walker {
 
 fn database_of(clips: &[Walker], variants: &[PlaybackVariant], aims: &[bool]) -> MotionDatabase {
     let skeleton = walker_skeleton();
+    let sources: Vec<SourceClip> = (0..clips.len())
+        .map(|clip| SourceClip {
+            duration_sec: CLIP_SEC,
+            aims: aims.get(clip) == Some(&true),
+        })
+        .collect();
     MotionDatabase::build(
         &skeleton,
         &JOINTS,
-        &MotionClips {
-            durations_sec: &vec![CLIP_SEC; clips.len()],
-            variants,
-            aims,
-        },
+        &sources,
+        variants,
         &|clip: usize, time_sec: f32, pose: &mut Vec<JointTransform>, _: &mut WorkerScratch| {
             clips[clip].sample(&skeleton, time_sec, pose);
         },
@@ -318,7 +321,10 @@ fn a_search_prefers_a_clip_that_gets_to_the_asked_heading_and_speed() {
     };
     assert_eq!(best_clip(to_the_left), 1);
     let straight_costs_more = GaitQuery {
-        source_costs: &[1000.0, 0.0],
+        sources: vec![SourceRule {
+            cost: 1000.0,
+            is_left_out: false,
+        }],
         ..GaitQuery::default()
     };
     assert_eq!(best_clip(straight_costs_more), 1);
@@ -636,17 +642,21 @@ fn a_search_asks_for_a_gait_and_leaves_out_clips_and_their_ends() {
 
     let best_source =
         database.clips[database.frames[best(&database, &query, &by_speed)].clip].source;
-    let search_without = |excluded_sources| {
+    let search_without = |is_left_out: &dyn Fn(usize) -> bool| {
+        let rule_of = |source| SourceRule {
+            cost: 0.0,
+            is_left_out: is_left_out(source),
+        };
         let gait = GaitQuery {
-            excluded_sources,
+            sources: (0..3).map(rule_of).collect(),
             ..by_speed.clone()
         };
         database.search(&query, None, &gait)
     };
-    let other = search_without((0..3).map(|source| source == best_source).collect()).unwrap();
+    let other = search_without(&|source| source == best_source).unwrap();
     let other_clip = database.frames[other.frame].clip;
     assert_ne!(database.clips[other_clip].source, best_source);
-    assert!(search_without(vec![true; 3]).is_none());
+    assert!(search_without(&|_| true).is_none());
 }
 
 #[test]
