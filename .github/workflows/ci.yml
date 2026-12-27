@@ -437,6 +437,11 @@ jobs:
         shell: pwsh
         run: ./scripts/ci/install_software_vulkan.ps1
 
+      # The levels that are drawn have videos to cook.
+      - name: Install ffmpeg
+        if: env.DRAWING == 'true'
+        run: choco install ffmpeg --yes --no-progress
+
       - name: Test
         shell: bash
         run: scripts/ci/test.sh ${{ matrix.part }}
