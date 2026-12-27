@@ -2,7 +2,7 @@
 
 use std::mem::take;
 
-use plana_core::math::{Vec3, mix, smoothstep, wrap_signed_rad, yaw_rad_of, yaw_rad_of_xz};
+use plana_core::math::{FloatExt, Vec3, wrap_signed_rad, yaw_rad_of, yaw_rad_of_xz};
 
 use crate::clips::ClipRef;
 use crate::components::Posture;
@@ -247,9 +247,9 @@ pub(crate) fn apply_turn_around_pose(item: &mut WorkItem, scratch: &mut WorkerSc
         TurnAroundState::None => return,
         TurnAroundState::Turning(turn) => turn,
         TurnAroundState::Ended { since_sec } => {
-            let returned = smoothstep(0.0, settings.stride_return_sec, since_sec);
+            let returned = since_sec.smoothstep(0.0, settings.stride_return_sec);
             let speed_mps = &mut item.run.pose_output.clip_speed_mps;
-            *speed_mps = mix(item.input.locomotion_speed_mps, *speed_mps, returned);
+            *speed_mps = item.input.locomotion_speed_mps.lerp(*speed_mps, returned);
             return;
         }
     };

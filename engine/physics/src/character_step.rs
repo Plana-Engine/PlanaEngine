@@ -5,7 +5,7 @@ use std::f32::consts::PI;
 
 use plana_core::ground_motion::{GroundMoveLimits, facing_turn_step_rad, step_ground_velocity};
 use plana_core::math::{
-    Quat, Vec2, Vec3, safe_normalize_quat, yaw_forward, yaw_forward_xz, yaw_rad_of,
+    Quat, Vec2, Vec3, normalize_or_identity, yaw_forward, yaw_forward_xz, yaw_rad_of,
 };
 use plana_world::SystemParam;
 use plana_world::components::Transform;
@@ -187,7 +187,7 @@ impl Mover<'_> {
     fn snap_to(&mut self, transform: &Transform, velocity_mps: Vec3) {
         self.simulation.edit_character(self.entity, |character| {
             character.position = transform.position;
-            character.rotation = safe_normalize_quat(transform.rotation);
+            character.rotation = normalize_or_identity(transform.rotation);
             character.velocity_mps = velocity_mps;
         });
     }
@@ -455,7 +455,7 @@ impl Mover<'_> {
     fn turn_by(&mut self, yaw_rad: f32) {
         if let Some(character) = self.simulation.characters.get_mut(&self.entity) {
             let turned = Quat::from_axis_angle(Vec3::Y, yaw_rad) * character.rotation;
-            character.rotation = safe_normalize_quat(turned);
+            character.rotation = normalize_or_identity(turned);
         }
     }
 

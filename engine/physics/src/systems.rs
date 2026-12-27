@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use log::warn;
-use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize_quat};
+use plana_core::math::{Quat, Vec3, WorldPosition, normalize_or_identity};
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
 use plana_world::components::Transform;
@@ -248,7 +248,10 @@ fn sync_characters(
             }
             continue;
         }
-        let place = (transform.position, safe_normalize_quat(transform.rotation));
+        let place = (
+            transform.position,
+            normalize_or_identity(transform.rotation),
+        );
         let motion = (runtime.velocity_mps, runtime.using_crouch_shape);
         simulation.add_character(entity, controller, layers, place, motion);
         if !controller_moves(source.held.contains(entity), runtime) {
@@ -343,7 +346,7 @@ pub(crate) fn warn_if_moved_by_others(
 ) {
     // The physics' rotation is normalized, the current one may not be.
     const SAME_ROTATION_COS: f32 = 0.999_999;
-    let cos = safe_normalize_quat(current.rotation).dot(rotation).abs();
+    let cos = normalize_or_identity(current.rotation).dot(rotation).abs();
     let is_same = current.position == position && cos >= SAME_ROTATION_COS;
     if !is_same && warned.insert(entity) {
         warn!(

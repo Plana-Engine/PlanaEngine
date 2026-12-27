@@ -6,7 +6,7 @@ use plana_audio::{AudioEngine, SoundCategory, SpatialMix, StreamHandle};
 use plana_core::asset_path::SoundPath;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Quat, Vec3, WorldPosition, lerp, smoothstep};
+use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_physics::layers::DEFAULT_LAYER;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
@@ -157,7 +157,7 @@ impl WeatherSounds {
     fn shelter(&self) -> Shelter {
         let opening = OPEN_LOW_PASS_HZ / SHELTERED_LOW_PASS_HZ;
         Shelter {
-            gain: lerp(SHELTERED_GAIN, 1.0, self.openness),
+            gain: SHELTERED_GAIN.lerp(1.0, self.openness),
             low_pass_hz: SHELTERED_LOW_PASS_HZ * opening.powf(self.openness),
             is_paused: self.is_paused,
         }
@@ -253,11 +253,7 @@ pub fn play_weather_sounds(
     let is_heard = rain_mm_per_hour > 0.0 || wind_mps > 0.0 || !sounds.thunders.is_empty();
     sounds.hear_from(&scene, is_heard, time.delta_sec);
 
-    let pouring = smoothstep(
-        FULL_RAIN_MM_PER_HOUR,
-        FULL_DOWNPOUR_MM_PER_HOUR,
-        rain_mm_per_hour,
-    );
+    let pouring = rain_mm_per_hour.smoothstep(FULL_RAIN_MM_PER_HOUR, FULL_DOWNPOUR_MM_PER_HOUR);
     let raining = (rain_mm_per_hour / FULL_RAIN_MM_PER_HOUR).min(1.0).sqrt();
     let blowing = (wind_mps / FULL_WIND_MPS).min(1.2);
     let shelter = sounds.shelter();

@@ -16,7 +16,7 @@ use plana_asset::animation::AnimationClip;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{Quat, Vec3, max, min, slerp_shortest};
+use plana_core::math::{Quat, Vec3};
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_platform::disk::{path_text, read_file};
 
@@ -373,15 +373,19 @@ impl BakedTrack {
             0.0
         };
         if metric == SampleMetric::QuatAngle {
-            let lerped = slerp_shortest(self.quat_at(from), self.quat_at(to), alpha);
+            let lerped = self.quat_at(from).slerp(self.quat_at(to), alpha);
             let between =
                 Quat::from_xyzw(-lerped.x, -lerped.y, -lerped.z, lerped.w) * self.quat_at(probe);
-            return 2.0 * min(1.0, Vec3::new(between.x, between.y, between.z).length()).asin();
+            return 2.0
+                * Vec3::new(between.x, between.y, between.z)
+                    .length()
+                    .min(1.0)
+                    .asin();
         }
-        let mut worst = 0.0;
+        let mut worst = 0.0_f32;
         for ((a, b), p) in self.at(from).iter().zip(self.at(to)).zip(self.at(probe)) {
             let lerped = a + ((b - a) * alpha);
-            worst = max(worst, (lerped - p).abs());
+            worst = worst.max((lerped - p).abs());
         }
         worst
     }
@@ -693,7 +697,7 @@ fn tick_times(last_frame: u32, rate_hz: f32) -> Vec<f32> {
     let ticks = ((duration * f64::from(rate_hz)) - 1e-6).ceil() as u64;
     let mut times = Vec::with_capacity(ticks as usize + 1);
     for tick in 0..=ticks {
-        times.push(min(duration, tick as f64 / f64::from(rate_hz)) as f32);
+        times.push(duration.min(tick as f64 / f64::from(rate_hz)) as f32);
     }
     times
 }
@@ -772,8 +776,7 @@ impl Baker<'_> {
                         bone_curve(&next.curves, axis, alpha),
                     )
                 });
-                let turn = slerp_shortest(
-                    Quat::from_array(previous.rotation_xyzw),
+                let turn = Quat::from_array(previous.rotation_xyzw).slerp(
                     Quat::from_array(next.rotation_xyzw),
                     bone_curve(&next.curves, 3, alpha),
                 );

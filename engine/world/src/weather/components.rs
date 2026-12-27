@@ -1,5 +1,5 @@
 use crate::{Component, Reflect, Resource};
-use plana_core::math::{self, Vec3};
+use plana_core::math::Vec3;
 
 use super::WeatherKey;
 
@@ -129,7 +129,7 @@ pub fn lightning_brightness(age_sec: f32, seed: u32) -> f32 {
     if !(0.0..=LONGEST_SEC).contains(&age_sec) {
         return 0.0;
     }
-    let mut brightness = 0.0;
+    let mut brightness = 0.0_f32;
     let mut stroke_start_sec = 0.0;
     for stroke in 0..=seed % 4 {
         let varied = ((seed >> (4 + stroke * 5)) & 31) as f32 / 31.0;
@@ -140,7 +140,7 @@ pub fn lightning_brightness(age_sec: f32, seed: u32) -> f32 {
                 0.35 + 0.5 * varied
             };
             let fade = (-(age_sec - stroke_start_sec) / STROKE_FADE_SEC).exp();
-            brightness = math::max(brightness, strength * fade);
+            brightness = brightness.max(strength * fade);
         }
         stroke_start_sec += 0.05 + 0.12 * varied;
     }

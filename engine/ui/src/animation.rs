@@ -1,6 +1,6 @@
 //! Moves and recolors nodes over time: transitions to a new look, and clips of keys.
 
-use plana_core::math::{Vec4, mix};
+use plana_core::math::{FloatExt, Vec4};
 use plana_world::query::Query;
 use plana_world::world::params::Res;
 
@@ -28,14 +28,14 @@ impl UiEasing {
 impl UiTransitionValues {
     fn blend(&self, to: &Self, alpha: f32) -> Self {
         Self {
-            translation_pixels: mix(self.translation_pixels, to.translation_pixels, alpha),
-            scale: mix(self.scale, to.scale, alpha),
-            rotation: mix(self.rotation, to.rotation, alpha),
-            opacity: mix(self.opacity, to.opacity, alpha),
-            fill_color: mix(self.fill_color, to.fill_color, alpha),
-            fill_end_color: mix(self.fill_end_color, to.fill_end_color, alpha),
-            border_color: mix(self.border_color, to.border_color, alpha),
-            text_color: mix(self.text_color, to.text_color, alpha),
+            translation_pixels: self.translation_pixels.lerp(to.translation_pixels, alpha),
+            scale: self.scale.lerp(to.scale, alpha),
+            rotation: self.rotation.lerp(to.rotation, alpha),
+            opacity: self.opacity.lerp(to.opacity, alpha),
+            fill_color: self.fill_color.lerp(to.fill_color, alpha),
+            fill_end_color: self.fill_end_color.lerp(to.fill_end_color, alpha),
+            border_color: self.border_color.lerp(to.border_color, alpha),
+            text_color: self.text_color.lerp(to.text_color, alpha),
         }
     }
 }
@@ -134,17 +134,13 @@ fn pose_clip(keys: &[UiAnimationKey], time_sec: f64) -> UiAnimationPose {
     });
     let blend = |color: fn(&UiAnimationKey) -> Option<Vec4>| {
         let (from, to, alpha) = found?;
-        Some(mix(
-            color_at(keys, from, color)?,
-            color_at(keys, to, color)?,
-            alpha,
-        ))
+        Some(color_at(keys, from, color)?.lerp(color_at(keys, to, color)?, alpha))
     };
     UiAnimationPose {
-        translation_pixels: mix(from.translation_pixels, to.translation_pixels, alpha),
-        scale: mix(from.scale, to.scale, alpha),
-        rotation: mix(from.rotation, to.rotation, alpha),
-        opacity: mix(from.opacity, to.opacity, alpha),
+        translation_pixels: from.translation_pixels.lerp(to.translation_pixels, alpha),
+        scale: from.scale.lerp(to.scale, alpha),
+        rotation: from.rotation.lerp(to.rotation, alpha),
+        opacity: from.opacity.lerp(to.opacity, alpha),
         fill_color: blend(|key| key.fill_color),
         border_color: blend(|key| key.border_color),
         text_color: blend(|key| key.text_color),

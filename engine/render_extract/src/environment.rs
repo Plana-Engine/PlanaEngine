@@ -1,5 +1,5 @@
 use plana_core::angle::Degrees;
-use plana_core::math::{Vec3, mix, smoothstep};
+use plana_core::math::{FloatExt, Vec3};
 use plana_render::settings::{SkyColorFactors, VolumetricSettings};
 use plana_world::components::Environment;
 use plana_world::{Component, Reflect};
@@ -59,16 +59,16 @@ impl SkyColors {
             (
                 &self.low_sun,
                 &self.high_sun,
-                smoothstep(LOW_DEG, HIGH_DEG, elevation.0),
+                elevation.0.smoothstep(LOW_DEG, HIGH_DEG),
             )
         } else {
             (
                 &self.set_sun,
                 &self.low_sun,
-                smoothstep(SET_DEG, LOW_DEG, elevation.0),
+                elevation.0.smoothstep(SET_DEG, LOW_DEG),
             )
         };
-        let blend = |of: fn(&SkyColorFactors) -> Vec3| mix(of(from), of(to), share);
+        let blend = |of: fn(&SkyColorFactors) -> Vec3| of(from).lerp(of(to), share);
         SkyColorFactors {
             zenith_factor: blend(|factors| factors.zenith_factor),
             horizon_factor: blend(|factors| factors.horizon_factor),

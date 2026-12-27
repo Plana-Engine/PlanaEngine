@@ -97,7 +97,7 @@ impl Pen<'_> {
                     position_of(middle),
                     capsule.radius as f32,
                     capsule.half_height() as f32,
-                    rotation * plana_core::math::shortest_arc_rotation(Vec3::Y, along),
+                    rotation * Quat::from_rotation_arc(Vec3::Y, along),
                     style,
                 );
             }

@@ -9,7 +9,7 @@ use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{Mat4, max};
+use plana_core::math::Mat4;
 use plana_platform::disk::read_file;
 
 const INVALID_GLTF: &str = "The glTF is either missing something or has invalid data.";
@@ -327,12 +327,12 @@ impl Number for f32 {
     }
     fn from_i64(value: i64, normalized_max: Option<i64>) -> Self {
         normalized_max.map_or(value as f32, |largest| {
-            max(value as f32 / largest as f32, -1.0)
+            (value as f32 / largest as f32).max(-1.0)
         })
     }
     fn from_u64(value: u64, normalized_max: Option<u64>) -> Self {
         normalized_max.map_or(value as f32, |largest| {
-            max(value as f32 / largest as f32, -1.0)
+            (value as f32 / largest as f32).max(-1.0)
         })
     }
 }
@@ -1126,7 +1126,7 @@ fn decompose(columns: [f32; 16]) -> Transform {
         *column = column.map(|component| component / scale);
     }
     let [m0, m1, m2, _] = matrix;
-    let half_root = |squared: f32| f64::from(max(0.0, squared)).sqrt() as f32 / 2.0;
+    let half_root = |squared: f32| f64::from(squared.max(0.0)).sqrt() as f32 / 2.0;
     Transform {
         translation,
         rotation_xyzw: [

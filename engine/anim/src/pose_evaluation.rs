@@ -1,7 +1,7 @@
 //! What a character goes through in one tick, from the state it is in to the pose it shows.
 
 use plana_asset::humanoid::ExpressionPreset;
-use plana_core::math::{Mat4, Quat, Vec2, Vec3, extract_rotation, mix, normalize_or_identity};
+use plana_core::math::{FloatExt, Mat4, Quat, Vec2, Vec3, extract_rotation, normalize_or_identity};
 use plana_core::string_id::StringId;
 
 use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
@@ -373,7 +373,7 @@ fn blend_transition(item: &mut WorkItem, scratch: &mut WorkerScratch) {
             joint_half_life_sec,
         );
         for value in &mut *joint_half_life_sec {
-            *value = mix(half_life_sec, upper_body_half_life_sec, *value);
+            *value = half_life_sec.lerp(upper_body_half_life_sec, *value);
         }
     }
     let blend = &mut item.run.inertialization;
@@ -624,8 +624,10 @@ fn step_auto_blink(item: &mut WorkItem) -> f32 {
         return 0.0;
     };
     let interval_sec = expression.blink_interval_sec;
-    let duration_sec =
-        plana_core::math::clamp(expression.blink_duration_sec, 0.04, interval_sec * 0.5);
+    let duration_sec = expression
+        .blink_duration_sec
+        .min(interval_sec * 0.5)
+        .max(0.04);
     let is_playing = item
         .animated
         .as_ref()

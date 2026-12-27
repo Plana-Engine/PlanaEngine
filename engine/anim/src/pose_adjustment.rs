@@ -5,8 +5,7 @@ use std::sync::Arc;
 
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{
-    Quat, Vec2, Vec3, WorldPosition, mix, slerp_shortest, smoothstep, wrap_signed_rad,
-    yaw_forward_xz,
+    FloatExt, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz,
 };
 use plana_core::string_id::StringId;
 
@@ -211,13 +210,13 @@ pub fn blend_upper_body_layer(
         }
         if let Some(reference) = additive_reference.map(|reference| &reference[index]) {
             let turn = (reference.rotation.inverse() * layer.rotation).normalize();
-            let turn = slerp_shortest(Quat::IDENTITY, turn, weight);
+            let turn = Quat::IDENTITY.slerp(turn, weight);
             joint.translation += (layer.translation - reference.translation) * weight;
             joint.rotation = (joint.rotation * turn).normalize();
         } else {
-            joint.translation = mix(joint.translation, layer.translation, weight);
-            joint.rotation = slerp_shortest(joint.rotation, layer.rotation, weight);
-            joint.scale = mix(joint.scale, layer.scale, weight);
+            joint.translation = joint.translation.lerp(layer.translation, weight);
+            joint.rotation = joint.rotation.slerp(layer.rotation, weight);
+            joint.scale = joint.scale.lerp(layer.scale, weight);
         }
     }
 }
@@ -446,7 +445,7 @@ fn pelvis_reach_m(
         let highest_thigh_m = ankle_m + (reach_m * reach_m - level_m * level_m).max(0.0).sqrt();
         let behind_m =
             ((thigh.x - foot.x) * travel.x + (thigh.z - foot.z) * travel.z) / speed_mps.max(1e-3);
-        let pushes_off = smoothstep(0.0, 0.25, behind_m) * smoothstep(0.2, 1.0, speed_mps);
+        let pushes_off = behind_m.smoothstep(0.0, 0.25) * speed_mps.smoothstep(0.2, 1.0);
         lowest_m = lowest_m.min((highest_thigh_m - thigh.y) * (1.0 - pushes_off));
     }
     lowest_m
@@ -496,7 +495,7 @@ fn pelvis_ground_offset_m(
     }
     if frame.delta_sec > 0.0 {
         let held = share_left(frame.delta_sec, PELVIS_RISE_HALF_LIFE_SEC);
-        offset_m = offset_m.min(mix(offset_m, state.pelvis_reach_m, held));
+        offset_m = offset_m.min(offset_m.lerp(state.pelvis_reach_m, held));
         state.pelvis_reach_m = offset_m;
         let mut shown_m = state.pelvis_offset_m;
         if frame.grounded && !state.airborne {

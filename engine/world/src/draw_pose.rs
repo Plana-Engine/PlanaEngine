@@ -10,7 +10,6 @@ use crate::time::FrameTime;
 use crate::world::params::Res;
 use crate::world::{Entities, MAX_PARENT_DEPTH};
 use crate::{Resource, SystemParam};
-use plana_core::math::slerp_shortest;
 
 /// The camera that this frame is drawn from.
 #[derive(Clone, Debug, Default, Resource)]
@@ -70,7 +69,7 @@ impl TickBlends<'_> {
         let moved = current.position.offset_from(previous.position);
         GlobalTransform {
             position: previous.position + moved * alpha,
-            rotation: slerp_shortest(previous.rotation, current.rotation, alpha as f32),
+            rotation: previous.rotation.slerp(current.rotation, alpha as f32),
             scale: previous.scale + (current.scale - previous.scale) * alpha as f32,
             teleport_serial: current.teleport_serial,
         }

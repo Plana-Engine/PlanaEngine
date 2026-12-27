@@ -4,9 +4,7 @@ use std::f32::consts::PI;
 use std::f64::consts::TAU;
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{
-    Mat4, Quat, Vec3, Vec4, WorldPosition, extract_rotation, mix, shortest_arc_rotation,
-};
+use plana_core::math::{FloatExt, Mat4, Quat, Vec3, Vec4, WorldPosition, extract_rotation};
 use plana_world::{Reflect, Resource};
 
 use crate::pose::JointTransform;
@@ -718,7 +716,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         let direction = ((current - head) / length).normalize();
         turn_matrix(
             rest_matrix,
-            shortest_arc_rotation(rest.direction, direction),
+            Quat::from_rotation_arc(rest.direction, direction),
         )
     }
 
@@ -782,7 +780,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         let lengths = bone.length() * moved_bone.length();
         let can_turn = lengths.is_finite() && lengths > MIN_BONE_LENGTH * MIN_BONE_LENGTH;
         let turn = if can_turn {
-            shortest_arc_rotation(bone.normalize(), moved_bone.normalize())
+            Quat::from_rotation_arc(bone.normalize(), moved_bone.normalize())
         } else {
             parent_turn
         };
@@ -897,8 +895,8 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         start_alpha: f32,
         end_alpha: f32,
     ) -> impl Fn(Vec3) -> Vec3 + use<> {
-        let pivot = mix(from.position, to.position, start_alpha);
-        let pivot_end = mix(from.position, to.position, end_alpha);
+        let pivot = from.position.lerp(to.position, start_alpha);
+        let pivot_end = from.position.lerp(to.position, end_alpha);
         let rotation_at = |alpha| from.rotation.slerp(to.rotation, alpha);
         let turn = (rotation_at(end_alpha) * rotation_at(start_alpha).conjugate()).normalize();
         let carried_turn = Quat::IDENTITY.slerp(turn, self.anchor_carry).normalize();
@@ -916,8 +914,8 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
             };
         }
         let alpha = (number + 1) as f32 * (1.0 / self.step_count as f32);
-        let head = mix(rest.previous_head, rest.head, alpha);
-        let bone = mix(rest.previous_tail, rest.tail, alpha) - head;
+        let head = rest.previous_head.lerp(rest.head, alpha);
+        let bone = rest.previous_tail.lerp(rest.tail, alpha) - head;
         let length_squared = bone.dot(bone);
         Substep {
             is_last: false,
@@ -1019,9 +1017,9 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
                     now
                 } else {
                     ModelCollider {
-                        start: mix(previous.start, now.start, substep.alpha),
-                        end: mix(previous.end, now.end, substep.alpha),
-                        radius: mix(previous.radius, now.radius, substep.alpha),
+                        start: previous.start.lerp(now.start, substep.alpha),
+                        end: previous.end.lerp(now.end, substep.alpha),
+                        radius: previous.radius.lerp(now.radius, substep.alpha),
                     }
                 };
                 let allowance = if joint.sides.is_empty() {

@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use plana_asset::terrain::Terrain;
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{Mat3, Mat4, Quat, Vec2, Vec3, mix, shortest_arc_rotation};
+use plana_core::math::{FloatExt, Mat3, Mat4, Quat, Vec2, Vec3};
 use plana_core::random::RandomStream;
 use plana_physics::landscape::GroundCover;
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup};
@@ -92,10 +92,10 @@ impl GroundUnderCover<'_> {
         let on_ground = Vec3::new(in_terrain.x, ground.height_m, in_terrain.z);
         let to_cover = Mat3::from_mat4(self.cover_to_terrain).transpose();
         let normal = (to_cover * ground.normal).normalize();
-        let up = mix(Vec3::Y, normal, cover.slope_align_weight).normalize();
+        let up = Vec3::Y.lerp(normal, cover.slope_align_weight).normalize();
         Some(MeshCopy {
             position: self.cover_to_terrain.inverse().transform_point3(on_ground),
-            rotation: shortest_arc_rotation(Vec3::Y, up) * copy.rotation,
+            rotation: Quat::from_rotation_arc(Vec3::Y, up) * copy.rotation,
             ..copy
         })
     }
@@ -132,7 +132,7 @@ fn fill_patch(
             position: Vec3::new(place.x, 0.0, place.y),
             scale: random.next_f32_in(cover.min_scale, cover.max_scale),
             rotation: random_stance(&mut random, cover.max_tilt_deg),
-            visible_distance_m: mix(view_distance_m, full_density_distance_m, rank),
+            visible_distance_m: view_distance_m.lerp(full_density_distance_m, rank),
         };
         let grows_below = random.next_f32();
         let copy = match ground {

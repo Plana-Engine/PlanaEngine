@@ -2,7 +2,7 @@ use std::array;
 use std::ops::Range;
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Quat, Vec2, Vec3, mix, wrap_signed_rad, yaw_forward_xz, yaw_rad_of};
+use plana_core::math::{Quat, Vec2, Vec3, wrap_signed_rad, yaw_forward_xz, yaw_rad_of};
 use rayon::prelude::*;
 
 use super::root::MotionRoot;
@@ -302,7 +302,7 @@ impl MotionDatabase {
         let (from, to) = (roots[low], roots[(low + 1).min(last)]);
         let share = at - low as f32;
         MotionRoot {
-            position_m: mix(from.position_m, to.position_m, share),
+            position_m: from.position_m.lerp(to.position_m, share),
             yaw_rad: from.yaw_rad + wrap_signed_rad(to.yaw_rad - from.yaw_rad) * share,
         }
     }
@@ -415,13 +415,13 @@ impl Track {
             .collect();
         let resample = |positions: &Vec<Vec3>| -> Vec<Vec3> {
             let between =
-                |&(low, share): &(usize, f32)| mix(positions[low], positions[low + 1], share);
+                |&(low, share): &(usize, f32)| positions[low].lerp(positions[low + 1], share);
             places.iter().map(between).collect()
         };
         let root_between = |&(low, share): &(usize, f32)| {
             let (from, to) = (self.roots[low], self.roots[low + 1]);
             MotionRoot {
-                position_m: mix(from.position_m, to.position_m, share),
+                position_m: from.position_m.lerp(to.position_m, share),
                 yaw_rad: from.yaw_rad + wrap_signed_rad(to.yaw_rad - from.yaw_rad) * share,
             }
         };

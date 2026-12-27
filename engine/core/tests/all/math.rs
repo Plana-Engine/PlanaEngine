@@ -1,9 +1,8 @@
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+use std::f32::consts::FRAC_PI_2;
 
 use plana_core::math::{
-    Mat3, Mat4, Quat, Vec2, Vec3, WorldPosition, cross_triangle, extract_rotation, move_toward,
-    normalize_or_identity, quat_from_pitch_yaw_roll_deg, rotation_facing, safe_normalize_quat,
-    shortest_arc_rotation, slerp_shortest, smoothing_blend, yaw_forward, yaw_forward_xz,
+    Mat3, Mat4, Quat, Vec3, WorldPosition, extract_rotation, normalize_or_identity,
+    quat_from_pitch_yaw_roll_deg, rotation_facing, smoothing_blend, yaw_forward, yaw_forward_xz,
     yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
 };
 
@@ -73,55 +72,15 @@ fn facing_a_direction_never_rolls() {
 }
 
 #[test]
-fn the_shortest_arc_turns_one_direction_onto_another() {
-    let axes = [Vec3::X, Vec3::Y, Vec3::NEG_Z];
-    let slanted = Vec3::new(1.0, 1.0, -1.0).normalize();
-    let opposite = axes.map(|axis| (axis, -axis, 180.0));
-    let others = [
-        (Vec3::Y, Vec3::Y, 0.0),
-        (Vec3::Y, Vec3::X, 90.0),
-        (Vec3::NEG_Z, slanted, 54.7356),
-    ];
-    for (from, to, angle_deg) in opposite.into_iter().chain(others) {
-        let turn = shortest_arc_rotation(from, to);
-        assert_near(turn.dot(turn), 1.0, 1e-6);
-        assert_near3(turn * from, to, 1e-5);
-        assert_near(
-            (2.0 * turn.w.abs().min(1.0).acos()).to_degrees(),
-            angle_deg,
-            1e-2,
-        );
-    }
-    // The axis of a half turn is at right angles to the direction it turns.
-    let half_turn = shortest_arc_rotation(Vec3::X, Vec3::NEG_X);
-    assert_near(half_turn.x, 0.0, 1e-6);
-    assert_near(half_turn.z.abs(), 1.0, 1e-6);
-}
-
-#[test]
-fn blended_rotations_take_the_short_way_and_stay_between_the_two() {
-    let turn = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2);
-    let blended = |to, alpha| slerp_shortest(Quat::IDENTITY, to, alpha);
-    assert_near(
-        blended(-turn, 0.5)
-            .dot(Quat::from_axis_angle(Vec3::Y, FRAC_PI_4))
-            .abs(),
-        1.0,
-        1e-6,
-    );
-    assert_near(blended(turn, 2.0).dot(turn).abs(), 1.0, 1e-6);
-    assert_near(blended(turn, -1.0).dot(Quat::IDENTITY).abs(), 1.0, 1e-6);
-}
-
-#[test]
 fn a_rotation_that_makes_no_sense_becomes_none() {
     let broken = Quat::from_xyzw(0.0, 0.0, 0.0, f32::NAN);
     let zero = Quat::from_xyzw(0.0, 0.0, 0.0, 0.0);
-    assert_eq!([broken, zero].map(safe_normalize_quat), [Quat::IDENTITY; 2]);
-    assert_eq!(normalize_or_identity(zero), Quat::IDENTITY);
-    assert!(normalize_or_identity(broken).w.is_nan());
     assert_eq!(
-        safe_normalize_quat(Quat::from_xyzw(0.0, 0.0, 0.0, 2.0)),
+        [broken, zero].map(normalize_or_identity),
+        [Quat::IDENTITY; 2]
+    );
+    assert_eq!(
+        normalize_or_identity(Quat::from_xyzw(0.0, 0.0, 0.0, 2.0)),
         Quat::IDENTITY
     );
 }
@@ -169,22 +128,4 @@ fn smoothing_covers_the_same_way_in_one_long_step_as_in_two_short_ones() {
     assert_near(half + (1.0 - half) * half, whole, 1e-6);
     assert_near(whole, 0.550_671, 1e-6);
     assert_eq!(smoothing_blend(4.0, 0.0), 0.0);
-    assert_eq!(
-        [(0.0, 5.0), (5.0, 0.0), (4.5, 5.0)].map(|(from, to)| move_toward(from, to, 1.0)),
-        [1.0, 4.0, 5.0]
-    );
-}
-
-#[test]
-fn a_line_crosses_a_triangle_inside_its_edges_only() {
-    let triangle = [Vec3::ZERO, Vec3::X, Vec3::Y];
-    let cross = |x, y, direction| cross_triangle(Vec2::new(x, y).extend(2.0), direction, triangle);
-    let hit = cross(0.25, 0.5, Vec3::NEG_Z);
-    assert!(hit.is_inside() && hit.determinant > 0.0);
-    assert_eq!((hit.along, hit.u, hit.v), (2.0, 0.25, 0.5));
-    assert!(
-        !cross(0.75, 0.5, Vec3::NEG_Z).is_inside() && !cross(-0.1, 0.5, Vec3::NEG_Z).is_inside()
-    );
-    assert!(cross(0.25, 0.5, Vec3::Z).along < 0.0);
-    assert_eq!(cross(0.25, 0.5, Vec3::X).determinant, 0.0);
 }

@@ -1,5 +1,7 @@
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
+use glam::FloatExt;
+
 macro_rules! angle {
     ($name:ident, $full_turn:expr) => {
         #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
@@ -17,6 +19,12 @@ macro_rules! angle {
                 } else {
                     within_a_turn
                 })
+            }
+
+            /// `self` at 0, `to` at 1; it does not look for the short way around.
+            #[must_use]
+            pub fn lerp(self, to: Self, alpha: f32) -> Self {
+                Self(self.0.lerp(to.0, alpha))
             }
         }
 

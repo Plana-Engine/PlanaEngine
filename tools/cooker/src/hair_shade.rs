@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::math::{Vec3, lerp, max};
+use plana_core::math::{FloatExt, Vec3};
 use rand_mt::Mt;
 
 use crate::texel_positions::{UvVertex, find_texel_positions, pad_islands};
@@ -26,7 +26,7 @@ impl LockRing {
         let mut random = Mt::new(seed);
         let mut draw = |low: f32, high: f32| {
             let ratio = (random.next_u32() >> 8) as f32 / (1 << 24) as f32;
-            lerp(low, high, ratio)
+            low.lerp(high, ratio)
         };
         let mut ring = Self {
             edges: Vec::with_capacity(lock_count),
@@ -70,7 +70,7 @@ pub fn draw_hair_shade(lock_count: u32, triangles: &[[UvVertex; 3]]) -> Result<D
     let mut crown_m = f32::MIN;
     for vertex in vertices {
         middle_m += vertex.position_m / vertices.len() as f32;
-        crown_m = max(crown_m, vertex.position_m.y);
+        crown_m = crown_m.max(vertex.position_m.y);
     }
 
     let wide = LockRing::new(lock_count, 1);
@@ -78,11 +78,8 @@ pub fn draw_hair_shade(lock_count: u32, triangles: &[[UvVertex; 3]]) -> Result<D
     let height_at = |position_m: Vec3| {
         let from_middle_m = position_m - middle_m;
         let around_ratio = from_middle_m.x.atan2(from_middle_m.z) / TAU + 0.5;
-        lerp(
-            fine.height_at(around_ratio),
-            wide.height_at(around_ratio),
-            WIDE_SHARE,
-        )
+        fine.height_at(around_ratio)
+            .lerp(wide.height_at(around_ratio), WIDE_SHARE)
     };
     let positions_m = find_texel_positions(triangles, MAP_SIZE);
     let heights: Vec<Option<f32>> = positions_m

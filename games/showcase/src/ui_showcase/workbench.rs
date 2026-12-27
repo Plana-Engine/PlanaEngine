@@ -2,7 +2,7 @@
 //! a ring, and every part built makes the light of the thing itself stronger.
 
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{Quat, Vec3, mix, smoothing_blend};
+use plana_core::math::{FloatExt, Quat, Vec3, smoothing_blend};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
@@ -321,7 +321,7 @@ fn light_bench(
     let scale: f32 = built.map(|part| part.light_scale).product();
     for (light, point) in &mut lights {
         let blend = smoothing_blend(light.follow_per_sec, time.delta_sec);
-        point.intensity_lm = mix(point.intensity_lm, light.intensity_lm * scale, blend);
+        point.intensity_lm = point.intensity_lm.lerp(light.intensity_lm * scale, blend);
     }
 }
 
@@ -367,7 +367,7 @@ pub(super) fn film_bench(
             eye.rotation = eye.rotation.slerp(turn, blend);
         });
     }
-    focus.focus_distance_m = mix(focus.focus_distance_m, part.distance_m, blend);
+    focus.focus_distance_m = focus.focus_distance_m.lerp(part.distance_m, blend);
     film.placed = true;
 }
 
