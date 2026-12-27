@@ -1,3 +1,8 @@
-//! What differs between operating systems, and files by content path.
+//! What the engine asks of the computer: windows and input, files, other programs, downloads and crash reports.
 
 pub mod files;
+pub mod gamepad_seats;
+pub mod input;
+pub mod input_actions;
+pub mod input_prompts;
+pub mod platform;

@@ -6,7 +6,30 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+log.workspace = true
 plana_core.workspace = true
+raw-window-handle = "0.6"
+sdl3 = { version = "0.24", features = ["raw-window-handle"] }
+sys-locale = "0.3"
+
+# Only the window, input, clipboard and dialogs of SDL are built.
+[dependencies.sdl3-sys]
+version = "0.7"
+features = [
+    "build-from-source-static",
+    "no-sdl-audio",
+    "no-sdl-camera",
+    "no-sdl-gpu",
+    "no-sdl-haptic",
+    "no-sdl-power",
+    "no-sdl-render",
+    "no-sdl-sensor",
+    "no-sdl-tray",
+]
+
+[dev-dependencies]
+# Tests run on threads of their own, not on the main one.
+sdl3 = { version = "0.24", features = ["test-mode"] }
 
 [lints]
 workspace = true

@@ -3,6 +3,7 @@
 use proc_macro::TokenStream;
 use proc_macro2::{Group, TokenStream as Tokens, TokenTree};
 use quote::{ToTokens, format_ident, quote};
+use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
 use syn::{
     Attribute, Data, DataStruct, DeriveInput, Error, Expr, ExprLit, Field, Fields, GenericParam, Ident, Lifetime, Lit,
@@ -182,7 +183,7 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
     let defaults = fields.iter().map(|ReflectedField { name, default, .. }| quote!(#name: #default));
     let seen: Vec<_> = fields.iter().filter(|field| field.info.is_some()).collect();
     let infos = seen.iter().map(|ReflectedField { name, value_type, info, .. }| {
-        let key = pascal_case(&name.to_string());
+        let key = pascal_case(&name.unraw().to_string());
         quote!({
             let mut info = crate_::reflect::FieldInfo::of::<#value_type>(#key);
             #info

@@ -7,6 +7,10 @@ pub enum ErrorCode {
     Unsupported,
     IoFailed,
     Refused,
+    /// The user or the program stopped it.
+    Cancelled,
+    /// The window or the graphics device cannot be used.
+    DeviceLost,
     Internal,
 }
 
