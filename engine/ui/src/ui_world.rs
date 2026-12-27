@@ -10,6 +10,7 @@ use plana_core::{NamedEnum, bail, json_object};
 use plana_platform::files::Files;
 use plana_world::Resource;
 use plana_world::components::Name;
+use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, StageRules};
 use plana_world::world::{Service, World};
@@ -22,7 +23,7 @@ use crate::list::sync_lists;
 use crate::localization::{
     EDITOR_STRING_TABLE_FOLDER, check_language_code, check_same_args, localized_text, read_language,
 };
-use crate::pictures::{Pictures, UiDrawing, UiImage, UiImageResolver, UiVideoPlayer};
+use crate::pictures::{Pictures, UiDrawing, UiImage, UiImageResolver, UiShownVideo, UiVideoFrame};
 use crate::resources::{
     FileOrder, InputFocus, NodeTree, UiCamera, UiDrawOutput, UiInput, UiInputMode, UiInputResult,
     UiLocale, UiSafeArea, UiScale, UiScreens, UiStringTable, UiTime, UiViewport, UiWorldView,
@@ -65,7 +66,6 @@ pub struct UiWorldConfig {
     pub purpose: UiPurpose,
     pub files: Rc<dyn Files>,
     pub resolve_image: Option<UiImageResolver>,
-    pub play_video: Option<UiVideoPlayer>,
     pub glyph_atlas_size_pixels: u32,
     pub default_language: String,
 }
@@ -75,7 +75,6 @@ impl UiWorldConfig {
             purpose: UiPurpose::Runtime,
             files,
             resolve_image: None,
-            play_video: None,
             glyph_atlas_size_pixels: 2048,
             default_language: String::new(),
         }
@@ -206,7 +205,7 @@ impl UiWorld {
             files.clone(),
             config.glyph_atlas_size_pixels,
         ));
-        world.set_service(Pictures::new(config.resolve_image, config.play_video));
+        world.set_service(Pictures::new(config.resolve_image));
         let mut systems = Scheduler::default();
         add_systems(&mut systems);
         systems.build()?;
@@ -261,8 +260,9 @@ impl UiWorld {
     }
 
     fn begin_frame(&mut self, frame: &UiFrame) {
-        self.service_mut::<Pictures>()
-            .follow_image_revision(frame.image_revision);
+        let pictures = self.service_mut::<Pictures>();
+        pictures.follow_image_revision(frame.image_revision);
+        pictures.shown_videos.clear();
         let time: &mut UiTime = self.resource_mut();
         time.delta_sec = frame.delta_sec.max(0.0);
         time.elapsed_sec += time.delta_sec;
@@ -447,6 +447,15 @@ impl UiWorld {
         self.service_mut::<Pictures>()
             .drawings
             .insert(name, drawing);
+    }
+
+    /// The videos of the last frame, to be played on until a frame no longer shows them.
+    pub fn shown_videos(&self) -> &[UiShownVideo] {
+        &self.service::<Pictures>().shown_videos
+    }
+    /// The pictures of all videos that have one, by their nodes.
+    pub fn set_video_frames(&mut self, frames: impl IntoIterator<Item = (EntityId, UiVideoFrame)>) {
+        self.service_mut::<Pictures>().video_frames = frames.into_iter().collect();
     }
 
     /// Starts typing in the text field with this name, first giving it `text` where there is one. Returns whether there

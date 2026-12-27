@@ -323,7 +323,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **크레이트**: 배치는 `taffy`(flexbox), 글자 나누기와 줄바꿈은 `parley`, 글자 외곽선은 `skrifa`와 `zeno`입니다.
   글자는 거리장(SDF)으로 아틀라스에 두어 어떤 크기에서도 다시 굽지 않습니다(아주 큰 글자만 더 세밀한 것을 하나 더 둠).
 
-#### `plana_audio`와 `plana::video` (영상은 C++ 기준)
+#### `plana_audio`와 `plana_video`
 - **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
@@ -335,7 +335,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨은 `AudioEngine` 한 곳에서 곱합니다.
   게임이 일시정지해도 믹싱은 계속되어 UI와 2D 소리, UI 영상은 이어지고, 월드에 놓인 소리와 시퀀스 음악만 멈췄다가 그 자리에서 이어집니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
-  게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
+  런타임(`runtime/ui_videos.rs`)이 `shown_videos`를 받아 틀고, 끝난 영상의 `FinishedAction`은 버튼을 누른 것처럼 게임에 갑니다.
+  그림은 `Runtime::ui_video_pictures`가 주고, GPU에 올린 쪽이 `UiWorld::set_video_frames`로 돌려줍니다.
+  게임에는 AV1 디코더(`rav1d`)만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
+  `rav1d`는 C 함수뿐이라 `unsafe`는 `av1.rs`에만 두고, 손상된 데이터에 프로그램이 멈추는 일이 있어 파일의 해시를 먼저 확인합니다.
 
 ### 3.6 `plana_gameplay`, `plana_runtime`
 - **엔진과 게임**: 게임은 `games/<이름>/`의 크레이트에서 `Game` 트레이트를 구현하고, 타입은 `GameTypes`에, 시스템은 `GameSystems`에 등록합니다.

@@ -62,7 +62,6 @@ function(plana_configure_test_sources TARGET)
             plana::anim
             plana::cloth
             plana::audio
-            plana::video
             plana::gameplay
             plana::render_extract
             plana::navigation
