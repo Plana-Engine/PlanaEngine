@@ -65,7 +65,7 @@ fn make_checkout(checkout: &Path) {
 /// The libraries that cargo built with this test, in a folder where the test may change them.
 fn copy_game_library(folder: &Path) -> PathBuf {
     // The game last, as cargo links it.
-    let names = ["plana_engine_library", GAME].map(library_file_name);
+    let names = ["plana_dylib", GAME].map(library_file_name);
     let test = std::env::current_exe().unwrap();
     let mut parents = test.ancestors();
     let built = parents.find(|parent| names.iter().all(|name| parent.join(name).is_file()));

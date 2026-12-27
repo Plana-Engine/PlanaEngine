@@ -128,7 +128,7 @@ fn the_cameras_of_the_scene_are_shown_to_the_viewer_camera_only() {
     );
 
     let mesh = Mesh {
-        mesh_asset_path: MeshPath::new("engine://primitives/box"),
+        mesh_asset_path: Some(MeshPath::new("engine://primitives/box")),
         ..Mesh::default()
     };
     stage.world.insert(camera, mesh);

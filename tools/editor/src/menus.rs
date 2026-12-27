@@ -353,7 +353,10 @@ pub(crate) fn run_menu_row(cx: &mut EditorContext, panels: &mut Panels, asked: &
     let Some(row) = asked.row else {
         return;
     };
-    let Some(menu) = MENUS.iter().find(|menu| menu.list == row.list.text()) else {
+    let Some(menu) = MENUS
+        .iter()
+        .find(|menu| row.list == Some(StringId::new(menu.list)))
+    else {
         return;
     };
     let clicked = (menu.shown)(cx.shell.view())

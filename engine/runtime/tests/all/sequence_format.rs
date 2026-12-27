@@ -3,6 +3,7 @@ use plana_core::angle::Degrees;
 use plana_core::json::Json;
 use plana_core::math::Vec3;
 use plana_core::math::{pitch_yaw_roll_deg_of, quat_from_pitch_yaw_roll_deg};
+use plana_core::string_id::StringId;
 use plana_platform::json_library::JsonDocument;
 use plana_runtime::sequences::format::{
     CameraKey, CameraPose, SequenceDescription, TrackContent, key_cut_times, sample_keys,
@@ -41,7 +42,7 @@ fn every_type_of_track_is_read() {
     assert_eq!(keys[1].pose.fov_y, None);
     let looks_at = keys[0].pose.rotation * Vec3::NEG_Z;
     assert!((looks_at.x + 1.0).abs() < 1e-5);
-    assert_eq!(monster.name.text(), "Monster");
+    assert_eq!(monster.name, StringId::named("Monster"));
     assert_eq!(monster.clip().unwrap().as_str(), "game://animations/roar");
     let TrackContent::Audio {
         sound,

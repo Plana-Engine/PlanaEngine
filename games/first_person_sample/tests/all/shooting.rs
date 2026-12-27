@@ -190,7 +190,7 @@ fn a_shot_flashes_at_the_muzzle_and_throws_debris_where_it_hits() {
             .by_entity
             .values()
             .filter(|one| {
-                one.effect_path.as_str() == "game://particles/impact_debris.particle.json"
+                one.effect_path.as_deref() == Some("game://particles/impact_debris.particle.json")
             })
             .flat_map(|one| &one.states);
         states.map(|state| state.spawned_total).sum()

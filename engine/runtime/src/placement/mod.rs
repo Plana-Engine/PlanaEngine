@@ -72,7 +72,8 @@ fn collect_things(world: &World, assets: &AssetManager) -> BTreeMap<EntityId, Th
             continue;
         }
         let top = find_top(world, entity);
-        let model = assets.cooked_model(mesh.mesh_asset_path.as_str());
+        let path = mesh.mesh_asset_path.as_deref();
+        let model = path.and_then(|path| assets.cooked_model(path));
         if model.is_some_and(|model| model.skeleton_path.is_some()) {
             skinned.insert(top);
             continue;
@@ -106,10 +107,10 @@ fn collect_grounds(world: &World, assets: &AssetManager) -> Vec<Ground> {
     for (entity, _, collider, place) in
         &world.query::<(EntityId, &TerrainLook, &Collider, &GlobalTransform)>()
     {
-        let path = collider.terrain_asset_path.as_str();
-        if path.is_empty() || !world.is_shown(entity) {
+        let path = collider.terrain_asset_path.as_deref();
+        let Some(path) = path.filter(|_| world.is_shown(entity)) else {
             continue;
-        }
+        };
         let terrain = assets.load_now::<Terrain>(path);
         if terrain.get().is_some() {
             grounds.push(Ground {
@@ -305,7 +306,10 @@ impl Thing {
         for part in self.parts.iter().filter(|part| overlap(&part.bounds, area)) {
             let place = world.expect::<GlobalTransform>(part.entity);
             let mesh = world.expect::<Mesh>(part.entity);
-            let geometry = MeshGeometry::load(Some(assets), mesh.mesh_asset_path.as_str());
+            let geometry = MeshGeometry::load(
+                Some(assets),
+                mesh.mesh_asset_path.as_deref().unwrap_or_default(),
+            );
             let to_world =
                 |local| (place.transform_point3(local)).offset_from(WorldPosition::default());
             let corners: Vec<_> = geometry.positions.iter().copied().map(to_world).collect();

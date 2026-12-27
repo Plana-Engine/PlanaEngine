@@ -87,7 +87,7 @@ fn item_keys(test: &TestUi) -> Vec<String> {
     let key_in = |row: &EntityId| {
         let mut texts = texts.iter();
         let (_, text) = texts.find(|(text, _)| world.parent_of(*text) == Some(*row))?;
-        Some(text.key.text().to_owned())
+        Some(text.key?.text().to_owned())
     };
     let rows = rows(test, "inventory");
     rows.iter().map(|row| key_in(row).unwrap()).collect()
@@ -100,7 +100,7 @@ fn a_binding_copies_the_values_of_the_game_in_every_frame() {
         let prompt: &Text = test.of("prompt");
         prompt.args.0.get("ammo").cloned()
     };
-    assert_eq!(test.of::<Text>("prompt").key, id("press_e"));
+    assert_eq!(test.of::<Text>("prompt").key, Some(id("press_e")));
     assert_eq!(ammo(&test), Some(12.into()));
     let prompt = test.entity("prompt");
     assert_eq!(test.text(prompt).string, "press_e");
@@ -112,7 +112,7 @@ fn a_binding_copies_the_values_of_the_game_in_every_frame() {
     hud.shown = false;
     test.update();
     assert_eq!(ammo(&test), Some(3.into()));
-    assert_eq!(test.of::<Text>("prompt").key, id("reload"));
+    assert_eq!(test.of::<Text>("prompt").key, Some(id("reload")));
     assert_eq!(test.of::<Panel>("prompt").style, id("button"));
     let visibility = |test: &TestUi| test.of::<Visibility>("prompt").value;
     assert_eq!(visibility(&test), VisibilityMode::Hidden);
@@ -132,11 +132,11 @@ fn another_game_world_changes_values_and_rows_together() {
     let mut test = test.with_game(hud("second", &["shield"]));
     test.update();
     assert_eq!(item_keys(&test), ["shield"]);
-    assert_eq!(test.of::<Text>("prompt").key, id("second"));
+    assert_eq!(test.of::<Text>("prompt").key, Some(id("second")));
     test.game = first;
     test.update();
     assert_eq!(item_keys(&test), ["sword"]);
-    assert_eq!(test.of::<Text>("prompt").key, id("press_e"));
+    assert_eq!(test.of::<Text>("prompt").key, Some(id("press_e")));
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn a_control_in_a_row_asks_for_its_action_with_the_item() {
     let on_row = test.placed(row).position_pixels + at(10.0, 10.0);
     let expected = UiRequestedAction {
         row: Some(UiRowPlace {
-            list: id("inventory"),
+            list: Some(id("inventory")),
             item: 2,
         }),
         ..asked("slot.use")
@@ -380,7 +380,7 @@ fn a_template_opened_alone_shows_its_preview_item() {
     };
     test.load_json(&previewed(r#""sword""#));
     test.update();
-    assert_eq!(test.of::<Text>("label").key, id("sword"));
+    assert_eq!(test.of::<Text>("label").key, Some(id("sword")));
     for wrong in ["3", "[1, 2]"] {
         let error = test.load_error(&previewed(wrong).to_compact_text());
         assert!(error.contains("item"), "{error}");

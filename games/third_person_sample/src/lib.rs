@@ -14,7 +14,7 @@ use plana_world::{Component, Reflect};
 
 pub struct ThirdPersonSample;
 
-plana_engine_library::game_library!(ThirdPersonSample);
+plana_dylib::game_library!(ThirdPersonSample);
 
 impl Game for ThirdPersonSample {
     fn name(&self) -> &'static str {

@@ -89,13 +89,16 @@ impl ShapeBuilder<'_> {
                 Some(SharedShape::cylinder(half_height(0.01), radius(widest_xz)))
             }
             ColliderShapeKind::ConvexHull | ColliderShapeKind::StaticTriangleMesh => {
-                let geometry = MeshGeometry::load(self.assets, collider.mesh_asset_path.as_str());
+                let geometry = MeshGeometry::load(
+                    self.assets,
+                    collider.mesh_asset_path.as_deref().unwrap_or_default(),
+                );
                 let shape = self.mesh_shape(collider, &geometry, mirror * size, motion);
                 meshes = geometry.leases;
                 shape
             }
             ColliderShapeKind::Terrain => {
-                let path = collider.terrain_asset_path.as_str();
+                let path = collider.terrain_asset_path.as_deref().unwrap_or_default();
                 terrain = (self.assets.filter(|_| !path.is_empty()))
                     .map(|assets| assets.load_now::<Terrain>(path));
                 let loaded = terrain.as_ref().and_then(|lease| lease.get());
@@ -132,7 +135,7 @@ impl ShapeBuilder<'_> {
         scale: Vec3,
         motion: BodyMotionKind,
     ) -> Option<SharedShape> {
-        let path = collider.mesh_asset_path.as_str();
+        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
         if geometry.positions.is_empty() {
             self.warn_once(path, "could not be loaded; using a box collider");
             return None;

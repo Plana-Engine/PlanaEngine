@@ -13,7 +13,7 @@ const DARK: &str = "engine://test/dark";
 
 fn spawn_mesh(stage: &mut Stage, path: &'static str) -> EntityId {
     let mesh = Mesh {
-        mesh_asset_path: MeshPath::new(path),
+        mesh_asset_path: Some(MeshPath::new(path)),
         ..Mesh::default()
     };
     stage.spawn("Source", [0.0; 3], mesh)

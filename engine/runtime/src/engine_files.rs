@@ -8,7 +8,7 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_platform::disk::path_text;
 use plana_platform::process::wait_for_process_exit;
 
-pub(crate) const ENGINE_LIBRARY: &str = "plana_engine_library";
+pub(crate) const ENGINE_DYLIB: &str = "plana_dylib";
 const ASIDE_PREFIX: &str = ".running_";
 
 fn built_time(file: &Path) -> Option<SystemTime> {

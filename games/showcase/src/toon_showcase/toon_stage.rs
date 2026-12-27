@@ -47,7 +47,7 @@ pub struct ToonLight {
     pub color: Vec3,
     #[field(default = 90_000.0)]
     pub illuminance_lux: f32,
-    pub sky_texture_path: TexturePath,
+    pub sky_texture_path: Option<TexturePath>,
     #[field(default = 10_000.0)]
     pub sky_luminance_nits: f32,
     pub sky_yaw: Degrees,
@@ -246,16 +246,16 @@ fn cast_toon_stage(
         .filter(|message| message.action.text() == CHOOSE_CHARACTER)
         .filter_map(|message| models.models.get(message.row?.item as usize));
     let mut on_stage = mesh.mesh_asset_path.clone();
-    if let Some(model) = asked.find(|model| model.mesh != on_stage) {
-        on_stage = model.mesh.clone();
+    if let Some(model) = asked.find(|model| Some(&model.mesh) != on_stage.as_ref()) {
+        on_stage = Some(model.mesh.clone());
         let model = model.clone();
         commands.despawn(character);
         let options = SpawnOptions::at(place.position)
             .with_rotation(place.rotation)
-            .edit_root::<Mesh>(move |mesh| mesh.mesh_asset_path = model.mesh)
+            .edit_root::<Mesh>(move |mesh| mesh.mesh_asset_path = Some(model.mesh))
             .edit_root::<SkinnedMesh>(move |skin| {
-                skin.skeleton_asset_path = model.skeleton;
-                skin.avatar_asset_path = model.avatar;
+                skin.skeleton_asset_path = Some(model.skeleton);
+                skin.avatar_asset_path = Some(model.avatar);
             });
         commands.spawn_prefab(&stage.character, options);
     }
@@ -263,7 +263,7 @@ fn cast_toon_stage(
     shown.characters = models
         .map(|model| shown::ToonCharacterItem {
             name: model_name(&model.mesh).into(),
-            current: model.mesh == on_stage,
+            current: Some(&model.mesh) == on_stage.as_ref(),
         })
         .collect();
 }
@@ -375,7 +375,7 @@ fn express_toon_stage(
     };
     let blend = smoothing_blend(stage.follow_per_sec, time.delta_sec);
     let follow = |value: &mut f32, goal| *value = (*value).lerp(goal, blend);
-    player.custom_state_name = pose.name;
+    player.custom_state_name = Some(pose.name);
     if let Some(springs) = springs {
         follow(&mut springs.headwind_strength, pose.headwind_strength);
     }

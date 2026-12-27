@@ -35,7 +35,7 @@ impl MoverPose {
     }
     fn shift(&mut self, moved_m: DVec3, turned: Quat) {
         self.position = self.position + moved_m;
-        self.rotation = normalize_or_identity(turned * self.rotation);
+        self.rotation = (turned * self.rotation).normalize();
     }
 }
 
