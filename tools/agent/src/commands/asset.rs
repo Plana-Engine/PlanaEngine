@@ -8,6 +8,7 @@ use plana_core::reflect::Reflect;
 use crate::EditorCommands;
 use crate::asset_import::{AssetImport, wait_for};
 use crate::command::EditorCommand;
+use crate::content_check::check_content;
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
@@ -21,6 +22,14 @@ pub fn commands() -> Vec<EditorCommand> {
              set, nothing is left behind on failure, and the new assets load at once. Returns the asset key, the \
              files written, the cook report and the prefab",
             import,
+        ),
+        EditorCommand::query(
+            "content_check",
+            "Read every JSON file of engine:// and game:// (scenes, prefabs, UI screens and styles, animation graphs, \
+             behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and \
+             return the wrong ones: the file, the field and the names it may have, or the engine:// and game:// paths \
+             that name no file. Run it after writing such files; the running scene does not change",
+            check,
         ),
         EditorCommand::control(
             "content_reload",
@@ -54,6 +63,18 @@ fn import(commands: &mut EditorCommands, params: Import) -> Result<Json> {
 
 #[derive(Clone, Debug, Reflect)]
 struct Nothing {}
+
+fn check(commands: &EditorCommands, _: Nothing) -> Result<Json> {
+    let check = check_content(commands);
+    let problems = check.problems.into_iter();
+    let problems = problems.map(|problem| {
+        json_object! { "Path": problem.path, "Error": problem.message }
+    });
+    Ok(json_object! {
+        "CheckedFiles": check.checked_files,
+        "Problems": problems.collect::<Vec<_>>(),
+    })
+}
 
 fn reload(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     commands.runtime_mut().reload_all_files();

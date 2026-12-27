@@ -307,7 +307,6 @@ struct Copy {
 struct Plan {
     kind: ImportKind,
     source: PathBuf,
-    cooker: PathBuf,
     key: String,
     /// Where the asset lies in the game.
     asset_file: PathBuf,
@@ -327,7 +326,7 @@ fn pick_cooker(runtime: &Runtime) -> Result<PathBuf> {
     })
 }
 
-fn list_copies(source: &Path, cooker: &Path, asset_file: &Path) -> Result<Vec<Copy>> {
+fn list_copies(runtime: &Runtime, source: &Path, asset_file: &Path) -> Result<Vec<Copy>> {
     let mut copies = vec![Copy {
         from: source.to_owned(),
         to: asset_file.to_owned(),
@@ -337,7 +336,7 @@ fn list_copies(source: &Path, cooker: &Path, asset_file: &Path) -> Result<Vec<Co
     match lower_extension(source).as_str() {
         ".fbx" => {
             let textures = to_folder.join("textures");
-            for from in list_fbx_textures(cooker, source)? {
+            for from in list_fbx_textures(&pick_cooker(runtime)?, source)? {
                 let to = textures.join(from.file_name().unwrap_or_default());
                 copies.push(Copy { from, to });
             }
@@ -376,7 +375,7 @@ impl Plan {
             .find_content_path(source)
             .filter(|path| path.starts_with(GAME));
         if let Some(key) = in_game {
-            return Self::for_file_in_game(runtime, kind, source, key, manifest_file);
+            return Self::for_file_in_game(kind, source, key, manifest_file);
         }
 
         let target = target.map_or_else(|| default_target(source, kind), str::to_owned);
@@ -385,16 +384,10 @@ impl Plan {
         let asset_file = files
             .resolve_mounted_write_path(&key)
             .ok_or_else(|| Error::new(ErrorCode::Refused, format!("'{key}' cannot be written")))?;
-        let cooker = pick_cooker(runtime);
-        let copies = match &cooker {
-            Ok(cooker) => list_copies(source, cooker, &asset_file)?,
-            // What is wrong with the files is told before the missing cooker.
-            Err(_) => list_copies(source, Path::new(""), &asset_file)?,
-        };
+        let copies = list_copies(runtime, source, &asset_file)?;
         Ok(Self {
             kind,
             source: source.to_owned(),
-            cooker: cooker?,
             key,
             asset_file,
             manifest_file,
@@ -405,7 +398,6 @@ impl Plan {
 
     /// The file is the game's already: only its cook and its prefab are missing.
     fn for_file_in_game(
-        runtime: &Runtime,
         kind: ImportKind,
         source: &Path,
         key: String,
@@ -422,7 +414,6 @@ impl Plan {
         Ok(Self {
             kind,
             source: source.to_owned(),
-            cooker: pick_cooker(runtime)?,
             asset_file: source.to_owned(),
             manifest_file,
             prefab_path: (kind == ImportKind::Model).then(|| prefab_path_of(without_extension)),
@@ -503,6 +494,7 @@ impl AssetImport {
     ) -> Result<Self> {
         let plan = Plan::make(runtime, source, target)?;
         plan.check_files(replaces)?;
+        let cooker = pick_cooker(runtime)?;
         let mut rollback = Rollback::default();
         rollback.note(&plan.manifest_file)?;
         for copy in &plan.copies {
@@ -510,7 +502,7 @@ impl AssetImport {
             copy_file(copy)?;
         }
         let cooked_folder = plan.manifest_file.parent().unwrap_or(Path::new(""));
-        let cook = CookProcess::start(&plan.cooker, &plan.asset_file, cooked_folder, &plan.key)?;
+        let cook = CookProcess::start(&cooker, &plan.asset_file, cooked_folder, &plan.key)?;
         Ok(Self {
             cook,
             rollback,

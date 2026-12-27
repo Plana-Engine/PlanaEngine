@@ -6,6 +6,7 @@ pub mod auth;
 mod claim;
 pub mod command;
 mod commands;
+pub mod content_check;
 mod cook_sidecar;
 pub mod edit_source;
 pub mod editor_commands;

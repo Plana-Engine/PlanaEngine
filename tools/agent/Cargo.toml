@@ -25,9 +25,13 @@ tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 
 [dev-dependencies]
+first_person_sample = { path = "../../games/first_person_sample" }
+horror_sample = { path = "../../games/horror_sample" }
 plana_cooker.workspace = true
+plana_physics.workspace = true
 plana_playtest.workspace = true
 tempfile.workspace = true
+third_person_sample = { path = "../../games/third_person_sample" }
 
 [lints]
 workspace = true

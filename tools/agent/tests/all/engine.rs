@@ -4,7 +4,9 @@ use plana_agent::{EditSource, EditorCommands};
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::logging::{self, History};
+use plana_gameplay::game::Game;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_playtest::game_config;
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use tempfile::TempDir;
@@ -16,9 +18,11 @@ pub struct TestEngine {
 
 impl TestEngine {
     pub fn new() -> Self {
-        logging::start();
-        logging::set_console(false);
-        let history = History::new(History::DEFAULT_CAPACITY);
+        Self::with(|_| {})
+    }
+
+    /// `change` can write into the folder of the config before the engine starts.
+    pub fn with(change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let mut config = RuntimeConfig {
             platform: PlatformConfig {
@@ -30,7 +34,25 @@ impl TestEngine {
         config.files.content_root = Some(folder.path().join("content"));
         config.files.save_folder = Some(folder.path().join("save"));
         config.files.capture_folder = Some(folder.path().join("capture"));
-        let runtime = Runtime::new(config, None).expect("the engine starts");
+        change(&mut config);
+        Self::start(config, None, folder)
+    }
+
+    /// The real content and first scene of a game of this repository, after the tick in which its player joins.
+    pub fn playing(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let mut config = game_config(game.name(), folder.path());
+        change(&mut config);
+        let mut engine = Self::start(config, Some(game), folder);
+        engine.commands.step_frame().expect("a frame runs");
+        engine
+    }
+
+    fn start(config: RuntimeConfig, game: Option<Box<dyn Game>>, folder: TempDir) -> Self {
+        logging::start();
+        logging::set_console(false);
+        let history = History::new(History::DEFAULT_CAPACITY);
+        let runtime = Runtime::new(config, game).expect("the engine starts");
         Self {
             commands: EditorCommands::new(runtime, history),
             folder,
