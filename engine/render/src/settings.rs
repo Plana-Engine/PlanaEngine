@@ -210,7 +210,7 @@ pub struct WeatherSettings {
     pub ground_wetness: f32,
     pub puddle_fill: f32,
     pub snow_cover: f32,
-    /// The light of a flash of lightning on the ground, exposed like SunIntensity; 0 when there is none.
+    /// The light of a flash of lightning on the ground, exposed like `sun_intensity`; 0 when there is none.
     pub lightning_illuminance: f32,
     /// Level, toward the lightning.
     pub lightning_direction: Vec3,

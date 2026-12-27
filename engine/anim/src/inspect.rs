@@ -239,9 +239,9 @@ fn motion_matching_to_json(run: &AnimatorRuntime, database: Option<&MotionDataba
     let motion = &run.motion_matching;
     json_object! {
         "DatabaseFrames": database.map_or(0, |database| database.frames.len()),
-        "Active": motion.active,
-        "ClipIndex": motion.clip.map_or(-1, |clip| clip as i64),
-        "ClipTimeSec": motion.clip_time_sec,
+        "Active": motion.playing.is_some(),
+        "ClipIndex": motion.playing.map_or(-1, |at| at.clip as i64),
+        "ClipTimeSec": motion.playing.map_or(0.0, |at| at.time_sec),
         "LastCost": motion.last_cost,
         "JumpCount": motion.jump_count,
         "PlaysBlendSpace": motion.plays_blend_space,

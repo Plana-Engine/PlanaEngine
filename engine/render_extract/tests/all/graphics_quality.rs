@@ -1,9 +1,10 @@
 use plana_render::settings::{GiSettings, ScreenReflectionQuality, ScreenReflectionSettings};
-use plana_render_extract::{RenderTuning, add_systems, register_types};
+use plana_render_extract::RenderTuning;
 use plana_world::player_settings::{GraphicsQuality, GraphicsSettings, GraphicsSettingsRequest};
-use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::world::World;
+
+use crate::stage::Stage;
 
 #[test]
 fn high_keeps_the_developers_values_and_the_others_cap_the_costly_ones() {
@@ -60,19 +61,15 @@ fn a_quality_never_raises_a_value() {
 
 #[test]
 fn the_last_request_sets_the_quality() {
-    let mut world = World::new(1);
-    register_types(&mut world);
-    let mut systems = Scheduler::default();
-    add_systems(&mut systems);
-    systems.build().unwrap();
+    let mut stage = Stage::new();
     let quality = |world: &World| world.resource::<GraphicsSettings>().unwrap().quality;
-    assert_eq!(quality(&world), GraphicsQuality::High);
+    assert_eq!(quality(&stage.world), GraphicsQuality::High);
 
     for quality in [GraphicsQuality::Medium, GraphicsQuality::Low] {
-        world.send_request(GraphicsSettingsRequest { quality });
+        stage
+            .world
+            .send_request(GraphicsSettingsRequest { quality });
     }
-    systems
-        .run_stage(SystemStage::StateTransition, &mut world)
-        .unwrap();
-    assert_eq!(quality(&world), GraphicsQuality::Low);
+    stage.run(&[SystemStage::StateTransition]);
+    assert_eq!(quality(&stage.world), GraphicsQuality::Low);
 }

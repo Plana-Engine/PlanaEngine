@@ -92,7 +92,7 @@ fn forget_motion_before_teleport(item: &mut WorkItem) {
     run.locomotion = LocomotionAdjustmentState::default();
     run.trajectory = TrajectoryState::default();
     let motion = &mut run.motion_matching;
-    motion.active = false;
+    motion.playing = None;
     motion.history = RootHistory::default();
     motion.root_follow = None;
     motion.leftover_mps = Vec2::default();
@@ -134,7 +134,7 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
             landing.time_sec += item.playback_delta_sec;
         }
         let looping = item.graph().filter(|graph| graph.state.looping);
-        if let Some(clip) = looping.and_then(|graph| graph.state_clip.clip.as_ref()) {
+        if let Some(clip) = looping.and_then(|graph| graph.state_clip.clip()) {
             item.run.state_local_time_sec =
                 precise_loop_time_sec(item.run.state_local_time_sec, clip.duration_sec);
         }
@@ -169,7 +169,7 @@ fn loop_of_current_time_sec(item: &WorkItem) -> Option<f32> {
         let standing = samples.iter().find(|sample| sample.is_standing());
         standing.map(|sample| &sample.clip)
     };
-    Some(clip?.clip.as_ref()?.duration_sec)
+    Some(clip?.clip()?.duration_sec)
 }
 
 fn advance_clocks(item: &mut WorkItem) {
@@ -201,8 +201,9 @@ fn switch_to_target_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     }
     let contact_sec = item
         .graph()
-        .filter(|graph| landed && graph.land_clip.clip.is_some())
-        .map(|graph| graph.landing_state.land_contact_sec);
+        .and_then(|graph| graph.landing.as_ref())
+        .filter(|landing| landed && landing.clip(None).is_loaded())
+        .map(|landing| landing.settings.contact_sec);
     item.run.landing = contact_sec.map(|time_sec| Landing {
         time_sec,
         end_sec: f32::INFINITY,
@@ -225,9 +226,9 @@ fn use_moving_state_clip(item: &mut WorkItem) {
     let Some(graph) = item.graph_mut() else {
         return;
     };
-    if let Some(clip) = graph.moving_state_clips.get(index) {
-        graph.state_clip = clip.clone();
-        if let Some(air_clip) = graph.moving_air_clips.get(index) {
+    if let Some(moving) = graph.moving_clips.get(index) {
+        graph.state_clip = moving.clip.clone();
+        if let Some(air_clip) = &moving.air_clip {
             graph.air_clip = air_clip.clone();
         }
     }
@@ -269,10 +270,10 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         solve_own_rig(item, scratch);
     }
     let run = &mut *item.run;
-    run.pose_output.uses_clip_contacts = run.turn_around.active;
+    run.pose_output.uses_clip_contacts = run.turn_around.is_turning();
     run.pose_output.pose_jump_count =
         run.motion_matching.jump_count + run.motion_matching.source_switch_count;
-    run.pose_output.plays_recorded_gait = run.motion_matching.active;
+    run.pose_output.plays_recorded_gait = run.motion_matching.playing.is_some();
 }
 
 fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Option<RootMotionSpan> {
@@ -285,7 +286,7 @@ fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Optio
         &mut item.mesh_run.local_poses,
         &mut scratch.sampling,
     );
-    let clip = played.clip.clip.as_ref()?;
+    let clip = played.clip.clip()?;
     sample_morph_weights(clip, time_sec, played.looping, &mut item.cache.clip_morphs);
     item.cache
         .last_active_clip_path
@@ -312,7 +313,7 @@ fn finish_action(item: &mut WorkItem) {
     }
     let duration_sec = graph.state_clip.duration_sec();
     let played_to_end = duration_sec > 1e-4 && run.state_local_time_sec >= duration_sec;
-    if !played_to_end && !graph.state_clip.load_failed {
+    if !played_to_end && !matches!(graph.state_clip, ClipRef::Failed) {
         return;
     }
     let next = graph.state.on_finish_state;
@@ -449,7 +450,7 @@ fn solve_own_rig(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     ik_enabled.clear();
     ik_enabled.resize(rig.ik_chains.len(), true);
     let mut follow = |played: &ClipRef, time_sec: f32, looping: bool| {
-        if let Some(clip) = played.clip.as_ref().filter(|_| !played.is_retargeted()) {
+        if let ClipRef::Own(clip) = played {
             sample_mmd_ik_enabled(
                 rig,
                 clip,
@@ -457,7 +458,7 @@ fn solve_own_rig(item: &mut WorkItem, scratch: &mut WorkerScratch) {
                 ik_enabled,
             );
         }
-        played.is_retargeted()
+        played.retarget_rig().is_some()
     };
     let is_retargeted = if let Some(played) = item.played_clip() {
         follow(&played.clip, item.run.current_time_sec, played.looping)
@@ -469,7 +470,7 @@ fn solve_own_rig(item: &mut WorkItem, scratch: &mut WorkerScratch) {
             let samples = graph.samples().iter().map(|sample| &sample.clip);
             samples
                 .chain(&graph.clips.motion)
-                .any(ClipRef::is_retargeted)
+                .any(|clip| clip.retarget_rig().is_some())
         }
     } else {
         false
@@ -531,6 +532,7 @@ fn swing_bones(item: &mut WorkItem) {
             entity_rotation: item.place.rotation,
             entity_scale: item.place.scale.y,
             wind_scale: scales.wind_scale,
+            headwind_strength: scales.headwind_strength,
             stiffness_scale: scales.stiffness_scale.max(0.0),
             gravity_scale: scales.gravity_scale,
             drag_scale: scales.drag_scale.max(0.0),

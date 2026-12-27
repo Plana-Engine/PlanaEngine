@@ -478,7 +478,7 @@ impl Character {
         let place = |place: Option<usize>| place.map_or(-1.0, |place| place as f32);
         let run = world.expect::<AnimatorRuntime>(self.entity);
         let motion = &run.motion_matching;
-        let turn = &run.turn_around;
+        let turn = run.turn_around.turn();
         out.numbers(
             &label("state"),
             &[
@@ -491,19 +491,19 @@ impl Character {
                 run.upper_body_time_sec,
                 run.blink_timer_sec,
                 flag(run.inertialization.active),
-                flag(turn.active),
-                turn.elapsed_sec,
-                turn.clip_index as f32,
-                turn.clip_start_sec,
+                flag(turn.is_some()),
+                turn.map_or(0.0, |turn| turn.elapsed_sec),
+                turn.map_or(0.0, |turn| turn.clip as f32),
+                turn.map_or(0.0, |turn| turn.clip_start_sec),
             ],
         );
         out.numbers(
             &label("motion_clip"),
             &[
-                flag(motion.active),
+                flag(motion.playing.is_some()),
                 flag(motion.plays_blend_space),
-                place(motion.clip),
-                motion.clip_time_sec,
+                place(motion.playing.map(|at| at.clip)),
+                motion.playing.map_or(0.0, |at| at.time_sec),
                 motion.jump_count as f32,
                 motion.source_switch_count as f32,
                 place(motion.current_frame),
@@ -512,14 +512,15 @@ impl Character {
         );
         out.numbers(&label("motion_cost"), &[motion.last_cost]);
         let root = &run.pending_root_motion;
+        let step = root.entity_step.unwrap_or_default();
         out.numbers(
             &label("root_motion"),
             &[
-                flag(root.active),
-                root.local_translation_delta.x,
-                root.local_translation_delta.y,
-                root.local_translation_delta.z,
-                root.yaw_delta_rad,
+                flag(root.entity_step.is_some()),
+                step.translation_m.x,
+                step.translation_m.y,
+                step.translation_m.z,
+                step.yaw_rad,
                 flag(root.clip_turn_yaw_delta_rad.is_some()),
                 root.clip_turn_yaw_delta_rad.unwrap_or(0.0),
             ],
