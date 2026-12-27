@@ -1,8 +1,7 @@
 use plana_core::math::Mat4;
 
 use crate::mmd_rig_solver::MmdSolveScratch;
-use crate::pose::JointTransform;
-use crate::retarget::ModelJoint;
+use crate::pose::{JointCapsule, JointTransform};
 
 /// Memory that one thread uses again for every character it poses. Nothing in it lasts from one to the next.
 #[derive(Default)]
@@ -20,10 +19,11 @@ pub struct WorkerScratch {
     pub sampling: SamplingScratch,
 }
 
-/// What sampling a clip of another skeleton needs.
+/// What sampling a clip of another skeleton needs. The target is in model space.
 #[derive(Default)]
 pub struct SamplingScratch {
     pub source_pose: Vec<JointTransform>,
     pub source_model: Vec<Mat4>,
-    pub target_model: Vec<ModelJoint>,
+    pub target_model: Vec<JointTransform>,
+    pub target_body: Vec<JointCapsule>,
 }

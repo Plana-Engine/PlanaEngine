@@ -8,8 +8,9 @@ use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Quat, Vec3, extract_rotation};
 use plana_core::reflect::NamedEnum;
 
-use crate::pose::{JointTransform, compute_model_matrices};
-use crate::sampling::{inverse_scale, leg_length_m, sample_clip, write_bind_pose};
+use crate::arm_clearance::ArmClearanceRig;
+use crate::pose::{JointTransform, compute_model_matrices, safe_inverse_scale};
+use crate::sampling::{leg_length_m, sample_clip, write_bind_pose};
 use crate::scratch::SamplingScratch;
 
 /// How one skeleton follows another: every mapped bone turns from its T-pose as far as the same bone of the source.
@@ -21,6 +22,7 @@ pub struct RetargetRig {
     target_hips_bind_m: Vec3,
     /// One for each joint of the target.
     joints: Vec<Option<MappedJoint>>,
+    arm_clearance: Option<ArmClearanceRig>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -29,14 +31,6 @@ struct MappedJoint {
     source: u32,
     source_t_pose_inverse: Quat,
     target_t_pose: Quat,
-}
-
-/// A joint of the retargeted pose in model space.
-#[derive(Clone, Copy, Debug)]
-pub struct ModelJoint {
-    pub position_m: Vec3,
-    pub rotation: Quat,
-    pub scale: Vec3,
 }
 
 struct BoundAvatar {
@@ -104,6 +98,7 @@ impl RetargetRig {
             source_hips_bind_m: source_bind.hips_m,
             target_hips_bind_m: target_bind.hips_m,
             joints,
+            arm_clearance: ArmClearanceRig::new(target_avatar),
         }
     }
 
@@ -120,6 +115,7 @@ impl RetargetRig {
             source_pose,
             source_model,
             target_model,
+            target_body,
         } = scratch;
         sample_clip(&self.source, clip, time_sec, looping, source_pose);
         compute_model_matrices(&self.source, source_pose, source_model);
@@ -127,10 +123,10 @@ impl RetargetRig {
         target_model.clear();
         for (index, joint) in target.joints.iter().enumerate() {
             let parent = joint.parent.map(|parent| target_model[parent as usize]);
-            let (parent_rotation, parent_scale) = parent
-                .map_or((Quat::IDENTITY, Vec3::splat(1.0)), |parent: ModelJoint| {
-                    (parent.rotation, parent.scale)
-                });
+            let (parent_rotation, parent_scale) = parent.map_or(
+                (Quat::IDENTITY, Vec3::splat(1.0)),
+                |parent: JointTransform| (parent.rotation, parent.scale),
+            );
             let local = &mut pose[index];
             let rotation = if let Some(mapped) = &self.joints[index] {
                 let shown = &source_model[mapped.source as usize];
@@ -143,7 +139,8 @@ impl RetargetRig {
                         (shown.0[3].xyz() - self.source_hips_bind_m) * self.leg_length_scale;
                     local.translation = if parent.is_some() {
                         joint.bind_translation
-                            + (parent_rotation.inverse() * moved_m) * inverse_scale(parent_scale)
+                            + (parent_rotation.inverse() * moved_m)
+                                * safe_inverse_scale(parent_scale)
                     } else {
                         self.target_hips_bind_m + moved_m
                     };
@@ -152,13 +149,16 @@ impl RetargetRig {
             } else {
                 (parent_rotation * local.rotation).normalize()
             };
-            target_model.push(ModelJoint {
-                position_m: parent.map_or(local.translation, |parent| {
-                    parent.position_m + parent_rotation * (parent_scale * local.translation)
+            target_model.push(JointTransform {
+                translation: parent.map_or(local.translation, |parent| {
+                    parent.translation + parent_rotation * (parent_scale * local.translation)
                 }),
                 rotation,
                 scale: parent_scale * local.scale,
             });
+        }
+        if let Some(arms) = &self.arm_clearance {
+            arms.keep_arms_out_of_body(target_model, target_body, pose);
         }
     }
 }

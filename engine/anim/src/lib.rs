@@ -1,5 +1,6 @@
 //! Turns clips into the pose of a character and corrects that pose for the ground it stands on.
 
+pub mod arm_clearance;
 pub mod clip_channels;
 pub mod clips;
 pub mod components;
@@ -18,3 +19,4 @@ pub mod scratch;
 pub mod spring_bone;
 pub mod spring_bone_rig;
 pub mod turn_around;
+pub mod two_bone_ik;

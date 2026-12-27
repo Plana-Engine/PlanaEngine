@@ -1,7 +1,7 @@
 //! The pose of a skeleton: where each joint stands against its parent, and in the space of the model.
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, slerp_shortest};
+use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, normalize_or_identity, slerp_shortest};
 
 /// A joint against its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,6 +101,41 @@ pub fn bind_model_rotation(skeleton: &Skeleton, joint: u32) -> Quat {
     rotation
 }
 
+/// 1 for a scale near zero.
+pub fn safe_inverse_scale(scale: Vec3) -> Vec3 {
+    let invert = |scale: f32| {
+        if scale.abs() > 1e-5 { 1.0 / scale } else { 1.0 }
+    };
+    Vec3::new(invert(scale.x), invert(scale.y), invert(scale.z))
+}
+
+/// How the parent of a joint stands in the model.
+pub fn parent_model_rotation(
+    skeleton: &Skeleton,
+    local_poses: &[JointTransform],
+    joint: u32,
+) -> Quat {
+    let mut rotation = Quat::IDENTITY;
+    let mut next = skeleton.joints[joint as usize].parent;
+    while let Some(parent) = next {
+        rotation = local_poses[parent as usize].rotation * rotation;
+        next = skeleton.joints[parent as usize].parent;
+    }
+    normalize_or_identity(rotation)
+}
+
+/// Turns a joint by a rotation of the space of the model.
+pub fn turn_joint(
+    skeleton: &Skeleton,
+    local_poses: &mut [JointTransform],
+    joint: u32,
+    model_turn: Quat,
+) {
+    let parent = parent_model_rotation(skeleton, local_poses, joint);
+    let rotation = &mut local_poses[joint as usize].rotation;
+    *rotation = normalize_or_identity(parent.inverse() * model_turn * parent * *rotation);
+}
+
 /// A pose that is changed joint by joint, with its model matrices kept up to date.
 pub struct PoseEdit<'a> {
     skeleton: &'a Skeleton,
@@ -167,6 +202,20 @@ impl<'a> PoseEdit<'a> {
     pub fn set_local_translation(&mut self, joint: u32, translation: Vec3) {
         self.local_poses[joint as usize].translation = translation;
         self.update_from(joint);
+    }
+
+    /// Turns a joint by a rotation of the space of the model.
+    pub fn turn(&mut self, joint: u32, model_turn: Quat) {
+        let turned = (model_turn * self.model_rotation(joint)).normalize();
+        self.set_local_rotation(joint, self.to_local_rotation(joint, turned));
+    }
+
+    /// Changes several joints and brings the model matrices up to date once, after it.
+    pub fn edit_local_poses(&mut self, edit: impl FnOnce(&Skeleton, &mut [JointTransform])) {
+        edit(self.skeleton, self.local_poses);
+        for joint in 0..self.skeleton.joints.len() as u32 {
+            self.update_model_matrix(joint);
+        }
     }
 
     /// Every joint below this one comes later in the list and has a parent at or after it.

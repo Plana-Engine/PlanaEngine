@@ -6,7 +6,7 @@ use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Quat, Vec3, mix, slerp_shortest};
 
 use crate::clip_channels::{ChannelKeys, CurveKeys, clip_time_sec, target_name};
-use crate::pose::JointTransform;
+use crate::pose::{JointTransform, safe_inverse_scale};
 use crate::runtime::MorphWeight;
 
 /// Writes over `pose`, whose memory is used again.
@@ -191,15 +191,7 @@ pub fn to_joint_delta(
     model_delta: Vec3,
 ) -> Vec3 {
     let (rotation, scale) = parent_space(skeleton, joint, pose);
-    (rotation.inverse() * model_delta) * inverse_scale(scale)
-}
-
-/// 1 on an axis without a scale.
-pub(crate) fn inverse_scale(scale: Vec3) -> Vec3 {
-    let inverse = |scale: f32| {
-        if scale.abs() > 1e-5 { 1.0 / scale } else { 1.0 }
-    };
-    Vec3::new(inverse(scale.x), inverse(scale.y), inverse(scale.z))
+    (rotation.inverse() * model_delta) * safe_inverse_scale(scale)
 }
 
 /// Thigh to knee to ankle.
