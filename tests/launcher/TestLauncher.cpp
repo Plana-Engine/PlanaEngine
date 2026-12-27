@@ -317,7 +317,7 @@ TEST_CASE("The launcher installs the newest release", "[launcher]") {
     CHECK(Engine.ReadEngineFile("content/b.json") == "b 1");
     CHECK_FALSE(fs::exists(Engine.Session.GetInstallation().GetDownloadFolder()));
 
-    const core::Json Page = launcher::ToPageJson(State);
+    const core::Json Page = launcher::ToPageJson(State, {});
     CHECK(Page["Phase"] == core::Json("Ready"));
     CHECK(Page["Products"].Size() == 1);
 }
@@ -391,7 +391,7 @@ TEST_CASE("A game comes when the user asks and goes when the user removes it", "
     CHECK(Engine.HasEngineFile("game.exe"));
     CHECK(Engine.HasEngineFile("games/ui.json"));
     CHECK_FALSE(Engine.HasEngineFile("games/toon.json"));
-    const core::Json Page = launcher::ToPageJson(Engine.Session.GetState());
+    const core::Json Page = launcher::ToPageJson(Engine.Session.GetState(), {});
     CHECK(Page["Products"][1]["IsRemovable"] == core::Json(true));
     CHECK(Page["Products"][2]["IsInstalled"] == core::Json(false));
     CHECK(Page["Products"][2]["DownloadBytes"] == core::Json(test::ValueOf(Engine.FindPackSize("toon"))));

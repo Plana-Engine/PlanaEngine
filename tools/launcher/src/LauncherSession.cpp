@@ -55,10 +55,28 @@ UpdateSize MeasureUpdate(const LauncherState& State, const std::string& NewProdu
     return Size;
 }
 
+const char* GetPageModeName(PageMode Mode) {
+    switch (Mode) {
+        case PageMode::Install:
+            return "install";
+        case PageMode::Launcher:
+            return "launcher";
+        case PageMode::Uninstall:
+            return "uninstall";
+    }
+    return "";
+}
+
 }  // namespace
 
-core::Json ToPageJson(const LauncherState& State) {
+core::Json ToPageJson(const LauncherState& State, const PageContext& Context) {
     core::Json Out = core::Json::MakeObject();
+    Out["Mode"] = GetPageModeName(Context.Mode);
+    Out["InstallFolder"] = Context.InstallFolder;
+    Out["FreeBytes"] = Context.FreeBytes;
+    Out["StartError"] = Context.StartError;
+    Out["IsGraphicsUnsupported"] = Context.IsGraphicsUnsupported;
+    Out["GraphicsAdapter"] = Context.GraphicsAdapter;
     Out["Phase"] = core::EnumName(State.Phase);
     Out["IsOffline"] = State.IsOffline;
     Out["IsEngineRunning"] = State.IsEngineRunning;

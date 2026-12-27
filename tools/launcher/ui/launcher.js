@@ -1,7 +1,6 @@
 "use strict";
 
-// Draws the state the launcher program sends (LauncherSession.cpp ToPageJson, Main.cpp Tick) and sends back what the
-// user clicks.
+// Draws the state the launcher program sends (LauncherSession.cpp ToPageJson) and sends back what the user clicks.
 
 const host = window.chrome.webview;
 const byId = (id) => document.getElementById(id);
@@ -221,6 +220,9 @@ function getMessage() {
 
 // What the big button says and does, or null while nothing can be pressed.
 function getMainButton() {
+  if (state.Phase === "Uninstalling") {
+    return null;
+  }
   if (state.Mode === "uninstall") {
     return state.Phase === "Uninstalled"
       ? { label: "닫기", run: () => send("close") }
