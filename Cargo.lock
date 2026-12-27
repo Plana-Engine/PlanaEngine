@@ -1349,6 +1349,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_landscape"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_physics",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_navigation"
 version = "0.1.0"
 dependencies = [
@@ -1408,7 +1417,6 @@ dependencies = [
 name = "plana_runtime"
 version = "0.1.0"
 dependencies = [
- "bytemuck",
  "log",
  "plana_ai",
  "plana_anim",
@@ -1416,11 +1424,28 @@ dependencies = [
  "plana_core",
  "plana_derive",
  "plana_gameplay",
+ "plana_landscape",
  "plana_navigation",
  "plana_physics",
  "plana_platform",
+ "plana_water",
  "plana_weather",
  "plana_world",
+ "tempfile",
+]
+
+[[package]]
+name = "plana_water"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_cooker",
+ "plana_core",
+ "plana_physics",
+ "plana_platform",
+ "plana_world",
+ "rayon",
  "tempfile",
 ]
 

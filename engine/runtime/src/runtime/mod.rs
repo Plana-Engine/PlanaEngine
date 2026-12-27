@@ -26,6 +26,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::multiplayer::Multiplayer;
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::SaveSlots;
+use plana_landscape::register_landscape;
 use plana_navigation::add_navigation;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::crash::set_crash_report_note;
@@ -34,6 +35,7 @@ use plana_platform::files::Files;
 use plana_platform::input_actions::InputBindingsParams;
 use plana_platform::input_prompts::InputPromptParams;
 use plana_platform::platform::Platform;
+use plana_water::add_water;
 use plana_world::audio_clock::AudioClock;
 use plana_world::debug_draw::DebugDrawParams;
 use plana_world::draw_pose::DrawnCamera;
@@ -342,6 +344,13 @@ fn make_world(
     plana_anim::add_systems(&mut systems);
     plana_weather::register_types(&mut world);
     plana_weather::add_systems(&mut systems);
+    register_landscape(&mut world);
+    add_water(
+        &mut world,
+        &mut systems,
+        shared_files.clone(),
+        assets.clone(),
+    );
     add_navigation(&mut world, &mut systems);
     add_ai(&mut world, &mut systems, shared_files);
     add_interpolation_systems(&mut systems);

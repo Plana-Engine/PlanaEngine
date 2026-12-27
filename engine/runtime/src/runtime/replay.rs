@@ -13,6 +13,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::math::Mat4;
 use plana_core::reflect::{FieldFilter, Reflect};
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::PlayerInputs;
@@ -317,7 +318,10 @@ impl Runtime {
                 .iter()
                 .for_each(|component| components.erase(component));
             hash.add(json.to_compact_text().as_bytes());
-            hash.add(bytemuck::cast_slice(poses.model_matrices(entity)));
+            let joints = poses.model_matrices(entity).iter();
+            for number in joints.flat_map(Mat4::to_cols_array) {
+                hash.add(&number.to_le_bytes());
+            }
         }
         let resources = self.world.game_resources_to_json(FieldFilter::All);
         if !resources.is_empty() {

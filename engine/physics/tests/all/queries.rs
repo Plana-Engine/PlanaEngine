@@ -215,6 +215,43 @@ fn queries_pass_through_an_entity_from_the_moment_it_is_despawned() {
 }
 
 #[test]
+fn every_query_passes_through_a_character_that_is_gone() {
+    let mut stage = Stage::new();
+    let front = stage.spawn_character([0.0; 3]);
+    let behind = stage.spawn([5.0, 0.0, 0.0], box_of([0.5, 0.5, 0.5]));
+    stage.step(1);
+    stage.world.despawn(front);
+    let physics = stage.physics();
+    let ray = Raycast {
+        origin: place([-5.0, 0.3, 0.0]),
+        direction: Vec3::RIGHT,
+        max_distance_m: 15.0,
+        ..Raycast::default()
+    };
+    let hits = physics.raycast_all(&ray);
+    assert_eq!(
+        hits.iter().map(|hit| hit.entity).collect::<Vec<_>>(),
+        [behind]
+    );
+    let sweep = ShapeSweep {
+        shape: ProbeShape::Sphere { radius_m: 0.1 },
+        rotation: Quat::IDENTITY,
+        start: ray.origin,
+        end: place([10.0, 0.3, 0.0]),
+        filter: PhysicsQueryFilter::default(),
+    };
+    assert_eq!(physics.sweep_closest(&sweep).unwrap().entity, behind);
+    assert_eq!(physics.sweep_all(&sweep).len(), 1);
+    let overlap = ShapeOverlap {
+        shape: ProbeShape::Sphere { radius_m: 1.0 },
+        rotation: Quat::IDENTITY,
+        center: place([0.0, 0.3, 0.0]),
+        filter: PhysicsQueryFilter::default(),
+    };
+    assert_eq!(physics.overlap(&overlap), []);
+}
+
+#[test]
 fn a_body_is_found_where_it_was_put_before_the_next_step() {
     let mut stage = Stage::new();
     let block = stage.spawn([0.0, 0.0, 0.0], box_of([1.0, 1.0, 1.0]));

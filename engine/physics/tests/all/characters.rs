@@ -9,6 +9,7 @@ use plana_physics::character::{
     CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
     CharacterMovementState,
 };
+use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::requests::{
     CharacterAnimationTurnRequest, CharacterJumpRequest, CharacterLaunchRequest,
     CharacterRootMotionRequest, TeleportRequest,
@@ -348,6 +349,38 @@ fn a_jump_asked_for_before_external_control_does_not_go_off_after_it() {
         walk.step(1);
         assert!(walk.run().velocity_mps.y < 0.5);
     }
+}
+
+#[test]
+fn a_buffered_jump_goes_off_after_every_body_was_made_again() {
+    let mut walk = Walk::new();
+    walk.step(45);
+    walk.input().crouch = true;
+    walk.step(3);
+    assert!(walk.run().using_crouch_shape);
+    walk.jump();
+    walk.step(1);
+    assert!(walk.run().jump_buffer_remaining_sec > 0.0);
+    assert!(walk.run().coyote_remaining_sec > 0.0);
+    assert!(walk.run().velocity_mps.y < 1.0);
+
+    let physics = walk.stage.world.service_mut::<PhysicsWorld>();
+    physics.unwrap().reset();
+    walk.input().crouch = false;
+    walk.step(1);
+    assert!(!walk.run().using_crouch_shape);
+    assert!(walk.run().velocity_mps.y > 2.0);
+    assert_eq!(walk.run().jump_buffer_remaining_sec, 0.0);
+}
+
+#[test]
+fn the_default_capsule_is_a_little_taller_than_the_standard_mannequin() {
+    // A test of the cooker holds the mannequin to this height.
+    const MANNEQUIN_M: f32 = 1.75;
+    let character = CharacterController::default();
+    let capsule_m = 2.0 * (character.capsule_radius_m + character.standing_cylinder_half_height_m);
+    let taller_m = capsule_m - MANNEQUIN_M;
+    assert!((0.02..=0.13).contains(&taller_m), "{taller_m}");
 }
 
 #[test]

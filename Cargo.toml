@@ -7,10 +7,12 @@ members = [
     "engine/core",
     "engine/core/derive",
     "engine/gameplay",
+    "engine/landscape",
     "engine/navigation",
     "engine/physics",
     "engine/platform",
     "engine/runtime",
+    "engine/water",
     "engine/weather",
     "engine/world",
     "tools/compare",
@@ -32,9 +34,11 @@ plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
 plana_gameplay = { path = "engine/gameplay" }
+plana_landscape = { path = "engine/landscape" }
 plana_navigation = { path = "engine/navigation" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_water = { path = "engine/water" }
 plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 

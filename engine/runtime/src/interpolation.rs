@@ -40,5 +40,6 @@ fn record_tick_start_places(time: Res<FixedTime>, mut places: RecordedPlaces) {
 pub fn add_interpolation_systems(systems: &mut Scheduler) {
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Input, record_tick_start_places)
+        .after("water.move_seas")
         .in_pause(WhilePaused::RunsInAnyPause);
 }

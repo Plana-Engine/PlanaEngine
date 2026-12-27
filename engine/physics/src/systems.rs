@@ -25,9 +25,11 @@ use crate::components::{
     RigidBodyRuntime, Sensor, SensorEnteredMessage, SensorExitedMessage, SensorRuntime,
 };
 use crate::convert::{position_of, quat_of, vec3_of};
+use crate::draw::debug_draw;
 use crate::layers::{DEFAULT_LAYER, Layers, PhysicsLayersParams};
 use crate::physics_world::PhysicsWorld;
 use crate::ragdoll::{Ragdoll, RagdollRuntime};
+use crate::ragdoll_step::RagdollBodies;
 use crate::requests::{
     BodyBuoyancyRequest, BodyImpulseRequest, CharacterAnimationTurnRequest, CharacterJumpRequest,
     CharacterLaunchRequest, CharacterRootMotionRequest, RagdollActivateRequest,
@@ -82,6 +84,9 @@ pub(crate) fn add(scheduler: &mut Scheduler) {
         .named("physics.sync_to_world")
         .after("physics.step")
         .in_pause(WhilePaused::RunsInAnyPause);
+    scheduler
+        .add(SystemStage::Extract, debug_draw)
+        .named("physics.debug_draw");
 }
 
 type ColliderParts = (
@@ -108,18 +113,20 @@ struct BodySource<'w> {
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
 struct CharacterSource<'w> {
-    controllers: Query<'w, &'static CharacterController>,
+    controllers: Query<'w, (EntityId, &'static CharacterController)>,
     held: Query<'w, &'static CharacterExternalControl>,
-    runtimes: Query<'w, (EntityId, &'static mut CharacterControllerRuntime)>,
-    ragdolls: Query<'w, &'static mut RagdollRuntime>,
+    runtimes: Query<'w, &'static mut CharacterControllerRuntime>,
+    ragdolls: Query<'w, (EntityId, &'static Ragdoll)>,
+    ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
 }
 
 fn sync_from_world<'w>(
     mut physics: SrvMut<PhysicsWorld>,
     time: Res<FixedTime>,
     source: BodySource<'w>,
-    characters: CharacterSource<'w>,
+    mut characters: CharacterSource<'w>,
     mut requests: PlaceRequests,
+    mut recovers: Taker<RagdollRecoverRequest>,
 ) {
     let BodySource {
         entities,
@@ -132,7 +139,20 @@ fn sync_from_world<'w>(
         bodies,
     } = source;
     physics.follow_layers(&layers);
+    let mut fallen = RagdollBodies {
+        transforms: &mut transforms,
+        ragdolls: &mut characters.ragdoll_runtimes,
+        characters: &mut characters.runtimes,
+    };
+    physics.simulation.announce_ragdolls(&mut fallen);
+    if time.delta_sec > 0.0 {
+        let asked = recovers.take().into_iter();
+        let asked = asked.filter_map(|recover| entities.resolve(&recover.target));
+        physics.recover_ragdolls(asked.collect(), entities, &mut fallen);
+    }
     let (simulation, layers, mut shapes) = physics.parts();
+    let ragdolls = &characters.ragdolls;
+    simulation.sync_ragdolls(entities, ragdolls, &mut fallen, time.delta_sec);
     sync_characters(simulation, layers, entities, &characters, &transforms);
 
     let stale: Vec<EntityId> = (simulation.bodies.keys().copied())
@@ -185,7 +205,7 @@ fn sync_from_world<'w>(
         steering: &steering,
         characters: &characters.controllers,
         held: &characters.held,
-        ragdolls: &characters.ragdolls,
+        ragdolls: &characters.ragdoll_runtimes,
         bodies: &bodies,
     };
     let teleports = requests.teleports.take();
@@ -204,9 +224,9 @@ fn sync_characters(
     transforms: &Query<&'static mut Transform>,
 ) {
     let wanted = |entity: EntityId| {
-        let controller = source.controllers.get(entity).filter(|it| it.enabled)?;
+        let (_, controller) = source.controllers.get(entity)?;
         let transform = transforms.get(entity)?;
-        entities.is_alive(entity).then_some((controller, transform))
+        (controller.enabled && entities.is_alive(entity)).then_some((controller, transform))
     };
     let stale: Vec<EntityId> = (simulation.characters.keys().copied())
         .filter(|entity| wanted(*entity).is_none())
@@ -214,8 +234,10 @@ fn sync_characters(
     for entity in stale {
         simulation.remove_character(entity);
     }
-    for (entity, runtime) in &source.runtimes {
-        let Some((controller, transform)) = wanted(entity) else {
+    for (entity, _) in &source.controllers {
+        let (Some((controller, transform)), Some(runtime)) =
+            (wanted(entity), source.runtimes.get(entity))
+        else {
             continue;
         };
         if let Some(character) = simulation.characters.get(&entity) {
@@ -274,11 +296,18 @@ fn read_wanted(
     }
 }
 
+#[derive(SystemParam)]
+#[system_param(key = PhysicsKey)]
+struct Pushes<'w> {
+    impulses: Taker<'w, BodyImpulseRequest>,
+    waters: Taker<'w, BodyBuoyancyRequest>,
+}
+
 fn step(
     mut physics: SrvMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,
-    mut impulses: Taker<BodyImpulseRequest>,
+    mut pushes: Pushes,
     mut contacts: MessageWriter<CollisionMessage>,
     characters: Characters,
     sensors: Sensors,
@@ -286,14 +315,21 @@ fn step(
     if time.delta_sec <= 0.0 {
         return;
     }
-    for impulse in impulses.take() {
+    for impulse in pushes.impulses.take() {
         if let Some(entity) = entities.resolve(&impulse.target) {
             physics.add_impulse(entity, impulse.impulse_ns);
+        }
+    }
+    let mut floated = Vec::new();
+    for water in pushes.waters.take() {
+        if let Some(entity) = entities.resolve(&water.target) {
+            floated.extend(physics.simulation.float(entity, &water, time.delta_sec));
         }
     }
     for contact in physics.advance(time.delta_sec, entities) {
         contacts.write(contact.clone());
     }
+    physics.simulation.end_floating(&floated);
     physics.step_characters(entities, characters, time.delta_sec);
     update_sensors(&physics, entities, sensors);
 }
@@ -317,15 +353,37 @@ pub(crate) fn warn_if_moved_by_others(
     }
 }
 
+#[derive(SystemParam)]
+#[system_param(key = PhysicsKey)]
+struct MovedParts<'w> {
+    transforms: Query<'w, &'static mut Transform>,
+    bodies: Query<'w, &'static mut RigidBodyRuntime>,
+    characters: Query<'w, &'static mut CharacterControllerRuntime>,
+    ragdolls: Query<'w, &'static Ragdoll>,
+    ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
+}
+
 fn sync_to_world(
     mut physics: SrvMut<PhysicsWorld>,
+    time: Res<FixedTime>,
     entities: &Entities,
     steering: Steering,
     held: Query<&CharacterExternalControl>,
-    characters: Query<&CharacterControllerRuntime>,
-    mut transforms: Query<&mut Transform>,
-    mut runtimes: Query<&mut RigidBodyRuntime>,
+    moved: MovedParts,
 ) {
+    let MovedParts {
+        mut transforms,
+        bodies: mut runtimes,
+        mut characters,
+        ragdolls,
+        mut ragdoll_runtimes,
+    } = moved;
+    let fallen = RagdollBodies {
+        transforms: &mut transforms,
+        ragdolls: &mut ragdoll_runtimes,
+        characters: &mut characters,
+    };
+    physics.follow_ragdolls(entities, &ragdolls, fallen, time.delta_sec);
     let PhysicsWorld {
         simulation,
         warned_moved_by_others,

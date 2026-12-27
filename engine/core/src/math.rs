@@ -456,12 +456,6 @@ pub fn mix<T: Add<Output = T> + Mul<f32, Output = T>>(from: T, to: T, alpha: f32
     from * (1.0 - alpha) + to * alpha
 }
 
-/// 0 below `low`, 1 above `high`, and a soft S between them.
-pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
-    let share = ((value - low) / (high - low)).clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
-}
-
 /// What is left of `value` after the nearest whole number of `divisor`, as in C.
 pub fn remainder(value: f32, divisor: f32) -> f32 {
     let (value, divisor) = (f64::from(value), f64::from(divisor));
@@ -494,6 +488,12 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     } else {
         b
     }
+}
+
+/// 0 up to `low`, 1 from `high` on, with a soft start and end.
+pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
+    let t = min(max((value - low) / (high - low), 0.0), 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 pub fn move_toward(value: f32, target: f32, step: f32) -> f32 {
