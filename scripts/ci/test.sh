@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# CI only: runs the tests, all of them or one part. The parts take about equally long, so that CI runs them side by
-# side; a new crate is in `rest`.
-#   test.sh [--coverage <lcov file>] [renderer|scenes|rest]
+# CI only: runs the tests, all of them or one part, so that CI can run the parts side by side. A new crate is in
+# `rest`.
+#   test.sh [--coverage <lcov file>] [renderer|looks|runtime|rest]
 # With --coverage it also writes how often each line runs, for scripts/ci/coverage.sh; the documentation tests are left
 # out then.
 #
@@ -10,7 +10,8 @@
 set -euo pipefail
 
 RENDERER=(plana_render)
-SCENES=(plana_editor plana_playtest plana_runtime showcase)
+LOOKS=(plana_playtest showcase)
+RUNTIME=(plana_runtime)
 
 report=
 if [ "${1:-}" = --coverage ]; then
@@ -19,18 +20,18 @@ if [ "${1:-}" = --coverage ]; then
 fi
 part="${1:-all}"
 
-packages=()
-# cargo-llvm-cov's own --exclude also leaves the crate out of the report.
-exclude="$([ -n "$report" ] && echo --exclude-from-test || echo --exclude)"
 case "$part" in
     all) packages=(--workspace) ;;
-    renderer) for name in "${RENDERER[@]}"; do packages+=(--package "$name"); done ;;
-    scenes) for name in "${SCENES[@]}"; do packages+=(--package "$name"); done ;;
+    renderer) packages=("${RENDERER[@]/#/--package=}") ;;
+    looks) packages=("${LOOKS[@]/#/--package=}") ;;
+    runtime) packages=("${RUNTIME[@]/#/--package=}") ;;
     rest)
-        packages=(--workspace)
-        for name in "${RENDERER[@]}" "${SCENES[@]}"; do packages+=("$exclude" "$name"); done
+        # cargo-llvm-cov's own --exclude also leaves the crate out of the report.
+        exclude="$([ -n "$report" ] && echo --exclude-from-test || echo --exclude)"
+        others=("${RENDERER[@]}" "${LOOKS[@]}" "${RUNTIME[@]}")
+        packages=(--workspace "${others[@]/#/$exclude=}")
         ;;
-    *) echo "usage: test.sh [--coverage <lcov file>] [renderer|scenes|rest]" >&2 && exit 2 ;;
+    *) echo "usage: test.sh [--coverage <lcov file>] [renderer|looks|runtime|rest]" >&2 && exit 2 ;;
 esac
 
 if [ -n "$report" ]; then

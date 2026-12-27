@@ -266,7 +266,7 @@ jobs:
       fail-fast: false
       matrix:
         # scripts/ci/test.sh says what is in each.
-        part: [renderer, scenes, rest]
+        part: [renderer, looks, runtime, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -302,6 +302,16 @@ jobs:
       - name: Test and count the lines that run
         if: env.COVERAGE == 'true'
         run: xvfb-run --auto-servernum scripts/ci/test.sh --coverage "scratch/coverage/$PART.lcov" "$PART"
+
+      - &upload-pictures
+        name: Upload what the tests drew
+        if: failure() && env.DRAWING == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-${{ runner.os }}-${{ matrix.part }}
+          path: target/tmp/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload the counts
         if: env.COVERAGE == 'true'
@@ -396,9 +406,14 @@ jobs:
       - *stop-queue-run
 
   windows:
-    name: Tests (Windows)
+    name: Tests (Windows, ${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.tests == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mesa keeps no compiled shaders on Windows, so the parts that draw take an hour each.
+        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["renderer", "looks", "runtime", "rest"]' || '["all"]') }}
     runs-on: windows-2025
     timeout-minutes: 120
     permissions:
@@ -422,10 +437,13 @@ jobs:
 
       - name: Test
         shell: bash
-        run: scripts/ci/test.sh
+        run: scripts/ci/test.sh ${{ matrix.part }}
+
+      - *upload-pictures
 
       # The Lint job runs them all; those of PowerShell scripts skip themselves there.
       - name: Tests of the scripts
+        if: matrix.part == 'all' || matrix.part == 'rest'
         shell: bash
         run: |
           python -m pip install numpy pillow
