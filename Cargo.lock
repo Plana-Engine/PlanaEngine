@@ -1947,6 +1947,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "log",
+ "plana_asset",
  "plana_core",
  "plana_gameplay",
  "plana_platform",

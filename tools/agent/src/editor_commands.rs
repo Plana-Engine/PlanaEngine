@@ -1,13 +1,17 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::logging::History;
 use plana_core::names::describe_unknown_name;
+use plana_core::uuid::Uuid;
 use plana_core::{bail, json_object};
-use plana_runtime::runtime::{FrameEnd, Runtime};
+use plana_runtime::runtime::{FrameEnd, Runtime, SavedScene};
+use plana_world::scene::edits::SceneEditSet;
 use plana_world::world::World;
 
 use crate::claim::EngineClaim;
@@ -15,6 +19,9 @@ use crate::command::EditorCommand;
 use crate::commands::list_commands;
 use crate::edit_source::EditSource;
 use crate::engine_handle::{EngineHandle, Job};
+use crate::undo::{UndoResult, UndoStack};
+use crate::unsaved::{KeptEdits, UnsavedWork, WorkLostBy};
+use crate::world_editor::WorldEditor;
 
 /// A build and restart that an agent asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +41,10 @@ pub struct EditorCommands {
     /// Of the command that runs now.
     running_source: Option<EditSource>,
     stop_asked: bool,
+    undo: UndoStack,
+    kept_edits: KeptEdits,
+    is_person_present: bool,
+    written_by_person: BTreeSet<PathBuf>,
     commands_run: u64,
     commands_failed: u64,
     quit_requested: bool,
@@ -54,6 +65,10 @@ impl EditorCommands {
             listed: None,
             running_source: None,
             stop_asked: false,
+            undo: UndoStack::default(),
+            kept_edits: KeptEdits::default(),
+            is_person_present: false,
+            written_by_person: BTreeSet::new(),
             commands_run: 0,
             commands_failed: 0,
             quit_requested: false,
@@ -107,13 +122,148 @@ impl EditorCommands {
         if outer.is_none() {
             self.stop_asked = false;
         }
+        let has_own_group = !self.undo.has_open_group(source);
+        if has_own_group {
+            self.undo.begin_group(source, Vec::new());
+        }
+        let writes_before = self.runtime.files().write_count();
         let result = (command.run)(self, params);
+        if !source.is_agent() {
+            let written = self.runtime.files().list_files_written_since(writes_before);
+            self.written_by_person.extend(written);
+        }
+        if has_own_group {
+            self.end_undo_group(source);
+        }
         self.running_source = outer;
         self.commands_run += 1;
         if result.is_err() {
             self.commands_failed += 1;
         }
         result
+    }
+
+    /// Who runs the command that runs now.
+    pub(crate) fn source(&self) -> &EditSource {
+        self.running_source
+            .as_ref()
+            .expect("only the function of a command asks who runs it")
+    }
+
+    pub(crate) fn world_editor(&mut self) -> WorldEditor<'_> {
+        let source = self
+            .running_source
+            .as_ref()
+            .expect("only the function of a command edits the world");
+        WorldEditor::new(&mut self.runtime, &mut self.undo, source)
+    }
+
+    pub fn undo_stack(&self) -> &UndoStack {
+        &self.undo
+    }
+    /// Every edit of the source is one step until `end_undo_group`. No one else may change what is in `held`: entities
+    /// by UUID, tunings by name, materials and particle effects by path.
+    pub fn begin_undo_group(&mut self, source: &EditSource, held: Vec<String>) -> u64 {
+        self.undo.begin_group(source, held)
+    }
+    pub fn end_undo_group(&mut self, source: &EditSource) {
+        if let Some(step) = self.undo.find_open_step(source) {
+            step.forget_unchanged(&mut self.runtime);
+        }
+        self.undo.end_group(source);
+    }
+    pub(crate) fn undo_newest(&mut self) -> UndoResult {
+        self.undo.undo(&mut self.runtime)
+    }
+    pub(crate) fn redo_newest(&mut self) -> UndoResult {
+        self.undo.redo(&mut self.runtime)
+    }
+    /// Takes back one step however old, as a new edit of the source.
+    pub fn revert_step(&mut self, place: usize, source: &EditSource) -> UndoResult {
+        self.undo.revert(place, &mut self.runtime, source)
+    }
+
+    /// Saves the edits of these entities, or all without any. What the save writes into prefab files goes into the
+    /// open step of the source, so that undoing its edits puts the files back too.
+    pub(crate) fn save_scene(&mut self, path: &str, entities: &[Uuid]) -> Result<SavedScene> {
+        let Self {
+            runtime,
+            undo,
+            running_source,
+            ..
+        } = self;
+        let mut step = running_source
+            .as_ref()
+            .and_then(|source| undo.find_open_step(source));
+        let mut prefabs = Vec::new();
+        if let Some(step) = &mut step {
+            let mut edits = runtime.scene_edits().clone();
+            if !entities.is_empty() {
+                let picked = entities
+                    .iter()
+                    .filter_map(|&uuid| Some((uuid, edits.find(uuid)?)));
+                let mut only = SceneEditSet::default();
+                picked.for_each(|(uuid, picked)| only.set(uuid, picked.clone()));
+                edits = only;
+            }
+            prefabs = runtime.prefab_files_of_save(edits);
+            for prefab in &prefabs {
+                step.record_prefab_file_write(runtime.files(), prefab.as_str());
+            }
+        }
+        let saved = if entities.is_empty() {
+            runtime.save_scene(path)
+        } else {
+            runtime.save_entities(path, entities)
+        };
+        if let Some(step) = step {
+            for prefab in &prefabs {
+                step.note_prefab_file_written(runtime.files(), prefab.as_str());
+            }
+        }
+        saved
+    }
+
+    /// While a person works in the Editor, no agent takes unsaved work away.
+    pub fn set_person_present(&mut self, present: bool) {
+        self.is_person_present = present;
+    }
+    /// Refuses a command of an agent that would lose unsaved work of the person.
+    pub(crate) fn check_no_work_lost(&self, by: WorkLostBy) -> Result<()> {
+        if !self.is_person_present || !self.source().is_agent() {
+            return Ok(());
+        }
+        let work = UnsavedWork::find(&self.runtime, by);
+        if work.is_empty() {
+            return Ok(());
+        }
+        let message = format!(
+            "nothing changed, because this would lose unsaved work of the person or of you: {}. Take back what you \
+             changed yourself (edit_undo, scene_discard); ask the person to save the rest or to do this step \
+             themselves",
+            work.describe()
+        );
+        Err(Error::new(ErrorCode::Refused, message))
+    }
+    /// The files on disk that the person's commands wrote since the last call.
+    pub fn take_files_written_by_person(&mut self) -> BTreeSet<PathBuf> {
+        std::mem::take(&mut self.written_by_person)
+    }
+
+    pub fn kept_edits(&mut self) -> &mut KeptEdits {
+        &mut self.kept_edits
+    }
+    /// The Editor calls it every frame.
+    pub fn keep_unsaved_edits(&mut self, now: Instant) {
+        self.kept_edits
+            .update(&self.runtime, self.commands_run, now);
+    }
+    /// The run ends without asking the person about their edits, so the next Editor offers them.
+    pub fn leave_unsaved_edits_for_next_run(&mut self) {
+        self.kept_edits.leave_for_next_run(&self.runtime);
+    }
+    pub(crate) fn restore_kept_edits(&mut self) -> Result<Json> {
+        self.kept_edits.restore_leftover(&mut self.runtime)
     }
 
     /// Answers the agents that wait and runs one frame; `Quit` also when a running command is to end.

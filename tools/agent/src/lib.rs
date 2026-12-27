@@ -8,10 +8,14 @@ mod commands;
 pub mod edit_source;
 pub mod editor_commands;
 mod engine_handle;
+mod entity_links;
 pub mod json_rpc;
 pub mod mcp;
 mod network;
 pub mod server;
+pub mod undo;
+pub mod unsaved;
+pub mod world_editor;
 
 pub use claim::{EngineClaim, HeldEngine};
 pub use edit_source::EditSource;

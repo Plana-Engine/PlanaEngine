@@ -7,6 +7,7 @@ use plana_core::reflect::Reflect;
 use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::editor_commands::RebuildRestart;
+use crate::unsaved::WorkLostBy;
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
@@ -36,6 +37,7 @@ pub fn commands() -> Vec<EditorCommand> {
 struct Quit {}
 
 fn quit(commands: &mut EditorCommands, _: Quit) -> Result<Json> {
+    commands.check_no_work_lost(WorkLostBy::Quitting)?;
     commands.request_quit();
     info!("Received engine_quit request");
     Ok(json_object! { "Quitting": true })

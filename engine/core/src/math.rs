@@ -52,6 +52,7 @@ macro_rules! vector {
         impl Sub for $name { type Output = Self; fn sub(self, o: Self) -> Self { Self { $($field: self.$field - o.$field),* } } }
         impl Mul for $name { type Output = Self; fn mul(self, o: Self) -> Self { Self { $($field: self.$field * o.$field),* } } }
         impl Mul<$scalar> for $name { type Output = Self; fn mul(self, s: $scalar) -> Self { Self { $($field: self.$field * s),* } } }
+        impl Div for $name { type Output = Self; fn div(self, o: Self) -> Self { Self { $($field: self.$field / o.$field),* } } }
         impl Div<$scalar> for $name { type Output = Self; fn div(self, s: $scalar) -> Self { Self { $($field: self.$field / s),* } } }
         impl Neg for $name { type Output = Self; fn neg(self) -> Self { Self { $($field: -self.$field),* } } }
         impl AddAssign for $name { fn add_assign(&mut self, o: Self) { *self = *self + o; } }
@@ -252,6 +253,15 @@ impl Mul<Vec3> for Quat {
         let uv = q.cross(v);
         let uuv = q.cross(uv);
         v + ((uv * self.w) + uuv) * 2.0
+    }
+}
+impl Mul<DVec3> for Quat {
+    type Output = DVec3;
+    fn mul(self, v: DVec3) -> DVec3 {
+        let q = Vec3::new(self.x, self.y, self.z).as_dvec3();
+        let uv = q.cross(v);
+        let uuv = q.cross(uv);
+        v + ((uv * f64::from(self.w)) + uuv) * 2.0
     }
 }
 impl Mul<f32> for Quat {

@@ -5,6 +5,7 @@ use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect, read_whole};
 
 use crate::EditorCommands;
+use crate::world_editor::WorldEditor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandKind {
@@ -54,6 +55,34 @@ impl EditorCommand {
         )
     }
 
+    /// Changes the scene.
+    pub(crate) fn edit<P: Reflect>(
+        name: &'static str,
+        description: &str,
+        run: fn(&mut WorldEditor, P) -> Result<Json>,
+    ) -> Self {
+        Self::new(
+            CommandKind::Edit,
+            name,
+            description,
+            move |commands, params| run(&mut commands.world_editor(), params),
+        )
+    }
+
+    /// Changes what is not part of the scene, such as a tuning or a material, and can be undone as well.
+    pub(crate) fn live_edit<P: Reflect>(
+        name: &'static str,
+        description: &str,
+        run: fn(&mut WorldEditor, P) -> Result<Json>,
+    ) -> Self {
+        Self::new(
+            CommandKind::Control,
+            name,
+            description,
+            move |commands, params| run(&mut commands.world_editor(), params),
+        )
+    }
+
     pub(crate) fn control<P: Reflect>(
         name: &'static str,
         description: &str,
@@ -78,12 +107,6 @@ impl EditorCommand {
                 run(commands, read_whole(params, FieldFilter::All)?)
             }),
         }
-    }
-
-    #[must_use]
-    pub(crate) fn for_editor_only(mut self) -> Self {
-        self.for_editor_only = true;
-        self
     }
 
     /// Describes a parameter by what the world of this game holds, such as the names of its component types.

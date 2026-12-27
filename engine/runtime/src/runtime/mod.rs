@@ -1,6 +1,7 @@
 mod changed_files;
 mod frame;
 mod input;
+mod inspect;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
