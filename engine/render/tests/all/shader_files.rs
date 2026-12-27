@@ -131,7 +131,26 @@ fn cooked_shaders_draw_the_same_without_a_compiler() {
     let code = paint("float4(0.2, 0.3, 0.8, 1.0)");
     game.write(&code);
     let cooked = game.folder.path().join("cooked");
-    let count = cook_shaders(&compiler, &[(game.path.to_owned(), code)], &cooked).unwrap();
+    // Names that would be one file if a path were only shortened.
+    let others = [
+        "engine://shaders/water.slang",
+        "game://shaders/water.slang",
+        "game://shaders/물.slang",
+        "game://shaders/불.slang",
+        "game://shaders/a/b.slang",
+        "game://shaders/a_b.slang",
+    ];
+    let others = others.iter().enumerate();
+    let mut shaders: Vec<_> = others
+        .map(|(green, path)| {
+            (
+                (*path).to_owned(),
+                paint(&format!("float4(0.0, 0.{green}, 0.0, 1.0)")),
+            )
+        })
+        .collect();
+    shaders.push((game.path.to_owned(), code));
+    let count = cook_shaders(&compiler, &shaders, &cooked).unwrap();
     let files = std::fs::read_dir(&cooked).unwrap().count();
     assert_eq!(files, count * 2, "code and report of each");
 

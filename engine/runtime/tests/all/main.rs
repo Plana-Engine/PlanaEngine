@@ -27,4 +27,5 @@ mod sequence_preview;
 mod sequences;
 mod sounds;
 mod ui;
+mod ui_pictures;
 mod ui_videos;
