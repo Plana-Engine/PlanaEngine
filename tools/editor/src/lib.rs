@@ -9,6 +9,7 @@ pub mod context;
 pub mod dialogs;
 mod double_click;
 pub mod editor;
+mod effects;
 mod entity_edits;
 mod entity_links;
 mod entity_notes;

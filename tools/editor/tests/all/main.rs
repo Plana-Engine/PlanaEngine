@@ -5,6 +5,7 @@ mod changes;
 mod content_browser;
 mod copy_paste;
 mod details;
+mod effects;
 mod environment_mixer;
 mod file_windows;
 mod game_view;

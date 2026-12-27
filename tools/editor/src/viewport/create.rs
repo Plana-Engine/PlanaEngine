@@ -15,7 +15,7 @@ use plana_world::world_systems::choose_active_camera;
 
 use super::moving::{position_to_json, round_for_saving, vector_to_json};
 use crate::context::EditorContext;
-use crate::menus::MenuRow;
+use crate::menus::{MenuRow, make_new_effect_row};
 use crate::names::entity_label;
 use crate::viewport_view::WorldRay;
 
@@ -212,7 +212,7 @@ pub(crate) fn list_create_rows(cx: &EditorContext) -> Vec<MenuRow> {
         row.item.group_start = kind.starts_group;
         row
     });
-    rows.collect()
+    rows.chain([make_new_effect_row()]).collect()
 }
 
 /// Where a ray that hits nothing meets the ground, else a little ahead.

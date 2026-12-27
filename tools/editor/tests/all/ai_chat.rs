@@ -649,6 +649,18 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
     assert!(!told.contains("scene="), "{told}");
     // Tests that run beside this one write errors of their own.
     assert!(!told.contains(&told_after), "{told}");
+
+    const CAMPFIRE: &str = "engine://particles/campfire.particle.json";
+    chat.0.run("scene_load", json_object! { "Path": CAMPFIRE });
+    chat.0.step(2);
+    chat.0.click_at(chat.0.outliner_row(0), &[]);
+    chat.say_and_wait("in the effect");
+    let told = chat.received().pop().unwrap();
+    assert!(
+        told.contains(&format!("open particle effect={CAMPFIRE} (")),
+        "{told}"
+    );
+    assert!(told.contains("); selected emitter=flames_main; "), "{told}");
 }
 
 #[test]

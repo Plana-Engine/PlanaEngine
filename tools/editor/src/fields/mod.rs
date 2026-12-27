@@ -17,8 +17,8 @@ pub use open_value::{OpenValue, ValueEdit};
 
 pub(crate) use rows::is_shown;
 pub use rows::{FieldButton, FieldRow, FieldRows, Level, RowSource, Section, Sections, ShownRows};
-pub(crate) use value::read_at;
 pub use value::{FieldOwner, FieldValue, ValueNotice, ValueShape};
+pub(crate) use value::{RESTING_FRACTION, read_at};
 
 /// A file for `EditorFieldItem::template`.
 pub(crate) fn row_file(name: &str) -> String {

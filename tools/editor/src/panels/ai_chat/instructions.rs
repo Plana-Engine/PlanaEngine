@@ -39,9 +39,12 @@ fn describe_document(cx: &EditorContext) -> String {
             uuid(root)
         )
     } else if runtime.find_open_effect().is_some() {
+        let selected = cx.selected_emitter();
+        let selected = selected.map(|name| format!("; selected emitter={name}"));
         format!(
             "open particle effect={path} (particle_inspect reads it, particle_patch changes it live, render_record \
-             shows it over time, scene_save writes it)"
+             shows it over time, scene_save writes it){}",
+            selected.unwrap_or_default()
         )
     } else {
         format!("scene={path}")

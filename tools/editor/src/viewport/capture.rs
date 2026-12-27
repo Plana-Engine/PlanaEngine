@@ -60,6 +60,17 @@ impl EditorContext<'_> {
             plays_simulation: false,
             ..defaults
         };
+        self.start_recording(options);
+    }
+    /// The effect that is open by itself, from its start.
+    pub(crate) fn record_effect(&mut self, length_sec: u32) {
+        let defaults = RecordingOptions::default();
+        self.start_recording(RecordingOptions {
+            frame_count: length_sec * defaults.frames_per_sec,
+            ..defaults
+        });
+    }
+    fn start_recording(&mut self, options: RecordingOptions) {
         // Every recording has a name of its own, so that an earlier one stays to compare with.
         let has_video = find_executable_on_path("ffmpeg").is_some();
         let path = format!(

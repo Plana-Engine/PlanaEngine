@@ -9,7 +9,7 @@ use plana_world::prefab::authoring::find_instance_of;
 
 use crate::content_kind::describe_file_name;
 use crate::context::{EditorContext, Window};
-use crate::dialogs::{MakePrefab, MakePrefabVariant, Picker, Rename, SavePath};
+use crate::dialogs::{MakePrefab, MakePrefabVariant, Picker, Rename, RenameEmitter, SavePath};
 use crate::gizmo::GizmoMode;
 use crate::menus::{list_command_choices, run_menu_row};
 use crate::panels::{FIELD_ACTIONS, Panels};
@@ -141,10 +141,19 @@ pub(crate) fn acts_on_scene(command: ShortcutCommand) -> bool {
 /// Whether its menu row and its button can be pressed.
 pub(crate) fn can_run_command(cx: &EditorContext, command: ShortcutCommand) -> bool {
     let undo = cx.commands.undo_stack();
+    let is_effect_open = cx.effect.is_some();
     match command {
         ShortcutCommand::Undo => !undo.steps().is_empty(),
         ShortcutCommand::Redo => !undo.undone().is_empty(),
         ShortcutCommand::StopPlay => can_stop(cx.runtime()),
+        ShortcutCommand::SelectAll | ShortcutCommand::PasteCopied => !is_effect_open,
+        ShortcutCommand::RenameSelected
+        | ShortcutCommand::DuplicateSelected
+        | ShortcutCommand::DeleteSelected
+            if is_effect_open =>
+        {
+            cx.selected_emitter().is_some()
+        }
         _ => !needs_selected(command) || cx.has_selected(),
     }
 }
@@ -212,6 +221,7 @@ pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: 
             }
         }
         Command::PasteCopied => cx.paste_copied(),
+        Command::SelectAll if cx.effect.is_some() => {}
         Command::SelectAll => panels.outliner.select_all(cx),
         Command::ToggleHidden => {
             if let Some(entity) = cx.require_selected() {
@@ -274,6 +284,10 @@ impl EditorContext<'_> {
     }
 
     pub(crate) fn rename_selected(&mut self) {
+        if let Some(name) = self.selected_emitter().map(str::to_owned) {
+            self.open_dialog(RenameEmitter { name });
+            return;
+        }
         if let Some(target) = self.require_selected_uuid() {
             self.open_dialog(Rename { target });
         }

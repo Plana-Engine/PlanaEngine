@@ -123,7 +123,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `asset`, `particles`, `render`, `audio`, `world`, `gameplay`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
 | `plana::launcher_lib` | Installer and launcher: installs, updates and deletes released engines | `rhi` |
-| `plana::editor` | The Editor: panels, dialogs, menus and shortcuts | `core`, `platform`, `asset`, `render`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
+| `plana::editor` | The Editor: panels, dialogs, menus and shortcuts | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
 | `plana::cli_lib` | `plana`, the program that opens every game while it is made | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `agent`, `editor` |
 
 게임(`games/*`)은 공유 라이브러리이고, 게임이 쓸 수 있는 모듈은 `engine/engine_library`가 다시 내보내는 것뿐입니다.

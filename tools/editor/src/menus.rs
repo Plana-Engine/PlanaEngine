@@ -7,7 +7,7 @@ use plana_ui::resources::UiRequestedAction;
 use crate::commands::{can_run_command, run_command};
 use crate::content_kind::{describe_file_name, find_content_kind};
 use crate::context::{EditorContext, EditorTask};
-use crate::dialogs::{DialogChoice, LoadScene, SavePath, pick_files_to_import};
+use crate::dialogs::{DialogChoice, LoadScene, NewParticleEffect, SavePath, pick_files_to_import};
 use crate::panels::Details;
 use crate::panels::Panels;
 use crate::shell_view::{EditorMenuItem, EditorShell};
@@ -194,7 +194,7 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
         MenuRow::new("editor.item.add_component", |cx, _| {
             Details::ask_for_component(cx);
         })
-        .disabled(!has_selected)
+        .disabled(!has_selected && cx.effect.is_none())
         .starts_group(),
         MenuRow::new("editor.item.make_prefab", |cx, _| {
             cx.make_prefab_of_selected();
@@ -204,6 +204,13 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
             .disabled(cx.find_unpackable().is_none()),
     ]);
     rows
+}
+
+pub(crate) fn make_new_effect_row() -> MenuRow {
+    let row = MenuRow::new("editor.item.new_effect", |cx, _| {
+        cx.open_dialog(NewParticleEffect);
+    });
+    row.starts_group()
 }
 
 /// Of the file picked in the Content Browser.
@@ -226,6 +233,7 @@ fn list_content_rows(cx: &EditorContext) -> Vec<MenuRow> {
             cx.say_with("editor.status.path_copied", [("path", picked.into())]);
         })
         .disabled(kind.is_none()),
+        make_new_effect_row(),
     ]
 }
 
@@ -244,8 +252,8 @@ fn list_edit_rows(cx: &EditorContext) -> Vec<MenuRow> {
         .disabled(cx.find_variant_base().is_none()),
         MenuRow::of_command(cx, "editor.item.select_all", ShortcutCommand::SelectAll)
             .starts_group(),
-        MenuRow::new("editor.item.deselect", |cx, _| cx.selection.clear())
-            .disabled(!cx.has_selected()),
+        MenuRow::new("editor.item.deselect", |cx, _| cx.select_none())
+            .disabled(!cx.has_selected() && cx.selected_emitter().is_none()),
         MenuRow::of_command(
             cx,
             "editor.item.preferences",

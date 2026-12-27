@@ -80,7 +80,7 @@ impl OpenValue {
         let key_count = self.keys.len();
         self.keys = match field.shape {
             ValueShape::LifeKeys => read_life_keys(&field.current),
-            ValueShape::Plain => Vec::new(),
+            _ => Vec::new(),
         };
         self.field = field;
         if self.keys.len() != key_count {

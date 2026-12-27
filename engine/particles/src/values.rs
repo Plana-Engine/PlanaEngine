@@ -6,6 +6,8 @@ use plana_core::math::Vec4;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
 use plana_core::{bail, json_object};
 
+/// The key of a `Range` in a file.
+pub const RANDOM: &str = "Random";
 pub const CURVE_MAX_KEYS: usize = 8;
 
 /// A number, or a linear RGBA color.
@@ -142,6 +144,7 @@ fn schema_of<T: FieldValue>(key: &str, list: Json) -> Json {
 
 impl<T: ParticleValue> FieldValue for Range<T> {
     const KIND: FieldKind = FieldKind::Object;
+    const ELEMENT_KIND: FieldKind = T::KIND;
     fn to_json(&self, filter: FieldFilter) -> Json {
         if self.min == self.max {
             return self.min.to_json(filter);
@@ -171,6 +174,7 @@ impl<T: ParticleValue> FieldValue for Range<T> {
 
 impl<T: ParticleValue> FieldValue for OverLife<T> {
     const KIND: FieldKind = FieldKind::Object;
+    const ELEMENT_KIND: FieldKind = T::KIND;
     fn to_json(&self, filter: FieldFilter) -> Json {
         if self.keys.len() < 2 {
             return self.evaluate(0.0).to_json(filter);
