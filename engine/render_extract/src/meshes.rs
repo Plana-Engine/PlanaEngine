@@ -18,9 +18,9 @@ use plana_world::entity::EntityId;
 use plana_world::query::{Query, Without};
 
 use crate::frame::{AssetAccess, Frame, MeshDetail, Problems, each_visible, placement_of};
-use crate::landscape::{DrawnLandscape, Landscape};
 use crate::lights::LightSources;
 use crate::motion_history::MotionHistory;
+use crate::terrain::{DrawnTerrains, Terrains};
 
 type RigidMesh = (
     EntityId,
@@ -78,10 +78,10 @@ impl RigidMeshes<'_> {
         &self,
         frame: &Frame,
         lights: &LightSources,
-        landscape: (&Landscape, &mut DrawnLandscape),
+        terrains: (&Terrains, &mut DrawnTerrains),
         make: &mut ObjectMaker,
     ) {
-        let (landscape, drawn_landscape) = landscape;
+        let (terrains, drawn_terrains) = terrains;
         let mut cooked = Vec::new();
         for (entity, place, visibility, mesh, material) in &self.meshes {
             let Some(path) = mesh.mesh_asset_path.as_ref().filter(|_| visibility.visible) else {
@@ -96,7 +96,7 @@ impl RigidMeshes<'_> {
                 ..SceneObject::new(id, shape, placement_of(&drawn_place))
             };
             apply_material(material, &mut object);
-            if let Some(copies) = landscape.copies_of(entity, place, drawn_landscape) {
+            if let Some(copies) = terrains.copies_of(entity, place, drawn_terrains) {
                 object.copies = Some(make.scene.mesh_copies.len() as u32);
                 make.scene.mesh_copies.push(copies);
             }
