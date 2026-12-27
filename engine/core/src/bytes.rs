@@ -1,4 +1,6 @@
-//! Reads plain values out of file bytes, which may be cut short.
+//! Plain values out of file bytes, which may be cut short, and bytes as text.
+
+use std::fmt::Write;
 
 use bytemuck::AnyBitPattern;
 
@@ -13,4 +15,12 @@ pub fn read_pods<T: AnyBitPattern>(bytes: &[u8], offset: usize, count: usize) ->
     let end = count.checked_mul(size_of::<T>())?.checked_add(offset)?;
     let elements = bytes.get(offset..end)?.chunks_exact(size_of::<T>());
     Some(elements.map(bytemuck::pod_read_unaligned).collect())
+}
+
+/// Two lowercase digits for each byte.
+pub fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        _ = write!(text, "{byte:02x}");
+        text
+    })
 }

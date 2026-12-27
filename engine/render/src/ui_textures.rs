@@ -4,10 +4,10 @@ use plana_asset::format::PixelFormat;
 use plana_asset::texture::Texture;
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::hash::FastMap;
 use plana_core::ui_draw::NO_TEXTURE;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline};
+use rustc_hash::FxHashMap;
 
 use crate::textures::{create_texture, write_mip};
 
@@ -32,8 +32,8 @@ pub struct UiTextureSet {
 
 /// By the numbers that a `UiDrawList` names them with.
 pub struct UiTextures {
-    textures: FastMap<u32, UiTexture>,
-    groups: FastMap<UiTextureSet, wgpu::BindGroup>,
+    textures: FxHashMap<u32, UiTexture>,
+    groups: FxHashMap<UiTextureSet, wgpu::BindGroup>,
 }
 
 /// The finished picture of the scene, which the tools show in their window. Other textures have larger numbers.
@@ -49,8 +49,8 @@ impl UiTextures {
             &[&[255; 4]],
         );
         let mut textures = Self {
-            textures: FastMap::default(),
-            groups: FastMap::default(),
+            textures: FxHashMap::default(),
+            groups: FxHashMap::default(),
         };
         textures.set(NO_TEXTURE, &white);
         textures

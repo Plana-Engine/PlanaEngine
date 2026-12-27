@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 
 use plana_agent::EditorCommands;
 use plana_agent::picture_file::read_png;
+use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::History;
-use plana_core::uuid::hash_string64;
 use plana_editor::dialogs::{EditorDialog, LoadScene};
 use plana_editor::panels::EditorContent;
 use plana_editor::{EditorOptions, ProgramStart, RunningEditor};

@@ -64,6 +64,16 @@ pub fn normalize_or_identity(rotation: Quat) -> Quat {
     }
 }
 
+/// The smallest turn from one unit vector to another. `Quat::from_rotation_arc` makes no turn at all below 0.03 degrees,
+/// which moves a planted foot by a third of a millimeter.
+pub fn shortest_arc_rotation(from: Vec3, to: Vec3) -> Quat {
+    let cos = from.dot(to);
+    if cos <= -1.0 + 1e-6 {
+        return Quat::from_rotation_arc(from, -from);
+    }
+    Quat::from_vec4(from.cross(to).extend(1.0 + cos)).normalize()
+}
+
 /// Turns forward (-Z) to that direction without rolling; no turn for a direction without a length.
 pub fn rotation_facing(forward: Vec3) -> Quat {
     let length_squared = forward.dot(forward);

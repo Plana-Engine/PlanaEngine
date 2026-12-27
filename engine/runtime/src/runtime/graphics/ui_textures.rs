@@ -8,12 +8,12 @@ use log::error;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
 use plana_core::error::Result;
-use plana_core::hash::FastMap;
 use plana_core::math::Vec2;
 use plana_core::uuid::Uuid;
 use plana_render::{Renderer, SCENE_PICTURE};
 use plana_ui::{UiImage, UiVideoFrame, UiWorld};
 use plana_world::entity::EntityId;
+use rustc_hash::FxHashMap;
 
 use crate::runtime::ui_videos::ShownPicture;
 
@@ -29,7 +29,7 @@ struct KnownImage {
 /// The images that the UIs have asked for. They get their numbers at once, and the next frame drawn uploads them.
 #[derive(Default)]
 struct Images {
-    by_path: FastMap<String, KnownImage>,
+    by_path: FxHashMap<String, KnownImage>,
     waiting: Vec<(u32, Arc<Texture>)>,
     /// Videos take some of the numbers too.
     numbers_taken: u32,
@@ -84,7 +84,7 @@ struct UploadedVideo {
 #[derive(Default)]
 pub struct UiTextures {
     pub images: UiImages,
-    videos: FastMap<EntityId, UploadedVideo>,
+    videos: FxHashMap<EntityId, UploadedVideo>,
     /// Of the letters on the graphics card, of the game and of the tools; 0 before the first upload.
     letters_revision: u64,
     tool_letters_revision: u64,

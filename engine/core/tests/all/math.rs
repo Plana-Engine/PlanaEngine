@@ -2,8 +2,8 @@ use std::f32::consts::FRAC_PI_2;
 
 use plana_core::math::{
     Mat3, Mat4, Quat, Vec3, WorldPosition, extract_rotation, normalize_or_identity,
-    quat_from_pitch_yaw_roll_deg, rotation_facing, smoothing_blend, yaw_forward, yaw_forward_xz,
-    yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
+    quat_from_pitch_yaw_roll_deg, rotation_facing, shortest_arc_rotation, smoothing_blend,
+    yaw_forward, yaw_forward_xz, yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
 };
 
 use crate::{assert_near, assert_near3};
@@ -69,6 +69,34 @@ fn facing_a_direction_never_rolls() {
         1e-6,
     );
     assert_near3(rotation_facing(Vec3::ZERO) * Vec3::NEG_Z, Vec3::NEG_Z, 1e-6);
+}
+
+#[test]
+fn the_shortest_arc_turns_one_direction_onto_another() {
+    let axes = [Vec3::X, Vec3::Y, Vec3::NEG_Z];
+    let slanted = Vec3::new(1.0, 1.0, -1.0).normalize();
+    let opposite = axes.map(|axis| (axis, -axis, 180.0));
+    let others = [
+        (Vec3::Y, Vec3::Y, 0.0),
+        (Vec3::Y, Vec3::X, 90.0),
+        (Vec3::NEG_Z, slanted, 54.7356),
+    ];
+    for (from, to, angle_deg) in opposite.into_iter().chain(others) {
+        let turn = shortest_arc_rotation(from, to);
+        assert_near(turn.dot(turn), 1.0, 1e-6);
+        assert_near3(turn * from, to, 1e-5);
+        assert_near(
+            (2.0 * turn.w.abs().min(1.0).acos()).to_degrees(),
+            angle_deg,
+            1e-2,
+        );
+    }
+    let slightly_off = Vec3::new(3e-4, 1.0, 0.0);
+    let turned = shortest_arc_rotation(Vec3::Y, slightly_off) * Vec3::Y;
+    assert_near3(turned, slightly_off, 1e-6);
+    // The axis of a half turn is at right angles to the direction it turns.
+    let half_turn = shortest_arc_rotation(Vec3::X, Vec3::NEG_X);
+    assert_near(half_turn.x, 0.0, 1e-6);
 }
 
 #[test]

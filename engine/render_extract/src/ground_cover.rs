@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use plana_asset::terrain::Terrain;
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{FloatExt, Mat3, Mat4, Quat, Vec2, Vec3};
+use plana_core::math::{FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, shortest_arc_rotation};
 use plana_core::random::RandomStream;
 use plana_physics::landscape::GroundCover;
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup};
@@ -95,7 +95,7 @@ impl GroundUnderCover<'_> {
         let up = Vec3::Y.lerp(normal, cover.slope_align_weight).normalize();
         Some(MeshCopy {
             position: self.cover_to_terrain.inverse().transform_point3(on_ground),
-            rotation: Quat::from_rotation_arc(Vec3::Y, up) * copy.rotation,
+            rotation: shortest_arc_rotation(Vec3::Y, up) * copy.rotation,
             ..copy
         })
     }

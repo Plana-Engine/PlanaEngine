@@ -1,12 +1,12 @@
 //! Gives each node its place and size by flexbox.
 
-use plana_core::hash::FastMap;
 use plana_core::math::{Vec2, Vec4};
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, SrvMut};
+use rustc_hash::FxHashMap;
 use taffy::prelude::{
     AlignContent, AlignItems, AvailableSpace, Dimension, Display, FlexDirection, FlexWrap,
     LengthPercentage, LengthPercentageAuto, NodeId, Position, Rect, Size, Style, TaffyMaxContent,
@@ -30,7 +30,7 @@ use crate::values::UiLength;
 /// The boxes of the last frame, so that only what changed is computed again.
 pub(crate) struct LayoutService {
     boxes: TaffyTree<EntityId>,
-    nodes: FastMap<EntityId, LaidNode>,
+    nodes: FxHashMap<EntityId, LaidNode>,
 }
 
 struct LaidNode {
@@ -52,7 +52,7 @@ impl LayoutService {
         boxes.disable_rounding();
         Self {
             boxes,
-            nodes: FastMap::default(),
+            nodes: FxHashMap::default(),
         }
     }
 
@@ -474,7 +474,7 @@ impl LayoutParams<'_> {
         for (parent, children) in tree.siblings_mut() {
             match self.lists.get(parent) {
                 Some(list) if !list.rows.is_empty() => {
-                    let places: FastMap<EntityId, usize> = list
+                    let places: FxHashMap<EntityId, usize> = list
                         .rows
                         .iter()
                         .enumerate()

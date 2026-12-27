@@ -3258,6 +3258,7 @@ dependencies = [
 name = "plana_cooker"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bytemuck",
  "clap",
  "half",
@@ -3290,6 +3291,7 @@ dependencies = [
  "glam 0.33.12",
  "log",
  "plana_derive",
+ "strsim",
 ]
 
 [[package]]
@@ -3400,6 +3402,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "plana_world",
+ "rustc-hash 2.1.5",
  "socket2",
 ]
 
@@ -3492,6 +3495,7 @@ dependencies = [
  "plana_render_extract",
  "plana_rhi",
  "png",
+ "rustc-hash 2.1.5",
  "tempfile",
 ]
 
@@ -3567,6 +3571,7 @@ dependencies = [
  "png",
  "rav1d",
  "rayon",
+ "rustc-hash 2.1.5",
  "tempfile",
  "which",
 ]
@@ -3580,6 +3585,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "plana_world",
+ "rustc-hash 2.1.5",
  "skrifa",
  "taffy",
  "zeno",
@@ -3608,6 +3614,7 @@ dependencies = [
  "plana_core",
  "plana_derive",
  "plana_platform",
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]

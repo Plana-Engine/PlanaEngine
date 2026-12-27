@@ -65,11 +65,11 @@ angle!(Radians, std::f32::consts::TAU);
 
 impl From<Degrees> for Radians {
     fn from(angle: Degrees) -> Self {
-        Self(angle.0 * 0.017_453_292)
+        Self(angle.0.to_radians())
     }
 }
 impl From<Radians> for Degrees {
     fn from(angle: Radians) -> Self {
-        Self(angle.0 * 57.295_78)
+        Self(angle.0.to_degrees())
     }
 }

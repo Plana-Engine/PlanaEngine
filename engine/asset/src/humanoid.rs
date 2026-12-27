@@ -6,7 +6,7 @@ use crate::rig_names::map_bones_by_name;
 use crate::skeleton::Skeleton;
 use crate::spring_bones::SpringBoneSet;
 use plana_core::NamedEnum;
-use plana_core::math::{Mat4, Quat, Vec3, extract_rotation};
+use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, shortest_arc_rotation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, NamedEnum)]
 #[repr(u8)]
@@ -418,8 +418,8 @@ impl Avatar {
         let direction = (parent_swing * (raw_segment / segment_length)).normalize();
         let cos_angle = direction.dot(ideal).clamp(-1.0, 1.0);
         let mut total_swing = parent_swing;
-        if cos_angle < (4.0_f32 * 0.017_453_292).cos() {
-            total_swing = (Quat::from_rotation_arc(direction, ideal) * parent_swing).normalize();
+        if cos_angle < 4.0_f32.to_radians().cos() {
+            total_swing = (shortest_arc_rotation(direction, ideal) * parent_swing).normalize();
         }
         mapping.t_pose_model_rotation = (total_swing * mapping.bind_model_rotation).normalize();
         total_swing

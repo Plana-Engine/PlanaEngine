@@ -333,8 +333,7 @@ fn t_pose_rotation(avatar: Option<&Avatar>, bone: BoneId) -> Quat {
 }
 
 fn scale_of(transform: &Transform) -> Vec3 {
-    let scale = transform.scale;
-    Vec3::new(scale.x.abs(), scale.y.abs(), scale.z.abs()).max(Vec3::splat(0.01))
+    transform.scale.abs().max(Vec3::splat(0.01))
 }
 
 impl PosedLimb {

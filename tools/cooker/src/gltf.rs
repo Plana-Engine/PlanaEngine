@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::format::AlphaMode;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use plana_asset::source_files::decode_percents;
 use plana_core::bail;
 use plana_core::bytes::read_pod;
@@ -713,37 +715,6 @@ pub fn uri_file(uri: &str) -> Option<PathBuf> {
     is_local.then(|| decode_percents(parts.path))
 }
 
-fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
-    let encoded = encoded.as_bytes();
-    if encoded.len() < 4 || !encoded.len().is_multiple_of(4) {
-        return None;
-    }
-    let padding = encoded
-        .iter()
-        .rev()
-        .take(2)
-        .take_while(|&&byte| byte == b'=')
-        .count();
-    let mut decoded = Vec::with_capacity(encoded.len() / 4 * 3);
-    for group in encoded[..encoded.len() - padding].chunks(4) {
-        let mut bits = 0u32;
-        for &byte in group {
-            let value = match byte {
-                b'A'..=b'Z' => byte - b'A',
-                b'a'..=b'z' => byte - b'a' + 26,
-                b'0'..=b'9' => byte - b'0' + 52,
-                b'+' => 62,
-                b'/' => 63,
-                _ => return None,
-            };
-            bits = bits << 6 | u32::from(value);
-        }
-        bits <<= 6 * (4 - group.len());
-        decoded.extend_from_slice(&bits.to_be_bytes()[1..group.len()]);
-    }
-    Some(decoded)
-}
-
 /// The bytes that a URI names; none for a URI that is no local file.
 fn load_uri(uri: &str, directory: &Path) -> Result<Option<Vec<u8>>> {
     let parts = split_uri(uri)?;
@@ -751,7 +722,7 @@ fn load_uri(uri: &str, directory: &Path) -> Result<Option<Vec<u8>>> {
         let (kind, encoded) = parts.path.split_once(',').unwrap_or(("", ""));
         let encoding = kind.split_once(';').map_or("", |(_, encoding)| encoding);
         let decoded = if encoding == "base64" {
-            decode_base64(encoded)
+            STANDARD.decode(encoded).ok()
         } else {
             None
         };

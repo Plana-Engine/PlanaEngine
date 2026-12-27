@@ -1,9 +1,9 @@
 //! One picture that holds every letter shown, each as a distance field.
 
 use parley::FontData;
-use plana_core::hash::FastMap;
 use plana_core::math::Vec2;
 use plana_core::ui_draw::UiQuad;
+use rustc_hash::FxHashMap;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider as _};
@@ -72,7 +72,7 @@ pub(crate) struct GlyphAtlas {
     pub generation: u64,
     shelves: Vec<Shelf>,
     /// `None` for a letter that shows nothing.
-    glyphs: FastMap<GlyphKey, Option<AtlasGlyph>>,
+    glyphs: FxHashMap<GlyphKey, Option<AtlasGlyph>>,
 }
 
 impl GlyphAtlas {
@@ -84,7 +84,7 @@ impl GlyphAtlas {
             revision: 1,
             generation: 1,
             shelves: Vec::new(),
-            glyphs: FastMap::default(),
+            glyphs: FxHashMap::default(),
         }
     }
     pub fn glyph_count(&self) -> usize {

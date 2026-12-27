@@ -1,6 +1,6 @@
 //! Bends an arm or a leg so that its end reaches a point, and turns a head toward one.
 
-use plana_core::math::{Quat, Vec3, safe_normalize, yaw_rad_of};
+use plana_core::math::{Quat, Vec3, safe_normalize, shortest_arc_rotation, yaw_rad_of};
 
 use crate::pose::{PoseEdit, bind_model_rotation};
 
@@ -163,7 +163,7 @@ fn rotation_between(from: Vec3, to: Vec3) -> Quat {
     if from_squared <= 1e-10 || to_squared <= 1e-10 {
         Quat::IDENTITY
     } else {
-        Quat::from_rotation_arc(from / from_squared.sqrt(), to / to_squared.sqrt())
+        shortest_arc_rotation(from / from_squared.sqrt(), to / to_squared.sqrt())
     }
 }
 

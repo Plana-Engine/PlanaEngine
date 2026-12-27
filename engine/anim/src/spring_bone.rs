@@ -4,7 +4,9 @@ use std::f32::consts::PI;
 use std::f64::consts::TAU;
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{FloatExt, Mat4, Quat, Vec3, Vec4, WorldPosition, extract_rotation};
+use plana_core::math::{
+    FloatExt, Mat4, Quat, Vec3, Vec4, WorldPosition, extract_rotation, shortest_arc_rotation,
+};
 use plana_world::{Reflect, Resource};
 
 use crate::pose::JointTransform;
@@ -716,7 +718,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         let direction = ((current - head) / length).normalize();
         turn_matrix(
             rest_matrix,
-            Quat::from_rotation_arc(rest.direction, direction),
+            shortest_arc_rotation(rest.direction, direction),
         )
     }
 
@@ -780,7 +782,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         let lengths = bone.length() * moved_bone.length();
         let can_turn = lengths.is_finite() && lengths > MIN_BONE_LENGTH * MIN_BONE_LENGTH;
         let turn = if can_turn {
-            Quat::from_rotation_arc(bone.normalize(), moved_bone.normalize())
+            shortest_arc_rotation(bone.normalize(), moved_bone.normalize())
         } else {
             parent_turn
         };

@@ -13,7 +13,7 @@ pub fn find_closest_name<'a>(
         let candidate = known.to_ascii_lowercase();
         let contained = candidate.contains(&wanted) || wanted.contains(&candidate);
         // "Shift" means "LeftShift" more than it means "KeyF", and "E" means "KeyE" more than "KeyA".
-        let edits = edit_distance(wanted.as_bytes(), candidate.as_bytes());
+        let edits = strsim::levenshtein(&wanted, &candidate);
         (
             if contained { edits.min(1) } else { edits },
             !candidate.ends_with(&wanted),
@@ -48,20 +48,6 @@ pub fn describe_unknown_name(what: &str, name: &str, known: &[impl AsRef<str>]) 
         "unknown {what} '{name}' (known: {}){hint}",
         if list.is_empty() { "none" } else { &list }
     )
-}
-
-fn edit_distance(left: &[u8], right: &[u8]) -> usize {
-    let mut row: Vec<usize> = (0..=right.len()).collect();
-    for (left_index, left_byte) in left.iter().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = left_index + 1;
-        for (right_index, right_byte) in right.iter().enumerate() {
-            let replaced = diagonal + usize::from(left_byte != right_byte);
-            diagonal = row[right_index + 1];
-            row[right_index + 1] = replaced.min(diagonal + 1).min(row[right_index] + 1);
-        }
-    }
-    row[right.len()]
 }
 
 /// "hdr_scale" for both "HdrScale" and "HDRScale".
