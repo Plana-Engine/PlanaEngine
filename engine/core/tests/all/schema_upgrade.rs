@@ -14,7 +14,7 @@ const STEPS: [SchemaUpgradeStep; 2] = [
             bail!("Name: missing")
         };
         root.set("Title", name);
-        root.erase("Name");
+        root.remove("Name");
         Ok(())
     },
     |root| {

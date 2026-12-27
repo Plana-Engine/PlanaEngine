@@ -16,7 +16,7 @@ use crate::gpu_types::{
     INSTANCE_FLAG_PARTICLE, RAY_MASK_LIGHT_SOURCE, RAY_MASK_MOVING, RAY_MASK_SHADOW_CASTER,
     RAY_MASK_SHADOW_CASTER_NO_LIGHT_SOURCE, RAY_MASK_STATIC,
 };
-use crate::instances::Instances;
+use crate::instances::{Instances, ParticleMeshes};
 
 const FRAMES_BEFORE_RELEASE: u64 = 60;
 /// In the shaders.
@@ -58,6 +58,8 @@ struct KnownMeshes {
 pub struct SceneRays {
     scene: RayScene,
     meshes: HashMap<Vec<Part>, KnownMeshes>,
+    /// In the last frame, without those that only follow a new pose.
+    pub built_count: u32,
     geometry_revision: u64,
     frame: u64,
 }
@@ -85,6 +87,19 @@ fn ray_mask(instance: &GpuInstanceData) -> u8 {
     mask as u8
 }
 
+/// Only the GPU knows where the particles are: the pass that moves them writes the transform of each living one.
+/// They move like characters do, so the rays of light probes pass through them too.
+fn hidden_particles<'a>(
+    gpu: &'a Gpu,
+    particles: &'a ParticleMeshes,
+    mesh: &'a RayMesh,
+) -> impl Iterator<Item = RayInstance> + 'a {
+    const MASK: u32 =
+        RAY_MASK_MOVING | RAY_MASK_SHADOW_CASTER | RAY_MASK_SHADOW_CASTER_NO_LIGHT_SOURCE;
+    let instances = particles.instances.clone().step_by(particles.part_count);
+    instances.map(move |first| RayInstance::hidden(gpu, first as u32, MASK as u8, mesh))
+}
+
 fn rows([x, y, z, origin]: [[f32; 4]; 4]) -> [[f32; 4]; 3] {
     std::array::from_fn(|row| [x[row], y[row], z[row], origin[row]])
 }
@@ -109,6 +124,7 @@ impl SceneRays {
         Ok(Self {
             scene: RayScene::new(gpu)?,
             meshes: HashMap::new(),
+            built_count: 0,
             geometry_revision: 0,
             frame: 0,
         })
@@ -130,16 +146,20 @@ impl SceneRays {
         pipeline.shared_group(GROUP)?.bind(gpu, "rays", &resources)
     }
 
-    /// The commands go to the graphics card right after what `encoder` has recorded until now. Only shadow and
-    /// reflection rays hit characters, so without them `hits_characters` saves the work.
-    pub fn record(
+    /// Particles come first, in the order of `Instances::particle_meshes`.
+    pub fn instances(&self) -> &wgpu::Buffer {
+        self.scene.instances()
+    }
+
+    /// Puts the objects into the scene. Only shadow and reflection rays hit characters, so without them
+    /// `hits_characters` saves the work.
+    pub fn place(
         &mut self,
         gpu: &Gpu,
-        encoder: &mut wgpu::CommandEncoder,
         geometry: &Geometry,
         instances: &Instances,
         hits_characters: bool,
-    ) -> Result<wgpu::CommandBuffer> {
+    ) {
         self.frame += 1;
         self.release_unused(gpu, geometry);
         let is_hit = |instance: &GpuInstanceData| is_hit(instance, hits_characters);
@@ -150,6 +170,13 @@ impl SceneRays {
                 && a.camera_relative_model == b.camera_relative_model
         };
         let mut placed = Vec::new();
+        for particles in &instances.particle_meshes {
+            let first = particles.instances.start;
+            let one = first..first + particles.part_count;
+            let vertex_counts = &instances.vertex_counts[one.clone()];
+            let mesh = self.find_mesh(gpu, &instances.data[one], vertex_counts);
+            placed.extend(hidden_particles(gpu, particles, mesh));
+        }
         let mut first_instance = 0;
         for parts in instances.data.chunk_by(share_structure) {
             if is_hit(&parts[0]) {
@@ -164,12 +191,25 @@ impl SceneRays {
             first_instance += parts.len();
         }
         self.scene.place(gpu, &placed);
-        let to_build = self
+    }
+
+    /// The commands go to the graphics card right after what `encoder` has recorded until now.
+    pub fn build(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        geometry: &Geometry,
+    ) -> Result<wgpu::CommandBuffer> {
+        let to_build: Vec<_> = self
             .meshes
             .values_mut()
             .flat_map(|known| &mut known.meshes)
             .filter_map(|known| Some((&mut known.mesh, known.to_build.take()?)))
             .collect();
+        let new = to_build
+            .iter()
+            .filter(|(_, build)| *build == RayMeshBuild::New);
+        self.built_count = new.count() as u32;
         self.scene
             .build(gpu, encoder, geometry.mesh_buffers(), to_build)
     }

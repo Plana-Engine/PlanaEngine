@@ -6,7 +6,7 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::names::describe_unknown_name;
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiControlValue;
+use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::world::params::{MessageWriter, Res, Taker};
@@ -39,10 +39,8 @@ pub struct UiActionRequest {
     pub value: UiControlValue,
     /// A TextInput's text
     pub text: String,
-    /// The UiList item index of the row the control is in, if it is in a list row
-    pub item: Option<u32>,
-    /// The name of that UiList's entity
-    pub list: StringId,
+    /// The row of a UiList that the control is in, if it is in one
+    pub row: Option<UiRowPlace>,
 }
 impl Request for UiActionRequest {}
 
@@ -55,10 +53,8 @@ pub struct UiActionMessage {
     pub value: UiControlValue,
     /// A TextInput's text
     pub text: String,
-    /// The UiList item index of the row the control is in, if it is in a list row
-    pub item: Option<u32>,
-    /// The name of that UiList's entity
-    pub list: StringId,
+    /// The row of a UiList that the control is in, if it is in one
+    pub row: Option<UiRowPlace>,
 }
 impl Message for UiActionMessage {}
 
@@ -109,8 +105,7 @@ fn relay_ui_actions(
         action,
         value,
         text,
-        item,
-        list,
+        row,
     } in requests.take()
     {
         if !actions.has(action) {
@@ -122,8 +117,7 @@ fn relay_ui_actions(
             action,
             value,
             text,
-            item,
-            list,
+            row,
         });
     }
 }

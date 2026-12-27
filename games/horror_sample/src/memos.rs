@@ -71,7 +71,7 @@ fn read_memos(
         if memo.read_sound.is_set() {
             sounds.send(SoundPlayRequest {
                 cue: memo.read_sound.clone(),
-                emitter: interaction.target,
+                emitter: Some(interaction.target),
                 ..SoundPlayRequest::default()
             });
         }

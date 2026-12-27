@@ -22,7 +22,7 @@ use crate::components::{
 };
 use crate::controls::{ScrollBar, SliderTrack};
 use crate::focus::{UiDrag, UiScrollBarDrag};
-use crate::pictures::{Pictures, UiDrawing, UiVideoPlay};
+use crate::pictures::{Pictures, UiDrawing, UiShownVideo};
 use crate::resources::{NodeTree, UiDrawOutput, UiInput, UiScale, UiScreens, UiTime, UiViewport};
 use crate::style::{UiBackground, UiPanelImage, UiPanelStyle, UiStyles, UiTextInputStyle};
 use crate::text::TextService;
@@ -526,11 +526,11 @@ impl Painter<'_, '_> {
         }
         if let Some(node) = params.videos.get(entity)
             && !node.video.is_empty()
-            && let Some(frame) = self.pictures.video_frame(&UiVideoPlay {
+            && let Some(frame) = self.pictures.video_frame(UiShownVideo {
                 node: entity,
-                video: &node.video,
+                video: node.video.clone(),
                 r#loop: node.r#loop,
-                finished_action: node.finished_action,
+                finished_action: node.finished_action.non_empty(),
             })
         {
             picture.texture = frame.brightness_texture;

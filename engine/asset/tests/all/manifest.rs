@@ -109,7 +109,7 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
         ("Colour", |all| body_of(all).set("Colour", "red")),
         ("Mesh", |all| body_of(all).set("Mesh", "models/kit/mesh0")),
         ("Nodes", |all| kit_of(all).set("Nodes", 3)),
-        ("Nodes", |all| kit_of(all).erase("Nodes")),
+        ("Nodes", |all| kit_of(all).remove("Nodes")),
         ("CookedPath", |all| {
             let mesh = all.entry("Assets").entry("engine://models/kit/mesh0");
             mesh.set("CookedPath", 7);

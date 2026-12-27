@@ -42,9 +42,9 @@ fn every_screen_file_of_the_engine_and_the_games_fits_the_components() {
                 assert!(names.contains(&name.as_str()), "{}: {name}", path.display());
             }
             // These name entities, which only the loader of the screen turns into references.
-            components.erase("ChildOf");
+            components.remove("ChildOf");
             if components.contains("Splitter") {
-                components.entry("Splitter").erase("Target");
+                components.entry("Splitter").remove("Target");
             }
             let checked = world.check_components_json(None, &components, FieldFilter::Saved);
             assert!(

@@ -38,6 +38,34 @@ struct Burning {
     lit_by: EntityRef,
 }
 
+/// Comes before `Burning` in every list of components.
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Burning))]
+struct Blaze {
+    #[field(replicated)]
+    heat: f32,
+}
+
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(conflicts_with(Burning, Blaze))]
+struct Wet {
+    #[field(replicated)]
+    depth: f32,
+}
+
+/// No machine tells the others about it.
+#[derive(Clone, Debug, Reflect, Component)]
+struct Oven {
+    size: f32,
+}
+
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Oven))]
+struct Baking {
+    #[field(replicated)]
+    minutes: f32,
+}
+
 #[derive(Clone, Debug, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
 struct Score {
@@ -73,6 +101,10 @@ impl Machine {
         let mut world = World::new(1);
         world.set_local_peer(peer);
         world.register_component::<Life>();
+        world.register_component::<Blaze>();
+        world.register_component::<Wet>();
+        world.register_component::<Oven>();
+        world.register_component::<Baking>();
         world.register_component::<Burning>();
         world.register_game_resource::<Score>();
         world.prefabs.files = Some(Rc::new(files));
@@ -420,6 +452,65 @@ fn the_rules_of_the_game_run_on_a_joined_machine_too_and_there_they_decide_nothi
     assert!(!guest.world.has::<Burning>(lid));
     assert_eq!(game.host().world.entities().count(), entities_before);
     assert_eq!(game.host().life(SCENE_CRATE).points, 100.0);
+}
+
+#[test]
+fn components_that_need_or_exclude_each_other_never_break_a_rule_on_the_way() {
+    for seed in 1..=5 {
+        let mut game = Game::new(bad_line(seed));
+        let at_host = game.host().spawn_shared(SCENE_CRATE, 0.0);
+        let guest = game.join();
+        game.machines[guest].spawn_shared(SCENE_CRATE, 0.0);
+        game.tick(30);
+        for round in 0..60 {
+            let world = &mut game.host().world;
+            match round % 4 {
+                0 => {
+                    world.remove::<Wet>(at_host);
+                    world.insert(at_host, Burning::default());
+                }
+                1 => world.insert(at_host, Blaze::default()),
+                2 => world.remove::<Blaze>(at_host),
+                _ => {
+                    world.remove::<Burning>(at_host);
+                    world.insert(at_host, Wet::default());
+                }
+            }
+            for _ in 0..3 {
+                game.tick(1);
+                for machine in &game.machines {
+                    machine.world.check_all_rules().unwrap();
+                }
+            }
+        }
+        game.host().world.remove::<Wet>(at_host);
+        game.host().world.insert(at_host, Burning::default());
+        game.host().world.insert(at_host, Blaze::default());
+        game.tick(120);
+        let guest = &game.machines[guest];
+        let here = guest.find(SCENE_CRATE);
+        assert!(guest.world.has::<Burning>(here) && guest.world.has::<Blaze>(here));
+        assert!(!guest.world.has::<Wet>(here));
+    }
+}
+
+#[test]
+fn a_component_waits_for_one_that_no_machine_sends() {
+    let mut game = Game::new(LoopbackOptions::default());
+    let at_host = game.host().spawn_shared(SCENE_CRATE, 0.0);
+    let guest = game.join();
+    game.machines[guest].spawn_shared(SCENE_CRATE, 0.0);
+    game.host().world.insert(at_host, Oven::default());
+    game.host().world.insert(at_host, Baking { minutes: 4.0 });
+    game.tick(30);
+    let guest = &mut game.machines[guest];
+    let here = guest.find(SCENE_CRATE);
+    assert!(!guest.world.has::<Baking>(here));
+
+    guest.world.insert(here, Oven::default());
+    game.tick(5);
+    let guest = &game.machines[1];
+    assert_eq!(guest.world.get::<Baking>(here).unwrap().minutes, 4.0);
 }
 
 #[test]

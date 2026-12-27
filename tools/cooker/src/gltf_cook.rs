@@ -619,7 +619,7 @@ fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
         return;
     }
     let assets = manifest.entry("Assets");
-    assets.erase(model_key);
+    assets.remove(model_key);
     let nodes = model
         .get("Nodes")
         .elements()
@@ -632,7 +632,7 @@ fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
         .chain(model.get("Animations").elements())
         .filter_map(Json::as_str)
     {
-        assets.erase(key);
+        assets.remove(key);
     }
 }
 

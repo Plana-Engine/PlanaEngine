@@ -2,6 +2,7 @@
 
 use crate::axes;
 use crate::body_shapes::append_body_points;
+use crate::face_landmarks::{FaceLandmarks, FacePoint, count_moved_points, find_face_landmarks};
 use crate::files::cooked_mesh_key;
 use crate::format::{
     AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, SkinnedVertex,
@@ -13,11 +14,14 @@ use crate::mesh::{RawMesh, Submesh, compute_smoothed_outline_normals, cook_mesh_
 use crate::srgb;
 use crate::texel_positions::UvVertex;
 use crate::texture::{DecodedImage, Pixels};
+use crate::vrm::{VrmMetadata, find_bound_mesh};
+use plana_asset::humanoid::ExpressionPreset;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, max, min, safe_normalize};
 use plana_core::uuid::Uuid;
 use rayon::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
 
 const LUMINANCE_WEIGHTS: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
 
@@ -235,15 +239,18 @@ fn read_extra_vertices(
     gltf: &Gltf,
     primitive: &Primitive,
     vertex_count: usize,
+    has_colors: bool,
 ) -> Vec<ExtraVertex> {
     let mut vertices = vec![ExtraVertex::default(); vertex_count];
     let attributes = &primitive.attributes;
-    visit_attribute(gltf, attributes, "COLOR_0", vertex_count, |i, rgba| {
-        vertices[i].color0_rgba8 = pack_rgba8(rgba);
-    });
-    visit_attribute(gltf, attributes, "COLOR_0", vertex_count, |i, [r, g, b]| {
-        vertices[i].color0_rgba8 = pack_rgba8([r, g, b, 1.0]);
-    });
+    if has_colors {
+        visit_attribute(gltf, attributes, "COLOR_0", vertex_count, |i, rgba| {
+            vertices[i].color0_rgba8 = pack_rgba8(rgba);
+        });
+        visit_attribute(gltf, attributes, "COLOR_0", vertex_count, |i, [r, g, b]| {
+            vertices[i].color0_rgba8 = pack_rgba8([r, g, b, 1.0]);
+        });
+    }
     visit_attribute(gltf, attributes, "TEXCOORD_1", vertex_count, |i, value| {
         vertices[i].uv1 = value;
     });
@@ -407,7 +414,15 @@ fn move_to_model_space(
     }
 }
 
-fn find_vertex_flags(mesh: &Mesh) -> u32 {
+/// `MToon` ignores vertex colors, and models carry black ones.
+fn has_colors(vrm: &VrmMetadata, primitive: &Primitive) -> bool {
+    let hint = primitive
+        .material
+        .and_then(|index| vrm.material_hints.get(index));
+    primitive.attributes.has("COLOR_0") && !hint.is_some_and(|hint| hint.is_mtoon)
+}
+
+fn find_vertex_flags(mesh: &Mesh, vrm: &VrmMetadata) -> u32 {
     let mut flags = 0;
     for primitive in mesh
         .primitives
@@ -415,7 +430,7 @@ fn find_vertex_flags(mesh: &Mesh) -> u32 {
         .filter(|primitive| primitive.is_triangles)
     {
         let has = |name| primitive.attributes.has(name);
-        if has("COLOR_0") {
+        if has_colors(vrm, primitive) {
             flags |= vertex_flag::HAS_COLOR0 | vertex_flag::HAS_EXTRA_STREAM;
         }
         if has("TEXCOORD_1") {
@@ -467,6 +482,12 @@ fn read_indices(gltf: &Gltf, accessor: &Accessor) -> Vec<u32> {
     indices
 }
 
+/// The material that is the skin of the face.
+pub struct Face {
+    pub material: usize,
+    pub landmarks: FaceLandmarks,
+}
+
 struct MeshCookWork {
     mesh: RawMesh,
     morph_target_count: usize,
@@ -515,7 +536,7 @@ impl GltfCookJob<'_> {
     /// A mesh without triangles gets no logical path.
     fn read_mesh(&mut self, index: usize) -> Result<RawMesh> {
         let source = &self.gltf.meshes[index];
-        let mut vertex_flags = find_vertex_flags(source);
+        let mut vertex_flags = find_vertex_flags(source, &self.vrm);
         if source
             .primitives
             .iter()
@@ -575,12 +596,7 @@ impl GltfCookJob<'_> {
             let mut vertices = vec![UvVertex::default(); count];
             let attributes = &primitive.attributes;
             visit_attribute(gltf, attributes, "POSITION", count, |i, value| {
-                let position_m = Vec3::from(value);
-                vertices[i].position_m = if self.turned_to_engine_forward {
-                    axes::turn_to_engine_forward(position_m)
-                } else {
-                    position_m
-                };
+                vertices[i].position_m = self.to_engine_forward(value);
             });
             visit_attribute(gltf, attributes, "TEXCOORD_0", count, |i, value| {
                 vertices[i].uv = value.into();
@@ -591,6 +607,90 @@ impl GltfCookJob<'_> {
             );
         }
         found
+    }
+
+    /// How far an expression moves each vertex of a mesh's primitive.
+    fn read_expression(
+        &self,
+        preset: ExpressionPreset,
+        mesh: usize,
+        primitive: &Primitive,
+        vertex_count: usize,
+    ) -> Vec<Vec3> {
+        let mut offsets_m = vec![Vec3::ZERO; vertex_count];
+        let expressions = self.vrm.expressions.iter();
+        let binds = expressions
+            .filter(|expression| expression.preset == Some(preset))
+            .flat_map(|expression| &expression.morph_binds)
+            .filter(|bind| find_bound_mesh(bind, &self.node_to_mesh) == Some(mesh));
+        for bind in binds {
+            let Some(target) = primitive.targets.get(bind.morph_target) else {
+                continue;
+            };
+            visit_attribute(self.gltf, target, "POSITION", vertex_count, |i, value| {
+                offsets_m[i] += self.to_engine_forward(value) * bind.weight_scale;
+            });
+        }
+        offsets_m
+    }
+
+    fn to_engine_forward(&self, value: [f32; 3]) -> Vec3 {
+        if self.turned_to_engine_forward {
+            axes::turn_to_engine_forward(value.into())
+        } else {
+            value.into()
+        }
+    }
+
+    fn append_face_points(&self, mesh: usize, primitive: &Primitive, out: &mut Vec<FacePoint>) {
+        let Some((positions, indices)) = find_triangle_accessors(self.gltf, primitive) else {
+            return;
+        };
+        let count = positions.count;
+        let blink_m = self.read_expression(ExpressionPreset::Blink, mesh, primitive, count);
+        let mouth_open_m = self.read_expression(ExpressionPreset::Aa, mesh, primitive, count);
+        let mut points: Vec<FacePoint> = blink_m
+            .into_iter()
+            .zip(mouth_open_m)
+            .map(|(blink_m, mouth_open_m)| FacePoint {
+                blink_m,
+                mouth_open_m,
+                ..FacePoint::default()
+            })
+            .collect();
+        let attributes = &primitive.attributes;
+        visit_attribute(self.gltf, attributes, "POSITION", count, |i, value| {
+            points[i].position_m = self.to_engine_forward(value);
+        });
+        visit_attribute(self.gltf, attributes, "NORMAL", count, |i, value| {
+            points[i].normal = self.to_engine_forward(value);
+        });
+        // The primitives of a mesh may share the vertices of all of them.
+        let used: BTreeSet<u32> = read_indices(self.gltf, indices).into_iter().collect();
+        out.extend(
+            used.into_iter()
+                .filter_map(|index| points.get(index as usize)),
+        );
+    }
+
+    /// None for a model without the expressions that show it.
+    pub fn find_face(&self) -> Option<Face> {
+        let mut points_of_material: BTreeMap<usize, Vec<FacePoint>> = BTreeMap::new();
+        for (index, mesh) in self.gltf.meshes.iter().enumerate() {
+            for primitive in &mesh.primitives {
+                if let Some(material) = primitive.material {
+                    let points = points_of_material.entry(material).or_default();
+                    self.append_face_points(index, primitive, points);
+                }
+            }
+        }
+        let (&material, points) = points_of_material
+            .iter()
+            .max_by_key(|(_, points)| count_moved_points(points))?;
+        Some(Face {
+            material,
+            landmarks: find_face_landmarks(points)?,
+        })
     }
 
     fn is_iris(&self, primitive: &Primitive) -> bool {
@@ -782,7 +882,8 @@ impl GltfCookJob<'_> {
             mesh.skin_vertices.extend(skin_vertices);
         }
         if mesh.vertex_flags & vertex_flag::HAS_EXTRA_STREAM != 0 {
-            let mut extra_vertices = read_extra_vertices(gltf, primitive, vertex_count);
+            let has_colors = has_colors(&self.vrm, primitive);
+            let mut extra_vertices = read_extra_vertices(gltf, primitive, vertex_count, has_colors);
             if self.is_iris(primitive) {
                 measure_irises(&vertices, &indices, &mut extra_vertices);
             }

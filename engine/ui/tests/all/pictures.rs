@@ -1,18 +1,13 @@
 //! Videos, pictures of keys, and nodes over a point of the game world.
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-
 use plana_core::asset_path::TexturePath;
 use plana_core::math::{Mat4, Vec4, WorldPosition};
 use plana_core::reflect::Reflect;
-use plana_core::string_id::StringId;
 use plana_core::ui_draw::UiShape;
 use plana_ui::components::{ImageNode, NodeRuntime};
 use plana_ui::resources::UiCamera;
-use plana_ui::{UiFrame, UiVideoFrame};
+use plana_ui::{UiFrame, UiShownVideo, UiVideoFrame};
 use plana_world::Resource;
-use plana_world::entity::EntityId;
 use plana_world::input::InputPrompts;
 use plana_world::world::World;
 
@@ -24,35 +19,29 @@ const VIDEO_SCREEN: &str = r#"{"SchemaVersion": 5, "Screen": "tutorial", "Entiti
       "VideoNode": {"Video": "game://videos/tutorial.mp4", "Loop": true, "FinishedAction": "tutorial.done"}}}]}"#;
 
 #[test]
-fn a_video_node_draws_the_picture_of_the_player_in_every_frame() {
-    type Played = (EntityId, String, bool, StringId);
-    let played: Rc<RefCell<Vec<Played>>> = Rc::default();
-    let picture: Rc<Cell<Option<UiVideoFrame>>> = Rc::default();
-    let (record, current) = (played.clone(), picture.clone());
-    let mut test = TestUi::with(&[], |config| {
-        config.play_video = Some(Box::new(move |play| {
-            let video = play.video.to_owned();
-            record
-                .borrow_mut()
-                .push((play.node, video, play.r#loop, play.finished_action));
-            current.get()
-        }));
-    });
+fn a_video_node_shows_its_video_with_the_pictures_it_is_given() {
+    let mut test = TestUi::new();
     test.allow_actions(&["tutorial.done"]);
     test.load(VIDEO_SCREEN);
     test.update();
-    let video = "game://videos/tutorial.mp4".to_owned();
-    let expected = (test.entity("clip"), video, true, id("tutorial.done"));
-    assert_eq!(*played.borrow(), std::slice::from_ref(&expected));
+    let clip = test.entity("clip");
+    let expected = [UiShownVideo {
+        node: clip,
+        video: "game://videos/tutorial.mp4".to_owned(),
+        r#loop: true,
+        finished_action: Some(id("tutorial.done")),
+    }];
+    assert_eq!(test.ui.shown_videos(), expected);
     assert_eq!(test.commands(), []);
 
-    picture.set(Some(UiVideoFrame {
+    let frame = UiVideoFrame {
         brightness_texture: 5,
         chroma_blue_texture: 6,
         chroma_red_texture: 7,
-    }));
+    };
+    test.ui.set_video_frames([(clip, frame)]);
     test.update();
-    assert_eq!(*played.borrow(), [expected.clone(), expected]);
+    assert_eq!(test.ui.shown_videos(), expected);
     let [command] = test.commands() else {
         panic!("{:?}", test.commands());
     };

@@ -174,15 +174,6 @@ pub mod choices {
         Claimed,
         Occupied,
     }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum ProbeMode {
-        #[default]
-        Camera,
-        CameraOrProximity,
-        Proximity,
-        BodyForward,
-        Manual,
-    }
 }
 
 pub mod elements {
@@ -338,15 +329,12 @@ pub mod elements {
     #[derive(Clone, Debug, Reflect)]
     pub struct InteractionActionItem {
         #[doc = "Name of the world action performed on completion (open, close, take, read)"]
-        #[field(default = read("\"interact\""))]
         pub action: StringId,
         #[doc = "Localization string-table key shown while this option is selected"]
         pub prompt: String,
         #[doc = "Player input action that triggers this option"]
-        #[field(default = read("\"interact\""))]
         pub input_action: StringId,
         #[doc = "Available, Disabled (shown with DisabledReason) or Hidden"]
-        #[field(default = read("\"Available\""))]
         pub availability: choices::Availability,
         #[doc = "Localization string-table key shown when Availability is Disabled"]
         pub disabled_reason: String,
@@ -356,12 +344,10 @@ pub mod elements {
         #[field(at_least = 0.0)]
         pub duration_sec: f32,
         #[doc = "Hold requires keeping the input down; Toggle runs after one press"]
-        #[field(default = read("\"Hold\""))]
         pub input_mode: choices::InputMode,
         #[doc = "When several interactors complete this action on the same tick, only the first gets it"]
         pub once_per_tick: bool,
         #[doc = "True rejects targets blocked by solid world geometry"]
-        #[field(default = true)]
         pub requires_line_of_sight: bool,
         #[doc = "Optional slot in InteractableComponent::Slots claimed and occupied by this action"]
         pub slot: StringId,
@@ -699,34 +685,6 @@ pub struct BreakAway {
     pub loose: bool,
 }
 
-#[doc = "Lets the camera shake when the game sends a CameraShakeRequest (hits, explosions, footsteps of something big). Only the drawn view moves: the camera's Transform and what the game reads from it stay still"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Camera))]
-pub struct CameraShake {
-    #[doc = "How far a full shake moves the view sideways and up"]
-    #[field(default = 0.08, at_least = 0.0)]
-    pub max_offset_m: f32,
-    #[doc = "How far a full shake turns the view; 0 for a flat 2D view"]
-    #[field(default = 1.5, range(0.0, 45.0))]
-    pub max_angle_deg: f32,
-    #[doc = "How fast the view swings back and forth"]
-    #[field(default = 9.0, at_least = 0.0)]
-    pub frequency_hz: f32,
-    #[doc = "Seconds a full shake takes to end; a weaker one ends sooner"]
-    #[field(default = 0.6, at_least = 0.0)]
-    pub fade_out_sec: f32,
-}
-
-#[doc = "The shake a camera is in, now and one tick ago (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = CameraShake)]
-pub struct CameraShakeRuntime {
-    pub strength_fraction: f32,
-    pub elapsed_sec: f64,
-    pub previous_strength_fraction: f32,
-    pub previous_elapsed_sec: f64,
-}
-
 #[doc = "Showcase: one film shot, which drives the camera until the next one"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct CameraShot {
@@ -766,13 +724,6 @@ pub struct ClothRuntime {
     pub teleport_serial: u32,
 }
 
-#[doc = "Despawns the entity and its children when the game leaves a flow state"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct DespawnOnExit {
-    #[doc = "Game state or pause (a name from GameState.States or PauseStates) whose end removes the entity"]
-    pub state: StringId,
-}
-
 #[doc = "Showcase: removes its entity after a time"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Expire {
@@ -794,73 +745,6 @@ pub struct FilmLoop {
     #[field(read_only)]
     pub ended: bool,
 }
-
-#[doc = "First-person camera at the target character's eyes, turned by the look input."]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Camera, Transform))]
-pub struct FirstPersonCamera {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[doc = "Player slot whose controlled character the camera rides on while Target is unset"]
-    pub follow_player_slot: u32,
-    #[doc = "Uuid of a character to ride on instead of the player's character (cutscene, spectating)"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub target: EntityRef,
-    #[field(default = read("[0.0, 1.6, 0.0]"))]
-    pub eye_offset_m: Vec3,
-    pub start_yaw_deg: f32,
-    pub start_pitch_deg: f32,
-    #[field(default = -85.0, range(-90.0, 0.0))]
-    pub pitch_min_deg: f32,
-    #[field(default = 85.0, range(0.0, 90.0))]
-    pub pitch_max_deg: f32,
-    #[field(default = 0.22, at_least = 0.0)]
-    pub look_sensitivity_deg_per_unit: f32,
-    #[field(default = 75.0, range(20.0, 130.0))]
-    pub fov_deg: f32,
-}
-
-#[doc = "Look direction the first-person rig computed (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = FirstPersonCamera)]
-pub struct FirstPersonCameraRuntime {
-    pub yaw_deg: f32,
-    pub pitch_deg: f32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub followed: EntityRef,
-    pub has_started: bool,
-}
-
-#[doc = "Camera that follows the target character at one fixed angle and distance (top, side or quarter view); the look input does not turn it."]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Camera, Transform))]
-pub struct FixedAngleCamera {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[doc = "Player slot whose controlled character the camera follows while Target is unset"]
-    pub follow_player_slot: u32,
-    #[doc = "Uuid of an entity to follow instead of the player's character (cutscene, spectating)"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub target: EntityRef,
-    #[doc = "Turn around the up axis; 0 looks along -Z, and the player walks up the screen along it"]
-    pub yaw_deg: f32,
-    #[doc = "Tilt as in a Transform rotation (positive looks up): -90 = top view, 0 = side view"]
-    #[field(default = -55.0, range(-90.0, 90.0))]
-    pub pitch_deg: f32,
-    #[doc = "Distance from the pivot back along the view"]
-    #[field(default = 14.0, at_least = 0.1)]
-    pub distance_m: f32,
-    #[doc = "Point above the target the camera looks at"]
-    #[field(default = read("[0.0, 1.0, 0.0]"))]
-    pub pivot_offset_m: Vec3,
-    #[doc = "Vertical field of view of a perspective Projection"]
-    #[field(default = 40.0, range(20.0, 130.0))]
-    pub fov_deg: f32,
-}
-
-#[doc = "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A scene without one stays in no game state until the game asks for one."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct GameStart {}
 
 #[doc = "Showcase: grows its entity from nothing, holds it and shrinks it away"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -942,129 +826,6 @@ pub struct HeroGreeting {
     pub on_stage: bool,
 }
 
-#[doc = "World object offering one or more interaction affordances and optional slots"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Interactable {
-    #[doc = "Affordances this target offers"]
-    pub actions: Vec<elements::InteractionActionItem>,
-    #[doc = "Optional exclusive slots for multi-user contention or seating"]
-    pub slots: Vec<elements::InteractionSlotItem>,
-    #[doc = "Farthest an interactor can stand from this target"]
-    #[field(default = 2.0, at_least = 0.0)]
-    pub max_distance_m: f32,
-    #[doc = "Off disables discovery, active progress and slot claims"]
-    #[field(default = true)]
-    pub enabled: bool,
-}
-
-#[doc = "Actions already taken this tick and live slot reservations of an Interactable (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Interactable)]
-pub struct InteractableRuntime {
-    pub actions_taken_this_tick: Vec<StringId>,
-    pub slots: Vec<elements::InteractionSlotStateItem>,
-}
-
-#[doc = "A character or actor that discovers and uses interactables"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Interactor {
-    #[doc = "How candidates are discovered each tick (Manual for NPCs using InteractRequest)"]
-    #[field(default = read("\"Camera\""))]
-    pub probe_mode: choices::ProbeMode,
-    #[doc = "Maximum interaction distance from this interactor"]
-    #[field(default = 2.5, at_least = 0.0)]
-    pub reach_m: f32,
-    #[doc = "Sphere radius used for Camera and BodyForward sweeps"]
-    #[field(default = 0.1, at_least = 0.0)]
-    pub probe_radius_m: f32,
-    #[doc = "Local offset for BodyForward sweeps and line-of-sight rays"]
-    #[field(default = read("[0.0, 1.0, 0.0]"))]
-    pub probe_offset_m: Vec3,
-    #[doc = "Hysteresis score bonus keeping the current proximity target across close boundaries"]
-    #[field(default = 0.15, at_least = 0.0)]
-    pub focus_stickiness_weight: f32,
-    #[doc = "Optional Sensor entity gathering nearby candidates in Proximity modes"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub proximity_sensor: EntityRef,
-    #[doc = "Input action that cycles among multiple options on the focused target"]
-    #[field(default = read("\"interact_next\""))]
-    pub cycle_input_action: StringId,
-    #[doc = "Accessibility option turning Hold timed actions into Toggle while keeping DurationSec"]
-    pub toggle_sustained_interactions: bool,
-    #[doc = "True cancels active sustained progress when simulation pauses; false freezes it"]
-    pub cancel_on_pause: bool,
-}
-
-#[doc = "Per-tick game overrides for the interactor's candidate target"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Interactor))]
-pub struct InteractorOverrides {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), transient)]
-    pub target: EntityRef,
-    #[field(transient)]
-    pub overrides: Vec<elements::InteractionOverrideItem>,
-}
-
-#[doc = "Candidate, evaluated options, selection and sustained progress of an Interactor (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Interactor)]
-pub struct InteractorRuntime {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), replicated(owner))]
-    pub candidate: EntityRef,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub focused: EntityRef,
-    pub options: Vec<elements::InteractionOptionItem>,
-    pub selected_index: u32,
-    pub selected_action: StringId,
-    pub selected_slot: StringId,
-    #[field(default = read("\"Hidden\""))]
-    pub selected_availability: choices::Availability,
-    pub prompt: String,
-    pub disabled_reason: String,
-    pub in_progress: bool,
-    pub elapsed_sec: f32,
-    pub duration_sec: f32,
-    pub progress_fraction: f32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub active_player: EntityRef,
-    pub active_input_action: StringId,
-    pub active_toggle_mode: bool,
-    #[field(replicated(owner))]
-    pub completed_count: u32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), replicated(owner))]
-    pub completed_target: EntityRef,
-    #[field(replicated(owner))]
-    pub completed_action: StringId,
-    #[field(replicated(owner))]
-    pub completed_slot: StringId,
-    pub announced_count: Option<u32>,
-}
-
-#[doc = "Moves the entity between poses when the game sends a MoverMoveRequest (doors, lifts, platforms)"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct KinematicMover {
-    #[doc = "How long one move takes, whatever its length"]
-    #[field(default = 1.0, at_least = 0.0)]
-    pub move_duration_sec: f32,
-}
-
-#[doc = "Where a kinematic mover rests and the move under way (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = KinematicMover, saved_in_game)]
-pub struct KinematicMoverRuntime {
-    pub rest_position: WorldPosition,
-    pub rest_rotation: Quat,
-    pub left_position: WorldPosition,
-    pub left_rotation: Quat,
-    pub from_position: WorldPosition,
-    pub from_rotation: Quat,
-    pub to_position: WorldPosition,
-    pub to_rotation: Quat,
-    pub move_progress_fraction: f32,
-    pub moving: bool,
-    pub has_rest: bool,
-}
-
 #[doc = "Showcase: buttons that switch between the scenes of one level"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct LevelVariants {
@@ -1086,38 +847,6 @@ pub struct LightPulse {
     #[field(read_only)]
     pub age_sec: f32,
 }
-
-#[doc = "One person playing: their input slot and the entity they steer now (outlives that entity). The engine makes it when the player joins (runtime only)."]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_only, root_only)]
-pub struct Player {
-    #[doc = "Who plays; the same on every machine, in every save and after joining again"]
-    pub person: String,
-    #[doc = "Input slot: 0 = this machine's keyboard, mouse and gamepad; others play with a gamepad of their own (LocalPlayersRequest) or through Runtime::SubmitPlayerInput; unset = plays on another machine"]
-    #[field(at_most = 3.0)]
-    pub slot: Option<u32>,
-    #[doc = "False while the person's machine is not in the game; what they steered waits for them"]
-    pub connected: bool,
-    #[doc = "Uuid of the entity this player steers now; unset = none"]
-    #[field(replicated())]
-    pub controlled: EntityRef,
-    #[doc = "input_bindings context this player's input is read in from the next tick on, e.g. on foot or driving"]
-    #[field(replicated(owner))]
-    pub input_context: StringId,
-}
-
-#[doc = "What the engine tracks about a player (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Player)]
-pub struct PlayerRuntime {
-    #[doc = "True from the join until the game's player-joined systems ran for this player"]
-    pub joining: bool,
-}
-
-#[doc = "A place a joining player's character may start: this entity's position and facing (-Z)."]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Transform))]
-pub struct PlayerStart {}
 
 #[doc = "UI showcase: the results of a round and how they come in"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1172,10 +901,6 @@ pub struct RosterCamera {
     #[field(transient)]
     pub look_at: Vec3,
 }
-
-#[doc = "Save files keep this entity and its children"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Saved {}
 
 #[doc = "UI showcase: a thing the scanner names"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1353,60 +1078,6 @@ pub struct Sway {
     pub age_sec: f32,
 }
 
-#[doc = "3rd-person spring-arm orbit camera controller with wall avoidance."]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Camera, Transform))]
-pub struct ThirdPersonCamera {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[doc = "Player slot whose controlled character the camera follows while Target is unset"]
-    pub follow_player_slot: u32,
-    #[doc = "Uuid of an entity to follow instead of the player's character (cutscene, spectating)"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub target: EntityRef,
-    #[doc = "Entity game logic points the camera at instead of the target (e.g. a moving platform the player rides); unset = the target"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only)]
-    pub pivot_override: EntityRef,
-    pub start_yaw_deg: f32,
-    #[field(default = -16.0)]
-    pub start_pitch_deg: f32,
-    #[field(default = 3.6, at_least = 0.2)]
-    pub arm_length_m: f32,
-    #[field(default = read("[0.0, 1.52, 0.0]"))]
-    pub pivot_offset_m: Vec3,
-    #[field(default = read("[0.36, 0.06, 0.0]"))]
-    pub shoulder_offset_m: Vec3,
-    #[field(default = 0.22, at_least = 0.02)]
-    pub probe_sphere_radius_m: f32,
-    #[field(default = 7.5, at_least = 0.0)]
-    pub collision_recover_rate_per_sec: f32,
-    #[field(default = -70.0, range(-90.0, 0.0))]
-    pub pitch_min_deg: f32,
-    #[field(default = 52.0, range(0.0, 90.0))]
-    pub pitch_max_deg: f32,
-    #[field(default = 0.22, at_least = 0.0)]
-    pub look_sensitivity_deg_per_unit: f32,
-    #[field(default = 58.0, range(20.0, 130.0))]
-    pub fov_deg: f32,
-}
-
-#[doc = "Look direction and spring-arm length the camera rig computed (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = ThirdPersonCamera)]
-pub struct ThirdPersonCameraRuntime {
-    pub orbit_yaw_deg: f32,
-    #[field(default = -16.0)]
-    pub orbit_pitch_deg: f32,
-    #[field(default = 3.6)]
-    pub current_arm_length_m: f32,
-    #[field(default = 1.0)]
-    pub shoulder_fraction: f32,
-    pub wall_occluded: bool,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub followed: EntityRef,
-    pub has_started: bool,
-}
-
 #[doc = "Toon showcase: films the character and lights it as chosen"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
@@ -1489,240 +1160,10 @@ pub struct Workbench {
     pub parts: Vec<elements::BenchPart>,
 }
 
-#[doc = "What a first-person camera shows of the weapon its character has equipped; looks only, spawned under the camera from the weapon's FirstPersonModel prefab."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct FirstPersonModel {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub weapon: EntityRef,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub muzzle_flash: EntityRef,
-}
-
-#[doc = "First-person sample ball fired by a ProjectileLauncher; removed when its lifetime runs out."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Projectile {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), replicated())]
-    pub launcher: EntityRef,
-    pub remaining_lifetime_sec: f32,
-    pub shot_number: u32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only, replicated())]
-    pub first_hit: EntityRef,
-    #[field(read_only, replicated())]
-    pub hit_position: WorldPosition,
-    #[doc = "Away from what it hit"]
-    #[field(read_only, replicated())]
-    pub hit_normal: Vec3,
-    #[doc = "This machine has shown the impact effect"]
-    #[field(read_only)]
-    pub showed_impact: bool,
-}
-
-#[doc = "First-person sample weapon: while a player's character has it equipped (WeaponHolder), primary_action fires physical balls along that character's first-person view."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct ProjectileLauncher {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[field(default = 32.0)]
-    pub launch_speed_mps: f32,
-    #[field(default = 0.11, at_least = 0.01)]
-    pub projectile_radius_m: f32,
-    #[field(default = 3.0, at_least = 0.01)]
-    pub projectile_mass_kg: f32,
-    #[field(default = 6.0, at_least = 0.01)]
-    pub projectile_lifetime_sec: f32,
-    #[field(default = 0.15)]
-    pub fire_interval_sec: f32,
-    #[field(default = 0.7)]
-    pub muzzle_distance_m: f32,
-    #[field(default = 24)]
-    pub max_live_projectiles: u32,
-    pub first_person_model: PrefabPath,
-    pub impact_effect: PrefabPath,
-    #[field(read_only)]
-    pub cooldown_remaining_sec: f32,
-    #[field(read_only, replicated(owner))]
-    pub shots_fired: u32,
-    #[doc = "Eye position at the last shot"]
-    #[field(read_only, replicated(owner))]
-    pub aim_position: WorldPosition,
-    #[doc = "Direction of the last shot"]
-    #[field(read_only, replicated(owner))]
-    pub aim_direction: Vec3,
-    #[doc = "Shots that a ball was made for; it catches up with ShotsFired"]
-    #[field(read_only)]
-    pub shots_launched: u32,
-}
-
-#[doc = "First-person sample character that carries weapons as its ChildOf children and fires the equipped one."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct WeaponHolder {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub equipped: EntityRef,
-}
-
-#[doc = "Horror sample chaser: patrols, chases what it sees and searches where it lost it or heard something (game://behaviors/chaser.behavior.json); catches within CatchDistanceM."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Chaser {
-    #[field(default = 1.2, at_least = 0.0)]
-    pub patrol_speed_mps: f32,
-    #[field(default = 1.9, at_least = 0.0)]
-    pub chase_speed_mps: f32,
-    #[field(default = 1.2, at_least = 0.0)]
-    pub catch_distance_m: f32,
-    #[field(default = 2.0, at_least = 0.0)]
-    pub search_spot_distance_m: f32,
-    #[doc = "Chasing: how far the target may move from the walk's destination before a new walk starts."]
-    #[field(default = 0.5, at_least = 0.0)]
-    pub chase_retarget_m: f64,
-    #[doc = "Patrolling or searching: how far the destination may move before a new walk starts, and how close to a place an ended walk's destination must be to count as a walk there."]
-    #[field(default = 0.05, at_least = 0.0)]
-    pub retarget_m: f64,
-    #[doc = "How far ahead along its path the chaser finds a closed door to open."]
-    #[field(default = 1.0, at_least = 0.0)]
-    pub door_reach_m: f64,
-    #[doc = "Height above the body's origin of the ray that looks for a door."]
-    #[field(default = 1.0)]
-    pub door_handle_height_m: f64,
-    #[field(default = read("{\"DurationSec\": 2.0, \"ElapsedSec\": 0.0, \"Repeating\": false}"))]
-    pub restart_timer: GameTimer,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only)]
-    pub patrol_stop: EntityRef,
-    #[field(read_only)]
-    pub last_known_position: WorldPosition,
-    #[field(read_only)]
-    pub search_spot: u32,
-    #[field(read_only)]
-    pub waits_for_reveal: bool,
-}
-
-#[doc = "Horror sample marker: a stop of the chaser's patrol and the stop after it."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct ChaserPatrolPoint {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub next: EntityRef,
-}
-
-#[doc = "Horror sample marker where the chaser appears."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct ChaserStart {}
-
-#[doc = "Horror sample hinged door (a KinematicMover with its origin on the hinge): open and close affordances swing it; with a RequiredKey it stays shut until the user carries that key."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Door {
-    pub required_key: StringId,
-    #[field(default = 100.0)]
-    pub open_angle_deg: f32,
-    pub open_sound: SoundCuePath,
-    pub close_sound: SoundCuePath,
-    pub locked_sound: SoundCuePath,
-    #[field(default = 4.5, at_least = 0.0)]
-    pub noise_range_m: f32,
-    #[field(read_only)]
-    pub unlocked: bool,
-    #[field(read_only)]
-    pub open: bool,
-}
-
-#[doc = "Horror sample drawer (a KinematicMover with its origin in the middle of its top face): open and close affordances slide it; its Contents appear the first time it opens."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Drawer {
-    #[field(default = 0.4, at_least = 0.0)]
-    pub open_distance_m: f32,
-    pub contents: PrefabPath,
-    pub slide_sound: SoundCuePath,
-    #[field(read_only)]
-    pub open: bool,
-    #[field(read_only)]
-    pub opened_before: bool,
-}
-
-#[doc = "Horror sample escape area: a player character that comes into this entity's sensor escapes."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct ExitZone {}
-
-#[doc = "Horror sample: a wardrobe's inside (a sensor). A chaser that saw a player in it opens its Door when near."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct HidingSpot {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub door: EntityRef,
-    #[field(default = 2.2, at_least = 0.0)]
-    pub open_reach_m: f32,
-    #[field(default = 1.8, at_least = 0.0)]
-    pub front_m: f32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only)]
-    pub seen_inside_by: EntityRef,
-}
-
-#[doc = "Horror sample item that gives its key to the character that completes its take affordance, then disappears."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct KeyPickup {
-    pub key: StringId,
-    pub pick_up_sound: SoundCuePath,
-}
-
-#[doc = "Horror sample keys a character carries, in pickup order; locked doors read it."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct KeyRing {
-    pub keys: Vec<StringId>,
-}
-
-#[doc = "Horror sample note that the character using its read affordance reads."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Memo {
-    pub memo: StringId,
-    pub read_sound: SoundCuePath,
-}
-
-#[doc = "Horror sample memos a character has read, in reading order."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct MemoLog {
-    pub read: Vec<StringId>,
-}
-
-#[doc = "Horror sample: the character is heard (ai::NoiseRequest) while it moves at MinSpeedMps or faster."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct RunningNoise {
-    #[field(default = 3.0, at_least = 0.0)]
-    pub min_speed_mps: f32,
-    #[field(default = 10.5, at_least = 0.0)]
-    pub range_m: f32,
-}
-
-#[doc = "Third-person sample: a player's character below MinHeightM (off the level) starts again at a PlayerStart."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct FallRespawn {
-    #[field(default = -20.0)]
-    pub min_height_m: f64,
-}
-
-#[doc = "Third-person sample: a player whose fallen character was despawned gets a new one at a PlayerStart."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct FallRespawnPending {}
-
 pub fn register(world: &mut World, module: &str) {
     match module {
         "showcase" => {
             world.register_component::<ClothRuntime>();
-            world.register_component::<ThirdPersonCamera>();
-            world.register_component::<ThirdPersonCameraRuntime>();
-            world.register_component::<FirstPersonCamera>();
-            world.register_component::<FirstPersonCameraRuntime>();
-            world.register_component::<FixedAngleCamera>();
-            world.register_component::<CameraShake>();
-            world.register_component::<CameraShakeRuntime>();
-            world.register_component::<Player>();
-            world.register_component::<PlayerRuntime>();
-            world.register_component::<PlayerStart>();
-            world.register_component::<GameStart>();
-            world.register_component::<DespawnOnExit>();
-            world.register_component::<Saved>();
-            world.register_component::<Interactable>();
-            world.register_component::<InteractableRuntime>();
-            world.register_component::<Interactor>();
-            world.register_component::<InteractorOverrides>();
-            world.register_component::<InteractorRuntime>();
-            world.register_component::<KinematicMover>();
-            world.register_component::<KinematicMoverRuntime>();
             world.register_component::<ViewCamera>();
             world.register_component::<AgedUnit>();
             world.register_component::<ToonStage>();
@@ -1761,90 +1202,12 @@ pub fn register(world: &mut World, module: &str) {
         }
         "first_person_sample" => {
             world.register_component::<ClothRuntime>();
-            world.register_component::<ThirdPersonCamera>();
-            world.register_component::<ThirdPersonCameraRuntime>();
-            world.register_component::<FirstPersonCamera>();
-            world.register_component::<FirstPersonCameraRuntime>();
-            world.register_component::<FixedAngleCamera>();
-            world.register_component::<CameraShake>();
-            world.register_component::<CameraShakeRuntime>();
-            world.register_component::<Player>();
-            world.register_component::<PlayerRuntime>();
-            world.register_component::<PlayerStart>();
-            world.register_component::<GameStart>();
-            world.register_component::<DespawnOnExit>();
-            world.register_component::<Saved>();
-            world.register_component::<Interactable>();
-            world.register_component::<InteractableRuntime>();
-            world.register_component::<Interactor>();
-            world.register_component::<InteractorOverrides>();
-            world.register_component::<InteractorRuntime>();
-            world.register_component::<KinematicMover>();
-            world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<WeaponHolder>();
-            world.register_component::<ProjectileLauncher>();
-            world.register_component::<FirstPersonModel>();
-            world.register_component::<Projectile>();
         }
         "horror_sample" => {
             world.register_component::<ClothRuntime>();
-            world.register_component::<ThirdPersonCamera>();
-            world.register_component::<ThirdPersonCameraRuntime>();
-            world.register_component::<FirstPersonCamera>();
-            world.register_component::<FirstPersonCameraRuntime>();
-            world.register_component::<FixedAngleCamera>();
-            world.register_component::<CameraShake>();
-            world.register_component::<CameraShakeRuntime>();
-            world.register_component::<Player>();
-            world.register_component::<PlayerRuntime>();
-            world.register_component::<PlayerStart>();
-            world.register_component::<GameStart>();
-            world.register_component::<DespawnOnExit>();
-            world.register_component::<Saved>();
-            world.register_component::<Interactable>();
-            world.register_component::<InteractableRuntime>();
-            world.register_component::<Interactor>();
-            world.register_component::<InteractorOverrides>();
-            world.register_component::<InteractorRuntime>();
-            world.register_component::<KinematicMover>();
-            world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<ExitZone>();
-            world.register_component::<KeyPickup>();
-            world.register_component::<KeyRing>();
-            world.register_component::<Door>();
-            world.register_component::<Drawer>();
-            world.register_component::<Memo>();
-            world.register_component::<MemoLog>();
-            world.register_component::<ChaserStart>();
-            world.register_component::<ChaserPatrolPoint>();
-            world.register_component::<Chaser>();
-            world.register_component::<RunningNoise>();
-            world.register_component::<HidingSpot>();
         }
         "third_person_sample" => {
             world.register_component::<ClothRuntime>();
-            world.register_component::<ThirdPersonCamera>();
-            world.register_component::<ThirdPersonCameraRuntime>();
-            world.register_component::<FirstPersonCamera>();
-            world.register_component::<FirstPersonCameraRuntime>();
-            world.register_component::<FixedAngleCamera>();
-            world.register_component::<CameraShake>();
-            world.register_component::<CameraShakeRuntime>();
-            world.register_component::<Player>();
-            world.register_component::<PlayerRuntime>();
-            world.register_component::<PlayerStart>();
-            world.register_component::<GameStart>();
-            world.register_component::<DespawnOnExit>();
-            world.register_component::<Saved>();
-            world.register_component::<Interactable>();
-            world.register_component::<InteractableRuntime>();
-            world.register_component::<Interactor>();
-            world.register_component::<InteractorOverrides>();
-            world.register_component::<InteractorRuntime>();
-            world.register_component::<KinematicMover>();
-            world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<FallRespawn>();
-            world.register_component::<FallRespawnPending>();
         }
         _ => {}
     }

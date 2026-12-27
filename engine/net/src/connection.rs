@@ -37,9 +37,31 @@ pub struct ReceivedState {
     pub bytes: Vec<u8>,
 }
 
+/// How long a packet and its answer take, smoothed over the last packets.
+#[derive(Clone, Copy, Debug)]
+pub struct RoundTrip {
+    pub smoothed_sec: f64,
+    pub variance_sec: f64,
+}
+
+impl RoundTrip {
+    fn starting_at(sample_sec: f64) -> Self {
+        Self {
+            smoothed_sec: sample_sec,
+            variance_sec: sample_sec * 0.5,
+        }
+    }
+    fn take(&mut self, sample_sec: f64) {
+        let off_sec = (sample_sec - self.smoothed_sec).abs();
+        self.variance_sec += (off_sec - self.variance_sec) * 0.25;
+        self.smoothed_sec += (sample_sec - self.smoothed_sec) * 0.125;
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ConnectionStats {
-    pub round_trip_sec: f64,
+    /// `None` until the first answer came.
+    pub round_trip: Option<RoundTrip>,
     pub sent_packets: u64,
     pub sent_bytes: u64,
     pub received_packets: u64,
@@ -140,8 +162,6 @@ pub struct Connection {
     owes_ack: bool,
     states: Vec<ReceivedState>,
 
-    round_trip_variance_sec: f64,
-
     /// The stream from the first byte that has not arrived; `outgoing_offset` is where that one lies in the stream.
     outgoing: VecDeque<u8>,
     outgoing_offset: u64,
@@ -177,7 +197,6 @@ impl Connection {
             received_before: EarlierPackets::default(),
             owes_ack: false,
             states: Vec::new(),
-            round_trip_variance_sec: 0.0,
             outgoing: VecDeque::new(),
             outgoing_offset: 0,
             next_offset_to_send: 0,
@@ -493,24 +512,20 @@ impl Connection {
     }
 
     fn measure_round_trip(&mut self, sample_sec: f64) {
-        let smoothed_sec = &mut self.stats.round_trip_sec;
-        if *smoothed_sec <= 0.0 {
-            *smoothed_sec = sample_sec;
-            self.round_trip_variance_sec = sample_sec * 0.5;
-        } else {
-            let off_sec = (sample_sec - *smoothed_sec).abs();
-            self.round_trip_variance_sec += (off_sec - self.round_trip_variance_sec) * 0.25;
-            *smoothed_sec += (sample_sec - *smoothed_sec) * 0.125;
+        match &mut self.stats.round_trip {
+            Some(round_trip) => round_trip.take(sample_sec),
+            first => *first = Some(RoundTrip::starting_at(sample_sec)),
         }
     }
 
     fn loss_delay_sec(&self) -> f64 {
-        let smoothed_sec = self.stats.round_trip_sec;
-        if smoothed_sec <= 0.0 {
-            return FIRST_ROUND_TRIP_SEC * 2.0;
-        }
-        (smoothed_sec + 4.0 * self.round_trip_variance_sec).max(SMALLEST_LOSS_DELAY_SEC)
-            + ACK_DELAY_SEC
+        self.stats
+            .round_trip
+            .map_or(FIRST_ROUND_TRIP_SEC * 2.0, |round_trip| {
+                (round_trip.smoothed_sec + 4.0 * round_trip.variance_sec)
+                    .max(SMALLEST_LOSS_DELAY_SEC)
+                    + ACK_DELAY_SEC
+            })
     }
 
     fn mark_part_arrived(&mut self, part: StreamPart) {

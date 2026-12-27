@@ -19,6 +19,7 @@ mod tunings;
 mod ui;
 mod ui_screens;
 mod ui_text_input;
+mod ui_videos;
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -86,6 +87,7 @@ pub use self::scene_files::{SavedScene, UnsavedScene};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
 pub use self::ui::GameViewArea;
+pub use self::ui_videos::ShownPicture;
 
 pub const PLAY_SPEED: std::ops::RangeInclusive<f64> = 0.05..=4.0;
 
@@ -118,6 +120,8 @@ struct Simulation {
     /// Ticks to run although it is paused.
     pending_steps: u32,
     play_speed: f64,
+    /// Until then there is nothing to draw.
+    ticked_since_load: bool,
     /// Time has passed in the scene.
     started: bool,
     /// How many edits the scene had when its navigation mesh was built.
@@ -205,6 +209,7 @@ impl Runtime {
                 started: false,
                 navigation_edits: 0,
                 moved_ticks: 0,
+                ticked_since_load: false,
             },
             config,
             game,
