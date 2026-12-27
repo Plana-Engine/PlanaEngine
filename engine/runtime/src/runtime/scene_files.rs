@@ -231,21 +231,20 @@ impl Runtime {
         for moved in self.apply_scene_difference(&now, &next)? {
             teleport_to_edited_transform(&mut self.world, moved);
         }
+        self.world.sync_transforms();
         self.scene.edits = edits;
         Ok(())
     }
 
     /// Returns the entities it moved.
-    pub(super) fn apply_scene_difference(
+    fn apply_scene_difference(
         &mut self,
         from: &EditedScene,
         to: &EditedScene,
     ) -> Result<Vec<EntityId>> {
         let from = self.make_scratch_world(&from.scene, &from.instance_edits)?;
         let to = self.make_scratch_world(&to.scene, &to.instance_edits)?;
-        let moved = apply_world_difference(&mut self.world, &from, &to)?;
-        self.world.sync_transforms();
-        Ok(moved)
+        apply_world_difference(&mut self.world, &from, &to)
     }
 
     /// The scenes with edits: two when the game went on to another scene than its play began in, the one that stopping

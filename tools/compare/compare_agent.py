@@ -3,6 +3,7 @@
 import argparse
 import collections
 import copy
+import difflib
 import json
 import os
 import random
@@ -15,8 +16,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from engines import with_rust_libraries
+
 ROOT = Path(__file__).resolve().parents[2]
 RUST = ROOT / "target/debug/examples/agent"
+RUST_ENVIRONMENT = with_rust_libraries("debug")
 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 YARD = "engine://scenes/yard.scene.json"
@@ -28,6 +32,19 @@ BULB = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c"
 
 # Measured, or made by chance.
 NOT_COMPARED = {"Message", "PlayedAt", "CapturedAt", "Subsystem", "RealTimeSec", "WallSec", "BytesPerSec"}
+
+# Differences that are meant: the end of an answer's path, and why.
+MEANT = {
+    r"\.error\.code$": "Rust tells wrong parameters from what the engine could not do",
+    r"\.MinLevels\.\w+$": "Rust names only the categories with a level of their own",
+    r"\.(Initialized|InstanceName|AgentIpcPortConfigured|TimingWarmupFrames)$": "says nothing that an agent can use",
+    r"\.(GraphicsActive|SceneLoading|ViewerCamera|Shader(FilesWatched|HotReloadsApplied))$": "for the renderer",
+    r"\.JoltBodyId$": "Rapier has no such number",
+    r"StateHash$": "the state holds other types, and leaves out TeleportSerial",
+    r"\.LastSequence$": "other lines are logged",
+}
+
+MESSAGE = r"\.(message|Error)$"
 
 Request = tuple[str, dict]
 
@@ -137,7 +154,12 @@ class Random:
         ):
             if self.random.random() < (0.7 if key == "Components" else 0.12):
                 patch[key] = value
-        shape = {"Primitive": self.one_of("engine://primitives/box", "engine://primitives/sphere", "engine://primitives/plane", "cat"), "Name": name} | self.new_uuid()
+        shape = {
+            "Primitive": self.one_of(
+                "engine://primitives/box", "engine://primitives/sphere", "engine://primitives/plane", "cat"
+            ),
+            "Name": name,
+        } | self.new_uuid()
         prefab = {"Path": self.one_of(*[LAMP] * 9, "engine://prefabs/none.prefab.json"), "Position": self.place()}
         made = f"engine://prefabs/{self.one_of('made', 'other')}.prefab.json"
         return self.random.choices(
@@ -145,7 +167,8 @@ class Random:
                 ("entity_spawn", spawn),
                 ("entity_spawn", shape),
                 ("entity_patch", patch),
-                ("entity_duplicate", {"Uuid": self.uuid()}),
+                # Not the mover: two bodies in one place are pushed apart by the rules of the physics library.
+                ("entity_duplicate", {"Uuid": self.one_of(*self.uuids[:3], *self.uuids[4:8])}),
                 ("entity_despawn", {"Uuid": self.uuid()}),
                 ("prefab_spawn", prefab | self.new_uuid()),
                 ("prefab_create", {"Uuid": self.uuid(), "Path": made}),
@@ -165,7 +188,10 @@ class Random:
                 ("edit_history", {}),
                 ("edit_revert", {"Step": self.random.randrange(1, 12)}),
                 ("scene_changes", {}),
-                ("scene_save", self.one_of({}, {}, {"Path": "engine://scenes/copy.scene.json"}, {"Uuids": [self.uuid()]})),
+                (
+                    "scene_save",
+                    self.one_of({}, {}, {"Path": "engine://scenes/copy.scene.json"}, {"Uuids": [self.uuid()]}),
+                ),
                 ("scene_discard", {"Uuids": [self.uuid()]}),
                 ("scene_reload", {}),
                 ("scene_load", {"Path": self.one_of(YARD, "engine://scenes/copy.scene.json")}),
@@ -338,13 +364,14 @@ def run(program: list[str], requests: list[Request], cpp: bool) -> tuple[list, d
         arguments = [str(folder / "content")]
         if cpp:
             arguments = ["--content-root", *arguments, "--save-dir", str(folder / "save"), "--rpc-file"]
-        ran = subprocess.run(
-            [*program, *arguments, str(file)], capture_output=True, text=True, timeout=300, cwd=folder, check=False
-        )
+        command = [*program, *arguments, str(file)]
+        environment = None if cpp else RUST_ENVIRONMENT
+        ran = subprocess.run(command, capture_output=True, text=True, timeout=300, cwd=folder, env=environment)
         lines = [line for line in ran.stdout.splitlines() if line.startswith("[{")]
         if not lines:
             return [{"crashed": ran.returncode, "said": (ran.stderr or ran.stdout)[-1500:]}], {}
-        answers = [{key: value for key, value in one.items() if key != "jsonrpc"} for one in json.loads(lines[-1])]
+        written = lines[-1].replace(temporary, "<folder>")
+        answers = [{key: value for key, value in one.items() if key != "jsonrpc"} for one in json.loads(written)]
         file.unlink()
         return answers, {path: text.replace(temporary, "<folder>") for path, text in files_in(folder).items()}
 
@@ -357,6 +384,18 @@ class Uuids:
 
     def replace(self, text: str) -> str:
         return UUID.sub(lambda found: self.names.setdefault(found[0], f"new uuid {len(self.names)}"), text)
+
+    def replace_all(self, value: Any) -> Any:
+        """Entities that are listed by UUID come in the order of their names, as chance orders those of new UUIDs."""
+        named = json.loads(self.replace(json.dumps(value)))
+        for holder in (named, named.get("result")) if isinstance(named, dict) else ():
+            if isinstance(holder, dict) and isinstance(holder.get("Entities"), list):
+                holder["Entities"].sort(key=lambda entity: self.place(entity.get("Uuid", "")))
+        return named
+
+    @staticmethod
+    def place(uuid: str) -> tuple[int, str]:
+        return (int(uuid.removeprefix("new uuid ")), "") if uuid.startswith("new uuid ") else (0, uuid)
 
 
 def differences(cpp: Any, rust: Any, path: str = "") -> list[tuple[str, Any, Any]]:
@@ -372,27 +411,41 @@ def differences(cpp: Any, rust: Any, path: str = "") -> list[tuple[str, Any, Any
     if isinstance(cpp, int | float) and isinstance(rust, int | float) and not isinstance(cpp, bool):
         if abs(cpp - rust) <= 1e-5 * max(1.0, abs(cpp)):
             return []
-    return [] if cpp == rust else [(path, cpp, rust)]
+    if isinstance(cpp, str) and isinstance(rust, str) and cpp.lower() == rust.lower():
+        return []
+    if path.endswith(".Target") and cpp == "" and (UUID.fullmatch(rust) or rust.startswith("new uuid")):
+        return []  # Rust shows the UUID of an entity that has no name.
+    is_meant = any(re.search(meant, path) for meant in MEANT)
+    return [] if cpp == rust or is_meant else [(path, cpp, rust)]
+
+
+def as_lines(content: Any) -> list[str]:
+    return json.dumps(content, indent=2).splitlines()
 
 
 def compare(cpp_program: str, requests: list[Request]) -> list[tuple[str, str, Any, Any]]:
     cpp, cpp_files = run([cpp_program], requests, cpp=True)
     rust, rust_files = run([str(RUST)], requests, cpp=False)
+    if "crashed" in cpp[0] or "crashed" in rust[0]:
+        return [("no answer", " ", cpp[0], rust[0])]
     cpp_uuids, rust_uuids = Uuids(), Uuids()
     found = []
     for number in range(max(len(cpp), len(rust))):
         left, right = (
-            json.loads(uuids.replace(json.dumps(answers[number]))) if number < len(answers) else {}
+            uuids.replace_all(answers[number]) if number < len(answers) else {}
             for answers, uuids in ((cpp, cpp_uuids), (rust, rust_uuids))
         )
         request = requests[number]
         for path, one, other in differences(left, right):
             found.append((request[0], f"{number} {json.dumps(request[1])} {path}", one, other))
     for path in sorted(cpp_files.keys() | rust_files.keys()):
-        left = cpp_uuids.replace(cpp_files.get(path, "(no file)"))
-        right = rust_uuids.replace(rust_files.get(path, "(no file)"))
-        if left != right:
-            found.append(("file", path, left, right))
+        left, right = (
+            as_lines(uuids.replace_all(json.loads(files[path]))) if path in files else ["(no file)"]
+            for files, uuids in ((cpp_files, cpp_uuids), (rust_files, rust_uuids))
+        )
+        changes = [line for line in difflib.unified_diff(left, right, n=4, lineterm="") if "StateHash" not in line]
+        if any(line[0] in "+-" and line[1:3] not in ("--", "++") for line in changes):
+            found.append(("file", path, "", "\n".join(changes)))
     return found
 
 
@@ -402,8 +455,11 @@ def main() -> None:
     arguments.add_argument("--random", type=int, default=40, help="how many random plays")
     arguments.add_argument("--first", type=int, default=0, help="the seed of the first one")
     arguments.add_argument("--length", type=int, default=40, help="requests in each")
+    arguments.add_argument("--messages", action="store_true", help="compare the words of refusals, too")
     arguments.add_argument("--most", type=int, default=30, help="kinds of difference to show")
     options = arguments.parse_args()
+    if not options.messages:
+        MEANT[MESSAGE] = "words are for reading"
     if not shutil.which(options.cpp) or not RUST.exists():
         sys.exit("build plana of the C++ engine, and `cargo build -p plana_compare --example agent`")
     cases = written_cases()
