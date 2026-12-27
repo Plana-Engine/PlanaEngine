@@ -156,6 +156,8 @@ fn the_renderer_tells_what_it_draws_and_on_what() {
     assert_eq!(render.get("Width").as_u64(), Some(192));
     assert_eq!(render.get("Pictures").as_u64(), Some(3));
     assert_eq!(render.get("Instances").as_u64(), Some(1), "the ball");
+    assert!(render.get("Triangles").as_u64() > Some(100));
+    assert_eq!(render.get("LocalLights").as_u64(), Some(0));
     let card = studio.run("engine_state", json_object! { "Part": "rhi" });
     assert_ne!(card.str_or("Name", ""), "");
     let performance = studio.run("perf_inspect", Json::object());

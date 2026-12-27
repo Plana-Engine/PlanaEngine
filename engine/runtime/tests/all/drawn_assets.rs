@@ -1,6 +1,6 @@
 //! What the GPU has of the scenes that are drawn.
 
-use plana_asset::material::Material;
+use plana_cooker::material::cook_material_file;
 use plana_core::asset_path::PrefabPath;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
@@ -84,43 +84,71 @@ fn a_new_scene_keeps_only_what_it_holds() {
     assert_eq!(assets_there(&play), full);
 }
 
-#[test]
-fn the_first_picture_of_a_scene_is_drawn_with_its_own_surface_code() {
-    const GLOWING: &str = "game://scenes/glowing.scene.json";
-    const MATERIAL: &str = "game://materials/glow";
-    let disk = library();
-    let code = "import SurfaceMaterial;
-public struct CustomSurface : ISurfaceMaterial {
-    public __init() {}
-    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+/// Surface code and a material of the game with which a surface shines in one color.
+fn write_glow(disk: &Disk, name: &str, nits: &str) -> String {
+    let code = format!(
+        "import SurfaceMaterial;
+public struct CustomSurface : ISurfaceMaterial {{
+    public __init() {{}}
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {{
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
         Out.BaseColor = float4(0.0, 0.0, 0.0, 1.0);
-        Out.EmissiveNits = float3(0.0, 50000.0, 0.0);
+        Out.EmissiveNits = {nits};
         return Out;
-    }
-};";
-    disk.write("game/shaders/Glow.slang", code);
-    let ball = json_object! {
-        "Transform": at(0.0),
-        "Mesh": json_object! { "MeshAssetPath": "engine://primitives/sphere" },
-        "MaterialOverride": json_object! { "MaterialAssetPath": MATERIAL },
+    }}
+}};"
+    );
+    disk.write(&format!("game/shaders/{name}.slang"), code);
+    let material = json_object! { "CustomShader": format!("game://shaders/{name}.slang") };
+    let file = format!("materials/{name}.material.json");
+    write(&disk.game(), &file, &material);
+    let key = format!("game://{file}");
+    let game = disk.game();
+    cook_material_file(&game.join(&file), &game.join("cooked"), Some(&key), false).unwrap();
+    key
+}
+
+#[test]
+fn surface_code_is_ready_before_the_scene_shows_it() {
+    const GLOWING: &str = "game://scenes/glowing.scene.json";
+    let disk = library();
+    let ball = |material: String, visibility: &str| {
+        json_object! {
+            "Transform": at(0.0),
+            "Mesh": json_object! { "MeshAssetPath": "engine://primitives/sphere" },
+            "MaterialOverride": json_object! { "MaterialAssetPath": material },
+            "Visibility": json_object! { "Value": visibility },
+        }
     };
-    let scene = file(i64::from(SCHEMA_VERSION), vec![entity(20, "Ball", ball)]);
+    let green = write_glow(&disk, "green", "float3(0.0, 50000.0, 0.0)");
+    let blue = write_glow(&disk, "blue", "float3(0.0, 0.0, 50000.0)");
+    let balls = vec![
+        entity(20, "First", ball(green, "Inherited")),
+        entity(21, "Later", ball(blue, "Hidden")),
+    ];
+    let scene = file(i64::from(SCHEMA_VERSION), balls);
     write(&disk.game(), "scenes/glowing.scene.json", &scene);
     let Some(mut play) = open_in_real_time(disk) else {
         return;
     };
-    let material = Material {
-        custom_shader: Some("game://shaders/Glow.slang".to_owned()),
-        ..Material::default()
-    };
-    let _in_use = play.assets().add_made(MATERIAL, material);
     play.load_scene(GLOWING).unwrap();
     play.add_camera();
     play.frames_until_shown();
     assert!(play.is_picture_ready());
     let [red, green, blue] = color(&play.draw_picture(false).unwrap(), 0.5, 0.5);
     assert!(green > red.max(blue), "{red} {green} {blue}");
+
+    for (name, value) in [
+        ("First", VisibilityMode::Hidden),
+        ("Later", VisibilityMode::Visible),
+    ] {
+        let ball = play.world.find_by_name(name).unwrap();
+        play.world.insert(ball, Visibility { value });
+    }
+    play.frames(1);
+    assert!(play.is_picture_ready());
+    let [red, green, blue] = color(&play.draw_picture(false).unwrap(), 0.5, 0.5);
+    assert!(blue > red.max(green), "{red} {green} {blue}");
 }
 
 #[test]

@@ -167,7 +167,10 @@ impl Runtime {
         let Some(graphics) = &mut self.graphics else {
             return Ok(true);
         };
-        graphics.renderer.prepare_assets(&scene, &self.assets)
+        let renderer = &mut graphics.renderer;
+        let code = self.loading.scene_surface_code();
+        let has_code = renderer.prepare_surface_code(code, &*self.files);
+        Ok(renderer.prepare_assets(&scene, &self.assets)? && has_code)
     }
 
     /// What a picture taken now would show, for tools that look for something in it.
