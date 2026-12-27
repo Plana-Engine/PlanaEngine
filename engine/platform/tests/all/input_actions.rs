@@ -367,3 +367,15 @@ fn the_right_stick_and_the_mouse_wheel_drive_an_axis_also_by_name() {
         near(resolved.axis(id("zoom")), value);
     }
 }
+
+#[test]
+fn a_name_that_no_context_defines_does_nothing() {
+    let input = resolve(
+        &InputBindingsParams::default(),
+        "gameplay",
+        &holding(&[KeyCode::Space]),
+    );
+    assert!(!input.has_action(id("int[ract")));
+    assert!(!input.is_action_down(id("int[ract")));
+    assert_eq!(input.axis(id("thr[ttle")), 0.0);
+}
