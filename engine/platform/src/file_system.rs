@@ -632,7 +632,6 @@ impl FileSystem {
             })
             .collect();
         json_object! {
-            "Subsystem": "plana_platform::FileSystem",
             "ExecutableDir": path_text(&self.executable_folder),
             "ReadCount": self.read_count.load(Ordering::Relaxed),
             "RangeReadCount": self.range_read_count.load(Ordering::Relaxed),

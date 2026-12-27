@@ -3,7 +3,7 @@ use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::logging::{self, History, HistoryEntry};
 use plana_core::names::describe_unknown_name;
-use plana_core::reflect::Reflect;
+use plana_core::reflect::{NamedEnum, Reflect};
 use plana_core::{bail, json_object};
 
 use crate::EditorCommands;
@@ -63,6 +63,27 @@ pub const ENGINE_CATEGORIES: &[&str] = &[
     "World",
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+#[named_enum(snake_case)]
+enum KeptLevel {
+    Debug,
+    Info,
+    #[default]
+    Warn,
+    Error,
+}
+
+impl From<KeptLevel> for Level {
+    fn from(level: KeptLevel) -> Self {
+        match level {
+            KeptLevel::Debug => Self::Debug,
+            KeptLevel::Info => Self::Info,
+            KeptLevel::Warn => Self::Warn,
+            KeptLevel::Error => Self::Error,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Reflect)]
 struct Read {
     /// Only lines after this one: LastSequence of the last answer
@@ -71,8 +92,7 @@ struct Read {
     #[field(default = 50, range(1.0, 500.0))]
     limit: u32,
     /// This level and worse
-    #[field(default = "warn".to_owned(), one_of("debug", "info", "warn", "error"))]
-    min_level: String,
+    min_level: KeptLevel,
     /// Only lines with this text, its category or system included
     contains: String,
     /// Left out: every category
@@ -83,11 +103,7 @@ fn read(commands: &EditorCommands, params: Read) -> Result<Json> {
     let category = params.category.as_deref();
     check_category(commands, category)?;
     let history = commands.history();
-    let mut found = history.read(
-        params.after_sequence,
-        parse_level(&params.min_level)?,
-        usize::MAX,
-    );
+    let mut found = history.read(params.after_sequence, params.min_level.into(), usize::MAX);
     found.entries.retain(|line| {
         category.is_none_or(|wanted| line.category == wanted)
             && [line.text.as_str(), line.context.system, &line.category]
@@ -111,14 +127,14 @@ fn read(commands: &EditorCommands, params: Read) -> Result<Json> {
 #[derive(Clone, Debug, Reflect)]
 struct SetLevel {
     /// The lowest level kept
-    #[field(required, one_of("debug", "info", "warn", "error"))]
-    level: String,
+    #[field(required)]
+    level: KeptLevel,
     /// Left out: every category
     category: Option<String>,
 }
 
 fn set_level(commands: &mut EditorCommands, params: SetLevel) -> Result<Json> {
-    let level = parse_level(&params.level)?.to_level_filter();
+    let level = Level::from(params.level).to_level_filter();
     let category = params.category.as_deref();
     check_category(commands, category)?;
     match category {
@@ -126,13 +142,6 @@ fn set_level(commands: &mut EditorCommands, params: SetLevel) -> Result<Json> {
         None => logging::set_level(level),
     }
     Ok(json_object! { "MinLevels": min_levels() })
-}
-
-fn parse_level(name: &str) -> Result<Level> {
-    match logging::parse_level(name) {
-        Some(level) => Ok(level),
-        None => bail!("unknown log level '{name}'"),
-    }
 }
 
 /// The engine, the game and the libraries that already logged something.
