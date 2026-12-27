@@ -123,7 +123,7 @@ TEST_CASE("Showcase: the toon level lights and films the character as chosen", "
     const u32 Last = static_cast<u32>(Stage.Views.size()) - 1;
     Game.Send({.Action = "toon_showcase.choose_view"_id, .Item = Last});
     REQUIRE(Game.Engine.StepFrames(180) == 180u);
-    const ToonStageComponent& Filming = World.Get<ToonStageComponent>(Camera);
+    const auto& Filming = World.Get<ToonStageComponent>(Camera);
     CHECK(glm::distance(Filming.Eye, Stage.Views[Last].Eye * Filming.ViewScale) < 0.01f);
 
     for (u32 Mood = 0; Mood < Stage.Moods.size(); ++Mood) {
