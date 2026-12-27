@@ -383,7 +383,7 @@ TEST_CASE("Cooker measures where each vertex lies on its iris", "[cooker][asset]
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     {
         const plana::asset::MeshLease Lease = Assets.LoadMeshSync("engine://models/eyes/mesh_0");
-        const plana::asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+        const plana::asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
         REQUIRE(Mesh != nullptr);
         REQUIRE(Mesh->HasExtraAttributes());
         REQUIRE(Mesh->Vertices.size() == 8u);

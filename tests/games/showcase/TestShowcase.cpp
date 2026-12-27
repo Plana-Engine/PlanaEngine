@@ -114,7 +114,7 @@ TEST_CASE("Showcase: the toon level lights and films the character as chosen", "
     }
 
     const core::Quat Before = World.Get<world::TransformComponent>(Sun).Rotation;
-    Game.Send({.Action = "toon_showcase.turn_light"_id, .Input = 90.0f});
+    Game.Send({.Action = "toon_showcase.turn_light"_id, .Value = {.Slider = 90.0f}});
     const core::Quat After = World.Get<world::TransformComponent>(Sun).Rotation;
     CHECK(glm::degrees(glm::angle(After * glm::inverse(Before))) == Catch::Approx(90.0f).margin(0.1f));
     Game.Send({.Action = "toon_showcase.choose_light"_id, .Item = 0u});
@@ -123,7 +123,8 @@ TEST_CASE("Showcase: the toon level lights and films the character as chosen", "
     const u32 Last = static_cast<u32>(Stage.Views.size()) - 1;
     Game.Send({.Action = "toon_showcase.choose_view"_id, .Item = Last});
     REQUIRE(Game.Engine.StepFrames(180) == 180u);
-    CHECK(glm::distance(World.Get<ToonStageComponent>(Camera).Eye, Stage.Views[Last].Eye) < 0.01f);
+    const ToonStageComponent& Filming = World.Get<ToonStageComponent>(Camera);
+    CHECK(glm::distance(Filming.Eye, Stage.Views[Last].Eye * Filming.ViewScale) < 0.01f);
 
     for (u32 Mood = 0; Mood < Stage.Moods.size(); ++Mood) {
         Game.Send({.Action = "toon_showcase.choose_mood"_id, .Item = Mood});

@@ -88,8 +88,8 @@ void ChooseToonStage(ChooseToonStageWorld& World) {
             Shown.Mood = *Message.Item;
         } else if (Message.Action == ChoosePoseAction && Message.Item && *Message.Item < Stage.Poses.size()) {
             Shown.Pose = *Message.Item;
-        } else if (Message.Action == TurnLightAction) {
-            Shown.LightTurn = Message.Input;
+        } else if (Message.Action == TurnLightAction && Message.Value.Slider) {
+            Shown.LightTurn = *Message.Value.Slider;
         }
     }
     Shown.Lights = DescribeChoices(Stage.Lights, "toon_light", Shown.Light);
@@ -226,7 +226,7 @@ void ExpressToonStage(ExpressToonStageWorld& World) {
     const ToonMood& Mood = Stage.Moods[Shown.Mood];
     const f32 Ratio = 1.0f - std::exp(-Stage.FollowPerSec * World.GetResource<world::FixedTime>().DeltaSec);
     if (anim::SpringBoneComponent* Spring = World.TryGet<anim::SpringBoneComponent>(Character)) {
-        Spring->Headwind += (Pose.Headwind - Spring->Headwind) * Ratio;
+        Spring->HeadwindStrength += (Pose.HeadwindStrength - Spring->HeadwindStrength) * Ratio;
     }
     anim::ExpressionComponent& Expression = World.Get<anim::ExpressionComponent>(Character);
     Expression.PupilScale += (Mood.PupilScale - Expression.PupilScale) * Ratio;
@@ -284,7 +284,7 @@ const core::TypeDescriptor& ToonPose::DescribeType() {
         core::TypeBuilder<ToonPose>("Toon showcase: how the character stands or moves")
             .Field("Name", &ToonPose::Name)
             .Describe("The state of the character's animation graph; its text is the key toon_pose.<Name>")
-            .Field("Headwind", &ToonPose::Headwind)
+            .Field("HeadwindStrength", &ToonPose::HeadwindStrength)
             .Describe("The air the character runs into, as in SpringBone")
             .Build();
     return Descriptor;

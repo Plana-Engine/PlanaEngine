@@ -163,6 +163,7 @@ static const u32 ToonFlagDisableSeeThrough = 4u;
 static const u32 ToonFlagEyeParallax = 8u;
 static const u32 ToonFlagFabricSheen = 16u;
 static const u32 ToonFlagFaceFeatureMap = 32u;
+static const u32 ToonFlagPaintedEyeHighlights = 64u;
 
 static const u32 InstanceFlagCastShadow = 1u;
 static const u32 InstanceFlagHasExtra = 2u;

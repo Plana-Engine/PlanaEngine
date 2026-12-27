@@ -462,14 +462,16 @@ core::Result<void> GltfCookJob::ApplySidecarMaterialOverrides(
         if (const std::optional<FaceShadeLandmarks>& Landmarks = Rule.FaceShade) {
             std::string& Path = MaterialData.TexturePaths[asset::MaterialTextureSlot::FaceSdf];
             auto Map = DrawFaceShade(*Landmarks, ReadTriangles(MaterialIndex));
-            if (core::Result<void> Cooked = RequestDrawnMap(std::move(Map), "face_shade", MaterialIndex, Path); !Cooked) {
+            if (core::Result<void> Cooked = RequestDrawnMap(std::move(Map), "face_shade", MaterialIndex, Path);
+                !Cooked) {
                 return Cooked;
             }
         }
         if (const std::optional<u32>& Locks = Rule.HairShadeLocks) {
             std::string& Path = MaterialData.TexturePaths[asset::MaterialTextureSlot::ToonControl];
             auto Map = DrawHairShade(*Locks, ReadTriangles(MaterialIndex));
-            if (core::Result<void> Cooked = RequestDrawnMap(std::move(Map), "hair_shade", MaterialIndex, Path); !Cooked) {
+            if (core::Result<void> Cooked = RequestDrawnMap(std::move(Map), "hair_shade", MaterialIndex, Path);
+                !Cooked) {
                 return Cooked;
             }
         }

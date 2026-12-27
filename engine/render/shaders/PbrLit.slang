@@ -552,7 +552,8 @@ uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
 
 float2 ComputeAlbedoUv(PbrVertexOutput Input, GpuSceneGlobals Globals, GpuMaterialData Material,
                        GpuInstanceData Instance, SurfaceFrame Frame) {
-    const EyeSurface Eye = {Input.Uv0, Input.Uv1, normalize(-Input.CameraRelativePosition), Frame.T, Frame.B, Frame.GeomN};
+    const float3 V = normalize(-Input.CameraRelativePosition);
+    const EyeSurface Eye = {Input.Uv0, Input.Uv1, V, Frame.T, Frame.B, Frame.GeomN};
     return Input.Uv0 + ComputeEyeParallaxOffset(Globals, Material, Instance, Eye);
 }
 

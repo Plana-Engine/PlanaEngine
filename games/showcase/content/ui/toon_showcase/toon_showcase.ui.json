@@ -139,6 +139,7 @@
     {
       "Name": "turn",
       "Components": {
+        "Panel": {},
         "Button": {
           "Style": "toon_slider"
         },
@@ -148,9 +149,6 @@
         "Node": {
           "Height": "40px",
           "Width": "260px"
-        },
-        "Panel": {
-          "Style": "toon_none"
         },
         "Slider": {
           "Max": 180.0,
@@ -339,6 +337,7 @@
     {
       "Name": "leave",
       "Components": {
+        "Panel": {},
         "Button": {
           "Style": "toon_leave"
         },
@@ -353,9 +352,6 @@
           "PositionType": "Absolute",
           "Right": "40px",
           "Top": "40px"
-        },
-        "Panel": {
-          "Style": "toon_bar"
         },
         "UiAction": {
           "Name": "showcase.quit"

@@ -40,7 +40,7 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
     CHECK_FALSE(Sidecar.Materials[0].Name.has_value());
     CHECK(Sidecar.Materials[0].LookFields == core::Json{{"ShadingModel", "Toon"}});
     CHECK(Sidecar.Materials[1].Match == "Kit_Face_SKIN");
-    CHECK(Sidecar.Materials[1].TextureFiles.at(asset::MaterialTextureSlot::FaceSdf) == "FaceSdf.png");
+    CHECK(Sidecar.Materials[1].TextureFiles.at(asset::MaterialTextureSlot::FaceSdf) == "face_sdf.png");
     CHECK(Sidecar.Materials[1].TextureFiles.size() == 1u);
     CHECK(Sidecar.Materials[1].LookFields == core::Json{{"FaceFeatureMap", true}, {"Role", "Face"}});
     REQUIRE(Sidecar.Materials.size() >= 7u);
@@ -86,8 +86,9 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(plana::test::ValueOf(ParsedFace->Materials[0].FaceShade).EyeHeightM == 1.4f);
         CHECK(plana::test::ValueOf(ParsedFace->Materials[0].FaceShade).ChinHeightM == 1.3f);
         CHECK(SidecarError(R"({"Materials": [{"FaceSdf": "a.png", "FaceShade": {}}]})").contains("FaceShade"));
-        CHECK(SidecarError(R"({"Materials": [{"ToonControl": "a.png", "HairShadeLocks": 9}]})")
-                  .contains("HairShadeLocks"));
+        CHECK(
+            SidecarError(R"({"Materials": [{"ToonControl": "a.png", "HairShadeLocks": 9}]})").contains("HairShadeLocks")
+        );
     }
 
     SECTION("humanoid bones name the model's own joints") {
@@ -118,7 +119,8 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(SidecarError(R"({"Materials": [{"Colour": "red"}]})").find("Colour") != std::string::npos);
         CHECK(SidecarError(R"({"Materials": [{}, {"Role": "Tail"}]})").find("Materials[1].Role") != std::string::npos);
         CHECK(
-            SidecarError(R"({"Materials": [{"CustomParams": [1, 2, 3, 4, 5]}]})").find("CustomParams") != std::string::npos
+            SidecarError(R"({"Materials": [{"CustomParams": [1, 2, 3, 4, 5]}]})").find("CustomParams") !=
+            std::string::npos
         );
         CHECK(SidecarError(R"({"Textures": []})").find("Textures") != std::string::npos);
     }

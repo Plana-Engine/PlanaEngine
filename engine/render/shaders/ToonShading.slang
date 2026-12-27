@@ -381,7 +381,8 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         const float BandStart = CrownEdge * 2.0;
         const float BandEnd = 0.06 + ToothLength * 2.8;
         LengthBand = BesideFace * smoothstep(0.14, 0.34, StrandNoise(Around * 5.0 + 512.0)) *
-                     smoothstep(BandStart, BandStart + 0.06, Along) * (1.0 - smoothstep(BandEnd - 0.05, BandEnd + 0.05, Along));
+                     smoothstep(BandStart, BandStart + 0.06, Along) *
+                     (1.0 - smoothstep(BandEnd - 0.05, BandEnd + 0.05, Along));
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularSpread - 0.5) * 0.16) : 0.0;
@@ -396,7 +397,8 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float AngelRing = smoothstep(0.20, 0.90, Lobe1);
     // Nearly even toward the crown and toothed toward the tips, where TdotH1 grows.
     const float ToothedBand =
-        OnCrown * smoothstep(CrownEdge, CrownEdge + 0.02, TdotH1) * (1.0 - smoothstep(ToothLength - 0.015, ToothLength + 0.015, TdotH1));
+        OnCrown * smoothstep(CrownEdge, CrownEdge + 0.02, TdotH1) *
+        (1.0 - smoothstep(ToothLength - 0.015, ToothLength + 0.015, TdotH1));
     AngelRing = lerp(AngelRing, max(ToothedBand, LengthBand), Split);
     // The back hangs away from the light and shines with the sky.
     const float PolarityGate = max(lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL), 0.5 * LengthBand);
@@ -425,7 +427,8 @@ float3 WarmCoolLight(float3 Light, float Share) {
     return Light + max(Light.b - Light.rgb, 0.0) * float3(1.0, 0.6, 0.0) * Share;
 }
 
-// A stocking seen at a slant puts more thread in the way, so the skin shows in the middle of a leg and goes at its sides.
+// A stocking seen at a slant puts more thread in the way, so the skin shows in the middle of a leg and goes at its
+// sides.
 float3 SeeSkinThroughFabric(GpuMaterialData Material, float3 FabricColor, float NdotV) {
     const float Showing = pow(saturate(Material.SkinUnderFabric.a), 1.0 / max(NdotV, 0.1));
     return lerp(FabricColor, Material.SkinUnderFabric.rgb, Showing);
@@ -769,7 +772,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             const float3 SurfaceTint = lerp(S.BaseColor, ToonHighlightTint(S.BaseColor), 0.5) *
                 lerp(Globals.GetRimBlackSurfaceScale(), 1.0, smoothstep(0.02, 0.25, SurfacePeak));
             Rim = Globals.ToonRimColorAndStrength.rgb * lerp(SurfaceTint, float3(1.0, 1.0, 1.0), BackLitSquared) *
-                  ((1.0 + BackLitSquared) * Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.GetRimScale());
+                  ((1.0 + BackLitSquared) * Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask *
+                   Material.GetRimScale());
 
             float DarkRim =
                 saturate(RimMask * (1.0 - RampLit) * (1.0 - Facing * 0.7) * Globals.ToonLightLimitParams.w *
@@ -837,7 +841,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 Ambient = lerp(SurfaceColor, SurfaceColor * BaseTint, RampLit) * AmbientLight *
                      (lerp(1.0, EffectiveAo, 0.5) * ScreenAo);
 
-    // Light that reaches the shade comes from the sky, so the shade takes the sky's color at the light's own brightness.
+    // Light that reaches the shade comes from the sky, so the shade takes the sky's color at the light's own
+    // brightness.
     const float3 Luma = float3(0.2126, 0.7152, 0.0722);
     // Blood under the skin keeps its shade warm.
     const float ShadeSkyBlend =

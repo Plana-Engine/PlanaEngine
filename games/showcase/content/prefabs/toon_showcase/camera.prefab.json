@@ -96,19 +96,19 @@
           "Poses": [
             {
               "Name": "hand_on_hip",
-              "Headwind": 0.05
+              "HeadwindStrength": 0.05
             },
             {
               "Name": "relaxed",
-              "Headwind": 0.05
+              "HeadwindStrength": 0.05
             },
             {
               "Name": "walk",
-              "Headwind": 0.1
+              "HeadwindStrength": 0.1
             },
             {
               "Name": "run",
-              "Headwind": 0.42
+              "HeadwindStrength": 0.42
             }
           ],
           "Views": [

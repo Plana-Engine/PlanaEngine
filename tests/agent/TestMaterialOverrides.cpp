@@ -81,8 +81,7 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(Patched["Values"]["Role"] == "Hair");
     CHECK(Patched["Values"]["OutlineWidthScale"] == 0.5);
     CHECK(
-        Patched["CookJsonRule"] ==
-        core::Json{{"Name", "Kit_Tops_CLOTH"}, {"Role", "Hair"}, {"OutlineWidthScale", 0.5}}
+        Patched["CookJsonRule"] == core::Json{{"Name", "Kit_Tops_CLOTH"}, {"Role", "Hair"}, {"OutlineWidthScale", 0.5}}
     );
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     REQUIRE(Scene.MaterialOverrides != nullptr);

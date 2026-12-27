@@ -5,6 +5,7 @@
     {
       "Name": "mood_tab",
       "Components": {
+        "Panel": {},
         "Button": {
           "Style": "toon_tab"
         },
@@ -13,9 +14,6 @@
           "Height": "52px",
           "Padding.Left": "22px",
           "Padding.Right": "22px"
-        },
-        "Panel": {
-          "Style": "toon_none"
         },
         "UiAction": {
           "Name": "toon_showcase.choose_mood"

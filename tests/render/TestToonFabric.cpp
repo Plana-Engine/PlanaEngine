@@ -67,7 +67,7 @@ struct FabricStage {
         Ball.MeshKind = render::RenderMeshKind::Sphere;
         Ball.MaterialOverridePath = core::StringId::FromText(Key);
         Ball.UseBindlessChecker = false;
-        Ball.WaitForAssetLoad = true;
+        Ball.WaitForAssets = true;
         Scene.Objects.push_back(Ball);
         TargetRenderer.SetRenderScene(Scene);
         for (u32 Frame = 0; Frame < 3u; ++Frame) {

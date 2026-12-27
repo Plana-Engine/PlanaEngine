@@ -4,7 +4,6 @@
 // slider, which moves the shadow over the face. Every cooked humanoid model can take the character's place.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Angle.h"
@@ -14,6 +13,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -56,7 +56,7 @@ struct ToonMood {
 
 struct ToonPose {
     core::StringId Name;
-    f32 Headwind = 0.0f;
+    f32 HeadwindStrength = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -95,7 +95,7 @@ struct ToonCharacterItem {
 };
 
 struct ToonStageResource {
-    static constexpr std::string_view ResourceName = "ToonStage";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     u32 Light = 0;
     u32 View = 0;

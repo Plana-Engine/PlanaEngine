@@ -762,7 +762,7 @@ TEST_CASE("SpringBone gravity and deterministic wind field displace chains", "[a
         asset::SpringBoneSetDescription Description{};
         Description.Springs.push_back(MakeHairSpring(0.3f, 0.0f, 0.4f));
         SolverHarness Harness(Description);
-        Harness.Input.Headwind = 1.0f;
+        Harness.Input.HeadwindStrength = 1.0f;
         Harness.Input.EntityWorldRotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
         for (i32 Tick = 0; Tick < 240; ++Tick) {
             Harness.Tick();
@@ -1133,88 +1133,6 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
     CHECK(WideDistance > Radius - 0.001f);
     CHECK(LooseNeighbor < 1.0e-4f);
     CHECK(LinkedNeighbor > 0.002f);
-}
-
-TEST_CASE("A leg that moves into the top of a strand does not throw the strand up", "[anim][springbone]") {
-    asset::SpringBoneSetDescription Description{};
-    Description.Springs.push_back(MakeHairSpring(0.9f, 0.06f, 0.45f));
-    Description.Springs[0].ColliderGroupIndices = {0u};
-    Description.ColliderGroups.push_back(
-        asset::SpringBoneColliderGroupDescription{.Name = "Leg", .ColliderIndices = {0u}}
-    );
-    asset::SpringBoneColliderDescription Leg{};
-    Leg.JointName = "RibA";
-    Leg.Radius = 0.07f;
-    Description.Colliders.push_back(Leg);
-
-    SolverHarness Harness(Description);
-    Harness.LocalPoses[RibAJoint].Translation = core::Vec3{0.02f, 0.07f, -0.07f};
-    core::Vec3 LastM{0.0f};
-    for (i32 Tick = 0; Tick < 240; ++Tick) {
-        Harness.Tick();
-        const core::Vec3 HeadM = Harness.JointPosition(HairAJoint);
-        const core::Vec3 TailM = Harness.JointPosition(HairAJoint + 1u);
-        INFO("tick " << Tick << ", tail " << TailM.x << " " << TailM.y << " " << TailM.z);
-        CHECK(TailM.y < HeadM.y);
-        if (Tick > 120) {
-            CHECK(glm::length(TailM - LastM) < 1e-3f);
-        }
-        LastM = TailM;
-    }
-}
-
-TEST_CASE("A strand moves along with a body part that comes closer than in the bind pose", "[anim][springbone]") {
-    constexpr f32 Radius = 0.1f;
-    constexpr usize HairCJoint = HairAJoint + 2u;
-    const auto DistanceToBody = [](f32 BodyFollowFraction) {
-        asset::SpringBoneSetDescription Description{};
-        Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
-        for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
-            Joint.MaxAngleRad = 0.01f;
-        }
-        Description.Springs[0].ColliderGroupIndices = {0u};
-        Description.ColliderGroups.push_back({.Name = "Thigh", .ColliderIndices = {0u}});
-        // RibA is not simulated here, so its animated pose moves the sphere.
-        const core::Vec3 OffsetM{0.01f, -0.2f, -0.1f};
-        Description.Colliders.push_back({.JointName = "RibA", .Offset = OffsetM, .Tail = OffsetM, .Radius = Radius});
-        SolverHarness Harness(Description);
-        Harness.Tuning.BodyFollowFraction = BodyFollowFraction;
-        for (i32 Tick = 0; Tick < 60; ++Tick) {
-            Harness.LocalPoses[RibAJoint].Translation.x = 0.1f - 0.001f * static_cast<f32>(Tick);
-            Harness.Tick();
-            REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
-        }
-        return glm::distance(Harness.JointPosition(HairCJoint), Harness.JointPosition(RibAJoint) + OffsetM);
-    };
-    const f32 Left = DistanceToBody(0.0f);
-    const f32 Following = DistanceToBody(1.0f);
-    INFO("distance " << Left << " -> " << Following);
-    CHECK(Left < Radius - 0.02f);
-    CHECK(Following > Radius - 0.005f);
-}
-
-TEST_CASE("Linked strands stay together when a leg comes close to one of them", "[anim][springbone]") {
-    asset::SpringBoneSetDescription Description{};
-    Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
-    Description.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.5f, 0.0f));
-    Description.Springs[0].Joints[0].SideJointNames = {"RibA"};
-    Description.Springs[1].Joints[0].SideJointNames = {"HairA"};
-    Description.Springs[0].ColliderGroupIndices = {0u};
-    Description.ColliderGroups.push_back({.Name = "Leg", .ColliderIndices = {0u}});
-    Description.Colliders.push_back({.JointName = "Leg", .Radius = 0.15f});
-    SolverHarness Harness(Description);
-    const auto PushedM = [&](usize Joint) {
-        return Harness.JointPosition(Joint).z - Harness.RestPosition(Joint).z;
-    };
-    for (i32 Tick = 0; Tick < 120; ++Tick) {
-        Harness.LocalPoses[LegJoint].Translation.z = -0.35f + 0.003f * static_cast<f32>(std::min(Tick, 60));
-        Harness.Tick();
-    }
-    const f32 TouchedM = PushedM(HairAJoint + 1u);
-    const f32 NeighborM = PushedM(RibAJoint + 1u);
-    INFO("touched strand " << TouchedM << " m, its neighbor " << NeighborM << " m");
-    CHECK(TouchedM > 0.05f);
-    CHECK(NeighborM > 0.6f * TouchedM);
 }
 
 TEST_CASE("A leg that moves into the top of a strand does not throw the strand up", "[anim][springbone]") {

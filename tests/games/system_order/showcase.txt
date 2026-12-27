@@ -24,21 +24,23 @@ Gameplay showcase.age_units
     <- showcase.choose_unit (After in showcase.age_units)
 Gameplay showcase.cast_toon_stage
     <- showcase.choose_toon_stage (After in showcase.cast_toon_stage)
-    <- showcase.film_unit (reads Transform)
+    <- showcase.film_view (reads Transform)
 Gameplay showcase.choose_toon_stage
 Gameplay showcase.choose_unit
     <- showcase.choose_view (After in showcase.choose_unit)
     <- showcase.film_hero (reads Transform)
-Gameplay showcase.express_toon_stage
-    <- showcase.film_toon_stage (After in showcase.express_toon_stage)
 Gameplay showcase.choose_variant
 Gameplay showcase.choose_view
 Gameplay showcase.choose_weather
+Gameplay showcase.express_toon_stage
+    <- showcase.film_toon_stage (After in showcase.express_toon_stage)
 Gameplay showcase.film_bench
     <- showcase.update_scan (After in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench)
 Gameplay showcase.film_hero
     <- showcase.act_hero (After in showcase.film_hero)
+Gameplay showcase.film_toon_stage
+    <- showcase.light_toon_stage (After in showcase.film_toon_stage)
 Gameplay showcase.film_view
     <- showcase.choose_unit (After in showcase.film_view)
 Gameplay showcase.greet_hero
@@ -51,7 +53,7 @@ Gameplay showcase.loop_film
 Gameplay showcase.quit
 Gameplay showcase.turn_page
 Gameplay showcase.update_bag
-    <- showcase.film_view (reads Transform)
+    <- showcase.film_toon_stage (reads Transform)
 Gameplay showcase.update_report
     <- showcase.turn_page (After in showcase.update_report)
 Gameplay showcase.update_roster
@@ -66,5 +68,6 @@ Gameplay showcase.update_workbench
     <- showcase.turn_page (After in showcase.update_workbench)
 Gameplay weather.update
     <- showcase.choose_weather (reads Weather)
+    <- showcase.light_toon_stage (reads Environment)
 Gameplay world.sync_camera_transforms
-    <- showcase.film_view (reads Transform)
+    <- showcase.film_toon_stage (reads Transform)
