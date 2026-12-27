@@ -2,13 +2,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::Vec2;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+};
 use sdl3::dialog::{DialogError, DialogFileFilter, show_open_file_dialog};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Mod, Scancode};
 use sdl3::rect::Rect;
 use sdl3::video::{FlashOperation, FullscreenType, WindowFlags, WindowPos};
 use sdl3::{EventPump, Sdl, VideoSubsystem};
+use send_wrapper::SendWrapper;
 
 use super::gamepads::Gamepads;
 use super::keys::{edits_text, key_of, key_of_mouse_button, read_key_label};
@@ -28,6 +31,22 @@ pub struct Window {
     events: EventPump,
     video: VideoSubsystem,
     sdl: Sdl,
+}
+
+/// The window for the renderer to draw into. It stays open while this lives. Use and drop it on the thread of the window.
+#[derive(Clone)]
+pub struct DrawableWindow(SendWrapper<sdl3::video::Window>);
+
+impl HasWindowHandle for DrawableWindow {
+    fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
+        self.0.window_handle()
+    }
+}
+
+impl HasDisplayHandle for DrawableWindow {
+    fn display_handle(&self) -> std::result::Result<DisplayHandle<'_>, HandleError> {
+        self.0.display_handle()
+    }
 }
 
 fn device_lost(message: String) -> Error {
@@ -215,8 +234,8 @@ impl Window {
             .capture(held.contains(KeyCode::MouseLeft) || held.contains(KeyCode::MouseRight));
     }
 
-    pub fn handles(&self) -> Option<impl HasWindowHandle + HasDisplayHandle + Send + Sync + '_> {
-        self.handle.as_window_handles().ok()
+    pub fn drawable(&self) -> DrawableWindow {
+        DrawableWindow(SendWrapper::new(self.handle.clone()))
     }
 
     pub fn safe_area(&self, state: &State) -> WindowSafeArea {
@@ -414,18 +433,18 @@ impl Window {
 
     pub fn set_text_input(&self, asked: &TextInputState, was_on: bool) {
         let text_input = self.video.text_input();
-        if asked.on {
-            let (min, size) = (asked.area_min_pixels, asked.area_size_pixels);
-            let area = Rect::new(min.x as i32, min.y as i32, size.x as u32, size.y as u32);
-            text_input.set_rect(&self.handle, area, asked.caret_offset_pixels as i32);
+        if let Some(area) = &asked.area {
+            let (min, size) = (area.min_pixels, area.size_pixels);
+            let rect = Rect::new(min.x as i32, min.y as i32, size.x as u32, size.y as u32);
+            text_input.set_rect(&self.handle, rect, area.caret_offset_pixels as i32);
         }
         if asked.drop_composition {
             sdl_calls::clear_composition(&self.handle);
         }
-        if asked.on && !was_on {
-            text_input.start(&self.handle);
-        } else if !asked.on && was_on {
-            text_input.stop(&self.handle);
+        match (was_on, asked.area.is_some()) {
+            (false, true) => text_input.start(&self.handle),
+            (true, false) => text_input.stop(&self.handle),
+            _ => {}
         }
     }
 

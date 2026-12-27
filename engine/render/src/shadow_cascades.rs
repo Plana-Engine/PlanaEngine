@@ -107,12 +107,12 @@ impl LightSpace {
 
     /// Moves only by whole texels of the world, or the edges of the shadows would crawl while the camera moves.
     fn view_projection(&self, camera: &Camera, ball: Ball, resolution: u32) -> Mat4 {
-        let ahead = camera.forward.normalize().to_f64() * f64::from(ball.depth_m);
+        let ahead = camera.forward.normalize().as_dvec3() * f64::from(ball.depth_m);
         let center = self.camera + turn(&self.basis, ahead);
         let texel_m = 2.0 * f64::from(ball.radius_m) / f64::from(resolution.max(1));
         let snap = |value: f64| (value / texel_m + 0.5).floor() * texel_m;
         let snapped = DVec3::new(snap(center.x), snap(center.y), self.anchored_z);
-        let from_camera = (snapped - self.camera).to_f32();
+        let from_camera = (snapped - self.camera).as_vec3();
         let mut view = self.basis;
         view.0[3] = Vec4::new(-from_camera.x, -from_camera.y, -from_camera.z, 1.0);
         let (radius, depth) = (ball.radius_m, self.half_depth_m);
@@ -121,6 +121,24 @@ impl LightSpace {
 }
 
 fn turn(basis: &Mat4, v: DVec3) -> DVec3 {
-    let axis = |c: usize| basis.0[c].xyz().to_f64();
+    let axis = |c: usize| basis.0[c].xyz().as_dvec3();
     axis(0) * v.x + axis(1) * v.y + axis(2) * v.z
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_cascade_ends_nearer_the_more_the_split_is_logarithmic() {
+        let first_end_m = |shadow_cascade_split_blend| {
+            let environment = EnvironmentSettings {
+                shadow_cascade_split_blend,
+                ..EnvironmentSettings::default()
+            };
+            let cascades = ShadowCascades::new(&Camera::default(), Vec3::UP, &environment, 2048);
+            cascades.end_distances_m[0]
+        };
+        assert!(first_end_m(1.0) < first_end_m(0.0) * 0.5);
+    }
 }

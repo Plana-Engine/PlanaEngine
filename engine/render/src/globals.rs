@@ -91,7 +91,7 @@ fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: boo
     let camera = &view.camera;
     let (width, height) = (view.size.0 as f32, view.size.1 as f32);
     let view_projection = columns(&view.view_projection);
-    let jitter = Mat4::translation(view.jitter_ndc.extend(0.0));
+    let jitter = Mat4::from_translation(view.jitter_ndc.extend(0.0));
     globals.camera_relative_view_proj = columns(&(jitter * view.view_projection));
     globals.unjittered_view_proj = view_projection;
     globals.previous_unjittered_view_proj = columns(&view.previous.view_projection);

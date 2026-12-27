@@ -27,7 +27,7 @@ pub fn order_reflection_probes(probes: &[ReflectionProbe], camera: WorldPosition
     if order.len() > MAX_REFLECTION_PROBES {
         let distance_m = |index: usize| {
             let probe = &probes[index];
-            distance_to_box(probe.position.offset_from(camera).to_f32(), probe)
+            distance_to_box(probe.position.offset_from(camera).as_vec3(), probe)
         };
         order.sort_by(|a, b| {
             let by_distance = distance_m(*a).total_cmp(&distance_m(*b));

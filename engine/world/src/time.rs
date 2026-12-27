@@ -86,3 +86,10 @@ impl Default for FrameTime {
         }
     }
 }
+
+impl FrameTime {
+    /// Otherwise the frame shows the latest tick itself.
+    pub fn is_between_ticks(&self) -> bool {
+        self.interpolation_alpha < 1.0 && self.latest_tick != 0
+    }
+}

@@ -14,7 +14,7 @@ fn positions_keep_sub_millimeters_at_open_world_distances() {
     let camera = WorldPosition::new(250_000.0, 120.5, -180_000.0);
     let offset = Vec3::new(0.0025, 1.75, -0.005);
     let entity = camera.translated(offset);
-    assert_near3(entity.offset_from(camera).to_f32(), offset, 1e-6);
+    assert_near3(entity.offset_from(camera).as_vec3(), offset, 1e-6);
     assert!((camera.distance_to(entity) - f64::from(offset.length())).abs() < 1e-5);
 }
 
@@ -31,7 +31,7 @@ fn a_positive_yaw_turns_left_like_a_rotation_about_up() {
     assert_near3(yaw_forward(FRAC_PI_2), -Vec3::RIGHT, 1e-6);
     assert_near3(yaw_right(FRAC_PI_2), Vec3::FORWARD, 1e-6);
     for yaw_rad in [-2.5, -0.4, 0.3, 1.2, 3.0] {
-        let turn = Quat::angle_axis(yaw_rad, Vec3::UP);
+        let turn = Quat::from_axis_angle(Vec3::UP, yaw_rad);
         assert_near3(yaw_forward(yaw_rad), turn * Vec3::FORWARD, 1e-6);
         assert_near3(yaw_right(yaw_rad), turn * Vec3::RIGHT, 1e-6);
         assert_near(yaw_rad_of(yaw_forward(yaw_rad) * 3.0), yaw_rad, 1e-5);
@@ -104,11 +104,11 @@ fn the_shortest_arc_turns_one_direction_onto_another() {
 
 #[test]
 fn blended_rotations_take_the_short_way_and_stay_between_the_two() {
-    let turn = Quat::angle_axis(FRAC_PI_2, Vec3::UP);
+    let turn = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
     let blended = |to, alpha| slerp_shortest(Quat::IDENTITY, to, alpha);
     assert_near(
         blended(-turn, 0.5)
-            .dot(Quat::angle_axis(FRAC_PI_4, Vec3::UP))
+            .dot(Quat::from_axis_angle(Vec3::UP, FRAC_PI_4))
             .abs(),
         1.0,
         1e-6,
@@ -119,21 +119,25 @@ fn blended_rotations_take_the_short_way_and_stay_between_the_two() {
 
 #[test]
 fn a_rotation_that_makes_no_sense_becomes_none() {
-    let broken = Quat::wxyz(f32::NAN, 0.0, 0.0, 0.0);
-    let zero = Quat::wxyz(0.0, 0.0, 0.0, 0.0);
+    let broken = Quat::from_xyzw(0.0, 0.0, 0.0, f32::NAN);
+    let zero = Quat::from_xyzw(0.0, 0.0, 0.0, 0.0);
     assert_eq!([broken, zero].map(safe_normalize_quat), [Quat::IDENTITY; 2]);
     assert_eq!(normalize_or_identity(zero), Quat::IDENTITY);
     assert!(normalize_or_identity(broken).w.is_nan());
     assert_eq!(
-        safe_normalize_quat(Quat::wxyz(2.0, 0.0, 0.0, 0.0)),
+        safe_normalize_quat(Quat::from_xyzw(0.0, 0.0, 0.0, 2.0)),
         Quat::IDENTITY
     );
 }
 
 #[test]
 fn the_rotation_of_a_mirrored_and_stretched_matrix_is_still_a_rotation() {
-    let turn = Quat::angle_axis(FRAC_PI_2, Vec3::UP);
-    let matrix = Mat4::compose(Vec3::new(5.0, 6.0, 7.0), turn, Vec3::new(-2.0, 3.0, 0.5));
+    let turn = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
+    let matrix = Mat4::from_scale_rotation_translation(
+        Vec3::new(-2.0, 3.0, 0.5),
+        turn,
+        Vec3::new(5.0, 6.0, 7.0),
+    );
     let extracted = extract_rotation(&matrix);
     assert_near(extracted.dot(extracted), 1.0, 1e-6);
     assert_near(Mat3::from_quat(extracted).determinant(), 1.0, 1e-5);
@@ -142,7 +146,8 @@ fn the_rotation_of_a_mirrored_and_stretched_matrix_is_still_a_rotation() {
         1.0,
         1e-6,
     );
-    let flat = Mat4::compose(Vec3::ZERO, Quat::IDENTITY, Vec3::new(0.0, 1.0, 1.0));
+    let flat =
+        Mat4::from_scale_rotation_translation(Vec3::new(0.0, 1.0, 1.0), Quat::IDENTITY, Vec3::ZERO);
     assert_eq!(extract_rotation(&flat), Quat::IDENTITY);
 }
 
@@ -151,7 +156,7 @@ fn a_composed_transform_is_exactly_the_product_of_its_parts() {
     for step in 0..200 {
         let angle = step as f32 * 0.37;
         let translation = Vec3::new(angle.sin() * 120.0, angle, -3.0 * angle);
-        let rotation = Quat::angle_axis(angle, Vec3::new(angle.cos(), 0.3, 0.7).normalize());
+        let rotation = Quat::from_axis_angle(Vec3::new(angle.cos(), 0.3, 0.7).normalize(), angle);
         let scale = Vec3::new(0.5 + angle, -1.0, (step % 3) as f32);
         let [x, y, z] = scale.to_array();
         let stretch = Mat4([
@@ -160,8 +165,11 @@ fn a_composed_transform_is_exactly_the_product_of_its_parts() {
             Vec4::new(0.0, 0.0, z, 0.0),
             Vec4::new(0.0, 0.0, 0.0, 1.0),
         ]);
-        let product = Mat4::translation(translation) * Mat4::from_quat(rotation) * stretch;
-        assert_eq!(Mat4::compose(translation, rotation, scale), product);
+        let product = Mat4::from_translation(translation) * Mat4::from_quat(rotation) * stretch;
+        assert_eq!(
+            Mat4::from_scale_rotation_translation(scale, rotation, translation),
+            product
+        );
     }
 }
 

@@ -113,7 +113,7 @@ fn read_paths(reader: &JsonObjectReader, key: &str) -> Result<Vec<String>> {
 fn read_matrix(reader: &JsonObjectReader, key: &str) -> Result<Mat4> {
     let numbers: Option<Vec<f32>> = reader.get_nullable(key)?;
     match numbers.as_deref().map(<&[f32; 16]>::try_from) {
-        Some(Ok(columns)) => Ok(Mat4::from_columns(columns)),
+        Some(Ok(columns)) => Ok(Mat4::from_cols_array(columns)),
         Some(Err(_)) => Err(reader.error(key, "must hold 16 numbers (column-major 4x4)")),
         None => Ok(Mat4::IDENTITY),
     }

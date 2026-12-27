@@ -20,7 +20,7 @@ use plana_render::gi_volumes::{
 use plana_render::gpu_types::{GI_MAX_PROBES_PER_AXIS, GI_MAX_RAYS_PER_PROBE, GI_MAX_VOLUMES};
 use plana_render::scene::{
     BuiltinMesh, GiVolume, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
-    SceneObject, SpotLight,
+    SceneObject, ShadingOverride, SpotLight,
 };
 use plana_render::settings::{
     AntiAliasingMode, GiSettings, ScreenReflectionQuality, SkyAtmosphereSettings,
@@ -389,6 +389,28 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
     still.draw(&scene);
     still.rooms.draw(&dimmed, 1);
     assert!(still.draw(&scene).1 >= frames_for_light);
+    assert_no_complaints();
+}
+
+#[test]
+fn toon_surfaces_get_the_light_of_their_own_room() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let [lit, dark] = [LIT_ROOM_X, DARK_ROOM_X].map(|camera_x| {
+        [false, true].map(|gi_enabled| {
+            let mut scene = two_rooms(camera_x);
+            scene.gi_volumes = vec![room_volume(1, LIT_ROOM_X), room_volume(2, DARK_ROOM_X)];
+            scene.post_process.gi.enabled = gi_enabled;
+            for object in &mut scene.objects {
+                object.shading = ShadingOverride::Toon;
+            }
+            rooms.ceiling_luma(scene)
+        })
+    });
+    println!("without and with probes: lit room {lit:?}, dark room {dark:?}");
+    assert!(lit[1] > lit[0] + 0.05);
+    assert!((dark[1] - dark[0]).abs() < 0.01);
     assert_no_complaints();
 }
 

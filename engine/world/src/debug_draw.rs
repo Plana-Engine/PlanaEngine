@@ -215,7 +215,7 @@ impl DebugDraw {
         style: LineStyle,
     ) {
         self.line(start, end, style);
-        let shaft = end.offset_from(start).to_f32();
+        let shaft = end.offset_from(start).as_vec3();
         if shaft.length() <= 1e-6 {
             return;
         }

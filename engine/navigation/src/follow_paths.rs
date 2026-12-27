@@ -155,7 +155,7 @@ fn walks_by_itself(character: &CharacterControllerRuntime) -> bool {
 }
 
 fn ground_offset(from: WorldPosition, to: WorldPosition) -> Vec2 {
-    let offset = to.offset_from(from).to_f32();
+    let offset = to.offset_from(from).as_vec3();
     Vec2::new(offset.x, offset.z)
 }
 
@@ -170,7 +170,7 @@ fn steer(
     if agent.planned_mesh_version != Some(navigation.mesh_version()) {
         agent.planned_mesh_version = Some(navigation.mesh_version());
         let origin = navigation.origin();
-        let on_mesh = |position: WorldPosition| position.offset_from(origin).to_f32();
+        let on_mesh = |position: WorldPosition| position.offset_from(origin).as_vec3();
         let path = mesh.find_path(on_mesh(step.position), on_mesh(agent.destination));
         agent.corners = path
             .iter()

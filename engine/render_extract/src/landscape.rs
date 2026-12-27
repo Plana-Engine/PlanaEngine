@@ -154,11 +154,13 @@ impl DrawnLandscape {
         self.terrains.values().find_map(|placed| {
             let terrain = placed.drawn.shown.as_ref()?;
             let place = &placed.place;
-            let between = cover.position.offset_from(place.position).to_f32();
-            let cover_to_world = Mat4::compose(between, cover.rotation, cover.scale);
-            let terrain_to_world = Mat4::compose(Vec3::ZERO, place.rotation, place.scale);
+            let between = cover.position.offset_from(place.position).as_vec3();
+            let cover_to_world =
+                Mat4::from_scale_rotation_translation(cover.scale, cover.rotation, between);
+            let terrain_to_world =
+                Mat4::from_scale_rotation_translation(place.scale, place.rotation, Vec3::ZERO);
             let cover_to_terrain = terrain_to_world.inverse() * cover_to_world;
-            let middle = cover_to_terrain.transform_point(Vec3::ZERO);
+            let middle = cover_to_terrain.transform_point3(Vec3::ZERO);
             terrain.sample(Vec2::new(middle.x, middle.z))?;
             Some(Ground {
                 terrain: terrain.clone(),

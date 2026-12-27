@@ -26,6 +26,7 @@ use crate::vrm::{
 use crate::{axes, fbx};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::skeleton::{Joint, Skeleton};
+use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -166,16 +167,16 @@ pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
 }
 
 fn node_local_matrix(node: &Node) -> Mat4 {
-    let raw = Quat::from_xyzw(node.transform.rotation_xyzw);
+    let raw = Quat::from_array(node.transform.rotation_xyzw);
     let rotation = if raw.dot(raw) > 1e-8 {
         raw.normalize()
     } else {
         Quat::IDENTITY
     };
-    Mat4::compose(
-        node.transform.translation.into(),
-        rotation,
+    Mat4::from_scale_rotation_translation(
         node.transform.scale.into(),
+        rotation,
+        node.transform.translation.into(),
     )
 }
 
@@ -186,9 +187,9 @@ fn is_invertible(matrix: &Mat4) -> bool {
 fn is_nearly_identity(matrix: &Mat4) -> bool {
     const TOLERANCE: f32 = 1e-4;
     let differences = matrix
-        .to_columns()
+        .to_cols_array()
         .into_iter()
-        .zip(Mat4::IDENTITY.to_columns())
+        .zip(Mat4::IDENTITY.to_cols_array())
         .map(|(a, b)| (a - b).abs());
     differences
         .into_iter()
@@ -354,7 +355,7 @@ impl GltfCookJob<'_> {
         };
         if let Some(matrices) = accessor.filter(is_usable) {
             self.gltf.visit::<f32, 16>(matrices, |joint, matrix| {
-                inverse_binds[joint] = Mat4::from_columns(&matrix);
+                inverse_binds[joint] = Mat4::from_cols_array(&matrix);
             });
         }
         inverse_binds
@@ -591,7 +592,7 @@ impl GltfCookJob<'_> {
             let mut entry = json_object! {
                 "Name": node.name.as_str(),
                 "Mesh": node.mesh.as_str(),
-                "Matrix": node.local_to_model.to_columns().to_vec(),
+                "Matrix": node.local_to_model.to_cols_array().to_vec(),
             };
             if let Some(skeleton) = &node.skeleton {
                 entry.set("Skeleton", skeleton);
@@ -680,7 +681,7 @@ pub fn cook_gltf_file(
     }
     // A folder that cannot be made shows when the first file is written.
     let _ = std::fs::create_dir_all(output);
-    let is_fbx = files::lower_extension(input) == ".fbx";
+    let is_fbx = lower_extension(input) == ".fbx";
     let bytes = if is_fbx {
         fbx::convert_to_glb(input)?
     } else {

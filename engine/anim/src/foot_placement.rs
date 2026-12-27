@@ -169,7 +169,7 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
         let up_m = self.settings.ray_up_margin_m;
         let origin = self
             .transform
-            .transform_point(model_position)
+            .transform_point3(model_position)
             .translated(Vec3::UP * up_m);
         let hit = (self.probe)(origin, f64::from(up_m + self.settings.ray_down_margin_m))?;
         let normal = self.transform.rotation.inverse() * hit.normal;

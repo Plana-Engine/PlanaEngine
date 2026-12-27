@@ -47,7 +47,7 @@ impl PlacedMap {
             -ABOVE_M,
             BELOW_M,
         );
-        let from_camera = center.offset_from(camera).to_f32();
+        let from_camera = center.offset_from(camera).as_vec3();
         projection * Mat4::look_to_rh(from_camera, fall, Vec3::FORWARD)
     }
 }

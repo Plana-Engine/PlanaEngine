@@ -230,7 +230,7 @@ impl ReflectionProbes {
         let camera = &scene.camera;
         let center = |index: usize| {
             let position = scene.reflection_probes[index].position;
-            position.offset_from(camera.world_origin).to_f32()
+            position.offset_from(camera.world_origin).as_vec3()
         };
         if let Some((index, slot)) = plan.capture {
             let capture = Capture {
@@ -447,7 +447,8 @@ impl ReflectionProbes {
         let source = &targets.source;
         let faces = &targets.irradiance.probes[slot];
         let sky_light = inputs.sky_light;
-        sky_light.gather(gpu, encoder, faces, 0, source, irradiance)?;
+        let [table, ..] = &inputs.shared.groups;
+        sky_light.gather(gpu, encoder, table, faces, 0, source, irradiance)?;
         let faces = &targets.prefiltered.probes[slot];
         for mip in 0..PREFILTERED_MIPS {
             let roughness = mip as f32 / (PREFILTERED_MIPS - 1) as f32;
@@ -456,7 +457,7 @@ impl ReflectionProbes {
                 sun_direction_and_roughness: [0.0, 0.0, 0.0, roughness],
                 ..irradiance
             };
-            sky_light.gather(gpu, encoder, faces, mip, source, light)?;
+            sky_light.gather(gpu, encoder, table, faces, mip, source, light)?;
         }
         Ok(())
     }

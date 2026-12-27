@@ -95,10 +95,10 @@ pub fn gpu_emitter(
     let flipbook = &emitter.flipbook;
     let (size_keys, size_key_count) = pack_curve(&emitter.size_over_life);
     let mut gpu = GpuParticleEmitter {
-        anchor_and_drag: (anchor.offset_from(camera).to_f32())
+        anchor_and_drag: (anchor.offset_from(camera).as_vec3())
             .extend(emitter.drag_per_sec.max(0.0))
             .to_array(),
-        source_and_pull: (emitter.origin.offset_from(anchor).to_f32())
+        source_and_pull: (emitter.origin.offset_from(anchor).as_vec3())
             .extend(emitter.vortex_pull_mps2)
             .to_array(),
         source_axis_and_swirl: safe_normalize(emitter.axis, Vec3::FORWARD)

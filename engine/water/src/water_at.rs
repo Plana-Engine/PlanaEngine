@@ -86,7 +86,7 @@ impl<'w> Waters<'w> {
                 let water = water?;
                 Some(WaterInfo {
                     water: entity,
-                    surface: place.transform_point(water.surface_m),
+                    surface: place.transform_point3(water.surface_m),
                     depth_m: water.depth_m * place.scale.y,
                     velocity_mps: place.transform_vector(water.velocity_mps),
                     normal: place.rotation * water.normal,
@@ -153,7 +153,7 @@ impl<'w> Waters<'w> {
 }
 
 fn to_local(place: &GlobalTransform, position: WorldPosition) -> Vec3 {
-    let offset = place.rotation.inverse() * position.offset_from(place.position).to_f32();
+    let offset = place.rotation.inverse() * position.offset_from(place.position).as_vec3();
     Vec3::new(
         offset.x / place.scale.x,
         offset.y / place.scale.y,

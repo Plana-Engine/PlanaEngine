@@ -210,8 +210,8 @@ impl<'a> Solver<'a> {
     /// Turns one joint so that the effector comes nearer to the goal.
     fn turn_link(&mut self, chain: &IkChain, link: &IkLink, goal: Vec3, is_first: bool) {
         let to_joint = self.model_matrix(link.joint).inverse();
-        let to_effector = to_joint.transform_point(self.position(chain.effector_joint));
-        let to_goal = to_joint.transform_point(goal);
+        let to_effector = to_joint.transform_point3(self.position(chain.effector_joint));
+        let to_goal = to_joint.transform_point3(goal);
         if to_effector.dot(to_effector) < 1e-12 || to_goal.dot(to_goal) < 1e-12 {
             return;
         }
@@ -224,7 +224,7 @@ impl<'a> Solver<'a> {
 
         if let Some(hinge) = Hinge::of(link) {
             let nearness =
-                |turn_rad| (Quat::angle_axis(turn_rad, hinge.axis) * effector).dot(target);
+                |turn_rad| (Quat::from_axis_angle(hinge.axis, turn_rad) * effector).dot(target);
             let turn_rad = if nearness(angle_rad) > nearness(-angle_rad) {
                 angle_rad
             } else {
@@ -237,7 +237,7 @@ impl<'a> Solver<'a> {
             }
             hinge_rad = hinge_rad.clamp(hinge.low_rad, hinge.high_rad);
             joint.hinge_angle_rad = hinge_rad;
-            let rotation = joint.base_rotation * Quat::angle_axis(hinge_rad, hinge.axis);
+            let rotation = joint.base_rotation * Quat::from_axis_angle(hinge.axis, hinge_rad);
             self.set_rotation(link.joint, rotation.normalize());
         } else {
             let axis = effector.cross(target);
@@ -245,7 +245,7 @@ impl<'a> Solver<'a> {
                 return;
             }
             let mut rotation = self.poses[link.joint as usize].rotation
-                * Quat::angle_axis(angle_rad, axis.normalize());
+                * Quat::from_axis_angle(axis.normalize(), angle_rad);
             if let Some((low, high)) = link.limits {
                 rotation = from_euler_xyz(to_euler_xyz(rotation).max(low).min(high));
             }
@@ -308,9 +308,9 @@ fn to_euler_xyz(rotation: Quat) -> Vec3 {
 }
 
 fn from_euler_xyz(angles: Vec3) -> Quat {
-    Quat::angle_axis(angles.x, AXES[0])
-        * Quat::angle_axis(angles.y, AXES[1])
-        * Quat::angle_axis(angles.z, AXES[2])
+    Quat::from_axis_angle(AXES[0], angles.x)
+        * Quat::from_axis_angle(AXES[1], angles.y)
+        * Quat::from_axis_angle(AXES[2], angles.z)
 }
 
 /// The appends on a joint above a humanoid bone: a retargeted pose already gives that bone its place in the model.

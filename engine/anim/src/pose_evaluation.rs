@@ -431,7 +431,7 @@ fn lead_torso_toward_facing(item: &mut WorkItem, yaw_offset_rad: f32, scratch: &
     }
     let max_rad = settings.max_torso_lead_deg.to_radians();
     let total_rad = (-yaw_offset_rad * settings.torso_lead_ratio).clamp(-max_rad, max_rad);
-    let twist = Quat::angle_axis(total_rad / count as f32, Vec3::UP);
+    let twist = Quat::from_axis_angle(Vec3::UP, total_rad / count as f32);
     let poses = &mut item.mesh_run.local_poses;
     compute_model_matrices(skeleton, poses, &mut scratch.model_matrices);
     for (joint, parent) in chain.into_iter().flatten() {

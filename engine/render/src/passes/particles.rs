@@ -116,7 +116,7 @@ pub fn transparent_items(
     camera: WorldPosition,
 ) -> impl Iterator<Item = TransparentItem> {
     emitters.iter().enumerate().map(move |(index, emitter)| {
-        let offset = emitter.origin.offset_from(camera).to_f32();
+        let offset = emitter.origin.offset_from(camera).as_vec3();
         TransparentItem {
             what: Transparent::Emitter(index),
             sort_priority: emitter.sort_priority,
@@ -400,7 +400,7 @@ impl Particles {
         let camera_moved = camera
             .world_origin
             .offset_from(view.previous.camera)
-            .to_f32();
+            .as_vec3();
         self.frame = Some(ParticleFrame {
             keys: scene
                 .particle_emitters

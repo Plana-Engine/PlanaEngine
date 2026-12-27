@@ -144,7 +144,7 @@ impl LocalLights {
         view: &Mat4,
         slots: &mut SlotFinder<'_>,
     ) {
-        let position = light.position.offset_from(camera.world_origin).to_f32();
+        let position = light.position.offset_from(camera.world_origin).as_vec3();
         let range_m = math::max(light.range_m, 0.01);
         let direction = safe_normalize(light.direction, Vec3::FORWARD);
         let radiance = light.color * math::max(light.intensity, 0.0);
@@ -194,7 +194,7 @@ impl LocalLights {
                 ];
             }
         }
-        sphere.center = view.transform_point(sphere.center);
+        sphere.center = view.transform_point3(sphere.center);
         self.lights.push(gpu);
         self.spheres.push(sphere);
     }
@@ -226,7 +226,7 @@ impl LocalLights {
         camera: &Camera,
         probe: &ReflectionProbe,
     ) -> Vec<ShadowCandidate> {
-        let center = probe.position.offset_from(camera.world_origin).to_f32();
+        let center = probe.position.offset_from(camera.world_origin).as_vec3();
         let lights = (0..).zip(sorted).zip(&self.lights);
         lights
             .filter(|((_, light), _)| light.cast_shadows)

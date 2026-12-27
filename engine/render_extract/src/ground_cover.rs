@@ -69,14 +69,14 @@ fn random_stance(random: &mut RandomStream, max_tilt: Degrees) -> Quat {
     let tilt_rad = Radians::from(max_tilt).0 * random.next_f32();
     let yaw_rad = random.next_f32_in(0.0, TAU);
     let tilt_axis = Vec3::new(tilt_toward_rad.cos(), 0.0, tilt_toward_rad.sin());
-    Quat::angle_axis(tilt_rad, tilt_axis) * Quat::angle_axis(yaw_rad, Vec3::UP)
+    Quat::from_axis_angle(tilt_axis, tilt_rad) * Quat::from_axis_angle(Vec3::UP, yaw_rad)
 }
 
 impl GroundUnderCover<'_> {
     /// Moves a copy from the XZ plane onto the terrain; none where nothing grows. Beside the terrain it stays.
     /// `grows_below` is a random number from 0 to 1.
     fn stand(&self, cover: &GroundCover, grows_below: f32, copy: MeshCopy) -> Option<MeshCopy> {
-        let in_terrain = self.cover_to_terrain.transform_point(copy.position);
+        let in_terrain = self.cover_to_terrain.transform_point3(copy.position);
         let Some(ground) = self.terrain.sample(Vec2::new(in_terrain.x, in_terrain.z)) else {
             return Some(copy);
         };
@@ -94,7 +94,7 @@ impl GroundUnderCover<'_> {
         let normal = (to_cover * ground.normal).normalize();
         let up = mix(Vec3::UP, normal, cover.slope_align_weight).normalize();
         Some(MeshCopy {
-            position: self.cover_to_terrain.inverse().transform_point(on_ground),
+            position: self.cover_to_terrain.inverse().transform_point3(on_ground),
             rotation: shortest_arc_rotation(Vec3::UP, up) * copy.rotation,
             ..copy
         })

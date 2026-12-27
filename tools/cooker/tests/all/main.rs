@@ -16,6 +16,7 @@ mod material_files;
 mod mesh_lods;
 mod mesh_tangents;
 mod mmd_rig;
+mod recook;
 mod sea_shore;
 mod sidecar;
 mod skinned_mesh_space;

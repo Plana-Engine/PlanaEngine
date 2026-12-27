@@ -19,6 +19,7 @@ Scene = dict[str, Any]
 KITS = "engine://models"
 GROUND = {"mesh": "engine://primitives/plane", "checker": True, "position": [0, 0, 0], "scale": [20, 1, 20]}
 SPHERE, BOX, PLANE = (f"engine://primitives/{shape}" for shape in ("sphere", "box", "plane"))
+SUNSET = "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr"
 MODELS = ROOT / "content/models"
 MATERIALS = ROOT / "games/showcase/content/materials"
 # Source and asset key; the key of a model follows from its file name.
@@ -35,6 +36,7 @@ COOKED: list[tuple[Path, str | None]] = [
         (ROOT / f"content/materials/water/{name}.png", f"engine://materials/water/{name}.png")
         for name in ("foam_pattern", "ripple_slopes")
     ),
+    (MATERIALS / "toon_showcase/sky_sunset/sky_sunset.hdr", SUNSET),
     (ROOT / "content/materials/water/river.material.json", "engine://materials/water/river"),
 ]
 # Graphics devices round differently.
@@ -115,6 +117,7 @@ def scenes() -> dict[str, Scene]:
         "materials": kit("pbr_material_kit", 12, 2.2, 0.9),
         "color_chart": kit("lookdev_kit", 28, 0.9, 1.1),
         "test_kit": kit("pbr_test_kit", 2, 2.5, 0.8),
+        "sky_panorama": kit("pbr_material_kit", 12, 2.2, 0.9) | {"sky_texture": SUNSET, "sky_yaw": 0.7},
         "mirrored": scene(whole, [0, -0.1, -1], [mannequin(scale=[-1, 1, 1], **turned)]),
         "levels_of_detail": scene([0, 2.0, 5.0], [0, -0.12, -1], many, effects=["occlusion_culling"]),
         "skinned": scene(whole, [0, -0.1, -1], [mannequin(skinned=True, **turned)], bones=twisted_bones(80)),

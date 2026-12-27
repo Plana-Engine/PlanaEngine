@@ -20,7 +20,7 @@ pub fn mmd_position_to_gltf(mmd_units: [f32; 3]) -> Vec3 {
 }
 
 pub fn mmd_rotation_to_gltf(rotation: Quat) -> Quat {
-    Quat::wxyz(rotation.w, -rotation.x, -rotation.y, rotation.z)
+    Quat::from_xyzw(-rotation.x, -rotation.y, rotation.z, rotation.w)
 }
 
 /// World data (camera, light) goes straight to the engine frame by mirroring X: the MMD stage keeps facing -Z.
@@ -72,7 +72,7 @@ pub fn turn_to_engine_forward(facing_positive_z: Vec3) -> Vec3 {
 }
 
 pub fn turn_rotation_to_engine_forward(facing_positive_z: Quat) -> Quat {
-    Quat::angle_axis(std::f32::consts::PI, Vec3::UP) * facing_positive_z
+    Quat::from_axis_angle(Vec3::UP, std::f32::consts::PI) * facing_positive_z
 }
 
 pub const TURN_TO_ENGINE_FORWARD: Mat4 = Mat4([

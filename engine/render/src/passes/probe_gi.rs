@@ -182,7 +182,7 @@ impl ProbeGi {
             .iter()
             .zip(&layouts)
             .map(|(volume, layout)| {
-                let center = volume.position.offset_from(camera.world_origin).to_f32();
+                let center = volume.position.offset_from(camera.world_origin).as_vec3();
                 let first = first_probe;
                 first_probe += layout.probe_count();
                 let [x, y, z] = layout.probe_counts;

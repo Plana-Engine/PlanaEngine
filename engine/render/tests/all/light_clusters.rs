@@ -153,7 +153,7 @@ fn every_point_in_a_flat_turned_box_finds_it_in_its_cluster() {
     let boxes: Vec<_> = (0..120)
         .map(|_| {
             let axis = random_vec(&mut random).normalize();
-            let turn = Quat::angle_axis(random.next_f32_in(-3.0, 3.0), axis);
+            let turn = Quat::from_axis_angle(axis, random.next_f32_in(-3.0, 3.0));
             let [x, y, z] = Mat3::from_quat(turn).0;
             TurnedBox {
                 center: random_center(&mut random),

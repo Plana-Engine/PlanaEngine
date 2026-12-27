@@ -280,7 +280,7 @@ fn the_edge_of_a_sun_shadow_map_shows_no_steps_of_its_texels() {
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.environment.shadow_map_resolution = 256;
     let mut turned = caster(0.6, PLAIN);
-    turned.placement.rotation = Quat::angle_axis(0.2, Vec3::UP);
+    turned.placement.rotation = Quat::from_axis_angle(Vec3::UP, 0.2);
     scene.objects.push(turned);
     let picture = Stage::new().draw(&mut renderer, &scene);
 

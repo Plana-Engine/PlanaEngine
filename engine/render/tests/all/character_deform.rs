@@ -53,10 +53,10 @@ const STRAIGHT: Pose = Pose {
 
 fn bent_and_moved(angle_radians: f32, offset: Vec3) -> Pose {
     let joint = Vec3::new(0.0, COLUMN_HEIGHT_M * 0.5, 0.0);
-    let turn = Mat4::from_quat(Quat::angle_axis(angle_radians, Vec3::FORWARD));
+    let turn = Mat4::from_quat(Quat::from_axis_angle(Vec3::FORWARD, angle_radians));
     Pose {
-        lower_bone: Mat4::translation(offset),
-        upper_bone: Mat4::translation(offset + joint) * turn * Mat4::translation(-joint),
+        lower_bone: Mat4::from_translation(offset),
+        upper_bone: Mat4::from_translation(offset + joint) * turn * Mat4::from_translation(-joint),
         bulge: 0.0,
     }
 }
@@ -70,7 +70,7 @@ fn column() -> Mesh {
     const HALF_WIDTH_M: f32 = 0.2;
     let mut mesh = Mesh::default();
     for side in 0..4_u8 {
-        let turn = Quat::angle_axis(FRAC_PI_2 * f32::from(side), Vec3::UP);
+        let turn = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2 * f32::from(side));
         let (normal, tangent) = (turn * Vec3::FORWARD, turn * Vec3::RIGHT);
         let first_vertex = mesh.vertices.len() as u32;
         for ring in 0..RING_COUNT {
@@ -140,7 +140,7 @@ fn deformed_by_the_test(pose: &Pose) -> Mesh {
         let bone = blend(&pose.lower_bone, &pose.upper_bone, upper_weight);
         let turn = Mat3::from_mat4(&bone);
         let morphed = vector(vertex.position) + vector(delta.position) * pose.bulge;
-        vertex.position = bone.transform_point(morphed).to_array();
+        vertex.position = bone.transform_point3(morphed).to_array();
         let normal = turn.inverse().transpose() * vector(vertex.normal);
         vertex.normal = normal.normalize().to_array();
         let [x, y, z, _] = vertex.tangent;

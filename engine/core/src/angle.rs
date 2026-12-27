@@ -1,9 +1,24 @@
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 macro_rules! angle {
-    ($name:ident) => {
+    ($name:ident, $full_turn:expr) => {
         #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
         pub struct $name(pub f32);
+
+        impl $name {
+            /// The same direction, at most half a turn either way.
+            #[must_use]
+            pub fn wrap_signed(self) -> Self {
+                let within_a_turn = self.0 % $full_turn;
+                Self(if within_a_turn > $full_turn / 2.0 {
+                    within_a_turn - $full_turn
+                } else if within_a_turn < -$full_turn / 2.0 {
+                    within_a_turn + $full_turn
+                } else {
+                    within_a_turn
+                })
+            }
+        }
 
         impl Add for $name {
             type Output = Self;
@@ -37,8 +52,8 @@ macro_rules! angle {
         }
     };
 }
-angle!(Degrees);
-angle!(Radians);
+angle!(Degrees, 360.0);
+angle!(Radians, std::f32::consts::TAU);
 
 impl From<Degrees> for Radians {
     fn from(angle: Degrees) -> Self {

@@ -178,6 +178,11 @@ impl<K> PartialEq for AssetPath<K> {
     }
 }
 impl<K> Eq for AssetPath<K> {}
+impl<K> fmt::Display for AssetPath<K> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.path)
+    }
+}
 impl<K> fmt::Debug for AssetPath<K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?}", self.path)

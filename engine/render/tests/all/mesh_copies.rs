@@ -107,23 +107,23 @@ fn copies_of_a_mesh_look_the_same_as_objects_of_their_own() {
     let Some(mut stage) = Stage::open() else {
         return;
     };
-    let turn = Quat::angle_axis(0.5, Vec3::UP);
+    let turn = Quat::from_axis_angle(Vec3::UP, 0.5);
     let position = Vec3::new(0.4, 0.0, 0.3);
-    let in_model = Mat4::compose(
-        Vec3::new(0.2, 0.8, 0.0),
-        Quat::IDENTITY,
+    let in_model = Mat4::from_scale_rotation_translation(
         Vec3::new(0.6, 1.6, 1.0),
+        Quat::IDENTITY,
+        Vec3::new(0.2, 0.8, 0.0),
     );
     let copies = vec![
         copy(Vec3::new(-1.8, 0.0, 0.0), 500.0),
         MeshCopy {
             scale: 1.5,
-            rotation: Quat::angle_axis(0.7, Vec3::new(0.3, 1.0, 0.2).normalize()),
+            rotation: Quat::from_axis_angle(Vec3::new(0.3, 1.0, 0.2).normalize(), 0.7),
             ..copy(Vec3::new(0.0, 0.0, -1.0), 500.0)
         },
         MeshCopy {
             scale: 0.6,
-            rotation: Quat::angle_axis(3.9, Vec3::UP),
+            rotation: Quat::from_axis_angle(Vec3::UP, 3.9),
             ..copy(Vec3::new(1.6, 0.0, 0.5), 500.0)
         },
     ];
@@ -192,10 +192,10 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
         let mut scene = floor();
         scene.wind.velocity_mps = Vec2::new(speed_mps, 0.0);
         let mut pole = boxed(Vec3::ZERO, Vec3::splat(1.0), material);
-        pole.mesh_to_model = Some(Mat4::compose(
-            Vec3::UP,
-            Quat::IDENTITY,
+        pole.mesh_to_model = Some(Mat4::from_scale_rotation_translation(
             Vec3::new(0.3, 2.0, 0.3),
+            Quat::IDENTITY,
+            Vec3::UP,
         ));
         add_copies(&mut scene, pole, vec![copy(Vec3::ZERO, 500.0)]);
         scene

@@ -80,7 +80,7 @@ impl Rig {
 /// at the shoulders.
 fn hands_playing_on(target: &Rig, swing_rad: f32) -> [Vec3; 2] {
     let source = Rig::new(0.25, 0.1);
-    let swing = Quat::angle_axis(swing_rad, Vec3::RIGHT);
+    let swing = Quat::from_axis_angle(Vec3::RIGHT, swing_rad);
     let channel = |bone| AnimationChannelRecord {
         target_joint_index: source.avatar.joint_index(bone).unwrap(),
         target_property: TargetProperty::Rotation,

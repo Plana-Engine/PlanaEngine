@@ -201,7 +201,7 @@ fn shake(tick: u16) -> f32 {
     0.7 * (f32::from(tick) * 4.0 * PI / 60.0).sin()
 }
 fn shaken_head(yaw_rad: f32) -> Quat {
-    Quat::angle_axis(yaw_rad, Vec3::UP) * Quat::angle_axis(0.4 * yaw_rad, Vec3::RIGHT)
+    Quat::from_axis_angle(Vec3::UP, yaw_rad) * Quat::from_axis_angle(Vec3::RIGHT, 0.4 * yaw_rad)
 }
 
 #[test]
@@ -267,7 +267,7 @@ fn wind_pushes_hanging_hair_downwind() {
         |swinging: &Swinging| swinging.position(HAIR_D).x - swinging.rest_position(HAIR_D).x;
     assert!(pushed_m(&in_wind(240, |_| ())) > 0.03);
     let turned = in_wind(240, |step| {
-        step.entity_rotation = Quat::angle_axis(PI, Vec3::UP);
+        step.entity_rotation = Quat::from_axis_angle(Vec3::UP, PI);
     });
     assert!(pushed_m(&turned) < -0.03);
     let sheltered = in_wind(60, |step| step.wind_scale = 0.0);
@@ -279,7 +279,7 @@ fn a_headwind_blows_hair_to_the_back_whichever_way_the_character_faces() {
     let springs = only(vec![hair(&swing(0.3, 0.0, 0.4))]);
     let mut swinging = Swinging::new(&springs);
     swinging.step.headwind_strength = 1.0;
-    swinging.step.entity_rotation = Quat::angle_axis(PI / 2.0, Vec3::UP);
+    swinging.step.entity_rotation = Quat::from_axis_angle(Vec3::UP, PI / 2.0);
     swinging.run(240);
     let moved = swinging.position(HAIR_D) - swinging.rest_position(HAIR_D);
     assert!(moved.dot(Vec3::FORWARD) < -0.03);
@@ -387,7 +387,7 @@ fn a_joint_stays_within_its_swing_limit() {
         [(HEAD, RIBBON_A), (RIBBON_A, RIBBON_B)]
             .map(|(parent, joint)| {
                 let to_tail = swinging.local_poses[joint as usize + 1].translation;
-                let rest = swinging.model[parent as usize].transform_direction(to_tail);
+                let rest = swinging.model[parent as usize].transform_vector3(to_tail);
                 let bone = swinging.position(joint + 1) - swinging.position(joint);
                 let cosine = rest.normalize().dot(bone.normalize());
                 cosine.clamp(-1.0, 1.0).acos()
@@ -760,7 +760,7 @@ fn a_fast_move_of_the_entity_is_carried_beyond_the_inertia_clamp() {
     turning.tuning.substeps = 1;
     turning.tuning.inertia_clamp_turn_rate_deg_per_sec = 5.0 / TICK_SEC;
     turning.tick();
-    turning.step.entity_rotation = Quat::angle_axis(120_f32.to_radians(), Vec3::UP);
+    turning.step.entity_rotation = Quat::from_axis_angle(Vec3::UP, 120_f32.to_radians());
     turning.tick();
     assert!((0.002..0.02).contains(&turning.deviation(HAIR_B)));
 }

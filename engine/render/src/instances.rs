@@ -106,7 +106,7 @@ struct Bounds {
 
 impl Bounds {
     fn of_part(object: &SceneObject, part: &MeshPart, frame: &ObjectFrame) -> Self {
-        let center = frame.model.transform_point(part.center);
+        let center = frame.model.transform_point3(part.center);
         let radius_m = part.radius_m * frame.largest_scale;
         let from_root = (center - frame.root()).length();
         let rest = Self {
@@ -131,12 +131,12 @@ impl Bounds {
     }
 
     fn of_copies(group: &MeshCopyGroup, part: &MeshPart, frame: &ObjectFrame) -> Self {
-        let mesh_center = frame.copy_local_model.transform_point(part.center);
+        let mesh_center = frame.copy_local_model.transform_point3(part.center);
         let mesh_radius_m =
             mesh_center.length() + part.radius_m * largest_scale(&frame.copy_local_model);
         let copy_radius_m = mesh_radius_m * group.max_scale * frame.largest_scale;
         Self {
-            center: frame.model.transform_point(group.center),
+            center: frame.model.transform_point3(group.center),
             radius_m: group.radius_m * frame.largest_scale + copy_radius_m,
             rest_radius_m: copy_radius_m,
         }
@@ -169,7 +169,7 @@ fn select_lod(levels: &[LodRange], allowed_error_m: f32) -> usize {
 
 /// The copies that the camera is near enough to see, which come first in the group.
 fn count_seen_copies(copies: &MeshCopies, group: &MeshCopyGroup, frame: &ObjectFrame) -> u32 {
-    let center = frame.model.transform_point(group.center);
+    let center = frame.model.transform_point3(group.center);
     let nearest_m = (center.length() - group.radius_m * frame.largest_scale).max(0.0);
     let in_group = &copies.copies[group.copies.start as usize..group.copies.end as usize];
     in_group.partition_point(|copy| copy.visible_distance_m > nearest_m) as u32
@@ -300,7 +300,7 @@ fn face_places(
     let turned = |direction: Vec3| Mat3::from_mat4(&frame.model) * direction;
     let (center, radius_m, forward, right, look) = match face {
         Some(face) => (
-            face.center.offset_from(camera).to_f32(),
+            face.center.offset_from(camera).as_vec3(),
             face.radius_m.max(0.01),
             face.forward,
             face.right,

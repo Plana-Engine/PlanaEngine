@@ -1,5 +1,6 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
@@ -73,6 +74,7 @@ fn make_renderer() -> Option<Renderer> {
             shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
             cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
         },
+        pipeline_cache_file: None,
     };
     match Gpu::open(config) {
         Ok(gpu) => Some(Renderer::new(gpu).unwrap()),
@@ -121,12 +123,42 @@ pub fn sunlit_shapes() -> RenderScene {
     };
     ball.tint_color = Vec4::new(0.8, 0.25, 0.2, 1.0);
     let mut cube = object(3, BuiltinMesh::Box, WorldPosition::new(1.3, 0.5, -0.4));
-    cube.placement.rotation = Quat::angle_axis(0.6, Vec3::UP);
+    cube.placement.rotation = Quat::from_axis_angle(Vec3::UP, 0.6);
     scene.objects = vec![ground, ball, cube];
     scene
 }
 
-/// A box of a material that the test made.
+/// A material in memory. Each has a key of its own, as the renderer that all tests share keeps those it has seen.
+pub struct MadeMaterial {
+    key: String,
+    _in_use: Lease<Material>,
+}
+
+impl MadeMaterial {
+    pub fn new(assets: &AssetManager, record: MaterialRecord) -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let key = format!("engine://made_material_{number}");
+        Self {
+            _in_use: add_material(assets, &key, record),
+            key,
+        }
+    }
+
+    pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
+        solid_box(center, size, &self.key)
+    }
+}
+
+/// For tests that draw the same few materials in many scenes: only one test at a time may use the key.
+pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
+    let material = Material {
+        record,
+        ..Material::default()
+    };
+    assets.add_made(key, material)
+}
+
 pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObject {
     let shape = ObjectShape::Builtin {
         mesh: BuiltinMesh::Box,
@@ -142,15 +174,6 @@ pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObje
         wait_for_assets: true,
         ..SceneObject::new(0, shape, placement)
     }
-}
-
-/// Holds the material in memory for as long as the lease lives.
-pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
-    let material = Material {
-        record,
-        ..Material::default()
-    };
-    assets.add_made(key, material)
 }
 
 /// The mean brightness of a part of the picture, from 0 to 1 as it is stored.
