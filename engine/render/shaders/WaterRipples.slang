@@ -1,3 +1,4 @@
+import Fullscreen;
 import GpuTypes;
 
 struct WaterRipplesBindings {
@@ -8,17 +9,6 @@ struct WaterRipplesBindings {
 [[vk::binding(0, 3)]] ParameterBlock<WaterRipplesBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<WaterRipplesPushConstants> Push;
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Position = float4(float2((VertexId << 1u) & 2u, VertexId & 2u) * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 // Height of the surface in meters, how fast it rises, and the flow of the water below it along x and z. Still outside
 // the window.

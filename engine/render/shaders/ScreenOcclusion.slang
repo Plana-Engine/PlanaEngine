@@ -1,6 +1,7 @@
 // Intel XeGTAO (MIT), https://github.com/GameTechDev/XeGTAO
 // Bend Studio screen space shadows (Apache-2.0), https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/
 
+import Fullscreen;
 import PbrCommon;
 
 struct ScreenOcclusionBindings {

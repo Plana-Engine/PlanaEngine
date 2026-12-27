@@ -1,3 +1,4 @@
+import Fullscreen;
 import PbrCommon;
 import SceneBindings;
 

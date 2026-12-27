@@ -11,12 +11,6 @@ struct ProbeGiAtlasBindings {
 
 [[vk::push_constant]] ConstantBuffer<GiPushConstants> Push;
 
-[shader("vertex")]
-float4 VertexMain(uint VertexId : SV_VertexID) : SV_Position {
-    const float2 Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    return float4(Uv * 2.0 - 1.0, 0.0, 1.0);
-}
-
 // The buffer index that an atlas pixel shows. The outer ring repeats the texels across the octahedron's edges.
 uint AtlasSourceIndex(uint2 Pixel, uint TexelCount) {
     const uint TileSize = TexelCount + 2u;

@@ -1,3 +1,4 @@
+import Fullscreen;
 import PbrCommon;
 import SceneBindings;
 
@@ -24,26 +25,13 @@ float3 SunDisc(GpuSceneGlobals Globals, float3 Direction) {
     return Share * min(Light / SunDiscSolidAngle, LargestDiscLight);
 }
 
-struct SkyboxVertexOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-SkyboxVertexOutput VertexMain(uint VertexId : SV_VertexID) {
-    SkyboxVertexOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 1.0, 1.0);
-    return Out;
-}
-
 struct SkyboxFragmentOutput {
     float4 Color : SV_Target0;
     float2 Velocity : SV_Target1;
 };
 
 [shader("fragment")]
-SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
+SkyboxFragmentOutput FragmentMain(FullscreenOutput Input) {
     GpuSceneGlobals Globals =
         Scene.Globals[0];
 

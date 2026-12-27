@@ -1,3 +1,4 @@
+import Fullscreen;
 import GpuTypes;
 #include "Dither.slang"
 
@@ -8,19 +9,6 @@ struct FxaaBindings {
 [[vk::binding(0, 3)]] ParameterBlock<FxaaBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<FxaaPushConstants> Push;
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 float SampleLuma(float3 Rgb) {
     return dot(Rgb, float3(0.299, 0.587, 0.114));

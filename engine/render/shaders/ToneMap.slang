@@ -1,3 +1,4 @@
+import Fullscreen;
 import GpuTypes;
 import SceneBindings;
 #include "LocalExposureGrid.slang"
@@ -17,19 +18,6 @@ struct ToneMapBindings {
 [[vk::binding(0, 3)]] ParameterBlock<ToneMapBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ToneMapPushConstants> Push;
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 float SampleLocalExposure(float2 Uv, float Ev) {
     const float3 Position = float3(Uv * float2(LocalExposureGridSize.xy) - 0.5, EvToLocalExposureSlice(Ev));

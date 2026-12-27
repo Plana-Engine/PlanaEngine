@@ -1,4 +1,5 @@
 // Reads the light of the probes for each visible surface, so that the surface shader does not have to.
+import Fullscreen;
 import PbrCommon;
 import SceneBindings;
 

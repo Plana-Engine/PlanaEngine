@@ -1,3 +1,4 @@
+import Fullscreen;
 import PbrCommon;
 import SceneBindings;
 
@@ -47,21 +48,8 @@ float4 MaskFragmentMain(MaskVertexOutput Input) : SV_Target0 {
     return float4(1.0, 0.0, 0.0, 1.0);
 }
 
-struct OutlineVertexOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-OutlineVertexOutput OutlineVertexMain(uint VertexId : SV_VertexID) {
-    OutlineVertexOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
-
 [shader("fragment")]
-float4 OutlineFragmentMain(OutlineVertexOutput Input) : SV_Target0 {
+float4 OutlineFragmentMain(FullscreenOutput Input) : SV_Target0 {
     if (Push.HasMask == 0u) {
         discard;
     }

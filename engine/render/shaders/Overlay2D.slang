@@ -21,7 +21,8 @@ struct OverlayVertexOutput {
 [shader("vertex")]
 OverlayVertexOutput VertexMain(OverlayVertexInput Input) {
     OverlayVertexOutput Out;
-    Out.Position = float4(Input.Position * Push.Scale + Push.Translate, 0.0, 1.0);
+    const float2 Position = Input.Position * Push.Scale + Push.Translate;
+    Out.Position = float4(Position.x, -Position.y, 0.0, 1.0);
     Out.Uv = Input.Uv;
     Out.Color = Input.Color;
     Out.DisplayPosition = Input.Position;

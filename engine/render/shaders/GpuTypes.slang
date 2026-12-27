@@ -1106,3 +1106,22 @@ struct SelectionOutlinePushConstants {
     f32 ThicknessPixels = 2.25f;
 };
 
+struct ToneCurveSettings {
+    f32 NeutralCompressionStartRatio;
+    f32 NeutralDesaturationStrength;
+    f32 AgxPunchyExponent;
+    f32 AgxPunchySaturation;
+    f32 GtContrast;
+    f32 GtLinearStartRatio;
+    f32 GtLinearLengthFraction;
+    f32 GtToeExponent;
+    f32 GtPedestalFraction;
+    f32 Gt7PaperWhiteNits;
+    f32 Gt7ShoulderAlpha;
+    f32 Gt7ToeEndRatio;
+    f32 Gt7LinearSectionFraction;
+    f32 Gt7ToeStrength;
+    f32 Gt7ChromaBlend;
+    f32 Gt7ChromaFadeStartRatio;
+    f32 Gt7ChromaFadeEndRatio;
+};

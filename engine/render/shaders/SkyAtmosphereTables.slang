@@ -1,3 +1,4 @@
+import Fullscreen;
 import PbrCommon;
 import SceneBindings;
 
@@ -17,19 +18,6 @@ struct SkyAtmosphereTablesBindings {
 
 #include "SkyAtmosphere.slang"
 #include "SkyClouds.slang"
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 // The light that reaches a place, 0 in the shadow of the planet.
 float3 LightAt(float RadiusKm, float CosLightZenith) {

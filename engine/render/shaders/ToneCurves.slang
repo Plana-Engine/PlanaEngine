@@ -1,23 +1,3 @@
-struct ToneCurveSettings {
-    float NeutralCompressionStartRatio;
-    float NeutralDesaturationStrength;
-    float AgxPunchyExponent;
-    float AgxPunchySaturation;
-    float GtContrast;
-    float GtLinearStartRatio;
-    float GtLinearLengthFraction;
-    float GtToeExponent;
-    float GtPedestalFraction;
-    float Gt7PaperWhiteNits;
-    float Gt7ShoulderAlpha;
-    float Gt7ToeEndRatio;
-    float Gt7LinearSectionFraction;
-    float Gt7ToeStrength;
-    float Gt7ChromaBlend;
-    float Gt7ChromaFadeStartRatio;
-    float Gt7ChromaFadeEndRatio;
-};
-
 float3 ToneMapAces(float3 Color) {
     const float3x3 AcesInputMatrix = float3x3(
         0.59719, 0.35458, 0.04823,
