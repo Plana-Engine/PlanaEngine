@@ -2076,6 +2076,7 @@ version = "0.1.0"
 dependencies = [
  "first_person_sample",
  "horror_sample",
+ "plana_agent",
  "plana_ai",
  "plana_anim",
  "plana_asset",

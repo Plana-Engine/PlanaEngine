@@ -25,6 +25,7 @@ plana_world.workspace = true
 [dev-dependencies]
 first_person_sample = { path = "../../games/first_person_sample" }
 horror_sample = { path = "../../games/horror_sample" }
+plana_agent.workspace = true
 plana_audio.workspace = true
 plana_gameplay.workspace = true
 plana_runtime.workspace = true
