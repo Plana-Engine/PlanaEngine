@@ -15,7 +15,7 @@ use plana_core::string_id::StringId;
 use plana_world::components::{Mesh, Transform};
 use plana_world::entity::EntityId;
 
-use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, Stage, VROID};
+use crate::stage::{BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, Stage, VROID};
 use crate::{TICK_SEC, assert_near};
 
 fn clip(name: &str) -> AnimationClipPlayer {
@@ -270,4 +270,39 @@ fn followers_show_the_pose_of_their_leader() {
     let shown = ShownPoses::of(&stage.world);
     assert_eq!(shown.owner(follower), follower);
     assert_eq!(shown.skinning_matrices(follower), []);
+}
+
+#[test]
+fn a_crowd_moves_the_same_on_one_and_on_four_threads() {
+    let poses_on = |threads| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads);
+        pool.build().unwrap().install(|| {
+            let mut stage = Stage::new();
+            let crowd: Vec<EntityId> = (0_u8..12)
+                .map(|index| {
+                    let (model, graph) = if index % 3 == 0 {
+                        (HUMAN, BASIC_MOTION_MATCHING_GRAPH)
+                    } else {
+                        (VROID, BLEND_SPACE_GRAPH)
+                    };
+                    let entity = stage.spawn_with_graph("Walker", model, graph);
+                    stage.world.insert(entity, SpringBone::default());
+                    let speed_mps = f32::from(index) * 0.3;
+                    stage.steer(entity, |input| {
+                        input.local_move_velocity_xz_mps.y = -speed_mps;
+                        input.local_move_input.y = -1.0;
+                        input.asked_speed_mps = speed_mps;
+                        input.locomotion_speed_mps = speed_mps;
+                    });
+                    entity
+                })
+                .collect();
+            stage.ticks(120);
+            let shown = crowd
+                .iter()
+                .map(|entity| stage.model_matrices(*entity).to_vec());
+            shown.collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(poses_on(1), poses_on(4));
 }

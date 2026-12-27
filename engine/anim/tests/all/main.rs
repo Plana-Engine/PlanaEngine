@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/anim`, in Rust.
+//! Animation, on made skeletons and on the characters of the content.
 
 mod actions;
 mod arm_clearance;
