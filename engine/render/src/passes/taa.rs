@@ -19,7 +19,7 @@ pub fn jitter_ndc(temporal_frame: u32, (width, height): (u32, u32)) -> Vec2 {
 }
 
 /// The digits of `index` in this base, mirrored behind the point.
-fn halton(mut index: u32, base: u32) -> f32 {
+pub(super) fn halton(mut index: u32, base: u32) -> f32 {
     let mut result = 0.0;
     let mut fraction = 1.0 / base as f32;
     while index > 0 {

@@ -1,6 +1,7 @@
 //! The shadow maps of the sun.
 
 use plana_core::error::Result;
+use plana_core::math::Mat4;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry};
 
@@ -11,9 +12,14 @@ use crate::geometry::{Geometry, SHADOW_VERTICES};
 use crate::gpu_types::{ShadowPushConstants, columns};
 use crate::shadow_cascades::{MAX_SHADOW_CASCADES, ShadowCascades};
 
-pub struct SunShadows {
+/// Draws the depth of what stands in the way of light or rain.
+pub struct Casters {
     solid: RenderPipeline,
     shaded: RenderPipeline,
+}
+
+pub struct SunShadows {
+    casters: Casters,
     maps: ShadowMaps,
 }
 
@@ -85,15 +91,63 @@ fn pipeline(gpu: &Gpu, casters: CasterKind) -> Result<RenderPipeline> {
     })
 }
 
-impl SunShadows {
+impl Casters {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
             solid: pipeline(gpu, CasterKind::Solid)?,
             shaded: pipeline(gpu, CasterKind::Shaded)?,
+        })
+    }
+
+    pub fn record(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        shared: &SharedGroups,
+        geometry: &Geometry,
+        culling: &Culling,
+        map: &wgpu::TextureView,
+        view_projection: &Mat4,
+        list_of: impl Fn(CasterKind) -> DrawList,
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("casters"),
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: map,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        geometry.set_on(&mut pass);
+        let constants = ShadowPushConstants {
+            light_view_proj: columns(view_projection),
+        };
+        for (casters, pipeline) in [
+            (CasterKind::Solid, &self.solid),
+            (CasterKind::Shaded, &self.shaded),
+        ] {
+            shared.set_for_drawing(&mut pass, pipeline);
+            pass.set_immediates(0, bytemuck::bytes_of(&constants));
+            culling.draw(&mut pass, list_of(casters));
+        }
+    }
+}
+
+impl SunShadows {
+    pub fn new(gpu: &Gpu) -> Result<Self> {
+        Ok(Self {
+            casters: Casters::new(gpu)?,
             maps: ShadowMaps::new(gpu, 256),
         })
     }
 
+    /// For other maps of depth.
+    pub fn casters(&self) -> &Casters {
+        &self.casters
+    }
     pub fn maps(&self) -> &wgpu::TextureView {
         &self.maps.all
     }
@@ -118,30 +172,16 @@ impl SunShadows {
     ) {
         let maps = (0..).zip(&self.maps.layers).zip(&cascades.view_projections);
         for ((cascade, map), view_projection) in maps {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("sun shadow"),
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: map,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            });
-            geometry.set_on(&mut pass);
-            let constants = ShadowPushConstants {
-                light_view_proj: columns(view_projection),
-            };
-            for (casters, pipeline) in [
-                (CasterKind::Solid, &self.solid),
-                (CasterKind::Shaded, &self.shaded),
-            ] {
-                shared.set_for_drawing(&mut pass, pipeline);
-                pass.set_immediates(0, bytemuck::bytes_of(&constants));
-                culling.draw(&mut pass, DrawList::SunShadow { cascade, casters });
-            }
+            let list_of = |casters| DrawList::SunShadow { cascade, casters };
+            self.casters.record(
+                encoder,
+                shared,
+                geometry,
+                culling,
+                map,
+                view_projection,
+                list_of,
+            );
         }
     }
 }

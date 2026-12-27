@@ -45,6 +45,16 @@ pub enum VisualizationMode {
     ToonTones,
 }
 
+impl VisualizationMode {
+    /// Whether the picture is one of light, which fog and air belong to. The others show plain values.
+    pub fn shows_light(self) -> bool {
+        matches!(
+            self,
+            Self::Lit | Self::CsmCascades | Self::LightingOnly | Self::DetailLighting
+        )
+    }
+}
+
 /// In the order of RenderModes.slang.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum, NoUninit)]
 #[repr(u32)]

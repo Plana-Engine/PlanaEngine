@@ -749,9 +749,6 @@ struct GpuFogParams {
     Array<UVec4, 16> BeamLightIndices = {};
 };
 
-struct VolumetricPushConstants {
-};
-
 struct GpuParticle {
     Vec4 PositionAndSize = {0.0f, 0.0f, 0.0f, 0.1f};
     Vec4 RadianceAndOpacity = {0.0f, 0.0f, 0.0f, 1.0f};

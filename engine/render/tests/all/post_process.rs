@@ -5,7 +5,7 @@ use plana_render::settings::AntiAliasingMode;
 use crate::pictures::{assert_looks_like, assert_no_complaints, open_renderer, sunlit_shapes};
 
 /// Draws the shapes in the sun with a change for each frame, and compares the last frame with C++.
-fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderScene, u32)); N]) {
+pub fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderScene, u32)); N]) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };

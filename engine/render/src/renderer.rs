@@ -3,6 +3,7 @@ use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, StorageBuffer};
 
+use crate::camera::Projection;
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
 use crate::frustum::Frustum;
 use crate::geometry::Geometry;
@@ -12,7 +13,11 @@ use crate::instances::Instances;
 use crate::materials::MaterialTable;
 use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
+use crate::passes::fog::Fog;
+use crate::passes::precipitation::Precipitation;
+use crate::passes::reactive::ReactiveImage;
 use crate::passes::shadows::SunShadows;
+use crate::passes::sky_cover::SkyCover;
 use crate::passes::sky_light::SkyLight;
 use crate::passes::surfaces::{SurfaceTargets, Surfaces};
 use crate::passes::taa;
@@ -26,6 +31,7 @@ use crate::textures::TextureTable;
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
+    reactive: ReactiveImage,
     post_process: PostProcessTargets,
 }
 
@@ -34,6 +40,7 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
+            reactive: ReactiveImage::new(gpu, size),
             post_process: PostProcessTargets::new(gpu, size),
         }
     }
@@ -71,7 +78,10 @@ pub struct Renderer {
     sky_light: SkyLight,
     culling: Culling,
     sun_shadows: SunShadows,
+    sky_cover: SkyCover,
     surfaces: Surfaces,
+    fog: Fog,
+    precipitation: Precipitation,
     post_process: PostProcess,
     targets: Targets,
     last_frame: Option<LastFrame>,
@@ -93,7 +103,10 @@ impl Renderer {
             sky_light: SkyLight::new(&gpu)?,
             culling: Culling::new(&gpu)?,
             sun_shadows: SunShadows::new(&gpu)?,
+            sky_cover: SkyCover::new(&gpu),
             surfaces: Surfaces::new(&gpu)?,
+            fog: Fog::new(&gpu)?,
+            precipitation: Precipitation::new(&gpu)?,
             post_process: PostProcess::new(&gpu)?,
             targets: Targets::new(&gpu, (1, 1)),
             last_frame: None,
@@ -105,6 +118,7 @@ impl Renderer {
     pub fn forget_last_frame(&mut self) {
         self.last_frame = None;
         self.targets.post_process.forget_last_frame();
+        self.fog.forget_last_frame();
     }
 
     pub fn draw(&mut self, scene: &RenderScene, (width, height): (u32, u32)) -> Result<()> {
@@ -116,14 +130,17 @@ impl Renderer {
         if self.last_frame.is_some_and(is_other_shot) {
             self.forget_last_frame();
         }
+        self.targets.reactive.begin_frame();
         let gpu = &self.gpu;
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let to_sun = safe_normalize(scene.direction_to_sun, Vec3::UP);
+        let layouts = self.surfaces.lit_pipeline();
+        let textures = self.textures.group(gpu, layouts.shared_group(0)?)?;
         let first_frame = self.last_frame.is_none();
         self.sky_light
-            .record(gpu, &mut encoder, scene, to_sun, first_frame)?;
+            .record(gpu, &mut encoder, &textures, scene, to_sun, first_frame)?;
         self.sun_shadows
             .resize(gpu, scene.environment.shadow_map_resolution);
 
@@ -148,18 +165,21 @@ impl Renderer {
             },
             temporal_frame,
             previous: self.last_frame.map_or(now, |last| last.view),
+            shows_air: matches!(camera.projection, Projection::Perspective { .. })
+                && scene.post_process.visualization_mode.shows_light(),
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
         let instances =
             Instances::of_scene(scene, view.previous.camera, &self.geometry, &self.materials);
-        let globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        self.sky_cover.place(&scene.weather, camera.world_origin);
+        self.fog.prepare(gpu, scene, &view);
+        let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        self.sky_cover.fill(&mut globals);
+        globals.has_fog_params = u32::from(self.fog.is_in_frame());
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
 
-        let layouts = self.surfaces.lit_pipeline();
-        let table = layouts.shared_group(0)?;
-        let table = self.textures.group(gpu, table)?;
         let scene_group = layouts.shared_group(1)?.bind(
             gpu,
             "scene",
@@ -167,6 +187,7 @@ impl Renderer {
                 ("Globals", (&self.buffers.globals.buffer).into()),
                 ("Instances", (&self.buffers.instances.buffer).into()),
                 ("Materials", self.materials.buffer().into()),
+                ("FogParams", self.fog.params().into()),
                 ("Exposure", (&self.buffers.exposure.buffer).into()),
             ],
         )?;
@@ -180,6 +201,9 @@ impl Renderer {
             ("BrdfLut", self.sky_light.brdf().into()),
             ("SkyTable", self.sky_light.sky_table().into()),
             ("AirTable", self.sky_light.air_table().into()),
+            ("CloudNoise", self.sky_light.cloud_noise().into()),
+            ("SkyCover", self.sky_cover.map().into()),
+            ("FogIntegrated", self.fog.in_front_of_cells()),
             ("PrepassDepth", depth.into()),
         ];
         let layout = layouts.shared_group(2)?;
@@ -187,12 +211,13 @@ impl Renderer {
         let shared = |lighting: &[(&str, BindResource<'_>)]| -> Result<SharedGroups> {
             let lighting = layout.bind(gpu, "lighting", lighting)?;
             Ok(SharedGroups {
-                groups: [table.clone(), scene_group.clone(), lighting],
+                groups: [textures.clone(), scene_group.clone(), lighting],
             })
         };
         let before_view = shared(&lighting[..lighting.len() - images_of_view])?;
         let of_view = shared(&lighting)?;
-        let views = cull_views(&view, &cascades, instances.has_kind);
+        let mut views = cull_views(&view, &cascades, instances.has_kind);
+        views.extend(self.sky_cover.cull_views());
         self.culling.record(
             gpu,
             &mut encoder,
@@ -207,6 +232,13 @@ impl Renderer {
             &self.geometry,
             &self.culling,
             &cascades,
+        );
+        self.sky_cover.record(
+            &mut encoder,
+            &before_view,
+            &self.geometry,
+            &self.culling,
+            self.sun_shadows.casters(),
         );
         self.surfaces.record_depth(
             &mut encoder,
@@ -225,11 +257,27 @@ impl Renderer {
             instances.has_kind,
         );
         let surfaces = &self.targets.surfaces;
+        self.fog.record_cells(gpu, &mut encoder, &before_view)?;
+        if self.fog.is_in_frame() || globals.has_air_table != 0 {
+            let (depth, color) = (&surfaces.depth.read_view, &surfaces.color.view);
+            self.fog.record(gpu, &mut encoder, &of_view, depth, color)?;
+        }
+        if view.shows_air {
+            self.precipitation.record(
+                gpu,
+                &mut encoder,
+                &of_view,
+                &scene.weather,
+                &surfaces.depth.read_view,
+                &surfaces.color,
+                &mut self.targets.reactive,
+            )?;
+        }
         let inputs = PictureInputs {
             view: &view,
             depth: &surfaces.depth.read_view,
             velocity: &surfaces.velocity.read_view,
-            reactive: None,
+            reactive: self.targets.reactive.view(),
         };
         self.post_process.record(
             &self.gpu,

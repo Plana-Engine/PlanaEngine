@@ -1,6 +1,7 @@
 //! Draws a scene on the GPU. What it draws and how it looks is plain data that others fill.
 
 pub mod camera;
+mod clouds;
 mod draw_lists;
 mod frustum;
 mod geometry;
