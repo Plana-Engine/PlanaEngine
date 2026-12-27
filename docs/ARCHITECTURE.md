@@ -99,7 +99,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 | Target | Holds | Allowed Engine Dependencies |
 | --- | --- | --- |
-| `plana::core` | Jobs, reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
+| `plana::core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
 | `plana::platform` | Input, VFS, file watching, optional SDL3 | `core` |
 | `plana::asset` | CPU-only async asset loading | `core`, `platform` |
 | `plana::rhi` | Thin Vulkan 1.3 + VMA + Slang | `core`, `platform` |
@@ -134,14 +134,16 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ## 3. 모듈별 결정
 
-### 3.1 `plana::core` (C++ 기준)
-- **잡 풀 둘**: 프레임 작업은 `Jobs`, 에셋 로드는 `BackgroundJobs`에서 돕니다.
-  기다리는 스레드가 같은 풀의 일을 대신 하므로, 긴 디코드를 프레임 풀에 넣으면 그 프레임이 늦어집니다.
-- **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마가 타입 정의 하나에서 나옵니다.
-  색 필드는 `LinearColor()`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
-- **로그**: 엔진은 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`이고, 분류는 호출이 아니라 모듈의 `CMakeLists.txt`(`PLANA_LOG_CATEGORY`)가 정합니다.
-- **예외 없음** (AGENTS.md 규칙 `exception-boundary`): 예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없습니다.
-  실패는 `core::Fail`로 만들고, 전달할 때 `WithContext`로 맥락을 붙입니다.
+### 3.1 `plana_core`
+
+- **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마, 멀티플레이 복제가 `#[derive(Reflect)]` 하나에서 나옵니다.
+  색 필드는 `linear_color`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
+- **JSON은 자체 타입**: 파일을 다시 저장해도 글자가 그대로여야 하고(키 순서, `f32`의 가장 짧은 십진수), 오류가 줄과 칸을 말해야 해서 `serde_json`을 쓰지 않습니다.
+- **수학도 자체 타입**: 결과가 C++ 버전과 비트까지 같아야 비교할 수 있습니다.
+- **콘텐츠 경로**: 코드에 쓴 경로는 `new`(리터럴만), 파일에서 읽은 경로는 `from_text`, 실행 중에 만든 이름은 `in_game`입니다.
+  게임 패키지는 앞의 것을 하나씩 담고, 마지막 것 때문에 게임 자신의 콘텐츠를 모두 담습니다.
+- **로그**: `log` crate의 매크로를 쓰고, 분류는 crate 이름에서 나옵니다. 시스템이 남긴 줄에는 시스템 이름과 틱이 붙습니다.
+- **스레드**: `rayon`의 풀을 씁니다. 풀에서 기다리는 스레드가 같은 풀의 일을 대신 하므로, 에셋 로드처럼 긴 일은 프레임과 다른 풀에서 돕니다.
 
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles` (C++ 기준)
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.

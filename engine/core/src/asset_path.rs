@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -18,7 +19,7 @@ pub trait PathKind: 'static {
 
 /// The path of a content file, `engine://...` or `game://...`; empty when none is set.
 pub struct AssetPath<K> {
-    path: String,
+    path: Cow<'static, str>,
     kind: PhantomData<K>,
 }
 
@@ -60,12 +61,18 @@ impl PathKind for Prefab {
     const DESCRIPTION: &'static str = "a prefab";
     const SUFFIX: &'static str = PREFAB_SUFFIX;
     fn check(path: &str) -> std::result::Result<(), &'static str> {
-        const FOLDERS: [&str; 4] =
-            ["engine://prefabs/", "game://prefabs/", "engine://local/prefabs/", "engine://editor/prefabs/"];
+        const FOLDERS: [&str; 4] = [
+            "engine://prefabs/",
+            "game://prefabs/",
+            "engine://local/prefabs/",
+            "engine://editor/prefabs/",
+        ];
         match FOLDERS.iter().find_map(|folder| path.strip_prefix(folder)) {
             Some(file) if file.len() > PREFAB_SUFFIX.len() => Ok(()),
-            _ => Err("prefabs live in engine://prefabs/, game://prefabs/ or engine://local/prefabs/ \
-                 (the Editor's own in engine://editor/prefabs/)"),
+            _ => Err(
+                "prefabs live in engine://prefabs/, game://prefabs/ or engine://local/prefabs/ \
+                 (the Editor's own in engine://editor/prefabs/)",
+            ),
         }
     }
 }
@@ -90,8 +97,13 @@ pub fn check_form<K: PathKind>(path: &str) -> Result<()> {
     if path.contains('\\') {
         return refuse("use forward slashes");
     }
-    if !["engine://", "game://"].iter().any(|root| path.strip_prefix(root).is_some_and(|rest| !rest.is_empty())) {
-        return refuse("it does not name its content root; write it as 'engine://...' or 'game://...'");
+    if !["engine://", "game://"]
+        .iter()
+        .any(|root| path.strip_prefix(root).is_some_and(|rest| !rest.is_empty()))
+    {
+        return refuse(
+            "it does not name its content root; write it as 'engine://...' or 'game://...'",
+        );
     }
     if !path.ends_with(K::SUFFIX) {
         return refuse(&format!("its file name must end in {}", K::SUFFIX));
@@ -100,8 +112,24 @@ pub fn check_form<K: PathKind>(path: &str) -> Result<()> {
 }
 
 impl<K: PathKind> AssetPath<K> {
-    pub fn new(path: impl Into<String>) -> Self {
-        Self { path: path.into(), kind: PhantomData }
+    /// A path written in code. Packages hold the assets that code names this way.
+    pub const fn new(path: &'static str) -> Self {
+        Self {
+            path: Cow::Borrowed(path),
+            kind: PhantomData,
+        }
+    }
+    /// A path that comes from a file or a tool.
+    pub fn from_text(path: impl Into<String>) -> Self {
+        Self {
+            path: Cow::Owned(path.into()),
+            kind: PhantomData,
+        }
+    }
+    /// A path that game code puts together, relative to the game's content folder: `in_game("ui/cards/ace")`. Packages
+    /// hold all of the game's own content.
+    pub fn in_game(path: &str) -> Self {
+        Self::from_text(format!("game://{path}"))
     }
     pub fn as_str(&self) -> &str {
         &self.path
@@ -114,26 +142,34 @@ impl<K: PathKind> AssetPath<K> {
 impl<K: PathKind> FieldValue for AssetPath<K> {
     const KIND: FieldKind = FieldKind::String;
     fn to_json(&self, _: FieldFilter) -> Json {
-        Json::from(&self.path)
+        Json::from(self.as_str())
     }
-    fn from_json(value: &Json) -> Result<Self> {
-        let Some(text) = value.as_str() else { bail!("expected {} path string", K::DESCRIPTION) };
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
+        let Some(text) = value.as_str() else {
+            bail!("expected {} path string", K::DESCRIPTION)
+        };
         if !text.is_empty() {
             check_form::<K>(text)?;
         }
-        Ok(Self::new(text))
+        Ok(Self::from_text(text))
     }
 }
 
 // Derived ones would ask the same of `K`.
 impl<K> Clone for AssetPath<K> {
     fn clone(&self) -> Self {
-        Self { path: self.path.clone(), kind: PhantomData }
+        Self {
+            path: self.path.clone(),
+            kind: PhantomData,
+        }
     }
 }
 impl<K> Default for AssetPath<K> {
     fn default() -> Self {
-        Self { path: String::new(), kind: PhantomData }
+        Self {
+            path: Cow::Borrowed(""),
+            kind: PhantomData,
+        }
     }
 }
 impl<K> PartialEq for AssetPath<K> {

@@ -95,7 +95,8 @@ pub fn fit_capsule(
             area_m2 += weight;
             let mut slope = [0.0; MAX_NUMBERS];
             for index in 0..number_count {
-                slope[index] = (distance_m(&moved[index], point.position_m) - here_m) / f64::from(DIFFERENCE_STEP_M);
+                slope[index] = (distance_m(&moved[index], point.position_m) - here_m)
+                    / f64::from(DIFFERENCE_STEP_M);
             }
             for first in 0..number_count {
                 for second in 0..number_count {

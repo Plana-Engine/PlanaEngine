@@ -18,11 +18,31 @@ pub struct SidecarTexture {
 
 /// The textures a sidecar can give a material, because glTF has no slot for them.
 pub const SIDECAR_TEXTURES: [SidecarTexture; 5] = [
-    SidecarTexture { slot: TextureSlot::Ramp, semantic: TextureSemantic::BaseColorSrgb, allow_mipmaps: false },
-    SidecarTexture { slot: TextureSlot::FaceSdf, semantic: TextureSemantic::LinearData, allow_mipmaps: false },
-    SidecarTexture { slot: TextureSlot::MatCap, semantic: TextureSemantic::BaseColorSrgb, allow_mipmaps: false },
-    SidecarTexture { slot: TextureSlot::DetailNormal, semantic: TextureSemantic::NormalMapLinear, allow_mipmaps: true },
-    SidecarTexture { slot: TextureSlot::ToonControl, semantic: TextureSemantic::LinearData, allow_mipmaps: true },
+    SidecarTexture {
+        slot: TextureSlot::Ramp,
+        semantic: TextureSemantic::BaseColorSrgb,
+        allow_mipmaps: false,
+    },
+    SidecarTexture {
+        slot: TextureSlot::FaceSdf,
+        semantic: TextureSemantic::LinearData,
+        allow_mipmaps: false,
+    },
+    SidecarTexture {
+        slot: TextureSlot::MatCap,
+        semantic: TextureSemantic::BaseColorSrgb,
+        allow_mipmaps: false,
+    },
+    SidecarTexture {
+        slot: TextureSlot::DetailNormal,
+        semantic: TextureSemantic::NormalMapLinear,
+        allow_mipmaps: true,
+    },
+    SidecarTexture {
+        slot: TextureSlot::ToonControl,
+        semantic: TextureSemantic::LinearData,
+        allow_mipmaps: true,
+    },
 ];
 
 #[derive(Clone)]
@@ -40,7 +60,10 @@ impl MaterialRule {
         match &self.name {
             Some(name) => name.eq_ignore_ascii_case(material_name),
             None => {
-                self.pattern == "*" || material_name.to_ascii_lowercase().contains(&self.pattern.to_ascii_lowercase())
+                self.pattern == "*"
+                    || material_name
+                        .to_ascii_lowercase()
+                        .contains(&self.pattern.to_ascii_lowercase())
             }
         }
     }
@@ -89,7 +112,10 @@ fn read_rule(reader: &mut JsonObjectReader) -> MaterialRule {
 fn read_humanoid_bones(reader: &mut JsonObjectReader, out: &mut Vec<BoneOverride>) {
     for key in reader.keys() {
         let Some(bone) = BoneId::parse(key) else {
-            reader.fail(key, "is not a humanoid bone name (VRM 1.0, such as leftUpperArm)");
+            reader.fail(
+                key,
+                "is not a humanoid bone name (VRM 1.0, such as leftUpperArm)",
+            );
             return;
         };
         let mut joint_name = String::new();
@@ -112,8 +138,12 @@ pub fn parse_cook_sidecar(text: &[u8]) -> Result<CookSidecar> {
     // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
     reader.skip("mmd");
     reader.read_array("materials", |rule| parsed.materials.push(read_rule(rule)));
-    reader.read_object("humanoid_bones", |bones| read_humanoid_bones(bones, &mut parsed.humanoid_bones));
-    let rule_paths: Vec<_> = (0..parsed.materials.len()).map(|index| reader.element_path("materials", index)).collect();
+    reader.read_object("humanoid_bones", |bones| {
+        read_humanoid_bones(bones, &mut parsed.humanoid_bones)
+    });
+    let rule_paths: Vec<_> = (0..parsed.materials.len())
+        .map(|index| reader.element_path("materials", index))
+        .collect();
     reader.finish()?;
     for (rule, path) in parsed.materials.iter().zip(rule_paths) {
         apply_material_rule(&rule.look_fields, &MaterialRecord::default(), &path)?;

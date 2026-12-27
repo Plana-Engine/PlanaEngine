@@ -4,8 +4,8 @@ use std::path::Path;
 
 use crate::files::{self, CookedFile};
 use crate::format::{
-    self, AUDIO_ENCODING_RAW_OPUS, AUDIO_PRE_ROLL_MS, AUDIO_SAMPLE_RATE_HZ, AssetKind, AudioHeader, Chunk, Cooked,
-    OPUS_FRAMES_PER_PACKET, chunk,
+    self, AUDIO_ENCODING_RAW_OPUS, AUDIO_PRE_ROLL_MS, AUDIO_SAMPLE_RATE_HZ, AssetKind, AudioHeader,
+    Chunk, Cooked, OPUS_FRAMES_PER_PACKET, chunk,
 };
 use crate::native::{self, AudioDecoder, OpusEncoder};
 use plana_core::bail;
@@ -64,7 +64,11 @@ pub fn decode_audio(encoded: &[u8], lower_extension: &str) -> Result<DecodedAudi
 }
 
 /// Each packet is stored as its 16-bit length and its bytes; silence fills it past the end of the audio.
-fn encode_packets(encoder: &mut OpusEncoder, audio: &DecodedAudio, packet_count: u32) -> Result<Vec<u8>> {
+fn encode_packets(
+    encoder: &mut OpusEncoder,
+    audio: &DecodedAudio,
+    packet_count: u32,
+) -> Result<Vec<u8>> {
     let samples_per_packet = (OPUS_FRAMES_PER_PACKET * audio.channels) as usize;
     let mut packets = Vec::new();
     let mut packet_samples = vec![0.0; samples_per_packet];
@@ -79,13 +83,20 @@ fn encode_packets(encoder: &mut OpusEncoder, audio: &DecodedAudio, packet_count:
         packets.extend((size as u16).to_le_bytes());
         packets.extend(&packet_bytes[..size]);
         if packets.len() > u32::MAX as usize {
-            return Err(Error::new(ErrorCode::Unsupported, "encoded audio is too large"));
+            return Err(Error::new(
+                ErrorCode::Unsupported,
+                "encoded audio is too large",
+            ));
         }
     }
     Ok(packets)
 }
 
-pub fn cook_audio_data(audio: &DecodedAudio, source_hash: Uuid, bitrate_kbps: u32) -> Result<CookedAudio> {
+pub fn cook_audio_data(
+    audio: &DecodedAudio,
+    source_hash: Uuid,
+    bitrate_kbps: u32,
+) -> Result<CookedAudio> {
     let channels = audio.channels;
     if !(1..=2).contains(&channels)
         || audio.samples.is_empty()
@@ -93,13 +104,17 @@ pub fn cook_audio_data(audio: &DecodedAudio, source_hash: Uuid, bitrate_kbps: u3
     {
         bail!("audio must be 1 or 2 channel PCM (got {channels} channels)");
     }
-    let mut encoder =
-        OpusEncoder::new(AUDIO_SAMPLE_RATE_HZ, channels, bitrate_kbps * 1000 / if channels == 1 { 2 } else { 1 })?;
+    let mut encoder = OpusEncoder::new(
+        AUDIO_SAMPLE_RATE_HZ,
+        channels,
+        bitrate_kbps * 1000 / if channels == 1 { 2 } else { 1 },
+    )?;
     let pre_skip = encoder.lookahead();
     let total_frames = audio.samples.len() as u64 / u64::from(channels);
-    let packet_count = (total_frames + u64::from(pre_skip)).div_ceil(u64::from(OPUS_FRAMES_PER_PACKET));
     let packet_count =
-        u32::try_from(packet_count).map_err(|_| Error::new(ErrorCode::Unsupported, "audio is too long"))?;
+        (total_frames + u64::from(pre_skip)).div_ceil(u64::from(OPUS_FRAMES_PER_PACKET));
+    let packet_count = u32::try_from(packet_count)
+        .map_err(|_| Error::new(ErrorCode::Unsupported, "audio is too long"))?;
     let packets = encode_packets(&mut encoder, audio, packet_count)?;
     let header = AudioHeader {
         sample_rate_hz: AUDIO_SAMPLE_RATE_HZ,
@@ -112,10 +127,19 @@ pub fn cook_audio_data(audio: &DecodedAudio, source_hash: Uuid, bitrate_kbps: u3
     };
     let chunks = [
         Chunk::new(chunk::AUDIO_HEADER, bytemuck::bytes_of(&header)),
-        Chunk { id: chunk::AUDIO_PACKETS, param0: OPUS_FRAMES_PER_PACKET, param1: packet_count, payload: &packets },
+        Chunk {
+            id: chunk::AUDIO_PACKETS,
+            param0: OPUS_FRAMES_PER_PACKET,
+            param1: packet_count,
+            payload: &packets,
+        },
     ];
-    let cooked = format::serialize_container(AssetKind::Audio, source_hash, &chunks).context(".paudio container")?;
-    Ok(CookedAudio { cooked, total_frames })
+    let cooked = format::serialize_container(AssetKind::Audio, source_hash, &chunks)
+        .context(".paudio container")?;
+    Ok(CookedAudio {
+        cooked,
+        total_frames,
+    })
 }
 
 pub struct AudioCookSummary {
@@ -137,10 +161,15 @@ pub fn cook_audio_file(
         files::check_content_root(key)?;
     }
     let source = files::read_file(input).context("cannot open audio source")?;
-    let audio = decode_audio(&source, &files::lower_extension(input)).context(files::path_text(input))?;
-    let cooked =
-        cook_audio_data(&audio, format::content_hash(&source), bitrate_kbps).context(files::path_text(input))?;
-    let key = if key.is_empty() { format!("engine://music/{}", files::file_name_text(input)) } else { key.to_owned() };
+    let audio =
+        decode_audio(&source, &files::lower_extension(input)).context(files::path_text(input))?;
+    let cooked = cook_audio_data(&audio, format::content_hash(&source), bitrate_kbps)
+        .context(files::path_text(input))?;
+    let key = if key.is_empty() {
+        format!("engine://music/{}", files::file_name_text(input))
+    } else {
+        key.to_owned()
+    };
     let file = files::write_cooked_asset(output, &key, AssetKind::Audio, &cooked.cooked, force)?;
     Ok(AudioCookSummary {
         key,

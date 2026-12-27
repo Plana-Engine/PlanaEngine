@@ -207,7 +207,9 @@ pub struct Steering<'w> {
 }
 impl Steering<'_> {
     pub fn is_elsewhere(&self, entity: EntityId) -> bool {
-        self.shared.get(entity).is_some_and(|shared| shared.owner_peer != self.local_peer)
+        self.shared
+            .get(entity)
+            .is_some_and(|shared| shared.owner_peer != self.local_peer)
     }
 }
 impl<K> SystemParam<K> for Steering<'_> {
@@ -215,7 +217,10 @@ impl<K> SystemParam<K> for Steering<'_> {
     fn declare(_: &mut Access) {}
     fn take<'w>(parts: &mut WorldParts<'w>) -> Steering<'w> {
         let shared = <Query<&'static Replicated> as SystemParam<K>>::take(parts);
-        Steering { local_peer: parts.entities.local_peer, shared }
+        Steering {
+            local_peer: parts.entities.local_peer,
+            shared,
+        }
     }
 }
 
@@ -236,7 +241,10 @@ impl<K> SystemParam<K> for TickRandom {
     }
     fn take(parts: &mut WorldParts<'_>) -> Self {
         let time = <Res<FixedTime> as SystemParam<K>>::take(parts);
-        Self { seed: parts.entities.seed, tick: time.tick }
+        Self {
+            seed: parts.entities.seed,
+            tick: time.tick,
+        }
     }
 }
 

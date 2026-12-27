@@ -51,7 +51,10 @@ pub enum SystemStage {
 impl Stage for SystemStage {
     fn rules(self) -> StageRules {
         let simulates = self < Self::FrameUpdate;
-        StageRules { on_fixed_tick: simulates, changes_structure: simulates }
+        StageRules {
+            on_fixed_tick: simulates,
+            changes_structure: simulates,
+        }
     }
 }
 
@@ -152,7 +155,10 @@ fn name_of_function(path: &str) -> String {
     let path = path.split('<').next().unwrap_or(path);
     let crate_name = path.split("::").next().unwrap_or(path);
     let function = path.rsplit("::").next().unwrap_or(path);
-    format!("{}.{function}", crate_name.strip_prefix("plana_").unwrap_or(crate_name))
+    format!(
+        "{}.{function}",
+        crate_name.strip_prefix("plana_").unwrap_or(crate_name)
+    )
 }
 
 /// A system named in `after` and `before`: its function, or its name.
@@ -245,7 +251,10 @@ impl<S: Stage> System<S> {
     pub(crate) fn check(&self) -> Result<()> {
         let name = &self.name;
         if name.is_empty() || name.ends_with("{{closure}}") {
-            bail!("a system of the stage {} is a closure without a name: add .named(...)", self.stage.name());
+            bail!(
+                "a system of the stage {} is a closure without a name: add .named(...)",
+                self.stage.name()
+            );
         }
         if !self.stage.rules().on_fixed_tick && self.in_pause != WhilePaused::Stops {
             bail!(

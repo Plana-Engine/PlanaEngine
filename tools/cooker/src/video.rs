@@ -9,7 +9,9 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::audio::{DEFAULT_BITRATE_KBPS, DecodedAudio, cook_audio_data, decode_audio};
 use crate::files::{self, CookedFile, path_text};
-use crate::format::{self, AUDIO_SAMPLE_RATE_HZ, AssetKind, Chunk, Cooked, VideoFrame, VideoHeader, chunk, read_pod};
+use crate::format::{
+    self, AUDIO_SAMPLE_RATE_HZ, AssetKind, Chunk, Cooked, VideoFrame, VideoHeader, chunk, read_pod,
+};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::uuid::Uuid;
@@ -49,7 +51,10 @@ fn read_ivf(bytes: &[u8]) -> Result<(IvfHeader, Vec<IvfFrame>)> {
         bail!("not an IVF file");
     }
     if &header.four_cc != b"AV01" {
-        let message = format!("IVF holds {}, not AV1", String::from_utf8_lossy(&header.four_cc));
+        let message = format!(
+            "IVF holds {}, not AV1",
+            String::from_utf8_lossy(&header.four_cc)
+        );
         return Err(Error::new(ErrorCode::Unsupported, message));
     }
     let mut frames = Vec::new();
@@ -65,7 +70,10 @@ fn read_ivf(bytes: &[u8]) -> Result<(IvfHeader, Vec<IvfFrame>)> {
             bail!("IVF frame {} is cut short", frames.len());
         }
         offset = begin + size as usize;
-        frames.push(IvfFrame { bytes: begin..offset, pts });
+        frames.push(IvfFrame {
+            bytes: begin..offset,
+            pts,
+        });
     }
     if frames.is_empty() {
         bail!("IVF file has no frames");
@@ -79,21 +87,51 @@ struct FinishedProcess {
 }
 
 fn run_ffmpeg(ffmpeg: &Path, arguments: &[&str]) -> Result<FinishedProcess> {
-    let output = Command::new(ffmpeg).args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).output();
-    let output = output.map_err(|error| Error::new(ErrorCode::IoFailed, format!("ffmpeg did not start: {error}")))?;
-    let error_lines = String::from_utf8_lossy(&output.stderr).lines().map(str::to_owned).collect();
-    Ok(FinishedProcess { succeeded: output.status.success(), error_lines })
+    let output = Command::new(ffmpeg)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .output();
+    let output = output.map_err(|error| {
+        Error::new(
+            ErrorCode::IoFailed,
+            format!("ffmpeg did not start: {error}"),
+        )
+    })?;
+    let error_lines = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    Ok(FinishedProcess {
+        succeeded: output.status.success(),
+        error_lines,
+    })
 }
 
 fn last_lines(lines: &[String]) -> String {
     let last = &lines[lines.len().saturating_sub(4)..];
-    if last.is_empty() { "no message".to_owned() } else { last.join(" / ") }
+    if last.is_empty() {
+        "no message".to_owned()
+    } else {
+        last.join(" / ")
+    }
 }
 
 // AV1 encoders in the order tried: SVT-AV1 is fast, libaom is in every ffmpeg build that has AV1 at all.
 const ENCODER_ARGUMENTS: [&[&str]; 2] = [
     &["-c:v", "libsvtav1", "-preset", "8", "-crf", "30"],
-    &["-c:v", "libaom-av1", "-cpu-used", "6", "-row-mt", "1", "-crf", "30", "-b:v", "0"],
+    &[
+        "-c:v",
+        "libaom-av1",
+        "-cpu-used",
+        "6",
+        "-row-mt",
+        "1",
+        "-crf",
+        "30",
+        "-b:v",
+        "0",
+    ],
 ];
 const PICTURE_ARGUMENTS: [&str; 14] = [
     "-g",
@@ -115,14 +153,22 @@ const PICTURE_ARGUMENTS: [&str; 14] = [
 fn encode_av1(ffmpeg: &Path, input: &str, ivf: &str) -> Result<()> {
     let mut failures = String::new();
     for encoder in ENCODER_ARGUMENTS {
-        let begin = ["-nostdin", "-v", "error", "-y", "-i", input, "-map", "0:v:0", "-an"];
-        let run = run_ffmpeg(ffmpeg, &[&begin, encoder, &PICTURE_ARGUMENTS, &[ivf]].concat())?;
+        let begin = [
+            "-nostdin", "-v", "error", "-y", "-i", input, "-map", "0:v:0", "-an",
+        ];
+        let run = run_ffmpeg(
+            ffmpeg,
+            &[&begin, encoder, &PICTURE_ARGUMENTS, &[ivf]].concat(),
+        )?;
         if run.succeeded {
             return Ok(());
         }
         failures += &format!("{} ({}); ", encoder[1], last_lines(&run.error_lines));
     }
-    Err(Error::new(ErrorCode::Unsupported, format!("ffmpeg could not encode AV1: {failures}")))
+    Err(Error::new(
+        ErrorCode::Unsupported,
+        format!("ffmpeg could not encode AV1: {failures}"),
+    ))
 }
 
 /// The first sound track as 48 kHz stereo; no sound track gives no channels (silence).
@@ -136,10 +182,20 @@ fn extract_sound(ffmpeg: &Path, input: &str, wav: &Path) -> Result<DecodedAudio>
     ];
     let run = run_ffmpeg(ffmpeg, &arguments)?;
     if !run.succeeded {
-        if run.error_lines.iter().any(|line| line.contains("does not contain any stream")) {
-            return Ok(DecodedAudio { channels: 0, samples: Vec::new() });
+        if run
+            .error_lines
+            .iter()
+            .any(|line| line.contains("does not contain any stream"))
+        {
+            return Ok(DecodedAudio {
+                channels: 0,
+                samples: Vec::new(),
+            });
         }
-        bail!("ffmpeg could not read the sound: {}", last_lines(&run.error_lines));
+        bail!(
+            "ffmpeg could not read the sound: {}",
+            last_lines(&run.error_lines)
+        );
     }
     decode_audio(&files::read_file(wav)?, ".wav")
 }
@@ -185,23 +241,46 @@ pub fn cook_video_data(ivf: &[u8], sound: &DecodedAudio, source_hash: Uuid) -> R
         [last] => (last.time_us, SINGLE_FRAME_MICROSECONDS),
         [] => (0, SINGLE_FRAME_MICROSECONDS),
     };
-    let header = VideoHeader { width, height, duration_us: last_us + last_frame_us.max(1) };
+    let header = VideoHeader {
+        width,
+        height,
+        duration_us: last_us + last_frame_us.max(1),
+    };
 
-    let channels = if sound.channels == 0 { 2 } else { sound.channels };
-    let sound_frames = header.duration_us * u64::from(AUDIO_SAMPLE_RATE_HZ) / MICROSECONDS_PER_SECOND;
-    let mut fitted = DecodedAudio { channels, samples: sound.samples.clone() };
-    fitted.samples.resize((sound_frames * u64::from(channels)) as usize, 0.0);
-    let cooked_sound = cook_audio_data(&fitted, source_hash, DEFAULT_BITRATE_KBPS).context("video sound")?;
+    let channels = if sound.channels == 0 {
+        2
+    } else {
+        sound.channels
+    };
+    let sound_frames =
+        header.duration_us * u64::from(AUDIO_SAMPLE_RATE_HZ) / MICROSECONDS_PER_SECOND;
+    let mut fitted = DecodedAudio {
+        channels,
+        samples: sound.samples.clone(),
+    };
+    fitted
+        .samples
+        .resize((sound_frames * u64::from(channels)) as usize, 0.0);
+    let cooked_sound =
+        cook_audio_data(&fitted, source_hash, DEFAULT_BITRATE_KBPS).context("video sound")?;
 
     let frame_count = frames.len() as u32;
     let chunks = [
         Chunk::new(chunk::VIDEO_HEADER, bytemuck::bytes_of(&header)),
-        Chunk { param0: frame_count, ..Chunk::new(chunk::VIDEO_FRAMES, bytemuck::cast_slice(&frames)) },
+        Chunk {
+            param0: frame_count,
+            ..Chunk::new(chunk::VIDEO_FRAMES, bytemuck::cast_slice(&frames))
+        },
         Chunk::new(chunk::VIDEO_DATA, &data),
         Chunk::new(chunk::VIDEO_SOUND, &cooked_sound.cooked.bytes),
     ];
-    let cooked = format::serialize_container(AssetKind::Video, source_hash, &chunks).context("video container")?;
-    Ok(CookedVideo { cooked, header, frame_count })
+    let cooked = format::serialize_container(AssetKind::Video, source_hash, &chunks)
+        .context("video container")?;
+    Ok(CookedVideo {
+        cooked,
+        header,
+        frame_count,
+    })
 }
 
 /// Removed with everything in it when dropped.
@@ -211,7 +290,10 @@ impl ScratchFolder {
     fn new() -> Result<Self> {
         let folder = std::env::temp_dir().join(format!("plana_video_{}", Uuid::new_random()));
         std::fs::create_dir_all(&folder).map_err(|_| {
-            Error::new(ErrorCode::IoFailed, format!("cannot make the scratch folder {}", path_text(&folder)))
+            Error::new(
+                ErrorCode::IoFailed,
+                format!("cannot make the scratch folder {}", path_text(&folder)),
+            )
         })?;
         Ok(Self(folder))
     }
@@ -261,17 +343,48 @@ pub struct VideoCookSummary {
     pub fresh: Option<FreshVideo>,
 }
 
-pub fn cook_video_file(input: &Path, output: &Path, key: &str, force: bool) -> Result<VideoCookSummary> {
-    let key = if key.is_empty() { format!("engine://videos/{}", files::file_name_text(input)) } else { key.to_owned() };
+pub fn cook_video_file(
+    input: &Path,
+    output: &Path,
+    key: &str,
+    force: bool,
+) -> Result<VideoCookSummary> {
+    let key = if key.is_empty() {
+        format!("engine://videos/{}", files::file_name_text(input))
+    } else {
+        key.to_owned()
+    };
     files::check_content_root(&key)?;
     let source_hash = format::content_hash(&files::read_file(input)?);
-    if !force && let Some(cooked_path) = files::find_cooked_path_made_from(output, &key, AssetKind::Video, source_hash)
+    if !force
+        && let Some(cooked_path) =
+            files::find_cooked_path_made_from(output, &key, AssetKind::Video, source_hash)
     {
         let manifest_path = path_text(&files::manifest_path_in(output));
-        return Ok(VideoCookSummary { key, cooked_path, manifest_path, fresh: None });
+        return Ok(VideoCookSummary {
+            key,
+            cooked_path,
+            manifest_path,
+            fresh: None,
+        });
     }
-    let CookedVideo { cooked, header, frame_count } = convert_and_cook(input, source_hash)?;
-    let CookedFile { cooked_path, manifest_path, .. } =
-        files::write_cooked_asset(output, &key, AssetKind::Video, &cooked, force)?;
-    Ok(VideoCookSummary { key, cooked_path, manifest_path, fresh: Some(FreshVideo { header, frame_count }) })
+    let CookedVideo {
+        cooked,
+        header,
+        frame_count,
+    } = convert_and_cook(input, source_hash)?;
+    let CookedFile {
+        cooked_path,
+        manifest_path,
+        ..
+    } = files::write_cooked_asset(output, &key, AssetKind::Video, &cooked, force)?;
+    Ok(VideoCookSummary {
+        key,
+        cooked_path,
+        manifest_path,
+        fresh: Some(FreshVideo {
+            header,
+            frame_count,
+        }),
+    })
 }

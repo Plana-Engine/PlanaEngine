@@ -33,7 +33,7 @@ pub mod sea_shore;
 pub mod sidecar;
 pub mod skeleton;
 pub mod spring_bones;
-pub mod srgb;
+pub use plana_core::srgb;
 pub mod terrain_grid;
 pub mod texture;
 #[allow(unsafe_code)]

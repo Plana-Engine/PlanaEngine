@@ -36,7 +36,10 @@ pub fn list_morphs(mesh: &Mesh) -> Vec<FbxMorph<'_>> {
         .objects()
         .flat_map(|deformer| deformer.channels.objects())
         .filter(|channel| channel.target_shape().is_some())
-        .map(|channel| FbxMorph { channel, name: channel.name() })
+        .map(|channel| FbxMorph {
+            channel,
+            name: channel.name(),
+        })
         .collect()
 }
 
@@ -125,7 +128,8 @@ impl<'a> FbxNodes<'a> {
             };
             out.rest_scale[id] = scale_of(&out.rest_world[id]);
             if let Some(parent) = parent {
-                let to_parent = without_scale(out.rest_world[parent], out.rest_scale[parent]).inverse();
+                let to_parent =
+                    without_scale(out.rest_world[parent], out.rest_scale[parent]).inverse();
                 let world = without_scale(out.rest_world[id], out.rest_scale[id]);
                 out.rest_local[id] = to_parent.multiply(&world).to_transform();
             }
@@ -152,7 +156,13 @@ fn write_nodes(nodes: &FbxNodes, glb: &mut GlbWriter) {
             "scale": rest.scale.to_array().to_vec(),
         };
         if !node.children.is_empty() {
-            out.set("children", node.children.objects().map(|child| child.id() - 1).collect::<Vec<_>>());
+            out.set(
+                "children",
+                node.children
+                    .objects()
+                    .map(|child| child.id() - 1)
+                    .collect::<Vec<_>>(),
+            );
         }
         glb.append("nodes", out);
         if parent.is_root {
@@ -177,7 +187,10 @@ fn write_nodes(nodes: &FbxNodes, glb: &mut GlbWriter) {
         }
     }
     let accessor = glb.add_floats("MAT4", nodes.joints.len(), &inverse_binds);
-    glb.append("skins", json_object! { "joints": joints, "inverseBindMatrices": accessor });
+    glb.append(
+        "skins",
+        json_object! { "joints": joints, "inverseBindMatrices": accessor },
+    );
 }
 
 pub fn convert_to_glb(file: &Path) -> Result<Vec<u8>> {

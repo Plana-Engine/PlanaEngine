@@ -62,7 +62,11 @@ fn find_quoted_names(text: &[u8]) -> Vec<AssetName<'_>> {
 /// Whether a name in C++ is written straight into a path type, as in MeshPath("engine://..."): in a plain string, code
 /// could still put more text behind it.
 fn is_in_path_type(found: &AssetName) -> bool {
-    let before = found.before.strip_suffix(b"\"").unwrap_or(found.before).trim_ascii_end();
+    let before = found
+        .before
+        .strip_suffix(b"\"")
+        .unwrap_or(found.before)
+        .trim_ascii_end();
     before.ends_with(b"Path(") || before.ends_with(b"PathLiteral(")
 }
 
@@ -105,7 +109,11 @@ fn read_game_files(folders: &GameFolders) -> Result<Vec<GameFile>> {
         for (logical_path, file) in list_pak_files(source)? {
             let is_code = is_code(&logical_path);
             if is_code || logical_path.ends_with(".json") || logical_path.ends_with(".passet") {
-                read.push(GameFile { text: files::read_file(&file)?, logical_path, is_code });
+                read.push(GameFile {
+                    text: files::read_file(&file)?,
+                    logical_path,
+                    is_code,
+                });
             }
         }
     }
@@ -136,7 +144,10 @@ fn is_asset(engine: &ContentFolder, name: &str) -> bool {
 
 fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
     let mut problems = String::new();
-    for file in files.iter().filter(|file| !file.logical_path.ends_with(".passet")) {
+    for file in files
+        .iter()
+        .filter(|file| !file.logical_path.ends_with(".passet"))
+    {
         for found in find_quoted_names(&file.text) {
             let (path, name) = (&file.logical_path, &found.name);
             if !is_asset(engine, name) {
@@ -169,19 +180,35 @@ fn list_engine_files(engine: &ContentFolder) -> Result<PakFileList> {
 }
 
 /// Prefabs.h names engine prefabs as functions: `prefabs::engine::preview_stage::Floor()`.
-fn add_called_prefabs(engine_files: &PakFileList, files: &[GameFile], follower: &mut AssetFollower) {
-    let codes: Vec<&GameFile> =
-        files.iter().filter(|file| file.is_code && memmem::find(&file.text, b"engine::").is_some()).collect();
-    for path in engine_files.keys().filter(|path| path.ends_with(PREFAB_SUFFIX)) {
+fn add_called_prefabs(
+    engine_files: &PakFileList,
+    files: &[GameFile],
+    follower: &mut AssetFollower,
+) {
+    let codes: Vec<&GameFile> = files
+        .iter()
+        .filter(|file| file.is_code && memmem::find(&file.text, b"engine::").is_some())
+        .collect();
+    for path in engine_files
+        .keys()
+        .filter(|path| path.ends_with(PREFAB_SUFFIX))
+    {
         let call = prefab_function_call(path);
-        if codes.iter().any(|code| memmem::find(&code.text, call.as_bytes()).is_some()) {
+        if codes
+            .iter()
+            .any(|code| memmem::find(&code.text, call.as_bytes()).is_some())
+        {
             follower.add(path.clone());
         }
     }
 }
 
 /// Whether each asset that the file names, itself or through the models and files it names, is among the cooked paths.
-fn has_its_assets(engine: &ContentFolder, cooked_paths: &BTreeSet<String>, file: &str) -> Result<bool> {
+fn has_its_assets(
+    engine: &ContentFolder,
+    cooked_paths: &BTreeSet<String>,
+    file: &str,
+) -> Result<bool> {
     let mut seen = BTreeSet::from([file.to_owned()]);
     let mut waiting = vec![file.to_owned()];
     while let Some(name) = waiting.pop() {
@@ -218,7 +245,11 @@ pub fn check_engine_names(folders: &GameFolders) -> Result<()> {
 /// Fails when engine C++ names a cooked engine asset outside plana/core/EngineAssets.h: packages would miss it.
 pub fn check_engine_code(engine_content: &Path, engine_source: &Path) -> Result<()> {
     let engine = ContentFolder::open(ENGINE_ROOT, engine_content)?;
-    let source = PakSource { alias: "engine", directory: engine_source.to_owned(), ..PakSource::default() };
+    let source = PakSource {
+        alias: "engine",
+        directory: engine_source.to_owned(),
+        ..PakSource::default()
+    };
     let mut problems = String::new();
     for (logical_path, file) in list_pak_files(&source)? {
         if !is_code(&logical_path) || logical_path.ends_with("/EngineAssets.h") {
@@ -228,7 +259,12 @@ pub fn check_engine_code(engine_content: &Path, engine_source: &Path) -> Result<
             if name == ENGINE_ROOT || name.starts_with(EDITOR_CONTENT_PREFIX) {
                 continue; // the Editor's content is never packaged
             }
-            if engine.assets().members().keys().any(|key| key.starts_with(&name)) {
+            if engine
+                .assets()
+                .members()
+                .keys()
+                .any(|key| key.starts_with(&name))
+            {
                 problems += &format!("\n  {}: '{name}'", path_text(&file));
             }
         }
@@ -262,10 +298,16 @@ pub fn find_used_engine_assets(folders: &GameFolders) -> Result<UsedEngineAssets
     follower.follow()?;
     let (names, cooked_paths) = follower.into_parts();
     let mut files_without_assets = BTreeSet::new();
-    for path in engine_files.keys().filter(|path| path.ends_with(".json") && !names.contains(*path)) {
+    for path in engine_files
+        .keys()
+        .filter(|path| path.ends_with(".json") && !names.contains(*path))
+    {
         if !has_its_assets(&engine, &cooked_paths, path)? {
             files_without_assets.insert(path.clone());
         }
     }
-    Ok(UsedEngineAssets { cooked_paths, files_without_assets })
+    Ok(UsedEngineAssets {
+        cooked_paths,
+        files_without_assets,
+    })
 }
