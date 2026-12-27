@@ -4,7 +4,7 @@
 use plana_core::json::Json;
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
-use plana_runtime::frame_times::{FrameHistory, FrameSample, long_frame_ms};
+use plana_runtime::runtime::{FrameTimes, TimedFrame};
 use plana_ui::resources::UiRequestedAction;
 use plana_ui::values::UiLength;
 use plana_world::system::SystemStage;
@@ -43,7 +43,7 @@ pub struct EditorProfiler {
 /// The graph stands still on the frames among which one was picked.
 struct Pick {
     frame: u64,
-    frames: FrameHistory,
+    frames: FrameTimes,
 }
 
 #[derive(Default)]
@@ -84,8 +84,8 @@ fn show_ms(ms: f64) -> Json {
     format!("{ms:.2}").into()
 }
 
-fn describe_frames(cx: &EditorContext, frames: &FrameHistory, long_ms: f64) -> EditorReportItem {
-    let times = || frames.samples().iter().map(|frame| frame.ms);
+fn describe_frames(cx: &EditorContext, frames: &FrameTimes, long_ms: f64) -> EditorReportItem {
+    let times = || frames.recent().map(|frame| frame.wall_ms);
     let average_ms = times().sum::<f64>() / times().len().max(1) as f64;
     let per_sec = if average_ms > 0.0 {
         1000.0 / average_ms
@@ -97,9 +97,9 @@ fn describe_frames(cx: &EditorContext, frames: &FrameHistory, long_ms: f64) -> E
         ("ms", show_ms(cx.runtime().frame_times().frames.last_ms)),
         ("fps", format!("{per_sec:.0}").into()),
         ("average", show_ms(average_ms)),
-        ("p50", show_ms(frames.percentile_ms(0.50))),
-        ("p95", show_ms(frames.percentile_ms(0.95))),
-        ("p99", show_ms(frames.percentile_ms(0.99))),
+        ("p50", show_ms(frames.recent_percentile_ms(0.50))),
+        ("p95", show_ms(frames.recent_percentile_ms(0.95))),
+        ("p99", show_ms(frames.recent_percentile_ms(0.99))),
         ("long", long_count.into()),
     ];
     line(cx.text_with("editor.profiler.frame", values))
@@ -107,28 +107,29 @@ fn describe_frames(cx: &EditorContext, frames: &FrameHistory, long_ms: f64) -> E
 
 fn break_down(
     cx: &EditorContext,
-    frame: &FrameSample,
+    frame: &TimedFrame,
     title: &str,
     rows: &mut Vec<EditorReportItem>,
 ) {
     let values = [
-        ("frame", frame.frame.into()),
-        ("ms", show_ms(frame.ms)),
+        ("frame", frame.number.into()),
+        ("ms", show_ms(frame.wall_ms)),
         ("ticks", frame.ticks.into()),
     ];
     rows.push(line(cx.text_with(title, values)));
-    for (&(name, _), &ms) in SystemStage::ALL.iter().zip(&frame.stage_ms) {
+    for &(name, stage) in SystemStage::ALL {
+        let ms = frame.stage_ms(stage);
         rows.push(EditorReportItem {
             template: METER_ROW.to_owned(),
             label: name.to_owned(),
             value: format!("{ms:.2} ms"),
-            fill: share(ms, frame.ms),
+            fill: share(ms, frame.wall_ms),
             ..EditorReportItem::default()
         });
     }
     rows.push(muted(line(cx.text("editor.profiler.slowest_systems"))));
-    for system in &frame.slowest_systems {
-        rows.push(line(format!("  {} : {:.3} ms", system.name, system.ms)));
+    for (name, ms) in frame.slowest_systems.iter().flatten() {
+        rows.push(line(format!("  {name} : {ms:.3} ms")));
     }
 }
 
@@ -139,7 +140,8 @@ fn list_systems(cx: &EditorContext, rows: &mut Vec<EditorReportItem>) {
         cx.text("editor.profiler.average_ms"),
         cx.text("editor.profiler.longest_ms"),
     ])));
-    for (system, timing) in cx.runtime().slowest_systems(LISTED_SYSTEMS) {
+    let systems = cx.runtime().systems_by_total_time();
+    for (system, timing) in systems.into_iter().take(LISTED_SYSTEMS) {
         rows.push(columns([
             system.name().to_owned(),
             format!("{:.1}", timing.total_ms),
@@ -149,37 +151,29 @@ fn list_systems(cx: &EditorContext, rows: &mut Vec<EditorReportItem>) {
     }
 }
 
-impl Performance {
-    fn draw_graph(
-        &mut self,
-        frames: &FrameHistory,
-        most: usize,
-        long_ms: f64,
-    ) -> Vec<EditorBarItem> {
-        let samples = frames.samples();
-        let shown = samples.range(samples.len().saturating_sub(most)..);
-        let highest_ms = shown.clone().map(|frame| frame.ms).fold(long_ms, f64::max);
-        let picked = self.pick.as_ref().map(|pick| pick.frame);
-        self.bar_frames = shown.clone().map(|frame| frame.frame).collect();
-        let bars = shown.map(|frame| EditorBarItem {
-            height: share(frame.ms, highest_ms),
-            style: StringId::new(if picked == Some(frame.frame) {
-                "editor_bar_picked"
-            } else if frame.ms > long_ms {
-                "editor_bar_long"
-            } else {
-                "editor_bar_fill"
-            }),
-        });
-        bars.collect()
-    }
+fn draw_graph(shown: &[&TimedFrame], picked: Option<u64>, long_ms: f64) -> Vec<EditorBarItem> {
+    let times = shown.iter().map(|frame| frame.wall_ms);
+    let highest_ms = times.fold(long_ms, f64::max);
+    let bars = shown.iter().map(|frame| EditorBarItem {
+        height: share(frame.wall_ms, highest_ms),
+        style: StringId::new(if picked == Some(frame.number) {
+            "editor_bar_picked"
+        } else if frame.wall_ms > long_ms {
+            "editor_bar_long"
+        } else {
+            "editor_bar_fill"
+        }),
+    });
+    bars.collect()
+}
 
+impl Performance {
     fn pick_frame(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
         let bar = asked.item().and_then(|bar| self.bar_frames.get(bar));
         let Some(&frame) = bar else { return };
         let frames = match self.pick.take() {
             Some(pick) => pick.frames,
-            None => cx.runtime().frame_times().history.clone(),
+            None => cx.runtime().frame_times().clone(),
         };
         self.pick = Some(Pick { frame, frames });
     }
@@ -200,26 +194,27 @@ impl Panel for Performance {
         let Some(graph) = cx.shell.find_node(GRAPH).filter(|_| !is_pressed) else {
             return;
         };
-        let most = (graph.size_pixels.x / BAR_PITCH_PIXELS) as usize;
-        let long_ms = long_frame_ms(cx.runtime().config().tick_sec());
+        let long_ms = cx.runtime().long_frame_ms();
+        let picked = self.pick.as_ref().map(|pick| pick.frame);
         let frames = match &self.pick {
-            Some(pick) => pick.frames.clone(),
-            None => cx.runtime().frame_times().history.clone(),
+            Some(pick) => &pick.frames,
+            None => cx.runtime().frame_times(),
         };
-        let mut rows = vec![describe_frames(cx, &frames, long_ms)];
-        let bars = self.draw_graph(&frames, most.clamp(1, MOST_BARS), long_ms);
-        let picked = self.pick.as_ref().and_then(|pick| {
-            let mut samples = frames.samples().iter();
-            samples.find(|frame| frame.frame == pick.frame)
-        });
-        if let Some(frame) = picked {
+        let fitting = ((graph.size_pixels.x / BAR_PITCH_PIXELS) as usize).clamp(1, MOST_BARS);
+        let skipped = frames.recent().len().saturating_sub(fitting);
+        let shown: Vec<_> = frames.recent().skip(skipped).collect();
+        let bars = draw_graph(&shown, picked, long_ms);
+        self.bar_frames = shown.iter().map(|frame| frame.number).collect();
+
+        let mut rows = vec![describe_frames(cx, frames, long_ms)];
+        if let Some(frame) = frames.recent().find(|frame| picked == Some(frame.number)) {
             rows.push(EditorReportItem {
                 template: BUTTON_ROW.to_owned(),
                 label: cx.text("editor.profiler.show_slowest"),
                 ..EditorReportItem::default()
             });
             break_down(cx, frame, "editor.profiler.picked_frame", &mut rows);
-        } else if let Some(frame) = frames.slowest() {
+        } else if let Some(frame) = frames.slowest_recent() {
             break_down(cx, frame, "editor.profiler.slowest_frame", &mut rows);
         }
         list_systems(cx, &mut rows);

@@ -34,6 +34,7 @@ const PARTS: &[(&str, Inspect)] = &[
     ("camera_rig", |runtime| inspect_camera_rigs(&runtime.world)),
     ("game", Runtime::inspect_game),
     ("multiplayer", Runtime::inspect_multiplayer),
+    ("ui", |runtime| runtime.ui().inspect()),
     ("systems", |runtime| runtime.systems.inspect()),
 ];
 

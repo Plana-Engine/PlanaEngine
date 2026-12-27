@@ -315,6 +315,7 @@ fn a_recording_tells_any_of_its_moments_and_plays_again() {
     let moments = metadata.get("Recording").get("Moments").elements();
     let gone: Vec<_> = moments.iter().map(|m| m.contains("EntitiesGone")).collect();
     assert_eq!(gone, [false, false, false, true, false, false]);
+    assert!(number(late.get("FrameMs")) > 0.0);
     let jumped = recording.get("Log").elements().iter();
     let mut jumped = jumped.filter(|line| line.str_or("Message", "") == "the crate jumped");
     assert_eq!(jumped.next().unwrap().get("AtSec").as_f64(), Some(0.25));

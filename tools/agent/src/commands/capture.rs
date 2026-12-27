@@ -28,7 +28,7 @@ pub fn commands() -> Vec<EditorCommand> {
              capture button): build commit/config, scene, Frame/SimTick, camera Transform/Camera, timeline times, \
              engine and render Tuning (ToneMapper, VisualizationMode, ...). A recording (render_record or the \
              Editor's record button) also has the input, the log and, every tenth of a second, the camera, the game \
-             time and where the moving entities were: start here when a person shows a bug in a video, then AtSec for \
+             time, the frame time and where the moving entities were: start here when a person shows a bug in a video, then AtSec for \
              the moment it happens and replay_play for the same play again. Path is a logical VFS path such as \
              'capture/<name>.png'",
             read,

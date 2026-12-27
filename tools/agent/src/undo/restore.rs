@@ -85,11 +85,8 @@ impl UndoStep {
                 .entities
                 .iter_mut()
                 .find(|other| other.uuid == before.uuid);
-            if let (Some(Done::Removed(now)), Done::Removed(before)) =
-                (recorded.map(|entity| &mut entity.done), &before.done)
-                && now.prefab_local_uuid.is_none()
-            {
-                now.prefab_local_uuid = before.prefab_local_uuid;
+            if let Some(now) = recorded {
+                now.prefab_local_uuid = now.prefab_local_uuid.or(before.prefab_local_uuid);
             }
         }
         for (tuning, fields) in &self.tunings {
@@ -267,7 +264,7 @@ impl UndoStep {
             let Some(entity) = world.entities().find_by_uuid(before.uuid) else {
                 continue;
             };
-            if let Done::Removed(removed) = &before.done {
+            if before.is_removed() {
                 let now = edits.find(before.uuid);
                 let is_removal_unsaved = is_file_unchanged
                     || now.is_some_and(plana_world::scene::edits::EntityEdits::is_despawned);
@@ -276,7 +273,7 @@ impl UndoStep {
                 if is_removal_unsaved || is_instance_part(world, entity) {
                     edits.set(before.uuid, self.scene_edits[&before.uuid].clone());
                 } else {
-                    edits.record_spawn(world, entity, removed.prefab_local_uuid);
+                    edits.record_spawn(world, entity, before.prefab_local_uuid);
                 }
                 continue;
             }

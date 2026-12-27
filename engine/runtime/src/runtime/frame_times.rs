@@ -1,0 +1,398 @@
+//! How long frames, ticks, stages and systems take.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::Instant;
+
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::reflect::NamedEnum;
+use plana_platform::process::process_memory_bytes;
+use plana_world::debug_draw::DebugDraw;
+use plana_world::scheduler::Timing;
+use plana_world::system::{System, SystemStage};
+
+use super::Runtime;
+use crate::sounds::Audio;
+
+const STAGES: usize = SystemStage::ALL.len();
+/// A frame that takes longer than this many ticks is a visible stutter.
+const LONG_FRAME_TICKS: f64 = 1.5;
+
+/// The measured times of one thing that happens again and again.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RepeatedTime {
+    pub count: u64,
+    pub last_ms: f64,
+    pub total_ms: f64,
+    pub max_ms: f64,
+}
+
+impl RepeatedTime {
+    fn add(&mut self, ms: f64) {
+        self.count += 1;
+        self.last_ms = ms;
+        self.total_ms += ms;
+        self.max_ms = self.max_ms.max(ms);
+    }
+    pub fn average_ms(&self) -> f64 {
+        self.total_ms / self.count.max(1) as f64
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TimedFrame {
+    /// Counts from 1.
+    pub number: u64,
+    pub wall_ms: f64,
+    pub ticks: u32,
+    stage_ms: [f64; STAGES],
+    /// Slowest first.
+    pub slowest_systems: [Option<(Arc<str>, f64)>; TimedFrame::SLOWEST_SYSTEMS],
+}
+
+impl TimedFrame {
+    pub const SLOWEST_SYSTEMS: usize = 5;
+
+    pub fn stage_ms(&self, stage: SystemStage) -> f64 {
+        self.stage_ms[stage as usize]
+    }
+
+    fn note_system(&mut self, name: &Arc<str>, ms: f64) {
+        let is_slower = |slot: &Option<(Arc<str>, f64)>| {
+            ms > slot.as_ref().map_or(0.0, |(_, slower_ms)| *slower_ms)
+        };
+        if let Some(place) = self.slowest_systems.iter().position(is_slower) {
+            self.slowest_systems[place..].rotate_right(1);
+            self.slowest_systems[place] = Some((name.clone(), ms));
+        }
+    }
+
+    fn inspect(&self) -> Json {
+        let mut stages = Json::object();
+        for (&(name, _), ms) in SystemStage::ALL.iter().zip(self.stage_ms) {
+            stages.set(name, ms);
+        }
+        let systems = self.slowest_systems.iter().flatten();
+        json_object! {
+            "Frame": self.number,
+            "WallMs": self.wall_ms,
+            "Ticks": self.ticks,
+            "StagesMs": stages,
+            "SlowestSystems": systems
+                .map(|(name, ms)| json_object! { "Name": &**name, "Ms": *ms })
+                .collect::<Vec<_>>(),
+        }
+    }
+}
+
+/// The frame that runs now.
+#[derive(Clone)]
+struct RunningFrame {
+    start: Instant,
+    last_lap: Instant,
+    stage_ms: [f64; STAGES],
+}
+
+impl RunningFrame {
+    fn start() -> Self {
+        let now = Instant::now();
+        Self {
+            start: now,
+            last_lap: now,
+            stage_ms: [0.0; STAGES],
+        }
+    }
+}
+
+/// What ran in the first `RuntimeConfig::warmup_frames` counts nowhere.
+#[derive(Clone)]
+pub struct FrameTimes {
+    running: RunningFrame,
+    pub frames: RepeatedTime,
+    pub ticks: RepeatedTime,
+    stages: [RepeatedTime; STAGES],
+    pub long_frames: u64,
+    pub max_frame_ticks: u32,
+    recent: VecDeque<TimedFrame>,
+}
+
+impl Default for FrameTimes {
+    fn default() -> Self {
+        Self {
+            running: RunningFrame::start(),
+            frames: RepeatedTime::default(),
+            ticks: RepeatedTime::default(),
+            stages: [RepeatedTime::default(); STAGES],
+            long_frames: 0,
+            max_frame_ticks: 0,
+            recent: VecDeque::with_capacity(Self::RECENT_FRAMES),
+        }
+    }
+}
+
+impl FrameTimes {
+    pub const RECENT_FRAMES: usize = 600;
+
+    pub(super) fn start_frame(&mut self) {
+        self.running = RunningFrame::start();
+    }
+
+    /// Counts the time since the last lap to `stage`.
+    pub(super) fn lap(&mut self, stage: SystemStage) {
+        let now = Instant::now();
+        let lap = now.duration_since(self.running.last_lap);
+        self.running.stage_ms[stage as usize] += lap.as_secs_f64() * 1000.0;
+        self.running.last_lap = now;
+    }
+
+    pub(super) fn note_tick(&mut self, start: Instant) {
+        self.ticks.add(ms_since(start));
+    }
+
+    pub(super) fn end_frame<'a>(
+        &mut self,
+        number: u64,
+        ticks: u32,
+        long_frame_ms: f64,
+        systems: impl Iterator<Item = (&'a System, &'a Timing)>,
+    ) {
+        let mut frame = TimedFrame {
+            number,
+            wall_ms: ms_since(self.running.start),
+            ticks,
+            stage_ms: self.running.stage_ms,
+            slowest_systems: [const { None }; TimedFrame::SLOWEST_SYSTEMS],
+        };
+        for (system, timing) in systems {
+            frame.note_system(system.shared_name(), timing.frame_ms);
+        }
+        self.add(frame, long_frame_ms);
+    }
+
+    fn add(&mut self, frame: TimedFrame, long_frame_ms: f64) {
+        self.frames.add(frame.wall_ms);
+        self.long_frames += u64::from(frame.wall_ms > long_frame_ms);
+        self.max_frame_ticks = self.max_frame_ticks.max(frame.ticks);
+        for (stage, ms) in self.stages.iter_mut().zip(frame.stage_ms) {
+            stage.add(ms);
+        }
+        if self.recent.len() == Self::RECENT_FRAMES {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(frame);
+    }
+
+    /// Oldest first.
+    pub fn recent(&self) -> impl ExactSizeIterator<Item = &TimedFrame> {
+        self.recent.iter()
+    }
+    /// The first of those that took equally long.
+    pub fn slowest_recent(&self) -> Option<&TimedFrame> {
+        self.recent
+            .iter()
+            .rev()
+            .max_by(|left, right| left.wall_ms.total_cmp(&right.wall_ms))
+    }
+    /// The time that `fraction` of the recent frames did not take longer than.
+    pub fn recent_percentile_ms(&self, fraction: f64) -> f64 {
+        let mut times: Vec<f64> = self.recent.iter().map(|frame| frame.wall_ms).collect();
+        if times.is_empty() {
+            return 0.0;
+        }
+        let rank = (fraction.clamp(0.0, 1.0) * times.len() as f64).ceil() as usize;
+        let place = rank.clamp(1, times.len()) - 1;
+        *times.select_nth_unstable_by(place, f64::total_cmp).1
+    }
+
+    fn reset_peaks(&mut self) {
+        let times = [&mut self.frames, &mut self.ticks];
+        for time in times.into_iter().chain(&mut self.stages) {
+            time.max_ms = time.last_ms;
+        }
+        if let Some(last) = self.recent.back() {
+            self.max_frame_ticks = last.ticks;
+        }
+        self.recent.clear();
+    }
+}
+
+fn ms_since(start: Instant) -> f64 {
+    start.elapsed().as_secs_f64() * 1000.0
+}
+
+impl Runtime {
+    pub fn frame_times(&self) -> &FrameTimes {
+        &self.times
+    }
+    pub fn long_frame_ms(&self) -> f64 {
+        self.config.tick_sec() * 1000.0 * LONG_FRAME_TICKS
+    }
+
+    pub(super) fn is_warmed_up(&self) -> bool {
+        self.stats.frames >= self.config.warmup_frames
+    }
+
+    /// Those that ran, the one with the most total time first.
+    pub fn systems_by_total_time(&self) -> Vec<(&System, &Timing)> {
+        let mut systems: Vec<_> = self.systems.timings().collect();
+        systems.retain(|(_, timing)| timing.run_count > 0);
+        systems.sort_by(|(_, left), (_, right)| right.total_ms.total_cmp(&left.total_ms));
+        systems
+    }
+
+    /// Measures the maxima and the recent frames from now on.
+    pub fn reset_time_peaks(&mut self) {
+        self.times.reset_peaks();
+        self.systems.reset_timing_peaks();
+    }
+
+    /// Where the time goes, with the `most_systems` slowest systems.
+    pub fn inspect_performance(&self, most_systems: usize) -> Json {
+        let (times, stats) = (&self.times, &self.stats);
+        let slowest = times.slowest_recent();
+        let debug_lines = self.world.service::<DebugDraw>();
+        let audio = self.world.service::<Audio>();
+        json_object! {
+            "FramesExecuted": stats.frames,
+            "SimTicksExecuted": self.simulation.tick,
+            "FrameWallTimeMs": json_object! {
+                "LastMs": times.frames.last_ms,
+                "AvgMs": times.frames.average_ms(),
+                "MaxMs": times.frames.max_ms,
+                "TotalMs": times.frames.total_ms,
+                "TimedFrames": times.frames.count,
+                "LongFrames": times.long_frames,
+                "LongFrameThresholdMs": self.long_frame_ms(),
+                "WarmupFrames": self.config.warmup_frames,
+                "RecentFrames": times.recent().len(),
+                "RecentP50Ms": times.recent_percentile_ms(0.50),
+                "RecentP95Ms": times.recent_percentile_ms(0.95),
+                "RecentP99Ms": times.recent_percentile_ms(0.99),
+            },
+            "SlowestRecentFrame": slowest.map_or(Json::Null, TimedFrame::inspect),
+            "Ticks": json_object! {
+                "LastFrameTicks": stats.last_frame_ticks,
+                "MaxFrameTicks": times.max_frame_ticks,
+                "MaxTicksPerFrame": self.config.max_ticks_per_frame,
+                "LastTickMs": times.ticks.last_ms,
+                "AvgTickMs": times.ticks.average_ms(),
+                "MaxTickMs": times.ticks.max_ms,
+                "TimedTicks": times.ticks.count,
+                "TickBudgetMs": self.config.tick_sec() * 1000.0,
+                "DroppedSimTimeSec": stats.dropped_sec,
+                "FramesWithDroppedSimTime": stats.frames_with_dropped_time,
+            },
+            "CpuStagesMs": self.inspect_stage_times(),
+            "SystemsMs": self.inspect_system_times(most_systems),
+            "Gpu": json_object! { "GraphicsActive": self.has_graphics() },
+            "AudioOutput": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
+            "World": json_object! {
+                "AliveEntities": self.world.entities().count(),
+                "DebugLines": debug_lines.map_or(0, |debug| debug.lines().len()),
+                "HotReloadEvents": stats.files_reloaded,
+            },
+            "Memory": json_object! {
+                "ProcessMb": process_memory_bytes()
+                    .map_or(Json::Null, |bytes| (bytes as f64 / f64::from(1 << 20)).into()),
+            },
+        }
+    }
+
+    fn inspect_stage_times(&self) -> Json {
+        let mut stages = Json::object();
+        for (&(name, _), time) in SystemStage::ALL.iter().zip(&self.times.stages) {
+            let time = json_object! {
+                "LastMs": time.last_ms, "AvgMs": time.average_ms(), "MaxMs": time.max_ms,
+            };
+            stages.set(name, time);
+        }
+        stages
+    }
+
+    fn inspect_system_times(&self, most: usize) -> Json {
+        let systems = self.systems_by_total_time().into_iter().take(most);
+        let described = systems.map(|(system, timing)| {
+            json_object! {
+                "Name": system.name(),
+                "Stage": system.stage().name(),
+                "Runs": timing.run_count,
+                "TotalMs": timing.total_ms,
+                "AvgMs": timing.total_ms / timing.run_count as f64,
+                "MaxMs": timing.max_ms,
+            }
+        });
+        described.collect::<Vec<_>>().into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(number: u64, wall_ms: f64) -> TimedFrame {
+        TimedFrame {
+            number,
+            wall_ms,
+            ticks: 1,
+            stage_ms: [0.0; STAGES],
+            slowest_systems: Default::default(),
+        }
+    }
+
+    #[test]
+    fn the_newest_frames_are_kept_with_their_slowest_and_percentiles() {
+        let mut times = FrameTimes::default();
+        assert!(times.slowest_recent().is_none());
+        assert_eq!(times.recent_percentile_ms(0.99), 0.0);
+
+        for number in 1..=100 {
+            times.add(frame(number, number as f64), 90.0);
+        }
+        assert_eq!(times.long_frames, 10);
+        for (fraction, ms) in [
+            (0.0, 1.0),
+            (0.5, 50.0),
+            (0.95, 95.0),
+            (0.99, 99.0),
+            (1.0, 100.0),
+        ] {
+            assert_eq!(times.recent_percentile_ms(fraction), ms);
+        }
+        assert_eq!(times.slowest_recent().unwrap().number, 100);
+
+        for number in 0..FrameTimes::RECENT_FRAMES as u64 {
+            times.add(frame(101 + number, 1.0), 90.0);
+        }
+        assert_eq!(times.recent().len(), FrameTimes::RECENT_FRAMES);
+        assert_eq!(times.recent().next().unwrap().number, 101);
+        assert_eq!(times.slowest_recent().unwrap().number, 101);
+        assert_eq!(times.recent_percentile_ms(0.99), 1.0);
+
+        assert_eq!(times.frames.max_ms, 100.0);
+        times.reset_peaks();
+        assert_eq!(times.recent().len(), 0);
+        assert_eq!(times.frames.max_ms, 1.0);
+    }
+
+    #[test]
+    fn a_frame_keeps_its_slowest_systems_slowest_first() {
+        let names = |frame: &TimedFrame| {
+            let systems = frame.slowest_systems.iter().flatten();
+            systems.map(|(name, _)| &**name).collect::<String>()
+        };
+        let mut full = frame(1, 0.0);
+        for (name, ms) in ["a", "b", "c", "d", "e", "f", "g"]
+            .into_iter()
+            .zip([3.0, 1.0, 7.0, 0.0, 5.0, 2.0, 4.0])
+        {
+            full.note_system(&name.into(), ms);
+        }
+        assert_eq!(names(&full), "cegaf");
+
+        let mut few = frame(1, 0.0);
+        few.note_system(&"x".into(), 1.5);
+        few.note_system(&"idle".into(), 0.0);
+        assert_eq!(names(&few), "x");
+    }
+}

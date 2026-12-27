@@ -113,10 +113,11 @@ impl StagedInputs {
     fn make_frame(&mut self, input: &SimulatedInput, runtime: &Runtime) -> Result<InputFrame> {
         let bindings = runtime.world.tuning::<InputBindingsParams>();
         let context = runtime.input_context();
+        let pointer = input.pointer;
         let mut frame = InputFrame {
             injected_move: input.move_axis,
             look_delta: input.look_delta,
-            pointer_position: input.pointer,
+            pointer_position: pointer.map(|pixels| runtime.game_view_to_window(pixels)),
             ..InputFrame::default()
         };
         frame.keys.down = read_keys(&input.keys, "Inputs.Keys")?;

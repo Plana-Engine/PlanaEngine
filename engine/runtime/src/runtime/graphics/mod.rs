@@ -126,11 +126,6 @@ impl Runtime {
         graphics.is_some_and(|graphics| graphics.pictures > 0)
     }
 
-    /// Of the last picture, also when the tools looked from elsewhere.
-    pub(super) fn picture_camera(&self) -> Option<RenderCamera> {
-        self.graphics.as_ref()?.last_camera
-    }
-
     /// Width and height in pixels. Both are 0 while the window is minimized.
     fn picture_size(&self) -> (u32, u32) {
         let size = self.game_view_size();

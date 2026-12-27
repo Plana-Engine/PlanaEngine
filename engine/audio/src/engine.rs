@@ -308,7 +308,7 @@ impl AudioEngine {
         json_object! {
             "Headphones": self.headphones && self.headphone_filters.is_some(),
             "Codec": opus::version(),
-            "Output": self.output.as_ref().map_or(Json::Null, Self::inspect_output),
+            "Output": self.inspect_output(),
             "EffectsReverb": json_object! {
                 "DecaySec": self.room.decay_sec(),
                 "WetGain": self.room.wet_gain(),
@@ -320,7 +320,11 @@ impl AudioEngine {
         }
     }
 
-    fn inspect_output(output: &Output) -> Json {
+    /// Null while there is no speaker.
+    pub fn inspect_output(&self) -> Json {
+        let Some(output) = &self.output else {
+            return Json::Null;
+        };
         let buffered = output.buffered_frames();
         json_object! {
             "CapacityFrames": output.capacity_frames,
