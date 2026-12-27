@@ -202,10 +202,6 @@ impl Runtime {
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;
-        if let Err(error) = runtime.open_speaker() {
-            let problem = error.message;
-            warn!("No audio output, ticks follow the OS clock: {problem}");
-        }
         let person = match runtime.config.person {
             Some(person) => person,
             None if runtime.config.has_window() => runtime.read_or_make_player_profile(),
@@ -252,6 +248,10 @@ impl Runtime {
         self.load_player_settings();
         let slots = self.list_save_slots();
         self.world.set_resource(SaveSlots { slots });
+        if let Err(error) = self.open_speaker() {
+            let problem = error.message;
+            warn!("No audio output, ticks follow the OS clock: {problem}");
+        }
         Ok(())
     }
 

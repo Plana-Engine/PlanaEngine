@@ -409,7 +409,7 @@ fn music_ends_with_the_player_and_one_that_does_not_load_is_not_ready() {
     let player = stage.player;
     stage.world.despawn(player);
     stage.frames(1);
-    assert!(streams(&stage).is_empty());
+    assert_eq!(streams(&stage), []);
 
     let missing = r#", {"Type": "Audio", "Sound": "game://sounds/missing.wav"}"#;
     let mut stage = Stage::with(&stage_sequence(missing), true, 4.0);

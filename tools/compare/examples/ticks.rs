@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use first_person_sample::FirstPersonSample;
+use horror_sample::HorrorSample;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -67,6 +68,13 @@ const RENAMED: &[(&str, &str)] = &[
         "third_person_sample.spawn_player",
         "third_person_sample.spawn_players",
     ),
+    ("horror_sample.spawn_player", "horror_sample.spawn_players"),
+    ("audio.update", "runtime.mix_sounds"),
+    ("audio.sound_settings", "runtime.take_sound_settings"),
+    ("audio.footsteps", "runtime.play_footsteps"),
+    ("audio.play_sounds", "runtime.play_sounds"),
+    ("audio.weather_sounds", "runtime.play_weather_sounds"),
+    ("runtime.sequences", "runtime.play_sequences"),
     // It also hands poses to the ragdolls and places the feet, which needs the pose: `examples/pose.rs` compares that.
     (
         "gameplay.humanoid_post_physics",
@@ -96,6 +104,7 @@ fn game_named(name: &str) -> Option<Box<dyn Game>> {
     match name {
         "first_person_sample" => Some(Box::new(FirstPersonSample)),
         "third_person_sample" => Some(Box::new(ThirdPersonSample)),
+        "horror_sample" => Some(Box::new(HorrorSample)),
         _ => None,
     }
 }

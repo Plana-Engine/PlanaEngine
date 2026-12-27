@@ -6,3 +6,4 @@ mod reveal;
 mod rounds;
 mod rules;
 mod settings;
+mod sounds;
