@@ -24,6 +24,7 @@ use crate::passes::rect_light_visibility::RectLightVisibility;
 use crate::passes::reflection_probes::ReflectionProbes;
 use crate::passes::screen_occlusion::ScreenOcclusion;
 use crate::passes::screen_reflections::ScreenReflections;
+use crate::passes::sea::Sea;
 use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_cover::SkyCover;
@@ -32,6 +33,7 @@ use crate::passes::sun_visibility::SunVisibility;
 use crate::passes::surfaces::Surfaces;
 use crate::passes::toon::Toon;
 use crate::passes::ui_overlay::UiOverlay;
+use crate::passes::water_ripples::WaterRipples;
 use crate::post_process::PostProcess;
 use crate::surface_pipelines::SurfaceCode;
 use crate::toon::ToonImages;
@@ -70,6 +72,8 @@ pub struct WorldPasses {
     pub rays: Option<RayPasses>,
     pub occlusion: ScreenOcclusion,
     pub reflections: ScreenReflections,
+    pub sea: Sea,
+    pub water_ripples: WaterRipples,
     pub reflection_probes: ReflectionProbes,
     pub fog: Fog,
     pub particles: Particles,
@@ -95,6 +99,8 @@ impl WorldPasses {
             let rays = scope.spawn(move || traces_rays.then(|| RayPasses::new(gpu)).transpose());
             let occlusion = scope.spawn(move || ScreenOcclusion::new(gpu));
             let reflections = scope.spawn(move || ScreenReflections::new(gpu));
+            let sea = scope.spawn(move || Sea::new(gpu));
+            let water_ripples = scope.spawn(move || WaterRipples::new(gpu));
             let reflection_probes = scope.spawn(move || ReflectionProbes::new(gpu));
             let fog = scope.spawn(move || Fog::new(gpu));
             let particles = scope.spawn(move || Particles::new(gpu));
@@ -115,6 +121,8 @@ impl WorldPasses {
                 rays: finish(rays)?,
                 occlusion: finish(occlusion)?,
                 reflections: finish(reflections)?,
+                sea: finish(sea)?,
+                water_ripples: finish(water_ripples)?,
                 reflection_probes: finish(reflection_probes)?,
                 fog: finish(fog)?,
                 particles: finish(particles)?,

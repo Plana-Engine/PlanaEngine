@@ -413,7 +413,8 @@ impl Renderer {
         let mut instances = Instances::new(&source, &mut self.assets);
         let moved_count = instances.deform.vertex_count;
         let geometry = &mut self.assets.geometry;
-        instances.place_deformed(world.deform.reserve(gpu, geometry, moved_count)?);
+        let first_moved = world.deform.reserve(gpu, geometry, moved_count)?;
+        instances.place_deformed(first_moved);
         world
             .deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
@@ -464,7 +465,11 @@ impl Renderer {
             first_frame,
         )?;
         world.sky_cover.place(&scene.weather, camera.world_origin);
-        world.fog.prepare(gpu, scene, &view);
+        world.fog.prepare(gpu, scene, &view, &lights.beams);
+        let water_steps = &scene.water_steps;
+        world
+            .water_ripples
+            .record(gpu, &mut encoder, water_steps, camera.world_origin)?;
 
         let mut singles = instances.singles.iter();
         let looks_behind = singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some());
@@ -515,6 +520,12 @@ impl Renderer {
         self.light_buffers
             .write(gpu, &camera, &lights, &decals, &mut globals);
         world.sky_cover.fill(&mut globals);
+        world.water_ripples.fill(&mut globals, camera.world_origin);
+        let sea_vertices = instances.deform.sea_vertex_base;
+        let sea_vertices = sea_vertices.map(|place| (first_moved + place, place));
+        world
+            .sea
+            .prepare(gpu, scene, &view, sea_vertices, &mut globals);
         let around = AroundProbes {
             to_sun,
             sky_changes: world.sky_light.changes,
@@ -599,12 +610,14 @@ impl Renderer {
             ("AirTable", world.sky_light.air_table().into()),
             ("CloudNoise", world.sky_light.cloud_noise().into()),
             ("SkyCover", world.sky_cover.map().into()),
+            ("WaterRipple", world.water_ripples.heights().into()),
             ("FogIntegrated", world.fog.in_front_of_cells()),
             (
                 "AreaLightTable",
                 self.light_buffers.area_light_table().into(),
             ),
         ];
+        lighting.extend(world.sea.bindings());
         if let Some(maps) = world.sun_shadows.characters() {
             lighting.push(("CascadeCasterMaps", maps.into()));
         }
@@ -627,6 +640,13 @@ impl Renderer {
             })
         };
         let mut before_view = shared(&lighting)?;
+        world.sea.record(
+            gpu,
+            &mut encoder,
+            &before_view,
+            &self.assets.geometry,
+            &world.deform.moved.buffer,
+        )?;
         lighting.push(("PrepassDepth", depth.into()));
         self.timer.lap(&mut encoder, "sky light");
         let post = &scene.post_process;

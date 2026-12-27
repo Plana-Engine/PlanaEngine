@@ -36,8 +36,7 @@ WaterMove SamplePatch(uint Patch, float2 RestM) {
         const uint2 Step = uint2(Index & 1u, Index >> 1u);
         const uint2 Cell = (uint2(Wrapped) + Step) % SeaPatchCells;
         const float2 Weights = lerp(1.0 - Within, Within, float2(Step));
-        const GpuSeaPoint Point = Pass.Point
-                                                 [(Patch * SeaPatchCells + Cell.y) * SeaPatchCells + Cell.x];
+        const GpuSeaPoint Point = Pass.Point[(Patch * SeaPatchCells + Cell.y) * SeaPatchCells + Cell.x];
         Out.OffsetM += Weights.x * Weights.y * Point.OffsetM;
         Out.VelocityMps += Weights.x * Weights.y * Point.VelocityMps;
     }

@@ -51,7 +51,7 @@ Always write `--workspace`: without it cargo takes only the programs and the gam
 
 Hold every change against these; cite rules by slug.
 
-- **Module DAG**: A crate depends only on what [cmake/ModuleDependencies.cmake](cmake/ModuleDependencies.cmake) lists for its module; a new dependency also goes in the ARCHITECTURE 2.1 table.
+- **Module DAG**: A crate depends only on what the table in ARCHITECTURE 2.1 lists for it; a test compares the two, so a new dependency is a decision made there.
   Make a new crate only to cut a dependency or when the code is big enough to need one; else it is a folder in an existing crate.
 - **Own Code or a Crate** (`own-or-crate`): What is dangerous when wrong and hard to verify (crypto, physics, unpacking) is a crate; else what decides the look, the feel or how an agent makes a game is ours.
   The rest is a crate if one does all we need equally well or better, leaves us less code, has a commercial-friendly license and brings little size, tools and dependencies for its gain; if none does, a small own one.
