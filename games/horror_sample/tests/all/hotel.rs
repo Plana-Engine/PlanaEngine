@@ -16,6 +16,8 @@ use plana_gameplay::player::Player;
 use plana_platform::input::KeyCode;
 use plana_playtest::{Held, Playtest};
 use plana_runtime::config::RuntimeConfig;
+use plana_ui::components::{ImageNode, NodeRuntime, TextRuntime};
+use plana_world::Component;
 use plana_world::components::{GlobalTransform, SequencePlayerRuntime};
 use plana_world::entity::EntityId;
 
@@ -85,6 +87,20 @@ impl Hotel {
     pub fn take_office_key(&mut self) {
         self.stand_and_aim_at(AT_KEY, "OfficeKeyItem");
         self.interact();
+    }
+
+    fn ui_node<T: Component>(&self, name: &str) -> &T {
+        let ui = self.ui().world();
+        ui.expect(ui.find_by_name(name).unwrap())
+    }
+    pub fn shown_text(&self, name: &str) -> &str {
+        &self.ui_node::<TextRuntime>(name).string
+    }
+    pub fn shown_image(&self, name: &str) -> &str {
+        &self.ui_node::<ImageNode>(name).image
+    }
+    pub fn is_ui_shown(&self, name: &str) -> bool {
+        self.ui_node::<NodeRuntime>(name).shown
     }
 
     pub fn is_in(&self, state: HorrorState) -> bool {

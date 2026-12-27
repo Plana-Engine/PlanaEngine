@@ -11,6 +11,7 @@ log.workspace = true
 plana_ai.workspace = true
 plana_anim.workspace = true
 plana_asset.workspace = true
+plana_audio.workspace = true
 plana_core.workspace = true
 plana_engine_library.workspace = true
 plana_gameplay.workspace = true

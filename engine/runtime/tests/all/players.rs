@@ -1,10 +1,12 @@
+use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_core::person_id::PersonId;
+use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
-use plana_gameplay::player::{Player, PlayerRuntime};
+use plana_gameplay::player::{Player, PlayerInputs, PlayerRuntime};
 use plana_gameplay::save_game::SavedPlayer;
-use plana_platform::input::{GamepadAnalog, GamepadFrame, InputFrame};
+use plana_platform::input::{GamepadAnalog, GamepadFrame, InputFrame, KeyCode};
 use plana_runtime::players::{LocalPersons, disconnect_player, join_player, restore_players};
 use plana_world::components::Name;
 use plana_world::entity::EntityId;
@@ -193,4 +195,35 @@ fn a_replay_repeats_what_every_local_player_did() {
     assert_eq!(watcher.moved(), play.moved());
     assert_eq!(watcher.moved_by(1), play.moved_by(1));
     assert!(watcher.moved_by(1).x > 0.9);
+}
+
+#[test]
+fn each_players_input_is_read_in_the_context_that_the_game_gave_them() {
+    let space = |action: &str| {
+        let mut actions = Json::object();
+        actions.set(action, Json::from(vec![Json::from("Space")]));
+        json_object! { "Actions": actions }
+    };
+    let mut play = Play::new();
+    let contexts = json_object! { "Default": space("jump"), "Driving": space("brake") };
+    play.patch_tuning("input_bindings", &json_object! { "Contexts": contexts })
+        .unwrap();
+    play.frames(1);
+    let players = play.world.query::<(EntityId, &Player)>();
+    let player = players.iter().next().unwrap().0;
+    for (context, jumps, brakes) in [
+        ("", true, false),
+        ("Driving", false, true),
+        ("no_such_context", true, false),
+    ] {
+        let player = play.world.get_mut::<Player>(player).unwrap();
+        player.input_context = StringId::new(context);
+        let mut frame = InputFrame::default();
+        frame.keys.down.insert(KeyCode::Space);
+        play.platform().inject_input(frame);
+        play.frames(1);
+        let seen = &play.world.resource::<PlayerInputs>().unwrap().slots[0];
+        let is_down = |action| seen.is_action_down(StringId::new(action));
+        assert_eq!((is_down("jump"), is_down("brake")), (jumps, brakes));
+    }
 }
