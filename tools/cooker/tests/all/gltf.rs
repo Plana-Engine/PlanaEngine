@@ -9,7 +9,7 @@ use plana_cooker::glb_writer::GlbWriter;
 use plana_core::error::ErrorCode;
 use plana_core::json_object;
 
-use crate::{ContentFolder, assert_fails, content};
+use crate::{ContentFolder, assert_fails, assert_near, content};
 
 const TRIANGLE: [f32; 9] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
@@ -204,4 +204,40 @@ fn a_model_file_becomes_assets_that_load_and_a_second_cook_changes_nothing() {
     let second = folder.cook_model(&source, "engine://kit");
     assert!(second.skipped_up_to_date >= 5);
     assert_eq!(folder.manifest(), manifest);
+}
+
+#[test]
+fn the_cook_measures_where_each_vertex_lies_on_its_iris() {
+    const KEY: &str = "engine://models/eyes";
+    const MIDDLE_X_M: f32 = 0.04;
+    let mut positions = Vec::new();
+    for middle_x_m in [-MIDDLE_X_M, MIDDLE_X_M] {
+        for [x, y] in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
+            positions.extend([middle_x_m + x * 0.01, 1.4 + y * 0.02, 0.0]);
+        }
+    }
+    let mut glb = GlbWriter::default();
+    let attributes = json_object! {"POSITION": glb.add_floats("VEC3", 8, &positions)};
+    let indices = glb.add_indices(&[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    let primitive = json_object! {"attributes": attributes, "indices": indices, "material": 0};
+    glb.append("meshes", json_object! {"primitives": vec![primitive]});
+    glb.append("materials", json_object! {"name": "Iris"});
+    glb.append("nodes", json_object! {"name": "Eyes", "mesh": 0});
+    glb.append("scenes", json_object! {"nodes": vec![0]});
+    glb.root.set("scene", 0);
+
+    let folder = ContentFolder::new();
+    folder.write(
+        "eyes.glb.cook.json",
+        r#"{"Materials": [{"Match": "Iris", "ShadingModel": "Toon", "Role": "Eye", "EyeParallax": true}]}"#,
+    );
+    folder.cook_model(&folder.write("eyes.glb", glb.finish()), KEY);
+    let mesh = folder.load::<Mesh>(&format!("{KEY}/mesh_0"));
+    assert_eq!(mesh.vertices.len(), 8);
+    assert_eq!(mesh.extra_vertices.len(), 8);
+    for (vertex, extra) in mesh.vertices.iter().zip(&mesh.extra_vertices) {
+        let [x, y, _] = vertex.position;
+        assert_near(extra.uv1[0], (x - MIDDLE_X_M.copysign(x)) / 0.01, 1e-3);
+        assert_near(extra.uv1[1], (y - 1.4) / 0.02, 1e-3);
+    }
 }
