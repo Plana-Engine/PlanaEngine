@@ -1,10 +1,13 @@
 use plana_anim::components::{LocomotionInputRuntime, Posture};
 use plana_anim::runtime::{AnimationCacheRuntime, AnimatorRuntime};
 use plana_asset::humanoid::BoneId;
+use plana_core::asset_path::PrefabPath;
 use plana_core::string_id::StringId;
 use plana_physics::character::CharacterController;
 use plana_platform::input::KeyCode;
-use plana_playtest::Held;
+use plana_playtest::{Held, Playtest};
+use plana_world::prefab::SpawnOptions;
+use third_person_sample::ThirdPersonSample;
 
 use crate::course::build_course;
 use crate::session::Session;
@@ -139,4 +142,20 @@ fn feet_stay_down_in_front_of_a_wall_and_a_ledge_is_a_fall_at_once() {
     assert!(fall_start_sec > 0.0);
     let animator = session.get::<AnimatorRuntime>(session.player);
     assert!(animator.state_local_time_sec >= fall_start_sec);
+}
+
+#[test]
+fn a_character_of_a_scene_opened_paused_stands_on_the_ground() {
+    let mut play = Playtest::before_first_tick(Box::new(ThirdPersonSample), |_| {});
+    let hero = PrefabPath::from_text("game://prefabs/player_mannequin.prefab.json");
+    let character = play
+        .world
+        .commands()
+        .spawn_prefab(&hero, SpawnOptions::default());
+    play.set_paused(true);
+    play.ticks(5);
+    let character = play.world.entities().resolve(&character).unwrap();
+    let stands: &LocomotionInputRuntime = play.get(character);
+    assert_eq!(stands.posture, Posture::Grounded);
+    assert!(stands.on_ground);
 }
