@@ -187,8 +187,10 @@ mod system {
     use windows_sys::Win32::System::Diagnostics::Debug::{
         EXCEPTION_POINTERS, IsDebuggerPresent, MINIDUMP_EXCEPTION_INFORMATION,
         MiniDumpWithIndirectlyReferencedMemory, MiniDumpWithThreadInfo,
-        MiniDumpWithUnloadedModules, MiniDumpWriteDump,
+        MiniDumpWithUnloadedModules, MiniDumpWriteDump, SymCleanup, SymInitializeW,
+        SymLoadModuleExW,
     };
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::RemoteDesktop::{
         WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSendMessageW,
     };
@@ -198,6 +200,7 @@ mod system {
     use crate::crash::{Relaunch, Report, WriteFrames, report_crash, start_reporting};
 
     pub(crate) fn install() {
+        load_what_finds_names();
         // SAFETY: the crashed thread goes no further, so nothing uses what the crash left broken. The report itself may
         // fail where the heap is broken; the minidump is written by then.
         let event = unsafe {
@@ -209,6 +212,31 @@ mod system {
             })
         };
         super::keep_handler(CrashHandler::attach(event));
+    }
+
+    /// Windows loads libraries with the help of threads that use the heap. After a crash inside the heap, whose lock the
+    /// crashed thread keeps, they would wait forever. So the names of one module are looked up before.
+    fn load_what_finds_names() {
+        let library = windows_sys::w!("ntdll.dll");
+        // SAFETY: the texts end with a zero, the module is never unloaded, and nothing else has looked up names yet.
+        unsafe {
+            let process = GetCurrentProcess();
+            if SymInitializeW(process, std::ptr::null(), 0) == 0 {
+                return;
+            }
+            let module = GetModuleHandleW(library);
+            SymLoadModuleExW(
+                process,
+                std::ptr::null_mut(),
+                library,
+                std::ptr::null(),
+                module as u64,
+                0,
+                std::ptr::null(),
+                0,
+            );
+            SymCleanup(process);
+        }
     }
 
     /// Where the crashed thread was, without the names, which take much stack to find.
