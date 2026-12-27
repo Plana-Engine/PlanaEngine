@@ -7,7 +7,7 @@ use plana_core::json_object;
 use plana_core::uuid::Uuid;
 use plana_playtest::drawn::DrawnScene;
 
-use crate::pictures::pixel;
+use plana_playtest::pictures::pixel;
 
 /// 8 m by 8 m of water around the origin, up to a height of 0.25 m.
 fn still_river() -> WaterFlowMap {

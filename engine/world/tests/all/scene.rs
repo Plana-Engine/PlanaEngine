@@ -130,13 +130,10 @@ fn a_uuid_comes_from_the_name_and_a_link_may_be_a_name() {
         (Uuid::from_name("Lobby"), uuid(KEEPER))
     );
 
-    for entry in scene_to_json(&world).get("Entities").elements() {
+    for entry in scene_to_json(&world)["Entities"].elements() {
         let name = entry.str_or("Name", "");
         assert_eq!(entry.contains("Uuid"), name == "Renamed");
-        let parent = entry
-            .get("Components")
-            .get("ChildOf")
-            .str_or("Parent", "none");
+        let parent = entry["Components"]["ChildOf"].str_or("Parent", "none");
         assert_eq!(
             parent,
             match name {
@@ -154,25 +151,17 @@ fn a_uuid_comes_from_the_name_and_a_link_may_be_a_name() {
     resolve_file_names(&world, &mut scoped, prefix).unwrap();
     let root = Uuid::from_name("game://ui/hud.ui.json#root").to_string();
     let parent = |scene: &Json| {
-        scene
-            .get("Entities")
-            .at(1)
-            .get("Components")
-            .get("ChildOf")
+        scene["Entities"][1]["Components"]["ChildOf"]
             .str_or("Parent", "")
             .to_owned()
     };
     assert_eq!(
-        (
-            scoped.get("Entities").at(0).str_or("Uuid", ""),
-            parent(&scoped)
-        ),
+        (scoped["Entities"][0].str_or("Uuid", ""), parent(&scoped)),
         (&*root, root.clone())
     );
     to_file_form(&world, &mut scoped, prefix);
     assert!(
-        scoped
-            .get("Entities")
+        scoped["Entities"]
             .elements()
             .iter()
             .all(|entry| !entry.contains("Uuid"))

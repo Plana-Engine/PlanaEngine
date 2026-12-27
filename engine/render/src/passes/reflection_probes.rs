@@ -1,7 +1,7 @@
 //! Reflection probes: rooms get the light and the reflections of a cube map that is captured in their middle.
 
 use plana_core::error::Result;
-use plana_core::math::{Mat4, Vec3};
+use plana_core::math::{Mat4, Vec3, perspective};
 use plana_rhi::wgpu;
 use plana_rhi::{
     BindResource, Gpu, GroupLayout, RenderPipeline, RenderRecipe, StorageBuffer, TargetTexture,
@@ -94,8 +94,7 @@ struct Capture {
 impl Capture {
     fn view_projection(&self, face: u32, eye: Vec3) -> Mat4 {
         let fov_y_radians = 2.0 * self.half_slope.atan();
-        Mat4::perspective_rh(fov_y_radians, 1.0, self.near_m, self.far_m)
-            * cube_face_view(face, eye)
+        perspective(fov_y_radians, 1.0, self.near_m, self.far_m) * cube_face_view(face, eye)
     }
 
     /// `globals`: those of the frame, without what only its own view has.

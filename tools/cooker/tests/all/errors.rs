@@ -234,7 +234,7 @@ fn cooks_running_at_the_same_time_all_end_up_in_the_manifest() {
         }
     });
     let manifest = folder.manifest();
-    let assets = manifest.get("Assets");
+    let assets = &manifest["Assets"];
     assert!((0..COOK_COUNT).all(|index| assets.contains(&key(index))));
 }
 
@@ -261,7 +261,7 @@ fn cooking_a_model_again_drops_the_assets_it_no_longer_has_and_keeps_other_model
     let new_clip = cook(KEY, "run");
     assert_ne!(old_clip, new_clip);
     let manifest = folder.manifest();
-    let assets = manifest.get("Assets");
+    let assets = &manifest["Assets"];
     assert!(!assets.contains(&old_clip));
     assert!(assets.contains(&new_clip));
     assert!(assets.contains(&other_clip));

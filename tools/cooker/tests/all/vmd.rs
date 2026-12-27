@@ -310,7 +310,7 @@ fn light_and_ik_keys_are_baked() {
     assert_eq!(color, [1.0, 0.0, 0.0]);
     let rotation = sample(&clip, EntityField, "Transform.Rotation", 1.0);
     let sun = Quat::from_xyzw(rotation[1], rotation[2], rotation[3], rotation[0]);
-    assert_near((sun * Vec3::FORWARD).y, -1.0, NEAR);
+    assert_near((sun * Vec3::NEG_Z).y, -1.0, NEAR);
 
     let leg = find_channel(&clip, IkEnabled, "mmd_2").unwrap();
     assert_eq!(leg.interpolation, Interpolation::Step);
@@ -489,8 +489,8 @@ fn a_motion_whose_last_key_is_more_than_a_day_in_is_refused() {
 #[test]
 fn joint_indices_follow_the_skeleton_order_the_gltf_cook_writes() {
     let mut gltf = model();
-    let nodes = gltf.entry("nodes");
-    nodes.at_mut(0).set("children", vec![4, 3]);
+    let nodes = &mut gltf["nodes"];
+    nodes[0].set("children", vec![4, 3]);
     nodes.push(json_object! {"name": "Gap", "children": vec![1]});
     let (clip, _) = bake(&motion(), &gltf).unwrap();
     let joint = |property, target| {
@@ -506,7 +506,7 @@ fn joint_indices_follow_the_skeleton_order_the_gltf_cook_writes() {
 #[test]
 fn motion_of_a_root_joint_takes_the_gltf_cooks_turn_to_the_engines_forward() {
     let mut gltf = model();
-    let skin = gltf.entry("skins").at_mut(0);
+    let skin = &mut gltf["skins"][0];
     skin.set("joints", vec![1, 2, 3]);
     let (clip, _) = bake(&motion(), &gltf).unwrap();
     // glTF (0.4, 0.64, -0.2), turned.
@@ -529,13 +529,13 @@ fn a_malformed_rig_entry_is_named() {
         assert_fails(bake(&motion(), &gltf).map(|_| ()), expected);
     };
     fn node(gltf: &mut Json, index: usize) -> &mut Json {
-        gltf.entry("nodes").at_mut(index)
+        &mut gltf["nodes"][index]
     }
     fn morphs(gltf: &mut Json) -> &mut Json {
-        gltf.entry("extras").entry("mmd").entry("morphs")
+        &mut gltf["extras"]["mmd"]["morphs"]
     }
     fn set_weights(gltf: &mut Json, weights: Json) {
-        morphs(gltf).at_mut(2).set("target_weights", weights);
+        morphs(gltf)[2].set("target_weights", weights);
     }
     refuse("translation", |gltf| {
         let mixed: Vec<Json> = vec!["x".into(), 0.64.into(), 0.0.into()];
@@ -543,7 +543,7 @@ fn a_malformed_rig_entry_is_named() {
     });
     refuse("name", |gltf| node(gltf, 2).set("name", 12));
     refuse("morphs[0]", |gltf| {
-        morphs(gltf).at_mut(0).set("target", -1);
+        morphs(gltf)[0].set("target", -1);
     });
     refuse("\"0abc\"", |gltf| {
         set_weights(gltf, json_object! {"0abc": 0.25});

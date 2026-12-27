@@ -142,7 +142,7 @@ impl AgentRelease {
     pub fn find(registry: &str, agent_id: &str, platform: &str) -> Result<Self> {
         let Some(registry) = Json::parse(registry.as_bytes())
             .ok()
-            .filter(|registry| registry.get("agents").is_array())
+            .filter(|registry| registry["agents"].is_array())
         else {
             bail!("the list of AI agents cannot be read");
         };
@@ -151,17 +151,17 @@ impl AgentRelease {
                 format!("the list of AI agents has no {agent_id} for this computer ({platform})");
             Error::new(ErrorCode::NotFound, message)
         };
-        let mut agents = registry.get("agents").elements().iter();
+        let mut agents = registry["agents"].elements().iter();
         let agent = agents
-            .find(|agent| agent.get("id").as_str() == Some(agent_id))
+            .find(|agent| agent["id"].as_str() == Some(agent_id))
             .ok_or_else(missing)?;
         let text = |object: &Json, key: &str| {
-            let text = object.get(key).as_str().filter(|text| !text.is_empty());
+            let text = object[key].as_str().filter(|text| !text.is_empty());
             text.map(str::to_owned)
         };
-        let distribution = agent.get("distribution");
-        let binary = distribution.get("binary").get(platform);
-        let npm = distribution.get("npx");
+        let distribution = &agent["distribution"];
+        let binary = &distribution["binary"][platform];
+        let npm = &distribution["npx"];
         let (package, arguments) = if binary.is_object() {
             let Some(sha256) = text(binary, "sha256") else {
                 bail!("the list of AI agents has no checksum for {agent_id}");
@@ -171,10 +171,10 @@ impl AgentRelease {
                 sha256: sha256.to_ascii_lowercase(),
                 program: text(binary, "cmd").unwrap_or_default(),
             };
-            (ready, binary.get("args"))
+            (ready, &binary["args"])
         } else {
             let package = text(npm, "package").ok_or_else(missing)?;
-            (AgentPackage::Npm(package), npm.get("args"))
+            (AgentPackage::Npm(package), &npm["args"])
         };
         Ok(Self {
             version: text(agent, "version").ok_or_else(missing)?,
@@ -189,8 +189,17 @@ pub struct InstallProgress {
     /// What is being downloaded: "Codex" or the Node.js it runs on.
     pub name: String,
     pub downloaded_bytes: u64,
-    /// 0 until it is known.
-    pub total_bytes: u64,
+    /// `None` until it is known.
+    pub total_bytes: Option<u64>,
+}
+
+impl InstallProgress {
+    fn begin(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            ..Self::default()
+        }
+    }
 }
 
 /// What installed.json keeps. The paths are relative to the installer's folder, so that the engine can be moved.
@@ -257,6 +266,7 @@ impl AgentInstaller {
             }
             *state = State {
                 is_running: true,
+                progress: InstallProgress::begin(display_name),
                 ..State::default()
             };
         }
@@ -308,15 +318,12 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
     fn begin_step(&self, name: &str) {
-        self.lock().progress = InstallProgress {
-            name: name.to_owned(),
-            ..InstallProgress::default()
-        };
+        self.lock().progress = InstallProgress::begin(name);
     }
     fn set_progress(&self, downloaded_bytes: u64, total_bytes: u64) {
         let mut state = self.lock();
         state.progress.downloaded_bytes = downloaded_bytes.min(total_bytes);
-        state.progress.total_bytes = total_bytes;
+        state.progress.total_bytes = Some(total_bytes);
     }
 
     fn installed_file(&self, id: &str) -> PathBuf {
@@ -333,12 +340,12 @@ impl Shared {
                 }
             })
             .ok()?;
-        let text = |key| Some(json.get(key).as_str()?.to_owned());
+        let text = |key: &str| Some(json[key].as_str()?.to_owned());
         let installed = Installed {
             version: text("Version")?,
             program: text("Program")?,
             script: text("Script").filter(|script| !script.is_empty()),
-            arguments: strings_of(json.get("Arguments")),
+            arguments: strings_of(&json["Arguments"]),
         };
         let exists = |path: &String| self.folder.join(path).is_file();
         let is_complete =
@@ -368,7 +375,6 @@ impl Shared {
     }
 
     fn install(&self, agent_id: &str, display_name: &str) -> Result<()> {
-        self.begin_step(display_name);
         let locked = ExclusiveFileLock::try_acquire(&self.folder.join("install.lock"));
         let _lock = locked.map_err(|error| match error.code {
             ErrorCode::Refused => Error::new(
@@ -546,7 +552,7 @@ impl Shared {
         let package_folder = format!("{inside}/node_modules/{}", package_name(package));
         let manifest = read_json_file(&self.folder.join(&package_folder).join("package.json"))?;
         // One script, or a map of command names to scripts, of which npx also takes the only one.
-        let programs = manifest.get("bin");
+        let programs = &manifest["bin"];
         let program = programs.members().values().next().unwrap_or(programs);
         let script = path_inside(program.as_str().unwrap_or_default())?;
         let script = Path::new(&package_folder).join(script);
@@ -621,10 +627,8 @@ fn list_locked_downloads(lock: &Json) -> impl Iterator<Item = &str> {
     let fits = |allowed: &Json, here: &str| {
         !allowed.is_array() || strings_of(allowed).iter().any(|name| name == here)
     };
-    let packages = lock.get("packages").members().values();
+    let packages = lock["packages"].members().values();
     packages
-        .filter(move |package| {
-            fits(package.get("os"), NODE.npm_os) && fits(package.get("cpu"), NODE_CPU)
-        })
-        .filter_map(|package| package.get("resolved").as_str())
+        .filter(move |package| fits(&package["os"], NODE.npm_os) && fits(&package["cpu"], NODE_CPU))
+        .filter_map(|package| package["resolved"].as_str())
 }

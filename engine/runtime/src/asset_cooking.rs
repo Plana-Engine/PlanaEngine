@@ -73,7 +73,7 @@ impl CookProcess {
         }
         let text = self.process.take_output_lines().join("\n");
         let report = Json::parse(text.as_bytes()).context("plana_cooker's report is not JSON")?;
-        for warning in report.get("Warnings").elements() {
+        for warning in report["Warnings"].elements() {
             let warning = warning.as_str().unwrap_or_default();
             log::warn!("Cooking '{}': {warning}", self.cooked);
         }

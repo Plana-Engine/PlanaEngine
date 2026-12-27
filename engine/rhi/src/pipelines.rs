@@ -7,7 +7,7 @@ use plana_core::bail;
 use plana_core::error::Result;
 use wgpu::{ShaderStages, TextureViewDimension};
 
-use crate::device::{Gpu, ShaderModule};
+use crate::device::{Gpu, RayTracing, ShaderModule};
 use crate::reflection::{Binding, BindingKind};
 use crate::shaders::ShaderName;
 
@@ -494,6 +494,13 @@ impl Reads {
         let mut declared = BTreeMap::new();
         for (module, _) in entries {
             for (&group, bindings) in &module.reflection.groups {
+                let has_rays = bindings
+                    .iter()
+                    .any(|binding| binding.kind == BindingKind::AccelerationStructure);
+                // Every shader declares the rays, and a card without them takes no layout that has them.
+                if has_rays && gpu.ray_tracing == RayTracing::Unsupported {
+                    continue;
+                }
                 let bindings = groups.get(&group).copied().unwrap_or(bindings);
                 declared.insert(group, layout_of(group, bindings));
             }

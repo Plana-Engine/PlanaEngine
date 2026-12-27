@@ -389,7 +389,7 @@ fn a_vrm_0_file_cooks_to_an_avatar_toon_materials_and_morph_clips() {
     assert!(!avatar.turned_to_engine_forward);
     let skeleton = folder.load::<Skeleton>(&format!("{KEY}/skeleton"));
     let left_arm = avatar.joint_index(BoneId::LeftUpperArm).unwrap() as usize;
-    assert!(skeleton.bind_model_matrices()[left_arm].0[3].x < -0.10);
+    assert!(skeleton.bind_model_matrices()[left_arm].w_axis.x < -0.10);
 
     let happy = avatar.expression(ExpressionPreset::Happy).unwrap();
     assert_eq!(happy.morph_binds[0].morph_index, Some(0));

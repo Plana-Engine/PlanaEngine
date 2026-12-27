@@ -64,10 +64,10 @@ fn the_device_gets_the_mixed_frames_in_order_and_no_more_than_fit() {
     assert!(is_silent(&heard[..100]));
     assert_eq!(heard[100..], [mixed, last].concat());
     engine.mix(10);
-    let shown = engine.inspect().get("Output").clone();
-    assert_eq!(shown.get("PlayedFrames").as_u64(), Some(2000));
-    assert_eq!(shown.get("OverflowFrames").as_u64(), Some(500));
-    assert_eq!(shown.get("Underruns").as_u64(), Some(1));
+    let shown = engine.inspect()["Output"].clone();
+    assert_eq!(shown["PlayedFrames"].as_u64(), Some(2000));
+    assert_eq!(shown["OverflowFrames"].as_u64(), Some(500));
+    assert_eq!(shown["Underruns"].as_u64(), Some(1));
 
     engine.stop_output();
     engine.mix(TICK_FRAMES);
@@ -91,10 +91,10 @@ fn a_suspended_output_queues_nothing_and_resumes_at_the_target_latency() {
     engine.suspend_output();
     engine.resume_output(2400);
     assert_eq!(engine.buffered_output_frames(), Some(3200));
-    let shown = engine.inspect().get("Output").clone();
-    assert_eq!(shown.get("Suspended").as_bool(), Some(false));
-    assert_eq!(shown.get("RefillFrames").as_u64(), Some(2400));
-    assert_eq!(shown.get("OverflowFrames").as_u64(), Some(0));
+    let shown = engine.inspect()["Output"].clone();
+    assert_eq!(shown["Suspended"].as_bool(), Some(false));
+    assert_eq!(shown["RefillFrames"].as_u64(), Some(2400));
+    assert_eq!(shown["OverflowFrames"].as_u64(), Some(0));
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn a_device_that_fails_is_let_go() {
     *device.is_broken.borrow_mut() = true;
     engine.mix(TICK_FRAMES);
     assert_eq!(engine.buffered_output_frames(), None);
-    assert!(engine.inspect().get("Output").is_null());
+    assert!(engine.inspect()["Output"].is_null());
 }
 
 #[test]
@@ -178,8 +178,8 @@ fn run_window(drift: f64, is_paced: bool) -> PacingRun {
             second = (second.0 + 1.0, 0.0, 0.0);
         }
     }
-    let shown = engine.inspect().get("Output").clone();
-    assert_eq!(shown.get("OverflowFrames").as_u64(), Some(0));
+    let shown = engine.inspect()["Output"].clone();
+    assert_eq!(shown["OverflowFrames"].as_u64(), Some(0));
     run
 }
 

@@ -30,7 +30,7 @@ fn draw(
 fn plain_scene() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::default();
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     scene
@@ -93,7 +93,7 @@ fn sky_light_shapes_cloth_and_skin_but_not_hair_and_the_side_away_from_the_sun_i
         ..toon(PartRole::Cloth)
     };
     let mut middle = |to_sun| mean_luma(&draw_ball(always_lit, Some(to_sun)), 76..84, 56..64);
-    let (lit, dark) = (middle(-Vec3::FORWARD), middle(Vec3::FORWARD));
+    let (lit, dark) = (middle(Vec3::Z), middle(Vec3::NEG_Z));
     assert!(dark < lit * 0.7, "{dark} of {lit}");
 }
 
@@ -111,7 +111,7 @@ fn a_stocking_shows_skin_in_the_middle_of_a_leg_and_its_own_color_at_the_sides()
             ..fabric()
         };
         let material = MadeMaterial::new(&assets, fabric);
-        let scene = fabric_scene(&material, -Vec3::FORWARD);
+        let scene = fabric_scene(&material, Vec3::Z);
         draw(&mut renderer, &assets, &scene, BALL_SIZE)
     };
     let (opaque, sheer) = (draw_stocking(0.0), draw_stocking(0.5));
@@ -219,8 +219,8 @@ fn face_part(material: &MadeMaterial, bottom: f64, size: f64, distance_m: f64) -
     SceneObject {
         face: Some(FaceFrame {
             center: WorldPosition::new(0.0, 0.0, -0.4),
-            forward: -Vec3::FORWARD,
-            right: -Vec3::RIGHT,
+            forward: Vec3::Z,
+            right: Vec3::NEG_X,
             radius_m: 0.13,
             eye_look: EyeLook::default(),
         }),
@@ -255,7 +255,7 @@ fn the_layers_of_an_eye_are_shaded_under_a_lid_only_and_keep_painted_black_and_h
         scene.camera.projection = Projection::Perspective {
             fov_y_radians: 0.16,
         };
-        scene.direction_to_sun = -Vec3::FORWARD;
+        scene.direction_to_sun = Vec3::Z;
         scene.toon.shading.eyes.layers_blend = 1.0;
         scene.objects = parts;
         let picture = draw(&mut renderer, &assets, &scene, (240, 240));

@@ -78,7 +78,7 @@ fn the_exit_code_says_whether_the_requests_succeeded() {
     let ids = answers(&done.stdout);
     let ids: Vec<_> = ids
         .iter()
-        .map(|answer| (answer.get("id").as_i64(), answer.find("result").is_some()))
+        .map(|answer| (answer["id"].as_i64(), answer.get("result").is_some()))
         .collect();
     assert_eq!(ids, [(Some(1), true), (Some(2), true)]);
 
@@ -115,8 +115,8 @@ fn it_serves_mcp_until_its_input_ends() {
     let mut lines = BufReader::new(engine.stdout.take().unwrap()).lines();
     for id in [1, 2] {
         let answer = Json::parse(lines.next().unwrap().unwrap().as_bytes()).unwrap();
-        assert_eq!(answer.get("id").as_i64(), Some(id), "{answer:?}");
-        assert!(answer.find("result").is_some(), "{answer:?}");
+        assert_eq!(answer["id"].as_i64(), Some(id), "{answer:?}");
+        assert!(answer.get("result").is_some(), "{answer:?}");
     }
     drop(input);
     assert!(engine.wait().unwrap().success());
@@ -154,7 +154,7 @@ fn it_serves_a_port_until_an_agent_quits_it() {
         let mut answer = String::new();
         client.read_line(&mut answer).unwrap();
         let answer = Json::parse(answer.as_bytes()).unwrap();
-        assert!(answer.find("result").is_some(), "{answer:?}");
+        assert!(answer.get("result").is_some(), "{answer:?}");
     };
     ask("agent.auth", json_object! { "Token": token });
     ask("sim_step", json_object! { "Frames": 2 });

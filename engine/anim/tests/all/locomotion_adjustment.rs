@@ -60,7 +60,13 @@ fn a_landing_sinks_the_hips_with_the_feet_planted_and_recovers() {
 }
 
 fn angle_from_up_rad(matrix: &Mat4) -> f32 {
-    matrix.0[1].xyz().normalize().y.clamp(-1.0, 1.0).acos()
+    matrix
+        .y_axis
+        .truncate()
+        .normalize()
+        .y
+        .clamp(-1.0, 1.0)
+        .acos()
 }
 
 /// The state and the matrices after a while of the same motion.
@@ -114,7 +120,7 @@ fn the_chest_tilts_into_the_acceleration_and_stays_within_the_limit() {
     }
     let model = model_matrices(&skeleton, &pose);
     let chest = &model[CHEST as usize];
-    assert!(chest.0[1].x > 0.05);
+    assert!(chest.y_axis.x > 0.05);
     let lean_deg = angle_from_up_rad(chest).to_degrees();
     assert!((settings.max_lean_deg * 0.8..=settings.max_lean_deg + 0.1).contains(&lean_deg));
     assert!(distance(position(&model, LEFT_FOOT), Vec3::new(-0.1, 0.1, 0.0)) < 1e-4);
@@ -161,8 +167,8 @@ fn the_chest_tips_toward_the_hill_it_climbs_but_not_on_the_way_down() {
 /// The left foot ahead of the hips and the right one behind.
 fn stride_pose() -> Vec<JointTransform> {
     let mut pose = bind_pose(&leg_skeleton());
-    pose[LEFT_THIGH as usize].rotation = Quat::from_axis_angle(Vec3::RIGHT, 0.18);
-    pose[RIGHT_THIGH as usize].rotation = Quat::from_axis_angle(Vec3::RIGHT, -0.18);
+    pose[LEFT_THIGH as usize].rotation = Quat::from_axis_angle(Vec3::X, 0.18);
+    pose[RIGHT_THIGH as usize].rotation = Quat::from_axis_angle(Vec3::X, -0.18);
     pose
 }
 

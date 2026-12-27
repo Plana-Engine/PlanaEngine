@@ -99,11 +99,11 @@ fn an_undo_puts_back_the_files_that_one_reply_changed() {
     assert_eq!(
         changed,
         [
-            ("dirty.txt", FileBefore::SavedCopy),
+            ("dirty.txt", FileBefore::Saved),
             ("gone.txt", FileBefore::Committed),
             ("level.txt", FileBefore::Committed),
-            ("new.txt", FileBefore::DidNotExist),
-            ("src/added.rs", FileBefore::DidNotExist),
+            ("new.txt", FileBefore::Missing),
+            ("src/added.rs", FileBefore::Missing),
         ]
     );
 

@@ -101,7 +101,7 @@ pub fn gpu_emitter(
         source_and_pull: (emitter.origin.offset_from(anchor).as_vec3())
             .extend(emitter.vortex_pull_mps2)
             .to_array(),
-        source_axis_and_swirl: safe_normalize(emitter.axis, Vec3::FORWARD)
+        source_axis_and_swirl: safe_normalize(emitter.axis, Vec3::NEG_Z)
             .extend(emitter.vortex_swirl_mps2)
             .to_array(),
         spawn_ring_and_end_radius: [

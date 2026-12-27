@@ -99,7 +99,7 @@ fn move_by_root_motion(
                 yaw_delta_rad: step.yaw_rad,
             });
         } else {
-            let turn = Quat::from_axis_angle(Vec3::UP, step.yaw_rad);
+            let turn = Quat::from_axis_angle(Vec3::Y, step.yaw_rad);
             transform.edit(|transform| {
                 transform.rotation = (turn * transform.rotation).normalize();
                 transform.position = transform.position.translated(world_delta_m);
@@ -308,7 +308,7 @@ fn place_feet(
         let probe = |origin: WorldPosition, max_distance_m: f64| {
             let hit = physics.raycast_closest(&Raycast {
                 origin,
-                direction: -Vec3::UP,
+                direction: Vec3::NEG_Y,
                 max_distance_m,
                 filter: PhysicsQueryFilter {
                     layers: ground_layers,
@@ -320,7 +320,7 @@ fn place_feet(
                 let (end, color) = match &hit {
                     Some(hit) => (hit.position, Vec4::new(0.25, 1.0, 0.45, 1.0)),
                     None => (
-                        origin.translated(-Vec3::UP * max_distance_m as f32),
+                        origin.translated(Vec3::NEG_Y * max_distance_m as f32),
                         Vec4::new(1.0, 0.30, 0.25, 1.0),
                     ),
                 };

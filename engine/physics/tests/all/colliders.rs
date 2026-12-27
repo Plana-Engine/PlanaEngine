@@ -110,7 +110,7 @@ fn cast(stage: &Stage, origin: [f64; 3], direction: Vec3) -> Option<RaycastHit> 
 }
 
 fn drop_at(stage: &Stage, x: f64, z: f64) -> Option<RaycastHit> {
-    cast(stage, [x, 10.0, z], -Vec3::UP)
+    cast(stage, [x, 10.0, z], Vec3::NEG_Y)
 }
 
 #[test]
@@ -231,10 +231,10 @@ fn a_terrain_collides_where_it_is_sampled_after_an_edit_as_well() {
         ] {
             let expected = hills.sample(Vec2::new(x, z)).unwrap().height_m;
             let origin = [100.0 + f64::from(x), 55.0, z.into()];
-            let hit = cast(&stage, origin, -Vec3::UP).unwrap();
+            let hit = cast(&stage, origin, Vec3::NEG_Y).unwrap();
             assert_near(50.0 - hit.distance_m, expected.into(), 0.002);
         }
-        assert_eq!(cast(&stage, [140.0, 55.0, 0.0], -Vec3::UP), None);
+        assert_eq!(cast(&stage, [140.0, 55.0, 0.0], Vec3::NEG_Y), None);
         hills.heights.reverse();
     }
 }
@@ -288,7 +288,7 @@ fn a_collider_is_mirrored_with_its_model_by_a_negative_scale() {
         for (x, scale) in [0.0, 20.0, 40.0].into_iter().zip(scales) {
             let ramp = Collider {
                 local_offset_m: Vec3::new(0.2, 0.0, 0.1),
-                local_rotation: Quat::from_axis_angle(Vec3::UP, 0.5),
+                local_rotation: Quat::from_axis_angle(Vec3::Y, 0.5),
                 ..mesh_collider(shape, "engine://primitives/ramp")
             };
             let ramp = stage.spawn([x, 0.0, 0.0], ramp);

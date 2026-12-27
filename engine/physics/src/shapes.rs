@@ -16,7 +16,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::components::{BodyMotionKind, Collider, ColliderShapeKind};
-use crate::convert::{rotation, vec3_of, vector};
+use crate::convert::{rotation, vector};
 
 /// Half the size of the largest collider.
 const MAX_HALF_SIZE_M: f32 = 1.0e6;
@@ -261,7 +261,7 @@ pub(crate) fn append_triangles(
         return;
     };
     let corners: Vec<Vec3> = (corners.iter())
-        .map(|corner| vec3_of(collider.position().transform_point(*corner) - origin))
+        .map(|corner| (collider.position().transform_point(*corner) - origin).as_vec3())
         .collect();
     let triangle = |indices: &[u32; 3]| indices.map(|index| corners[index as usize]);
     triangles.extend(indices.iter().map(triangle));

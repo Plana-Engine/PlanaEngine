@@ -227,20 +227,20 @@ fn a_text_in_a_button_shows_the_style_of_the_look_unless_it_names_its_own() {
 fn of_two_nodes_at_one_place_the_later_one_in_the_file_is_on_top_also_after_a_reload() {
     let mut test = open_menu();
     let mut overlapping = json(MENU);
-    let entities = overlapping.entry("Entities");
-    let node = |entity: &Json| entity.get("Components").get("Node").clone();
-    let first = node(entities.at(0));
-    entities.at_mut(2).entry("Components").set("Node", first);
+    let entities = &mut overlapping["Entities"];
+    let node = |entity: &Json| entity["Components"]["Node"].clone();
+    let first = node(&entities[0]);
+    entities[2]["Components"].set("Node", first);
     test.load_json(&overlapping);
     test.update();
     let click = tap(at(200.0, 150.0));
     let clicked = test.input(click.clone());
     assert_eq!(clicked.actions, [asked("menu.quit")]);
 
-    let entities = overlapping.entry("Entities");
-    let (resume, quit) = (entities.at(0).clone(), entities.at(2).clone());
-    *entities.at_mut(0) = quit;
-    *entities.at_mut(2) = resume;
+    let entities = &mut overlapping["Entities"];
+    let (resume, quit) = (entities[0].clone(), entities[2].clone());
+    entities[0] = quit;
+    entities[2] = resume;
     let path = "game://ui/test.ui.json";
     test.ui.reload_screen(path, &overlapping, None).unwrap();
     test.update();

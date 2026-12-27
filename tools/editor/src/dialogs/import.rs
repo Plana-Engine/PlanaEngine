@@ -146,8 +146,8 @@ fn replaces_file(cx: &EditorContext, source: &Path, target: &str) -> bool {
 }
 
 fn say_imported(cx: &mut EditorContext, imported: &Json) {
-    let asset = ("path", imported.get("Asset").clone());
-    let prefab = imported.get("Prefab").clone();
+    let asset = ("path", imported["Asset"].clone());
+    let prefab = imported["Prefab"].clone();
     if prefab.is_null() {
         cx.say_with("editor.status.imported", [asset]);
     } else {

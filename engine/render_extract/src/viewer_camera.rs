@@ -82,9 +82,9 @@ impl FlightInput {
             let turn_rad = self.look_pixels * controls.look_turn_per_pixel_rad;
             pose.rotation = turned_view(pose.rotation, turn_rad);
         }
-        let direction = pose.rotation * Vec3::RIGHT * self.steer.x
-            + pose.rotation * Vec3::FORWARD * self.steer.y
-            + Vec3::UP * self.climb;
+        let direction = pose.rotation * Vec3::X * self.steer.x
+            + pose.rotation * Vec3::NEG_Z * self.steer.y
+            + Vec3::Y * self.climb;
         if direction.dot(direction) > 1.0e-6 {
             let sprint = if self.fast {
                 controls.sprint_multiplier
@@ -99,7 +99,7 @@ impl FlightInput {
 
 /// Turned right by `turn_rad.x` and down by `turn_rad.y`, upright and never past the zenith.
 fn turned_view(view: Quat, turn_rad: Vec2) -> Quat {
-    let (forward, right) = (view * Vec3::FORWARD, view * Vec3::RIGHT);
+    let (forward, right) = (view * Vec3::NEG_Z, view * Vec3::X);
     let looks_straight_up_or_down = Vec2::new(forward.x, forward.z).length() <= 1.0e-3;
     let yaw_rad = if looks_straight_up_or_down {
         (-right.z).atan2(right.x)
@@ -108,8 +108,8 @@ fn turned_view(view: Quat, turn_rad: Vec2) -> Quat {
     };
     let pitch_rad = forward.y.clamp(-1.0, 1.0).asin() - turn_rad.y;
     let pitch_rad = pitch_rad.clamp(-MAX_PITCH_RAD, MAX_PITCH_RAD);
-    let yaw = Quat::from_axis_angle(Vec3::UP, yaw_rad - turn_rad.x);
-    (yaw * Quat::from_axis_angle(Vec3::RIGHT, pitch_rad)).normalize()
+    let yaw = Quat::from_axis_angle(Vec3::Y, yaw_rad - turn_rad.x);
+    (yaw * Quat::from_axis_angle(Vec3::X, pitch_rad)).normalize()
 }
 
 /// How much of the world a perspective view shows from top to bottom at that distance.
@@ -200,7 +200,7 @@ impl ViewerCamera {
         } else {
             let half_height_rad = 0.5 * Radians::from(self.lens.fov_y_deg).0;
             let half_width_rad = (half_height_rad.tan() * aspect_ratio).atan();
-            if (rotation * Vec3::FORWARD).y > 0.0 && pose.position.y > center.y {
+            if (rotation * Vec3::NEG_Z).y > 0.0 && pose.position.y > center.y {
                 // Backing off along a view that looks up would go through the floor the thing stands on.
                 let yaw_deg = pitch_yaw_roll_deg_of(rotation).y;
                 let from_above = Vec3::new(FOCUS_FROM_ABOVE_PITCH_DEG, yaw_deg, 0.0);
@@ -212,7 +212,7 @@ impl ViewerCamera {
             let seen_m = 2.0 * (distance_m + radius_m);
             self.lens.far_plane_m = Projection::default().far_plane_m.max(seen_m);
         }
-        let position = center.translated(rotation * -Vec3::FORWARD * distance_m);
+        let position = center.translated(rotation * Vec3::Z * distance_m);
         self.cut_to(position, rotation);
     }
 
@@ -225,9 +225,9 @@ impl ViewerCamera {
             self.lens.kind = ProjectionKind::Orthographic;
         }
         let up = if direction.y.abs() > 0.5 {
-            Vec3::FORWARD
+            Vec3::NEG_Z
         } else {
-            Vec3::UP
+            Vec3::Y
         };
         let position = pivot.translated(-direction * AXIS_VIEW_DISTANCE_M);
         let mut pose = Transform {
@@ -246,7 +246,7 @@ impl ViewerCamera {
         let distance_m = self.lens.orthographic_height_m / view_height_m(&self.lens, 1.0);
         self.lens.kind = ProjectionKind::Perspective;
         let pose = self.pose.clone().unwrap_or_default();
-        let closer = pose.rotation * Vec3::FORWARD * (AXIS_VIEW_DISTANCE_M - distance_m);
+        let closer = pose.rotation * Vec3::NEG_Z * (AXIS_VIEW_DISTANCE_M - distance_m);
         self.cut_to(pose.position.translated(closer), pose.rotation);
     }
 
@@ -257,7 +257,7 @@ impl ViewerCamera {
                 self.lens.orthographic_height_m * AXIS_ZOOM_PER_WHEEL_STEP.powf(-wheel_steps);
             self.lens.orthographic_height_m = zoomed_m.clamp(smallest_m, largest_m);
         } else if let Some(pose) = &mut self.pose {
-            let forward = pose.rotation * Vec3::FORWARD;
+            let forward = pose.rotation * Vec3::NEG_Z;
             pose.position = (pose.position).translated(forward * (wheel_steps * ZOOM_STEP_M));
         }
     }
@@ -281,11 +281,11 @@ impl ViewerCamera {
             return;
         };
         let up = if along_axis {
-            pose.rotation * Vec3::UP
+            pose.rotation * Vec3::Y
         } else {
-            Vec3::UP
+            Vec3::Y
         };
-        let moved = pose.rotation * Vec3::RIGHT * mouse_pixels.x - up * mouse_pixels.y;
+        let moved = pose.rotation * Vec3::X * mouse_pixels.x - up * mouse_pixels.y;
         pose.position = pose.position.translated(moved * meters_per_pixel);
     }
 

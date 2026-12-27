@@ -94,20 +94,20 @@ fn extract_from(runtime: &mut Runtime, world: &mut World) -> Outcome<RenderScene
 }
 
 fn vector(value: &Json) -> Option<[f64; 3]> {
-    let number = |index| value.at(index).as_f64().expect("a number of a view");
+    let number = |index: usize| value[index].as_f64().expect("a number of a view");
     value.is_array().then(|| std::array::from_fn(number))
 }
 
 /// Looks at the level from another place than its own camera does.
 fn place_camera(scene: &mut RenderScene, level: &Json, (width, height): (u32, u32)) {
     scene.camera.aspect_ratio = width as f32 / height as f32;
-    if let (Some(from), Some(to)) = (vector(level.get("from")), vector(level.get("to"))) {
+    if let (Some(from), Some(to)) = (vector(&level["from"]), vector(&level["to"])) {
         let [x, y, z] = std::array::from_fn(|axis| (to[axis] - from[axis]) as f32);
         scene.camera.world_origin = WorldPosition::new(from[0], from[1], from[2]);
         scene.camera.forward = Vec3::new(x, y, z).normalize();
-        scene.camera.up = Vec3::UP;
+        scene.camera.up = Vec3::Y;
     }
-    if let Some(degrees) = level.get("fov_y_deg").as_f32() {
+    if let Some(degrees) = level["fov_y_deg"].as_f32() {
         let fov_y_radians = degrees.to_radians();
         scene.camera.projection = Projection::Perspective { fov_y_radians };
     }
@@ -116,7 +116,7 @@ fn place_camera(scene: &mut RenderScene, level: &Json, (width, height): (u32, u3
 /// Leaves out effects, to find out which one makes a difference.
 fn turn_off_effects(scene: &mut RenderScene, level: &Json) {
     let post = &mut scene.post_process;
-    for effect in level.get("without").elements() {
+    for effect in level["without"].elements() {
         match effect.as_str().unwrap_or_default() {
             "reflections" => post.screen_reflections.quality = ScreenReflectionQuality::Off,
             "gi" => post.gi.enabled = false,
@@ -167,7 +167,7 @@ fn main() -> Outcome<()> {
         let started = Instant::now();
         let mut runtime = open_level(root, level)?;
         renderer.finish_passes(runtime.assets().files().as_ref())?;
-        let size = |key: &str| level.get(key).as_u32().expect("the size of a picture");
+        let size = |key: &str| level[key].as_u32().expect("the size of a picture");
         let size = (size("width"), size("height"));
         let draw = |renderer: &mut Renderer, runtime: &mut Runtime, count| -> Outcome<()> {
             let mut scene = extract(runtime)?;
@@ -187,13 +187,13 @@ fn main() -> Outcome<()> {
         }
         renderer.forget_last_frame();
         // Each tick is drawn, as particles and accumulated light go on from frame to frame.
-        for _ in 0..level.get("ticks").as_u32().unwrap_or(0) {
+        for _ in 0..level["ticks"].as_u32().unwrap_or(0) {
             draw(&mut renderer, &mut runtime, 1)?;
             runtime.step_frame()?;
         }
         // The first one has things that moved since the frame before.
         extract(&mut runtime)?;
-        let frames = level.get("frames").as_u32().expect("a number of frames");
+        let frames = level["frames"].as_u32().expect("a number of frames");
         draw(&mut renderer, &mut runtime, frames)?;
         save(&out.join(format!("{name}.png")), &renderer.read_picture()?)?;
         println!("{name}: {:.1} s", started.elapsed().as_secs_f32());

@@ -110,10 +110,10 @@ pub struct FootPlacementRuntime {
     /// ground under the right foot in character model space
     pub right_foot_ground_model_m: Vec3,
     /// raycast left foot ground normal in model space
-    #[field(default = Vec3::UP)]
+    #[field(default = Vec3::Y)]
     pub left_foot_model_normal: Vec3,
     /// raycast right foot ground normal in model space
-    #[field(default = Vec3::UP)]
+    #[field(default = Vec3::Y)]
     pub right_foot_model_normal: Vec3,
 }
 

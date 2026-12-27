@@ -201,7 +201,7 @@ fn shake(tick: u16) -> f32 {
     0.7 * (f32::from(tick) * 4.0 * PI / 60.0).sin()
 }
 fn shaken_head(yaw_rad: f32) -> Quat {
-    Quat::from_axis_angle(Vec3::UP, yaw_rad) * Quat::from_axis_angle(Vec3::RIGHT, 0.4 * yaw_rad)
+    Quat::from_axis_angle(Vec3::Y, yaw_rad) * Quat::from_axis_angle(Vec3::X, 0.4 * yaw_rad)
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn wind_pushes_hanging_hair_downwind() {
     let in_wind = |ticks: u32, edit: fn(&mut SpringBoneStep)| {
         let mut swinging = Swinging::new(&springs);
         swinging.tuning.wind = SpringBoneWind {
-            direction: Vec3::RIGHT,
+            direction: Vec3::X,
             strength: 1.0,
             gust_strength: 0.5,
             ..SpringBoneWind::default()
@@ -267,7 +267,7 @@ fn wind_pushes_hanging_hair_downwind() {
         |swinging: &Swinging| swinging.position(HAIR_D).x - swinging.rest_position(HAIR_D).x;
     assert!(pushed_m(&in_wind(240, |_| ())) > 0.03);
     let turned = in_wind(240, |step| {
-        step.entity_rotation = Quat::from_axis_angle(Vec3::UP, PI);
+        step.entity_rotation = Quat::from_axis_angle(Vec3::Y, PI);
     });
     assert!(pushed_m(&turned) < -0.03);
     let sheltered = in_wind(60, |step| step.wind_scale = 0.0);
@@ -279,10 +279,10 @@ fn a_headwind_blows_hair_to_the_back_whichever_way_the_character_faces() {
     let springs = only(vec![hair(&swing(0.3, 0.0, 0.4))]);
     let mut swinging = Swinging::new(&springs);
     swinging.step.headwind_strength = 1.0;
-    swinging.step.entity_rotation = Quat::from_axis_angle(Vec3::UP, PI / 2.0);
+    swinging.step.entity_rotation = Quat::from_axis_angle(Vec3::Y, PI / 2.0);
     swinging.run(240);
     let moved = swinging.position(HAIR_D) - swinging.rest_position(HAIR_D);
-    assert!(moved.dot(Vec3::FORWARD) < -0.03);
+    assert!(moved.dot(Vec3::NEG_Z) < -0.03);
     assert_near(moved.x, 0.0, 1e-4);
 }
 
@@ -703,7 +703,7 @@ fn a_rigid_strand_collides_along_its_length_and_carries_its_colliders() {
 #[test]
 fn rigid_joints_swing_with_the_joint_above_them() {
     let mut sideways = hair(&Swing {
-        gravity_direction: Vec3::RIGHT,
+        gravity_direction: Vec3::X,
         ..swing(0.05, 2.0, 0.4)
     });
     sideways.joints[1].swing.turns_with_parent = true;
@@ -747,7 +747,7 @@ fn a_fast_move_of_the_entity_is_carried_beyond_the_inertia_clamp() {
         swinging.tuning.substeps = 1;
         swinging.tuning.inertia_clamp_speed_mps = clamp_m / TICK_SEC;
         swinging.tick();
-        swinging.move_by(Vec3::RIGHT * move_m);
+        swinging.move_by(Vec3::X * move_m);
         swinging.tick();
         assert_eq!(swinging.sim.reset_count, 0);
         swinging.rest_position(HAIR_B).x - swinging.position(HAIR_B).x
@@ -760,7 +760,7 @@ fn a_fast_move_of_the_entity_is_carried_beyond_the_inertia_clamp() {
     turning.tuning.substeps = 1;
     turning.tuning.inertia_clamp_turn_rate_deg_per_sec = 5.0 / TICK_SEC;
     turning.tick();
-    turning.step.entity_rotation = Quat::from_axis_angle(Vec3::UP, 120_f32.to_radians());
+    turning.step.entity_rotation = Quat::from_axis_angle(Vec3::Y, 120_f32.to_radians());
     turning.tick();
     assert!((0.002..0.02).contains(&turning.deviation(HAIR_B)));
 }
@@ -841,5 +841,5 @@ fn the_tuning_is_patched_by_the_names_of_its_fields() {
     let tuning = world.resource::<SpringBoneTuning>().unwrap();
     assert_eq!(tuning.substeps, 4);
     assert_eq!(tuning.wind.strength, 0.8);
-    assert_eq!(tuning.wind.direction, Vec3::FORWARD);
+    assert_eq!(tuning.wind.direction, Vec3::NEG_Z);
 }

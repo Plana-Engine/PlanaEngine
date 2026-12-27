@@ -36,12 +36,10 @@ fn write_cooked_assets(folder: &ContentFolder, content: &str, assets: &[(&str, &
         let cooked_path = format!("cooked/asset{index}.passet");
         folder.write(&format!("{content}/{cooked_path}"), cooked_text);
         let entry = json_object! {"CookedPath": cooked_path, "Kind": "Mesh"};
-        manifest.entry("Assets").set(key, entry);
+        manifest["Assets"].set(key, entry);
         if let Some(model) = key.strip_suffix("/mesh_0") {
             let nodes = vec![json_object! {"Mesh": *key}];
-            manifest
-                .entry("Models")
-                .set(model, json_object! {"Nodes": nodes});
+            manifest["Models"].set(model, json_object! {"Nodes": nodes});
         }
     }
     let manifest_path = format!("{content}/cooked/asset_manifest.json");
@@ -245,7 +243,7 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
     let pak = fs::read(folder.path("package/Data/demo.pak")).unwrap();
     let manifest = &pak[entry.offset_bytes as usize..][..entry.size_bytes as usize];
     let manifest = Json::parse(manifest).unwrap();
-    assert!(manifest.get("Assets").members().keys().eq([BUTTON_ICON]));
+    assert!(manifest["Assets"].members().keys().eq([BUTTON_ICON]));
 
     // A placed model, its materials, textures and skeleton, but none of its clips.
     folder.write(LEVEL, r#"{"Model": "engine://models/hero"}"#);

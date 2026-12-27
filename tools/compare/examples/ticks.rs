@@ -128,10 +128,10 @@ fn reflected<T: Reflect>(state: &State, name: &str) -> Option<T> {
 }
 
 fn read_fixed_time(values: &Json) -> FixedTime {
-    let number = |name| values.get(name).as_f64().unwrap_or_default();
-    let flag = |name| values.get(name).as_bool().unwrap_or_default();
+    let number = |name: &str| values[name].as_f64().unwrap_or_default();
+    let flag = |name: &str| values[name].as_bool().unwrap_or_default();
     FixedTime {
-        tick: values.get("Tick").as_u64().unwrap_or_default(),
+        tick: values["Tick"].as_u64().unwrap_or_default(),
         step_sec: number("StepSec"),
         delta_sec: number("DeltaSec") as f32,
         speed: number("Speed"),
@@ -163,7 +163,7 @@ fn fill_slot(world: &mut World, generation: u64, uuid: Uuid, name: &str) -> Enti
 fn load_entities(world: &mut World, state: &State) {
     let mut slots: BTreeMap<u64, (u64, Option<&str>)> = BTreeMap::new();
     for (uuid, slot) in of_kind(state, "entity/") {
-        let number = |name| slot.get(name).as_u64().unwrap_or_default();
+        let number = |name: &str| slot[name].as_u64().unwrap_or_default();
         slots.insert(number("Index"), (number("Generation"), Some(uuid)));
     }
     for (index, generation) in state["free_slots"].members() {
@@ -264,8 +264,8 @@ fn load_engine_resources(world: &mut World, state: &State) {
     }
     if let Some(clock) = state.get("engine/AudioClock") {
         world.set_resource(AudioClock {
-            frames: clock.get("Frames").as_u64().unwrap_or_default(),
-            carried_fraction: clock.get("CarriedFraction").as_f64().unwrap_or_default(),
+            frames: clock["Frames"].as_u64().unwrap_or_default(),
+            carried_fraction: clock["CarriedFraction"].as_f64().unwrap_or_default(),
             ..AudioClock::default()
         });
     }
@@ -332,7 +332,7 @@ fn read_state(world: &World) -> State {
             state.insert(format!("component/Name/{uuid}"), name);
         }
         let whole = world.entity_to_json(entity, FieldFilter::All);
-        for (name, values) in whole.get("Components").members() {
+        for (name, values) in whole["Components"].members() {
             state.insert(format!("component/{name}/{uuid}"), values.clone());
         }
     }
@@ -346,7 +346,7 @@ fn read_state(world: &World) -> State {
     for request in world.waiting_requests_to_json().elements() {
         let path = format!("request/{}", request.str_or("Request", ""));
         let entries = state.entry(path).or_insert_with(Json::array);
-        entries.push(request.get("Fields").clone());
+        entries.push(request["Fields"].clone());
     }
     for info in world.message_types() {
         let entries = world.messages_to_json(info.name).unwrap_or(Json::Null);
@@ -431,7 +431,7 @@ fn compare(path: &str, field: &str, cpp: &Json, rust: &Json, out: &mut Vec<Strin
             let names: BTreeSet<_> = cpp.members().keys().chain(rust.members().keys()).collect();
             for name in names {
                 let inner = format!("{path}.{name}");
-                compare(&inner, name, cpp.get(name), rust.get(name), out);
+                compare(&inner, name, &cpp[name], &rust[name], out);
             }
             false
         }
@@ -504,7 +504,7 @@ fn run_physics_system(world: &mut World, systems: &mut Scheduler, name: &str) {
 }
 
 fn cpp_mesh_version(state: &State) -> Option<u64> {
-    state.get("engine/Navigation")?.get("MeshVersion").as_u64()
+    state.get("engine/Navigation")?["MeshVersion"].as_u64()
 }
 
 fn version_of_mesh(world: &World) -> u64 {
@@ -517,7 +517,7 @@ fn version_of_mesh(world: &World) -> u64 {
 fn mark_planned_paths(world: &mut World, state: &State, version: u64) {
     let cpp_version = cpp_mesh_version(state);
     for (uuid, runtime) in of_kind(state, "component/NavigationAgentRuntime/") {
-        let planned = runtime.get("PlannedMeshVersion").as_u64();
+        let planned = runtime["PlannedMeshVersion"].as_u64();
         let is_current = planned.is_some() && planned == cpp_version;
         let mut values = Json::object();
         values.set(
@@ -544,7 +544,7 @@ fn uses_navigation(system: &str) -> bool {
 
 /// The waits between sounds come from random numbers that are not recorded; only their countdown can be compared.
 fn is_new_random_wait(path: &str, before: &State, after: &State) -> bool {
-    let wait_sec = |state: &State| state.get(path)?.get("WaitSec").as_f64();
+    let wait_sec = |state: &State| state.get(path)?["WaitSec"].as_f64();
     path.starts_with("component/AmbientSoundRuntime/") && wait_sec(after) > wait_sec(before)
 }
 
@@ -569,7 +569,7 @@ impl Comparison {
     fn load_navigation(&self, world: &mut World, systems: &mut Scheduler, state: &State) -> u64 {
         match &self.navigation {
             Some(navigation) => world.set_resource(navigation.clone()),
-            None if state["engine/Navigation"].get("IsBuilt").as_bool() == Some(false) => {}
+            None if state["engine/Navigation"]["IsBuilt"].as_bool() == Some(false) => {}
             None => {
                 run_physics_system(world, systems, "ai.build_navmesh");
                 // The system took the waiting requests, which belong to the run that is compared.
@@ -694,8 +694,8 @@ impl Comparison {
         let mut state = State::new();
         for line in lines {
             let line = Json::parse(line.as_bytes()).expect("JSON");
-            if let Some(whole) = line.find("State") {
-                let next = line.get("Tick").as_u64().unwrap_or_default();
+            if let Some(whole) = line.get("State") {
+                let next = line["Tick"].as_u64().unwrap_or_default();
                 if next != tick + 1 {
                     self.navigation = None;
                 }
@@ -703,7 +703,7 @@ impl Comparison {
                 state = whole.members().clone();
                 continue;
             }
-            let system = line.find("System").and_then(Json::as_str);
+            let system = line.get("System").and_then(Json::as_str);
             let system = system.map(|name| {
                 let renamed = RENAMED.iter().find(|(cpp, _)| *cpp == name);
                 let name = renamed.map_or(name, |(_, rust)| rust);
@@ -711,11 +711,11 @@ impl Comparison {
             });
             if let Some((name, _)) = system.filter(|(name, _)| !self.ported.contains(*name)) {
                 self.outcome(&format!("{name} (not ported)")).runs += 1;
-                apply_changes(&mut state, line.get("Changes"));
+                apply_changes(&mut state, &line["Changes"]);
                 continue;
             }
             let mut after = state.clone();
-            apply_changes(&mut after, line.get("Changes"));
+            apply_changes(&mut after, &line["Changes"]);
             self.run(tick, system, &state, &after);
             state = after;
         }

@@ -12,7 +12,7 @@ const SIZE: (u32, u32) = (320, 180);
 fn scene_with(mesh: BuiltinMesh, distance_m: f64) -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::default();
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     let placement = Placement {

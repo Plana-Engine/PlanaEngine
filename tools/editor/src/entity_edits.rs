@@ -19,8 +19,8 @@ use crate::shortcuts::ShortcutCommand;
 #[derive(Default)]
 struct SelectedEdits {
     done_count: usize,
-    refused_count: usize,
-    first_reason: String,
+    /// Why each of the others was refused.
+    refused: Vec<String>,
 }
 
 /// The fields of living entities that name one of these.
@@ -28,7 +28,7 @@ fn count_links_to(world: &World, targets: &[Uuid]) -> usize {
     let mut count = 0;
     for entity in world.entities().all() {
         let mut fields = world.entity_to_json(entity, FieldFilter::All);
-        visit_links(world, fields.entry("Components"), |_, _, link| {
+        visit_links(world, &mut fields["Components"], |_, _, link| {
             let target = link.as_str().and_then(parse_link);
             count += usize::from(target.is_some_and(|target| targets.contains(&target)));
         });
@@ -97,24 +97,19 @@ impl EditorContext<'_> {
             for params in &edits {
                 match cx.invoke(command, params) {
                     Ok(_) => result.done_count += 1,
-                    Err(error) => {
-                        result.refused_count += 1;
-                        if result.refused_count == 1 {
-                            result.first_reason = error.message;
-                        }
-                    }
+                    Err(error) => result.refused.push(error.message),
                 }
             }
             result
         })
     }
-    fn add_refused(&mut self, edits: SelectedEdits) {
-        if edits.refused_count > 0 {
+    fn add_refused(&mut self, edits: &SelectedEdits) {
+        if let Some(reason) = edits.refused.first() {
             let note = self.text_with(
                 "editor.status.refused",
                 [
-                    ("count", edits.refused_count.into()),
-                    ("reason", edits.first_reason.into()),
+                    ("count", edits.refused.len().into()),
+                    ("reason", reason.as_str().into()),
                 ],
             );
             self.add_status(&format!("; {note}"));
@@ -126,10 +121,10 @@ impl EditorContext<'_> {
         let Ok(made) = self.invoke(command, params) else {
             return;
         };
-        let roots = read_uuids(made.get("RootUuids"));
+        let roots = read_uuids(&made["RootUuids"]);
         self.select_uuids(&roots);
         if roots.len() == 1 {
-            self.say_with(one, [("name", made.get("Name").clone())]);
+            self.say_with(one, [("name", made["Name"].clone())]);
         } else {
             self.say_with(several, [("count", roots.len().into())]);
         }
@@ -192,7 +187,7 @@ impl EditorContext<'_> {
     pub(crate) fn paste_copied(&mut self) {
         let text = self.runtime_mut().platform().clipboard_text();
         let copied = Json::parse(text.as_bytes()).unwrap_or_default();
-        if copied.get("Entities").elements().is_empty() {
+        if copied["Entities"].elements().is_empty() {
             self.say("editor.status.nothing_to_paste");
             return;
         }
@@ -225,7 +220,7 @@ impl EditorContext<'_> {
         }
         self.selection.forget_dead(&self.commands.runtime().world);
         let keys = self.describe_key(ShortcutCommand::Undo).into();
-        if removed.done_count == 1 && removed.refused_count == 0 {
+        if removed.done_count == 1 && removed.refused.is_empty() {
             let values = [("name", name.into()), ("keys", keys)];
             self.say_with("editor.status.deleted", values);
         } else {
@@ -237,7 +232,7 @@ impl EditorContext<'_> {
             let note = self.text_with("editor.status.links_broken", [("count", broken.into())]);
             self.add_status(&format!("; {note}"));
         }
-        self.add_refused(removed);
+        self.add_refused(&removed);
     }
 
     /// Hangs the dragged entity, and the others with it when it is selected, under this one, or under none.
@@ -263,16 +258,16 @@ impl EditorContext<'_> {
             match parent {
                 Some(parent) => {
                     let link = json_object! { "Parent": parent.to_string() };
-                    params.entry("Components").set(ChildOf::NAME, link);
+                    params["Components"].set(ChildOf::NAME, link);
                 }
                 None => params.set("RemoveComponents", vec![Json::from(ChildOf::NAME)]),
             }
             Some(params)
         });
-        if attached.done_count > 0 && attached.refused_count > 0 {
+        if attached.done_count > 0 && !attached.refused.is_empty() {
             let count = [("count", attached.done_count.into())];
             self.show_error(self.text_with("editor.status.attached", count));
-            self.add_refused(attached);
+            self.add_refused(&attached);
         }
     }
 
@@ -310,18 +305,18 @@ impl EditorContext<'_> {
             return;
         };
         let mut told = Vec::new();
-        let problems = done.get("Problems").elements();
-        if problems.is_empty() || !done.get("Changes").elements().is_empty() {
+        let problems = done["Problems"].elements();
+        if problems.is_empty() || !done["Changes"].elements().is_empty() {
             told.push(self.describe_taken_back(&done));
         }
         told.extend(problems.iter().filter_map(Json::as_str).map(str::to_owned));
         self.show_status(format!("{}: {}", self.text(label), told.join("; ")));
-        if done.get("By").as_str() == Some("agent") {
+        if done["By"].as_str() == Some("agent") {
             let summary = done.str_or("Summary", "");
             let told = format!("{command}: the person ran it on your edit: {summary}");
             self.later(move |_, panels| panels.ai_chat.tell_agent(&told));
         }
-        let revived = read_uuids(done.get("RevivedUuids"));
+        let revived = read_uuids(&done["RevivedUuids"]);
         if !revived.is_empty() {
             let mut back = Selection::default();
             let entities = self.world().entities();
@@ -337,10 +332,10 @@ impl EditorContext<'_> {
     }
 
     fn describe_taken_back(&self, answer: &Json) -> String {
-        let changes = answer.get("Changes").elements();
-        let list_different = |key| {
+        let changes = answer["Changes"].elements();
+        let list_different = |key: &str| {
             let mut texts: Vec<&str> = Vec::new();
-            for text in changes.iter().filter_map(|change| change.get(key).as_str()) {
+            for text in changes.iter().filter_map(|change| change[key].as_str()) {
                 if !texts.contains(&text) {
                     texts.push(text);
                 }
@@ -349,11 +344,7 @@ impl EditorContext<'_> {
         };
         let targets = list_different("Target");
         let Some(first) = targets.first() else {
-            return answer
-                .get("Summary")
-                .as_str()
-                .unwrap_or_default()
-                .to_owned();
+            return answer["Summary"].as_str().unwrap_or_default().to_owned();
         };
         let mut what = if targets.len() == 1 {
             (*first).to_owned()
@@ -369,7 +360,7 @@ impl EditorContext<'_> {
         if let [only] = *list_different("What") {
             what = format!("{what}, {only}");
         }
-        if answer.get("By").as_str() == Some("agent") {
+        if answer["By"].as_str() == Some("agent") {
             what = self.text_with("editor.status.taken_back_by_ai", [("what", what.into())]);
         }
         what

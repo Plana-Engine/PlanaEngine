@@ -387,7 +387,7 @@ impl EditorCommands {
         match &ended {
             Ok(report) => {
                 let file = report.str_or("VideoPath", report.str_or("SheetPath", ""));
-                let frames = report.get("Frames").as_u64().unwrap_or_default();
+                let frames = report["Frames"].as_u64().unwrap_or_default();
                 info!("Recorded {frames} frames to '{file}'");
             }
             Err(error) => warn!("Recording failed: {}", error.message),

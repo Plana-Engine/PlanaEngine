@@ -177,7 +177,7 @@ impl<'a> PoseEdit<'a> {
         &self.model_matrices[joint as usize]
     }
     pub fn model_position(&self, joint: u32) -> Vec3 {
-        self.model_matrices[joint as usize].0[3].xyz()
+        self.model_matrices[joint as usize].w_axis.truncate()
     }
     pub fn model_rotation(&self, joint: u32) -> Quat {
         extract_rotation(&self.model_matrices[joint as usize])

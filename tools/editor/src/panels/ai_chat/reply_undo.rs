@@ -35,17 +35,17 @@ enum Phase {
         code: Option<CodeCheckpoint>,
     },
     Ending {
-        group: u64,
+        /// `None` for a reply that began in an earlier run.
+        group: Option<u64>,
         work: GitWork,
     },
 }
 
 /// One reply that changed something.
 struct Reply {
-    /// Its world edits are the undo steps of this group.
-    group: u64,
-    /// Its world edits were taken back from under later edits, so its steps are still listed.
-    is_world_reverted: bool,
+    /// Its world edits are the undo steps of this group. `None` for a reply of an earlier run, and once they were taken
+    /// back from under later edits, which leaves the steps listed.
+    world_edits: Option<u64>,
     code: Option<CodeCheckpoint>,
 }
 
@@ -101,13 +101,18 @@ fn delete_copies(checkpoint: &CodeCheckpoint) {
 impl Reply {
     /// False once its steps were undone with Ctrl+Z.
     fn has_world_edits(&self, commands: &EditorCommands) -> bool {
-        !self.is_world_reverted && commands.undo_stack().has_step_of(self.group)
+        let undo_stack = commands.undo_stack();
+        self.world_edits
+            .is_some_and(|group| undo_stack.has_step_of(group))
     }
     fn has_changes(&self, commands: &EditorCommands) -> bool {
         self.has_world_edits(commands) || self.code.is_some()
     }
     fn is_under_newer_edit(&self, commands: &EditorCommands) -> bool {
-        self.has_world_edits(commands) && commands.undo_stack().has_later_edit_over(self.group)
+        let undo_stack = commands.undo_stack();
+        self.world_edits.is_some_and(|group| {
+            undo_stack.has_step_of(group) && undo_stack.has_later_edit_over(group)
+        })
     }
 
     /// Keeps what was edited after the reply.
@@ -117,12 +122,15 @@ impl Reply {
         done: &mut Vec<String>,
         problems: &mut Vec<String>,
     ) {
+        let Some(group) = self.world_edits else {
+            return;
+        };
         let mut run = |commands: &mut EditorCommands, command, params: &Json| {
             let answer = commands.invoke(command, params, &EditSource::Person);
             match &answer {
                 Ok(answer) => {
                     done.push(answer.str_or("Summary", "").to_owned());
-                    let told = answer.get("Problems").elements().iter();
+                    let told = answer["Problems"].elements().iter();
                     problems.extend(told.filter_map(Json::as_str).map(str::to_owned));
                 }
                 Err(error) => problems.push(error.message.clone()),
@@ -132,7 +140,7 @@ impl Reply {
         let count = |commands: &EditorCommands| commands.undo_stack().steps().len();
         let is_own = |commands: &EditorCommands, place: usize| {
             let step = commands.undo_stack().steps().get(place);
-            step.is_some_and(|step| step.group() == self.group)
+            step.is_some_and(|step| step.group() == group)
         };
         let mut place = count(commands);
         while place > 0 && is_own(commands, place - 1) {
@@ -151,7 +159,7 @@ impl Reply {
             if !run(commands, "edit_revert", &json_object! { "Step": place }) {
                 return;
             }
-            self.is_world_reverted = true;
+            self.world_edits = None;
             // The revert is a step of its own, which drops the oldest one once the history is full.
             if count(commands) == listed {
                 place = place.saturating_sub(1);
@@ -188,13 +196,12 @@ impl ReplyUndo {
             self.last_checkpoint = self.last_checkpoint.max(number);
             if checkpoint.is_finished() {
                 self.replies.push(Reply {
-                    group: 0,
-                    is_world_reverted: false,
+                    world_edits: None,
                     code: Some(checkpoint),
                 });
             } else {
                 self.phase = Phase::Ending {
-                    group: 0,
+                    group: None,
                     work: finish(checkpoint),
                 };
             }
@@ -306,10 +313,12 @@ impl ReplyUndo {
                 group,
                 code: Some(code),
             } => {
-                let work = finish(code);
-                self.phase = Phase::Ending { group, work };
+                self.phase = Phase::Ending {
+                    group: Some(group),
+                    work: finish(code),
+                };
             }
-            Phase::Open { group, code: None } => self.add_reply(commands, group, None),
+            Phase::Open { group, code: None } => self.add_reply(commands, Some(group), None),
             other => self.phase = other,
         }
     }
@@ -321,12 +330,16 @@ impl ReplyUndo {
         matches!(self.phase, Phase::Preparing(_) | Phase::Ending { .. })
     }
 
-    fn add_reply(&mut self, commands: &EditorCommands, group: u64, code: Option<CodeCheckpoint>) {
+    fn add_reply(
+        &mut self,
+        commands: &EditorCommands,
+        world_edits: Option<u64>,
+        code: Option<CodeCheckpoint>,
+    ) {
         let unchanged = code.as_ref().filter(|code| !code.has_changes());
         unchanged.inspect(|code| delete_copies(code));
         let reply = Reply {
-            group,
-            is_world_reverted: false,
+            world_edits,
             code: code.filter(CodeCheckpoint::has_changes),
         };
         self.has_last_changed_nothing = !reply.has_changes(commands);
@@ -378,7 +391,7 @@ impl ReplyUndo {
         let files = code.changed().iter();
         files
             .map(|file| match file.before {
-                FileBefore::DidNotExist => cx.text_with(
+                FileBefore::Missing => cx.text_with(
                     "editor.dialog.undo_reply_deletes",
                     [("path", file.path.as_str().into())],
                 ),
@@ -398,7 +411,7 @@ impl ReplyUndo {
         let (mut entities, mut tunings, mut effects) = (0, 0, 0);
         let mut has_materials = false;
         for step in cx.commands.undo_stack().steps() {
-            if step.group() == next.group {
+            if Some(step.group()) == next.world_edits {
                 let step = step.summarize(cx.runtime());
                 entities += step.entities;
                 tunings += step.tunings;

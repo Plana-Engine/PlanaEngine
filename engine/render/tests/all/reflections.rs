@@ -45,7 +45,7 @@ impl Default for MirrorFloor {
             anti_aliasing: AntiAliasingMode::Taa,
             rough_left_of_m: -20.0,
             left_roughness: 1.0,
-            camera_forward: Vec3::FORWARD,
+            camera_forward: Vec3::NEG_Z,
             pane_glow: 0.0,
             bar_width_m: 0.0,
             camera_step_m: 0.0,

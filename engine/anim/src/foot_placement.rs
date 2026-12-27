@@ -126,7 +126,7 @@ fn animated_feet(character: &ShownCharacter) -> [Vec3; 2] {
             .and_then(|avatar| avatar.joint_index(bone))
             .and_then(|joint| character.model_matrices.get(joint as usize))
             .map_or(without_pose, |matrix| {
-                Vec3::new(matrix.0[3].x, 0.0, matrix.0[3].z)
+                Vec3::new(matrix.w_axis.x, 0.0, matrix.w_axis.z)
             })
     };
     [
@@ -147,7 +147,7 @@ impl Default for FootGround {
     fn default() -> Self {
         Self {
             height_m: 0.0,
-            normal: Vec3::UP,
+            normal: Vec3::Y,
         }
     }
 }
@@ -170,12 +170,12 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
         let origin = self
             .transform
             .transform_point3(model_position)
-            .translated(Vec3::UP * up_m);
+            .translated(Vec3::Y * up_m);
         let hit = (self.probe)(origin, f64::from(up_m + self.settings.ray_down_margin_m))?;
         let normal = self.transform.rotation.inverse() * hit.normal;
         Some(FootGround {
             height_m: (hit.position.y - self.transform.position.y) as f32,
-            normal: safe_normalize(normal, Vec3::UP),
+            normal: safe_normalize(normal, Vec3::Y),
         })
     }
 
@@ -195,7 +195,7 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
         let swing_m =
             Vec3::new(foot_velocity_mps.x, 0.0, foot_velocity_mps.z) * SWING_LOOKAHEAD_SEC;
         let swing_m = swing_m * (MAX_SWING_AHEAD_M / swing_m.length().max(1e-4)).min(1.0);
-        let toes = foot + Vec3::FORWARD * TOE_AHEAD_M;
+        let toes = foot + Vec3::NEG_Z * TOE_AHEAD_M;
         let max_height_m = self.settings.ray_up_margin_m - 0.01;
         let height_m = [toes, toes + swing_m]
             .into_iter()

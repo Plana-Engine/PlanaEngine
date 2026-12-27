@@ -798,7 +798,7 @@ fn a_slot_has_its_place_on_the_target() {
         .position_on(&chair)
         .distance_to(WorldPosition::new(0.0, 0.5, 0.9));
     assert!(away < 1e-4);
-    let forward = slot.rotation_on(&chair) * Vec3::FORWARD;
+    let forward = slot.rotation_on(&chair) * Vec3::NEG_Z;
     assert!((forward.z - 1.0).abs() < 1e-5);
 }
 
@@ -898,7 +898,7 @@ fn the_reach_to_a_mesh_is_measured_to_the_mesh_and_not_to_a_box_around_its_origi
         // A capsule that lies toward the character: its near end is 2 m from its origin.
         let door = room.door;
         room.session.edit_place(door, |place| {
-            place.rotation = Quat::from_axis_angle(Vec3::RIGHT, 90.0_f32.to_radians());
+            place.rotation = Quat::from_axis_angle(Vec3::X, 90.0_f32.to_radians());
             place.scale = Vec3::splat(2.0);
         });
         let mesh = Collider {

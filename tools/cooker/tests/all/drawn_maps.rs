@@ -105,7 +105,7 @@ fn face_points() -> Vec<FacePoint> {
             let is_lid = (y_m - 1.13).abs() < 0.001 && (0.034..0.067).contains(&x_m.abs());
             points.push(FacePoint {
                 position_m: Vec3::new(x_m, y_m, if is_nose { -0.12 } else { -0.1 }),
-                normal: if is_chin { -Vec3::UP } else { Vec3::FORWARD },
+                normal: if is_chin { Vec3::NEG_Y } else { Vec3::NEG_Z },
                 blink_m: Vec3::new(0.0, if is_lid { -0.02 } else { 0.0 }, 0.0),
                 mouth_open_m: Vec3::new(0.0, if y_m < 1.051 { -0.01 } else { 0.0 }, 0.0),
             });

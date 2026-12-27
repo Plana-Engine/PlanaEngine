@@ -34,7 +34,7 @@ pub fn find_tuning_by_file_path<'a>(source: &'a World, path: &str) -> Option<&'a
 }
 
 fn is_default(slot: &TuningSlot, key: &str, value: &Json) -> bool {
-    slot.defaults.find(key) == Some(value)
+    slot.defaults.get(key) == Some(value)
 }
 
 /// Of a map field ("Contexts"): reading the file adds its entries to the default ones.
@@ -43,10 +43,10 @@ fn remove_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
         .info
         .find_field(key)
         .is_some_and(|field| field.keeps_unnamed_entries);
-    if let (true, Some(defaults)) = (merges, slot.defaults.find(key)) {
+    if let (true, Some(defaults)) = (merges, slot.defaults.get(key)) {
         entries
             .members_mut()
-            .retain(|name, entry| defaults.find(name) != Some(entry));
+            .retain(|name, entry| defaults.get(name) != Some(entry));
     }
 }
 
@@ -149,7 +149,7 @@ pub fn find_unsaved_tuning_fields(source: &World, slot: &TuningSlot) -> Json {
     let unsaved = live
         .members()
         .iter()
-        .filter(|(key, value)| slot.saved.find(key) != Some(value));
+        .filter(|(key, value)| slot.saved.get(key) != Some(value));
     Json::Object(
         unsaved
             .map(|(key, value)| (key.clone(), value.clone()))

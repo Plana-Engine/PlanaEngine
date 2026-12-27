@@ -202,7 +202,7 @@ fn a_probe_sees_the_shadow_of_a_lamp_that_the_camera_does_not_look_at() {
     let mut toward_lamp = closed_room(true);
     toward_lamp.environment.sky_intensity = 0.0;
     toward_lamp.camera.world_origin = WorldPosition::new(0.0, 1.5, -1.0);
-    toward_lamp.camera.forward = -Vec3::FORWARD;
+    toward_lamp.camera.forward = Vec3::Z;
     let behind_the_wall = LocalLight {
         range_m: 5.0,
         cast_shadows: true,
@@ -213,7 +213,7 @@ fn a_probe_sees_the_shadow_of_a_lamp_that_the_camera_does_not_look_at() {
         behind_the_wall,
     ];
     let mut away_from_lamp = toward_lamp.clone();
-    away_from_lamp.camera.forward = Vec3::FORWARD;
+    away_from_lamp.camera.forward = Vec3::NEG_Z;
     let difference = difference_when_captured_for(&mut renderer, &away_from_lamp, &toward_lamp);
     assert!(difference < 0.0002, "{difference}");
     assert_no_complaints();
@@ -315,7 +315,7 @@ fn a_probe_shows_the_light_that_gi_brings_into_the_room() {
         ..SpotLight::default()
     });
     scene.local_lights = vec![LocalLight {
-        direction: -Vec3::UP,
+        direction: Vec3::NEG_Y,
         intensity: 40.0,
         range_m: 10.0,
         ..LocalLight::new(spot, WorldPosition::new(0.0, 2.8, 0.0))
@@ -343,8 +343,8 @@ fn a_probe_shows_the_light_that_gi_brings_into_the_room() {
         mean_luma(&renderer.read_picture().unwrap(), 156..164, 116..124)
     };
     // The middle of the ball mirrors the wall behind the camera.
-    let mirrored = luma_of_center(Vec3::FORWARD, 80);
-    let wall = luma_of_center(-Vec3::FORWARD, 1);
+    let mirrored = luma_of_center(Vec3::NEG_Z, 80);
+    let wall = luma_of_center(Vec3::Z, 1);
     println!("wall {wall}, its reflection {mirrored}");
     assert!(wall > 0.1 && mirrored > wall * 0.8 && mirrored < wall * 1.2);
     assert_no_complaints();

@@ -62,7 +62,7 @@ impl PrefabEntity {
         })?;
         Ok(Self {
             uuid,
-            parent: Uuid::parse(components.get("ChildOf").str_or("Parent", "")),
+            parent: Uuid::parse(components["ChildOf"].str_or("Parent", "")),
             name,
             components,
         })

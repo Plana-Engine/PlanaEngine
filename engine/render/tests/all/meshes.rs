@@ -57,7 +57,7 @@ fn a_mirrored_object_shows_its_outside() {
         let mut draw_object = |object: &SceneObject| {
             let mut scene = RenderScene::default();
             scene.camera.world_origin = WorldPosition::default();
-            scene.camera.forward = Vec3::FORWARD;
+            scene.camera.forward = Vec3::NEG_Z;
             scene.environment.sun_intensity = 3.0;
             scene.post_process.anti_aliasing = AntiAliasingMode::None;
             scene.post_process.auto_exposure_enabled = false;
@@ -121,8 +121,8 @@ fn the_squares_of_the_grid_material_keep_their_size_however_large_the_floor_is()
     let mut draw_floor = |material, size_m, uv_scale| {
         let mut scene = floor_scene(material, size_m, uv_scale);
         scene.camera.world_origin = WorldPosition::new(1.3, 6.0, 0.7);
-        scene.camera.forward = -Vec3::UP;
-        scene.camera.up = Vec3::FORWARD;
+        scene.camera.forward = Vec3::NEG_Y;
+        scene.camera.up = Vec3::NEG_Z;
         draw(&mut renderer, &scene, FLOOR_SIZE)
     };
     // 24 m with 12 repeats of 8 squares are 4 squares for each meter.
@@ -152,7 +152,7 @@ fn the_grid_material_looks_the_same_30_km_from_the_world_origin() {
     };
     let mut draw_moved_by = |offset: DVec3| {
         let mut scene = floor_scene(GRID_MATERIAL_PATH, 400.0, 4.0);
-        let turn = Quat::from_axis_angle(Vec3::UP, 30.0_f32.to_radians());
+        let turn = Quat::from_axis_angle(Vec3::Y, 30.0_f32.to_radians());
         scene.camera.world_origin = WorldPosition::new(0.37, 1.7, 0.61) + offset;
         scene.camera.forward = turn * Vec3::new(0.0, -0.21, -1.0).normalize();
         let floor = &mut scene.objects[0].placement;

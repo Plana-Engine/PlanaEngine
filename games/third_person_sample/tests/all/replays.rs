@@ -71,7 +71,7 @@ fn a_rewind_after_going_back_to_the_start_ends_in_the_state_that_was_played() {
 
 #[test]
 fn pictures_taken_during_play_change_nothing_of_the_game() {
-    let Some(mut drawn) = Playtest::with_pictures(Box::new(ThirdPersonSample)) else {
+    let Some(mut drawn) = Playtest::with_pictures(Box::new(ThirdPersonSample), (160, 120)) else {
         return;
     };
     let mut undrawn = before_first_tick();

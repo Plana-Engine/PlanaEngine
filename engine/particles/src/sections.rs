@@ -74,7 +74,7 @@ impl Section {
         let defaults = T::default().to_json(FieldFilter::All);
         let mut starts_with = example.to_json(FieldFilter::All);
         for field in &info.fields {
-            if !field.flags.required && starts_with.get(field.key) == defaults.get(field.key) {
+            if !field.flags.required && starts_with[field.key] == defaults[field.key] {
                 starts_with.remove(field.key);
             }
         }
@@ -94,9 +94,9 @@ impl Section {
 
     pub fn json_schema(&self) -> Json {
         let mut schema = self.info.json_schema();
-        let properties = schema.entry("properties");
+        let properties = &mut schema["properties"];
         for (key, default) in self.defaults.members() {
-            properties.entry(key).set("default", default.clone());
+            properties[key].set("default", default.clone());
         }
         let renderers: Vec<_> = self.renderers.iter().map(|kind| kind.name()).collect();
         schema.set("Renderers", renderers);
@@ -337,8 +337,8 @@ pub fn json_schema() -> Json {
         schemas
     };
     json_object! {
-        "Emitter": schemas_of(SectionKind::Emitter).get("Emitter").clone(),
-        "Spawn": schemas_of(SectionKind::Spawn).get("Spawn").clone(),
+        "Emitter": schemas_of(SectionKind::Emitter)["Emitter"].clone(),
+        "Spawn": schemas_of(SectionKind::Spawn)["Spawn"].clone(),
         "Init": schemas_of(SectionKind::Init),
         "Update": schemas_of(SectionKind::Update),
         "Render": schemas_of(SectionKind::Render),

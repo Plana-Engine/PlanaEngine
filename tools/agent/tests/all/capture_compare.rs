@@ -66,35 +66,32 @@ fn the_changed_part_is_shown_before_after_and_as_a_difference() {
         }
     }
     let mut brighter = metadata();
-    brighter
-        .entry("Tuning")
-        .entry("render")
-        .set("BloomIntensity", 0.8);
+    brighter["Tuning"]["render"].set("BloomIntensity", 0.8);
     let mut captures = Captures::new(&before);
     captures.save(AFTER, &after, &brighter);
 
     let answer = captures.compare("capture/sheet.png").unwrap();
     assert!(!answer.contains("Warning"));
-    let ratio = answer.get("ChangedPixelRatio").as_f64();
+    let ratio = answer["ChangedPixelRatio"].as_f64();
     assert_eq!(ratio, Some(200.0 / (160.0 * 80.0)));
-    let settings = answer.get("ChangedSettings");
+    let settings = &answer["ChangedSettings"];
     assert_eq!(settings.members().len(), 1);
-    let bloom = settings.get("Tuning.render.BloomIntensity");
-    assert_eq!(bloom.get("After").as_f64(), Some(0.8));
+    let bloom = &settings["Tuning.render.BloomIntensity"];
+    assert_eq!(bloom["After"].as_f64(), Some(0.8));
 
     // The measures of the C++ engine for the same two pictures.
     let near = |key: &str, expected: f64| {
-        let measured = answer.get(key).as_f64().unwrap();
+        let measured = answer[key].as_f64().unwrap();
         assert!((measured - expected).abs() < 1e-9, "{key} {measured}");
     };
     near("Rmse", 0.024_509_803_921_568_575);
     near("Ssim", 0.988_303_200_248_991_1);
 
-    let part = |key: &str| answer.get("ShownPart").get(key).as_u32().unwrap();
+    let part = |key: &str| answer["ShownPart"][key].as_u32().unwrap();
     let (left, top, width, height) = (part("X"), part("Y"), part("Width"), part("Height"));
     assert!(left <= 100 && left + width >= 120, "{left} {width}");
     assert!(top <= 30 && top + height >= 40, "{top} {height}");
-    let sheet = read_png(answer.get("Path").as_str().unwrap().as_ref()).unwrap();
+    let sheet = read_png(answer["Path"].as_str().unwrap().as_ref()).unwrap();
     assert_eq!((sheet.width, sheet.height), (width * 3 + 16, height));
     let red = |cell: u32| {
         let x = cell * (width + 8) + 110 - left;
@@ -140,13 +137,13 @@ fn captures_that_differ_in_more_than_the_edit_are_refused() {
     assert_refused(same(), &later, "sim_step Frames=60,");
     let moved = |changed: &mut Json| {
         let position = vec![0.0, 1.5, 4.1];
-        changed.entry("DrawnCamera").set("Position", position);
+        changed["DrawnCamera"].set("Position", position);
     };
     assert_refused(same(), &moved, "- camera: ");
     let from_a_view = |changed: &mut Json| changed.set("View", Json::object());
     assert_refused(same(), &from_a_view, "- camera: ");
     let wireframe = |changed: &mut Json| {
-        let render = changed.entry("Tuning").entry("render");
+        let render = &mut changed["Tuning"]["render"];
         render.set("VisualizationMode", "Wireframe");
     };
     assert_refused(same(), &wireframe, "- VisualizationMode: ");

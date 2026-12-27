@@ -91,7 +91,7 @@ fn find_other_changes(cx: &EditorContext) -> Vec<Change> {
 }
 
 fn read_text(object: &Json, key: &str) -> String {
-    object.get(key).as_str().unwrap_or_default().to_owned()
+    object[key].as_str().unwrap_or_default().to_owned()
 }
 
 fn describe_changes(changes: &Json) -> String {
@@ -109,7 +109,7 @@ fn describe_changes(changes: &Json) -> String {
 fn describe_editors(cx: &EditorContext, changes: &Json) -> String {
     let is_by = |who| {
         let mut changes = changes.elements().iter();
-        changes.any(|change| change.get("By").as_str() == Some(who))
+        changes.any(|change| change["By"].as_str() == Some(who))
     };
     match (is_by("person"), is_by("agent")) {
         (true, true) => cx.text("editor.changes.you_and_ai"),
@@ -125,14 +125,14 @@ fn list_entities(cx: &mut EditorContext) -> Result<Vec<(Change, EditorReportItem
     let listed = cx
         .commands
         .invoke("scene_changes", &nothing, &EditSource::Person)?;
-    let entities = listed.get("Entities").elements().iter();
+    let entities = listed["Entities"].elements().iter();
     let rows = entities.filter_map(|entity| {
         let uuid = read_text(entity, "Uuid");
         let kind = ChangeKind::Entity(Uuid::parse(&uuid)?);
         let name = Some(read_text(entity, "Name")).filter(|name| !name.is_empty());
         let name = name.unwrap_or(uuid);
-        let changes = entity.get("Changes");
-        let is_in_file = entity.get("State").as_str() == Some("changed");
+        let changes = &entity["Changes"];
+        let is_in_file = entity["State"].as_str() == Some("changed");
         let row = EditorReportItem {
             label: name.clone(),
             value: describe_changes(changes),
@@ -183,7 +183,7 @@ fn save(cx: &mut EditorContext, change: &Change) -> Result<String> {
         ChangeKind::ParticleEffect => ("particle_save", json_object! { "Path": name }),
     };
     let saved = cx.invoke(command, &params)?;
-    let count = saved.get("EditedEntities").as_u32().unwrap_or(1);
+    let count = saved["EditedEntities"].as_u32().unwrap_or(1);
     Ok(cx.describe_saved(&name_with_others(cx, name, count), &saved))
 }
 
@@ -213,7 +213,7 @@ fn discard(cx: &mut EditorContext, change: &Change) -> Result<u32> {
         ChangeKind::ParticleEffect => ("particle_reset", json_object! { "Path": name }),
     };
     let discarded = cx.invoke(command, &params)?;
-    let count = discarded.get("DiscardedUuids").elements().len();
+    let count = discarded["DiscardedUuids"].elements().len();
     Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }
 

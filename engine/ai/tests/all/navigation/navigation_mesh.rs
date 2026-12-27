@@ -213,7 +213,7 @@ fn a_long_floor_makes_a_few_polygons_and_the_mesh_follows_a_ridge() {
             Vec3::new(0.0, 0.5, 2.0),
             Vec3::new(side, 0.0, 2.0),
         ];
-        add_quad(&mut ridge, corners, Vec3::UP);
+        add_quad(&mut ridge, corners, Vec3::Y);
     }
     let top = build(&ridge)
         .find_nearest_point(Vec3::new(0.0, 1.0, 0.0))

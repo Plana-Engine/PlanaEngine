@@ -150,13 +150,13 @@ fn a_save_that_does_not_fit_the_game_says_why() {
         "'Credits' is not a state of this game",
     );
     refused(
-        with(|root| root.entry("GameResources").set("Inventory", Json::object())),
+        with(|root| root["GameResources"].set("Inventory", Json::object())),
         InvalidData,
         "'Inventory' is not a game resource",
     );
     refused(
         with(|root| {
-            let progress = root.entry("GameResources").entry("Progress");
+            let progress = &mut root["GameResources"]["Progress"];
             progress.set("KeysFound", "two");
         }),
         InvalidData,
@@ -189,7 +189,7 @@ fn a_save_that_does_not_fit_the_game_says_why() {
 fn an_old_save_is_upgraded_before_it_is_checked() {
     let world = game_world();
     let rename: plana_core::schema_upgrade::SchemaUpgradeStep = |root| {
-        let scene = root.get("Level").clone();
+        let scene = root["Level"].clone();
         root.set("Scene", scene);
         root.remove("Level");
         Ok(())
@@ -223,9 +223,7 @@ fn a_save_of_the_first_version_keeps_its_movers() {
             "SchemaVersion": 1, "Scene": SCENE, "Entities": vec![entity], "UuidCounter": 1,
         };
         let contents = save_game_from_json(save, &world, SaveScope::Game).unwrap();
-        let state = contents.entities[0]
-            .engine_state
-            .get("KinematicMoverRuntime");
+        let state = &contents.entities[0].engine_state["KinematicMoverRuntime"];
         let mut mover = KinematicMoverRuntime::default();
         mover.patch(state, FieldFilter::All).unwrap();
         mover
@@ -288,7 +286,7 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
 
     let twice = {
         let mut root = written.clone();
-        let entities = root.entry("Entities");
+        let entities = &mut root["Entities"];
         let first = entities.elements()[0].clone();
         entities.push(first);
         root
@@ -301,8 +299,8 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
     );
 
     let mut foreign = written;
-    let entity = foreign.entry("Entities").at_mut(0);
-    entity.entry("Components").set("Wobble", Json::object());
+    let entity = &mut foreign["Entities"][0];
+    entity["Components"].set("Wobble", Json::object());
     let error = read(foreign, &world).err().unwrap();
     assert!(error.message.contains("Wobble"), "{}", error.message);
 }
@@ -334,7 +332,7 @@ fn a_fast_restart_into_a_changed_build_keeps_the_rest_and_says_what_it_dropped()
     };
     let mut written = fast_restart_to_json(&old, SCENE, &run).unwrap();
     written.set("GamePause", "Bag");
-    let resources = written.entry("GameResources");
+    let resources = &mut written["GameResources"];
     resources.set("Inventory", Json::object());
 
     let mut new = game_world();
@@ -403,6 +401,6 @@ fn a_saved_uuid_must_be_one() {
     world.insert(entity, Saved {});
     let mut written = save_game_to_json(&world, SCENE).unwrap();
     let uuid = Uuid::default().to_string();
-    written.entry("Entities").at_mut(0).set("Uuid", uuid);
+    written["Entities"][0].set("Uuid", uuid);
     assert!(read(written, &world).is_err());
 }

@@ -50,7 +50,7 @@ fn the_camera_comes_closer_in_front_of_a_wall_and_goes_back_without_moving_the_p
         wall,
         Transform {
             position: pivot.translated(-direction * (arm_m * 0.45)),
-            rotation: Quat::from_axis_angle(Vec3::UP, yaw),
+            rotation: Quat::from_axis_angle(Vec3::Y, yaw),
             ..Transform::default()
         },
     );
