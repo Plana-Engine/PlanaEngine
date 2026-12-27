@@ -246,7 +246,7 @@ impl Default for WeatherSettings {
             puddle_fill: 0.0,
             snow_cover: 0.0,
             lightning_illuminance: 0.0,
-            lightning_direction: Vec3::FORWARD,
+            lightning_direction: Vec3::NEG_Z,
             lightning_distance_m: 1000.0,
             lightning_seed: 0,
         }

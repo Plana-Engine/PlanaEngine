@@ -161,7 +161,7 @@ pub fn hips_yaw_rad(
     let (parent_rotation, _) = parent_space(skeleton, hips, pose);
     let rotation = (parent_rotation * pose[hips as usize].rotation).normalize();
     let from_t_pose = (rotation * t_pose_rotation.inverse()).normalize();
-    let right = from_t_pose * Vec3::RIGHT;
+    let right = from_t_pose * Vec3::X;
     if right.x * right.x + right.z * right.z <= 1e-6 {
         0.0
     } else {

@@ -12,7 +12,7 @@ use plana_asset::format::{
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
-use plana_core::math::{Mat3, Mat4, Quat, Vec3, Vec4, WorldPosition, mix};
+use plana_core::math::{Mat3, Mat4, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::scene::{
     BonePaletteList, MorphWeight, ObjectShape, Placement, Poses, RenderScene, SceneObject,
@@ -53,7 +53,7 @@ const STRAIGHT: Pose = Pose {
 
 fn bent_and_moved(angle_radians: f32, offset: Vec3) -> Pose {
     let joint = Vec3::new(0.0, COLUMN_HEIGHT_M * 0.5, 0.0);
-    let turn = Mat4::from_quat(Quat::from_axis_angle(Vec3::FORWARD, angle_radians));
+    let turn = Mat4::from_quat(Quat::from_axis_angle(Vec3::NEG_Z, angle_radians));
     Pose {
         lower_bone: Mat4::from_translation(offset),
         upper_bone: Mat4::from_translation(offset + joint) * turn * Mat4::from_translation(-joint),
@@ -70,13 +70,13 @@ fn column() -> Mesh {
     const HALF_WIDTH_M: f32 = 0.2;
     let mut mesh = Mesh::default();
     for side in 0..4_u8 {
-        let turn = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2 * f32::from(side));
-        let (normal, tangent) = (turn * Vec3::FORWARD, turn * Vec3::RIGHT);
+        let turn = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2 * f32::from(side));
+        let (normal, tangent) = (turn * Vec3::NEG_Z, turn * Vec3::X);
         let first_vertex = mesh.vertices.len() as u32;
         for ring in 0..RING_COUNT {
             let height = ring as f32 / (RING_COUNT - 1) as f32;
             for across in [-HALF_WIDTH_M, HALF_WIDTH_M] {
-                let up = Vec3::UP * (height * COLUMN_HEIGHT_M);
+                let up = Vec3::Y * (height * COLUMN_HEIGHT_M);
                 mesh.vertices.push(StaticVertex {
                     position: (normal * HALF_WIDTH_M + tangent * across + up).to_array(),
                     normal: normal.to_array(),
@@ -138,7 +138,7 @@ fn deformed_by_the_test(pose: &Pose) -> Mesh {
     for (vertex, (skin, delta)) in mesh.vertices.iter_mut().zip(moves) {
         let upper_weight = f32::from(skin.weights[1]) / 65535.0;
         let bone = blend(&pose.lower_bone, &pose.upper_bone, upper_weight);
-        let turn = Mat3::from_mat4(&bone);
+        let turn = Mat3::from_mat4(bone);
         let morphed = vector(vertex.position) + vector(delta.position) * pose.bulge;
         vertex.position = bone.transform_point3(morphed).to_array();
         let normal = turn.inverse().transpose() * vector(vertex.normal);
@@ -161,15 +161,13 @@ fn vector([x, y, z]: [f32; 3]) -> Vec3 {
 }
 
 fn blend(from: &Mat4, to: &Mat4, alpha: f32) -> Mat4 {
-    Mat4(std::array::from_fn(|column| {
-        mix::<Vec4>(from.0[column], to.0[column], alpha)
-    }))
+    *from * (1.0 - alpha) + *to * alpha
 }
 
 fn empty_scene() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 4.0);
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     scene
@@ -542,9 +540,9 @@ fn characters_are_deformed_only_when_they_or_their_shadows_can_be_seen() {
     leads_away.post_process.anti_aliasing = AntiAliasingMode::None;
 
     // The camera turns to a character that was not up to date.
-    leads_away.camera.forward = -Vec3::FORWARD;
+    leads_away.camera.forward = Vec3::Z;
     let mut expected = sunny_scene(sun_ahead);
-    expected.camera.forward = -Vec3::FORWARD;
+    expected.camera.forward = Vec3::Z;
     stage.add_expected(&mut expected, in_view, &STRAIGHT);
     stage.add_expected(&mut expected, behind_camera, &pose);
     let turned = stage.draw(&leads_away, 1);

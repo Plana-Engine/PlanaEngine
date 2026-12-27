@@ -157,7 +157,7 @@ impl<T: ParticleValue> FieldValue for Range<T> {
         }
         check_only_key(value, "Random")?;
         let wrong_shape = || Error::invalid(format!("Random must be {}", T::RANGE_SHAPE));
-        let [min, max] = value.get("Random").elements() else {
+        let [min, max] = value["Random"].elements() else {
             return Err(wrong_shape());
         };
         let read = |bound| T::from_json(bound, filter).map_err(|_| wrong_shape());
@@ -197,7 +197,7 @@ impl<T: ParticleValue> FieldValue for OverLife<T> {
         }
         let name = T::OVER_LIFE;
         check_only_key(value, name)?;
-        let list = value.get(name).elements();
+        let list = value[name].elements();
         if list.is_empty() || list.len() > CURVE_MAX_KEYS {
             bail!("{name} must be 1 to {CURVE_MAX_KEYS} keys [life_fraction, value]");
         }

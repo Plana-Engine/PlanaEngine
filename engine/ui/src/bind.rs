@@ -364,7 +364,7 @@ pub(crate) fn apply_bindings(ui: &mut World, values: &mut GameValues) {
                 if from.field.is_empty() {
                     item.cloned()
                 } else {
-                    item.and_then(|item| item.find(&from.field))
+                    item.and_then(|item| item.get(&from.field))
                         .map(|field| Rc::new(field.clone()))
                 }
             } else {
@@ -431,11 +431,11 @@ pub(crate) fn check_entity_bindings(
     game: Option<&World>,
     item: Option<&ItemKind>,
 ) -> Result<()> {
-    let Some(bind) = components.find(UiBind::NAME) else {
+    let Some(bind) = components.get(UiBind::NAME) else {
         return Ok(());
     };
     let bindings = bind
-        .find("Bindings")
+        .get("Bindings")
         .map(|bindings| Vec::<UiBinding>::from_json(bindings, FieldFilter::All))
         .transpose()
         .map_err(|error| error.context("UiBind"))?;

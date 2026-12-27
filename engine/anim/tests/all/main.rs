@@ -59,7 +59,7 @@ fn model_matrices(skeleton: &Skeleton, pose: &[JointTransform]) -> Vec<Mat4> {
 }
 
 fn position(model: &[Mat4], joint: u32) -> Vec3 {
-    model[joint as usize].0[3].xyz()
+    model[joint as usize].w_axis.truncate()
 }
 
 fn distance(a: Vec3, b: Vec3) -> f32 {

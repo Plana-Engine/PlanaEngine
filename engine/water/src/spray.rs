@@ -52,7 +52,7 @@ fn find_spray(
     Some(WaterSpraySource {
         effect: spray.effect.clone(),
         position: water.surface,
-        direction: (water.velocity_mps + Vec3::UP * UP_MPS).normalize(),
+        direction: (water.velocity_mps + Vec3::Y * UP_MPS).normalize(),
         left_sec: random.next_f32_in(0.12, 0.3),
     })
 }

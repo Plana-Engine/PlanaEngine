@@ -100,7 +100,7 @@ impl PlayerView {
         Ok(Self {
             feet: body.position,
             eye: camera.position,
-            forward: camera.rotation * Vec3::FORWARD,
+            forward: camera.rotation * Vec3::NEG_Z,
             sensitivity_deg_per_unit,
         })
     }

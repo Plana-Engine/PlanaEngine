@@ -28,7 +28,7 @@ fn open_in_real_time(disk: Disk) -> Option<Play> {
 /// Meshes and textures: in memory, and on the GPU.
 fn assets_there(play: &Play) -> [usize; 4] {
     let in_memory = play.assets().inspect();
-    let count = |kind| in_memory.get(kind).as_u64().unwrap() as usize;
+    let count = |kind: &str| in_memory[kind].as_u64().unwrap() as usize;
     let gpu = play.gpu_asset_counts().unwrap();
     let in_memory = [count("AliveMeshes"), count("AliveTextures")];
     [in_memory[0], in_memory[1], gpu.meshes, gpu.textures]

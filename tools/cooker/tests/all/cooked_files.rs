@@ -75,7 +75,7 @@ fn a_cook_removes_the_cooked_files_that_the_manifest_has_not_listed_for_an_hour(
     assert!(file_of(&cooked, 2).exists());
     assert!(by_hand.exists());
     assert!(stamps.exists());
-    assert_eq!(folder.manifest().get("Assets").members().len(), 1);
+    assert_eq!(folder.manifest()["Assets"].members().len(), 1);
 }
 
 #[test]

@@ -58,8 +58,7 @@ impl Runtime {
 
     fn camera_to_json(&self, camera: EntityId) -> Json {
         let mut entity = self.world.entity_to_json(camera, FieldFilter::Saved);
-        entity
-            .entry("Components")
+        entity["Components"]
             .members_mut()
             .retain(|name, _| CAMERA_COMPONENTS.contains(&name.as_str()));
         entity

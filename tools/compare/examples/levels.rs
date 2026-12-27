@@ -96,27 +96,24 @@ fn extract_from(runtime: &mut Runtime, world: &mut World) -> Outcome<RenderScene
 }
 
 fn vector(value: &Json) -> Option<[f64; 3]> {
-    let number = |index| value.at(index).as_f64().expect("a number of a view");
+    let number = |index: usize| value[index].as_f64().expect("a number of a view");
     value.is_array().then(|| std::array::from_fn(number))
 }
 
 /// Where a camera that moves through `path` is: it goes straight from one place to the next, unless that one is a cut.
 fn place_on_path(path: &Json, tick: u32) -> ([f64; 3], [f64; 3], u64) {
-    let tick_of = |place: &Json| place.get("tick").as_u32().expect("the tick of a place");
+    let tick_of = |place: &Json| place["tick"].as_u32().expect("the tick of a place");
     let places = path.elements();
     let passed = places.iter().filter(|place| tick_of(place) <= tick);
     let last = passed.clone().count() - 1;
-    let cuts = passed.filter(|place| place.get("cut").as_bool() == Some(true));
-    let (from, to) = (places[last].get("from"), places[last].get("to"));
+    let cuts = passed.filter(|place| place["cut"].as_bool() == Some(true));
+    let (from, to) = (&places[last]["from"], &places[last]["to"]);
     let mut view = [from, to].map(|place| vector(place).expect("a place of a camera"));
-    if let Some(next) = places
-        .get(last + 1)
-        .filter(|next| next.get("cut").is_null())
-    {
+    if let Some(next) = places.get(last + 1).filter(|next| next["cut"].is_null()) {
         let start = tick_of(&places[last]);
         let share = f64::from(tick - start) / f64::from(tick_of(next) - start);
         for (place, key) in view.iter_mut().zip(["from", "to"]) {
-            let target = vector(next.get(key)).expect("a place of a camera");
+            let target = vector(&next[key]).expect("a place of a camera");
             for (value, target) in place.iter_mut().zip(target) {
                 *value += (target - *value) * share;
             }
@@ -128,9 +125,9 @@ fn place_on_path(path: &Json, tick: u32) -> ([f64; 3], [f64; 3], u64) {
 /// Looks at the level from another place than its own camera does.
 fn place_camera(scene: &mut RenderScene, level: &Json, (width, height): (u32, u32), tick: u32) {
     scene.camera.aspect_ratio = width as f32 / height as f32;
-    let still = vector(level.get("from")).zip(vector(level.get("to")));
-    let moving = level.get("path").is_array().then(|| {
-        let (from, to, cuts) = place_on_path(level.get("path"), tick);
+    let still = vector(&level["from"]).zip(vector(&level["to"]));
+    let moving = level["path"].is_array().then(|| {
+        let (from, to, cuts) = place_on_path(&level["path"], tick);
         scene.camera_cut_key += cuts << 32;
         (from, to)
     });
@@ -138,9 +135,9 @@ fn place_camera(scene: &mut RenderScene, level: &Json, (width, height): (u32, u3
         let [x, y, z] = std::array::from_fn(|axis| (to[axis] - from[axis]) as f32);
         scene.camera.world_origin = WorldPosition::new(from[0], from[1], from[2]);
         scene.camera.forward = Vec3::new(x, y, z).normalize();
-        scene.camera.up = Vec3::UP;
+        scene.camera.up = Vec3::Y;
     }
-    if let Some(degrees) = level.get("fov_y_deg").as_f32() {
+    if let Some(degrees) = level["fov_y_deg"].as_f32() {
         let fov_y_radians = degrees.to_radians();
         scene.camera.projection = Projection::Perspective { fov_y_radians };
     }
@@ -148,17 +145,16 @@ fn place_camera(scene: &mut RenderScene, level: &Json, (width, height): (u32, u3
 
 /// What the player does in this tick.
 fn play(runtime: &mut Runtime, level: &Json, tick: u32) {
-    let of = |act: &Json, key| act.get(key).as_u32().expect("a tick of the play");
-    let acts = level.get("play").elements();
+    let of = |act: &Json, key: &str| act[key].as_u32().expect("a tick of the play");
+    let acts = level["play"].elements();
     let Some(act) = acts
         .iter()
-        .filter(|act| (of(act, "first")..of(act, "end")).contains(&tick))
-        .last()
+        .rfind(|act| (of(act, "first")..of(act, "end")).contains(&tick))
     else {
         return;
     };
     let pair = |key: &str| {
-        let value = |index| act.get(key).at(index).as_f32().unwrap_or(0.0);
+        let value = |index: usize| act[key][index].as_f32().unwrap_or(0.0);
         Vec2::new(value(0), value(1))
     };
     runtime.platform().inject_input(InputFrame {
@@ -172,7 +168,7 @@ fn play(runtime: &mut Runtime, level: &Json, tick: u32) {
 /// Leaves out effects, to find out which one makes a difference.
 fn turn_off_effects(scene: &mut RenderScene, level: &Json) {
     let post = &mut scene.post_process;
-    for effect in level.get("without").elements() {
+    for effect in level["without"].elements() {
         match effect.as_str().unwrap_or_default() {
             "reflections" => post.screen_reflections.quality = ScreenReflectionQuality::Off,
             "gi" => post.gi.enabled = false,
@@ -214,7 +210,7 @@ fn main() -> Outcome<()> {
         let started = Instant::now();
         let mut runtime = open_level(root, level)?;
         renderer.finish_passes(runtime.assets().files().as_ref())?;
-        let size = |key: &str| level.get(key).as_u32().expect("the size of a picture");
+        let size = |key: &str| level[key].as_u32().expect("the size of a picture");
         let size = (size("width"), size("height"));
         let draw = |renderer: &mut Renderer, runtime: &mut Runtime, tick, count| -> Outcome<()> {
             let mut scene = extract(runtime)?;
@@ -234,8 +230,8 @@ fn main() -> Outcome<()> {
         }
         renderer.forget_last_frame();
         // Each tick is drawn, as particles and accumulated light go on from frame to frame.
-        let ticks = level.get("ticks").as_u32().unwrap_or(0);
-        let save_every = level.get("save_every").as_u32().unwrap_or(u32::MAX);
+        let ticks = level["ticks"].as_u32().unwrap_or(0);
+        let save_every = level["save_every"].as_u32().unwrap_or(u32::MAX);
         for tick in 0..ticks {
             draw(&mut renderer, &mut runtime, tick, 1)?;
             if tick % save_every == save_every - 1 {
@@ -247,7 +243,7 @@ fn main() -> Outcome<()> {
         }
         // The first one has things that moved since the frame before.
         extract(&mut runtime)?;
-        let frames = level.get("frames").as_u32().expect("a number of frames");
+        let frames = level["frames"].as_u32().expect("a number of frames");
         draw(&mut renderer, &mut runtime, ticks, frames)?;
         save_png(
             &out.join(format!("{name}.png")),

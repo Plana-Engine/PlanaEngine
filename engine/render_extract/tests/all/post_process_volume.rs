@@ -74,7 +74,7 @@ fn the_weight_falls_from_the_box_to_the_blend_distance() {
 #[test]
 fn the_box_turns_and_grows_with_the_entity() {
     let mut place = Box::new();
-    place.place.rotation = Quat::from_axis_angle(Vec3::UP, 90.0_f32.to_radians());
+    place.place.rotation = Quat::from_axis_angle(Vec3::Y, 90.0_f32.to_radians());
     assert!(is_near(place.weight_at(4.0, 0.0, 0.0), 1.0));
     assert!(is_near(place.weight_at(0.0, 0.0, 4.0), 0.0));
     place.place.scale = Vec3::new(2.0, 1.0, 1.0);
@@ -100,7 +100,7 @@ fn each_override_changes_its_own_value_and_no_other() {
             continue;
         };
         overrides += 1;
-        assert_eq!(when_set, before.get(field.key), "{}", field.key);
+        assert_eq!(when_set, &before[field.key], "{}", field.key);
 
         let mut volume = PostProcessVolume::default();
         let wanted = other_value(field, when_set);
@@ -113,9 +113,9 @@ fn each_override_changes_its_own_value_and_no_other() {
             let (key, value) = (changed.key, read(&look, place));
             if key == field.key {
                 assert_eq!(value, read(&volume, index), "{key}");
-                assert_ne!(&value, before.get(key), "{key}");
+                assert_ne!(&value, &before[key], "{key}");
             } else {
-                assert_eq!(&value, before.get(key), "{} changed {key}", field.key);
+                assert_eq!(&value, &before[key], "{} changed {key}", field.key);
             }
         }
     }

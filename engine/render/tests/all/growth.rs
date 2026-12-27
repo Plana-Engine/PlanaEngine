@@ -23,7 +23,7 @@ fn empty_scene() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.environment.sun_intensity = 3.2;
     scene.camera.world_origin = EYE;
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     scene

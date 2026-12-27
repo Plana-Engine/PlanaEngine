@@ -214,7 +214,7 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
     })?;
     let mut manifest = parsed;
     for table in ["Assets", "Models"] {
-        manifest.entry(table).members_mut();
+        manifest[table].members_mut();
     }
     Ok(manifest)
 }
@@ -236,8 +236,7 @@ pub fn cooked_path_of(manifest_asset: &Json) -> &str {
 
 /// The cooked path of every asset in the manifest.
 pub fn list_cooked_paths(manifest: &Json) -> BTreeSet<String> {
-    manifest
-        .get("Assets")
+    manifest["Assets"]
         .members()
         .values()
         .map(|asset| cooked_path_of(asset).to_owned())
@@ -296,9 +295,7 @@ pub fn write_cooked_asset(
     let skipped_up_to_date =
         write_cooked_file(output, cooked, force).context("failed writing cooked file")?;
     update_manifest(output, |manifest| {
-        manifest
-            .entry("Assets")
-            .set(key, manifest_asset_entry(cooked.hash, kind));
+        manifest["Assets"].set(key, manifest_asset_entry(cooked.hash, kind));
     })?;
     Ok(CookedFile {
         skipped_up_to_date,
@@ -315,12 +312,7 @@ pub fn find_cooked_path_made_from(
     source_hash: Uuid,
 ) -> Option<String> {
     let manifest = load_manifest(&manifest_path_in(output)).ok()?;
-    let cooked_path = manifest
-        .get("Assets")
-        .get(key)
-        .get("CookedPath")
-        .as_str()?
-        .to_owned();
+    let cooked_path = manifest["Assets"][key]["CookedPath"].as_str()?.to_owned();
     let mut header = [0; size_of::<ContainerHeader>()];
     File::open(output.join(Path::new(&cooked_path).file_name()?))
         .ok()?

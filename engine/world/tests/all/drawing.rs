@@ -59,7 +59,7 @@ fn the_lines_of_a_wire_capsule_lie_on_it_and_reach_both_round_ends() {
 fn the_head_of_an_arrow_is_behind_its_tip_and_as_wide_sideways_as_upward() {
     let start = WorldPosition::new(1.0, 1.0, 1.0);
     let style = LineStyle::color(RED);
-    for direction in [Vec3::FORWARD, Vec3::RIGHT, Vec3::UP] {
+    for direction in [Vec3::NEG_Z, Vec3::X, Vec3::Y] {
         let mut debug = DebugDraw::default();
         let end = start.translated(direction * 2.0);
         debug.arrow(start, end, 0.5, style);

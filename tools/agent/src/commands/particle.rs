@@ -170,7 +170,7 @@ fn play(commands: &mut EditorCommands, params: Play) -> Result<Json> {
     let runtime = commands.runtime_mut();
     let path = pick_effect(runtime, params.path)?;
     let effect = runtime.read_effect(&path)?;
-    let emitters = effect.root.get("Emitters").elements().iter();
+    let emitters = effect.root["Emitters"].elements().iter();
     let names: Vec<&str> = emitters.map(|emitter| emitter.str_or("Name", "")).collect();
     let shown = params.only_emitters;
     if let Some(unknown) = shown.iter().find(|name| !names.contains(&name.as_str())) {

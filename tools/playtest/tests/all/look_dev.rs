@@ -7,7 +7,7 @@ use plana_playtest::drawn::DrawnScene;
 use plana_render::Picture;
 use plana_world::components::{Camera, PointLight, Transform};
 
-use crate::pictures::{assert_looks_like, mean_luma, mean_luma_of, pixel};
+use plana_playtest::pictures::{assert_looks_like, mean_luma, mean_luma_of, pixel};
 
 const SHOTS: [&str; 5] = [
     "Shot_Medium",

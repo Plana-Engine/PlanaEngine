@@ -14,7 +14,7 @@ pub fn upgrade_schema_version(root: &mut Json, steps: &[SchemaUpgradeStep]) -> R
     if !root.is_object() {
         bail!("expected a JSON object");
     }
-    let version = match root.get("SchemaVersion") {
+    let version = match &root["SchemaVersion"] {
         version @ (Json::Integer(_) | Json::Unsigned(_)) => {
             version.as_i32().filter(|&version| version >= 1)
         }

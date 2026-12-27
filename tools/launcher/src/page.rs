@@ -73,7 +73,7 @@ pub fn page_json(state: &LauncherState, context: PageContext) -> Json {
                 Some(_) => UpdateSize::default(),
                 None => measure_update(state, Some(&product.name)),
             };
-            page.entry("Products").push(json_object! {
+            page["Products"].push(json_object! {
                 "Name": &product.name,
                 "DisplayName": &product.display_name,
                 "Description": &product.description,
@@ -144,7 +144,7 @@ impl PageAction {
     pub fn parse(message: &str) -> Result<Self> {
         let message = Json::parse(message.as_bytes())?;
         let product = || {
-            let product = message.get("Product").as_str().map(str::to_owned);
+            let product = message["Product"].as_str().map(str::to_owned);
             product.ok_or_else(|| Error::invalid("the page names no product"))
         };
         Ok(match message.str_or("Action", "") {

@@ -190,8 +190,8 @@ fn a_variant_is_made_of_the_prefab_of_the_selected_instance() {
     assert!(!yard.shows("dialog_box"));
     let variant = yard.read("game://prefabs/lamp_variant.prefab.json");
     let variant = Json::parse(variant.as_bytes()).unwrap();
-    assert_eq!(variant.get("BasePrefab").as_str(), Some(LAMP));
-    assert_eq!(variant.get("Entities").elements(), []);
+    assert_eq!(variant["BasePrefab"].as_str(), Some(LAMP));
+    assert_eq!(variant["Entities"].elements(), []);
 }
 
 #[test]

@@ -343,11 +343,11 @@ pub(super) fn film_bench(
     let Some(part) = workbench.parts.get(shown.selected as usize) else {
         return;
     };
-    let turn = Quat::from_axis_angle(Vec3::UP, Radians::from(part.yaw).0)
-        * Quat::from_axis_angle(Vec3::RIGHT, Radians::from(part.pitch).0);
-    let from_origin = Vec3::UP * part.height_m
-        - turn * Vec3::RIGHT * (film.side_ratio * part.distance_m)
-        - turn * Vec3::FORWARD * part.distance_m;
+    let turn = Quat::from_axis_angle(Vec3::Y, Radians::from(part.yaw).0)
+        * Quat::from_axis_angle(Vec3::X, Radians::from(part.pitch).0);
+    let from_origin = Vec3::Y * part.height_m
+        - turn * Vec3::X * (film.side_ratio * part.distance_m)
+        - turn * Vec3::NEG_Z * part.distance_m;
     let Some(goal) = places
         .get(bench)
         .map(|place| place.position.translated(from_origin))

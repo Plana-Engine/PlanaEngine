@@ -8,7 +8,7 @@ use plana_playtest::drawn::DrawnScene;
 use plana_render::Picture;
 use plana_world::components::DepthOfField;
 
-use crate::pictures::{mean_luma_of, pixels};
+use plana_playtest::pictures::{mean_luma_of, pixels};
 
 const CLOSE_UP: &str = "game://scenes/character_closeup.scene.json";
 const GIRL: &str = "engine://models/vroid_sample_a/vroid_sample_a.vrm";
@@ -74,7 +74,7 @@ fn a_part_of_a_character_changes_with_its_material() {
 
     let paths = (0..17).map(|index| format!("{GIRL}/mat_{index}"));
     let of_hair: Vec<_> = paths
-        .filter(|path| scene.material_look(path).unwrap().get("Role").as_str() == Some("Hair"))
+        .filter(|path| scene.material_look(path).unwrap()["Role"].as_str() == Some("Hair"))
         .collect();
     assert_eq!(of_hair.len(), 4);
     for path in &of_hair {

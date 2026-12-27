@@ -114,11 +114,11 @@ fn continuous_emission_follows_the_rate_in_game_time() {
         .set_live_particle_counts(&HashMap::from([(key, 17), (key + 1, 4)]));
     assert_eq!(stage.instances.live_particle_count(), 17);
     let shown = stage.simulation.inspect(&stage.instances);
-    let instance = &shown.get("Instances").elements()[0];
-    assert_eq!(*instance.get("LiveParticles"), Json::from(17));
-    assert_eq!(*instance.get("SpawnedTotal"), Json::from(45));
-    let effect = &shown.get("Effects").elements()[0];
-    assert_eq!(*effect.get("Emitters"), json(r#"["burst"]"#));
+    let instance = &shown["Instances"].elements()[0];
+    assert_eq!(instance["LiveParticles"], Json::from(17));
+    assert_eq!(instance["SpawnedTotal"], Json::from(45));
+    let effect = &shown["Effects"].elements()[0];
+    assert_eq!(effect["Emitters"], json(r#"["burst"]"#));
     stage.instances.set_live_particle_counts(&HashMap::new());
     assert_eq!(stage.instances.live_particle_count(), 0);
 }
@@ -279,7 +279,7 @@ fn one_once_effect_over_max_instances_ends_the_oldest() {
 #[test]
 fn pauses_reloads_and_destroyed_effect_entities() {
     let mut effect = burst_only();
-    let set = |effect: &mut Json, key: &str, value: Json| match effect.entry("Emitters") {
+    let set = |effect: &mut Json, key: &str, value: Json| match &mut effect["Emitters"] {
         Json::Array(emitters) => emitters[0].set(key, value),
         _ => panic!("a list"),
     };

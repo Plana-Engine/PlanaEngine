@@ -1,3 +1,5 @@
+//! What a test asks of a picture.
+
 use std::ops::Range;
 use std::path::Path;
 

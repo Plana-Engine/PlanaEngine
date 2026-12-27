@@ -137,11 +137,7 @@ fn a_file_holds_only_changed_values() {
     );
     save_tuning_file(&mut world, NAME, &files, PATH).unwrap();
     assert!(unsaved(&world).is_empty());
-    let values = files
-        .read_json(PATH)
-        .unwrap()
-        .get("Values")
-        .to_compact_text();
+    let values = files.read_json(PATH).unwrap()["Values"].to_compact_text();
     assert_eq!(values, r#"{"ReferenceRateHz":55.0}"#);
     world.replace_tuning(NAME, &Json::object()).unwrap();
     load_tuning_file(&mut world, NAME, &files, PATH).unwrap();
@@ -167,7 +163,7 @@ fn a_file_that_could_not_be_read_is_not_overwritten() {
 #[test]
 fn an_old_file_is_upgraded_before_it_applies() {
     fn wrap_actions(root: &mut Json) -> Result<()> {
-        let actions = root.get("Actions").clone();
+        let actions = root["Actions"].clone();
         if !actions.is_object() {
             bail!("actions: missing");
         }
@@ -199,7 +195,7 @@ fn a_file_of_named_entries_holds_only_those_that_differ() {
     let contexts = parse(r#"{"Contexts": {"Driving": {"brake": ["Space"]}}}"#);
     world.patch_tuning(BINDINGS, &contexts).unwrap();
     let written = tuning_file_json(&world, BINDINGS);
-    let names = written.get("Values").get("Contexts").members();
+    let names = written["Values"]["Contexts"].members();
     assert_eq!(names.keys().collect::<Vec<_>>(), ["Driving"]);
 
     let before = world.tuning_to_json(BINDINGS, FieldFilter::InFile);

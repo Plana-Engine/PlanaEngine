@@ -139,19 +139,15 @@ fn find_unlike_conditions(before: &Capture, after: &Capture) -> Vec<String> {
         }
     };
     let mode = |metadata: &Json| {
-        let render = metadata.get("Tuning").get("render");
-        render.get("VisualizationMode").clone()
+        let render = &metadata["Tuning"]["render"];
+        render["VisualizationMode"].clone()
     };
-    check_same("Scene", before.get("Scene"), after.get("Scene"));
-    check_same(
-        "FixedTickHz",
-        before.get("FixedTickHz"),
-        after.get("FixedTickHz"),
-    );
+    check_same("Scene", &before["Scene"], &after["Scene"]);
+    check_same("FixedTickHz", &before["FixedTickHz"], &after["FixedTickHz"]);
     check_same("VisualizationMode", &mode(before), &mode(after));
     let time = find_unlike_time(before, after);
     if time.is_none() {
-        check_same("Sequences", before.get("Sequences"), after.get("Sequences"));
+        check_same("Sequences", &before["Sequences"], &after["Sequences"]);
     }
     unlike.extend(time);
     unlike.extend(find_unlike_camera(before, after));
@@ -159,14 +155,14 @@ fn find_unlike_conditions(before: &Capture, after: &Capture) -> Vec<String> {
 }
 
 fn find_unlike_time(before: &Json, after: &Json) -> Option<String> {
-    let time_sec = |metadata: &Json| metadata.get("TimeSec").as_f64();
+    let time_sec = |metadata: &Json| metadata["TimeSec"].as_f64();
     let (Some(before_sec), Some(after_sec)) = (time_sec(before), time_sec(after)) else {
         return Some(
             "TimeSec: a capture does not say its game time; take it again with render_capture"
                 .to_owned(),
         );
     };
-    let tick_hz = before.get("FixedTickHz").as_f64().unwrap_or(60.0).max(1.0);
+    let tick_hz = before["FixedTickHz"].as_f64().unwrap_or(60.0).max(1.0);
     let ticks = (before_sec * tick_hz).round();
     ((before_sec - after_sec).abs() > 0.5 / tick_hz).then(|| {
         format!(
@@ -179,14 +175,14 @@ fn find_unlike_time(before: &Json, after: &Json) -> Option<String> {
 fn find_unlike_camera(before: &Json, after: &Json) -> Option<String> {
     /// Far under what one pixel of an image can show.
     const TOLERANCE: f64 = 1e-4;
-    let (from, to) = (before.get("DrawnCamera"), after.get("DrawnCamera"));
+    let (from, to) = (&before["DrawnCamera"], &after["DrawnCamera"]);
     if !from.is_object() || !to.is_object() {
         return Some(
             "camera: a capture does not say where it was drawn from; take it again with render_capture"
                 .to_owned(),
         );
     }
-    let view = before.find("View");
+    let view = before.get("View");
     if view.is_some() == after.contains("View") && is_nearly_equal(from, to, TOLERANCE) {
         return None;
     }
@@ -197,8 +193,8 @@ fn find_unlike_camera(before: &Json, after: &Json) -> Option<String> {
         ),
         None => format!(
             "camera: drawn from {} vs {}; pass both captures the same View to hold it still",
-            from.get("Position").to_compact_text(),
-            to.get("Position").to_compact_text()
+            from["Position"].to_compact_text(),
+            to["Position"].to_compact_text()
         ),
     })
 }
@@ -214,7 +210,7 @@ fn is_nearly_equal(a: &Json, b: &Json, tolerance: f64) -> bool {
     }
     if a.is_object() && b.is_object() {
         let is_in_b = |(key, value): (&String, &Json)| {
-            b.find(key)
+            b.get(key)
                 .is_some_and(|other| is_nearly_equal(value, other, tolerance))
         };
         return a.members().len() == b.members().len() && a.members().iter().all(is_in_b);
@@ -226,16 +222,10 @@ fn is_nearly_equal(a: &Json, b: &Json, tolerance: f64) -> bool {
 fn list_changed_settings(before: &Json, after: &Json) -> Json {
     let mut changed = Json::object();
     for part in ["Tuning", "Build"] {
-        list_changed_values(part, before.get(part), after.get(part), &mut changed);
+        list_changed_values(part, &before[part], &after[part], &mut changed);
     }
     for component in ["Exposure", "DepthOfField"] {
-        let of_camera = |metadata: &'_ Json| {
-            metadata
-                .get("Camera")
-                .get("Components")
-                .get(component)
-                .clone()
-        };
+        let of_camera = |metadata: &'_ Json| metadata["Camera"]["Components"][component].clone();
         let path = format!("camera.{component}");
         list_changed_values(&path, &of_camera(before), &of_camera(after), &mut changed);
     }
@@ -245,7 +235,7 @@ fn list_changed_settings(before: &Json, after: &Json) -> Json {
 fn list_changed_values(path: &str, before: &Json, after: &Json, changed: &mut Json) {
     if before.is_object() && after.is_object() {
         for (name, value) in before.members() {
-            list_changed_values(&format!("{path}.{name}"), value, after.get(name), changed);
+            list_changed_values(&format!("{path}.{name}"), value, &after[name], changed);
         }
     } else if before != after {
         changed.set(

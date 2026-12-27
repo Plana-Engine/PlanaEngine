@@ -196,6 +196,23 @@ fn an_agent_does_not_drop_the_unsaved_edits_of_the_person() {
 }
 
 #[test]
+fn the_stop_button_and_its_key_keep_the_selection() {
+    let mut yard = Yard::new();
+    yard.select(&[SECOND_LAMP]);
+    yard.click("play_pause");
+    yard.step(4);
+    yard.click("stop");
+    yard.step(2);
+    assert_eq!(yard.play_state(), PlayState::Editing);
+    assert_eq!(yard.selected(), [SECOND_LAMP]);
+    yard.click("play_pause");
+    yard.step(4);
+    yard.press(KeyCode::Escape, &[KeyCode::LeftShift]);
+    assert_eq!(yard.play_state(), PlayState::Editing);
+    assert_eq!(yard.selected(), [SECOND_LAMP]);
+}
+
+#[test]
 fn a_play_a_rewind_and_a_stop_keep_the_selection() {
     let mut yard = Yard::new();
     yard.select(&[SECOND_LAMP]);

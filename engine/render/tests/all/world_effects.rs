@@ -69,7 +69,7 @@ fn rain_snow_and_sand_fall_beside_a_roof() {
             weather.snow_cover = 0.5;
         }),
         ("lightning", 2, |scene, _| {
-            scene.camera.forward = Vec3::FORWARD;
+            scene.camera.forward = Vec3::NEG_Z;
             scene.camera.far_plane_m = 5000.0;
             let weather = &mut scene.weather;
             weather.lightning_illuminance = 0.8;

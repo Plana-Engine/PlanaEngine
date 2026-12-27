@@ -99,7 +99,7 @@ fn pose_from_limbs(skeleton: &Skeleton, limbs: &[Option<Mat4>], mesh_run: &mut S
         let local = &mut mesh_run.local_poses[index];
         models.push(if let Some(limb) = limbs[index] {
             let from_parent = parent.inverse() * limb;
-            local.translation = from_parent.0[3].xyz();
+            local.translation = from_parent.w_axis.truncate();
             local.rotation = extract_rotation(&from_parent);
             limb
         } else {

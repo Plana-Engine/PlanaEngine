@@ -10,7 +10,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::components::CollisionMessage;
-use crate::convert::{position_of, vec3_of};
+use crate::convert::position_of;
 use crate::tag::Tag;
 
 /// Rapier's threads report to it, in any order.
@@ -91,7 +91,7 @@ impl EventHandler for ContactCollector {
         }
         let contact = CollisionMessage {
             contact_point: position_of(place),
-            a_to_b_normal: vec3_of(normal),
+            a_to_b_normal: normal.as_vec3(),
             normal_impulse_ns: impulse as f32,
             relative_speed_mps: relative.length() as f32,
             surface_a: a.surface,

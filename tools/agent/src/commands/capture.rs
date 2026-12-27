@@ -79,10 +79,7 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     let metadata = read_capture_metadata(commands.runtime(), &params.path, params.at_sec)?;
     check_version(&metadata)?;
     // Older captures say "" for a scene without a file.
-    let scene = metadata
-        .get("Scene")
-        .as_str()
-        .filter(|scene| !scene.is_empty());
+    let scene = metadata["Scene"].as_str().filter(|scene| !scene.is_empty());
     let scene_to_load = scene.filter(|_| params.load_scene);
     if let Some(scene) = scene_to_load {
         find_readable_file(commands.runtime(), scene).map_err(|error| {
@@ -94,16 +91,12 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     }
 
     let mut warnings = Vec::new();
-    restore_tunings(
-        commands.runtime_mut(),
-        metadata.get("Tuning"),
-        &mut warnings,
-    );
+    restore_tunings(commands.runtime_mut(), &metadata["Tuning"], &mut warnings);
     let world = &mut commands.runtime_mut().world;
-    let players = seek_sequences(world, metadata.get("Sequences"), &mut warnings);
+    let players = seek_sequences(world, &metadata["Sequences"], &mut warnings);
     let frames_stepped = step_until_clips_loaded(commands, &players)?;
     warn_of_missing_clips(&commands.runtime().world, &players, &mut warnings);
-    let captured_camera = metadata.get("Camera");
+    let captured_camera = &metadata["Camera"];
     let camera = if captured_camera.is_object() {
         restore_camera(commands.runtime_mut(), captured_camera, &mut warnings)?
     } else {
@@ -114,8 +107,8 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     let runtime = commands.runtime();
     let camera_uuid = camera.and_then(|camera| runtime.world.entities().uuid(camera));
     let build = BuildInfo::read();
-    let captured_build = metadata.get("Build");
-    let tick_hz = metadata.get("FixedTickHz").as_u32();
+    let captured_build = &metadata["Build"];
+    let tick_hz = metadata["FixedTickHz"].as_u32();
     let mut answer = json_object! {
         "CameraRestored": camera.is_some(),
         "CameraUuid": camera_uuid.map(|uuid| uuid.to_string()),
@@ -125,8 +118,8 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
         "Scene": scene,
         "SceneLoaded": scene_to_load.is_some(),
         "CapturedBuild": captured_build.clone(),
-        "SameCommit": captured_build.get("Commit").as_str() == Some(&build.commit),
-        "SameConfig": captured_build.get("Config").as_str() == Some(build.config),
+        "SameCommit": captured_build["Commit"].as_str() == Some(&build.commit),
+        "SameConfig": captured_build["Config"].as_str() == Some(build.config),
         "SameTickRate": tick_hz == Some(runtime.config().tick_hz),
         "CurrentBuild": json_object! {
             "Commit": build.commit,
@@ -134,14 +127,14 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
             "Config": build.config,
         },
     };
-    if let Some(view) = drawn_view(metadata.get("DrawnCamera")) {
+    if let Some(view) = drawn_view(&metadata["DrawnCamera"]) {
         answer.set("DrawnView", view);
     }
     Ok(answer)
 }
 
 fn check_version(metadata: &Json) -> Result<()> {
-    match metadata.get("Version").as_i64() {
+    match metadata["Version"].as_i64() {
         Some(CAPTURE_VERSION) => Ok(()),
         Some(version) => bail!(
             "capture metadata version {version} is not supported (this build reads {CAPTURE_VERSION})"
@@ -158,7 +151,7 @@ fn restore_tunings(runtime: &mut Runtime, captured: &Json, warnings: &mut Vec<St
         .map(|slot| slot.name)
         .collect();
     for name in names {
-        let Some(values) = captured.find(name) else {
+        let Some(values) = captured.get(name) else {
             continue;
         };
         if let Err(error) = runtime.patch_tuning(name, values) {
@@ -176,7 +169,7 @@ fn seek_sequences(
     let mut players = Vec::new();
     for sequence in sequences.elements() {
         let uuid = Uuid::parse(sequence.str_or("Uuid", ""));
-        let (Some(uuid), Some(time_sec)) = (uuid, sequence.get("TimeSec").as_f32()) else {
+        let (Some(uuid), Some(time_sec)) = (uuid, sequence["TimeSec"].as_f32()) else {
             warnings.push("skipped a malformed sequences entry".to_owned());
             continue;
         };
@@ -251,7 +244,7 @@ fn restore_camera(
         warnings.push("the loaded scene has no camera; camera not restored".to_owned());
         return Ok(None);
     };
-    let components = captured.get("Components");
+    let components = &captured["Components"];
     if !components.is_object() {
         return Ok(None);
     }
@@ -262,13 +255,13 @@ fn restore_camera(
 }
 
 fn warn_of_what_is_not_restored(metadata: &Json, warnings: &mut Vec<String>) {
-    if let Some(view) = metadata.find("View") {
+    if let Some(view) = metadata.get("View") {
         warnings.push(format!(
             "captured from a chosen view, not the camera; pass this View to render_capture: {}",
             view.to_compact_text()
         ));
     }
-    let has_any = |key| metadata.get(key).as_u64().unwrap_or_default() > 0;
+    let has_any = |key: &str| metadata[key].as_u64().unwrap_or_default() > 0;
     if has_any("UnsavedSceneEditEntities") {
         warnings.push(
             "the capture had unsaved scene edits that the scene file does not hold".to_owned(),
@@ -284,9 +277,9 @@ fn warn_of_what_is_not_restored(metadata: &Json, warnings: &mut Vec<String>) {
 
 /// The view as render_capture takes it.
 fn drawn_view(camera: &Json) -> Option<Json> {
-    let position = camera.get("Position");
+    let position = &camera["Position"];
     let from = WorldPosition::from_json(position, FieldFilter::All).ok()?;
-    let forward = Vec3::from_json(camera.get("Forward"), FieldFilter::All).ok()?;
+    let forward = Vec3::from_json(&camera["Forward"], FieldFilter::All).ok()?;
     Some(json_object! {
         "Position": position.clone(),
         "LookAt": from.translated(forward).to_json(FieldFilter::All),

@@ -25,7 +25,7 @@ fn check_vertices(mesh: &PrimitiveMesh, half_size: Vec3) {
         assert!((-1e-5..=3.0 + 1e-5).contains(&vertex.uv.x));
         assert!((-1e-5..=1.0 + 1e-5).contains(&vertex.uv.y));
     }
-    let [low, high, half] = [lowest, highest, half_size].map(Vec3::to_array);
+    let [low, high, half] = [lowest, highest, half_size].map(|value| value.to_array());
     for axis in 0..3 {
         assert_near(low[axis], -half[axis], 1e-5);
         assert_near(high[axis], half[axis], 1e-5);

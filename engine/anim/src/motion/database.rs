@@ -385,14 +385,14 @@ impl Track {
                 &mut scratch,
             );
             compute_model_matrices(skeleton, &pose, &mut model);
-            let position = |joint: u32| model[joint as usize].0[3].xyz();
+            let position = |joint: u32| model[joint as usize].w_axis.truncate();
             track.hips.push(position(joints.hips));
             track.feet[0].push(position(joints.left_foot));
             track.feet[1].push(position(joints.right_foot));
             let mut root = MotionRoot::of_hips(&model[joints.hips as usize], hips_bind_rotation);
             if let Some([left, right]) = shoulders {
                 // Square to the line between the shoulders: it leans less toward the move than the chest bone does.
-                root.yaw_rad = yaw_rad_of(Vec3::UP.cross(position(right) - position(left)));
+                root.yaw_rad = yaw_rad_of(Vec3::Y.cross(position(right) - position(left)));
             }
             track.roots.push(root);
         }

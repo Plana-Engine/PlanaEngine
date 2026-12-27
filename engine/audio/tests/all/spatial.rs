@@ -75,15 +75,15 @@ fn a_stream_is_heard_at_its_gain_with_the_far_side_turned_down_by_its_pan() {
         stream,
         SpatialMix {
             gain: 0.5,
-            direction: Vec3::RIGHT,
+            direction: Vec3::X,
         },
     );
     engine.play(stream, 0);
     let heard = mix_ticks(&mut engine, 1);
     assert_eq!((heard[0], heard[TICK - 1]), ([0.0, 0.25], [0.0, 0.25]));
-    let shown = engine.inspect().get("Streams").at(0).clone();
-    assert_eq!(shown.get("Gain").as_f32(), Some(0.5));
-    assert_eq!(shown.get("Pan").as_f32(), Some(1.0));
+    let shown = engine.inspect()["Streams"][0].clone();
+    assert_eq!(shown["Gain"].as_f32(), Some(0.5));
+    assert_eq!(shown["Pan"].as_f32(), Some(1.0));
     assert!(!engine.is_at_end(stream));
     mix_ticks(&mut engine, 1);
     assert!(engine.is_at_end(stream));
@@ -123,12 +123,7 @@ fn a_low_pass_muffles_a_high_tone_and_lets_a_low_one_pass() {
         let stream = open(&mut engine, &tone);
         if let Some(cutoff_hz) = cutoff_hz {
             engine.set_stream_low_pass(stream, cutoff_hz);
-            let shown = engine
-                .inspect()
-                .get("Streams")
-                .at(0)
-                .get("LowPassHz")
-                .clone();
+            let shown = engine.inspect()["Streams"][0]["LowPassHz"].clone();
             assert_eq!(shown.as_f32(), Some(cutoff_hz));
         }
         engine.play(stream, 0);
@@ -147,10 +142,10 @@ fn a_volume_and_direction_that_jump_between_ticks_are_heard_without_a_jump() {
     let largest_step = |mut engine: AudioEngine| {
         let stream = open(&mut engine, &vec![[0.5; 2]; TICK * 8]);
         let mix = |gain, direction| SpatialMix { gain, direction };
-        engine.set_stream_mix(stream, mix(1.0, -Vec3::RIGHT));
+        engine.set_stream_mix(stream, mix(1.0, Vec3::NEG_X));
         engine.play(stream, 0);
         let mut heard = mix_ticks(&mut engine, 1);
-        engine.set_stream_mix(stream, mix(0.25, Vec3::RIGHT));
+        engine.set_stream_mix(stream, mix(0.25, Vec3::X));
         heard.extend(mix_ticks(&mut engine, 1));
         let steps = heard[TICK - 1..].windows(2);
         steps
@@ -189,20 +184,17 @@ fn headphones_tell_front_from_back_and_above_from_below_and_hear_the_near_side_f
     };
     let hear = |direction| click(headphone_engine(), direction);
     assert_eq!(
-        headphone_engine().inspect().get("Headphones").as_bool(),
+        headphone_engine().inspect()["Headphones"].as_bool(),
         Some(true)
     );
-    assert!(difference(hear(Vec3::FORWARD), hear(-Vec3::FORWARD)) > 0.2);
-    assert!(difference(hear(Vec3::UP), hear(-Vec3::UP)) > 0.2);
+    assert!(difference(hear(Vec3::NEG_Z), hear(Vec3::Z)) > 0.2);
+    assert!(difference(hear(Vec3::Y), hear(Vec3::NEG_Y)) > 0.2);
     let speakers = |direction| click(AudioEngine::new(None), direction);
-    assert_eq!(
-        difference(speakers(Vec3::FORWARD), speakers(-Vec3::FORWARD)),
-        0.0
-    );
+    assert_eq!(difference(speakers(Vec3::NEG_Z), speakers(Vec3::Z)), 0.0);
 
-    let front = hear(Vec3::FORWARD);
+    let front = hear(Vec3::NEG_Z);
     assert_near(energy(&front, 0), energy(&front, 1));
-    let right = hear(Vec3::RIGHT);
+    let right = hear(Vec3::X);
     assert!(energy(&right, 1) > energy(&right, 0) * 10.0);
     let arrival = |side: usize| {
         let mut frames = right.iter();
@@ -242,14 +234,8 @@ fn a_room_adds_a_tail_that_lasts_as_long_as_its_decay_and_nothing_when_it_is_dry
         engine.set_effects_reverb(decay_sec, wet_gain);
         engine.play(stream, 0);
         let shown = engine.inspect();
-        assert_eq!(
-            shown.get("EffectsReverb").get("WetGain").as_f32(),
-            Some(wet_gain)
-        );
-        assert_eq!(
-            shown.get("Streams").at(0).get("ThroughEffects").as_bool(),
-            Some(true)
-        );
+        assert_eq!(shown["EffectsReverb"]["WetGain"].as_f32(), Some(wet_gain));
+        assert_eq!(shown["Streams"][0]["ThroughEffects"].as_bool(), Some(true));
         let at = |sec: f64| (sec * SAMPLE_RATE_HZ) as usize;
         energy(&engine.mix(48000)[at(from_sec)..at(to_sec)], 0)
     };

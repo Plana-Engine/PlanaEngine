@@ -71,7 +71,7 @@ enum SkyKind {
 fn sky_with_sun(kind: SkyKind, sun_elevation_deg: f32) -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::new(0.0, 2.0, 0.0);
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     let ball = object(1, BuiltinMesh::Sphere, WorldPosition::new(1.2, 1.0, -4.0));

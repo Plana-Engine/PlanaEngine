@@ -167,7 +167,7 @@ impl Transcript {
             None => self.push(EntryKind::Assistant, ""),
         };
         self.streaming = Some(entry);
-        self.append(entry, &content_text(update.get("content")));
+        self.append(entry, &content_text(&update["content"]));
     }
 
     /// `shown`: what the person wrote, of a message that the agent repeats.
@@ -198,7 +198,7 @@ impl Transcript {
         let id = update.str_or("toolCallId", "").to_owned();
         let known = self.tool_calls.entry(id).or_insert_with(Json::object);
         for field in ["title", "rawInput", "content"] {
-            let told = update.get(field);
+            let told = &update[field];
             if !told.is_null() {
                 known.set(field, told.clone());
             }

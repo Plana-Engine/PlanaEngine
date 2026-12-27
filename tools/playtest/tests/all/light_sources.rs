@@ -14,7 +14,7 @@ use plana_playtest::drawn::DrawnScene;
 use plana_world::components::{PointLight, RectLight};
 use tempfile::TempDir;
 
-use crate::pictures::mean_luma_of;
+use plana_playtest::pictures::mean_luma_of;
 
 const SQUARE: &str = "engine://test/glowing_square";
 const GLOW: &str = "engine://test/glow";

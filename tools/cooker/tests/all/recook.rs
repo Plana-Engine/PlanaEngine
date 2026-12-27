@@ -177,7 +177,7 @@ impl Session {
     fn step_until_cooked(&mut self, count: u64) {
         self.step_until(|engine| {
             let cooking = engine.inspect_hot_reload();
-            cooking.get("AssetCooking").get("Cooked").as_u64() == Some(count)
+            cooking["AssetCooking"]["Cooked"].as_u64() == Some(count)
         });
         self.engine.step_frames(1).unwrap();
     }
@@ -210,7 +210,7 @@ fn floor_height_at(engine: &Runtime, x: f64) -> Option<f64> {
     let physics = Physics::of(&engine.world)?;
     let hit = physics.raycast_closest(&Raycast {
         origin: WorldPosition::new(x, 50.0, 0.25),
-        direction: -Vec3::UP,
+        direction: Vec3::NEG_Y,
         max_distance_m: 100.0,
         ..Raycast::default()
     });
@@ -289,7 +289,7 @@ fn a_changed_model_and_texture_replace_what_is_drawn() {
     let world = &mut session.engine.world;
     let eye = world.spawn("Eye");
     let looking_down = Transform {
-        rotation: Quat::from_axis_angle(Vec3::RIGHT, -FRAC_PI_2),
+        rotation: Quat::from_axis_angle(Vec3::X, -FRAC_PI_2),
         ..Transform::at(0.0, 5.0, 0.0)
     };
     world.insert(eye, looking_down);

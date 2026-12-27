@@ -15,11 +15,11 @@ use crate::names::entity_label;
 
 pub(crate) fn list_entity_notes(cx: &EditorContext, entity: EntityId) -> Vec<String> {
     let mut notes = list_used_instead(cx, entity);
-    add_ruled_out_values(cx, entity, &mut notes);
+    notes.extend(list_ruled_out_values(cx, entity));
     if needs_skinned_mesh(cx, entity) {
         notes.push(cx.text("editor.note.needs_skinned_mesh"));
     }
-    add_missing_files(cx, entity, &mut notes);
+    notes.extend(list_missing_files(cx, entity));
     notes
 }
 
@@ -51,7 +51,8 @@ fn list_used_instead(cx: &EditorContext, entity: EntityId) -> Vec<String> {
     notes
 }
 
-fn add_ruled_out_values(cx: &EditorContext, entity: EntityId, notes: &mut Vec<String>) {
+fn list_ruled_out_values(cx: &EditorContext, entity: EntityId) -> Vec<String> {
+    let mut notes = Vec::new();
     let world = cx.world();
     let lens = world.get::<Projection>(entity);
     if lens.is_some_and(|lens| lens.near_plane_m >= lens.far_plane_m) {
@@ -72,6 +73,7 @@ fn add_ruled_out_values(cx: &EditorContext, entity: EntityId, notes: &mut Vec<St
         ];
         notes.push(cx.text_with("editor.note.unknown_layer", values));
     }
+    notes
 }
 
 /// A model with bones is drawn by a `SkinnedMesh` only.
@@ -88,7 +90,8 @@ fn needs_skinned_mesh(cx: &EditorContext, entity: EntityId) -> bool {
     has_bones && !world.has::<SkinnedMesh>(entity)
 }
 
-fn add_missing_files(cx: &EditorContext, entity: EntityId, notes: &mut Vec<String>) {
+fn list_missing_files(cx: &EditorContext, entity: EntityId) -> Vec<String> {
+    let mut notes = Vec::new();
     for pool in cx.world().pools_of(entity) {
         let info = pool.info();
         let values = pool.read_json(entity, FieldFilter::Editable);
@@ -98,7 +101,7 @@ fn add_missing_files(cx: &EditorContext, entity: EntityId, notes: &mut Vec<Strin
             .iter()
             .filter(|field| field.kind == FieldKind::String);
         for field in texts {
-            let path = values.get(field.key).as_str().unwrap_or_default();
+            let path = values[field.key].as_str().unwrap_or_default();
             if is_missing(cx, path) {
                 let place = format!("{}.{}", info.name, field.key);
                 let values = [("field", place.into()), ("path", path.into())];
@@ -106,6 +109,7 @@ fn add_missing_files(cx: &EditorContext, entity: EntityId, notes: &mut Vec<Strin
             }
         }
     }
+    notes
 }
 
 fn is_missing(cx: &EditorContext, path: &str) -> bool {

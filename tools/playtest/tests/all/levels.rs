@@ -6,11 +6,10 @@ use horror_sample::flow::HorrorState;
 use plana_gameplay::game::Game;
 use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_playtest::drawn::DrawnScene;
+use plana_playtest::pictures::assert_looks_like;
 use showcase::Showcase;
 use template_3d::Template3d;
 use third_person_sample::ThirdPersonSample;
-
-use crate::pictures::assert_looks_like;
 
 const SIZE: (u32, u32) = (320, 180);
 /// Until weather, fire and water are under way, and the light of the frames before has added up.

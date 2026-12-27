@@ -112,7 +112,7 @@ fn frames_until_quit(frames: FrameRun) -> u64 {
             let mut client = Client::new(&door);
             let mut count = || {
                 let told = client.ask("perf_inspect", Json::object()).unwrap();
-                told.get("result").get("FramesExecuted").as_u64().unwrap()
+                told["result"]["FramesExecuted"].as_u64().unwrap()
             };
             let end = Instant::now() + Duration::from_millis(200);
             while count() == 0 && Instant::now() < end {

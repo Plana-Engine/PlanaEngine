@@ -80,12 +80,12 @@ impl ThumbnailSource {
 fn find_best_moment_sec(files: &FileSystem, effect: &str) -> f64 {
     const LATEST_SEC: f64 = 2.0;
     let effect = files.read_json(effect).unwrap_or_default();
-    let modules = effect.get("Emitters").elements().iter();
-    let modules = modules.flat_map(|emitter| emitter.get("Init").elements());
-    let lives = modules.filter(|module| module.get("Type").as_str() == Some("Lifetime"));
+    let modules = effect["Emitters"].elements().iter();
+    let modules = modules.flat_map(|emitter| emitter["Init"].elements());
+    let lives = modules.filter(|module| module["Type"].as_str() == Some("Lifetime"));
     let longest_sec = lives.filter_map(|life| {
-        let life = life.get("Sec");
-        let random = life.get("Random").elements().get(1);
+        let life = &life["Sec"];
+        let random = life["Random"].elements().get(1);
         random.unwrap_or(life).as_f64()
     });
     longest_sec.fold(LATEST_SEC, |least, sec| least.min(sec * 0.5))

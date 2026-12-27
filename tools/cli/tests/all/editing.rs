@@ -79,3 +79,27 @@ fn an_editor_takes_the_place_of_the_one_before_it() {
         assert!(told.contains("the Editor needs a graphics card"), "{told}");
     }
 }
+
+/// Else the first rebuild of a game after `cargo test --workspace` compiles the whole engine again. On Windows it
+/// still does: the launcher's window needs more of the `windows` crate than the engine.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_rebuild_uses_the_crates_that_the_workspace_built() {
+    use std::collections::BTreeSet;
+
+    let crates_with_features = |packages: &[&str]| -> BTreeSet<String> {
+        let mut tree = Command::new(env!("CARGO"));
+        tree.current_dir(env!("CARGO_MANIFEST_DIR"));
+        tree.args(["tree", "--locked", "--offline", "--edges=no-dev"]);
+        tree.args(["--prefix=none", "--no-dedupe", "--format={p} {f}"]);
+        let tree = tree.args(packages).output().unwrap();
+        assert!(tree.status.success(), "{tree:?}");
+        let lines = String::from_utf8(tree.stdout).unwrap();
+        lines.lines().map(str::to_owned).collect()
+    };
+    let of_workspace = crates_with_features(&["--workspace"]);
+    let rebuilt = ["-pplana", "-pplana_cooker", "-phorror_sample"];
+    let of_rebuild = crates_with_features(&rebuilt);
+    let others: Vec<_> = of_rebuild.difference(&of_workspace).collect();
+    assert!(others.is_empty(), "{others:#?}");
+}

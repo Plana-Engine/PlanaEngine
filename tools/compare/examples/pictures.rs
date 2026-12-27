@@ -22,9 +22,9 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToonSett
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
 fn numbers<const COUNT: usize>(value: &Json) -> Option<[f64; COUNT]> {
-    value.is_array().then(|| {
-        std::array::from_fn(|index| value.at(index).as_f64().expect("a number in the scene"))
-    })
+    value
+        .is_array()
+        .then(|| std::array::from_fn(|index| value[index].as_f64().expect("a number in the scene")))
 }
 
 fn vector(value: &Json) -> Option<Vec3> {
@@ -42,7 +42,7 @@ fn position(value: &Json) -> WorldPosition {
 
 fn rotation(value: &Json) -> Quat {
     vector4(value).map_or(Quat::IDENTITY, |turn| {
-        Quat::from_axis_angle(turn.xyz().normalize(), turn.w)
+        Quat::from_axis_angle(turn.truncate().normalize(), turn.w)
     })
 }
 
@@ -109,76 +109,76 @@ fn toon_look(toon: &mut ToonSettings) {
 
 fn face(from: &Json) -> FaceFrame {
     FaceFrame {
-        center: position(from.get("center")),
-        forward: vector(from.get("forward")).unwrap_or(Vec3::FORWARD),
-        right: vector(from.get("right")).unwrap_or(Vec3::RIGHT),
-        radius_m: from.get("radius").as_f32().unwrap_or(0.13),
+        center: position(&from["center"]),
+        forward: vector(&from["forward"]).unwrap_or(Vec3::NEG_Z),
+        right: vector(&from["right"]).unwrap_or(Vec3::X),
+        radius_m: from["radius"].as_f32().unwrap_or(0.13),
         eye_look: plana_render::scene::EyeLook::default(),
     }
 }
 
 fn add_object(scene: &mut RenderScene, from: &Json, bone_count: u32) {
-    let mesh = from.get("mesh").as_str().expect("a mesh");
-    let checker = from.get("checker").as_bool().unwrap_or(false);
+    let mesh = from["mesh"].as_str().expect("a mesh");
+    let checker = from["checker"].as_bool().unwrap_or(false);
     let shape = match BuiltinMesh::from_path(mesh) {
         Some(mesh) => ObjectShape::Builtin { mesh, checker },
         None => ObjectShape::Cooked(StringId::new(mesh)),
     };
     let placement = Placement {
-        position: position(from.get("position")),
-        rotation: rotation(from.get("rotation")),
-        scale: vector(from.get("scale")).unwrap_or(Vec3::splat(1.0)),
+        position: position(&from["position"]),
+        rotation: rotation(&from["rotation"]),
+        scale: vector(&from["scale"]).unwrap_or(Vec3::splat(1.0)),
     };
     let id = scene.objects.len() as u64 + 1;
     let first_morph = scene.morph_channels.len() as u32;
-    let morphs = from.get("morphs").elements().iter().map(|morph| {
-        let weight = morph.get("weight").as_f32().unwrap_or(1.0);
+    let morphs = from["morphs"].elements().iter().map(|morph| {
+        let weight = morph["weight"].as_f32().unwrap_or(1.0);
         MorphWeight {
             target_name: String::new(),
-            target_index: morph.get("index").as_u32(),
+            target_index: morph["index"].as_u32(),
             weight,
             previous_weight: weight,
         }
     });
     scene.morph_channels.extend(morphs);
-    let is_skinned = from.get("skinned").as_bool().unwrap_or(false);
+    let is_skinned = from["skinned"].as_bool().unwrap_or(false);
     let object = SceneObject {
-        material: from.get("material").as_str().map(StringId::new),
-        tint_color: vector4(from.get("tint")).unwrap_or(Vec4::splat(1.0)),
-        shader_params: vector4(from.get("shader_params")).unwrap_or(Vec4::ZERO),
-        forced_lod: from.get("lod").as_u32(),
-        character_id: from.get("character").as_u64(),
+        material: from["material"].as_str().map(StringId::new),
+        tint_color: vector4(&from["tint"]).unwrap_or(Vec4::splat(1.0)),
+        shader_params: vector4(&from["shader_params"]).unwrap_or(Vec4::ZERO),
+        forced_lod: from["lod"].as_u32(),
+        character_id: from["character"].as_u64(),
         bones: is_skinned.then_some(SkinnedBones {
             offset: 0,
             count: bone_count,
             previous_offset: Some(0),
         }),
         morph_channels: first_morph..scene.morph_channels.len() as u32,
-        shading: match from.get("shading").as_str() {
+        shading: match from["shading"].as_str() {
             None => ShadingOverride::FromMaterial,
             Some("toon") => ShadingOverride::Toon,
             Some("unlit") => ShadingOverride::Unlit,
             Some(_) => ShadingOverride::LitPbr,
         },
-        face: from.find("face").map(face),
+        face: from.get("face").map(face),
         ..SceneObject::new(id, shape, placement)
     };
     scene.objects.push(object);
 }
 
 fn add_lights(scene: &mut RenderScene, from: &Json) {
-    let numbered = |key| (1..).zip(from.get(key).elements());
-    let extents = |from: &Json| vector(from.get("half_extents")).expect("the size of a box");
+    let numbered = |key: &str| (1..).zip(from[key].elements());
+    let extents = |from: &Json| vector(&from["half_extents"]).expect("the size of a box");
     for (id, light) in numbered("lights") {
-        let shape = match light.get("type").as_str() {
+        let shape = match light["type"].as_str() {
             Some("spot") => LocalLightShape::Spot(SpotLight {
-                inner_cone_radians: light.get("inner_cone").as_f32().unwrap_or(0.4),
-                outer_cone_radians: light.get("outer_cone").as_f32().unwrap_or(0.6),
-                toon_key_light: light.get("toon_key").as_bool().unwrap_or(false),
+                inner_cone_radians: light["inner_cone"].as_f32().unwrap_or(0.4),
+                outer_cone_radians: light["outer_cone"].as_f32().unwrap_or(0.6),
+                toon_key_light: light["toon_key"].as_bool().unwrap_or(false),
                 ..SpotLight::default()
             }),
             Some("rect") => {
-                let [width, height] = numbers(light.get("half_size")).expect("a size");
+                let [width, height] = numbers(&light["half_size"]).expect("a size");
                 LocalLightShape::Rect {
                     half_size_m: Vec2::new(width as f32, height as f32),
                     two_sided: false,
@@ -186,14 +186,14 @@ fn add_lights(scene: &mut RenderScene, from: &Json) {
             }
             _ => LocalLightShape::Point,
         };
-        let made = LocalLight::new(shape, position(light.get("position")));
+        let made = LocalLight::new(shape, position(&light["position"]));
         scene.local_lights.push(LocalLight {
-            direction: vector(light.get("direction")).unwrap_or(made.direction),
-            right: vector(light.get("right")).unwrap_or(made.right),
-            color: vector(light.get("color")).unwrap_or(made.color),
-            intensity: light.get("intensity").as_f32().unwrap_or(made.intensity),
-            range_m: light.get("range").as_f32().unwrap_or(made.range_m),
-            cast_shadows: light.get("shadows").as_bool().unwrap_or(false),
+            direction: vector(&light["direction"]).unwrap_or(made.direction),
+            right: vector(&light["right"]).unwrap_or(made.right),
+            color: vector(&light["color"]).unwrap_or(made.color),
+            intensity: light["intensity"].as_f32().unwrap_or(made.intensity),
+            range_m: light["range"].as_f32().unwrap_or(made.range_m),
+            cast_shadows: light["shadows"].as_bool().unwrap_or(false),
             entity_id: id,
             ..made
         });
@@ -201,17 +201,17 @@ fn add_lights(scene: &mut RenderScene, from: &Json) {
     for (entity_id, volume) in numbered("gi_volumes") {
         scene.gi_volumes.push(GiVolume {
             entity_id,
-            position: position(volume.get("position")),
+            position: position(&volume["position"]),
             half_extents_m: extents(volume),
-            probe_spacing_m: volume.get("spacing").as_f32().unwrap_or(1.0),
+            probe_spacing_m: volume["spacing"].as_f32().unwrap_or(1.0),
         });
     }
     for (entity_id, probe) in numbered("reflection_probes") {
         scene.reflection_probes.push(ReflectionProbe {
             entity_id,
-            position: position(probe.get("position")),
+            position: position(&probe["position"]),
             half_extents_m: extents(probe),
-            blend_distance_m: probe.get("blend_distance").as_f32().unwrap_or(1.0),
+            blend_distance_m: probe["blend_distance"].as_f32().unwrap_or(1.0),
             recapture_serial: 0,
         });
     }
@@ -219,33 +219,30 @@ fn add_lights(scene: &mut RenderScene, from: &Json) {
 
 fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     let mut scene = RenderScene::default();
-    let camera = from.get("camera");
-    scene.camera.world_origin = position(camera.get("position"));
-    if let Some(forward) = vector(camera.get("forward")) {
+    let camera = &from["camera"];
+    scene.camera.world_origin = position(&camera["position"]);
+    if let Some(forward) = vector(&camera["forward"]) {
         scene.camera.forward = forward.normalize();
     }
-    scene.environment.sun_intensity = from.get("sun_intensity").as_f32().unwrap_or(3.2);
-    if let Some(to_sun) = vector(from.get("to_sun")) {
+    scene.environment.sun_intensity = from["sun_intensity"].as_f32().unwrap_or(3.2);
+    if let Some(to_sun) = vector(&from["to_sun"]) {
         scene.direction_to_sun = to_sun.normalize();
     }
-    if let Some(sky_intensity) = from.get("sky_intensity").as_f32() {
+    if let Some(sky_intensity) = from["sky_intensity"].as_f32() {
         scene.environment.sky_intensity = sky_intensity;
     }
-    if let Some(texture) = from.get("sky_texture").as_str() {
+    if let Some(texture) = from["sky_texture"].as_str() {
         texture.clone_into(&mut scene.environment.sky_texture_path);
-        scene.environment.sky_yaw_radians = from.get("sky_yaw").as_f32().unwrap_or(0.0);
+        scene.environment.sky_yaw_radians = from["sky_yaw"].as_f32().unwrap_or(0.0);
     }
-    turn_off_effects(&mut scene, from.get("effects"));
+    turn_off_effects(&mut scene, &from["effects"]);
     add_lights(&mut scene, from);
 
     let bones = bones.elements().iter();
     let matrices: Vec<Mat4> = bones
         .map(|bone| {
             let places: [f64; 16] = numbers(bone).expect("a matrix");
-            Mat4(std::array::from_fn(|column| {
-                let [x, y, z, w] = std::array::from_fn(|row| places[column * 4 + row] as f32);
-                Vec4::new(x, y, z, w)
-            }))
+            Mat4::from_cols_array(&places.map(|place| place as f32))
         })
         .collect();
     let bone_count = matrices.len() as u32;
@@ -265,7 +262,7 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
         scene.poses = Some(poses.clone());
         scene.previous_poses = Some(poses);
     }
-    for object in from.get("objects").elements() {
+    for object in from["objects"].elements() {
         add_object(&mut scene, object, bone_count);
     }
     scene
@@ -294,7 +291,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         cache_folder: root.join("target/tmp/shader_cache"),
     };
     for (name, from) in scenes.members() {
-        let size = |key: &str| from.get(key).as_u32().expect("the size of a picture");
+        let size = |key: &str| from[key].as_u32().expect("the size of a picture");
         // A new one for each, as light probes and the exposure of toon characters come from the frames before.
         let gpu = Gpu::open(GpuConfig {
             validation: true,
@@ -303,9 +300,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         })?;
         let mut renderer = Renderer::new(gpu)?;
         renderer.finish_passes(assets.files().as_ref())?;
-        let frame_count = from.get("frames").as_u32().unwrap_or(3);
-        let bones = from.get("bones");
-        let first_bones = from.find("first_bones").unwrap_or(bones);
+        let frame_count = from["frames"].as_u32().unwrap_or(3);
+        let bones = &from["bones"];
+        let first_bones = from.get("first_bones").unwrap_or(bones);
         for frame in 1..=frame_count {
             let is_last = frame == frame_count;
             let scene = make_scene(from, if is_last { bones } else { first_bones });

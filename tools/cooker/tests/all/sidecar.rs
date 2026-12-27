@@ -27,7 +27,7 @@ fn a_sidecar_gives_material_rules_in_their_order() {
     assert_eq!(tops.pattern, "Kit_Tops_CLOTH");
     let control = &tops.texture_files[&TextureSlot::ToonControl];
     assert_eq!(control, "toon_control_cloth.png");
-    assert_eq!(tops.look_fields.get("FabricSheen").as_bool(), Some(true));
+    assert_eq!(tops.look_fields["FabricSheen"].as_bool(), Some(true));
 }
 
 #[test]

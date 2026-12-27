@@ -173,9 +173,9 @@ fn a_rewind_runs_with_the_tuning_of_its_time_and_ends_with_the_live_one() {
         play.watch();
         assert_eq!(play.speed(), 33.0);
         let recorded = play.build_replay().unwrap();
-        let changes = recorded.get("ReplayedChanges").elements();
+        let changes = recorded["ReplayedChanges"].elements();
         assert_eq!(changes.len(), 1);
-        assert_eq!(changes[0].get("Tick").as_u64(), Some(200));
+        assert_eq!(changes[0]["Tick"].as_u64(), Some(200));
 
         let mut twice = rewinding();
         twice.rewind_to(100.0 * TICK_SEC).unwrap();

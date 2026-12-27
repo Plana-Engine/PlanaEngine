@@ -181,7 +181,7 @@ impl SkinnedMeshes<'_> {
         let to_bind = Mat3::from_quat(head.bind_model_rotation).transpose();
         let turn = |axis: Vec3| {
             let in_head = to_bind * axis;
-            [Vec3::RIGHT, Vec3::UP, -Vec3::FORWARD]
+            [Vec3::X, Vec3::Y, Vec3::Z]
                 .into_iter()
                 .zip(in_head.to_array())
                 .map(|(column, share)| {
@@ -196,7 +196,7 @@ impl SkinnedMeshes<'_> {
                 })
                 .fold(Vec3::ZERO, |sum, part| sum + part)
         };
-        let up = turn(Vec3::UP);
+        let up = turn(Vec3::Y);
         let up_length = up.length();
         if up_length <= 1e-6 {
             return None;
@@ -205,9 +205,9 @@ impl SkinnedMeshes<'_> {
         let lift = up / up_length * (face.center_height_m * scale);
         let expression = self.expressions.get(draw.owner);
         Some(FaceFrame {
-            center: place.position.translated(to_world.0[3].xyz() + lift),
-            forward: turn(Vec3::FORWARD),
-            right: turn(Vec3::RIGHT),
+            center: place.position.translated(to_world.w_axis.truncate() + lift),
+            forward: turn(Vec3::NEG_Z),
+            right: turn(Vec3::X),
             radius_m: face.radius_m * scale,
             eye_look: expression.map_or_else(EyeLook::default, |expression| EyeLook {
                 pupil_scale: expression.pupil_scale,

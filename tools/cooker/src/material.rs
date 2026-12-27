@@ -208,7 +208,7 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
         }
         seen.push(canonical);
         let document = parse_json_file(&current)?;
-        match document.get("Parent") {
+        match &document["Parent"] {
             Json::Null => {}
             Json::String(parent) => {
                 next = Some(resolve_parent_path(&current, parent).context(path_text(&current))?);

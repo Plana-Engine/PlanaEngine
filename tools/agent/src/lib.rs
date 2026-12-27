@@ -14,6 +14,7 @@ pub mod edit_source;
 pub mod editor_commands;
 mod engine_handle;
 mod entity_links;
+pub mod film_folder;
 mod image_sheet;
 pub mod json_rpc;
 pub mod launch;

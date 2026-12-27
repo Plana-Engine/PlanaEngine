@@ -291,20 +291,20 @@ impl Gate {
         request: &[u8],
     ) -> Option<std::result::Result<(Json, Option<HeldEngine>), Json>> {
         let request = Json::parse(request).ok().filter(Json::is_object)?;
-        let id = request.get("id");
+        let id = &request["id"];
         let refuse = |code, why| Some(Err(failure(id, code, why)));
-        if request.get("method").as_str() != Some(LOGIN_METHOD) {
+        if request["method"].as_str() != Some(LOGIN_METHOD) {
             return refuse(
                 LOGIN_REFUSED,
                 "authentication required: send agent.auth with the token first",
             );
         }
-        let params = request.get("params");
+        let params = &request["params"];
         if !is_token(&self.token, params.str_or("Token", "")) {
             return refuse(LOGIN_REFUSED, "invalid agent token");
         }
         let mut held = None;
-        if params.get("Claim").as_bool() == Some(true) {
+        if params["Claim"].as_bool() == Some(true) {
             held = self.claim.take();
             if held.is_none() {
                 return refuse(ENGINE_HELD, "another agent session holds this engine");

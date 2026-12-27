@@ -75,16 +75,16 @@ fn equal_ticks_are_stored_once_and_read_back_bit_for_bit() {
     ];
     let json = log(&ticks).to_json(TICK_SEC);
     assert_eq!(json.elements().len(), 4);
-    let (first, second) = (json.at(0), json.at(1));
-    assert_eq!(first.get("Count").as_u64(), Some(3));
-    assert_eq!(first.get("Down").at(0).as_str(), Some("sprint"));
+    let (first, second) = (&json[0], &json[1]);
+    assert_eq!(first["Count"].as_u64(), Some(3));
+    assert_eq!(first["Down"][0].as_str(), Some("sprint"));
     for key in ["SimDeltaSec", "Context", "WindowFocused", "Pointer"] {
         assert!(!first.contains(key), "{key}");
         assert!(second.contains(key), "{key}");
     }
-    assert_eq!(second.get("Pressed").at(0).as_str(), Some("jump"));
-    assert_eq!(second.get("Released").at(0).as_str(), Some("sprint"));
-    assert_eq!(json.at(2).to_compact_text(), r#"{"Count":2}"#);
+    assert_eq!(second["Pressed"][0].as_str(), Some("jump"));
+    assert_eq!(second["Released"][0].as_str(), Some("sprint"));
+    assert_eq!(json[2].to_compact_text(), r#"{"Count":2}"#);
 
     let text = json.to_canonical_text();
     let read = InputLog::from_json(&Json::parse(text.as_bytes()).unwrap(), TICK_SEC).unwrap();

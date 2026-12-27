@@ -60,7 +60,7 @@ fn a_river_carries_a_floating_body_down_the_channel_it_was_baked_in() {
     let mut game = Game::with_content(&content);
     // Turned to run down +X, high above the origin.
     let river = game.spawn("River", [100.0, 50.0, 0.0], river());
-    let turn = Quat::from_axis_angle(Vec3::UP, -FRAC_PI_2);
+    let turn = Quat::from_axis_angle(Vec3::Y, -FRAC_PI_2);
     let mut transform = game.world.get_mut::<Transform>(river).unwrap();
     transform.edit(|transform| transform.rotation = turn);
     game.tick(1);

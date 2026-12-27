@@ -166,7 +166,7 @@ pub struct CollisionMessage {
     /// World contact point
     pub contact_point: WorldPosition,
     /// Normal from A to B
-    #[field(default = Vec3::UP)]
+    #[field(default = Vec3::Y)]
     pub a_to_b_normal: Vec3,
     /// Estimated impulse along the normal
     pub normal_impulse_ns: f32,

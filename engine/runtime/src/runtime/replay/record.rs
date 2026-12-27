@@ -45,7 +45,7 @@ impl Runtime {
                 continue;
             }
             let mut json = self.world.entity_to_json(entity, FieldFilter::All);
-            let components = json.entry("Components");
+            let components = &mut json["Components"];
             drawn
                 .iter()
                 .for_each(|component| components.remove(component));
@@ -103,7 +103,7 @@ impl Runtime {
             tick: 0,
             what: OutsideChange::Request {
                 name: request.str_or("Request", "").to_owned(),
-                fields: request.get("Fields").clone(),
+                fields: request["Fields"].clone(),
             },
         };
         let play = PlayRecording {
