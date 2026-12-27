@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use plana_agent::EditSource;
 use plana_agent::picture_file::read_png;
+use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::shell_view::EditorShell;
@@ -118,7 +119,7 @@ fn reflections_are_captured_again_when_the_scene_is_edited() {
         let report = yard.commands.runtime().inspect_part("render").unwrap();
         report["ReflectionProbes"]["Captures"].as_u64()
     };
-    let probe = json_object! { "ReflectionProbe": json_object! {} };
+    let probe = json_object! { "Transform": Json::object(), "ReflectionProbe": Json::object() };
     yard.run(
         "entity_spawn",
         json_object! { "Name": "Probe", "Components": probe },
