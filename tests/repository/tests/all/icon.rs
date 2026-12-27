@@ -2,7 +2,7 @@ use std::fs;
 
 use crate::files;
 
-const ICON: &str = "cmake/windows/plana.ico";
+const ICON: &str = "engine/launch/windows/plana.ico";
 /// The taskbar and the title bar, Explorer, and large views.
 const DRAWN_SIZES: [u8; 4] = [16, 32, 48, 0];
 
