@@ -110,7 +110,7 @@ fn a_game_that_cannot_take_over_leaves_the_old_one_running() {
     assert!(failure(library.reload(&mut runtime)).contains("did not load"));
     std::fs::remove_file(folder.file("horror_sample")).unwrap();
     assert!(failure(library.reload(&mut runtime)).contains("cannot be copied"));
-    assert_eq!(runtime.game_name(), "horror_sample");
+    assert_eq!(runtime.game_name(), Some("horror_sample"));
     runtime.step_frames(5).unwrap();
 }
 

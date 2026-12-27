@@ -67,6 +67,7 @@ impl Runtime {
             unsaved_tuning: self.unsaved_tuning(),
             unsaved_particle_effects: json_of(self.unsaved_effects()),
             unsaved_materials: json_of(self.changed_material_looks()),
+            waiting_requests: self.world.waiting_requests_to_json(),
         };
         fast_restart_to_json(&self.world, self.scene.path_or_empty(), &run)
     }
@@ -130,6 +131,12 @@ impl Runtime {
         }
         dropped.extend(self.restore_unsaved_effects(&run.unsaved_particle_effects));
         dropped.extend(self.restore_material_looks(&run.unsaved_materials));
+        for request in run.waiting_requests.elements() {
+            let name = request.str_or("Request", "");
+            if let Err(error) = self.world.send_request_json(name, request.get("Fields")) {
+                dropped.push(format!("request {name}: {}", error.message));
+            }
+        }
         self.loaded_save = Some(root);
         self.set_scene_edits(edits);
         self.simulation.tick = run.tick;
