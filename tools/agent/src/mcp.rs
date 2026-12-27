@@ -28,7 +28,7 @@ const INSTRUCTIONS: &str = "PlanaEngine axis convention: right-handed, +Y up, un
     local -Z axis; its right is local +X and its up is local +Y. To place something in front of, beside or above an \
     entity, entity_local_to_world turns the offset into world values. Rotations are degrees [pitch, yaw, roll] about \
     x, y, z (right-hand rule, applied yaw, then pitch, then roll): yaw +90 turns -Z toward -X (a left turn), pitch \
-    +30 tilts -Z up. LookAt turns local -Z toward the target. Positions are WorldPosition64 [x, y, z] in meters. A \
+    +30 tilts -Z up. LookAt turns local -Z toward the target. Positions are [x, y, z] in meters. A \
     SpotLight shines along its entity's local -Z (aim it with LookAt); a PointLight lights every direction within \
     RangeM, and a RectLight is a glowing rectangle of SizeM that shines along local -Z, or both ways with TwoSided. \
     When a light comes out of a glowing mesh (bulb, sign), set its SourceMesh to that entity: the mesh then glows by \

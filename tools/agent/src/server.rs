@@ -123,7 +123,6 @@ impl AgentServer {
     }
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Subsystem": "plana_agent::AgentServer",
             "BoundPort": self.port,
             "TotalConnectionsAccepted": self.gate.accepted.load(Ordering::Relaxed),
             "RejectedConnections": self.gate.rejected.load(Ordering::Relaxed),

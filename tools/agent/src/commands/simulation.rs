@@ -67,7 +67,7 @@ pub fn commands() -> Vec<EditorCommand> {
             "Show one moment of a cutscene without starting the game, like dragging Editor's Timeline: the entity's \
              SequencePlayer goes to TimeSec and its camera, animation and lights show that moment (render_capture to \
              see it); Playing true lets it play on from there with its sound. Only while editing (sim_stop first). \
-             Nothing else in the scene moves, and no save keeps what it moved. Hair and cloth start from rest at every \
+             Nothing else in the scene moves, and no save keeps what it moved. Hair starts from rest at every \
              jump. sim_stop ends it; so does starting play",
             preview_sequence,
         ),
