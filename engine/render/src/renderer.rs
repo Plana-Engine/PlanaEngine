@@ -38,7 +38,7 @@ use crate::passes::screen_reflections::{
 use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_cover::SkyCover;
-use crate::passes::sky_light::SkyLight;
+use crate::passes::sky_light::{SkyLight, SkyTextures};
 use crate::passes::sun_visibility::{SunVisibility, SunVisibilityTargets};
 use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
 use crate::passes::taa;
@@ -390,14 +390,20 @@ impl Renderer {
         };
         self.particles
             .prepare(gpu, &mut encoder, &source, &mut self.assets, &mut instances)?;
-        let has_towers =
-            scene.environment.sky_atmosphere.is_some() && scene.environment.cloud_cover > 0.0;
-        let cloud_towers = has_towers
-            .then(|| {
-                let path = CLOUD_TOWERS_TEXTURE;
-                self.assets.texture(gpu, manager, path, Urgency::Now)
-            })
-            .flatten();
+        let environment = &scene.environment;
+        let mut sky_texture = |is_wanted: bool, path| {
+            let texture = is_wanted.then(|| self.assets.texture(gpu, manager, path, Urgency::Now));
+            texture.flatten()
+        };
+        let has_air = environment.sky_atmosphere.is_some();
+        let panorama = environment.sky_texture_path.as_str();
+        let sky_textures = SkyTextures {
+            cloud_towers: sky_texture(
+                has_air && environment.cloud_cover > 0.0,
+                CLOUD_TOWERS_TEXTURE,
+            ),
+            panorama: sky_texture(!has_air && !panorama.is_empty(), panorama),
+        };
 
         let layouts = self.surfaces.lit_pipeline();
         let table = layouts.shared_group(0)?;
@@ -409,7 +415,7 @@ impl Renderer {
             &table,
             scene,
             to_sun,
-            cloud_towers,
+            sky_textures,
             first_frame,
         )?;
         self.sky_cover.place(&scene.weather, camera.world_origin);

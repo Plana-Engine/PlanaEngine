@@ -231,6 +231,10 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     if let Some(sky_intensity) = from.get("sky_intensity").as_f32() {
         scene.environment.sky_intensity = sky_intensity;
     }
+    if let Some(texture) = from.get("sky_texture").as_str() {
+        texture.clone_into(&mut scene.environment.sky_texture_path);
+        scene.environment.sky_yaw_radians = from.get("sky_yaw").as_f32().unwrap_or(0.0);
+    }
     turn_off_effects(&mut scene, from.get("effects"));
     add_lights(&mut scene, from);
 
