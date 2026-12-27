@@ -31,10 +31,6 @@ use crate::{ContentFolder, assert_fails};
 
 const KEY: &str = "engine://models/triangle";
 const WITH_MATERIAL: &str = r#"[{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]"#;
-/// The whole file: one texel of 24 bits.
-pub const RED_TEXEL_TGA: [u8; 21] = [
-    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 0, 0, 0x7F,
-];
 
 #[track_caller]
 fn assert_fails_as<T>(result: Result<T>, code: ErrorCode, expected: &str) -> Error {

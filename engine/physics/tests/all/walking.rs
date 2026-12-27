@@ -543,3 +543,81 @@ fn a_moving_wall_takes_the_character_along() {
         assert_near(walk.height_m(), 0.0, 0.05);
     }
 }
+
+fn turned_box(stage: &mut Stage, at: [f64; 3], half_extents_m: [f32; 3], turn: Quat) {
+    let body = stage.spawn(at, box_of(half_extents_m));
+    stage.edit(body, |transform| transform.rotation = turn);
+}
+
+#[test]
+fn a_character_slides_along_a_wall_on_ground_that_leans() {
+    // Down to the wall and up along it, then the other way around.
+    for lean_deg in [10.0_f32, -10.0] {
+        let mut walk = Walk::new();
+        let lean = Quat::from_axis_angle(Vec3::new(-0.83, 0.0, 0.56), lean_deg.to_radians());
+        turned_box(&mut walk.stage, [0.0, 4.0, 0.0], [20.0, 0.5, 20.0], lean);
+        (walk.stage).spawn([0.0, 5.0, -2.1], box_of([20.0, 5.0, 0.1]));
+        (walk.stage).place_character(walk.walker, [-4.0, 5.2, -1.0]);
+        walk.step(30);
+        let start = walk.stage.position(walk.walker);
+        walk.walk(0.35, 0.94, 7.0);
+        walk.step(120);
+        let gone = walk.stage.position(walk.walker).x - start.x;
+        assert!(
+            gone > 3.0 && walk.run().is_grounded,
+            "{lean_deg} degrees: {gone} m"
+        );
+    }
+}
+
+#[test]
+fn a_character_that_runs_into_a_corner_stands_still_there() {
+    let mut walk = Walk::new();
+    for side in [-1.0_f32, 1.0] {
+        let turn = Quat::from_axis_angle(Vec3::UP, side * 40.0_f32.to_radians());
+        let at = [f64::from(side) * 1.5, 1.5, -3.0];
+        turned_box(&mut walk.stage, at, [3.0, 1.5, 0.1], turn);
+    }
+    walk.walk(0.1, 1.0, 7.0);
+    walk.step(120);
+    for tick in 0..60 {
+        let before = walk.stage.position(walk.walker);
+        walk.step(1);
+        let moved = walk.stage.position(walk.walker).distance_to(before);
+        assert!(moved < 1e-3, "tick {tick}: it moved {moved} m");
+    }
+}
+
+#[test]
+fn a_ditch_of_two_steep_slopes_holds_a_character_up_and_lets_it_jump_out() {
+    let mut walk = Walk::new();
+    for side in [-1.0_f32, 1.0] {
+        let turn = Quat::from_axis_angle(Vec3::FORWARD, side * -60.0_f32.to_radians());
+        let at = [f64::from(side), 2.0, 0.0];
+        turned_box(&mut walk.stage, at, [2.0, 0.1, 5.0], turn);
+    }
+    (walk.stage).place_character(walk.walker, [0.1, 3.0, 0.0]);
+    walk.step(90);
+    let height_m = walk.height_m();
+    assert!(height_m > 0.1, "it stands on the floor below");
+    assert!(walk.run().is_grounded && walk.run().velocity_mps.length() < 0.1);
+    walk.jump();
+    walk.step(15);
+    assert!(walk.height_m() > height_m + 0.5);
+}
+
+#[test]
+fn a_character_that_touches_a_wall_gets_along_it_from_every_distance() {
+    // The wall and the floor are both touched at once at a different place in the gap each time.
+    for thousandth in 0..40_u8 {
+        let mut walk = Walk::new();
+        (walk.stage).spawn([0.0, 1.5, -2.1], box_of([50.0, 1.5, 0.1]));
+        let z = -1.65 + 0.001 * f64::from(thousandth);
+        walk.stage.place_character(walk.walker, [7.148, 0.0, z]);
+        walk.step(10);
+        walk.walk(-0.74, 0.67, 4.0);
+        walk.step(60);
+        let gone = 7.148 - walk.stage.position(walk.walker).x;
+        assert!(gone > 2.0, "from {z}: {gone} m");
+    }
+}

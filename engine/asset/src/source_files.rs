@@ -76,9 +76,25 @@ pub fn is_cooked_game_file(path: &str) -> bool {
         || OTHER_EXTENSIONS.contains(&extension.as_str())
 }
 
+/// Whether games read only what the cooker makes of such a file, or no longer need it once its model is cooked.
+pub fn is_only_read_cooked(path: &str) -> bool {
+    is_cooked_game_file(path)
+        || path.ends_with(SIDECAR_SUFFIX)
+        || [".bin", ".png"].contains(&lower_extension(Path::new(path)).as_str())
+}
+
 /// The path is the one inside the engine's content folder, which also holds sources that only tests and tools read.
 pub fn is_cooked_engine_file(path: &str) -> bool {
     ENGINE_FILES.iter().any(|pattern| matches(pattern, path))
+}
+
+/// Whether games read only what the cooker makes of a file of the engine. Its sounds are not cooked.
+pub fn is_only_read_cooked_in_engine(path: &str) -> bool {
+    let extension = lower_extension(Path::new(path));
+    is_cooked_engine_file(path)
+        || path.ends_with(SIDECAR_SUFFIX)
+        || MODEL_EXTENSIONS.contains(&extension.as_str())
+        || [".bin", ".jpg", ".png"].contains(&extension.as_str())
 }
 
 fn matches(pattern: &str, path: &str) -> bool {

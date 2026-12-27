@@ -142,6 +142,28 @@ fn an_engine_without_a_renderer_refuses_pictures() {
 }
 
 #[test]
+fn the_renderer_tells_what_it_draws_and_on_what() {
+    let mut without = TestEngine::new();
+    for part in ["render", "rhi"] {
+        let state = without.call("engine_state", json_object! { "Part": part });
+        assert_eq!(state.unwrap(), Json::Null, "{part}");
+    }
+    let Some(mut studio) = Studio::open(SCENE, (192, 128)) else {
+        return;
+    };
+    studio.frames(3);
+    let render = studio.run("engine_state", json_object! { "Part": "render" });
+    assert_eq!(render.get("Width").as_u64(), Some(192));
+    assert_eq!(render.get("Pictures").as_u64(), Some(3));
+    assert_eq!(render.get("Instances").as_u64(), Some(1), "the ball");
+    let card = studio.run("engine_state", json_object! { "Part": "rhi" });
+    assert_ne!(card.str_or("Name", ""), "");
+    let performance = studio.run("perf_inspect", Json::object());
+    let used = performance.get("Memory").get("GpuUsedMb").as_f64();
+    assert!(used > Some(1.0), "{used:?}");
+}
+
+#[test]
 fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
     let Some(mut studio) = Studio::open(SCENE, (192, 128)) else {
         return;
@@ -194,7 +216,7 @@ fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
     let params = json_object! { "VisualizationMode": "BaseColor", "IncludeBase64": true };
     let shown = studio.run("render_capture", params);
     assert_eq!(shown.get("VisualizationMode").as_str(), Some("BaseColor"));
-    assert_eq!(shown.get("Path").as_str(), Some(""));
+    assert_eq!(shown.find("Path"), Some(&Json::Null));
     assert!(shown.str_or("PngBase64", "").starts_with("iVBORw0KGgo"));
     assert_eq!(shown.get("CenterPixelRgba").elements().len(), 4);
     let shown = studio.run("render_capture", Json::object());

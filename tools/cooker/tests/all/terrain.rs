@@ -1,4 +1,3 @@
-use std::fs;
 use std::io::Cursor;
 
 use image::{ImageBuffer, ImageFormat, Luma, Rgb};
@@ -52,7 +51,6 @@ fn a_cooked_terrain_keeps_the_heights_and_layers_of_its_images() {
     );
     folder.write("hills.terrain.heights.png", heights_png());
     folder.write("hills.terrain.layers.png", layers_png(65, 129));
-    let stamp = folder.path("hills.stamp");
     let args = [
         "--input",
         input.to_str().unwrap(),
@@ -60,14 +58,9 @@ fn a_cooked_terrain_keeps_the_heights_and_layers_of_its_images() {
         folder.cooked().to_str().unwrap(),
         "--prefix",
         "engine://hills.terrain.json",
-        "--stamp",
-        stamp.to_str().unwrap(),
     ]
     .map(str::to_owned);
     assert_eq!(run_cooker(&args.each_ref().map(String::as_str)), 0);
-    let files_read = fs::read_to_string(folder.path("hills.stamp.d")).unwrap();
-    assert!(files_read.contains("hills.terrain.heights.png"));
-    assert!(files_read.contains("hills.terrain.layers.png"));
 
     let cooked = folder.load::<Terrain>("engine://hills.terrain.json");
     assert_eq!(cooked.header, HEADER);

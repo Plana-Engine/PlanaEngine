@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use chrono::{Datelike as _, Timelike as _, Utc};
+use jiff::Timestamp;
+use jiff::tz::Offset;
 use plana_core::logging;
 
 use crate::crash_calls::{self, PreparedProgram};
@@ -215,7 +216,7 @@ pub(crate) fn report_crash(
         );
         return Ok(());
     };
-    let now = Utc::now();
+    let now = Offset::UTC.to_datetime(Timestamp::now());
     let mut path = ShortText::new();
     write!(
         path,

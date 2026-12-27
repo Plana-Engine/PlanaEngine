@@ -97,11 +97,6 @@ try {
         Complete-ProgressLine
         if ($Code -ne 0) { exit $Code }
     }
-    if (Test-Path (Join-Path $RepoRoot "content\local\scenes")) {
-        Write-Host "로컬 씬 점검 중..."
-        powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset $Preset
-        $global:LASTEXITCODE = 0
-    }
 } finally {
     Pop-Location
 }

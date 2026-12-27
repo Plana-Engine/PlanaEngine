@@ -1,0 +1,33 @@
+# `cargo deny check`: known faults and licenses of the crates in Cargo.lock.
+[graph]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+unmaintained = "workspace"
+
+# The same list as in about.toml.
+[licenses]
+allow = [
+    "MIT",
+    "Zlib",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+]
+private = { ignore = true }
+# Used as it is, so its source need not be ours to give.
+exceptions = [{ crate = "option-ext", allow = ["MPL-2.0"] }]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
