@@ -1,0 +1,455 @@
+//! How characters get along in the world: walls, steps, edges, slopes, lifts and each other.
+
+use plana_core::angle::Degrees;
+use plana_core::json::Json;
+use plana_core::math::{Quat, Vec2, Vec3};
+use plana_core::string_id::StringId;
+use plana_physics::character::{
+    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+};
+use plana_physics::components::{
+    BodyMotionKind, Collider, RigidBody, RigidBodyRuntime, Sensor, SensorEnteredMessage,
+};
+use plana_physics::layers::CHARACTER_LAYER;
+use plana_physics::queries::{PhysicsQueryFilter, Raycast};
+use plana_physics::requests::CharacterJumpRequest;
+use plana_world::components::Transform;
+use plana_world::entity::EntityId;
+
+use crate::characters::Walk;
+use crate::{Stage, assert_near, ball_of, box_of, place};
+
+/// Every kinematic body moves by itself with this.
+fn drive(stage: &mut Stage, body: EntityId, velocity: [f64; 3], ticks: usize) {
+    for _ in 0..ticks {
+        let at = stage.position(body);
+        let step = velocity.map(|speed| speed / 60.0);
+        stage.put(body, [at.x + step[0], at.y + step[1], at.z + step[2]]);
+        stage.step(1);
+    }
+}
+
+fn kinematic() -> RigidBody {
+    RigidBody {
+        motion_kind: BodyMotionKind::Kinematic,
+        ..RigidBody::default()
+    }
+}
+
+#[test]
+fn a_character_held_by_a_wall_reports_the_speed_it_moves_at() {
+    let mut walk = Walk::new();
+    walk.stage.spawn([0.0, 1.5, -2.1], box_of([5.0, 1.5, 0.1]));
+    walk.walk(0.0, 1.0, 4.5);
+    walk.step(120);
+    let before = walk.stage.position(walk.walker);
+    walk.step(30);
+    assert!(walk.stage.position(walk.walker).distance_to(before) < 0.01);
+    assert!(walk.run().speed_over_ground_mps < 0.1);
+    let velocity = walk.run().velocity_mps;
+    assert!(velocity.x.hypot(velocity.z) < 0.1);
+}
+
+#[test]
+fn a_character_slides_along_a_wall_it_meets_at_an_angle() {
+    let mut walk = Walk::new();
+    walk.stage.spawn([0.0, 1.5, -2.1], box_of([50.0, 1.5, 0.1]));
+    walk.walk(0.7, 0.7, 4.0);
+    walk.step(180);
+    let at = walk.stage.position(walk.walker);
+    assert_near(at.z, -1.63, 0.03);
+    assert!(at.x > 7.0, "it only got to {}", at.x);
+}
+
+/// Steps down toward -Z, 0.2 m high and 0.45 m deep.
+fn stairs(stage: &mut Stage) {
+    stage.spawn([0.0, 0.6, 1.5], box_of([1.5, 0.6, 1.5]));
+    for step in 0..6_u8 {
+        let half_height = 0.1 * f32::from(6 - step);
+        let z = -0.45 * (f64::from(step) + 0.5);
+        stage.spawn(
+            [0.0, half_height.into(), z],
+            box_of([1.5, half_height, 0.225]),
+        );
+    }
+}
+
+#[test]
+fn a_character_that_keeps_crouch_held_stays_crouched_down_stairs() {
+    let mut walk = Walk::new();
+    stairs(&mut walk.stage);
+    walk.stage.place_character(walk.walker, [0.0, 1.25, 1.0]);
+    walk.step(20);
+    walk.input().crouch = true;
+    walk.step(1);
+    assert!(walk.run().using_crouch_shape);
+    walk.walk(0.0, 1.0, 1.6);
+    for _ in 0..240 {
+        walk.step(1);
+        assert!(walk.run().using_crouch_shape);
+    }
+    assert!(walk.height_m() < 0.05);
+}
+
+#[test]
+fn a_character_climbs_stairs_and_not_a_wall_higher_than_its_step() {
+    let mut walk = Walk::new();
+    stairs(&mut walk.stage);
+    walk.stage.place_character(walk.walker, [0.0, 0.0, -4.0]);
+    walk.walk(0.0, -1.0, 2.0);
+    walk.step(180);
+    assert_near(walk.height_m(), 1.2, 0.01);
+
+    for (height, climbs) in [(0.4_f32, true), (0.6, false)] {
+        let mut walk = Walk::new();
+        let half = height * 0.5;
+        walk.stage
+            .spawn([0.0, half.into(), -3.0], box_of([2.0, half, 2.0]));
+        walk.walk(0.0, 1.0, 2.0);
+        walk.step(90);
+        assert_eq!(
+            walk.height_m() > f64::from(half),
+            climbs,
+            "a step of {height} m"
+        );
+    }
+}
+
+#[test]
+fn a_slope_carries_a_character_up_to_its_limit() {
+    for (slope_deg, climbs) in [(35.0_f32, true), (55.0, false)] {
+        let mut walk = Walk::new();
+        walk.controller().max_slope_angle_deg = Degrees(45.0);
+        let ramp = walk.stage.spawn([0.0, 0.0, -5.0], box_of([3.0, 0.5, 6.0]));
+        let turn = Quat::angle_axis(slope_deg.to_radians(), Vec3::new(1.0, 0.0, 0.0));
+        walk.stage.edit(ramp, |transform| transform.rotation = turn);
+        let start = f64::from(5.0 - 0.5 / slope_deg.to_radians().sin());
+        walk.stage
+            .place_character(walk.walker, [0.0, 0.0, 1.0 - start]);
+        walk.walk(0.0, 1.0, 3.0);
+        walk.step(90);
+        assert_eq!(walk.height_m() > 1.0, climbs, "{slope_deg} degrees");
+        if climbs {
+            walk.walk(0.0, 0.0, 0.0);
+            walk.step(20);
+            let before = walk.stage.position(walk.walker);
+            walk.step(60);
+            let slid = walk.stage.position(walk.walker).distance_to(before);
+            assert!(walk.run().is_grounded && slid < 0.01, "it slid {slid} m");
+        } else {
+            assert!(walk.height_m() < 0.7);
+        }
+    }
+}
+
+#[test]
+fn a_character_rising_past_a_ledge_cannot_jump_again_in_the_air() {
+    for take_off in 0..25_u8 {
+        let mut walk = Walk::new();
+        walk.stage.spawn([0.0, 0.3, -4.0], box_of([1.5, 0.3, 1.0]));
+        walk.step(20);
+        walk.walk(0.0, 1.0, 1.6);
+        let take_off = -1.5 - 0.05 * f64::from(take_off);
+        for _ in 0..120 {
+            if walk.stage.position(walk.walker).z <= take_off {
+                break;
+            }
+            walk.step(1);
+        }
+        walk.jump();
+        walk.step(1);
+        let mut rise = walk.run().velocity_mps.y;
+        assert!(rise > 2.0);
+        while rise > 0.3 {
+            walk.jump();
+            walk.step(1);
+            let next = walk.run().velocity_mps.y;
+            assert!(next < rise && !walk.run().is_grounded, "from {take_off}");
+            rise = next;
+        }
+    }
+}
+
+#[test]
+fn walking_off_a_step_is_a_step_down_and_off_a_drop_a_fall() {
+    for (height, falls) in [(0.3_f32, false), (2.0, true)] {
+        let mut walk = Walk::new();
+        let half = height * 0.5;
+        walk.stage
+            .spawn([0.0, half.into(), 0.0], box_of([1.0, half, 1.0]));
+        walk.stage
+            .place_character(walk.walker, [0.0, height.into(), 0.0]);
+        walk.step(20);
+        assert!(walk.run().is_grounded);
+        walk.walk(0.0, 1.0, 1.6);
+        let mut fell = false;
+        for _ in 0..90 {
+            walk.step(1);
+            fell |= !walk.run().is_grounded;
+        }
+        assert_eq!(fell, falls, "an edge of {height} m");
+        assert_near(walk.height_m(), 0.0, 0.01);
+    }
+}
+
+#[test]
+fn a_character_that_stops_with_its_middle_past_an_edge_slips_off_it() {
+    let mut walk = Walk::new();
+    walk.stage.spawn([0.0, 1.0, 0.0], box_of([1.0, 1.0, 1.0]));
+    walk.stage.place_character(walk.walker, [0.0, 2.0, -1.2]);
+    walk.step(120);
+    assert!(walk.run().is_grounded);
+    assert_near(walk.height_m(), 0.0, 0.01);
+}
+
+#[test]
+fn a_jump_under_a_low_ceiling_falls_at_once() {
+    let mut walk = Walk::new();
+    walk.stage.spawn([0.0, 2.9, 0.0], box_of([50.0, 0.5, 50.0]));
+    // Without grace periods a jump asked for on the ground still jumps.
+    walk.controller().coyote_time_sec = 0.0;
+    walk.controller().jump_buffer_time_sec = 0.0;
+    walk.step(20);
+    walk.jump();
+    walk.step(1);
+    assert!(walk.run().velocity_mps.y > 2.0);
+    let (mut air_ticks, mut ticks_at_ceiling, mut before) = (0, 0, walk.height_m());
+    while !walk.run().is_grounded {
+        walk.step(1);
+        let height = walk.height_m();
+        ticks_at_ceiling += usize::from(height > 0.3 && (height - before).abs() < 1e-3);
+        before = height;
+        air_ticks += 1;
+        assert!(air_ticks < 40);
+    }
+    assert!(ticks_at_ceiling <= 2);
+}
+
+#[test]
+fn a_character_rides_what_moves_under_it() {
+    for velocity in [[0.0, 1.5, 0.0], [0.0, -1.5, 0.0], [2.0, 0.0, 1.0]] {
+        let mut walk = Walk::new();
+        let lift = (walk.stage).spawn_body([0.0, 9.9, 0.0], box_of([2.0, 0.1, 2.0]), kinematic());
+        walk.stage.place_character(walk.walker, [0.5, 10.0, 0.0]);
+        walk.step(10);
+        assert!(walk.run().is_grounded);
+        let offset = |walk: &Walk| {
+            let (rider, lift) = (walk.stage.position(walk.walker), walk.stage.position(lift));
+            rider.offset_from(lift)
+        };
+        // Its feet slip for a moment when the lift starts at once.
+        drive(&mut walk.stage, lift, velocity, 20);
+        let before = offset(&walk);
+        drive(&mut walk.stage, lift, velocity, 120);
+        let slipped = (offset(&walk) - before).length();
+        assert!(slipped < 0.005, "it slipped {slipped} m at {velocity:?}");
+        assert!(walk.run().is_grounded);
+        assert!(walk.run().speed_over_ground_mps < 0.05);
+        let carried = walk.run().ground_velocity_mps;
+        assert_near(carried.x.into(), velocity[0], 0.01);
+        assert_near(carried.y.into(), velocity[1], 0.01);
+    }
+}
+
+#[test]
+fn a_character_turns_with_a_platform_and_keeps_its_place_on_it() {
+    let mut walk = Walk::new();
+    let platform = (walk.stage).spawn_body([0.0, 0.9, 0.0], box_of([4.0, 0.1, 4.0]), kinematic());
+    walk.stage.place_character(walk.walker, [3.0, 1.0, 0.0]);
+    walk.step(10);
+    let mut places = Vec::new();
+    for tick in 1..=240_u8 {
+        let yaw = f32::from(tick) / 60.0;
+        walk.stage.edit(platform, |transform| {
+            transform.rotation = Quat::angle_axis(yaw, Vec3::UP);
+        });
+        walk.step(1);
+        let at = walk.stage.position(walk.walker);
+        let angle = (-at.z).atan2(at.x).rem_euclid(std::f64::consts::TAU);
+        places.push((at.x.hypot(at.z), angle));
+    }
+    let [start, end] = [places[20], places[239]];
+    assert_near(end.0, start.0, 0.002);
+    assert_near(end.1 - start.1, 219.0 / 60.0, 0.005);
+}
+
+#[test]
+fn a_teleported_platform_leaves_the_character_behind() {
+    let mut walk = Walk::new();
+    let platform = (walk.stage).spawn_body([0.0, 0.9, 0.0], box_of([2.0, 0.1, 2.0]), kinematic());
+    walk.stage.place_character(walk.walker, [0.0, 1.0, 0.0]);
+    walk.step(10);
+    walk.stage.edit(platform, |transform| {
+        transform.position = place([50.0, 0.9, 0.0]);
+        transform.mark_teleported();
+    });
+    walk.step(60);
+    assert_near(walk.stage.position(walk.walker).x, 0.0, 1e-3);
+    assert_near(walk.height_m(), 0.0, 0.01);
+}
+
+#[test]
+fn a_character_pushes_a_light_box_and_not_a_heavy_one() {
+    let pushed = |mass_kg: f32| {
+        let mut walk = Walk::new();
+        let body = RigidBody {
+            mass_kg,
+            ..RigidBody::default()
+        };
+        let pushed = (walk.stage).spawn_body([0.0, 0.5, -2.0], box_of([0.5; 3]), body);
+        walk.walk(0.0, 1.0, 2.0);
+        walk.step(180);
+        -2.0 - walk.stage.position(pushed).z
+    };
+    let (light, heavy) = (pushed(20.0), pushed(5000.0));
+    assert!(light > 1.0, "the light one moved {light} m");
+    assert!(heavy < 0.05, "the heavy one moved {heavy} m");
+}
+
+#[test]
+fn a_box_sleeps_under_a_character_and_a_plank_tips_under_its_weight() {
+    let mut walk = Walk::new();
+    let crate_body =
+        (walk.stage).spawn_body([0.0, 0.5, 0.0], box_of([0.5; 3]), RigidBody::default());
+    walk.stage.place_character(walk.walker, [0.0, 1.0, 0.0]);
+    walk.step(300);
+    assert_near(walk.height_m(), 1.0, 0.02);
+    assert!(!walk.stage.physics().world().is_body_active(crate_body));
+
+    walk.stage
+        .spawn([20.0, 0.25, 0.0], box_of([0.1, 0.25, 1.0]));
+    let plank = box_of([2.0, 0.05, 0.5]);
+    let plank = walk
+        .stage
+        .spawn_body([20.0, 0.55, 0.0], plank, RigidBody::default());
+    walk.step(120);
+    walk.stage.place_character(walk.walker, [21.5, 0.65, 0.0]);
+    walk.step(120);
+    let slope = walk.stage.world.expect::<Transform>(plank).right().y;
+    assert!(slope < -0.1, "the plank leans by {slope}");
+}
+
+#[test]
+fn a_character_pushes_another_ahead_and_walks_through_one_that_collides_with_none() {
+    let ahead_m = |blocks: bool| {
+        let mut walk = Walk::new();
+        let standing = walk.stage.spawn_character([0.0, 0.0, -1.5]);
+        let controller = walk.stage.world.get_mut::<CharacterController>(standing);
+        controller.unwrap().collides_with_characters = blocks;
+        walk.walk(0.0, 1.0, 1.6);
+        walk.step(150);
+        let walked = walk.stage.position(walk.walker).z;
+        (walked, walked - walk.stage.position(standing).z)
+    };
+    let (walked, ahead) = ahead_m(true);
+    assert!(ahead > 0.5 && walked < -1.5, "{ahead} m ahead at {walked}");
+    assert!(ahead_m(false).1 < -1.0);
+}
+
+#[test]
+fn a_character_is_stopped_only_by_layers_that_list_characters() {
+    let mut stage = Stage::new();
+    let layers = br#"{"Layers": {"blocks_characters": {"CollidesWith": ["character"]},
+        "ignores_characters": {"CollidesWith": ["default"]}}}"#;
+    let layers = Json::parse(layers).unwrap();
+    stage.world.patch_tuning("physics_layers", &layers).unwrap();
+    stage.floor();
+    let [stopped, passed] =
+        [(-5.0, "blocks_characters"), (5.0, "ignores_characters")].map(|(x, layer)| {
+            let wall = Collider {
+                layer: StringId::new(layer),
+                ..box_of([1.0, 1.0, 0.25])
+            };
+            stage.spawn([x, 1.0, -2.0], wall);
+            let walker = stage.spawn_character([x, 0.0, 0.0]);
+            let input = stage.world.get_mut::<CharacterMoveInput>(walker).unwrap();
+            input.move_input = Vec2::new(0.0, 1.0);
+            input.move_speed_mps = 4.0;
+            walker
+        });
+    stage.step(120);
+    assert!(stage.position(stopped).z > -2.0);
+    assert!(stage.position(passed).z < -3.0);
+}
+
+#[test]
+fn a_changed_character_field_reaches_that_character_only() {
+    let mut stage = Stage::new();
+    stage.floor();
+    let changed = stage.spawn_character([-3.0, 0.0, 0.0]);
+    let other = stage.spawn_character([3.0, 0.0, 0.0]);
+    let top = |stage: &Stage, x: f64| {
+        let ray = Raycast {
+            origin: place([x, 5.0, 0.0]),
+            ..Raycast::default()
+        };
+        stage.physics().raycast_closest(&ray).unwrap().position.y
+    };
+    stage.step(20);
+    let before = top(&stage, -3.0);
+    assert_near(before, 1.8, 0.05);
+    let controller = stage.world.get_mut::<CharacterController>(changed).unwrap();
+    controller.standing_cylinder_half_height_m -= 0.2;
+    controller.jump_velocity_mps = 3.0;
+    stage.step(2);
+    assert_near(top(&stage, -3.0), before - 0.4, 0.02);
+    assert_near(top(&stage, 3.0), before, 0.02);
+    for entity in [changed, other] {
+        let target = stage.world.entities().make_ref(entity);
+        stage.world.send_request(CharacterJumpRequest { target });
+    }
+    stage.step(1);
+    let rise = |entity| {
+        let runtime = stage.world.expect::<CharacterControllerRuntime>(entity);
+        f64::from(runtime.velocity_mps.y)
+    };
+    assert_near(rise(changed), 3.0, 0.3);
+    assert_near(rise(other), 5.4, 0.3);
+}
+
+#[test]
+fn a_character_has_one_body_and_none_while_something_else_moves_it() {
+    let mut walk = Walk::new();
+    (walk.stage.world).insert(walk.walker, ball_of(0.5));
+    walk.step(30);
+    assert_eq!(walk.stage.physics().world().total_body_count(), 2);
+    assert!(
+        walk.stage
+            .world
+            .get::<RigidBodyRuntime>(walk.walker)
+            .is_none()
+    );
+    let sees_character = |walk: &Walk| {
+        let physics = walk.stage.physics();
+        let layers = physics.world().layer_mask([StringId::new(CHARACTER_LAYER)]);
+        let ray = Raycast {
+            origin: place([0.0, 0.9, -2.0]),
+            direction: Vec3::new(0.0, 0.0, 1.0),
+            max_distance_m: 5.0,
+            filter: PhysicsQueryFilter {
+                layers,
+                ..PhysicsQueryFilter::default()
+            },
+        };
+        physics.raycast_closest(&ray).map(|hit| hit.entity)
+    };
+    assert_eq!(sees_character(&walk), Some(walk.walker));
+
+    let sensor = walk.stage.spawn([0.0, 0.9, 0.0], box_of([1.0; 3]));
+    walk.stage.world.insert(sensor, Sensor::default());
+    walk.step(1);
+    let entered = walk.stage.world.messages::<SensorEnteredMessage>();
+    assert_eq!(entered.len(), 1);
+    assert_eq!(
+        (entered[0].sensor.entity, entered[0].other.entity),
+        (sensor, walk.walker)
+    );
+    walk.stage.world.despawn(sensor);
+
+    (walk.stage.world).insert(walk.walker, CharacterExternalControl {});
+    walk.step(1);
+    assert_eq!(sees_character(&walk), None);
+    walk.stage.world.despawn(walk.walker);
+    walk.step(1);
+    assert_eq!(walk.stage.physics().world().total_body_count(), 1);
+}
