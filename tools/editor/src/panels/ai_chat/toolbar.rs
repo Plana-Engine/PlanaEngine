@@ -15,6 +15,12 @@ struct ChatStatus {
 }
 
 impl AiChat {
+    /// The agent asks how to sign in, or the person does it in the browser.
+    pub(super) fn is_waiting_for_sign_in(&self) -> bool {
+        let chat = &self.chat;
+        chat.is_signing_in() || (chat.is_running() && !chat.is_opening() && !chat.is_ready())
+    }
+
     fn status(&self, cx: &EditorContext) -> ChatStatus {
         let chat = &self.chat;
         let status = |key, style, button_tip| ChatStatus {
@@ -26,7 +32,7 @@ impl AiChat {
         if self.is_downloading() {
             let tip = Some("editor.chat.stop_download_tip");
             status("editor.chat.downloading", "editor_muted", tip)
-        } else if chat.is_signing_in() {
+        } else if self.is_waiting_for_sign_in() {
             let tip = Some("editor.chat.stop_sign_in_tip");
             status("editor.chat.signing_in", "editor_question", tip)
         } else if chat.is_opening() {
@@ -72,7 +78,7 @@ impl AiChat {
         let undo_tip = self.undo.describe(cx);
         let undo_disabled = !self.undo.can_undo(cx.commands) || chat.is_busy();
         let (errors, warnings) = self.count_new_problems(cx);
-        let icon_style = if is_running && !chat.is_signing_in() {
+        let icon_style = if is_running && !self.is_waiting_for_sign_in() {
             "editor_icon_play"
         } else {
             "editor_icon_muted"

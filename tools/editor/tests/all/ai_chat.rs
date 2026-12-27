@@ -140,6 +140,13 @@ impl ChatYard {
         self.received().iter().any(|answer| answer.contains(text))
     }
 
+    /// The agent has the message and answers.
+    pub fn is_answering(&self, message: &str) -> bool {
+        let rows = self.rows_with(message);
+        rows.iter().any(|row| row.title == "You")
+            && self.view().status.text() == "editor.chat.working"
+    }
+
     pub fn say(&mut self, text: &str) {
         self.0.click("chat_input");
         self.0.type_text(text);
@@ -204,7 +211,7 @@ fn an_engine_without_its_code_starts_no_agent_by_itself() {
     let mut chat = ChatYard::with(two_agents(), |_, options| options.connects_at_start = true);
     chat.0.step(10);
     assert_eq!(chat.view().status.text(), "editor.chat.not_connected");
-    assert_eq!(chat.view().rows.len(), 0);
+    assert_eq!(chat.view().rows, []);
 }
 
 #[test]
@@ -222,7 +229,7 @@ fn a_finished_replys_steps_fold_and_the_page_shows_how_full_the_context_is() {
     let opened = chat.view().rows;
     assert_eq!(chat.0.node("header").min_pixels, place);
     assert_eq!(chat.rows_with("I will look at the scene first.").len(), 1);
-    let failed = chat.rows_with("mcp__plana__entity_patch");
+    let failed = chat.rows_with("entity_patch");
     assert!(failed.iter().any(|row| row.style.text() == "editor_error"));
     chat.0.click("header");
     assert_eq!(chat.view().rows, folded);
@@ -423,21 +430,23 @@ fn a_new_person_is_asked_which_agent_to_use_and_how_to_sign_in() {
         options.connects_at_start = true;
     });
     choosing.wait_until(ChatYard::has_choices);
-    assert_eq!(choosing.view().rows.len(), 2);
+    assert_eq!(choosing.rows_with("Test Agent").len(), 1);
 
     let signing_in = agent("claude", "Test Agent", &[FAKE_AGENT, "--require-login"]);
     let mut signing_in = ChatYard::with(vec![signing_in], |_, _| {});
     signing_in.0.click("chat_button");
     signing_in.wait_until(ChatYard::has_choices);
-    assert!(!signing_in.is_connected());
+    assert_eq!(signing_in.view().status.text(), "editor.chat.signing_in");
     assert_eq!(signing_in.rows_with("Fake login").len(), 1);
+    signing_in.0.click("chat_button");
+    assert_eq!(signing_in.view().status.text(), "editor.chat.not_connected");
 }
 
 #[test]
 fn an_agent_is_picked_from_a_list_and_gets_nothing_of_the_others_conversation() {
     let mut chat = ChatYard::with(
         vec![
-            agent("claude", "First Agent", &[FAKE_AGENT]),
+            agent("claude", "First Agent", &[FAKE_AGENT, "--system-prompt"]),
             // Opens no conversation of its own, so what is saved stays what the switch left.
             agent("codex", "Second Agent", &[FAKE_AGENT, "--require-login"]),
         ],
@@ -454,7 +463,7 @@ fn an_agent_is_picked_from_a_list_and_gets_nothing_of_the_others_conversation() 
     chat.0.click("dialog_confirm");
     chat.0.step(2);
     assert_eq!(chat.view().agent, "Second Agent");
-    assert_eq!(chat.rows_with("hello").len(), 0);
+    assert_eq!(chat.rows_with("hello"), []);
     chat.0.click("chat_button");
     chat.wait_until(ChatYard::has_choices);
     assert_eq!(chat.saved_chat().str_or("Agent", ""), "codex");
@@ -498,7 +507,7 @@ fn a_new_chat_asks_first_forgets_the_conversation_and_keeps_the_draft() {
     assert!(!chat.has_dialog());
     chat.0.submit();
     chat.wait_until(|chat| chat.has_reached("my draft"));
-    assert_eq!(chat.rows_with("hello").len(), 0);
+    assert_eq!(chat.rows_with("hello"), []);
 }
 
 #[test]
@@ -558,7 +567,7 @@ fn stop_ends_the_reply_and_not_the_messages_after_it() {
     let mut chat = ChatYard::new();
     let new_chat = chat.0.node("chat_new").min_pixels;
     chat.say("wait here");
-    chat.wait_until(|chat| chat.view().status.text() == "editor.chat.working");
+    chat.wait_until(|chat| chat.is_answering("wait here"));
     assert_eq!(chat.0.node("chat_new").min_pixels, new_chat);
     assert!(chat.0.editor.borrow().desk().ai_works);
     chat.say("second message");
@@ -640,10 +649,10 @@ fn a_file_that_fails_to_load_soon_after_a_reply_wakes_the_ai() {
     chat.say_and_wait("hello");
     let lamp = chat.0.file(LAMP);
     fs::write(lamp, "{ half written").unwrap();
-    chat.wait_until(|chat| chat.received().len() == 2);
-    let told = chat.received().pop().unwrap();
-    assert!(told.contains("changed file(s) failed to load"), "{told}");
-    assert!(told.contains("lamp.prefab.json"), "{told}");
+    // The stand-in takes the "fail" in it for a prompt of its own, so the answer says nothing of it.
+    chat.wait_until(|chat| !chat.rows_with("changed file(s) failed to load").is_empty());
+    let told = chat.rows_with("changed file(s) failed to load").remove(0);
+    assert!(told.text.contains("lamp.prefab.json"), "{told:?}");
 }
 
 #[test]

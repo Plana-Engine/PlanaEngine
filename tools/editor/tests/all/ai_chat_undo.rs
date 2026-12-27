@@ -126,7 +126,7 @@ fn the_undo_button_names_the_files_and_tells_the_ai() {
     let agent = json_object! {
         "Id": "claude",
         "DisplayName": "Test Agent",
-        "Commands": plana_core::json::Json::Array(vec![vec![FAKE_AGENT].into()]),
+        "Commands": plana_core::json::Json::Array(vec![vec![FAKE_AGENT, "--system-prompt"].into()]),
     };
     let mut chat = ChatYard::with(vec![agent], |folder, options| {
         let repository = folder.join("repository");
@@ -135,7 +135,7 @@ fn the_undo_button_names_the_files_and_tells_the_ai() {
     });
     let code = chat.0.folder.path().join("repository/code.txt");
     chat.say("wait for me");
-    chat.wait_until(|chat| chat.view().status.text() == "editor.chat.working");
+    chat.wait_until(|chat| chat.is_answering("wait for me"));
     assert!(chat.view().undo_disabled);
     fs::write(&code, "the AI's").unwrap();
     move_to(&mut chat.0, &EditSource::agent(CHAT_SESSION), POST, 7.0);
