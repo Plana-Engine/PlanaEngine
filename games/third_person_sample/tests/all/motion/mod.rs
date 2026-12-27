@@ -1,0 +1,150 @@
+//! How the player's character moves its body, with each setup of its animation.
+
+mod body;
+mod measure;
+mod quality;
+mod stick;
+mod variants;
+
+use plana_asset::humanoid::BoneId;
+use plana_core::angle::Radians;
+use plana_core::json_object;
+use plana_core::math::{Vec2, Vec4, WorldPosition, yaw_rad_of};
+use plana_physics::character::CharacterMoveInput;
+use plana_platform::input::KeyCode;
+use plana_playtest::Held;
+use plana_render_extract::{FrameRequest, RenderExtractor};
+use plana_world::debug_draw::DebugDraw;
+
+use crate::session::Session;
+use body::shown_animation;
+use stick::{BACK, FORWARD, RIGHT};
+use variants::MotionVariant;
+
+/// A long way without anything in it.
+const LANE_X_M: f64 = 20.0;
+const LANE_START_Z_M: f64 = 24.0;
+
+fn start_at(session: &mut Session, at: [f64; 3], yaw_deg: f32) {
+    session.set_camera(yaw_deg, 15.0);
+    session.place_player(at[0], at[1], at[2], yaw_deg);
+    session.ticks(60);
+}
+
+/// Motion matching, whose clip moves the capsule.
+fn follow_session() -> Session {
+    let mut session = Session::new();
+    let variant = MotionVariant::committed("motion_matching_o3de_follow");
+    variant.apply(&mut session).unwrap();
+    session
+}
+
+#[test]
+fn a_teleported_motion_matching_player_stands_on_its_capsule() {
+    let mut session = follow_session();
+    start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M], 0.0);
+    session.walk_forward(90);
+    start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 10.0], 0.0);
+    let off = session.bone(BoneId::Hips).offset_from(session.at());
+    assert!(off.x.hypot(off.z) < 0.15, "{off:?}");
+}
+
+#[test]
+fn an_aiming_motion_matching_player_runs_any_way_with_its_aim_clips_and_faces_the_aim() {
+    let mut session = follow_session();
+    start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 12.0], 0.0);
+    let aim_at = |session: &mut Session, yaw| {
+        let player = session.player;
+        let world = session.world_and_edits().0;
+        let input = world.get_mut::<CharacterMoveInput>(player).unwrap();
+        input.facing_yaw_rad = yaw;
+    };
+    let run = |session: &mut Session, stick, ticks| {
+        let keys = &[KeyCode::LeftShift];
+        session.hold(
+            ticks,
+            Held {
+                stick,
+                keys,
+                ..Held::default()
+            },
+        );
+    };
+    aim_at(&mut session, Some(Radians(0.0)));
+    for stick in [RIGHT, -RIGHT, BACK, FORWARD] {
+        run(&mut session, stick, 60);
+        let from = session.at();
+        run(&mut session, stick, 30);
+        let way = session.at().offset_from(from).as_vec3();
+        let way = Vec2::new(way.x, -way.z);
+        assert!(way.dot(stick) / 0.5 > 2.0, "{stick:?}: {way:?}");
+        assert!(way.dot(stick) > 0.95 * way.length(), "{stick:?}: {way:?}");
+        let yaw_deg = yaw_rad_of(session.place().forward()).to_degrees();
+        assert!(yaw_deg.abs() < 15.0, "{stick:?}: {yaw_deg} degrees");
+        let animation = shown_animation(&session);
+        assert!(
+            stick == FORWARD || animation.contains("_Aim"),
+            "{stick:?}: {animation}"
+        );
+    }
+    aim_at(&mut session, None);
+    run(&mut session, RIGHT, 120);
+    let animation = shown_animation(&session);
+    assert!(!animation.contains("_Aim"), "{animation}");
+}
+
+/// The debug lines stay after the tick for which a picture that keeps them is asked.
+fn draw_a_tick(session: &mut Session, stick: Vec2) {
+    let world = session.world_and_edits().0;
+    let extractor = world.service_mut::<RenderExtractor>().unwrap();
+    extractor.request(FrameRequest::default());
+    let held = Held {
+        stick,
+        ..Held::default()
+    };
+    session.hold(1, held);
+}
+
+/// The lines in this color, seen from above.
+fn flat_lines(session: &Session, color: Vec4) -> Vec<[Vec2; 2]> {
+    let flat = |at: WorldPosition| Vec2::new(at.x as f32, at.z as f32);
+    let lines = session.world.service::<DebugDraw>().unwrap().lines();
+    let drawn = lines
+        .iter()
+        .filter(|line| (line.style.color - color).length() < 1e-4);
+    drawn
+        .map(|line| [flat(line.start), flat(line.end)])
+        .collect()
+}
+
+#[test]
+fn locomotion_lines_show_the_move_input_and_both_motion_matching_paths_ahead() {
+    const INPUT: Vec4 = Vec4::new(0.25, 0.55, 1.0, 1.0);
+    const PREDICTED: Vec4 = Vec4::new(0.25, 0.95, 0.35, 1.0);
+    const PLAYING: Vec4 = Vec4::new(1.0, 0.6, 0.15, 1.0);
+    let mut session = follow_session();
+    session
+        .patch_tuning("debug_draw", &json_object! {"Locomotion": true})
+        .unwrap();
+    session.ticks(30);
+    draw_a_tick(&mut session, Vec2::ZERO);
+    assert_eq!(flat_lines(&session, INPUT).len(), 0);
+    assert_ne!(
+        session.world.service::<DebugDraw>().unwrap().lines().len(),
+        0
+    );
+
+    session.walk_forward(60);
+    draw_a_tick(&mut session, FORWARD);
+    let input = flat_lines(&session, INPUT);
+    assert_eq!(input.len(), 3);
+    let pushed = input[0][1] - input[0][0];
+    assert!(pushed.length() > 0.9);
+    for color in [PREDICTED, PLAYING] {
+        let path = flat_lines(&session, color);
+        assert_eq!(path.len(), 3);
+        let travel = path[2][1] - path[0][0];
+        assert!(travel.length() > 0.5, "{travel:?}");
+        assert!(travel.normalize().dot(pushed.normalize()) > 0.8);
+    }
+}

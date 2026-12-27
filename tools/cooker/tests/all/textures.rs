@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Cursor;
 use std::path::Path;
 
 use bytemuck::cast_slice;
@@ -6,7 +7,7 @@ use plana_asset::format::{PixelFormat, TextureHeader, chunk};
 use plana_asset::texture::Texture;
 use plana_cooker::texture::{
     DecodedImage, ImageCookSummary, Pixels, TextureSemantic, cook_decoded_texture, cook_image_file,
-    is_image_extension,
+    decode_image, is_image_extension,
 };
 use plana_core::error::{ErrorCode, Result};
 use plana_core::uuid::Uuid;
@@ -243,4 +244,23 @@ fn a_mip_averages_every_texel_of_an_uneven_image() {
     let texture = Texture::read("", &texture.cooked.bytes).unwrap();
     assert_eq!(texture.mips.len(), 3);
     assert!(texture.mips[2].pixels[0] > 30);
+}
+
+#[test]
+fn a_cut_off_image_is_an_error() {
+    use image::ImageFormat::{Jpeg, Png, Tga};
+    let picture = image::RgbImage::from_fn(64, 64, |x, y| {
+        image::Rgb([x as u8 * 4, y as u8 * 4, (x * y) as u8])
+    });
+    for format in [Jpeg, Png, Tga] {
+        let mut file = Cursor::new(Vec::new());
+        picture.write_to(&mut file, format).unwrap();
+        let bytes = file.into_inner();
+        assert_eq!(decode_image(&bytes).unwrap().width, 64);
+        let cut_off = &bytes[..bytes.len() * 6 / 10];
+        assert_fails(
+            decode_image(cut_off),
+            "not a whole PNG, JPEG, TGA or HDR image",
+        );
+    }
 }
