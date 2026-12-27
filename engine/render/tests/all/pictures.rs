@@ -4,11 +4,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::MaterialRecord;
+use plana_asset::format::{MaterialRecord, PixelFormat, TextureHeader};
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
+use plana_asset::texture::{Mip, Texture};
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
@@ -167,6 +169,34 @@ impl MadeMaterial {
             ..Placement::default()
         };
         self.object(BuiltinMesh::Box, placement)
+    }
+}
+
+/// A texture of 8 bits for each of 4 channels, by the bytes of its mips from the largest on.
+pub fn made_texture(width: u32, height: u32, mips: Vec<Vec<u8>>) -> Texture {
+    let header = TextureHeader {
+        width,
+        height,
+        array_layers: 1,
+        mip_levels: mips.len() as u32,
+        pixel_format: PixelFormat::Rgba8Unorm,
+        is_cubemap: 0,
+        is_normal_map: 0,
+        is_srgb: 0,
+        reserved: [0; 3],
+    };
+    let mips = (0..).zip(mips).map(|(level, pixels)| Mip {
+        level,
+        layer: 0,
+        width: (width >> level).max(1),
+        height: (height >> level).max(1),
+        pixels,
+    });
+    Texture {
+        header,
+        mips: mips.collect(),
+        logical_path: String::new(),
+        content_hash: Uuid::default(),
     }
 }
 

@@ -4,16 +4,14 @@ use std::sync::MutexGuard;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
-    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, PixelFormat, StaticVertex, SubmeshRecord,
-    TextureHeader, TextureSlot, vertex_flag,
+    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, StaticVertex, SubmeshRecord, TextureSlot,
+    vertex_flag,
 };
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
-use plana_asset::texture::{Mip, Texture};
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_core::uuid::Uuid;
 use plana_render::gi_volumes::{
     GiVolumeLayout, MIN_CELL_SIZE_M, ProbeUpdate, count_settle_frames, round_rays_per_probe,
     select_gi_volumes,
@@ -28,7 +26,7 @@ use plana_render::{Picture, Renderer};
 
 use crate::is_near;
 use crate::pictures::{
-    assert_no_complaints, engine_assets, logged_with, mean_difference, open_renderer,
+    assert_no_complaints, engine_assets, logged_with, made_texture, mean_difference, open_renderer,
 };
 
 const SIZE: (u32, u32) = (160, 120);
@@ -377,28 +375,7 @@ fn light_bounces_off_metal_and_off_what_other_surfaces_reflect() {
         return;
     };
     // Blue is the metallic part.
-    let not_metal = Texture {
-        header: TextureHeader {
-            width: 1,
-            height: 1,
-            array_layers: 1,
-            mip_levels: 1,
-            pixel_format: PixelFormat::Rgba8Unorm,
-            is_cubemap: 0,
-            is_normal_map: 0,
-            is_srgb: 0,
-            reserved: [0; 3],
-        },
-        mips: vec![Mip {
-            level: 0,
-            layer: 0,
-            width: 1,
-            height: 1,
-            pixels: vec![255, 255, 0, 255],
-        }],
-        logical_path: String::new(),
-        content_hash: Uuid::default(),
-    };
+    let not_metal = made_texture(1, 1, vec![vec![255, 255, 0, 255]]);
     let _texture = rooms.assets.add_made("engine://test/not_metal", not_metal);
     let metallic = |metallic| MaterialRecord {
         metallic,
