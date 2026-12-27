@@ -2,6 +2,7 @@
 
 mod actions;
 mod arm_clearance;
+mod cloth;
 mod foot_lock;
 mod foot_placement;
 mod graph_files;

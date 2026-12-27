@@ -97,7 +97,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_particles` | `.particle.json`과 이펙트의 진행 | `core`, `platform` |
 | `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝, 날씨 | `core`, `platform` |
 | `plana_physics` | Rapier, 캐릭터 이동, 랙돌, 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `asset`, `world` |
-| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world` |
+| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone`, 코트와 치마의 천 | `core`, `platform`, `asset`, `world` |
 | `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `platform`, `asset` |
 | `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `platform`, `world` |
 | `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `platform`, `world` |
@@ -289,6 +289,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **땅 위의 움직임**: 그래프가 블렌드 스페이스, 모션 매칭, 둘을 섞은 방식 중 하나를 고릅니다.
   모션 매칭은 클립을 미리 읽은 데이터베이스에서 지금 자세와 앞으로 갈 길에 가장 맞는 프레임을 찾습니다.
   발 고정, 기울기, 보폭 같은 보정은 컴포넌트 없이 늘 켜져 있고, 발밑 지면은 `foot_placement`에 레이캐스트를 넘겨 구합니다.
+- **천과 스프링 본**: 머리카락과 리본은 스프링 본이, 코트와 치마는 천 시뮬레이션(XPBD)이 움직입니다.
+  켜는 설정은 없습니다. 쿠커가 몸통이나 다리에서 늘어진 스프링 본 셋 이상이 함께 움직이는 면을 천으로 정해 스켈레톤 파일에 넣습니다.
+  천의 정점은 스켈레톤 뒤에 붙는 관절처럼 스키닝 행렬을 하나씩 가져서 렌더러는 천을 따로 다루지 않습니다.
+  화면에 안 보이거나 아주 작게 보이는 캐릭터의 천은 뼈만 따라가며, 천은 게임 결과에 영향을 주지 않습니다.
 - **표준 휴머노이드**: 사람 규격은 VRM 1.0 휴머노이드(`BoneId`)입니다.
   샘플·영상·테스트의 사람은 `ual_mannequin` 하나이고, 클립은 모두 표준 뼈대 `mpfb2_human`에 두어 리타깃합니다.
   쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `HumanoidBones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
