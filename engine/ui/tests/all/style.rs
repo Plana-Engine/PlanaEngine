@@ -236,7 +236,7 @@ fn screen_with_panel(name: &str, style: &str) -> Json {
 fn the_style_files_of_the_engine_and_the_game_are_read_again_as_one() {
     let mut test = TestUi::with_files(&[(STYLES_OF_ENGINE, ENGINE_STYLES)]);
     assert_eq!(body_size(&test), 32.0);
-    assert_eq!(test.ui.inspect().get("TextStyles").as_u64(), Some(2));
+    assert_eq!(test.ui.inspect()["TextStyles"].as_u64(), Some(2));
 
     let small = r#"{"TextStyles": {"body": {"Color": "white", "SizePixels": 20}}}"#;
     test.files.0.set(STYLES_OF_GAME, small);

@@ -88,7 +88,7 @@ impl Session {
 }
 
 fn count(answer: &Json, cooked: &str) -> u64 {
-    answer.get("Cooked").get(cooked).as_u64().unwrap()
+    answer["Cooked"][cooked].as_u64().unwrap()
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn a_sound_is_cooked_under_the_path_that_its_cue_names() {
     let blip = session.copy("audio/blip.wav", "Blip Sound.wav");
     let answer = session.import(&blip).unwrap();
     let key = "game://audio/blip_sound.wav";
-    assert_eq!(answer.get("Asset").as_str(), Some(key));
+    assert_eq!(answer["Asset"].as_str(), Some(key));
     assert!(answer.contains("Cooked"));
     assert!(session.is_in_game("audio/blip_sound.wav"));
     let cooked = session.commands.runtime().assets().cooked_path(key);
@@ -114,14 +114,11 @@ fn an_image_is_taken_beside_a_material_of_the_same_name() {
     std::fs::write(session.in_game("materials/rock.material.json"), "{}").unwrap();
     let rock = session.copy("particles/textures/leaf.png", "rock.png");
     let answer = session.import(&rock).unwrap();
-    assert_eq!(
-        answer.get("Asset").as_str(),
-        Some("game://materials/rock.png")
-    );
+    assert_eq!(answer["Asset"].as_str(), Some("game://materials/rock.png"));
     assert!(!answer.contains("Prefab"));
     assert!(session.is_in_game("materials/rock.material.json"));
     let answer = session.import_to(&rock, "game://ui/leaf").unwrap();
-    assert_eq!(answer.get("Asset").as_str(), Some("game://ui/leaf.png"));
+    assert_eq!(answer["Asset"].as_str(), Some("game://ui/leaf.png"));
 }
 
 #[test]
@@ -155,11 +152,11 @@ fn a_file_that_is_in_the_game_already_is_cooked_where_it_is() {
     std::fs::copy(content().join(MANNEQUIN), &file).unwrap();
     let answer = session.import(&file).unwrap();
     assert_eq!(
-        answer.get("Asset").as_str(),
+        answer["Asset"].as_str(),
         Some("game://models/people/dummy.glb")
     );
-    assert!(answer.get("Files").is_empty());
-    let prefab = answer.get("Prefab").as_str();
+    assert!(answer["Files"].is_empty());
+    let prefab = answer["Prefab"].as_str();
     assert_eq!(prefab, Some("game://prefabs/people/dummy.prefab.json"));
     assert!(!session.is_in_game("models/dummy.glb"));
 }
@@ -197,7 +194,7 @@ fn what_the_cooker_left_out_is_passed_on() {
     let file = session.write("tiled.gltf", tiled);
     let answer = session.import(&file).unwrap();
     assert_eq!(count(&answer, "MeshesCooked"), 1);
-    let [warning] = answer.get("Cooked").get("Warnings").elements() else {
+    let [warning] = answer["Cooked"]["Warnings"].elements() else {
         panic!("one warning in {}", answer.to_compact_text())
     };
     assert!(warning.as_str().unwrap().contains("KHR_texture_transform"));
@@ -233,8 +230,8 @@ fn a_gltf_comes_with_its_buffer_and_gets_a_prefab_that_can_be_stood_on() {
         .unwrap();
     let key = "game://models/props/camera/camera.gltf";
     let prefab = "game://prefabs/props/camera.prefab.json";
-    assert_eq!(answer.get("Asset").as_str(), Some(key));
-    assert_eq!(answer.get("Prefab").as_str(), Some(prefab));
+    assert_eq!(answer["Asset"].as_str(), Some(key));
+    assert_eq!(answer["Prefab"].as_str(), Some(prefab));
     assert!(count(&answer, "MeshesCooked") >= 1);
     assert_eq!(count(&answer, "SkeletonsCooked"), 0);
     assert!(session.is_in_game("models/props/camera/camera.gltf"));
@@ -268,16 +265,16 @@ fn a_character_gets_its_skeleton_avatar_and_first_clip() {
     let model = session.copy(MANNEQUIN, "dummy.glb");
     let answer = session.import(&model).unwrap();
     assert!(count(&answer, "SkeletonsCooked") >= 1);
-    let humanoid = &answer.get("Cooked").get("Humanoids").elements()[0];
-    assert!(humanoid.get("MissingRequiredBones").is_empty());
+    let humanoid = &answer["Cooked"]["Humanoids"].elements()[0];
+    assert!(humanoid["MissingRequiredBones"].is_empty());
 
     let world = &mut session.commands.runtime_mut().world;
     let prefab = PrefabPath::new("game://prefabs/dummy.prefab.json");
     let prefab = world.load_prefab(&prefab).unwrap();
     let components = &prefab.entities[0].components;
     let skeleton = "game://models/dummy.glb/skeleton";
-    let mesh = components.get("SkinnedMesh");
-    assert_eq!(mesh.get("SkeletonAssetPath").as_str(), Some(skeleton));
+    let mesh = &components["SkinnedMesh"];
+    assert_eq!(mesh["SkeletonAssetPath"].as_str(), Some(skeleton));
     assert!(components.contains("Animator"));
     // The prefab names only the skeleton; the avatar cooked with it, not one guessed from joint names, comes with it.
     let assets = session.commands.runtime().assets();
@@ -302,11 +299,11 @@ fn an_fbx_comes_with_the_image_that_it_names() {
     session.copy("particles/textures/leaf.png", "cloth.png");
     let answer = session.import(&walk).unwrap();
     assert_eq!(
-        answer.get("Asset").as_str(),
+        answer["Asset"].as_str(),
         Some("game://models/walk/walk.fbx")
     );
     assert_eq!(
-        answer.get("Prefab").as_str(),
+        answer["Prefab"].as_str(),
         Some("game://prefabs/walk.prefab.json")
     );
     assert_eq!(count(&answer, "TexturesCooked"), 1);
@@ -343,15 +340,15 @@ fn the_bones_of_a_character_are_corrected_for_the_next_cook() {
     };
 
     let found = session.call("humanoid_inspect", inspect.clone()).unwrap();
-    assert_eq!(found.get("Bones").get("leftHand").as_str(), Some("hand_l"));
-    assert_eq!(found.get("Bones").get("leftToes").as_str(), Some("ball_l"));
-    assert!(found.get("MissingRequiredBones").is_empty());
+    assert_eq!(found["Bones"]["leftHand"].as_str(), Some("hand_l"));
+    assert_eq!(found["Bones"]["leftToes"].as_str(), Some("ball_l"));
+    assert!(found["MissingRequiredBones"].is_empty());
     assert_eq!(
-        found.get("File").as_str(),
+        found["File"].as_str(),
         Some("game://models/dummy.glb.cook.json")
     );
-    assert!(found.get("SetInFile").is_empty());
-    assert_eq!(found.get("Joints").elements()[0].as_str(), Some("root"));
+    assert!(found["SetInFile"].is_empty());
+    assert_eq!(found["Joints"].elements()[0].as_str(), Some("root"));
 
     for (bones, problem) in [
         (r#"{"Tail": "ball_l"}"#, "Tail"),
@@ -369,9 +366,9 @@ fn the_bones_of_a_character_are_corrected_for_the_next_cook() {
     set(&mut session, bones).unwrap();
     let saved = set(&mut session, r#"{"rightFoot": null}"#).unwrap();
     let expected = json_object! { "leftToes": "ball_leaf_l", "rightToes": "" };
-    assert_eq!(saved.get("SetInFile"), &expected);
+    assert_eq!(saved["SetInFile"], expected);
     assert_eq!(
-        session.read_json(SIDECAR).get("OutlineNormals").as_bool(),
+        session.read_json(SIDECAR)["OutlineNormals"].as_bool(),
         Some(true)
     );
 
@@ -379,10 +376,10 @@ fn the_bones_of_a_character_are_corrected_for_the_next_cook() {
     let file = session.in_game("models/dummy.glb");
     session.import(&file).unwrap();
     let cooked = session.call("humanoid_inspect", inspect).unwrap();
-    let bones = cooked.get("Bones");
-    assert_eq!(bones.get("leftToes").as_str(), Some("ball_leaf_l"));
+    let bones = &cooked["Bones"];
+    assert_eq!(bones["leftToes"].as_str(), Some("ball_leaf_l"));
     assert!(!bones.contains("rightToes"));
-    assert_eq!(bones.get("rightFoot").as_str(), Some("foot_r"));
+    assert_eq!(bones["rightFoot"].as_str(), Some("foot_r"));
 
     set(&mut session, r#"{"leftToes": null, "rightToes": null}"#).unwrap();
     assert!(!session.read_json(SIDECAR).contains("HumanoidBones"));

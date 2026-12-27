@@ -20,7 +20,7 @@ use plana_core::uuid::Uuid;
 type EntriesByUuid<'a> = BTreeMap<Uuid, &'a Json>;
 
 fn prefab_path_of(components: &Json) -> &str {
-    components.get("Prefab").str_or("Path", "")
+    components["Prefab"].str_or("Path", "")
 }
 
 /// A patch of its components would leave the old prefab's parts behind and bring in none of the new one's, so an
@@ -41,7 +41,7 @@ fn despawn_entities_of_changed_prefabs(
             .map_or("", |marker| marker.path.as_str());
         let changed_in_file = previous
             .get(&entry.uuid)
-            .is_none_or(|old| prefab_path_of(old.get("Components")) != new_path);
+            .is_none_or(|old| prefab_path_of(&old["Components"]) != new_path);
         if changed_in_file && live_path != new_path {
             let members = world.with_descendants(&[entity]);
             despawned.extend(
@@ -58,7 +58,7 @@ fn despawn_entities_of_changed_prefabs(
 fn find_changed_components(world: &World, previous: &Json, current: &Json) -> Json {
     let mut changed = Json::object();
     for (component, fields) in current.members() {
-        match previous.find(component) {
+        match previous.get(component) {
             Some(old) if old.is_object() && fields.is_object() => {
                 let fields = find_changed_fields(world, component, old, fields);
                 if !fields.is_empty() {
@@ -99,19 +99,19 @@ fn restore_dropped_references(
 ) {
     for (component, previous_fields) in previous.members() {
         let Some(prefab_fields) = from_prefab
-            .find(component)
+            .get(component)
             .filter(|_| !is_instance_root_component(component))
         else {
             continue;
         };
-        let current_fields = current.get(component);
+        let current_fields = &current[component];
         let defaults = find_changed_fields(world, component, previous_fields, &Json::object());
         for (key, default) in defaults
             .members()
             .iter()
             .filter(|(key, _)| !current_fields.contains(key))
         {
-            let value = prefab_fields.find(key).unwrap_or(default).clone();
+            let value = prefab_fields.get(key).unwrap_or(default).clone();
             changed.entry_object(component).set(key, value);
         }
     }
@@ -135,7 +135,7 @@ fn patch_entity_from_entry(
             );
         }
     }
-    let previous = previous.and_then(|previous| previous.find("Components"));
+    let previous = previous.and_then(|previous| previous.get("Components"));
     let mut changed = previous.map_or_else(
         || entry.components.clone(),
         |old| find_changed_components(world, old, &entry.components),
@@ -174,8 +174,7 @@ pub fn hot_reload_scene(world: &mut World, file: &Json, previous: Option<&Json>)
     let scene = SceneFile::read(&root)?;
     load_scene(&mut staging_world(world), &root)?;
 
-    let previous_entries: EntriesByUuid = previous_root
-        .get("Entities")
+    let previous_entries: EntriesByUuid = previous_root["Entities"]
         .elements()
         .iter()
         .filter_map(|entry| Some((uuid_of_entry(entry)?, entry)))

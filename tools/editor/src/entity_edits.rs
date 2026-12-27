@@ -28,7 +28,7 @@ fn count_links_to(world: &World, targets: &[Uuid]) -> usize {
     let mut count = 0;
     for entity in world.entities().all() {
         let mut fields = world.entity_to_json(entity, FieldFilter::All);
-        visit_links(world, fields.entry("Components"), |_, _, link| {
+        visit_links(world, &mut fields["Components"], |_, _, link| {
             let target = link.as_str().and_then(parse_link);
             count += usize::from(target.is_some_and(|target| targets.contains(&target)));
         });
@@ -121,10 +121,10 @@ impl EditorContext<'_> {
         let Ok(made) = self.invoke(command, params) else {
             return;
         };
-        let roots = read_uuids(made.get("RootUuids"));
+        let roots = read_uuids(&made["RootUuids"]);
         self.select_uuids(&roots);
         if roots.len() == 1 {
-            self.say_with(one, [("name", made.get("Name").clone())]);
+            self.say_with(one, [("name", made["Name"].clone())]);
         } else {
             self.say_with(several, [("count", roots.len().into())]);
         }
@@ -187,7 +187,7 @@ impl EditorContext<'_> {
     pub(crate) fn paste_copied(&mut self) {
         let text = self.runtime_mut().platform().clipboard_text();
         let copied = Json::parse(text.as_bytes()).unwrap_or_default();
-        if copied.get("Entities").elements().is_empty() {
+        if copied["Entities"].elements().is_empty() {
             self.say("editor.status.nothing_to_paste");
             return;
         }
@@ -258,7 +258,7 @@ impl EditorContext<'_> {
             match parent {
                 Some(parent) => {
                     let link = json_object! { "Parent": parent.to_string() };
-                    params.entry("Components").set(ChildOf::NAME, link);
+                    params["Components"].set(ChildOf::NAME, link);
                 }
                 None => params.set("RemoveComponents", vec![Json::from(ChildOf::NAME)]),
             }
@@ -305,18 +305,18 @@ impl EditorContext<'_> {
             return;
         };
         let mut told = Vec::new();
-        let problems = done.get("Problems").elements();
-        if problems.is_empty() || !done.get("Changes").elements().is_empty() {
+        let problems = done["Problems"].elements();
+        if problems.is_empty() || !done["Changes"].elements().is_empty() {
             told.push(self.describe_taken_back(&done));
         }
         told.extend(problems.iter().filter_map(Json::as_str).map(str::to_owned));
         self.show_status(format!("{}: {}", self.text(label), told.join("; ")));
-        if done.get("By").as_str() == Some("agent") {
+        if done["By"].as_str() == Some("agent") {
             let summary = done.str_or("Summary", "");
             let told = format!("{command}: the person ran it on your edit: {summary}");
             self.later(move |_, panels| panels.ai_chat.tell_agent(&told));
         }
-        let revived = read_uuids(done.get("RevivedUuids"));
+        let revived = read_uuids(&done["RevivedUuids"]);
         if !revived.is_empty() {
             let mut back = Selection::default();
             let entities = self.world().entities();
@@ -332,10 +332,10 @@ impl EditorContext<'_> {
     }
 
     fn describe_taken_back(&self, answer: &Json) -> String {
-        let changes = answer.get("Changes").elements();
-        let list_different = |key| {
+        let changes = answer["Changes"].elements();
+        let list_different = |key: &str| {
             let mut texts: Vec<&str> = Vec::new();
-            for text in changes.iter().filter_map(|change| change.get(key).as_str()) {
+            for text in changes.iter().filter_map(|change| change[key].as_str()) {
                 if !texts.contains(&text) {
                     texts.push(text);
                 }
@@ -344,11 +344,7 @@ impl EditorContext<'_> {
         };
         let targets = list_different("Target");
         let Some(first) = targets.first() else {
-            return answer
-                .get("Summary")
-                .as_str()
-                .unwrap_or_default()
-                .to_owned();
+            return answer["Summary"].as_str().unwrap_or_default().to_owned();
         };
         let mut what = if targets.len() == 1 {
             (*first).to_owned()
@@ -364,7 +360,7 @@ impl EditorContext<'_> {
         if let [only] = *list_different("What") {
             what = format!("{what}, {only}");
         }
-        if answer.get("By").as_str() == Some("agent") {
+        if answer["By"].as_str() == Some("agent") {
             what = self.text_with("editor.status.taken_back_by_ai", [("what", what.into())]);
         }
         what

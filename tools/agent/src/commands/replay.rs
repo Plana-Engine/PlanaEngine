@@ -86,18 +86,18 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
     let replay = runtime.build_replay()?;
     let written = runtime.files().write(&path, &replay.to_canonical_text());
     written.context("input recording")?;
-    let ticks = replay.get("TickCount").as_u64().unwrap_or_default();
-    let tick_sec = replay.get("FixedTimestepSec").as_f64().unwrap_or_default();
+    let ticks = replay["TickCount"].as_u64().unwrap_or_default();
+    let tick_sec = replay["FixedTimestepSec"].as_f64().unwrap_or_default();
     info!("Saved {ticks} recorded ticks to '{path}'");
     Ok(json_object! {
         "Path": path,
-        "ScenePath": replay.get("ScenePath").clone(),
-        "StartTick": replay.get("StartTick").clone(),
+        "ScenePath": replay["ScenePath"].clone(),
+        "StartTick": replay["StartTick"].clone(),
         "TickCount": ticks,
         "DurationSec": ticks as f64 * tick_sec,
-        "EndStateHash": replay.get("EndStateHash").clone(),
-        "UnreplayableChanges": replay.get("UnreplayableChanges").clone(),
-        "Truncated": replay.get("Truncated").as_bool().unwrap_or_default(),
+        "EndStateHash": replay["EndStateHash"].clone(),
+        "UnreplayableChanges": replay["UnreplayableChanges"].clone(),
+        "Truncated": replay["Truncated"].as_bool().unwrap_or_default(),
     })
 }
 
@@ -118,8 +118,8 @@ fn read_replay(runtime: &Runtime, path: &str) -> Result<Json> {
         return runtime.files().read_json(path).context("replay");
     }
     let metadata = read_capture_metadata(runtime, path, None)?;
-    let recording = metadata.get("Recording");
-    if let Some(replay) = recording.find("Replay") {
+    let recording = &metadata["Recording"];
+    if let Some(replay) = recording.get("Replay") {
         return Ok(replay.clone());
     }
     let reason = recording.str_or("NoReplay", "it is a capture of one moment");

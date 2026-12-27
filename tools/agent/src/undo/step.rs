@@ -197,14 +197,14 @@ fn keep_first_value_of_changed(first: &mut Json, before: &Json, now: &Json) {
         .chain(now.members().keys())
         .collect();
     for field in names {
-        if before.find(field) != now.find(field) && !first.contains(field) {
-            first.set(field, before.get(field).clone());
+        if before.get(field) != now.get(field) && !first.contains(field) {
+            first.set(field, before[field].clone());
         }
     }
 }
 
 fn field_text(values: &Json, field: &str) -> String {
-    match values.find(field) {
+    match values.get(field) {
         Some(value) => value.to_compact_text(),
         None => "-".to_owned(),
     }
@@ -290,14 +290,14 @@ impl UndoStep {
             return;
         }
         for field in fields {
-            let Some(value) = now.find(field) else {
+            let Some(value) = now.get(field) else {
                 continue;
             };
             if before.fields.contains(field) {
                 continue;
             }
             before.fields.set(field, value.clone());
-            if let Some(kept) = in_scene.find(field).filter(|kept| *kept != value) {
+            if let Some(kept) = in_scene.get(field).filter(|kept| *kept != value) {
                 before.scene_fields.set(field, kept.clone());
             }
         }
@@ -339,8 +339,8 @@ impl UndoStep {
         let mut whole = world.entity_to_json(entity, FieldFilter::Saved);
         let live = world.entity_to_json(entity, FieldFilter::Editable);
         let components = whole.entry_object("Components");
-        for (component, values) in live.get("Components").members() {
-            let Some(target) = components.find_mut(component) else {
+        for (component, values) in live["Components"].members() {
+            let Some(target) = components.get_mut(component) else {
                 continue;
             };
             for (field, value) in values.members() {
@@ -560,7 +560,7 @@ impl EntityBefore {
     fn list_changes(&self, world: &World, entity: Option<EntityId>, changes: &mut Vec<UndoChange>) {
         let name = entity.map(|entity| world.name_of(entity));
         let removed_name = match &self.done {
-            Done::Removed(removed) => removed.whole.get("Name").as_str(),
+            Done::Removed(removed) => removed.whole["Name"].as_str(),
             _ => None,
         };
         let shown_name = name.or(removed_name).filter(|name| !name.is_empty());

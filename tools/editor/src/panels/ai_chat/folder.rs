@@ -145,8 +145,8 @@ impl SavedChat {
                 return Self::default();
             }
         };
-        let text = |key| {
-            let text = json.get(key).as_str().filter(|text| !text.is_empty());
+        let text = |key: &str| {
+            let text = json[key].as_str().filter(|text| !text.is_empty());
             text.map(str::to_owned)
         };
         Self {

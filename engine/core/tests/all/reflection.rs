@@ -230,15 +230,12 @@ fn a_whole_value_needs_its_required_fields() {
 fn the_schema_says_what_a_field_takes() {
     let info: &TypeInfo = FlagProbe::info();
     let schema = info.json_schema();
-    let property = |name| schema.get("properties").get(name);
-    assert_eq!(property("Telemetry").get("readOnly").as_bool(), Some(true));
+    let property = |name| &schema["properties"][name];
+    assert_eq!(property("Telemetry")["readOnly"].as_bool(), Some(true));
+    assert_eq!(property("InMemory")["x_transient"].as_bool(), Some(true));
+    assert_eq!(property("Weight")["maximum"].as_f64(), Some(1.0));
     assert_eq!(
-        property("InMemory").get("x_transient").as_bool(),
-        Some(true)
-    );
-    assert_eq!(property("Weight").get("maximum").as_f64(), Some(1.0));
-    assert_eq!(
-        property("State").get("enum").to_compact_text(),
+        property("State")["enum"].to_compact_text(),
         r#"["shut","half_open"]"#
     );
 }
@@ -383,7 +380,7 @@ fn a_list_is_refused_whole_and_its_schema_describes_the_elements() {
     assert_eq!(lists.names, ["door", "locked"].map(StringId::new));
     let written = Reflect::to_json(&lists, FieldFilter::Saved);
     for (key, value) in parse(text).members() {
-        assert_eq!(written.get(key), value);
+        assert_eq!(&written[key], value);
     }
     for (bad, expected) in [
         (
@@ -419,44 +416,21 @@ fn a_list_is_refused_whole_and_its_schema_describes_the_elements() {
     assert_eq!((lists.counts.len(), lists.names.len()), (3, 2));
 
     let schema = Lists::info().json_schema();
-    let property = |name| schema.get("properties").get(name);
+    let property = |name| &schema["properties"][name];
+    assert_eq!(property("Names")["items"]["type"].as_str(), Some("string"));
+    assert_eq!(property("Counts")["items"]["maximum"].as_f64(), Some(10.0));
+    assert_eq!(property("PointsM")["items"]["maxItems"].as_i32(), Some(3));
     assert_eq!(
-        property("Names").get("items").get("type").as_str(),
-        Some("string")
-    );
-    assert_eq!(
-        property("Counts").get("items").get("maximum").as_f64(),
-        Some(10.0)
-    );
-    assert_eq!(
-        property("PointsM").get("items").get("maxItems").as_i32(),
-        Some(3)
-    );
-    assert_eq!(
-        property("PointsM")
-            .get("items")
-            .get("items")
-            .get("minimum")
-            .as_f64(),
+        property("PointsM")["items"]["items"]["minimum"].as_f64(),
         Some(0.0)
     );
     assert_eq!(
-        property("Shape")
-            .get("anyOf")
-            .at(0)
-            .get("enum")
-            .to_compact_text(),
+        property("Shape")["anyOf"][0]["enum"].to_compact_text(),
         r#"["Box","Sphere"]"#
     );
-    assert_eq!(
-        property("Shape").get("anyOf").at(1).get("type").as_str(),
-        Some("null")
-    );
-    assert_eq!(
-        property("Color").get("x_linear_color").as_bool(),
-        Some(true)
-    );
-    assert!(property("NearM").get("x_linear_color").is_null());
+    assert_eq!(property("Shape")["anyOf"][1]["type"].as_str(), Some("null"));
+    assert_eq!(property("Color")["x_linear_color"].as_bool(), Some(true));
+    assert!(property("NearM")["x_linear_color"].is_null());
 }
 
 #[test]

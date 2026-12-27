@@ -93,7 +93,7 @@ impl Play {
 fn no_tick_runs_until_everything_a_scene_names_has_loaded() {
     let mut play = play(LIBRARY, |_| {});
     let report = |play: &Play| play.inspect_part("runtime").unwrap();
-    assert_eq!(report(&play).get("GraphicsActive"), &Json::Bool(false));
+    assert_eq!(&report(&play)["GraphicsActive"], &Json::Bool(false));
     let mut waited = 0;
     play.frames_while(|play| {
         let waits = play.stage() == SceneStage::AwaitsFirstTick;
@@ -106,11 +106,11 @@ fn no_tick_runs_until_everything_a_scene_names_has_loaded() {
     // A model stands for its meshes, their materials and textures.
     assert!(progress.assets > 5, "{progress:?}");
     assert_eq!(progress.assets, progress.loaded_assets);
-    let loading = report(&play).get("SceneLoading").clone();
-    assert_eq!(loading.get("Assets").as_usize(), Some(progress.assets));
+    let loading = report(&play)["SceneLoading"].clone();
+    assert_eq!(loading["Assets"].as_usize(), Some(progress.assets));
     let alive = play.assets().inspect();
     for kind in ["AliveMeshes", "AliveMaterials", "AliveTextures"] {
-        assert!(alive.get(kind).as_usize().unwrap() > 0, "{kind}");
+        assert!(alive[kind].as_usize().unwrap() > 0, "{kind}");
     }
 
     play.frames_until_shown();
@@ -221,7 +221,7 @@ fn a_new_scene_drops_the_assets_that_nothing_holds_once_it_is_shown() {
     let mut play = play(ARENA, |config| config.headless_clock = clock);
     play.frames(1);
     let load = |play: &Play, path: &str| play.assets().load_now::<MeshAsset>(path);
-    let alive = |play: &Play| play.assets().inspect().get("AliveMeshes").as_u64().unwrap();
+    let alive = |play: &Play| play.assets().inspect()["AliveMeshes"].as_u64().unwrap();
     let before = alive(&play);
     let kept = load(&play, &format!("{KIT}/mesh_0"));
     let dropped = load(&play, &format!("{KIT}/mesh_1"));

@@ -58,7 +58,7 @@ fn load_skeleton(runtime: &Runtime, model: &str) -> Result<Arc<Skeleton>> {
 
 /// The bones that the model's sidecar names.
 fn bones_in_file(sidecar: &Json, file: &str) -> Result<Json> {
-    match sidecar.find(BONES) {
+    match sidecar.get(BONES) {
         None => Ok(Json::object()),
         Some(bones) if bones.is_object() => Ok(bones.clone()),
         Some(_) => bail!("{file}: \"{BONES}\" is not an object"),

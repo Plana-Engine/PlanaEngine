@@ -268,13 +268,13 @@ fn a_film_shows_the_player_walk_and_tells_what_happens() {
 
     let read = |file: &Path| Json::parse(&std::fs::read(file).unwrap()).unwrap();
     let told = read(&timeline);
-    assert_eq!(told.get("Frames").elements().len(), 15);
-    let last = &told.get("Frames").elements()[14];
-    assert!(last.get("SpeedMps").as_f64().unwrap() > 0.2, "{last:?}");
-    let segments = told.get("Segments").elements();
-    assert_eq!(segments[1].get("FirstFrame").as_u64(), Some(12));
+    assert_eq!(told["Frames"].elements().len(), 15);
+    let last = &told["Frames"].elements()[14];
+    assert!(last["SpeedMps"].as_f64().unwrap() > 0.2, "{last:?}");
+    let segments = told["Segments"].elements();
+    assert_eq!(segments[1]["FirstFrame"].as_u64(), Some(12));
     let description = read(&movie.join("movie.json"));
-    assert_eq!(description.get("FrameCount").as_u64(), Some(15));
+    assert_eq!(description["FrameCount"].as_u64(), Some(15));
     let picture = |frame| std::fs::read(movie.join(format!("frame_{frame:06}.png"))).unwrap();
     assert_ne!(picture(1), picture(14));
 }

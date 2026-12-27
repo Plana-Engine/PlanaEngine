@@ -74,11 +74,11 @@ fn record_place(world: &World, entity: EntityId, edits: &mut SceneEditSet) {
 }
 
 fn components_of(file: &Json, uuid: Uuid) -> &Json {
-    let entries = file.get("Entities").elements();
+    let entries = file["Entities"].elements();
     let entry = entries
         .iter()
         .find(|entry| uuid_of_entry(entry) == Some(uuid));
-    entry.map_or(&Json::Null, |entry| entry.get("Components"))
+    entry.map_or(&Json::Null, |entry| &entry["Components"])
 }
 
 /// Someone changed in the file what the person has changed here too; the next save writes over it.
@@ -87,7 +87,7 @@ fn warn_about_hidden_changes(old: &Json, new: &Json, edits: &SceneEditSet) {
         let (old, new) = (components_of(old, uuid), components_of(new, uuid));
         for (component, fields) in &entity.changed_fields {
             for field in fields.members().keys() {
-                if old.get(component).get(field) != new.get(component).get(field) {
+                if old[component][field] != new[component][field] {
                     warn!(
                         "The scene file has another {component}.{field} of entity {uuid} now, but your unsaved one \
                          stays; saving writes over the file's"

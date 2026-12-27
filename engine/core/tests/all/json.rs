@@ -118,7 +118,7 @@ fn readers_check_the_type() {
         r#"{"Flag": true, "Small": 7, "Negative": -3, "Big": 18446744073709551615, "Float": 2.5, "Huge": 1e300,
             "Text": "hi", "List": [1, 2]}"#,
     );
-    let get = |key| value.get(key);
+    let get = |key: &str| &value[key];
     assert_eq!(get("Flag").as_bool(), Some(true));
     assert_eq!(get("Small").as_bool(), None);
     assert_eq!(
@@ -142,11 +142,9 @@ fn readers_check_the_type() {
         (Some(2.5), None)
     );
     assert!(get("Huge").as_f64().is_some() && get("Huge").as_f32().is_none());
-    assert_eq!(get("List").at(1).as_i32(), Some(2));
+    assert_eq!(get("List")[1].as_i32(), Some(2));
     assert!(
-        get("List").at(2).is_null()
-            && get("Missing").is_null()
-            && get("Text").elements().is_empty()
+        get("List")[2].is_null() && get("Missing").is_null() && get("Text").elements().is_empty()
     );
     assert_eq!(value.str_or("Small", "none"), "none");
 }
@@ -158,7 +156,7 @@ fn numbers_compare_by_value() {
     assert_ne!(Json::from(-1), Json::from(u64::MAX));
     assert_ne!(Json::from(true), Json::from(1));
     assert_eq!(Json::from(0.01_f32), Json::from(0.01));
-    assert_eq!(parse(r#"{"K": 1, "K": 2}"#).get("K").as_i32(), Some(2));
+    assert_eq!(parse(r#"{"K": 1, "K": 2}"#)["K"].as_i32(), Some(2));
 }
 
 #[test]
@@ -177,14 +175,14 @@ fn an_f32_keeps_its_value_as_its_shortest_decimal() {
     }
     for position in [1_234_567.125, 131_072.062_5, 65_536.031_25] {
         let text = json_object! { "X": position }.to_canonical_text();
-        assert_eq!(parse(&text).get("X").as_f64(), Some(position));
+        assert_eq!(parse(&text)["X"].as_f64(), Some(position));
     }
 }
 
 #[test]
 fn values_are_built_changed_and_erased() {
     let mut built = Json::Null;
-    built.entry("A").set("B", 1);
+    built["A"].set("B", 1);
     assert_eq!(built, json_object! { "A": json_object! { "B": 1 } });
     built.remove("Other");
     built.remove("A");
@@ -194,8 +192,8 @@ fn values_are_built_changed_and_erased() {
     list.push("two");
     list.remove("A");
     assert_eq!(list, parse(r#"[1, "two"]"#));
-    *list.at_mut(0) = Json::from("one");
-    assert_eq!(list.at(0).as_str(), Some("one"));
+    list[0] = Json::from("one");
+    assert_eq!(list[0].as_str(), Some("one"));
     assert_ne!(parse("[1, 2]"), parse("[1, 3]"));
     assert_ne!(parse(r#"{"A": 1}"#), parse(r#"{"B": 1}"#));
 }

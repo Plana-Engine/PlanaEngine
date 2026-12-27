@@ -80,7 +80,7 @@ fn a_context_without_move_keys_is_written_with_null_and_reads_back() {
     assert_eq!(walk.actions[&id("crouch")].0, [KeyCode::KeyC]);
 
     let saved = bindings.to_json(FieldFilter::Saved);
-    assert!(saved.get("Contexts").get("Walk").get("Move").is_null());
+    assert!(saved["Contexts"]["Walk"]["Move"].is_null());
     assert_eq!(
         patched(&saved.to_compact_text()).to_json(FieldFilter::Saved),
         saved
@@ -151,19 +151,15 @@ fn a_malformed_patch_is_refused_whole_and_names_the_key() {
 #[test]
 fn the_json_schema_describes_the_nested_values() {
     let schema = InputBindingsParams::info().json_schema();
-    let contexts = schema.get("properties").get("Contexts");
-    assert_eq!(contexts.get("type").as_str(), Some("object"));
-    let context = contexts.get("additionalProperties");
-    assert_eq!(context.get("title").as_str(), Some("InputContextBindings"));
-    let keys = context.get("properties").get("Move").get("anyOf");
-    assert_eq!(keys.at(1).get("type").as_str(), Some("null"));
-    assert_eq!(keys.at(0).get("title").as_str(), Some("InputMoveBinding"));
-    let actions = context.get("properties").get("Actions");
-    let names = actions
-        .get("additionalProperties")
-        .get("items")
-        .get("enum")
-        .elements();
+    let contexts = &schema["properties"]["Contexts"];
+    assert_eq!(contexts["type"].as_str(), Some("object"));
+    let context = &contexts["additionalProperties"];
+    assert_eq!(context["title"].as_str(), Some("InputContextBindings"));
+    let keys = &context["properties"]["Move"]["anyOf"];
+    assert_eq!(keys[1]["type"].as_str(), Some("null"));
+    assert_eq!(keys[0]["title"].as_str(), Some("InputMoveBinding"));
+    let actions = &context["properties"]["Actions"];
+    let names = actions["additionalProperties"]["items"]["enum"].elements();
     for key in ["Space", "F5"] {
         assert!(names.iter().any(|name| name.as_str() == Some(key)), "{key}");
     }

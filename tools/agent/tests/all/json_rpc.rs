@@ -16,7 +16,7 @@ fn run(requests: &[&str]) -> (bool, Vec<Json>) {
 }
 
 fn error_code(answer: &Json) -> Option<i64> {
-    answer.get("error").get("code").as_i64()
+    answer["error"]["code"].as_i64()
 }
 
 #[test]
@@ -28,9 +28,9 @@ fn requests_are_answered_in_order_until_one_fails() {
     ]);
     assert!(!succeeded);
     assert_eq!(answers.len(), 2);
-    assert_eq!(answers[0].get("id").as_str(), Some("a"));
-    assert!(answers[0].get("result").contains("Lines"));
-    assert_eq!(answers[1].get("id").as_i64(), Some(2));
+    assert_eq!(answers[0]["id"].as_str(), Some("a"));
+    assert!(answers[0]["result"].contains("Lines"));
+    assert_eq!(answers[1]["id"].as_i64(), Some(2));
     assert_eq!(error_code(&answers[1]), Some(-32602));
 }
 
@@ -38,7 +38,7 @@ fn requests_are_answered_in_order_until_one_fails() {
 fn a_request_without_an_id_is_answered_too() {
     let (succeeded, answers) = run(&[r#"{"method":"log_read","params":null}"#]);
     assert!(succeeded);
-    assert!(answers[0].get("id").is_null());
+    assert!(answers[0]["id"].is_null());
 
     let (succeeded, answers) = run(&[r#"{"method":"no_such_command"}"#]);
     assert!(!succeeded);

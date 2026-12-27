@@ -236,7 +236,7 @@ fn a_replay_presses_the_recorded_buttons_and_starts_with_the_screens_open_then()
         }
     }
     let result = engine.inspect_replay();
-    assert_eq!(result.get("Result").get("Matches").as_bool(), Some(true));
+    assert_eq!(result["Result"]["Matches"].as_bool(), Some(true));
     assert_eq!((log(&engine).quit, log(&engine).resumed), (1, 1));
     assert_eq!(engine.open_screens(), [""; 0]);
 }

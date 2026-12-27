@@ -189,7 +189,7 @@ impl<'a> MeshWriter<'a> {
             out.set("extras", json_object! { "targetNames": names });
         }
         let mesh_index = self.glb.append("meshes", out);
-        let node = self.glb.root.entry("nodes").at_mut(index_of(self.node) - 1);
+        let node = &mut self.glb.root["nodes"][index_of(self.node) - 1];
         node.set("mesh", mesh_index);
         if self.is_skinned {
             node.set("skin", 0);

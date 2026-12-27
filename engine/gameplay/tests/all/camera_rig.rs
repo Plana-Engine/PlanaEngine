@@ -458,7 +458,7 @@ fn a_rig_that_follows_somebody_takes_the_mouse_unless_the_context_says_otherwise
     let world = &mut shot.session.world;
     assert!(wants_mouse_lock(world));
     let report = inspect_camera_rigs(world);
-    assert_eq!(report.get("ActiveRigs").as_i64(), Some(1));
+    assert_eq!(report["ActiveRigs"].as_i64(), Some(1));
 
     let free = json_object! { "Default": json_object! { "MouseMode": "Free" } };
     world
@@ -468,7 +468,7 @@ fn a_rig_that_follows_somebody_takes_the_mouse_unless_the_context_says_otherwise
     let rig = world.get_mut::<FirstPersonCamera>(shot.camera).unwrap();
     rig.enabled = false;
     let report = inspect_camera_rigs(world);
-    assert_eq!(report.get("ActiveRigs").as_i64(), Some(0));
+    assert_eq!(report["ActiveRigs"].as_i64(), Some(0));
 }
 
 #[test]

@@ -247,7 +247,7 @@ fn read_saved_field(saved: Option<&World>, uuid: Uuid, component: &str, field: &
         let values = saved
             .pool_by_name(component)?
             .read_json(entity, FieldFilter::Saved)?;
-        values.find(field).cloned()
+        values.get(field).cloned()
     };
     read().unwrap_or_default()
 }

@@ -39,7 +39,7 @@ fn merge_scenes(open: &[Rc<ScreenFile>]) -> Json {
     );
     let entities = open
         .iter()
-        .flat_map(|screen| screen.scene.get("Entities").elements())
+        .flat_map(|screen| screen.scene["Entities"].elements())
         .cloned();
     scene.set("Entities", Json::Array(entities.collect()));
     scene
@@ -52,8 +52,8 @@ fn find_entity(ui: &World, entry: &Json) -> EntityRef {
 }
 
 fn make_layer(ui: &World, screen: &ScreenFile) -> UiScreenLayer {
-    let entities = screen.scene.get("Entities").elements().iter();
-    let roots = entities.filter(|entry| !entry.get("Components").contains(ChildOf::NAME));
+    let entities = screen.scene["Entities"].elements().iter();
+    let roots = entities.filter(|entry| !entry["Components"].contains(ChildOf::NAME));
     UiScreenLayer {
         path: screen.path.clone(),
         input_mode: screen.input_mode,
@@ -113,7 +113,7 @@ impl Screens {
         loaded.context(format!("screen '{top}'"))?;
 
         let mut layers: Vec<_> = next.iter().map(|screen| make_layer(ui, screen)).collect();
-        let entries = scene.get("Entities").elements().iter().enumerate();
+        let entries = scene["Entities"].elements().iter().enumerate();
         let order = entries.map(|(place, entry)| (find_entity(ui, entry).entity, place));
         let order = FileOrder(order.collect());
         if let Some(focus) = ui.resource::<InputFocus>() {

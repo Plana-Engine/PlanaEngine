@@ -6,10 +6,10 @@ use crate::hotel::{Hotel, on_floor};
 fn heard(hotel: &Hotel) -> Vec<String> {
     let audio = hotel.world.service::<Audio>().unwrap();
     let state = audio.engine.inspect();
-    let streams = state.get("Streams").elements().iter();
+    let streams = state["Streams"].elements().iter();
     streams
-        .filter(|stream| stream.get("Playing").as_bool() == Some(true))
-        .map(|stream| stream.get("Name").as_str().unwrap().to_owned())
+        .filter(|stream| stream["Playing"].as_bool() == Some(true))
+        .map(|stream| stream["Name"].as_str().unwrap().to_owned())
         .collect()
 }
 
@@ -19,9 +19,9 @@ fn the_lobby_sounds_like_a_small_room() {
     hotel.ticks(30);
     let audio = hotel.world.service::<Audio>().unwrap();
     let state = audio.engine.inspect();
-    let reverb = state.get("EffectsReverb");
-    assert_eq!(reverb.get("DecaySec").as_f32(), Some(0.6));
-    let wet_gain = reverb.get("WetGain").as_f32().unwrap();
+    let reverb = &state["EffectsReverb"];
+    assert_eq!(reverb["DecaySec"].as_f32(), Some(0.6));
+    let wet_gain = reverb["WetGain"].as_f32().unwrap();
     assert!((wet_gain - 0.158_489).abs() < 1.0e-4, "{wet_gain}");
 }
 

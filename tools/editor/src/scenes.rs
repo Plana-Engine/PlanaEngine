@@ -199,7 +199,7 @@ impl EditorContext<'_> {
         if is_effect {
             self.open_saved_effect(left.as_deref(), path)?;
         } else {
-            let skipped = read_uuids(saved.get("SkippedUuids"));
+            let skipped = read_uuids(&saved["SkippedUuids"]);
             self.runtime_mut().continue_scene_in(path, &skipped);
         }
         let status = self.describe_saved(&format!("'{path}'"), &saved);
@@ -291,15 +291,15 @@ impl EditorContext<'_> {
     pub(crate) fn describe_saved(&self, name: &str, saved: &Json) -> String {
         let name = [("name", name.into())];
         let mut text = self.text_with("editor.status.saved", name);
-        let skipped = saved.get("SkippedUuids").elements().len();
+        let skipped = saved["SkippedUuids"].elements().len();
         if skipped > 0 {
             let note = self.text_with("editor.status.save_skipped", [("count", skipped.into())]);
             text += &format!("; {note}");
         }
-        for prefab in saved.get("Prefabs").elements() {
-            let count = |key| prefab.get(key).as_u32().unwrap_or(0);
+        for prefab in saved["Prefabs"].elements() {
+            let count = |key: &str| prefab[key].as_u32().unwrap_or(0);
             let values = [
-                ("path", prefab.get("Path").clone()),
+                ("path", prefab["Path"].clone()),
                 ("count", count("LiveInstances").into()),
             ];
             text += &self.text_with("editor.status.saved_prefab", values);
@@ -380,17 +380,17 @@ impl EditorContext<'_> {
         let path = self.runtime().scene_path().unwrap_or_default().to_owned();
         self.show_opened_scene(&path);
         self.say("editor.status.restored");
-        let skipped = restored.get("SkippedEditEntities").elements().len();
+        let skipped = restored["SkippedEditEntities"].elements().len();
         if skipped > 0 {
             let count = [("count", skipped.into())];
             let note = self.text_with("editor.status.restore_skipped", count);
             self.add_status(&format!("; {note}"));
         }
-        if restored.get("OthersWaiting").as_u32().unwrap_or(0) > 0 {
+        if restored["OthersWaiting"].as_u32().unwrap_or(0) > 0 {
             let note = self.text("editor.status.restore_others");
             self.add_status(&format!("; {note}"));
         }
-        for problem in restored.get("Problems").elements() {
+        for problem in restored["Problems"].elements() {
             let problem = problem.as_str().unwrap_or_default();
             self.add_status(&format!("; {problem}"));
         }

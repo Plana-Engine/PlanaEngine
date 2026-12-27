@@ -5,7 +5,7 @@ use plana_core::json_object;
 use crate::engine::TestEngine;
 
 fn lines_with<'a>(answer: &'a Json, text: &str) -> Vec<&'a Json> {
-    let lines = answer.get("Lines").elements().iter();
+    let lines = answer["Lines"].elements().iter();
     lines
         .filter(|line| line.str_or("Message", "").contains(text))
         .collect()
@@ -16,7 +16,7 @@ fn log_read_gives_the_new_warnings_and_errors() {
     let mut engine = TestEngine::new();
     let read = |engine: &mut TestEngine, params| engine.call("log_read", params).unwrap();
     let start = read(&mut engine, Json::object());
-    let after = start.get("LastSequence").clone();
+    let after = start["LastSequence"].clone();
 
     warn!("a lamp flickers");
     info!("a lamp shines");
@@ -24,34 +24,34 @@ fn log_read_gives_the_new_warnings_and_errors() {
     let answer = read(&mut engine, json_object! { "AfterSequence": after.clone() });
     let lamps = lines_with(&answer, "a lamp");
     assert_eq!(lamps.len(), 2, "{answer:?}");
-    assert_eq!(lamps[0].get("Level").as_str(), Some("WARN"));
+    assert_eq!(lamps[0]["Level"].as_str(), Some("WARN"));
     assert!(lamps[0].str_or("Source", "").starts_with("log.rs:"));
-    assert_eq!(lamps[1].get("Category").as_str(), Some("RenderExtract"));
+    assert_eq!(lamps[1]["Category"].as_str(), Some("RenderExtract"));
 
     let answer = read(
         &mut engine,
         json_object! { "AfterSequence": after.clone(), "MinLevel": "info", "Contains": "a lamp", "Limit": 1 },
     );
-    assert_eq!(answer.get("Lines").elements().len(), 1);
-    assert_eq!(answer.get("Omitted").as_u64(), Some(2));
+    assert_eq!(answer["Lines"].elements().len(), 1);
+    assert_eq!(answer["Omitted"].as_u64(), Some(2));
     let answer = read(
         &mut engine,
         json_object! { "AfterSequence": after, "Category": "RenderExtract", "Contains": "a lamp" },
     );
-    assert_eq!(answer.get("Lines").elements().len(), 1);
+    assert_eq!(answer["Lines"].elements().len(), 1);
 }
 
 #[test]
 fn log_set_level_changes_one_category() {
     let mut engine = TestEngine::new();
-    let levels = |answer: Json| answer.get("MinLevels").clone();
+    let levels = |answer: Json| answer["MinLevels"].clone();
     let set = json_object! { "Level": "debug", "Category": "Weather" };
     let after = levels(engine.call("log_set_level", set).unwrap());
-    assert_eq!(after.get("Weather").as_str(), Some("debug"));
-    assert_eq!(after.get("Default").as_str(), Some("info"));
+    assert_eq!(after["Weather"].as_str(), Some("debug"));
+    assert_eq!(after["Default"].as_str(), Some("info"));
     let back = json_object! { "Level": "info", "Category": "Weather" };
     let after = levels(engine.call("log_set_level", back).unwrap());
-    assert_eq!(after.get("Weather").as_str(), Some("info"));
+    assert_eq!(after["Weather"].as_str(), Some("info"));
 
     for (params, told) in [
         (json_object! { "Level": "loud" }, "loud"),

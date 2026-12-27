@@ -53,7 +53,7 @@ impl WorldEditor<'_> {
                 Error::new(ErrorCode::Refused, message)
             })?;
             step.record_spawned(self.runtime, uuid, false);
-            let components = whole.get("Components");
+            let components = &whole["Components"];
             let world = &mut self.runtime.world;
             world
                 .patch_components_json(entity, components, FieldFilter::All)
@@ -188,25 +188,25 @@ impl WorldEditor<'_> {
         let edits = self.scene_edits().find(uuid).cloned().unwrap_or_default();
         let entity = find_entity(self.world(), uuid)?;
         let whole = saved.entity_to_json(find_entity(saved, uuid)?, FieldFilter::Saved);
-        let in_file = whole.get("Components");
+        let in_file = &whole["Components"];
         let mut restored = Json::object();
         let mut added = Vec::new();
         let step = self.undo.open_step(self.source, self.runtime);
         for (component, fields) in &edits.changed_fields {
-            let Some(saved_fields) = in_file.find(component) else {
+            let Some(saved_fields) = in_file.get(component) else {
                 step.record_component_removed(self.runtime, entity, component);
                 added.push(component.clone());
                 continue;
             };
             step.record_fields(self.runtime, entity, component, &field_names(fields));
             for field in fields.members().keys() {
-                if let Some(value) = saved_fields.find(field) {
+                if let Some(value) = saved_fields.get(field) {
                     restored.entry_object(component).set(field, value.clone());
                 }
             }
         }
         for component in &edits.removed_components {
-            if let Some(fields) = in_file.find(component) {
+            if let Some(fields) = in_file.get(component) {
                 step.record_fields(self.runtime, entity, component, &field_names(fields));
                 restored.set(component, fields.clone());
             }

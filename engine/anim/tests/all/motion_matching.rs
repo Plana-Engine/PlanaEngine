@@ -138,9 +138,9 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     let world = &mannequin.stage.world;
     let engine: &AnimationEngine = world.service().unwrap();
     let shown = engine.inspect_entity(world, mannequin.entity);
-    let matching = shown.get("MotionMatching");
-    walk.database_frames = matching.get("DatabaseFrames").as_u64().unwrap();
-    assert!(matching.get("LastSearch").get("Best").get("Total").as_f32() >= Some(0.0));
+    let matching = &shown["MotionMatching"];
+    walk.database_frames = matching["DatabaseFrames"].as_u64().unwrap();
+    assert!(matching["LastSearch"]["Best"]["Total"].as_f32() >= Some(0.0));
     walk.foot_skate_mps = skate_mps / skating_ticks;
     walk.last_pose = mannequin.stage.model_matrices(mannequin.entity).to_vec();
     walk
@@ -304,7 +304,7 @@ fn land_from_jump(run_mps: f32, then_asked_mps: f32) -> JumpLanding {
         }
         let engine: &AnimationEngine = stage.world.service().unwrap();
         let inspected = engine.inspect_entity(&stage.world, entity);
-        assert_eq!(inspected.get("LandingClip").as_str() != Some(""), lands);
+        assert_eq!(inspected["LandingClip"].as_str() != Some(""), lands);
 
         let hips = mannequin.bone_in_world(BoneId::Hips);
         let step = hips - previous_hips;

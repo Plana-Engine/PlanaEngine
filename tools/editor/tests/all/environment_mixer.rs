@@ -55,7 +55,7 @@ fn a_group_of_fields_opens_and_closes() {
     let mut yard = open_mixer(components);
     let amount = |yard: &Yard| {
         let toon = read(yard, "Toon").unwrap();
-        toon.get("Skin.FirstShadeAmountRatio").as_f64().unwrap()
+        toon["Skin.FirstShadeAmountRatio"].as_f64().unwrap()
     };
     let start = amount(&yard);
     yard.click_at(yard.place_in(LIST, "Sky", 0.2), &[]);
