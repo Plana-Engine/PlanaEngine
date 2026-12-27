@@ -1,5 +1,7 @@
 //! One picture of each level of the engine and its games, with all that the renderer can do.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use first_person_sample::FirstPersonSample;
 use horror_sample::HorrorSample;
 use horror_sample::flow::HorrorState;
@@ -15,12 +17,19 @@ const SIZE: (u32, u32) = (320, 180);
 /// Until weather, fire and water are under way, and the light of the frames before has added up.
 const FRAMES: u64 = 8;
 
+/// A large level takes 3 GB, and drawing one keeps all cores busy: no level is drawn while a test holds this.
+fn wait_for_other_levels() -> MutexGuard<'static, ()> {
+    static LEVEL: Mutex<()> = Mutex::new(());
+    LEVEL.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn draw_level(scene: &mut DrawnScene, name: &str) {
     let picture = scene.draw_after_frames(FRAMES, |_| {});
     assert_looks_like(&picture, &format!("level_{name}.png"));
 }
 
 fn draw_level_of(game: Box<dyn Game>, name: &str, scene: &str, picture: &str) {
+    let _alone = wait_for_other_levels();
     let path = format!("game://scenes/{scene}.scene.json");
     if let Some(mut drawn) = DrawnScene::of_game(game, name, &path, SIZE) {
         draw_level(&mut drawn, picture);
@@ -102,6 +111,7 @@ fn first_person_sample_level() {
 
 #[test]
 fn horror_sample_level() {
+    let _alone = wait_for_other_levels();
     let path = "game://scenes/horror_sample.scene.json";
     let game = Box::new(HorrorSample);
     let Some(mut scene) = DrawnScene::of_game(game, "horror_sample", path, SIZE) else {
@@ -126,6 +136,7 @@ fn template_3d_level() {
 
 #[test]
 fn scenes_of_the_engine() {
+    let _alone = wait_for_other_levels();
     let path = |name| format!("engine://scenes/{name}.scene.json");
     let names = ["default_sandbox", "lookdev_indoor", "lookdev_materials"];
     let Some(mut scene) = DrawnScene::open(&path(names[0]), SIZE) else {
