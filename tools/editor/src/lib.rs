@@ -12,6 +12,7 @@ mod entity_links;
 mod entity_notes;
 pub mod fields;
 pub mod git_checkout;
+pub mod help_topics;
 pub mod keymap;
 pub mod layout;
 mod menus;

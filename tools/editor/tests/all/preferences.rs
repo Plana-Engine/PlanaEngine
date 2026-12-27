@@ -1,7 +1,11 @@
 use std::fs;
 
+use plana_core::math::Vec2;
+use plana_editor::context::Window;
+use plana_editor::help_topics::{HelpShape, fill_help_keys, help_file, parse_help};
 use plana_editor::keymap::Keymap;
 use plana_editor::preferences::Preferences;
+use plana_editor::shell::LANGUAGES;
 use plana_editor::shortcuts::{KeyChord, SHORTCUTS, ShortcutCommand, find_shortcut};
 use plana_platform::input::KeyCode;
 
@@ -146,4 +150,146 @@ fn preferences_that_cannot_be_read_are_kept_beside_the_new_ones() {
     assert!(!yard.preferences_file().exists());
     let kept = yard.folder.path().join("editor_preferences.json.broken");
     assert_eq!(fs::read_to_string(kept).unwrap(), broken);
+}
+
+fn saved(yard: &Yard) -> Preferences {
+    Preferences::read(&yard.preferences_file()).unwrap()
+}
+fn key_of(yard: &Yard, name: &str) -> Option<String> {
+    let keys = yard.editor.borrow().preferences().keys.clone();
+    keys.chord(row_of(name)).map(|chord| chord.to_string())
+}
+fn is_open(yard: &Yard, window: Window) -> bool {
+    yard.editor.borrow().desk().open_window == Some(window)
+}
+/// The two rows over the key list, 24 pixels each.
+fn preference_row(yard: &Yard, row: f32) -> Vec2 {
+    let rows = yard.node("preference_rows");
+    rows.min_pixels + Vec2::new(rows.size_pixels.x * 0.7, 24.0 * row + 12.0)
+}
+
+#[test]
+fn a_key_is_changed_by_pressing_it_and_kept_for_the_next_start() {
+    let mut yard = Yard::new();
+    let ctrl = [KeyCode::LeftControl];
+    yard.press(KeyCode::Comma, &ctrl);
+    assert!(is_open(&yard, Window::Preferences));
+    yard.click("preferences_search");
+    yard.type_text("Next visualization");
+    yard.click("change");
+    // The key that a waiting row takes runs nothing, even one that is a shortcut.
+    yard.press(KeyCode::F1, &[]);
+    assert_eq!(key_of(&yard, "next_visualization").as_deref(), Some("F1"));
+    assert_eq!(key_of(&yard, "show_help"), None);
+    assert!(is_open(&yard, Window::Preferences));
+    // Now F1 is that shortcut's, and opens no help.
+    yard.press(KeyCode::F1, &[]);
+    assert!(!is_open(&yard, Window::Help));
+
+    yard.click("change");
+    yard.press(KeyCode::Escape, &[]);
+    assert_eq!(key_of(&yard, "next_visualization").as_deref(), Some("F1"));
+    assert!(is_open(&yard, Window::Preferences));
+    yard.press(KeyCode::Escape, &[]);
+    assert!(!is_open(&yard, Window::Preferences));
+
+    let mut yard = yard.reopen();
+    assert_eq!(key_of(&yard, "next_visualization").as_deref(), Some("F1"));
+    yard.press(KeyCode::Comma, &ctrl);
+    yard.click("preferences_reset_all");
+    assert_eq!(key_of(&yard, "next_visualization").as_deref(), Some("F3"));
+    assert_eq!(key_of(&yard, "show_help").as_deref(), Some("F1"));
+    yard.click("preferences_reset_all");
+    assert_eq!(key_of(&yard, "show_help"), None);
+}
+
+#[test]
+fn the_idle_time_of_engines_that_agents_started_is_typed_in_minutes() {
+    let mut yard = Yard::new();
+    yard.press(KeyCode::Comma, &[KeyCode::LeftControl]);
+    yard.retype(preference_row(&yard, 1.0), "45");
+    assert_eq!(saved(&yard).idle_engine_exit_minutes, Some(45));
+    for refused in ["soon", "-5", "1.5", "100000"] {
+        yard.retype(preference_row(&yard, 1.0), refused);
+        assert_eq!(saved(&yard).idle_engine_exit_minutes, Some(45), "{refused}");
+    }
+    yard.retype(preference_row(&yard, 1.0), "0");
+    assert_eq!(saved(&yard).idle_engine_exit_minutes, None);
+}
+
+#[test]
+fn the_language_changes_at_once_and_stays() {
+    let undo = |yard: &Yard| yard.editor.borrow().shell().text("editor.shortcut.undo");
+    let mut yard = Yard::new();
+    let english = undo(&yard);
+    yard.press(KeyCode::Comma, &[KeyCode::LeftControl]);
+    let list = preference_row(&yard, 0.0);
+    yard.click_at(list, &[]);
+    // The options open under the field, 22 pixels each.
+    yard.click_at(list + Vec2::new(0.0, 13.0 + 22.0 + 11.0), &[]);
+    yard.step(1);
+    assert_ne!(undo(&yard), english);
+    assert_eq!(saved(&yard).language.as_deref(), Some("ko"));
+    let yard = yard.reopen();
+    assert_ne!(undo(&yard), english);
+}
+
+#[test]
+fn f1_shows_and_hides_the_help() {
+    let mut yard = Yard::new();
+    yard.press(KeyCode::F1, &[]);
+    assert!(is_open(&yard, Window::Help));
+    assert!(yard.node("help_lines").size_pixels.y > 200.0);
+    yard.press(KeyCode::F1, &[]);
+    assert!(!yard.shows("help_window"));
+
+    yard.press(KeyCode::F1, &[]);
+    yard.click("help_keys");
+    assert!(is_open(&yard, Window::Preferences));
+    yard.click("preferences_close");
+    assert_eq!(yard.editor.borrow().desk().open_window, None);
+}
+
+#[test]
+fn the_help_of_every_language_names_only_keys_that_the_editor_has() {
+    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content/");
+    let topics = LANGUAGES.map(|(language, _)| {
+        let file = help_file(language).replace("engine://", content);
+        let text = fs::read_to_string(file).unwrap();
+        for part in text.split("{keys:").skip(1) {
+            let (name, _) = part.split_once('}').unwrap();
+            assert!(find_shortcut(name).is_some(), "{language}: {name}");
+        }
+        let topics = parse_help(&text);
+        for topic in &topics {
+            assert_ne!(topic.lines, [], "{language}: {}", topic.title);
+        }
+        topics.len()
+    });
+    assert!(topics[0] >= 5);
+    assert!(topics.iter().all(|count| *count == topics[0]));
+}
+
+#[test]
+fn help_text_splits_into_topics_and_names_the_keys_of_the_person() {
+    let topics = parse_help(
+        "ignored\n# One\n\nA line\ngoes on.\n## Head\n- first\n  more\n- `second`\n# Two\nText",
+    );
+    assert_eq!(topics.len(), 2);
+    let lines = &topics[0].lines;
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[0].text, "A line goes on.");
+    assert_eq!(lines[1].shape, HelpShape::Heading);
+    assert_eq!(lines[2].text, "first more");
+    assert_eq!(lines[3].text, "second");
+    assert_eq!(topics[1].title, "Two");
+
+    let mut keys = Keymap::default();
+    let fill = |keys: &Keymap| fill_help_keys("Press {keys:save_scene}.", keys, "no key");
+    assert_eq!(fill(&keys), "Press Ctrl+S.");
+    keys.set_chord(row_of("save_scene"), Some(parse("F4")))
+        .unwrap();
+    assert_eq!(fill(&keys), "Press F4.");
+    keys.set_chord(row_of("save_scene"), None).unwrap();
+    assert_eq!(fill(&keys), "Press no key.");
 }

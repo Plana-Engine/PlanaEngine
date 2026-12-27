@@ -73,6 +73,8 @@ pub struct Desk {
     /// The next click on an entity in the 3D Viewport links this field to it.
     pub waiting_link: Option<LinkField>,
     pub window_has_focus: bool,
+    /// Where the preferences file went that could not be read.
+    pub(crate) broken_preferences: Option<String>,
     /// The AI of the chat is answering.
     pub ai_works: bool,
 }

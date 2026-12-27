@@ -72,6 +72,7 @@ pub struct Editor {
 
     options: EditorOptions,
     written_layout: Layout,
+    written_preferences: Preferences,
     next_look_sec: f64,
     kept_selection: KeptSelection,
     shortcut_repeats: Vec<ChordRepeat>,
@@ -104,6 +105,7 @@ impl Editor {
             layout: Layout::default(),
             options,
             written_layout: Layout::default(),
+            written_preferences: Preferences::default(),
             next_look_sec: 0.0,
             kept_selection: KeptSelection::default(),
             shortcut_repeats: vec![ChordRepeat::default(); SHORTCUTS.len()],
@@ -210,11 +212,22 @@ impl Editor {
                 Err(error) => {
                     warn!("Editor preferences are not read: {}", error.message);
                     if error.code == ErrorCode::InvalidData {
-                        broken_file = set_aside(file);
+                        broken_file = set_aside(file).map(|aside| path_text(&aside));
                     }
                 }
             }
         }
+        self.written_preferences = self.preferences.clone();
+        self.show_language(commands);
+        if let Some(file) = broken_file {
+            self.desk.broken_preferences = Some(file.clone());
+            self.act(commands, |cx, _| {
+                cx.say_with("editor.preferences.broken_file", [("path", file.into())]);
+            });
+        }
+    }
+    /// The person's own one, or the system's.
+    fn show_language(&mut self, commands: &mut EditorCommands) {
         let of_system = commands.runtime_mut().platform().preferred_languages();
         let known: Vec<_> = LANGUAGES
             .iter()
@@ -227,10 +240,18 @@ impl Editor {
         {
             warn!("The Editor's language: {}", error.message);
         }
-        if let Some(file) = broken_file {
-            let path = [("path", path_text(&file).into())];
+    }
+    fn write_preferences(&mut self, commands: &mut EditorCommands) {
+        if self.preferences == self.written_preferences {
+            return;
+        }
+        self.written_preferences = self.preferences.clone();
+        self.show_language(commands);
+        let file = self.options.preferences_file.as_ref();
+        if let Some(Err(error)) = file.map(|file| self.preferences.write(file)) {
             self.act(commands, |cx, _| {
-                cx.say_with("editor.preferences.broken_file", path);
+                let reason = [("reason", error.message.into())];
+                cx.show_error(cx.text_with("editor.preferences.not_saved", reason));
             });
         }
     }
@@ -323,6 +344,8 @@ impl Editor {
             panels.dialog.take_keys(&mut cx, input, frame.delta_sec());
         } else if is_escape && cx.desk.waiting_link.take().is_some() {
             // Only the picking ends.
+        } else if panels.preferences.is_waiting_for_key() {
+            // The key is for the window.
         } else if is_escape && !cx.game_has_input() && cx.shell.typed_field().is_none() {
             if cx.desk.open_window.is_some() {
                 cx.later(|cx, panels| run_action(cx, panels, &press("editor.window_close")));
@@ -393,6 +416,11 @@ impl Editor {
         let game_has_input = self.split(commands).0.game_has_input();
         // While the right mouse button flies the camera, the keys that move it are no shortcuts.
         let is_flying = !game_has_input && input.is_key_down(KeyCode::MouseRight);
+        let (mut cx, panels) = self.split(commands);
+        let is_left = cx.desk.viewport_has_focus || typed.is_some() || panels.dialog.is_open();
+        if panels.preferences.take_key(&mut cx, input, is_left) {
+            return;
+        }
         for (place, shortcut) in SHORTCUTS.iter().enumerate() {
             let Some(chord) = self.preferences.keys.chord(place) else {
                 continue;
@@ -440,6 +468,7 @@ impl Editor {
             self.act(commands, |cx, _| cx.end_pointer_drag());
         }
         self.run_shortcuts(commands, frame);
+        self.write_preferences(commands);
         self.remember_selection(commands);
 
         let looks = self.desk.now_sec >= self.next_look_sec;

@@ -9,12 +9,16 @@
 
 mod details;
 mod dialog;
+mod help;
 mod outliner;
+mod preferences;
 pub(crate) mod waiting;
 
 pub use details::{Details, EditorDetails};
 pub use dialog::DialogPanel;
+pub use help::{EditorHelp, HelpWindow};
 pub use outliner::{EditorEntityItem, EditorOutliner, Outliner};
+pub use preferences::{EditorKeyItem, EditorPreferences, PreferencesWindow};
 
 use crate::panel::{AnyPanel, screen_of};
 use crate::shell::PanelScreen;
@@ -67,5 +71,7 @@ macro_rules! panels {
 panels! {
     outliner: Outliner,
     details: Details,
+    preferences: PreferencesWindow,
+    help: HelpWindow,
     dialog: DialogPanel,
 }
