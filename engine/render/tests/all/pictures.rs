@@ -346,9 +346,9 @@ fn open_reference(name: &str) -> Picture {
 
 /// The drawn picture is left beside the build for a look at it.
 pub fn assert_looks_like(picture: &Picture, name: &str) {
-    /// Graphics devices round differently, most of all where they filter a texture.
-    const LARGEST_DIFFERENCE: u8 = 2;
-    const DIFFERENT_SHARE: f64 = 0.005;
+    /// Graphics devices round differently, most of all where they filter a texture. The pictures were drawn on Linux.
+    const LARGEST_DIFFERENCE: u8 = if cfg!(windows) { 3 } else { 2 };
+    const DIFFERENT_SHARE: f64 = if cfg!(windows) { 0.01 } else { 0.005 };
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     save(&path, picture);
     let reference = open_reference(name);
