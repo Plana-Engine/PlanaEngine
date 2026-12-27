@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use plana_asset::asset_manager::AssetManager;
-use plana_core::asset_path::TexturePath;
+use plana_core::asset_path::{AssetPath, TexturePath};
 use plana_core::error::Result;
 use plana_core::math::{Vec3, WorldPosition, safe_normalize};
 use plana_core::string_id::StringId;
@@ -151,18 +151,16 @@ fn mesh_parts(
     manager: &AssetManager,
     assets: &mut GpuAssets,
     path: &str,
-    material: &str,
+    material: Option<&str>,
 ) -> Vec<MeshPart> {
     let parts = if let Some(builtin) = BuiltinMesh::from_path(path) {
         let mut part = assets.geometry.builtin(builtin, Winding::AsCooked);
-        part.material_index = if material.is_empty() {
-            BuiltinMaterial::Solid as u32
-        } else {
+        part.material_index = material.map_or(BuiltinMaterial::Solid as u32, |material| {
             assets.material(gpu, manager, material, Urgency::WhenReady)
-        };
+        });
         vec![part]
     } else {
-        let material = (!material.is_empty()).then(|| StringId::new(material));
+        let material = material.map(StringId::new);
         let drawn = assets.mesh(
             gpu,
             manager,
@@ -186,21 +184,19 @@ fn load_textures(
     assets: &mut GpuAssets,
     emitter: &ParticleEmitter,
 ) -> EmitterTextures {
-    let mut load = |path: &TexturePath| {
-        let path = path.is_set().then_some(path.as_str())?;
-        assets.texture(gpu, manager, path, Urgency::Now)
-    };
+    let mut load =
+        |path: Option<&TexturePath>| assets.texture(gpu, manager, path?.as_str(), Urgency::Now);
     // Without an amount nothing dissolves.
     let dissolve = emitter.dissolve.as_ref();
     let dissolve = dissolve.filter(|dissolve| !dissolve.amount.is_empty());
     EmitterTextures {
-        color: load(&emitter.texture),
-        six_way_negative: load(&emitter.six_way_negative_texture),
-        flipbook_motion: load(&emitter.flipbook.motion_texture),
-        alpha_mask: load(&emitter.alpha_mask),
-        emission: load(&emitter.emission_texture),
-        distortion: load(&emitter.distortion_texture),
-        dissolve: dissolve.and_then(|dissolve| load(&dissolve.texture)),
+        color: load(emitter.texture.as_ref()),
+        six_way_negative: load(emitter.six_way_negative_texture.as_ref()),
+        flipbook_motion: load(emitter.flipbook.motion_texture.as_ref()),
+        alpha_mask: load(emitter.alpha_mask.as_ref()),
+        emission: load(emitter.emission_texture.as_ref()),
+        distortion: load(emitter.distortion_texture.as_ref()),
+        dissolve: dissolve.and_then(|dissolve| load(Some(&dissolve.texture))),
     }
 }
 
@@ -331,7 +327,10 @@ impl Particles {
             packed.capacity = slots.count();
             packed.next_particle = slots.next_particle;
             if let ParticleShape::Mesh(path) = &emitter.shape {
-                let (path, material) = (path.as_str(), emitter.material.as_str());
+                let (path, material) = (
+                    path.as_str(),
+                    emitter.material.as_ref().map(AssetPath::as_str),
+                );
                 let parts = mesh_parts(gpu, source.manager, assets, path, material);
                 let needed = parts.len() as u64 * u64::from(packed.capacity);
                 if needed > MOST_MESH_INSTANCES_OF_EMITTER {

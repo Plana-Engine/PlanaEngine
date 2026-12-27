@@ -120,6 +120,7 @@ impl Runtime {
         self.update_ui(span.sec);
         self.times.lap(SystemStage::Extract);
         self.draw_frame()?;
+        self.times.lap(SystemStage::Render);
 
         self.note_frame_time();
         self.stats.frames += 1;
@@ -145,7 +146,8 @@ impl Runtime {
         }
     }
 
-    pub(super) fn is_minimized(&self) -> bool {
+    /// Nothing is drawn meanwhile.
+    pub fn is_minimized(&self) -> bool {
         self.config.has_window()
             && (self.platform.window_width() == 0 || self.platform.window_height() == 0)
     }

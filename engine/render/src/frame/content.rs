@@ -43,6 +43,8 @@ pub struct FrameContent {
     pub decals: Decals,
     pub instances: Instances,
     pub transparent_runs: Vec<TransparentRun>,
+    /// Where those of the sea go among all vertices, and among the moved ones of the frame.
+    pub sea_vertices: Option<(u32, u32)>,
     /// Rain, snow and lightning.
     pub drops: Vec<Drops>,
     pub waits_for_surface_code: bool,
@@ -177,6 +179,7 @@ impl Frame<'_> {
             .deform
             .reserve(gpu, geometry, instances.deform.vertex_count)?;
         instances.place_deformed(moved);
+        let sea_vertices = instances.deform.sea_vertex_base;
         world
             .deform
             .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
@@ -227,6 +230,7 @@ impl Frame<'_> {
             traced,
             rays_hit_characters,
             waits_for_surface_code: !has_surface_code,
+            sea_vertices: sea_vertices.map(|place| (moved + place, place)),
             drops: if view.shows_air {
                 falling_drops(&scene.weather)
             } else {

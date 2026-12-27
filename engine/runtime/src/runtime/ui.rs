@@ -253,7 +253,7 @@ impl Runtime {
     }
 
     /// The camera of the last drawn frame: the one the player aimed with.
-    fn drawn_camera(&self) -> Option<RenderCamera> {
+    pub(super) fn drawn_camera(&self) -> Option<RenderCamera> {
         let drawn = self.world.resource::<DrawnCamera>()?;
         drawn
             .entity

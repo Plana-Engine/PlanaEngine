@@ -27,6 +27,11 @@ fn main() -> Result<()> {
     };
     config.files.save_folder = Some(folder.join("../save"));
     config.files.capture_folder = Some(folder.join("../capture"));
+    config.files.game_content_root = Some(folder.join("../game"));
+    // The programs of the engine are beside the folder of the examples.
+    let program = std::env::current_exe().expect("a program knows where it is");
+    let cooker = format!("plana_cooker{}", std::env::consts::EXE_SUFFIX);
+    config.asset_cooker = Some(program.ancestors().nth(2).unwrap().join(cooker));
     config.files.content_root = Some(folder);
     let mut commands = EditorCommands::new(Runtime::new(config, None)?, history);
     if let Some(file) = arguments.next() {
