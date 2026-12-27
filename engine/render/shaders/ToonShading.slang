@@ -655,11 +655,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     if (Role == PartRoleFace || Role == PartRoleSkin) {
         float Terminator = RampLit * (1.0 - RampLit) * 4.0;
         float BackScatter = pow(saturate(dot(S.V, -S.L)), 3.0) * (1.0 - RampLit) * 0.5;
-        // Skin turning away from the light or the eye goes deeper and warmer, which rounds an arm or a leg inside its lit
-        // side. The face is drawn flatter.
+        // Skin turning away from the light or the eye goes deeper and warmer, which rounds an arm or a leg inside its
+        // lit side. The face is drawn flatter.
         const float AwayFromLight = (1.0 - smoothstep(0.0, 0.85, FacesLight)) * RampLit;
         const float AwayFromEye = pow(1.0 - saturate(dot(N, S.V)), 2.0);
-        const float Turned = Role == PartRoleSkin ? saturate(0.8 * AwayFromLight + 0.7 * AwayFromEye) : 0.35 * AwayFromEye;
+        const float Turned =
+            Role == PartRoleSkin ? saturate(0.8 * AwayFromLight + 0.7 * AwayFromEye) : 0.35 * AwayFromEye;
         Diffuse *= lerp(float3(1.0, 1.0, 1.0), float3(0.86, 0.59, 0.52), Turned);
         Diffuse += SurfaceColor * Globals.ToonSssTintAndStrength.rgb *
                    (Globals.ToonSssTintAndStrength.w * (Terminator + BackScatter) + CheekBlushMask * 0.16);
