@@ -4,7 +4,7 @@ smoke and the light they give.
 
     python scripts/content/fetch_campfire_clearing.py  # needs a built plana_cooker, numpy, scipy and Pillow
     python scripts/content/fetch_campfire_clearing.py --scene-only  # after an edit of the scene: writes only the scene
-    .\\build\\windows-release\\bin\\plana.exe --editor --maximized \\
+    .\\target\\release\\plana.exe --editor --maximized \\
         --scene engine://local/scenes/campfire_clearing.scene.json
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
@@ -481,7 +481,7 @@ def write_scene():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cooker", type=pathlib.Path, help="plana_cooker to use (default: the newest preset's build)")
+    parser.add_argument("--cooker", type=pathlib.Path, help="plana_cooker to use (default: the newest built one)")
     parser.add_argument("--scene-only", action="store_true", help="write only the scene")
     arguments = parser.parse_args()
     if not arguments.scene_only:

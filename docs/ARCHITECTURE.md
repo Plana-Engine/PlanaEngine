@@ -632,7 +632,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
 | 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | 게임 하나의 테스트 | `cargo test -p <게임>` |
-| 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
+| 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |

@@ -26,7 +26,7 @@ flowchart LR
 
 ## 공통 성능 게이트 기준
 - **"1080p 60 FPS"는 두 게이트를 모두 통과한다는 뜻**입니다: GPU 프레임 6.0 ms 이하, 평균 프레임 벽시계 60 FPS 이상.
-  기준 PC(RTX 5080 · i7-14700KF)의 `windows-release`에서 `scripts/capture/benchmark.ps1`로 Stage 끝마다 잽니다.
+  기준 PC(RTX 5080 · i7-14700KF)의 release 빌드(`cargo build --release`)에서 `scripts/capture/benchmark.py`로 Stage 끝마다 잽니다.
 - 6.0 ms는 최소 사양 RTX 4060급의 근사값(RTX 5080이 2.5~3배 빠름)이고, 실기기는 Stage 6부터 패키지로 확인합니다.
 - CI에는 시간으로 실패하는 테스트를 두지 않습니다: 러너마다 속도가 달라 코드가 아니라 서버 때문에 깨집니다.
   대신 적 무리에서 방문한 엔티티, 메모리 할당, GPU 업로드 횟수를 셉니다(`tests/runtime/TestWorkCounts.cpp`).
@@ -49,7 +49,7 @@ flowchart LR
 - **M13 Interaction & Game Flow (확정)**: 게임이 정의하는 요청은 두지 않고 컴포넌트 필드와 메시지로만 주고받습니다.
   후보: 엔티티 출처(씬·셀) 표시와 다중 씬 병합(Stage 10).
 - **M14 Game Audio**: 후보: 립싱크는 대사가 있는 타이틀이 생길 때.
-- **M15 NPC AI**: ECS 규모 기준선은 변경 없는 틱에 1천 0.7 ms, 1만 7.3 ms, 10만 74 ms입니다(`benchmark.ps1 -Benchmark World`, Stage 5에서 개선).
+- **M15 NPC AI**: ECS 규모 기준선은 변경 없는 틱에 1천 0.7 ms, 1만 7.3 ms, 10만 74 ms입니다(C++에서 잰 값, Stage 5에서 개선).
   후보: 행동 트리는 상태 머신으로 모자란 NPC가 생길 때.
 - **M16 Runtime UI (확정)**: 외부 UI 라이브러리를 쓰지 않습니다([조사](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md)).
   후보: DPI·터치, 진동, 3D 패널, UI 안의 머티리얼·파티클·3D.

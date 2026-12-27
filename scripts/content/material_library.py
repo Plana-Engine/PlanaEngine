@@ -424,9 +424,7 @@ def write_scene(name, ev100, lights):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--cooker", type=pathlib.Path, help="plana_cooker executable (default: the first one under build/)"
-    )
+    parser.add_argument("--cooker", type=pathlib.Path, help="plana_cooker executable (default: the newest built one)")
     parser.add_argument("--only", default="", help="comma list of materials to build (default: all)")
     parser.add_argument("--no-compress", action="store_true", help="skip the slow BC7/BC5 encoding")
     parser.add_argument("--game", type=pathlib.Path, help="game folder that gets the materials of --pick")

@@ -3,7 +3,6 @@ and the steps every such script shares (download, README, cooking, camera aim)."
 
 import hashlib
 import math
-import os
 import pathlib
 import posixpath
 import subprocess
@@ -12,6 +11,9 @@ import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "dev"))
+from built_program import find_built_program  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 LOCAL_CONTENT = ROOT / "content" / "local"
@@ -147,12 +149,10 @@ def write_readme(name, source, directory):
 
 
 def default_cooker():
-    name = "plana_cooker.exe" if os.name == "nt" else "plana_cooker"
-    for preset in ("windows-release", "windows-debug", "headless-release", "headless-debug"):
-        path = ROOT / "build" / preset / "bin" / name
-        if path.is_file():
-            return path
-    sys.exit("plana_cooker not found: build first or pass --cooker")
+    cooker, why_not = find_built_program("plana_cooker")
+    if cooker is None:
+        sys.exit(f"{why_not}, or pass --cooker")
+    return cooker
 
 
 def cook(cooker, source, logical_key, *options):

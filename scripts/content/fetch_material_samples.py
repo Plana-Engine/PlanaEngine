@@ -279,9 +279,7 @@ def build_scene():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--cooker", type=pathlib.Path, help="plana_cooker executable (default: the first one under build/)"
-    )
+    parser.add_argument("--cooker", type=pathlib.Path, help="plana_cooker executable (default: the newest built one)")
     args = parser.parse_args()
     cooker = args.cooker or default_cooker()
 

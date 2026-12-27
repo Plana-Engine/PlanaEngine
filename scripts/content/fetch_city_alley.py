@@ -6,7 +6,7 @@ the scene for judging the renderer on a picture close to a real game.
     python scripts/content/fetch_city_alley.py --scenes-only  # after a layout edit: writes only the two scenes
     python scripts/capture/lookdev_capture.py --label alley --presets day,night \\
         --scene-dir engine://local/scenes/city_alley
-    .\\build\\windows-release\\bin\\plana.exe --editor --maximized \\
+    .\\target\\release\\plana.exe --editor --maximized \\
         --scene engine://local/scenes/city_alley/lookdev_day.scene.json
 
 Its cameras are Shot_Wide (active in the scene), Shot_Behind, Shot_Medium, Shot_Wall and Shot_Ground. Puddles mirror the
@@ -884,9 +884,7 @@ def cook_content(cooker):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--cooker", type=pathlib.Path, help="plana_cooker executable (default: the first one under build/)"
-    )
+    parser.add_argument("--cooker", type=pathlib.Path, help="plana_cooker executable (default: the newest built one)")
     parser.add_argument("--scenes-only", action="store_true", help="write the scenes, keep the cooked models")
     args = parser.parse_args()
 

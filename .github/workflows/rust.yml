@@ -79,7 +79,7 @@ jobs:
 
       - name: Test the scripts
         run: |
-          for name in build_release built_program launcher_projects new_game package_game plana_mcp playtests \
+          for name in benchmark build_release built_program launcher_projects new_game package_game plana_mcp playtests \
             smoke_scenes; do
             python -B "tests/scripts/test_$name.py"
           done
