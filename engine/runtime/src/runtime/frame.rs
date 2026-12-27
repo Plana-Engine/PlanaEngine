@@ -87,7 +87,10 @@ impl Runtime {
         self.world.apply_commands();
         let mut input = self.read_frame_input(&devices);
 
-        let ticks = self.run_ticks(&mut input, span)?;
+        self.receive_multiplayer(span.sec);
+        let ticks = self.run_ticks(&mut input, span);
+        self.send_multiplayer();
+        let ticks = ticks?;
         self.world.set_resource(FrameTime {
             frame: self.stats.frames,
             delta_sec: span.sec,
@@ -120,10 +123,15 @@ impl Runtime {
         let now = Instant::now();
         let measured = now.duration_since(std::mem::replace(&mut self.pace.last_frame, now));
         match self.config.fixed_frame_sec() {
-            Some(sec) => FrameSpan {
-                sec,
-                deterministic: true,
-            },
+            Some(sec) => {
+                if let Some(game) = &mut self.multiplayer {
+                    game.wait_for_next_frame(sec);
+                }
+                FrameSpan {
+                    sec,
+                    deterministic: true,
+                }
+            }
             None => FrameSpan {
                 sec: self.pace.pacer.advance(measured.as_secs_f64()),
                 deterministic: false,

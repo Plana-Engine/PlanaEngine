@@ -4,6 +4,7 @@ mod arena;
 mod cameras;
 mod frames;
 mod input_log;
+mod multiplayer;
 mod players;
 mod replays;
 mod restarts;

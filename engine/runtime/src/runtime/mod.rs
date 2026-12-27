@@ -1,5 +1,6 @@
 mod frame;
 mod input;
+mod multiplayer;
 mod replay;
 mod restart;
 mod saves;
@@ -46,6 +47,7 @@ use plana_world::world::{TuningOwner, World};
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 use self::input::InputReader;
+use self::multiplayer::MultiplayerGame;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
 use crate::config::RuntimeConfig;
@@ -122,6 +124,7 @@ pub struct Runtime {
     settings_in_file: PlayerSettings,
     open_screens: Vec<String>,
     game_quits: bool,
+    multiplayer: Option<MultiplayerGame>,
     recorder: InputRecorder,
     replay: Replay,
     /// The slots are those of a replayed play; the first tick played after it looks at the files again.
@@ -182,6 +185,7 @@ impl Runtime {
             settings_in_file: PlayerSettings::default(),
             open_screens: Vec::new(),
             game_quits: false,
+            multiplayer: None,
             recorder: InputRecorder::default(),
             replay: Replay::default(),
             save_slots_are_recorded: false,

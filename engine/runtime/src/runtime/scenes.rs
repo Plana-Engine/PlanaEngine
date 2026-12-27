@@ -202,6 +202,7 @@ impl Runtime {
         for slot in 0..self.local_players {
             self.join_local_player(slot);
         }
+        self.enter_multiplayer_scene();
         self.warn_about_missing_game();
         Ok(())
     }
@@ -346,6 +347,15 @@ impl Runtime {
         Ok(skipped)
     }
 
+    pub(super) fn load_scene_and_keep_resources(&mut self, path: &str) -> Result<()> {
+        let kept = self.world.copy_resources_kept_across_scenes();
+        let loaded = self.go_to_scene(Some(path), None);
+        for set in kept {
+            set(&mut self.world);
+        }
+        loaded.map(|_| ())
+    }
+
     pub(super) fn load_asked_scene(&mut self, request: SceneLoadRequest) {
         let path = if request.path.is_set() {
             request.path.as_str().to_owned()
@@ -355,12 +365,7 @@ impl Runtime {
             error!("SceneLoadRequest refused: it names no scene and none is loaded");
             return;
         };
-        let kept = self.world.copy_resources_kept_across_scenes();
-        let loaded = self.go_to_scene(Some(&path), None);
-        for set in kept {
-            set(&mut self.world);
-        }
-        if let Err(problem) = loaded {
+        if let Err(problem) = self.load_scene_and_keep_resources(&path) {
             let problem = problem.message;
             error!("SceneLoadRequest for '{path}' failed: {problem}");
         } else if !request.next_state.is_empty() {
