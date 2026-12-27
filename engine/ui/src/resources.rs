@@ -7,7 +7,7 @@ use plana_core::hash::FastMap;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec2, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiControlValue;
+use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_core::ui_draw::UiDrawList;
 use plana_world::Resource;
 use plana_world::entity::{EntityId, EntityRef};
@@ -150,9 +150,8 @@ pub struct UiRequestedAction {
     pub action: StringId,
     pub value: UiControlValue,
     pub text: String,
-    /// Of the list row that the control is in.
-    pub item: Option<u32>,
-    pub list: StringId,
+    /// The list row that the control is in.
+    pub row: Option<UiRowPlace>,
 }
 
 #[derive(Clone, Debug, Default, Resource)]

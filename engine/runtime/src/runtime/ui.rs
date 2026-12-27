@@ -330,8 +330,7 @@ impl Runtime {
             action: asked.action,
             value: asked.value,
             text: asked.text,
-            item: asked.item,
-            list: asked.list,
+            row: asked.row,
         };
         let fields = request.to_json(FieldFilter::Saved);
         if let Err(problem) = self.send_recorded_request(UiActionRequest::NAME, &fields) {

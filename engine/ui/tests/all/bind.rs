@@ -2,6 +2,7 @@
 
 use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
+use plana_core::ui_control::UiRowPlace;
 use plana_ui::components::{
     Button, DragSource, DrawingNode, Node, Panel, Splitter, Text, TextureNode, UiAnimationRuntime,
     UiDisplay, UiListRuntime, UiOpacity, UiTransform,
@@ -195,8 +196,10 @@ fn a_control_in_a_row_asks_for_its_action_with_the_item() {
     let row = rows(&test, "inventory")[2];
     let on_row = test.placed(row).position_pixels + at(10.0, 10.0);
     let expected = UiRequestedAction {
-        item: Some(2),
-        list: id("inventory"),
+        row: Some(UiRowPlace {
+            list: id("inventory"),
+            item: 2,
+        }),
         ..asked("slot.use")
     };
     assert_eq!(test.click(on_row).actions, [expected]);
