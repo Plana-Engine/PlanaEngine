@@ -216,6 +216,7 @@ impl Runtime {
             self.unwatch_closed_scene(closed.path_or_empty());
         }
         self.watch_open_scene();
+        self.move_viewer_camera_to_open_scene();
         self.set_scene_edits(SceneEditSet::default());
         self.loaded_save = None;
         self.simulation.started = false;

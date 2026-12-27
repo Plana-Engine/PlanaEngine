@@ -20,6 +20,7 @@ mod tunings;
 mod ui;
 mod ui_screens;
 mod ui_text_input;
+mod viewer;
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -69,6 +70,7 @@ use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
 use self::sequence_preview::PreviewState;
 use self::ui::GameUi;
+use self::viewer::ViewerPlaces;
 use crate::config::RuntimeConfig;
 use crate::frame_times::FrameTimes;
 use crate::interpolation::add_interpolation_systems;
@@ -80,6 +82,7 @@ use crate::sounds::add_sounds;
 
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
+pub use self::input::InputOwner;
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
@@ -154,6 +157,7 @@ pub struct Runtime {
     local_persons: LocalPersons,
     settings_in_file: PlayerSettings,
     ui: GameUi,
+    viewer_places: ViewerPlaces,
     game_quits: bool,
     multiplayer: Option<MultiplayerGame>,
     recorder: InputRecorder,
@@ -228,6 +232,7 @@ impl Runtime {
             local_persons: default_persons,
             settings_in_file: PlayerSettings::default(),
             ui,
+            viewer_places: ViewerPlaces::default(),
             game_quits: false,
             multiplayer: None,
             recorder: InputRecorder::default(),

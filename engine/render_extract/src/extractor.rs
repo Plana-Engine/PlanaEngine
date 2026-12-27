@@ -18,7 +18,7 @@ use plana_world::player_settings::GraphicsSettings;
 use plana_world::world::Service;
 use plana_world::world::params::{Res, SrvMut};
 
-use crate::camera::{Lenses, SceneToon, ViewerCamera};
+use crate::camera::{Lenses, SceneToon};
 use crate::color_lut::ColorLutCache;
 use crate::decals_and_probes::DecalsAndProbes;
 use crate::frame::{AssetAccess, Frame, MeshDetail, Problems};
@@ -30,6 +30,7 @@ use crate::particles::{ParticleInstances, extract_particles};
 use crate::render_tuning::RenderTuning;
 use crate::skinned_meshes::SkinnedMeshes;
 use crate::sky::Sky;
+use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
 
 /// What a picture knows of the one before it.

@@ -156,8 +156,10 @@ impl Runtime {
         if let Some(rewind) = &mut self.rewind {
             rewind.drop_keyframes();
         }
+        let viewer_camera = self.viewer_camera().clone();
         let seed = self.world.entities().seed();
         (self.world, self.systems) = make_world(seed, &self.files, &self.assets, game.as_deref())?;
+        *self.viewer_camera_mut() = viewer_camera;
         self.game = game;
         self.particle_edits = ParticleEdits::default();
         self.prepare_world()?;

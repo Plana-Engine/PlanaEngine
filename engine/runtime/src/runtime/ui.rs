@@ -30,6 +30,7 @@ use plana_world::draw_pose::DrawnCamera;
 use plana_world::world::World;
 
 use super::Runtime;
+use super::input::InputOwner;
 use super::ui_text_input::{add_text_input, text_input_state};
 use crate::config::UiConfig;
 
@@ -223,7 +224,7 @@ impl Runtime {
         let (width, height) = (self.platform.window_width(), self.platform.window_height());
         Vec2::new(width as f32, height as f32)
     }
-    fn game_view_size(&self) -> Vec2 {
+    pub fn game_view_size(&self) -> Vec2 {
         self.window_size()
     }
     /// The `InputFrame::pointer_position` over this pixel of the game's view.
@@ -261,6 +262,9 @@ impl Runtime {
     }
 
     pub(super) fn find_pointer(&self, input: &InputFrame) -> Option<PointerState> {
+        if self.viewer_camera().enabled || self.input_is_for_tools(input) {
+            return None;
+        }
         let pixels = self.pointer_in_game_view(input)?;
         let view = self.game_view_size();
         let is_inside = |place: f32, end: f32| (0.0..end).contains(&place);
@@ -282,7 +286,8 @@ impl Runtime {
     pub(super) fn give_input_to_ui(&mut self, input: &mut InputFrame) {
         self.ui.return_keys(input);
         // Clicks into a paused play would wait and all act when it goes on.
-        if self.simulation.paused && !input.injected && !input.for_game {
+        let waits = self.simulation.paused && !input.injected && !input.for_game;
+        if waits || self.input_is_for_tools(input) || self.viewer_camera().enabled {
             self.ui.drop_input(&mut self.platform);
             return;
         }
@@ -340,19 +345,22 @@ impl Runtime {
         }
     }
 
-    /// A click into the game locks the mouse where the camera turns with it.
     pub(super) fn update_mouse_lock(&mut self, input: &mut InputFrame) {
-        let wants_lock =
-            wants_mouse_lock(&self.world) && !self.is_in_any_pause() && !self.ui.takes_all_input;
+        let owner = self.input.owner;
+        let wants_lock = wants_mouse_lock(&self.world)
+            && owner != InputOwner::Tools
+            && !self.is_in_any_pause()
+            && !self.ui.takes_all_input;
+        let clicked = input.was_key_pressed(KeyCode::MouseLeft);
         if self.platform.is_mouse_locked() {
             if !wants_lock {
                 self.platform.unlock_mouse();
             }
-        } else if wants_lock
-            && !input.for_game
-            && input.was_key_pressed(KeyCode::MouseLeft)
-            && self.platform.lock_mouse()
-        {
+            return;
+        }
+        let may_lock = clicked || owner == InputOwner::GameInEditor;
+        let locks = wants_lock && !input.for_game && may_lock && self.platform.lock_mouse();
+        if locks && clicked {
             input.consume_key_press(KeyCode::MouseLeft);
             self.ui.taken_keys.insert(KeyCode::MouseLeft);
         }
@@ -363,6 +371,9 @@ impl Runtime {
     }
 
     pub(super) fn update_ui(&mut self, delta_sec: f64) {
+        if self.viewer_camera().enabled {
+            return;
+        }
         let view = self.game_view_size();
         let safe_area = self.platform.window_safe_area();
         let camera = self.drawn_camera().map(|camera| UiCamera {

@@ -24,3 +24,4 @@ mod sequence_preview;
 mod sequences;
 mod sounds;
 mod ui;
+mod viewer_camera;

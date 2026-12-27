@@ -18,7 +18,7 @@ use plana_render::scene::{RenderScene, SceneObject};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_runtime::config::HeadlessClock;
 use plana_world::components::{
-    Camera, ChildOf, GlobalTransform, Mesh, Transform, Visibility, VisibilityMode,
+    Camera, ChildOf, FreeFlyCamera, GlobalTransform, Mesh, Transform, Visibility, VisibilityMode,
 };
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -44,7 +44,7 @@ fn box_mesh() -> Mesh {
 }
 
 impl Play {
-    fn draw_frame(&mut self) -> RenderScene {
+    pub fn draw_frame(&mut self) -> RenderScene {
         self.extractor().request(FrameRequest {
             history: HistoryUse::Record,
             wait_for_assets: true,
@@ -143,6 +143,18 @@ fn frames_between_ticks_draw_motion_at_even_steps() {
     assert_eq!(time.interpolation_alpha, 1.0);
     assert_eq!(paused.camera.world_origin.x, play.x_in_tick(camera));
     assert_eq!(x_of(&paused, moved_box), play.x_in_tick(moved_box));
+}
+
+/// Only on a real clock does it move every frame.
+#[test]
+fn a_flying_camera_on_a_deterministic_clock_is_drawn_between_ticks() {
+    let mut play = play_at_144_hz();
+    let (camera, _) = play.add_moving_camera_and_box();
+    play.world.insert(camera, FreeFlyCamera::default());
+    play.frames(4);
+    let is_between =
+        |play: &mut Play| play.draw_frame().camera.world_origin.x < play.x_in_tick(camera);
+    assert!((0..12).any(|_| is_between(&mut play)));
 }
 
 #[test]

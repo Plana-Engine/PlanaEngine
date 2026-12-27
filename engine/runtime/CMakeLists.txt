@@ -12,12 +12,10 @@ add_library(plana_runtime STATIC
     src/PlayerJoin.cpp
     src/PreviewStage.cpp
     src/Runtime.cpp
-    src/RuntimeCamera.cpp
     src/RuntimeCapture.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
     src/PlacementCheck.cpp
-    src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
     src/RuntimeMultiplayer.cpp

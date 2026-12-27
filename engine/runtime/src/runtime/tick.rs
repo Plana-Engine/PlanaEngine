@@ -47,7 +47,7 @@ impl Runtime {
         };
 
         self.begin_multiplayer_tick();
-        let mut inputs = self.read_player_inputs(frame, is_first_of_frame);
+        let mut inputs = self.read_player_inputs(frame, span, is_first_of_frame);
         let catching_up = self.replay.is_catching_up();
         let played_sec = self.replay_next_tick(&mut inputs).unwrap_or(live_sec);
         let time_passes = played_sec > 0.0;

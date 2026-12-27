@@ -100,7 +100,7 @@ impl Runtime {
         self.had_focus = has_focus;
         self.world.apply_commands();
         self.end_preview_before_play();
-        let mut input = self.read_frame_input(&devices);
+        let mut input = self.read_frame_input(&devices, span);
 
         self.receive_multiplayer(span.sec);
         let ticks = self.run_ticks(&mut input, span);
@@ -114,7 +114,7 @@ impl Runtime {
             latest_tick: self.simulation.tick,
             scene_started: self.simulation.started,
         });
-        self.put_input_into_drawn_camera(&input, ticks.alpha);
+        self.put_input_into_drawn_camera(&input, span, ticks.alpha);
         self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
         self.update_ui(span.sec);
 
