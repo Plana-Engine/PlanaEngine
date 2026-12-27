@@ -52,6 +52,16 @@ pub(super) fn is_prefab_file(path: &str) -> bool {
     path.ends_with(PREFAB_SUFFIX)
 }
 
+/// The first entity that the scene file holds and nothing holds up.
+pub(super) fn find_authored_root(world: &World) -> Option<EntityId> {
+    let is_root = |&entity: &EntityId| {
+        let parent = world.get::<ChildOf>(entity);
+        parent.is_none_or(|child_of| !child_of.parent.is_set())
+            && !world.is_spawned_at_runtime(entity)
+    };
+    world.entities().all().into_iter().find(is_root)
+}
+
 fn record_place(world: &World, entity: EntityId, edits: &mut SceneEditSet) {
     edits.record_fields(world, entity, "ChildOf", &["Parent"]);
     edits.record_fields(
@@ -136,9 +146,9 @@ impl Runtime {
         }
     }
 
-    /// Prefabs stay watched: the next scene may use the one that was open by itself.
+    /// Prefabs and effects stay watched: the next scene may use the one that was open by itself.
     pub(super) fn unwatch_closed_scene(&mut self, path: &str) {
-        if !self.world.prefabs.contains(path) {
+        if !self.world.prefabs.contains(path) && !self.effect_library().contains(path) {
             self.content.unwatch(path);
         }
     }
@@ -256,6 +266,10 @@ impl Runtime {
     }
 
     fn save_edits(&mut self, path: &str, only: Option<&[Uuid]>) -> Result<SavedScene> {
+        if let Some(effect) = self.find_open_effect().map(str::to_owned) {
+            self.save_effect(&effect, path)?;
+            return Ok(SavedScene::default());
+        }
         // Before anything is written: the prefab files of changed instances go first.
         self.check_can_save_to(path)?;
         let is_open_file = self.is_open_scene_file(path);
@@ -484,12 +498,6 @@ impl Runtime {
         if !is_prefab_file(self.scene.path_or_empty()) {
             return None;
         }
-        let world = &self.world;
-        let is_root = |&entity: &EntityId| {
-            let parent = world.get::<ChildOf>(entity);
-            parent.is_none_or(|child_of| !child_of.parent.is_set())
-                && !world.is_spawned_at_runtime(entity)
-        };
-        world.entities().all().into_iter().find(is_root)
+        find_authored_root(&self.world)
     }
 }

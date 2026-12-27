@@ -211,3 +211,13 @@ fn a_sequence_is_described_by_its_shots() {
     assert_eq!((shots.len(), second.label.as_str()), (2, "2"));
     assert_eq!(play.describe_sequence(play.named("Ball")), None);
 }
+
+#[test]
+fn a_save_during_a_preview_writes_only_the_edits() {
+    let mut play = editor(SEQUENCE);
+    play.show(Some(1.5), false);
+    play.save_scene(SCENE_PATH).unwrap();
+    play.load_scene(SCENE_PATH).unwrap();
+    assert_eq!(play.place("ShotCamera"), AUTHORED);
+    assert!(!play.has_actor());
+}

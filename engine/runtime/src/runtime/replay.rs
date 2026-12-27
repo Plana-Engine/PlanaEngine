@@ -853,6 +853,7 @@ impl Runtime {
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
+        self.drop_drawn_particles();
         self.open_screens.clone_from(&saved.open_screens);
         self.input.forget_waiting();
         self.pace.restart(&self.config);

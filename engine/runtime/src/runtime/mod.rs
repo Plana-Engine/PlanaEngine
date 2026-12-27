@@ -1,7 +1,9 @@
 mod changed_files;
 mod frame;
 mod input;
+mod material_edits;
 mod multiplayer;
+mod particle_edits;
 mod replay;
 mod restart;
 mod saves;
@@ -52,7 +54,9 @@ use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 use self::changed_files::WatchedContent;
 use self::input::InputReader;
+use self::material_edits::MaterialEdits;
 use self::multiplayer::MultiplayerGame;
+use self::particle_edits::ParticleEdits;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
 use self::sequence_preview::PreviewState;
@@ -64,6 +68,7 @@ use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 
 pub use self::frame::{FrameEnd, FrameStats};
+pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
 };
@@ -124,6 +129,8 @@ pub struct Runtime {
     simulation: Simulation,
     input: InputReader,
     scene: OpenScene,
+    particle_edits: ParticleEdits,
+    material_edits: MaterialEdits,
     /// The save game or Fast Restart the scene was loaded with.
     loaded_save: Option<Json>,
     play_start: Option<PlayStart>,
@@ -194,6 +201,8 @@ impl Runtime {
             systems,
             input: InputReader::default(),
             scene: OpenScene::default(),
+            particle_edits: ParticleEdits::default(),
+            material_edits: MaterialEdits::default(),
             loaded_save: None,
             play_start: None,
             sequence_preview: None,

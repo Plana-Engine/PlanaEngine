@@ -16,15 +16,18 @@ use plana_platform::file_system::FileSystem;
 use plana_platform::file_watcher::{FileChange, FileWatcher};
 use plana_platform::files::Files;
 use plana_platform::json_library::{JsonDocument, JsonLibrary};
+use plana_render_extract::ParticleEngine;
 use plana_world::tuning_file::{
     empty_tuning_file, find_tuning_by_file_path, find_unsaved_tuning_fields, tuning_file_path,
 };
 use plana_world::world::World;
 
 use super::Runtime;
+use super::particle_edits::is_effect_file;
 use crate::asset_cooking::find_cooker;
 use crate::asset_recooker::{AssetRecooker, CookedSource, IsCooked};
 use crate::config::{ENGINE_MANIFEST, GAME_MANIFEST};
+use crate::sequences::SequenceService;
 
 /// The content files in use, and what is wrong with them.
 #[derive(Default)]
@@ -164,6 +167,12 @@ fn for_each_library(world: &mut World, mut visit: impl FnMut(&mut dyn ReadFiles)
     if let Some(engine) = world.service_mut::<AnimationEngine>() {
         visit(&mut engine.graphs);
     }
+    if let Some(engine) = world.service_mut::<ParticleEngine>() {
+        visit(&mut engine.simulation.effects);
+    }
+    if let Some(service) = world.service_mut::<SequenceService>() {
+        visit(&mut service.sequences);
+    }
 }
 
 impl Runtime {
@@ -198,12 +207,18 @@ impl Runtime {
             let recookers = self.content.recookers.iter_mut();
             recookers.for_each(AssetRecooker::retry_failed);
         }
-        self.take_in_cooked_sources();
+        let has_cooked = self.take_in_cooked_sources();
         let reloaded = self.reload_changed_files(is_full_reload);
         self.stats.files_reloaded += u64::from(reloaded);
-        if !is_full_reload {
-            return;
+        if is_full_reload {
+            self.reload_all_manifests(reloaded);
         }
+        if is_full_reload || has_cooked || reloaded > 0 {
+            self.drop_cooked_material_looks();
+        }
+    }
+
+    fn reload_all_manifests(&mut self, reloaded: u32) {
         let mut manifests_reloaded = 0;
         for manifest in &self.content.manifests {
             match self.assets.load_manifest(manifest) {
@@ -217,9 +232,11 @@ impl Runtime {
         );
     }
 
-    fn take_in_cooked_sources(&mut self) {
+    /// Returns whether a source was cooked.
+    fn take_in_cooked_sources(&mut self) -> bool {
         let recookers = self.content.recookers.iter_mut();
         let cooked: Vec<CookedSource> = recookers.filter_map(AssetRecooker::update).collect();
+        let has_cooked = !cooked.is_empty();
         for source in cooked {
             self.content
                 .report_reload("asset", &source.key, &source.result);
@@ -235,6 +252,7 @@ impl Runtime {
                 self.content.report_reload(kind, manifest, &loaded);
             }
         }
+        has_cooked
     }
 
     pub fn inspect_hot_reload(&self) -> Json {
@@ -333,6 +351,10 @@ impl Runtime {
         text: String,
         tuning: Option<&'static str>,
     ) -> Option<(&'static str, Result<()>)> {
+        if is_effect_file(path) {
+            let is_in_use = self.effect_library().contains(path);
+            return is_in_use.then(|| ("Particle effect", self.reload_effect_file(path, root)));
+        }
         if self.scene_path() == Some(path) {
             let loaded = self.reload_open_scene(text);
             return Some((
