@@ -61,11 +61,11 @@ fn choose_variant(
     }
     for message in actions.iter() {
         if message.action.text() == OPEN_VARIANT
-            && let Some(chosen) = message.item
-            && let Some(variant) = level.variants.get(chosen as usize)
+            && let Some(row) = message.row
+            && let Some(variant) = level.variants.get(row.item as usize)
         {
             scenes.send(SceneLoadRequest {
-                path: variant.scene.clone(),
+                path: Some(variant.scene.clone()),
                 ..SceneLoadRequest::default()
             });
         }

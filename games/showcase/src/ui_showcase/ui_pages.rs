@@ -96,7 +96,7 @@ impl UiPages {
 
     fn apply_actions(&mut self, actions: &[UiActionMessage], count: u32) {
         for message in actions {
-            match (message.action.text(), message.item) {
+            match (message.action.text(), message.row.map(|row| row.item)) {
                 (NEXT_PAGE, _) => self.turn(count, 1),
                 (PREVIOUS_PAGE, _) => self.turn(count, count - 1),
                 (CHOOSE_PAGE, Some(page)) if page < count => {

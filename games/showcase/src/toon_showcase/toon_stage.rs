@@ -7,6 +7,7 @@ use plana_core::angle::{Degrees, Radians};
 use plana_core::asset_path::{MeshPath, PrefabPath, TexturePath, UiScreenPath};
 use plana_core::math::{Quat, Vec3, WorldPosition, mix, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiControlValue;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
 use plana_world::components::{
@@ -191,7 +192,8 @@ fn choose_toon_stage(
         });
     }
     for message in actions.iter() {
-        let chosen = |count: usize| message.item.filter(|&item| (item as usize) < count);
+        let item = message.row.map(|row| row.item);
+        let chosen = |count: usize| item.filter(|&item| (item as usize) < count);
         match message.action.text() {
             CHOOSE_LIGHT => {
                 if let Some(light) = chosen(stage.lights.len()) {
@@ -202,7 +204,11 @@ fn choose_toon_stage(
             CHOOSE_VIEW => shown.view = chosen(stage.views.len()).unwrap_or(shown.view),
             CHOOSE_MOOD => shown.mood = chosen(stage.moods.len()).unwrap_or(shown.mood),
             CHOOSE_POSE => shown.pose = chosen(stage.poses.len()).unwrap_or(shown.pose),
-            TURN_LIGHT => shown.light_turn = message.value.slider.unwrap_or(shown.light_turn),
+            TURN_LIGHT => {
+                if let UiControlValue::Slider(turn) = message.value {
+                    shown.light_turn = turn;
+                }
+            }
             _ => {}
         }
     }
@@ -238,7 +244,7 @@ fn cast_toon_stage(
     let mut asked = actions
         .iter()
         .filter(|message| message.action.text() == CHOOSE_CHARACTER)
-        .filter_map(|message| models.models.get(message.item? as usize));
+        .filter_map(|message| models.models.get(message.row?.item as usize));
     let mut on_stage = mesh.mesh_asset_path.clone();
     if let Some(model) = asked.find(|model| model.mesh != on_stage) {
         on_stage = model.mesh.clone();

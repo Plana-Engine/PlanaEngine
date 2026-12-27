@@ -96,7 +96,8 @@ fn update_storage(
     };
     let is_drawer = |&drawer: &u32| drawer < chest.drawers;
     for message in actions.iter() {
-        match (message.action.text(), message.item.filter(is_drawer)) {
+        let item = message.row.map(|row| row.item);
+        match (message.action.text(), item.filter(is_drawer)) {
             (SORT_DRAWERS, _) => {
                 sort_drawers(&mut items);
                 shown.moves += 1;

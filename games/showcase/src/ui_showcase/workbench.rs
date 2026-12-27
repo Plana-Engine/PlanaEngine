@@ -216,7 +216,7 @@ impl shown::Workbench {
         let count = bench.parts.len() as i64;
         self.select((i64::from(self.selected) + keys.step).rem_euclid(count) as u32);
         for message in actions {
-            match (message.action.text(), message.item) {
+            match (message.action.text(), message.row.map(|row| row.item)) {
                 (SELECT_PART, Some(part)) if (part as usize) < bench.parts.len() => {
                     self.select(part);
                 }
