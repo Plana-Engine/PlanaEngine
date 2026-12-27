@@ -83,6 +83,12 @@ macro_rules! deref {
     };
 }
 deref!(Res ResMut Srv SrvMut, mut ResMut SrvMut);
+/// For a parameter struct that is also made outside systems.
+impl<'w, T> From<&'w T> for Srv<'w, T> {
+    fn from(service: &'w T) -> Self {
+        Self(service)
+    }
+}
 
 macro_rules! resource_param {
     ($param:ident, $trait:path, $holder:ident, $name:ident, $lend:ident) => {

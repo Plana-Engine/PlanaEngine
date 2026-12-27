@@ -1,0 +1,268 @@
+//! The systems: the world's Transforms into physics, the step, and back.
+
+use std::collections::BTreeSet;
+
+use log::warn;
+use plana_core::math::{Quat, WorldPosition, safe_normalize_quat};
+use plana_core::string_id::StringId;
+use plana_world::SystemParam;
+use plana_world::components::Transform;
+use plana_world::entity::EntityId;
+use plana_world::query::Query;
+use plana_world::scheduler::Scheduler;
+use plana_world::system::{SystemStage, WhilePaused};
+use plana_world::time::FixedTime;
+use plana_world::world::params::{MessageWriter, Res, SrvMut, Steering, Taker};
+use plana_world::world::{Entities, TuningOwner, World};
+
+use crate::bodies::{BodySettings, WantedBody, groups_of, locks_everything};
+use crate::character::{
+    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+};
+use crate::components::{
+    BodyMotionKind, Collider, CollisionMessage, LockedAxes, PHYSICS_WRITE, PhysicsKey, RigidBody,
+    RigidBodyRuntime, Sensor, SensorEnteredMessage, SensorExitedMessage, SensorRuntime,
+};
+use crate::convert::{position_of, quat_of, vec3_of};
+use crate::layers::{DEFAULT_LAYER, Layers, PhysicsLayersParams};
+use crate::physics_world::PhysicsWorld;
+use crate::ragdoll::{Ragdoll, RagdollRuntime};
+use crate::requests::{
+    BodyBuoyancyRequest, BodyImpulseRequest, CharacterAnimationTurnRequest, CharacterJumpRequest,
+    CharacterLaunchRequest, CharacterRootMotionRequest, RagdollActivateRequest,
+    RagdollRecoverRequest, SetBodyVelocityRequest, TeleportRequest,
+};
+use crate::surface::SurfaceMaterialsParams;
+
+pub(crate) fn register(world: &mut World) {
+    world.register::<RigidBody>();
+    world.register::<RigidBodyRuntime>();
+    world.register::<LockedAxes>();
+    world.register::<Collider>();
+    world.register::<Sensor>();
+    world.register::<SensorRuntime>();
+    world.register::<CharacterController>();
+    world.register::<CharacterMoveInput>();
+    world.register::<CharacterExternalControl>();
+    world.register::<CharacterControllerRuntime>();
+    world.register::<Ragdoll>();
+    world.register::<RagdollRuntime>();
+    world.register_tuning::<SurfaceMaterialsParams>(TuningOwner::Engine);
+    world.register_tuning::<PhysicsLayersParams>(TuningOwner::Engine);
+    world.register_request::<CharacterJumpRequest>();
+    world.register_request::<CharacterLaunchRequest>();
+    world.register_request::<CharacterRootMotionRequest>();
+    world.register_request::<CharacterAnimationTurnRequest>();
+    world.register_request::<RagdollActivateRequest>();
+    world.register_request::<RagdollRecoverRequest>();
+    world.register_request::<BodyImpulseRequest>();
+    world.register_request::<BodyBuoyancyRequest>();
+    world.register_request::<TeleportRequest>();
+    world.register_request::<SetBodyVelocityRequest>();
+    world.register_message::<CollisionMessage>();
+    world.register_message::<SensorEnteredMessage>();
+    world.register_message::<SensorExitedMessage>();
+}
+
+pub(crate) fn add(scheduler: &mut Scheduler) {
+    let stage = SystemStage::Physics;
+    scheduler
+        .add_with(&PHYSICS_WRITE, stage, sync_from_world)
+        .named("physics.sync_from_world")
+        .in_pause(WhilePaused::RunsInAnyPause);
+    scheduler
+        .add_with(&PHYSICS_WRITE, stage, step)
+        .named("physics.step")
+        .after("physics.sync_from_world");
+    scheduler
+        .add_with(&PHYSICS_WRITE, stage, sync_to_world)
+        .named("physics.sync_to_world")
+        .after("physics.step")
+        .in_pause(WhilePaused::RunsInAnyPause);
+}
+
+type ColliderParts = (
+    EntityId,
+    &'static Collider,
+    Option<&'static RigidBody>,
+    Option<&'static LockedAxes>,
+    Option<&'static Sensor>,
+);
+
+#[derive(SystemParam)]
+#[system_param(key = PhysicsKey)]
+struct BodySource<'w> {
+    entities: &'w Entities,
+    steering: Steering<'w>,
+    surfaces: Res<'w, SurfaceMaterialsParams>,
+    layers: Res<'w, PhysicsLayersParams>,
+    colliders: Query<'w, ColliderParts>,
+    runtimes: Query<'w, &'static mut RigidBodyRuntime>,
+    transforms: Query<'w, &'static mut Transform>,
+}
+
+fn sync_from_world(mut physics: SrvMut<PhysicsWorld>, time: Res<FixedTime>, source: BodySource) {
+    let BodySource {
+        entities,
+        steering,
+        surfaces,
+        layers,
+        colliders,
+        mut runtimes,
+        transforms,
+    } = source;
+    physics.follow_layers(&layers);
+    let (simulation, layers, mut shapes) = physics.parts();
+    let stale: Vec<EntityId> = (simulation.bodies.keys().copied())
+        .filter(|entity| {
+            let parts = colliders
+                .get(*entity)
+                .filter(|_| entities.is_alive(*entity));
+            !transforms.contains(*entity)
+                || !parts.is_some_and(|(_, collider, body, ..)| {
+                    collider.enabled && body.is_none_or(|body| body.enabled)
+                })
+        })
+        .collect();
+    for entity in stale {
+        simulation.remove_body(entity, runtimes.get_mut(entity));
+    }
+    for (entity, collider, body, locked, sensor) in &colliders {
+        let is_enabled = collider.enabled && body.is_none_or(|body| body.enabled);
+        let Some(transform) = transforms.get(entity).filter(|_| is_enabled) else {
+            continue;
+        };
+        let is_steered_elsewhere = steering.is_elsewhere(entity);
+        let wanted = read_wanted(
+            (collider, body, locked, sensor.is_some()),
+            layers,
+            &surfaces,
+            is_steered_elsewhere,
+        );
+        if simulation.can_become(entity, &wanted) {
+            simulation.update_body(
+                entity,
+                transform,
+                collider,
+                wanted,
+                &mut shapes,
+                time.delta_sec,
+            );
+        } else {
+            simulation.remove_body(entity, runtimes.get_mut(entity));
+            let runtime = runtimes.get_mut(entity);
+            simulation.add_body(entity, transform, collider, wanted, runtime, &mut shapes);
+        }
+    }
+}
+
+fn read_wanted(
+    (collider, body, locked, is_sensor): (&Collider, Option<&RigidBody>, Option<&LockedAxes>, bool),
+    layers: &Layers,
+    surfaces: &SurfaceMaterialsParams,
+    is_steered_elsewhere: bool,
+) -> WantedBody {
+    let surface = surfaces.of(collider.surface);
+    let own = |value: f32, of_surface: f32| if value >= 0.0 { value } else { of_surface };
+    let mut body = body.cloned().unwrap_or(RigidBody {
+        motion_kind: BodyMotionKind::Static,
+        ..RigidBody::default()
+    });
+    let locked = locked.cloned().unwrap_or_default();
+    if locks_everything(&locked) {
+        body.motion_kind = BodyMotionKind::Static;
+    } else if body.motion_kind == BodyMotionKind::Dynamic && is_steered_elsewhere {
+        body.motion_kind = BodyMotionKind::Kinematic;
+    }
+    let layer = if collider.layer.is_empty() {
+        StringId::new(DEFAULT_LAYER)
+    } else {
+        collider.layer
+    };
+    WantedBody {
+        settings: BodySettings {
+            body,
+            locked,
+            friction: own(collider.override_friction, surface.friction),
+            restitution: own(collider.override_restitution, surface.restitution),
+        },
+        layer,
+        groups: groups_of(layers, layers.index_of(layer), is_sensor),
+        is_sensor,
+    }
+}
+
+fn step(
+    mut physics: SrvMut<PhysicsWorld>,
+    time: Res<FixedTime>,
+    entities: &Entities,
+    mut impulses: Taker<BodyImpulseRequest>,
+    mut contacts: MessageWriter<CollisionMessage>,
+) {
+    if time.delta_sec <= 0.0 {
+        return;
+    }
+    for impulse in impulses.take() {
+        if let Some(entity) = entities.resolve(&impulse.target) {
+            physics.add_impulse(entity, impulse.impulse_ns);
+        }
+    }
+    for contact in physics.advance(time.delta_sec, entities) {
+        contacts.write(contact.clone());
+    }
+}
+
+/// `place` is what physics wrote last.
+pub(crate) fn warn_if_moved_by_others(
+    warned: &mut BTreeSet<EntityId>,
+    entity: EntityId,
+    current: &Transform,
+    (position, rotation): (WorldPosition, Quat),
+) {
+    // The physics' rotation is normalized, the current one may not be.
+    const SAME_ROTATION_COS: f32 = 0.999_999;
+    let cos = safe_normalize_quat(current.rotation).dot(rotation).abs();
+    let is_same = current.position == position && cos >= SAME_ROTATION_COS;
+    if !is_same && warned.insert(entity) {
+        warn!(
+            "Something wrote the Transform of entity {entity:?}, which physics moves and so writes over; send a \
+             TeleportRequest to place it"
+        );
+    }
+}
+
+fn sync_to_world(
+    mut physics: SrvMut<PhysicsWorld>,
+    entities: &Entities,
+    mut transforms: Query<&mut Transform>,
+    mut runtimes: Query<&mut RigidBodyRuntime>,
+) {
+    let PhysicsWorld {
+        simulation,
+        warned_moved_by_others,
+        ..
+    } = &mut *physics;
+    for (&entity, body) in &mut simulation.bodies {
+        if body.motion() == BodyMotionKind::Static || !entities.is_alive(entity) {
+            continue;
+        }
+        let moved = &simulation.rapier.bodies[body.handle];
+        if body.motion() == BodyMotionKind::Dynamic {
+            let place = (position_of(moved.translation()), quat_of(moved.rotation()));
+            if let Some(mut transform) = transforms.get_mut(entity) {
+                warn_if_moved_by_others(
+                    warned_moved_by_others,
+                    entity,
+                    &transform,
+                    (body.position, body.rotation),
+                );
+                transform.edit(|transform| (transform.position, transform.rotation) = place);
+            }
+            (body.position, body.rotation) = place;
+        }
+        if let Some(runtime) = runtimes.get_mut(entity) {
+            runtime.linear_velocity_mps = vec3_of(moved.linvel());
+            runtime.angular_velocity_rad_per_sec = vec3_of(moved.angvel());
+        }
+    }
+}
