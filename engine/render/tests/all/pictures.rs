@@ -53,6 +53,7 @@ pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
     let shared = RENDERER.as_ref()?;
     let mut renderer = shared.lock().unwrap_or_else(PoisonError::into_inner);
     renderer.forget_last_frame();
+    renderer.forget_light_probes();
     // Tests give the same names to different materials.
     renderer.mark_assets_unused();
     renderer.free_unused_assets(&[]);
@@ -140,36 +141,50 @@ impl MadeMaterial {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let number = COUNT.fetch_add(1, Ordering::Relaxed);
         let key = format!("engine://made_material_{number}");
-        let material = Material {
-            record,
-            ..Material::default()
-        };
         Self {
-            _in_use: assets.add_made(&key, material),
+            _in_use: add_material(assets, &key, record),
             key,
         }
     }
 
     pub fn object(&self, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
-        let shape = ObjectShape::Builtin {
-            mesh,
-            checker: false,
-        };
-        SceneObject {
-            material: Some(StringId::new(&self.key)),
-            wait_for_assets: true,
-            ..SceneObject::new(0, shape, placement)
-        }
+        object_of(&self.key, mesh, placement)
     }
 
     pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
-        let placement = Placement {
-            position: center,
-            scale: size,
-            ..Placement::default()
-        };
-        self.object(BuiltinMesh::Box, placement)
+        solid_box(center, size, &self.key)
     }
+}
+
+fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
+    let shape = ObjectShape::Builtin {
+        mesh,
+        checker: false,
+    };
+    SceneObject {
+        material: Some(StringId::new(material)),
+        wait_for_assets: true,
+        ..SceneObject::new(0, shape, placement)
+    }
+}
+
+/// A box of a material that the test made.
+pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObject {
+    let placement = Placement {
+        position: center,
+        scale: size,
+        ..Placement::default()
+    };
+    object_of(material, BuiltinMesh::Box, placement)
+}
+
+/// Holds the material in memory for as long as the lease lives.
+pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
+    let material = Material {
+        record,
+        ..Material::default()
+    };
+    assets.add_made(key, material)
 }
 
 /// A texture of 8 bits for each of 4 channels, by the bytes of its mips from the largest on.
@@ -277,20 +292,19 @@ pub fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
-pub fn logged_with(words: &str) -> Vec<String> {
+fn logged(is_wanted: impl Fn(&str) -> bool) -> Vec<String> {
     let logged = LOGGED.lock().unwrap();
-    logged
-        .iter()
-        .filter(|text| text.contains(words))
-        .cloned()
-        .collect()
+    let wanted = logged.iter().filter(|text| is_wanted(text));
+    wanted.cloned().collect()
+}
+
+pub fn logged_with(words: &str) -> Vec<String> {
+    logged(|text| text.contains(words))
 }
 
 /// Nothing logged an error, and Vulkan was used right.
 pub fn assert_no_complaints() {
-    let logged = LOGGED.lock().unwrap();
-    let is_complaint = |text: &&String| text.starts_with("ERROR") || text.contains("VALIDATION");
-    let complaints: Vec<_> = logged.iter().filter(is_complaint).collect();
+    let complaints = logged(|text| text.starts_with("ERROR") || text.contains("VALIDATION"));
     assert!(complaints.is_empty(), "{complaints:#?}");
 }
 

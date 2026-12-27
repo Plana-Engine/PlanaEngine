@@ -6,6 +6,7 @@ import math
 import os
 import subprocess
 import sys
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -81,7 +82,7 @@ def room(center_x: float, **more: Any) -> dict:
     return {"position": [center_x, 1.5, 0], "half_extents": [3.0, 1.5, 3.0], **more}
 
 
-def rooms(**more: Any) -> Scene:
+def rooms(objects: Iterable[dict] = (), **more: Any) -> Scene:
     """Two closed rooms beside each other, with a lamp in the first one that shines on its floor."""
     walls = [
         ([3.1, -0.1, 0], [12.6, 0.2, 6.4], [0.8, 0.8, 0.8, 1]),
@@ -92,12 +93,21 @@ def rooms(**more: Any) -> Scene:
         ([3.1, 1.5, 3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
         ([3.1, 1.5, -3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
     ]
-    objects = [{"mesh": BOX, "position": place, "scale": size, "tint": tint} for place, size, tint in walls]
-    objects.append({"mesh": SPHERE, "position": [1.2, 0.6, -1.6], "scale": [1.2, 1.2, 1.2]})
-    objects.append({"mesh": BOX, "position": [-1.3, 0.5, -1.2], "rotation": [0, 1, 0, 0.5]})
+    inside = [
+        *({"mesh": BOX, "position": place, "scale": size, "tint": tint} for place, size, tint in walls),
+        {"mesh": SPHERE, "position": [1.2, 0.6, -1.6], "scale": [1.2, 1.2, 1.2]},
+        {"mesh": BOX, "position": [-1.3, 0.5, -1.2], "rotation": [0, 1, 0, 0.5]},
+        *objects,
+    ]
     lamp = {"type": "spot", "position": [0, 2.8, -0.5], "direction": [0, -1, 0], "intensity": 40, "range": 10}
     dark = {"sun_intensity": 0, "sky_intensity": 0, "lights": [lamp]}
-    return scene([0, 1.6, 2.7], [0, -0.05, -1], objects, **{**dark, **more})
+    return scene([0, 1.6, 2.7], [0, -0.05, -1], inside, **{**dark, **more})
+
+
+def panel(position: list[float], direction: list[float], color: list[float]) -> dict:
+    length = math.hypot(*direction)
+    size = {"half_size": [0.6, 0.4], "intensity": 12, "range": 12, "shadows": True}
+    return {"type": "rect", "position": position, "direction": [part / length for part in direction], "color": color, **size}
 
 
 def scenes() -> dict[str, Scene]:
@@ -122,6 +132,40 @@ def scenes() -> dict[str, Scene]:
             effects=["temporal", "ray_traced_shadows"],
             frames=4,
         ),
+        # Mirrors show what stands beside and behind the camera too.
+        "reflections": scene(
+            [0, 1.3, 3.4],
+            [0, -0.3, -1],
+            [
+                {"mesh": SPHERE, "position": [0.4, 0.6, -0.4], "material": METAL},
+                {"mesh": PLANE, "position": [0, 0.02, 0.8], "scale": [6, 1, 2.5], "material": RIVER},
+                {"mesh": BOX, "position": [-2.6, 1, 0.5], "tint": [0.8, 0.2, 0.1, 1], "scale": [0.4, 2, 2]},
+                {"mesh": BOX, "position": [0.5, 1, 6], "tint": [0.1, 0.5, 0.9, 1], "scale": [2, 2, 0.4]},
+                mannequin(skinned=True, position=[-0.9, 0, -0.6], **turned),
+            ],
+            first_bones=twisted_bones(80),
+            bones=twisted_bones(80, 0.08),
+            effects=["temporal", "screen_reflections"],
+            frames=6,
+        ),
+        "traced_panels": scene(
+            [0, 1.6, 3.4],
+            [0, -0.3, -1],
+            [
+                mannequin(skinned=True, **turned),
+                {"mesh": BOX, "position": [1.1, 0.5, -0.3], **turned},
+                {"mesh": SPHERE, "position": [-1.0, 0.5, -0.6], "material": METAL},
+            ],
+            bones=twisted_bones(80),
+            sun_intensity=0,
+            sky_intensity=0.1,
+            lights=[
+                panel([-2.0, 2.2, 1.0], [2.0, -1.8, -1.2], [1.0, 0.6, 0.3]),
+                panel([2.2, 2.4, 0.6], [-2.0, -2.0, -0.8], [0.3, 0.5, 1.0]),
+            ],
+            effects=["temporal", "ray_traced_shadows"],
+            frames=6,
+        ),
         "surface_code": scene(
             [0, 1.3, 3.4],
             [0, -0.3, -1],
@@ -131,6 +175,22 @@ def scenes() -> dict[str, Scene]:
                 {"mesh": PLANE, "position": [1.4, 0.3, 0.2], "scale": [1.8, 1, 1.8], "material": RIVER},
                 {"mesh": BOX, "position": [1.4, 0.1, 0.0], "scale": [0.4, 0.5, 0.4], "tint": [0.8, 0.2, 0.1, 1]},
             ],
+        ),
+        # The second lamp is out of sight and shines into the wall, so only the probe has its shadow to look for.
+        "reflection_probes": rooms(
+            reflection_probes=[room(0, blend_distance=0.4), room(6.2, blend_distance=0.4)],
+            objects=[{"mesh": SPHERE, "position": [0.2, 1.2, -1.4], "scale": [1.4] * 3, "material": METAL}],
+            lights=[
+                {"type": "spot", "position": [0, 2.8, -0.5], "direction": [0, -1, 0], "intensity": 40, "range": 10},
+                {"type": "point", "position": [-1, 1.5, 5.0], "intensity": 200, "range": 6, "shadows": True},
+            ],
+            frames=14,
+        ),
+        "reflection_probes_in_gi": rooms(
+            reflection_probes=[room(0, blend_distance=0.4)],
+            gi_volumes=[room(0), room(6.2)],
+            effects=["gi"],
+            frames=60,
         ),
         "probe_gi": rooms(gi_volumes=[room(0), room(6.2)], effects=["gi"], frames=40),
         "glass_reflections": kit("pbr_material_kit", 12, 2.2, 0.9)
