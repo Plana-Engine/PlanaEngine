@@ -46,7 +46,7 @@ Three avatars of the engine that walk, run, turn round and stop (about 220 cloth
 | | Trembling at rest p99 mm | Stretch p99 % | Deepest in a leg mm | µs |
 | --- | --- | --- | --- | --- |
 | Jolt, the engine's settings | 1.7 / 1.8 / 3.8 | 29 / 34 / 17 | 62 / 52 / 69 | 630 / 560 / 430 |
-| **Own solver, 4 substeps** | **1.5 / 1.3 / 3.5** | **12 / 14 / 12** | **0 / 0 / 0** | **450 to 600** |
+| **Own solver, 4 substeps** | **1.5 / 1.3 / 3.5** | **12 / 14 / 12** | **0 / 0 / 0** | **380 to 610** |
 | Rapier soft body and our passes | 1.4 / 1.2 / 2.7 | 19 / 20 / 22 | 0 / 0 / 0 | 1300 to 1450 |
 
 ## Speed
@@ -60,7 +60,7 @@ Milliseconds per tick on 4 cloud cores, the mean of 5 s. Nothing sleeps, as it w
 | 24 ragdolls | 2.1 / 1.0 | 5.1 / 2.9 | |
 | 96 ragdolls | 11.4 / 2.7 | 18.8 / 13.2 | 16.3 / 11.0 |
 
-Ragdolls gain little from threads: Rapier solves joints on one thread unless 64 of them can be solved side by side. Lowering that number in Rapier did not help, the threads then wait for each other. Ragdolls that sleep cost nothing, so this matters from about 20 that fall at the same moment.
+Ragdolls gain little from threads: Rapier solves joints on one thread unless 64 of them can be solved side by side. Lowering that number in Rapier did not help, the threads then wait for each other. A ragdoll sleeps within 5 s of its fall and then costs nothing, so this matters from about 20 that fall at the same moment.
 
 | One character, µs per tick | Jolt | Rapier |
 | --- | --- | --- |
