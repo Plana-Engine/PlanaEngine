@@ -243,10 +243,8 @@ impl World {
         for setter in options.root_setters {
             setter(self, root);
         }
-        let errors = self.find_rule_errors(Some(root), &Json::Null, &[]);
-        if !errors.is_empty() {
-            bail!("root: {errors}");
-        }
+        self.check_rules_after(Some(root), &Json::Null, &[])
+            .context("root")?;
         if options.parent.is_set() {
             if let Some(root_only) = self.find_root_only(root) {
                 bail!(
