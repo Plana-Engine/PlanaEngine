@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_platform::process;
@@ -268,6 +269,20 @@ impl ShaderCompiler {
         read_build(&files, title).ok()
     }
 
+    /// Moves a build to its place. Without `made_of` nothing vouches for it, and it is built again next time, as it is
+    /// when this fails.
+    fn keep(files: &Path, place: &Path, made_of: Option<String>) {
+        let _ = std::fs::remove_file(place.with_extension("sources"));
+        let move_over =
+            |kind: &str| std::fs::rename(files.with_extension(kind), place.with_extension(kind));
+        let is_kept = ["spv", "json"].into_iter().try_for_each(move_over).is_ok();
+        if let Some(made_of) = made_of.filter(|_| is_kept) {
+            // Last, as it vouches for the others.
+            let _ = std::fs::write(files.with_extension("sources"), made_of)
+                .and_then(|()| move_over("sources"));
+        }
+    }
+
     /// `None` when one of them is gone.
     fn hash_sources(&self, sources: &[PathBuf]) -> Option<String> {
         let mut hash = Sha256::new();
@@ -310,6 +325,7 @@ impl ShaderCompiler {
             command.arg(format!("-D{define}"));
         }
         process::hide_console(&mut command);
+        let started = SystemTime::now();
         let result = command.output().map_err(|error| {
             let program = self.program.display();
             Error::new(ErrorCode::IoFailed, format!("{program}: {error}"))
@@ -322,22 +338,27 @@ impl ShaderCompiler {
         let built = read_build(&files, title)?;
         let rule = read_file(&sources_file)?;
         let sources = list_sources(&String::from_utf8_lossy(&rule));
-        if let Some(hash) = self.hash_sources(&sources) {
-            let mut made_of = hash;
-            for source in &sources {
-                made_of.push('\n');
-                made_of.push_str(&source.to_string_lossy());
-            }
-            let cached = self.files_of(shader, title);
-            // Last the sources, which vouch for the others. If this fails, the shader is only built again next time.
-            let _ = std::fs::write(files.with_extension("sources"), made_of).and_then(|()| {
-                ["spv", "json", "sources"].iter().try_for_each(|kind| {
-                    std::fs::rename(files.with_extension(kind), cached.with_extension(kind))
-                })
-            });
-        }
+        let hash = self.hash_sources(&sources);
+        let made_of = hash.filter(|_| are_older(&sources, started)).map(|hash| {
+            let sources = sources.iter().map(|source| source.to_string_lossy());
+            std::iter::once(hash.into())
+                .chain(sources)
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        Self::keep(&files, &self.files_of(shader, title), made_of);
         Ok(built)
     }
+}
+
+/// Whether none of the files was saved since then or just before. The compiler may have read the text before that.
+fn are_older(files: &[PathBuf], time: SystemTime) -> bool {
+    // Editors write a new file and rename it afterwards.
+    const LONGEST_SAVE: Duration = Duration::from_secs(1);
+    files.iter().all(|file| {
+        let saved = std::fs::metadata(file).and_then(|data| data.modified());
+        saved.is_ok_and(|saved| saved + LONGEST_SAVE < time)
+    })
 }
 
 fn read_file(path: &Path) -> Result<Vec<u8>> {
