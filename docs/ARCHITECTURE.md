@@ -546,7 +546,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplash`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
-- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬·프리팹·소리는 테스트용 게임 콘텐츠 폴더인 [tests/content/](../tests/content)에 두고 `game://`로 읽습니다.
+- **검증 도구**: 테스트와 벤치마크만 쓰는 씬과 프리팹은 테스트용 게임 콘텐츠 폴더인 [tools/playtest/content/](../tools/playtest/content)에 두고 `game://`로 읽습니다.
   - 기준 그림: 게임 없이 pass 하나를 그리는 테스트는 `engine/render/tests/pictures/`에, 레벨을 통째로 그리는 테스트는 `tools/playtest/tests/pictures/`에 그림을 두고 `plana_pictures`로 비교합니다.
     레벨 그림은 로딩하는 동안 게임 시간을 멈춰서 항상 같은 시각에 그리므로, 새 레벨은 `levels.rs`에 한 줄로 더합니다.
     다르면 기준·결과·차이를 나란히 놓은 그림이 `target/failed_pictures/`에 남고, CI는 그것을 `failed-pictures` 아티팩트로 올립니다.
@@ -671,7 +671,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 ## 5. 저장소 구조
 
-- `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`)
-- `tests/`: `repository/`(저장소 규칙), `scripts/`(Python 스크립트), `content/`(테스트 씬)
-- `content/`: `engine://` 원본, `cmake/`: SDL 빌드와 Windows 실행 파일에 넣는 것, `docs/research/`: 참고용 조사
+- `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`).
+  한 crate만 쓰는 파일은 그 crate 폴더에 둠
+- `tests/`: crate 하나의 것이 아닌 테스트.
+  `repository/`(저장소 규칙), `scripts/`(Python 스크립트)
+- `content/`: `engine://` 원본, `docs/research/`: 참고용 조사
 - `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `release/`(배포본)

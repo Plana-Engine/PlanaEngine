@@ -45,10 +45,8 @@ impl Sky<'_> {
             sky.sky_horizon_color = environment.sky_horizon_color;
             sky.ground_color = environment.ground_color;
             sky.sky_intensity = environment.sky_luminance_nits * exposure;
-            environment
-                .sky_texture_path
-                .as_str()
-                .clone_into(&mut sky.sky_texture_path);
+            sky.sky_texture_path
+                .clone_from(&environment.sky_texture_path);
             sky.sky_yaw_radians = Radians::from(environment.sky_yaw_deg).0;
             scene.wind = wind_of(environment, frame);
             if let Some(atmosphere) = atmosphere {

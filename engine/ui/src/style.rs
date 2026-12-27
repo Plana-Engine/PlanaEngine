@@ -91,7 +91,7 @@ pub struct UiButtonLook {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiButtonStyle {
     looks: [UiButtonLook; 4],
-    pub click_sound: SoundCuePath,
+    pub click_sound: Option<SoundCuePath>,
 }
 impl UiButtonStyle {
     pub fn look(&self, state: UiButtonState) -> UiButtonLook {
@@ -369,7 +369,7 @@ impl UiStyles {
                 reader.error(name, "is required (normal, hovered, pressed and disabled)")
             })?;
         }
-        style.click_sound = reader.get_or_default("ClickSound")?;
+        style.click_sound = reader.get("ClickSound")?;
         Ok(style)
     }
 }

@@ -151,7 +151,7 @@ fn list_tools(commands: &mut EditorCommands) -> Vec<Tool> {
 
 /// What a client reads while no engine runs.
 pub(crate) fn describe_server(commands: &mut EditorCommands) -> Json {
-    let tools = serde_json::to_value(list_tools(commands)).unwrap_or_default();
+    let tools = serde_json::to_value(list_tools(commands)).expect("the tools are plain JSON");
     json_object! { "instructions": INSTRUCTIONS, "tools": from_serde(tools) }
 }
 

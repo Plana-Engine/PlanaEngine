@@ -1,5 +1,4 @@
-use plana_core::angle::Radians;
-use plana_core::math::{Quat, Vec3, yaw_pitch_forward};
+use plana_core::math::{Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_gameplay::camera_rig::{ThirdPersonCamera, ThirdPersonCameraRuntime};
 use plana_physics::components::Collider;
 use plana_world::components::Transform;
@@ -37,9 +36,8 @@ fn the_camera_comes_closer_in_front_of_a_wall_and_goes_back_without_moving_the_p
     assert!(!free.wall_occluded);
     assert!((free.current_arm_length_m - arm_m).abs() < 1e-3);
 
-    let Radians(yaw) = free.orbit_yaw_deg.into();
-    let Radians(pitch) = free.orbit_pitch_deg.into();
-    let direction = yaw_pitch_forward(yaw, pitch);
+    let orbit = Vec3::new(free.orbit_pitch_deg.0, free.orbit_yaw_deg.0, 0.0);
+    let direction = quat_from_pitch_yaw_roll_deg(orbit) * Vec3::NEG_Z;
     let pivot = session
         .position(camera)
         .translated(direction * free.current_arm_length_m);
@@ -50,7 +48,7 @@ fn the_camera_comes_closer_in_front_of_a_wall_and_goes_back_without_moving_the_p
         wall,
         Transform {
             position: pivot.translated(-direction * (arm_m * 0.45)),
-            rotation: Quat::from_axis_angle(Vec3::Y, yaw),
+            rotation: quat_from_pitch_yaw_roll_deg(Vec3::Y * free.orbit_yaw_deg.0),
             ..Transform::default()
         },
     );

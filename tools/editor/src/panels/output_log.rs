@@ -55,7 +55,7 @@ fn describe_line(entry: &HistoryEntry) -> String {
 impl OutputLog {
     fn show_new_errors(&mut self, cx: &mut EditorContext, last: u64) {
         let is_open = cx.shell.view::<EditorShell>().bottom_panel_shown
-            && cx.shell.selected_tab("tools") == StringId::new("output_log");
+            && cx.shell.is_page_selected("tools", "output_log");
         if is_open {
             self.seen_until = last;
         }

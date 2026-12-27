@@ -25,13 +25,6 @@ pub fn smoothing_blend(rate_per_sec: f32, delta_sec: f32) -> f32 {
 pub fn yaw_forward(yaw_rad: f32) -> Vec3 {
     Vec3::new(-yaw_rad.sin(), 0.0, -yaw_rad.cos())
 }
-pub fn yaw_right(yaw_rad: f32) -> Vec3 {
-    Vec3::new(yaw_rad.cos(), 0.0, -yaw_rad.sin())
-}
-pub fn yaw_pitch_forward(yaw_rad: f32, pitch_rad: f32) -> Vec3 {
-    let level = yaw_forward(yaw_rad) * pitch_rad.cos();
-    Vec3::new(level.x, pitch_rad.sin(), level.z)
-}
 pub fn yaw_rad_of(direction: Vec3) -> f32 {
     (0.0 - direction.x).atan2(0.0 - direction.z)
 }
@@ -54,7 +47,8 @@ pub fn safe_normalize(direction: Vec3, fallback: Vec3) -> Vec3 {
     }
 }
 
-/// The rotation at unit length; none for one that is zero or not finite, which glam would turn into NaN.
+/// For a rotation from a file or a request, or one that can cancel out: at unit length, and none for one that is zero or
+/// not finite, which glam would turn into NaN. Every other one takes `normalize` of glam.
 pub fn normalize_or_identity(rotation: Quat) -> Quat {
     let length_squared = rotation.length_squared();
     if !length_squared.is_finite() || length_squared <= 1e-8 {

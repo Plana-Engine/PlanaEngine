@@ -3,7 +3,7 @@
 
     Rust                cargo fmt (always the whole workspace)
     Slang               scripts/check/check_slang.py (reported, never rewritten)
-    JSON data files     scripts/check/format_json.py (canonical layout; content/, games/, tests/content/)
+    JSON data files     scripts/check/format_json.py (canonical layout; content/, games/, tools/playtest/content/)
     Markdown            scripts/check/format_markdown.py (one sentence per line)
     Python              ruff format and ruff check (pyproject.toml), and scripts/check/check_python_names.py
                         (banned abbreviations: reported, never rewritten)

@@ -80,10 +80,14 @@ impl Runtime {
         let Some((entity, component)) = component else {
             return Err(not_found(format!("entity {player} has no SequencePlayer")));
         };
+        let Some(path) = component.sequence else {
+            return Err(not_found(format!(
+                "the SequencePlayer of entity {player} names no sequence"
+            )));
+        };
         let service = self.world.service_mut::<SequenceService>();
-        let sequence = service.and_then(|service| service.get_or_load(&component.sequence));
+        let sequence = service.and_then(|service| service.get_or_load(&path));
         let Some(sequence) = sequence else {
-            let path = component.sequence;
             return Err(not_found(format!("sequence '{path}' did not load")));
         };
         self.spawn_stand_ins(entity, &sequence);
@@ -105,24 +109,27 @@ impl Runtime {
         let place = self.world.expect::<GlobalTransform>(player);
         let (position, rotation) = (place.position, place.rotation);
         for track in &sequence.tracks {
-            let TrackContent::Animation {
-                preview_prefab: Some(prefab),
-                ..
-            } = &track.content
+            let (
+                Some(name),
+                TrackContent::Animation {
+                    preview_prefab: Some(prefab),
+                    ..
+                },
+            ) = (track.name, &track.content)
             else {
                 continue;
             };
             let bindings = &self.world.expect::<SequencePlayer>(player).bindings;
-            let bound = bindings.get(&track.name);
+            let bound = bindings.get(&name);
             if bound.is_some_and(|bound| self.world.entities().resolve(bound).is_some()) {
                 continue;
             }
             let options = SpawnOptions::at(position)
                 .with_rotation(rotation)
-                .with_name(track.name.text());
+                .with_name(name.text());
             let stand_in = self.world.commands().spawn_prefab(prefab, options);
             if let Some(component) = self.world.get_mut::<SequencePlayer>(player) {
-                component.bindings.insert(track.name, stand_in);
+                component.bindings.insert(name, stand_in);
             }
         }
         self.world.apply_commands();

@@ -74,8 +74,8 @@ pub struct ProjectileLauncher {
     #[field(default = 24)]
     pub max_live_projectiles: u32,
     /// What the shooter's camera shows of the weapon
-    pub first_person_model: PrefabPath,
-    pub impact_effect: PrefabPath,
+    pub first_person_model: Option<PrefabPath>,
+    pub impact_effect: Option<PrefabPath>,
 
     #[field(transient, read_only)]
     pub cooldown_remaining_sec: f32,

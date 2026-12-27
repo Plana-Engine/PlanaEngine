@@ -339,7 +339,7 @@ pub struct SavedPlayer {
 #[derive(Default)]
 pub struct SaveContents {
     pub scope: SaveScope,
-    pub scene: ScenePath,
+    pub scene: Option<ScenePath>,
     pub game_state: Option<StringId>,
     /// Only a Fast Restart comes back paused.
     pub game_pause: Option<StringId>,

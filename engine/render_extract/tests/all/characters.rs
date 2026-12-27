@@ -16,7 +16,7 @@ use crate::stage::{MANIFEST, SKINNED_MODEL, Stage, objects_of};
 
 fn spawn_character(stage: &mut Stage, name: &str) -> EntityId {
     let mesh = Mesh {
-        mesh_asset_path: MeshPath::new(SKINNED_MODEL),
+        mesh_asset_path: Some(MeshPath::new(SKINNED_MODEL)),
         ..Mesh::default()
     };
     let entity = stage.spawn(name, [0.0; 3], mesh);

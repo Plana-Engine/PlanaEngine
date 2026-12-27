@@ -1,5 +1,5 @@
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, normalize_or_identity, yaw_rad_of};
+use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, yaw_rad_of};
 
 use crate::pose::JointTransform;
 
@@ -92,5 +92,5 @@ fn move_hips(
         .map_or(Mat4::IDENTITY, |parent| model_matrices[parent as usize]);
     let local = &mut local_poses[hips];
     local.translation = parent.inverse().transform_point3(position);
-    local.rotation = normalize_or_identity(extract_rotation(&parent).inverse() * rotation);
+    local.rotation = (extract_rotation(&parent).inverse() * rotation).normalize();
 }

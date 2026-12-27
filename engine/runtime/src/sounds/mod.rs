@@ -97,12 +97,8 @@ impl Audio {
     }
 
     fn read(&self, path: &SoundPath, cooked: Option<String>) -> Result<Sound> {
-        let bytes = cooked.and_then(|cooked| self.files.read(&cooked).ok());
-        let bytes = match bytes {
-            Some(bytes) => bytes,
-            None => self.files.read(path.as_str())?,
-        };
-        Sound::parse(bytes)
+        let file = cooked.as_deref().unwrap_or(path.as_str());
+        Sound::parse(self.files.read(file)?)
     }
 
     pub(crate) fn close(&mut self, streams: impl IntoIterator<Item = StreamHandle>) {

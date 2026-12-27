@@ -247,7 +247,7 @@ fn check_sprite_shape(render: &Reader) -> Result<()> {
 }
 
 fn check_texture_use(render: &Reader, sprite: &Sprite) -> Result<()> {
-    let has_texture = sprite.texture.is_set() || sprite.six_way_light.is_some();
+    let has_texture = sprite.texture.is_some() || sprite.six_way_light.is_some();
     let mut plays_frames = false;
     if let Some(flipbook) = &sprite.flipbook {
         let frames = flipbook.columns * flipbook.rows;
