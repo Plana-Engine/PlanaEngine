@@ -13,6 +13,7 @@ mod reader;
 mod reflection;
 mod schema_upgrade;
 mod small_values;
+mod ui_control;
 mod ui_draw;
 
 use plana_core::error::Result;

@@ -46,7 +46,7 @@ impl Popups<'_> {
         for options in options.values_mut() {
             options.sort_by_cached_key(|option| {
                 (
-                    self.links.row_place(*option),
+                    self.links.row_index(*option),
                     self.file_order.0.get(option).copied(),
                 )
             });

@@ -63,7 +63,7 @@ fn old_settings_are_upgraded_and_newer_ones_refused() {
             bail!("GraphicsQuality: missing");
         };
         root.set("Graphics", json_object! { "Quality": quality });
-        root.erase("GraphicsQuality");
+        root.remove("GraphicsQuality");
         Ok(())
     };
     let upgrade = |text: &str| PlayerSettings::from_json_upgrading(parse(text), &[WRAP_QUALITY]);

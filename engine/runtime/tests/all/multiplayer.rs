@@ -358,7 +358,7 @@ fn everyone_plays_the_scene_the_host_chooses() {
     table.wait_for_both_characters();
 
     let arena = || SceneLoadRequest {
-        path: ScenePath::from_text(ARENA),
+        path: Some(ScenePath::from_text(ARENA)),
         ..SceneLoadRequest::default()
     };
     table.guest.world.send_request(arena());
@@ -502,6 +502,6 @@ fn a_joined_machine_that_saves_or_loads_is_told_that_the_host_does_it() {
     );
     for answer in answers {
         assert_eq!(answer.slot, slot);
-        assert!(answer.error.contains("host"));
+        assert!(answer.error.unwrap().contains("host"));
     }
 }

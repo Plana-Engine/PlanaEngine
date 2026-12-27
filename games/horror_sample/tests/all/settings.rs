@@ -14,13 +14,10 @@ impl Hotel {
         let shown = self.world.resource::<HorrorSettings>().unwrap();
         (engine.quality, shown.graphics_quality)
     }
-    fn send_action(&mut self, action: &str, option: Option<u32>) {
+    fn send_action(&mut self, action: &str, value: UiControlValue) {
         self.world.send_request(UiActionRequest {
             action: StringId::new(action),
-            value: UiControlValue {
-                option,
-                ..UiControlValue::default()
-            },
+            value,
             ..UiActionRequest::default()
         });
         self.ticks(2);
@@ -38,7 +35,7 @@ fn a_chosen_graphics_quality_is_kept_for_the_next_run() {
         // No such row.
         (7, GraphicsQuality::Low, 2),
     ] {
-        hotel.send_action("horror.graphics_quality", Some(row));
+        hotel.send_action("horror.graphics_quality", UiControlValue::Option(row));
         assert_eq!(hotel.quality(), (quality, shown));
     }
     let saves = hotel.saves.path().join("save");
@@ -60,8 +57,8 @@ fn escape_on_the_title_opens_the_settings_until_they_are_closed() {
     assert_eq!(hotel.open_screens(), [TITLE, "game://ui/settings.ui.json"]);
     assert_eq!(hotel.shown_text("settings_heading"), "그래픽 설정");
     assert_eq!(hotel.shown_text("quality_face"), "높음");
-    hotel.send_action("horror.graphics_quality", Some(1));
+    hotel.send_action("horror.graphics_quality", UiControlValue::Option(1));
     assert_eq!(hotel.shown_text("quality_face"), "중간");
-    hotel.send_action("horror.close_settings", None);
+    hotel.send_action("horror.close_settings", UiControlValue::Pressed);
     assert_eq!(hotel.open_screens(), [TITLE]);
 }

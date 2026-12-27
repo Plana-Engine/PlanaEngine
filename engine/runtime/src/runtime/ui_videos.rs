@@ -181,8 +181,8 @@ impl Runtime {
         let ended = self.ui.videos.play(shown, &mut audio.engine, read);
         let actions: Vec<_> = shown
             .iter()
-            .filter(|video| ended.contains(&video.node) && !video.finished_action.is_empty())
-            .map(|video| video.finished_action)
+            .filter(|video| ended.contains(&video.node))
+            .filter_map(|video| video.finished_action)
             .collect();
         for action in actions {
             self.send_ui_action(UiRequestedAction {

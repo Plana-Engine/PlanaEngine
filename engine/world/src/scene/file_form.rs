@@ -70,7 +70,7 @@ pub fn to_file_form(source: &World, document: &mut Json, name_prefix: &str) {
             continue;
         }
         if uuid == uuid_from_name(name_prefix, &name) {
-            entry.erase("Uuid");
+            entry.remove("Uuid");
         }
         name_of.insert(uuid, name);
     }

@@ -521,7 +521,7 @@ impl Platform {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Subsystem": "plana::platform::Platform",
+            "Subsystem": "plana_platform::Platform",
             "Mode": self.config.mode.name(),
             "GamepadConnected": self.window.as_deref().is_some_and(|window| window.gamepads.any_connected()),
             "Width": self.state.width,

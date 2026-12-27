@@ -551,7 +551,7 @@ impl Runtime {
             "EndTick": tick,
             "ExpectedStateHash": expected.cloned().unwrap_or_default(),
             "ActualStateHash": actual,
-            "Matches": matches.map_or(Json::Null, Json::from),
+            "Matches": matches,
         }
     }
 

@@ -145,7 +145,7 @@ impl FileWatcher {
             })
             .collect();
         json_object! {
-            "Subsystem": "plana::platform::FileWatcher",
+            "Subsystem": "plana_platform::FileWatcher",
             "WatchedCount": self.files.len() as u64,
             "TotalEventsEmitted": self.change_count,
             "Files": Json::from(files),

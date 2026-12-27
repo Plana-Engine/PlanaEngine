@@ -67,8 +67,8 @@ impl Dropper {
             self.dropped.insert(format!(
                 "game state '{state}': not a state of this game; the game starts in its initial state"
             ));
-            root.erase("GameState");
-            root.erase("GamePause");
+            root.remove("GameState");
+            root.remove("GamePause");
         }
         if let Some(pause) = named(root, "GamePause")
             && !world
@@ -78,7 +78,7 @@ impl Dropper {
             self.dropped.insert(format!(
                 "game pause '{pause}': not a pause of this game; the game starts unpaused"
             ));
-            root.erase("GamePause");
+            root.remove("GamePause");
         }
     }
 

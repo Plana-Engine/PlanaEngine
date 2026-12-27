@@ -4,7 +4,7 @@ use std::rc::Rc;
 use plana_core::bits::{BitWriter, Packed, bits_for};
 use plana_core::hash::FastMap;
 
-use super::item::{SharedItem, write_value};
+use super::item::{ItemAnnouncement, SharedItem, write_value};
 use crate::connection::{Connection, MAX_STATE_BYTES, StateDelivery};
 use crate::replicated_types::ReplicatedTypes;
 
@@ -116,10 +116,10 @@ impl Sender {
                 if !draft.has_open_item {
                     if !draft.has_room_for(entry.bit_count() + header.bit_count()) {
                         log::error!(
-                            "a value of {} bytes in item {} is not replicated: at most about {MAX_STATE_BYTES} fit into \
+                            "a value of {} bytes in item {:?} is not replicated: at most about {MAX_STATE_BYTES} fit into \
                              a packet",
                             value.bytes().len(),
-                            item.announcement.id,
+                            item.announcement.entity,
                         );
                         continue;
                     }
@@ -268,9 +268,20 @@ fn write_header(net_id: u32, item: &SharedItem, sent: &SentItem) -> BitWriter {
     header.write_bool(false);
     header.write_bool(!sent.announcement_arrived);
     if !sent.announcement_arrived {
-        item.announcement.id.pack(&mut header, 0.0);
-        header.write_text(&item.announcement.prefab);
-        header.write_unsigned(item.announcement.epoch.into());
+        let ItemAnnouncement {
+            entity,
+            prefab,
+            epoch,
+        } = &item.announcement;
+        header.write_bool(entity.is_some());
+        if let Some(entity) = entity {
+            entity.pack(&mut header, 0.0);
+        }
+        header.write_bool(prefab.is_some());
+        if let Some(prefab) = prefab {
+            header.write_text(prefab.as_str());
+        }
+        header.write_unsigned((*epoch).into());
     }
     header
 }

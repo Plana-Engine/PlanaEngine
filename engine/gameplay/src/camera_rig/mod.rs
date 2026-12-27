@@ -531,7 +531,7 @@ pub fn inspect_camera_rigs(world: &World) -> Json {
         + following::<ThirdPersonCamera>(world, &players)
         + following::<FixedAngleCamera>(world, &players);
     json_object! {
-        "Subsystem": "plana::gameplay camera rigs",
+        "Subsystem": "plana_gameplay camera rigs",
         "ActiveRigs": active as i64,
         "WantsMouseLock": wants_mouse_lock(world),
     }

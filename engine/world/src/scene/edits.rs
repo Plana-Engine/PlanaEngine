@@ -156,7 +156,7 @@ impl EntityEdits {
         let stored = entry.entry_object("Components");
         self.removed_components
             .iter()
-            .for_each(|removed| stored.erase(removed));
+            .for_each(|removed| stored.remove(removed));
         for (component, fields) in &self.changed_fields {
             let stored = stored.entry_object(component);
             fields
@@ -291,7 +291,7 @@ impl SceneEditSet {
             if edits.is_spawned()
                 && let Some(components) = edits.spawned_entry.find_mut("Components")
             {
-                components.erase(component);
+                components.remove(component);
                 // The entry of a prefab instance lists only what the scene owns, so the prefab file must hear of
                 // the removal.
                 if !components.contains("Prefab") {

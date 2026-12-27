@@ -33,7 +33,10 @@ fn slots(play: &Play) -> Vec<String> {
 fn answers(play: &mut Play) -> Vec<String> {
     play.frames(1);
     let answers = play.world.messages::<SaveSlotResultMessage>();
-    answers.iter().map(|answer| answer.error.clone()).collect()
+    answers
+        .iter()
+        .map(|answer| answer.error.clone().unwrap_or_default())
+        .collect()
 }
 
 #[test]
@@ -55,7 +58,7 @@ fn a_loaded_game_goes_on_where_it_was_saved() {
 
     play.walk(40, 40);
     play.world.send_request(SceneLoadRequest {
-        path: plana_core::asset_path::ScenePath::from_text(CAVE),
+        path: Some(plana_core::asset_path::ScenePath::from_text(CAVE)),
         ..SceneLoadRequest::default()
     });
     play.frames(1);

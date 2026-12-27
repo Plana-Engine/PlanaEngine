@@ -261,11 +261,7 @@ impl Controls<'_> {
             return false;
         }
         slider.value = next;
-        let value = UiControlValue {
-            slider: Some(next),
-            ..UiControlValue::default()
-        };
-        self.ask(entity, value, String::new());
+        self.ask(entity, UiControlValue::Slider(next), String::new());
         true
     }
 
@@ -753,7 +749,7 @@ impl Focusing<'_> {
         if let Some(tabs) = tabs.and_then(|tabs| ui.tabs.get_mut(tabs)) {
             tabs.selected = page;
         }
-        ui.ask(button, UiControlValue::default(), page.text().to_owned());
+        ui.ask(button, UiControlValue::Pressed, page.text().to_owned());
     }
 
     /// Whether the button was an option of the open dropdown.
@@ -769,11 +765,8 @@ impl Focusing<'_> {
         if let Some(dropdown) = self.ui.dropdowns.get_mut(owner) {
             dropdown.selected = selected;
         }
-        let value = UiControlValue {
-            option: Some(selected),
-            ..UiControlValue::default()
-        };
-        self.ui.ask(owner, value, String::new());
+        self.ui
+            .ask(owner, UiControlValue::Option(selected), String::new());
         self.close_popup(owner);
         if keeps_focus {
             self.ui.set_focus(Some(owner));
@@ -806,11 +799,11 @@ impl Focusing<'_> {
         } else if let Some(tab) = self.ui.tab_buttons.get(button) {
             self.select_tab(button, tab.page);
         } else {
-            let mut value = UiControlValue::default();
-            if let Some(checkbox) = self.ui.checkboxes.get_mut(button) {
+            let checkbox = self.ui.checkboxes.get_mut(button);
+            let value = checkbox.map_or(UiControlValue::Pressed, |checkbox| {
                 checkbox.checked = !checkbox.checked;
-                value.checked = Some(checkbox.checked);
-            }
+                UiControlValue::Checked(checkbox.checked)
+            });
             self.ui.ask(button, value, String::new());
         }
         if is_in_menu
@@ -840,7 +833,7 @@ impl Focusing<'_> {
         {
             let (action, payload) = (target.action, source.payload.clone());
             self.ui
-                .ask_action(entity, action, UiControlValue::default(), payload);
+                .ask_action(entity, action, UiControlValue::Pressed, payload);
         }
     }
 

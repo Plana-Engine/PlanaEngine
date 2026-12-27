@@ -68,16 +68,26 @@ fn content() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
 }
 
-/// Of the engine itself, no game.
-pub fn engine_assets() -> AssetManager {
+pub fn engine_files() -> FileSystem {
     let mut files = FileSystem::default();
     files.mount_folder("engine", &content(), 0, Access::ReadOnly);
     files.mount_folder("engine", cooked_engine_content(), 1, Access::ReadOnly);
-    let assets = AssetManager::new(Arc::new(files));
+    files
+}
+
+/// Of the engine itself, no game.
+pub fn engine_assets() -> AssetManager {
+    let assets = AssetManager::new(Arc::new(engine_files()));
     assets
         .load_manifest("engine://cooked/asset_manifest.json")
         .unwrap();
     assets
+}
+
+pub fn engine_and_game_assets(game: &Path) -> AssetManager {
+    let mut files = engine_files();
+    files.mount_folder("game", game, 0, Access::ReadOnly);
+    AssetManager::new(Arc::new(files))
 }
 
 /// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
