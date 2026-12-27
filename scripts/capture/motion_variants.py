@@ -20,7 +20,7 @@ A batch folder holds up to 10 <id>.variant.json files (examples: games/third_per
   `measure` lists as uncovered.
 - Every measured variant and verdict goes to history.jsonl beside the batch folders; `measure` says when a variant was
   already measured there.
-- `run` also records the review movies (not in the Rust engine yet), encodes them to MP4 (encode_movie.py) and builds
+- `run` also records the review movies (tests/all/motion/movies.rs), encodes them to MP4 (encode_movie.py) and builds
   the page: <folder>/page/index.html with each variant's MP4 beside it, a Korean, phone-sized page with one card per
   variant, labelled <batch><n> (A1, A2, ...) in file name order so a person can name the ones that look natural, its
   tuning changes, the numbers that got worse or better than the batch's first variant (or the --baseline metrics file)

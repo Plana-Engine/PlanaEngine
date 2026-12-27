@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use plana_core::json::Json;
 use plana_launch::project::GameProject;
 
 const PROJECT: &str = r#"{
@@ -44,6 +45,13 @@ fn every_game_has_a_project_with_the_name_of_its_folder() {
         let game = game.unwrap();
         let project = GameProject::read(&game.path()).unwrap();
         assert_eq!(*project.name, *game.file_name());
+        let scene = project.default_scene.strip_prefix("game://").unwrap();
+        let scene = std::fs::read(game.path().join("content").join(scene)).unwrap();
+        let scene = Json::parse(&scene).unwrap();
+        assert_eq!(
+            scene.get("RequiredGameModule").as_str(),
+            Some(&*project.name)
+        );
         count += 1;
     }
     assert!(count > 0);

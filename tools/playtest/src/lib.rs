@@ -3,6 +3,7 @@
 
 pub mod drawn;
 pub mod multiplayer;
+pub mod pictures;
 pub mod system_order;
 
 use std::ops::{Deref, DerefMut};
@@ -149,13 +150,13 @@ impl Playtest {
         Self::start(game, change).expect("the game starts")
     }
 
-    /// Before the first tick, with small pictures. `None` on a machine that cannot draw.
-    pub fn with_pictures(game: Box<dyn Game>) -> Option<Self> {
+    /// Before the first tick. `None` on a machine that cannot draw.
+    pub fn with_pictures(game: Box<dyn Game>, (width, height): (u32, u32)) -> Option<Self> {
         Self::start(game, |config| {
             config.files.executable_folder = repository().join("target/debug");
             config.graphics.mode = GraphicsMode::Required;
-            config.platform.window.width = 160;
-            config.platform.window.height = 120;
+            config.platform.window.width = width;
+            config.platform.window.height = height;
         })
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()
