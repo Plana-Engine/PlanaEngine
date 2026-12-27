@@ -857,7 +857,8 @@ std::vector<EditorCommand> ListCaptureCommands(const world::World&) {
             "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
             "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
             "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
-            "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
+            "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, ToonTones, PartRole "
+            "(colors: "
             "world_query IncludeResources: render VisualizationMode description). To keep a mode on, "
             "tuning_patch render {\"VisualizationMode\": ...}. The PNG metadata records the mode"
         ),

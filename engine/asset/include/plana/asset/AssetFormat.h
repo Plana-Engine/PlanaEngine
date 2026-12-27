@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 12u;
+inline constexpr u32 AssetSchemaVersion = 13u;
 inline constexpr u32 AssetManifestSchemaVersion = 3u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -135,6 +135,7 @@ struct MaterialToonFlags {
     static constexpr u32 EyeParallax = 1u << 3u;
     static constexpr u32 FabricSheen = 1u << 4u;
     static constexpr u32 FaceFeatureMap = 1u << 5u;
+    static constexpr u32 PaintedEyeHighlights = 1u << 6u;
 };
 
 struct MeshVertexFlags {
@@ -342,8 +343,9 @@ struct MaterialBinaryDescription {
     f32 WindBend = 0.0f;
     f32 WindFlutterM = 0.0f;
     f32 Translucency = 0.0f;
+    std::array<f32, 4> SkinUnderFabric{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(MaterialBinaryDescription) == 176, "MaterialBinaryDescription must be 176 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 192, "MaterialBinaryDescription must be 192 bytes");
 
 inline constexpr u32 MaxSkeletonJoints = 4096;
 

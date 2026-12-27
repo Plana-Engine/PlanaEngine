@@ -657,6 +657,7 @@ private:
     ) const noexcept {
         const f32 GravityMultiplier = Tuning.GravityScale * Input.GravityScale;
         core::Vec3 Force = InverseEntityRotation * (Joint.GravityDirection * (Joint.GravityPower * GravityMultiplier));
+        Force -= core::Axis::Forward * Input.HeadwindStrength;
         const f32 WindMultiplier = Input.WindScale;
         const bool WindActive =
             WindMultiplier != 0.0f && (Tuning.Wind.Strength != 0.0f || Tuning.Wind.GustStrength != 0.0f);

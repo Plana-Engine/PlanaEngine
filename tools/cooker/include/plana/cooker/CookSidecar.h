@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/cooker/FaceShadeCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/Json.h"
@@ -53,6 +54,10 @@ struct CookSidecarMaterialRule {
     std::string Match = "*";
     // Image files beside the model, only for the slots of SidecarTextures.
     std::map<asset::MaterialTextureSlot, std::string> TextureFiles;
+    // Draws the face shadow map instead of reading one.
+    std::optional<FaceShadeLandmarks> FaceShade;
+    // Draws the control map of hair with this many locks around the head instead of reading one.
+    std::optional<u32> HairShadeLocks;
     core::Json LookFields = core::Json::MakeObject();
 };
 

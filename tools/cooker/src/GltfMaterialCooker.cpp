@@ -4,6 +4,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -17,6 +18,7 @@
 #include "plana/asset/MaterialRule.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/HairShadeCooker.h"
 #include "plana/cooker/ParallelFor.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/AsciiText.h"
@@ -311,6 +313,8 @@ core::Result<WrittenCook> GltfCookJob::CookRequestedTexture(const TextureRequest
         OwnImage = std::move(Decoded).value();
     } else if (Request.IsOrm) {
         OwnImage = CombineOrmImages(FindImage(Request.OcclusionImage), FindImage(Request.Image));
+    } else if (!Request.DrawnMap.PixelsRgba8.empty()) {
+        Image = &Request.DrawnMap;
     } else {
         Image = FindImage(Request.Image);
     }
@@ -399,10 +403,32 @@ void GltfCookJob::RequestSidecarTexture(
     OutLogicalPath = Requested->second;
 }
 
+core::Result<void> GltfCookJob::RequestDrawnMap(
+    core::Result<DecodedImageRgba> Map,
+    std::string_view Name,
+    usize MaterialIndex,
+    std::string& OutLogicalPath
+) {
+    if (!Map) {
+        return core::Fail(std::move(Map).error().WithContext(std::string(Name)));
+    }
+    OutLogicalPath = AddTextureRequest(
+        {
+            .LogicalPath = std::format("{}/tex_{}_{}", Prefix, Name, MaterialIndex),
+            .Semantic = TextureSemantic::LinearData,
+            .GenerateMipmaps = false,
+            .DrawnMap = std::move(Map).value(),
+        },
+        std::string(Name)
+    );
+    return {};
+}
+
 core::Result<void> GltfCookJob::ApplySidecarMaterialOverrides(
-    std::string_view MaterialName,
+    usize MaterialIndex,
     asset::MaterialAssetData& MaterialData
 ) {
+    const std::string_view MaterialName = MaterialData.SourceName;
     const std::string LowerName = ToLowerAscii(MaterialName);
     for (const CookSidecarMaterialRule& Rule : Sidecar.Materials) {
         if (Rule.Name.has_value()) {
@@ -432,6 +458,22 @@ core::Result<void> GltfCookJob::ApplySidecarMaterialOverrides(
                 Texture.AllowMipmaps,
                 MaterialData.TexturePaths[Texture.Slot]
             );
+        }
+        if (const std::optional<FaceShadeLandmarks>& Landmarks = Rule.FaceShade) {
+            std::string& Path = MaterialData.TexturePaths[asset::MaterialTextureSlot::FaceSdf];
+            auto Map = DrawFaceShade(*Landmarks, ReadTriangles(MaterialIndex));
+            if (core::Result<void> Cooked = RequestDrawnMap(std::move(Map), "face_shade", MaterialIndex, Path);
+                !Cooked) {
+                return Cooked;
+            }
+        }
+        if (const std::optional<u32>& Locks = Rule.HairShadeLocks) {
+            std::string& Path = MaterialData.TexturePaths[asset::MaterialTextureSlot::ToonControl];
+            auto Map = DrawHairShade(*Locks, ReadTriangles(MaterialIndex));
+            if (core::Result<void> Cooked = RequestDrawnMap(std::move(Map), "hair_shade", MaterialIndex, Path);
+                !Cooked) {
+                return Cooked;
+            }
         }
     }
     return {};
@@ -682,7 +724,7 @@ core::Result<void> GltfCookJob::ReadMaterial(usize MaterialIndex, asset::Materia
     if (MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon) {
         SetToonPartRole(MaterialData.SourceName, MaterialData.Description);
     }
-    return ApplySidecarMaterialOverrides(MaterialData.SourceName, MaterialData);
+    return ApplySidecarMaterialOverrides(MaterialIndex, MaterialData);
 }
 
 core::Result<void> GltfCookJob::SaveMaterial(const asset::MaterialAssetData& MaterialData) {
@@ -704,6 +746,7 @@ core::Result<void> GltfCookJob::SaveMaterial(const asset::MaterialAssetData& Mat
     CookedMaterials.push_back({
         .LogicalPath = MaterialData.LogicalPath,
         .IsToon = MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon,
+        .IsIris = (MaterialData.Description.ToonFlags & asset::MaterialToonFlags::EyeParallax) != 0u,
         .AlphaCutoff = MaterialData.Description.AlphaMode == asset::MaterialAlphaMode::Mask
             ? std::optional{MaterialData.Description.AlphaCutoff}
             : std::nullopt,

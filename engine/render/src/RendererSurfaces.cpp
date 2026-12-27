@@ -381,6 +381,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             Builder.WriteClearedColor(Targets.Velocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             Builder.WriteOverDepth(*F.ViewportDepth);
             Builder.ReadTexture(Targets.PrepassDepth);
+            if (F.RunLidDepth) {
+                Builder.ReadTexture(Targets.ToonLidDepth);
+            }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
             }
@@ -497,6 +500,9 @@ void Renderer::ImplState::AddToonSeeThroughPass(FrameState& F) {
             Builder.WriteOverDepth(Targets.PrepassDepth);
             if (F.RunFaceDepth) {
                 Builder.ReadTexture(Targets.ToonFaceDepth);
+            }
+            if (F.RunLidDepth) {
+                Builder.ReadTexture(Targets.ToonLidDepth);
             }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
@@ -639,6 +645,9 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, std::vector<E
                 Builder.ReadTexture(*F.ReflectionDepth);
             }
             Builder.ReadTexture(Targets.PrepassDepth);
+            if (F.RunLidDepth) {
+                Builder.ReadTexture(Targets.ToonLidDepth);
+            }
             if (F.RunSceneBehindCopy) {
                 Builder.ReadTexture(Targets.RefractedHdrColor);
             }

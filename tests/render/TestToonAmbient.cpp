@@ -63,9 +63,9 @@ TEST_CASE(
         Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
         Scene.PostProcess.AutoExposureEnabled = false;
-        Scene.Toon.Shading.RimEnabled = false;
-        Scene.Toon.Shading.HairSpecularStrength = 0.0f;
-        Scene.Toon.Shading.HairSecondaryStrength = 0.0f;
+        Scene.Toon.Shading.Rim.Enabled = false;
+        Scene.Toon.Shading.HairShine.Strength = 0.0f;
+        Scene.Toon.Shading.HairShine.SecondaryStrength = 0.0f;
         if (DirectionToSun) {
             Scene.DirectionToSun = *DirectionToSun;
             Scene.Environment.SunIntensity = 3.0f;

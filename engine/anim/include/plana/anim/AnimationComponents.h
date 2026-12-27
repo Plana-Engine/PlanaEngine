@@ -172,6 +172,10 @@ struct ExpressionComponent {
     f32 EeWeight = 0.0f;
     f32 OhWeight = 0.0f;
 
+    f32 PupilScale = 1.0f;
+    f32 EyeCatchlightStrength = 1.0f;
+    f32 EyeTrembleStrength = 0.0f;
+
     bool AutoBlinkEnabled = true;
     f32 BlinkIntervalSec = 3.8f;
     f32 BlinkDurationSec = 0.14f;
@@ -182,6 +186,7 @@ struct ExpressionComponent {
 struct SpringBoneComponent {
     bool Enabled = true;
     f32 WindScale = 1.0f;
+    f32 HeadwindStrength = 0.0f;
     f32 StiffnessScale = 1.0f;
     f32 GravityScale = 1.0f;
     f32 DragScale = 1.0f;

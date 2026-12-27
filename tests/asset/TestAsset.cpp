@@ -132,10 +132,12 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
             {"Role", "hair"},
             {"Outline", false},
             {"EyeParallax", true},
+            {"PaintedEyeHighlights", true},
             {"CustomParams", {0.1, 0.9}},
             {"ShadingShift", -0.25},
-            {"ToonParams", {0.5}},
+            {"OutlineWidthScale", 0.5},
             {"ShadeColor", {0.2, 0.3, 0.4}},
+            {"SkinUnderFabric", {0.8, 0.5, 0.4, 0.6}},
             {"Ior", 1.33},
             {"SpecularColor", {1.0, 0.5}},
             {"Clearcoat", {0.8, 0.1}},
@@ -164,7 +166,9 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(Description.PartRole == plana::asset::MaterialPartRole::Hair);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::DisableOutline) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
+    CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::PaintedEyeHighlights) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
+    CHECK(Description.SkinUnderFabric == std::array<plana::f32, 4>{0.8f, 0.5f, 0.4f, 0.6f});
     CHECK(Description.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
     CHECK(Description.ShadingShift == -0.25f);
     CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
@@ -186,7 +190,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(BadOutline.error().Message.find("Outline") != std::string::npos);
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(
-            plana::core::Json{{"ToonParams", plana::core::Json::MakeArray()}},
+            plana::core::Json{{"CustomParams", plana::core::Json::MakeArray()}},
             Description
         )
             .has_value()
@@ -228,7 +232,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"SpecularFactor", -0.1}}, Description).has_value()
     );
-    CHECK(plana::asset::IsMaterialRuleField("ToonParams"));
+    CHECK(plana::asset::IsMaterialRuleField("OutlineWidthScale"));
     CHECK(plana::asset::IsMaterialRuleField("Metallic"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("FaceSdf"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("DetailNormal"));
