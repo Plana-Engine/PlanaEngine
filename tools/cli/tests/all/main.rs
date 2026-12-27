@@ -36,7 +36,7 @@ fn run_and_log(arguments: &str) -> (ExitCode, String) {
 #[test]
 fn the_program_holds_the_icon_and_the_code_page() {
     let program = std::fs::read(env!("CARGO_BIN_EXE_plana")).unwrap();
-    let icon = include_bytes!("../../../../cmake/windows/plana.ico");
+    let icon = include_bytes!("../../../../engine/launch/windows/plana.ico");
     let place = u32::from_le_bytes(icon[18..22].try_into().unwrap()) as usize;
     let holds = |part: &[u8]| memchr::memmem::find(&program, part).is_some();
     assert!(holds(&icon[place..place + 200]));
