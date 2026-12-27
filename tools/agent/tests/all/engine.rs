@@ -1,11 +1,16 @@
 //! An engine with content of its own.
 
+use std::path::Path;
+
 use plana_agent::{EditSource, EditorCommands};
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::logging::{self, History};
+use plana_gameplay::game::Game;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
-use plana_runtime::config::RuntimeConfig;
+use plana_playtest::game_config;
+use plana_rhi::find_shader_compiler;
+use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use tempfile::TempDir;
 
@@ -16,9 +21,11 @@ pub struct TestEngine {
 
 impl TestEngine {
     pub fn new() -> Self {
-        logging::start();
-        logging::set_console(false);
-        let history = History::new(History::DEFAULT_CAPACITY);
+        Self::with(|_| {})
+    }
+
+    /// `change` can write into the folder of the config before the engine starts.
+    pub fn with(change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let mut config = RuntimeConfig {
             platform: PlatformConfig {
@@ -30,11 +37,65 @@ impl TestEngine {
         config.files.content_root = Some(folder.path().join("content"));
         config.files.save_folder = Some(folder.path().join("save"));
         config.files.capture_folder = Some(folder.path().join("capture"));
-        let runtime = Runtime::new(config, None).expect("the engine starts");
-        Self {
+        change(&mut config);
+        Self::start(config, None, folder)
+    }
+
+    /// The real content and first scene of a game of this repository, after the tick in which its player joins.
+    pub fn playing(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let mut config = game_config(game.name(), folder.path());
+        change(&mut config);
+        let mut engine = Self::start(config, Some(game), folder);
+        engine.commands.step_frame().expect("a frame runs");
+        engine
+    }
+
+    /// Draws pictures of this size of a scene of a game with these files. `None` on a machine that cannot draw.
+    pub fn drawing(files: &[(&str, String)], scene: &str, size: (u32, u32)) -> Option<Self> {
+        if find_shader_compiler().is_none() {
+            println!("SKIP: the Slang compiler is not here");
+            return None;
+        }
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let mut config = game_config("third_person_sample", folder.path());
+        let game = folder.path().join("game");
+        for (path, text) in files {
+            let file = game.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        config.files.executable_folder = target.with_file_name("debug");
+        config.files.game_content_root = Some(game);
+        config.scene = Some(scene.to_owned());
+        config.platform.window.width = size.0;
+        config.platform.window.height = size.1;
+        config.graphics.mode = GraphicsMode::Required;
+        config.graphics.validation = true;
+        config.graphics.cache_folder = Some(target.join("graphics_cache"));
+        Self::try_start(config, None, folder)
+            .inspect_err(|error| println!("SKIP: {error}"))
+            .ok()
+    }
+
+    fn start(config: RuntimeConfig, game: Option<Box<dyn Game>>, folder: TempDir) -> Self {
+        Self::try_start(config, game, folder).expect("the engine starts")
+    }
+
+    fn try_start(
+        config: RuntimeConfig,
+        game: Option<Box<dyn Game>>,
+        folder: TempDir,
+    ) -> Result<Self> {
+        logging::start();
+        logging::set_console(false);
+        let history = History::new(History::DEFAULT_CAPACITY);
+        let runtime = Runtime::new(config, game)?;
+        Ok(Self {
             commands: EditorCommands::new(runtime, history),
             folder,
-        }
+        })
     }
 
     pub fn call(&mut self, name: &str, params: Json) -> Result<Json> {

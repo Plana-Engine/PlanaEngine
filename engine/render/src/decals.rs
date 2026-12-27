@@ -44,7 +44,7 @@ impl Decals {
             let Some(banks) = banks else {
                 continue;
             };
-            let color = slots.texture(&decal.base_color_texture);
+            let color = slots.texture(decal.base_color_texture.as_ref());
             // Turns a place into its share of the way to the side of the box.
             let over_half =
                 |axis: Vec3, half: f32, w| (axis / math::max(half, 1.0e-4)).extend(w).to_array();

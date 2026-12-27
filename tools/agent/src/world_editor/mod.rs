@@ -350,7 +350,9 @@ impl<'a> WorldEditor<'a> {
         let before = self.runtime.material_look(path)?;
         self.runtime.change_material_look(path, fields)?;
         let now = self.runtime.material_look(path)?;
-        self.open_step().record_look_change(path, &before, &now);
+        if now != before {
+            self.open_step().record_look_change(path, &before, &now);
+        }
         Ok(())
     }
 

@@ -6,7 +6,7 @@ use plana_asset::format::vertex_flag;
 use plana_asset::mesh::Mesh;
 
 use crate::geometry::MeshPart;
-use crate::gpu_types::{GpuActiveMorphChannel, GpuDeformJob};
+use crate::gpu_types::{GpuActiveMorphChannel, GpuDeformJob, SEA_GRID_CIRCLES, SEA_GRID_SPOKES};
 use crate::scene::{MorphWeight, Poses, RenderScene, SceneObject};
 
 /// The bones of an object in the matrices of the frame: those of this frame, then those of the last one.
@@ -91,6 +91,8 @@ pub struct DeformJobs {
     pub jobs: Vec<GpuDeformJob>,
     pub morphs: Vec<GpuActiveMorphChannel>,
     pub vertex_count: u32,
+    /// Where the vertices of the sea go, which a pass of its own moves.
+    pub sea_vertex_base: Option<u32>,
 }
 
 /// A mesh of many small parts is moved at once when its vertices lie next to each other.
@@ -169,6 +171,14 @@ impl DeformJobs {
             Some(last) if continues(last, &job) => last.vertex_count += vertex_count,
             _ => self.jobs.push(job),
         }
+        place
+    }
+
+    /// Room for the vertices of the sea. Returns their place among those of the frame.
+    pub fn add_sea(&mut self) -> u32 {
+        let place = self.vertex_count;
+        self.vertex_count += SEA_GRID_CIRCLES * SEA_GRID_SPOKES;
+        self.sea_vertex_base = Some(place);
         place
     }
 

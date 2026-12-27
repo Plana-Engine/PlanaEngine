@@ -111,8 +111,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
 | `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `weather`, `anim`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay` |
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `water`, `landscape` |
-| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
-| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅 | `core`, `platform`, `asset`, `world`, `runtime` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
 게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈만 씁니다.
@@ -412,7 +412,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
      새 `Uuid`는 편집이면 OS 난수, 실행 중 생성이면 시드 수열, 프리팹 인스턴스 안이면 루트와 로컬 Uuid의 해시입니다.
   3. 게임플레이는 이름 있는 입력 액션만 읽어, 사람·리플레이·AI·네트워크 입력이 같은 길을 탑니다.
 
-### 3.7 `plana_agent`, `plana::editor`, 도구 (Editor, AI 채팅, 녹화, 배포는 C++ 기준)
+### 3.7 `plana_agent`, `plana::editor`, 도구 (Editor와 배포는 C++ 기준)
 - **명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 `plana_agent::EditorCommands`의 `EditorCommand` 하나이고, Editor는 직접, 에이전트는 JSON-RPC·MCP로 같은 명령을 부릅니다.
   명령은 `tools/agent/src/commands/`의 함수 하나이고, 이름, 설명, 매개변수 스키마는 그 함수와 매개변수 struct에서 나옵니다.
   Editor에만 있는 동작은 화면만 바꾸는 키(창, 초점, 새 채팅)입니다.
