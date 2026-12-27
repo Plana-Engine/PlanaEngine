@@ -1,7 +1,7 @@
 //! The pose of a skeleton: where each joint stands against its parent, and in the space of the model.
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, normalize_or_identity};
+use plana_core::math::{Mat4, Quat, Vec3, extract_rotation};
 
 /// A joint against its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -121,7 +121,7 @@ pub fn parent_model_rotation(
         rotation = local_poses[parent as usize].rotation * rotation;
         next = skeleton.joints[parent as usize].parent;
     }
-    normalize_or_identity(rotation)
+    rotation.normalize()
 }
 
 /// Turns a joint by a rotation of the space of the model.
@@ -133,7 +133,7 @@ pub fn turn_joint(
 ) {
     let parent = parent_model_rotation(skeleton, local_poses, joint);
     let rotation = &mut local_poses[joint as usize].rotation;
-    *rotation = normalize_or_identity(parent.inverse() * model_turn * parent * *rotation);
+    *rotation = (parent.inverse() * model_turn * parent * *rotation).normalize();
 }
 
 /// A pose that is changed joint by joint, with its model matrices kept up to date.

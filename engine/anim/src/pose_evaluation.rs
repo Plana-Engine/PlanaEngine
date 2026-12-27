@@ -1,7 +1,7 @@
 //! What a character goes through in one tick, from the state it is in to the pose it shows.
 
 use plana_asset::humanoid::ExpressionPreset;
-use plana_core::math::{FloatExt, Mat4, Quat, Vec2, Vec3, extract_rotation, normalize_or_identity};
+use plana_core::math::{FloatExt, Mat4, Quat, Vec2, Vec3, extract_rotation};
 use plana_core::string_id::StringId;
 
 use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
@@ -440,7 +440,7 @@ fn lead_torso_toward_facing(item: &mut WorkItem, yaw_offset_rad: f32, scratch: &
         let parent_model = &scratch.model_matrices[parent as usize];
         let parent = extract_rotation(parent_model);
         let rotation = &mut poses[joint as usize].rotation;
-        *rotation = normalize_or_identity(parent.inverse() * twist * parent * *rotation);
+        *rotation = (parent.inverse() * twist * parent * *rotation).normalize();
     }
 }
 

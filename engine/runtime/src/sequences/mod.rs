@@ -17,7 +17,7 @@ use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
 use plana_core::error::Result;
-use plana_core::math::{Quat, Vec3, normalize_or_identity, quat_from_pitch_yaw_roll_deg};
+use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_platform::json_library::JsonLibrary;
@@ -692,7 +692,7 @@ fn key_light(light: &mut DirectionalLightRuntime, clip: &AnimationClip, time_sec
     if let Some([w, x, y, z]) = rotation {
         let rotation = Quat::from_xyzw(x, y, z, w);
         if rotation.dot(rotation) > 1e-8 {
-            light.rotation = normalize_or_identity(rotation);
+            light.rotation = rotation.normalize();
             light.rotation_keyed = true;
         }
     }

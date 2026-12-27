@@ -74,7 +74,7 @@ Hold every change against these; cite rules by slug.
   Link entities with `EntityRef`, never an `EntityId` or a name.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
   Vectors, matrices and quaternions are those of `glam`, taken from `plana_core::math`: write `Vec3::NEG_Z`, `X`, `Y` and its yaw helpers, not literals.
-  A rotation that can be zero goes through `normalize_or_identity`, a direction that can be through `safe_normalize`, one from a matrix through `extract_rotation` (`Quat::from_mat3` is wrong for a stretched one).
+  A rotation from a file or a request, or one that can cancel out, goes through `normalize_or_identity` (every other takes `normalize`), a direction that can be through `safe_normalize`, one from a matrix through `extract_rotation` (`Quat::from_mat3` is wrong for a stretched one).
   JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
 - **Names** (`names`):
   - Type suffixes: `Config` given when a system or data is created, then never changed; `Params` tuning, Editor command arguments, values code computes and passes on, or `Gpu*Params`; `Settings` player choices, one render effect's values (saved or per frame), or this frame's debug drawing; `Description` what one resource or asset is made from, or a binary record; `Options` one call or CLI; `State` mutable runtime; `Info` query result; `Request` and `Message` what the traits of those names are for; `Item` array element or `UiList` row.

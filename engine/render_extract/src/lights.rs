@@ -6,7 +6,7 @@ use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::math::{FloatExt, Vec2, Vec3, normalize_or_identity};
+use plana_core::math::{FloatExt, Vec2, Vec3};
 use plana_render::scene::{LocalLight, LocalLightShape, RenderScene, SpotLight as SpotShape};
 use plana_world::SystemParam;
 use plana_world::components::{
@@ -89,7 +89,7 @@ impl Lights<'_> {
         let rotation = keyed
             .filter(|keyed| keyed.rotation_keyed)
             .map_or(place.rotation, |keyed| keyed.rotation);
-        scene.direction_to_sun = (normalize_or_identity(rotation) * Vec3::Z).normalize();
+        scene.direction_to_sun = (rotation * Vec3::Z).normalize();
         let environment = &mut scene.environment;
         environment.sun_color = keyed
             .filter(|keyed| keyed.color_keyed)

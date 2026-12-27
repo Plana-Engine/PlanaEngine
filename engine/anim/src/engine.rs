@@ -651,7 +651,7 @@ impl<'a> Character<'a> {
                 state.text()
             );
             return false;
-        };
+        }
         let is_known = |graph: &Arc<AnimationGraph>| graph.states.contains_key(&state);
         let can_play = self.graph.as_ref().is_none_or(is_known);
         if !can_play {
