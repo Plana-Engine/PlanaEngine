@@ -21,8 +21,6 @@ pub const FRICTION: Real = 0.68;
 pub const RESTITUTION: Real = 0.06;
 pub const LINEAR_DAMPING_PER_SEC: Real = 0.10;
 pub const ANGULAR_DAMPING_PER_SEC: Real = 0.50;
-pub const JOINT_FRICTION_NM: Real = 1.5;
-pub const HINGE_FRICTION_NM: Real = 0.975;
 pub const HINGE_MIN_DEG: Real = -3.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -155,19 +153,4 @@ fn frame_along(axis: Vector, secondary: Vector) -> Rotation {
     let x = axis.normalize();
     let y = (secondary - x * secondary.dot(x)).normalize();
     Rotation::from_mat3(&Matrix::from_cols(x, y, x.cross(y)))
-}
-
-/// Limbs that overlap when the body stands or lies normally, besides every parent with its child.
-const NEVER_COLLIDE: [(usize, usize); 5] = [
-    (HIPS, HEAD),
-    (LEFT_UPPER_LEG, RIGHT_UPPER_LEG),
-    (HIPS, LEFT_UPPER_ARM),
-    (HIPS, RIGHT_UPPER_ARM),
-    (LEFT_UPPER_ARM, RIGHT_UPPER_ARM),
-];
-
-pub fn limbs_collide(a: usize, b: usize) -> bool {
-    let (first, second) = (a.min(b), a.max(b));
-    let jointed = LIMBS[second].joint.is_some_and(|joint| joint.parent == first);
-    first != second && !jointed && !NEVER_COLLIDE.contains(&(first, second))
 }

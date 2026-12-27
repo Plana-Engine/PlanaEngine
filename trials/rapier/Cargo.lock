@@ -341,38 +341,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "parry3d"
-version = "0.31.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b626edc0b497dba4bdf6e1e0797895294ed9f61dac2bd28cb5d34d37ad2ca7e"
-dependencies = [
- "approx",
- "arrayvec",
- "bitflags",
- "downcast-rs",
- "either",
- "ena",
- "foldhash",
- "glamx",
- "hashbrown 0.17.2",
- "indexmap",
- "log",
- "num-derive",
- "num-traits",
- "ordered-float",
- "rayon",
- "rstar",
- "serde",
- "serde_arrays",
- "simba",
- "slab",
- "smallvec",
- "spade",
- "static_assertions",
- "thiserror",
-]
-
-[[package]]
 name = "parry3d-f64"
 version = "0.31.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -441,29 +409,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rapier3d"
-version = "0.36.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "033e2edc815d61ab97bd74ed5d1cbea5ebe575218774a7cfedbd3551f0033317"
-dependencies = [
- "approx",
- "arrayvec",
- "bitflags",
- "glamx",
- "log",
- "nalgebra",
- "num-traits",
- "parry3d",
- "profiling",
- "rayon",
- "serde",
- "simba",
- "static_assertions",
- "thiserror",
- "wide",
-]
-
-[[package]]
 name = "rapier3d-f64"
 version = "0.36.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -490,7 +435,6 @@ name = "rapier_trial"
 version = "0.1.0"
 dependencies = [
  "bincode",
- "rapier3d",
  "rapier3d-f64",
  "rayon",
 ]

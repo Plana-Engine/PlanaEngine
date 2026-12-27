@@ -1,8 +1,5 @@
 //! Trial: does Rapier carry what the engine does with Jolt? The findings are in README.md.
 
-#[cfg(feature = "f32")]
-pub use rapier3d as rapier;
-#[cfg(all(feature = "f64", not(feature = "f32")))]
 pub use rapier3d_f64 as rapier;
 
 pub mod character;

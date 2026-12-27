@@ -50,7 +50,7 @@ impl ClothFaults {
     pub fn of(recording: &Recording, positions: &[Vec<Vec3>]) -> Self {
         let drape = Drape::new(&recording.cloth);
         let hanging: Vec<usize> = (0..recording.cloth.vertices.len()).filter(|v| !drape.is_sewn(*v)).collect();
-        let held: Vec<_> = recording.ticks.iter().map(|tick| drape.held(tick, Vec3::ZERO)).collect();
+        let held: Vec<_> = recording.ticks.iter().map(|tick| drape.held(tick)).collect();
         let mut faults = Self {
             tremble_standing_mm: Vec::new(),
             tremble_moving_mm: Vec::new(),
@@ -73,7 +73,7 @@ impl ClothFaults {
                 let deepest = held[tick]
                     .capsules
                     .iter()
-                    .filter_map(|capsule| capsule.way_out(positions[tick][*vertex], 0.0))
+                    .filter_map(|capsule| capsule.way_out(positions[tick][*vertex]))
                     .fold(0.0, |deepest: f32, out| deepest.max(out.length()));
                 faults.in_leg_mm.push(1000.0 * deepest);
             }

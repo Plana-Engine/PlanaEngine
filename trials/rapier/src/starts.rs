@@ -33,8 +33,8 @@ fn ground() -> StaticBox {
 fn stairs() -> Vec<StaticBox> {
     let mut boxes = vec![ground()];
     for step in 0..8_u32 {
-        let top = 0.18 * (8 - step) as Real;
-        let (near, depth) = if step == 0 { (2.0, 1.7) } else { (0.3 - 0.3 * step as Real, 0.3) };
+        let top = 0.18 * Real::from(8 - step);
+        let (near, depth) = if step == 0 { (2.0, 1.7) } else { (0.3 - 0.3 * Real::from(step), 0.3) };
         boxes.push(StaticBox {
             half_extents: Vector::new(2.0, top * 0.5, depth * 0.5),
             center: Vector::new(0.0, top * 0.5, near - depth * 0.5),
@@ -110,8 +110,8 @@ pub fn falls(count: u32) -> Vec<Fall> {
     (0..count)
         .map(|index| {
             let mut random = Random(u64::from(index));
-            let strength = 270.0 * (index % 48) as Real / 47.0;
-            let (sin, cos) = (golden_angle * index as Real).sin_cos();
+            let strength = 270.0 * Real::from(index % 48) / 47.0;
+            let (sin, cos) = (golden_angle * Real::from(index)).sin_cos();
             let sideways = Vector::new(cos, 0.0, sin) * strength;
             let (name, boxes, feet, push) = match index % 4 {
                 0 | 1 => ("flat", vec![ground()], Vector::ZERO, sideways),

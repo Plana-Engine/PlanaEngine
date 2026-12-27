@@ -1,5 +1,5 @@
 use rapier_trial::humanoid::LIMBS;
-use rapier_trial::ragdoll::{RagdollHooks, RagdollSettings, WorldSettings, add_ragdoll, new_world};
+use rapier_trial::ragdoll::{add_ragdoll, new_world};
 use rapier_trial::rapier::prelude::*;
 use rapier_trial::starts::{TICKS_PER_SEC, falls};
 use rapier_trial::water::{Hull, float};
@@ -27,7 +27,7 @@ fn the_part_under_water_is_measured_right() {
 #[test]
 fn a_crate_floats_as_deep_as_its_density_and_comes_to_rest() {
     for density in [200.0, 500.0, 900.0] {
-        let mut world = new_world(WorldSettings::default());
+        let mut world = new_world();
         let half = Vector::new(0.5, 0.3, 0.4);
         let hull = Hull::new(Cuboid::new(half).to_trimesh());
         let body = RigidBodyBuilder::dynamic()
@@ -51,9 +51,9 @@ fn a_crate_floats_as_deep_as_its_density_and_comes_to_rest() {
 
 #[test]
 fn a_ragdoll_floats_and_a_stone_sinks() {
-    let mut world = new_world(WorldSettings { internal_iterations: 2, ..WorldSettings::default() });
+    let mut world = new_world();
     let fall = &falls(1)[0];
-    let ragdoll = add_ragdoll(&mut world, 0, fall, Vector::ZERO, RagdollSettings::recommended());
+    let ragdoll = add_ragdoll(&mut world, fall, Vector::ZERO);
     let hulls: Vec<Hull> = LIMBS
         .iter()
         .map(|limb| {
@@ -65,16 +65,15 @@ fn a_ragdoll_floats_and_a_stone_sinks() {
     let (stone, _) = world.insert(stone, ColliderBuilder::ball(0.3).density(2600.0));
     let stone_hull = Hull::new(Ball::new(0.3).to_trimesh(12, 12));
     for _ in 0..15 * TICKS_PER_SEC {
-        ragdoll.follow_swing(&mut world);
-        for (limb, hull) in ragdoll.limbs.iter().zip(&hulls) {
+        for (limb, hull) in ragdoll.iter().zip(&hulls) {
             float(&mut world.bodies[*limb], hull, 0.0, Some(850.0), world.gravity.y, SEC);
         }
         float(&mut world.bodies[stone], &stone_hull, 0.0, None, world.gravity.y, SEC);
-        world.step_with_events(&RagdollHooks, &());
+        world.step();
     }
-    let chest = &world.bodies[ragdoll.limbs[1]];
+    let chest = &world.bodies[ragdoll[1]];
     assert!(chest.translation().y.abs() < 0.5, "the chest is at {}", chest.translation());
-    let fastest = ragdoll.limbs.iter().map(|limb| world.bodies[*limb].linvel().length()).fold(0.0, Real::max);
+    let fastest = ragdoll.iter().map(|limb| world.bodies[*limb].linvel().length()).fold(0.0, Real::max);
     assert!(fastest < 0.3, "still drifts at {fastest} m/s");
     assert!(world.bodies[stone].translation().y < -10.0);
 }

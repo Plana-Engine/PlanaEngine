@@ -1,12 +1,12 @@
 use rapier_trial::humanoid::LIMB_COUNT;
-use rapier_trial::ragdoll::{RagdollHooks, RagdollSettings, WorldSettings, add_ragdoll, new_world};
+use rapier_trial::ragdoll::{add_ragdoll, new_world};
 use rapier_trial::rapier::prelude::*;
 use rapier_trial::starts::{TICKS_PER_SEC, falls};
 use rapier_trial::terrain::{hills, terrain};
 
 #[test]
 fn a_box_slides_over_flat_cells_without_hopping() {
-    let mut world = new_world(WorldSettings::default());
+    let mut world = new_world();
     world.insert_collider(terrain(129, 128.0, |_, _| 0.0).friction(0.0), None);
     let body =
         RigidBodyBuilder::dynamic().translation(Vector::new(-50.0, 0.25, 0.3)).linvel(Vector::new(20.0, 0.0, 3.0));
@@ -21,11 +21,11 @@ fn a_box_slides_over_flat_cells_without_hopping() {
 
 #[test]
 fn nothing_falls_through_hills() {
-    let mut world = new_world(WorldSettings::default());
+    let mut world = new_world();
     world.insert_collider(terrain(257, 256.0, hills), None);
     let mut bodies = Vec::new();
     for index in 0..200_u32 {
-        let (x, z) = ((index % 20) as Real * 5.0 - 50.0, (index / 20) as Real * 5.0 - 25.0);
+        let (x, z) = (Real::from(index % 20) * 5.0 - 50.0, Real::from(index / 20) * 5.0 - 25.0);
         let body = RigidBodyBuilder::dynamic()
             .translation(Vector::new(x, 8.0, z))
             .linvel(Vector::new(0.0, -40.0, 0.0))
@@ -49,7 +49,7 @@ fn nothing_falls_through_hills() {
 #[test]
 fn ragdolls_lie_on_hills() {
     let falls = falls(8);
-    let mut world = new_world(WorldSettings { internal_iterations: 2, ..WorldSettings::default() });
+    let mut world = new_world();
     world.insert_collider(terrain(257, 256.0, hills).friction(0.68), None);
     let ragdolls: Vec<_> = falls
         .iter()
@@ -57,16 +57,15 @@ fn ragdolls_lie_on_hills() {
         .map(|(id, fall)| {
             let (x, z) = (6.0 * id as Real - 20.0, 3.0);
             let lift = Vector::new(x, hills(x, z) + 0.3 - fall.limbs[0].translation.y + 0.94, z);
-            add_ragdoll(&mut world, id as u32, fall, lift, RagdollSettings::recommended())
+            add_ragdoll(&mut world, fall, lift)
         })
         .collect();
     for _ in 0..6 * TICKS_PER_SEC {
-        ragdolls.iter().for_each(|ragdoll| ragdoll.follow_swing(&mut world));
-        world.step_with_events(&RagdollHooks, &());
+        world.step();
     }
     for ragdoll in &ragdolls {
         for limb in 0..LIMB_COUNT {
-            let at = world.bodies[ragdoll.limbs[limb]].center_of_mass();
+            let at = world.bodies[ragdoll[limb]].center_of_mass();
             assert!(at.y > hills(at.x, at.z) - 0.02, "limb {limb} is in the ground at {at}");
         }
     }
@@ -79,7 +78,7 @@ fn a_hole_in_the_ground_lets_things_through() {
     for (row, column) in [(31, 31), (31, 32), (32, 31), (32, 32)] {
         shape.set_cell_status(row, column, HeightFieldCellStatus::CELL_REMOVED);
     }
-    let mut world = new_world(WorldSettings::default());
+    let mut world = new_world();
     world.insert_collider(field, None);
     let drop_at = |world: &mut PhysicsWorld, x: Real| {
         world.insert(RigidBodyBuilder::dynamic().translation(Vector::new(x, 1.0, 0.0)), ColliderBuilder::ball(0.3)).0

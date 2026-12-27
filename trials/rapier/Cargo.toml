@@ -5,14 +5,8 @@ edition = "2024"
 rust-version = "1.100"
 publish = false
 
-[features]
-default = ["f64"]
-f32 = ["dep:rapier3d"]
-f64 = ["dep:rapier3d-f64"]
-
 [dependencies]
-rapier3d = { version = "0.36.1", features = ["enhanced-determinism", "parallel", "serde-serialize"], optional = true }
-rapier3d-f64 = { version = "0.36.1", features = ["enhanced-determinism", "parallel", "serde-serialize"], optional = true }
+rapier3d-f64 = { version = "0.36.1", features = ["enhanced-determinism", "parallel", "serde-serialize"] }
 rayon = "1"
 
 [dev-dependencies]
@@ -50,9 +44,6 @@ cast_possible_truncation = "allow"
 cast_possible_wrap = "allow"
 cast_precision_loss = "allow"
 cast_sign_loss = "allow"
-# Real is f32 or f64.
-cast_lossless = "allow"
-unnecessary_cast = "allow"
 doc_markdown = "allow"
 float_cmp = "allow"
 float_cmp_const = "allow"
