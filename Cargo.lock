@@ -2375,7 +2375,6 @@ dependencies = [
  "plana_platform",
  "plana_rhi",
  "png",
- "rayon",
  "tempfile",
 ]
 
@@ -2408,7 +2407,6 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "pollster",
- "rayon",
  "sha2 0.11.3",
  "tempfile",
  "wgpu",
@@ -2445,6 +2443,7 @@ dependencies = [
  "plana_water",
  "plana_weather",
  "plana_world",
+ "png",
  "rayon",
  "tempfile",
 ]

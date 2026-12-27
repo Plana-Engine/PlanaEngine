@@ -16,6 +16,7 @@ mod probe_gi;
 mod rays;
 mod reflection_probes;
 mod reflections;
+mod shader_files;
 mod sky;
 mod sky_texture;
 mod surface_code;
