@@ -73,6 +73,30 @@ def girl(mesh: int, **more: Any) -> dict:
     return {"mesh": path, "position": [0, 0, 0], "character": 1, "face": face, **more}
 
 
+def room(center_x: float, **more: Any) -> dict:
+    """Of what lies in the two rooms of `rooms`."""
+    return {"position": [center_x, 1.5, 0], "half_extents": [3.0, 1.5, 3.0], **more}
+
+
+def rooms(**more: Any) -> Scene:
+    """Two closed rooms beside each other, with a lamp in the first one that shines on its floor."""
+    walls = [
+        ([3.1, -0.1, 0], [12.6, 0.2, 6.4], [0.8, 0.8, 0.8, 1]),
+        ([3.1, 3.1, 0], [12.6, 0.2, 6.4], [0.8, 0.8, 0.8, 1]),
+        ([-3.1, 1.5, 0], [0.2, 3.4, 6.4], [0.8, 0.2, 0.15, 1]),
+        ([3.1, 1.5, 0], [0.2, 3.4, 6.4], [0.2, 0.7, 0.2, 1]),
+        ([9.3, 1.5, 0], [0.2, 3.4, 6.4], [0.8, 0.8, 0.8, 1]),
+        ([3.1, 1.5, 3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
+        ([3.1, 1.5, -3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
+    ]
+    objects = [{"mesh": BOX, "position": place, "scale": size, "tint": tint} for place, size, tint in walls]
+    objects.append({"mesh": SPHERE, "position": [1.2, 0.6, -1.6], "scale": [1.2, 1.2, 1.2]})
+    objects.append({"mesh": BOX, "position": [-1.3, 0.5, -1.2], "rotation": [0, 1, 0, 0.5]})
+    lamp = {"type": "spot", "position": [0, 2.8, -0.5], "direction": [0, -1, 0], "intensity": 40, "range": 10}
+    dark = {"sun_intensity": 0, "sky_intensity": 0, "lights": [lamp]}
+    return scene([0, 1.6, 2.7], [0, -0.05, -1], objects, **{**dark, **more})
+
+
 def scenes() -> dict[str, Scene]:
     whole, turned = [0, 1.1, 3.0], {"rotation": [0, 1, 0, 0.5]}
     many = [mannequin(position=[(index % 5 - 2) * 1.6, 0, -4.0 * index]) for index in range(15)]
@@ -104,6 +128,7 @@ def scenes() -> dict[str, Scene]:
                 {"mesh": BOX, "position": [1.4, 0.1, 0.0], "scale": [0.4, 0.5, 0.4], "tint": [0.8, 0.2, 0.1, 1]},
             ],
         ),
+        "probe_gi": rooms(gi_volumes=[room(0), room(6.2)], effects=["gi"], frames=40),
         "morphed": scene(
             [0, 1.4, 0.8],
             [0, -0.02, -1],

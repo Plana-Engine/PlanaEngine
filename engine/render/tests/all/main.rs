@@ -5,6 +5,7 @@ mod lighting;
 mod local_shadows;
 mod pictures;
 mod post_process;
+mod probe_gi;
 mod rays;
 mod sky;
 mod ui;

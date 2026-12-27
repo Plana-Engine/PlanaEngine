@@ -20,6 +20,7 @@ use crate::passes::culling::{CullView, Culling};
 use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
 use crate::passes::local_shadows::LocalShadows;
+use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
@@ -36,6 +37,7 @@ use crate::passes::ui_overlay::UiOverlay;
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::scene::RenderScene;
 use crate::settings::AntiAliasingMode;
+use crate::settled_light::SettledLight;
 use crate::shadow_cascades::ShadowCascades;
 use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 
@@ -44,6 +46,7 @@ struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
     sun_visibility: SunVisibilityTargets,
+    gi_lookup: TargetTexture,
     occlusion: ScreenOcclusionTargets,
     reflections: ScreenReflectionTargets,
     post_process: PostProcessTargets,
@@ -55,6 +58,7 @@ impl Targets {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
             sun_visibility: SunVisibilityTargets::new(gpu, size),
+            gi_lookup: ProbeGi::lookup_target(gpu, size),
             occlusion: ScreenOcclusionTargets::new(gpu, size),
             reflections: ScreenReflectionTargets::new(size),
             post_process: PostProcessTargets::new(gpu, size),
@@ -88,6 +92,7 @@ struct LastFrame {
 struct RayPasses {
     scene: SceneRays,
     sun_visibility: SunVisibility,
+    probe_gi: ProbeGi,
 }
 
 impl RayPasses {
@@ -95,6 +100,7 @@ impl RayPasses {
         Ok(Self {
             scene: SceneRays::new(gpu)?,
             sun_visibility: SunVisibility::new(gpu)?,
+            probe_gi: ProbeGi::new(gpu)?,
         })
     }
 }
@@ -103,6 +109,16 @@ impl RayPasses {
 fn traces_shadows(scene: &RenderScene) -> bool {
     let post = &scene.post_process;
     post.ray_traced_shadows && post.anti_aliasing == AntiAliasingMode::Taa
+}
+
+/// What becomes of a frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FramePurpose {
+    Shown,
+    /// Brings a later picture closer to its finished look.
+    Settling,
+    /// Does so only for what light probes know, without drawing a picture.
+    Light,
 }
 
 pub struct Renderer {
@@ -128,6 +144,7 @@ pub struct Renderer {
     /// The window of the tools, once they draw one.
     window: Option<TargetTexture>,
     last_frame: Option<LastFrame>,
+    settled_light: SettledLight,
 }
 
 impl Renderer {
@@ -159,8 +176,14 @@ impl Renderer {
             targets: Targets::new(&gpu, (1, 1)),
             window: None,
             last_frame: None,
+            settled_light: SettledLight::default(),
             gpu,
         })
+    }
+
+    /// Without it the scene has no traced shadows and no light from GI volumes.
+    pub fn traces_rays(&self) -> bool {
+        self.rays.is_some()
     }
 
     /// The next frame takes nothing from the ones before it.
@@ -174,7 +197,56 @@ impl Renderer {
         &mut self,
         scene: &RenderScene,
         manager: &AssetManager,
+        size: (u32, u32),
+    ) -> Result<()> {
+        self.draw_frame(scene, manager, size, FramePurpose::Shown)
+    }
+
+    /// Frames until a picture shows nothing of what the scene looked like before.
+    pub fn count_settle_frames(&self, scene: &RenderScene) -> u32 {
+        self.light_settle_frames(scene).max(taa::JITTER_FRAMES)
+    }
+
+    fn light_settle_frames(&self, scene: &RenderScene) -> u32 {
+        let probe_gi = self.rays.as_ref().map(|rays| &rays.probe_gi);
+        probe_gi.map_or(0, |probe_gi| probe_gi.settle_frames(scene))
+    }
+
+    /// Draws until the next `draw` of the same scene gives a finished still picture. Returns the number of frames.
+    pub fn settle(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
+        size: (u32, u32),
+    ) -> Result<u32> {
+        /// More make no picture smoother.
+        const SMOOTH_PICTURE_FRAMES: u32 = 32;
+        // The first frame draws everything, as it also moves the particles and the water.
+        self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+        let mut picture_frames = 1;
+        let mut frames = 1;
+        while frames.max(self.settled_light.frames) + 1 < self.light_settle_frames(scene) {
+            self.draw_frame(scene, manager, size, FramePurpose::Light)?;
+            picture_frames = 0;
+            frames += 1;
+        }
+        if picture_frames == 0 {
+            self.forget_last_frame();
+        }
+        let needed = self.count_settle_frames(scene).min(SMOOTH_PICTURE_FRAMES);
+        for _ in picture_frames + 1..needed {
+            self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+            frames += 1;
+        }
+        Ok(frames)
+    }
+
+    fn draw_frame(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
         (width, height): (u32, u32),
+        purpose: FramePurpose,
     ) -> Result<()> {
         let size = (width.max(1), height.max(1));
         if self.targets.size != size {
@@ -261,6 +333,24 @@ impl Renderer {
         let traces_sun = traces_sun && !instances.data.is_empty();
         let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
         globals.has_sun_visibility = u32::from(traces_sun);
+        let mut needed_light_frames = 0;
+        if let Some(rays) = self.rays.as_mut().filter(|_| ProbeGi::is_wanted(scene)) {
+            globals.gi_volume_count = rays.probe_gi.place(gpu, &mut encoder, scene, &camera);
+            needed_light_frames = rays.probe_gi.settle_frames(scene);
+            let materials_revision = self.assets.materials.revision;
+            self.settled_light
+                .check(scene, &instances, materials_revision);
+        }
+        let has_gi = globals.gi_volume_count > 0;
+        let (mut ray_scene, ray_passes) = self
+            .rays
+            .as_mut()
+            .filter(|_| traces_sun || has_gi)
+            .map(|rays| (&mut rays.scene, (&rays.sun_visibility, &rays.probe_gi)))
+            .unzip();
+        let probe_gi = ray_passes.map(|(_, probe_gi)| probe_gi).filter(|_| has_gi);
+        let looks_up_gi = has_gi && !instances.data.is_empty();
+        globals.has_gi_lookup = u32::from(looks_up_gi);
         self.light_buffers
             .write(gpu, &camera, &lights, &decals, &mut globals);
         let has_occlusion = ScreenOcclusion::is_wanted(scene);
@@ -293,6 +383,7 @@ impl Renderer {
         ];
 
         of_scene.extend(self.light_buffers.bindings());
+        of_scene.extend(probe_gi.map(ProbeGi::volumes));
         let scene_group = layouts.shared_group(1)?.bind(gpu, "scene", &of_scene)?;
         let cubes = self.sky_light.cubes();
         let depth = &self.targets.surfaces.depth.read_view;
@@ -312,6 +403,7 @@ impl Renderer {
         if let Some(atlas) = self.local_shadows.atlas() {
             lighting.push(("LocalShadowAtlas", atlas.into()));
         }
+        lighting.extend(probe_gi.iter().flat_map(|gi| gi.light()));
         let layout = layouts.shared_group(2)?;
         let shared = |lighting: &[(&str, BindResource<'_>)]| -> Result<SharedGroups> {
             let lighting = layout.bind(gpu, "lighting", lighting)?;
@@ -351,11 +443,9 @@ impl Renderer {
             instances: &instances,
         };
         let targets = &self.targets.surfaces;
-        self.surfaces
-            .record_depth(&mut encoder, &before_view, &draws, targets);
         let mut commands = Vec::new();
-        if let Some(rays) = self.rays.as_mut().filter(|_| traces_sun) {
-            let built = rays.scene.record(
+        if let (Some(ray_scene), Some((sun, probe_gi))) = (&mut ray_scene, ray_passes) {
+            let built = ray_scene.record(
                 gpu,
                 &mut encoder,
                 &self.assets.geometry,
@@ -366,24 +456,25 @@ impl Renderer {
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             commands.extend([std::mem::replace(&mut encoder, next).finish(), built]);
-            let sun = &rays.sun_visibility;
-            before_view.rays = Some(rays.scene.group(
-                gpu,
-                sun.trace_pipeline(),
-                &self.assets.geometry,
-            )?);
-            sun.record(
-                gpu,
-                &mut encoder,
-                &before_view,
-                &view,
-                depth,
-                &self.targets.sun_visibility,
-            )?;
-            lighting.push((
-                "SunVisibility",
-                self.targets.sun_visibility.finished().into(),
-            ));
+            before_view.rays =
+                Some(ray_scene.group(gpu, sun.trace_pipeline(), &self.assets.geometry)?);
+            if has_gi && !self.settled_light.is_settled(needed_light_frames) {
+                probe_gi.record(gpu, &mut encoder, &before_view)?;
+            }
+        }
+        if purpose == FramePurpose::Light {
+            commands.push(encoder.finish());
+            self.gpu.queue.submit(commands);
+            self.settled_light
+                .count_frame(scene, &instances, self.assets.materials.revision);
+            return Ok(());
+        }
+        self.surfaces
+            .record_depth(&mut encoder, &before_view, &draws, targets);
+        if let Some((sun, _)) = ray_passes.filter(|_| traces_sun) {
+            let own = &self.targets.sun_visibility;
+            sun.record(gpu, &mut encoder, &before_view, &view, depth, own)?;
+            lighting.push(("SunVisibility", own.finished().into()));
         }
         if has_occlusion {
             let own = &self.targets.occlusion;
@@ -391,12 +482,28 @@ impl Renderer {
                 .record(gpu, &mut encoder, scene, &view, depth, own)?;
             lighting.push(("ScreenOcclusion", (&own.finished.read_view).into()));
         }
-        if let Some(last_picture) = reflected_picture {
+        let normal_roughness = &targets.normal_roughness.read_view;
+        if reflected_picture.is_some() || looks_up_gi {
             self.surfaces
                 .record_normal_roughness(&mut encoder, &before_view, &draws, targets);
+        }
+        if let Some(gi) = probe_gi.filter(|_| looks_up_gi) {
+            let target = &self.targets.gi_lookup;
+            gi.look_up(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &view,
+                depth,
+                normal_roughness,
+                target,
+            )?;
+            lighting.push(("GiLookup", (&target.read_view).into()));
+        }
+        if let Some(last_picture) = reflected_picture {
             let inputs = ReflectionInputs {
                 depth,
-                normal_roughness: &targets.normal_roughness.read_view,
+                normal_roughness,
                 last_picture,
             };
             self.reflections.record(
@@ -465,6 +572,10 @@ impl Renderer {
         )?;
         commands.push(encoder.finish());
         self.gpu.queue.submit(commands);
+        if purpose == FramePurpose::Settling && has_gi {
+            self.settled_light
+                .count_frame(scene, &instances, self.assets.materials.revision);
+        }
         self.last_frame = Some(LastFrame {
             view: now,
             temporal_frame,

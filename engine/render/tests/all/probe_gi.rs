@@ -1,0 +1,714 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use plana_asset::asset_manager::AssetManager;
+use plana_asset::format::{
+    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, PixelFormat, StaticVertex, SubmeshRecord,
+    TextureHeader, TextureSlot, vertex_flag,
+};
+use plana_asset::lease::Lease;
+use plana_asset::material::Material;
+use plana_asset::mesh::Mesh;
+use plana_asset::texture::{Mip, Texture};
+use plana_core::math::{Vec3, Vec4, WorldPosition};
+use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
+use plana_render::gi_volumes::{
+    GiVolumeLayout, MIN_CELL_SIZE_M, ProbeUpdate, count_settle_frames, round_rays_per_probe,
+    select_gi_volumes,
+};
+use plana_render::gpu_types::{GI_MAX_PROBES_PER_AXIS, GI_MAX_RAYS_PER_PROBE, GI_MAX_VOLUMES};
+use plana_render::scene::{
+    BuiltinMesh, GiVolume, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
+    SceneObject, SpotLight,
+};
+use plana_render::settings::{AntiAliasingMode, SkyAtmosphereSettings};
+use plana_render::{Picture, Renderer};
+
+use crate::is_near;
+use crate::pictures::{assert_no_complaints, no_assets, open_renderer};
+
+const SIZE: (u32, u32) = (160, 120);
+const FRAMES_TO_SETTLE: u32 = 90;
+
+fn volume(entity_id: u64, half_extents_m: Vec3, probe_spacing_m: f32) -> GiVolume {
+    GiVolume {
+        entity_id,
+        position: WorldPosition::default(),
+        half_extents_m,
+        probe_spacing_m,
+    }
+}
+
+#[test]
+fn a_probe_stands_in_the_middle_of_each_cell_of_about_the_spacing() {
+    let near = |value, expected| is_near(value, expected, 1e-4);
+    let room = GiVolumeLayout::new(Vec3::new(5.0, 1.5, 3.0), 1.0);
+    assert_eq!(room.probe_counts, [10, 3, 6]);
+    assert_eq!(room.probe_count(), 180);
+    assert!(near(room.probe_spacing_m.x, 1.0) && near(room.probe_spacing_m.y, 1.0));
+    assert!(near(room.first_probe_offset_m.x, -4.5) && near(room.first_probe_offset_m.y, -1.0));
+
+    let uneven = GiVolumeLayout::new(Vec3::splat(1.4), 1.0);
+    assert_eq!(uneven.probe_counts[0], 3);
+    assert!(near(uneven.probe_spacing_m.x, 2.8 / 3.0));
+    assert!(near(uneven.first_probe_offset_m.x, -1.4 + 1.4 / 3.0));
+
+    let thin = GiVolumeLayout::new(Vec3::new(0.1, 0.0, 100.0), 1.0);
+    assert_eq!(thin.probe_counts, [2, 2, GI_MAX_PROBES_PER_AXIS]);
+    assert!(near(thin.probe_spacing_m.x, 0.1) && near(thin.probe_spacing_m.y, MIN_CELL_SIZE_M));
+}
+
+#[test]
+fn the_smallest_volumes_get_probes_first_until_none_are_left() {
+    let mut volumes = vec![
+        volume(1, Vec3::new(10.0, 2.0, 10.0), 1.0),
+        volume(2, Vec3::new(2.0, 1.5, 2.0), 1.0),
+        volume(3, Vec3::new(4.0, 1.5, 4.0), 1.0),
+        volume(4, Vec3::new(2.0, 1.5, 2.0), 1.0),
+    ];
+    assert_eq!(select_gi_volumes(&volumes), [1, 3, 2, 0]);
+    volumes.insert(0, volume(5, Vec3::splat(2.0), 0.1));
+    assert_eq!(select_gi_volumes(&volumes), [2, 4, 3, 1]);
+    let many = vec![volume(9, Vec3::splat(1.0), 1.0); GI_MAX_VOLUMES as usize + 3];
+    assert_eq!(select_gi_volumes(&many).len(), GI_MAX_VOLUMES as usize);
+}
+
+#[test]
+fn probes_trace_whole_groups_of_rays() {
+    let rounded = [0, 128, 143, 144, 5000].map(round_rays_per_probe);
+    assert_eq!(rounded, [32, 128, 128, 160, GI_MAX_RAYS_PER_PROBE]);
+}
+
+#[test]
+fn updates_walk_around_all_probes() {
+    let nothing = ProbeUpdate::default();
+    assert_eq!(ProbeUpdate::of_frame(0, 64, 3), nothing);
+    assert_eq!(ProbeUpdate::of_frame(100, 0, 3), nothing);
+    let update = |first_probe, probe_count| ProbeUpdate {
+        first_probe,
+        probe_count,
+    };
+    assert_eq!(ProbeUpdate::of_frame(100, 2048, 7), update(0, 100));
+    let frames = [0, 1, 2, 3].map(|frame| ProbeUpdate::of_frame(1000, 300, frame));
+    assert_eq!(frames, [0, 300, 600, 900].map(|first| update(first, 300)));
+}
+
+#[test]
+fn old_light_is_gone_after_the_counted_frames() {
+    assert_eq!(count_settle_frames(0, 64, 0.95), 0);
+    assert_eq!(count_settle_frames(100, 0, 0.95), 0);
+    assert_eq!(count_settle_frames(100, 2048, 0.0), 7);
+    assert_eq!(count_settle_frames(100, 2048, 0.95), 182);
+    assert_eq!(count_settle_frames(1000, 300, 0.95), 728);
+}
+
+fn solid_box(center: [f32; 3], size: [f32; 3]) -> SceneObject {
+    let [x, y, z] = center.map(f64::from);
+    let shape = ObjectShape::Builtin {
+        mesh: BuiltinMesh::Box,
+        checker: false,
+    };
+    let placement = Placement {
+        position: WorldPosition::new(x, y, z),
+        scale: size.into(),
+        ..Placement::default()
+    };
+    SceneObject {
+        tint_color: Vec4::new(0.8, 0.8, 0.8, 1.0),
+        wait_for_assets: true,
+        ..SceneObject::new(0, shape, placement)
+    }
+}
+
+const CEILING: usize = 1;
+const DAYLIGHT_WALL: usize = 5;
+const LIT_ROOM_X: f64 = 0.0;
+const DARK_ROOM_X: f64 = 6.2;
+
+/// Two closed rooms beside each other, a lamp in the first one that shines on its floor, and a camera that looks at the
+/// ceiling, which only bounced light reaches.
+fn two_rooms(camera_x: f64) -> RenderScene {
+    let mut scene = RenderScene::default();
+    scene.camera.world_origin = WorldPosition::new(camera_x, 1.0, 0.0);
+    scene.camera.forward = Vec3::new(0.2, 1.0, 0.3).normalize();
+    scene.camera.up = Vec3::FORWARD;
+    scene.post_process.anti_aliasing = AntiAliasingMode::None;
+    scene.post_process.auto_exposure_enabled = false;
+    scene.environment.sun_intensity = 0.0;
+    scene.environment.sky_intensity = 0.0;
+    scene.objects = vec![
+        solid_box([3.1, -0.1, 0.0], [12.6, 0.2, 6.4]),
+        solid_box([3.1, 3.1, 0.0], [12.6, 0.2, 6.4]),
+        solid_box([-3.1, 1.5, 0.0], [0.2, 3.4, 6.4]),
+        solid_box([3.1, 1.5, 0.0], [0.2, 3.4, 6.4]),
+        solid_box([9.3, 1.5, 0.0], [0.2, 3.4, 6.4]),
+        solid_box([3.1, 1.5, 3.1], [12.6, 3.4, 0.2]),
+        solid_box([3.1, 1.5, -3.1], [12.6, 3.4, 0.2]),
+    ];
+    let lamp = LocalLightShape::Spot(SpotLight {
+        inner_cone_radians: 0.4,
+        outer_cone_radians: 0.6,
+        ..SpotLight::default()
+    });
+    scene.local_lights = vec![LocalLight {
+        direction: -Vec3::UP,
+        intensity: 40.0,
+        range_m: 10.0,
+        volumetric_scale: 0.0,
+        ..LocalLight::new(lamp, WorldPosition::new(0.0, 2.8, 0.0))
+    }];
+    scene.gi_volumes = [(1, LIT_ROOM_X), (2, DARK_ROOM_X)]
+        .map(|(entity_id, x)| GiVolume {
+            position: WorldPosition::new(x, 1.5, 0.0),
+            ..volume(entity_id, Vec3::new(3.0, 1.5, 3.0), 1.0)
+        })
+        .into();
+    scene
+}
+
+fn cover(scene: &mut RenderScene, material: &str) {
+    for object in &mut scene.objects {
+        object.material = Some(StringId::new(material));
+    }
+}
+
+fn mean_luma(picture: &Picture) -> f64 {
+    let luma = |pixel: &[u8]| {
+        0.2126 * f64::from(pixel[0]) + 0.7152 * f64::from(pixel[1]) + 0.0722 * f64::from(pixel[2])
+    };
+    let pixels = picture.rgba8.chunks(4);
+    let count = pixels.len() as f64;
+    pixels.map(luma).sum::<f64>() / (255.0 * count)
+}
+
+fn mean_difference(a: &Picture, b: &Picture) -> f64 {
+    let bytes = a.rgba8.iter().zip(&b.rgba8);
+    let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
+    sum / (255.0 * a.rgba8.len() as f64)
+}
+
+struct Rooms {
+    renderer: Renderer,
+    assets: AssetManager,
+    materials: Vec<Lease<Material>>,
+    meshes: Vec<Lease<Mesh>>,
+    next_volume: u64,
+}
+
+impl Rooms {
+    fn open() -> Option<Self> {
+        let renderer = open_renderer()?;
+        if !renderer.traces_rays() {
+            println!("SKIP: the graphics device traces no rays");
+            return None;
+        }
+        Some(Self {
+            renderer,
+            assets: no_assets(),
+            materials: Vec::new(),
+            meshes: Vec::new(),
+            next_volume: 10,
+        })
+    }
+
+    fn add_material(&mut self, path: &str, record: MaterialRecord) {
+        let material = Material {
+            record,
+            ..Material::default()
+        };
+        self.materials.push(self.assets.add_made(path, material));
+    }
+
+    fn draw(&mut self, scene: &RenderScene, frames: u32) -> Picture {
+        for _ in 0..frames {
+            self.renderer.draw(scene, &self.assets, SIZE).unwrap();
+        }
+        self.renderer.read_picture().unwrap()
+    }
+
+    /// With dark probes at the start, so that nothing is left of the scene before.
+    fn ceiling_luma(&mut self, mut scene: RenderScene) -> f64 {
+        for volume in &mut scene.gi_volumes {
+            volume.entity_id = self.next_volume;
+            self.next_volume += 1;
+        }
+        mean_luma(&self.draw(&scene, FRAMES_TO_SETTLE))
+    }
+}
+
+#[test]
+fn bounced_light_fills_a_room_and_none_goes_through_its_wall() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut without_gi = two_rooms(LIT_ROOM_X);
+    without_gi.post_process.gi.enabled = false;
+    let off = rooms.ceiling_luma(without_gi);
+    let lit = rooms.ceiling_luma(two_rooms(LIT_ROOM_X));
+    let dark = rooms.ceiling_luma(two_rooms(DARK_ROOM_X));
+    println!("lit room without probes {off}, with {lit}, dark room {dark}");
+    assert!(off < 0.01 && lit > off + 0.05 && dark < 0.01);
+    assert_no_complaints();
+}
+
+#[test]
+fn a_settled_picture_keeps_nothing_of_a_lamp_that_was_dimmed() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut scene = two_rooms(LIT_ROOM_X);
+    let first = rooms.draw(&scene, 1);
+    let frames = rooms.renderer.count_settle_frames(&scene);
+    let before = rooms.draw(&scene, frames);
+    assert!(mean_difference(&first, &before) > 0.004);
+    // Less than what makes a probe follow faster.
+    scene.local_lights[0].intensity *= 0.6;
+    let settled = rooms.draw(&scene, frames);
+    let later = rooms.draw(&scene, frames);
+    let left = mean_difference(&settled, &later);
+    let change = mean_difference(&before, &later);
+    assert!(left < change * 0.15, "{left} is left of {change}");
+    assert_no_complaints();
+}
+
+#[test]
+fn a_still_picture_waits_for_the_light_only_when_it_changed() {
+    const WALL: &str = "engine://test/wall";
+    struct Still {
+        rooms: Rooms,
+        cut: u64,
+    }
+    impl Still {
+        /// The picture, and how many frames it took.
+        fn draw(&mut self, scene: &RenderScene) -> (Picture, u32) {
+            self.cut += 1;
+            let mut scene = scene.clone();
+            scene.camera_cut_key = self.cut;
+            let Rooms {
+                renderer, assets, ..
+            } = &mut self.rooms;
+            let frames = renderer.settle(&scene, assets, SIZE).unwrap();
+            (self.rooms.draw(&scene, 1), frames + 1)
+        }
+
+        /// Every pass in every frame, from the light that another scene left.
+        fn draw_all_frames(&mut self, before: &RenderScene, scene: &RenderScene) -> Picture {
+            self.draw(before);
+            let frames = self.rooms.renderer.count_settle_frames(scene);
+            self.rooms.draw(scene, frames)
+        }
+    }
+
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    rooms.add_material(WALL, MaterialRecord::default());
+    let mut scene = two_rooms(LIT_ROOM_X);
+    scene.post_process.gi.history_weight = 0.9;
+    cover(&mut scene, WALL);
+    for object in &mut scene.objects {
+        object.tint_color = Vec4::new(0.5, 0.5, 0.5, 1.0);
+    }
+    let mut still = Still { rooms, cut: 0 };
+    let (first, first_frames) = still.draw(&scene);
+    let frames_for_light = still.rooms.renderer.count_settle_frames(&scene);
+    assert!(first_frames >= frames_for_light);
+    let (again, frames) = still.draw(&scene);
+    assert!(frames < frames_for_light / 2);
+    assert!(mean_difference(&first, &again) < 0.0005);
+
+    let mut dimmed = scene.clone();
+    dimmed.local_lights[0].intensity *= 0.6;
+    let mut other_view = scene.clone();
+    other_view.camera.world_origin.z += 0.7;
+    other_view.camera.forward = Vec3::new(0.5, 1.0, -0.3).normalize();
+    let (picture, frames) = still.draw(&other_view);
+    assert!(frames < frames_for_light / 2);
+    let expected = still.draw_all_frames(&dimmed, &other_view);
+    assert!(mean_difference(&picture, &expected) < 0.002);
+
+    let mut lightning = scene.clone();
+    lightning.weather.lightning_illuminance = 0.5;
+    let mut cloudy = scene.clone();
+    cloudy.environment.sky_atmosphere = Some(SkyAtmosphereSettings::default());
+    cloudy.environment.cloud_cover = 0.5;
+    let mut with_box = scene.clone();
+    with_box
+        .objects
+        .push(solid_box([-2.0, 1.0, 2.0], [0.6, 2.0, 0.6]));
+    let mut with_moved_box = with_box.clone();
+    with_moved_box.objects[7].placement.position.x = 2.0;
+    let mut glowing = scene.clone();
+    let glow = Material {
+        record: MaterialRecord {
+            emissive_nits: [0.4, 0.1, 0.0],
+            ..MaterialRecord::default()
+        },
+        ..Material::default()
+    };
+    glowing.material_overrides = Arc::new(BTreeMap::from([(WALL.to_owned(), glow)]));
+    for (change, changed) in [
+        ("a dimmed lamp", &dimmed),
+        ("a flash of lightning", &lightning),
+        ("clouds that come up", &cloudy),
+        ("a new object", &with_box),
+        ("a moved object", &with_moved_box),
+        ("a glowing material", &glowing),
+    ] {
+        still.draw(&scene);
+        let (picture, frames) = still.draw(changed);
+        assert!(frames >= frames_for_light, "{change}: {frames} frames");
+        let expected = still.draw_all_frames(&scene, changed);
+        let difference = mean_difference(&picture, &expected);
+        assert!(difference < 0.002, "{change}: {difference}");
+    }
+    still.draw(&cloudy);
+    cloudy.weather.cloud_travel_m = Vec3::new(30.0, 0.0, -20.0);
+    assert!(still.draw(&cloudy).1 < frames_for_light / 2);
+
+    // A frame between two pictures, as in the running game.
+    still.draw(&scene);
+    still.rooms.draw(&dimmed, 1);
+    assert!(still.draw(&scene).1 >= frames_for_light);
+    assert_no_complaints();
+}
+
+#[test]
+fn light_bounces_off_metal_and_off_what_other_surfaces_reflect() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    // Blue is the metallic part.
+    let not_metal = Texture {
+        header: TextureHeader {
+            width: 1,
+            height: 1,
+            array_layers: 1,
+            mip_levels: 1,
+            pixel_format: PixelFormat::Rgba8Unorm,
+            is_cubemap: 0,
+            is_normal_map: 0,
+            is_srgb: 0,
+            reserved: [0; 3],
+        },
+        mips: vec![Mip {
+            level: 0,
+            layer: 0,
+            width: 1,
+            height: 1,
+            pixels: vec![255, 255, 0, 255],
+        }],
+        logical_path: String::new(),
+        content_hash: Uuid::default(),
+    };
+    let _texture = rooms.assets.add_made("engine://test/not_metal", not_metal);
+    let metallic = |metallic| MaterialRecord {
+        metallic,
+        ..MaterialRecord::default()
+    };
+    let black = |specular_factor| MaterialRecord {
+        base_color: [0.0, 0.0, 0.0, 1.0],
+        specular_factor,
+        ..metallic(0.0)
+    };
+    rooms.add_material("engine://test/plain", metallic(0.0));
+    rooms.add_material("engine://test/metal", metallic(1.0));
+    rooms.add_material("engine://test/black", black(1.0));
+    rooms.add_material("engine://test/absorbing", black(0.0));
+    let mut textured = Material {
+        record: metallic(1.0),
+        ..Material::default()
+    };
+    textured.textures[TextureSlot::Orm] = Some("engine://test/not_metal".to_owned());
+    let textured = rooms.assets.add_made("engine://test/textured", textured);
+    rooms.materials.push(textured);
+
+    // The ceiling stays plain, so only the light that the rest throws at it can differ.
+    let [plain, textured, metal, black, absorbing] =
+        ["plain", "textured", "metal", "black", "absorbing"].map(|name| {
+            let mut scene = two_rooms(LIT_ROOM_X);
+            cover(&mut scene, &format!("engine://test/{name}"));
+            scene.objects[CEILING].material = Some(StringId::new("engine://test/plain"));
+            rooms.ceiling_luma(scene)
+        });
+    println!(
+        "plain {plain}, textured {textured}, metal {metal}, black {black}, absorbing {absorbing}"
+    );
+    assert!(plain > metal + 0.05 && metal > black + 0.05 && black > absorbing + 0.01);
+    assert!((textured - plain).abs() < 0.01);
+    assert_no_complaints();
+}
+
+#[test]
+fn a_dark_closed_room_does_not_reflect_the_sky_outside() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    for roughness in [0.6, 0.1] {
+        let path = format!("engine://test/metal_{roughness}");
+        let metal = MaterialRecord {
+            metallic: 1.0,
+            roughness,
+            ..MaterialRecord::default()
+        };
+        rooms.add_material(&path, metal);
+        let [without_probes, with_probes] = [false, true].map(|enabled| {
+            let mut scene = two_rooms(DARK_ROOM_X);
+            scene.environment.sky_intensity = 1.0;
+            scene.post_process.gi.enabled = enabled;
+            cover(&mut scene, &path);
+            rooms.ceiling_luma(scene)
+        });
+        println!("roughness {roughness}: without probes {without_probes}, with {with_probes}");
+        assert!(without_probes > 0.1 && with_probes < 0.01);
+    }
+    assert_no_complaints();
+}
+
+#[test]
+fn a_dark_closed_room_under_a_bright_sky_is_dark_from_the_first_frame() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut scene = two_rooms(DARK_ROOM_X);
+    scene.local_lights.clear();
+    scene.environment.sky_intensity = 50.0;
+    for frames in [1, 9] {
+        assert!(mean_luma(&rooms.draw(&scene, frames)) < 0.01);
+    }
+    assert_no_complaints();
+}
+
+#[test]
+fn light_passes_through_the_cut_out_parts_of_a_surface() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let cut_away = MaterialRecord {
+        alpha_mode: AlphaMode::Mask,
+        base_color: [1.0, 1.0, 1.0, 0.0],
+        ..MaterialRecord::default()
+    };
+    rooms.add_material("engine://test/cut_away", cut_away);
+    // A sheet above the lamp and the camera.
+    let [without_sheet, with_sheet] = [false, true].map(|has_sheet| {
+        let mut scene = two_rooms(LIT_ROOM_X);
+        scene.local_lights[0].position.y = 1.8;
+        if has_sheet {
+            let mut sheet = solid_box([0.0, 2.0, 0.0], [6.0, 0.02, 6.0]);
+            sheet.material = Some(StringId::new("engine://test/cut_away"));
+            scene.objects.push(sheet);
+        }
+        rooms.ceiling_luma(scene)
+    });
+    assert!(without_sheet > 0.05);
+    assert!((with_sheet - without_sheet).abs() < 0.01);
+    assert_no_complaints();
+}
+
+#[test]
+fn the_light_is_the_same_with_fewer_or_more_rays_for_each_probe() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let [normal, fewest, most] = [128, 32, GI_MAX_RAYS_PER_PROBE].map(|rays| {
+        let mut scene = two_rooms(LIT_ROOM_X);
+        scene.post_process.advanced.gi_rays_per_probe = rays;
+        rooms.ceiling_luma(scene)
+    });
+    println!("128 rays {normal}, 32 rays {fewest}, most rays {most}");
+    assert!(normal > 0.05);
+    assert!((fewest - normal).abs() < normal * 0.15 && (most - normal).abs() < normal * 0.15);
+    assert_no_complaints();
+}
+
+#[test]
+fn a_rare_ray_to_a_tiny_bright_mesh_makes_no_flash() {
+    const SMALL_M: f32 = 0.08;
+    const LARGE_M: f32 = 0.8;
+    const PICTURES: u32 = 60;
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    // Both give the same light, but far fewer rays hit the small one.
+    let [small, large] = [(SMALL_M, "small"), (LARGE_M, "large")].map(|(size_m, name)| {
+        let path = format!("engine://test/{name}_glow");
+        let glow = MaterialRecord {
+            emissive_nits: [(LARGE_M / size_m).powi(2); 3],
+            ..MaterialRecord::default()
+        };
+        rooms.add_material(&path, glow);
+        let mut scene = two_rooms(LIT_ROOM_X);
+        scene.local_lights.clear();
+        let mut lamp = solid_box([0.4, 0.5, 0.3], [size_m; 3]);
+        lamp.material = Some(StringId::new(&path));
+        scene.objects.push(lamp);
+        scene.gi_volumes[0].entity_id = rooms.next_volume;
+        rooms.next_volume += 1;
+        rooms.draw(&scene, FRAMES_TO_SETTLE);
+        let lumas: Vec<_> = (0..PICTURES)
+            .map(|_| mean_luma(&rooms.draw(&scene, 5)))
+            .collect();
+        let mean = lumas.iter().sum::<f64>() / f64::from(PICTURES);
+        (mean, lumas.into_iter().fold(0.0, f64::max))
+    });
+    println!("small lamp {small:?}, large lamp {large:?}");
+    assert!(large.0 > 0.05);
+    assert!(small.1 < small.0 * 1.3);
+    assert!((small.0 - large.0).abs() < large.0 * 0.15);
+    assert_no_complaints();
+}
+
+#[test]
+fn probes_follow_light_that_changes_for_good() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    // Frames until the ceiling has made nine tenths of the change to its new brightness.
+    let mut frames_to_follow = |before: &RenderScene, after: &RenderScene| {
+        let target = rooms.ceiling_luma(after.clone());
+        let start = mean_luma(&rooms.draw(before, FRAMES_TO_SETTLE));
+        assert!((target - start).abs() > 0.05, "{start} to {target}");
+        let mut frames = 0;
+        let mut luma = start;
+        while (luma - target).abs() > 0.1 * (target - start).abs() && frames < 150 {
+            luma = mean_luma(&rooms.draw(after, 2));
+            frames += 2;
+        }
+        frames
+    };
+    let lit = two_rooms(LIT_ROOM_X);
+    let mut dark = lit.clone();
+    dark.local_lights.clear();
+    let mut closed = dark.clone();
+    closed.direction_to_sun = Vec3::new(0.0, 1.0, 1.0).normalize();
+    closed.environment.sun_intensity = 10.0;
+    let mut open = closed.clone();
+    open.objects.remove(DAYLIGHT_WALL);
+    let light_off = frames_to_follow(&lit, &dark);
+    let light_on = frames_to_follow(&dark, &lit);
+    let door_open = frames_to_follow(&closed, &open);
+    println!("light off {light_off}, light on {light_on}, door open {door_open}");
+    // Light goes on bouncing in a closed room, so the ceiling darkens much slower than a probe follows.
+    assert!(light_off < 120 && light_on < 50 && door_open < 38);
+
+    // A lamp that crosses the room in a second: the ceiling may lag, but not by a visible step.
+    let mut moving = lit;
+    moving.local_lights[0].position.x = -2.0;
+    rooms.draw(&moving, FRAMES_TO_SETTLE);
+    let mut arrived = 0.0;
+    for frame in 1..=60 {
+        moving.local_lights[0].position.x = -2.0 + 2.0 * f64::from(frame) / 60.0;
+        arrived = mean_luma(&rooms.draw(&moving, 1));
+    }
+    let settled = mean_luma(&rooms.draw(&moving, FRAMES_TO_SETTLE));
+    assert!((arrived - settled).abs() < settled * 0.1);
+    assert_no_complaints();
+}
+
+#[test]
+fn the_light_follows_the_exposure_of_the_camera_at_once() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut ceiling_at = |ev100: f32, frames| {
+        // The light in a scene is already multiplied by the camera's exposure.
+        let mut scene = two_rooms(LIT_ROOM_X);
+        scene.post_process.camera_exposure_ev100 = ev100;
+        scene.local_lights[0].intensity *= (-ev100).exp2();
+        mean_luma(&rooms.draw(&scene, frames))
+    };
+    let dark = ceiling_at(4.0, 180);
+    let first_bright = ceiling_at(0.0, 1);
+    let settled = ceiling_at(0.0, FRAMES_TO_SETTLE);
+    println!("before {dark}, first bright frame {first_bright}, settled {settled}");
+    assert!(settled > dark + 0.05);
+    assert!((first_bright - settled).abs() < settled * 0.05);
+    assert_no_complaints();
+}
+
+/// 6 x 6 m with an upper and a lower side and one color on all its vertices.
+fn colored_sheet(color0_rgba8: u32) -> Mesh {
+    let mut mesh = Mesh::default();
+    for side in [1.0, -1.0] {
+        let first = mesh.vertices.len() as u32;
+        for (x, z) in [(-3.0, -3.0), (-3.0, 3.0), (3.0, 3.0), (3.0, -3.0)] {
+            mesh.vertices.push(StaticVertex {
+                position: [x * side, side * 0.005, z],
+                normal: [0.0, side, 0.0],
+                ..StaticVertex::default()
+            });
+            mesh.extra_vertices.push(ExtraVertex {
+                color0_rgba8,
+                ..ExtraVertex::default()
+            });
+        }
+        let corners = [0, 1, 2, 0, 2, 3].map(|corner| first + corner);
+        mesh.indices.extend(corners);
+    }
+    let bounding_sphere = [0.0, 0.0, 0.0, 4.5];
+    let mut submesh = SubmeshRecord {
+        vertex_count: mesh.vertices.len() as u32,
+        bounding_sphere,
+        ..SubmeshRecord::default()
+    };
+    submesh.lods[0].index_count = mesh.indices.len() as u32;
+    mesh.header = MeshHeader {
+        total_vertex_count: mesh.vertices.len() as u32,
+        total_index_count: mesh.indices.len() as u32,
+        submesh_count: 1,
+        vertex_flags: vertex_flag::HAS_EXTRA_STREAM | vertex_flag::HAS_COLOR0,
+        bounding_sphere,
+        ..MeshHeader::default()
+    };
+    mesh.submeshes = vec![submesh];
+    mesh
+}
+
+#[test]
+fn probes_see_the_colors_and_the_alpha_of_vertices() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    rooms.add_material("engine://test/plain", MaterialRecord::default());
+    let mask = MaterialRecord {
+        alpha_mode: AlphaMode::Mask,
+        ..MaterialRecord::default()
+    };
+    rooms.add_material("engine://test/mask", mask);
+    for (name, color) in [
+        ("white", 0xFFFF_FFFF),
+        ("black", 0xFF00_0000),
+        ("clear", 0x00FF_FFFF),
+    ] {
+        let path = format!("engine://test/{name}_sheet");
+        rooms
+            .meshes
+            .push(rooms.assets.add_made(&path, colored_sheet(color)));
+    }
+    let mut ceiling_luma = |sheet: Option<(&str, &str)>, sheet_y, lamp_y| {
+        let mut scene = two_rooms(LIT_ROOM_X);
+        scene.local_lights[0].position.y = lamp_y;
+        if let Some((mesh, material)) = sheet {
+            let mut object = solid_box([0.0, sheet_y, 0.0], [1.0; 3]);
+            object.shape = ObjectShape::Cooked(StringId::new(mesh));
+            object.material = Some(StringId::new(material));
+            scene.objects.push(object);
+        }
+        rooms.ceiling_luma(scene)
+    };
+    // A carpet under the lamp: the ceiling only gets the light that the carpet throws back.
+    let white = ("engine://test/white_sheet", "engine://test/plain");
+    let black = ("engine://test/black_sheet", "engine://test/plain");
+    let over_white = ceiling_luma(Some(white), 0.02, 2.8);
+    let over_black = ceiling_luma(Some(black), 0.02, 2.8);
+    // A sheet above the lamp and the camera.
+    let clear = ("engine://test/clear_sheet", "engine://test/mask");
+    let without_sheet = ceiling_luma(None, 2.0, 1.8);
+    let behind_clear = ceiling_luma(Some(clear), 2.0, 1.8);
+    println!("carpets {over_white} {over_black}, sheets {without_sheet} {behind_clear}");
+    assert!(over_white > 0.05 && over_black < over_white * 0.5);
+    assert!(without_sheet > 0.05 && (behind_clear - without_sheet).abs() < 0.01);
+    assert_no_complaints();
+}

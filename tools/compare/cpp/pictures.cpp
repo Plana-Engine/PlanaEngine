@@ -141,6 +141,46 @@ render::RenderObject MakeObject(render::RenderScene& Scene, const core::Json& Fr
     return Object;
 }
 
+void AddLights(render::RenderScene& Scene, const core::Json& From) {
+    for (const core::Json& Light : From["lights"].Elements()) {
+        render::RenderLocalLight& Made = Scene.LocalLights.emplace_back();
+        const std::string* const Type = Light["type"].AsString();
+        if (Type != nullptr && *Type == "spot") {
+            Made.Type = render::RenderLocalLightType::Spot;
+            Made.InnerConeRadians = Number(Light["inner_cone"], 0.4f);
+            Made.OuterConeRadians = Number(Light["outer_cone"], 0.6f);
+        } else if (Type != nullptr && *Type == "rect") {
+            Made.Type = render::RenderLocalLightType::Rect;
+            const core::Json& Size = Light["half_size"];
+            Made.RectHalfSizeM = {*Size[usize{0}].AsF32(), *Size[1].AsF32()};
+        }
+        Made.WorldPosition = Position(Light["position"]);
+        Made.Direction = Vector(Light["direction"], Made.Direction);
+        Made.Right = Vector(Light["right"], Made.Right);
+        Made.Color = Vector(Light["color"], Made.Color);
+        Made.Intensity = Number(Light["intensity"], Made.Intensity);
+        Made.RangeM = Number(Light["range"], Made.RangeM);
+        Made.CastShadows = Light["shadows"].AsBool().value_or(false);
+        Made.EntityId = Scene.LocalLights.size();
+    }
+    for (const core::Json& Volume : From["gi_volumes"].Elements()) {
+        Scene.GiVolumes.push_back({
+            .EntityId = Scene.GiVolumes.size() + 1,
+            .WorldPosition = Position(Volume["position"]),
+            .HalfExtentsM = Vector(Volume["half_extents"], {}),
+            .ProbeSpacingM = Number(Volume["spacing"], 1.0f),
+        });
+    }
+    for (const core::Json& Probe : From["reflection_probes"].Elements()) {
+        Scene.ReflectionProbes.push_back({
+            .EntityId = Scene.ReflectionProbes.size() + 1,
+            .WorldPosition = Position(Probe["position"]),
+            .HalfExtentsM = Vector(Probe["half_extents"], {}),
+            .BlendDistanceM = Number(Probe["blend_distance"], 1.0f),
+        });
+    }
+}
+
 render::RenderScene MakeScene(const core::Json& From, const core::Json& Bones) {
     render::RenderScene Scene;
     const core::Json& Camera = From["camera"];
@@ -149,7 +189,9 @@ render::RenderScene MakeScene(const core::Json& From, const core::Json& Bones) {
     Scene.Camera.AspectRatio = Number(From["width"], 0.0f) / Number(From["height"], 0.0f);
     Scene.Environment.SunIntensity = Number(From["sun_intensity"], 3.2f);
     Scene.DirectionToSun = glm::normalize(Vector(From["to_sun"], Scene.DirectionToSun));
+    Scene.Environment.SkyIntensity = Number(From["sky_intensity"], Scene.Environment.SkyIntensity);
     TurnOffEffects(Scene, From["effects"]);
+    AddLights(Scene, From);
 
     auto Palette = std::make_shared<render::BonePaletteList>();
     for (const core::Json& Matrix : Bones.Elements()) {

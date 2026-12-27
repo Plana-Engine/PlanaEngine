@@ -8,12 +8,13 @@ use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::json::Json;
-use plana_core::math::{Mat4, Quat, Vec3, Vec4, WorldPosition};
+use plana_core::math::{Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
 use plana_render::scene::{
-    BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, MorphWeight, ObjectShape, Placement,
-    Poses, RenderScene, SceneObject, ShadingOverride, SkinnedBones,
+    BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, GiVolume, LocalLight,
+    LocalLightShape, MorphWeight, ObjectShape, Placement, Poses, ReflectionProbe, RenderScene,
+    SceneObject, ShadingOverride, SkinnedBones, SpotLight,
 };
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
@@ -141,6 +142,56 @@ fn add_object(scene: &mut RenderScene, from: &Json, bone_count: u32) {
     scene.objects.push(object);
 }
 
+fn add_lights(scene: &mut RenderScene, from: &Json) {
+    let numbered = |key| (1..).zip(from.get(key).elements());
+    let extents = |from: &Json| vector(from.get("half_extents")).expect("the size of a box");
+    for (id, light) in numbered("lights") {
+        let shape = match light.get("type").as_str() {
+            Some("spot") => LocalLightShape::Spot(SpotLight {
+                inner_cone_radians: light.get("inner_cone").as_f32().unwrap_or(0.4),
+                outer_cone_radians: light.get("outer_cone").as_f32().unwrap_or(0.6),
+                ..SpotLight::default()
+            }),
+            Some("rect") => {
+                let [width, height] = numbers(light.get("half_size")).expect("a size");
+                LocalLightShape::Rect {
+                    half_size_m: Vec2::new(width as f32, height as f32),
+                    two_sided: false,
+                }
+            }
+            _ => LocalLightShape::Point,
+        };
+        let made = LocalLight::new(shape, position(light.get("position")));
+        scene.local_lights.push(LocalLight {
+            direction: vector(light.get("direction")).unwrap_or(made.direction),
+            right: vector(light.get("right")).unwrap_or(made.right),
+            color: vector(light.get("color")).unwrap_or(made.color),
+            intensity: light.get("intensity").as_f32().unwrap_or(made.intensity),
+            range_m: light.get("range").as_f32().unwrap_or(made.range_m),
+            cast_shadows: light.get("shadows").as_bool().unwrap_or(false),
+            entity_id: id,
+            ..made
+        });
+    }
+    for (entity_id, volume) in numbered("gi_volumes") {
+        scene.gi_volumes.push(GiVolume {
+            entity_id,
+            position: position(volume.get("position")),
+            half_extents_m: extents(volume),
+            probe_spacing_m: volume.get("spacing").as_f32().unwrap_or(1.0),
+        });
+    }
+    for (entity_id, probe) in numbered("reflection_probes") {
+        scene.reflection_probes.push(ReflectionProbe {
+            entity_id,
+            position: position(probe.get("position")),
+            half_extents_m: extents(probe),
+            blend_distance_m: probe.get("blend_distance").as_f32().unwrap_or(1.0),
+            recapture_serial: 0,
+        });
+    }
+}
+
 fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     let mut scene = RenderScene::default();
     let camera = from.get("camera");
@@ -152,7 +203,11 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     if let Some(to_sun) = vector(from.get("to_sun")) {
         scene.direction_to_sun = to_sun.normalize();
     }
+    if let Some(sky_intensity) = from.get("sky_intensity").as_f32() {
+        scene.environment.sky_intensity = sky_intensity;
+    }
     turn_off_effects(&mut scene, from.get("effects"));
+    add_lights(&mut scene, from);
 
     let bones = bones.elements().iter();
     let matrices: Vec<Mat4> = bones
