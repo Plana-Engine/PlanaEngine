@@ -3487,16 +3487,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "plana_player"
-version = "0.1.0"
-dependencies = [
- "plana_core",
- "plana_launch",
- "plana_platform",
- "plana_runtime",
-]
-
-[[package]]
 name = "plana_playtest"
 version = "0.1.0"
 dependencies = [
@@ -3592,6 +3582,7 @@ dependencies = [
  "libc",
  "libloading",
  "log",
+ "memchr",
  "plana_ai",
  "plana_anim",
  "plana_asset",

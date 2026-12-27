@@ -196,7 +196,13 @@ impl Runtime {
 
     fn start(mut config: RuntimeConfig, game: Option<Box<dyn Game>>) -> Result<Self> {
         config.check()?;
-        config.files.game_name = game.as_ref().map_or("", |game| game.name()).to_owned();
+        match &game {
+            None => config.files.game_name.clear(),
+            Some(game) if config.files.game_name.is_empty() => {
+                game.name().clone_into(&mut config.files.game_name);
+            }
+            Some(_) => {}
+        }
         let files = Arc::new(FileSystem::open(&config.files));
         let assets = Arc::new(AssetManager::new(files.clone()));
         let mut content = if config.hot_reload {
@@ -355,7 +361,8 @@ impl Runtime {
         &self.config
     }
     pub fn game_name(&self) -> Option<&str> {
-        self.game.as_ref().map(|game| game.name())
+        let name = self.config.files.game_name.as_str();
+        self.game.as_ref().map(|_| name)
     }
     pub fn files(&self) -> &Arc<FileSystem> {
         &self.files

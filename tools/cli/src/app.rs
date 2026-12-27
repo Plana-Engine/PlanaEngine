@@ -19,15 +19,17 @@ use plana_runtime::shader_cooking::cook_shaders;
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
 use crate::film::Film;
-use crate::game::{open_game, open_outside_game};
+use crate::game::find_game;
+use crate::new_game::{add_code, make_game};
 use crate::options::DevelopmentOptions;
+use crate::package::package_game;
 
 const BAD_OPTIONS: u8 = 2;
 const REQUEST_FAILED: u8 = 5;
 
 /// `arguments` start with the name of the program. `--help` lists what each exit code means.
 pub fn run(arguments: Vec<OsString>) -> ExitCode {
-    let mut options = match DevelopmentOptions::try_parse_from(&arguments) {
+    let options = match DevelopmentOptions::try_parse_from(&arguments) {
         Ok(options) => options,
         Err(answer) => {
             // A console that is gone cannot show it either way.
@@ -36,31 +38,32 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         }
     };
     options.play.apply_log_levels();
-    if let Some(folder) = options.project.take() {
-        let folder = std::path::absolute(&folder).unwrap_or(folder);
-        options
-            .play
-            .game_content_root
-            .get_or_insert(folder.join("content"));
-        options.project = Some(folder);
-    }
     let fail = |message: &str, exit_code| {
         options.edit.tell_that_it_ended(message);
         fail(message, exit_code)
     };
-    let game = match &options.project {
-        Some(folder) => open_outside_game(folder, options.build).map(Some),
-        None => options.game.as_deref().map(open_game).transpose(),
-    };
-    let game = match game {
-        Ok(game) => game,
+    if let Some(folder) = &options.task.new_game {
+        let name = options.task.display_name.as_deref();
+        return end_task(make_game(folder, name));
+    }
+    let folder = match options.game.as_deref().map(find_game).transpose() {
+        Ok(folder) => folder,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
-    let (project, game) = game
-        .map(|open| (open.project, (open.game, open.library)))
-        .unzip();
-    let (game, library) = game.unzip();
-    let config = match options.runtime_config(project.as_ref()) {
+    if let Some(folder) = &folder {
+        if options.task.add_code {
+            return end_task(add_code(folder));
+        }
+        if let Some(output) = &options.task.package {
+            return end_task(package_game(folder, output));
+        }
+    }
+    let opened = folder.as_ref().map(|game| game.open(options.edit.editor));
+    let (library, game) = match opened.transpose() {
+        Ok(opened) => opened.map(|open| (open.library, open.game)).unzip(),
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let config = match options.runtime_config(folder.as_ref()) {
         Ok(config) => config,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
@@ -79,10 +82,9 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     };
     let history = History::new(History::DEFAULT_CAPACITY);
     let run_before = options.edit.wait_for_run_before();
-    let is_cooked = cook_changed_content(&options);
+    let is_cooked = cook_changed_content(&options.play, folder.as_ref());
     let program = EditedProgram {
-        game: project.map(|project| project.name).zip(library),
-        outside_project: options.project.clone(),
+        game: folder.zip(library),
         run_before,
         agent_port: None,
         ends_by_itself: options.ends_by_itself(),
@@ -97,6 +99,10 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         return fail("Some assets are wrong: what the cooker says above", 1);
     }
     done.unwrap_or_else(|error| fail(&error.message, 1))
+}
+
+fn end_task(done: Result<()>) -> ExitCode {
+    done.map_or_else(|error| fail(&error.message, 1), |()| ExitCode::SUCCESS)
 }
 
 fn fail(message: &str, exit_code: u8) -> ExitCode {

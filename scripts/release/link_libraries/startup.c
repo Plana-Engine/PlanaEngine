@@ -1,8 +1,8 @@
 // What the linker puts into every program and library on Windows and usually takes from Microsoft's msvcrt.lib: the entry
-// points, the frame of thread-local storage and the stack probe. Written for this trial from the documented formats
+// points, the frame of thread-local storage and the stack probe. Written from the documented formats
 // (PE/COFF: .tls and .CRT sections; x64 ABI: __chkstk). The C library itself is ucrtbase.dll, a part of Windows.
 //
-//     clang --target=x86_64-pc-windows-msvc -O2 -c startup.c program.c
+//     scripts/release/make_code_tools.py
 
 typedef unsigned long long uintptr;
 typedef int(__cdecl *Checked)(void);

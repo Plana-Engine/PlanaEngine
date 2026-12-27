@@ -83,7 +83,18 @@ jobs:
       # No cache of CI: what people install is compiled from the sources of this commit.
       - name: Build the engine
         shell: pwsh
+        env:
+          PLANA_ENGINE_BUILD: ${{ env.VERSION }}
         run: cargo build --locked --release
+
+      - name: Put the tools for games with code together
+        shell: pwsh
+        env:
+          PLANA_ENGINE_BUILD: ${{ env.VERSION }}
+        run: |
+          $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
+          python -B scripts/release/make_code_tools.py --output target/code_tools --runtime $runtime
+          exit $LASTEXITCODE
 
       # Each is one file that runs on a PC without anything of ours.
       - name: Build the launcher and the installer
@@ -136,7 +147,7 @@ jobs:
           $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
           python -B scripts/release/build_release.py --version $env:VERSION --title $env:TITLE --notes "$env:NOTES" `
             --bin target/release --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" `
-            --licenses target/licenses.txt --runtime $runtime `
+            --licenses target/licenses.txt --runtime $runtime --code-tools target/code_tools `
             --output $release @arguments
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-Content "$release/contents.txt" -Encoding utf8

@@ -1,7 +1,7 @@
 //! Builds the engine again after its code changed, and goes on with the new code: in the world that runs when only
 //! the game changed, in a new process when the engine did.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -27,8 +27,8 @@ pub struct RebuildOptions {
     pub packages: Vec<String>,
     /// `None` when the program has the game in itself.
     pub game_library: Option<GameLibrary>,
-    /// Folder of a game outside the engine's.
-    pub outside_project: Option<std::path::PathBuf>,
+    /// The folder of a game that lies outside the engine's: only the game is built then.
+    pub outside_game: Option<PathBuf>,
 }
 
 struct Builder {
@@ -108,7 +108,7 @@ pub(crate) fn update(cx: &mut EditorContext, chat: &mut AiChat) {
 
 fn start_build(cx: &mut EditorContext, chat: &mut AiChat) -> bool {
     let outside = cx.rebuild.builder.as_ref();
-    let outside = outside.and_then(|builder| builder.options.outside_project.clone());
+    let outside = outside.and_then(|builder| builder.options.outside_game.clone());
     let place = outside.as_deref().or(chat.repository());
     let (Some(builder), Some(repository)) = (&mut cx.rebuild.builder, place) else {
         let text = cx.text("editor.chat.rebuild_needs_repository");

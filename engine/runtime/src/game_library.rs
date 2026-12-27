@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use memchr::memmem;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_dylib::{BUILD_MARK, CREATE_GAME, CreateGame, ENGINE_BUILD, Game};
-use plana_platform::disk::path_text;
+use plana_platform::disk::{path_text, read_file};
 use plana_platform::process::wait_for_process_exit;
 
 use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
@@ -78,9 +79,9 @@ fn check_engine_build(library: &Path) -> Result<()> {
     if ENGINE_BUILD.is_empty() {
         return Ok(());
     }
-    let bytes = plana_platform::disk::read_file(library)?;
+    let bytes = read_file(library)?;
     let mark = BUILD_MARK.as_bytes();
-    let found = bytes.windows(mark.len()).position(|part| part == mark);
+    let found = memmem::find(&bytes, mark);
     let built_for = found.map(|place| {
         let rest = &bytes[place + mark.len()..];
         let end = rest.iter().position(|&byte| byte == 0).unwrap_or(0);
@@ -91,7 +92,7 @@ fn check_engine_build(library: &Path) -> Result<()> {
     }
     let built_for = built_for.unwrap_or_else(|| "an unknown one".to_owned());
     let message = format!(
-        "the game was built for engine {built_for} and this is {ENGINE_BUILD}; build it again (--build)"
+        "the game was built for engine {built_for} and this is {ENGINE_BUILD}; build it again"
     );
     Err(Error::new(ErrorCode::Refused, message))
 }

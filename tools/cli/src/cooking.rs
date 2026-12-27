@@ -1,26 +1,30 @@
-//! Cooks what changed in the content of a checkout before the engine reads it. While the engine runs, it does so itself.
+//! Cooks what changed in the content of a checkout, and of a game outside it, before the engine reads it. While the engine runs, it does so itself.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use log::warn;
+use plana_launch::options::PlayOptions;
 use plana_platform::disk::path_text;
 use plana_runtime::asset_cooking::find_cooker;
 
-use crate::game::find_games_folder;
-use crate::options::DevelopmentOptions;
+use crate::game::{GameFolder, find_games_folder};
 
-/// Does nothing in an installed engine, whose content comes cooked, nor for content from folders of the caller's own.
+/// Leaves the content of an installed engine, which comes cooked, and content from folders of the caller's own.
 /// The answer is whether nothing is wrong with what it cooked.
-pub fn cook_changed_content(options: &DevelopmentOptions) -> bool {
-    if let Some(project) = &options.project {
-        return find_cooker().is_none_or(|cooker| cook(&cooker, &project.join("content")));
+pub fn cook_changed_content(options: &PlayOptions, game: Option<&GameFolder>) -> bool {
+    let root = find_games_folder().and_then(|games| Some(games.parent()?.to_owned()));
+    let checkout = root.filter(|root| root.join("Cargo.toml").is_file());
+    let mut contents = Vec::new();
+    if let (Some(checkout), None) = (&checkout, &options.content_root) {
+        contents.push(checkout.join("content"));
     }
-    let Some(games) = find_games_folder() else {
-        return true;
-    };
-    let root = games.parent().unwrap_or(&games);
-    if !root.join("Cargo.toml").is_file() {
+    if let (Some(game), None) = (game, &options.game_content_root)
+        && (checkout.is_some() || game.is_outside)
+    {
+        contents.push(game.path.join("content"));
+    }
+    if contents.is_empty() {
         return true;
     }
     let Some(cooker) = find_cooker() else {
@@ -28,11 +32,8 @@ pub fn cook_changed_content(options: &DevelopmentOptions) -> bool {
         return true;
     };
     let mut is_cooked = true;
-    if options.play.content_root.is_none() {
-        is_cooked &= cook(&cooker, &root.join("content"));
-    }
-    if let (Some(game), None) = (&options.game, &options.play.game_content_root) {
-        is_cooked &= cook(&cooker, &games.join(game).join("content"));
+    for content in contents {
+        is_cooked &= cook(&cooker, &content);
     }
     is_cooked
 }
