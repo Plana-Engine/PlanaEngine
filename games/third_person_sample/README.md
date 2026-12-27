@@ -38,7 +38,7 @@ target\debug\plana --game third_person_sample --join 192.168.0.5:7777
   Foot IK(발 디딤 IK)가 계단과 경사면에 발을 맞추는지 보는 곳입니다.
 - 오른쪽: 밀 수 있는 상자 3개.
 
-턱·낙하대·50도 경사로처럼 이동 테스트만 쓰는 지형은 레벨에 없고, 테스트가 `tests/support/ThirdPersonMovementStations.h`로 직접 만듭니다.
+턱·낙하대·50도 경사로처럼 이동 테스트만 쓰는 지형은 레벨에 없고, 테스트가 `tests/all/course.rs`로 직접 만듭니다.
 
 ## 구성
 

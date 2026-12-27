@@ -7,7 +7,7 @@ use plana_core::string_id::StringId;
 use plana_platform::json_library::JsonDocument;
 
 use crate::assert_near;
-use crate::stage::{BLEND_SPACE_GRAPH, Stage, merge};
+use crate::stage::{BLEND_SPACE_GRAPH, Stage};
 
 fn read(json: &Json) -> Result<AnimationGraph> {
     AnimationGraph::parse(json, "test.animgraph.json")
@@ -99,7 +99,7 @@ const MOTION_MATCHING: &str = r#"{"MotionMatching": {
 
 fn with(root: &str, fields: &str) -> Result<AnimationGraph> {
     let mut root = Json::parse(root.as_bytes()).unwrap();
-    merge(&mut root, &Json::parse(fields.as_bytes()).unwrap());
+    root.merge(&Json::parse(fields.as_bytes()).unwrap());
     read(&root)
 }
 
