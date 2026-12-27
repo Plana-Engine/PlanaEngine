@@ -1,0 +1,32 @@
+[package]
+name = "trial_engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "dylib"]
+
+[features]
+# What the modules that a game may use will bring along.
+game_side = ["dep:rapier3d", "dep:rayon", "dep:rerecast", "dep:glam"]
+# And what only the renderer, UI, sound and cooker need.
+everything = ["game_side", "dep:wgpu", "dep:taffy", "dep:skrifa", "dep:harfrust", "dep:symphonia", "dep:image"]
+
+[dependencies]
+libloading = "0.9"
+plana_core.workspace = true
+plana_world.workspace = true
+glam = { version = "*", optional = true }
+harfrust = { version = "0.16", optional = true }
+image = { version = "0.25", optional = true }
+rapier3d = { version = "0.36", optional = true }
+rayon = { version = "1", optional = true }
+rerecast = { version = "1", optional = true }
+skrifa = { version = "0.50", optional = true }
+symphonia = { version = "0.6", optional = true }
+taffy = { version = "0.17", optional = true }
+wgpu = { version = "31", optional = true }
+
+[lints]
+workspace = true

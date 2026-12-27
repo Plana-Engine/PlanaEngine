@@ -5,13 +5,14 @@ use std::path::{Path, PathBuf};
 
 use memchr::memmem;
 
-use crate::files::{self, list_cooked_paths, load_manifest, manifest_path_in, path_text};
-use crate::pak::{PACKAGE_DATA_FOLDER, PakSource, list_pak_files, write_pak_file};
+use crate::files::{self, list_cooked_paths, load_manifest, manifest_path_in};
 use crate::used_assets::{EDITOR_CONTENT_PREFIX, GameFolders, find_used_engine_assets};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::reader::JsonObjectReader;
+use plana_platform::disk::{path_text, read_file, write_file_atomic};
+use plana_platform::pak::{PACKAGE_DATA_FOLDER_NAME, PakSource, write_pak};
 
 pub struct GamePackageOptions<'a> {
     pub bin_directory: &'a Path,
@@ -39,7 +40,7 @@ fn is_empty(path: &Path) -> std::io::Result<bool> {
 
 fn find_game_executable(bin: &Path, game_name: &str) -> Result<String> {
     let registry = bin.join("projects.json");
-    let text = files::read_file(&registry)
+    let text = read_file(&registry)
         .map_err(|error| not_found(format!("{error}: is this the bin folder of a build?")))?;
     let root = Json::parse(&text).context(path_text(&registry))?;
     let mut reader = JsonObjectReader::allowing_unknown(&root, "projects.json");
@@ -70,18 +71,12 @@ fn skip_unused_cooked_files(
 ) -> Result<()> {
     let cooked = content.join("cooked");
     let manifest = manifest_path_in(&cooked);
-    let files = list_pak_files(&PakSource {
-        alias: "cooked",
-        directory: cooked,
-        ..PakSource::default()
-    })?;
+    let files = files::files_under("cooked", &cooked, &[]).list_files()?;
     let relative_to =
         |file: &Path, folder: &Path| path_text(file.strip_prefix(folder).unwrap_or(file));
     for file in files.values() {
         if *file != manifest && !used_paths.contains(&relative_to(file, content)) {
-            source
-                .skip_files
-                .insert(relative_to(file, &source.directory));
+            source.skip_files.insert(relative_to(file, &source.folder));
         }
     }
     Ok(())
@@ -93,12 +88,9 @@ struct ThirdPartyNotice {
 }
 
 fn list_library_notices(folder: &Path) -> Result<Vec<ThirdPartyNotice>> {
-    let source = PakSource {
-        alias: "licenses",
-        directory: folder.to_owned(),
-        ..PakSource::default()
-    };
-    let files = list_pak_files(&source).unwrap_or_default();
+    let files = files::files_under("licenses", folder, &[])
+        .list_files()
+        .unwrap_or_default();
     if files.is_empty() {
         return Err(not_found(format!(
             "{} holds no library licenses: make packages with scripts/dev/package_game.py",
@@ -116,7 +108,7 @@ fn list_library_notices(folder: &Path) -> Result<Vec<ThirdPartyNotice>> {
 }
 
 fn read_notice_text(file: &Path) -> Result<Vec<u8>> {
-    let mut text = files::read_file(file).context("cannot read the license")?;
+    let mut text = read_file(file).context("cannot read the license")?;
     if text.starts_with(b"\xEF\xBB\xBF") {
         text.drain(..3);
     }
@@ -150,7 +142,7 @@ fn write_third_party_notices(to: &Path, mut notices: Vec<ThirdPartyNotice>) -> R
         text.extend_from_slice(&read_notice_text(&notice.file)?);
         text.push(b'\n');
     }
-    files::write_file_atomic(to, &text)
+    write_file_atomic(to, &text)
 }
 
 pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> {
@@ -192,23 +184,14 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     let game_manifest = load_manifest(&manifest_path_in(&game_content.join("cooked")))?;
     let game_assets = list_cooked_paths(&game_manifest);
 
-    let source = |alias, directory: PathBuf, skip_folders| PakSource {
-        alias,
-        directory,
-        skip_folders,
-        skip_files: BTreeSet::new(),
-    };
-    let mut engine_source = source(
-        "engine",
-        engine_content.clone(),
-        &["local", "cooked", "editor"],
-    );
+    let mut engine_source =
+        files::files_under("engine", &engine_content, &["local", "cooked", "editor"]);
     let without_assets = engine_assets.files_without_assets.iter();
     engine_source.skip_files = without_assets
         .map(|file| file["engine://".len()..].to_owned())
         .collect();
-    let mut cooked_source = source("cooked", engine_content.join("cooked"), &[]);
-    let mut game_source = source("game", game_content.clone(), &["local"]);
+    let mut cooked_source = files::files_under("cooked", &engine_content.join("cooked"), &[]);
+    let mut game_source = files::files_under("game", &game_content, &["local"]);
     skip_unused_cooked_files(
         &mut cooked_source,
         &engine_content,
@@ -218,7 +201,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
         skip_unused_cooked_files(&mut game_source, &game_content, &game_assets)?;
     }
     let sources = [
-        source("shader", bin.join("shaders"), &[]),
+        files::files_under("shader", &bin.join("shaders"), &[]),
         engine_source,
         cooked_source,
         game_source,
@@ -227,7 +210,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     let mut packed_file_count = 0;
     let mut unpacked_references = String::new();
     for source in &sources {
-        for (logical_path, file) in list_pak_files(source)? {
+        for (logical_path, file) in source.list_files()? {
             packed_file_count += 1;
             if files::file_name_text(&file)
                 .to_ascii_lowercase()
@@ -241,7 +224,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
             if file.extension().is_none_or(|extension| extension != "json") {
                 continue;
             }
-            let text = files::read_file(&file)?;
+            let text = read_file(&file)?;
             let unpacked = ["engine://local/", "game://local/", EDITOR_CONTENT_PREFIX];
             if unpacked
                 .iter()
@@ -260,9 +243,9 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
         return Err(Error::new(ErrorCode::Refused, message));
     }
 
-    let data = out.join(PACKAGE_DATA_FOLDER);
+    let data = out.join(PACKAGE_DATA_FOLDER_NAME);
     let pak_path = data.join(format!("{}.pak", options.game_name));
-    write_pak_file(&pak_path, &sources)?;
+    write_pak(&pak_path, &sources)?;
     write_third_party_notices(&data.join("ThirdPartyNotices.txt"), notices)?;
     let (from, to) = (bin.join(&executable), out.join(&executable));
     if std::fs::copy(&from, &to).is_err() {

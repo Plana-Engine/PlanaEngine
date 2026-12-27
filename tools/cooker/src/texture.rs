@@ -20,6 +20,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::math::{Vec3, Vec4, max, min};
 use plana_core::srgb;
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
 
 /// 16,384 x 8,192 pixels take 1.5 GB.
 const MOST_HDR_BYTES: u64 = 2 << 30;
@@ -566,8 +567,8 @@ fn read_image_semantic(image: &Path) -> Result<TextureSemantic> {
     let Some(text) = files::read_sidecar_of(image)? else {
         return Ok(TextureSemantic::BaseColorSrgb);
     };
-    let sidecar = parse_image_cook_sidecar(&text)
-        .context(files::path_text(&files::sidecar_path_of(image)))?;
+    let sidecar =
+        parse_image_cook_sidecar(&text).context(path_text(&files::sidecar_path_of(image)))?;
     Ok(if sidecar.unrelated_channels {
         TextureSemantic::UnrelatedChannels
     } else {
@@ -623,11 +624,11 @@ pub fn cook_image_file(
     if !key.is_empty() {
         check_asset_key(key)?;
     }
-    let source = files::read_file(input).context("cannot open image")?;
+    let source = read_file(input).context("cannot open image")?;
     let semantic = read_image_semantic(input)?;
     let extension = files::lower_extension(input);
     let texture = cook_image_source(&source, &extension, semantic, compress_blocks)
-        .context(files::path_text(input))?;
+        .context(path_text(input))?;
     let key = if key.is_empty() {
         format!("engine://textures/{}", files::file_name_text(input))
     } else {
@@ -646,6 +647,6 @@ pub fn cook_image_file(
 pub fn missing_file(path: &Path) -> Error {
     Error::new(
         ErrorCode::NotFound,
-        format!("'{}' does not exist", files::path_text(path)),
+        format!("'{}' does not exist", path_text(path)),
     )
 }

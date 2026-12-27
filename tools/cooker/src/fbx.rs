@@ -8,12 +8,12 @@ use ufbx::{
     matrix_determinant, matrix_invert, matrix_mul, matrix_to_transform,
 };
 
-use crate::files::{self, path_text};
 use crate::glb_writer::GlbWriter;
 use crate::{fbx_animations, fbx_materials, fbx_meshes};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::{bail, json_object};
+use plana_platform::disk::{normalize, path_text, read_file};
 
 const IDENTITY: Transform = Transform {
     translation: Vec3 {
@@ -101,7 +101,7 @@ fn load_scene(file: &Path) -> Result<SceneRoot> {
         clean_skin_weights: true,
         ..ufbx::LoadOpts::default()
     };
-    ufbx::load_memory(&files::read_file(file)?, options).or_else(|error| {
+    ufbx::load_memory(&read_file(file)?, options).or_else(|error| {
         let mut fault = [0; 512];
         let length = ufbx::format_error(&mut fault, &error);
         let fault = String::from_utf8_lossy(&fault[..length]);
@@ -290,7 +290,7 @@ pub fn find_texture_file(texture: &TextureFile, fbx_file: &Path) -> Option<PathB
             folder.join(&embedded_folder).join(name),
         ] {
             if candidate.is_file() {
-                return Some(files::normalized(&candidate));
+                return Some(normalize(&candidate));
             }
         }
     }

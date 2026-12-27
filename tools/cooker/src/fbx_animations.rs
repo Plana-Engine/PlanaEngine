@@ -7,11 +7,11 @@ use ufbx::{
 };
 
 use crate::fbx::{FbxNodes, index_of, list_morphs, quat_array, scaled, vec3_array};
-use crate::files::path_text;
 use crate::glb_writer::GlbWriter;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math;
+use plana_platform::disk::path_text;
 
 /// Below this a channel only repeats the rest pose, or its first key.
 const SAME_VALUE: f64 = 1e-6;

@@ -100,7 +100,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | Target | Holds | Allowed Engine Dependencies |
 | --- | --- | --- |
 | `plana::core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
-| `plana::platform` | Input, VFS, file watching, optional SDL3 | `core` |
+| `plana::platform` | Window, input, files, child processes, downloads, crash reports | `core` |
 | `plana::asset` | CPU-only async asset loading | `core`, `platform` |
 | `plana::rhi` | Thin Vulkan 1.3 + VMA + Slang | `core`, `platform` |
 | `plana::render` | RenderGraph, PBR/Toon; draws only a `RenderScene` | `core`, `platform`, `asset`, `rhi` |
@@ -134,7 +134,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ## 3. 모듈별 결정
 
-### 3.1 `plana_core`
+### 3.1 `plana_core`, `plana_platform`
 
 - **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마, 멀티플레이 복제가 `#[derive(Reflect)]` 하나에서 나옵니다.
   색 필드는 `linear_color`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
@@ -144,6 +144,16 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   게임 패키지는 앞의 것을 하나씩 담고, 마지막 것 때문에 게임 자신의 콘텐츠를 모두 담습니다.
 - **로그**: `log` crate의 매크로를 쓰고, 분류는 crate 이름에서 나옵니다. 시스템이 남긴 줄에는 시스템 이름과 틱이 붙습니다.
 - **스레드**: `rayon`의 풀을 씁니다. 풀에서 기다리는 스레드가 같은 풀의 일을 대신 하므로, 에셋 로드처럼 긴 일은 프레임과 다른 풀에서 돕니다.
+- **창은 실행할 때 고릅니다**: 창과 게임패드는 SDL3(`sdl3` crate)이고, 창 없는 실행도 같은 `Platform`을 씁니다.
+  창 없는 빌드를 따로 만들지 않습니다.
+- **콘텐츠 읽기**: 폴더와 `.pak`은 `FileSystem` 하나가 같은 경로로 읽습니다.
+  다른 모듈은 `Files` trait만 받으므로 테스트는 `MemoryFiles`를 넣습니다.
+  쓰기는 임시 파일을 완성한 뒤 바꿔 끼우므로, 도중에 꺼져도 반만 쓴 파일이 남지 않습니다.
+- **파일 감시**: 폴더의 변경은 OS가 알려 주고(`FolderWatcher`), 에셋처럼 정해진 파일은 시각과 크기를 비교합니다(`FileWatcher`).
+- **다른 프로그램**: 시작한 프로그램은 엔진이 꺼지거나 크래시 나도 그 자식까지 함께 끝나고, 엔진보다 오래 살아야 하는 것만 `launch`로 띄웁니다.
+- **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
+- **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
+  `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles` (C++ 기준)
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.

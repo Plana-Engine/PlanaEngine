@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::animation::cook_animation_data;
 use crate::axes::{self, turn_rotation_to_engine_forward, turn_to_engine_forward};
-use crate::files::{self, CookedFile, path_text};
+use crate::files::{self, CookedFile};
 use crate::format::{
     self, AnimationChannelRecord, AssetKind, CAMERA_ORBIT_ARITY, Interpolation, TargetProperty,
     channel_flag,
@@ -19,6 +19,7 @@ use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Quat, Vec3, max, min, slerp_shortest};
 use plana_core::reader::JsonObjectReader;
+use plana_platform::disk::{path_text, read_file};
 
 const VMD_FRAMES_PER_SECOND: f32 = 30.0;
 const MOST_FRAMES: u32 = 24 * 60 * 60 * VMD_FRAMES_PER_SECOND as u32;
@@ -1082,8 +1083,8 @@ pub fn cook_vmd_file(
             check_asset_key(key)?;
         }
     }
-    let vmd_bytes = files::read_file(vmd).context("cannot open motion")?;
-    let model_bytes = files::read_file(model).context("cannot open model")?;
+    let vmd_bytes = read_file(vmd).context("cannot open motion")?;
+    let model_bytes = read_file(model).context("cannot open model")?;
     let resolved = VmdCookOptions {
         model_prefix: files::resolve_model_prefix(&options.model_prefix, model),
         ..options.clone()

@@ -5,8 +5,9 @@ use std::path::Path;
 
 use crate::asset_follower::{AssetFollower, ContentFolder, find_asset_names};
 use crate::files::{self, cooked_path_of};
-use crate::pak::{PakFileList, PakSource, list_pak_files};
 use plana_core::error::Result;
+use plana_platform::disk::read_file;
+use plana_platform::pak::PakFileList;
 
 const GAME_ROOT: &str = "game://";
 const SCENE_FOLDER: &str = "game://scenes/";
@@ -53,17 +54,12 @@ fn follow_names(
 /// Adds the names in C++ to the level whose folder it is in, or else to everybody.
 fn add_names_in_code(names: &mut NamesOfOwners, game_folder: &Path) -> Result<()> {
     let game = files::file_name_text(game_folder);
-    let source = PakSource {
-        alias: "source",
-        directory: game_folder.to_owned(),
-        skip_folders: &["content", "tests"],
-        ..PakSource::default()
-    };
-    for (logical_path, file) in list_pak_files(&source)? {
+    let source = files::files_under("source", game_folder, &["content", "tests"]);
+    for (logical_path, file) in source.list_files()? {
         if !logical_path.ends_with(".cpp") && !logical_path.ends_with(".h") {
             continue;
         }
-        let text = files::read_file(&file)?;
+        let text = read_file(&file)?;
         let level = names.keys().find(|level| {
             *level != EVERYBODY && logical_path.contains(&format!("/{level}_{game}/"))
         });
@@ -100,13 +96,7 @@ fn find_owners(users: &OwnersOfNames, name: &str) -> Owners {
 /// or when nothing shows whose it is. Sources and licenses, which nothing names, go with the files beside them.
 pub fn find_level_files(game_folder: &Path) -> Result<LevelFiles> {
     let content = ContentFolder::open(GAME_ROOT, &game_folder.join("content"))?;
-    let source = PakSource {
-        alias: "game",
-        directory: content.folder.clone(),
-        skip_folders: &["local"],
-        ..PakSource::default()
-    };
-    let files = list_pak_files(&source)?;
+    let files = files::files_under("game", &content.folder, &["local"]).list_files()?;
 
     let mut named = NamesOfOwners::from([(EVERYBODY.to_owned(), BTreeSet::new())]);
     for name in files.keys() {

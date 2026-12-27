@@ -47,9 +47,9 @@ fn vrm_1_has_morph_names_mtoon_hints_bones_and_expressions() {
 
     assert_eq!(meta.mesh_morph_names.len(), 2);
     assert_eq!(meta.mesh_morph_names[0], ["Blink", "Joy", "morph_2"]);
-    assert!(meta.mesh_morph_names[1].is_empty());
+    assert_eq!(meta.mesh_morph_names[1], [] as [std::string::String; 0]);
     assert_eq!(meta.mesh_default_morph_weights[0], [0.25, 0.5, 0.0]);
-    assert!(meta.mesh_default_morph_weights[1].is_empty());
+    assert_eq!(meta.mesh_default_morph_weights[1], [] as [f32; 0]);
 
     assert_eq!(meta.material_hints.len(), 2);
     let skin = &meta.material_hints[0];

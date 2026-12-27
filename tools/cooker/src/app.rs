@@ -4,7 +4,7 @@ use plana_core::logging::{self, History, Level};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use crate::files::{self, CookedFile, MODEL_EXTENSIONS, path_text};
+use crate::files::{self, CookedFile, MODEL_EXTENSIONS};
 use crate::format::VideoHeader;
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::packager::{self, GamePackageOptions};
@@ -16,6 +16,7 @@ use crate::{
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::{bail, json_object};
+use plana_platform::disk::path_text;
 
 pub const USAGE: &str = include_str!("usage.txt");
 

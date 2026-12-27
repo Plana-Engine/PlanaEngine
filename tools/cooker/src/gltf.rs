@@ -3,13 +3,13 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::files::read_file;
 use crate::format::AlphaMode;
 use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, max};
+use plana_platform::disk::read_file;
 
 const INVALID_GLTF: &str = "The glTF is either missing something or has invalid data.";
 const INVALID_JSON: &str = "An error occurred while parsing the JSON.";

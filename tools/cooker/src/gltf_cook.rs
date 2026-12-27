@@ -7,8 +7,8 @@ use crate::body_shapes::{BodyPoint, measure_body_shapes};
 use crate::cloth::cook_cloth;
 use crate::cloth_split::split_along_cloth;
 use crate::files::{
-    self, cooked_file_name, manifest_asset_entry, manifest_path_in, path_text, update_manifest,
-    write_cooked_file, write_file_atomic,
+    self, cooked_file_name, manifest_asset_entry, manifest_path_in, update_manifest,
+    write_cooked_file,
 };
 use crate::format::{AssetKind, Cooked};
 use crate::gltf::{Gltf, Node, uri_file};
@@ -32,6 +32,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Mat4, Quat, Vec3};
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file, write_file_atomic};
 
 #[derive(Clone, Debug, Default)]
 pub struct GltfCookOptions {
@@ -686,7 +687,7 @@ pub fn cook_gltf_file(
     let bytes = if is_fbx {
         fbx::convert_to_glb(input)?
     } else {
-        files::read_file(input)?
+        read_file(input)?
     };
     let parent = input
         .parent()

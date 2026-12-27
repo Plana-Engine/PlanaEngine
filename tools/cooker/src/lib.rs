@@ -24,7 +24,6 @@ pub mod material;
 pub mod mesh;
 pub mod mmd_rig;
 pub mod packager;
-pub mod pak;
 pub mod sea_shore;
 pub mod sidecar;
 pub mod skeleton;

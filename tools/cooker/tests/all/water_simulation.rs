@@ -160,8 +160,8 @@ fn the_same_river_gives_the_same_bytes_on_any_number_of_threads() {
     };
     let alone = run(1);
     assert!(alone[40 * 20 + 9].discharge_xz_square_m_per_sec.y > 0.0);
-    assert!(bits(&alone) == bits(&run(3)));
-    assert!(bits(&alone) == bits(&run(3)));
+    assert_eq!(bits(&alone), bits(&run(3)));
+    assert_eq!(bits(&alone), bits(&run(3)));
 }
 
 #[test]

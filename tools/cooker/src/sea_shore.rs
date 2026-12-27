@@ -16,6 +16,7 @@ use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec3, Vec4, max, min};
 use plana_core::reader::JsonObjectReader;
 use plana_core::uuid::Uuid;
+use plana_platform::disk::read_file;
 
 /// Raise it when the same file and terrain give another map, so that they cook again.
 const BAKE_VERSION: u32 = 1;
@@ -476,7 +477,7 @@ pub fn cook_sea_shore_file(
         key.to_owned()
     };
     check_asset_key(&key)?;
-    let text = files::read_file(input)?;
+    let text = read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;
     let map = bake_sea_shore(&description, &terrain.triangles)?;

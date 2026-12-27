@@ -4,7 +4,7 @@ use std::path::Path;
 
 use stb_image_nrp::{Channels, LoadError, LoadOptions};
 
-use crate::files::{self, CookedFile, path_text};
+use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, TerrainHeader, chunk};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::terrain::Terrain;
@@ -13,6 +13,7 @@ use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::reader::JsonObjectReader;
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
 
 const FILE_SUFFIX: &str = ".terrain.json";
 const HEIGHTS_SUFFIX: &str = ".terrain.heights.png";
@@ -142,16 +143,16 @@ pub fn cook_terrain_file(
         key.to_owned()
     };
     check_asset_key(&key)?;
-    let description = parse_description(&files::read_file(input)?)?;
+    let description = parse_description(&read_file(input)?)?;
     let stem = &name[..name.len() - FILE_SUFFIX.len()];
     let beside = |suffix| input.with_file_name(format!("{stem}{suffix}"));
     let heights_file = beside(HEIGHTS_SUFFIX);
-    let heights_png = files::read_file(&heights_file)?;
+    let heights_png = read_file(&heights_file)?;
     let mut companion_files = vec![path_text(&heights_file)];
     let layers_file = beside(LAYERS_SUFFIX);
     let layers_png = if layers_file.exists() {
         companion_files.push(path_text(&layers_file));
-        Some(files::read_file(&layers_file)?)
+        Some(read_file(&layers_file)?)
     } else {
         None
     };

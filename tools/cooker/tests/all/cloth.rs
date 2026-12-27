@@ -177,7 +177,7 @@ fn a_lining_follows_the_cloth_beside_it() {
     for vertex in &mut skirt.mesh.vertices[outer_count..] {
         vertex.normal = vertex.normal.map(|axis| -axis);
     }
-    for corners in skirt.mesh.indices.clone().chunks_exact(3) {
+    for corners in skirt.mesh.indices.clone().as_chunks::<3>().0 {
         let inner = [corners[0], corners[2], corners[1]].map(|corner| corner + outer_count as u32);
         skirt.mesh.indices.extend(inner);
     }
@@ -195,7 +195,10 @@ fn a_lining_follows_the_cloth_beside_it() {
 fn cloth_knows_the_clothes_under_it() {
     // The waist lies on the cloth, not under it, however the skirt's corners round.
     for strand_count in 4..=12 {
-        assert!(Skirt::new(strand_count).cook().underlay.is_empty());
+        assert_eq!(
+            Skirt::new(strand_count).cook().underlay,
+            [] as [plana_asset::format::ClothUnderlay; 0]
+        );
     }
 
     let mut covered = Skirt::new(6);
@@ -218,7 +221,7 @@ fn cloth_knows_the_clothes_under_it() {
 }
 
 fn area_m2(mesh: &RawMesh) -> f32 {
-    let areas = mesh.indices.chunks_exact(3).map(|corners| {
+    let areas = mesh.indices.as_chunks::<3>().0.iter().map(|corners| {
         let at = |corner: usize| Vec3::from(mesh.vertices[corners[corner] as usize].position);
         0.5 * (at(1) - at(0)).cross(at(2) - at(0)).length()
     });
@@ -242,7 +245,7 @@ fn triangles_on_the_cloth_are_split_flat_and_without_gaps() {
     assert_eq!(mesh.submeshes[0].index_count as usize, mesh.indices.len());
 
     let mut triangles_on_side = BTreeMap::<(u32, u32), u32>::new();
-    for corners in mesh.indices.chunks_exact(3) {
+    for corners in mesh.indices.as_chunks::<3>().0 {
         for (from, to) in [(0, 1), (1, 2), (2, 0)] {
             let (from, to) = (corners[from], corners[to]);
             *triangles_on_side

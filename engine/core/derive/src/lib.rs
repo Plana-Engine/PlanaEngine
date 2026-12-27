@@ -4,6 +4,7 @@
 use proc_macro::TokenStream;
 use proc_macro2::{Group, TokenStream as Tokens, TokenTree};
 use quote::{ToTokens, format_ident, quote};
+use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
 use syn::{
     Attribute, Data, DataStruct, DeriveInput, Error, Expr, ExprLit, Field, Fields, GenericParam,
@@ -279,7 +280,7 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
              info,
              ..
          }| {
-            let key = pascal_case(&name.to_string());
+            let key = pascal_case(&name.unraw().to_string());
             quote!({
                 let mut info = crate_::reflect::FieldInfo::of::<#value_type>(#key);
                 #info

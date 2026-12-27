@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use bytemuck::{Pod, Zeroable};
 
 use crate::audio::{DEFAULT_BITRATE_KBPS, DecodedAudio, cook_audio_data, decode_audio};
-use crate::files::{self, CookedFile, path_text};
+use crate::files::{self, CookedFile};
 use crate::format::{
     self, AUDIO_SAMPLE_RATE_HZ, AssetKind, Chunk, Cooked, VideoFrame, VideoHeader, chunk,
 };
@@ -17,6 +17,7 @@ use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
 
 const IVF_FRAME_HEADER_BYTES: usize = 12;
 const MICROSECONDS_PER_SECOND: u64 = 1_000_000;
@@ -199,7 +200,7 @@ fn extract_sound(ffmpeg: &Path, input: &str, wav: &Path) -> Result<DecodedAudio>
             last_lines(&run.error_lines)
         );
     }
-    decode_audio(&files::read_file(wav)?, ".wav")
+    decode_audio(&read_file(wav)?, ".wav")
 }
 
 pub fn is_video_extension(lower_extension: &str) -> bool {
@@ -327,7 +328,7 @@ fn convert_and_cook(input: &Path, source_hash: Uuid) -> Result<CookedVideo> {
     let convert = || {
         encode_av1(&ffmpeg, &path_text(input), &path_text(&ivf))?;
         let sound = extract_sound(&ffmpeg, &path_text(input), &scratch.0.join("sound.wav"))?;
-        cook_video_data(&files::read_file(&ivf)?, &sound, source_hash)
+        cook_video_data(&read_file(&ivf)?, &sound, source_hash)
     };
     convert().context(path_text(input))
 }
@@ -357,7 +358,7 @@ pub fn cook_video_file(
         key.to_owned()
     };
     check_asset_key(&key)?;
-    let source_hash = format::content_hash(&files::read_file(input)?);
+    let source_hash = format::content_hash(&read_file(input)?);
     if !force
         && let Some(cooked_path) =
             files::find_cooked_path_made_from(output, &key, AssetKind::Video, source_hash)

@@ -8,10 +8,8 @@ use memchr::memmem;
 use crate::asset_follower::{AssetFollower, AssetName, ContentFolder, find_asset_names};
 use crate::files::{
     self, MODEL_EXTENSIONS, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in,
-    path_text,
 };
 use crate::material::is_material_file_name;
-use crate::pak::{PakFileList, PakSource, list_pak_files};
 use crate::sea_shore::is_sea_shore_file_name;
 use crate::texture::is_image_extension;
 use crate::water_flow::is_water_flow_file_name;
@@ -19,6 +17,8 @@ use plana_asset::builtin_primitives::is_builtin_asset_path;
 use plana_core::asset_path::PREFAB_SUFFIX;
 use plana_core::engine_assets::ENGINE_CODE_ASSETS;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_platform::disk::{path_text, read_file};
+use plana_platform::pak::PakFileList;
 
 const ENGINE_ROOT: &str = "engine://";
 const ENGINE_LOCAL_ROOT: &str = "engine://local/";
@@ -88,23 +88,17 @@ fn is_code(path: &str) -> bool {
 
 /// Without the cooked assets, which can be gigabytes.
 fn read_game_files(folders: &GameFolders) -> Result<Vec<GameFile>> {
-    let source = |alias, directory: &Path, skip_folders| PakSource {
-        alias,
-        directory: directory.to_owned(),
-        skip_folders,
-        ..PakSource::default()
-    };
     let sources = [
-        source("game", &folders.game_content, &["local"]),
-        source("source", &folders.game_source, &["content", "tests"]),
+        files::files_under("game", &folders.game_content, &["local"]),
+        files::files_under("source", &folders.game_source, &["content", "tests"]),
     ];
     let mut read = Vec::new();
     for source in &sources {
-        for (logical_path, file) in list_pak_files(source)? {
+        for (logical_path, file) in source.list_files()? {
             let is_code = is_code(&logical_path);
             if is_code || logical_path.ends_with(".json") {
                 read.push(GameFile {
-                    text: files::read_file(&file)?,
+                    text: read_file(&file)?,
                     logical_path,
                     is_code,
                 });
@@ -162,18 +156,13 @@ fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
 }
 
 fn list_engine_files(engine: &ContentFolder) -> Result<PakFileList> {
-    list_pak_files(&PakSource {
-        alias: "engine",
-        directory: engine.folder.clone(),
-        skip_folders: &["local", "cooked", "editor"],
-        ..PakSource::default()
-    })
+    files::files_under("engine", &engine.folder, &["local", "cooked", "editor"]).list_files()
 }
 
 fn add_names_in_cooked_assets(content: &Path, follower: &mut AssetFollower) -> Result<()> {
     let manifest = load_manifest(&manifest_path_in(&content.join("cooked")))?;
     for cooked_path in list_cooked_paths(&manifest) {
-        follower.add_names(&files::read_file(&content.join(cooked_path))?);
+        follower.add_names(&read_file(&content.join(cooked_path))?);
     }
     Ok(())
 }
@@ -220,7 +209,7 @@ fn has_its_assets(
         let text = if let Some(model) = engine.models().find(&name) {
             model.to_compact_text().into_bytes()
         } else if name.ends_with(".json") && engine.has_file(&name) {
-            files::read_file(&engine.file_of(&name))?
+            read_file(&engine.file_of(&name))?
         } else {
             Vec::new()
         };
@@ -244,14 +233,9 @@ pub fn check_engine_names(folders: &GameFolders) -> Result<()> {
 /// Fails when engine code names a cooked engine asset outside engine/core/src/engine_assets.rs: packages would miss it.
 pub fn check_engine_code(engine_content: &Path, engine_source: &Path) -> Result<()> {
     let engine = ContentFolder::open(ENGINE_ROOT, engine_content)?;
-    let source = PakSource {
-        alias: "engine",
-        directory: engine_source.to_owned(),
-        skip_folders: &["tests"],
-        ..PakSource::default()
-    };
+    let source = files::files_under("engine", engine_source, &["tests"]);
     let mut problems = String::new();
-    for (logical_path, file) in list_pak_files(&source)? {
+    for (logical_path, file) in source.list_files()? {
         if !is_code(&logical_path)
             || ENGINE_ASSET_LISTS
                 .iter()
@@ -259,7 +243,7 @@ pub fn check_engine_code(engine_content: &Path, engine_source: &Path) -> Result<
         {
             continue;
         }
-        for AssetName { name, .. } in find_quoted_names(&files::read_file(&file)?) {
+        for AssetName { name, .. } in find_quoted_names(&read_file(&file)?) {
             if name == ENGINE_ROOT || name.starts_with(EDITOR_CONTENT_PREFIX) {
                 continue; // the Editor's content is never packaged
             }

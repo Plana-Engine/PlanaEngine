@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
@@ -17,7 +18,7 @@ use plana_core::logging as log;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::reflect::{FieldFilter, FieldInfo, Reflect, TypeInfo};
 use plana_core::uuid::Uuid;
-use plana_platform::files::{ContentFolders, Files};
+use plana_platform::{file_system::FileSystem, files::Files};
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
 use plana_world::entity::EntityId;
 use plana_world::prefab::authoring::{self, PrefabFileChange};
@@ -42,6 +43,8 @@ fn fail(error: Error) -> Json {
         ErrorCode::Unsupported => "Unsupported",
         ErrorCode::IoFailed => "IoFailed",
         ErrorCode::Refused => "Refused",
+        ErrorCode::Cancelled => "Cancelled",
+        ErrorCode::DeviceLost => "DeviceLost",
         ErrorCode::Internal => "Internal",
     };
     json_object! { "code": code, "error": error.message }
@@ -510,9 +513,9 @@ fn main() {
     let mut out = BufWriter::new(File::create(out).expect("the output can be written"));
     let lines = BufReader::new(File::open(operations).expect("the operations can be read")).lines();
     for (case, line) in lines.enumerate() {
-        let folders = ContentFolders::default()
-            .with("game://", game)
-            .with("engine://", engine);
+        let mut folders = FileSystem::default();
+        folders.mount_folder("game", Path::new(game), 0, true);
+        folders.mount_folder("engine", Path::new(engine), 0, true);
         Uuid::repeat_random();
         let mut driver = Driver::new(module, Rc::new(folders));
         let operations =

@@ -99,7 +99,10 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     let first = cook();
     assert!(first.fresh.is_some());
     let surface = folder.load::<Mesh>("game://water/channel/surface");
-    assert!(!surface.vertices.is_empty());
+    assert_ne!(
+        surface.vertices,
+        [] as [plana_asset::format::StaticVertex; 0]
+    );
     assert_eq!(surface.extra_vertices.len(), surface.vertices.len());
     assert!(surface.vertices.iter().all(|vertex| vertex.normal[1] > 0.0));
     // No corner runs up the channel faster than an eddy.

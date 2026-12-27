@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use memchr::memmem;
 
-use crate::files::{self, cooked_path_of, load_manifest, manifest_path_in};
+use crate::files::{cooked_path_of, load_manifest, manifest_path_in};
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_platform::disk::read_file;
 
 pub struct AssetName<'a> {
     pub name: String,
@@ -140,7 +141,7 @@ impl<'a> AssetFollower<'a> {
     }
 
     fn add_names_in_file(&mut self, file: &Path) -> Result<()> {
-        self.add_names(&files::read_file(file)?);
+        self.add_names(&read_file(file)?);
         Ok(())
     }
 

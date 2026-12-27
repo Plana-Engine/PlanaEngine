@@ -6,7 +6,6 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::files::{path_text, read_file};
 use crate::format::{
     AlphaMode, AssetKind, MaterialRecord, PartRole, ShadingModel, TextureSlot, toon_flag,
 };
@@ -23,6 +22,7 @@ use plana_asset::material::Material;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
 
 enum TextureSource {
     /// An image of the glTF.

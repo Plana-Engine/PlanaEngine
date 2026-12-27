@@ -6,12 +6,12 @@ use std::path::Path;
 use ufbx::{Material, MaterialMap, MaterialPbrMaps, SceneRoot, Texture, Vec3};
 
 use crate::fbx::find_texture_file;
-use crate::files::{self, path_text};
 use crate::glb_writer::GlbWriter;
 use crate::texture::{DecodedImage, Pixels, decode_image};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math;
+use plana_platform::disk::{path_text, read_file};
 
 /// The image a material map shows. A layered or procedural texture shows its first image.
 fn image_of(map: &MaterialMap) -> Option<&Texture> {
@@ -246,7 +246,7 @@ impl MaterialWriter<'_> {
             log::warn!("Texture '{name}' of '{fbx}' is not found");
             return None;
         };
-        files::read_file(&on_disk)
+        read_file(&on_disk)
             .inspect_err(|error| {
                 log::warn!("Texture '{}' cannot be read: {error}", path_text(&on_disk));
             })

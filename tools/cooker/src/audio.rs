@@ -16,6 +16,7 @@ use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
 
 /// The Opus target for stereo music in kilobits per second; mono uses half.
 pub const DEFAULT_BITRATE_KBPS: u32 = 160;
@@ -219,11 +220,10 @@ pub fn cook_audio_file(
     if !key.is_empty() {
         check_asset_key(key)?;
     }
-    let source = files::read_file(input).context("cannot open audio source")?;
-    let audio =
-        decode_audio(&source, &files::lower_extension(input)).context(files::path_text(input))?;
+    let source = read_file(input).context("cannot open audio source")?;
+    let audio = decode_audio(&source, &files::lower_extension(input)).context(path_text(input))?;
     let cooked = cook_audio_data(&audio, format::content_hash(&source), bitrate_kbps)
-        .context(files::path_text(input))?;
+        .context(path_text(input))?;
     let key = if key.is_empty() {
         format!("engine://music/{}", files::file_name_text(input))
     } else {

@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::files::{self, CookedFile, path_text};
+use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, TextureSlot, chunk};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::material::Material;
@@ -15,6 +15,7 @@ use plana_core::json_object;
 use plana_core::reader::JsonObjectReader;
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
 
 const FILE_SUFFIX: &str = ".material.json";
 const INSTANCE_SCHEMA_VERSION: u32 = 1;
@@ -58,7 +59,7 @@ fn is_known_key(key: &str) -> bool {
 }
 
 fn parse_json_file(file: &Path) -> Result<Json> {
-    let text = files::read_file(file).context("Cannot open material file")?;
+    let text = read_file(file).context("Cannot open material file")?;
     let parsed =
         Json::parse(&text).context(format_args!("Invalid JSON in '{}'", path_text(file)))?;
     if !parsed.is_object() {

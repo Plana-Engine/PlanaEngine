@@ -4,8 +4,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION};
@@ -15,50 +14,19 @@ use plana_core::json_object;
 use plana_core::reader::JsonObjectReader;
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::{Uuid, hash_string64};
+use plana_platform::disk::{ExclusiveFileLock, path_text, read_file, real_path, write_file_atomic};
+use plana_platform::pak::PakSource;
 
 pub const MODEL_EXTENSIONS: [&str; 4] = [".gltf", ".glb", ".vrm", ".fbx"];
 const SIDECAR_SUFFIX: &str = ".cook.json";
 /// A cooked file that the manifest no longer lists stays this long, for running engines that still read it.
 pub const MIN_UNLISTED_AGE: Duration = Duration::from_hours(1);
 
-/// The path as text with forward slashes, as the reports and the manifest name it.
-pub fn path_text(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    if cfg!(windows) {
-        text.replace('\\', "/")
-    } else {
-        text.into_owned()
-    }
-}
-
 pub fn file_name_text(path: &Path) -> String {
     path.file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned()
-}
-
-/// The path without `.` and without the `..` that follow a folder's name.
-pub fn normalized(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir
-                if matches!(out.components().next_back(), Some(Component::Normal(_))) =>
-            {
-                out.pop();
-            }
-            Component::ParentDir
-                if matches!(out.components().next_back(), Some(Component::RootDir)) => {}
-            _ => out.push(part),
-        }
-    }
-    if out.as_os_str().is_empty() {
-        PathBuf::from(".")
-    } else {
-        out
-    }
 }
 
 /// ".glb" for "Hero.GLB"; empty when the name has none.
@@ -72,42 +40,6 @@ pub fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name: OsString = path.into();
     name.push(suffix);
     name.into()
-}
-
-fn io_failure(path: &Path, what: &str, error: &std::io::Error) -> Error {
-    Error::new(
-        ErrorCode::IoFailed,
-        format!("'{}' {what}: {error}", path_text(path)),
-    )
-}
-
-pub fn read_file(path: &Path) -> Result<Vec<u8>> {
-    fs::read(path).map_err(|error| io_failure(path, "cannot be read", &error))
-}
-
-/// The target is never removed first, so a failure leaves the old file as it was.
-pub fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
-    static COUNTER: AtomicU64 = AtomicU64::new(1);
-    if let Some(folder) = target
-        .parent()
-        .filter(|folder| !folder.as_os_str().is_empty())
-    {
-        fs::create_dir_all(folder)
-            .map_err(|error| io_failure(folder, "cannot be created", &error))?;
-    }
-    let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let temporary = with_suffix(target, &format!(".tmp.{}.{sequence}", std::process::id()));
-    let result = fs::write(&temporary, bytes)
-        .map_err(|error| io_failure(&temporary, "cannot be written", &error))
-        .and_then(|()| {
-            fs::rename(&temporary, target)
-                .map_err(|error| io_failure(target, "cannot be replaced", &error))
-        });
-    if result.is_err() {
-        // The error that is reported is the write's; a file that cannot be removed either adds nothing to it.
-        let _ = fs::remove_file(&temporary);
-    }
-    result
 }
 
 /// The start of the keys of a cooked model: `requested` without trailing slashes, or "engine://models/<file name>".
@@ -160,6 +92,15 @@ pub fn read_sidecar_of(source: &Path) -> Result<Option<Vec<u8>>> {
         read_file(&sidecar).map(Some)
     } else {
         Ok(None)
+    }
+}
+
+pub fn files_under(alias: &str, folder: &Path, skip_folders: &[&str]) -> PakSource {
+    PakSource {
+        alias: alias.to_owned(),
+        folder: folder.to_owned(),
+        skip_folders: skip_folders.iter().map(|&name| name.to_owned()).collect(),
+        skip_files: BTreeSet::new(),
     }
 }
 
@@ -226,7 +167,8 @@ pub fn write_cooked_file(output: &Path, cooked: &Cooked, force: bool) -> Result<
             return Ok(true);
         }
         // Another cooker could be about to remove it.
-        let _lock = lock_manifest_of(output).context("failed locking manifest")?;
+        let _lock = ExclusiveFileLock::acquire(&manifest_lock_file(output))
+            .context("failed locking manifest")?;
         if mark_as_needed_now(&path) {
             return Ok(true);
         }
@@ -301,42 +243,17 @@ pub fn list_cooked_paths(manifest: &Json) -> BTreeSet<String> {
 
 pub fn manifest_lock_file(output: &Path) -> PathBuf {
     // In the temporary folder: everything inside a cooked directory ships with the game.
-    let mut missing = Vec::new();
-    let mut existing = std::path::absolute(output).unwrap_or_else(|_| output.to_owned());
-    let mut folder = loop {
-        if let Ok(canonical) = existing.canonicalize() {
-            break canonical;
-        }
-        missing.extend(existing.file_name().map(ToOwned::to_owned));
-        if !existing.pop() {
-            break existing;
-        }
-    };
-    folder.extend(missing.iter().rev());
+    let folder = real_path(&std::path::absolute(output).unwrap_or_else(|_| output.to_owned()));
     std::env::temp_dir().join(format!(
         "plana_cook_{:016x}.lock",
         hash_string64(&path_text(&folder))
     ))
 }
 
-/// Holds the lock until it is dropped.
-fn lock_manifest_of(output: &Path) -> Result<File> {
-    let path = manifest_lock_file(output);
-    let file = File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)
-        .map_err(|error| io_failure(&path, "cannot be opened", &error))?;
-    file.lock()
-        .map_err(|error| io_failure(&path, "cannot be locked", &error))?;
-    Ok(file)
-}
-
 /// The only way to change the manifest: reads it, applies the change and writes it while no other cooker process can.
 pub fn update_manifest(output: &Path, change: impl FnOnce(&mut Json)) -> Result<()> {
-    let _lock = lock_manifest_of(output).context("failed locking manifest")?;
+    let _lock = ExclusiveFileLock::acquire(&manifest_lock_file(output))
+        .context("failed locking manifest")?;
     let file = manifest_path_in(output);
     let mut manifest = load_manifest(&file).context("failed reading manifest")?;
     let listed_before = list_cooked_paths(&manifest);

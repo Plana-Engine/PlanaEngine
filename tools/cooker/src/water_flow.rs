@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::files::{self, CookedFile, path_text};
+use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, WaterFlowCell, WaterFlowHeader, chunk};
 use crate::mesh::cook_mesh_data;
 use crate::terrain_grid::{WaterTerrain, load_cooked_terrain, measure_terrain};
@@ -19,6 +19,7 @@ use plana_core::json::Json;
 use plana_core::math::Vec3;
 use plana_core::reader::JsonObjectReader;
 use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
 
 /// Raise it when the same file and terrain give another flow, so that they cook again.
 const BAKE_VERSION: u32 = 2;
@@ -208,7 +209,7 @@ pub fn cook_water_flow_file(
     };
     let surface_mesh_key = format!("{key}/surface");
     check_asset_key(&key)?;
-    let text = files::read_file(input)?;
+    let text = read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;
     let title = format!("water flow {BAKE_VERSION}\n");

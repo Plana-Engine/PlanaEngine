@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
-use crate::files::{self, path_text};
+use crate::files;
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4, max, min};
+use plana_platform::disk::{path_text, read_file};
 
 const MAX_CELLS: u64 = 16_000_000;
 
@@ -65,7 +66,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
         let mesh_key = node.str_or("Mesh", "");
         let cooked_path = Path::new(files::cooked_path_of(manifest.get("Assets").get(mesh_key)));
         let file = cooked.join(cooked_path.file_name().unwrap_or_default());
-        let bytes = files::read_file(&file);
+        let bytes = read_file(&file);
         let mesh = bytes.and_then(|bytes| Mesh::read(mesh_key, &bytes));
         let mesh = mesh.map_err(|error| {
             log::warn!("mesh '{mesh_key}': {error}");
