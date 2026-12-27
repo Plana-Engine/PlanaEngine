@@ -64,9 +64,6 @@ private:
     u64 PickCount = 0;
 };
 
-// The entity it is attached to; invalid for one attached to nothing.
-[[nodiscard]] world::EntityId ParentOf(const world::World& World, world::EntityId Entity);
-
 // Whether Entity is Ancestor or under it.
 [[nodiscard]] bool IsUnder(const world::World& World, world::EntityId Entity, world::EntityId Ancestor);
 

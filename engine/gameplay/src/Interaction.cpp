@@ -55,20 +55,12 @@ struct EvaluatedAction {
 
 using EvaluatedActions = std::vector<EvaluatedAction>;
 
-[[nodiscard]] InteractionSlotStateItem* FindSlotState(
-    InteractableRuntimeComponent& Runtime,
-    core::StringId Slot
-) noexcept {
-    const auto Found = std::ranges::find(Runtime.Slots, Slot, &InteractionSlotStateItem::Slot);
-    return Found != Runtime.Slots.end() ? &*Found : nullptr;
-}
-
 [[nodiscard]] InteractionSlotStateItem* FindSlotOfAction(
     InteractableRuntimeComponent& Runtime,
     core::StringId ActionSlot
 ) noexcept {
     const bool UsesNoSlot = ActionSlot.IsEmpty();
-    return UsesNoSlot ? nullptr : FindSlotState(Runtime, ActionSlot);
+    return UsesNoSlot ? nullptr : FindInteractionSlotState(Runtime, ActionSlot);
 }
 
 [[nodiscard]] bool HoldsSlot(
@@ -101,7 +93,7 @@ void SyncInteractableSlots(
     std::vector<InteractionSlotStateItem> Updated;
     Updated.reserve(Interactable.Slots.size());
     for (const InteractionSlotItem& Definition : Interactable.Slots) {
-        const InteractionSlotStateItem* Existing = FindSlotState(Runtime, Definition.Slot);
+        const InteractionSlotStateItem* Existing = FindInteractionSlotState(Runtime, Definition.Slot);
         const bool StaysHeld = Interactable.Enabled && Existing != nullptr && World.Resolve(Existing->User).IsValid();
         Updated.push_back(StaysHeld ? *Existing : InteractionSlotStateItem{.Slot = Definition.Slot});
     }
@@ -117,7 +109,7 @@ void ReleaseSlot(InteractionWorld& World, const InteractionReleaseSlotRequest& R
     if (Request.Slot.IsEmpty()) {
         FreeSlotsHeldBy(World, *Runtime, Interactor);
     } else if (
-        InteractionSlotStateItem* Slot = FindSlotState(*Runtime, Request.Slot);
+        InteractionSlotStateItem* Slot = FindInteractionSlotState(*Runtime, Request.Slot);
         Slot != nullptr && HoldsSlot(World, *Slot, Interactor)
     ) {
         FreeSlot(*Slot);

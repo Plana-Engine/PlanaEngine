@@ -429,7 +429,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
         asset::AssetManager Assets;
         REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
         const asset::AnimationLease Handle = Assets.LoadAnimationSync("engine://motions/dance.vmd");
-        const asset::AnimationAssetPtr Clip = Assets.GetAnimation(Handle.Get());
+        const asset::AnimationAssetPtr Clip = Assets.TryGetAnimation(Handle.Get());
         REQUIRE(Clip != nullptr);
         CHECK(Clip->ClipName == "dance");
         CHECK(Clip->DurationSec == 2.0f);

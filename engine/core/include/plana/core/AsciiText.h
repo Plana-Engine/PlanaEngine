@@ -27,6 +27,11 @@ namespace plana::core {
     return IsAsciiLower(Character) || IsAsciiUpper(Character) || IsAsciiDigit(Character);
 }
 
+// In names the engine gives its own files: save slots and imported assets.
+[[nodiscard]] constexpr bool IsFileNameCharacter(char Character) noexcept {
+    return IsAsciiLower(Character) || IsAsciiDigit(Character) || Character == '_' || Character == '-';
+}
+
 [[nodiscard]] constexpr std::string_view TrimAscii(std::string_view Text) noexcept {
     constexpr std::string_view Spaces = " \t\r\n";
     const usize Start = Text.find_first_not_of(Spaces);

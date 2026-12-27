@@ -79,7 +79,7 @@ core::Result<CookedTerrain> LoadCookedTerrain(
     CookedTerrain Terrain{};
     for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
         const asset::MeshLease Lease = Assets.LoadMeshSync(Node.MeshLogicalPath);
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
         if (Mesh == nullptr) {
             return core::Fail(
                 core::ErrorCode::InvalidData,

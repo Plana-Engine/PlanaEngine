@@ -264,7 +264,7 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
     core::StringId MeshLogicalPath,
     core::StringId MaterialOverridePath,
     MeshWinding Winding,
-    bool WaitIfLoading
+    bool WaitForAssets
 ) {
     if (!IsInitialized() || MeshLogicalPath.IsEmpty()) {
         return {};
@@ -272,30 +272,30 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
     CachedGpuMesh& MeshEntry = Impl->MeshesByPath[MeshLogicalPath];
     DrawnMesh& Drawn = MeshEntry.LastDrawn;
     if (Drawn.Frame == Impl->FrameNumber && Drawn.MaterialOverridePath == MaterialOverridePath &&
-        Drawn.Winding == Winding && (Drawn.Waited || !WaitIfLoading)) {
+        Drawn.Winding == Winding && (Drawn.Waited || !WaitForAssets)) {
         return Drawn.Slices;
     }
 
     PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveCookedMesh");
     MeshEntry.LastUseMark = Impl->UseMark;
-    Impl->EnsureLoading(Assets, MeshEntry.CpuLease, WaitIfLoading, [&] {
-        return WaitIfLoading ? Assets.LoadMeshSync(MeshLogicalPath.GetText())
+    Impl->EnsureLoading(Assets, MeshEntry.CpuLease, WaitForAssets, [&] {
+        return WaitForAssets ? Assets.LoadMeshSync(MeshLogicalPath.GetText())
                              : Assets.LoadMeshAsync(MeshLogicalPath.GetText());
     });
 
     if (!MeshEntry.UploadedFrom.IsValid() || MeshEntry.UploadedFrom != MeshEntry.CpuLease.Get()) {
-        const asset::MeshAssetPtr CpuMesh = Assets.GetMesh(MeshEntry.CpuLease.Get());
+        const asset::MeshAssetPtr CpuMesh = Assets.TryGetMesh(MeshEntry.CpuLease.Get());
         // Until the new asset is up, a swapped mesh keeps drawing its old GPU copy.
         const bool Uploaded = CpuMesh != nullptr && !CpuMesh->Vertices.empty() && !CpuMesh->Indices.empty() &&
-            Impl->UploadCookedMesh(MeshEntry, *CpuMesh, WaitIfLoading);
+            Impl->UploadCookedMesh(MeshEntry, *CpuMesh, WaitForAssets);
         if (!Uploaded && !MeshEntry.UploadedFrom.IsValid()) {
             return {};
         }
     }
 
     if (Winding == MeshWinding::Reversed && MeshEntry.ReversedIndices.Count == 0u) {
-        const asset::MeshAssetPtr CpuMesh = Assets.GetMesh(MeshEntry.UploadedFrom);
-        if (CpuMesh == nullptr || !Impl->UploadReversedIndices(MeshEntry, *CpuMesh, WaitIfLoading)) {
+        const asset::MeshAssetPtr CpuMesh = Assets.TryGetMesh(MeshEntry.UploadedFrom);
+        if (CpuMesh == nullptr || !Impl->UploadReversedIndices(MeshEntry, *CpuMesh, WaitForAssets)) {
             return {};
         }
     }
@@ -304,7 +304,7 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
         .Frame = Impl->FrameNumber,
         .MaterialOverridePath = MaterialOverridePath,
         .Winding = Winding,
-        .Waited = WaitIfLoading,
+        .Waited = WaitForAssets,
         .Slices = MeshEntry.Submeshes,
     };
     for (GpuSubmeshDrawSlice& Slice : Drawn.Slices) {
@@ -315,7 +315,7 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
         if (TargetMaterialPath.empty() && Slice.MaterialIndex < MeshEntry.MaterialSlotPaths.size()) {
             TargetMaterialPath = MeshEntry.MaterialSlotPaths[Slice.MaterialIndex];
         }
-        Slice.MaterialIndex = Impl->ResolveMaterialIndex(Assets, TargetMaterialPath, WaitIfLoading);
+        Slice.MaterialIndex = Impl->ResolveMaterialIndex(Assets, TargetMaterialPath, WaitForAssets);
         Slice.DoubleSided = IsMaterialDoubleSided(Slice.MaterialIndex);
         Slice.AlphaBlend = IsMaterialAlphaBlend(Slice.MaterialIndex);
     }

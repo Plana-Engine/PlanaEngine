@@ -84,7 +84,7 @@ TEST_CASE("The highlight ring of toon hair takes half of the hair color", "[rend
         Head.MeshKind = render::RenderMeshKind::Sphere;
         Head.MaterialOverridePath = core::StringId::FromText(MaterialPath);
         Head.UseBindlessChecker = false;
-        Head.WaitForAssetLoad = true;
+        Head.WaitForAssets = true;
         Head.TintColor = core::Vec4{0.2f, 0.0f, 0.0f, 1.0f};
         Scene.Objects.push_back(Head);
         TargetRenderer.SetRenderScene(Scene);

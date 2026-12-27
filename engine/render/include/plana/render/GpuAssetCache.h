@@ -86,8 +86,8 @@ public:
     ) const noexcept;
     // Puts triangles in the index buffer for good and returns the place of the first index.
     [[nodiscard]] std::optional<u32> UploadIndices(std::span<const u32> Indices);
-    u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
-    u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
+    u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitForAssets);
+    u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitForAssets);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaMask(u32 MaterialIndex) const noexcept;
@@ -102,7 +102,7 @@ public:
         core::StringId MeshLogicalPath,
         core::StringId MaterialOverridePath,
         MeshWinding Winding,
-        bool WaitIfLoading
+        bool WaitForAssets
     );
 
     // Where the copies start in the mesh copy buffer; uploads them on their first use. Empty when they do not fit.

@@ -148,7 +148,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         asset::AssetManager& Assets = Engine.GetAssetManager();
         const asset::SkeletonLease SkeletonLease =
             Assets.LoadSkeletonSync(WorldRef.Get<anim::SkinnedMeshComponent>(Hero).SkeletonAssetPath.GetPath());
-        const asset::SkeletonAssetPtr HeroSkeleton = Assets.GetSkeleton(SkeletonLease.Get());
+        const asset::SkeletonAssetPtr HeroSkeleton = Assets.TryGetSkeleton(SkeletonLease.Get());
         REQUIRE(HeroSkeleton != nullptr);
         const auto& HeroPoses = WorldRef.Get<anim::SkinnedMeshRuntimeComponent>(Hero).LocalPoses;
         CHECK(

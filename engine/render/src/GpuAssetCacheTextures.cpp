@@ -40,7 +40,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     asset::AssetManager& Assets,
     std::string_view LogicalPath,
     u32 FallbackBindless,
-    bool WaitIfLoading
+    bool WaitForAssets
 ) {
     if (LogicalPath.empty()) {
         return FallbackBindless;
@@ -52,8 +52,8 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     }
     CachedGpuTexture& Entry = Found->second;
     Entry.LastUseMark = UseMark;
-    EnsureLoading(Assets, Entry.CpuLease, WaitIfLoading, [&] {
-        return WaitIfLoading ? Assets.LoadTextureSync(LogicalPath) : Assets.LoadTextureAsync(LogicalPath);
+    EnsureLoading(Assets, Entry.CpuLease, WaitForAssets, [&] {
+        return WaitForAssets ? Assets.LoadTextureSync(LogicalPath) : Assets.LoadTextureAsync(LogicalPath);
     });
 
     // Until the new asset is up, a swapped texture keeps its old GPU copy.
@@ -61,7 +61,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     if (Entry.UploadedFrom.IsValid() && Entry.UploadedFrom == Entry.CpuLease.Get()) {
         return Current;
     }
-    const asset::TextureAssetPtr CpuTexture = Assets.GetTexture(Entry.CpuLease.Get());
+    const asset::TextureAssetPtr CpuTexture = Assets.TryGetTexture(Entry.CpuLease.Get());
     if (!CpuTexture || CpuTexture->Mips.empty()) {
         return Current;
     }
@@ -80,7 +80,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
             }
         );
     }
-    if (!CanAffordUpload(TotalBytes, WaitIfLoading)) {
+    if (!CanAffordUpload(TotalBytes, WaitForAssets)) {
         return Current;
     }
 
@@ -114,8 +114,8 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     return Entry.Gpu.BindlessIndex;
 }
 
-u32 GpuAssetCache::ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading) {
-    return Impl->ResolveTextureBindless(Assets, LogicalPath, rhi::Device::InvalidBindlessIndex, WaitIfLoading);
+u32 GpuAssetCache::ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitForAssets) {
+    return Impl->ResolveTextureBindless(Assets, LogicalPath, rhi::Device::InvalidBindlessIndex, WaitForAssets);
 }
 
 }  // namespace plana::render

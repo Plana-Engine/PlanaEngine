@@ -5,35 +5,11 @@
 #include <string_view>
 #include <utility>
 
-#include "JsonRpcErrorCodes.h"
+#include "JsonRpc.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
-
-namespace {
-
-core::Json MakeErrorResponse(const core::Json& Id, i32 Code, std::string_view Message) {
-    return core::Json{
-        {"jsonrpc", "2.0"},
-        {"id", Id},
-        {"error",
-         {
-             {"code", Code},
-             {"message", std::string(Message)},
-         }},
-    };
-}
-
-core::Json MakeSuccessResponse(const core::Json& Id, core::Json Result) {
-    return core::Json{
-        {"jsonrpc", "2.0"},
-        {"id", Id},
-        {"result", std::move(Result)},
-    };
-}
-
-}  // namespace
 
 AgentDispatcher::AgentDispatcher(EditorCommandRegistry& InCommands, std::string InSessionId)
     : Commands(InCommands)

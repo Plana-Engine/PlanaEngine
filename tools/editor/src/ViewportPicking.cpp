@@ -105,7 +105,7 @@ std::vector<core::Vec3> PosePositions(const asset::MeshAssetData& Mesh, std::spa
 // The back of a surface that is not double-sided is not drawn. A material that is not loaded yet hits on both sides.
 HitSides FindDrawnSides(asset::AssetManager& Assets, std::string_view MaterialPath) {
     const asset::MaterialLease Lease = Assets.LoadMaterialAsync(MaterialPath);
-    const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
+    const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.TryGetMaterial(Lease.Get()) : nullptr;
     return Material != nullptr && Material->Description.DoubleSided == 0u ? HitSides::Front : HitSides::Both;
 }
 
@@ -174,7 +174,7 @@ std::vector<SurfaceHit> ListDrawnSurfaces(runtime::Runtime& Engine, const WorldR
         } else if (
             const asset::MeshLease Lease = Assets.LoadMeshAsync(Object.CookedMeshPath.GetText()); Lease.HoldsSlot()
         ) {
-            if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get()); Mesh != nullptr) {
+            if (const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get()); Mesh != nullptr) {
                 const auto Bones = Object.HasSkinning
                     ? std::span(Scene.Poses.To->Matrices).subspan(Object.BonePaletteOffset, Object.BoneCount)
                     : std::span<const core::Mat4>{};

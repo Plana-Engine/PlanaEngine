@@ -53,7 +53,7 @@ TEST_CASE("An FBX character cooks into meters, Y up, in its bind pose, with its 
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     const asset::SkeletonLease SkeletonLease = Assets.LoadSkeletonSync("engine://models/walk/skeleton");
-    const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLease.Get());
+    const asset::SkeletonAssetPtr Skeleton = Assets.TryGetSkeleton(SkeletonLease.Get());
     REQUIRE(Skeleton != nullptr);
     REQUIRE(Skeleton->Joints.size() == 2u);
     std::vector<core::Mat4> Bind;
@@ -67,7 +67,7 @@ TEST_CASE("An FBX character cooks into meters, Y up, in its bind pose, with its 
     CHECK(Bind[static_cast<usize>(Spine)][3].z == Catch::Approx(0.0f).margin(1e-5));
 
     const asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/walk/mesh_0");
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease.Get());
+    const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(MeshLease.Get());
     REQUIRE(Mesh != nullptr);
     CHECK(Mesh->Header.BoundsMin[1] == Catch::Approx(1.0f));
     CHECK(Mesh->Header.BoundsMax[1] == Catch::Approx(2.0f));
@@ -75,7 +75,7 @@ TEST_CASE("An FBX character cooks into meters, Y up, in its bind pose, with its 
 
     // Mixamo calls every clip mixamo.com, so the file names it.
     const asset::AnimationLease ClipLease = Assets.LoadAnimationSync("engine://models/walk/anim_walk");
-    const asset::AnimationAssetPtr Clip = Assets.GetAnimation(ClipLease.Get());
+    const asset::AnimationAssetPtr Clip = Assets.TryGetAnimation(ClipLease.Get());
     REQUIRE(Clip != nullptr);
     CHECK(Clip->DurationSec == Catch::Approx(1.0f));
     bool BendsSpine = false;

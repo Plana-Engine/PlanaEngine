@@ -50,8 +50,8 @@ core::Json ReadStartValues(const world::World& WorldRef, world::EntityId Entity,
 }
 
 bool HasPrefabInstanceAbove(const world::World& WorldRef, world::EntityId Entity) {
-    for (world::EntityId Above = ParentOf(WorldRef, Entity); WorldRef.IsAlive(Above);
-         Above = ParentOf(WorldRef, Above)) {
+    for (world::EntityId Above = world::ParentOf(WorldRef, Entity); WorldRef.IsAlive(Above);
+         Above = world::ParentOf(WorldRef, Above)) {
         if (WorldRef.Has<world::PrefabComponent>(Above)) {
             return true;
         }

@@ -90,7 +90,7 @@ struct RenderObject {
     std::optional<u32> SourceOfLight;
     bool UseBindlessChecker = true;
     bool CastShadows = true;
-    bool WaitForAssetLoad = false;
+    bool WaitForAssets = false;
     bool HasPreviousTransform = false;
     bool HasLocalMatrix = false;
     bool HasSkinning = false;

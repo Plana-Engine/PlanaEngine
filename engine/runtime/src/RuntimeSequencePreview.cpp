@@ -95,7 +95,8 @@ std::optional<SequenceInfo> SequenceService::Describe(
         const SequenceTrack& Track = Tracks[Index];
         const SequenceTrackCache& Cache = Found->second.Tracks[Index];
         SequenceTrackInfo& Out = Info.Tracks.emplace_back(SequenceTrackInfo{.Name = Track.Name, .Type = Track.Type});
-        const asset::AnimationAssetPtr Clip = Cache.Clip.HoldsSlot() ? Assets.GetAnimation(Cache.Clip.Get()) : nullptr;
+        const asset::AnimationAssetPtr Clip =
+            Cache.Clip.HoldsSlot() ? Assets.TryGetAnimation(Cache.Clip.Get()) : nullptr;
         if (Track.Type == SequenceTrackType::Audio) {
             if (Cache.Stream.IsValid()) {
                 const f64 SoundSec =

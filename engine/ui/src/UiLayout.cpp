@@ -381,7 +381,7 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
             Item.StyleFactor = Factor;
         }
         Layout.Nodes.push_back(&Item);
-        const world::EntityId ParentEntity = ParentOf(World, Entity);
+        const world::EntityId ParentEntity = world::ParentOf(World, Entity);
         if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
             if (!World.Has<TextComponent>(ParentEntity)) {
                 Layout.Acquire(ParentEntity).Children.push_back(&Item);
@@ -594,7 +594,7 @@ std::optional<core::Vec2> ProjectAnchor(
 }
 
 bool IsOpened(LayoutWorld& World, world::EntityId Entity) {
-    const world::EntityId Parent = ParentOf(World, Entity);
+    const world::EntityId Parent = world::ParentOf(World, Entity);
     if (const auto* Tooltip = World.TryGet<TooltipComponent>(Entity); Tooltip != nullptr) {
         const auto* Pointed = World.TryGet<InteractionRuntimeComponent>(Parent);
         return Pointed != nullptr && Pointed->PointedSec > 0.0f && Pointed->PointedSec >= Tooltip->DelaySec;

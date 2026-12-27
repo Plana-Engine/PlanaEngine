@@ -388,13 +388,13 @@ TEST_CASE("A cooked file that is missing, cut off or of another kind logs why", 
     plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     const std::string Missing = Files.AddToManifest("missing");
     const MeshLease MissingLease = Assets.LoadMeshSync(Missing);
-    CHECK_FALSE(Assets.GetMesh(MissingLease.Get()));
+    CHECK_FALSE(Assets.TryGetMesh(MissingLease.Get()));
     CHECK(Warnings.Logged(Missing, "no such cooked file"));
 
     const std::array<plana::u8, 30> Short{};
     const std::string Truncated = Files.WriteBytes("truncated", Short);
     const MeshLease TruncatedLease = Assets.LoadMeshSync(Truncated);
-    CHECK_FALSE(Assets.GetMesh(TruncatedLease.Get()));
+    CHECK_FALSE(Assets.TryGetMesh(TruncatedLease.Get()));
     CHECK(Warnings.Logged(Truncated, "shorter than a container header"));
 
     const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
@@ -403,7 +403,7 @@ TEST_CASE("A cooked file that is missing, cut off or of another kind logs why", 
     }};
     const std::string WrongKind = Files.Write("wrong_kind", AssetKind::Skeleton, SkeletonChunks);
     const MeshLease WrongKindLease = Assets.LoadMeshSync(WrongKind);
-    CHECK_FALSE(Assets.GetMesh(WrongKindLease.Get()));
+    CHECK_FALSE(Assets.TryGetMesh(WrongKindLease.Get()));
     CHECK(Warnings.Logged(WrongKind, "a 'Skeleton' container"));
 }
 
@@ -439,7 +439,7 @@ TEST_CASE("A broken cooked mesh logs why it does not load", "[asset]") {
     };
 
     const MeshLease GoodMeshLease = Assets.LoadMeshSync(WriteMesh("good_mesh"));
-    REQUIRE(Assets.GetMesh(GoodMeshLease.Get()) != nullptr);
+    REQUIRE(Assets.TryGetMesh(GoodMeshLease.Get()) != nullptr);
     Fails(WriteMesh("no_indices", 3u), "chunk 'IDX0' is missing");
 
     const std::array<AssetChunkWriteInput, 1> ShortHeader = {{
@@ -495,13 +495,13 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     }};
     const std::string NoMipKey = Files.Write("no_mips", AssetKind::Texture, NoMips);
     const TextureLease NoMipLease = Assets.LoadTextureSync(NoMipKey);
-    CHECK_FALSE(Assets.GetTexture(NoMipLease.Get()));
+    CHECK_FALSE(Assets.TryGetTexture(NoMipLease.Get()));
     CHECK(Warnings.Logged(NoMipKey, "the texture has no mip chunks"));
 
     TextureHdr.Width = 0u;
     const std::string ZeroWidthKey = Files.Write("zero_width", AssetKind::Texture, NoMips);
     const TextureLease ZeroWidthLease = Assets.LoadTextureSync(ZeroWidthKey);
-    CHECK_FALSE(Assets.GetTexture(ZeroWidthLease.Get()));
+    CHECK_FALSE(Assets.TryGetTexture(ZeroWidthLease.Get()));
     CHECK(Warnings.Logged(ZeroWidthKey, "pixel format is out of range"));
 
     const std::array<plana::u8, 8> ShortMaterial{};
@@ -510,7 +510,7 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     }};
     const std::string MaterialKey = Files.Write("short_material", AssetKind::Material, MaterialChunks);
     const MaterialLease ShortMaterialLease = Assets.LoadMaterialSync(MaterialKey);
-    CHECK_FALSE(Assets.GetMaterial(ShortMaterialLease.Get()));
+    CHECK_FALSE(Assets.TryGetMaterial(ShortMaterialLease.Get()));
     CHECK(Warnings.Logged(MaterialKey, "chunk 'MTHD' is shorter than its header"));
 }
 
@@ -530,12 +530,12 @@ TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
         return Files.Write(Name, AssetKind::Skeleton, Chunks);
     };
     const SkeletonLease GoodSkeletonLease = Assets.LoadSkeletonSync(WriteSkeleton("good_skeleton"));
-    REQUIRE(Assets.GetSkeleton(GoodSkeletonLease.Get()) != nullptr);
+    REQUIRE(Assets.TryGetSkeleton(GoodSkeletonLease.Get()) != nullptr);
 
     Joint.ParentIndex = 0;
     const std::string OwnParent = WriteSkeleton("own_parent");
     const SkeletonLease OwnParentLease = Assets.LoadSkeletonSync(OwnParent);
-    CHECK_FALSE(Assets.GetSkeleton(OwnParentLease.Get()));
+    CHECK_FALSE(Assets.TryGetSkeleton(OwnParentLease.Get()));
     CHECK(Warnings.Logged(OwnParent, "joint 0 has parent 0"));
 
     const SkeletonHeaderBinaryDescription TwoJoints{.JointCount = 2u};
@@ -548,14 +548,14 @@ TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
     }};
     const std::string ChildFirstKey = Files.Write("child_first", AssetKind::Skeleton, ChildFirstChunks);
     const SkeletonLease ChildFirstLease = Assets.LoadSkeletonSync(ChildFirstKey);
-    CHECK_FALSE(Assets.GetSkeleton(ChildFirstLease.Get()));
+    CHECK_FALSE(Assets.TryGetSkeleton(ChildFirstLease.Get()));
     CHECK(Warnings.Logged(ChildFirstKey, "joint 0 has parent 1"));
 
     Joint.ParentIndex = -1;
     Joint.BindScale[1] = std::numeric_limits<plana::f32>::quiet_NaN();
     const std::string BadPose = WriteSkeleton("bad_pose");
     const SkeletonLease BadPoseLease = Assets.LoadSkeletonSync(BadPose);
-    CHECK_FALSE(Assets.GetSkeleton(BadPoseLease.Get()));
+    CHECK_FALSE(Assets.TryGetSkeleton(BadPoseLease.Get()));
     CHECK(Warnings.Logged(BadPose, "joint 0 has a bind pose that is not finite"));
 }
 
@@ -589,11 +589,11 @@ TEST_CASE("A broken cooked animation logs why it does not load", "[asset]") {
     };
     const auto Fails = [&](const std::string& Key, std::string_view Reason) {
         const AnimationLease Lease = Assets.LoadAnimationSync(Key);
-        CHECK_FALSE(Assets.GetAnimation(Lease.Get()));
+        CHECK_FALSE(Assets.TryGetAnimation(Lease.Get()));
         CHECK(Warnings.Logged(Key, Reason));
     };
     const AnimationLease GoodClipLease = Assets.LoadAnimationSync(WriteAnimation("good_clip"));
-    REQUIRE(Assets.GetAnimation(GoodClipLease.Get()) != nullptr);
+    REQUIRE(Assets.TryGetAnimation(GoodClipLease.Get()) != nullptr);
 
     Channel.SampleCount = 3u;
     Fails(WriteAnimation("key_range"), "channel 0 has a bad target, arity or key range");
@@ -686,7 +686,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(Assets.GetState(MaterialHandle.Get()) == plana::asset::AssetLoadState::Ready);
     REQUIRE(Assets.GetState(TextureHandle.Get()) == plana::asset::AssetLoadState::Ready);
 
-    const auto LoadedMesh = Assets.GetMesh(MeshHandle.Get());
+    const auto LoadedMesh = Assets.TryGetMesh(MeshHandle.Get());
     REQUIRE(LoadedMesh != nullptr);
     REQUIRE(!LoadedMesh->Vertices.empty());
     REQUIRE(LoadedMesh->HasExtraAttributes());
@@ -703,7 +703,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
         [&Assets, CallbackLoaded](plana::asset::ChunkReadResult&& Result) {
             if (Result.Success) {
                 const auto SyncHandle = Assets.LoadMeshSync("engine://models/test_kit/mesh_0");
-                if (SyncHandle.HoldsSlot() && Assets.GetMesh(SyncHandle.Get()) != nullptr) {
+                if (SyncHandle.HoldsSlot() && Assets.TryGetMesh(SyncHandle.Get()) != nullptr) {
                     CallbackLoaded->store(true, std::memory_order_release);
                 }
             }
@@ -783,7 +783,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     const auto BadTextureHandle = Assets.LoadTextureSync("engine://test/bad_mip");
     REQUIRE(BadTextureHandle.HoldsSlot());
     REQUIRE(Assets.GetState(BadTextureHandle.Get()) == plana::asset::AssetLoadState::Failed);
-    REQUIRE(Assets.GetTexture(BadTextureHandle.Get()) == nullptr);
+    REQUIRE(Assets.TryGetTexture(BadTextureHandle.Get()) == nullptr);
 
     plana::asset::MeshHeaderBinaryDescription BadMeshHdr{};
     BadMeshHdr.TotalVertexCount = 3;
@@ -904,7 +904,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(Assets.GetRefCount(H1.Get()) == 1u);
     Assets.WaitAllPending();
 
-    const auto LoadedOdd = Assets.GetTexture(H1.Get());
+    const auto LoadedOdd = Assets.TryGetTexture(H1.Get());
     REQUIRE(LoadedOdd != nullptr);
     REQUIRE(LoadedOdd->Mips.size() >= 3u);
     REQUIRE(LoadedOdd->Mips.back().Pixels[0] > 30u);
@@ -1302,7 +1302,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
     Assets.Wait(Mesh.Get());
 
     CHECK(Assets.GetState(Mesh.Get()) == AssetLoadState::Ready);
-    CHECK(Assets.GetMesh(Mesh.Get()) != nullptr);
+    CHECK(Assets.TryGetMesh(Mesh.Get()) != nullptr);
     CHECK_FALSE(UnrelatedChunkJob.IsComplete());
     CHECK(Vfs.Inspect()["ReadCount"].AsU64() == *ReadsBefore + 1u);
     CHECK(Vfs.Inspect()["RangeReadCount"].AsU64() == *RangeReadsBefore);

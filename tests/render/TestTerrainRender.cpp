@@ -110,7 +110,7 @@ TEST_CASE("A terrain shows each ground material where its weight is, on every le
         render::RenderObject Ground{};
         Ground.CookedMeshPath = core::StringId::FromText("engine://test/tile");
         Ground.UseBindlessChecker = false;
-        Ground.WaitForAssetLoad = true;
+        Ground.WaitForAssets = true;
         Ground.ForcedLodLevel = static_cast<i32>(Level);
         Scene.Objects.push_back(Ground);
         for (u32 Frame = 0; Frame < 3u; ++Frame) {

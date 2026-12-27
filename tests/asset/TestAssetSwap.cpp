@@ -72,7 +72,7 @@ struct SwapFixture {
 
     [[nodiscard]] usize CountCorners(std::string_view Key) {
         const asset::MeshLease Lease = Assets.LoadMeshAsync(Key);
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
         return Mesh != nullptr ? Mesh->Vertices.size() : 0u;
     }
 };
@@ -96,7 +96,7 @@ TEST_CASE("A manifest reload swaps the assets in use whose cooked file changed",
     const asset::MeshLease RockCopy = Assets.LoadMeshSync("engine://rock_copy");
     const asset::MeshLease Tree = Assets.LoadMeshSync("engine://tree");
     REQUIRE(Fixture.CountCorners("engine://rock") == 3u);
-    const asset::MeshAssetPtr OldRock = Assets.GetMesh(Rock.Get());
+    const asset::MeshAssetPtr OldRock = Assets.TryGetMesh(Rock.Get());
     const u64 Revision = Assets.GetManifestRevision();
 
     Fixture.LoadRoutes({
@@ -113,7 +113,7 @@ TEST_CASE("A manifest reload swaps the assets in use whose cooked file changed",
     CHECK(Fixture.CountCorners("engine://rock") == 6u);
     CHECK(Fixture.CountCorners("engine://rock/mesh_0") == 6u);
     const asset::MeshLease CopyAgain = Assets.LoadMeshSync("engine://rock_copy");
-    CHECK(Assets.GetMesh(CopyAgain.Get())->Vertices.size() == 3u);
+    CHECK(Assets.TryGetMesh(CopyAgain.Get())->Vertices.size() == 3u);
     CHECK(Assets.GetState(Tree.Get()) == asset::AssetLoadState::Ready);
 }
 

@@ -58,7 +58,7 @@ void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
     if (!Lease.HoldsSlot() || Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
         return;
     }
-    if (const asset::MeshAssetPtr Data = Assets.GetMesh(Lease.Get()); Data != nullptr) {
+    if (const asset::MeshAssetPtr Data = Assets.TryGetMesh(Lease.Get()); Data != nullptr) {
         for (const std::string& Path : Data->MaterialSlotPaths) {
             if (!Path.empty() && !std::ranges::contains(Out, Path)) {
                 Out.push_back(Path);
@@ -358,7 +358,7 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
     const core::Json Unsaved = runtime::CaptureUnsavedMaterials(*Editor.RuntimePtr);
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);
-        const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
+        const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.TryGetMaterial(Lease.Get()) : nullptr;
         const bool Failed = Material == nullptr &&
             (!Lease.HoldsSlot() || Assets.GetState(Lease.Get()) == asset::AssetLoadState::Failed);
         if (Material == nullptr && !Failed) {

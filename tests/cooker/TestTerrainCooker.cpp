@@ -88,7 +88,7 @@ TEST_CASE("A cooked terrain keeps the heights and layers of its images", "[cooke
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     {
         const asset::TerrainLease Lease = Assets.LoadTerrainSync("engine://hills.terrain.json");
-        const asset::TerrainAssetPtr Cooked = Assets.GetTerrain(Lease.Get());
+        const asset::TerrainAssetPtr Cooked = Assets.TryGetTerrain(Lease.Get());
         REQUIRE(Cooked != nullptr);
         CHECK(Cooked->Header == Hills.Header);
         CHECK(Cooked->Heights == Hills.Heights);

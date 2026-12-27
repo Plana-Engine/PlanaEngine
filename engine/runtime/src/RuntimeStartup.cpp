@@ -311,7 +311,7 @@ constexpr u32 TextureWithoutGpu = 0;
 
 [[nodiscard]] std::optional<ui::UiImageInfo> ReadUiImageSize(asset::AssetManager& Assets, std::string_view Path) {
     const asset::TextureLease Lease = Assets.LoadTextureSync(Path);
-    const asset::TextureAssetPtr Texture = Assets.GetTexture(Lease.Get());
+    const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Lease.Get());
     if (!Texture) {
         return std::nullopt;
     }

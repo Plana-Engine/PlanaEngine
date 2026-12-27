@@ -233,7 +233,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     asset::AssetManager& Assets = Session.Engine.GetAssetManager();
     const auto TopRed = [&] {
         const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
-        const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+        const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Paint.Get());
         return Texture != nullptr ? i32{Texture->Mips.front().Pixels.front()} : -1;
     };
 
@@ -287,7 +287,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     std::ofstream(Session.Game.Path / "materials" / "paint.tga.cook.json") << R"({"UnrelatedChannels": true})";
     REQUIRE(Session.StepUntil([&] {
         const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
-        const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+        const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Paint.Get());
         return Texture != nullptr && Texture->Header.IsSrgb == 0u;
     }));
 }
@@ -405,7 +405,7 @@ TEST_CASE("A source changed while nothing ran is cooked at the next start", "[ru
     REQUIRE(Session.StepUntilCooked(1u));
     asset::AssetManager& Assets = Session.Engine.GetAssetManager();
     const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
-    const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+    const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Paint.Get());
     REQUIRE(Texture != nullptr);
     CHECK(i32{Texture->Mips.front().Pixels.front()} == 90);
 }

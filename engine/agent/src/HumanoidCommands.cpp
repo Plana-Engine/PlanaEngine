@@ -73,7 +73,7 @@ constexpr std::string_view BonesKey = "HumanoidBones";
         return core::Fail(core::ErrorCode::NotFound, std::format("the model '{}' has no skeleton", Model));
     }
     const asset::SkeletonLease Lease = Assets.LoadSkeletonSync(Entry->SkeletonLogicalPath);
-    asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(Lease.Get());
+    asset::SkeletonAssetPtr Skeleton = Assets.TryGetSkeleton(Lease.Get());
     if (Skeleton == nullptr) {
         return core::Fail(
             core::ErrorCode::NotFound,

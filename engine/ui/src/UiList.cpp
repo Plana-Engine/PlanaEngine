@@ -289,7 +289,7 @@ bool HidesItsSubtree(const world::World& Ui, world::EntityId Entity) {
     if (const auto* Node = Ui.TryGet<NodeComponent>(Entity); Node != nullptr && Node->Display == UiDisplay::None) {
         return true;
     }
-    const world::EntityId Parent = ParentOf(Ui, Entity);
+    const world::EntityId Parent = world::ParentOf(Ui, Entity);
     const auto* Page = Ui.TryGet<TabPageComponent>(Entity);
     const auto* Tabs = Ui.TryGet<TabsComponent>(Parent);
     if (Page != nullptr && Tabs != nullptr && Tabs->Selected != Page->Name) {

@@ -454,9 +454,9 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(WalkH.HoldsSlot());
     REQUIRE(RunH.HoldsSlot());
 
-    const auto MeshData = Assets.GetMesh(MeshH.Get());
-    const auto MeshSkeletonData = Assets.GetSkeleton(MeshSkeletonH.Get());
-    const auto SkeletonData = Assets.GetSkeleton(SkeletonH.Get());
+    const auto MeshData = Assets.TryGetMesh(MeshH.Get());
+    const auto MeshSkeletonData = Assets.TryGetSkeleton(MeshSkeletonH.Get());
+    const auto SkeletonData = Assets.TryGetSkeleton(SkeletonH.Get());
     REQUIRE(MeshData != nullptr);
     REQUIRE(MeshSkeletonData != nullptr);
     REQUIRE(SkeletonData != nullptr);
@@ -533,7 +533,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
         AnimationEngine.InspectEntity(World, Player).StringOr("ActiveClip") == GraphPlayer.OverrideClipPath.GetPath()
     );
 
-    const auto IdleClip = Assets.GetAnimation(IdleH.Get());
+    const auto IdleClip = Assets.TryGetAnimation(IdleH.Get());
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
     std::vector<plana::core::Mat4> ModelMatrices;
@@ -578,8 +578,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention
         REQUIRE(SkeletonH.HoldsSlot());
         REQUIRE(WalkH.HoldsSlot());
 
-        const auto SkeletonData = Assets.GetSkeleton(SkeletonH.Get());
-        const auto WalkClip = Assets.GetAnimation(WalkH.Get());
+        const auto SkeletonData = Assets.TryGetSkeleton(SkeletonH.Get());
+        const auto WalkClip = Assets.TryGetAnimation(WalkH.Get());
         REQUIRE(SkeletonData != nullptr);
         REQUIRE(WalkClip != nullptr);
         const i32 ThighIndex = SkeletonData->FindJointIndexByName("thigh_l");

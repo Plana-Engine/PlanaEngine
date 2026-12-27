@@ -316,7 +316,7 @@ struct Renderer::ImplState {
         bool Checker,
         std::string_view MaterialPath,
         MeshWinding Winding,
-        bool WaitForAssetLoad
+        bool WaitForAssets
     );
     void ResolveSceneAssets(const RenderScene& Scene);
     void AppendDeformJob(

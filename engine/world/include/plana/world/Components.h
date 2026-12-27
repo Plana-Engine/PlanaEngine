@@ -51,6 +51,13 @@ struct ChildOfComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// The entity it is attached to; invalid for one attached to nothing.
+template <typename WorldType>
+[[nodiscard]] EntityId ParentOf(WorldType& World, EntityId Entity) {
+    const auto* Parent = World.template TryGet<ChildOfComponent>(Entity);
+    return Parent != nullptr ? World.Resolve(Parent->Parent) : EntityId{};
+}
+
 }  // namespace plana::world
 
 namespace plana::anim {

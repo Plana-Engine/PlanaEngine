@@ -8,6 +8,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Reflection.h"
 
 namespace plana::asset {
 
@@ -15,10 +16,6 @@ namespace {
 
 constexpr u32 MmdRigVersion = 1;
 constexpr u32 MaxIkLoops = 1024;
-
-[[nodiscard]] core::Json Vec3ToJson(const core::Vec3& Value) {
-    return core::Json::MakeArray({Value.x, Value.y, Value.z});
-}
 
 void ReadJoint(core::JsonObjectReader& Reader, std::string_view Key, u32 JointCount, u32& Out) {
     u32 Joint = JointCount;
@@ -84,8 +81,8 @@ std::string MmdRigToJsonText(const MmdRigData& Rig) {
         for (const MmdIkLinkDescription& Link : Chain.Links) {
             core::Json Entry = {{"Joint", Link.Joint}};
             if (Link.HasLimit) {
-                Entry["Min"] = Vec3ToJson(Link.LimitMin);
-                Entry["Max"] = Vec3ToJson(Link.LimitMax);
+                Entry["Min"] = core::FieldCodec<core::Vec3>::ToJson(Link.LimitMin);
+                Entry["Max"] = core::FieldCodec<core::Vec3>::ToJson(Link.LimitMax);
             }
             Links.PushBack(std::move(Entry));
         }

@@ -621,7 +621,7 @@ public struct CustomSurface : ISurfaceMaterial {
     CHECK(plana::test::MeanAbsoluteDifference(CaptureScaled(1.0f), CaptureScaled(3.0f)) > 0.01);
     constexpr std::string_view SquareKey = "game://models/square/mesh_0";
     const asset::MeshLease Lease = Engine.GetAssetManager().LoadMeshSync(SquareKey);
-    REQUIRE(Engine.GetAssetManager().GetMesh(Lease.Get()) != nullptr);
+    REQUIRE(Engine.GetAssetManager().TryGetMesh(Lease.Get()) != nullptr);
     World.Get<world::MeshComponent>(Box).MeshAssetPath = core::MeshPath(SquareKey);
     const render::ImageRgba8 Square = CaptureScaled(1.0f);
     // Only the square has no blue at all.

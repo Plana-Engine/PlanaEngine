@@ -36,7 +36,7 @@ namespace {
     Object.PreviousRotation = Default.PreviousRotation;
     Object.PreviousScale = Default.PreviousScale;
     Object.HasPreviousTransform = Default.HasPreviousTransform;
-    Object.WaitForAssetLoad = Default.WaitForAssetLoad;
+    Object.WaitForAssets = Default.WaitForAssets;
     Object.BonePaletteOffset = Default.BonePaletteOffset;
     Object.PreviousBonePaletteOffset = Default.PreviousBonePaletteOffset;
     Object.MorphChannelOffset = Default.MorphChannelOffset;

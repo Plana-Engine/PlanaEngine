@@ -196,13 +196,13 @@ struct GpuAssetCache::ImplState {
 
     // Loads the asset of a cache entry on its first use, and again after it was unloaded.
     template <typename LeaseType, typename LoadFunction>
-    void EnsureLoading(asset::AssetManager& Assets, LeaseType& Lease, bool WaitIfLoading, LoadFunction Load) {
+    void EnsureLoading(asset::AssetManager& Assets, LeaseType& Lease, bool WaitForAssets, LoadFunction Load) {
         const auto GetState = [&] {
             return Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
         };
         if (GetState() == asset::AssetLoadState::Unloaded) {
             Lease = Load();
-        } else if (WaitIfLoading && GetState() == asset::AssetLoadState::Loading) {
+        } else if (WaitForAssets && GetState() == asset::AssetLoadState::Loading) {
             Assets.Wait(Lease.Get());
         }
         AssetsLeft = AssetsLeft || GetState() == asset::AssetLoadState::Loading;
@@ -235,7 +235,7 @@ struct GpuAssetCache::ImplState {
         asset::AssetManager& Assets,
         std::string_view LogicalPath,
         u32 FallbackBindless,
-        bool WaitIfLoading
+        bool WaitForAssets
     );
 
     // Null when the material table is full.
@@ -244,12 +244,12 @@ struct GpuAssetCache::ImplState {
         asset::AssetManager& Assets,
         const asset::MaterialAssetData& CpuMaterial,
         const asset::MaterialBinaryDescription& Description,
-        bool WaitIfLoading
+        bool WaitForAssets
     );
     [[nodiscard]] u32 ResolveMaterialIndex(
         asset::AssetManager& Assets,
         std::string_view MaterialPath,
-        bool WaitIfLoading
+        bool WaitForAssets
     );
 };
 

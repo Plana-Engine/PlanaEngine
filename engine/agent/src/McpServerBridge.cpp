@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "JsonRpcErrorCodes.h"
+#include "JsonRpc.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/BuildInfo.h"
@@ -47,26 +47,6 @@ constexpr const char* AgentConventionText =
 
 [[nodiscard]] core::Json ReadParams(const core::Json& Message, std::string_view Key) {
     return Message.Contains(Key) && !Message[Key].IsNull() ? Message[Key] : core::Json::MakeObject();
-}
-
-core::Json MakeMcpResult(const core::Json& Id, core::Json Result) {
-    return core::Json{
-        {"jsonrpc", "2.0"},
-        {"id", Id},
-        {"result", std::move(Result)},
-    };
-}
-
-core::Json MakeMcpError(const core::Json& Id, i32 Code, std::string_view Message) {
-    return core::Json{
-        {"jsonrpc", "2.0"},
-        {"id", Id},
-        {"error",
-         {
-             {"code", Code},
-             {"message", std::string(Message)},
-         }},
-    };
 }
 
 [[nodiscard]] bool ReadLine(std::istream& Input, std::string& OutLine) {
@@ -133,20 +113,20 @@ McpServerBridge::McpServerBridge(AgentDispatcher& InDispatcher)
 
 core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
     if (!Message.IsObject()) {
-        return MakeMcpError(nullptr, RpcInvalidRequest, "Invalid JSON-RPC message");
+        return MakeErrorResponse(nullptr, RpcInvalidRequest, "Invalid JSON-RPC message");
     }
 
     const bool HasId = Message.Contains("id");
     const core::Json IdValue = HasId ? Message["id"] : core::Json(nullptr);
 
     if (!Message.Contains("method") || !Message["method"].IsString()) {
-        return HasId ? MakeMcpError(IdValue, RpcInvalidRequest, "Missing 'method' string") : core::Json{};
+        return HasId ? MakeErrorResponse(IdValue, RpcInvalidRequest, "Missing 'method' string") : core::Json{};
     }
 
     const auto& Method = *Message["method"].AsString();
     const core::Json Params = ReadParams(Message, "params");
     if (!Params.IsObject()) {
-        return HasId ? MakeMcpError(IdValue, RpcInvalidParams, "'params' must be a JSON object") : core::Json{};
+        return HasId ? MakeErrorResponse(IdValue, RpcInvalidParams, "'params' must be a JSON object") : core::Json{};
     }
 
     if (!HasId || Method.starts_with("notifications/")) {
@@ -157,7 +137,7 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
         return HandleInitialize(IdValue, Params);
     }
     if (Method == "ping") {
-        return MakeMcpResult(IdValue, core::Json::MakeObject());
+        return MakeSuccessResponse(IdValue, core::Json::MakeObject());
     }
     if (Method == "tools/list") {
         return HandleToolsList(IdValue);
@@ -201,7 +181,7 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
         const core::Result<core::Json> Parsed = core::Json::Parse(RawPayload);
         core::Json Response;
         if (!Parsed) {
-            Response = MakeMcpError(nullptr, RpcParseError, "JSON parse error: " + Parsed.error().Message);
+            Response = MakeErrorResponse(nullptr, RpcParseError, "JSON parse error: " + Parsed.error().Message);
         } else {
             Response = HandleMessage(*Parsed);
         }
@@ -224,7 +204,7 @@ core::Json McpServerBridge::HandleInitialize(const core::Json& Id, const core::J
         NegotiatedVersion = *Params["protocolVersion"].AsString();
     }
 
-    return MakeMcpResult(
+    return MakeSuccessResponse(
         Id,
         core::Json{
             {"protocolVersion", NegotiatedVersion},
@@ -243,7 +223,7 @@ core::Json McpServerBridge::HandleInitialize(const core::Json& Id, const core::J
 }
 
 core::Json McpServerBridge::HandleToolsList(const core::Json& Id) const {
-    return MakeMcpResult(Id, core::Json{{"tools", BuildToolList()}});
+    return MakeSuccessResponse(Id, core::Json{{"tools", BuildToolList()}});
 }
 
 core::Json McpServerBridge::BuildToolList() const {
@@ -279,20 +259,20 @@ void McpServerBridge::AddNewProblems(core::Json& Answer) {
 
 core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Json& Params) {
     if (!Params.Contains("name") || !Params["name"].IsString()) {
-        return MakeMcpError(Id, RpcInvalidParams, "tools/call requires string parameter 'Name'");
+        return MakeErrorResponse(Id, RpcInvalidParams, "tools/call requires string parameter 'Name'");
     }
 
     const auto& ToolName = *Params["name"].AsString();
     const core::Json Arguments = ReadParams(Params, "arguments");
     if (!Arguments.IsObject()) {
-        return MakeMcpError(Id, RpcInvalidParams, "tools/call 'arguments' must be a JSON object");
+        return MakeErrorResponse(Id, RpcInvalidParams, "tools/call 'arguments' must be a JSON object");
     }
 
     core::Result<core::Json> Called = Dispatcher.InvokeMethod(ToolName, Arguments);
     if (!Called) {
         core::Json ErrorObject{{"error", Called.error().Message}};
         AddNewProblems(ErrorObject);
-        return MakeMcpResult(
+        return MakeSuccessResponse(
             Id,
             core::Json{
                 {"isError", true},
@@ -322,7 +302,7 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
         });
     }
 
-    return MakeMcpResult(
+    return MakeSuccessResponse(
         Id,
         core::Json{
             {"isError", false},

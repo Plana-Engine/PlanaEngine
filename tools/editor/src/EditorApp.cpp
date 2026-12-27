@@ -38,7 +38,7 @@ namespace {
     std::unordered_set<u64> Drawn;
     WorldRef.Each<world::MeshComponent>([&](world::EntityId Entity, const world::MeshComponent&) {
         for (; WorldRef.IsAlive(Entity) && Drawn.insert(Entity.Pack64()).second;) {
-            Entity = ParentOf(WorldRef, Entity);
+            Entity = world::ParentOf(WorldRef, Entity);
         }
     });
     return Drawn;
