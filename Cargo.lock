@@ -683,6 +683,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctt-bc7enc-rdo"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b69465ca5931896b6ef1cd6d0d2456e0390abae81fa00d7341db68f734adb3e"
+dependencies = [
+ "ctt-bc7enc-rdo-prebuilt",
+ "ispc-build-utils",
+]
+
+[[package]]
+name = "ctt-bc7enc-rdo-prebuilt"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "04f265e6c5897daee7e6731c9a7c6a10c528d3ebedb7ca9c63a9798643fd6d1c"
+dependencies = [
+ "ispc-build-utils",
+]
+
+[[package]]
 name = "dbus"
 version = "0.9.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1906,6 +1925,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c033f80b2c113cdf91ab7a33faa9cbc014726dcad99880c8609af2a370edf37d"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "ispc-build-utils"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07b99119d4c16c93e97c9d9070ced38b2e5ed8e889713193fc10310745b30b84"
+dependencies = [
+ "find-msvc-tools",
 ]
 
 [[package]]
@@ -3260,6 +3288,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "clap",
+ "ctt-bc7enc-rdo",
  "half",
  "image",
  "log",

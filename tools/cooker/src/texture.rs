@@ -3,13 +3,12 @@
 use std::io::Cursor;
 use std::path::Path;
 
+use ctt_bc7enc_rdo::{self as bc7, bindings::bc7e_compress_block_params as Bc7Settings};
 use half::f16;
 use image::codecs::hdr::HdrDecoder;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, ImageResult, Limits};
 use memchr::memmem;
 use rayon::prelude::*;
-use rustbcx::bc7decomp::ColorRgba;
-use rustbcx::bc7enc::{Bc7Enc, CompressBlockParams};
 use rustbcx::rgbcx::{self, BC4_USE_MODE8_FLAG};
 
 use crate::files::{self, CookedFile};
@@ -332,18 +331,14 @@ impl BlockRowEncoder<'_> {
         }
     }
 
-    fn encode_bc7(&self, blocks: &mut [[u8; BLOCK_BYTES]]) {
-        let encoder = Bc7Enc::new();
-        let mut parameters = CompressBlockParams::new();
-        parameters.init_linear_weights();
-        // All 64 ways to split a block in two gain at most 0.6 dB over the 8 that fit most blocks, for twice the time.
-        parameters.max_partitions = 8;
-        for (index, block) in blocks.iter_mut().enumerate() {
-            let texels = self.texels(index).map(ColorRgba::from);
-            encoder
-                .compress_block(block, &texels, &parameters)
-                .expect("the parameters allow every block");
-        }
+    fn encode_bc7(&self, blocks: &mut [[u8; BLOCK_BYTES]], settings: &Bc7Settings) {
+        let texels: Vec<u32> = (0..blocks.len())
+            .flat_map(|block| self.texels(block).map(u32::from_le_bytes))
+            .collect();
+        let encoded = bc7::compress_blocks_alloc(blocks.len(), &texels, settings);
+        blocks
+            .as_flattened_mut()
+            .copy_from_slice(bytemuck::cast_slice(&encoded));
     }
 }
 
@@ -354,6 +349,9 @@ fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
     let blocks_per_row = (size.width as usize).div_ceil(BLOCK_TEXELS);
     let row_count = (size.height as usize).div_ceil(BLOCK_TEXELS);
     let mut blocks = vec![[0; BLOCK_BYTES]; blocks_per_row * row_count];
+    // Quality counts for every channel alike, because textures also hold data. The faster settings ruin a few images
+    // with thin lines, such as a crosshair; the slower ones gain nothing on ours.
+    let bc7_settings = bc7::params_init_basic(false);
     blocks
         .par_chunks_mut(blocks_per_row)
         .enumerate()
@@ -366,7 +364,7 @@ fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
             if format == PixelFormat::Bc5Unorm {
                 encoder.encode_bc5(blocks);
             } else {
-                encoder.encode_bc7(blocks);
+                encoder.encode_bc7(blocks, &bc7_settings);
             }
         });
     blocks.into_flattened()
