@@ -21,7 +21,7 @@ use plana_net::loopback::{LoopbackNetwork, LoopbackOptions};
 use plana_net::{CloseReason, NetAddress, Session, SessionConfig, SessionState};
 use plana_particles::simulation::Source;
 use plana_particles::{Effect, Instances, Simulation, patch, sections};
-use plana_platform::file_system::FileSystem;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::files::Files;
 use plana_platform::json_library::JsonDocument;
 use plana_world::components::{Replicated, Transform};
@@ -440,7 +440,7 @@ fn run_command(command: &Json, files: &Rc<dyn Files>) -> Json {
 
 pub fn run(game: &str, commands: &str, out: &str) {
     let mut folders = FileSystem::default();
-    folders.mount_folder("game", Path::new(game), 0, true);
+    folders.mount_folder("game", Path::new(game), 0, Access::ReadWrite);
     let files: Rc<dyn Files> = Rc::new(folders);
     let mut out = BufWriter::new(File::create(out).expect("the output can be written"));
     let lines = BufReader::new(File::open(commands).expect("the commands can be read")).lines();

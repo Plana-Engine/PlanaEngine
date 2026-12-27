@@ -22,8 +22,11 @@ python3 -B tools/compare/compare_modules.py --count 300 particles           # ef
 python3 -B tools/compare/compare_modules.py --count 30 net                  # three machines over a bad line, every tick
 ```
 
-Rust sends a few bytes less, so an entity can now and then arrive in the packet before or after the one it has in C++ and be missing on one side for some ticks.
-To tell that from a fault, let `SharedOwner::version` start at 1 in Rust for a run: C++ sends that empty owner, and the difference has to disappear.
+Rust packs what it sends a little differently, so an entity or a value can now and then arrive in the packet before or after the one it has in C++ and differ for some ticks.
+To tell that from a fault, make Rust send as C++ does for a run, and no difference may be left, in the bytes either:
+
+- `SharedOwner::version` starts at 1: C++ also sends an empty owner for what is never handed over.
+- The fields of an item go out in the order in which they were added to it: C++ puts those of a component added later last.
 
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 
