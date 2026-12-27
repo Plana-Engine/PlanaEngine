@@ -214,6 +214,20 @@ fn a_function_gives_the_system_its_name() {
 }
 
 #[test]
+fn a_function_is_found_under_another_name_when_it_was_added_once() {
+    let mut scheduler = Scheduler::default();
+    scheduler.add(Input, stop_clock).after(hold_clock);
+    scheduler.add(Input, hold_clock).named("game.hold_clock");
+    scheduler.build().unwrap();
+    assert_eq!(
+        scheduler.stage_order(Input),
+        ["game.hold_clock", "all.stop_clock"]
+    );
+    scheduler.add(Input, hold_clock).named("game.hold_again");
+    assert!(message(scheduler.build()).contains("unknown system 'all.hold_clock'"));
+}
+
+#[test]
 fn a_schedule_that_does_not_build_runs_nothing() {
     let log = Log::default();
     let mut scheduler = Scheduler::default();

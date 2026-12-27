@@ -14,9 +14,11 @@ plana_physics.workspace = true
 plana_world.workspace = true
 
 [dev-dependencies]
+plana_anim.workspace = true
 plana_platform.workspace = true
 plana_playtest.workspace = true
 plana_runtime.workspace = true
+rayon.workspace = true
 
 [lints]
 workspace = true

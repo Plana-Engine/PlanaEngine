@@ -139,6 +139,8 @@ pub(crate) type Run = Box<dyn Fn(&mut World)>;
 /// access cannot: both write the same data, each reads what the other writes, or the value of the last tick is wanted.
 pub struct System<S = SystemStage> {
     pub(crate) name: String,
+    /// The name it had before `named`, by which `after` and `before` know a function.
+    pub(crate) function: String,
     pub(crate) stage: S,
     pub(crate) after: Vec<String>,
     pub(crate) before: Vec<String>,
@@ -198,8 +200,10 @@ impl<S: Stage> System<S> {
         F::declare(&mut access);
         // What a system writes it also reads, and one name is enough.
         access.reads.retain(|name| !access.writes.contains(name));
+        let function = name_of_function(type_name::<F>());
         Self {
-            name: name_of_function(type_name::<F>()),
+            name: function.clone(),
+            function,
             stage,
             after: Vec::new(),
             before: Vec::new(),

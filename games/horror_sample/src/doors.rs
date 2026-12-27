@@ -190,7 +190,7 @@ pub fn register_types(types: &mut GameTypes) {
 pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, evaluate_door_affordances)
-        .before("gameplay.interaction")
+        .before("gameplay.step_interactions")
         .only_in(HorrorState::Playing);
     systems
         .add(SystemStage::Gameplay, use_doors)
