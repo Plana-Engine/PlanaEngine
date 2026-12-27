@@ -285,18 +285,17 @@ fn render_emitter(
         lit: sprite.lighting == Lighting::Lit,
         additive: sprite.blend_mode == BlendMode::Additive,
         refraction_strength: sprite.refraction_strength,
-        texture: if six_way.positive_texture.is_set() {
-            six_way.positive_texture
-        } else {
-            sprite.texture.clone()
-        },
-        six_way_negative_texture: six_way.negative_texture,
+        texture: six_way
+            .positive_texture
+            .to_option()
+            .or_else(|| sprite.texture.to_option()),
+        six_way_negative_texture: six_way.negative_texture.to_option(),
         self_shadow: six_way.self_shadow_scale.max(0.0),
         shades_effect: six_way.shades_effect,
         flipbook: ParticleFlipbook {
             columns: flipbook.columns,
             rows: flipbook.rows,
-            motion_texture: flipbook.motion_texture,
+            motion_texture: flipbook.motion_texture.to_option(),
             frames_per_sec: flipbook.frames_per_sec,
             random_start_frame: flipbook.random_start_frame,
             skip_frames: flipbook.skip_frames,
@@ -308,18 +307,22 @@ fn render_emitter(
         faces_effect: sprite.facing == Facing::Effect,
         velocity_stretch_sec: sprite.velocity_stretch_sec.max(0.0),
         uv_scroll_per_sec: sprite.uv_scroll,
-        alpha_mask: sprite.alpha_mask.clone(),
-        emission_texture: sprite.emission_texture.clone(),
-        distortion_texture: distortion.texture,
+        alpha_mask: sprite.alpha_mask.to_option(),
+        emission_texture: sprite.emission_texture.to_option(),
+        distortion_texture: distortion.texture.to_option(),
         distortion_strength: distortion.strength,
         distortion_scroll_per_sec: distortion.scroll,
-        dissolve: emitter.dissolve.as_ref().map(|dissolve| ParticleDissolve {
-            texture: dissolve.texture.clone(),
-            amount: curve_of(&dissolve.amount),
-            edge_width: dissolve.edge_width,
-            aligned: dissolve.aligned,
-            edge_radiance: dissolve.edge_color * (dissolve.edge_nits.max(0.0) * glow_exposure),
-        }),
+        dissolve: emitter
+            .dissolve
+            .as_ref()
+            .filter(|dissolve| dissolve.texture.is_set())
+            .map(|dissolve| ParticleDissolve {
+                texture: dissolve.texture.clone(),
+                amount: curve_of(&dissolve.amount),
+                edge_width: dissolve.edge_width,
+                aligned: dissolve.aligned,
+                edge_radiance: dissolve.edge_color * (dissolve.edge_nits.max(0.0) * glow_exposure),
+            }),
         shape: look.shape,
         sort_priority: sprite.sort_priority,
         material: look.material,
@@ -330,7 +333,7 @@ fn render_emitter(
 struct Look {
     sprite: Sprite,
     shape: ParticleShape,
-    material: MaterialPath,
+    material: Option<MaterialPath>,
 }
 
 impl Look {
@@ -338,7 +341,7 @@ impl Look {
         let sprite = Self {
             sprite: Sprite::default(),
             shape: ParticleShape::Sprite,
-            material: MaterialPath::default(),
+            material: None,
         };
         match render {
             Render::Sprite(own) => Self {
@@ -360,7 +363,7 @@ impl Look {
             },
             Render::Mesh(mesh) => Self {
                 shape: ParticleShape::Mesh(mesh.mesh.clone()),
-                material: mesh.material.clone(),
+                material: mesh.material.to_option(),
                 ..sprite
             },
             Render::Light(_) => sprite,

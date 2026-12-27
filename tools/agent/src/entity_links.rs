@@ -42,7 +42,7 @@ fn find_only_entity_named(world: &World, name: &str) -> Result<Uuid> {
     let found: Vec<_> = entities
         .all()
         .into_iter()
-        .filter(|&entity| world.name_of(entity) == name)
+        .filter(|&entity| !name.is_empty() && world.name_of(entity) == name)
         .filter_map(|entity| entities.uuid(entity))
         .collect();
     match found.as_slice() {

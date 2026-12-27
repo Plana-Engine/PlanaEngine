@@ -137,6 +137,10 @@ impl<K: PathKind> AssetPath<K> {
     pub fn is_set(&self) -> bool {
         !self.path.is_empty()
     }
+    /// `None` when none is set.
+    pub fn to_option(&self) -> Option<Self> {
+        self.is_set().then(|| self.clone())
+    }
 }
 
 impl<K: PathKind> FieldValue for AssetPath<K> {

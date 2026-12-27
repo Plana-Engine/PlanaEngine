@@ -1,16 +1,23 @@
 use std::f32::consts::TAU;
 use std::sync::{Arc, OnceLock};
 
+use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{SeaShoreArrival, SeaShoreHeader};
+use plana_asset::lease::Lease;
+use plana_asset::material::Material;
 use plana_asset::sea_shore::SeaShoreMap;
 use plana_core::math::{Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_platform::file_system::Access;
+use plana_render::Renderer;
 use plana_render::scene::{
     BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject, Sea, SeaPatch, SeaPoint,
     SeaShore, WaterContact, WaterStep,
 };
 use plana_render::settings::AntiAliasingMode;
+use tempfile::TempDir;
 
+use crate::pictures::{assert_no_complaints, engine_files, mean_luma, object, open_renderer};
 use crate::post_process::assert_frames_look_like;
 
 /// A sine wave.
@@ -172,4 +179,135 @@ fn water_has_waves_runs_up_a_beach_and_shows_what_moves_through_it() {
             scene.camera.world_origin = WorldPosition::new(0.1 * f64::from(frame), 1.6, 3.6);
         }),
     ]);
+}
+
+/// Glows where the water is not flat, so that a test sees waves and nothing else.
+const RIPPLE_SHADER: &str = r"import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        const float2 Slope = Input.Ripples.Slope(Input.CameraRelativePosition.xz);
+        Out.BaseColor = float4(0.0, 0.0, 0.0, 1.0);
+        Out.Ao = 0.0;
+        Out.EmissiveNits = length(Slope) > 0.004 ? 550000.0 : 0.0;
+        return Out;
+    }
+};
+";
+
+/// Water that waves run through, seen from above around the origin.
+struct Pool {
+    scene: RenderScene,
+    assets: AssetManager,
+    _material: Lease<Material>,
+    tick: u64,
+    _shaders: TempDir,
+}
+
+impl Pool {
+    fn new() -> Self {
+        const MATERIAL: &str = "game://materials/ripples";
+        let shaders = tempfile::tempdir().unwrap();
+        std::fs::write(shaders.path().join("Ripples.slang"), RIPPLE_SHADER).unwrap();
+        let mut files = engine_files();
+        files.mount_folder("game", shaders.path(), 0, Access::ReadOnly);
+        let assets = AssetManager::new(Arc::new(files));
+        let material = Material {
+            custom_shader: Some("game://Ripples.slang".to_owned()),
+            ..Material::default()
+        };
+        let material = assets.add_made(MATERIAL, material);
+
+        let mut scene = RenderScene::default();
+        scene.environment.sky_intensity = 0.0;
+        scene.post_process.anti_aliasing = AntiAliasingMode::None;
+        scene.post_process.auto_exposure_enabled = false;
+        scene.post_process.bloom.enabled = false;
+        scene.camera.world_origin = WorldPosition::new(0.0, 3.0, 0.0);
+        scene.camera.forward = -Vec3::UP;
+        scene.camera.up = Vec3::FORWARD;
+        scene.objects = vec![SceneObject {
+            material: Some(StringId::new(MATERIAL)),
+            wait_for_assets: true,
+            ..object(1, BuiltinMesh::Box, WorldPosition::new(0.0, -0.5, 0.0))
+        }];
+        Self {
+            scene,
+            assets,
+            _material: material,
+            tick: 0,
+            _shaders: shaders,
+        }
+    }
+
+    /// How bright the middle is after so many ticks in which this touches the water.
+    fn glow_after(
+        &mut self,
+        renderer: &mut Renderer,
+        ticks: u32,
+        contact: Option<&WaterContact>,
+    ) -> f64 {
+        const TICKS_PER_PICTURE: u32 = 30;
+        for first in (0..ticks).step_by(TICKS_PER_PICTURE as usize) {
+            let steps = (first..ticks.min(first + TICKS_PER_PICTURE)).map(|_| {
+                self.tick += 1;
+                WaterStep {
+                    tick: self.tick,
+                    delta_sec: 1.0 / 60.0,
+                    contacts: contact.copied().into_iter().collect(),
+                }
+            });
+            self.scene.water_steps = steps.collect();
+            renderer.draw(&self.scene, &self.assets, (64, 64)).unwrap();
+        }
+        mean_luma(&renderer.read_picture().unwrap(), 28..36, 28..36)
+    }
+}
+
+/// Something round, 2 m beside the middle.
+fn body(moved_m: Vec3, water_velocity_mps: Vec3) -> WaterContact {
+    WaterContact {
+        center: WorldPosition::new(2.0, 0.2, 0.0),
+        moved_m,
+        water_velocity_mps,
+        surface_y: 0.0,
+        half_width_m: 0.4,
+        half_height_m: 0.4,
+    }
+}
+
+#[test]
+fn waves_run_out_from_what_touches_the_water_and_die_out() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut pool = Pool::new();
+    let still = pool.glow_after(&mut renderer, 1, None);
+    assert!(still < 0.01, "{still}");
+    let falls = body(Vec3::new(0.0, -0.05, 0.0), Vec3::ZERO);
+    let soon = pool.glow_after(&mut renderer, 6, Some(&falls));
+    assert!(soon < 0.01, "{soon} before the waves can be there");
+    let looks: Vec<f64> = (0..8)
+        .map(|_| pool.glow_after(&mut renderer, 15, None))
+        .collect();
+    assert!(looks.iter().any(|&glow| glow > 0.2), "{looks:?}");
+    let later = pool.glow_after(&mut renderer, 840, None);
+    assert!(later < 0.01, "{later}");
+
+    // Something stands in a river that runs faster than waves do.
+    let mut glow_in_river = |toward_middle_mps: f32| {
+        let flow = Vec3::new(-toward_middle_mps, 0.0, 0.0);
+        let stands = body(flow * (-1.0 / 60.0), flow);
+        let glow = pool.glow_after(&mut renderer, 150, Some(&stands));
+        pool.glow_after(&mut renderer, 840, None);
+        glow
+    };
+    let downstream = glow_in_river(1.5);
+    assert!(downstream > 0.1, "{downstream}");
+    let upstream = glow_in_river(-1.5);
+    assert!(upstream < 0.01, "{upstream}");
+    assert_no_complaints();
 }

@@ -57,6 +57,7 @@ fn a_name_that_is_not_the_name_of_one_entity_is_refused_and_changes_nothing() {
     let first = spawn(&mut yard, "Guard");
     let second = spawn(&mut yard, "Guard");
     let lens = spawn_lens(&mut yard, &Value::Null);
+    yard.run("entity_spawn", json!({ "Name": "" }));
     let mut refusal = |target| {
         let components = focus_on(&target);
         let params = json!({ "Uuid": lens["Uuid"], "Name": "Changed", "Components": components });
@@ -73,6 +74,8 @@ fn a_name_that_is_not_the_name_of_one_entity_is_refused_and_changes_nothing() {
     let nobody = refusal(json!("Nobody"));
     let told = "DepthOfField.FocusTarget: 'Nobody' is neither a uuid nor";
     assert!(nobody.contains(told), "{nobody}");
+    let nameless = refusal(json!(""));
+    assert!(nameless.contains("'' is neither a uuid nor"), "{nameless}");
     let number = refusal(json!(3));
     let told = "DepthOfField.FocusTarget: expected an entity";
     assert!(number.contains(told), "{number}");
