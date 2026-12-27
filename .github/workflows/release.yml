@@ -42,8 +42,8 @@ jobs:
       actions: read # the result of CI
     env:
       VERSION: 0.1.${{ github.run_number }}
-      SLANG_VERSION: "2026.12"
-      SLANG_SHA256: 6a2f63174bac4edb994b196f18024c27c4900395fd955b876ecd7a0492347dec
+      SLANG_VERSION: "2026.24.2"
+      SLANG_SHA256: fb138ece3d9d67ecd34006a19cd08e60e089e3bbe2fab6949f6ae7f09bada757
       CARGO_ABOUT_VERSION: "0.9.3"
     steps:
       - name: Checkout repository
