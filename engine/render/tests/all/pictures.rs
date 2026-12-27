@@ -49,6 +49,11 @@ impl Files for NoFiles {
     }
 }
 
+/// For scenes that name no files.
+pub fn no_assets() -> AssetManager {
+    AssetManager::new(Arc::new(NoFiles))
+}
+
 pub fn open_renderer() -> Option<Renderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
@@ -82,11 +87,6 @@ fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
         ..Placement::default()
     };
     SceneObject::new(id, ObjectShape::Builtin { mesh, checker }, placement)
-}
-
-/// What the renderer has to make its shapes itself.
-pub fn no_assets() -> AssetManager {
-    AssetManager::new(Arc::new(NoFiles))
 }
 
 /// A ball and a box in the sun, without any effect on the finished picture.

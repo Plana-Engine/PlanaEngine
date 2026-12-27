@@ -8,7 +8,6 @@ pub mod depth_of_field;
 pub mod exposure;
 pub mod local_shadows;
 pub mod motion_blur;
-pub mod normal_roughness;
 pub mod ray_scene;
 pub mod screen_occlusion;
 pub mod screen_reflections;
@@ -126,7 +125,7 @@ pub fn fullscreen_light_pipeline(
     fragment: &'static str,
 ) -> Result<RenderPipeline> {
     gpu.render_pipeline(&RenderRecipe {
-        targets: &[Some(surfaces::HDR_FORMAT.into())],
+        targets: &[Some(crate::surface_pipelines::HDR_FORMAT.into())],
         ..RenderRecipe::fullscreen(module, fragment)
     })
 }

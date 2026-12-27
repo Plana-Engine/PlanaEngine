@@ -17,8 +17,29 @@ from PIL import Image
 Scene = dict[str, Any]
 KITS = "engine://models"
 GROUND = {"mesh": "engine://primitives/plane", "checker": True, "position": [0, 0, 0], "scale": [20, 1, 20]}
+SPHERE, BOX, PLANE = (f"engine://primitives/{shape}" for shape in ("sphere", "box", "plane"))
+MODELS = ROOT / "content/models"
+MATERIALS = ROOT / "games/showcase/content/materials"
+# Source and asset key; the key of a model follows from its file name.
+COOKED: list[tuple[Path, str | None]] = [
+    *((MODELS / name / f"{name}.gltf", None) for name in ("pbr_test_kit", "pbr_material_kit", "lookdev_kit")),
+    (MODELS / "ual_mannequin/ual_mannequin.glb", None),
+    (MODELS / "vroid_sample_a/vroid_sample_a.vrm", None),
+    *((MATERIALS / f"library/{name}/maps.glb", f"game://materials/library/{name}/maps.glb") for name in ("brick", "metal")),
+    (MATERIALS / "library/layer_noise.png", "game://materials/library/layer_noise.png"),
+    (MATERIALS / "library/brick/clean.material.json", "game://materials/library/brick/clean"),
+    (MATERIALS / "material_showcase/door_aging.png", "game://materials/material_showcase/door_aging.png"),
+    (MATERIALS / "material_showcase/metal_green.material.json", "game://materials/material_showcase/metal_green"),
+    *(
+        (ROOT / f"content/materials/water/{name}.png", f"engine://materials/water/{name}.png")
+        for name in ("foam_pattern", "ripple_slopes")
+    ),
+    (ROOT / "content/materials/water/river.material.json", "engine://materials/water/river"),
+]
 # Graphics devices round differently.
 LARGEST_DIFFERENCE = 2
+METAL = "game://materials/material_showcase/metal_green"
+RIVER = "engine://materials/water/river"
 
 
 def scene(camera: list[float], forward: list[float], objects: list[dict], **more: Any) -> Scene:
@@ -73,12 +94,31 @@ def scenes() -> dict[str, Scene]:
             effects=["temporal", "ray_traced_shadows"],
             frames=4,
         ),
+        "surface_code": scene(
+            [0, 1.3, 3.4],
+            [0, -0.3, -1],
+            [
+                {"mesh": BOX, "position": [-1.2, 0.5, 0], "material": "game://materials/library/brick/clean", **turned},
+                {"mesh": SPHERE, "position": [0.2, 0.6, -0.4], "material": METAL},
+                {"mesh": PLANE, "position": [1.4, 0.3, 0.2], "scale": [1.8, 1, 1.8], "material": RIVER},
+                {"mesh": BOX, "position": [1.4, 0.1, 0.0], "scale": [0.4, 0.5, 0.4], "tint": [0.8, 0.2, 0.1, 1]},
+            ],
+        ),
         "morphed": scene(
             [0, 1.4, 0.8],
             [0, -0.02, -1],
             [girl(0, morphs=[{"index": 3, "weight": 0.8}, {"index": 15, "weight": 1.0}]), girl(1), girl(2)],
         ),
     }
+
+
+def cook(content: Path) -> None:
+    cooker = ROOT / "target/debug/plana_cooker"
+    (content / "shaders").symlink_to(ROOT / "content/shaders")
+    for source, key in COOKED:
+        prefix = ["--prefix", key] if key else []
+        command = [cooker, "--input", source, "--output", content / "cooked", *prefix]
+        subprocess.run(command, check=True, capture_output=True)
 
 
 def compare(name: str, folder: Path) -> str:
@@ -94,20 +134,25 @@ def compare(name: str, folder: Path) -> str:
 
 def main() -> None:
     arguments = argparse.ArgumentParser(description=__doc__)
-    arguments.add_argument("content", type=Path, help="a content folder with the cooked models")
     arguments.add_argument("names", nargs="*", help="only these scenes")
     arguments.add_argument("--out", type=Path, default=ROOT / "scratch/compare")
     arguments.add_argument("--keep-cpp", action="store_true", help="take the C++ pictures of the last run")
     options = arguments.parse_args()
-    folder = options.out / "drawn"
+    folder, content = options.out / "drawn", options.out / "content"
+    if not content.exists():
+        content.mkdir(parents=True)
+        cook(content)
     chosen = {name: value for name, value in scenes().items() if not options.names or name in options.names}
-    programs = {"cpp": options.out / "pictures", "rust": ROOT / "target/debug/examples/pictures"}
+    programs = {
+        "cpp": (options.out / "pictures", options.out / "content_cpp"),
+        "rust": (ROOT / "target/debug/examples/pictures", content),
+    }
     for side in programs:
         (folder / side).mkdir(parents=True, exist_ok=True)
     (folder / "scenes.json").write_text(json.dumps(chosen))
 
     def draw(side: str) -> subprocess.CompletedProcess[str]:
-        command = [programs[side], options.content, folder / "scenes.json", folder / side]
+        command = [*programs[side], folder / "scenes.json", folder / side]
         return subprocess.run(command, capture_output=True, text=True, env=os.environ)
 
     with ThreadPoolExecutor() as pool:
