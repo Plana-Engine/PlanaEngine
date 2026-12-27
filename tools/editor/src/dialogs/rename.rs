@@ -31,6 +31,15 @@ pub(super) fn show_only_target(cx: &EditorContext, target: Uuid, view: &mut Edit
     }
 }
 
+fn ask_for_name(cx: &EditorContext, name: String, state: &DialogState, view: &mut EditorDialog) {
+    view.title = cx.text_with("editor.dialog.rename_entity", [("name", name.into())]);
+    view.hint = StringId::new("editor.field.empty");
+    view.add_line(cx.text("editor.dialog.new_name"));
+    view.show_field = true;
+    view.confirm = cx.text("editor.dialog.rename");
+    view.confirm_disabled = state.text.trim().is_empty();
+}
+
 pub struct Rename {
     pub target: Uuid,
 }
@@ -42,19 +51,33 @@ impl Dialog for Rename {
         state.text = target.map_or_else(String::new, |entity| world.name_of(entity).to_owned());
     }
     fn show(&self, cx: &EditorContext, state: &DialogState, view: &mut EditorDialog) {
-        let name = [("name", describe_target(cx, self.target).into())];
-        view.title = cx.text_with("editor.dialog.rename_entity", name);
-        view.hint = StringId::new("editor.field.empty");
-        view.add_line(cx.text("editor.dialog.new_name"));
-        view.show_field = true;
+        ask_for_name(cx, describe_target(cx, self.target), state, view);
         show_only_target(cx, self.target, view);
-        view.confirm = cx.text("editor.dialog.rename");
-        view.confirm_disabled = state.text.trim().is_empty();
     }
     fn confirm(&mut self, cx: &mut EditorContext, state: &mut DialogState) -> Next {
         let params = json_object! { "Uuid": self.target.to_string(), "Name": state.text.as_str() };
         match cx.invoke("entity_patch", &params) {
             Ok(_) => Next::Close,
+            Err(error) => state.fail(error.message),
+        }
+    }
+}
+
+/// Of the effect that is open by itself.
+pub struct RenameEmitter {
+    pub name: String,
+}
+
+impl Dialog for RenameEmitter {
+    fn start(&mut self, _cx: &mut EditorContext, state: &mut DialogState) {
+        state.text.clone_from(&self.name);
+    }
+    fn show(&self, cx: &EditorContext, state: &DialogState, view: &mut EditorDialog) {
+        ask_for_name(cx, self.name.clone(), state, view);
+    }
+    fn confirm(&mut self, cx: &mut EditorContext, state: &mut DialogState) -> Next {
+        match cx.rename_emitter(&self.name, &state.text) {
+            Ok(()) => Next::Close,
             Err(error) => state.fail(error.message),
         }
     }

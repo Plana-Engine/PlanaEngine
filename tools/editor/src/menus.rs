@@ -194,7 +194,7 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
         MenuRow::new("editor.item.add_component", |cx, _| {
             Details::ask_for_component(cx);
         })
-        .disabled(!has_selected)
+        .disabled(!has_selected && cx.effect.is_none())
         .starts_group(),
         MenuRow::new("editor.item.make_prefab", |cx, _| {
             cx.make_prefab_of_selected();
@@ -244,8 +244,8 @@ fn list_edit_rows(cx: &EditorContext) -> Vec<MenuRow> {
         .disabled(cx.find_variant_base().is_none()),
         MenuRow::of_command(cx, "editor.item.select_all", ShortcutCommand::SelectAll)
             .starts_group(),
-        MenuRow::new("editor.item.deselect", |cx, _| cx.selection.clear())
-            .disabled(!cx.has_selected()),
+        MenuRow::new("editor.item.deselect", |cx, _| cx.select_none())
+            .disabled(!cx.has_selected() && cx.selected_emitter().is_none()),
         MenuRow::of_command(
             cx,
             "editor.item.preferences",

@@ -17,7 +17,6 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionFields.cpp
     src/EditorSessionLayout.cpp
     src/EditorSessionMenus.cpp
-    src/EditorSessionParticles.cpp
     src/EditorSessionScenes.cpp
     src/EditorShell.cpp
     src/EntityLinkPicker.cpp
@@ -36,7 +35,6 @@ add_library(plana_editor_lib STATIC
     src/InputRows.cpp
     src/OutlinerPanel.cpp
     src/PanelRows.cpp
-    src/ParticlePanel.cpp
     src/PreferencesPanel.cpp
     src/ProjectSettingsPanel.cpp
     src/SceneHandoff.cpp

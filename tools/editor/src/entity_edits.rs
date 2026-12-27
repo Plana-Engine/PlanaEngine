@@ -51,12 +51,20 @@ impl EditorContext<'_> {
         if self.has_selected() {
             return self.selection.active();
         }
-        self.say("editor.status.select_first");
+        self.say(if self.effect.is_some() {
+            "editor.status.not_for_emitters"
+        } else {
+            "editor.status.select_first"
+        });
         None
     }
     pub(crate) fn require_selected_uuid(&mut self) -> Option<Uuid> {
         let entity = self.require_selected()?;
         self.world().entities().uuid(entity)
+    }
+    pub(crate) fn select_none(&mut self) {
+        self.selection.clear();
+        self.select_emitter(None);
     }
     fn list_topmost_selected(&self) -> Vec<EntityId> {
         self.selection.list_topmost(self.world())
@@ -128,6 +136,10 @@ impl EditorContext<'_> {
     }
 
     pub(crate) fn duplicate_selected(&mut self) {
+        if let Some(emitter) = self.selected_emitter().map(str::to_owned) {
+            self.add_emitter(Some(&emitter));
+            return;
+        }
         if self.require_selected().is_none() {
             return;
         }
@@ -193,6 +205,10 @@ impl EditorContext<'_> {
     }
 
     pub(crate) fn delete_selected(&mut self) {
+        if let Some(emitter) = self.selected_emitter().map(str::to_owned) {
+            self.delete_emitter(&emitter);
+            return;
+        }
         if self.require_selected().is_none() {
             return;
         }

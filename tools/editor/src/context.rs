@@ -18,6 +18,7 @@ use plana_world::world::World;
 
 use crate::commands::run_action;
 use crate::dialogs::{Dialog, FileImports};
+use crate::effects::OpenEffect;
 use crate::entity_links::LinkField;
 use crate::fields::FieldEditing;
 use crate::file_windows::FileWindows;
@@ -117,6 +118,8 @@ pub struct EditorContext<'a> {
     pub commands: &'a mut EditorCommands,
     pub shell: &'a mut Shell,
     pub selection: &'a mut Selection,
+    /// `None` while something else is open.
+    pub effect: &'a mut Option<OpenEffect>,
     pub preferences: &'a mut Preferences,
     pub status: &'a mut Status,
     pub desk: &'a mut Desk,

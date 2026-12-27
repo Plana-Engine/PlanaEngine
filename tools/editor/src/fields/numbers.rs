@@ -197,6 +197,25 @@ impl Limits {
     }
 }
 
+/// The number after a drag of a slider without ends by this part of its length: half its length multiplies by four, or
+/// adds one to a zero.
+pub(crate) fn scale_number(field: &FieldInfo, start: &Json, moved: f32) -> Option<Json> {
+    if moved == 0.0 {
+        return Some(start.clone());
+    }
+    let (start, moved) = (start.as_f64()?, f64::from(moved));
+    let scaled = if start == 0.0 {
+        moved * 2.0
+    } else {
+        start * 16.0_f64.powf(moved)
+    };
+    let limits = typed_limits(field);
+    number_value(
+        field,
+        keep_three_digits(scaled).clamp(limits.low, limits.high),
+    )
+}
+
 /// The number after a drag of its name from where it was `start`. The row's slider is 200 pixels long, so that a pixel
 /// is half a degree, or a hundredth of the number.
 pub(crate) fn drag_number(field: &FieldInfo, start: f64, slider: f32) -> f64 {

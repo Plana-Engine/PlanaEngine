@@ -19,7 +19,7 @@ pub use files::{
 };
 pub(crate) use import::{FileImports, pick_files_to_import, take_offered_files};
 pub use pickers::Picker;
-pub use rename::Rename;
+pub use rename::{Rename, RenameEmitter};
 pub use unsaved::{Recover, Unsaved};
 
 /// One tile, or the heading of a group of them, in the modal dialog

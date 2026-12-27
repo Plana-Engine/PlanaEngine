@@ -30,6 +30,8 @@ pub enum FieldButton {
     Save,
     Reset,
     Add,
+    Play,
+    Record,
 }
 
 /// What a row stands for.
@@ -163,6 +165,16 @@ impl<'a> FieldRows<'a> {
         is_open
     }
 
+    /// Gives the opener that was just added a button that takes this away.
+    pub fn offer_removal(&mut self, owner: FieldOwner) {
+        if let Some(opener) = self.rows.last_mut()
+            && let RowSource::Opener { removes, .. } = &mut opener.source
+        {
+            *removes = Some(owner);
+            opener.item.checked = true;
+        }
+    }
+
     /// Adds the section's header, and under it a row for each field: the plain ones, then the "Group.Field" ones under a
     /// row for each group unless all are in one. Advanced fields come last, under an Advanced row of the section or of
     /// their group.
@@ -175,12 +187,8 @@ impl<'a> FieldRows<'a> {
     ) -> bool {
         let label = section.label.clone();
         let is_open = self.add_opener(Level::Section, section.name.to_owned(), label);
-        if section.is_removable
-            && let Some(header) = self.rows.last_mut()
-            && let RowSource::Opener { removes, .. } = &mut header.source
-        {
-            *removes = Some(section.owner.clone());
-            header.item.checked = true;
+        if section.is_removable {
+            self.offer_removal(section.owner.clone());
         }
         if !is_open {
             return false;
@@ -243,6 +251,9 @@ impl<'a> FieldRows<'a> {
             source: RowSource::Value(value),
         });
     }
+    pub(crate) fn last_item(&mut self) -> Option<&mut EditorFieldItem> {
+        self.rows.last_mut().map(|row| &mut row.item)
+    }
     pub(crate) fn add_row(&mut self, source: RowSource, item: EditorFieldItem) {
         self.rows.push(FieldRow { source, item });
     }
@@ -286,6 +297,7 @@ impl FieldOwner {
             Self::Component { entity, name } => format!("{entity}|{name}"),
             Self::Tuning(name) => (*name).to_owned(),
             Self::Material(path) => path.clone(),
+            Self::EffectPart { effect, path } => format!("{effect}|{}", path.join("|")),
         }
     }
 }

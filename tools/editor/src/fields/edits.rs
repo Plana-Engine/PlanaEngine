@@ -6,6 +6,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Quat;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, TypeInfo};
+use plana_core::ui_control::UiControlValue;
 use plana_core::uuid::Uuid;
 use plana_ui::resources::UiRequestedAction;
 
@@ -105,7 +106,7 @@ impl EditorContext<'_> {
                 if asked.action.text() != "editor.field_remove" {
                     return Some(section);
                 }
-                self.remove_component(&removes?);
+                self.remove_owner(&removes?);
             }
             RowSource::Button { owner, button } => self.run_field_button(&owner, button),
             RowSource::Value(value) => self.run_value_action(&value, asked),
@@ -144,7 +145,7 @@ impl EditorContext<'_> {
             let changed = if is_drag {
                 cx.read_field_drag(edited, asked)
             } else {
-                edited.read_edit(asked)
+                cx.read_field_edit(edited, asked)
             };
             let is_vector = edited.current.is_array() && edited.field.kind != FieldKind::Array;
             let is_component = matches!(edited.owner, FieldOwner::Component { .. });
@@ -157,6 +158,14 @@ impl EditorContext<'_> {
             })
         });
     }
+    fn read_field_edit(&mut self, edited: &FieldValue, asked: &UiRequestedAction) -> Option<Json> {
+        match asked.value {
+            UiControlValue::Slider(fraction) if edited.slides_endlessly() => {
+                self.drag.scale(edited, fraction)
+            }
+            _ => edited.read_edit(asked),
+        }
+    }
     /// A drag counts from the value that each entity had when it began.
     fn read_field_drag(&mut self, edited: &FieldValue, asked: &UiRequestedAction) -> Option<Json> {
         if edited.is_unset {
@@ -164,7 +173,9 @@ impl EditorContext<'_> {
         }
         let entity = match edited.owner {
             FieldOwner::Component { entity, .. } => entity,
-            FieldOwner::Tuning(_) | FieldOwner::Material(_) => Uuid::default(),
+            FieldOwner::Tuning(_) | FieldOwner::Material(_) | FieldOwner::EffectPart { .. } => {
+                Uuid::default()
+            }
         };
         let start = self.drag.starts.entry(entity);
         let start = start.or_insert_with(|| edited.current.clone()).clone();
@@ -190,6 +201,7 @@ impl EditorContext<'_> {
                 FieldOwner::Component { entity, .. } => entity.to_string(),
                 FieldOwner::Tuning(name) => (*name).to_owned(),
                 FieldOwner::Material(path) => path.clone(),
+                FieldOwner::EffectPart { effect, .. } => effect.clone(),
             });
             let changed = read_edit(self, &edited);
             if let Some(changed) = changed.filter(|changed| *changed != edited.held()) {
@@ -250,6 +262,10 @@ impl EditorContext<'_> {
                 Some(world.tuning_to_json(name, FieldFilter::Saved))
             }
             FieldOwner::Material(path) => read_material_look(self.runtime(), path),
+            FieldOwner::EffectPart { effect, path } => {
+                let open = self.effect.as_ref();
+                open.filter(|open| open.path == *effect)?.read_part(path)
+            }
         }
     }
 
@@ -268,6 +284,7 @@ impl EditorContext<'_> {
                 let params = json_object! { "Path": path.as_str(), "Patch": patch };
                 self.run("material_patch", &params);
             }
+            FieldOwner::EffectPart { path, .. } => self.write_effect_value(path, value, changed),
         }
     }
     pub(crate) fn edit_tuning(&mut self, name: &str, path: &[String], value: Json) {
@@ -279,10 +296,14 @@ impl EditorContext<'_> {
         );
     }
 
-    fn remove_component(&mut self, owner: &FieldOwner) {
-        let FieldOwner::Component { entity, name } = *owner else {
-            return;
-        };
+    fn remove_owner(&mut self, owner: &FieldOwner) {
+        match owner {
+            FieldOwner::Component { entity, name } => self.remove_component(*entity, name),
+            FieldOwner::EffectPart { path, .. } => self.remove_effect_part(path),
+            FieldOwner::Tuning(_) => {}
+        }
+    }
+    fn remove_component(&mut self, entity: Uuid, name: &str) {
         let edited = &self.fields.edited_entities;
         let entities = if edited.first() == Some(&entity) {
             edited.clone()
@@ -324,6 +345,7 @@ impl EditorContext<'_> {
                 self.run("material_reset", &json_object! { "Path": path.as_str() });
             }
             (FieldOwner::Material(path), _) => self.save_material(path),
+            (FieldOwner::EffectPart { path, .. }, button) => self.run_effect_button(path, button),
         }
     }
 
