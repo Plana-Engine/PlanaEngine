@@ -160,8 +160,6 @@ fn give_controlled_to_players(
     controlled
 }
 
-// Opening and leaving a game
-
 impl Runtime {
     /// Lets others join over UDP. Returns the port, which the system picks for 0.
     pub fn host_game(&mut self, port: u16, max_players: u32) -> Result<u16> {
@@ -287,11 +285,7 @@ impl Runtime {
             });
         }
     }
-}
 
-// Around frames and ticks
-
-impl Runtime {
     pub(super) fn receive_multiplayer(&mut self, frame_sec: f64) {
         let Some(game) = &mut self.multiplayer else {
             return;
