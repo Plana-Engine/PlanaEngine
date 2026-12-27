@@ -100,7 +100,7 @@ fn each_override_changes_its_own_value_and_no_other() {
             continue;
         };
         overrides += 1;
-        assert_eq!(when_set, before.get(field.key), "{}", field.key);
+        assert_eq!(when_set, &before[field.key], "{}", field.key);
 
         let mut volume = PostProcessVolume::default();
         let wanted = other_value(field, when_set);
@@ -113,9 +113,9 @@ fn each_override_changes_its_own_value_and_no_other() {
             let (key, value) = (changed.key, read(&look, place));
             if key == field.key {
                 assert_eq!(value, read(&volume, index), "{key}");
-                assert_ne!(&value, before.get(key), "{key}");
+                assert_ne!(&value, &before[key], "{key}");
             } else {
-                assert_eq!(&value, before.get(key), "{} changed {key}", field.key);
+                assert_eq!(&value, &before[key], "{} changed {key}", field.key);
             }
         }
     }

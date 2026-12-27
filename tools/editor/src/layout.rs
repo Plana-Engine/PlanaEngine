@@ -51,14 +51,14 @@ fn texts_to_json<'a>(texts: impl IntoIterator<Item = &'a String>) -> Json {
 }
 
 fn read_window(written: &Json) -> Option<WindowPlacement> {
-    let number = |key| written.get(key).as_i32();
+    let number = |key: &str| written[key].as_i32();
     let length = |key| number(key).filter(|length| *length > 0);
     Some(WindowPlacement {
         x: number("X")?,
         y: number("Y")?,
         width: length("Width")?,
         height: length("Height")?,
-        maximized: written.get("Maximized").as_bool() == Some(true),
+        maximized: written["Maximized"].as_bool() == Some(true),
     })
 }
 
@@ -96,10 +96,10 @@ impl Layout {
     }
 
     fn from_json(written: &Json) -> Self {
-        let sizes = written.get("PanelSizes").members().iter();
-        let tabs = written.get("SelectedTabs").members().iter();
-        let recent = written.get("RecentScenes").members().iter();
-        let is_on = |key, usual| written.get(key).as_bool().unwrap_or(usual);
+        let sizes = written["PanelSizes"].members().iter();
+        let tabs = written["SelectedTabs"].members().iter();
+        let recent = written["RecentScenes"].members().iter();
+        let is_on = |key: &str, usual| written[key].as_bool().unwrap_or(usual);
         Self {
             panel_sizes: sizes
                 .filter_map(|(name, size)| Some((name.clone(), size.as_f32()?)))
@@ -110,11 +110,11 @@ impl Layout {
                 .collect(),
             bottom_panel_shown: is_on("BottomPanelShown", true),
             engine_content_shown: is_on("EngineContentShown", false),
-            flipped_sections: read_texts(written.get("FlippedSections")),
+            flipped_sections: read_texts(&written["FlippedSections"]),
             recent_scenes: recent
                 .map(|(game, scenes)| (game.clone(), read_texts(scenes)))
                 .collect(),
-            window: read_window(written.get("Window")),
+            window: read_window(&written["Window"]),
         }
     }
 
@@ -128,15 +128,13 @@ impl Layout {
             "RecentScenes": Json::object(),
         };
         for (name, size) in &self.panel_sizes {
-            written.entry("PanelSizes").set(name, *size);
+            written["PanelSizes"].set(name, *size);
         }
         for (name, tab) in &self.selected_tabs {
-            written.entry("SelectedTabs").set(name, tab.as_str());
+            written["SelectedTabs"].set(name, tab.as_str());
         }
         for (game, scenes) in &self.recent_scenes {
-            written
-                .entry("RecentScenes")
-                .set(game, texts_to_json(scenes));
+            written["RecentScenes"].set(game, texts_to_json(scenes));
         }
         if let Some(window) = &self.window {
             let placement = json_object! {

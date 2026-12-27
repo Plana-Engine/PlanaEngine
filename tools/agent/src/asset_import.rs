@@ -221,7 +221,7 @@ pub(crate) fn wait_for<T>(mut look: impl FnMut() -> Option<T>) -> T {
 fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Vec<PathBuf>> {
     let mut cook = CookProcess::list_fbx_textures(cooker, fbx)?;
     let report = wait_for(|| cook.take_report())?;
-    for name in report.get("Missing").elements() {
+    for name in report["Missing"].elements() {
         warn!(
             "'{}' names the image '{}', which is neither beside it nor in it: put the image beside the .fbx and \
              import again, or export the .fbx with its textures embedded",
@@ -229,7 +229,7 @@ fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Vec<PathBuf>> {
             name.as_str().unwrap_or_default()
         );
     }
-    let found = report.get("Found").elements().iter();
+    let found = report["Found"].elements().iter();
     Ok(found.filter_map(Json::as_str).map(PathBuf::from).collect())
 }
 
@@ -464,8 +464,8 @@ fn copy_file(copy: &Copy) -> Result<()> {
 }
 
 fn warn_of_missing_bones(key: &str, report: &Json) {
-    for humanoid in report.get("Humanoids").elements() {
-        let missing = humanoid.get("MissingRequiredBones").elements().iter();
+    for humanoid in report["Humanoids"].elements() {
+        let missing = humanoid["MissingRequiredBones"].elements().iter();
         let missing: Vec<_> = missing.filter_map(Json::as_str).collect();
         if !missing.is_empty() {
             warn!(
@@ -531,7 +531,7 @@ impl AssetImport {
             "Files": copied.collect::<Vec<_>>(),
         };
         // A file of motion alone has nothing to place in a scene.
-        let has_mesh = report.get("MeshesCooked").as_u64().unwrap_or_default() > 0;
+        let has_mesh = report["MeshesCooked"].as_u64().unwrap_or_default() > 0;
         if let Some(prefab) = plan.prefab_path.as_deref().filter(|_| has_mesh) {
             write_model_prefab(runtime, prefab, &plan.key, &mut self.rollback)?;
             answer.set("Prefab", prefab);

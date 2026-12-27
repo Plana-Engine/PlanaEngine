@@ -17,7 +17,7 @@ use crate::game_state::GameState;
 pub(super) fn drop_unknown(root: &mut Json, world: &World) -> Vec<String> {
     let mut dropper = Dropper::default();
     dropper.drop_game_state(root, world);
-    if let Some(resources) = root.find_mut("GameResources")
+    if let Some(resources) = root.get_mut("GameResources")
         && resources.is_object()
     {
         dropper.drop_from_members(
@@ -30,10 +30,10 @@ pub(super) fn drop_unknown(root: &mut Json, world: &World) -> Vec<String> {
             },
         );
     }
-    if let Some(Json::Array(entities)) = root.find_mut("Entities") {
+    if let Some(Json::Array(entities)) = root.get_mut("Entities") {
         for components in entities
             .iter_mut()
-            .filter_map(|entity| entity.find_mut("Components"))
+            .filter_map(|entity| entity.get_mut("Components"))
             .filter(|components| components.is_object())
         {
             dropper.drop_from_members(
@@ -60,7 +60,7 @@ struct Dropper {
 
 impl Dropper {
     fn drop_game_state(&mut self, root: &mut Json, world: &World) {
-        let named = |root: &Json, key: &str| root.get(key).as_str().map(StringId::new);
+        let named = |root: &Json, key: &str| root[key].as_str().map(StringId::new);
         if let Some(state) = named(root, "GameState")
             && !has_state(world, state)
         {

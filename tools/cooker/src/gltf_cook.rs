@@ -454,7 +454,7 @@ impl GltfCookJob<'_> {
         self.summary.skeletons += 1;
 
         // Every skin of the model names the one merged skeleton.
-        let entry = self.cooked_assets.get(&saved_key).clone();
+        let entry = self.cooked_assets[&saved_key].clone();
         self.cooked_assets.set(key, entry.clone());
         for skin in 0..self.gltf.skins.len() {
             self.cooked_assets
@@ -600,7 +600,7 @@ impl GltfCookJob<'_> {
 
     fn write_manifest(&mut self) -> Result<()> {
         if let [only] = self.summary.model.nodes.as_slice() {
-            let entry = self.cooked_assets.get(&only.mesh).clone();
+            let entry = self.cooked_assets[&only.mesh].clone();
             if !entry.is_null() {
                 self.cooked_assets.set(&self.prefix, entry);
             }
@@ -609,31 +609,30 @@ impl GltfCookJob<'_> {
         update_manifest(self.output, |manifest| {
             erase_assets_of_model(manifest, &self.prefix);
             for (key, entry) in self.cooked_assets.members() {
-                manifest.entry("Assets").set(key, entry.clone());
+                manifest["Assets"].set(key, entry.clone());
             }
-            manifest.entry("Models").set(&self.prefix, model_entry);
+            manifest["Models"].set(&self.prefix, model_entry);
         })
         .context("Failed writing asset_manifest.json")
     }
 }
 
 fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
-    let model = manifest.get("Models").get(model_key).clone();
+    let model = manifest["Models"][model_key].clone();
     if model.is_null() {
         return;
     }
-    let assets = manifest.entry("Assets");
+    let assets = &mut manifest["Assets"];
     assets.remove(model_key);
-    let nodes = model
-        .get("Nodes")
+    let nodes = model["Nodes"]
         .elements()
         .iter()
-        .flat_map(|node| [node.get("Mesh"), node.get("Skeleton")]);
-    let own = [model.get("Skeleton"), model.get("Avatar")];
+        .flat_map(|node| [&node["Mesh"], &node["Skeleton"]]);
+    let own = [&model["Skeleton"], &model["Avatar"]];
     for key in own
         .into_iter()
         .chain(nodes)
-        .chain(model.get("Animations").elements())
+        .chain(model["Animations"].elements())
         .filter_map(Json::as_str)
     {
         assets.remove(key);
@@ -643,7 +642,7 @@ fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
 fn list_buffers_and_images(json: &Json, directory: &Path) -> Vec<String> {
     let items = ["buffers", "images"]
         .into_iter()
-        .flat_map(|list| json.get(list).elements());
+        .flat_map(|list| json[list].elements());
     items
         .map(|item| item.str_or("uri", ""))
         .filter(|uri| !uri.is_empty() && !uri.starts_with("data:"))

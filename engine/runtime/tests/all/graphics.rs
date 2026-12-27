@@ -103,7 +103,7 @@ fn an_engine_without_a_renderer_takes_no_pictures() {
     for error in refused {
         assert_eq!(error.code, ErrorCode::Unsupported);
     }
-    assert!(play.capture_metadata().get("DrawnCamera").is_null());
+    assert!(play.capture_metadata()["DrawnCamera"].is_null());
 }
 
 #[test]
@@ -127,9 +127,9 @@ fn a_settled_picture_shows_the_world_and_does_not_depend_on_what_was_drawn_befor
     assert_eq!((play.tick(), play.simulation_state_hash()), (tick, state));
 
     let known = play.capture_metadata();
-    assert_eq!(known.get("SimTick").as_u64(), Some(tick));
-    assert_eq!(known.get("Camera").get("Name").as_str(), Some("Eye"));
-    assert!(known.get("DrawnCamera").get("Position").is_array());
+    assert_eq!(known["SimTick"].as_u64(), Some(tick));
+    assert_eq!(known["Camera"]["Name"].as_str(), Some("Eye"));
+    assert!(known["DrawnCamera"]["Position"].is_array());
 }
 
 #[test]

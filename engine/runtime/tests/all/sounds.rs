@@ -37,7 +37,7 @@ pub fn write_tone(play: &Play, path: &str, sec: f32) {
 
 pub fn streams(play: &Play) -> Vec<Json> {
     let audio = play.world.service::<Audio>().unwrap();
-    audio.engine.inspect().get("Streams").elements().to_vec()
+    audio.engine.inspect()["Streams"].elements().to_vec()
 }
 #[track_caller]
 pub fn only_stream(play: &Play) -> Json {
@@ -47,10 +47,10 @@ pub fn only_stream(play: &Play) -> Json {
     stream.clone()
 }
 pub fn number(json: &Json, key: &str) -> f32 {
-    json.get(key).as_f32().unwrap()
+    json[key].as_f32().unwrap()
 }
 pub fn is_on(json: &Json, key: &str) -> bool {
-    json.get(key).as_bool().unwrap()
+    json[key].as_bool().unwrap()
 }
 #[track_caller]
 fn assert_near(is: f32, expected: f32) {
@@ -154,7 +154,7 @@ impl Room {
     }
     fn reverb(&self) -> (f32, f32) {
         let audio = self.world.service::<Audio>().unwrap();
-        let reverb = audio.engine.inspect().get("EffectsReverb").clone();
+        let reverb = audio.engine.inspect()["EffectsReverb"].clone();
         (number(&reverb, "DecaySec"), number(&reverb, "WetGain"))
     }
 }
@@ -508,9 +508,9 @@ fn each_tick_mixes_the_sound_of_its_time() {
     room.frames(7);
     assert_eq!(number(&only_stream(&room), "CursorFrames"), 4800.0);
     let state = inspect_sounds(&room.world);
-    let clock = state.get("Clock").get("Frames").as_u64().unwrap();
+    let clock = state["Clock"]["Frames"].as_u64().unwrap();
     assert_eq!(clock, clock_frames(&room));
-    assert_eq!(state.get("SoundVoices").get("Playing").as_u64(), Some(1));
+    assert_eq!(state["SoundVoices"]["Playing"].as_u64(), Some(1));
 }
 
 #[test]
@@ -553,7 +553,7 @@ fn rain_is_heard_and_muffled_under_a_roof() {
     let gain_of_rain = |room: &Room| {
         let rain = streams(room)
             .into_iter()
-            .find(|stream| stream.get("Name").as_str().unwrap().ends_with("rain.wav"));
+            .find(|stream| stream["Name"].as_str().unwrap().ends_with("rain.wav"));
         rain.map(|rain| number(&rain, "Gain"))
     };
     room.frames(60);
@@ -597,7 +597,7 @@ fn hundreds_of_one_sound_play_only_as_many_as_the_cue_allows_the_nearest_first()
 
 fn voices(room: &Room, key: &str) -> usize {
     let player = room.world.service::<SoundPlayer>().unwrap();
-    player.inspect().get(key).as_usize().unwrap()
+    player.inspect()[key].as_usize().unwrap()
 }
 
 const ONE_VOICE: &str = "game://sounds/one_voice.soundcue.json";
@@ -611,7 +611,7 @@ fn a_sound_gives_way_to_a_clearly_louder_one_but_not_to_an_equal_one() {
         let emitter = room.spawn_at(0.0, 0.0, -distance_m);
         room.play_at(ONE_VOICE, emitter);
         room.frames(1);
-        handles.push(only_stream(&room).get("Handle").as_u64());
+        handles.push(only_stream(&room)["Handle"].as_u64());
     }
     assert_eq!(handles[0], handles[1]);
     assert_ne!(handles[1], handles[2]);

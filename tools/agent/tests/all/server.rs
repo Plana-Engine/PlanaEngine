@@ -75,7 +75,7 @@ impl Client {
         let mut client = Self::unknown(door);
         let answer = client.log_in(json_object! { "Token": &door.token });
         let answer = answer.expect("the server answers");
-        let accepted = answer.get("result").get("Authenticated");
+        let accepted = &answer["result"]["Authenticated"];
         assert_eq!(accepted.as_bool(), Some(true), "{answer:?}");
         client
     }
@@ -112,7 +112,7 @@ impl Client {
 }
 
 fn code_of(answer: &Json) -> Option<i64> {
-    answer.get("error").get("code").as_i64()
+    answer["error"]["code"].as_i64()
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn only_a_client_with_the_token_comes_in() {
         let mut hasty = Client::unknown(door);
         let answer = hasty.ask("engine_quit", Json::object()).unwrap();
         assert_eq!(code_of(&answer), Some(-32001));
-        assert_eq!(answer.get("id").as_i64(), Some(7));
+        assert_eq!(answer["id"].as_i64(), Some(7));
         assert!(hasty.receive().is_none());
 
         let mut endless = Client::unknown(door);
@@ -140,12 +140,12 @@ fn only_a_client_with_the_token_comes_in() {
 
         let mut client = Client::new(door);
         let read = client.ask("log_read", Json::object()).unwrap();
-        assert!(read.get("result").contains("Lines"), "{read:?}");
+        assert!(read["result"].contains("Lines"), "{read:?}");
         let unknown = client.ask("no_such_command", Json::object()).unwrap();
         assert_eq!(code_of(&unknown), Some(-32601));
     });
-    assert_eq!(counted.get("RejectedConnections").as_u64(), Some(4));
-    assert_eq!(counted.get("TotalConnectionsAccepted").as_u64(), Some(5));
+    assert_eq!(counted["RejectedConnections"].as_u64(), Some(4));
+    assert_eq!(counted["TotalConnectionsAccepted"].as_u64(), Some(5));
 }
 
 #[test]
@@ -154,12 +154,11 @@ fn one_agent_can_hold_the_engine() {
         let claim = || json_object! { "Token": &door.token, "Claim": true };
         let mut first = Client::unknown(door);
         let answer = first.log_in(claim()).unwrap();
-        let program = answer
-            .get("result")
+        let program = answer["result"]
             .str_or("Executable", "")
             .to_ascii_lowercase();
         assert_ne!(program, "");
-        assert!(answer.get("result").get("Game").is_null());
+        assert!(answer["result"]["Game"].is_null());
 
         let refused = Client::unknown(door).log_in(claim()).unwrap();
         assert_eq!(code_of(&refused), Some(-32002));
@@ -203,11 +202,8 @@ fn a_program_with_the_token_can_use_http() {
         let (status, body) = request("POST /mcp", &mine, call);
         assert_eq!(status, "HTTP/1.1 200 OK", "{body}");
         let answer = Json::parse(body.as_bytes()).unwrap();
-        let result = answer.get("result");
-        assert!(
-            result.get("structuredContent").contains("Lines"),
-            "{answer:?}"
-        );
+        let result = &answer["result"];
+        assert!(result["structuredContent"].contains("Lines"), "{answer:?}");
 
         let long = call.replace(
             "{}",
@@ -230,7 +226,7 @@ fn a_program_with_the_token_can_use_http() {
         let (status, _) = request("POST /mcp", &web_page, &quit);
         assert_eq!(status, "HTTP/1.1 403 Forbidden");
     });
-    assert_eq!(counted.get("RejectedConnections").as_u64(), Some(2));
+    assert_eq!(counted["RejectedConnections"].as_u64(), Some(2));
 }
 
 #[test]

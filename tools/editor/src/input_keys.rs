@@ -199,7 +199,7 @@ fn group_name(name: &str) -> String {
 impl BindingRows<'_, '_> {
     pub(crate) fn add_all(&mut self) {
         self.add_plain_fields(InputBindingsParams::info(), &[]);
-        let mut names: Vec<_> = self.live.get("Contexts").members().keys().collect();
+        let mut names: Vec<_> = self.live["Contexts"].members().keys().collect();
         // The game's own contexts come first, then the engine's free camera and UI keys.
         names.sort_by_key(|name| is_of_engine(name));
         for name in names {
@@ -225,7 +225,7 @@ impl BindingRows<'_, '_> {
         self.add_plain_fields(InputContextBindings::info(), &path);
         self.add_keys_heading();
         let context = read_at(self.live, &path);
-        if context.get("Move").is_object() {
+        if context["Move"].is_object() {
             let note = self.cx.text("editor.input.stick_note");
             let move_path = under(&path, "Move");
             for (key, label) in [
@@ -238,11 +238,11 @@ impl BindingRows<'_, '_> {
             }
         }
         let actions = under(&path, "Actions");
-        for action in context.get("Actions").members().keys() {
+        for action in context["Actions"].members().keys() {
             self.add_keys(action.clone(), under(&actions, action), "");
         }
         let axes = under(&path, "Axes");
-        for axis in context.get("Axes").members().keys() {
+        for axis in context["Axes"].members().keys() {
             let label = [("context", name.into()), ("name", axis.as_str().into())];
             let label = self.cx.text_with("editor.input.axis", label);
             let group = group_name(&format!("{name}/{axis}"));
@@ -348,7 +348,7 @@ pub(crate) fn add_prompt_rows(
         if !rows.add_opener(Level::Group, format!("{name}/{device}"), label.to_owned()) {
             continue;
         }
-        for (place, prompt) in live.get(device).elements().iter().enumerate() {
+        for (place, prompt) in live[device].elements().iter().enumerate() {
             let path = [device.to_owned(), place.to_string()];
             let first = rows.len();
             rows.add_value(FieldValue::read(
@@ -357,7 +357,7 @@ pub(crate) fn add_prompt_rows(
                 image,
                 prompt,
             ));
-            let key = prompt.get("Key").as_str().and_then(KeyCode::from_name);
+            let key = prompt["Key"].as_str().and_then(KeyCode::from_name);
             for row in rows.since(first) {
                 row.item.template = row_file("image");
                 row.item.label = key.map(show_key).unwrap_or_default();

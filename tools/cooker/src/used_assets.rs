@@ -151,13 +151,13 @@ fn has_its_assets(
     let mut seen = BTreeSet::from([file.to_owned()]);
     let mut waiting = vec![file.to_owned()];
     while let Some(name) = waiting.pop() {
-        if let Some(asset) = engine.assets().find(&name) {
+        if let Some(asset) = engine.assets().get(&name) {
             if !cooked_paths.contains(cooked_path_of(asset)) {
                 return Ok(false);
             }
             continue;
         }
-        let text = if let Some(model) = engine.models().find(&name) {
+        let text = if let Some(model) = engine.models().get(&name) {
             model.to_compact_text().into_bytes()
         } else if name.ends_with(".json") && engine.has_file(&name) {
             read_file(&engine.file_of(&name))?

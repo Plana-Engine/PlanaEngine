@@ -130,7 +130,7 @@ fn a_one_shot_action_whose_clip_did_not_load_still_ends() {
 fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignored() {
     let (mut stage, heroine) = heroine();
     stage.ticks(4);
-    let clips_alive = |stage: &Stage| stage.assets.inspect().get("AliveAnimations").as_u64();
+    let clips_alive = |stage: &Stage| stage.assets.inspect()["AliveAnimations"].as_u64();
     let loaded_before = clips_alive(&stage);
     assert!(loaded_before > Some(0));
     ask(&mut stage, heroine, ROLL);
@@ -449,16 +449,16 @@ fn a_character_shows_its_state_and_saves_only_its_settings() {
     stage.ticks(4);
     let components = |filter| {
         let entity = stage.world.entity_to_json(heroine, filter);
-        entity.get("Components").clone()
+        entity["Components"].clone()
     };
     let (saved, all) = (components(FieldFilter::Saved), components(FieldFilter::All));
-    assert!(saved.get("AnimationGraphPlayer").contains("Graph"));
+    assert!(saved["AnimationGraphPlayer"].contains("Graph"));
     assert!(all.contains("AnimatorRuntime"));
     assert!(!saved.contains("AnimatorRuntime"));
 
     let engine: &AnimationEngine = stage.world.service().unwrap();
     let shown: Json = engine.inspect_entity(&stage.world, heroine);
-    assert_eq!(shown.get("ActiveState").as_str(), Some("Grounded"));
+    assert_eq!(shown["ActiveState"].as_str(), Some("Grounded"));
     for key in [
         "BlendSpace2d",
         "Avatar",

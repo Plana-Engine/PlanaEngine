@@ -167,10 +167,7 @@ fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {
     if let Some(file) = &file {
         save_png(file, &picture, Some(&metadata))?;
     }
-    let mode = metadata
-        .get("Tuning")
-        .get("render")
-        .get("VisualizationMode");
+    let mode = &metadata["Tuning"]["render"]["VisualizationMode"];
     let mut answer = json_object! {
         "Width": picture.width,
         "Height": picture.height,

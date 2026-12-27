@@ -11,7 +11,7 @@ use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, Stage};
 
 fn inspected(stage: &Stage, key: &str) -> u64 {
     let engine: &AnimationEngine = stage.world.service().unwrap();
-    engine.inspect(&stage.world).get(key).as_u64().unwrap()
+    engine.inspect(&stage.world)[key].as_u64().unwrap()
 }
 fn held(stage: &Stage) -> u64 {
     inspected(stage, "LastThrottledEntities")

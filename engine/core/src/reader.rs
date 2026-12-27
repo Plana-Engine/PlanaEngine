@@ -210,7 +210,7 @@ impl<'a> JsonObjectReader<'a> {
 
     pub fn find(&self, key: &str) -> Option<&'a Json> {
         self.skip(key);
-        self.object.find(key)
+        self.object.get(key)
     }
 
     /// Accepts a key that is read somewhere else.

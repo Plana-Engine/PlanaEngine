@@ -56,14 +56,14 @@ fn patch_at(path: &[String], value: Json) -> Json {
 fn list_lost_with_renderer(before: &Json, now: &Json) -> Vec<String> {
     let mut lost = Vec::new();
     for (name, had) in before.members() {
-        let has = now.get(name);
-        let renderer = |emitter: &Json| emitter.get("Render").get("Type").clone();
+        let has = &now[name];
+        let renderer = |emitter: &Json| emitter["Render"]["Type"].clone();
         if has.is_null() || renderer(had) == renderer(has) {
             continue;
         }
         for list in ["Render", "Init", "Update"] {
-            let names = had.get(list).members().keys();
-            lost.extend(names.filter(|name| !has.get(list).contains(name)).cloned());
+            let names = had[list].members().keys();
+            lost.extend(names.filter(|name| !has[list].contains(name)).cloned());
         }
     }
     lost
@@ -84,11 +84,11 @@ impl OpenEffect {
     }
 
     pub fn emitter_names(&self) -> impl Iterator<Item = &str> {
-        let names = self.root.get("EmitterOrder").elements().iter();
+        let names = self.root["EmitterOrder"].elements().iter();
         names.filter_map(Json::as_str)
     }
     fn emitter(&self, name: &str) -> &Json {
-        self.root.get("Emitters").get(name)
+        &self.root["Emitters"][name]
     }
     fn shown_emitters(&self) -> Vec<String> {
         let names = self.emitter_names().map(str::to_owned);
@@ -99,7 +99,7 @@ impl OpenEffect {
 
     /// The object at that place with the values that its file leaves out; `None` when it is gone.
     pub(crate) fn read_part(&self, path: &[String]) -> Option<Json> {
-        let written = path.iter().fold(&self.root, |object, key| object.get(key));
+        let written = path.iter().fold(&self.root, |object, key| &object[key]);
         // An effect without a "Spawn" has its values all the same.
         let is_spawn = path.len() == 3 && path[2] == "Spawn";
         if written.is_null() && !is_spawn {
@@ -117,7 +117,7 @@ impl OpenEffect {
     fn name_new_emitter(&self, copy_of: Option<&str>) -> String {
         let is_number = |letter: char| letter == '_' || letter.is_ascii_digit();
         let base = copy_of.map_or("emitter", |copied| copied.trim_end_matches(is_number));
-        let is_taken = |name: &String| self.root.get("Emitters").contains(name);
+        let is_taken = |name: &String| self.root["Emitters"].contains(name);
         let numbered = (2..).map(|number| format!("{base}_{number}"));
         let mut names = std::iter::once(base.to_owned()).chain(numbered);
         names
@@ -131,7 +131,7 @@ impl OpenEffect {
         emitter: &str,
     ) -> Vec<(&'static sections::Section, Vec<String>, &'static str)> {
         let has = self.emitter(emitter);
-        let renderer = has.get("Render").str_or("Type", "");
+        let renderer = has["Render"].str_or("Type", "");
         let mut missing = Vec::new();
         for section in sections::list() {
             let (list, kind) = match section.kind {
@@ -142,7 +142,7 @@ impl OpenEffect {
             };
             let can_have = section.renderers.iter().any(|kind| kind.name() == renderer);
             let name = section.info.name;
-            if can_have && !has.get(list).contains(name) {
+            if can_have && !has[list].contains(name) {
                 missing.push((
                     section,
                     rows::part(&["Emitters", emitter, list, name]),
@@ -185,7 +185,7 @@ impl EditorContext<'_> {
             effect.next_look_sec = self.desk.now_sec + LOOK_INTERVAL_SEC;
             effect.textures = list_textures(runtime.files());
         }
-        let emitters = effect.root.get("Emitters");
+        let emitters = &effect.root["Emitters"];
         if effect
             .selected_emitter
             .as_ref()
@@ -207,14 +207,11 @@ impl EditorContext<'_> {
         let Some(effect) = &self.effect else {
             return Ok(());
         };
-        let before = effect.root.get("Emitters").clone();
+        let before = effect.root["Emitters"].clone();
         let params = json_object! { "Path": effect.path.as_str(), "Patch": patch };
         self.invoke("particle_patch", &params)?;
         self.read_open_effect();
-        let now = self
-            .effect
-            .as_ref()
-            .map(|effect| effect.root.get("Emitters"));
+        let now = self.effect.as_ref().map(|effect| &effect.root["Emitters"]);
         let lost = now.map_or_else(Vec::new, |now| list_lost_with_renderer(&before, now));
         if !lost.is_empty() {
             let values = [
@@ -234,7 +231,7 @@ impl EditorContext<'_> {
             .as_ref()
             .and_then(|effect| effect.read_part(path));
         if let Some(holder) = holder {
-            let written = values::write_shown(value, shown, holder.get(key));
+            let written = values::write_shown(value, shown, &holder[key]);
             let mut place = path.to_vec();
             place.push(key.to_owned());
             // The status bar says why a value is refused.

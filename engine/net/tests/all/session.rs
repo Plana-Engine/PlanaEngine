@@ -283,17 +283,17 @@ fn a_session_describes_itself_for_the_tools() {
     let mut room = Room::new(test_game());
     let guest = room.join_and_play(&[person("ben")]);
     let host = room.host().session.describe();
-    assert_eq!(host.get("Role").as_str(), Some("Host"));
-    assert_eq!(host.get("State").as_str(), Some("Playing"));
-    assert_eq!(host.get("Scene").as_str(), Some("town"));
-    assert_eq!(host.get("Players").elements().len(), 2);
-    let connection = host.get("Connections").at(0);
-    assert_eq!(connection.get("Address").as_str(), Some("loopback:2"));
-    assert_eq!(connection.get("Peer").as_u32(), Some(1));
+    assert_eq!(host["Role"].as_str(), Some("Host"));
+    assert_eq!(host["State"].as_str(), Some("Playing"));
+    assert_eq!(host["Scene"].as_str(), Some("town"));
+    assert_eq!(host["Players"].elements().len(), 2);
+    let connection = &host["Connections"][0];
+    assert_eq!(connection["Address"].as_str(), Some("loopback:2"));
+    assert_eq!(connection["Peer"].as_u32(), Some(1));
     assert!(!host.contains("CloseReason"));
 
     room.players[guest].session.close(CloseReason::Left);
     let closed = room.players[guest].session.describe();
-    assert_eq!(closed.get("Role").as_str(), Some("Client"));
-    assert_eq!(closed.get("CloseReason").as_str(), Some("Left"));
+    assert_eq!(closed["Role"].as_str(), Some("Client"));
+    assert_eq!(closed["CloseReason"].as_str(), Some("Left"));
 }

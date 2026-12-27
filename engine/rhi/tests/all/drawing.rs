@@ -1,6 +1,6 @@
 use plana_core::error::ErrorCode;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, RenderRecipe, ShaderEntry, StorageBuffer};
+use plana_rhi::{BindResource, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer};
 
 use crate::open_gpu;
 
@@ -127,4 +127,25 @@ fn a_panic_of_wgpu_while_it_asks_a_lost_device_is_an_error() {
     assert_eq!(error.code, ErrorCode::DeviceLost);
     assert!(error.message.contains("the device is lost"), "{error}");
     gpu.end_frame(None).unwrap();
+}
+
+#[test]
+fn a_card_without_ray_tracing_is_asked_for_no_layout_with_rays() {
+    const RAYS: u32 = 4;
+    let Some(mut gpu) = open_gpu() else {
+        return;
+    };
+    // It uses no rays, but declares them with everything else that passes share.
+    let has_rays = |gpu: &plana_rhi::Gpu| {
+        let targets = [Some(wgpu::TextureFormat::Rgba8Unorm.into())];
+        let recipe = RenderRecipe {
+            targets: &targets,
+            ..RenderRecipe::fullscreen("ToneMap", "FragmentMain")
+        };
+        let pipeline = gpu.render_pipeline(&recipe).unwrap();
+        pipeline.shared_group(RAYS).is_ok()
+    };
+    assert_eq!(has_rays(&gpu), gpu.ray_tracing == RayTracing::Supported);
+    gpu.ray_tracing = RayTracing::Unsupported;
+    assert!(!has_rays(&gpu));
 }

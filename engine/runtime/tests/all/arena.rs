@@ -362,7 +362,7 @@ impl Play {
         self.inspect_replay().str_or("Phase", "").to_owned()
     }
     pub fn matches_recording(&self) -> Option<bool> {
-        self.inspect_replay().get("Result").get("Matches").as_bool()
+        self.inspect_replay()["Result"]["Matches"].as_bool()
     }
 }
 

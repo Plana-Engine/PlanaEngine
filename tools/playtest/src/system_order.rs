@@ -22,8 +22,7 @@ fn describe_order(game: Option<Box<dyn Game>>) -> Vec<String> {
     let mut texts = Vec::new();
     for &(stage, _) in SystemStage::ALL {
         let describe = |system: &Json| {
-            let mut reasons: Vec<String> = system
-                .get("RunsAfter")
+            let mut reasons: Vec<String> = system["RunsAfter"]
                 .elements()
                 .iter()
                 .map(|after| {
@@ -35,7 +34,7 @@ fn describe_order(game: Option<Box<dyn Game>>) -> Vec<String> {
             let name = system.str_or("Name", "");
             format!("{stage} {name}{}\n", reasons.concat())
         };
-        let systems = stages.get("Stages").get(stage);
+        let systems = &stages["Stages"][stage];
         let mut of_stage: Vec<String> = systems.elements().iter().map(describe).collect();
         of_stage.sort();
         texts.append(&mut of_stage);

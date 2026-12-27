@@ -333,7 +333,7 @@ impl World {
         let mut entities = template.instance_entities(self, root_uuid);
         let root_components = &mut entities[0].components;
         root_components.remove("ChildOf");
-        if let Some(transform) = root_components.find_mut("Transform") {
+        if let Some(transform) = root_components.get_mut("Transform") {
             erase_placement(transform);
         }
         let context = format!("prefab '{}'", path.as_str());

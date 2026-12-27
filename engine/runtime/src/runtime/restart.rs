@@ -88,10 +88,13 @@ impl Runtime {
         let mut dropped = std::mem::take(&mut contents.dropped);
         let run = std::mem::take(&mut contents.run);
         let mut read_edits = |edits: &Json| {
-            SceneEditSet::from_json(edits).unwrap_or_else(|error| {
+            let mut edits = SceneEditSet::from_json(edits).unwrap_or_else(|error| {
                 dropped.push(format!("unsaved scene edits: {}", error.message));
                 SceneEditSet::default()
-            })
+            });
+            // `contents.dropped` names them.
+            edits.forget_unknown_types(&self.world);
+            edits
         };
         let edits = read_edits(&run.scene_edits);
         let play_start = run.play_start.map(|start| PlayStart {
@@ -133,7 +136,7 @@ impl Runtime {
         dropped.extend(self.restore_material_looks(&run.unsaved_materials));
         for request in run.waiting_requests.elements() {
             let name = request.str_or("Request", "");
-            if let Err(error) = self.world.send_request_json(name, request.get("Fields")) {
+            if let Err(error) = self.world.send_request_json(name, &request["Fields"]) {
                 dropped.push(format!("request {name}: {}", error.message));
             }
         }
@@ -150,8 +153,8 @@ impl Runtime {
     /// the game goes on as it was.
     pub fn swap_game(&mut self, game: Option<Box<dyn Game>>) -> Result<Vec<String>> {
         let saved = self.fast_restart_to_json().context("rebuild world")?;
-        let edits = self.scene.edits.clone();
-        let play_start_edits = self
+        let mut edits = self.scene.edits.clone();
+        let mut play_start_edits = self
             .play_start
             .as_ref()
             .map(|start| start.scene_edits.clone());
@@ -172,6 +175,9 @@ impl Runtime {
         self.prepare_world()?;
         self.ui.follow_game(&self.world);
         let dropped = self.restore_fast_restart(saved).context("rebuilt world")?;
+        for edits in play_start_edits.iter_mut().chain([&mut edits]) {
+            edits.forget_unknown_types(&self.world);
+        }
         // The same scenes go on, so their undo steps still fit.
         self.set_scene_edits(edits);
         if let (Some(start), Some(edits)) = (&mut self.play_start, play_start_edits) {

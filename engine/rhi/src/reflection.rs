@@ -67,20 +67,20 @@ impl ModuleReflection {
     pub fn read(compiler_report: &[u8], spirv: &[u32]) -> Result<Self> {
         let report = Json::parse(compiler_report).context("The report of the Slang compiler")?;
         let mut reflection = Self::default();
-        for parameter in report.get("parameters").elements() {
+        for parameter in report["parameters"].elements() {
             let name = parameter.str_or("name", "");
-            let place = parameter.get("binding");
-            let kind = parameter.get("type");
+            let place = &parameter["binding"];
+            let kind = &parameter["type"];
             match place.str_or("kind", "") {
                 "pushConstantBuffer" => {
-                    let bytes = kind.get("elementVarLayout").get("binding").get("size");
+                    let bytes = &kind["elementVarLayout"]["binding"]["size"];
                     let bytes = bytes.as_u32().ok_or_else(|| no_answer(name, "size"))?;
                     reflection.immediate_bytes = reflection.immediate_bytes.max(bytes);
                 }
                 "subElementRegisterSpace" => {
-                    let group = place.get("index").as_u32();
+                    let group = place["index"].as_u32();
                     let group = group.ok_or_else(|| no_answer(name, "index"))?;
-                    let bindings = read_block(kind.get("elementType")).context(name)?;
+                    let bindings = read_block(&kind["elementType"]).context(name)?;
                     reflection.groups.insert(group, bindings);
                 }
                 other => {
@@ -89,7 +89,7 @@ impl ModuleReflection {
             }
         }
         let mut used = find_used_bindings(spirv)?;
-        for entry in report.get("entryPoints").elements() {
+        for entry in report["entryPoints"].elements() {
             let name = entry.str_or("name", "").to_owned();
             let stage = match entry.str_or("stage", "") {
                 "vertex" => ShaderStage::Vertex,
@@ -97,7 +97,7 @@ impl ModuleReflection {
                 "compute" => ShaderStage::Compute,
                 other => bail!("Entry point {name} is of the unknown stage {other}."),
             };
-            let size = |axis| entry.get("threadGroupSize").at(axis).as_u32().unwrap_or(1);
+            let size = |axis: usize| entry["threadGroupSize"][axis].as_u32().unwrap_or(1);
             reflection.entry_points.push(EntryPoint {
                 used: used.remove(&name).unwrap_or_default(),
                 name,
@@ -117,13 +117,13 @@ fn no_answer(parameter: &str, what: &str) -> Error {
 
 fn read_block(block: &Json) -> Result<Vec<Binding>> {
     let mut bindings = Vec::new();
-    for field in block.get("fields").elements() {
+    for field in block["fields"].elements() {
         let name = field.str_or("name", "").to_owned();
-        let place = field.get("binding").get("index").as_usize();
+        let place = field["binding"]["index"].as_usize();
         if place != Some(bindings.len()) {
             bail!("Field {name} must hold exactly one texture, buffer or sampler.");
         }
-        let kind = read_kind(&name, field.get("type")).context(&name)?;
+        let kind = read_kind(&name, &field["type"]).context(&name)?;
         bindings.push(Binding { name, kind });
     }
     Ok(bindings)
@@ -140,18 +140,17 @@ fn read_kind(name: &str, kind: &Json) -> Result<BindingKind> {
         });
     }
     let (resource, count) = if kind.str_or("kind", "") == "array" {
-        let count = kind
-            .get("elementCount")
+        let count = kind["elementCount"]
             .as_u32()
             .and_then(std::num::NonZeroU32::new);
         let Some(count) = count else {
             bail!("a table of textures needs a size");
         };
-        (kind.get("elementType"), Some(count))
+        (&kind["elementType"], Some(count))
     } else {
         (kind, None)
     };
-    let array = resource.get("array").as_bool().unwrap_or(false);
+    let array = resource["array"].as_bool().unwrap_or(false);
     let dimension = match (resource.str_or("baseShape", ""), array) {
         ("structuredBuffer", _) => {
             return Ok(BindingKind::Buffer {
@@ -166,9 +165,9 @@ fn read_kind(name: &str, kind: &Json) -> Result<BindingKind> {
         ("textureCube", true) => Dimension::CubeArray,
         (other, _) => bail!("shaders cannot read a {other}"),
     };
-    let texel = resource.get("resultType");
+    let texel = &resource["resultType"];
     let scalar = match texel.str_or("kind", "") {
-        "vector" => texel.get("elementType"),
+        "vector" => &texel["elementType"],
         _ => texel,
     };
     let sample_type = match scalar.str_or("scalarType", "") {

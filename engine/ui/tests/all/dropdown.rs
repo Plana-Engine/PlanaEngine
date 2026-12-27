@@ -198,15 +198,15 @@ fn a_dropdown_needs_one_list_and_a_list_needs_a_dropdown() {
 fn options_swapped_in_the_file_are_chosen_by_where_they_show() {
     let mut test = open_languages();
     let mut swapped = json(LANGUAGES);
-    let entities = swapped.entry("Entities");
+    let entities = &mut swapped["Entities"];
     let place = |name: &str| {
         let mut entities = entities.elements().iter();
         entities.position(|entity| entity.str_or("Name", "") == name)
     };
     let (korean, japanese) = (place("korean").unwrap(), place("japanese").unwrap());
-    let moved = entities.at(korean).clone();
-    *entities.at_mut(korean) = entities.at(japanese).clone();
-    *entities.at_mut(japanese) = moved;
+    let moved = entities[korean].clone();
+    entities[korean] = entities[japanese].clone();
+    entities[japanese] = moved;
     let path = "game://ui/test.ui.json";
     test.ui
         .reload_screen(path, &swapped, test.game.as_ref())

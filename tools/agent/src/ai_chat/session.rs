@@ -464,8 +464,8 @@ impl ChatSession {
             }
             return;
         };
-        let (id, params) = (message.get("id"), message.get("params"));
-        match message.get("method").as_str() {
+        let (id, params) = (&message["id"], &message["params"]);
+        match message["method"].as_str() {
             None => self.apply_response(&message),
             Some("session/request_permission") if !id.is_null() => {
                 self.ask_permission(id.clone(), params);
@@ -482,7 +482,7 @@ impl ChatSession {
                 let is_shown_already =
                     agent.is_some_and(|agent| agent.shows_conversation && !agent.is_ready);
                 if !is_shown_already {
-                    self.apply_update(params.get("update"));
+                    self.apply_update(&params["update"]);
                 }
             }
             Some("auth/status_update") => self.apply_sign_in_state(params.str_or("state", "")),
@@ -776,7 +776,7 @@ impl ChatSession {
     }
 
     fn apply_response(&mut self, message: &Json) {
-        let id = message.get("id").as_i64();
+        let id = message["id"].as_i64();
         let request = self
             .agent
             .as_mut()
@@ -784,9 +784,9 @@ impl ChatSession {
         let Some(request) = request else {
             return;
         };
-        let result = message.get("result");
-        let failure = message.find("error").map(|error| AgentError {
-            code: error.get("code").as_i32().unwrap_or(0),
+        let result = &message["result"];
+        let failure = message.get("error").map(|error| AgentError {
+            code: error["code"].as_i32().unwrap_or(0),
             message: describe_error(error),
         });
         let name = self.name();
@@ -808,8 +808,8 @@ impl ChatSession {
                 self.ask_to_sign_in();
             }
             (Request::NewSession, None) => {
-                self.session_id = result.get("sessionId").as_str().map(str::to_owned);
-                self.apply_modes(result.get("modes"));
+                self.session_id = result["sessionId"].as_str().map(str::to_owned);
+                self.apply_modes(&result["modes"]);
                 self.become_ready(true);
             }
             (Request::NewSession, Some(error)) => {
@@ -817,7 +817,7 @@ impl ChatSession {
                 self.fail_opening(text);
             }
             (Request::ContinueSession, None) => {
-                self.apply_modes(result.get("modes"));
+                self.apply_modes(&result["modes"]);
                 let text = "Continuing the conversation";
                 self.transcript.push(EntryKind::Status, text);
                 self.become_ready(false);
@@ -846,7 +846,7 @@ impl ChatSession {
     }
 
     fn apply_initialized(&mut self, result: &Json) {
-        let info = result.get("agentInfo");
+        let info = &result["agentInfo"];
         let title = [
             info.str_or("title", ""),
             info.str_or("name", ""),
@@ -860,17 +860,17 @@ impl ChatSession {
         );
         self.agent_title.truncate(self.agent_title.trim_end().len());
 
-        let offered = result.get("agentCapabilities");
-        let session = offered.get("sessionCapabilities");
+        let offered = &result["agentCapabilities"];
+        let session = &offered["sessionCapabilities"];
         let is_true = |value: &Json| value.as_bool() == Some(true);
         let can = Capabilities {
-            load_session: is_true(offered.get("loadSession")),
-            resume_session: !session.get("resume").is_null(),
-            system_prompt: session.get("systemPrompt").is_object(),
-            mcp_over_http: is_true(offered.get("mcpCapabilities").get("http")),
+            load_session: is_true(&offered["loadSession"]),
+            resume_session: !session["resume"].is_null(),
+            system_prompt: session["systemPrompt"].is_object(),
+            mcp_over_http: is_true(&offered["mcpCapabilities"]["http"]),
         };
         let cannot_reach_game = !can.mcp_over_http && !self.config.mcp_servers.is_empty();
-        let sign_in_methods = self.read_sign_in_methods(result.get("authMethods"));
+        let sign_in_methods = self.read_sign_in_methods(&result["authMethods"]);
         if let Some(agent) = &mut self.agent {
             agent.can = can;
             agent.sign_in_methods = sign_in_methods;
@@ -888,7 +888,7 @@ impl ChatSession {
 
     fn apply_modes(&mut self, state: &Json) {
         if state.is_object() {
-            self.modes = read_choices(state.get("availableModes"), "id", |mode| {
+            self.modes = read_choices(&state["availableModes"], "id", |mode| {
                 mode.str_or("name", "")
             });
             self.current_mode_id = read_mode_id(state);
@@ -922,7 +922,7 @@ impl ChatSession {
         match update.str_or("sessionUpdate", "") {
             "agent_message_chunk" => self.transcript.add_agent_text(update),
             "user_message_chunk" => {
-                let text = content_text(update.get("content"));
+                let text = content_text(&update["content"]);
                 let begins_turn = !self.is_answering();
                 self.transcript
                     .add_user_text(strip_context_lines(&text), begins_turn);
@@ -931,13 +931,13 @@ impl ChatSession {
             "tool_call_update" => self.transcript.update_tool_call(update),
             "current_mode_update" => self.current_mode_id = read_mode_id(update),
             "plan" if self.is_answering() => {
-                let mut steps = update.get("entries").elements().iter();
+                let mut steps = update["entries"].elements().iter();
                 let step = steps.find(|step| step.str_or("status", "") == "in_progress");
-                let text = step.and_then(|step| step.get("content").as_str());
+                let text = step.and_then(|step| step["content"].as_str());
                 self.current_step = text.filter(|text| !text.is_empty()).map(str::to_owned);
             }
             "usage_update" => {
-                let tokens = |key| update.get(key).as_u64().unwrap_or(0);
+                let tokens = |key: &str| update[key].as_u64().unwrap_or(0);
                 let window_tokens = tokens("size");
                 self.context_use = (window_tokens > 0).then(|| ContextUse {
                     used_tokens: tokens("used"),
@@ -949,8 +949,8 @@ impl ChatSession {
     }
 
     fn ask_permission(&mut self, request_id: Json, params: &Json) {
-        let choices = read_choices(params.get("options"), "optionId", permission_option_name);
-        let tool_call = params.get("toolCall");
+        let choices = read_choices(&params["options"], "optionId", permission_option_name);
+        let tool_call = &params["toolCall"];
         let entry = self.transcript.ask_permission(tool_call, choices);
         self.permission_requests.insert(entry, request_id);
     }
@@ -970,7 +970,7 @@ impl ChatSession {
             let id = method.str_or("id", "").to_owned();
             let program_arguments = match method.str_or("type", "") {
                 "" | "agent" => None,
-                "terminal" => Some(strings_of(method.get("args"))),
+                "terminal" => Some(strings_of(&method["args"])),
                 _ => return None,
             };
             let name = method.str_or("name", "").to_owned();
@@ -1104,7 +1104,7 @@ impl ChatSession {
 }
 
 fn read_mode_id(state: &Json) -> Option<String> {
-    state.get("currentModeId").as_str().map(str::to_owned)
+    state["currentModeId"].as_str().map(str::to_owned)
 }
 
 fn read_choices<'a>(

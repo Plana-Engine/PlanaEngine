@@ -177,7 +177,7 @@ impl Session {
     fn step_until_cooked(&mut self, count: u64) {
         self.step_until(|engine| {
             let cooking = engine.inspect_hot_reload();
-            cooking.get("AssetCooking").get("Cooked").as_u64() == Some(count)
+            cooking["AssetCooking"]["Cooked"].as_u64() == Some(count)
         });
         self.engine.step_frames(1).unwrap();
     }

@@ -189,7 +189,7 @@ fn an_image_is_drawn_over_the_box_once_it_is_loaded() {
     let count = |path: &str| asked.iter().filter(|asked| *asked == path).count();
     assert_eq!(count("game://ui/icon.png"), 1);
     assert_eq!(count("game://ui/missing.png"), 2);
-    assert_eq!(test.ui.inspect().get("Images").as_u64(), Some(1));
+    assert_eq!(test.ui.inspect()["Images"].as_u64(), Some(1));
 }
 
 #[test]

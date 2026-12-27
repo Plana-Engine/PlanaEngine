@@ -129,7 +129,7 @@ pub fn cook_content(
 /// Every asset has the key of its source, or one below it: a model's meshes, materials and clips.
 fn remove_assets_of(manifest: &mut Json, source_key: &str) {
     for table in ["Assets", "Models"] {
-        manifest.entry(table).members_mut().retain(|key, _| {
+        manifest[table].members_mut().retain(|key, _| {
             let rest = key.strip_prefix(source_key);
             !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
         });
@@ -159,9 +159,9 @@ impl Record {
         let cooker = format!("{:016x}{compressed}", hash_bytes64(&read_file(&program)?));
         let mut sources = BTreeMap::new();
         let last = read_json_file(&options.output.join(RECORD_FILE)).unwrap_or_default();
-        let known = last.get("Sources").members().keys().cloned().collect();
+        let known = last["Sources"].members().keys().cloned().collect();
         if last.str_or("Cooker", "") == cooker {
-            for (source, files) in last.get("Sources").members() {
+            for (source, files) in last["Sources"].members() {
                 let files = files.members().iter();
                 let files = files.map(|(file, stamp)| (file.clone(), stamp_from_json(stamp)));
                 sources.insert(source.clone(), files.collect());
@@ -219,10 +219,10 @@ fn stamp_to_json(stamp: &FileStamp) -> Json {
 }
 
 fn stamp_from_json(stamp: &Json) -> Option<FileStamp> {
-    let time_ns = stamp.get("Time").as_u64()?;
+    let time_ns = stamp["Time"].as_u64()?;
     Some(FileStamp {
         write_time: UNIX_EPOCH + std::time::Duration::from_nanos(time_ns),
-        size_bytes: stamp.get("Size").as_u64()?,
+        size_bytes: stamp["Size"].as_u64()?,
     })
 }
 

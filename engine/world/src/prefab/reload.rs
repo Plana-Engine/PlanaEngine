@@ -133,7 +133,7 @@ impl World {
         if is_root {
             patch.remove("ChildOf");
             removed.retain(|component| component != "ChildOf");
-            if let Some(transform) = patch.find_mut("Transform") {
+            if let Some(transform) = patch.get_mut("Transform") {
                 erase_placement(transform);
                 if transform.is_empty() && old.components.contains("Transform") {
                     patch.remove("Transform");
