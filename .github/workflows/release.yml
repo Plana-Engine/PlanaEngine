@@ -105,7 +105,7 @@ jobs:
       - name: List the licenses of the libraries
         shell: pwsh
         run: |
-          cargo install --locked cargo-about@$env:CARGO_ABOUT_VERSION
+          cargo install --locked --features cli cargo-about@$env:CARGO_ABOUT_VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo about generate scripts/dev/licenses.hbs --workspace --fail --locked --output-file target/licenses.txt
           exit $LASTEXITCODE

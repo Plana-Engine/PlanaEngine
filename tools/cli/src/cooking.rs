@@ -11,27 +11,30 @@ use crate::game::find_games_folder;
 use crate::options::DevelopmentOptions;
 
 /// Does nothing in an installed engine, whose content comes cooked, nor for content from folders of the caller's own.
-pub fn cook_changed_content(options: &DevelopmentOptions) {
+/// The answer is whether nothing is wrong with what it cooked.
+pub fn cook_changed_content(options: &DevelopmentOptions) -> bool {
     let Some(games) = find_games_folder() else {
-        return;
+        return true;
     };
     let root = games.parent().unwrap_or(&games);
     if !root.join("Cargo.toml").is_file() {
-        return;
+        return true;
     }
     let Some(cooker) = find_cooker() else {
         warn!("Changed assets stay as they were: plana_cooker is not built (cargo build)");
-        return;
+        return true;
     };
+    let mut is_cooked = true;
     if options.play.content_root.is_none() {
-        cook(&cooker, &root.join("content"));
+        is_cooked &= cook(&cooker, &root.join("content"));
     }
     if let (Some(game), None) = (&options.game, &options.play.game_content_root) {
-        cook(&cooker, &games.join(game).join("content"));
+        is_cooked &= cook(&cooker, &games.join(game).join("content"));
     }
+    is_cooked
 }
 
-fn cook(cooker: &Path, content: &Path) {
+pub fn cook(cooker: &Path, content: &Path) -> bool {
     let mut command = Command::new(cooker);
     command.arg("--content").arg(content);
     // What the engine prints there may be the answers to an agent.
@@ -40,4 +43,5 @@ fn cook(cooker: &Path, content: &Path) {
     if !is_done {
         warn!("Some assets of {} are not cooked", path_text(content));
     }
+    is_done
 }

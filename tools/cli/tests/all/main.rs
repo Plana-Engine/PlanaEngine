@@ -3,10 +3,12 @@ mod editing;
 mod film;
 mod thumbnails;
 
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use clap::Parser as _;
 use plana_cli::app::run;
+use plana_cli::cooking::cook;
 use plana_cli::options::DevelopmentOptions;
 use plana_core::logging::capture;
 use plana_runtime::config::{HeadlessClock, InputRecording, RuntimeConfig};
@@ -154,4 +156,13 @@ fn shaders_of_a_package_come_with_the_surface_code_of_its_game() {
     let (exit, log) = cook("broken");
     assert_eq!(exit, Some(1), "{log}");
     assert!(log.contains("glow"), "{log}");
+}
+
+#[test]
+fn a_cooker_that_ends_with_a_failure_did_not_cook() {
+    // This program does not know the options of a cooker.
+    let failing = Path::new(env!("CARGO_BIN_EXE_plana"));
+    let (is_cooked, lines) = capture(|| cook(failing, Path::new("content")));
+    assert!(!is_cooked);
+    assert!(lines[0].1.contains("content are not cooked"), "{lines:?}");
 }
