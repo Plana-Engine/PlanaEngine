@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 NAMED = {
-    "core": "engine/core", "engine_library": "engine/engine_library", "gameplay": "engine/gameplay",
+    "core": "engine/core", "dylib": "engine/dylib", "gameplay": "engine/gameplay",
     "world": "engine/world",
 }  # fmt: skip
 

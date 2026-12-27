@@ -67,7 +67,7 @@ def main() -> None:
     shutil.copy2(game / "plana_project.json", output / "Data")
     own = game / "target" / "debug" / library(name)
     shutil.copy2(own if (game / "Cargo.toml").exists() else engine / library("template_3d"), output / library(name))
-    for file in [engine / library("plana_engine_library"), *engine.glob("std-*.dll"), *engine.glob("libstd-*.so")]:
+    for file in [engine / library("plana_dylib"), *engine.glob("std-*.dll"), *engine.glob("libstd-*.so")]:
         shutil.copy2(file, output)
     if WINDOWS:
         for file in engine.glob("vcruntime*.dll"):

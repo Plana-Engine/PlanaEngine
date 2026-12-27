@@ -1,5 +1,5 @@
 //! Everything that a game may use, as one shared library: the running program and each build of the game share its one
-//! copy of the code and the statics. Names and types come from the crates themselves.
+//! copy of the code and the statics. It holds no feature code: names and types come from the crates themselves.
 
 extern crate plana_ai as _;
 extern crate plana_anim as _;

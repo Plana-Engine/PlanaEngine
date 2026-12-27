@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
+use std::ops::Deref;
 
 use crate::bail;
 use crate::error::Result;
@@ -17,7 +18,8 @@ pub trait PathKind: 'static {
     }
 }
 
-/// The path of a content file, `engine://...` or `game://...`; empty when none is set.
+/// The path of a content file, `engine://...` or `game://...`. A field that may name none is an `Option`, which files
+/// write as an empty text. In a field that needs one an empty path is one that nobody filled in yet: loading it fails.
 pub struct AssetPath<K> {
     path: Cow<'static, str>,
     kind: PhantomData<K>,
@@ -134,17 +136,11 @@ impl<K: PathKind> AssetPath<K> {
     pub fn as_str(&self) -> &str {
         &self.path
     }
-    pub fn is_set(&self) -> bool {
-        !self.path.is_empty()
-    }
-    /// `None` when none is set.
-    pub fn to_option(&self) -> Option<Self> {
-        self.is_set().then(|| self.clone())
-    }
 }
 
 impl<K: PathKind> FieldValue for AssetPath<K> {
     const KIND: FieldKind = FieldKind::String;
+    const NONE_IS_EMPTY_TEXT: bool = true;
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.as_str())
     }
@@ -156,6 +152,13 @@ impl<K: PathKind> FieldValue for AssetPath<K> {
             check_form::<K>(text)?;
         }
         Ok(Self::from_text(text))
+    }
+}
+
+impl<K> Deref for AssetPath<K> {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.path
     }
 }
 

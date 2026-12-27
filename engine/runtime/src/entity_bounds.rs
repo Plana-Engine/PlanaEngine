@@ -82,7 +82,9 @@ pub fn measure_entities(
         if !world.is_shown(entity) {
             continue;
         }
-        let local = measure_mesh(assets, mesh.mesh_asset_path.as_str())
+        let path = mesh.mesh_asset_path.as_deref();
+        let local = path
+            .and_then(|path| measure_mesh(assets, path))
             .unwrap_or(Bounds::around(DVec3::ZERO, 0.5));
         let corners = local.corners();
         let corners = corners.map(|corner| as_vector(place.transform_point3(corner.as_vec3())));

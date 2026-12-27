@@ -2,6 +2,7 @@
 
 use plana_anim::components::Expression;
 use plana_anim::runtime::AnimatorRuntime;
+use plana_core::string_id::StringId;
 use showcase::ui_showcase::roster::Hero;
 use showcase::ui_showcase::roster::shown::Roster;
 
@@ -90,7 +91,7 @@ fn a_hero_greets_once_when_it_steps_into_view() {
         let mut heroes = heroes.iter();
         let hero = heroes.find(|(hero, _)| hero.order == order);
         let (_, animator) = hero.expect("the hero is animated");
-        animator.active_custom_state_name.text() == "Greeting"
+        animator.active_custom_state_name == Some(StringId::new("Greeting"))
     };
     let mut level = Level::start("ui");
     assert!(!greets(&level, 0));

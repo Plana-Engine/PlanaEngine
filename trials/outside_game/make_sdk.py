@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = sys.platform == "win32"
 # What a game names in its code (games/*/Cargo.toml).
 FOR_GAMES = [
-    "plana_ai", "plana_anim", "plana_asset", "plana_core", "plana_engine_library", "plana_gameplay",
+    "plana_ai", "plana_anim", "plana_asset", "plana_core", "plana_dylib", "plana_gameplay",
     "plana_particles", "plana_physics", "plana_platform", "plana_ui", "plana_water", "plana_world",
 ]  # fmt: skip
 
@@ -102,7 +102,7 @@ def main() -> None:
             endings = {".so", ".dll"}
         elif arguments.static:
             endings = {".rlib"}
-        elif name == "plana_engine_library":
+        elif name == "plana_dylib":
             endings = {".so", ".dll", ".lib"}
         else:
             endings = {".rmeta"}

@@ -70,7 +70,7 @@ fn read_contents(
     scope
         .check_scene(&scene)
         .context(format!("save.Scene '{scene}'"))?;
-    contents.scene = ScenePath::from_text(scene);
+    contents.scene = (!scene.is_empty()).then(|| ScenePath::from_text(scene));
     let state: String = reader.get_or_default("GameState")?;
     contents.game_state = StringId::named(&state);
     if contents

@@ -18,7 +18,7 @@ use crate::sea_waves::{SeaSurface, SeaWaves};
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct River {
     /// Key of the cooked .water.json, such as game://water/stream.water.json
-    pub flow: WaterFlowPath,
+    pub flow: Option<WaterFlowPath>,
 }
 
 /// A baked river.
@@ -42,7 +42,7 @@ pub struct RiverRuntime {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct SeaShore {
     /// Key of the cooked .shore.json, such as game://water/beach.shore.json
-    pub shore: SeaShorePath,
+    pub shore: Option<SeaShorePath>,
 }
 
 /// The loaded beach
@@ -81,7 +81,7 @@ pub struct Sea {
     #[field(default = 45_000.0, at_least = 100.0)]
     pub fetch_m: f32,
     /// Cooked material key; its shader reads the waves. Empty: the sea moves things but is not seen
-    pub material: MaterialPath,
+    pub material: Option<MaterialPath>,
 }
 
 /// The waves of the sea at this tick
@@ -105,7 +105,7 @@ pub struct SeaRuntime {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct WaterSplash {
     /// Spawned at the surface; it must remove itself, as a ParticleEffect that plays once does
-    pub prefab: PrefabPath,
+    pub prefab: Option<PrefabPath>,
     /// A body that falls slower than this makes waves only
     #[field(default = 1.0, at_least = 0.0)]
     pub min_drop_speed_mps: f32,
@@ -115,5 +115,5 @@ pub struct WaterSplash {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct WaterSpray {
     /// Particle effect that plays near the camera while water breaks; its forward is up and downstream
-    pub effect: ParticleEffectPath,
+    pub effect: Option<ParticleEffectPath>,
 }

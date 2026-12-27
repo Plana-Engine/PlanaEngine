@@ -26,8 +26,8 @@ def main() -> None:
     output.mkdir(parents=True, exist_ok=True)
     for name in ["plana", "plana_cooker", "plana_player"]:
         shutil.copy2(build / (name + (".exe" if WINDOWS else "")), output)
-    for library in [*build.glob("std-*.dll"), build / "plana_engine_library.dll", build / "template_3d.dll", *build.glob("libstd-*.so"),
-                    build / "libplana_engine_library.so", build / "libtemplate_3d.so"]:  # fmt: skip
+    for library in [*build.glob("std-*.dll"), build / "plana_dylib.dll", build / "template_3d.dll", *build.glob("libstd-*.so"),
+                    build / "libplana_dylib.so", build / "libtemplate_3d.so"]:  # fmt: skip
         if library.is_file():
             shutil.copy2(library, output)
     listing = subprocess.run(["git", "ls-files", "-z", "content"], cwd=ROOT, check=True, stdout=subprocess.PIPE)

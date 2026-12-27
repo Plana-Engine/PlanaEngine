@@ -3,7 +3,7 @@
 use std::f32::consts::LN_2;
 use std::ops::{Add, Mul, Sub};
 
-use plana_core::math::{Quat, Vec3, normalize_or_identity};
+use plana_core::math::{Quat, Vec3};
 
 use crate::pose::JointTransform;
 
@@ -76,7 +76,7 @@ pub fn from_scaled_axis(scaled_axis: Vec3) -> Quat {
     let angle = scaled_axis.length();
     if angle < 1e-8 {
         let half = scaled_axis * 0.5;
-        normalize_or_identity(Quat::from_xyzw(half.x, half.y, half.z, 1.0))
+        Quat::from_xyzw(half.x, half.y, half.z, 1.0).normalize()
     } else {
         Quat::from_axis_angle(scaled_axis / angle, angle)
     }
@@ -183,8 +183,7 @@ impl Inertialization {
             return;
         }
         for (shown, offset) in pose.iter_mut().zip(&self.joints) {
-            shown.rotation =
-                normalize_or_identity(from_scaled_axis(offset.rotation) * shown.rotation);
+            shown.rotation = (from_scaled_axis(offset.rotation) * shown.rotation).normalize();
             shown.translation += offset.translation;
         }
     }

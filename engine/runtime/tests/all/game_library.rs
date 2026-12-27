@@ -26,7 +26,7 @@ impl ProgramFolder {
     fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let test = std::env::current_exe().unwrap();
-        let names = ["horror_sample", "plana_engine_library"].map(library_file_name);
+        let names = ["horror_sample", "plana_dylib"].map(library_file_name);
         let mut parents = test.ancestors();
         let built = parents.find(|parent| names.iter().all(|name| parent.join(name).is_file()));
         let built = built.expect("cargo builds the libraries with this test");
@@ -120,7 +120,7 @@ fn a_game_for_another_engine_is_not_loaded() {
     let (library, mut runtime) = folder.open();
     let engine = std::fs::File::options()
         .write(true)
-        .open(folder.file("plana_engine_library"))
+        .open(folder.file("plana_dylib"))
         .unwrap();
     engine
         .set_modified(SystemTime::now() + Duration::from_secs(5))
@@ -132,7 +132,7 @@ fn a_game_for_another_engine_is_not_loaded() {
 #[test]
 fn a_library_without_a_game_is_refused() {
     let folder = ProgramFolder::new();
-    let opened = GameLibrary::open(&folder.file("plana_engine_library"));
+    let opened = GameLibrary::open(&folder.file("plana_dylib"));
     assert!(failure(opened).contains("is no game library"));
 }
 

@@ -82,7 +82,7 @@ impl Links<'_> {
         let row = &self.lists.get(list)?.rows[self.row_index(control)?];
         let name = self.names.get(list);
         Some(UiRowPlace {
-            list: name.map_or_else(StringId::default, |name| StringId::new(&name.name)),
+            list: name.and_then(|name| StringId::named(&name.name)),
             item: row.item,
         })
     }

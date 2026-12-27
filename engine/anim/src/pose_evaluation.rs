@@ -1,7 +1,7 @@
 //! What a character goes through in one tick, from the state it is in to the pose it shows.
 
 use plana_asset::humanoid::ExpressionPreset;
-use plana_core::math::{FloatExt, Mat4, Quat, Vec2, Vec3, extract_rotation, normalize_or_identity};
+use plana_core::math::{FloatExt, Mat4, Quat, Vec2, Vec3, extract_rotation};
 use plana_core::string_id::StringId;
 
 use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
@@ -305,9 +305,11 @@ fn finish_action(item: &mut WorkItem) {
         return;
     };
     let run = &*item.run;
-    let plays_action = !run.action_state_name.is_empty()
-        && run.active_state == Posture::CustomState
-        && run.active_custom_state_name == run.action_state_name;
+    let Some(action) = run.action_state_name else {
+        return;
+    };
+    let plays_action =
+        run.active_state == Posture::CustomState && run.active_custom_state_name == Some(action);
     if !plays_action || graph.state.looping {
         return;
     }
@@ -318,7 +320,7 @@ fn finish_action(item: &mut WorkItem) {
     }
     let next = graph.state.on_finish_state;
     item.notifies.push(AnimationNotifyMessage {
-        event_name: StringId::new(&format!("StateFinished:{}", run.action_state_name.text())),
+        event_name: StringId::new(&format!("StateFinished:{action}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
@@ -438,7 +440,7 @@ fn lead_torso_toward_facing(item: &mut WorkItem, yaw_offset_rad: f32, scratch: &
         let parent_model = &scratch.model_matrices[parent as usize];
         let parent = extract_rotation(parent_model);
         let rotation = &mut poses[joint as usize].rotation;
-        *rotation = normalize_or_identity(parent.inverse() * twist * parent * *rotation);
+        *rotation = (parent.inverse() * twist * parent * *rotation).normalize();
     }
 }
 

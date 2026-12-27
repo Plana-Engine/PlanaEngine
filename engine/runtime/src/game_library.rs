@@ -7,11 +7,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_engine_library::{BUILD_MARK, CREATE_GAME, CreateGame, ENGINE_BUILD, Game};
+use plana_dylib::{BUILD_MARK, CREATE_GAME, CreateGame, ENGINE_BUILD, Game};
 use plana_platform::disk::path_text;
 use plana_platform::process::wait_for_process_exit;
 
-use crate::engine_files::{ENGINE_LIBRARY, EngineFiles};
+use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
 use crate::runtime::Runtime;
 
 static NEXT_COPY: AtomicU32 = AtomicU32::new(0);
@@ -38,7 +38,7 @@ impl GameLibrary {
         let library = Self {
             built: built.to_owned(),
             copies,
-            engine: EngineFiles::of([folder.join(library_file_name(ENGINE_LIBRARY))]),
+            engine: EngineFiles::of([folder.join(library_file_name(ENGINE_DYLIB))]),
         };
         check_engine_build(built)?;
         let game = library.load_built()?;

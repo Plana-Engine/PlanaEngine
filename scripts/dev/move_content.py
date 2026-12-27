@@ -50,6 +50,7 @@ RULES = [
     (r"(engine/(core/tests/all/json|particles/tests/all/files|ui/tests/all/components)|tools/cli/src/cooking)\.rs",
      r"\broot\.join\(\"content\"\)", 'root.join("engine/content")', True),
     (r"tools/playtest/src/drawn\.rs", r"\bcook\(\"content\"\)", 'cook("engine/content")', True),
+    (r"tools/cooker/tests/all/.*\.rs", r"\"\.\./scripts/content/", '"../../scripts/content/', True),
     # The engine finds it: beside a program as content/, in a checkout as engine/content/.
     (r"engine/platform/src/file_system\.rs", r"files\.mount_content_of\(executable_folder, ",
      'files.mount_content_of(executable_folder, "content", ', True),
