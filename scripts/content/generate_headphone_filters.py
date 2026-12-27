@@ -8,7 +8,7 @@ https://github.com/ValveSoftware/steam-audio/blob/v4.8.1/core/data/hrtf/sadie_d1
 
 Each measured response becomes an arrival delay and a minimum-phase filter, which 64 samples hold to about 0.3 dB.
 Both ears are averaged into one left ear, and the engine mirrors it for the right one, so nothing pulls to a side.
-The layout is read by engine/audio/src/HeadphoneFilters.cpp.
+The layout is read by engine/audio/src/headphones.rs.
 """
 
 from __future__ import annotations

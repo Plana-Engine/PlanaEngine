@@ -45,6 +45,15 @@ cargo run --release -p plana_compare --example animation scratch/compare/animati
 A strand of hair that just touches the body can turn by a degree from one rounding step in its position, so a few `model` results of the VRM model may be off.
 A graph with `MovingLandLeaveSec` leaves the landing of a running jump early when the character is asked to stop or to walk; C++ does not know the field and plays the landing to its end.
 
+The sound mixer: every cooked sound, then random commands on several streams, sample by sample (release build of the C++ engine with cooked content):
+
+```
+python3 -B tools/compare/build_cpp.py --audio <that checkout> && cargo build --release -p plana_compare --example audio
+python3 -B tools/compare/compare_audio.py --cpp-content <that checkout> --scripts 400
+```
+
+The scripts leave out what the C++ mixer does wrong: with several streams open, a sound with a delay, a direction, a filter or effects starts there up to 480 frames late.
+
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 
 ```

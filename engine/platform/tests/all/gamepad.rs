@@ -1,7 +1,7 @@
 //! Gamepads that SDL itself simulates: everything after the driver runs as with a real one.
 #![allow(unsafe_code)]
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::MutexGuard;
 
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_platform::input_actions::{
@@ -19,6 +19,8 @@ use sdl3::sys::joystick::{
     SDL_JOYSTICK_TYPE_GAMEPAD, SDL_Joystick, SDL_JoystickID, SDL_OpenJoystick,
     SDL_SetJoystickVirtualAxis, SDL_SetJoystickVirtualButton, SDL_VirtualJoystickDesc,
 };
+
+use crate::sdl_alone;
 
 const XBOX_ONE: (u16, u16) = (0x045e, 0x02ea);
 const DUAL_SENSE: (u16, u16) = (0x054c, 0x0ce6);
@@ -77,14 +79,12 @@ impl Drop for VirtualGamepad {
 struct GamepadWindow {
     platform: Platform,
     tick: u64,
-    /// SDL can run once in a process.
     _alone: MutexGuard<'static, ()>,
 }
 
 impl GamepadWindow {
     fn new() -> Self {
-        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-        let alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let alone = sdl_alone();
         sdl3::hint::set("SDL_VIDEO_DRIVER", "dummy");
         sdl3::hint::set(
             "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT",
