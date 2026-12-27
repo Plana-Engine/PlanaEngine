@@ -13,7 +13,7 @@ pub struct MotionRoot {
 impl MotionRoot {
     pub fn of_hips(hips_model: &Mat4, hips_bind_rotation: Quat) -> Self {
         let facing = extract_rotation(hips_model) * hips_bind_rotation.inverse();
-        let forward = facing * Vec3::FORWARD;
+        let forward = facing * Vec3::NEG_Z;
         let position = hips_model.0[3];
         Self {
             position_m: Vec3::new(position.x, 0.0, position.z),
@@ -43,7 +43,7 @@ impl MotionRoot {
         model_matrices: &[Mat4],
         local_poses: &mut [JointTransform],
     ) {
-        let undo_yaw = Quat::from_axis_angle(Vec3::UP, -self.yaw_rad);
+        let undo_yaw = Quat::from_axis_angle(Vec3::Y, -self.yaw_rad);
         let undo_move = undo_yaw * -self.position_m;
         move_hips(
             skeleton,
@@ -63,7 +63,7 @@ impl MotionRoot {
         model_matrices: &[Mat4],
         local_poses: &mut [JointTransform],
     ) {
-        let yaw = Quat::from_axis_angle(Vec3::UP, self.yaw_rad);
+        let yaw = Quat::from_axis_angle(Vec3::Y, self.yaw_rad);
         move_hips(
             skeleton,
             hips,
@@ -85,7 +85,7 @@ fn move_hips(
 ) {
     let hips = hips as usize;
     let model = &model_matrices[hips];
-    let position = turn * model.0[3].xyz() + shift;
+    let position = turn * model.w_axis.truncate() + shift;
     let rotation = turn * extract_rotation(model);
     let parent = skeleton.joints[hips]
         .parent

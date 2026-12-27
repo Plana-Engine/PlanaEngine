@@ -168,7 +168,7 @@ fn a_character_driven_by_a_timeline_shows_its_clip_alone() {
             stage.model_matrices(standing),
         );
         for (shown, expected) in shown.iter().zip(expected) {
-            let distance_m = (shown.0[3].xyz() - expected.0[3].xyz()).length();
+            let distance_m = (shown.w_axis.truncate() - expected.w_axis.truncate()).length();
             assert!(distance_m < 1e-3, "tick {tick}: {distance_m} m");
         }
     }

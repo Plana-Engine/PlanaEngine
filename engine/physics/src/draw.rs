@@ -97,7 +97,7 @@ impl Pen<'_> {
                     position_of(middle),
                     capsule.radius as f32,
                     capsule.half_height() as f32,
-                    rotation * plana_core::math::shortest_arc_rotation(Vec3::UP, along),
+                    rotation * plana_core::math::shortest_arc_rotation(Vec3::Y, along),
                     style,
                 );
             }
@@ -135,10 +135,10 @@ impl Pen<'_> {
     ) {
         const RING_SEGMENTS: u16 = 32;
         const SIDES: u16 = 8;
-        let up = rotation * Vec3::UP * half_height_m;
+        let up = rotation * Vec3::Y * half_height_m;
         let side = |step: u16, count: u16| {
             let (sin, cos) = (TAU * f32::from(step) / f32::from(count)).sin_cos();
-            rotation * (Vec3::RIGHT * cos + Vec3::FORWARD * sin) * radius_m
+            rotation * (Vec3::X * cos + Vec3::NEG_Z * sin) * radius_m
         };
         let mut line = |from: Vec3, to: Vec3| {
             (self.lines).line(center.translated(from), center.translated(to), style);

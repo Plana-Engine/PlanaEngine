@@ -46,7 +46,7 @@ fn bones_are_copied_once_a_tick_and_blend_from_the_tick_before() {
     pose_at(&mut stage, character, 2.0);
     let first = draw_at(&mut stage, 0.25);
     let bone_x = |poses: &Poses| {
-        let at = |list: &plana_render::scene::BonePaletteList| list.matrices[1].0[3].x;
+        let at = |list: &plana_render::scene::BonePaletteList| list.matrices[1].w_axis.x;
         (at(&poses.from), at(&poses.to))
     };
     assert_eq!(bone_x(&first), (1.0, 2.0));
@@ -115,8 +115,8 @@ fn a_face_grows_and_rises_with_its_character() {
     assert!(is_near(face.radius_m, toon.radius_m * 1.5));
     let height_m = (1.5 + toon.center_height_m) * 1.5;
     assert!(is_near(face.center.y as f32, height_m));
-    assert!((face.forward - Vec3::FORWARD).length() < 1e-5);
-    assert!((face.right - Vec3::RIGHT).length() < 1e-5);
+    assert!((face.forward - Vec3::NEG_Z).length() < 1e-5);
+    assert!((face.right - Vec3::X).length() < 1e-5);
 }
 
 #[test]

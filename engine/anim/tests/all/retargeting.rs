@@ -107,13 +107,13 @@ fn play(stage: &mut Stage, entity: EntityId, clip: &AnimationClip) {
 fn lean_from(source_avatar_path: &str) -> AnimationClip {
     AnimationClip {
         source_avatar_path: Some(source_avatar_path.to_owned()),
-        ..held_rotation_clip(0, Quat::from_axis_angle(Vec3::RIGHT, 0.6))
+        ..held_rotation_clip(0, Quat::from_axis_angle(Vec3::X, 0.6))
     }
 }
 
 #[test]
 fn two_avatars_on_one_skeleton_do_not_share_their_retargeting() {
-    let turned_pose = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
+    let turned_pose = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2);
     let poses = |t_poses: &[Quat]| {
         let mut stage = Stage::without_content();
         stage.spawn_made(&hips("source", Quat::IDENTITY));
@@ -210,7 +210,7 @@ fn a_clip_retargeted_to_an_mmd_rig_keeps_its_legs_and_the_own_clip_of_the_rig_so
     const RETARGETED: &str = "engine://made/anim_Retargeted";
     const OWN: &str = "engine://made/anim_Own";
     const IK_OFF: &str = "engine://made/anim_IkOff";
-    let kick = Quat::from_axis_angle(Vec3::RIGHT, -0.6);
+    let kick = Quat::from_axis_angle(Vec3::X, -0.6);
     let source = {
         let skeleton = skeleton(&[
             ("hips", None, Vec3::new(0.0, 0.9, 0.0)),

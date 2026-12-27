@@ -348,7 +348,7 @@ impl PosedLimb {
         let radius = radius_m.max(MIN_RADIUS_M);
         let span = self.rotation.inverse() * self.end.offset_from(self.start).as_vec3();
         let half = (0.5 * (span.length() - 2.0 * radius)).max(MIN_HALF_LENGTH_M);
-        let along = safe_normalize(span, Vec3::UP) * half;
+        let along = safe_normalize(span, Vec3::Y) * half;
         let middle = span * 0.5;
         SharedShape::capsule(
             vector(middle - along),
@@ -456,7 +456,7 @@ impl ActiveRagdoll {
 
     pub fn pelvis_forward(&self) -> Vec3 {
         let turned = self.hips().rotation * self.hips_t_pose_rotation.inverse();
-        safe_normalize_quat(turned) * Vec3::FORWARD
+        safe_normalize_quat(turned) * Vec3::NEG_Z
     }
 
     pub fn spine(&self) -> Vec3 {

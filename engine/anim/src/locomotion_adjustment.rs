@@ -517,8 +517,8 @@ impl LocomotionAdjustmentState {
                     .clamp(-max_rad, max_rad)
             };
             let goal_rad = Vec2::new(
-                lean_rad(local.dot(Vec3::RIGHT)),
-                lean_rad(local.dot(Vec3::FORWARD)),
+                lean_rad(local.dot(Vec3::X)),
+                lean_rad(local.dot(Vec3::NEG_Z)),
             );
             damp_spring(
                 &mut self.lean_rad,
@@ -538,11 +538,11 @@ impl LocomotionAdjustmentState {
         let mut upper_body_rad = right_rad;
         if let Some(hips) = joints.hips.filter(|_| settings.body_fraction > 0.0) {
             let body_rad = right_rad * settings.body_fraction.min(1.0);
-            let tilt = Quat::from_axis_angle(Vec3::FORWARD, body_rad);
+            let tilt = Quat::from_axis_angle(Vec3::NEG_Z, body_rad);
             tilt_body_about_floor(skeleton, local_poses, hips, tilt);
             upper_body_rad -= body_rad;
         }
-        let lean = Quat::from_axis_angle(Vec3::FORWARD, upper_body_rad)
+        let lean = Quat::from_axis_angle(Vec3::NEG_Z, upper_body_rad)
             * Quat::from_axis_angle(LEFT, forward_rad);
         let chest = joints.chest.filter(|&chest| chest != spine);
         let spine_share = if chest.is_some() {
@@ -577,7 +577,7 @@ impl LocomotionAdjustmentState {
             .min(settings.max_uphill_deg.to_radians());
         let speed_share = (speed_mps / settings.uphill_full_speed_mps).min(1.0);
         let lean_rad = slope_rad * settings.uphill_fraction * speed_share;
-        Vec2::new(local.dot(Vec3::RIGHT), local.dot(Vec3::FORWARD)) * (lean_rad / speed_mps)
+        Vec2::new(local.dot(Vec3::X), local.dot(Vec3::NEG_Z)) * (lean_rad / speed_mps)
     }
 
     /// Sinks the hips after a fall, with the feet where they are.
@@ -611,7 +611,7 @@ impl LocomotionAdjustmentState {
         if self.landing_drop_m.abs() < 1e-4 {
             return;
         }
-        let offset = Vec3::UP * self.landing_drop_m * safe_inverse_scale(frame.entity_scale);
+        let offset = Vec3::Y * self.landing_drop_m * safe_inverse_scale(frame.entity_scale);
         let hips_move = HipsMove {
             offset,
             spine_bend_rad: settings.spine_bend_deg_per_m.to_radians() * -self.landing_drop_m,
@@ -643,7 +643,7 @@ impl LocomotionAdjustmentState {
         let bend_rad = settings.spine_bend_deg.to_radians() * self.crouch;
         let ground_drop_m = (-self.pelvis_offset_m * frame.entity_scale.y.abs()).max(0.0);
         let hips_drop_m = (settings.hips_drop_m - ground_drop_m).max(0.0);
-        let offset = Vec3::UP * -hips_drop_m - Vec3::FORWARD * settings.hips_back_m;
+        let offset = Vec3::Y * -hips_drop_m - Vec3::NEG_Z * settings.hips_back_m;
         let hips_move = HipsMove {
             offset: offset * self.crouch * safe_inverse_scale(frame.entity_scale),
             spine_bend_rad: bend_rad,
@@ -723,7 +723,7 @@ impl LocomotionAdjustmentState {
         }
         if self.pinned_hips_drop_m > 1e-4 {
             let hips_move = HipsMove {
-                offset: Vec3::UP * -self.pinned_hips_drop_m,
+                offset: Vec3::Y * -self.pinned_hips_drop_m,
                 ..HipsMove::default()
             };
             move_hips_over_feet(&hips_move, joints, pose);
@@ -736,7 +736,7 @@ impl LocomotionAdjustmentState {
             let other_foot_planted = self.feet[1 - side].is_locked();
             let foot = &mut self.feet[side];
             let ankle = pose.model_position(leg.foot);
-            let raised_thigh = pose.model_position(leg.thigh) + Vec3::UP * self.pinned_hips_drop_m;
+            let raised_thigh = pose.model_position(leg.thigh) + Vec3::Y * self.pinned_hips_drop_m;
             let animated = AnimatedFoot {
                 stands_in_clip: frame.clip_contacts[side],
                 body_standing,
@@ -1178,5 +1178,5 @@ fn flat_foot_rotation(skeleton: &Skeleton, leg: &Leg, ankle_to_ball: Vec3) -> Qu
     let pitch_rad = ankle_to_ball.y.atan2(heading_m);
     let bind_pitch_rad = bind_ankle_to_ball.y.atan2(bind_heading_m);
     let heading = Vec3::new(ankle_to_ball.x, 0.0, ankle_to_ball.z) / heading_m;
-    Quat::from_axis_angle(heading.cross(Vec3::UP), bind_pitch_rad - pitch_rad)
+    Quat::from_axis_angle(heading.cross(Vec3::Y), bind_pitch_rad - pitch_rad)
 }

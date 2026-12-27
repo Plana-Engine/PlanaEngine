@@ -34,7 +34,7 @@ fn a_ray_finds_what_it_meets_far_from_the_origin() {
     let physics = stage.physics();
     let ray = down_from([FAR, 10.0, -FAR]);
     let hit = physics.raycast_closest(&ray).unwrap();
-    assert_eq!((hit.entity, hit.normal), (ball, Vec3::UP));
+    assert_eq!((hit.entity, hit.normal), (ball, Vec3::Y));
     let ray = Raycast {
         filter: PhysicsQueryFilter {
             ignore: &[ball],
@@ -228,7 +228,7 @@ fn every_query_passes_through_a_character_that_is_gone() {
     let physics = stage.physics();
     let ray = Raycast {
         origin: place([-5.0, 0.3, 0.0]),
-        direction: Vec3::RIGHT,
+        direction: Vec3::X,
         max_distance_m: 15.0,
         ..Raycast::default()
     };

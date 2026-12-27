@@ -95,7 +95,7 @@ fn step_ending_at(clip_time_sec: f32, step_sec: f32) -> [f32; 2] {
 }
 
 fn entity_yaw_rad(place: &EntityPlace) -> f32 {
-    yaw_rad_of(place.rotation * Vec3::FORWARD)
+    yaw_rad_of(place.rotation * Vec3::NEG_Z)
 }
 
 fn ground_of(position: WorldPosition) -> DVec2 {
@@ -113,7 +113,7 @@ fn rotated_on_ground(rotation: Quat, ground: Vec2) -> Vec2 {
 
 /// How far a clip goes from one root to the next, for a character shown at this yaw.
 fn clip_travel(from: MotionRoot, to: MotionRoot, shown_yaw_rad: f32, stride_scale: f32) -> Vec2 {
-    let turn = Quat::from_axis_angle(Vec3::UP, shown_yaw_rad - from.yaw_rad);
+    let turn = Quat::from_axis_angle(Vec3::Y, shown_yaw_rad - from.yaw_rad);
     let travel = turn * (to.position_m - from.position_m) * stride_scale;
     Vec2::new(travel.x, travel.z)
 }
@@ -350,7 +350,7 @@ fn trajectory_from_shown_root(
     let moving =
         (future.positions_m[2].length() / settings.resting_travel_m.max(1e-3)).clamp(0.0, 1.0);
     let offset = rotated_on_ground(item.place.rotation.inverse(), root.offset_m) * moving;
-    let undo_yaw = Quat::from_axis_angle(Vec3::UP, -root.yaw_offset_rad * moving);
+    let undo_yaw = Quat::from_axis_angle(Vec3::Y, -root.yaw_offset_rad * moving);
     for position_m in &mut future.positions_m {
         *position_m = rotated_on_ground(undo_yaw, *position_m - offset);
     }
@@ -373,11 +373,11 @@ fn shown_motion_pose(item: &WorkItem, scratch: &mut WorkerScratch) -> Option<Sho
     let velocity_mps = item.input.local_move_velocity_xz_mps;
     let travel_m = Vec3::new(velocity_mps.x, 0.0, velocity_mps.y) * delta_sec;
     let [previous_hips_m, previous_left_m, previous_right_m] =
-        previous.map(|joint| joint.0[3].xyz() - travel_m);
+        previous.map(|joint| joint.w_axis.truncate() - travel_m);
     Some(ShownPose {
         hips_model: now[0],
         facing_yaw_rad: item.input.local_facing_yaw_rad.map(|_| 0.0),
-        feet_m: [now[1].0[3].xyz(), now[2].0[3].xyz()],
+        feet_m: [now[1].w_axis.truncate(), now[2].w_axis.truncate()],
         previous_hips_m,
         previous_feet_m: [previous_left_m, previous_right_m],
         delta_sec,
@@ -627,7 +627,7 @@ fn send_footsteps(item: &mut WorkItem, matching: &Matching, model_matrices: &[Ma
     let Some([_, left, right]) = hips_and_feet(item) else {
         return;
     };
-    let [left_m, right_m] = [left, right].map(|foot| model_matrices[foot as usize].0[3].y);
+    let [left_m, right_m] = [left, right].map(|foot| model_matrices[foot as usize].w_axis.y);
     let motion = &mut item.run.motion_matching;
     let margin_m = matching.settings.footstep_margin_m;
     let landed = match motion.lower_foot {

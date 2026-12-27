@@ -57,7 +57,7 @@ fn skin_at_rest(folder: &ContentFolder, mesh: &str, skeleton: &str) -> Vec<(Vec3
         let [x, y, z] = vertex.normal;
         (
             to_rest.transform_point3(vertex.position.into()),
-            (Mat3::from_mat4(&to_rest) * Vec3::new(x, y, z)).normalize(),
+            (Mat3::from_mat4(to_rest) * Vec3::new(x, y, z)).normalize(),
         )
     };
     assert_eq!(mesh.vertices.len(), mesh.skin_vertices.len());

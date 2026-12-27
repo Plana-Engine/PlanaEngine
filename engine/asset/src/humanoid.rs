@@ -396,7 +396,14 @@ impl Avatar {
         ideal: Vec3,
         parent_swing: Quat,
     ) -> Quat {
-        let place = |bone| Some(bind_model.get(self.joint_index(bone)? as usize)?.0[3].xyz());
+        let place = |bone| {
+            Some(
+                bind_model
+                    .get(self.joint_index(bone)? as usize)?
+                    .w_axis
+                    .truncate(),
+            )
+        };
         let (Some(parent_place), Some(child_place)) = (place(parent), place(child)) else {
             return parent_swing;
         };
@@ -426,13 +433,13 @@ impl Avatar {
                 [B::LeftUpperArm, B::LeftLowerArm, B::LeftHand],
                 B::LeftThumbMetacarpal,
                 B::LeftLittleDistal,
-                -Vec3::RIGHT,
+                Vec3::NEG_X,
             ),
             (
                 [B::RightUpperArm, B::RightLowerArm, B::RightHand],
                 B::RightThumbMetacarpal,
                 B::RightLittleDistal,
-                Vec3::RIGHT,
+                Vec3::X,
             ),
         ];
         for ([upper, lower, hand], first_finger, last_finger, axis) in arms {
@@ -454,8 +461,8 @@ impl Avatar {
             [B::RightUpperLeg, B::RightLowerLeg, B::RightFoot],
         ] {
             let thigh_swing =
-                self.calibrate_segment(bind_model, (upper, lower), -Vec3::UP, Quat::IDENTITY);
-            self.calibrate_segment(bind_model, (lower, foot), -Vec3::UP, thigh_swing);
+                self.calibrate_segment(bind_model, (upper, lower), Vec3::NEG_Y, Quat::IDENTITY);
+            self.calibrate_segment(bind_model, (lower, foot), Vec3::NEG_Y, thigh_swing);
         }
     }
 

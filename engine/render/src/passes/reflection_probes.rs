@@ -94,8 +94,7 @@ struct Capture {
 impl Capture {
     fn view_projection(&self, face: u32, eye: Vec3) -> Mat4 {
         let fov_y_radians = 2.0 * self.half_slope.atan();
-        Mat4::perspective_rh(fov_y_radians, 1.0, self.near_m, self.far_m)
-            * cube_face_view(face, eye)
+        perspective(fov_y_radians, 1.0, self.near_m, self.far_m) * cube_face_view(face, eye)
     }
 
     /// `globals`: those of the frame, without what only its own view has.

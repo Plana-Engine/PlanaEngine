@@ -69,7 +69,7 @@ look_turning!(ThirdPersonCamera FirstPersonCamera);
 
 impl ThirdPersonCamera {
     pub(super) fn shoulder_at(&self, look: Look) -> Vec3 {
-        look.horizontal_right() * self.shoulder_offset_m.x + Vec3::UP * self.shoulder_offset_m.y
+        look.horizontal_right() * self.shoulder_offset_m.x + Vec3::Y * self.shoulder_offset_m.y
     }
 }
 

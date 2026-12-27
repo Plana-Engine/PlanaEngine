@@ -77,7 +77,7 @@ fn stage_clip(duration_sec: f32) -> AnimationClip {
     let field = TargetProperty::EntityField;
     let color: [(f32, &[f32]); 2] = [(0.0, &[1.0, 0.0, 0.0]), (4.0, &[0.0, 0.0, 1.0])];
     add_channel(&mut clip, field, "DirectionalLight.Color", &color);
-    let down = rotation_facing(-Vec3::UP);
+    let down = rotation_facing(Vec3::NEG_Y);
     let down = [down.w, down.x, down.y, down.z];
     let rotation: [(f32, &[f32]); 2] = [(0.0, &down), (4.0, &down)];
     add_channel(&mut clip, field, "Transform.Rotation", &rotation);
@@ -193,7 +193,7 @@ fn is_near(a: f32, b: f32, margin: f32) -> bool {
     (a - b).abs() <= margin
 }
 fn on_orbit(yaw: f32) -> Vec3 {
-    Vec3::new(0.0, 1.0, 0.0) + Quat::from_axis_angle(Vec3::UP, yaw) * (Vec3::FORWARD * 3.0)
+    Vec3::new(0.0, 1.0, 0.0) + Quat::from_axis_angle(Vec3::Y, yaw) * (Vec3::NEG_Z * 3.0)
 }
 
 #[test]
@@ -207,15 +207,15 @@ fn camera_and_sun_follow_the_time_of_the_sequence() {
     assert!((place - on_orbit(0.25)).length() < 1e-5, "{place:?}");
     let camera = stage.world.expect::<Transform>(stage.camera).rotation;
     let to_target = (Vec3::new(0.0, 1.0, 0.0) - place).normalize();
-    assert!(is_near((camera * Vec3::FORWARD).dot(to_target), 1.0, 1e-5));
-    assert!(is_near((camera * Vec3::UP).y, 1.0, 1e-5));
+    assert!(is_near((camera * Vec3::NEG_Z).dot(to_target), 1.0, 1e-5));
+    assert!(is_near((camera * Vec3::Y).y, 1.0, 1e-5));
     let projection = stage.world.expect::<Projection>(stage.camera);
     assert!(is_near(projection.fov_y_deg.0, 35.0, 1e-4));
 
     let sun = stage.keyed_sun();
     assert!(sun.color_keyed && sun.rotation_keyed);
     assert!((sun.color - Vec3::new(0.75, 0.0, 0.25)).length() < 1e-5);
-    assert!(is_near((sun.rotation * Vec3::FORWARD).y, -1.0, 1e-5));
+    assert!(is_near((sun.rotation * Vec3::NEG_Z).y, -1.0, 1e-5));
     let authored = stage.world.expect::<DirectionalLight>(stage.sun);
     assert_eq!(authored.color, DirectionalLight::default().color);
 

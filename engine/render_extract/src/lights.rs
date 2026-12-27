@@ -89,7 +89,7 @@ impl Lights<'_> {
         let rotation = keyed
             .filter(|keyed| keyed.rotation_keyed)
             .map_or(place.rotation, |keyed| keyed.rotation);
-        scene.direction_to_sun = (safe_normalize_quat(rotation) * -Vec3::FORWARD).normalize();
+        scene.direction_to_sun = (safe_normalize_quat(rotation) * Vec3::Z).normalize();
         let environment = &mut scene.environment;
         environment.sun_color = keyed
             .filter(|keyed| keyed.color_keyed)

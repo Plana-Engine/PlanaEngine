@@ -82,7 +82,7 @@ fn ticks_with_root_motion(stage: &mut Stage, entity: EntityId, count: usize) {
         let mut transform = stage.world.expect::<Transform>(entity).clone();
         let step_in_world_m = transform.rotation * step.translation_m;
         transform.position = transform.position.translated(step_in_world_m);
-        transform.rotation = Quat::from_axis_angle(Vec3::UP, step.yaw_rad) * transform.rotation;
+        transform.rotation = Quat::from_axis_angle(Vec3::Y, step.yaw_rad) * transform.rotation;
         stage.world.insert(entity, transform);
     }
 }
@@ -322,12 +322,12 @@ fn play_with_root_motion(stage: &mut Stage, entity: EntityId, clip: AnimationCli
     stage.world.insert(entity, player);
 }
 fn forward(stage: &Stage, entity: EntityId) -> Vec3 {
-    stage.world.expect::<Transform>(entity).rotation * Vec3::FORWARD
+    stage.world.expect::<Transform>(entity).rotation * Vec3::NEG_Z
 }
 
 #[test]
 fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
-    let upright = Quat::from_axis_angle(Vec3::RIGHT, FRAC_PI_2);
+    let upright = Quat::from_axis_angle(Vec3::X, FRAC_PI_2);
     let mut armature = skeleton(&[
         ("ArmatureRoot", None, Vec3::ZERO),
         ("Pelvis", Some(0), Vec3::new(0.0, 0.0, 94.0)),
@@ -345,7 +345,7 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
     };
     let mut stage = Stage::new();
     let entity = stage.spawn_made(&scaled);
-    let end = (upright * Quat::from_axis_angle(Vec3::UP, FRAC_PI_2)).normalize();
+    let end = (upright * Quat::from_axis_angle(Vec3::Y, FRAC_PI_2)).normalize();
     let turn = rotation_clip(1, &[(0.0, upright), (1.0, end)]);
     play_with_root_motion(&mut stage, entity, turn);
     ticks_with_root_motion(&mut stage, entity, 62);
@@ -370,7 +370,7 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
 
 #[test]
 fn root_motion_walks_where_the_clip_turned_to_and_starts_over_for_a_new_avatar() {
-    let turned = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
+    let turned = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2);
     let keys = [(0.0, Quat::IDENTITY), (0.5, turned), (1.0, turned)];
     let mut turn_then_walk = rotation_clip(0, &keys);
     turn_then_walk.channels.push(AnimationChannelRecord {

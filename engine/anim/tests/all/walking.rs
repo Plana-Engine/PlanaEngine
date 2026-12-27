@@ -45,7 +45,7 @@ fn a_change_of_state_does_not_pop_and_the_feet_of_a_walk_are_locked() {
         let after = mannequin.stage.model_matrices(mannequin.entity).to_vec();
         let steps = after.iter().zip(&before);
         let largest_step_m = steps
-            .map(|(after, before)| distance(after.0[3].xyz(), before.0[3].xyz()))
+            .map(|(after, before)| distance(after.w_axis.truncate(), before.w_axis.truncate()))
             .fold(0.0, f32::max);
         (largest_step_m, has_locked, after)
     };

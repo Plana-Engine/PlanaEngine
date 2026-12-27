@@ -88,7 +88,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
                 let [x, y, z] = mesh.vertices[vertex as usize].position;
                 terrain
                     .triangles
-                    .push((local_to_model * Vec4::new(x, y, z, 1.0)).xyz());
+                    .push((local_to_model * Vec4::new(x, y, z, 1.0)).truncate());
             }
         }
     }

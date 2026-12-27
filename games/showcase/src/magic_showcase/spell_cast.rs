@@ -83,7 +83,7 @@ impl SpellCaster {
         let draw = smooth_ramp(cast_sec / self.release_sec);
         let push = smooth_ramp(1.0 + after_release_sec / self.hand_push_sec);
         let offset =
-            Vec3::FORWARD * (self.hand_push_m * push - self.hand_draw_m * draw * (1.0 - push));
+            Vec3::NEG_Z * (self.hand_push_m * push - self.hand_draw_m * draw * (1.0 - push));
         hands.right_target_model_m = self.right_hand_m + offset;
         hands.left_target_model_m = self.left_hand_m + offset;
         hands.weight = raise * lower;
@@ -96,7 +96,7 @@ impl SpellBolt {
         let along =
             time_ratio * (BOLT_START_SPEED_RATIO + (1.0 - BOLT_START_SPEED_RATIO) * time_ratio);
         let path = self.to.offset_from(self.from).as_vec3();
-        path * along + Vec3::UP * (4.0 * along * (1.0 - along) * self.arc_m)
+        path * along + Vec3::Y * (4.0 * along * (1.0 - along) * self.arc_m)
     }
 }
 

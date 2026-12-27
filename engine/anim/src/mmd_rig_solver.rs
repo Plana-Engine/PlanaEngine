@@ -10,7 +10,7 @@ use plana_core::math::{Mat3, Mat4, Quat, Vec3};
 use crate::pose::JointTransform;
 
 const IK_CONVERGED_M: f32 = 1e-5;
-const AXES: [Vec3; 3] = [Vec3::RIGHT, Vec3::UP, Vec3::new(0.0, 0.0, 1.0)];
+const AXES: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::new(0.0, 0.0, 1.0)];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MmdSolveStats {
@@ -147,7 +147,7 @@ impl<'a> Solver<'a> {
         matrix
     }
     fn position(&mut self, joint: u32) -> Vec3 {
-        self.model_matrix(joint).0[3].xyz()
+        self.model_matrix(joint).w_axis.truncate()
     }
 
     fn apply_append(&mut self, append: &Append) {

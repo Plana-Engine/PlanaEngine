@@ -64,7 +64,7 @@ impl Default for Raycast<'_> {
     fn default() -> Self {
         Self {
             origin: WorldPosition::default(),
-            direction: -Vec3::UP,
+            direction: Vec3::NEG_Y,
             max_distance_m: 1000.0,
             filter: PhysicsQueryFilter::default(),
         }

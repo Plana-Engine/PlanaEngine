@@ -273,7 +273,7 @@ impl WorldEditor<'_> {
         if let Some(target) = changes.look_at {
             let place = self.world().get::<Transform>(entity);
             let mut turned = place.cloned().unwrap_or_default();
-            turned.look_at(target, Vec3::UP);
+            turned.look_at(target, Vec3::Y);
             let rotation = turned.rotation.to_json(FieldFilter::Editable);
             let components = json_object! { "Transform": json_object! { "Rotation": rotation } };
             self.apply_fields(entity, &components)?;

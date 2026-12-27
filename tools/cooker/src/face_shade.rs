@@ -218,7 +218,7 @@ impl FaceFit {
             .iter()
             .flatten()
             .filter(|position_m| from_nose_m(position_m).abs() < eye_to_nose_m * 0.25)
-            .map(|position_m| position_m.dot(Vec3::FORWARD))
+            .map(|position_m| position_m.dot(Vec3::NEG_Z))
             .reduce(max)?;
         Some(Self {
             landmarks,
@@ -231,8 +231,8 @@ impl FaceFit {
         // The side of the head goes on past what the front view shows.
         const CHEEK_BEHIND_NOSE: f32 = 37.0;
         let scale = AVERAGE_HALF_WIDTH / self.half_width_m;
-        let toward_light = -position_m.dot(Vec3::RIGHT) * scale;
-        let behind_nose = (self.nose_forward_m - position_m.dot(Vec3::FORWARD)) * scale;
+        let toward_light = -position_m.dot(Vec3::X) * scale;
+        let behind_nose = (self.nose_forward_m - position_m.dot(Vec3::NEG_Z)) * scale;
         let around_side = max(behind_nose - CHEEK_BEHIND_NOSE, 0.0)
             * ((toward_light.abs() - 40.0) / 12.0).clamp(0.0, 1.0);
         Vec2::new(

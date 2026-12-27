@@ -140,8 +140,12 @@ pub struct GltfCookJob<'a> {
 
 pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
     const TOO_SMALL: f32 = 1e-6;
-    let translation = matrix.0[3].xyz();
-    let columns = [matrix.0[0].xyz(), matrix.0[1].xyz(), matrix.0[2].xyz()];
+    let translation = matrix.w_axis.truncate();
+    let columns = [
+        matrix.x_axis.truncate(),
+        matrix.y_axis.truncate(),
+        matrix.z_axis.truncate(),
+    ];
     let mut scale = Vec3::new(
         columns[0].length(),
         columns[1].length(),

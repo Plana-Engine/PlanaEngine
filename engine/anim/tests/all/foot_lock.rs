@@ -316,7 +316,7 @@ fn a_foot_pinned_while_the_body_stands_is_set_flat_on_its_ball() {
         let mut pose = walker.bind_pose();
         pose[HIPS_AT].translation.y -= 0.03;
         for foot in [LEFT_FOOT_AT, RIGHT_FOOT_AT] {
-            pose[foot].rotation = Quat::from_axis_angle(Vec3::RIGHT, tip_rad);
+            pose[foot].rotation = Quat::from_axis_angle(Vec3::X, tip_rad);
         }
         model = walker.tick(pose, &frame());
         if tick == 2 {
@@ -380,13 +380,13 @@ fn a_planted_foot_the_leg_cannot_reach_lifts_its_heel_and_keeps_its_ball_on_the_
         unlock_distance_m: 0.4,
         ..FootLockSettings::default()
     });
-    walker.state.last_velocity_mps = Some(Vec3::FORWARD);
+    walker.state.last_velocity_mps = Some(Vec3::NEG_Z);
     let (mut planted_ball, mut planted_ankle_m) = (Vec3::ZERO, 0.0);
     let mut model = Vec::new();
     for tick in 0..30_u8 {
         let travel_m = 0.6 * TICK_SEC * f32::from(tick);
         model = walker.tick(walker.bind_pose(), &frame_at_z(-travel_m));
-        let ball = position(&model, LEFT_TOES) + Vec3::FORWARD * travel_m;
+        let ball = position(&model, LEFT_TOES) + Vec3::NEG_Z * travel_m;
         if tick == 2 {
             planted_ball = ball;
             planted_ankle_m = position(&model, LEFT_FOOT).y;
@@ -500,9 +500,9 @@ fn a_pinned_foot_stays_on_the_tread_it_was_planted_on_while_the_character_steps_
     let mut walker = Walker::new(FootLockSettings::default());
     let mut bent_pose = walker.bind_pose();
     for thigh in [LEFT_THIGH_AT, RIGHT_THIGH_AT] {
-        bent_pose[thigh].rotation = Quat::from_axis_angle(Vec3::RIGHT, KNEE_BEND_RAD);
-        bent_pose[thigh + 1].rotation = Quat::from_axis_angle(Vec3::RIGHT, -2.0 * KNEE_BEND_RAD);
-        bent_pose[thigh + 2].rotation = Quat::from_axis_angle(Vec3::RIGHT, KNEE_BEND_RAD);
+        bent_pose[thigh].rotation = Quat::from_axis_angle(Vec3::X, KNEE_BEND_RAD);
+        bent_pose[thigh + 1].rotation = Quat::from_axis_angle(Vec3::X, -2.0 * KNEE_BEND_RAD);
+        bent_pose[thigh + 2].rotation = Quat::from_axis_angle(Vec3::X, KNEE_BEND_RAD);
     }
     let ankle_m =
         |pose: &[JointTransform]| position(&model_matrices(&walker.skeleton, pose), LEFT_FOOT).y;

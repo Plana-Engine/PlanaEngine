@@ -45,7 +45,7 @@ impl PhysicsWorld {
             }
         });
         json_object! {
-            "Gravity": numbers(Vec3::UP * GRAVITY_MPS2),
+            "Gravity": numbers(Vec3::Y * GRAVITY_MPS2),
             "StepsExecuted": simulation.steps,
             "LastStepMs": self.last_step().as_secs_f64() * 1000.0,
             "TotalBodies": self.total_body_count(),

@@ -100,7 +100,7 @@ fn a_full_cluster_keeps_the_first_lights_in_their_order() {
 fn the_sphere_around_a_cone_contains_it() {
     let apex = Vec3::new(1.0, 2.0, -3.0);
     let direction = Vec3::new(0.3, -1.0, 0.2).normalize();
-    let side = direction.cross(Vec3::RIGHT).normalize();
+    let side = direction.cross(Vec3::X).normalize();
     for degrees in [5.0_f32, 25.0, 44.0, 60.0, 85.0] {
         let angle = degrees.to_radians();
         let around = Sphere::around_cone(apex, direction, 6.0, angle);

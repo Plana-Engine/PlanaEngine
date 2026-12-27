@@ -46,7 +46,7 @@ impl Default for Camera {
         Self {
             world_origin: WorldPosition::new(0.0, 1.6, 3.6),
             forward: Vec3::new(0.0, -0.40, -1.0).normalize(),
-            up: Vec3::UP,
+            up: Vec3::Y,
             projection: Projection::Perspective {
                 fov_y_radians: 55.0_f32.to_radians(),
             },
@@ -85,7 +85,7 @@ impl Camera {
     }
 
     pub fn camera_relative_view(&self) -> Mat4 {
-        Mat4::look_to_rh(Vec3::ZERO, self.forward, self.up)
+        look_to_mat4(Vec3::ZERO, self.forward, self.up)
     }
 
     pub fn projection_matrix(&self) -> Mat4 {
@@ -93,10 +93,10 @@ impl Camera {
         match self.projection {
             Projection::Orthographic { .. } => {
                 let half = self.view_shape().half_offset;
-                Mat4::orthographic_rh(-half.x, half.x, -half.y, half.y, near, far)
+                orthographic(-half.x, half.x, -half.y, half.y, near, far)
             }
             Projection::Perspective { fov_y_radians } => {
-                Mat4::perspective_rh(fov_y_radians, self.safe_aspect_ratio(), near, far)
+                perspective(fov_y_radians, self.safe_aspect_ratio(), near, far)
             }
         }
     }
@@ -121,12 +121,12 @@ impl Camera {
 /// The view through a face of a cube map, in the order of the faces of a cube texture.
 pub fn cube_face_view(face: u32, eye: Vec3) -> Mat4 {
     let (direction, up) = match face {
-        0 => (Vec3::RIGHT, Vec3::UP),
-        1 => (-Vec3::RIGHT, Vec3::UP),
-        2 => (Vec3::UP, -Vec3::FORWARD),
-        3 => (-Vec3::UP, -Vec3::FORWARD),
-        4 => (-Vec3::FORWARD, Vec3::UP),
-        _ => (Vec3::FORWARD, Vec3::UP),
+        0 => (Vec3::X, Vec3::Y),
+        1 => (Vec3::NEG_X, Vec3::Y),
+        2 => (Vec3::Y, Vec3::Z),
+        3 => (Vec3::NEG_Y, Vec3::Z),
+        4 => (Vec3::Z, Vec3::Y),
+        _ => (Vec3::NEG_Z, Vec3::Y),
     };
-    Mat4::look_to_rh(eye, direction, up)
+    look_to_mat4(eye, direction, up)
 }

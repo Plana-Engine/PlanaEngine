@@ -24,7 +24,7 @@ fn moved(x: f32, y: f32, z: f32) -> JointTransform {
 }
 fn turned(angle_rad: f32) -> JointTransform {
     JointTransform {
-        rotation: Quat::from_axis_angle(Vec3::RIGHT, angle_rad),
+        rotation: Quat::from_axis_angle(Vec3::X, angle_rad),
         ..JointTransform::default()
     }
 }
@@ -53,7 +53,7 @@ fn a_spring_decays_steadily_whatever_the_step_is() {
     }
     assert_near(offset, 0.0, 1e-3);
 
-    let start = (Vec3::RIGHT, Vec3::new(0.0, 0.0, 2.0));
+    let start = (Vec3::X, Vec3::new(0.0, 0.0, 2.0));
     let (mut coarse, mut fine) = (start, start);
     decay_spring(&mut coarse.0, &mut coarse.1, HALF_LIFE_SEC, 0.5);
     for _ in 0..30 {
@@ -78,7 +78,7 @@ fn a_rotation_goes_through_a_scaled_axis_the_short_way() {
     for rotation in [
         Quat::IDENTITY,
         Quat::from_axis_angle(Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3),
-        Quat::from_axis_angle(Vec3::UP, 3.0),
+        Quat::from_axis_angle(Vec3::Y, 3.0),
         Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), 1e-6),
     ] {
         let axis = to_scaled_axis(rotation);
@@ -209,7 +209,7 @@ fn getting_up_from_a_ragdoll_that_lay_still_starts_without_a_false_velocity() {
     let lying_thigh = RagdollLimbPose {
         joint: 1,
         position: WorldPosition::new(0.0, 0.94, 0.0),
-        rotation: Quat::from_axis_angle(Vec3::RIGHT, PI / 2.0),
+        rotation: Quat::from_axis_angle(Vec3::X, PI / 2.0),
     };
     for _ in 0..10 {
         let target = stage.world.entities().make_ref(faller);

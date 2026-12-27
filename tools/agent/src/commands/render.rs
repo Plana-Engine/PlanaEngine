@@ -102,7 +102,7 @@ impl View {
             position: self.position,
             ..Transform::default()
         };
-        pose.look_at(self.look_at, Vec3::UP);
+        pose.look_at(self.look_at, Vec3::Y);
         Ok(pose)
     }
 }
@@ -301,8 +301,8 @@ fn active_lens(world: &World) -> Projection {
 /// How far an entity is turned to the side.
 fn heading_of(world: &World, entity: EntityId) -> Quat {
     let place = world.get::<GlobalTransform>(entity);
-    let forward = place.map_or(Vec3::FORWARD, |place| place.rotation * Vec3::FORWARD);
-    Quat::from_axis_angle(Vec3::UP, (-forward.x).atan2(-forward.z))
+    let forward = place.map_or(Vec3::NEG_Z, |place| place.rotation * Vec3::NEG_Z);
+    Quat::from_axis_angle(Vec3::Y, (-forward.x).atan2(-forward.z))
 }
 
 /// The middle square of each picture, and how many pixels wide it is there.

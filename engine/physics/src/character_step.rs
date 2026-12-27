@@ -385,7 +385,7 @@ impl Mover<'_> {
         let stays_on_ground = support.is_some() && !leaves_ground;
         let ground = (self.simulation).find_ground(entity, stays_on_ground, layers);
         let weight_mps = self.controller.character_mass_kg * gravity_mps2 * delta_sec;
-        let weight = vector(Vec3::UP * weight_mps);
+        let weight = vector(Vec3::Y * weight_mps);
         let pressed = ground.as_ref().filter(|_| !leaves_ground);
         self.simulation.weigh_on(entity, pressed, weight);
         // Also while the ground drops away faster than the character falls: it still sticks to that ground.
@@ -454,7 +454,7 @@ impl Mover<'_> {
 
     fn turn_by(&mut self, yaw_rad: f32) {
         if let Some(character) = self.simulation.characters.get_mut(&self.entity) {
-            let turned = Quat::from_axis_angle(Vec3::UP, yaw_rad) * character.rotation;
+            let turned = Quat::from_axis_angle(Vec3::Y, yaw_rad) * character.rotation;
             character.rotation = safe_normalize_quat(turned);
         }
     }

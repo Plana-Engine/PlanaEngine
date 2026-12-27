@@ -248,7 +248,7 @@ fn a_link_field_takes_the_entity_that_is_clicked() {
 fn grab_arrow_up(yard: &Yard, uuid: &str, up_m: f32) -> (Vec2, Vec2) {
     let start = yard.place_of(uuid);
     let grab_m = yard.view().meters_per_pixel_at(start) * 65.0;
-    let above = |up_m| yard.pixels_of(start.translated(Vec3::UP * up_m));
+    let above = |up_m| yard.pixels_of(start.translated(Vec3::Y * up_m));
     (above(grab_m), above(grab_m + up_m))
 }
 
@@ -597,7 +597,7 @@ fn a_view_along_an_axis_and_a_step_into_the_selected_entity() {
     let mut yard = two_boxes();
     yard.select(&[LEFT]);
     yard.run_by_name("view: from above");
-    let looks = yard.viewer().rotation * Vec3::FORWARD;
+    let looks = yard.viewer().rotation * Vec3::NEG_Z;
     assert!(looks.y < -0.999, "{}", yard.status());
     let middle = yard.middle_of("viewport_image");
     assert!((yard.at(LEFT) - middle).length() < 2.0);
@@ -605,7 +605,7 @@ fn a_view_along_an_axis_and_a_step_into_the_selected_entity() {
     yard.run_by_name("view from the selected");
     assert_eq!(yard.viewer().position, yard.place_of(LEFT));
     let viewer = yard.commands.runtime_mut().viewer_camera_mut();
-    let turned = Quat::from_axis_angle(Vec3::UP, 0.5);
+    let turned = Quat::from_axis_angle(Vec3::Y, 0.5);
     viewer.stand_at(EYE, turned);
     yard.step(1);
     yard.run_by_name("move the selected to this view");
@@ -731,7 +731,7 @@ fn what_is_created_has_a_name_of_its_own_and_a_useful_place() {
     let sun = yard.selected_one();
     assert!(yard.has::<DirectionalLight>(&sun));
     let pose = yard.world().get::<Transform>(yard.find(&sun)).unwrap();
-    assert!((pose.rotation * Vec3::FORWARD).y < -0.5);
+    assert!((pose.rotation * Vec3::NEG_Z).y < -0.5);
     yard.run_by_name("create: directional light");
     assert!(yard.status().contains("a scene has one sun"));
 

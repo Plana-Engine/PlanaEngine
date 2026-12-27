@@ -125,7 +125,7 @@ fn read_vrm1_joint(
         gravity_power: joint.get_or("gravityPower", normal.gravity_power)?,
         gravity_direction: safe_normalize(
             joint.get_or("gravityDir", normal.gravity_direction)?,
-            -Vec3::UP,
+            Vec3::NEG_Y,
         ),
         drag_force: joint
             .get_or("dragForce", normal.drag_force)?
@@ -233,7 +233,7 @@ fn read_vrm0_bone_group(group: &JsonObjectReader) -> Result<Vrm0BoneGroup> {
             hit_radius: max(0.0, hit_radius),
             stiffness: max(0.0, stiffness),
             gravity_power,
-            gravity_direction: safe_normalize(unity_vector_to_gltf(gravity_direction), -Vec3::UP),
+            gravity_direction: safe_normalize(unity_vector_to_gltf(gravity_direction), Vec3::NEG_Y),
             drag_force: group.get_or("dragForce", 0.4_f32)?.clamp(0.0, 1.0),
             ..normal
         },
@@ -481,7 +481,7 @@ impl Build<'_> {
 }
 
 fn vrm0_leaf_tail_offset(leaf: &Joint) -> Vec3 {
-    let direction_in_parent = safe_normalize(leaf.bind_translation, -Vec3::UP);
+    let direction_in_parent = safe_normalize(leaf.bind_translation, Vec3::NEG_Y);
     leaf.bind_rotation.inverse() * direction_in_parent * VRM0_VIRTUAL_TAIL_LENGTH_M
 }
 

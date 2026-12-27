@@ -39,7 +39,7 @@ struct PlacedMap {
 
 impl PlacedMap {
     fn seen_from(center: WorldPosition, fall: Vec3, camera: WorldPosition) -> Mat4 {
-        let projection = Mat4::orthographic_rh(
+        let projection = orthographic(
             -HALF_WIDTH_M,
             HALF_WIDTH_M,
             -HALF_WIDTH_M,
@@ -48,7 +48,7 @@ impl PlacedMap {
             BELOW_M,
         );
         let from_camera = center.offset_from(camera).as_vec3();
-        projection * Mat4::look_to_rh(from_camera, fall, Vec3::FORWARD)
+        projection * look_to_mat4(from_camera, fall, Vec3::NEG_Z)
     }
 }
 

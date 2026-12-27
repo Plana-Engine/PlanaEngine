@@ -32,7 +32,7 @@ fn drawn_from(session: &mut Session, view: WorldPosition) -> Vec<DebugLine> {
 #[test]
 fn a_player_start_shows_the_capsule_and_the_way_of_a_character_until_play_begins() {
     let mut session = start_at(Transform {
-        rotation: Quat::from_axis_angle(Vec3::UP, 90.0_f32.to_radians()),
+        rotation: Quat::from_axis_angle(Vec3::Y, 90.0_f32.to_radians()),
         ..Transform::at(10.0, 2.0, 0.0)
     });
     let far = WorldPosition::default();

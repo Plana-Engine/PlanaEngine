@@ -21,5 +21,5 @@ const IDENTITY: [[f32; 4]; 4] = [
 include!(concat!(env!("OUT_DIR"), "/gpu_types.rs"));
 
 pub fn columns(matrix: &Mat4) -> [[f32; 4]; 4] {
-    matrix.0.map(Vec4::to_array)
+    matrix.0.map(|value| value.to_array())
 }

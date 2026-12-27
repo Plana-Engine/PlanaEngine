@@ -359,7 +359,7 @@ impl Default for Source {
             entity: Uuid::default(),
             effect_path: ParticleEffectPath::default(),
             origin: WorldPosition::default(),
-            axis: Vec3::FORWARD,
+            axis: Vec3::NEG_Z,
             emitting: true,
             playback: ParticlePlayback::Continuous,
             requested_bursts: 0,

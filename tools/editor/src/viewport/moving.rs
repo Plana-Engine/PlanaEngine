@@ -291,7 +291,7 @@ impl EditorContext<'_> {
                 y: bounds.max.y,
                 ..center_of(&bounds)
             },
-            direction: -Vec3::UP,
+            direction: Vec3::NEG_Y,
         };
         let surfaces = self.find_surfaces(&ray);
         let floor = surfaces.iter().find(|hit| !whole.contains(&hit.entity))?;

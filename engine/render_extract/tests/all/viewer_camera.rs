@@ -58,7 +58,7 @@ fn the_button_that_turns_the_view_decides_what_the_keys_do() {
 
     let turns = read(&[KeyCode::MouseRight], mouse, FlightKeys::Always);
     turns.fly(&mut place, &controls, TICK_SEC);
-    let forward = place.rotation * Vec3::FORWARD;
+    let forward = place.rotation * Vec3::NEG_Z;
     assert!(is_near(
         forward.x,
         (10.0 * controls.look_turn_per_pixel_rad).sin()
@@ -73,7 +73,7 @@ fn the_button_that_turns_the_view_decides_what_the_keys_do() {
         FlightKeys::Always,
     );
     up.fly(&mut place, &controls, TICK_SEC);
-    let pitch_rad = (place.rotation * Vec3::FORWARD).y.asin();
+    let pitch_rad = (place.rotation * Vec3::NEG_Z).y.asin();
     assert!((1.5..FRAC_PI_2 - 0.01).contains(&pitch_rad), "{pitch_rad}");
 }
 
@@ -100,7 +100,7 @@ fn focus_backs_off_until_the_sphere_fits_the_view() {
         .as_vec3()
         .normalize();
     assert!(is_near(
-        (pose(&viewer).rotation * Vec3::FORWARD).dot(to_center),
+        (pose(&viewer).rotation * Vec3::NEG_Z).dot(to_center),
         1.0
     ));
     // A narrow view needs more distance.
@@ -166,11 +166,11 @@ fn a_view_along_an_axis_has_no_perspective_until_it_is_turned() {
     let mut viewer = viewer();
     let pivot = WorldPosition::new(1.0, 0.0, -2.0);
     viewer.stand_at(WorldPosition::new(1.0, 0.0, 8.0), Quat::IDENTITY);
-    viewer.look_along(-Vec3::UP, pivot);
+    viewer.look_along(Vec3::NEG_Y, pivot);
     assert_eq!(viewer.lens.kind, ProjectionKind::Orthographic);
     let rotation = pose(&viewer).rotation;
-    assert!((rotation * Vec3::FORWARD + Vec3::UP).length() < 1.0e-5);
-    assert!((rotation * Vec3::UP - Vec3::FORWARD).length() < 1.0e-5);
+    assert!((rotation * Vec3::NEG_Z + Vec3::Y).length() < 1.0e-5);
+    assert!((rotation * Vec3::Y - Vec3::NEG_Z).length() < 1.0e-5);
     // As much as was seen from 10 m away.
     let height_m = viewer.lens.orthographic_height_m;
     let expected_m = 20.0 * (0.5 * viewer.lens.fov_y_deg.0.to_radians()).tan();

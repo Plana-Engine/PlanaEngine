@@ -393,8 +393,8 @@ impl Particles {
         encoder.clear_buffer(&buffers.sort_pairs.buffer, 0, Some(sort_bytes));
 
         let camera = &view.camera;
-        let forward = safe_normalize(camera.forward, Vec3::FORWARD);
-        let right = safe_normalize(forward.cross(camera.up), Vec3::RIGHT);
+        let forward = safe_normalize(camera.forward, Vec3::NEG_Z);
+        let right = safe_normalize(forward.cross(camera.up), Vec3::X);
         let axes = [right, right.cross(forward), forward].map(|axis| axis.extend(0.0).to_array());
         let camera_moved = camera
             .world_origin

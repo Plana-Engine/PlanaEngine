@@ -211,7 +211,7 @@ fn points_are_placed_in_the_space_of_an_anchor() {
     let yaw_left = quat_of(&json!(YAW_LEFT));
     assert!((quat_of(&points[0]["Rotation"]).dot(yaw_left).abs() - 1.0).abs() < 1e-5);
     assert_position(&points[1]["Position"], [1.0, 0.5, 1.0]);
-    let front = quat_of(&points[2]["Rotation"]) * Vec3::FORWARD;
+    let front = quat_of(&points[2]["Rotation"]) * Vec3::NEG_Z;
     assert!((front - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-5);
 
     // The answer goes into entity_spawn as it is.

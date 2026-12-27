@@ -180,9 +180,9 @@ impl DebugDraw {
         const SIDES: u16 = 8;
         let side_at = |angle: f32| {
             let (sin, cos) = angle.sin_cos();
-            rotation * (Vec3::RIGHT * cos + Vec3::FORWARD * sin)
+            rotation * (Vec3::X * cos + Vec3::NEG_Z * sin)
         };
-        let up = rotation * Vec3::UP;
+        let up = rotation * Vec3::Y;
         for outward in [up, -up] {
             let end = outward * cylinder_half_height_m;
             let ring = |step| end + side_at(angle_at(step, RING_SEGMENTS)) * radius_m;
@@ -221,9 +221,9 @@ impl DebugDraw {
         }
         let direction = shaft.normalize();
         let helper = if direction.y.abs() > 0.99 {
-            Vec3::RIGHT
+            Vec3::X
         } else {
-            Vec3::UP
+            Vec3::Y
         };
         let side = direction.cross(helper).normalize() * (head_length_m * 0.4);
         let above = side.cross(direction);

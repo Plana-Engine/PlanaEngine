@@ -431,7 +431,7 @@ fn lead_torso_toward_facing(item: &mut WorkItem, yaw_offset_rad: f32, scratch: &
     }
     let max_rad = settings.max_torso_lead_deg.to_radians();
     let total_rad = (-yaw_offset_rad * settings.torso_lead_ratio).clamp(-max_rad, max_rad);
-    let twist = Quat::from_axis_angle(Vec3::UP, total_rad / count as f32);
+    let twist = Quat::from_axis_angle(Vec3::Y, total_rad / count as f32);
     let poses = &mut item.mesh_run.local_poses;
     compute_model_matrices(skeleton, poses, &mut scratch.model_matrices);
     for (joint, parent) in chain.into_iter().flatten() {
@@ -550,7 +550,7 @@ fn swing_bones(item: &mut WorkItem) {
 /// The one place that catches a NaN or infinity of the animation. What the entity carries to the next tick may hold it
 /// too, so its animation starts over.
 fn replace_broken_pose(item: &mut WorkItem) {
-    let is_broken = |matrix: &Mat4| matrix.0.iter().any(|column| !column.xyz().is_finite());
+    let is_broken = |matrix: &Mat4| matrix.0.iter().any(|column| !column.truncate().is_finite());
     let skeleton = &item.bound.skeleton;
     let mesh_run = &mut *item.mesh_run;
     let Some(broken) = mesh_run.model_matrices.iter().position(is_broken) else {

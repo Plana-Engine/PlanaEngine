@@ -79,9 +79,9 @@ fn a_terrain_shows_each_ground_material_where_its_weight_is_on_every_level() {
         let mut scene = RenderScene::default();
         // Straight down at the whole tile.
         scene.camera.world_origin = WorldPosition::new(0.0, 60.0, 0.0);
-        scene.camera.forward = -Vec3::UP;
-        scene.camera.up = Vec3::FORWARD;
-        scene.direction_to_sun = Vec3::UP;
+        scene.camera.forward = Vec3::NEG_Y;
+        scene.camera.up = Vec3::NEG_Z;
+        scene.direction_to_sun = Vec3::Y;
         scene.post_process.auto_exposure_enabled = false;
         scene.post_process.tone_mapper = ToneMapOperator::Neutral;
         let shape = ObjectShape::Cooked(StringId::new(TILE));

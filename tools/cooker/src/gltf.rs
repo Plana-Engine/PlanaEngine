@@ -1117,7 +1117,7 @@ fn read_mesh(object: Object) -> Result<Mesh> {
 fn decompose(columns: [f32; 16]) -> Transform {
     let mut matrix = Mat4::from_cols_array(&columns)
         .0
-        .map(plana_core::math::Vec4::to_array);
+        .map(|value| value.to_array());
     let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];
     let length = |c: [f32; 4]| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2] + c[3] * c[3]).sqrt();
     let scale = [length(matrix[0]), length(matrix[1]), length(matrix[2])];

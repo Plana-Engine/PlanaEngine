@@ -172,7 +172,7 @@ fn river_at(river: &RiverRuntime, local: Vec3) -> Option<LocalWater> {
         surface_m: Vec3::new(local.x, sample.surface_height_m, local.z),
         depth_m: sample.depth_m,
         velocity_mps: Vec3::new(sample.velocity_xz_mps.x, 0.0, sample.velocity_xz_mps.y),
-        normal: Vec3::UP,
+        normal: Vec3::Y,
         has_waves: false,
         breaking: smoothstep(0.25, 0.7, sample.foam) * smoothstep(1.0, 2.4, speed_mps),
     })
@@ -183,7 +183,7 @@ fn pool_at(pool: &StillWater, local: Vec3) -> Option<LocalWater> {
         surface_m: Vec3::new(local.x, 0.0, local.z),
         depth_m: pool.depth_m,
         velocity_mps: Vec3::ZERO,
-        normal: Vec3::UP,
+        normal: Vec3::Y,
         has_waves: false,
         breaking: 0.0,
     })
@@ -257,7 +257,7 @@ impl Shore<'_> {
             const LEAST_DEPTH_M: f32 = 0.05;
             let along_mps = height_m * (GRAVITY_MPS2 / now.depth_m.max(LEAST_DEPTH_M)).sqrt();
             let rise_mps = (later.surface_height_m(0.0) - height_m) / STEP_SEC;
-            travel * along_mps + Vec3::UP * rise_mps
+            travel * along_mps + Vec3::Y * rise_mps
         };
         let slope = if along_x.is_wet() && along_z.is_wet() {
             let climb = |beside: ShoreWater| (beside.surface_height_m(0.0) - height_m) / STEP_M;

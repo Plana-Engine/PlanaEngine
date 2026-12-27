@@ -41,7 +41,7 @@ fn position(value: &Json) -> WorldPosition {
 
 fn rotation(value: &Json) -> Quat {
     vector4(value).map_or(Quat::IDENTITY, |turn| {
-        Quat::from_axis_angle(turn.xyz().normalize(), turn.w)
+        Quat::from_axis_angle(turn.truncate().normalize(), turn.w)
     })
 }
 
@@ -109,8 +109,8 @@ fn toon_look(toon: &mut ToonSettings) {
 fn face(from: &Json) -> FaceFrame {
     FaceFrame {
         center: position(from.get("center")),
-        forward: vector(from.get("forward")).unwrap_or(Vec3::FORWARD),
-        right: vector(from.get("right")).unwrap_or(Vec3::RIGHT),
+        forward: vector(from.get("forward")).unwrap_or(Vec3::NEG_Z),
+        right: vector(from.get("right")).unwrap_or(Vec3::X),
         radius_m: from.get("radius").as_f32().unwrap_or(0.13),
         eye_look: plana_render::scene::EyeLook::default(),
     }

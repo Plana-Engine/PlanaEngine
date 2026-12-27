@@ -91,11 +91,11 @@ struct LightSpace {
 impl LightSpace {
     fn new(to_sun: Vec3, camera_origin: WorldPosition, half_depth_m: f32) -> Self {
         let up = if to_sun.y.abs() < 0.98 {
-            Vec3::UP
+            Vec3::Y
         } else {
-            Vec3::FORWARD * -1.0
+            Vec3::NEG_Z * -1.0
         };
-        let basis = Mat4::look_to_rh(to_sun, to_sun * -1.0, up);
+        let basis = look_to_mat4(to_sun, to_sun * -1.0, up);
         let camera = turn(&basis, camera_origin.offset_from(WorldPosition::default()));
         Self {
             basis,
@@ -116,12 +116,12 @@ impl LightSpace {
         let mut view = self.basis;
         view.0[3] = Vec4::new(-from_camera.x, -from_camera.y, -from_camera.z, 1.0);
         let (radius, depth) = (ball.radius_m, self.half_depth_m);
-        Mat4::orthographic_rh(-radius, radius, -radius, radius, -depth, depth) * view
+        orthographic(-radius, radius, -radius, radius, -depth, depth) * view
     }
 }
 
 fn turn(basis: &Mat4, v: DVec3) -> DVec3 {
-    let axis = |c: usize| basis.0[c].xyz().as_dvec3();
+    let axis = |c: usize| basis.0[c].truncate().as_dvec3();
     axis(0) * v.x + axis(1) * v.y + axis(2) * v.z
 }
 
@@ -136,7 +136,7 @@ mod tests {
                 shadow_cascade_split_blend,
                 ..EnvironmentSettings::default()
             };
-            let cascades = ShadowCascades::new(&Camera::default(), Vec3::UP, &environment, 2048);
+            let cascades = ShadowCascades::new(&Camera::default(), Vec3::Y, &environment, 2048);
             cascades.end_distances_m[0]
         };
         assert!(first_end_m(1.0) < first_end_m(0.0) * 0.5);
