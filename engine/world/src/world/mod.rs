@@ -18,7 +18,7 @@ use std::cell::RefCell;
 pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
 pub use events::{Message, Request};
-pub use resources::{GameResource, OnSceneLoad, Resource, Service};
+pub use resources::{GameField, GameResource, OnSceneLoad, Resource, Service};
 pub use sharing::{LastValues, PeerEdit, PeerValue};
 pub use snapshot::Snapshot;
 pub use tuning::{Tuning, TuningOwner};

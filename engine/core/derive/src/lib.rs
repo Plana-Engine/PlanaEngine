@@ -307,6 +307,20 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
         },
         |name| quote!(self.#name.read_field(index, filter)),
     );
+    let counts = find_field(
+        &seen,
+        |ReflectedField { name, .. }| {
+            Some(quote!(crate_::reflect::FieldValue::element_count(&self.#name)))
+        },
+        |name| quote!(self.#name.count_elements(index)),
+    );
+    let element_reads = find_field(
+        &seen,
+        |ReflectedField { name, .. }| {
+            Some(quote!(crate_::reflect::FieldValue::element_to_json(&self.#name, element, filter)))
+        },
+        |name| quote!(self.#name.read_element(index, element, filter)),
+    );
     let writes = find_field(
         &seen,
         |ReflectedField { name, merges, .. }| {
@@ -366,6 +380,15 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 #[allow(unused_variables)]
                 fn read_field(&self, index: usize, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
                     #reads
+                    panic!("{} has no field {index}", Self::NAME)
+                }
+                fn count_elements(&self, index: usize) -> usize {
+                    #counts
+                    panic!("{} has no field {index}", Self::NAME)
+                }
+                #[allow(unused_variables)]
+                fn read_element(&self, index: usize, element: usize, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
+                    #element_reads
                     panic!("{} has no field {index}", Self::NAME)
                 }
                 #[allow(unused_variables)]
