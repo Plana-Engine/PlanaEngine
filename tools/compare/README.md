@@ -14,6 +14,17 @@ python3 -B tools/compare/compare.py --cpp <that checkout> bytes             # fi
 python3 -B tools/compare/compare.py --cpp <that checkout> shrink random showcase 1 40 17   # the shortest case that still differs
 ```
 
+Modules that need no scene file have a program of their own, `cpp/modules.cpp` and `plana_compare modules`:
+
+```
+python3 -B tools/compare/build_cpp.py --modules <that checkout> && cargo build --release -p plana_compare
+python3 -B tools/compare/compare_modules.py --count 300 particles           # effects, damaged effects, patches, spawning
+python3 -B tools/compare/compare_modules.py --count 30 net                  # three machines over a bad line, every tick
+```
+
+Rust sends a few bytes less, so an entity can now and then arrive in the packet before or after the one it has in C++ and be missing on one side for some ticks.
+To tell that from a fault, let `SharedOwner::version` start at 1 in Rust for a run: C++ sends that empty owner, and the difference has to disappear.
+
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 
 ```

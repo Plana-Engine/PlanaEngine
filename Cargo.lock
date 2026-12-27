@@ -946,6 +946,8 @@ name = "plana_compare"
 version = "0.1.0"
 dependencies = [
  "plana_core",
+ "plana_net",
+ "plana_particles",
  "plana_platform",
  "plana_world",
 ]
