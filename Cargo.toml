@@ -7,6 +7,7 @@ members = [
     "engine/audio",
     "engine/core",
     "engine/core/derive",
+    "engine/engine_library",
     "engine/gameplay",
     "engine/landscape",
     "engine/navigation",
@@ -48,6 +49,7 @@ plana_audio = { path = "engine/audio" }
 plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
+plana_engine_library = { path = "engine/engine_library" }
 plana_gameplay = { path = "engine/gameplay" }
 plana_landscape = { path = "engine/landscape" }
 plana_navigation = { path = "engine/navigation" }
@@ -68,6 +70,7 @@ plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage", "wrap_help"] }
+libloading = "0.8"
 log = "0.4"
 memchr = "2"
 rayon = "1"

@@ -619,6 +619,7 @@ version = "0.1.0"
 dependencies = [
  "plana_anim",
  "plana_core",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_physics",
  "plana_platform",
@@ -937,6 +938,7 @@ dependencies = [
  "plana_ai",
  "plana_anim",
  "plana_core",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_navigation",
  "plana_physics",
@@ -2189,6 +2191,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_engine_library"
+version = "0.1.0"
+dependencies = [
+ "plana_ai",
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_gameplay",
+ "plana_landscape",
+ "plana_navigation",
+ "plana_particles",
+ "plana_physics",
+ "plana_platform",
+ "plana_ui",
+ "plana_water",
+ "plana_weather",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_gameplay"
 version = "0.1.0"
 dependencies = [
@@ -2355,6 +2377,8 @@ dependencies = [
 name = "plana_runtime"
 version = "0.1.0"
 dependencies = [
+ "horror_sample",
+ "libloading",
  "log",
  "plana_ai",
  "plana_anim",
@@ -2363,6 +2387,7 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_derive",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_landscape",
  "plana_navigation",
@@ -3392,6 +3417,7 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_physics",
  "plana_platform",

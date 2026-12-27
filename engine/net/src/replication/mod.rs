@@ -4,7 +4,7 @@ mod item;
 mod receiver;
 mod sender;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
@@ -46,6 +46,15 @@ struct PeerLink {
     receiver: Receiver,
 }
 
+/// Values of some fields of one group.
+type GroupValues<'a> = (&'a Group, Vec<(u32, &'a BitWriter)>);
+
+fn removes_component(group: &Group, sent: &[(u32, &BitWriter)]) -> bool {
+    sent.first().is_some_and(|&(field, presence)| {
+        group.presence_field() == Some(field) && !is_present(presence)
+    })
+}
+
 /// The host tells everyone about all shared entities. The machine that owns an entity decides its owner fields: it
 /// tells the host, which passes them on. A machine that joined knows only the host.
 pub struct WorldReplication {
@@ -60,6 +69,8 @@ pub struct WorldReplication {
     peers: BTreeMap<u32, PeerLink>,
     /// Of the entities that were despawned here since the last `collect`.
     ended: Vec<LastValues>,
+    /// Components that wait for one that no machine sends, so that each pair is logged once.
+    reported: BTreeSet<(&'static str, &'static str)>,
     scratch: BitWriter,
 }
 
@@ -76,6 +87,7 @@ impl WorldReplication {
             handed_over: FastMap::default(),
             peers: BTreeMap::new(),
             ended: Vec::new(),
+            reported: BTreeSet::new(),
             scratch: BitWriter::default(),
         }
     }
@@ -442,15 +454,20 @@ impl WorldReplication {
         }
         self.handed_over.insert(id, epoch);
         if let Some(values) = read_taken_over(&mut reader, &self.types) {
-            for group in self.types.groups() {
-                let sent: Vec<_> = values
-                    .range(group.fields.clone())
-                    .map(|(&field, value)| (field, value))
-                    .collect();
-                if !sent.is_empty() {
-                    self.apply_component(world, entity, group, &sent);
-                }
-            }
+            let types = self.types.clone();
+            let sent: Vec<_> = types
+                .groups()
+                .iter()
+                .map(|group| {
+                    let values = values.range(group.fields.clone());
+                    (
+                        group,
+                        values.map(|(&field, value)| (field, value)).collect(),
+                    )
+                })
+                .filter(|(_, values): &GroupValues| !values.is_empty())
+                .collect();
+            self.apply_components(world, entity, &sent);
         }
     }
 
@@ -462,10 +479,12 @@ impl WorldReplication {
         owner_fields: OwnerFields,
     ) {
         let mut scratch = std::mem::take(&mut self.scratch);
+        let types = self.types.clone();
         let is_host = world.entities().is_host();
+        let mut changes: Vec<(&Group, Vec<u32>)> = Vec::new();
         let mut next = 0;
         while let Some((&first, _)) = item.fields.range(next..).next() {
-            let group = self.types.group_of(first);
+            let group = types.group_of(first);
             next = group.fields.end;
             // Packets overtake each other, so a value may come after the news that its component is gone.
             let is_removed = group
@@ -503,25 +522,85 @@ impl WorldReplication {
                     changed.push(field);
                 }
             }
-            if changed.is_empty() {
-                continue;
+            if !changed.is_empty() {
+                changes.push((group, changed));
             }
-            let sent: Vec<_> = changed
-                .iter()
-                .map(|&field| (field, &item.fields[&field].value))
-                .collect();
-            let edit = self.apply_component(world, entity, group, &sent);
-            if edit == PeerEdit::WaitsForParent {
+        }
+        self.scratch = scratch;
+        if changes.is_empty() {
+            return;
+        }
+        let sent: Vec<GroupValues> = changes
+            .iter()
+            .map(|(group, changed)| {
+                let values = changed
+                    .iter()
+                    .map(|field| (*field, &item.fields[field].value));
+                (*group, values.collect())
+            })
+            .collect();
+        let edits = self.apply_components(world, entity, &sent);
+        for ((_, changed), edit) in changes.iter().zip(edits) {
+            if edit == PeerEdit::Waits {
                 continue;
             }
             for field in changed {
-                if let Some(received) = item.fields.get_mut(&field) {
+                if let Some(received) = item.fields.get_mut(field) {
                     received.waiting = false;
                     received.is_refused |= edit == PeerEdit::DoesNotFit;
                 }
             }
         }
-        self.scratch = scratch;
+    }
+
+    /// What became of each group's values.
+    fn apply_components(
+        &mut self,
+        world: &mut World,
+        entity: EntityId,
+        sent: &[GroupValues],
+    ) -> Vec<PeerEdit> {
+        let mut added = BTreeSet::new();
+        let mut removed = BTreeSet::new();
+        for (group, values) in sent {
+            let name = group.info.name;
+            let is_here = world
+                .pool_by_name(name)
+                .is_some_and(|pool| pool.contains(entity));
+            if removes_component(group, values) {
+                if is_here {
+                    removed.insert(name);
+                }
+            } else if !is_here
+                && group.kind == GroupKind::Component
+                && world.fits_from_peer(entity, name, &self.peer_values(values))
+            {
+                added.insert(name);
+            }
+        }
+        let held_back = if added.is_empty() && removed.is_empty() {
+            BTreeMap::new()
+        } else {
+            world.find_held_back(entity, added, removed)
+        };
+        for (&name, &other) in &held_back {
+            if !self.types.shares_component(other) && self.reported.insert((name, other)) {
+                log::warn!(
+                    "{name} of entity {}: another machine added or removed it, which the component rules do not allow \
+                     here because of {other}; no machine tells the others about {other}, so change it on all of them",
+                    world.entities().uuid(entity).unwrap_or_default()
+                );
+            }
+        }
+        sent.iter()
+            .map(|(group, values)| {
+                if held_back.contains_key(group.info.name) {
+                    PeerEdit::Waits
+                } else {
+                    self.apply_component(world, entity, group, values)
+                }
+            })
+            .collect()
     }
 
     fn apply_component(
@@ -532,10 +611,7 @@ impl WorldReplication {
         sent: &[(u32, &BitWriter)],
     ) -> PeerEdit {
         let component = group.info.name;
-        if let &[(field, presence), ..] = sent
-            && group.presence_field() == Some(field)
-            && !is_present(presence)
-        {
+        if removes_component(group, sent) {
             world.remove_from_peer(&NET_WRITE, entity, component);
             return PeerEdit::Stored;
         }
