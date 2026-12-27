@@ -11,6 +11,7 @@ use wgpu::{
     StencilState, TextureFormat,
 };
 
+use crate::background::{Background, finish};
 use crate::geometry::SURFACE_VERTICES;
 
 pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
@@ -167,15 +168,54 @@ pub struct SurfacePipelines(Vec<SidedPipelines>);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let pipelines = SurfaceUse::ALL
-            .iter()
-            .map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)))
-            .collect::<Result<_>>()?;
-        Ok(Self(pipelines))
+        let make = |wanted: SurfaceUse| SidedPipelines::new(gpu, &wanted.recipe(shader));
+        std::thread::scope(|scope| {
+            let threads = SurfaceUse::ALL.map(|wanted| scope.spawn(move || make(wanted)));
+            let pipelines = threads.into_iter().map(finish).collect::<Result<_>>()?;
+            Ok(Self(pipelines))
+        })
     }
 
     pub fn get(&self, wanted: SurfaceUse) -> &SidedPipelines {
         &self.0[wanted as usize]
+    }
+}
+
+/// A `.slang` file of a game, by its content path.
+#[derive(Clone)]
+pub struct SurfaceCode {
+    path: Arc<str>,
+    code: Result<Vec<u8>>,
+    /// Its pipelines worked before, so it fails the reload when they do not any more.
+    has_worked: bool,
+}
+
+impl SurfaceCode {
+    fn read(files: &dyn Files, path: &Arc<str>, has_worked: bool) -> Self {
+        Self {
+            path: Arc::clone(path),
+            code: files.read(path),
+            has_worked,
+        }
+    }
+}
+
+enum CustomPipelines {
+    Making(Background<Result<SurfacePipelines>>),
+    Made(SurfacePipelines),
+    /// The error was reported.
+    Broken,
+}
+
+impl CustomPipelines {
+    fn of(made: Result<SurfacePipelines>) -> Self {
+        match made {
+            Ok(pipelines) => Self::Made(pipelines),
+            Err(error) => {
+                log::error!("{error}");
+                Self::Broken
+            }
+        }
     }
 }
 
@@ -186,11 +226,15 @@ pub struct SurfaceShaders {
     pub ordinary: SurfacePipelines,
     /// Where the stencil has `HAIR_MARK`, whatever the depth.
     pub through_hair: SidedPipelines,
-    custom: HashMap<Arc<str>, Option<SurfacePipelines>>,
+    custom: HashMap<Arc<str>, CustomPipelines>,
 }
 
 impl SurfaceShaders {
-    pub fn new(gpu: &Gpu, define: Option<&'static str>) -> Result<Self> {
+    pub fn new(
+        gpu: &Gpu,
+        define: Option<&'static str>,
+        surface_code: Vec<SurfaceCode>,
+    ) -> Result<Self> {
         let ordinary = ShaderName {
             define,
             ..ShaderName::from("PbrLit")
@@ -208,44 +252,90 @@ impl SurfaceShaders {
             depth: where_marked,
             ..transparent
         };
+        let mut custom = HashMap::new();
+        for code in surface_code {
+            let made = build_custom(gpu, &code, define);
+            if code.has_worked
+                && let Err(error) = made
+            {
+                return Err(error);
+            }
+            custom.insert(code.path, CustomPipelines::of(made));
+        }
         Ok(Self {
             define,
             through_hair: SidedPipelines::new(gpu, &through_hair)?,
             ordinary: SurfacePipelines::new(gpu, &ordinary)?,
-            custom: HashMap::new(),
+            custom,
         })
     }
 
-    /// Builds the code at a content path if it is not known yet.
-    pub fn prepare(&mut self, gpu: &Gpu, files: &dyn Files, path: &Arc<str>) {
-        if !self.custom.contains_key(path) {
-            let built = build_custom(gpu, files, path, self.define)
-                .inspect_err(|error| log::error!("{error}"))
-                .ok();
-            self.custom.insert(Arc::clone(path), built);
+    /// Makes the pipelines of the code at a content path if it is not known yet. Returns whether they are ready, which
+    /// they always are for whoever `waits`.
+    pub fn prepare(
+        &mut self,
+        gpu: &Arc<Gpu>,
+        files: &dyn Files,
+        path: &Arc<str>,
+        waits: bool,
+    ) -> bool {
+        let define = self.define;
+        let custom = self.custom.entry(Arc::clone(path)).or_insert_with(|| {
+            let code = SurfaceCode::read(files, path, false);
+            let gpu = Arc::clone(gpu);
+            CustomPipelines::Making(Background::start("surface shader", move || {
+                build_custom(&gpu, &code, define)
+            }))
+        });
+        if let CustomPipelines::Making(making) = custom {
+            if !waits && !making.is_finished() {
+                return false;
+            }
+            if let CustomPipelines::Making(made) =
+                std::mem::replace(custom, CustomPipelines::Broken)
+            {
+                *custom = CustomPipelines::of(made.finish());
+            }
         }
+        true
+    }
+
+    /// For the shaders that take the place of these.
+    pub fn read_code_again(&self, files: &dyn Files) -> Vec<SurfaceCode> {
+        let read = |(path, custom): (&Arc<str>, &CustomPipelines)| {
+            SurfaceCode::read(files, path, matches!(custom, CustomPipelines::Made(_)))
+        };
+        self.custom.iter().map(read).collect()
+    }
+
+    pub fn code_paths(&self) -> impl Iterator<Item = &str> {
+        self.custom.keys().map(|path| &**path)
     }
 
     pub fn find(&self, path: Option<&str>) -> &SurfacePipelines {
-        let custom = path.and_then(|path| self.custom.get(path)?.as_ref());
-        custom.unwrap_or(&self.ordinary)
+        match path.and_then(|path| self.custom.get(path)) {
+            Some(CustomPipelines::Made(pipelines)) => pipelines,
+            _ => &self.ordinary,
+        }
     }
 }
 
 fn build_custom(
     gpu: &Gpu,
-    files: &dyn Files,
-    path: &str,
+    SurfaceCode { path, code, .. }: &SurfaceCode,
     define: Option<&'static str>,
 ) -> Result<SurfacePipelines> {
-    let code = files.read(path)?;
-    let code = String::from_utf8_lossy(&code);
-    let source = format!("import PbrLit;\n#line 1 \"{path}\"\n{code}\n{CUSTOM_ENTRY_POINTS}");
+    let code = code.as_ref().map_err(Clone::clone)?;
     let shader = ShaderName {
         define,
-        ..gpu.write_shader(path, &source)?
+        ..gpu.write_shader(path, &surface_module(path, &String::from_utf8_lossy(code)))?
     };
     SurfacePipelines::new(gpu, &shader).context(format_args!("The surface shader '{path}'"))
+}
+
+/// The module that surface code becomes.
+pub fn surface_module(path: &str, code: &str) -> String {
+    format!("import PbrLit;\n#line 1 \"{path}\"\n{code}\n{CUSTOM_ENTRY_POINTS}")
 }
 
 /// Put behind the surface code of a game, which names its type `CustomSurface`.

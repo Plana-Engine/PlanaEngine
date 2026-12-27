@@ -1,13 +1,18 @@
 use std::collections::HashMap;
 
+use crate::pass_set::PassSet;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
 use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
+use plana_platform::files::Files;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
+use plana_rhi::{
+    BindResource, Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface,
+};
+use std::sync::Arc;
 
 use crate::assets::{GpuAssets, SlotFinder};
 use crate::camera::Projection;
@@ -19,39 +24,29 @@ use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
 use crate::instances::{InstanceSource, Instances, Sight};
 use crate::light_buffers::LightBuffers;
 use crate::local_lights::{LocalLights, LocalShadowView};
-use crate::passes::culling::{CullView, Culling};
-use crate::passes::debug_lines::DebugLines;
-use crate::passes::deform::Deform;
-use crate::passes::fog::Fog;
-use crate::passes::local_shadows::LocalShadows;
-use crate::passes::occlusion_culling::{OcclusionCounts, OcclusionCulling};
-use crate::passes::particle_refraction::{ParticleRefraction, SHIFT_FORMAT};
-use crate::passes::particles::{ParticleSource, Particles, transparent_items};
-use crate::passes::precipitation::{Precipitation, falling_drops};
-use crate::passes::present::Present;
+use crate::passes::culling::CullView;
+use crate::passes::occlusion_culling::OcclusionCounts;
+use crate::passes::particle_refraction::SHIFT_FORMAT;
+use crate::passes::particles::{ParticleSource, transparent_items};
+use crate::passes::precipitation::falling_drops;
 use crate::passes::probe_gi::ProbeGi;
-use crate::passes::ray_scene::SceneRays;
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
     ReflectionInputs, ScreenReflectionTargets, ScreenReflections,
 };
-use crate::passes::selection_outline::SelectionOutline;
-use crate::passes::shadows::SunShadows;
-use crate::passes::sky_cover::SkyCover;
-use crate::passes::sky_light::{SkyLight, SkyTextures};
-use crate::passes::sun_visibility::{SunVisibility, SunVisibilityTargets};
-use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
+use crate::passes::sky_light::SkyTextures;
+use crate::passes::sun_visibility::SunVisibilityTargets;
+use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets};
 use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
-use crate::passes::toon::{Toon, ToonTargets, record_eyes_through_hair};
-use crate::passes::ui_overlay::UiOverlay;
+use crate::passes::toon::{ToonTargets, record_eyes_through_hair};
 use crate::passes::{SharedGroups, clear};
-use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
+use crate::post_process::{PictureInputs, PostProcessTargets};
 use crate::scene::{ParticleEmitter, RenderScene};
 use crate::settings::AntiAliasingMode;
 use crate::settled_light::SettledLight;
 use crate::shadow_cascades::ShadowCascades;
-use crate::toon::{ToonImages, ToonPasses, fill_toon_globals};
+use crate::toon::{ToonPasses, fill_toon_globals};
 use crate::transparent_order::{TransparentRun, transparent_runs};
 use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 use crate::uploads::Urgency;
@@ -108,23 +103,6 @@ struct LastFrame {
     camera_cut_key: u64,
 }
 
-/// The passes that trace rays, on graphics cards that can.
-struct RayPasses {
-    scene: SceneRays,
-    sun_visibility: SunVisibility,
-    probe_gi: ProbeGi,
-}
-
-impl RayPasses {
-    fn new(gpu: &Gpu) -> Result<Self> {
-        Ok(Self {
-            scene: SceneRays::new(gpu)?,
-            sun_visibility: SunVisibility::new(gpu)?,
-            probe_gi: ProbeGi::new(gpu)?,
-        })
-    }
-}
-
 /// One ray for each pixel is noise until the frames are blended.
 fn traces_shadows(scene: &RenderScene) -> bool {
     let post = &scene.post_process;
@@ -142,81 +120,49 @@ enum FramePurpose {
 }
 
 pub struct Renderer {
-    gpu: Gpu,
+    gpu: Arc<Gpu>,
     assets: GpuAssets,
-    deform: Deform,
     buffers: FrameBuffers,
     light_buffers: LightBuffers,
-    sky_light: SkyLight,
-    culling: Culling,
-    occlusion_culling: OcclusionCulling,
-    sun_shadows: SunShadows,
-    local_shadows: LocalShadows,
-    sky_cover: SkyCover,
-    surfaces: Surfaces,
-    toon: Toon,
-    toon_images: ToonImages,
-    rays: Option<RayPasses>,
-    occlusion: ScreenOcclusion,
-    reflections: ScreenReflections,
-    fog: Fog,
-    particles: Particles,
-    particle_refraction: ParticleRefraction,
-    precipitation: Precipitation,
-    post_process: PostProcess,
-    selection_outline: SelectionOutline,
-    debug_lines: DebugLines,
-    ui_overlay: UiOverlay,
+    passes: PassSet,
+    /// Some surface code draws nothing of its own yet.
+    waits_for_surface_code: bool,
     ui_textures: UiTextures,
     targets: Targets,
     /// The window of the tools, once they draw one.
     window: Option<TargetTexture>,
     /// The tools were drawn after the scene.
     shows_tools: bool,
-    present: Present,
+    timer: GpuTimer,
     last_commands: Option<wgpu::SubmissionIndex>,
     last_frame: Option<LastFrame>,
     settled_light: SettledLight,
 }
 
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        self.gpu.stop_building_shaders();
+    }
+}
+
 impl Renderer {
+    /// Its passes are made in the background. Until they are, frames show the UI alone.
     pub fn new(gpu: Gpu) -> Result<Self> {
+        let gpu = Arc::new(gpu);
         Ok(Self {
             assets: GpuAssets::new(&gpu)?,
-            deform: Deform::new(&gpu)?,
             buffers: FrameBuffers {
                 globals: StorageBuffer::new(&gpu, "globals"),
                 instances: StorageBuffer::new(&gpu, "instances"),
             },
             light_buffers: LightBuffers::new(&gpu),
-            sky_light: SkyLight::new(&gpu)?,
-            culling: Culling::new(&gpu)?,
-            occlusion_culling: OcclusionCulling::new(&gpu)?,
-            sun_shadows: SunShadows::new(&gpu)?,
-            local_shadows: LocalShadows::new(&gpu)?,
-            sky_cover: SkyCover::new(&gpu),
-            surfaces: Surfaces::new(&gpu)?,
-            toon: Toon::new(&gpu)?,
-            toon_images: ToonImages::new(&gpu),
-            rays: match gpu.ray_tracing {
-                RayTracing::Supported => Some(RayPasses::new(&gpu)?),
-                RayTracing::Unsupported => None,
-            },
-            occlusion: ScreenOcclusion::new(&gpu)?,
-            reflections: ScreenReflections::new(&gpu)?,
-            fog: Fog::new(&gpu)?,
-            particles: Particles::new(&gpu)?,
-            particle_refraction: ParticleRefraction::new(&gpu)?,
-            precipitation: Precipitation::new(&gpu)?,
-            post_process: PostProcess::new(&gpu)?,
-            selection_outline: SelectionOutline::new(&gpu)?,
-            debug_lines: DebugLines::new(&gpu)?,
-            ui_overlay: UiOverlay::new(&gpu)?,
+            passes: PassSet::new(&gpu)?,
+            waits_for_surface_code: false,
             ui_textures: UiTextures::new(&gpu),
             targets: Targets::new(&gpu, (1, 1)),
             window: None,
             shows_tools: false,
-            present: Present::default(),
+            timer: GpuTimer::new(&gpu),
             last_commands: None,
             last_frame: None,
             settled_light: SettledLight::default(),
@@ -224,17 +170,53 @@ impl Renderer {
         })
     }
 
+    /// Waits until the passes are made, also those of a reload that was asked for.
+    pub fn finish_passes(&mut self, files: &dyn Files) -> Result<()> {
+        if self.passes.finish(&self.gpu, files)? {
+            self.start_anew();
+        }
+        Ok(())
+    }
+
+    fn start_anew(&mut self) {
+        self.forget_last_frame();
+        self.settled_light = SettledLight::default();
+    }
+
+    /// Takes in changed shaders of the engine and changed surface code. The next frames still draw with the old ones.
+    pub fn reload_shaders(&mut self) {
+        self.passes.reload();
+    }
+
+    /// Once after each reload: whether it worked. When it did not, everything is drawn as before.
+    pub fn take_reloaded_shaders(&mut self) -> Option<Result<()>> {
+        self.passes.take_reloaded()
+    }
+
+    /// The content paths of the surface code that was drawn with.
+    pub fn surface_code_paths(&self) -> impl Iterator<Item = &str> {
+        let world = self.passes.world.iter();
+        world.flat_map(|world| world.surfaces.code_paths())
+    }
+
+    /// How long the graphics card worked on the newest frame it has finished.
+    pub fn gpu_times(&self) -> &GpuTimes {
+        self.timer.latest()
+    }
+
     /// Without it the scene has no traced shadows and no light from GI volumes.
     pub fn traces_rays(&self) -> bool {
-        self.rays.is_some()
+        self.gpu.ray_tracing == RayTracing::Supported
     }
 
     /// The next frame takes nothing from the ones before it.
     pub fn forget_last_frame(&mut self) {
         self.last_frame = None;
-        self.fog.forget_last_frame();
-        self.post_process
-            .forget_last_frame(&mut self.targets.post_process);
+        if let Some(world) = &mut self.passes.world {
+            world.fog.forget_last_frame();
+            let targets = &mut self.targets.post_process;
+            world.post_process.forget_last_frame(targets);
+        }
     }
 
     pub fn draw(
@@ -252,8 +234,13 @@ impl Renderer {
     }
 
     fn light_settle_frames(&self, scene: &RenderScene) -> u32 {
-        let probe_gi = self.rays.as_ref().map(|rays| &rays.probe_gi);
-        probe_gi.map_or(0, |probe_gi| probe_gi.settle_frames(scene))
+        let rays = self
+            .passes
+            .world
+            .as_ref()
+            .and_then(|world| world.rays.as_ref());
+        rays.map(|rays| &rays.probe_gi)
+            .map_or(0, |probe_gi| probe_gi.settle_frames(scene))
     }
 
     /// Draws until the next `draw` of the same scene gives a finished still picture. Returns the number of frames.
@@ -301,16 +288,24 @@ impl Renderer {
             let display = &self.targets.post_process.display().texture;
             self.ui_textures.set(SCENE_PICTURE, display);
         }
+        if self.passes.update(&self.gpu, manager.files().as_ref())? {
+            self.start_anew();
+        }
         let is_other_shot = |last: LastFrame| last.camera_cut_key != scene.camera_cut_key;
         if self.last_frame.is_some_and(is_other_shot) {
             self.forget_last_frame();
         }
         let gpu = &self.gpu;
+        let Some(world) = &mut self.passes.world else {
+            return self.draw_ui_alone(&scene.ui);
+        };
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.timer.start(&mut encoder);
         let to_sun = safe_normalize(scene.direction_to_sun, Vec3::UP);
-        self.sun_shadows
+        world
+            .sun_shadows
             .resize(gpu, scene.environment.shadow_map_resolution);
 
         let mut camera = scene.camera;
@@ -337,10 +332,10 @@ impl Renderer {
             shows_air: matches!(camera.projection, Projection::Perspective { .. })
                 && !scene.post_process.visualization_mode.shows_values(),
         };
-        let resolution = self.sun_shadows.resolution();
+        let resolution = world.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
         let traces_sun =
-            self.rays.is_some() && traces_shadows(scene) && scene.environment.sun_intensity > 0.0;
+            world.rays.is_some() && traces_shadows(scene) && scene.environment.sun_intensity > 0.0;
         let rays_hit_characters =
             traces_sun && scene.environment.sun_intensity_below_clouds() > 0.0;
         self.assets.begin_frame(&scene.material_overrides);
@@ -351,7 +346,7 @@ impl Renderer {
         };
         let lights = LocalLights::of_scene(scene, &camera, &mut slots);
         let decals = Decals::of_scene(scene, &camera, &mut slots);
-        self.local_shadows.resize(gpu, lights.atlas_resolution());
+        world.local_shadows.resize(gpu, lights.atlas_resolution());
         let source = InstanceSource {
             gpu,
             scene,
@@ -373,12 +368,16 @@ impl Renderer {
         let mut instances = Instances::new(&source, &mut self.assets);
         let moved_count = instances.deform.vertex_count;
         let geometry = &mut self.assets.geometry;
-        instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
-        self.deform
+        instances.place_deformed(world.deform.reserve(gpu, geometry, moved_count)?);
+        world
+            .deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
         let mode = scene.post_process.visualization_mode;
-        self.surfaces
-            .prepare(gpu, manager.files().as_ref(), &instances, mode)?;
+        let waits = scene.objects.iter().any(|object| object.wait_for_assets);
+        let files = manager.files().as_ref();
+        self.waits_for_surface_code = !world
+            .surfaces
+            .prepare(gpu, files, &instances, mode, waits)?;
         lights.order.apply_to(&mut instances.data);
         let emitters = transparent_items(&scene.particle_emitters, camera.world_origin);
         let runs = transparent_runs(instances.transparent().chain(emitters).collect());
@@ -388,7 +387,8 @@ impl Renderer {
             manager,
             runs: &runs,
         };
-        self.particles
+        world
+            .particles
             .prepare(gpu, &mut encoder, &source, &mut self.assets, &mut instances)?;
         let environment = &scene.environment;
         let mut sky_texture = |is_wanted: bool, path| {
@@ -405,11 +405,11 @@ impl Renderer {
             panorama: sky_texture(!has_air && !panorama.is_empty(), panorama),
         };
 
-        let layouts = self.surfaces.lit_pipeline();
+        let layouts = world.surfaces.lit_pipeline();
         let table = layouts.shared_group(0)?;
         let table = self.assets.textures.group(gpu, table)?;
         let first_frame = self.last_frame.is_none();
-        self.sky_light.record(
+        world.sky_light.record(
             gpu,
             &mut encoder,
             &table,
@@ -418,16 +418,16 @@ impl Renderer {
             sky_textures,
             first_frame,
         )?;
-        self.sky_cover.place(&scene.weather, camera.world_origin);
-        self.fog.prepare(gpu, scene, &view);
+        world.sky_cover.place(&scene.weather, camera.world_origin);
+        world.fog.prepare(gpu, scene, &view);
 
         let mut singles = instances.singles.iter();
         let looks_behind = singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some());
         let traces_sun = traces_sun && !instances.data.is_empty();
-        let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        let mut globals = scene_globals(scene, &view, &cascades, resolution, &world.sky_light);
         globals.has_sun_visibility = u32::from(traces_sun);
         let mut needed_light_frames = 0;
-        if let Some(rays) = self.rays.as_mut().filter(|_| ProbeGi::is_wanted(scene)) {
+        if let Some(rays) = world.rays.as_mut().filter(|_| ProbeGi::is_wanted(scene)) {
             globals.gi_volume_count = rays.probe_gi.place(gpu, &mut encoder, scene, &camera);
             needed_light_frames = rays.probe_gi.settle_frames(scene);
             let materials_revision = self.assets.materials.revision;
@@ -435,7 +435,7 @@ impl Renderer {
                 .check(scene, &instances, materials_revision);
         }
         let has_gi = globals.gi_volume_count > 0;
-        let (mut ray_scene, ray_passes) = self
+        let (mut ray_scene, ray_passes) = world
             .rays
             .as_mut()
             .filter(|_| traces_sun || has_gi)
@@ -461,25 +461,27 @@ impl Renderer {
         let toon = &scene.toon.shading;
         let toon_passes = ToonPasses::of_frame(toon, &instances);
         fill_toon_globals(&mut globals, toon, toon_passes, size.1);
-        self.toon_images.update(gpu, &scene.toon.ramp_rows);
+        world.toon_images.update(gpu, &scene.toon.ramp_rows);
         if glass_reflects {
             self.targets.surfaces.prepare_reflector_depth(gpu, size);
         }
         self.targets.toon.prepare(gpu, size, toon_passes);
         let has_toon = instances.toon_count > 0;
-        self.sun_shadows.set_marks_characters(gpu, has_toon);
-        self.local_shadows
+        world.sun_shadows.set_marks_characters(gpu, has_toon);
+        world
+            .local_shadows
             .set_marks_characters(gpu, has_toon && lights.has_shadowed_key_light());
-        let local_characters = self.local_shadows.characters();
+        let local_characters = world.local_shadows.characters();
         globals.has_cascade_caster_maps = u32::from(has_toon);
         globals.has_local_caster_maps = u32::from(local_characters.is_some());
         globals.has_scene_behind_color = u32::from(looks_behind);
-        self.sky_cover.fill(&mut globals);
-        globals.has_fog_params = u32::from(self.fog.is_in_frame());
+        world.sky_cover.fill(&mut globals);
+        globals.has_fog_params = u32::from(world.fog.is_in_frame());
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
         let instance_buffer = &self.buffers.instances.buffer;
-        self.particles
+        world
+            .particles
             .record_meshes(gpu, &mut encoder, instance_buffer)?;
 
         let mut of_scene = vec![
@@ -491,40 +493,40 @@ impl Renderer {
                 (&self.assets.geometry.extra_vertices.buffer).into(),
             ),
             ("MeshCopies", (&self.assets.copies.buffer).into()),
-            ("DeformedVertices", (&self.deform.moved.buffer).into()),
-            ("FogParams", self.fog.params().into()),
-            ("Exposure", self.post_process.exposure().into()),
+            ("DeformedVertices", (&world.deform.moved.buffer).into()),
+            ("FogParams", world.fog.params().into()),
+            ("Exposure", world.post_process.exposure().into()),
         ];
         of_scene.extend(self.light_buffers.bindings());
         of_scene.extend(probe_gi.map(ProbeGi::volumes));
         let scene_group = layouts.shared_group(1)?.bind(gpu, "scene", &of_scene)?;
-        let cubes = self.sky_light.cubes();
+        let cubes = world.sky_light.cubes();
         let depth = &self.targets.surfaces.depth.read_view;
         let mut lighting = vec![
-            ("ShadowArray", self.sun_shadows.maps().into()),
+            ("ShadowArray", world.sun_shadows.maps().into()),
             ("SkyCube", (&cubes.sky.view).into()),
             ("IrradianceCube", (&cubes.irradiance.view).into()),
             ("PrefilteredCube", (&cubes.prefiltered.view).into()),
-            ("BrdfLut", self.sky_light.brdf().into()),
-            ("SkyTable", self.sky_light.sky_table().into()),
-            ("AirTable", self.sky_light.air_table().into()),
-            ("CloudNoise", self.sky_light.cloud_noise().into()),
-            ("SkyCover", self.sky_cover.map().into()),
-            ("FogIntegrated", self.fog.in_front_of_cells()),
+            ("BrdfLut", world.sky_light.brdf().into()),
+            ("SkyTable", world.sky_light.sky_table().into()),
+            ("AirTable", world.sky_light.air_table().into()),
+            ("CloudNoise", world.sky_light.cloud_noise().into()),
+            ("SkyCover", world.sky_cover.map().into()),
+            ("FogIntegrated", world.fog.in_front_of_cells()),
             (
                 "AreaLightTable",
                 self.light_buffers.area_light_table().into(),
             ),
         ];
-        if let Some(maps) = self.sun_shadows.characters() {
+        if let Some(maps) = world.sun_shadows.characters() {
             lighting.push(("CascadeCasterMaps", maps.into()));
         }
-        if let Some(map) = self.local_shadows.characters() {
+        if let Some(map) = world.local_shadows.characters() {
             lighting.push(("LocalCasterMaps", map.into()));
         }
-        lighting.push(("ToonRampAtlas", self.toon_images.ramps().into()));
-        lighting.push(("ToonMatCap", self.toon_images.mat_cap().into()));
-        if let Some(atlas) = self.local_shadows.atlas() {
+        lighting.push(("ToonRampAtlas", world.toon_images.ramps().into()));
+        lighting.push(("ToonMatCap", world.toon_images.mat_cap().into()));
+        if let Some(atlas) = world.local_shadows.atlas() {
             lighting.push(("LocalShadowAtlas", atlas.into()));
         }
         lighting.extend(probe_gi.iter().flat_map(|gi| gi.light()));
@@ -538,6 +540,7 @@ impl Renderer {
         };
         let mut before_view = shared(&lighting)?;
         lighting.push(("PrepassDepth", depth.into()));
+        self.timer.lap(&mut encoder, "sky light");
         let post = &scene.post_process;
         let culls_hidden = post.gpu_culling_enabled
             && post.occlusion_culling_enabled
@@ -547,8 +550,8 @@ impl Renderer {
             views.extend(main_cull_views(&view, instances.has_kind));
         }
         views.extend(toon_cull_views(&view, toon_passes));
-        views.extend(self.sky_cover.cull_views());
-        self.culling.record(
+        views.extend(world.sky_cover.cull_views());
+        world.culling.record(
             gpu,
             &mut encoder,
             &before_view,
@@ -557,38 +560,39 @@ impl Renderer {
             scene.post_process.gpu_culling_enabled,
         )?;
         if culls_hidden {
-            self.occlusion_culling.record_early(
+            world.occlusion_culling.record_early(
                 gpu,
                 &mut encoder,
                 &before_view,
-                &self.culling,
+                &world.culling,
                 &view,
             )?;
         }
-        self.sun_shadows.record(
+        world.sun_shadows.record(
             &mut encoder,
             &before_view,
             &self.assets.geometry,
-            &self.culling,
+            &world.culling,
             &cascades,
         );
-        self.sky_cover.record(
+        world.sky_cover.record(
             &mut encoder,
             &before_view,
             &self.assets.geometry,
-            &self.culling,
-            self.sun_shadows.casters(),
+            &world.culling,
+            world.sun_shadows.casters(),
         );
-        self.local_shadows.record(
+        world.local_shadows.record(
             &mut encoder,
             &before_view,
             &self.assets.geometry,
-            &self.culling,
+            &world.culling,
             &lights.shadow_views,
         );
+        self.timer.lap(&mut encoder, "shadows");
         let draws = SurfaceDraws {
             geometry: &self.assets.geometry,
-            culling: &self.culling,
+            culling: &world.culling,
             instances: &instances,
             has_late: culls_hidden,
             mode,
@@ -613,29 +617,34 @@ impl Renderer {
                 probe_gi.record(gpu, &mut encoder, &before_view)?;
             }
         }
+        self.timer.lap(&mut encoder, "rays");
         if purpose == FramePurpose::Light {
+            self.timer.finish(gpu, &mut encoder);
             commands.push(encoder.finish());
             self.last_commands = self.gpu.queue.submit(commands);
+            self.timer.submitted();
             self.settled_light
                 .count_frame(scene, &instances, self.assets.materials.revision);
             return Ok(());
         }
-        self.surfaces
+        world
+            .surfaces
             .record_depth(&mut encoder, &before_view, &draws, targets, Moment::Early);
         if culls_hidden {
-            self.occlusion_culling.record_late(
+            world.occlusion_culling.record_late(
                 gpu,
                 &mut encoder,
                 &before_view,
-                &self.culling,
+                &world.culling,
                 depth,
                 size,
             )?;
-            self.surfaces
+            world
+                .surfaces
                 .record_depth(&mut encoder, &before_view, &draws, targets, Moment::Late);
         }
         let toon_depths = &self.targets.toon;
-        self.toon.record_depths(
+        world.toon.record_depths(
             &mut encoder,
             &before_view,
             &draws,
@@ -652,6 +661,7 @@ impl Renderer {
                 lighting.push((name, (&target.read_view).into()));
             }
         }
+        self.timer.lap(&mut encoder, "depth");
         if let Some((sun, _)) = ray_passes.filter(|_| traces_sun) {
             let own = &self.targets.sun_visibility;
             sun.record(gpu, &mut encoder, &before_view, &view, depth, own)?;
@@ -659,13 +669,15 @@ impl Renderer {
         }
         if has_occlusion {
             let own = &self.targets.occlusion;
-            self.occlusion
+            world
+                .occlusion
                 .record(gpu, &mut encoder, scene, &view, depth, own)?;
             lighting.push(("ScreenOcclusion", (&own.finished.read_view).into()));
         }
         let normal_roughness = &targets.normal_roughness.read_view;
         if reflected_picture.is_some() || looks_up_gi {
-            self.surfaces
+            world
+                .surfaces
                 .record_normal_roughness(&mut encoder, &before_view, &draws, targets);
         }
         if let Some(gi) = probe_gi.filter(|_| looks_up_gi) {
@@ -685,7 +697,7 @@ impl Renderer {
             let glass_depth = targets.reflector_depth.as_ref();
             let glass_depth = glass_depth.filter(|_| glass_reflects);
             if let Some(glass_depth) = glass_depth {
-                self.surfaces.record_glass_normal_roughness(
+                world.surfaces.record_glass_normal_roughness(
                     &mut encoder,
                     &before_view,
                     &draws,
@@ -700,7 +712,7 @@ impl Renderer {
                 normal_roughness,
                 last_picture,
             };
-            self.reflections.record(
+            world.reflections.record(
                 gpu,
                 &mut encoder,
                 &before_view,
@@ -713,13 +725,16 @@ impl Renderer {
         } else {
             self.targets.reflections.forget();
         }
+        self.timer.lap(&mut encoder, "screen lighting");
         let behind = &self.targets.surfaces.behind.view;
         lighting.push(("SceneBehindColor", behind.into()));
         let of_view = shared(&lighting)?;
-        self.surfaces
+        world
+            .surfaces
             .record_lit(&mut encoder, &of_view, &draws, targets);
         if toon_passes.outline {
-            self.toon
+            world
+                .toon
                 .record_outline(&mut encoder, &before_view, &draws, targets);
         }
         let drops = if view.shows_air {
@@ -737,17 +752,22 @@ impl Renderer {
                 &of_view,
                 &draws,
                 targets,
-                self.surfaces.through_hair(mode),
+                world.surfaces.through_hair(mode),
             );
         }
+        self.timer.lap(&mut encoder, "surfaces");
         let has_air = globals.has_air_table != 0;
-        self.fog.record_cells(gpu, &mut encoder, &before_view)?;
-        if self.fog.is_in_frame() || has_air {
+        world.fog.record_cells(gpu, &mut encoder, &before_view)?;
+        if world.fog.is_in_frame() || has_air {
             let color = &targets.color.view;
-            self.fog.record(gpu, &mut encoder, &of_view, depth, color)?;
+            world
+                .fog
+                .record(gpu, &mut encoder, &of_view, depth, color)?;
         }
-        self.particles
+        world
+            .particles
             .record_sprites(gpu, &mut encoder, &of_view, depth)?;
+        self.timer.lap(&mut encoder, "fog");
         if looks_behind {
             targets.copy_behind(&mut encoder);
         }
@@ -763,12 +783,17 @@ impl Renderer {
                         .iter()
                         .map(|&place| &instances.singles[place])
                         .collect();
-                    self.surfaces
-                        .record_transparent(&mut encoder, &of_view, &draws, targets, &run);
+                    world.surfaces.record_transparent(
+                        &mut encoder,
+                        &of_view,
+                        &draws,
+                        targets,
+                        &run,
+                    );
                 }
                 TransparentRun::Emitters(_) => {
                     if let Some(run) = particle_runs.next() {
-                        self.particles.record_run(
+                        world.particles.record_run(
                             &mut encoder,
                             &of_view,
                             run,
@@ -781,12 +806,13 @@ impl Renderer {
         }
         let bends_view = |emitter: &ParticleEmitter| emitter.refraction_strength > 0.0;
         let color = if scene.particle_emitters.iter().any(bends_view) {
-            self.particle_refraction
+            world
+                .particle_refraction
                 .record(gpu, &mut encoder, &targets.color, &shift.read_view)?
         } else {
             &targets.color
         };
-        self.precipitation.record(
+        world.precipitation.record(
             gpu,
             &mut encoder,
             &of_view,
@@ -795,6 +821,7 @@ impl Renderer {
             &color.view,
             &targets.reactive.view,
         )?;
+        self.timer.lap(&mut encoder, "transparent surfaces");
         let inputs = PictureInputs {
             view: &view,
             delta_sec: scene.delta_sec,
@@ -802,7 +829,7 @@ impl Renderer {
             velocity: &targets.velocity.read_view,
             reactive: lets_through.then_some(&targets.reactive.view),
         };
-        self.post_process.record(
+        world.post_process.record(
             &self.gpu,
             &mut encoder,
             &scene.post_process,
@@ -810,8 +837,9 @@ impl Renderer {
             &color.read_view,
             &mut self.targets.post_process,
         )?;
+        self.timer.lap(&mut encoder, "post processing");
         let display = self.targets.post_process.display();
-        self.selection_outline.record(
+        world.selection_outline.record(
             gpu,
             &mut encoder,
             &before_view,
@@ -820,7 +848,7 @@ impl Renderer {
             &view,
             display,
         )?;
-        self.debug_lines.record(
+        world.debug_lines.record(
             gpu,
             &mut encoder,
             &scene.debug_lines,
@@ -828,7 +856,7 @@ impl Renderer {
             &targets.depth,
             display,
         );
-        self.ui_overlay.record(
+        self.passes.screen.ui_overlay.record(
             gpu,
             &mut encoder,
             &scene.ui,
@@ -836,8 +864,11 @@ impl Renderer {
             display,
             None,
         )?;
+        self.timer.lap(&mut encoder, "overlays");
+        self.timer.finish(gpu, &mut encoder);
         commands.push(encoder.finish());
         self.last_commands = self.gpu.queue.submit(commands);
+        self.timer.submitted();
         self.shows_tools = false;
         if purpose == FramePurpose::Settling && has_gi {
             self.settled_light
@@ -851,9 +882,29 @@ impl Renderer {
         Ok(())
     }
 
+    /// While there is nothing yet to draw the world with.
+    fn draw_ui_alone(&mut self, ui: &UiDrawList) -> Result<()> {
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.passes.screen.ui_overlay.record(
+            &self.gpu,
+            &mut encoder,
+            ui,
+            &mut self.ui_textures,
+            self.targets.post_process.display(),
+            Some(wgpu::Color::BLACK),
+        )?;
+        self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+        self.shows_tools = false;
+        Ok(())
+    }
+
     /// The last frame left something out that is still loading, or that has to wait for a later frame.
     pub fn has_assets_left(&self) -> bool {
-        self.assets.has_assets_left()
+        let is_ready = self.passes.world.is_some() && !self.waits_for_surface_code;
+        !is_ready || self.assets.has_assets_left()
     }
 
     /// `free_unused_assets` frees what no frame draws from here on.
@@ -884,7 +935,7 @@ impl Renderer {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.ui_overlay.record(
+        self.passes.screen.ui_overlay.record(
             &self.gpu,
             &mut encoder,
             tools,
@@ -926,7 +977,7 @@ impl Renderer {
                 .gpu
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            self.present.record(
+            self.passes.screen.present.record(
                 &self.gpu,
                 &mut encoder,
                 &shown.read_view,
@@ -940,8 +991,8 @@ impl Renderer {
     }
 
     /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.
-    pub fn live_particle_counts(&self) -> &HashMap<u64, u32> {
-        self.particles.live_counts()
+    pub fn live_particle_counts(&self) -> Option<&HashMap<u64, u32>> {
+        Some(self.passes.world.as_ref()?.particles.live_counts())
     }
 
     /// Waits for the last frame.
@@ -959,7 +1010,10 @@ impl Renderer {
 
     /// How much occlusion culling left out. Waits for the last frame.
     pub fn read_occlusion_counts(&self) -> Result<OcclusionCounts> {
-        self.occlusion_culling.read_counts(&self.gpu)
+        match &self.passes.world {
+            Some(world) => world.occlusion_culling.read_counts(&self.gpu),
+            None => Ok(OcclusionCounts::default()),
+        }
     }
 
     fn read(&self, TargetTexture { texture, .. }: &TargetTexture) -> Result<Picture> {

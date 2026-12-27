@@ -3,15 +3,18 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use plana_core::asset_path::MeshPath;
 use plana_core::error::{Error, ErrorCode};
 use plana_core::math::{Vec4, WorldPosition};
+use plana_platform::file_system::FileSystem;
 use plana_platform::platform::PlatformMode;
 use plana_render::Picture;
 use plana_rhi::find_shader_compiler;
-use plana_runtime::config::{GraphicsMode, HeadlessClock};
+use plana_runtime::config::{GraphicsMode, HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::{FrameRecording, Runtime};
+use plana_runtime::shader_cooking::cook_shaders;
 use plana_world::components::{Camera, MaterialOverride, Mesh, Transform};
 
 use crate::arena::{ArenaGame, Disk, Play};
@@ -20,6 +23,13 @@ const SIZE: (u32, u32) = (320, 180);
 
 /// `None` on a machine that cannot draw.
 fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
+    open_with(disk, mode, |_| {})
+}
+fn open_with(
+    disk: Disk,
+    mode: PlatformMode,
+    change: impl FnOnce(&mut RuntimeConfig),
+) -> Option<Play> {
     if find_shader_compiler().is_none() {
         println!("SKIP: the Slang compiler is not here");
         return None;
@@ -30,11 +40,15 @@ fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
     config.platform.mode = mode;
     config.platform.window.width = SIZE.0;
     config.platform.window.height = SIZE.1;
-    config.graphics.mode = GraphicsMode::Required;
+    config.graphics.mode = match mode {
+        PlatformMode::Headless => GraphicsMode::Required,
+        PlatformMode::Window => GraphicsMode::InWindow,
+    };
     config.graphics.validation = true;
     config.graphics.cache_folder =
         Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join("graphics_cache"));
     config.headless_clock = HeadlessClock::FrameSec(1.0 / 60.0);
+    change(&mut config);
     let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()?;
@@ -54,7 +68,7 @@ fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
         ..MaterialOverride::default()
     };
     play.world.insert(ball, red);
-    Some(play)
+    Some(play).filter(|play| play.has_graphics())
 }
 
 fn at(x: f64, y: f64, z: f64) -> Transform {
@@ -177,11 +191,83 @@ fn the_screens_of_the_game_lie_over_the_picture_of_its_camera_alone() {
 }
 
 #[test]
+fn a_changed_shader_draws_from_the_next_frame_on_and_a_mistake_in_it_is_told() {
+    let disk = Disk::new();
+    let engine = disk.folder.path().join("bin");
+    let shaders = engine.join("shaders");
+    std::fs::create_dir_all(&shaders).unwrap();
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../render/shaders");
+    for file in std::fs::read_dir(sources).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), shaders.join(file.file_name())).unwrap();
+    }
+    let play = open_with(disk, PlatformMode::Headless, |config| {
+        config.files.executable_folder = engine;
+        config.hot_reload = true;
+    });
+    let Some(mut play) = play else {
+        return;
+    };
+    play.frames(1);
+    assert!(play.is_picture_ready());
+    assert!(is_red(color(&play.draw_picture(true).unwrap(), 0.5, 0.5)));
+
+    let file = shaders.join("ToneMap.slang");
+    let original = std::fs::read_to_string(&file).unwrap();
+    let result = "return float4(Srgb, 1.0);";
+    assert!(original.contains(result));
+    std::fs::write(
+        &file,
+        original.replace(result, "return float4(0.0, 1.0, 0.0, 1.0);"),
+    )
+    .unwrap();
+    play.frames(1);
+    let green = play.draw_picture(true).unwrap();
+    assert_eq!(color(&green, 0.5, 0.5), [0, 255, 0]);
+    assert!(play.file_problems().is_empty());
+
+    std::fs::write(&file, original + "this is no Slang;").unwrap();
+    play.frames(1);
+    assert_eq!(play.file_problems().len(), 1);
+    let after = play.draw_picture(true).unwrap();
+    assert_eq!(color(&after, 0.5, 0.5), [0, 255, 0]);
+}
+
+#[test]
+fn an_engine_with_cooked_shaders_alone_draws() {
+    if find_shader_compiler().is_none() {
+        println!("SKIP: the Slang compiler is not here");
+        return;
+    }
+    let disk = Disk::new();
+    let mut config = disk.config();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    config.files.executable_folder = repository.join("target/debug");
+    let engine = disk.folder.path().join("bin");
+    cook_shaders(
+        &FileSystem::open(&config.files),
+        &engine.join("shaders/cooked"),
+    )
+    .unwrap();
+    let play = open_with(disk, PlatformMode::Headless, |config| {
+        config.files.executable_folder = engine;
+    });
+    if let Some(mut play) = play {
+        assert!(is_red(color(&play.draw_picture(true).unwrap(), 0.5, 0.5)));
+    }
+}
+
+#[test]
 fn a_window_shows_the_game() {
     let Some(mut play) = open(Disk::new(), PlatformMode::Window) else {
         return;
     };
-    play.frames(5);
+    // Until the renderer is ready the window shows the UI alone.
+    let started = Instant::now();
+    while !play.is_picture_ready() {
+        assert!(started.elapsed() < Duration::from_secs(100));
+        play.frames(1);
+    }
     let ball = play.world.spawn("Second ball");
     play.world.insert(ball, at(1.0, 1.0, 0.0));
     play.frames(5);

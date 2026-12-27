@@ -16,6 +16,7 @@ plana_rhi.workspace = true
 [dev-dependencies]
 plana_cooker = { path = "../../tools/cooker" }
 png = "0.18"
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -2,9 +2,11 @@
 
 mod arena;
 mod assets;
+mod background;
 pub mod camera;
 mod clouds;
 mod color_luts;
+mod cooking;
 pub mod decals;
 mod deform_jobs;
 mod draw_lists;
@@ -22,6 +24,7 @@ mod materials;
 mod meshes;
 mod particle_emitters;
 mod particle_slots;
+mod pass_set;
 mod passes;
 mod post_process;
 mod renderer;
@@ -37,6 +40,7 @@ mod transparent_order;
 mod ui_textures;
 mod uploads;
 
+pub use cooking::cook_shaders;
 pub use passes::occlusion_culling::OcclusionCounts;
 pub use renderer::{Picture, Renderer};
 pub use ui_textures::SCENE_PICTURE;

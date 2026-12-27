@@ -21,6 +21,6 @@ pub use rays::{
     MeshBuffers, RayInstance, RayMesh, RayMeshBuild, RayMeshMotion, RayScene, RayTriangles,
 };
 pub use readback::Readback;
-pub use shaders::{ShaderCompiler, ShaderName, find_shader_compiler};
+pub use shaders::{ReadShaderFile, ShaderCompiler, ShaderName, ShaderSource, find_shader_compiler};
 pub use surface::{VSync, Window, WindowPicture, WindowSurface};
 pub use wgpu;
