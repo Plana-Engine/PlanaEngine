@@ -98,6 +98,10 @@ impl<T: LoadedAsset> FollowedAsset<T> {
         lease.get()
     }
 
+    pub fn loaded(&self) -> Option<&Arc<T>> {
+        self.lease.as_ref()?.get()
+    }
+
     pub fn has_failed(&self) -> bool {
         self.lease
             .as_ref()

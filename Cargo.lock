@@ -614,6 +614,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "horror_sample"
+version = "0.1.0"
+dependencies = [
+ "plana_ai",
+ "plana_core",
+ "plana_gameplay",
+ "plana_navigation",
+ "plana_physics",
+ "plana_platform",
+ "plana_playtest",
+ "plana_runtime",
+ "plana_world",
+]
+
+[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
