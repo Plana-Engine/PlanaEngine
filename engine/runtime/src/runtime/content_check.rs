@@ -106,8 +106,7 @@ fn check_scene(game: &World, root: &Json) -> Result<()> {
 fn check_input_prompts(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {
     for entity in screen.get("Entities").elements() {
         let prompt = entity.get("Components").get(InputPrompt::NAME);
-        let action = StringId::new(prompt.str_or("Action", ""));
-        if !action.is_empty() {
+        if let Some(action) = StringId::named(prompt.str_or("Action", "")) {
             bindings
                 .check_action_name(action)
                 .context("'InputPrompt'")?;

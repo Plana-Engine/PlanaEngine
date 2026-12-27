@@ -4,8 +4,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::body_shapes::{BodyPoint, measure_body_shapes};
-use crate::cloth::cook_cloth;
-use crate::cloth_split::split_along_cloth;
 use crate::files::{
     self, cooked_file_name, manifest_asset_entry, manifest_path_in, update_manifest,
     write_cooked_file,
@@ -14,7 +12,6 @@ use crate::format::{AssetKind, Cooked};
 use crate::gltf::{Gltf, Node, uri_file};
 use crate::gltf_materials::{CookedGltfMaterial, TextureRequests};
 use crate::humanoid::Avatar;
-use crate::mesh::RawMesh;
 use crate::mmd_rig::build_mmd_rig;
 use crate::sidecar::{CookSidecar, parse_cook_sidecar};
 use crate::skeleton::{NodeTree, build_joint_order, build_node_tree, cook_skeleton_data};
@@ -131,7 +128,6 @@ pub struct GltfCookJob<'a> {
     pub materials: Vec<CookedGltfMaterial>,
     pub default_material: String,
     pub meshes: Vec<CookedGltfMesh>,
-    pub raw_meshes: Vec<RawMesh>,
     pub body_points: Vec<BodyPoint>,
     /// For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     pub root_ancestors: BTreeMap<usize, Mat4>,
@@ -260,9 +256,8 @@ impl GltfCookJob<'_> {
         self.merge_skins()?;
         self.summary.manifest_path = path_text(&manifest_path_in(self.output));
         self.cook_materials()?;
-        self.read_meshes()?;
+        self.cook_meshes()?;
         self.cook_skeleton_and_avatar()?;
-        self.save_meshes()?;
         self.cook_animations()?;
         self.build_model();
         self.write_manifest()
@@ -447,18 +442,6 @@ impl GltfCookJob<'_> {
         })
     }
 
-    fn make_cloth(&mut self, skeleton: &mut Skeleton, avatar: &Avatar) {
-        let mut skinned: Vec<&mut RawMesh> = self
-            .raw_meshes
-            .iter_mut()
-            .filter(|mesh| !mesh.skin_vertices.is_empty())
-            .collect();
-        skeleton.cloth = cook_cloth(skeleton, avatar, &mut skinned);
-        for mesh in skinned {
-            split_along_cloth(&skeleton.cloth, skeleton.joints.len() as u32, mesh);
-        }
-    }
-
     fn save_skeleton(&mut self, skeleton: &Skeleton) -> Result<()> {
         let key = &skeleton.logical_path;
         let saved_key = format!("{key}_0");
@@ -531,9 +514,8 @@ impl GltfCookJob<'_> {
             }
             return Ok(());
         }
-        let mut skeleton = self.build_skeleton()?;
-        let avatar = self.cook_avatar(&skeleton)?;
-        self.make_cloth(&mut skeleton, &avatar);
+        let skeleton = self.build_skeleton()?;
+        self.cook_avatar(&skeleton)?;
         self.save_skeleton(&skeleton)
     }
 
@@ -728,7 +710,6 @@ pub fn cook_gltf_file(
         materials: Vec::new(),
         default_material: String::new(),
         meshes: Vec::new(),
-        raw_meshes: Vec::new(),
         body_points: Vec::new(),
         root_ancestors: BTreeMap::new(),
         avatar: None,

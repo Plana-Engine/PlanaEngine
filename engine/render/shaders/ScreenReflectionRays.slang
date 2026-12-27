@@ -25,7 +25,7 @@ static const float VisibleHitDepthShare = 0.02;
 // Nor does it see a hit behind glass: that pixel shows the glass, which may be the bright pane of a lamp.
 float4 SampleVisibleHit(GpuSceneGlobals Globals, float3 HitView, float3 RayDirection) {
     const float2 Uv = UvFromScreenView(HitView);
-    if (HitView.z <= Push.NearPlane || any(Uv <= float2(0.0, 0.0)) || any(Uv >= float2(1.0, 1.0)) ||
+    if (HitView.z <= Push.Screen.NearPlane || any(Uv <= float2(0.0, 0.0)) || any(Uv >= float2(1.0, 1.0)) ||
         abs(DepthBehindScene(Uv, HitView.z)) > HitView.z * VisibleHitDepthShare || IsGlassAt(Uv)) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }

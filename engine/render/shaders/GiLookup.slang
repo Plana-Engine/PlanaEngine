@@ -19,7 +19,7 @@ struct GiLookupBindings {
 [shader("fragment")]
 float4 LookupMain(FullscreenOutput Input) : SV_Target0 {
     const uint2 Pixel = uint2(Input.Position.xy);
-    const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
         return float4(0.0, 0.0, 0.0, 0.0);
