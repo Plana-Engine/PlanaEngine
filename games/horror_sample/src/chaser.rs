@@ -11,6 +11,9 @@
 //! It never runs, opens the unlocked doors in its way and catches a player it sees within `catch_distance_m`.
 
 use plana_ai::behavior::{AiController, BehaviorRuntime};
+use plana_ai::navigation::components::{
+    NavigationAgentRuntime, NavigationAgentStatus, NavigationMoveRequest,
+};
 use plana_ai::perception::PerceptionRuntime;
 use plana_core::asset_path::PrefabPath;
 use plana_core::game_timer::GameTimer;
@@ -22,9 +25,6 @@ use plana_gameplay::interaction::InteractRequest;
 use plana_gameplay::player::Players;
 use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_gameplay::save_game::{LoadGameRequest, SaveSlotOperation, SaveSlotResultMessage};
-use plana_navigation::components::{
-    NavigationAgentRuntime, NavigationAgentStatus, NavigationMoveRequest,
-};
 use plana_physics::character::CharacterMoveInput;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
 use plana_world::components::{

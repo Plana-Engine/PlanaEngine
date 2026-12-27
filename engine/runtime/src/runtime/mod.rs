@@ -34,6 +34,7 @@ use std::time::Instant;
 
 use log::{error, info, warn};
 use plana_ai::add_ai;
+use plana_ai::navigation::add_navigation;
 use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
@@ -46,8 +47,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::multiplayer::Multiplayer;
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::SaveSlots;
-use plana_landscape::register_landscape;
-use plana_navigation::add_navigation;
+use plana_physics::landscape::register_landscape;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::crash::set_crash_report_note;
 use plana_platform::file_system::FileSystem;
@@ -451,8 +451,8 @@ pub fn make_world(
     plana_anim::register_types(&mut world);
     world.set_service(AnimationEngine::new(assets.clone(), shared_files.clone()));
     plana_anim::add_systems(&mut systems);
-    plana_weather::register_types(&mut world);
-    plana_weather::add_systems(&mut systems);
+    plana_world::weather::register_types(&mut world);
+    plana_world::weather::add_systems(&mut systems);
     plana_render_extract::register_types(&mut world);
     plana_render_extract::add_systems(&mut systems);
     world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));

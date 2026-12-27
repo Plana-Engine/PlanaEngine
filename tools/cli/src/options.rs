@@ -11,7 +11,9 @@ use plana_launch::options::{CONTENT, FRAMES, MULTIPLAYER, PlayOptions, WINDOW};
 use plana_launch::project::GameProject;
 use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::PlatformMode;
-use plana_runtime::config::{GraphicsConfig, GraphicsMode, HeadlessClock, RuntimeConfig, UiConfig};
+use plana_runtime::config::{
+    GameQuit, GraphicsConfig, GraphicsMode, HeadlessClock, RuntimeConfig, UiConfig,
+};
 
 use crate::editing::EditOptions;
 
@@ -150,6 +152,11 @@ impl DevelopmentOptions {
                 },
                 validation: cfg!(debug_assertions),
                 ..config.graphics
+            },
+            game_quit: if self.edit.editor {
+                GameQuit::Play
+            } else {
+                GameQuit::Program
             },
             hot_reload: !self.no_hot_reload,
             random_seed: config.random_seed.or(repeated_seed),

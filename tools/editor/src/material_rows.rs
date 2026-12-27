@@ -1,7 +1,7 @@
 //! The Materials section of Details: the look of each material that the selected entity is drawn with.
 
 use plana_agent::material_files::check_material_can_be_saved;
-use plana_asset::builtin_primitives::{GRID_MATERIAL_PATH, is_builtin_mesh_path};
+use plana_asset::builtin_primitives::{BUILTIN_MATERIAL_PATHS, is_builtin_mesh_path};
 use plana_asset::material::Material;
 use plana_asset::material_rule::MaterialLook;
 use plana_asset::mesh::Mesh as MeshAsset;
@@ -54,7 +54,7 @@ fn list_entity_materials(cx: &EditorContext, selected: EntityId) -> Vec<String> 
         }
         let replaced = replaced.map(|replaced| replaced.material_asset_path.as_str());
         let materials = match replaced.filter(|path| !path.is_empty()) {
-            Some(GRID_MATERIAL_PATH) => Vec::new(),
+            Some(path) if BUILTIN_MATERIAL_PATHS.contains(&path) => Vec::new(),
             Some(path) => vec![path.to_owned()],
             None => list_mesh_materials(cx.runtime(), mesh.mesh_asset_path.as_str()),
         };
