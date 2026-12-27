@@ -108,6 +108,13 @@ impl<'w> Players<'w> {
         self.iter()
             .find(|(_, player)| self.controlled_by(player) == Some(entity))
     }
+    /// The target, or the character of the player in the slot while no target is set.
+    pub fn followed(&self, target: &EntityRef, slot: u32) -> Option<EntityId> {
+        if target.is_set() {
+            return self.entities.resolve(target);
+        }
+        self.controlled_by(self.in_slot(slot)?)
+    }
     pub fn input_context_of(&self, slot: u32) -> StringId {
         self.in_slot(slot).map_or_else(
             || Player::default().input_context,
