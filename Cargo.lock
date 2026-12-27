@@ -2113,6 +2113,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_repository"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_ui",
+]
+
+[[package]]
 name = "plana_rhi"
 version = "0.1.0"
 dependencies = [

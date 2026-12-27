@@ -58,7 +58,13 @@ def main() -> None:
                 if subprocess.run(play, cwd=cpp, stdout=log, stderr=log).returncode != 0:
                     sys.exit(f"{name} did not play to its end: {log.name}")
         print(f"== {name}", flush=True)
-        ticks = [str(ROOT / "target/release/examples/ticks"), name, str(cpp / "content"), plan["GameContent"], str(recording)]
+        ticks = [
+            str(ROOT / "target/release/examples/ticks"),
+            name,
+            str(cpp / "content"),
+            plan["GameContent"],
+            str(recording),
+        ]
         if subprocess.run(ticks).returncode != 0:
             differing.append(name)
     if differing:

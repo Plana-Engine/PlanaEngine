@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/clean_build.py (CTest `plana_clean_build_test`): in a throwaway git repository, finished
-worktrees (next to the repository, or in build/ for older ones), idle build folders and old scratch/ outputs are
-listed as leftovers; worktrees in use or with uncommitted changes, recent outputs, check_tools and unknown files
-are kept. Listing never deletes anything.
+"""Test for scripts/dev/clean_build.py: in a throwaway git repository, finished
+worktrees and old scratch/ outputs are listed as leftovers; worktrees in use or with uncommitted changes and recent
+outputs are kept. Listing never deletes anything.
 --remove-finished-worktrees removes only clean, fully pushed worktrees whose branch is merged or whose upstream is
 gone, with their branches, and unlinks links inside without touching their targets; local-only, fresh, dirty and
-detached worktrees, worktrees with commits made after the last push, build/ and scratch/ stay.
+detached worktrees, worktrees with commits made after the last push, target/ and scratch/ stay.
 --remove-empty-dirs removes nested empty folders but never enters .git, git-ignored folders or nested repositories.
 Standard library and git only."""
 
@@ -50,10 +49,9 @@ class CleanBuildTest(unittest.TestCase):
             repo = os.path.join(os.path.realpath(temporary), "repo")
             os.makedirs(repo)
             git(repo, "init", "-q", "-b", "main")
-            write(os.path.join(repo, ".gitignore"), "build/\n")
+            write(os.path.join(repo, ".gitignore"), "target/\n")
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
-            build = os.path.join(repo, "build")
             scratch = os.path.join(repo, "scratch")
             trees = os.path.join(os.path.realpath(temporary), "repo.worktrees")
             git(repo, "branch", "merged-work")
@@ -63,25 +61,20 @@ class CleanBuildTest(unittest.TestCase):
             git(os.path.join(trees, "active"), "add", ".")
             git(os.path.join(trees, "active"), "commit", "-q", "-m", "work")
             git(repo, "branch", "dirty-work")
-            git(repo, "worktree", "add", "-q", os.path.join(build, "wt_dirty"), "dirty-work")
-            write(os.path.join(build, "wt_dirty", "unsaved.txt"))
+            git(repo, "worktree", "add", "-q", os.path.join(trees, "dirty"), "dirty-work")
+            write(os.path.join(trees, "dirty", "unsaved.txt"))
 
-            write(os.path.join(build, "old-preset", "CMakeCache.txt"), age_sec=OLD_SEC)
-            write(os.path.join(build, "windows-debug", "CMakeCache.txt"))
             write(os.path.join(scratch, "captures", "old.png"), age_sec=OLD_SEC)
             write(os.path.join(scratch, "captures", "new.png"))
             write(os.path.join(scratch, "old_note.txt"), age_sec=OLD_SEC)
-            write(os.path.join(build, "check_tools", "tool.txt"), age_sec=OLD_SEC)
-            write(os.path.join(build, "notes.txt"), age_sec=OLD_SEC)
 
             original_root = clean_build.REPO_ROOT
             clean_build.REPO_ROOT = repo
             try:
-                leftovers, kept = clean_build.collect(build, scratch, 14.0, 7.0, time.time())
+                leftovers, kept = clean_build.collect(scratch, 7.0, time.time())
                 names = sorted(os.path.relpath(item["path"], repo) for item in leftovers)
                 expected = [
                     os.path.join("..", "repo.worktrees", "merged"),
-                    os.path.join("build", "old-preset"),
                     os.path.join("scratch", "captures", "old.png"),
                     os.path.join("scratch", "old_note.txt"),
                 ]
@@ -89,28 +82,23 @@ class CleanBuildTest(unittest.TestCase):
                 kept_names = {os.path.relpath(item["path"], repo) for item in kept}
                 for name in (
                     os.path.join("..", "repo.worktrees", "active"),
-                    os.path.join("build", "wt_dirty"),
-                    os.path.join("build", "windows-debug"),
-                    os.path.join("build", "check_tools"),
-                    os.path.join("build", "notes.txt"),
+                    os.path.join("..", "repo.worktrees", "dirty"),
                 ):
                     self.assertIn(name, kept_names)
 
                 with contextlib.redirect_stdout(io.StringIO()) as warning:
-                    clean_build.main(["--warn", "--build-dir", build, "--scratch-dir", scratch])
+                    clean_build.main(["--warn", "--scratch-dir", scratch])
                 self.assertIn("1 finished worktrees", warning.getvalue())
 
                 with contextlib.redirect_stdout(io.StringIO()) as listing:
-                    clean_build.main(["--build-dir", build, "--scratch-dir", scratch])
-                self.assertIn("old-preset", listing.getvalue())
+                    clean_build.main(["--scratch-dir", scratch])
+                self.assertIn("old_note.txt", listing.getvalue())
             finally:
                 clean_build.REPO_ROOT = original_root
 
             for path in (
                 os.path.join(trees, "merged"),
                 os.path.join(trees, "active"),
-                os.path.join(build, "old-preset"),
-                os.path.join(build, "notes.txt"),
             ):
                 self.assertTrue(os.path.exists(path), path)
             self.assertTrue(os.path.exists(os.path.join(scratch, "captures", "old.png")))
@@ -126,7 +114,8 @@ class CleanBuildTest(unittest.TestCase):
             git(base, "init", "-q", "--bare", "-b", "main", origin)
             git(base, "clone", "-q", origin, repo)
             write(
-                os.path.join(repo, ".gitignore"), "build/\nscratch/\ndownloads/\ncontent/local\ngames/*/content/local\n"
+                os.path.join(repo, ".gitignore"),
+                "target/\nscratch/\ndownloads/\ncontent/local\ngames/*/content/local\n",
             )
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
@@ -175,7 +164,7 @@ class CleanBuildTest(unittest.TestCase):
             write(os.path.join(merged, "scratch", "capture.png"))
             detached = add_tree("detached", "--detach")
             write(os.path.join(repo, "scratch", "measure.py"), age_sec=OLD_SEC)
-            write(os.path.join(repo, "build", "old-preset", "CMakeCache.txt"), age_sec=OLD_SEC)
+            write(os.path.join(repo, "target", "debug", "plana"), age_sec=OLD_SEC)
 
             shared = os.path.join(base, "shared_models")
             write(os.path.join(shared, "model.bin"))
@@ -219,7 +208,7 @@ class CleanBuildTest(unittest.TestCase):
             self.assertIn("dirty-work", branches)
             self.assertIn("fresh-work", branches)
             self.assertTrue(os.path.isfile(os.path.join(repo, "scratch", "measure.py")))
-            self.assertTrue(os.path.isfile(os.path.join(repo, "build", "old-preset", "CMakeCache.txt")))
+            self.assertTrue(os.path.isfile(os.path.join(repo, "target", "debug", "plana")))
             if linked:
                 self.assertTrue(os.path.isfile(os.path.join(shared, "model.bin")))
 
@@ -227,7 +216,7 @@ class CleanBuildTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             repo = os.path.realpath(temporary)
             git(repo, "init", "-q", "-b", "main")
-            write(os.path.join(repo, ".gitignore"), "build/\n/content/local/\n")
+            write(os.path.join(repo, ".gitignore"), "target/\n/content/local/\n")
             write(os.path.join(repo, "docs", "keep.md"))
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
@@ -236,7 +225,7 @@ class CleanBuildTest(unittest.TestCase):
                 os.path.join("scripts", "moved"),
             ]
             kept_folders = [
-                os.path.join("build", "windows-debug", "empty"),
+                os.path.join("target", "debug", "empty"),
                 os.path.join("content", "local", "models", "empty"),
                 os.path.join("vendor", "library", "empty"),
                 os.path.join("content", "with_file"),

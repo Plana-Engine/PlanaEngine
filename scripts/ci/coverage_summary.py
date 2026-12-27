@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Whole-engine line coverage from a gcovr JSON summary, in total and per module. Report only: always exits 0.
+"""Whole-engine line coverage from the JSON summary of cargo-llvm-cov, in total and per module. It always exits 0.
 
-    python3 scripts/ci/coverage_summary.py GCOVR_SUMMARY_JSON [--summary FILE] [--json FILE]
+    python3 scripts/ci/coverage_summary.py SUMMARY_JSON [--summary FILE] [--json FILE]
 
-scripts/ci/coverage.sh calls it after gcovr. A module is the first two parts of a file's path: engine/world,
+scripts/ci/coverage.sh calls it. A module is the first two parts of a file's path: engine/world,
 tools/editor, games/third_person_sample. Prints one line with the total; --summary appends that line and the
 per-module table as Markdown (CI: $GITHUB_STEP_SUMMARY); --json writes the numbers for other tools (the daily quality
 report reads the `engine-coverage` artifact of the nightly run). No threshold: these are numbers to watch, the
@@ -15,6 +15,8 @@ import json
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def module_of(file_name: str) -> str:
     parts = Path(file_name).as_posix().split("/")
@@ -25,12 +27,12 @@ def percent(covered: int, total: int) -> float:
     return round(100.0 * covered / total, 1) if total else 0.0
 
 
-def summarize(gcovr_summary: dict) -> dict:
+def summarize(llvm_summary: dict, root: Path = ROOT) -> dict:
     modules: dict[str, list[int]] = {}
-    for entry in gcovr_summary.get("files", []):
-        counts = modules.setdefault(module_of(entry["filename"]), [0, 0])
-        counts[0] += int(entry.get("line_covered", 0))
-        counts[1] += int(entry.get("line_total", 0))
+    for entry in llvm_summary["data"][0]["files"]:
+        counts = modules.setdefault(module_of(str(Path(entry["filename"]).relative_to(root))), [0, 0])
+        counts[0] += entry["summary"]["lines"]["covered"]
+        counts[1] += entry["summary"]["lines"]["count"]
     covered = sum(counts[0] for counts in modules.values())
     total = sum(counts[1] for counts in modules.values())
     return {
@@ -68,12 +70,12 @@ def markdown(result: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("gcovr_summary", type=Path)
+    parser.add_argument("llvm_summary", type=Path)
     parser.add_argument("--summary", type=Path, help="append the Markdown report here")
     parser.add_argument("--json", type=Path, help="write the numbers here")
     args = parser.parse_args()
 
-    result = summarize(json.loads(args.gcovr_summary.read_text(encoding="utf-8")))
+    result = summarize(json.loads(args.llvm_summary.read_text(encoding="utf-8")))
     print(total_line(result))
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as summary:

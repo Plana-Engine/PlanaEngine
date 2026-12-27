@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/content/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once,
+"""Test for scripts/content/migrate_scenes.py: old keys are renamed or removed once,
 with a backup, current scenes stay untouched, and a scene on an older SchemaVersion is refused."""
 
 import json

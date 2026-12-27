@@ -12,7 +12,19 @@ from typing import Any
 from compare_pictures import compare
 from engines import ROOT
 
-SHOWCASE = ("campfire", "explosion", "explosion/night", "magic", "material", "smoke", "smoke/night", "toon", "ui", "water", "weather")
+SHOWCASE = (
+    "campfire",
+    "explosion",
+    "explosion/night",
+    "magic",
+    "material",
+    "smoke",
+    "smoke/night",
+    "toon",
+    "ui",
+    "water",
+    "weather",
+)
 SAMPLES = ("first_person_sample", "horror_sample", "third_person_sample")
 LOOKDEV = ("lookdev_day", "lookdev_indoor", "lookdev_materials", "lookdev_night")
 FRAMES = 16

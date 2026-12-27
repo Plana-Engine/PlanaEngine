@@ -19,7 +19,8 @@ float SampleSkyOpenness(GpuSceneGlobals Globals, float3 P, float SoftRadiusM) {
     [unroll]
     for (uint Tap = 0u; Tap < 5u; ++Tap) {
         const float CoverDepth = Lighting.SkyCover
-                                     .SampleLevel(Lighting.LinearClamp, Uv + Taps[Tap] * (SoftRadiusM / Globals.SkyCoverWidthM), 0.0)
+                                     .SampleLevel(Lighting.LinearClamp, Uv + Taps[Tap] *
+                                         (SoftRadiusM / Globals.SkyCoverWidthM), 0.0)
                                      .r;
         const float BelowCoverM = (Clip.z - CoverDepth) * Globals.SkyCoverDepthM;
         Open += 1.0 - saturate((BelowCoverM - ToleranceM) / SoftnessM);

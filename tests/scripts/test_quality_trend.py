@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/ci/quality_trend.py (CTest `plana_quality_trend_test`): the parts that turn GitHub and git data
+"""Test for scripts/ci/quality_trend.py: the parts that turn GitHub and git data
 into numbers, on hand-made inputs. No network, git history or Node.js needed. Standard library only.
 """
 
@@ -93,29 +93,30 @@ class Periods(unittest.TestCase):
 
 
 class CodeMetrics(unittest.TestCase):
-    def test_counts_sources_tests_and_exemptions(self) -> None:
+    def test_counts_sources_and_tests(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
             (root / "engine" / "render" / "src").mkdir(parents=True)
-            (root / "tests").mkdir()
-            big = "// NOLINTNEXTLINE(readability-function-size)\n" + "int X;\n" * 2100
-            (root / "engine" / "render" / "src" / "Big.cpp").write_text(big)
-            (root / "engine" / "render" / "src" / "Small.h").write_text("int Y;\n" * 400)
+            (root / "engine" / "render" / "tests").mkdir()
+            big = "const X: i32 = 0;\n" * 2101
+            (root / "engine" / "render" / "src" / "big.rs").write_text(big)
+            (root / "engine" / "render" / "src" / "small.rs").write_text("const Y: i32 = 0;\n" * 400)
             (root / "engine" / "render" / "src" / "Notes.md").write_text("not code\n" * 5000)
-            (root / "tests" / "TestBig.cpp").write_text('TEST_CASE("a") {}\n  TEST_CASE("b") {}\n')
+            (root / "engine" / "render" / "tests" / "big.rs").write_text(
+                "#[test]\nfn a() {}\n    #[test]\n    fn b() {}\n"
+            )
             metrics = trend.code_metrics(root)
         self.assertEqual(metrics["source_lines"], 2501)
         self.assertEqual(metrics["test_cases"], 2)
-        self.assertEqual(metrics["largest_file"], "engine/render/src/Big.cpp")
+        self.assertEqual(metrics["largest_file"], "engine/render/src/big.rs")
         self.assertEqual(metrics["files_over_2000_lines"], 1)
-        self.assertEqual(metrics["function_size_exemptions"], 1)
         self.assertEqual(metrics["tests_per_1000_lines"], 0.8)
 
     def test_hotspots_rank_changes_times_size(self) -> None:
-        changes = {"a.cpp": 10, "b.cpp": 2, "gone.cpp": 50}
-        lines = {"a.cpp": 500, "b.cpp": 4000}
+        changes = {"a.rs": 10, "b.rs": 2, "gone.rs": 50}
+        lines = {"a.rs": 500, "b.rs": 4000}
         ranked = trend.rank_hotspots(changes, lines, top=5)
-        self.assertEqual([h["file"] for h in ranked], ["b.cpp", "a.cpp"])
+        self.assertEqual([h["file"] for h in ranked], ["b.rs", "a.rs"])
         self.assertEqual(ranked[0]["score"], 8)
         self.assertEqual(len(trend.rank_hotspots(changes, lines, top=1)), 1)
 

@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-"""Test for what a game package is made from (CTest `plana_package_game_test`): cmake/MirrorContent.cmake, which every
-build runs to stage content, and the checks of scripts/dev/package_game.py. CI's shipping steps make and run the real
-packages. Standard library only.
-"""
+"""Test for the checks of scripts/dev/package_game.py. Standard library only."""
 
 import pathlib
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,48 +19,6 @@ def write(path: pathlib.Path, text: str) -> None:
 
 def list_files(root: pathlib.Path) -> list[str]:
     return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
-
-
-class MirrorContent(unittest.TestCase):
-    def setUp(self) -> None:
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.source = pathlib.Path(temporary.name) / "source"
-        self.staged = pathlib.Path(temporary.name) / "bin" / "content"
-
-    def mirror(self) -> None:
-        subprocess.run(
-            [
-                "cmake",
-                f"-DPLANA_SOURCE={self.source.as_posix()}",
-                f"-DPLANA_DESTINATION={self.staged.as_posix()}",
-                "-DPLANA_COOKED_EXTENSIONS=glb,json.gz,material.json",
-                "-P",
-                str(REPO_ROOT / "cmake" / "MirrorContent.cmake"),
-            ],
-            check=True,
-        )
-
-    def test_holds_only_what_a_game_reads_uncooked(self) -> None:
-        cooked_only = ("models/a.glb", "models/clips/walk.json.gz", "materials/a.material.json")
-        for name in ("scenes/a.scene.json", "ui/font.otf", *cooked_only):
-            write(self.source / name, "source")
-        write(self.source / "local" / "scenes" / "private.scene.json", "private")
-        write(self.source / "cooked" / "asset_manifest.json", "the checkout's")
-        write(self.staged / "cooked" / "asset_manifest.json", "the cooker's")
-        self.mirror()
-        self.assertEqual(list_files(self.staged), ["cooked/asset_manifest.json", "scenes/a.scene.json", "ui/font.otf"])
-        self.assertEqual((self.staged / "cooked" / "asset_manifest.json").read_text(encoding="utf-8"), "the cooker's")
-
-    def test_follows_edited_and_deleted_files(self) -> None:
-        write(self.source / "scenes" / "a.scene.json", "old")
-        write(self.source / "scenes" / "b.scene.json", "deleted later")
-        self.mirror()
-        write(self.source / "scenes" / "a.scene.json", "new text")
-        (self.source / "scenes" / "b.scene.json").unlink()
-        self.mirror()
-        self.assertEqual(list_files(self.staged), ["scenes/a.scene.json"])
-        self.assertEqual((self.staged / "scenes" / "a.scene.json").read_text(encoding="utf-8"), "new text")
 
 
 class PackageGame(unittest.TestCase):

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Round-trip test for scripts/content/pmx_reader.py + scripts/content/convert_pmx_to_gltf.py (CTest
-`plana_pmx_converter_test`).
+"""Round-trip test for scripts/content/pmx_reader.py + scripts/content/convert_pmx_to_gltf.py.
 
 Writes a tiny procedural PMX 2.0 model (two leg IK chains with knee limits, one append bone, three rigid
 bodies, two joints, vertex / nested group / flip / bone / material morphs), reads it back, converts it, and

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/build_helpers.ps1 (CTest `plana_build_helpers_test`): Remove-StaleCompilerCache removes a build
+"""Test for scripts/dev/build_helpers.ps1: Remove-StaleCompilerCache removes a build
 folder's CMake cache only when the compiler it names no longer exists, as after a Visual Studio update replaces its
 MSVC folder, Test-ConfigureNeeded says when Ninja alone would build with old presets or cache entries, Test-ExeStale
 compares the recorded build of an executable with the sources it is built from, and ConvertTo-QuotedArguments keeps

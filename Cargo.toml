@@ -30,6 +30,7 @@ members = [
     "tools/compare",
     "tools/cooker",
     "tools/playtest",
+    "tests/repository",
 ]
 exclude = ["trials"]
 

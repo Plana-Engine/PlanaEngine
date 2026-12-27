@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/launcher.ps1 (CTest `plana_launcher_projects_test`): Get-GameProjects hands over one project per
+"""Test for scripts/dev/launcher.ps1: Get-GameProjects hands over one project per
 pipeline item, so `-Action game:<name>` opens that project and not the whole list, and Get-WindowTargets names only what
 the window to open runs. Windows only; opens no window."""
 

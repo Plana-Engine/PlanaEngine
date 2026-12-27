@@ -1,8 +1,8 @@
 import SurfaceMaterial;
 import WaterSurface;
 
-// The surface mesh of a baked river (<key>/surface): uv0 is its place in meters, uv1 its velocity in m/s and the blue of
-// the vertex color its foam. The custom texture holds the slopes of its ripples. Custom params: x height of the
+// The surface mesh of a baked river (<key>/surface): uv0 is its place in meters, uv1 its velocity in m/s and the blue
+// of the vertex color its foam. The custom texture holds the slopes of its ripples. Custom params: x height of the
 // ripples, y amount of foam, z strength of the net of light on the bottom.
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}
