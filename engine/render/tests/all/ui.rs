@@ -134,7 +134,6 @@ fn the_tools_show_the_picture_of_the_scene_in_their_window() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    assert!(renderer.read_window().unwrap().is_none());
     renderer
         .draw(&sunlit_shapes(), &engine_assets(), (160, 90))
         .unwrap();

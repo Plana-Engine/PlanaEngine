@@ -167,14 +167,21 @@ impl SurfacePipelines {
 
 /// The surface code of the games. A piece that cannot be used is drawn as an ordinary surface.
 pub struct SurfaceShaders {
+    /// For all shaders here.
+    define: Option<&'static str>,
     pub ordinary: SurfacePipelines,
     custom: HashMap<Arc<str>, Option<SurfacePipelines>>,
 }
 
 impl SurfaceShaders {
-    pub fn new(gpu: &Gpu) -> Result<Self> {
+    pub fn new(gpu: &Gpu, define: Option<&'static str>) -> Result<Self> {
+        let ordinary = ShaderName {
+            define,
+            ..ShaderName::from("PbrLit")
+        };
         Ok(Self {
-            ordinary: SurfacePipelines::new(gpu, &"PbrLit".into())?,
+            define,
+            ordinary: SurfacePipelines::new(gpu, &ordinary)?,
             custom: HashMap::new(),
         })
     }
@@ -182,7 +189,7 @@ impl SurfaceShaders {
     /// Builds the code at a content path if it is not known yet.
     pub fn prepare(&mut self, gpu: &Gpu, files: &dyn Files, path: &Arc<str>) {
         if !self.custom.contains_key(path) {
-            let built = build_custom(gpu, files, path)
+            let built = build_custom(gpu, files, path, self.define)
                 .inspect_err(|error| log::error!("{error}"))
                 .ok();
             self.custom.insert(Arc::clone(path), built);
@@ -195,11 +202,19 @@ impl SurfaceShaders {
     }
 }
 
-fn build_custom(gpu: &Gpu, files: &dyn Files, path: &str) -> Result<SurfacePipelines> {
+fn build_custom(
+    gpu: &Gpu,
+    files: &dyn Files,
+    path: &str,
+    define: Option<&'static str>,
+) -> Result<SurfacePipelines> {
     let code = files.read(path)?;
     let code = String::from_utf8_lossy(&code);
     let source = format!("import PbrLit;\n#line 1 \"{path}\"\n{code}\n{CUSTOM_ENTRY_POINTS}");
-    let shader = gpu.write_shader(path, &source)?;
+    let shader = ShaderName {
+        define,
+        ..gpu.write_shader(path, &source)?
+    };
     SurfacePipelines::new(gpu, &shader).context(format_args!("The surface shader '{path}'"))
 }
 

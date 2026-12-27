@@ -1,6 +1,6 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::MaterialRecord;
@@ -43,7 +43,18 @@ pub fn engine_assets() -> AssetManager {
     AssetManager::new(Arc::new(files))
 }
 
-pub fn open_renderer() -> Option<Renderer> {
+/// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
+pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
+    static RENDERER: LazyLock<Option<Mutex<Renderer>>> =
+        LazyLock::new(|| make_renderer().map(Mutex::new));
+    let shared = RENDERER.as_ref()?;
+    let mut renderer = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    renderer.forget_last_frame();
+    Some(renderer)
+}
+
+/// Of its own, for tests that depend on what light probes keep from frame to frame.
+pub fn make_renderer() -> Option<Renderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
@@ -69,7 +80,7 @@ pub fn open_renderer() -> Option<Renderer> {
     }
 }
 
-fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
+pub fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
     let checker = true;
     let placement = Placement {
         position,
@@ -205,20 +216,19 @@ pub fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
-pub fn logged_with(words: &str) -> Vec<String> {
+fn logged(is_wanted: impl Fn(&str) -> bool) -> Vec<String> {
     let logged = LOGGED.lock().unwrap();
-    logged
-        .iter()
-        .filter(|text| text.contains(words))
-        .cloned()
-        .collect()
+    let wanted = logged.iter().filter(|text| is_wanted(text));
+    wanted.cloned().collect()
+}
+
+pub fn logged_with(words: &str) -> Vec<String> {
+    logged(|text| text.contains(words))
 }
 
 /// Nothing logged an error, and Vulkan was used right.
 pub fn assert_no_complaints() {
-    let logged = LOGGED.lock().unwrap();
-    let is_complaint = |text: &&String| text.starts_with("ERROR") || text.contains("VALIDATION");
-    let complaints: Vec<_> = logged.iter().filter(is_complaint).collect();
+    let complaints = logged(|text| text.starts_with("ERROR") || text.contains("VALIDATION"));
     assert!(complaints.is_empty(), "{complaints:#?}");
 }
 

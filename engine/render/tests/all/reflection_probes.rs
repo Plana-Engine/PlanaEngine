@@ -11,7 +11,7 @@ use plana_render::scene::{
 use plana_render::settings::AntiAliasingMode;
 
 use crate::pictures::{
-    add_material, assert_no_complaints, engine_assets, logged_with, mean_luma, open_renderer,
+    add_material, assert_no_complaints, engine_assets, logged_with, make_renderer, mean_luma,
 };
 use crate::probe_gi::{mean_difference, solid_box};
 
@@ -110,7 +110,7 @@ fn luma(renderer: &Renderer) -> f64 {
 
 #[test]
 fn more_probes_than_there_is_room_for_are_reported_once() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     let mut scene = closed_room(true);
@@ -124,7 +124,7 @@ fn more_probes_than_there_is_room_for_are_reported_once() {
 
 #[test]
 fn a_probe_in_a_closed_room_takes_the_place_of_the_sky() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     draw(&mut renderer, &closed_room(false), 3);
@@ -141,7 +141,7 @@ fn a_probe_in_a_closed_room_takes_the_place_of_the_sky() {
 
 #[test]
 fn a_probe_lights_a_room_with_a_lamp_the_same_under_a_black_sky() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     let mut luma_of_room = |has_probe, sky_intensity| {
@@ -180,7 +180,7 @@ fn difference_when_captured_for(
 
 #[test]
 fn a_probe_captures_the_same_room_under_an_orthographic_camera() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     let mut perspective = closed_room(true);
@@ -195,7 +195,7 @@ fn a_probe_captures_the_same_room_under_an_orthographic_camera() {
 
 #[test]
 fn a_probe_sees_the_shadow_of_a_lamp_that_the_camera_does_not_look_at() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     let mut toward_lamp = closed_room(true);
@@ -220,7 +220,7 @@ fn a_probe_sees_the_shadow_of_a_lamp_that_the_camera_does_not_look_at() {
 
 #[test]
 fn another_resolution_captures_the_probe_again() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     let mut scene = closed_room(true);
@@ -239,7 +239,7 @@ fn another_resolution_captures_the_probe_again() {
 
 #[test]
 fn every_probe_is_captured_while_the_sun_keeps_turning() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     let mut scene = closed_room(true);
@@ -261,7 +261,7 @@ fn every_probe_is_captured_while_the_sun_keeps_turning() {
 
 #[test]
 fn a_captured_probe_follows_the_exposure_of_the_camera_at_once() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     let mut luma_at = |probe_id, ev100: f32, frames| {
@@ -288,7 +288,7 @@ fn a_captured_probe_follows_the_exposure_of_the_camera_at_once() {
 #[test]
 fn a_probe_shows_the_light_that_gi_brings_into_the_room() {
     const MIRROR: &str = "engine://test/mirror";
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = make_renderer() else {
         return;
     };
     if !renderer.traces_rays() {

@@ -26,7 +26,7 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, SkyAtmos
 use plana_render::{Picture, Renderer};
 
 use crate::is_near;
-use crate::pictures::{assert_no_complaints, engine_assets, logged_with, open_renderer};
+use crate::pictures::{assert_no_complaints, engine_assets, logged_with, make_renderer};
 
 const SIZE: (u32, u32) = (160, 120);
 const FRAMES_TO_SETTLE: u32 = 90;
@@ -198,7 +198,7 @@ struct Rooms {
 
 impl Rooms {
     fn open() -> Option<Self> {
-        let renderer = open_renderer()?;
+        let renderer = make_renderer()?;
         if !renderer.traces_rays() {
             println!("SKIP: the graphics device traces no rays");
             return None;

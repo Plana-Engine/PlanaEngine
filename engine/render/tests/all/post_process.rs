@@ -1,7 +1,10 @@
 use plana_asset::asset_manager::AssetManager;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
-use plana_render::scene::{DebugLine, RenderScene};
-use plana_render::settings::{AntiAliasingMode, ColorLut, ToneMapOperator};
+use plana_render::scene::{DebugLine, Placement, RenderScene};
+use plana_render::settings::{
+    AntiAliasingMode, ColorLut, ToneCurveSettings, ToneMapOperator, VisualizationMode,
+};
+use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
     assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
@@ -160,4 +163,143 @@ fn debug_lines_and_the_outline_of_a_selection_lie_over_the_picture() {
             scene.selected_entity_ids.insert(3);
         }),
     ]);
+}
+
+fn draw_twice(renderer: &mut Renderer, scene: &RenderScene) -> Picture {
+    for _ in 0..2 {
+        renderer.draw(scene, &engine_assets(), (320, 180)).unwrap();
+    }
+    renderer.read_picture().unwrap()
+}
+
+/// The largest change of a channel, and the mean one.
+fn difference(a: &Picture, b: &Picture) -> (u8, f64) {
+    let changes = || a.rgba8.iter().zip(&b.rgba8).map(|(a, b)| a.abs_diff(*b));
+    let sum: f64 = changes().map(f64::from).sum();
+    (changes().max().unwrap_or(0), sum / a.rgba8.len() as f64)
+}
+
+#[test]
+fn motion_blur_leaves_a_still_picture_alone_and_smears_an_object_that_moves() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut blur_change = |moved_m: f64| {
+        let [sharp, blurred] = [false, true].map(|enabled| {
+            let mut scene = sunlit_shapes();
+            scene.post_process.motion_blur.enabled = enabled;
+            let ball = &mut scene.objects[1];
+            ball.previous_placement = Some(Placement {
+                position: WorldPosition::new(-moved_m, 0.5, 0.0),
+                ..ball.placement
+            });
+            draw_twice(&mut renderer, &scene)
+        });
+        difference(&sharp, &blurred)
+    };
+    let (still, _) = blur_change(0.0);
+    assert!(still <= 1, "{still}");
+    let (moving, _) = blur_change(0.25);
+    assert!(moving > 24, "{moving}");
+    assert_no_complaints();
+}
+
+#[test]
+fn the_light_of_a_diffusion_filter_never_darkens_the_picture() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let [plain, diffused] = [0.0, 0.5].map(|strength| {
+        let mut scene = sunlit_shapes();
+        scene.post_process.bloom.enabled = true;
+        scene.post_process.bloom.diffusion_strength = strength;
+        draw_twice(&mut renderer, &scene)
+    });
+    let channels = plain.rgba8.iter().zip(&diffused.rgba8);
+    let darker = channels.filter(|(plain, diffused)| diffused.saturating_add(1) < **plain);
+    assert!(darker.count() * 1000 < plain.rgba8.len());
+    let (largest, _) = difference(&plain, &diffused);
+    assert!(largest > 8, "{largest}");
+    assert_no_complaints();
+}
+
+#[test]
+fn film_grain_is_another_one_in_each_frame() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = sunlit_shapes();
+    scene.post_process.screen_effects.film_grain_strength = 0.1;
+    let first = draw_twice(&mut renderer, &scene);
+    let next = draw_twice(&mut renderer, &scene);
+    let (_, mean) = difference(&first, &next);
+    assert!(mean > 1.0, "{mean}");
+    assert_no_complaints();
+}
+
+#[test]
+fn each_value_of_a_tone_curve_changes_the_picture_at_once() {
+    type Change = fn(&mut ToneCurveSettings);
+    let changes: [(ToneMapOperator, Change); 8] = [
+        (ToneMapOperator::Neutral, |curve| {
+            curve.neutral_compression_start_ratio = 0.3;
+        }),
+        (ToneMapOperator::AgxPunchy, |curve| {
+            curve.agx_punchy_exponent = 2.0;
+        }),
+        (ToneMapOperator::AgxPunchy, |curve| {
+            curve.agx_punchy_saturation = 0.0;
+        }),
+        (ToneMapOperator::Gt, |curve| curve.gt_toe_exponent = 2.5),
+        (ToneMapOperator::Gt, |curve| {
+            curve.gt_pedestal_fraction = 0.1;
+        }),
+        (ToneMapOperator::Gt7, |curve| {
+            curve.gt7_paper_white_nits = 600.0;
+        }),
+        (ToneMapOperator::Gt7, |curve| curve.gt7_toe_strength = 2.5),
+        (ToneMapOperator::Gt7, |curve| {
+            curve.gt7_linear_section_fraction = 0.1;
+        }),
+    ];
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    for (index, (tone_mapper, change)) in changes.into_iter().enumerate() {
+        let mut scene = sunlit_shapes();
+        scene.post_process.tone_mapper = tone_mapper;
+        let before = draw_twice(&mut renderer, &scene);
+        change(&mut scene.post_process.tone_curve);
+        let changed = draw_twice(&mut renderer, &scene);
+        scene.post_process.tone_curve = ToneCurveSettings::default();
+        let after = draw_twice(&mut renderer, &scene);
+        assert!(difference(&before, &changed).1 > 0.0, "change {index}");
+        assert_eq!(difference(&before, &after), (0, 0.0), "change {index}");
+    }
+    assert_no_complaints();
+}
+
+#[test]
+fn a_view_of_values_shows_them_without_any_look() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = sunlit_shapes();
+    scene.post_process.visualization_mode = VisualizationMode::WorldNormal;
+    let plain = draw_twice(&mut renderer, &scene);
+    let post = &mut scene.post_process;
+    post.auto_exposure_enabled = true;
+    post.exposure_compensation_ev = 2.0;
+    post.bloom.enabled = true;
+    post.bloom.threshold_ratio = 0.0;
+    post.depth_of_field.enabled = true;
+    post.depth_of_field.aperture_f_stop = 0.4;
+    post.color_grading.enabled = true;
+    post.color_grading.saturation = 0.0;
+    post.screen_effects.vignette_strength = 1.0;
+    post.screen_effects.film_grain_strength = 1.0;
+    post.tone_mapper = ToneMapOperator::Aces;
+    let with_a_look = draw_twice(&mut renderer, &scene);
+    assert_eq!(difference(&plain, &with_a_look), (0, 0.0));
+    assert_no_complaints();
 }
