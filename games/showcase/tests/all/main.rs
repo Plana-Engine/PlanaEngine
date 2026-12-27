@@ -4,6 +4,7 @@ mod character_window;
 mod content;
 mod magic_showcase;
 mod material_showcase;
+mod replays;
 mod system_order;
 mod toon_showcase;
 mod ui_showcase;
@@ -49,20 +50,24 @@ fn row(item: u32) -> UiRowPlace {
     }
 }
 
+fn cook_characters_and_water() {
+    static COOKED: Once = Once::new();
+    COOKED.call_once(|| {
+        let files = [
+            "models/avatar_flora/avatar_flora.vrm",
+            "models/avatar_lumen/avatar_lumen.vrm",
+            "models/avatar_mora/avatar_mora.vrm",
+            "models/toon_2a7/toon_2a7.vrm",
+            "models/water_showcase/stream_terrain.glb",
+            "water/water_showcase/stream.water.json",
+        ];
+        plana_playtest::cook_files_of("showcase", &files);
+    });
+}
+
 impl Level {
     fn start(name: &str) -> Self {
-        static COOKED: Once = Once::new();
-        COOKED.call_once(|| {
-            let files = [
-                "models/avatar_flora/avatar_flora.vrm",
-                "models/avatar_lumen/avatar_lumen.vrm",
-                "models/avatar_mora/avatar_mora.vrm",
-                "models/toon_2a7/toon_2a7.vrm",
-                "models/water_showcase/stream_terrain.glb",
-                "water/water_showcase/stream.water.json",
-            ];
-            plana_playtest::cook_files_of("showcase", &files);
-        });
+        cook_characters_and_water();
         let mut play = Playtest::before_first_tick(Box::new(Showcase), |config| {
             config.scene = Some(format!("game://scenes/{name}.scene.json"));
         });
