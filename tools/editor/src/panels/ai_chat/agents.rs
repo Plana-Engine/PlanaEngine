@@ -11,7 +11,7 @@ use plana_platform::disk::path_text;
 use plana_platform::process::executable_folder;
 
 use super::folder::SavedChat;
-use super::instructions::{INSTALLED_ENGINE, INSTRUCTIONS};
+use super::instructions::{INSTALLED_ENGINE, INSTRUCTIONS, OUTSIDE_GAME};
 use super::{AiChat, CHAT_SESSION};
 use crate::context::EditorContext;
 
@@ -122,6 +122,9 @@ impl AiChat {
         let repository = self.repository();
         if repository.is_none() {
             instructions += INSTALLED_ENGINE;
+        } else if repository.is_some_and(|folder| !executable_folder().starts_with(folder)) {
+            let program = std::env::current_exe().unwrap_or_default();
+            instructions += &OUTSIDE_GAME.replace("{program}", &path_text(&program));
         }
         let working_folder = repository.map_or_else(executable_folder, Into::into);
         info!(

@@ -7,6 +7,7 @@ pub mod desktop;
 pub mod graphics_check;
 pub mod installation;
 pub mod manifest;
+pub mod my_games;
 pub mod page;
 pub mod session;
 pub mod signature;

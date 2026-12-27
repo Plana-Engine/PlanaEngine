@@ -213,6 +213,25 @@ pub struct FinishedProcess {
     pub error_lines: Vec<String>,
 }
 
+impl FinishedProcess {
+    /// What an engine's program that failed says is wrong: its log from the first error on.
+    pub fn engine_error(&self) -> String {
+        const MARK: &str = "[ERROR]";
+        let lines: Vec<_> = self.output_lines.iter().chain(&self.error_lines).collect();
+        let first = lines.iter().position(|line| line.contains(MARK));
+        let mut told = Vec::new();
+        for line in &lines[first.unwrap_or(0)..] {
+            let line = line.trim_start_matches(MARK).trim_start_matches("[Cli]");
+            told.push(line.trim_start_matches("Error:").trim());
+        }
+        if told.is_empty() {
+            format!("exit code {}", self.exit_code)
+        } else {
+            told.join("\n")
+        }
+    }
+}
+
 /// Runs a program without input to its end. `Cancelled` once `stop` is set, which ends the program.
 pub fn run(
     command: Command,

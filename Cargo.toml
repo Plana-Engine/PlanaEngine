@@ -33,7 +33,7 @@ members = [
     "tests/repository",
 ]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
-default-members = ["games/*", "tools/cli", "tools/cooker"]
+default-members = ["games/*", "tools/cli", "tools/cooker", "engine/launch"]
 
 [workspace.package]
 version = "0.1.0"

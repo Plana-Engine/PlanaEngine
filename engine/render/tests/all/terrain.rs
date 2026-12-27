@@ -3,7 +3,7 @@ use plana_asset::terrain::Terrain;
 use plana_core::asset_path::MaterialPath;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_physics::landscape::TerrainLayer;
+use plana_physics::terrain::TerrainLayer;
 use plana_render::Picture;
 use plana_render::scene::{ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::ToneMapOperator;
