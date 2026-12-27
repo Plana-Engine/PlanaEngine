@@ -144,7 +144,7 @@ fn a_rewind_to_the_first_tick_keeps_the_state_the_scene_was_loaded_with() {
     let mut play = Play::new();
     play.frames(5);
     play.world.send_request(SceneLoadRequest {
-        next_state: StringId::new("Second"),
+        next_state: Some(StringId::new("Second")),
         ..SceneLoadRequest::default()
     });
     play.frames(10);

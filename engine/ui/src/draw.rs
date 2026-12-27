@@ -530,7 +530,7 @@ impl Painter<'_, '_> {
                 node: entity,
                 video: node.video.clone(),
                 r#loop: node.r#loop,
-                finished_action: node.finished_action,
+                finished_action: node.finished_action.non_empty(),
             })
         {
             picture.texture = frame.brightness_texture;

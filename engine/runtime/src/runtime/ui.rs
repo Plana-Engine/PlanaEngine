@@ -321,7 +321,6 @@ impl Runtime {
         for cue in used.sounds {
             self.world.send_request(SoundPlayRequest {
                 cue,
-                spatial: false,
                 ..SoundPlayRequest::default()
             });
         }

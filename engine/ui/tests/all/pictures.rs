@@ -29,7 +29,7 @@ fn a_video_node_shows_its_video_with_the_pictures_it_is_given() {
         node: clip,
         video: "game://videos/tutorial.mp4".to_owned(),
         r#loop: true,
-        finished_action: id("tutorial.done"),
+        finished_action: Some(id("tutorial.done")),
     }];
     assert_eq!(test.ui.shown_videos(), expected);
     assert_eq!(test.commands(), []);

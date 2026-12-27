@@ -1,6 +1,7 @@
 use log::{error, warn};
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
+use plana_core::asset_path::ScenePath;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -198,6 +199,8 @@ impl Runtime {
         load_scene_with(&mut self.world, &edited.scene, &|world| {
             apply_instance_edits(world, &edited.instance_edits)
         })?;
+        // A scene made empty has no player until it is played.
+        let players_join = path.is_some() || save.is_some();
         self.spawn_preview_stage(path.as_deref().unwrap_or_default());
         if let Some(save) = save {
             restore_save(&mut self.world, save, &self.local_persons);
@@ -220,13 +223,16 @@ impl Runtime {
         self.loaded_save = None;
         self.simulation.started = false;
         self.simulation.moved_ticks = 0;
+        self.simulation.ticked_since_load = false;
         self.recorder.start_with_next_tick();
         self.forget_derived_state();
         self.forget_what_was_shown();
         release_sounds(&mut self.world, Release::SoundsOfScene);
         restart_sound_randomness(&mut self.world);
-        for slot in 0..self.local_players {
-            self.join_local_player(slot);
+        if players_join {
+            for slot in 0..self.local_players {
+                self.join_local_player(slot);
+            }
         }
         self.enter_multiplayer_scene();
         self.warn_about_missing_game();
@@ -399,21 +405,16 @@ impl Runtime {
     }
 
     pub(super) fn load_asked_scene(&mut self, request: SceneLoadRequest) {
-        let path = if request.path.is_set() {
-            request.path.as_str().to_owned()
-        } else if let Some(path) = self.scene_path() {
-            path.to_owned()
-        } else {
+        let asked = request.path.as_ref().map(ScenePath::as_str);
+        let Some(path) = asked.or(self.scene_path()).map(str::to_owned) else {
             error!("SceneLoadRequest refused: it names no scene and none is loaded");
             return;
         };
         if let Err(problem) = self.load_scene_and_keep_resources(&path) {
             let problem = problem.message;
             error!("SceneLoadRequest for '{path}' failed: {problem}");
-        } else if !request.next_state.is_empty() {
-            self.world.send_request(GameStateChangeRequest {
-                next: request.next_state,
-            });
+        } else if let Some(next) = request.next_state {
+            self.world.send_request(GameStateChangeRequest { next });
         }
     }
 

@@ -23,6 +23,8 @@ use crate::flow::HorrorState;
 
 pub struct HorrorSample;
 
+plana_engine_library::game_library!(HorrorSample);
+
 impl Game for HorrorSample {
     fn name(&self) -> &'static str {
         "horror_sample"

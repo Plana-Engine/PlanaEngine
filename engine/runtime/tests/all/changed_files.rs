@@ -365,7 +365,7 @@ fn both_scenes_with_unsaved_edits_are_listed() {
     assert_eq!(play.unsaved_scenes().len(), 1);
     play.world
         .send_request(plana_gameplay::game_state::SceneLoadRequest {
-            path: ScenePath::from_text(CAVE),
+            path: Some(ScenePath::from_text(CAVE)),
             ..Default::default()
         });
     play.walk(0, 2);

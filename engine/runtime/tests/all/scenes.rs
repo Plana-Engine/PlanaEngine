@@ -2,7 +2,10 @@ use plana_core::asset_path::ScenePath;
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::reflect::FieldFilter;
+use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
+use plana_platform::input_actions::{InputBindingsParams, UI_INPUT_CONTEXT};
 use plana_runtime::runtime::Runtime;
 
 use crate::arena::{ARENA, ArenaGame, CAVE, CRATE, Disk, POST, Play, TICK_SEC, write, write_text};
@@ -13,7 +16,7 @@ fn near(a: f64, b: f64) -> bool {
 fn game_loads(play: &mut Play, scene: Option<&str>) {
     let path = scene.map(ScenePath::from_text).unwrap_or_default();
     play.world.send_request(SceneLoadRequest {
-        path,
+        path: Some(path),
         ..SceneLoadRequest::default()
     });
     play.walk(0, 2);
@@ -65,6 +68,36 @@ fn a_tuning_file_with_a_mistake_is_named() {
 
     config.hot_reload = true;
     Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
+}
+
+#[test]
+fn a_game_has_tuning_files_of_its_own() {
+    let disk = Disk::new();
+    let tuning = |values: Json| json_object! { "SchemaVersion": 1, "Values": values };
+    let hero = tuning(json_object! { "SpeedMps": 5.0 });
+    write(&disk.game(), "tuning/hero.json", &hero);
+    let render = tuning(json_object! { "MaxDecals": 7 });
+    write(&disk.game(), "tuning/render.json", &render);
+    let rotate = json_object! { "rotate": Json::from(vec![Json::from("KeyX")]) };
+    let contexts = json_object! { "Default": json_object! { "Actions": rotate } };
+    let bindings = tuning(json_object! { "Contexts": contexts });
+    write(&disk.game(), "tuning/input_bindings.json", &bindings);
+
+    let mut play = Play::on(disk, |_| {});
+    assert_eq!(play.speed(), 5.0);
+    let render = play.world.tuning_to_json("render", FieldFilter::Saved);
+    assert_eq!(render.get("MaxDecals").as_i64(), Some(7));
+    // A context of the game replaces the engine's of the same name and leaves the others.
+    let bindings = play.world.tuning::<InputBindingsParams>();
+    let default = &bindings.contexts[&StringId::new("Default")];
+    let has = |action| default.actions.contains_key(&StringId::new(action));
+    assert!(has("rotate") && !has("jump"));
+    assert!(bindings.contexts.contains_key(&UI_INPUT_CONTEXT));
+
+    play.set_speed(7.0);
+    let too_fast = json_object! { "SpeedMps": 1000.0 };
+    play.patch_tuning("hero", &too_fast).expect_err("too fast");
+    assert_eq!(play.speed(), 7.0);
 }
 
 #[test]
