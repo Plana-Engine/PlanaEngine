@@ -2,7 +2,7 @@
   "Materials": [
     {
       "Match": "_HAIR_",
-      "ToonParams": [1.0, 1.0, 0.0, 1.0]
+      "SpecularScale": 0.0
     }
   ]
 }

@@ -121,7 +121,7 @@ coverage() {
         echo "wsl_checks: the Linux headless-debug build or its tests failed; changed-line coverage is not measured." >&2
         return 3
     fi
-    bash scripts/ci/coverage.sh counts build/headless-debug build/headless-debug/coverage/counts.json
+    bash scripts/ci/coverage.sh counts build/headless-debug build/headless-debug/coverage/counts.json "${base}"
     bash scripts/ci/coverage.sh report build/headless-debug/coverage "${base}" build/headless-debug/coverage/counts.json
 }
 

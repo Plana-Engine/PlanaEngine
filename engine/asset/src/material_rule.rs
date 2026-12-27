@@ -31,26 +31,44 @@ pub struct MaterialLook {
     #[field(default = 0.5, range(0, 1))]
     pub alpha_cutoff: f32,
     pub double_sided: bool,
+    /// Toon: draws a line around this part
     #[field(default = true)]
     pub outline: bool,
+    /// Toon: how thick that line is, 1 as thick as the scene's Toon Shading sets it
+    #[field(default = 1.0, at_least = 0, slider(0, 3))]
+    pub outline_width_scale: f32,
+    /// Toon: an eye or brow that shows faintly through the hair in front of it
     #[field(default = true)]
     pub see_through: bool,
+    /// Toon: the iris seems to lie inside the eye
     pub eye_parallax: bool,
+    /// Toon: cloth with a soft glow on its edges
     pub fabric_sheen: bool,
     pub face_feature_map: bool,
+    /// Toon: this eye is painted with its highlights: they stay bright and the shader adds none
+    pub painted_eye_highlights: bool,
     /// What each value does is up to the custom shader
     pub custom_params: Vec4,
     /// Toon: higher is lit more
     #[field(range(-1, 1))]
     pub shading_shift: f32,
-    /// Toon: OutlineWidthScale, RimScale, SpecularScale, ShadowScale
-    #[field(default = Vec4::splat(1.0))]
-    pub toon_params: Vec4,
     #[field(default = Vec3::splat(1.0), linear_color)]
     pub shade_color: Vec3,
-    /// Outline rgb tint, a = blend toward it
+    /// Toon: color the line takes on, and how much of it (a) instead of the scene's
     #[field(linear_color)]
     pub outline_color: Vec4,
+    /// Toon: skin color that a stocking lets through, a = how much of it shows from straight ahead
+    #[field(linear_color)]
+    pub skin_under_fabric: Vec4,
+    /// Toon: how bright the edge light is on this part, 1 as the scene sets it
+    #[field(default = 1.0, at_least = 0, slider(0, 3))]
+    pub rim_scale: f32,
+    /// Toon: how bright the shine is on this part, 1 as the scene sets it
+    #[field(default = 1.0, at_least = 0, slider(0, 3))]
+    pub specular_scale: f32,
+    /// Toon: how dark shadows cast on this part are, 0 for none
+    #[field(default = 1.0, range(0, 1))]
+    pub shadow_scale: f32,
     /// 0 (infinite) or at least 1
     #[field(default = 1.5, at_least = 0)]
     pub ior: f32,
@@ -83,6 +101,7 @@ impl MaterialLook {
     pub fn of(record: &MaterialRecord) -> Self {
         let has = |flag| record.toon_flags & flag != 0;
         let [shade_r, shade_g, shade_b, _] = record.shade_color;
+        let [outline_width_scale, rim_scale, specular_scale, shadow_scale] = record.toon_params;
         Self {
             shading_model: record.shading_model,
             role: record.part_role,
@@ -96,15 +115,20 @@ impl MaterialLook {
             alpha_cutoff: record.alpha_cutoff,
             double_sided: record.double_sided != 0,
             outline: !has(toon_flag::DISABLE_OUTLINE),
+            outline_width_scale,
             see_through: !has(toon_flag::DISABLE_SEE_THROUGH),
             eye_parallax: has(toon_flag::EYE_PARALLAX),
             fabric_sheen: has(toon_flag::FABRIC_SHEEN),
             face_feature_map: has(toon_flag::FACE_FEATURE_MAP),
+            painted_eye_highlights: has(toon_flag::PAINTED_EYE_HIGHLIGHTS),
             custom_params: record.custom_params.into(),
             shading_shift: record.shading_shift,
-            toon_params: record.toon_params.into(),
             shade_color: Vec3::new(shade_r, shade_g, shade_b),
             outline_color: record.outline_color.into(),
+            skin_under_fabric: record.skin_under_fabric.into(),
+            rim_scale,
+            specular_scale,
+            shadow_scale,
             ior: record.ior,
             specular_factor: record.specular_factor,
             specular_color: record.specular_color.into(),
@@ -126,6 +150,10 @@ impl MaterialLook {
             (toon_flag::EYE_PARALLAX, self.eye_parallax),
             (toon_flag::FABRIC_SHEEN, self.fabric_sheen),
             (toon_flag::FACE_FEATURE_MAP, self.face_feature_map),
+            (
+                toon_flag::PAINTED_EYE_HIGHLIGHTS,
+                self.painted_eye_highlights,
+            ),
         ];
         let set_flags = flags
             .into_iter()
@@ -146,7 +174,12 @@ impl MaterialLook {
             custom_params: self.custom_params.to_array(),
             shading_shift: self.shading_shift,
             toon_flags: old.toon_flags & toon_flag::HAS_SHADE_COLOR | set_flags,
-            toon_params: self.toon_params.to_array(),
+            toon_params: [
+                self.outline_width_scale,
+                self.rim_scale,
+                self.specular_scale,
+                self.shadow_scale,
+            ],
             shade_color: self.shade_color.extend(old.shade_color[3]).to_array(),
             outline_color: self.outline_color.to_array(),
             ior: self.ior,
@@ -159,6 +192,7 @@ impl MaterialLook {
             wind_bend: self.wind_bend,
             wind_flutter_m: self.wind_flutter_m,
             translucency: self.translucency,
+            skin_under_fabric: self.skin_under_fabric.to_array(),
         }
     }
 }

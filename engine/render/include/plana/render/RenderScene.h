@@ -47,6 +47,14 @@ struct RenderMorphWeight {
     f32 PreviousWeight = 0.0f;
 };
 
+struct RenderEyeLook {
+    f32 PupilScale = 1.0f;
+    f32 Catchlight = 1.0f;
+    f32 Tremble = 0.0f;
+
+    bool operator==(const RenderEyeLook&) const = default;
+};
+
 // One of the many places where an object's mesh stands, in the space of the object.
 struct RenderMeshCopy {
     core::Vec3 Position{0.0f, 0.0f, 0.0f};
@@ -120,6 +128,7 @@ struct RenderObject {
     core::Vec3 FaceForward = core::Axis::Forward;
     core::Vec3 FaceRight = core::Axis::Right;
     f32 FaceRadius = 0.13f;
+    RenderEyeLook EyeLook;
 
     [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPosition64& CameraOrigin) const noexcept {
         const core::Vec3 CameraRelativePosition = WorldPosition.ToCameraRelative(CameraOrigin);
