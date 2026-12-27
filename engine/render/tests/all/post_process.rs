@@ -12,7 +12,7 @@ use crate::pictures::{
     assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
 };
 
-/// Draws the shapes in the sun with a change for each frame, and compares the last frame with C++.
+/// Draws the shapes in the sun with a change for each frame, and compares the last frame with the picture of this name.
 pub fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderScene, u32)); N]) {
     assert_frames_with_assets_look_like(&engine_assets(), cases);
 }

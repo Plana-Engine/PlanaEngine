@@ -5,4 +5,5 @@ mod document_paths;
 mod files;
 mod icon;
 mod modules;
+mod source_files;
 mod string_tables;
