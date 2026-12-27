@@ -1,3 +1,5 @@
+mod agents;
+
 use std::process::{Command, ExitCode};
 
 use clap::Parser as _;
@@ -31,6 +33,15 @@ fn a_window_opens_unless_the_run_ends_by_itself() {
     assert!(!config("--frames 3").has_window());
     assert!(!config("--frame-rate 144").has_window());
     assert!(!config("--window --content-check").has_window());
+    for asked in [
+        "--rpc {}",
+        "--rpc-file asked.txt",
+        "--mcp",
+        "--agent-port 0",
+    ] {
+        assert!(!config(asked).has_window(), "{asked}");
+        assert!(config(&format!("{asked} --window")).has_window());
+    }
 }
 
 #[test]

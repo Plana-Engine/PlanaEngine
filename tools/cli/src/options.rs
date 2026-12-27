@@ -2,6 +2,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use clap::Parser;
+use plana_agent::launch::{AgentOptions, FrameRun};
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::person_id::PersonId;
@@ -16,7 +17,8 @@ const EXIT_CODES: &str = "\
 Exit codes:
   0  done
   1  the engine failed to start or run, or --content-check found a wrong file
-  2  bad options";
+  2  bad options
+  5  a request of --rpc or --rpc-file failed, or its result says \"Passed\": false";
 
 /// Opens a game, or the engine without one, in a maximized window.
 #[derive(Clone, Debug, Parser)]
@@ -56,6 +58,9 @@ pub struct DevelopmentOptions {
     /// The same name is the same person every time
     #[arg(long, value_name = "NAME", help_heading = MULTIPLAYER)]
     pub player: Option<String>,
+
+    #[command(flatten)]
+    pub agents: AgentOptions,
 }
 
 fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
@@ -68,12 +73,24 @@ fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
 
 impl DevelopmentOptions {
     pub fn mode(&self) -> PlatformMode {
-        let runs_on_its_own = self.play.runs_on_its_own() || self.frame_rate.is_some();
+        let runs_on_its_own = self.play.runs_on_its_own()
+            || self.frame_rate.is_some()
+            || self.agents.runs_on_request();
         if self.play.content_check || (runs_on_its_own && !self.play.window) {
             PlatformMode::Headless
         } else {
             PlatformMode::Window
         }
+    }
+
+    pub fn frame_run(&self) -> FrameRun {
+        let mode = self.mode();
+        let runs_on = mode == PlatformMode::Window || self.play.is_multiplayer();
+        if self.play.frames.is_none() && !runs_on && self.agents.runs_on_request() {
+            return FrameRun::OnRequest;
+        }
+        let count = self.play.frame_count(mode);
+        count.map_or(FrameRun::UntilQuit, FrameRun::Count)
     }
 
     pub fn runtime_config(&self, project: Option<&GameProject>) -> Result<RuntimeConfig> {
@@ -82,6 +99,9 @@ impl DevelopmentOptions {
             bail!("--ui-screen needs --window to show the screen");
         }
         let config = self.play.runtime_config(project, mode)?;
+        let repeated_seed = RuntimeConfig::default()
+            .random_seed
+            .filter(|_| self.agents.takes_requests());
         Ok(RuntimeConfig {
             files: FileSystemConfig {
                 capture_folder: self.capture_dir.clone(),
@@ -94,6 +114,7 @@ impl DevelopmentOptions {
                 ..config.ui
             },
             hot_reload: !self.no_hot_reload,
+            random_seed: config.random_seed.or(repeated_seed),
             tick_hz: self.tick_rate.unwrap_or(config.tick_hz),
             headless_clock: self.frame_rate.map_or(config.headless_clock, |rate| {
                 HeadlessClock::FrameSec(1.0 / f64::from(rate.get()))

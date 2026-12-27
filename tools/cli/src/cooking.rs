@@ -8,9 +8,10 @@ use plana_platform::disk::path_text;
 use plana_runtime::asset_cooking::find_cooker;
 
 use crate::game::find_games_folder;
+use crate::options::DevelopmentOptions;
 
-/// Does nothing in an installed engine, whose content comes cooked.
-pub fn cook_changed_content(game: Option<&str>) {
+/// Does nothing in an installed engine, whose content comes cooked, nor for content from folders of the caller's own.
+pub fn cook_changed_content(options: &DevelopmentOptions) {
     let Some(games) = find_games_folder() else {
         return;
     };
@@ -22,12 +23,11 @@ pub fn cook_changed_content(game: Option<&str>) {
         warn!("Changed assets stay as they were: plana_cooker is not built (cargo build)");
         return;
     };
-    let game_content = game.map(|name| games.join(name).join("content"));
-    for content in [Some(root.join("content")), game_content]
-        .into_iter()
-        .flatten()
-    {
-        cook(&cooker, &content);
+    if options.play.content_root.is_none() {
+        cook(&cooker, &root.join("content"));
+    }
+    if let (Some(game), None) = (&options.game, &options.play.game_content_root) {
+        cook(&cooker, &games.join(game).join("content"));
     }
 }
 

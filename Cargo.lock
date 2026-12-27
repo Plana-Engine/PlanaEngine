@@ -3225,11 +3225,13 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "log",
+ "plana_agent",
  "plana_core",
  "plana_gameplay",
  "plana_launch",
  "plana_platform",
  "plana_runtime",
+ "tempfile",
 ]
 
 [[package]]

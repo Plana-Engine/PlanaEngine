@@ -4,7 +4,10 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use clap::Parser as _;
+use plana_agent::EditorCommands;
+use plana_agent::launch::RunEnd;
 use plana_core::error::Result;
+use plana_core::logging::History;
 use plana_launch::player::report_content_check;
 use plana_runtime::runtime::Runtime;
 
@@ -13,6 +16,7 @@ use crate::game::open_game;
 use crate::options::DevelopmentOptions;
 
 const BAD_OPTIONS: u8 = 2;
+const REQUEST_FAILED: u8 = 5;
 
 /// `arguments` start with the name of the program. `--help` lists what each exit code means.
 pub fn run(arguments: Vec<OsString>) -> ExitCode {
@@ -34,12 +38,17 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         Ok(config) => config,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
-    cook_changed_content(options.game.as_deref());
-    let started = Runtime::new(config, game);
-    match started.and_then(|mut runtime| do_work(&mut runtime, &options)) {
-        Ok(exit) => exit,
-        Err(error) => fail(&error.message, 1),
-    }
+    let requests = match options.agents.read_requests() {
+        Ok(requests) => requests,
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let history = History::new(History::DEFAULT_CAPACITY);
+    cook_changed_content(&options);
+    let done = Runtime::new(config, game).and_then(|runtime| {
+        let commands = EditorCommands::new(runtime, history);
+        do_work(commands, &options, &requests)
+    });
+    done.unwrap_or_else(|error| fail(&error.message, 1))
 }
 
 fn fail(message: &str, exit_code: u8) -> ExitCode {
@@ -47,14 +56,22 @@ fn fail(message: &str, exit_code: u8) -> ExitCode {
     ExitCode::from(exit_code)
 }
 
-fn do_work(runtime: &mut Runtime, options: &DevelopmentOptions) -> Result<ExitCode> {
+fn do_work(
+    mut commands: EditorCommands,
+    options: &DevelopmentOptions,
+    requests: &[String],
+) -> Result<ExitCode> {
     if options.play.content_check {
-        return Ok(report_content_check(&runtime.check_content()));
+        let files = commands.runtime_mut().check_content();
+        return Ok(report_content_check(&files));
     }
-    options.play.start_multiplayer(runtime)?;
-    match options.play.frame_count(options.mode()) {
-        Some(count) => _ = runtime.step_frames(count)?,
-        None => runtime.run()?,
-    }
-    Ok(ExitCode::SUCCESS)
+    options.play.start_multiplayer(commands.runtime_mut())?;
+    let agents = &options.agents;
+    let _server = agents.start_server(&mut commands, options.mode())?;
+    Ok(
+        match agents.run(&mut commands, requests, options.frame_run())? {
+            RunEnd::Done => ExitCode::SUCCESS,
+            RunEnd::RequestFailed => ExitCode::from(REQUEST_FAILED),
+        },
+    )
 }
