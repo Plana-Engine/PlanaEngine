@@ -159,6 +159,7 @@ fn new_game_code_takes_over_the_running_scene_and_the_ai_hears_of_it() {
     chat.ask_as_ai(Json::object());
     chat.wait_until(|chat| chat.has_reached("The rebuild FAILED"));
     assert!(chat.has_reached("no_such_name"));
+    assert!(!chat.has_reached("\u{1b}"), "colors are for a console");
     assert_eq!(chat.game(), None);
 
     write_game(&checkout, "2");

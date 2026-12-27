@@ -65,7 +65,7 @@ impl GameBuild {
         self.cancel();
         let mut cargo = Command::new("cargo");
         cargo.current_dir(workspace);
-        cargo.args(["build", "--profile", &self.profile]);
+        cargo.args(["build", "--color", "never", "--profile", &self.profile]);
         for package in packages {
             cargo.args(["--package", package]);
         }

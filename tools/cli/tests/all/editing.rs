@@ -103,3 +103,15 @@ fn a_rebuild_uses_the_crates_that_the_workspace_built() {
     let others: Vec<_> = of_rebuild.difference(&of_workspace).collect();
     assert!(others.is_empty(), "{others:#?}");
 }
+
+/// The box with the reason has no screen here, but the reason is in the log of the crash too.
+#[test]
+fn an_editor_that_cannot_start_again_ends() {
+    let mut editor = Command::new(env!("CARGO_BIN_EXE_plana"));
+    editor.env("SDL_VIDEODRIVER", "dummy");
+    editor.args(["--editor", "--game", "no_such_game", "--after-crash", "1"]);
+    let done = editor.output().unwrap();
+    assert_eq!(done.status.code(), Some(2));
+    let told = String::from_utf8_lossy(&done.stderr);
+    assert!(told.contains("no_such_game"), "{told}");
+}
