@@ -65,7 +65,7 @@ pub struct Arrival {
 
 /// What a frame should be like besides its pose and its way.
 #[derive(Clone, Debug, Default)]
-pub struct GaitQuery<'a> {
+pub struct GaitQuery {
     pub running: Option<bool>,
     pub mismatch_cost: f32,
     pub run_speed_mps: f32,
@@ -73,12 +73,24 @@ pub struct GaitQuery<'a> {
     pub min_remaining_sec: f32,
     pub activity: Option<Activity>,
     pub activity_mismatch_cost: f32,
-    /// A flag for each source clip, or empty.
-    pub excluded_sources: Vec<bool>,
     pub goal: Option<Goal>,
     pub arrival: ArrivalRules,
     /// One for each source clip, or empty.
-    pub source_costs: &'a [f32],
+    pub sources: Vec<SourceRule>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SourceRule {
+    /// Added to the cost of its frames.
+    pub cost: f32,
+    /// The search passes it by.
+    pub is_left_out: bool,
+}
+
+impl GaitQuery {
+    fn rule_of(&self, source: usize) -> SourceRule {
+        self.sources.get(source).copied().unwrap_or_default()
+    }
 }
 
 /// The part of a clip that a search leaves out.
@@ -235,7 +247,7 @@ impl MotionDatabase {
 
     fn clip_choice_cost(&self, frame: &DatabaseFrame, gait: &GaitQuery) -> f32 {
         let source = self.clips[frame.clip].source;
-        let own_cost = gait.source_costs.get(source).copied().unwrap_or(0.0);
+        let own_cost = gait.rule_of(source).cost;
         let Some(goal) = &gait.goal else {
             return own_cost;
         };
@@ -297,7 +309,7 @@ impl MotionDatabase {
                 left_out.clip == frame.clip
                     && (frame.time_sec - left_out.time_sec).abs() <= left_out.window_sec
             }) || (gait.min_remaining_sec > 0.0 && frame.remaining_sec < gait.min_remaining_sec)
-                || gait.excluded_sources.get(source).copied().unwrap_or(false)
+                || gait.rule_of(source).is_left_out
         };
         let mut best = None;
         let mut wins_below = f32::INFINITY;

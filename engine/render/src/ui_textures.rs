@@ -41,7 +41,7 @@ impl UiTextures {
             "ui white",
             (1, 1),
             wgpu::TextureFormat::Rgba8Unorm,
-            &[vec![255; 4]],
+            &[&[255; 4]],
         );
         let mut textures = Self {
             textures: FastMap::default(),
@@ -72,7 +72,7 @@ impl UiTextures {
     pub fn add_grey(&mut self, gpu: &Gpu, size: (u32, u32)) -> u32 {
         let black = vec![0; size.0 as usize * size.1 as usize];
         let format = wgpu::TextureFormat::R8Unorm;
-        self.add(&create_texture(gpu, "ui grey", size, format, &[black]))
+        self.add(&create_texture(gpu, "ui grey", size, format, &[&black]))
     }
 
     pub fn write_grey(&self, gpu: &Gpu, number: u32, pixels: &[u8]) -> Result<()> {
@@ -103,13 +103,12 @@ impl UiTextures {
             bail!("{} has no pixels.", image.logical_path);
         };
         let size = (image.header.width, image.header.height);
-        let pixels = std::slice::from_ref(&mip.pixels);
         Ok(self.add(&create_texture(
             gpu,
             &image.logical_path,
             size,
             format,
-            pixels,
+            &[&mip.pixels],
         )))
     }
 

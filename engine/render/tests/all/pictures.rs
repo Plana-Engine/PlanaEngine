@@ -1,7 +1,12 @@
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use plana_asset::asset_manager::AssetManager;
+use plana_core::bail;
+use plana_core::error::Result;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
+use plana_platform::files::Files;
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
@@ -31,7 +36,47 @@ impl log::Log for ComplaintLogger {
     fn flush(&self) {}
 }
 
-pub fn open_renderer() -> Option<Renderer> {
+struct NoFiles;
+
+impl Files for NoFiles {
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        bail!("there is no '{path}'")
+    }
+    fn write(&self, _: &str, _: &str) -> Result<()> {
+        unreachable!("the renderer writes no files")
+    }
+    fn list(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Draws scenes that need no files.
+pub struct TestRenderer {
+    renderer: Renderer,
+    assets: AssetManager,
+}
+
+impl TestRenderer {
+    pub fn draw(&mut self, scene: &RenderScene, size: (u32, u32)) -> Result<()> {
+        self.renderer.draw(scene, &self.assets, size)
+    }
+}
+
+impl Deref for TestRenderer {
+    type Target = Renderer;
+
+    fn deref(&self) -> &Renderer {
+        &self.renderer
+    }
+}
+
+impl DerefMut for TestRenderer {
+    fn deref_mut(&mut self) -> &mut Renderer {
+        &mut self.renderer
+    }
+}
+
+pub fn open_renderer() -> Option<TestRenderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
@@ -49,7 +94,10 @@ pub fn open_renderer() -> Option<Renderer> {
         },
     };
     match Gpu::open(config) {
-        Ok(gpu) => Some(Renderer::new(gpu).unwrap()),
+        Ok(gpu) => Some(TestRenderer {
+            renderer: Renderer::new(gpu).unwrap(),
+            assets: AssetManager::new(Arc::new(NoFiles)),
+        }),
         Err(error) => {
             println!("SKIP: {error}");
             None

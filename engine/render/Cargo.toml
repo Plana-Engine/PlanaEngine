@@ -13,6 +13,7 @@ plana_core.workspace = true
 plana_rhi.workspace = true
 
 [dev-dependencies]
+plana_platform.workspace = true
 png = "0.18"
 
 [lints]

@@ -8,11 +8,12 @@ mod trajectory;
 
 pub use database::{
     Activity, ActivityRules, ClipSampler, DatabaseClip, DatabaseFrame, FeatureJoints,
-    FeatureWeights, MotionClips, MotionDatabase, PlaybackVariant, label_activities,
+    FeatureWeights, MotionDatabase, PlaybackVariant, SourceClip, label_activities,
 };
 pub use root::MotionRoot;
 pub use search::{
-    Arrival, ArrivalRules, CostBreakdown, GaitQuery, Goal, SearchExclusion, SearchResult, ShownPose,
+    Arrival, ArrivalRules, CostBreakdown, GaitQuery, Goal, SearchExclusion, SearchResult,
+    ShownPose, SourceRule,
 };
 pub use state::{
     ClipMoment, Commitment, MotionMatchingState, PreviousMotion, RootFollow, TrajectoryState,

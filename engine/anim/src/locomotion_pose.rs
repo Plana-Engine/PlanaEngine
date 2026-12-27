@@ -6,7 +6,7 @@ use plana_core::math::{Mat4, Vec2, Vec3, normalize_or_identity, yaw_forward_xz, 
 
 use crate::clips::{ClipRef, LocomotionSample};
 use crate::components::{AnimationNotifyMessage, LocomotionInputRuntime, Posture};
-use crate::evaluation::{RootMotionSpan, WorkItem};
+use crate::evaluation::{PlayedLanding, RootMotionSpan, WorkItem};
 use crate::graph::blend_space_weights;
 use crate::inertialization::share_left;
 use crate::motion::RootHistory;
@@ -14,7 +14,7 @@ use crate::motion_matching_pose::{
     Matching, fade_root_offset, motion_goal, sample_motion_matching_pose, steady_gait_starts,
 };
 use crate::pose::{JointTransform, compute_model_matrices};
-use crate::runtime::AnimatorRuntime;
+use crate::runtime::{AnimatorRuntime, Landing};
 use crate::sampling::{blend_pose_toward, sample_morph_weights, write_bind_pose};
 use crate::scratch::WorkerScratch;
 use crate::turn_around::FootPoseFeature;
@@ -143,38 +143,35 @@ pub fn plays_state_clip(item: &WorkItem) -> bool {
     item.run.active_state != Posture::Grounded || (Matching::of(item).is_none() && !has_samples)
 }
 
-fn playing_land_clip<'i>(item: &'i WorkItem) -> Option<&'i ClipRef> {
-    let played = item.graph()?;
-    let moving = item.run.landing.and_then(|landing| landing.moving_clip);
-    moving
-        .and_then(|moving| played.moving_land_clips.get(moving))
-        .or(Some(&played.land_clip))
-        .filter(|land_clip| land_clip.clip.is_some())
+/// The landing that is over the walk, once its clip is loaded.
+fn playing_landing<'i, 'a>(
+    item: &'i WorkItem<'a>,
+) -> Option<(Landing, &'i PlayedLanding<'a>, &'a ClipRef)> {
+    let landing = item.run.landing?;
+    let played = item.graph()?.landing.as_ref()?;
+    let clip = played.clip(landing.moving_clip);
+    clip.is_loaded().then_some((landing, played, clip))
 }
 
 /// The landing clip of a running jump runs on after the jump. A character asked to stop or to walk does not.
 pub fn leave_landing_early(item: &mut WorkItem) {
-    let Some(played) = item.graph() else {
+    let Some(played) = item.graph().and_then(|graph| graph.landing.as_ref()) else {
         return;
     };
-    let state = &played.landing_state;
-    let slows_down = motion_goal(item.input).speed_mps < state.moving_land_min_speed_mps;
-    let (leave_sec, blend_out_sec) = (state.moving_land_leave_sec, state.land_blend_out_sec);
+    let settings = played.settings;
+    let slows_down = motion_goal(item.input).speed_mps < settings.moving_min_speed_mps;
     let landing = item.run.landing.as_mut();
     if let Some(landing) = landing.filter(|landing| slows_down && landing.moving_clip.is_some()) {
-        let end_sec = landing.time_sec.max(leave_sec) + blend_out_sec;
+        let end_sec = landing.time_sec.max(settings.moving_leave_sec) + settings.blend_out_sec;
         landing.end_sec = landing.end_sec.min(end_sec);
     }
 }
 
 pub fn land_clip_starts_to_fade(item: &WorkItem) -> bool {
-    let (Some(played), Some(landing), Some(clip)) =
-        (item.graph(), item.run.landing, playing_land_clip(item))
-    else {
+    let Some((landing, played, clip)) = playing_landing(item) else {
         return false;
     };
-    let fade_start_sec =
-        landing.end_sec.min(clip.duration_sec()) - played.landing_state.land_blend_out_sec;
+    let fade_start_sec = landing.end_sec.min(clip.duration_sec()) - played.settings.blend_out_sec;
     landing.time_sec >= fade_start_sec
         && landing.time_sec - item.playback_delta_sec < fade_start_sec
 }
@@ -190,15 +187,11 @@ pub fn land_pose_weight(
 }
 
 pub fn blend_land_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let landing = item
-        .run
-        .landing
-        .filter(|_| item.run.active_state == Posture::Grounded);
-    let playing = landing.zip(item.graph()).and_then(|(landing, played)| {
-        let clip = playing_land_clip(item)?;
-        let blend_out_sec = played.landing_state.land_blend_out_sec;
+    let on_the_ground = item.run.active_state == Posture::Grounded;
+    let playing = playing_landing(item).filter(|_| on_the_ground);
+    let playing = playing.and_then(|(landing, played, clip)| {
         let end_sec = landing.end_sec.min(clip.duration_sec());
-        let weight = land_pose_weight(landing.time_sec, end_sec, blend_out_sec)?;
+        let weight = land_pose_weight(landing.time_sec, end_sec, played.settings.blend_out_sec)?;
         Some((clip.clone(), landing.time_sec, weight))
     });
     let Some((clip, time_sec, weight)) = playing else {
@@ -206,7 +199,7 @@ pub fn blend_land_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         item.cache.last_landing_clip_path.clear();
         return;
     };
-    if let Some(clip) = &clip.clip {
+    if let Some(clip) = clip.clip() {
         item.cache
             .last_landing_clip_path
             .clone_from(&clip.logical_path);
@@ -251,7 +244,10 @@ fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let (Some(played), Some(last_position)) = (item.graph(), motion.last_entity_position) else {
         return;
     };
-    if played.air_clip.clip.is_none() {
+    let Some(phase) = played.state.air.as_ref() else {
+        return;
+    };
+    if !played.air_clip.is_loaded() {
         return;
     }
     let vertical_speed_mps = if item.since_last_evaluation_sec > 0.0 {
@@ -262,13 +258,12 @@ fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
             .last_velocity_mps
             .map_or(0.0, |velocity_mps| velocity_mps.y)
     };
-    let state = played.state;
     let air = air_pose(
-        item.run.state_local_time_sec - state.air_start_sec,
-        state.air_blend_sec,
+        item.run.state_local_time_sec - phase.start_sec,
+        phase.blend_sec,
         vertical_speed_mps,
-        state.air_rise_speed_mps,
-        state.air_fall_speed_mps,
+        phase.rise_speed_mps,
+        phase.fall_speed_mps,
     );
     played.air_clip.sample(
         item.skeleton(),
@@ -305,9 +300,10 @@ pub fn choose_moving_state_clip(
         return None;
     }
     let shown = shown_foot_pose(item, joints, scratch);
-    let clips = played.moving_state_clips.iter().enumerate();
+    let clips = played.moving_clips.iter().map(|moving| &moving.clip);
     clips
-        .filter(|(_, clip)| clip.clip.is_some())
+        .enumerate()
+        .filter(|(_, clip)| clip.is_loaded())
         .map(|(index, clip)| {
             let times_sec = [start_sec, start_sec + CLIP_PROBE_STEP_SEC];
             let step_sec = CLIP_PROBE_STEP_SEC;
@@ -331,7 +327,7 @@ fn forward_velocity_while_steered(input: &LocomotionInputRuntime) -> Vec2 {
 }
 
 fn is_moving_clip(sample: &LocomotionSample) -> bool {
-    !sample.is_standing() && sample.clip.clip.is_some()
+    !sample.is_standing() && sample.clip.is_loaded()
 }
 
 fn find_heaviest_moving_clip<'a>(
@@ -366,16 +362,22 @@ fn steps_into_turn(intent: Vec2, first_step_turn_rad: f32, feet: &FootPoseFeatur
 
 /// Goes on with the walk where its feet are nearest to those shown.
 pub fn match_phase_to_shown_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    match_phase(item, false, scratch);
+    match_phase(item, WalkEntry::FromMotion, scratch);
 }
 
-fn match_phase(item: &mut WorkItem, starts_from_standing: bool, scratch: &mut WorkerScratch) {
+#[derive(Clone, Copy, PartialEq)]
+enum WalkEntry {
+    FromStanding,
+    FromMotion,
+}
+
+fn match_phase(item: &mut WorkItem, entry: WalkEntry, scratch: &mut WorkerScratch) {
     const PHASE_STEPS: u8 = 24;
     let (Some(played), Some(joints)) = (item.graph(), hips_and_feet(item)) else {
         return;
     };
     let weights = &item.run.blend_weights;
-    let sample = if weights.is_empty() || starts_from_standing {
+    let sample = if weights.is_empty() || entry == WalkEntry::FromStanding {
         let velocity_mps = forward_velocity_while_steered(item.input);
         find_closest_moving_clip(played.samples(), velocity_mps)
     } else {
@@ -395,7 +397,7 @@ fn match_phase(item: &mut WorkItem, starts_from_standing: bool, scratch: &mut Wo
         let time_sec = phase * duration_sec;
         let times_sec = [time_sec + duration_sec - delta_sec, time_sec];
         let mut feet = clip_foot_pose(item, joints, clip, times_sec, true, delta_sec, scratch);
-        if starts_from_standing {
+        if entry == WalkEntry::FromStanding {
             if !steps_into_turn(item.input.local_move_input, first_step_turn_rad, &feet) {
                 continue;
             }
@@ -434,7 +436,7 @@ fn match_first_step(
         .map(|(_, weight)| weight)
         .sum();
     if moving_weight < STANDING_WEIGHT {
-        match_phase(item, true, scratch);
+        match_phase(item, WalkEntry::FromStanding, scratch);
     }
 }
 
@@ -542,7 +544,7 @@ fn blend_samples(
         };
         if blended_weight == 0.0 {
             clip.sample(skeleton, time_sec, true, pose, &mut scratch.sampling);
-            if let Some(clip) = &clip.clip {
+            if let Some(clip) = clip.clip() {
                 sample_morph_weights(clip, time_sec, true, &mut item.cache.clip_morphs);
             }
             blended_weight = weight;
@@ -613,11 +615,11 @@ fn sample_state_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Option
         &mut item.mesh_run.local_poses,
         &mut scratch.sampling,
     );
-    if let Some(clip) = &state_clip.clip {
+    if let Some(clip) = state_clip.clip() {
         sample_morph_weights(clip, time_sec, state.looping, &mut item.cache.clip_morphs);
     }
     blend_air_pose(item, scratch);
-    let clip = state_clip.clip.as_ref()?;
+    let clip = state_clip.clip()?;
     item.cache
         .last_active_clip_path
         .clone_from(&clip.logical_path);
@@ -637,7 +639,7 @@ pub fn sample_graph_pose(
     if item.run.active_state != Posture::Grounded {
         fade_root_offset(item);
         let run = &mut *item.run;
-        run.motion_matching.active = false;
+        run.motion_matching.playing = None;
         run.motion_matching.history = RootHistory::default();
         run.blend_weights.clear();
         return sample_state_pose(item, scratch);
